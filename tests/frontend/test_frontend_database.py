@@ -2,9 +2,10 @@
 
 
 import os
+from collections.abc import Callable
 from datetime import datetime
 from types import SimpleNamespace
-from typing import Any, Callable
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
@@ -15,7 +16,7 @@ import pytest
 import local_pulse.public_runtime.database as database_module
 from local_pulse.public_runtime.database import Database
 from local_pulse.public_runtime.repositories.profile_repository import _UNSET
-from local_pulse.shared.constants import DRAFT_STATUS_READY
+from local_pulse.shared.status_constants import DRAFT_STATUS_READY
 
 MOCK_FILE_PATH = "file.jpg"
 SEARCH_QUERY = "techno"

@@ -1,6 +1,5 @@
 """Unit tests for MCP ingest apply handler."""
 
-
 import json
 import os
 from datetime import datetime, timezone
@@ -9,7 +8,6 @@ from uuid import UUID
 
 import pytest
 
-from local_pulse.mcp.protocol.errors import MCPError
 from local_pulse.mcp.security.tokens import MCPPrincipal
 from local_pulse.mcp.tools.registry import ToolContext
 from local_pulse.mcp.tools.schemas import (
@@ -20,15 +18,21 @@ from local_pulse.mcp.tools.schemas import (
     IngestValidateApplyRequestArgs,
     IngestValidateVisionResultArgs,
 )
-from local_pulse.shared.constants import MAX_VENUE_NAME_LENGTH
+from local_pulse.shared.entity_limits import MAX_VENUE_NAME_LENGTH
 
 TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
-from local_pulse.mcp.services import _handler_helpers  # noqa: E402
-from local_pulse.mcp.services import tool_handlers  # noqa: E402
-from local_pulse.mcp.services import tool_handlers_capabilities  # noqa: E402
-from local_pulse.mcp.services import tool_handlers_ingest  # noqa: E402
+from local_pulse.mcp.repositories import (  # noqa: E402
+    draft_repository,
+)
+from local_pulse.mcp.services import (  # noqa: E402
+    _handler_helpers,
+    ingest_apply_service,
+    tool_handlers,
+    tool_handlers_capabilities,
+    tool_handlers_ingest,
+)
 
 OWNER_EMAIL = "owner@example.com"
 DRAFT_ID = "00000000-0000-0000-0000-000000000321"
@@ -303,7 +307,7 @@ async def test_build_ingestion_upload_inputs_accepts_typed_media_specs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     download_media = AsyncMock(side_effect=[b"poster-a", b"poster-b"])
-    monkeypatch.setattr(tool_handlers, "_download_draft_media_bytes", download_media)
+    monkeypatch.setattr(ingest_apply_service, "_download_draft_media_bytes", download_media)
 
     inputs = await tool_handlers._build_ingestion_upload_inputs(  # noqa: SLF001
         media_specs=_media_specs(),
@@ -369,11 +373,15 @@ async def test_ingest_apply_returns_blocker_when_stage0_events_missing(
     update_ingest_run = _make_run_update_stub(run_row)
     save_draft_state = AsyncMock(return_value=None)
 
-    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
-    monkeypatch.setattr(tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
-    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
-    monkeypatch.setattr(tool_handlers, "_update_ingest_run", update_ingest_run)
-    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", save_draft_state)
+    monkeypatch.setattr(
+        tool_handlers_ingest, "fetch_ingest_run_by_idempotency", AsyncMock(return_value=None)
+    )
+    monkeypatch.setattr(
+        tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row)
+    )
+    monkeypatch.setattr(tool_handlers_ingest, "create_ingest_run", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(draft_repository, "update_ingest_run", update_ingest_run)
+    monkeypatch.setattr(draft_repository, "save_draft_processing_state", save_draft_state)
     monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
@@ -408,16 +416,22 @@ async def test_ingest_apply_treats_prompt_receipt_mismatch_as_warning(
     draft_row = _draft_row()
     conn = _ConnWithTransaction()
 
-    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
-    monkeypatch.setattr(tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
-    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
-    monkeypatch.setattr(tool_handlers, "_update_ingest_run", _make_run_update_stub(run_row))
     monkeypatch.setattr(
-        tool_handlers,
-        "_fetch_draft_media_rows",
+        tool_handlers_ingest, "fetch_ingest_run_by_idempotency", AsyncMock(return_value=None)
+    )
+    monkeypatch.setattr(
+        tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row)
+    )
+    monkeypatch.setattr(tool_handlers_ingest, "create_ingest_run", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(draft_repository, "update_ingest_run", _make_run_update_stub(run_row))
+    monkeypatch.setattr(
+        tool_handlers_ingest,
+        "fetch_draft_media_rows",
         AsyncMock(return_value=[]),
     )
-    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        draft_repository, "save_draft_processing_state", AsyncMock(return_value=None)
+    )
     monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
@@ -445,11 +459,15 @@ async def test_ingest_apply_rejects_webpage_screenshot_vision_provenance(
     update_ingest_run = _make_run_update_stub(run_row)
     save_draft_state = AsyncMock(return_value=None)
 
-    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
-    monkeypatch.setattr(tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
-    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
-    monkeypatch.setattr(tool_handlers, "_update_ingest_run", update_ingest_run)
-    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", save_draft_state)
+    monkeypatch.setattr(
+        tool_handlers_ingest, "fetch_ingest_run_by_idempotency", AsyncMock(return_value=None)
+    )
+    monkeypatch.setattr(
+        tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row)
+    )
+    monkeypatch.setattr(tool_handlers_ingest, "create_ingest_run", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(draft_repository, "update_ingest_run", update_ingest_run)
+    monkeypatch.setattr(draft_repository, "save_draft_processing_state", save_draft_state)
     monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
@@ -496,18 +514,20 @@ async def test_ingest_apply_hands_off_to_ingestion_upload(
             "message": "Poster uploaded successfully",
         }
 
-    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        tool_handlers_ingest, "fetch_ingest_run_by_idempotency", AsyncMock(return_value=None)
+    )
+    fetch_draft_mock = AsyncMock(side_effect=[draft_row, draft_row])
+    monkeypatch.setattr(tool_handlers_ingest, "_fetch_draft_for_owner", fetch_draft_mock)
+    monkeypatch.setattr(ingest_apply_service, "_fetch_draft_for_owner", fetch_draft_mock)
+    monkeypatch.setattr(tool_handlers_ingest, "create_ingest_run", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(draft_repository, "update_ingest_run", _make_run_update_stub(run_row))
+    monkeypatch.setattr(
+        draft_repository, "save_draft_processing_state", AsyncMock(return_value=None)
+    )
     monkeypatch.setattr(
         tool_handlers_ingest,
-        "_fetch_draft_for_owner",
-        AsyncMock(side_effect=[draft_row, draft_row]),
-    )
-    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
-    monkeypatch.setattr(tool_handlers, "_update_ingest_run", _make_run_update_stub(run_row))
-    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", AsyncMock(return_value=None))
-    monkeypatch.setattr(
-        tool_handlers,
-        "_fetch_draft_media_rows",
+        "fetch_draft_media_rows",
         AsyncMock(
             return_value=[
                 {
@@ -521,25 +541,21 @@ async def test_ingest_apply_hands_off_to_ingestion_upload(
         ),
     )
     monkeypatch.setattr(
-        tool_handlers,
+        ingest_apply_service,
         "_download_draft_media_bytes",
         AsyncMock(return_value=b"poster-bytes"),
     )
     monkeypatch.setattr(
-        tool_handlers,
-        "_invoke_ingestion_upload",
+        tool_handlers_ingest,
+        "invoke_ingestion_upload",
         AsyncMock(side_effect=fake_invoke_ingestion_upload),
     )
-    monkeypatch.setattr(
-        tool_handlers,
-        "_sync_processing_run_from_poster_state",
-        AsyncMock(side_effect=lambda **kwargs: kwargs["run_row"]),
-    )
-    monkeypatch.setattr(
-        tool_handlers,
-        "_compute_draft_publishability",
-        AsyncMock(return_value={"publish_ready": True}),
-    )
+    sync_mock = AsyncMock(side_effect=lambda **kwargs: kwargs["run_row"])
+    monkeypatch.setattr(tool_handlers_ingest, "sync_processing_run_from_poster_state", sync_mock)
+    monkeypatch.setattr(ingest_apply_service, "sync_processing_run_from_poster_state", sync_mock)
+    pub_mock = AsyncMock(return_value={"publish_ready": True})
+    monkeypatch.setattr(tool_handlers_ingest, "compute_draft_publishability", pub_mock)
+    monkeypatch.setattr(ingest_apply_service, "compute_draft_publishability", pub_mock)
     monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
@@ -583,18 +599,20 @@ async def test_ingest_apply_drops_non_iso_stage0_datetime_hint(
             "message": "Poster uploaded successfully",
         }
 
-    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        tool_handlers_ingest, "fetch_ingest_run_by_idempotency", AsyncMock(return_value=None)
+    )
+    fetch_draft_mock = AsyncMock(side_effect=[draft_row, draft_row])
+    monkeypatch.setattr(tool_handlers_ingest, "_fetch_draft_for_owner", fetch_draft_mock)
+    monkeypatch.setattr(ingest_apply_service, "_fetch_draft_for_owner", fetch_draft_mock)
+    monkeypatch.setattr(tool_handlers_ingest, "create_ingest_run", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(draft_repository, "update_ingest_run", _make_run_update_stub(run_row))
+    monkeypatch.setattr(
+        draft_repository, "save_draft_processing_state", AsyncMock(return_value=None)
+    )
     monkeypatch.setattr(
         tool_handlers_ingest,
-        "_fetch_draft_for_owner",
-        AsyncMock(side_effect=[draft_row, draft_row]),
-    )
-    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
-    monkeypatch.setattr(tool_handlers, "_update_ingest_run", _make_run_update_stub(run_row))
-    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", AsyncMock(return_value=None))
-    monkeypatch.setattr(
-        tool_handlers,
-        "_fetch_draft_media_rows",
+        "fetch_draft_media_rows",
         AsyncMock(
             return_value=[
                 {
@@ -608,25 +626,21 @@ async def test_ingest_apply_drops_non_iso_stage0_datetime_hint(
         ),
     )
     monkeypatch.setattr(
-        tool_handlers,
+        ingest_apply_service,
         "_download_draft_media_bytes",
         AsyncMock(return_value=b"poster-bytes"),
     )
     monkeypatch.setattr(
-        tool_handlers,
-        "_invoke_ingestion_upload",
+        tool_handlers_ingest,
+        "invoke_ingestion_upload",
         AsyncMock(side_effect=fake_invoke_ingestion_upload),
     )
-    monkeypatch.setattr(
-        tool_handlers,
-        "_sync_processing_run_from_poster_state",
-        AsyncMock(side_effect=lambda **kwargs: kwargs["run_row"]),
-    )
-    monkeypatch.setattr(
-        tool_handlers,
-        "_compute_draft_publishability",
-        AsyncMock(return_value={"publish_ready": True}),
-    )
+    sync_mock = AsyncMock(side_effect=lambda **kwargs: kwargs["run_row"])
+    monkeypatch.setattr(tool_handlers_ingest, "sync_processing_run_from_poster_state", sync_mock)
+    monkeypatch.setattr(ingest_apply_service, "sync_processing_run_from_poster_state", sync_mock)
+    pub_mock = AsyncMock(return_value={"publish_ready": True})
+    monkeypatch.setattr(tool_handlers_ingest, "compute_draft_publishability", pub_mock)
+    monkeypatch.setattr(ingest_apply_service, "compute_draft_publishability", pub_mock)
     monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
@@ -662,18 +676,20 @@ async def test_ingest_apply_truncates_location_hint_fallback_for_venue_city(
             "message": "Poster uploaded successfully",
         }
 
-    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        tool_handlers_ingest, "fetch_ingest_run_by_idempotency", AsyncMock(return_value=None)
+    )
+    fetch_draft_mock = AsyncMock(side_effect=[draft_row, draft_row])
+    monkeypatch.setattr(tool_handlers_ingest, "_fetch_draft_for_owner", fetch_draft_mock)
+    monkeypatch.setattr(ingest_apply_service, "_fetch_draft_for_owner", fetch_draft_mock)
+    monkeypatch.setattr(tool_handlers_ingest, "create_ingest_run", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(draft_repository, "update_ingest_run", _make_run_update_stub(run_row))
+    monkeypatch.setattr(
+        draft_repository, "save_draft_processing_state", AsyncMock(return_value=None)
+    )
     monkeypatch.setattr(
         tool_handlers_ingest,
-        "_fetch_draft_for_owner",
-        AsyncMock(side_effect=[draft_row, draft_row]),
-    )
-    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
-    monkeypatch.setattr(tool_handlers, "_update_ingest_run", _make_run_update_stub(run_row))
-    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", AsyncMock(return_value=None))
-    monkeypatch.setattr(
-        tool_handlers,
-        "_fetch_draft_media_rows",
+        "fetch_draft_media_rows",
         AsyncMock(
             return_value=[
                 {
@@ -687,25 +703,21 @@ async def test_ingest_apply_truncates_location_hint_fallback_for_venue_city(
         ),
     )
     monkeypatch.setattr(
-        tool_handlers,
+        ingest_apply_service,
         "_download_draft_media_bytes",
         AsyncMock(return_value=b"poster-bytes"),
     )
     monkeypatch.setattr(
-        tool_handlers,
-        "_invoke_ingestion_upload",
+        tool_handlers_ingest,
+        "invoke_ingestion_upload",
         AsyncMock(side_effect=fake_invoke_ingestion_upload),
     )
-    monkeypatch.setattr(
-        tool_handlers,
-        "_sync_processing_run_from_poster_state",
-        AsyncMock(side_effect=lambda **kwargs: kwargs["run_row"]),
-    )
-    monkeypatch.setattr(
-        tool_handlers,
-        "_compute_draft_publishability",
-        AsyncMock(return_value={"publish_ready": True}),
-    )
+    sync_mock = AsyncMock(side_effect=lambda **kwargs: kwargs["run_row"])
+    monkeypatch.setattr(tool_handlers_ingest, "sync_processing_run_from_poster_state", sync_mock)
+    monkeypatch.setattr(ingest_apply_service, "sync_processing_run_from_poster_state", sync_mock)
+    pub_mock = AsyncMock(return_value={"publish_ready": True})
+    monkeypatch.setattr(tool_handlers_ingest, "compute_draft_publishability", pub_mock)
+    monkeypatch.setattr(ingest_apply_service, "compute_draft_publishability", pub_mock)
     monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
 
     stage0_payload = _stage0_payload()
@@ -734,20 +746,26 @@ async def test_ingest_apply_maps_upload_runtime_model_failure_to_system_error(
     conn = _ConnWithTransaction()
 
     async def fake_invoke_ingestion_upload(**_: object) -> dict[str, object]:
-        raise RuntimeError("OpenAI Codex error 400: model anthropic/claude-haiku-4.5 is not supported")
+        raise RuntimeError(
+            "OpenAI Codex error 400: model anthropic/claude-haiku-4.5 is not supported"
+        )
 
-    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        tool_handlers_ingest, "fetch_ingest_run_by_idempotency", AsyncMock(return_value=None)
+    )
     monkeypatch.setattr(
         tool_handlers_ingest,
         "_fetch_draft_for_owner",
         AsyncMock(return_value=draft_row),
     )
-    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
-    monkeypatch.setattr(tool_handlers, "_update_ingest_run", _make_run_update_stub(run_row))
-    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", AsyncMock(return_value=None))
+    monkeypatch.setattr(tool_handlers_ingest, "create_ingest_run", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(draft_repository, "update_ingest_run", _make_run_update_stub(run_row))
     monkeypatch.setattr(
-        tool_handlers,
-        "_fetch_draft_media_rows",
+        draft_repository, "save_draft_processing_state", AsyncMock(return_value=None)
+    )
+    monkeypatch.setattr(
+        tool_handlers_ingest,
+        "fetch_draft_media_rows",
         AsyncMock(
             return_value=[
                 {
@@ -761,13 +779,13 @@ async def test_ingest_apply_maps_upload_runtime_model_failure_to_system_error(
         ),
     )
     monkeypatch.setattr(
-        tool_handlers,
+        ingest_apply_service,
         "_download_draft_media_bytes",
         AsyncMock(return_value=b"poster-bytes"),
     )
     monkeypatch.setattr(
-        tool_handlers,
-        "_invoke_ingestion_upload",
+        tool_handlers_ingest,
+        "invoke_ingestion_upload",
         AsyncMock(side_effect=fake_invoke_ingestion_upload),
     )
     monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
@@ -794,16 +812,20 @@ async def test_ingest_apply_missing_directives_is_warning_not_blocker(
     fetch_media_rows = AsyncMock(return_value=[])
     conn = _ConnWithTransaction()
 
-    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        tool_handlers_ingest, "fetch_ingest_run_by_idempotency", AsyncMock(return_value=None)
+    )
     monkeypatch.setattr(
         tool_handlers_ingest,
         "_fetch_draft_for_owner",
         AsyncMock(return_value=draft_row),
     )
-    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
-    monkeypatch.setattr(tool_handlers, "_update_ingest_run", _make_run_update_stub(run_row))
-    monkeypatch.setattr(tool_handlers, "_fetch_draft_media_rows", fetch_media_rows)
-    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", AsyncMock(return_value=None))
+    monkeypatch.setattr(tool_handlers_ingest, "create_ingest_run", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(draft_repository, "update_ingest_run", _make_run_update_stub(run_row))
+    monkeypatch.setattr(tool_handlers_ingest, "fetch_draft_media_rows", fetch_media_rows)
+    monkeypatch.setattr(
+        draft_repository, "save_draft_processing_state", AsyncMock(return_value=None)
+    )
     monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
@@ -831,12 +853,16 @@ async def test_ingest_apply_idempotency_reuses_failed_run_without_insert(
     draft_row = _draft_row()
     create_run_mock = AsyncMock(return_value=_base_run_row())
 
-    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=run_row))
-    monkeypatch.setattr(tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
-    monkeypatch.setattr(tool_handlers, "_create_ingest_run", create_run_mock)
     monkeypatch.setattr(
-        tool_handlers,
-        "_compute_draft_publishability",
+        tool_handlers_ingest, "fetch_ingest_run_by_idempotency", AsyncMock(return_value=run_row)
+    )
+    monkeypatch.setattr(
+        tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row)
+    )
+    monkeypatch.setattr(tool_handlers_ingest, "create_ingest_run", create_run_mock)
+    monkeypatch.setattr(
+        tool_handlers_ingest,
+        "compute_draft_publishability",
         AsyncMock(return_value={"publish_ready": False}),
     )
     monkeypatch.setattr(_handler_helpers.frontend_db, "pool", object())
@@ -866,16 +892,20 @@ async def test_ingest_get_run_status_syncs_processing_run(
     synced_row["status"] = "compiled"
     draft_row = _draft_row()
 
-    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_for_owner", AsyncMock(return_value=run_row))
     monkeypatch.setattr(
-        tool_handlers,
-        "_sync_processing_run_from_poster_state",
+        tool_handlers_ingest, "fetch_ingest_run_for_owner", AsyncMock(return_value=run_row)
+    )
+    monkeypatch.setattr(
+        tool_handlers_ingest,
+        "sync_processing_run_from_poster_state",
         AsyncMock(return_value=synced_row),
     )
-    monkeypatch.setattr(tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
     monkeypatch.setattr(
-        tool_handlers,
-        "_compute_draft_publishability",
+        tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row)
+    )
+    monkeypatch.setattr(
+        tool_handlers_ingest,
+        "compute_draft_publishability",
         AsyncMock(return_value={"publish_ready": False}),
     )
 
@@ -897,12 +927,16 @@ async def test_ingest_apply_persists_run_and_draft_state_in_single_transaction(
     update_ingest_run = _make_run_update_stub(run_row)
     save_draft_state = AsyncMock(return_value=None)
 
-    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
-    monkeypatch.setattr(tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
-    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
-    monkeypatch.setattr(tool_handlers, "_update_ingest_run", update_ingest_run)
-    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", save_draft_state)
-    monkeypatch.setattr(tool_handlers, "_fetch_draft_media_rows", AsyncMock(return_value=[]))
+    monkeypatch.setattr(
+        tool_handlers_ingest, "fetch_ingest_run_by_idempotency", AsyncMock(return_value=None)
+    )
+    monkeypatch.setattr(
+        tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row)
+    )
+    monkeypatch.setattr(tool_handlers_ingest, "create_ingest_run", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(draft_repository, "update_ingest_run", update_ingest_run)
+    monkeypatch.setattr(draft_repository, "save_draft_processing_state", save_draft_state)
+    monkeypatch.setattr(tool_handlers_ingest, "fetch_draft_media_rows", AsyncMock(return_value=[]))
     monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
@@ -938,14 +972,18 @@ async def test_ingest_apply_primary_file_type_failure_syncs_draft_state(
     update_ingest_run = _make_run_update_stub(run_row)
     save_draft_state = AsyncMock(return_value=None)
 
-    monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
-    monkeypatch.setattr(tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
-    monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
-    monkeypatch.setattr(tool_handlers, "_update_ingest_run", update_ingest_run)
-    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", save_draft_state)
     monkeypatch.setattr(
-        tool_handlers,
-        "_fetch_draft_media_rows",
+        tool_handlers_ingest, "fetch_ingest_run_by_idempotency", AsyncMock(return_value=None)
+    )
+    monkeypatch.setattr(
+        tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row)
+    )
+    monkeypatch.setattr(tool_handlers_ingest, "create_ingest_run", AsyncMock(return_value=run_row))
+    monkeypatch.setattr(draft_repository, "update_ingest_run", update_ingest_run)
+    monkeypatch.setattr(draft_repository, "save_draft_processing_state", save_draft_state)
+    monkeypatch.setattr(
+        tool_handlers_ingest,
+        "fetch_draft_media_rows",
         AsyncMock(
             return_value=[
                 {
@@ -958,8 +996,8 @@ async def test_ingest_apply_primary_file_type_failure_syncs_draft_state(
         ),
     )
     monkeypatch.setattr(
-        tool_handlers,
-        "_build_ingestion_upload_inputs",
+        tool_handlers_ingest,
+        "build_ingestion_upload_inputs",
         AsyncMock(
             return_value=tool_handlers.IngestionUploadInputs(
                 primary_file=object(),
@@ -1013,12 +1051,12 @@ async def test_sync_processing_run_marks_draft_ready_for_compiled_poster(
 
     monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
     monkeypatch.setattr(
-        tool_handlers,
-        "_fetch_poster_runtime_state",
+        draft_repository,
+        "fetch_poster_runtime_state",
         AsyncMock(return_value={"status": "compiled"}),
     )
-    monkeypatch.setattr(tool_handlers, "_update_ingest_run", update_ingest_run)
-    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", save_draft_state)
+    monkeypatch.setattr(draft_repository, "update_ingest_run", update_ingest_run)
+    monkeypatch.setattr(draft_repository, "save_draft_processing_state", save_draft_state)
 
     result = await tool_handlers._sync_processing_run_from_poster_state(  # noqa: SLF001
         run_row=run_row,
@@ -1076,7 +1114,7 @@ async def test_publishability_scopes_poster_lookup_to_owner(
     conn = _OwnershipConn(poster_row=None)
     monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
     monkeypatch.setattr(
-        tool_handlers,
+        draft_repository,
         "_resolve_primary_draft_media",
         AsyncMock(return_value=("image", "owner/poster.jpg")),
     )
@@ -1171,8 +1209,8 @@ async def test_ingest_validate_apply_request_accepts_golden_payload(
         AsyncMock(return_value=draft_row),
     )
     monkeypatch.setattr(
-        tool_handlers,
-        "_fetch_draft_media_rows",
+        tool_handlers_ingest,
+        "fetch_draft_media_rows",
         AsyncMock(
             return_value=[
                 {
@@ -1192,7 +1230,9 @@ async def test_ingest_validate_apply_request_accepts_golden_payload(
         directives_version="2026-02-19.1",
         prompt_receipts=_prompt_receipts(),
     )
-    result = await tool_handlers_ingest.ingest_validate_apply_request_handler(args, _build_context())
+    result = await tool_handlers_ingest.ingest_validate_apply_request_handler(
+        args, _build_context()
+    )
 
     assert result["ok"] is True
     assert result["can_apply"] is True
@@ -1211,8 +1251,8 @@ async def test_ingest_validate_apply_request_treats_directives_mismatch_as_warni
         AsyncMock(return_value=draft_row),
     )
     monkeypatch.setattr(
-        tool_handlers,
-        "_fetch_draft_media_rows",
+        tool_handlers_ingest,
+        "fetch_draft_media_rows",
         AsyncMock(
             return_value=[
                 {
@@ -1231,7 +1271,9 @@ async def test_ingest_validate_apply_request_treats_directives_mismatch_as_warni
         directives_version="2026-02-19.1",
         prompt_receipts=[{"prompt_key": "system", "prompt_hash": "ffffffff"}],
     )
-    result = await tool_handlers_ingest.ingest_validate_apply_request_handler(args, _build_context())
+    result = await tool_handlers_ingest.ingest_validate_apply_request_handler(
+        args, _build_context()
+    )
 
     assert result["ok"] is True
     assert result["can_apply"] is True

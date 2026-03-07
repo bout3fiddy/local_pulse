@@ -1,6 +1,6 @@
 import { ApiError } from './client';
 import { signOut, triggerTokenRefresh } from '@/stores/auth';
-import { showError } from '@/stores/toast';
+import { showError } from '@/lib/toast/runtime';
 
 const AUTH_ERROR_STATUSES = new Set([401, 403]);
 const SESSION_EXPIRED_MESSAGE = 'Your session has expired. Please sign in again.';

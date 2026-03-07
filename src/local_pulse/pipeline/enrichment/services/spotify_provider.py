@@ -17,6 +17,15 @@ import asyncio
 import logging
 from typing import Any
 
+from local_pulse.pipeline.enrichment.constants import (
+    SPOTIFY_API_CONCURRENCY_LIMIT,
+    SPOTIFY_CANDIDATE_DETAILS_CONCURRENCY_LIMIT,
+    SPOTIFY_FOLLOWERS_SCALE,
+    SPOTIFY_MIN_MATCH_SCORE,
+    SPOTIFY_SCORE_WEIGHT_FOLLOWERS,
+    SPOTIFY_SCORE_WEIGHT_NAME,
+    SPOTIFY_SCORE_WEIGHT_POPULARITY,
+)
 from local_pulse.pipeline.enrichment.extractors.spotify_errors import SpotifyResponseError
 from local_pulse.pipeline.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from local_pulse.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderProtocol
@@ -28,15 +37,6 @@ from local_pulse.pipeline.enrichment.services.provider_candidate_orchestrator im
     gather_candidate_payloads,
     is_confident_match,
     select_best_candidate,
-)
-from local_pulse.shared.constants import (
-    SPOTIFY_API_CONCURRENCY_LIMIT,
-    SPOTIFY_CANDIDATE_DETAILS_CONCURRENCY_LIMIT,
-    SPOTIFY_FOLLOWERS_SCALE,
-    SPOTIFY_MIN_MATCH_SCORE,
-    SPOTIFY_SCORE_WEIGHT_FOLLOWERS,
-    SPOTIFY_SCORE_WEIGHT_NAME,
-    SPOTIFY_SCORE_WEIGHT_POPULARITY,
 )
 from local_pulse.shared.entity_types import EntityType
 from local_pulse.shared.settings import settings
@@ -81,16 +81,9 @@ class SpotifyEnrichmentProvider:
         """Return provider identifier."""
         return "spotify"
 
-    def get_extractor(self) -> SpotifyExtractor:
-        """
-        Get the underlying SpotifyExtractor instance.
-
-        This method allows polymorphic access to the extractor without
-        requiring isinstance() checks (LSP compliance).
-
-        @return: The SpotifyExtractor instance
-        @rtype: SpotifyExtractor
-        """
+    @property
+    def extractor(self) -> SpotifyExtractor:
+        """Public access to the underlying SpotifyExtractor instance."""
         return self._extractor
 
     def can_enrich(self, entity_type: str) -> bool:

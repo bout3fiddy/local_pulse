@@ -34,7 +34,7 @@ import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import asyncpg
 
@@ -43,7 +43,7 @@ from local_pulse.pipeline.enrichment.config import WorkerConfig
 from local_pulse.pipeline.enrichment.core.base_processor import BaseEnrichmentProcessor
 from local_pulse.pipeline.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
 from local_pulse.pipeline.enrichment.extractors.spotify_extractor import SpotifyExtractor
-from local_pulse.pipeline.enrichment.protocols import EnrichmentProviderRegistry
+from local_pulse.pipeline.enrichment.provider_registry import EnrichmentProviderRegistry
 from local_pulse.pipeline.enrichment.services.context_document_updater import ContextDocumentUpdater
 from local_pulse.pipeline.enrichment.services.context_matcher_gate import ContextMatcherGate
 from local_pulse.pipeline.enrichment.services.enriched_entity_store import EnrichedEntityStore
@@ -66,8 +66,15 @@ from local_pulse.pipeline.enrichment.services.soundcloud_provider import (
 from local_pulse.pipeline.enrichment.services.spotify_provider import (
     SpotifyEnrichmentProvider,  # Used in _create_default_registry
 )
-from local_pulse.shared.constants import MIN_CITY_NAME_LENGTH, UNKNOWN_REGION
+from local_pulse.shared.constants import UNKNOWN_REGION
+from local_pulse.shared.entity_limits import MIN_CITY_NAME_LENGTH
 from local_pulse.shared.entity_types import PosterResultBase
+
+if TYPE_CHECKING:
+    from local_pulse.pipeline.enrichment.core.base_processor import (
+        EventRepositoryProtocol,
+        PosterRepositoryProtocol,
+    )
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +123,8 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         db_pool: asyncpg.Pool,
         config: WorkerConfig,
         *,
+        poster_repo: "PosterRepositoryProtocol | None" = None,
+        event_repo: "EventRepositoryProtocol | None" = None,
         provider_registry: EnrichmentProviderRegistry | None = None,
         entity_cache: EntityCache | None = None,
         entity_validator: EntityValidator | None = None,
@@ -129,11 +138,17 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
 
         DIP: All dependencies can be injected for testability and flexibility.
         If not provided, creates default implementations for backward compatibility.
+        Prefer using ``build_deep_enrichment_processor`` from the ``wiring``
+        package for production assembly.
 
         @param db_pool: Database connection pool
         @type db_pool: asyncpg.Pool
         @param config: Worker configuration
         @type config: WorkerConfig
+        @param poster_repo: Optional poster repository (DIP)
+        @type poster_repo: PosterRepositoryProtocol | None
+        @param event_repo: Optional event repository (DIP)
+        @type event_repo: EventRepositoryProtocol | None
         @param provider_registry: Optional provider registry (DIP)
         @type provider_registry: EnrichmentProviderRegistry | None
         @param entity_cache: Optional entity cache service (DIP)
@@ -149,14 +164,21 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         @param context_updater: Optional context document updater (DIP)
         @type context_updater: ContextDocumentUpdater | None
         """
-        # DIP: Create repositories for base class
-        from local_pulse.pipeline.enrichment.repositories import EventRepository, PosterRepository
+        # DIP: Accept injected repositories or create defaults
+        if poster_repo is None or event_repo is None:
+            from local_pulse.pipeline.enrichment.repositories import (
+                EventRepository,
+                PosterRepository,
+            )
+
+            poster_repo = poster_repo or PosterRepository(db_pool)
+            event_repo = event_repo or EventRepository(db_pool)
 
         super().__init__(
             db_pool,
             config,
-            poster_repo=PosterRepository(db_pool),
-            event_repo=EventRepository(db_pool),
+            poster_repo=poster_repo,
+            event_repo=event_repo,
         )
 
         # DIP: Accept injected dependencies or create defaults
@@ -325,20 +347,14 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
 
     def _get_spotify_extractor_from_registry(self) -> SpotifyExtractor | None:
         """
-        Get SpotifyExtractor from registry for backward compatibility.
-
-        This exists for tests that directly access self.spotify_extractor.
-        Prefer using the provider registry pattern instead.
-
-        Uses get_extractor() polymorphic method instead of isinstance() checks
-        for LSP compliance.
+        Get SpotifyExtractor from the registered Spotify provider.
 
         @return: SpotifyExtractor instance or None
         @rtype: SpotifyExtractor | None
         """
         for provider in self._provider_registry.get_all_providers():
             if provider.provider_name == "spotify":
-                extractor = provider.get_extractor()
+                extractor = getattr(provider, "extractor", None)
                 if extractor is not None:
                     return extractor
         return None

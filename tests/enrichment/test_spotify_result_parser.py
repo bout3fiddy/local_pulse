@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 import pytest
 
+from local_pulse.pipeline.enrichment.constants import SPOTIFY_MIN_FOLLOWERS, SPOTIFY_MIN_POPULARITY
 from local_pulse.pipeline.enrichment.extractors.spotify_result_parser import SpotifyResultParser
-from local_pulse.shared.constants import SPOTIFY_MIN_FOLLOWERS, SPOTIFY_MIN_POPULARITY
 
 # =============================================================================
 # Test Fixtures

@@ -15,7 +15,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from local_pulse.pipeline.enrichment.pre_enrichment import PreEnrichmentProcessor, PreEnrichmentResult
+from local_pulse.pipeline.enrichment.pre_enrichment import (
+    PreEnrichmentProcessor,
+    PreEnrichmentResult,
+)
 from local_pulse.pipeline.enrichment.services.content_moderator import ModerationResult
 from local_pulse.pipeline.enrichment.services.vision_processor import VisionAnalysisResult
 
@@ -144,7 +147,6 @@ def mock_venue_resolver() -> MagicMock:
         return_value={"name": "Test Venue", "entity_type": "venue", "confidence": 0.9}
     )
     resolver.extract_venue_from_fallbacks = MagicMock(return_value=None)
-    resolver.resolve_venue_with_fallback = AsyncMock(return_value=None)
     resolver.store_venue_entity = AsyncMock()
     return resolver
 

@@ -34,6 +34,3 @@ class InstagramEnrichmentProvider:
             provider_data={"url": instagram_url},
             provider_name=self.provider_name,
         )
-
-    def get_extractor(self) -> None:
-        return None

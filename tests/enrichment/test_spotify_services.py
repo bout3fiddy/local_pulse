@@ -6,6 +6,10 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 
+from local_pulse.pipeline.enrichment.constants import (
+    SPOTIFY_OBSCURE_FOLLOWERS,
+    SPOTIFY_OBSCURE_POPULARITY,
+)
 from local_pulse.pipeline.enrichment.extractors import spotify_service_query
 from local_pulse.pipeline.enrichment.extractors.spotify_errors import (
     SpotifyAPIError,
@@ -15,12 +19,10 @@ from local_pulse.pipeline.enrichment.extractors.spotify_errors import (
 from local_pulse.pipeline.enrichment.extractors.spotify_service_client import SpotifyClient
 from local_pulse.pipeline.enrichment.extractors.spotify_service_profile import SpotifyProfileScorer
 from local_pulse.pipeline.enrichment.extractors.spotify_service_query import SpotifyQueryService
-from local_pulse.pipeline.enrichment.extractors.spotify_service_suggestions import SpotifyVenueSuggestions
-from local_pulse.shared.constants import (
-    HTTP_UNAUTHORIZED,
-    SPOTIFY_OBSCURE_FOLLOWERS,
-    SPOTIFY_OBSCURE_POPULARITY,
+from local_pulse.pipeline.enrichment.extractors.spotify_service_suggestions import (
+    SpotifyVenueSuggestions,
 )
+from local_pulse.shared.constants import HTTP_UNAUTHORIZED
 
 ARTIST_ID = "artist-123"
 OTHER_ARTIST_ID = "artist-456"

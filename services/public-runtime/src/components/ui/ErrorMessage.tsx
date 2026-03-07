@@ -1,4 +1,5 @@
 import { Show, type JSX } from 'solid-js';
+import { cn } from '../../lib/solidui-utils';
 
 type ErrorColor = 'red' | 'magenta';
 type ErrorVariant = 'inline' | 'banner';
@@ -25,14 +26,12 @@ function ErrorMessage(props: ErrorMessageProps): JSX.Element | null {
   const variant = () => props.variant ?? 'inline';
   const color = () => props.color ?? 'red';
 
-  const classes = () => {
-    const colorClass = colorClasses[color()][variant()];
-    const baseClass = variant() === 'banner'
-      ? 'border p-3 font-mono text-sm'
-      : 'font-mono text-sm';
-    const custom = props.class ?? '';
-    return `${baseClass} ${colorClass} ${custom}`.trim();
-  };
+  const classes = () =>
+    cn(
+      variant() === 'banner' ? 'border p-3 font-mono text-sm' : 'font-mono text-sm',
+      colorClasses[color()][variant()],
+      props.class,
+    );
 
   return (
     <Show when={props.message}>

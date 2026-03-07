@@ -7,7 +7,8 @@
 
 ## Guardrails
 
-- Keep `upload_poster` in `src/local_pulse/ingestion/api/routes.py` orchestration-focused; phase-specific logic belongs in dedicated helpers.
+- `upload_poster` in `routes.py` is a thin HTTP adapter: parses requests, builds `UploadCommand`, delegates to `UploadService.execute()`, maps `UploadResult` to HTTP response.
+- Upload orchestration lives in `src/local_pulse/ingestion/core/upload_service.py` (`UploadService`); it is framework-agnostic and reusable outside FastAPI.
 - Preserve draft upload semantics: draft uploads remain unpublished until explicit publish and draft status transitions stay explicit (`processing` -> `ready`/`failed`).
 - Reuse shared validators (`validate_image_upload`, `validate_video_upload`) and storage key validation (`validate_destination_key`) instead of duplicating boundary logic.
 - Keep dedupe metadata-first and do not introduce embedding-runtime or model-service dependencies back into ingestion paths.

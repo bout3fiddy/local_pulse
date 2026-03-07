@@ -17,7 +17,7 @@ from local_pulse.pipeline.enrichment.repositories.base_repository import (
     BaseRepository,
     StatusUpdater,
 )
-from local_pulse.shared.constants import DRAFT_STATUS_FAILED
+from local_pulse.shared.status_constants import DRAFT_STATUS_FAILED
 
 logger = logging.getLogger(__name__)
 

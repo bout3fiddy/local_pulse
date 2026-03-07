@@ -74,6 +74,3 @@ class WikipediaEnrichmentProvider:
             provider_data={"url": wiki_url or url, "summary": summary},
             provider_name=self.provider_name,
         )
-
-    def get_extractor(self) -> None:
-        return None

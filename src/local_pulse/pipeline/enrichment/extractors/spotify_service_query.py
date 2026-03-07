@@ -7,6 +7,14 @@ from typing import Any, TypeVar
 
 import sentry_sdk
 
+from local_pulse.pipeline.enrichment.constants import (
+    SPOTIFY_DEFAULT_MARKET,
+    SPOTIFY_MAX_BATCH_IDS,
+    SPOTIFY_MAX_RELATED_ARTISTS,
+    SPOTIFY_OBSCURE_FOLLOWERS,
+    SPOTIFY_OBSCURE_POPULARITY,
+    SPOTIFY_RECOMMENDATIONS_LIMIT,
+)
 from local_pulse.pipeline.enrichment.extractors.provider_query_executor import ProviderQueryExecutor
 from local_pulse.pipeline.enrichment.extractors.spotify_errors import (
     SpotifyAPIError,
@@ -23,15 +31,7 @@ from local_pulse.pipeline.enrichment.extractors.spotify_service_models import (
     SpotifyTracksResponsePayload,
     TModel,
 )
-from local_pulse.shared.constants import (
-    HTTP_NOT_FOUND,
-    SPOTIFY_DEFAULT_MARKET,
-    SPOTIFY_MAX_BATCH_IDS,
-    SPOTIFY_MAX_RELATED_ARTISTS,
-    SPOTIFY_OBSCURE_FOLLOWERS,
-    SPOTIFY_OBSCURE_POPULARITY,
-    SPOTIFY_RECOMMENDATIONS_LIMIT,
-)
+from local_pulse.shared.constants import HTTP_NOT_FOUND
 
 logger = logging.getLogger(__name__)
 TResult = TypeVar("TResult")

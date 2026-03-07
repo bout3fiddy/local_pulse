@@ -2,10 +2,10 @@
 
 from typing import Any
 
+from local_pulse.backend.url_service import to_absolute_url
 from local_pulse.mcp.protocol.errors import invalid_params
 from local_pulse.mcp.tools.registry import ToolContext
 from local_pulse.mcp.tools.schemas import LinksOpenArgs
-from local_pulse.public_runtime.services.seo_url_service import to_absolute_url
 from local_pulse.shared.url_validator import URLValidationError, validate_url_safe
 
 

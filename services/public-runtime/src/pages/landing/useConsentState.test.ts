@@ -44,7 +44,7 @@ vi.mock('@/lib/ga4', () => ({
   syncGaConsent: (prefs: ConsentPreferences | null) => syncGaConsentMock(prefs),
 }));
 
-vi.mock('@/stores/toast', async () => (await import('@/test-utils/mockToast')).mockToastStore());
+vi.mock('@/lib/toast/runtime', async () => (await import('@/test-utils/mockToast')).mockToastStore());
 
 const flushPromises = async () => {
   await Promise.resolve();

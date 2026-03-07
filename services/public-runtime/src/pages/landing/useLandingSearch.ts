@@ -79,11 +79,6 @@ function isSearchRequestValid(
   return Boolean(timeIntent || (city && normalizeSearchQuery(city)));
 }
 
-function resolveClientTimezone(): string | null {
-  if (typeof Intl === 'undefined') return null;
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
-}
-
 function resolveEffectiveSearchCity(
   explicitCity: string | null,
   cityContextCity: string | null
@@ -226,7 +221,11 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
         previousNonce: previousKey?.nonce ?? 0,
         timeIntent: searchTimeIntent(),
         city: resolveCityForSearch(searchCity()),
-        timezone: searchTimeIntent() ? resolveClientTimezone() : null,
+        timezone: searchTimeIntent()
+          ? (typeof Intl !== 'undefined'
+              ? Intl.DateTimeFormat().resolvedOptions().timeZone || null
+              : null)
+          : null,
       })
     );
   };

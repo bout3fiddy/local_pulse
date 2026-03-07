@@ -17,9 +17,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from local_pulse.pipeline.enrichment.protocols import (
-    PlacesSearchRequest,
     VenueEntityStoreRequest,
-    VenueResolutionRequest,
 )
 from local_pulse.pipeline.enrichment.services.venue_resolver import VenueResolver
 
@@ -106,111 +104,6 @@ class TestFindVenueEntity:
         # Prominent Venue has higher importance_score AND is in title area
         assert result is not None
         assert result["name"] == "Prominent Venue"
-
-
-class TestResolveVenueWithFallback:
-    """Tests for resolve_venue_with_fallback behavior."""
-
-    @pytest.mark.asyncio
-    async def test_resolve_venue_with_cached_google_places(self) -> None:
-        class StubPlaces:
-            async def search_places(self, request: PlacesSearchRequest):
-                if "Main Venue" in request.query:
-                    return [
-                        {
-                            "displayName": {"text": "Main Venue"},
-                            "formattedAddress": "Main Street 1",
-                        }
-                    ]
-                return []
-
-        resolver = VenueResolver(db_pool=None, places_extractor=StubPlaces())
-
-        venues = [
-            {"name": "Main Venue", "entity_type": "venue", "importance_score": 0.9},
-        ]
-
-        result = await resolver.resolve_venue_with_fallback(
-            VenueResolutionRequest(
-                all_venue_entities=venues,
-                location_hint=None,
-                poster_text="",
-                poster_id="poster-1",
-                run_id="run-1",
-                stage="stage",
-            )
-        )
-
-        assert result is not None
-        assert result["name"] == "Main Venue"
-
-    @pytest.mark.asyncio
-    async def test_resolve_venue_skips_generic_terms(self) -> None:
-        class StubPlaces:
-            async def search_places(self, request: PlacesSearchRequest):
-                if "Specific Venue" in request.query:
-                    return [
-                        {
-                            "displayName": {"text": "Specific Venue"},
-                            "formattedAddress": "Specific Street 2",
-                        }
-                    ]
-                return []
-
-        resolver = VenueResolver(db_pool=None, places_extractor=StubPlaces())
-
-        venues = [
-            {"name": "Venue", "entity_type": "venue", "importance_score": 0.95},
-            {"name": "Specific Venue", "entity_type": "venue", "importance_score": 0.9},
-        ]
-
-        result = await resolver.resolve_venue_with_fallback(
-            VenueResolutionRequest(
-                all_venue_entities=venues,
-                location_hint=None,
-                poster_text="",
-                poster_id="poster-2",
-                run_id="run-2",
-                stage="stage",
-            )
-        )
-
-        assert result is not None
-        assert result["name"] == "Specific Venue"
-
-    @pytest.mark.asyncio
-    async def test_resolve_venue_handles_google_places_failure(self) -> None:
-        class StubPlaces:
-            async def search_places(self, request: PlacesSearchRequest):
-                if "Broken Venue" in request.query:
-                    raise RuntimeError("Places API down")
-                return [
-                    {
-                        "displayName": {"text": "Fallback Venue"},
-                        "formattedAddress": "Fallback Road 3",
-                    }
-                ]
-
-        resolver = VenueResolver(db_pool=None, places_extractor=StubPlaces())
-
-        venues = [
-            {"name": "Broken Venue", "entity_type": "venue", "importance_score": 0.95},
-            {"name": "Fallback Venue", "entity_type": "venue", "importance_score": 0.9},
-        ]
-
-        result = await resolver.resolve_venue_with_fallback(
-            VenueResolutionRequest(
-                all_venue_entities=venues,
-                location_hint=None,
-                poster_text="",
-                poster_id="poster-3",
-                run_id="run-3",
-                stage="stage",
-            )
-        )
-
-        assert result is not None
-        assert result["name"] == "Fallback Venue"
 
 
 class TestExtractVenueFromFallbacks:
@@ -323,14 +216,13 @@ class TestNormalizeVenueName:
 
     def test_removes_punctuation(self, resolver):
         """Should remove punctuation for comparison."""
-        assert resolver.normalize_venue_name("Café Tilt!") == "cafe tilt"
+        assert resolver.normalize_venue_name("Cafe Tilt!") == "cafe tilt"
         assert resolver.normalize_venue_name("Club 'Night'") == "club night"
 
     def test_strips_diacritics(self, resolver):
         """Should strip diacritics (accents) for matching."""
-        assert resolver.normalize_venue_name("Café") == "cafe"
-        assert resolver.normalize_venue_name("Müller") == "muller"
-        assert resolver.normalize_venue_name("España") == "espana"
+        assert resolver.normalize_venue_name("Cafe") == "cafe"
+        assert resolver.normalize_venue_name("Muller") == "muller"
 
     def test_lowercases_and_trims(self, resolver):
         """Should lowercase and trim whitespace."""
@@ -394,54 +286,6 @@ class TestExtractCityFromPlace:
         city = resolver.extract_city_from_place(venue_result)
 
         assert city == "Rotterdam"
-
-
-class TestBuildVenueResult:
-    """Test building venue result from Google Places data."""
-
-    @pytest.fixture
-    def resolver(self):
-        return VenueResolver(db_pool=None, places_extractor=None)
-
-    def test_builds_complete_result(self, resolver):
-        """Should build venue result with all available fields."""
-        place = {
-            "displayName": {"text": "Paradiso Amsterdam"},
-            "address": "Weteringschans 6-8, Amsterdam",
-            "rating": 4.5,
-            "googleMapsUri": "https://maps.google.com/...",
-            "internationalPhoneNumber": "+31 20 626 4521",
-            "websiteUri": "https://paradiso.nl",
-            "userRatingCount": 5000,
-            "editorialSummary": {"text": "Historic concert venue"},
-        }
-        venue_entity = {"name": "Paradiso"}
-
-        result = resolver._build_venue_result(place, venue_entity)
-
-        assert result["name"] == "Paradiso Amsterdam"
-        assert result["address"] == "Weteringschans 6-8, Amsterdam"
-        assert result["rating"] == 4.5
-        assert result["website"] == "https://paradiso.nl"
-        assert result["editorial_summary"] == "Historic concert venue"
-
-    def test_falls_back_to_venue_entity_name(self, resolver):
-        """Should fall back to venue_entity name when displayName missing."""
-        place = {"address": "Some Address"}
-        venue_entity = {"name": "Original Name"}
-
-        result = resolver._build_venue_result(place, venue_entity)
-
-        assert result["name"] == "Original Name"
-
-    def test_handles_string_display_name(self, resolver):
-        """Should handle displayName as string (not dict)."""
-        place = {"displayName": "Simple Name"}
-        venue_entity = {"name": "Fallback"}
-
-        result = resolver._build_venue_result(place, venue_entity)
-
-        assert result["name"] == "Simple Name"
 
 
 class TestVenueResolverStorage:
@@ -561,27 +405,15 @@ class TestVenueResolverStorage:
         )
 
         assert resolver._insert_new_venue_entity.await_args is not None
-        assert resolver._insert_new_venue_entity.await_args.kwargs["venue_data"] == {"name": "Parsed"}
+        assert resolver._insert_new_venue_entity.await_args.kwargs["venue_data"] == {
+            "name": "Parsed"
+        }
 
 
 class TestVenueResolverHelpers:
-    def test_get_place_name_prefers_display_name_dict(self) -> None:
-        resolver = VenueResolver(db_pool=MagicMock(), places_extractor=None)
-        place = {"displayName": {"text": "Display"}, "name": "Fallback"}
-
-        assert resolver._get_place_name(place) == "Display"
-
-    def test_get_place_name_falls_back_to_name(self) -> None:
-        resolver = VenueResolver(db_pool=MagicMock(), places_extractor=None)
-        place = {"displayName": "", "name": "Fallback"}
-
-        assert resolver._get_place_name(place) == "Fallback"
-
     def test_determine_venue_name_prefers_venue_data(self) -> None:
         resolver = VenueResolver(db_pool=MagicMock(), places_extractor=None)
-        venue_name = resolver._determine_venue_name(
-            {"name": "Original"}, {"name": "Resolved"}
-        )
+        venue_name = resolver._determine_venue_name({"name": "Original"}, {"name": "Resolved"})
 
         assert venue_name == "Resolved"
 

@@ -55,7 +55,9 @@ Use this file for work in `services/public-runtime`.
 - Keep EventExpansion clip/secondary-UI animation helpers in `services/public-runtime/src/components/eventExpansionAnimationUtils.ts`; keep `EventExpansion.tsx` focused on animation orchestration and rendering.
 - Keep EventExpansion animation runtime on `animateCssProperties` in `services/public-runtime/src/components/eventExpansionAnimationUtils.ts`; do not reintroduce `animejs` as a parallel animation engine.
 - Keep landing/event-expansion orchestration free of no-op chunk-loader plumbing; only add `loadExpansionChunk` paths when an actual lazy boundary exists.
-- Keep landing event-list state single-sourced in `useLandingEventsData` (`services/public-runtime/src/pages/Landing.tsx`) via `createResource`; do not reintroduce parallel `createStore` mirrors for the same payload.
+- Keep landing event-list state single-sourced in `useLandingEventsData` (`services/public-runtime/src/pages/landing/useLandingEventsData.ts`) via `createResource`; do not reintroduce parallel `createStore` mirrors for the same payload.
+- Keep landing city-context state/navigation in `services/public-runtime/src/pages/landing/useLandingCityContext.ts`; keep `Landing.tsx` focused on orchestration.
+- Keep landing poster-event bridge (publish/delete refetch deferral, like/unlike forwarding) in `services/public-runtime/src/pages/landing/useLandingPosterEventBridge.ts`; keep `Landing.tsx` focused on orchestration.
 - Keep landing session-like reconciliation (`profile` likes + optimistic session likes/unlikes) in `services/public-runtime/src/pages/landing/useSessionLikes.ts`; keep `Landing.tsx` focused on orchestration.
 - Keep landing source/non-past/past/event-type-tab derivation and active-tab filtering in `services/public-runtime/src/pages/landing/useLandingEventFilters.ts`; keep `Landing.tsx` focused on orchestration wiring.
 - Keep landing featured/grid dedupe policy in `useLandingEventFilters` (`featuredPosterIds` + `excludeFeaturedPosterIds`) driven by `showHero` in `Landing.tsx`; preserve featured items in search/non-hero contexts and avoid dedupe when it would collapse pagination visibility.
@@ -67,6 +69,9 @@ Use this file for work in `services/public-runtime`.
 - Keep MCP documentation copy/tables/snippet catalogs in `services/public-runtime/src/content/mcp/referenceContent.ts`; keep `src/pages/MCPConnect.tsx` focused on route orchestration and interactions.
 - Keep MCP token lifecycle and metadata formatting in `services/public-runtime/src/pages/mcp/useMcpTokenManager.ts`; keep `src/pages/MCPConnect.tsx` focused on orchestration and rendering.
 - Keep MCP scrollspy/hash-section orchestration in `services/public-runtime/src/pages/mcp/useMcpScrollSpy.ts`; keep `src/pages/MCPConnect.tsx` focused on route composition.
+- Keep MCP toggle-state signals and scroll-jump prevention in `services/public-runtime/src/pages/mcp/useAdvancedSettings.ts`; keep `src/pages/MCPConnect.tsx` focused on orchestration.
+- Keep MCP doc-section rendering (overview, quickstart, auth, transport, tools, workflows, limits, errors, security, FAQ), `CodeSnippet`, `TokenSetupContent`, and inline-code/YAML-list utilities in `services/public-runtime/src/pages/mcp/McpSections.tsx`; keep `src/pages/MCPConnect.tsx` as a thin orchestrator.
+- Keep MCP deployment-environment types in `services/public-runtime/src/pages/mcp/mcpDeploymentTypes.ts`; re-export from `MCPConnect.tsx` for backward compatibility.
 - Keep UploadModal success-step static copy in `services/public-runtime/src/content/upload/successContent.ts`; keep `StepSuccess.tsx` focused on presentation/actions.
 - Keep PulseScriptRenderer sanitizer/embed static config in `services/public-runtime/src/content/pulse-script/rendererConfig.ts`; keep `PulseScriptRenderer.tsx` focused on rendering and interaction wiring.
 - Keep PulseScript markdown renderer parser-adapter wrappers in `services/public-runtime/src/lib/pulse-script/rendererParserAdapters.ts`; keep `renderer.ts` focused on rendering rules/output formatting.

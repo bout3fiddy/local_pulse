@@ -5,6 +5,7 @@ from typing import Any
 from uuid import UUID
 
 from local_pulse.mcp.protocol.errors import MCPError, forbidden, invalid_params
+from local_pulse.mcp.repositories.draft_repository import compute_draft_publishability
 from local_pulse.mcp.services._handler_helpers import (
     DRAFT_RETURN_COLUMNS,
     _fetch_draft_for_owner,
@@ -14,7 +15,6 @@ from local_pulse.mcp.services._handler_helpers import (
     _serialize_draft_row,
 )
 from local_pulse.mcp.services.draft_payload_helpers import build_draft_update_payload
-from local_pulse.mcp.services.tool_handlers import _compute_draft_publishability
 from local_pulse.mcp.tools.registry import ToolContext
 from local_pulse.mcp.tools.schemas import (
     DraftCreateArgs,
@@ -23,7 +23,7 @@ from local_pulse.mcp.tools.schemas import (
     DraftSaveArgs,
     DraftUpdateArgs,
 )
-from local_pulse.shared.constants import DRAFTS_PAGE_LIMIT
+from local_pulse.shared.status_constants import DRAFTS_PAGE_LIMIT
 
 
 def _draft_compact(draft: dict[str, Any]) -> dict[str, Any]:
@@ -130,7 +130,7 @@ async def drafts_get_handler(args: DraftGetArgs, context: ToolContext) -> dict[s
         raise MCPError(code=-32004, message="Draft not found", http_status=404)
 
     draft = _serialize_draft_row(row)
-    readiness = await _compute_draft_publishability(
+    readiness = await compute_draft_publishability(
         draft_id=draft_id,
         draft_payload=draft,
         user_email=principal.user_email,

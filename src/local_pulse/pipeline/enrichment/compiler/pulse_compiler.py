@@ -23,11 +23,15 @@ import time
 from dataclasses import dataclass
 from html import unescape
 from pathlib import Path
+from typing import Any
 
 import asyncpg
 
 from local_pulse.integrations.openrouter.client import OpenRouterClient
-from local_pulse.pipeline.compiler.search_blob_extractor import extract_search_blob
+from local_pulse.pipeline.compiler.indexing_payload import build_indexing_payload
+from local_pulse.pipeline.compiler.search_blob_extractor import (
+    build_search_blob_from_payload,
+)
 from local_pulse.pipeline.enrichment.compiler.spotify_dedupe import (
     SpotifyEmbedManager,
 )
@@ -310,9 +314,31 @@ class PulseScriptCompiler:
         *,
         poster_id: str,
         pulse_script: str,
-        region: str | None,
+        region: str | None,  # noqa: ARG002 -- kept for API compatibility
     ) -> None:
-        search_blob = extract_search_blob(pulse_script, region=region)
+        # Load structured upstream data for direct indexing
+        events, entities, vision_context = await self.repository.load_vision_data(
+            poster_id,
+        )
+        venue_data = await self.repository.load_venue_data(poster_id)
+
+        # Build vision_result dict from stored components
+        vision_result: dict[str, Any] = {}
+        if events is not None:
+            vision_result["events"] = events if isinstance(events, list) else []
+        if entities is not None:
+            vision_result["entities"] = entities if isinstance(entities, list) else []
+        if vision_context is not None:
+            vision_result["vision_context"] = (
+                vision_context if isinstance(vision_context, dict) else {}
+            )
+
+        payload = build_indexing_payload(
+            vision_result=vision_result,
+            venue_data=venue_data if isinstance(venue_data, dict) else None,
+        )
+        search_blob = build_search_blob_from_payload(payload, pulse_script=pulse_script)
+
         await self.repository.store_compilation_result(
             poster_id,
             pulse_script,

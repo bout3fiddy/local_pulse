@@ -5,8 +5,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from local_pulse.ingestion.core.poster_repository import PosterRepository, STATUS_COMPILED
+from local_pulse.ingestion.core.poster_repository import STATUS_COMPILED, PosterRepository
 from local_pulse.ingestion.core.types import IngestionMetadata
+from local_pulse.ingestion.core.venue_data import VenueData
 from local_pulse.shared.constants import UNKNOWN_REGION
 
 
@@ -96,7 +97,7 @@ async def test_insert_poster_derives_region_from_location_hint(
 
     metadata = IngestionMetadata(location_hint="Austin, United States")
 
-    with patch("local_pulse.ingestion.core.poster_repository.get_country_code", return_value="US"):
+    with patch("local_pulse.ingestion.core.region_resolver.get_country_code", return_value="US"):
         await repository.insert_poster(
             stored_path="gs://bucket/poster.jpg",
             content_hash="hash-789",
@@ -146,28 +147,26 @@ async def test_merge_metadata_if_missing_prefers_existing_values(
     assert args[8] == UNKNOWN_REGION
 
 
-def test_merge_venue_data_handles_invalid_existing_sequence(
-    mock_db_pool: MagicMock,
-) -> None:
+def test_merge_venue_data_handles_invalid_existing_sequence() -> None:
     """Invalid stored venue_data should not break merging."""
-    repository = PosterRepository(mock_db_pool, MagicMock())
     existing = ["broken"]  # Mimics malformed JSON decode or bad DB data.
     incoming = {"address": "New York", "place_id": "abc123"}
 
-    merged = repository._merge_venue_data(existing, incoming)
+    existing_data = VenueData.from_value(existing)
+    incoming_data = VenueData.from_value(incoming)
+    merged = existing_data.merge_missing(incoming_data).values
 
     assert merged == incoming
 
 
-def test_merge_venue_data_parses_json_string(
-    mock_db_pool: MagicMock,
-) -> None:
+def test_merge_venue_data_parses_json_string() -> None:
     """Venue data JSON stored as string should be parsed before merge."""
-    repository = PosterRepository(mock_db_pool, MagicMock())
     existing_json = json.dumps({"address": "Old City", "place_id": "old"})
     incoming = {"address": "", "place_id": "new", "provider": "google"}
 
-    merged = repository._merge_venue_data(existing_json, incoming)
+    existing_data = VenueData.from_value(existing_json)
+    incoming_data = VenueData.from_value(incoming)
+    merged = existing_data.merge_missing(incoming_data).values
 
     assert merged == {
         "address": "Old City",
@@ -176,14 +175,13 @@ def test_merge_venue_data_parses_json_string(
     }
 
 
-def test_merge_venue_data_skips_none_values_in_sequence(
-    mock_db_pool: MagicMock,
-) -> None:
+def test_merge_venue_data_skips_none_values_in_sequence() -> None:
     """Sequence inputs should ignore None values like dict inputs."""
-    repository = PosterRepository(mock_db_pool, MagicMock())
     existing = [["address", None], ["place_id", "abc123"]]
     incoming = None
 
-    merged = repository._merge_venue_data(existing, incoming)
+    existing_data = VenueData.from_value(existing)
+    incoming_data = VenueData.from_value(incoming)
+    merged = existing_data.merge_missing(incoming_data).values
 
     assert merged == {"place_id": "abc123"}

@@ -20,6 +20,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
+from local_pulse.pipeline.enrichment.constants import WEBSITE_SCRAPER_MAX_STRUCTURED_CHARS
 from local_pulse.pipeline.enrichment.scrapers.website_scraper import (
     _build_structured_excerpt,
     _extract_and_clean_html,
@@ -30,7 +31,6 @@ from local_pulse.pipeline.enrichment.scrapers.website_scraper_fallback import (
     _build_fallback_candidates,
     _extract_domain_hint,
 )
-from local_pulse.shared.constants import WEBSITE_SCRAPER_MAX_STRUCTURED_CHARS
 from local_pulse.shared.url_validator import URLValidationError
 
 # =============================================================================

@@ -7,15 +7,17 @@ from unittest.mock import patch
 
 import pytest
 
-from local_pulse.shared.constants import (
-    GOOGLE_PLACES_DEFAULT_MAX_RESULTS,
-    GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS,
+from local_pulse.pipeline.enrichment.constants import (
     SPOTIFY_API_TIMEOUT_SECONDS,
     SPOTIFY_DEFAULT_MARKET,
     SPOTIFY_DEFAULT_SEARCH_LIMIT,
     SPOTIFY_MAX_RETRIES,
 )
 from local_pulse.shared.entity_types import PosterResultBase
+from local_pulse.shared.venue_constants import (
+    GOOGLE_PLACES_DEFAULT_MAX_RESULTS,
+    GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS,
+)
 
 EXPECTED_GOOGLE_PLACES_DEFAULT_MAX_RESULTS = 20
 EXPECTED_GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS = 15.0

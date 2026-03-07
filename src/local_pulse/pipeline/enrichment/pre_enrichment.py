@@ -37,7 +37,7 @@ Design Decisions:
 import logging
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import asyncpg
 
@@ -59,6 +59,12 @@ from local_pulse.pipeline.enrichment.services.vision_storage import VisionStorag
 from local_pulse.shared.constants import MIN_LIST_DISPLAY_LIMIT
 from local_pulse.shared.entity_types import PosterResultBase
 from local_pulse.shared.image_ingestor import ImageIngestor
+
+if TYPE_CHECKING:
+    from local_pulse.pipeline.enrichment.core.base_processor import (
+        EventRepositoryProtocol,
+        PosterRepositoryProtocol,
+    )
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +117,8 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         db_pool: asyncpg.Pool,
         config: WorkerConfig,
         *,
+        poster_repo: "PosterRepositoryProtocol | None" = None,
+        event_repo: "EventRepositoryProtocol | None" = None,
         vision_processor: VisionProcessorProtocol | None = None,
         content_moderator: ContentModeratorProtocol | None = None,
         venue_resolver: VenueResolverProtocol | None = None,
@@ -119,24 +127,35 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         """
         Initialize pre-enrichment processor.
 
-        DIP: Services are injected as abstractions (Protocols). If not provided,
-        creates default concrete implementations for backward compatibility.
+        DIP: Repositories and services are injected as abstractions (Protocols).
+        If not provided, creates default concrete implementations for backward
+        compatibility.  Prefer using ``build_pre_enrichment_processor`` from
+        the ``wiring`` package for production assembly.
 
         @param db_pool: Database connection pool
         @param config: Worker configuration
+        @param poster_repo: Optional poster repository (DIP)
+        @param event_repo: Optional event repository (DIP)
         @param vision_processor: Optional vision processor (DIP)
         @param content_moderator: Optional content moderator (DIP)
         @param venue_resolver: Optional venue resolver (DIP)
         @param vision_storage: Optional vision storage (DIP)
         """
-        # DIP: Create repositories for base class
-        from local_pulse.pipeline.enrichment.repositories import EventRepository, PosterRepository
+        # DIP: Accept injected repositories or create defaults
+        if poster_repo is None or event_repo is None:
+            from local_pulse.pipeline.enrichment.repositories import (
+                EventRepository,
+                PosterRepository,
+            )
+
+            poster_repo = poster_repo or PosterRepository(db_pool)
+            event_repo = event_repo or EventRepository(db_pool)
 
         super().__init__(
             db_pool,
             config,
-            poster_repo=PosterRepository(db_pool),
-            event_repo=EventRepository(db_pool),
+            poster_repo=poster_repo,
+            event_repo=event_repo,
         )
 
         # DIP: Accept injected services or create defaults

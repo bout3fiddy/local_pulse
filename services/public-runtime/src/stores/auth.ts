@@ -9,6 +9,7 @@ import { createSignal } from 'solid-js';
 import { getAuthConfig, getSignInUrl, refreshAccessToken, getLogoutUrl } from '@/lib/workos';
 import type { SignInOptions } from '@/lib/workos';
 import { api } from '@/lib/api';
+import { buildAuthHeaders } from '@/lib/api/auth';
 import type { AuthConfig, AuthUser, AuthSession, UserProfile } from '@/types/auth';
 import { submitAuthCompletedTelemetry, submitAuthStartedTelemetry } from '@/lib/telemetry';
 
@@ -189,9 +190,7 @@ function createAuthService(state: AuthStateStore): AuthService {
 
     try {
       return await api.get<UserProfile>('/users/me', {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: buildAuthHeaders(token),
       });
     } catch {
       // Safe fallback: profile data is optional for core navigation.

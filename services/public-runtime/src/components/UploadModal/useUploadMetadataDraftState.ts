@@ -3,7 +3,7 @@ import type { Accessor } from 'solid-js';
 import { createDraft, updateDraft } from '@/lib/api/drafts';
 import { handleAuthError } from '@/lib/api/authErrors';
 import { showErrorWithFallback } from '@/lib/toast/showErrorWithFallback';
-import { showError } from '@/stores/toast';
+import { showError } from '@/lib/toast/runtime';
 import { buildDraftPayload } from './draftHelpers';
 import type { UploadMediaItem, UploadState } from './types';
 

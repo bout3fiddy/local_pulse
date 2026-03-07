@@ -19,7 +19,7 @@ Example Usage:
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -29,7 +29,10 @@ from local_pulse.pipeline.enrichment.compiler.pulse_compiler import (
     PromptLoader,
     PulseScriptCompiler,
 )
-from local_pulse.pipeline.enrichment.repositories.compiler_repository import CompilationState, CompilerRepository
+from local_pulse.pipeline.enrichment.repositories.compiler_repository import (
+    CompilationState,
+    CompilerRepository,
+)
 
 # --- Fixtures ---
 
@@ -74,6 +77,14 @@ def mock_repository() -> MagicMock:
         return_value="# Test Context Document\n\nEvent details here."
     )
     repo.load_poster_region = AsyncMock(return_value=None)
+    repo.load_vision_data = AsyncMock(
+        return_value=(
+            [{"title": "Test Event", "performers": ["Artist 1"]}],
+            [{"name": "Artist 1", "entity_type": "musical_performer"}],
+            {"event_type": "concert", "genre_hints": ["rock"]},
+        )
+    )
+    repo.load_venue_data = AsyncMock(return_value=None)
     repo.store_compilation_result = AsyncMock()
     return repo
 
@@ -82,9 +93,7 @@ def mock_repository() -> MagicMock:
 def mock_llm_client() -> MagicMock:
     """Mock LLM client that returns valid Pulse Script."""
     client = MagicMock()
-    client.generate_text_async = AsyncMock(
-        side_effect=["# Event Title\n\nCompiled event content."]
-    )
+    client.generate_text_async = AsyncMock(side_effect=["# Event Title\n\nCompiled event content."])
     return client
 
 
@@ -432,14 +441,13 @@ class TestPulseScriptCompilerCompile:
             '{"credits": []}',
         ]
 
-        with patch(
-            "local_pulse.pipeline.enrichment.compiler.pulse_compiler.extract_search_blob",
-            return_value={"title": "Test Event", "venue_city": "Amsterdam"},
-        ):
-            result = await compiler.compile("test-poster-123")
+        result = await compiler.compile("test-poster-123")
 
         assert result.success is True
         mock_repository.store_compilation_result.assert_called_once()
+        # Verify the search blob was built from structured data (not markdown reparse)
+        mock_repository.load_vision_data.assert_called_once_with("test-poster-123")
+        mock_repository.load_venue_data.assert_called_once_with("test-poster-123")
 
     @pytest.mark.asyncio
     async def test_compile_passes_tracking_params(
@@ -494,10 +502,10 @@ class TestPulseScriptCompilerCompile:
         result = await compiler.compile("test-poster-123")
 
         assert result.success is True
-        assert result.pulse_script == '# M>O>S\n\nAT&T \'Live\' "Tonight"'
+        assert result.pulse_script == "# M>O>S\n\nAT&T 'Live' \"Tonight\""
         store_call = mock_repository.store_compilation_result.call_args
         assert store_call is not None
-        assert store_call.args[1] == '# M>O>S\n\nAT&T \'Live\' "Tonight"'
+        assert store_call.args[1] == "# M>O>S\n\nAT&T 'Live' \"Tonight\""
 
     @pytest.mark.asyncio
     async def test_compile_whitespace_only_returns_failure(
@@ -532,14 +540,11 @@ class TestPulseScriptCompilerHeadlinerDedupe:
 
         assert result == "https://open.spotify.com/artist/abc123"
 
-    def test_dedupe_removes_headliner_url_from_entities(self, compiler: PulseScriptCompiler) -> None:
+    def test_dedupe_removes_headliner_url_from_entities(
+        self, compiler: PulseScriptCompiler
+    ) -> None:
         url = "https://open.spotify.com/artist/abc123"
-        pulse_script = (
-            "# Event Title\n\n"
-            f"{url}\n\n"
-            "## Entity: Artist\n\n"
-            f"{url}\n"
-        )
+        pulse_script = f"# Event Title\n\n{url}\n\n## Entity: Artist\n\n{url}\n"
 
         result = compiler._dedupe_headliner_spotify(pulse_script, url)
 
@@ -547,12 +552,7 @@ class TestPulseScriptCompilerHeadlinerDedupe:
 
     def test_dedupe_keeps_first_when_only_in_entities(self, compiler: PulseScriptCompiler) -> None:
         url = "https://open.spotify.com/artist/abc123"
-        pulse_script = (
-            "# Event Title\n\n"
-            "## Entity: Artist\n\n"
-            f"{url}\n"
-            f"{url}\n"
-        )
+        pulse_script = f"# Event Title\n\n## Entity: Artist\n\n{url}\n{url}\n"
 
         result = compiler._dedupe_headliner_spotify(pulse_script, url)
 
@@ -560,15 +560,12 @@ class TestPulseScriptCompilerHeadlinerDedupe:
         assert result.split("## Entity:")[0].count(url) == 1
         assert "## Entity:" in result
 
-    def test_dedupe_removes_embed_variant_from_entities(self, compiler: PulseScriptCompiler) -> None:
+    def test_dedupe_removes_embed_variant_from_entities(
+        self, compiler: PulseScriptCompiler
+    ) -> None:
         url = "https://open.spotify.com/artist/abc123"
         embed_url = "https://open.spotify.com/embed/artist/abc123?utm_source=generator"
-        pulse_script = (
-            "# Event Title\n\n"
-            f"{url}\n\n"
-            "## Entity: Artist\n\n"
-            f"{embed_url}\n"
-        )
+        pulse_script = f"# Event Title\n\n{url}\n\n## Entity: Artist\n\n{embed_url}\n"
 
         result = compiler._dedupe_headliner_spotify(pulse_script, url)
 
@@ -581,11 +578,7 @@ class TestPulseScriptCompilerHeadlinerDedupe:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         url = "https://open.spotify.com/artist/abc123"
-        pulse_script = (
-            "# Event Title\n\n"
-            f"{url}\n"
-            f"{url}\n"
-        )
+        pulse_script = f"# Event Title\n\n{url}\n{url}\n"
 
         calls: list[tuple[str, int]] = []
 
@@ -601,15 +594,12 @@ class TestPulseScriptCompilerHeadlinerDedupe:
 
         assert ("duplicate_spotify_embed", 1) in calls
 
-    def test_dedupe_strips_non_headliner_spotify_in_main(self, compiler: PulseScriptCompiler) -> None:
+    def test_dedupe_strips_non_headliner_spotify_in_main(
+        self, compiler: PulseScriptCompiler
+    ) -> None:
         headliner_url = "https://open.spotify.com/artist/abc123"
         other_url = "https://open.spotify.com/artist/xyz999"
-        pulse_script = (
-            "# Event Title\n\n"
-            f"{other_url}\n\n"
-            "## Entity: Artist\n\n"
-            f"{headliner_url}\n"
-        )
+        pulse_script = f"# Event Title\n\n{other_url}\n\n## Entity: Artist\n\n{headliner_url}\n"
 
         result = compiler._dedupe_headliner_spotify(pulse_script, headliner_url)
 
@@ -626,7 +616,7 @@ class TestPulseScriptCompilerEntityNormalization:
 
         result = compiler._finalize_pulse_script(pulse_script, None)
 
-        assert result == 'M>O>S & Friends \'Night\' "Live"'
+        assert result == "M>O>S & Friends 'Night' \"Live\""
 
     def test_finalize_preserves_cleaned_output_when_unescape_fails(
         self,

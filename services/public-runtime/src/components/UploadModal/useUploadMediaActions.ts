@@ -1,5 +1,5 @@
 import type { Accessor, Setter } from 'solid-js';
-import { showError } from '@/stores/toast';
+import { showError } from '@/lib/toast/runtime';
 import { deleteDraftMedia, syncDraftMedia, uploadDraftMedia } from '@/lib/api/drafts';
 import { validateMediaFile, validateMediaSelection } from '@/utils/fileValidation';
 import type { FlowStep, UploadMediaItem, UploadState } from './types';

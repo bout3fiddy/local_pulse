@@ -1,4 +1,5 @@
 import type { Draft, DraftMedia } from '@/lib/api/drafts';
+import { fetchDraftMedia, getDraftImageUrl } from '@/lib/api/drafts';
 import { revokeObjectUrl } from '@/utils/objectUrl';
 import { getMediaType } from '@/utils/fileValidation';
 import type { UploadMediaItem, UploadState } from './types';
@@ -131,4 +132,35 @@ export function buildDraftState(
 
 export function findNextReviewDraftId(drafts: Draft[], excludedDraftId: string): string | null {
   return drafts.find((draft) => draft.id !== excludedDraftId && draft.status === 'ready')?.id ?? null;
+}
+
+/**
+ * Load media items for a draft, falling back to the legacy single-image
+ * path when the multi-media endpoint returns nothing.
+ *
+ * Returns an empty array when neither source yields media.
+ */
+export async function loadDraftMedia(
+  draftId: string,
+  draft: Pick<Draft, 'image_storage_path'>
+): Promise<UploadMediaItem[]> {
+  let mediaItems: UploadMediaItem[] = [];
+
+  try {
+    const draftMedia = await fetchDraftMedia(draftId);
+    mediaItems = mapDraftMediaItems(draftMedia);
+  } catch (err) {
+    console.warn('Draft media fetch failed, falling back to legacy image path:', err);
+  }
+
+  if (mediaItems.length === 0 && draft.image_storage_path) {
+    try {
+      const previewUrl = await getDraftImageUrl(draftId);
+      mediaItems = [buildLegacyDraftMediaItem(draft.image_storage_path, previewUrl)];
+    } catch (err) {
+      console.warn('Draft image URL fetch failed, continuing without preview:', err);
+    }
+  }
+
+  return mediaItems;
 }

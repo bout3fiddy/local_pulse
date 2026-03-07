@@ -1,18 +1,17 @@
 """
-Venue Resolution Service - Orchestrates venue resolution and storage.
+Venue Resolution Service - Orchestrates venue finding and storage.
 
 Purpose:
-    Coordinates venue finding, resolution via venue providers, and storage.
+    Coordinates venue finding and storage.
     Acts as the main entry point for venue operations.
 
 Responsibilities:
     - Orchestrate venue finding via VenueFinder
-    - Resolve venues via Google Places
     - Store venue entities to database
     - Handle caching of venue lookup data
 
 Design Principles:
-    - SRP: Orchestration, resolution, and storage (closely coupled operations)
+    - SRP: Orchestration and storage (closely coupled operations)
     - DIP: Accepts PlacesExtractor abstraction
     - Composition: Uses VenueFinder and VenueNameNormalizer for delegated work
 """
@@ -26,16 +25,12 @@ import asyncpg
 from local_pulse.pipeline.enrichment.protocols import (
     PlacesExtractorProtocol,
     VenueEntityStoreRequest,
-    VenueResolutionRequest,
 )
 from local_pulse.pipeline.enrichment.repositories.venue_repository import VenueRepository
 from local_pulse.pipeline.enrichment.services.venue_finder import VenueFinder
 from local_pulse.pipeline.enrichment.services.venue_name_normalizer import VenueNameNormalizer
 from local_pulse.pipeline.enrichment.services.venue_provider_policy import (
     VenueProviderIdentityPolicy,
-)
-from local_pulse.pipeline.enrichment.services.venue_resolution_delegate import (
-    VenueResolutionDelegate,
 )
 from local_pulse.pipeline.enrichment.services.venue_storage_delegate import (
     GENERIC_VENUE_WORDS,
@@ -96,12 +91,11 @@ class VenueResolutionResult:
 
 class VenueResolver:
     """
-    Service for resolving and storing venue entities.
+    Service for finding and storing venue entities.
 
-    Orchestrates the complete venue resolution flow:
+    Orchestrates the venue flow:
     1. Find venue entity (delegated to VenueFinder)
-    2. Resolve via venue lookup provider
-    3. Store entity to database
+    2. Store entity to database
 
     For venue finding and fallback extraction, delegates to VenueFinder.
     For name normalization, delegates to VenueNameNormalizer.
@@ -120,8 +114,8 @@ class VenueResolver:
 
         @param db_pool: Database connection pool
         @param places_extractor: Venue lookup extractor (optional)
-        @param finder: VenueFinder instance for venue finding (optional, creates default if not provided)
-        @param normalizer: VenueNameNormalizer instance for name normalization (optional, creates default if not provided)
+        @param finder: VenueFinder instance for venue finding (optional, creates default)
+        @param normalizer: VenueNameNormalizer instance (optional, creates default)
         """
         self._db_pool = db_pool
         self._repository = repository or (VenueRepository(db_pool) if db_pool else None)
@@ -129,7 +123,6 @@ class VenueResolver:
         self._finder = finder or VenueFinder()
         self._normalizer = normalizer or VenueNameNormalizer()
         self._provider_policy = VenueProviderIdentityPolicy()
-        self._resolution_delegate = VenueResolutionDelegate(provider_policy=self._provider_policy)
         self._storage_delegate = VenueStorageDelegate(
             venue_articles=VENUE_ARTICLES,
             generic_venue_words=GENERIC_VENUE_WORDS,
@@ -247,94 +240,6 @@ class VenueResolver:
         @return: City name or None
         """
         return self._normalizer.extract_city_from_place(venue_result)
-
-    # =========================================================================
-    # Resolution Methods - Core responsibility
-    # =========================================================================
-
-    async def resolve_venue(
-        self,
-        venue_entity: dict[str, Any],
-        location_hint: str | None,
-        _poster_text: str = "",  # noqa: ARG002 - Reserved for future city extraction
-        poster_id: str | None = None,
-        run_id: str | None = None,
-        stage: str | None = None,
-    ) -> dict[str, Any] | None:
-        """
-        Resolve venue via provider lookup with dynamic location.
-
-        @param venue_entity: Venue entity from vision extraction
-        @param location_hint: Location hint for disambiguation
-        @param _poster_text: Reserved for future city context extraction
-        @param poster_id: Poster UUID for logging
-        @param run_id: Run UUID for logging
-        @param stage: Stage name for logging
-        @return: Resolved venue data or None
-        """
-        return await self._resolution_delegate.resolve_venue(
-            places_extractor=self.places_extractor,
-            venue_entity=venue_entity,
-            location_hint=location_hint,
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
-        )
-
-    async def resolve_venue_with_fallback(
-        self,
-        request: VenueResolutionRequest,
-    ) -> dict[str, Any] | None:
-        """
-        Try venue resolution with fallback to alternatives if primary fails.
-
-        Sorts venues by importance_score and tries each until one succeeds.
-
-        @param request: Structured venue-resolution workflow request
-        @return: Resolved venue data or None
-        """
-        if not request.all_venue_entities:
-            return None
-
-        sorted_venues = self._sort_venue_candidates(request.all_venue_entities)
-
-        logger.info(
-            f"   Trying venue resolution for {len(sorted_venues)} venue candidates "
-            f"(sorted by importance_score)"
-        )
-
-        return await self._resolve_venue_candidates(
-            sorted_venues,
-            request.location_hint,
-            request.poster_text,
-            request.poster_id,
-            request.run_id,
-            request.stage,
-        )
-
-    def _sort_venue_candidates(self, venues: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Sort venue candidates by importance score, descending."""
-        return self._resolution_delegate.sort_venue_candidates(venues)
-
-    async def _resolve_venue_candidates(
-        self,
-        sorted_venues: list[dict[str, Any]],
-        location_hint: str | None,
-        poster_text: str,
-        poster_id: str,
-        run_id: str,
-        stage: str,
-    ) -> dict[str, Any] | None:
-        return await self._resolution_delegate.resolve_venue_candidates(
-            sorted_venues=sorted_venues,
-            location_hint=location_hint,
-            poster_text=poster_text,
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
-            resolve_venue=self.resolve_venue,
-            provider_label=self._get_provider_label(),
-        )
 
     # =========================================================================
     # Storage Methods - Core responsibility
@@ -480,9 +385,9 @@ class VenueResolver:
         """Log venue storage result."""
         if venue_data:
             provider_label = venue_data.get("provider") or self._get_provider_label()
-            logger.info(f"💾 Stored venue entity with {provider_label}: {venue_name}")
+            logger.info(f"Stored venue entity with {provider_label}: {venue_name}")
         else:
-            logger.info(f"💾 Stored venue entity (no venue lookup): {venue_name}")
+            logger.info(f"Stored venue entity (no venue lookup): {venue_name}")
 
     async def _update_existing_venue_entity(
         self,
@@ -582,22 +487,8 @@ class VenueResolver:
 
     def _get_provider_value(self) -> str | None:
         """Return provider identifier from extractor if available."""
-        return self._resolution_delegate.get_provider_value(self.places_extractor)
+        return self._provider_policy.get_provider_value(self.places_extractor)
 
     def _get_provider_label(self) -> str:
         """Human-readable provider label for logs."""
-        return self._resolution_delegate.get_provider_label(self.places_extractor)
-
-    def _get_place_name(self, place: dict[str, Any]) -> str:
-        """Extract display name from provider result."""
-        return self._resolution_delegate.get_place_name(place)
-
-    def _build_venue_result(
-        self, place: dict[str, Any], venue_entity: dict[str, Any]
-    ) -> dict[str, Any]:
-        """Build venue result dict from provider data."""
-        return self._resolution_delegate.build_venue_result(
-            place=place,
-            venue_entity=venue_entity,
-            provider=self._get_provider_value(),
-        )
+        return self._provider_policy.get_provider_label(self.places_extractor)

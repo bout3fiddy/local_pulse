@@ -132,7 +132,7 @@ vi.mock('@/stores/auth', () => ({
   getAccessToken: () => tokenValue,
 }));
 
-vi.mock('@/stores/toast', async () => (await import('@/test-utils/mockToast')).mockToastStore());
+vi.mock('@/lib/toast/runtime', async () => (await import('@/test-utils/mockToast')).mockToastStore());
 
 vi.mock('@/lib/api/drafts', () => ({
   fetchDrafts: () => fetchDraftsMock(),
@@ -179,12 +179,12 @@ vi.mock('@/utils/objectUrl', () => ({
 
 vi.mock('@/utils/event', () => ({
   closeEventHash: () => closeEventHashMock(),
-  createEventSummaryFallback: () => ({
-    poster_id: 'poster-1',
+  createEventSummaryFallback: (input: { posterId: string; posterUrl?: string; published?: boolean }) => ({
+    poster_id: input.posterId,
     title: 'Event',
-    poster_url: '/poster.jpg',
+    poster_url: input.posterUrl ?? '/poster.jpg',
     poster_media: [],
-    published: false,
+    published: input.published ?? false,
     schedule: null,
     event_datetime: null,
     event_datetimes: null,
@@ -208,34 +208,6 @@ vi.mock('@/utils/event', () => ({
     rejection_details: null,
   }),
   createEventSummaryFromDetail: (...args: unknown[]) => createEventSummaryFromDetailMock(...args),
-  createEventSummaryFromUserPoster: () => ({
-    poster_id: 'poster-2',
-    title: 'Poster',
-    poster_url: '/poster.jpg',
-    poster_media: [],
-    published: true,
-    schedule: null,
-    event_datetime: null,
-    event_datetimes: null,
-    location: null,
-    venue_name: null,
-    venue_city: null,
-    venue_maps_url: null,
-    performers: null,
-    pricing: null,
-    overall_theme: null,
-    atmosphere: null,
-    atmosphere_tags: null,
-    event_type: null,
-    is_recurring: false,
-    recurrence_pattern: null,
-    is_multi_day: false,
-    is_series_instance: false,
-    series_name: null,
-    is_rejected: false,
-    rejection_reason: null,
-    rejection_details: null,
-  }),
   createEventSlug: () => 'poster',
   openEventHash: (...args: unknown[]) => openEventHashMock(...args),
 }));
@@ -977,7 +949,7 @@ describe('useUploadModalState', () => {
       };
 
       state.handleSelectPublished(poster);
-      expect(state.previewEvent()?.poster_id).toBe('poster-2');
+      expect(state.previewEvent()?.poster_id).toBe('poster-9');
       expect(openEventHashMock).toHaveBeenCalledWith('poster', state.previewEvent());
 
       state.handlePreviewClose();

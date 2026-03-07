@@ -11,118 +11,69 @@ export interface PosterLikeDetail {
   posterId: string;
 }
 
-export function dispatchPosterPublished(posterId: string): void {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(
-    new CustomEvent<PosterPublishedDetail>(POSTER_PUBLISHED_EVENT, {
-      detail: { posterId },
-    })
-  );
-}
+// ---------------------------------------------------------------------------
+// Generic typed-event factories
+// ---------------------------------------------------------------------------
 
-export function dispatchPosterDeleted(posterId: string): void {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(
-    new CustomEvent<PosterPublishedDetail>(POSTER_DELETED_EVENT, {
-      detail: { posterId },
-    })
-  );
-}
-
-export function onPosterPublished(
-  handler: (detail: PosterPublishedDetail) => void
-): () => void {
-  if (typeof window === 'undefined') {
-    return () => {};
-  }
-
-  const listener = (event: Event) => {
-    const customEvent = event as CustomEvent<PosterPublishedDetail>;
-    if (!customEvent.detail?.posterId) return;
-    handler(customEvent.detail);
-  };
-
-  window.addEventListener(POSTER_PUBLISHED_EVENT, listener);
-
-  return () => {
-    window.removeEventListener(POSTER_PUBLISHED_EVENT, listener);
+function createTypedEventDispatcher<T extends { posterId: string }>(
+  eventName: string
+): (posterId: string) => void {
+  return (posterId: string): void => {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(
+      new CustomEvent<T>(eventName, {
+        detail: { posterId } as T,
+      })
+    );
   };
 }
 
-export function onPosterDeleted(
-  handler: (detail: PosterPublishedDetail) => void
-): () => void {
-  if (typeof window === 'undefined') {
-    return () => {};
-  }
+function createTypedEventListener<T extends { posterId: string }>(
+  eventName: string
+): (handler: (detail: T) => void) => () => void {
+  return (handler: (detail: T) => void): (() => void) => {
+    if (typeof window === 'undefined') {
+      return () => {};
+    }
 
-  const listener = (event: Event) => {
-    const customEvent = event as CustomEvent<PosterPublishedDetail>;
-    if (!customEvent.detail?.posterId) return;
-    handler(customEvent.detail);
-  };
+    const listener = (event: Event) => {
+      const customEvent = event as CustomEvent<T>;
+      if (!customEvent.detail?.posterId) return;
+      handler(customEvent.detail);
+    };
 
-  window.addEventListener(POSTER_DELETED_EVENT, listener);
+    window.addEventListener(eventName, listener);
 
-  return () => {
-    window.removeEventListener(POSTER_DELETED_EVENT, listener);
-  };
-}
-
-export function dispatchPosterLiked(posterId: string): void {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(
-    new CustomEvent<PosterLikeDetail>(POSTER_LIKED_EVENT, {
-      detail: { posterId },
-    })
-  );
-}
-
-export function dispatchPosterUnliked(posterId: string): void {
-  if (typeof window === 'undefined') return;
-  window.dispatchEvent(
-    new CustomEvent<PosterLikeDetail>(POSTER_UNLIKED_EVENT, {
-      detail: { posterId },
-    })
-  );
-}
-
-export function onPosterLiked(
-  handler: (detail: PosterLikeDetail) => void
-): () => void {
-  if (typeof window === 'undefined') {
-    return () => {};
-  }
-
-  const listener = (event: Event) => {
-    const customEvent = event as CustomEvent<PosterLikeDetail>;
-    if (!customEvent.detail?.posterId) return;
-    handler(customEvent.detail);
-  };
-
-  window.addEventListener(POSTER_LIKED_EVENT, listener);
-
-  return () => {
-    window.removeEventListener(POSTER_LIKED_EVENT, listener);
+    return () => {
+      window.removeEventListener(eventName, listener);
+    };
   };
 }
 
-export function onPosterUnliked(
-  handler: (detail: PosterLikeDetail) => void
-): () => void {
-  if (typeof window === 'undefined') {
-    return () => {};
-  }
+// ---------------------------------------------------------------------------
+// Public API — signatures unchanged
+// ---------------------------------------------------------------------------
 
-  const listener = (event: Event) => {
-    const customEvent = event as CustomEvent<PosterLikeDetail>;
-    if (!customEvent.detail?.posterId) return;
-    handler(customEvent.detail);
-  };
+export const dispatchPosterPublished =
+  createTypedEventDispatcher<PosterPublishedDetail>(POSTER_PUBLISHED_EVENT);
 
-  window.addEventListener(POSTER_UNLIKED_EVENT, listener);
+export const dispatchPosterDeleted =
+  createTypedEventDispatcher<PosterPublishedDetail>(POSTER_DELETED_EVENT);
 
-  return () => {
-    window.removeEventListener(POSTER_UNLIKED_EVENT, listener);
-  };
-}
+export const dispatchPosterLiked =
+  createTypedEventDispatcher<PosterLikeDetail>(POSTER_LIKED_EVENT);
+
+export const dispatchPosterUnliked =
+  createTypedEventDispatcher<PosterLikeDetail>(POSTER_UNLIKED_EVENT);
+
+export const onPosterPublished =
+  createTypedEventListener<PosterPublishedDetail>(POSTER_PUBLISHED_EVENT);
+
+export const onPosterDeleted =
+  createTypedEventListener<PosterPublishedDetail>(POSTER_DELETED_EVENT);
+
+export const onPosterLiked =
+  createTypedEventListener<PosterLikeDetail>(POSTER_LIKED_EVENT);
+
+export const onPosterUnliked =
+  createTypedEventListener<PosterLikeDetail>(POSTER_UNLIKED_EVENT);

@@ -100,7 +100,9 @@ class TestEntityEnrichmentRunner:
 
         entities = [{"name": "Artist", "entity_type": "musical_performer"}]
 
-        enriched, hits, misses = await runner.enrich_entities(entities, context=EnrichmentContext(region="NL"))
+        enriched, hits, misses = await runner.enrich_entities(
+            entities, context=EnrichmentContext(region="NL")
+        )
 
         assert hits == 1
         assert misses == 0
@@ -140,7 +142,9 @@ class TestEntityEnrichmentRunner:
 
         entities = [{"name": "Artist", "entity_type": "musical_performer"}]
 
-        enriched, hits, misses = await runner.enrich_entities(entities, context=EnrichmentContext(region="NL"))
+        enriched, hits, misses = await runner.enrich_entities(
+            entities, context=EnrichmentContext(region="NL")
+        )
 
         assert hits == 0
         assert misses == 1
@@ -181,7 +185,9 @@ class TestEntityEnrichmentRunner:
 
         entities = [{"name": "Collective", "entity_type": "organization"}]
 
-        enriched, hits, misses = await runner.enrich_entities(entities, context=EnrichmentContext(region="NL"))
+        enriched, hits, misses = await runner.enrich_entities(
+            entities, context=EnrichmentContext(region="NL")
+        )
 
         assert hits == 0
         assert misses == 1
@@ -215,7 +221,9 @@ class TestEntityEnrichmentRunner:
 
         entities = [{"name": "Artist", "entity_type": "musical_performer"}]
 
-        enriched, hits, misses = await runner.enrich_entities(entities, context=EnrichmentContext(region="NL"))
+        enriched, hits, misses = await runner.enrich_entities(
+            entities, context=EnrichmentContext(region="NL")
+        )
 
         assert hits == 0
         assert misses == 1
@@ -255,7 +263,9 @@ class TestEntityEnrichmentRunner:
 
         entities = [{"name": "Artist", "entity_type": "musical_performer"}]
 
-        enriched, hits, misses = await runner.enrich_entities(entities, context=EnrichmentContext(region="NL"))
+        enriched, hits, misses = await runner.enrich_entities(
+            entities, context=EnrichmentContext(region="NL")
+        )
 
         assert hits == 0
         assert misses == 1
@@ -299,7 +309,9 @@ class TestEntityEnrichmentRunner:
 
         entities = [{"name": "Artist", "entity_type": "musical_performer"}]
 
-        enriched, hits, misses = await runner.enrich_entities(entities, context=EnrichmentContext(region="NL"))
+        enriched, hits, misses = await runner.enrich_entities(
+            entities, context=EnrichmentContext(region="NL")
+        )
 
         assert hits == 0
         assert misses == 1
@@ -335,7 +347,9 @@ class TestEntityEnrichmentRunner:
             }
         ]
 
-        enriched, hits, misses = await runner.enrich_entities(entities, context=EnrichmentContext(region="NL"))
+        enriched, hits, misses = await runner.enrich_entities(
+            entities, context=EnrichmentContext(region="NL")
+        )
 
         assert hits == 0
         assert misses == 1
@@ -353,10 +367,7 @@ class DummyProviderRegistry:
 class DummyProvider:
     def __init__(self, extractor: object | None = None) -> None:
         self.provider_name = "spotify"
-        self._extractor = extractor
-
-    def get_extractor(self) -> object | None:
-        return self._extractor
+        self.extractor = extractor
 
 
 class TestDeepEnrichmentProcessorInit:
@@ -388,11 +399,8 @@ class TestDeepEnrichmentProcessorRegistry:
             provider_name = "spotify"
 
             def __init__(self, spotify_extractor: object, entity_validator: object) -> None:
-                self._extractor = spotify_extractor
+                self.extractor = spotify_extractor
                 self._validator = entity_validator
-
-            def get_extractor(self) -> object:
-                return self._extractor
 
         monkeypatch.setattr(
             "local_pulse.pipeline.enrichment.deep_enrichment.SpotifyExtractor",
@@ -425,7 +433,7 @@ class TestDeepEnrichmentProcessorRegistry:
         }.issubset(provider_names)
 
         spotify_provider = next(p for p in providers if p.provider_name == "spotify")
-        assert spotify_provider.get_extractor() is created_extractor
+        assert spotify_provider.extractor is created_extractor
 
     def test_create_default_registry_handles_spotify_failure(
         self, monkeypatch: pytest.MonkeyPatch
@@ -433,7 +441,9 @@ class TestDeepEnrichmentProcessorRegistry:
         def _raise_error(*args: object, **kwargs: object) -> None:
             raise RuntimeError("boom")
 
-        monkeypatch.setattr("local_pulse.pipeline.enrichment.deep_enrichment.SpotifyExtractor", _raise_error)
+        monkeypatch.setattr(
+            "local_pulse.pipeline.enrichment.deep_enrichment.SpotifyExtractor", _raise_error
+        )
 
         processor = object.__new__(DeepEnrichmentProcessor)
         processor.entity_validator = MagicMock()
@@ -668,9 +678,7 @@ class TestDeepEnrichmentProcessorExecute:
         processor._entity_store = MagicMock()
         processor._entity_store.store_entities = AsyncMock()
         processor._context_updater = MagicMock()
-        processor._context_updater.append_spotify_sections = AsyncMock(
-            return_value=("Base doc", 0)
-        )
+        processor._context_updater.append_spotify_sections = AsyncMock(return_value=("Base doc", 0))
 
         result = await processor._execute(POSTER_ID, RUN_ID)
 

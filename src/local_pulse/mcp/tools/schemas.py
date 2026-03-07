@@ -7,8 +7,8 @@ from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from local_pulse.public_runtime.utils.time_window import resolve_timezone_name
-from local_pulse.shared.constants import (
+from local_pulse.backend.time_utils import resolve_timezone_name
+from local_pulse.shared.entity_limits import (
     MAX_EXTRA_CONTEXT_LENGTH,
     MAX_LOCATION_HINT_LENGTH,
     MAX_URL_LENGTH,

@@ -1,6 +1,9 @@
 import { createSignal, createMemo, For, Show } from 'solid-js';
-import { ModalShell } from '@/components/ui';
-import { buildModalSurfaceClass } from '@/components/ui/modalPrimitives';
+import {
+  MODAL_SURFACE_MD,
+  ModalHeader,
+  ModalShell,
+} from '@/components/ui';
 import {
   SHARE_MODAL_COPY,
   SHARE_MODAL_OPTIONS,
@@ -10,7 +13,7 @@ import {
 import type { EventSummary } from '@/types/event';
 import { buildEventShareUrl } from '@/utils/event';
 import { copyWithToast } from '@/lib/clipboard/copyWithToast';
-import { showSuccess, showError } from '@/stores/toast';
+import { showSuccess, showError } from '@/lib/toast/runtime';
 import { submitCopyLinkTelemetry, submitShareClickedTelemetry } from '@/lib/telemetry';
 
 interface ShareModalProps {
@@ -33,12 +36,6 @@ function LinkIcon() {
 
 function ShareModal(props: ShareModalProps) {
   const [copied, setCopied] = createSignal(false);
-  const contentClass = () =>
-    buildModalSurfaceClass({
-      size: 'md',
-      mobileSheet: true,
-      scrollable: false,
-    });
 
   const shareUrl = createMemo(() => {
     return buildEventShareUrl(props.event);
@@ -122,19 +119,12 @@ function ShareModal(props: ShareModalProps) {
   };
 
   return (
-    <ModalShell open={props.open} onOpenChange={props.onOpenChange} contentClass={contentClass()}>
+    <ModalShell open={props.open} onOpenChange={props.onOpenChange} contentClass={MODAL_SURFACE_MD}>
       <div class="modal-sheet-handle" aria-hidden="true" />
-      <div class="flex items-center justify-between mb-4">
-        <h2 class="font-mono text-sm font-bold uppercase tracking-wider text-accent-blue">
-          {SHARE_MODAL_COPY.title}
-        </h2>
-        <button
-          type="button"
-          onClick={() => props.onOpenChange(false)}
-          class="close-btn"
-          aria-label="Close"
-        />
-      </div>
+      <ModalHeader
+        title={SHARE_MODAL_COPY.title}
+        onClose={() => props.onOpenChange(false)}
+      />
       <div class="flex flex-col gap-6">
         <div class="flex flex-wrap items-center justify-center gap-4 py-2">
           <For each={shareOptions}>

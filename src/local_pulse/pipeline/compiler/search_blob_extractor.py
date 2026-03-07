@@ -768,7 +768,9 @@ def extract_search_blob(pulse_script: str, *, region: str | None = None) -> dict
     """
     Extract searchable metadata from compiled Pulse Script.
 
-    This is the main public API, maintained for backwards compatibility.
+    Legacy path: reparses compiled markdown to recover structured fields.
+    Prefer ``build_search_blob_from_payload`` when an ``IndexingPayload`` is
+    available from upstream stages.
 
     @param pulse_script: Compiled Pulse Script markdown
     @param region: Optional region code to disambiguate date parsing
@@ -779,9 +781,64 @@ def extract_search_blob(pulse_script: str, *, region: str | None = None) -> dict
     return blob.to_dict()
 
 
+def build_search_blob_from_payload(
+    payload: "IndexingPayload",  # noqa: F821 -- forward ref resolved at runtime
+    *,
+    pulse_script: str = "",
+) -> dict[str, Any]:
+    """Build a search blob dict directly from a structured ``IndexingPayload``.
+
+    This is the preferred path: it avoids reparsing compiled markdown and
+    instead uses the structured data that was already available from the
+    vision analysis and venue resolution stages.
+
+    @param payload: Structured indexing payload from upstream stages
+    @param pulse_script: Compiled Pulse Script (used only for full_text generation)
+    @return: Dictionary with the same shape as ``extract_search_blob`` output
+    """
+    from local_pulse.pipeline.compiler.indexing_payload import IndexingPayload  # noqa: F811
+
+    if not isinstance(payload, IndexingPayload):
+        raise TypeError(f"Expected IndexingPayload, got {type(payload).__name__}")
+
+    # Build full_text from pulse_script if not provided on the payload
+    full_text = payload.full_text
+    if not full_text and pulse_script:
+        extractor = MarkdownFieldExtractor()
+        main_content = extractor.extract_main_content(pulse_script)
+        full_text = extractor.build_full_text(main_content)
+
+    return SearchBlob(
+        title=payload.title,
+        date=payload.date,
+        time=payload.time,
+        price=payload.price,
+        event_datetime=payload.event_datetime,
+        event_datetimes=list(payload.event_datetimes),
+        venue_name=payload.venue_name,
+        venue_address=payload.venue_address,
+        venue_city=payload.venue_city,
+        artists=list(payload.artists),
+        participants=list(payload.participants) or list(payload.artists),
+        tags=list(payload.tags),
+        genre_tags=list(payload.genre_tags),
+        vibe_tags=list(payload.vibe_tags),
+        style_tags=list(payload.style_tags),
+        mood_tags=list(payload.mood_tags),
+        type_tags=list(payload.type_tags),
+        event_type=payload.event_type,
+        is_recurring=payload.is_recurring,
+        recurrence_pattern=payload.recurrence_pattern,
+        is_multi_day=payload.is_multi_day,
+        ticketing_url=payload.ticketing_url,
+        full_text=full_text,
+    ).to_dict()
+
+
 # Export main function
 __all__ = [
     "extract_search_blob",
+    "build_search_blob_from_payload",
     "SearchBlobBuilder",
     "SearchBlob",
     "MarkdownFieldExtractor",

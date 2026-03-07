@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import { getAccessToken } from '@/stores/auth';
-import { showError, showSuccess } from '@/stores/toast';
+import { showError, showSuccess } from '@/lib/toast/runtime';
 import { showErrorWithFallback } from '@/lib/toast/showErrorWithFallback';
 import { deleteUserPoster, type UserPoster } from '@/lib/api/events';
 import {

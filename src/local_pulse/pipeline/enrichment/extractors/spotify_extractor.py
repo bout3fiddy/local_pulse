@@ -4,6 +4,13 @@ import logging
 from typing import Any
 
 from local_pulse.integrations.extractors.base import BaseAPIExtractor, TrackedOperationSpec
+from local_pulse.pipeline.enrichment.constants import (
+    SPOTIFY_API_TIMEOUT_SECONDS,
+    SPOTIFY_DEFAULT_MARKET,
+    SPOTIFY_DEFAULT_SEARCH_LIMIT,
+    SPOTIFY_MAX_RETRIES,
+    SPOTIFY_MAX_SEARCH_LIMIT,
+)
 from local_pulse.pipeline.enrichment.extractors.spotify_errors import (
     SpotifyAPIError,
     SpotifyConfigurationError,
@@ -18,13 +25,6 @@ from local_pulse.pipeline.enrichment.extractors.spotify_service_suggestions impo
 )
 from local_pulse.pipeline.enrichment.extractors.spotify_token_manager import SpotifyTokenManager
 from local_pulse.pipeline.metrics.cost_calculator import APIProvider
-from local_pulse.shared.constants import (
-    SPOTIFY_API_TIMEOUT_SECONDS,
-    SPOTIFY_DEFAULT_MARKET,
-    SPOTIFY_DEFAULT_SEARCH_LIMIT,
-    SPOTIFY_MAX_RETRIES,
-    SPOTIFY_MAX_SEARCH_LIMIT,
-)
 from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)

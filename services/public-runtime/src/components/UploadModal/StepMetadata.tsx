@@ -1,8 +1,14 @@
-import { createSignal, createMemo, For, Show } from 'solid-js';
-import type { StepProps } from './types';
-import { AutocompleteInput, Button, Input, type AutocompleteSuggestion } from '@/components/ui';
-import { fetchVenueSuggestions, type VenueSuggestion } from '@/lib/api';
-import { useUploadMetadataDraftState } from './useUploadMetadataDraftState';
+import { createSignal, createMemo, For, Show } from "solid-js";
+import type { StepProps } from "./types";
+import {
+  AutocompleteInput,
+  Button,
+  Input,
+  type AutocompleteSuggestion,
+} from "@/components/ui";
+import { fetchVenueSuggestions, type VenueSuggestion } from "@/lib/api";
+import { validateUrlFormat } from "@/utils/url";
+import { useUploadMetadataDraftState } from "./useUploadMetadataDraftState";
 
 interface StepMetadataProps extends StepProps {
   draftId: string | null;
@@ -14,33 +20,31 @@ interface StepMetadataProps extends StepProps {
   onPersistMedia: (draftId: string) => Promise<void>;
 }
 
-const URL_PATTERN = /^https?:\/\/[^\s/$.?#].[^\s]*$/i;
-
 function StepMetadata(props: StepMetadataProps) {
-  const [urlInput, setUrlInput] = createSignal('');
+  const [urlInput, setUrlInput] = createSignal("");
   const [urlTouched, setUrlTouched] = createSignal(false);
   const draftStatus = () => props.state.draftStatus;
   const draftError = () => props.state.draftError;
-  const { saving, hasDraftChanges, hasLastSaved, canSave, saveDraft, formatLastSaved } =
-    useUploadMetadataDraftState({
-      state: () => props.state,
-      draftId: () => props.draftId,
-      onUpdate: props.onUpdate,
-      onDraftSaved: props.onDraftSaved,
-      onPersistMedia: props.onPersistMedia,
-    });
+  const {
+    saving,
+    hasDraftChanges,
+    hasLastSaved,
+    canSave,
+    saveDraft,
+    formatLastSaved,
+  } = useUploadMetadataDraftState({
+    state: () => props.state,
+    draftId: () => props.draftId,
+    onUpdate: props.onUpdate,
+    onDraftSaved: props.onDraftSaved,
+    onPersistMedia: props.onPersistMedia,
+  });
 
   const getUrlError = (url: string, existingUrls?: string[]): string | null => {
-    const trimmed = url.trim();
-    if (!trimmed) return null;
-    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
-      return 'URL must start with http:// or https://';
-    }
-    if (!URL_PATTERN.test(trimmed)) {
-      return 'Please enter a valid URL';
-    }
-    if (existingUrls?.includes(trimmed)) {
-      return 'This URL has already been added';
+    const formatError = validateUrlFormat(url);
+    if (formatError) return formatError;
+    if (existingUrls?.includes(url.trim())) {
+      return "This URL has already been added";
     }
     return null;
   };
@@ -58,7 +62,7 @@ function StepMetadata(props: StepMetadataProps) {
     const url = urlInput().trim();
     if (url && !getUrlError(url, props.state.urls)) {
       props.onUpdate({ urls: [...props.state.urls, url] });
-      setUrlInput('');
+      setUrlInput("");
       setUrlTouched(false);
     }
   };
@@ -68,15 +72,17 @@ function StepMetadata(props: StepMetadataProps) {
   };
 
   const handleUrlInputKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Enter') {
+    if (e.key === "Enter") {
       e.preventDefault();
       addUrl();
     }
   };
 
-  const buildAutocompleteSuggestion = (suggestion: VenueSuggestion): AutocompleteSuggestion => {
-    const name = suggestion.name?.trim() ?? '';
-    const address = suggestion.address?.trim() ?? '';
+  const buildAutocompleteSuggestion = (
+    suggestion: VenueSuggestion,
+  ): AutocompleteSuggestion => {
+    const name = suggestion.name?.trim() ?? "";
+    const address = suggestion.address?.trim() ?? "";
     const title = name || address || suggestion.label;
     const subtitle = name && address ? address : undefined;
     const value = address || title;
@@ -90,7 +96,9 @@ function StepMetadata(props: StepMetadataProps) {
     };
   };
 
-  const fetchVenueAutocomplete = async (query: string): Promise<AutocompleteSuggestion[]> => {
+  const fetchVenueAutocomplete = async (
+    query: string,
+  ): Promise<AutocompleteSuggestion[]> => {
     try {
       const results = await fetchVenueSuggestions(query);
       return results.map(buildAutocompleteSuggestion);
@@ -105,11 +113,13 @@ function StepMetadata(props: StepMetadataProps) {
 
   return (
     <div class="px-6 pt-6 flex flex-col h-full">
-      <Show when={draftStatus() === 'failed'}>
+      <Show when={draftStatus() === "failed"}>
         <div class="mb-4 rounded border border-accent-red/40 bg-accent-red/10 px-3 py-2">
-          <p class="font-mono text-sm text-accent-red font-semibold">Processing failed</p>
+          <p class="font-mono text-sm text-accent-red font-semibold">
+            Processing failed
+          </p>
           <p class="font-mono text-xs text-fg-secondary">
-            {draftError() || 'Fixing issues — your draft is saved.'}
+            {draftError() || "Fixing issues — your draft is saved."}
           </p>
           <Show when={props.onRetry}>
             <div class="mt-2">
@@ -120,10 +130,11 @@ function StepMetadata(props: StepMetadataProps) {
           </Show>
         </div>
       </Show>
-      <Show when={draftStatus() === 'processing'}>
+      <Show when={draftStatus() === "processing"}>
         <div class="mb-4 rounded border border-border bg-bg-tertiary px-3 py-2">
           <p class="font-mono text-xs text-fg-secondary">
-            Processing in background. You can close this modal; we’ll notify when it’s ready.
+            Processing in background. You can close this modal; we’ll notify
+            when it’s ready.
           </p>
         </div>
       </Show>
@@ -133,7 +144,7 @@ function StepMetadata(props: StepMetadataProps) {
         {/* Venue Address */}
         <div>
           <label
-            class="block font-mono text-sm font-medium text-fg-primary mb-1"
+            class="form-field-label"
             for="venue-address"
           >
             Venue Address <span class="text-accent-red">*</span>
@@ -157,7 +168,7 @@ function StepMetadata(props: StepMetadataProps) {
         {/* Additional Context */}
         <div>
           <label
-            class="block font-mono text-sm font-medium text-fg-primary mb-1"
+            class="form-field-label"
             for="extra-context"
           >
             Additional Context
@@ -166,7 +177,9 @@ function StepMetadata(props: StepMetadataProps) {
             id="extra-context"
             value={props.state.extraContext}
             onInput={(e) => {
-              props.onUpdate({ extraContext: (e.target as HTMLTextAreaElement).value });
+              props.onUpdate({
+                extraContext: (e.target as HTMLTextAreaElement).value,
+              });
             }}
             placeholder="Artist names, genres, special notes..."
             class="w-full px-3 py-2 bg-bg-secondary border border-border rounded font-mono text-sm text-fg-primary placeholder:text-fg-tertiary focus:border-accent-cyan focus:outline-none resize-none"
@@ -174,7 +187,11 @@ function StepMetadata(props: StepMetadataProps) {
           />
           <p class="mt-1 font-mono text-xs text-fg-tertiary flex justify-between">
             <span>Any extra info that helps identify the event</span>
-            <span class={props.state.extraContext.length > 20000 ? 'text-accent-red' : ''}>
+            <span
+              class={
+                props.state.extraContext.length > 20000 ? "text-accent-red" : ""
+              }
+            >
               {props.state.extraContext.length}/20000
             </span>
           </p>
@@ -183,7 +200,9 @@ function StepMetadata(props: StepMetadataProps) {
         {/* URLs */}
         <div class="space-y-3">
           <div>
-            <label class="block font-mono text-sm font-medium text-fg-primary mb-1">URLs</label>
+            <label class="form-field-label">
+              URLs
+            </label>
             <p class="font-mono text-xs text-fg-tertiary mb-2">
               Facebook events, venue websites, or any pages with event details
             </p>
@@ -211,7 +230,9 @@ function StepMetadata(props: StepMetadataProps) {
               </Button>
             </div>
             <Show when={urlInputError()}>
-              <p class="mt-1 font-mono text-xs text-accent-red">{urlInputError()}</p>
+              <p class="field-error-hint">
+                {urlInputError()}
+              </p>
             </Show>
             <div class="mt-2 space-y-1">
               <For each={props.state.urls}>
@@ -223,7 +244,11 @@ function StepMetadata(props: StepMetadataProps) {
                       onClick={() => removeUrl(index())}
                       class="text-fg-tertiary hover:text-accent-red"
                     >
-                      <svg class="size-4" viewBox="0 0 20 20" fill="currentColor">
+                      <svg
+                        class="size-4"
+                        viewBox="0 0 20 20"
+                        fill="currentColor"
+                      >
                         <path
                           fill-rule="evenodd"
                           d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
@@ -239,7 +264,10 @@ function StepMetadata(props: StepMetadataProps) {
 
           {/* Ticket URL */}
           <div>
-            <label class="block font-mono text-xs text-fg-tertiary mb-1" for="ticket-url">
+            <label
+              class="block font-mono text-xs text-fg-tertiary mb-1"
+              for="ticket-url"
+            >
               Eventbrite, Ticketmaster, or direct ticket purchase link
             </label>
             <Input
@@ -247,14 +275,18 @@ function StepMetadata(props: StepMetadataProps) {
               type="url"
               value={props.state.ticketUrl}
               onInput={(e) => {
-                props.onUpdate({ ticketUrl: (e.target as HTMLInputElement).value });
+                props.onUpdate({
+                  ticketUrl: (e.target as HTMLInputElement).value,
+                });
               }}
               placeholder="https://eventbrite.com/..."
               class="!py-1.5"
               error={ticketUrlError() ?? undefined}
             />
             <Show when={ticketUrlError()}>
-              <p class="mt-1 font-mono text-xs text-accent-red">{ticketUrlError()}</p>
+              <p class="field-error-hint">
+                {ticketUrlError()}
+              </p>
             </Show>
           </div>
         </div>
@@ -273,13 +305,17 @@ function StepMetadata(props: StepMetadataProps) {
             </Button>
           </Show>
           <Show when={saving()}>
-            <span class="font-mono text-xs text-fg-tertiary animate-pulse">Saving...</span>
+            <span class="font-mono text-xs text-fg-tertiary animate-pulse">
+              Saving...
+            </span>
           </Show>
           <Show when={!saving() && hasDraftChanges()}>
             <span class="font-mono text-xs text-accent-blue">Unsaved</span>
           </Show>
           <Show when={!saving() && !hasDraftChanges() && hasLastSaved()}>
-            <span class="font-mono text-xs text-fg-tertiary">Saved {formatLastSaved()}</span>
+            <span class="font-mono text-xs text-fg-tertiary">
+              Saved {formatLastSaved()}
+            </span>
           </Show>
           <Button
             variant="secondary"

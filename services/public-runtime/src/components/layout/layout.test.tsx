@@ -13,7 +13,7 @@ vi.mock('@solidjs/router', () => ({
   ),
 }));
 
-vi.mock('@/stores/toast', async () => (await import('@/test-utils/mockToast')).mockToastStore());
+vi.mock('@/lib/toast/runtime', async () => (await import('@/test-utils/mockToast')).mockToastStore());
 
 describe('layout components', () => {
   it('renders layout children', () => {

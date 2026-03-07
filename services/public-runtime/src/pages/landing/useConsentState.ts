@@ -9,7 +9,7 @@ import {
 } from '@/lib/consent';
 import { syncGaConsent } from '@/lib/ga4';
 import { deleteAnalyticsData } from '@/lib/telemetry';
-import { showError, showSuccess } from '@/stores/toast';
+import { showError, showSuccess } from '@/lib/toast/runtime';
 import { showErrorWithFallback } from '@/lib/toast/showErrorWithFallback';
 
 interface ConsentState {

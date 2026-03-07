@@ -1,4 +1,5 @@
 import type { JSX } from 'solid-js';
+import { cn } from '../../lib/solidui-utils';
 
 type SpinnerSize = 'sm' | 'md' | 'lg';
 
@@ -16,12 +17,12 @@ const sizeClasses: Record<SpinnerSize, string> = {
 function Spinner(props: SpinnerProps): JSX.Element {
   const size = () => props.size ?? 'md';
 
-  const classes = () => {
-    const base = 'border-fg-tertiary border-t-accent-primary rounded-full animate-spin';
-    const sizeClass = sizeClasses[size()];
-    const custom = props.class ?? '';
-    return `${sizeClass} ${base} ${custom}`.trim();
-  };
+  const classes = () =>
+    cn(
+      sizeClasses[size()],
+      'border-fg-tertiary border-t-accent-primary rounded-full animate-spin',
+      props.class,
+    );
 
   return <div class={classes()} />;
 }

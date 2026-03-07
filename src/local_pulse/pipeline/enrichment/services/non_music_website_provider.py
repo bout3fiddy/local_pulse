@@ -70,6 +70,3 @@ class WebsiteMetadataEnrichmentProvider:
             provider_data={"url": website_url, "title": title, "description": description},
             provider_name=self.provider_name,
         )
-
-    def get_extractor(self) -> None:
-        return None

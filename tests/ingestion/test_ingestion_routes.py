@@ -5,12 +5,14 @@ Tests the route handlers in apps/ingestion/api/routes.py:
 - upload_poster: Main upload endpoint
 - health_check: Health check endpoint
 - _parse_upload_metadata: Metadata parsing helper
-- _build_upload_response: Response building helper
-- _temp_file_context: Temp file context manager
-- _poll_enrichment_if_local_mode: Local mode enrichment polling
+- _build_upload_command: Command building for UploadService
+- _upload_result_to_response: Response mapping
+
+Tests for upload orchestration (temp files, enrichment polling):
+- Moved to tests/ingestion/test_upload_service.py
 
 Example Usage:
-    uv run pytest tests/test_ingestion_routes.py -v
+    uv run pytest tests/ingestion/test_ingestion_routes.py -v
 """
 
 import io
@@ -68,6 +70,7 @@ def client_with_mocked_auth(
     """Create a TestClient with mocked auth and dependencies."""
     from local_pulse.ingestion.api import state
     from local_pulse.ingestion.api.auth import verify_upload_token
+    from local_pulse.ingestion.core.upload_service import UploadService
     from local_pulse.ingestion.main import app
 
     monkeypatch.setenv("LOCAL_MODE", "false")
@@ -75,6 +78,7 @@ def client_with_mocked_auth(
     # Mock the app state
     state._db_pool = mock_db_pool
     state._combined_processor = mock_processor
+    state._upload_service = UploadService(processor=mock_processor, db_pool=mock_db_pool)
 
     # Override the auth dependency
     async def mock_verify_upload_token() -> str:
@@ -97,6 +101,7 @@ def client_no_auth_override(
 ) -> TestClient:
     """Create a TestClient without mocked auth for auth testing."""
     from local_pulse.ingestion.api import state
+    from local_pulse.ingestion.core.upload_service import UploadService
     from local_pulse.ingestion.main import app
 
     monkeypatch.setenv("LOCAL_MODE", "false")
@@ -104,6 +109,7 @@ def client_no_auth_override(
     # Mock the app state
     state._db_pool = mock_db_pool
     state._combined_processor = mock_processor
+    state._upload_service = UploadService(processor=mock_processor, db_pool=mock_db_pool)
 
     # Clear any overrides
     app.dependency_overrides.clear()
@@ -259,7 +265,10 @@ class TestBuildProcessingMetadata:
     """Tests for _build_processing_metadata helper."""
 
     def test_build_processing_metadata_includes_uploaded_by(self) -> None:
-        from local_pulse.ingestion.api.routes import _build_processing_metadata, _parse_upload_metadata
+        from local_pulse.ingestion.api.routes import (
+            _build_processing_metadata,
+            _parse_upload_metadata,
+        )
 
         with patch("local_pulse.ingestion.api.requests.validate_http_url", side_effect=lambda x, **_kw: x):
             metadata = _parse_upload_metadata(
@@ -281,32 +290,33 @@ class TestBuildProcessingMetadata:
 
 
 # =============================================================================
-# Test: _build_upload_response (Item 15)
+# Test: _upload_result_to_response
 # =============================================================================
 
 
-class TestBuildUploadResponse:
-    """Tests for _build_upload_response function."""
+class TestUploadResultToResponse:
+    """Tests for _upload_result_to_response function."""
 
-    def test_build_upload_response_new_poster(self) -> None:
+    def test_maps_new_poster_result(self) -> None:
         """Correct fields for new poster."""
-        from local_pulse.ingestion.api.routes import _build_upload_response
+        from local_pulse.ingestion.api.routes import _upload_result_to_response
+        from local_pulse.ingestion.core.types import UploadResult
 
-        result = MockProcessingResult(
+        result = UploadResult(
+            success=True,
             accepted=True,
             poster_id="new-poster-123",
             poster_url="https://example.com/poster.jpg",
+            event_url="https://example.com/event/new-poster-123/",
             is_duplicate=False,
+            event_title="Concert Tonight",
+            venue_name="Madison Square Garden",
+            processing_time=1.5,
             vision_completed=True,
             message="Poster accepted",
         )
 
-        response = _build_upload_response(
-            result=result,
-            processing_time=1.5,
-            event_title="Concert Tonight",
-            venue_name="Madison Square Garden",
-        )
+        response = _upload_result_to_response(result)
 
         assert response.success is True
         assert response.accepted is True
@@ -319,11 +329,13 @@ class TestBuildUploadResponse:
         assert response.event_url is not None
         assert "new-poster-123" in response.event_url
 
-    def test_build_upload_response_duplicate(self) -> None:
+    def test_maps_duplicate_result(self) -> None:
         """Correct fields for duplicate poster."""
-        from local_pulse.ingestion.api.routes import _build_upload_response
+        from local_pulse.ingestion.api.routes import _upload_result_to_response
+        from local_pulse.ingestion.core.types import UploadResult
 
-        result = MockProcessingResult(
+        result = UploadResult(
+            success=True,
             accepted=True,
             poster_id="existing-poster-456",
             poster_url="https://example.com/existing.jpg",
@@ -333,12 +345,7 @@ class TestBuildUploadResponse:
             message="Duplicate detected",
         )
 
-        response = _build_upload_response(
-            result=result,
-            processing_time=0.5,
-            event_title="Original Event",
-            venue_name="Original Venue",
-        )
+        response = _upload_result_to_response(result)
 
         assert response.success is True
         assert response.accepted is True
@@ -347,25 +354,23 @@ class TestBuildUploadResponse:
         assert response.duplicate_similarity == expected_similarity
         assert response.existing_event_url == "https://example.com/event/existing"
 
-    def test_build_upload_response_failure(self) -> None:
+    def test_maps_failure_result(self) -> None:
         """Correct fields for failed processing."""
-        from local_pulse.ingestion.api.routes import _build_upload_response
+        from local_pulse.ingestion.api.routes import _upload_result_to_response
+        from local_pulse.ingestion.core.types import UploadResult
 
-        result = MockProcessingResult(
+        result = UploadResult(
+            success=False,
             accepted=False,
             poster_id=None,
             poster_url=None,
             is_duplicate=False,
             vision_completed=False,
+            processing_time=0.1,
             message="Processing failed",
         )
 
-        response = _build_upload_response(
-            result=result,
-            processing_time=0.1,
-            event_title=None,
-            venue_name=None,
-        )
+        response = _upload_result_to_response(result)
 
         assert response.success is False
         assert response.accepted is False
@@ -376,7 +381,7 @@ class TestBuildUploadResponse:
 
 
 # =============================================================================
-# Test: _temp_file_context (Item 19)
+# Test: _temp_file_context (now in upload_service)
 # =============================================================================
 
 
@@ -386,7 +391,7 @@ class TestTempFileContext:
     @pytest.mark.asyncio
     async def test_temp_file_context_creates_file(self) -> None:
         """Creates temp file with content."""
-        from local_pulse.ingestion.api.routes import _temp_file_context
+        from local_pulse.ingestion.core.upload_service import _temp_file_context
 
         test_content = b"test image content"
 
@@ -399,7 +404,7 @@ class TestTempFileContext:
     @pytest.mark.asyncio
     async def test_temp_file_context_cleanup(self) -> None:
         """Deletes file after context exits."""
-        from local_pulse.ingestion.api.routes import _temp_file_context
+        from local_pulse.ingestion.core.upload_service import _temp_file_context
 
         test_content = b"test image content"
         saved_path: str = ""
@@ -415,7 +420,7 @@ class TestTempFileContext:
     @pytest.mark.asyncio
     async def test_temp_file_context_cleanup_on_exception(self) -> None:
         """Deletes file even on error."""
-        from local_pulse.ingestion.api.routes import _temp_file_context
+        from local_pulse.ingestion.core.upload_service import _temp_file_context
 
         test_content = b"test image content"
         saved_path: str = ""
@@ -432,7 +437,7 @@ class TestTempFileContext:
 
 
 # =============================================================================
-# Test: _poll_enrichment_if_local_mode (Item 20)
+# Test: _poll_enrichment_if_local_mode (now in upload_service)
 # =============================================================================
 
 
@@ -442,7 +447,7 @@ class TestPollEnrichmentIfLocalMode:
     @pytest.mark.asyncio
     async def test_poll_enrichment_skips_in_production(self) -> None:
         """Returns immediately when not LOCAL_MODE."""
-        from local_pulse.ingestion.api.routes import _poll_enrichment_if_local_mode
+        from local_pulse.ingestion.core.upload_service import _poll_enrichment_if_local_mode
 
         with patch.dict(os.environ, {"LOCAL_MODE": "false"}, clear=False):
             result = await _poll_enrichment_if_local_mode(
@@ -457,12 +462,12 @@ class TestPollEnrichmentIfLocalMode:
     @pytest.mark.asyncio
     async def test_poll_enrichment_returns_original_when_not_local(self) -> None:
         """Returns original values when LOCAL_MODE is not set."""
-        from local_pulse.ingestion.api.routes import _poll_enrichment_if_local_mode
+        from local_pulse.ingestion.core.upload_service import _poll_enrichment_if_local_mode
 
         # Ensure LOCAL_MODE is not "true"
         with (
             patch.dict(os.environ, {}, clear=False),
-            patch("local_pulse.ingestion.api.routes.settings.local_mode", new=False),
+            patch("local_pulse.ingestion.core.upload_service.settings.local_mode", new=False),
         ):
             os.environ.pop("LOCAL_MODE", None)
             result = await _poll_enrichment_if_local_mode(
@@ -477,7 +482,7 @@ class TestPollEnrichmentIfLocalMode:
     @pytest.mark.asyncio
     async def test_poll_enrichment_polls_in_local_mode(self) -> None:
         """Waits for enrichment when LOCAL_MODE=true."""
-        from local_pulse.ingestion.api.routes import _poll_enrichment_if_local_mode
+        from local_pulse.ingestion.core.upload_service import _poll_enrichment_if_local_mode
 
         # Create mock for EnrichmentPoller
         mock_poller_result = MagicMock()
@@ -492,9 +497,9 @@ class TestPollEnrichmentIfLocalMode:
         with (
             patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
             patch(
-                "local_pulse.ingestion.api.routes.get_database_pool", new_callable=AsyncMock
+                "local_pulse.ingestion.core.upload_service.get_database_pool", new_callable=AsyncMock
             ) as mock_get_pool,
-            patch("local_pulse.ingestion.api.routes.EnrichmentPoller", return_value=mock_poller),
+            patch("local_pulse.ingestion.core.upload_service.EnrichmentPoller", return_value=mock_poller),
         ):
             mock_get_pool.return_value = MagicMock()
 
@@ -718,15 +723,16 @@ class TestUploadPoster:
         valid_image_bytes: bytes,
     ) -> None:
         """Uploads are no longer blocked by per-account quota checks."""
-        from local_pulse.ingestion.api.routes import EnrichmentResult
+        from local_pulse.ingestion.core.upload_service import _EnrichmentOutcome
+
         mock_processor.process_image = AsyncMock(return_value=MockProcessingResult())
 
         with (
             patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
             patch(
-                "local_pulse.ingestion.api.routes._poll_enrichment_if_local_mode",
+                "local_pulse.ingestion.core.upload_service._poll_enrichment_if_local_mode",
                 new=AsyncMock(
-                    return_value=EnrichmentResult(event_title="Test Event", venue_name="Test Venue")
+                    return_value=_EnrichmentOutcome(event_title="Test Event", venue_name="Test Venue")
                 ),
             ),
         ):
@@ -848,7 +854,7 @@ class TestUploadPoster:
     @pytest.mark.asyncio
     async def test_upload_poster_local_mode_polls_enrichment(self) -> None:
         """Polls for completion in LOCAL_MODE."""
-        from local_pulse.ingestion.api.routes import _poll_enrichment_if_local_mode
+        from local_pulse.ingestion.core.upload_service import _poll_enrichment_if_local_mode
 
         mock_poller_result = MagicMock()
         mock_poller_result.completed = True
@@ -861,8 +867,8 @@ class TestUploadPoster:
 
         with (
             patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
-            patch("local_pulse.ingestion.api.routes.get_database_pool", new_callable=AsyncMock),
-            patch("local_pulse.ingestion.api.routes.EnrichmentPoller", return_value=mock_poller),
+            patch("local_pulse.ingestion.core.upload_service.get_database_pool", new_callable=AsyncMock),
+            patch("local_pulse.ingestion.core.upload_service.EnrichmentPoller", return_value=mock_poller),
         ):
             result = await _poll_enrichment_if_local_mode(
                 poster_id="test-id",
@@ -901,8 +907,8 @@ class TestUploadPoster:
 
         with (
             patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
-            patch("local_pulse.ingestion.api.routes.get_database_pool", new_callable=AsyncMock),
-            patch("local_pulse.ingestion.api.routes.EnrichmentPoller", return_value=mock_poller),
+            patch("local_pulse.ingestion.core.upload_service.get_database_pool", new_callable=AsyncMock),
+            patch("local_pulse.ingestion.core.upload_service.EnrichmentPoller", return_value=mock_poller),
         ):
             response = client_with_mocked_auth.post(
                 "/api/v1/upload",

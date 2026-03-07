@@ -16,9 +16,9 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
 from local_pulse.integrations.extractors.base import APIRequestError, BaseAPIExtractor
 from local_pulse.pipeline.metrics.cost_calculator import APIProvider
 from local_pulse.pipeline.venues.venue_data_builder import normalize_place_to_venue_summary
-from local_pulse.shared.constants import GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS
 from local_pulse.shared.http_client import async_http_client
 from local_pulse.shared.settings import settings
+from local_pulse.shared.venue_constants import GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS
 
 logger = logging.getLogger(__name__)
 

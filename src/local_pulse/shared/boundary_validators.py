@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from local_pulse.shared.constants import MAX_URL_LENGTH
+from local_pulse.shared.entity_limits import MAX_URL_LENGTH
 from local_pulse.shared.url_validator import URLValidationError, validate_url_safe
 
 

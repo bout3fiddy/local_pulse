@@ -11,7 +11,7 @@ from local_pulse.integrations.google_places.autocomplete import (
     AutocompleteResponsePayload,
     GooglePlacesAutocompleteExtractor,
 )
-from local_pulse.shared.constants import GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS
+from local_pulse.shared.venue_constants import GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS
 
 API_KEY = "autocomplete-key"
 API_URL = "https://places.test/autocomplete"

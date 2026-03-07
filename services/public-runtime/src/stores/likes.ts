@@ -1,4 +1,4 @@
-import { createStore, produce } from 'solid-js/store';
+import { createSignal } from 'solid-js';
 import { fetchLikeStatus, fetchLikeStatusBatch } from '@/lib/api/likes';
 
 export interface LikeState {
@@ -6,47 +6,35 @@ export interface LikeState {
   count: number;
 }
 
-const [likeStates, setLikeStates] = createStore<Record<string, LikeState>>({});
-const inFlightSingle = new Map<string, Promise<LikeState | null>>();
-const inFlightBatch = new Map<string, Promise<Record<string, LikeState>>>();
-
-function buildInFlightKey(posterId: string, token?: string | null): string {
-  return `${posterId}:${token ?? 'public'}`;
-}
+const [likeStates, setLikeStates] = createSignal<Record<string, LikeState>>({});
+const inFlight = new Map<string, Promise<unknown>>();
 
 export function getLikeStates(): Record<string, LikeState> {
-  return likeStates;
+  return likeStates();
 }
 
 export function getLikeState(posterId: string): LikeState | undefined {
-  return likeStates[posterId];
+  return likeStates()[posterId];
 }
 
 export function mergeLikeStates(next: Record<string, LikeState>): void {
   if (!Object.keys(next).length) return;
-  setLikeStates(produce((state) => {
-    for (const [id, value] of Object.entries(next)) {
-      state[id] = value;
-    }
-  }));
+  setLikeStates((prev) => ({ ...prev, ...next }));
 }
 
 export function setLikeState(posterId: string, state: LikeState | null): void {
-  if (!state) {
-    setLikeStates(produce((s) => {
-      delete s[posterId];
-    }));
-  } else {
-    setLikeStates(posterId, state);
-  }
+  setLikeStates((prev) => {
+    if (!state) {
+      if (!(posterId in prev)) return prev;
+      const { [posterId]: _removed, ...rest } = prev;
+      return rest;
+    }
+    return { ...prev, [posterId]: state };
+  });
 }
 
 export function clearLikeStates(): void {
-  setLikeStates(produce((state) => {
-    for (const key of Object.keys(state)) {
-      delete state[key];
-    }
-  }));
+  setLikeStates({});
 }
 
 interface EnsureLikeStateOptions {
@@ -56,14 +44,14 @@ interface EnsureLikeStateOptions {
 export async function ensureLikeState(
   posterId: string,
   token?: string | null,
-  options: EnsureLikeStateOptions = {}
+  options: EnsureLikeStateOptions = {},
 ): Promise<LikeState | null> {
   const existing = getLikeState(posterId);
   if (existing && !options.force) return existing;
 
-  const inFlightKey = buildInFlightKey(posterId, token);
-  const inFlight = inFlightSingle.get(inFlightKey);
-  if (inFlight) return inFlight;
+  const key = `single:${posterId}:${token ?? 'public'}`;
+  const pending = inFlight.get(key);
+  if (pending) return pending as Promise<LikeState | null>;
 
   const request = fetchLikeStatus(posterId, token)
     .then((state) => {
@@ -71,10 +59,10 @@ export async function ensureLikeState(
       return state;
     })
     .finally(() => {
-      inFlightSingle.delete(inFlightKey);
+      inFlight.delete(key);
     });
 
-  inFlightSingle.set(inFlightKey, request);
+  inFlight.set(key, request);
   return request;
 }
 
@@ -87,7 +75,7 @@ interface EnsureLikeStatesOptions {
 export async function ensureLikeStates(
   posterIds: string[],
   token?: string | null,
-  options: EnsureLikeStatesOptions = {}
+  options: EnsureLikeStatesOptions = {},
 ): Promise<Record<string, LikeState>> {
   if (!posterIds.length) return {};
   const unique = Array.from(new Set(posterIds));
@@ -97,10 +85,10 @@ export async function ensureLikeStates(
 
   const limit = options.limit ?? missing.length;
   const batch = missing.slice(0, limit);
-  const batchKey = `${token ?? 'public'}:${batch.slice().sort().join('|')}`;
+  const key = `batch:${token ?? 'public'}:${batch.slice().sort().join('|')}`;
 
-  const existing = inFlightBatch.get(batchKey);
-  if (existing) return existing;
+  const pending = inFlight.get(key);
+  if (pending) return pending as Promise<Record<string, LikeState>>;
 
   const request = fetchLikeStatusBatch(batch, token)
     .then((response) => {
@@ -115,9 +103,9 @@ export async function ensureLikeStates(
       return next;
     })
     .finally(() => {
-      inFlightBatch.delete(batchKey);
+      inFlight.delete(key);
     });
 
-  inFlightBatch.set(batchKey, request);
+  inFlight.set(key, request);
   return request;
 }

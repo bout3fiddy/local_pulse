@@ -17,6 +17,17 @@ describe('LandingHero', () => {
     expect(onExplore).toHaveBeenCalledTimes(2);
   });
 
+  it('renders a search icon SVG inside the hero search pill', () => {
+    const { container } = render(() => <LandingHero onExplore={vi.fn()} />);
+
+    const iconWrapper = container.querySelector('.hero-search-icon');
+    expect(iconWrapper).toBeInTheDocument();
+
+    const svg = iconWrapper!.querySelector('svg');
+    expect(svg).toBeInTheDocument();
+    expect(svg!.getAttribute('viewBox')).toBe('0 0 24 24');
+  });
+
   it('renders contextual chips below the search row when provided', () => {
     render(() => (
       <LandingHero

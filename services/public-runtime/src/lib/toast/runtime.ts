@@ -34,3 +34,23 @@ export function dispatchToast(type: ToastType, message: string, options?: ToastO
   });
   return id;
 }
+
+/** Show a success toast. */
+export function showSuccess(message: string, options?: ToastOptions): string {
+  return dispatchToast('success', message, options);
+}
+
+/** Show an error toast. */
+export function showError(message: string, options?: ToastOptions): string {
+  return dispatchToast('error', message, options);
+}
+
+/** Show a warning toast. */
+export function showWarning(message: string, options?: ToastOptions): string {
+  return dispatchToast('warning', message, options);
+}
+
+/** Show an info toast. */
+export function showInfo(message: string, options?: ToastOptions): string {
+  return dispatchToast('info', message, options);
+}

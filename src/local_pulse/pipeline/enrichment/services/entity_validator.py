@@ -14,7 +14,7 @@ from difflib import SequenceMatcher
 from typing import Any
 from urllib.parse import urlparse
 
-from local_pulse.shared.constants import (
+from local_pulse.pipeline.enrichment.constants import (
     MIN_NAME_LENGTH_FOR_SUBSTRING,
     NAME_OVERLAP_THRESHOLD,
     SPOTIFY_ID_MAX_LENGTH,

@@ -2,16 +2,16 @@
 
 from typing import Any
 
-from local_pulse.mcp.services.tool_handlers import (
+from local_pulse.backend.url_service import to_absolute_url
+from local_pulse.mcp.services.ingest_policy import (
     INGEST_DIRECTIVES_FIRST_CALL,
     INGEST_DIRECTIVES_VERSION,
-    _ingest_done_criteria,
-    _recommended_ingest_sequence,
+    ingest_done_criteria,
+    recommended_ingest_sequence,
 )
 from local_pulse.mcp.settings import get_mcp_settings
 from local_pulse.mcp.tools.registry import ToolContext
 from local_pulse.mcp.tools.schemas import RESEARCH_PAYLOAD_SCHEMA_VERSION, CapabilitiesGetArgs
-from local_pulse.public_runtime.services.seo_url_service import to_absolute_url
 
 
 async def capabilities_get_handler(
@@ -58,8 +58,8 @@ async def capabilities_get_handler(
         },
         "ingest_bootstrap": {
             "required_first_call": INGEST_DIRECTIVES_FIRST_CALL,
-            "recommended_sequence": _recommended_ingest_sequence(),
-            "done_criteria": _ingest_done_criteria(),
+            "recommended_sequence": recommended_ingest_sequence(),
+            "done_criteria": ingest_done_criteria(),
             "directives_version": INGEST_DIRECTIVES_VERSION,
             "research_payload_schema_version": RESEARCH_PAYLOAD_SCHEMA_VERSION,
             "prompt_receipts_required": True,

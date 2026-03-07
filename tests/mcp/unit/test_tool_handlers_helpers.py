@@ -14,8 +14,12 @@ from local_pulse.mcp.tools.schemas import VisionMediaProvenanceArgs
 TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
-from local_pulse.mcp.services import _handler_helpers  # noqa: E402
-from local_pulse.mcp.services import tool_handlers  # noqa: E402
+from local_pulse.mcp.repositories import ingest_run_repository  # noqa: E402
+from local_pulse.mcp.services import (  # noqa: E402
+    _handler_helpers,
+    ingest_policy,
+    tool_handlers,
+)
 
 
 def _principal() -> MCPPrincipal:
@@ -81,7 +85,7 @@ def test_raise_mapped_ingest_schema_error_raises_when_mapping_available(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     mapped = MCPError(code=-32603, message="mapped", http_status=500)
-    monkeypatch.setattr(tool_handlers, "_map_ingest_schema_error", lambda _exc: mapped)
+    monkeypatch.setattr(ingest_run_repository, "_map_ingest_schema_error", lambda _exc: mapped)
 
     with pytest.raises(MCPError) as exc_info:
         tool_handlers._raise_mapped_ingest_schema_error(RuntimeError("boom"))  # noqa: SLF001
@@ -192,7 +196,10 @@ def test_storage_suffix_and_storage_info_helpers() -> None:
     assert _handler_helpers._extract_storage_size({"metadata": {"size": "bad"}}) is None  # noqa: SLF001
 
     assert _handler_helpers._extract_storage_mime({"mimetype": "image/png"}) == "image/png"  # noqa: SLF001
-    assert _handler_helpers._extract_storage_mime({"metadata": {"mimetype": "video/mp4"}}) == "video/mp4"  # noqa: SLF001
+    assert (
+        _handler_helpers._extract_storage_mime({"metadata": {"mimetype": "video/mp4"}})
+        == "video/mp4"
+    )  # noqa: SLF001
     assert _handler_helpers._extract_storage_mime({}) is None  # noqa: SLF001
 
 
@@ -209,15 +216,15 @@ def test_directives_blockers_and_warnings(
         == []
     )
 
-    monkeypatch.setattr(tool_handlers, "_expected_prompt_hashes", lambda: {"system": "hash-a"})
-    monkeypatch.setattr(tool_handlers, "_normalize_prompt_receipts", lambda _receipts: {})
+    monkeypatch.setattr(ingest_policy, "_expected_prompt_hashes", lambda: {"system": "hash-a"})
+    monkeypatch.setattr(ingest_policy, "_normalize_prompt_receipts", lambda _receipts: {})
     assert tool_handlers._build_directives_blockers(  # noqa: SLF001
         tool_handlers.INGEST_DIRECTIVES_VERSION,
         prompt_receipts=[],
     ) == ["missing_prompt_receipts"]
 
     monkeypatch.setattr(
-        tool_handlers,
+        ingest_policy,
         "_normalize_prompt_receipts",
         lambda _receipts: {"system": "hash-b"},
     )
@@ -265,13 +272,18 @@ def test_validate_vision_result_contract_reports_blockers_and_warnings() -> None
 
 
 def test_datetime_hint_and_media_spec_helpers() -> None:
-    assert tool_handlers._normalize_iso_datetime_hint("2026-03-01T20:00:00Z") == "2026-03-01T20:00:00Z"  # noqa: SLF001
+    assert (
+        tool_handlers._normalize_iso_datetime_hint("2026-03-01T20:00:00Z") == "2026-03-01T20:00:00Z"
+    )  # noqa: SLF001
     assert tool_handlers._normalize_iso_datetime_hint("not-a-date") is None  # noqa: SLF001
 
     assert tool_handlers._safe_poster_id_from_metadata({"poster_id": "bad"}) is None  # noqa: SLF001
-    assert tool_handlers._safe_poster_id_from_metadata(  # noqa: SLF001
-        {"poster_id": "00000000-0000-0000-0000-000000000015"}
-    ) == "00000000-0000-0000-0000-000000000015"
+    assert (
+        tool_handlers._safe_poster_id_from_metadata(  # noqa: SLF001
+            {"poster_id": "00000000-0000-0000-0000-000000000015"}
+        )
+        == "00000000-0000-0000-0000-000000000015"
+    )
 
     specs = tool_handlers._build_prepare_media_specs(  # noqa: SLF001
         media_rows=[

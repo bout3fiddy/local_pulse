@@ -5,11 +5,11 @@ import mimetypes
 from typing import Any
 from uuid import UUID
 
+from local_pulse.backend.database import db as frontend_db
 from local_pulse.mcp.protocol.errors import MCPError, invalid_params
 from local_pulse.mcp.security.tokens import MCPPrincipal
 from local_pulse.mcp.services.url_builder import build_draft_editor_url
 from local_pulse.mcp.tools.registry import ToolContext
-from local_pulse.public_runtime.database import db as frontend_db
 
 DRAFT_RETURN_COLUMNS = """
     id, user_email, image_storage_path, urls, ticket_url, location_hint, extra_context,

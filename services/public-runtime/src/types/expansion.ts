@@ -18,3 +18,10 @@ export interface ExpansionOpenOptions {
   source?: ExpansionSource;
   anchorEl?: HTMLElement | null;
 }
+
+export interface ExpansionState {
+  expandedEvent: () => import('./event').EventSummary | null;
+  expansionSource: () => ExpansionSource | null;
+  expansionAnchor: () => ExpansionAnchor | null;
+  closing: () => boolean;
+}

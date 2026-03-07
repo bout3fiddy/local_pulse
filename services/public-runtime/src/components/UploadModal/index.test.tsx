@@ -85,7 +85,7 @@ vi.mock('@/lib/cache/optimisticActions', () => ({
   markPosterDeleted: vi.fn(),
 }));
 
-vi.mock('@/stores/toast', async () => (await import('@/test-utils/mockToast')).mockToastStore());
+vi.mock('@/lib/toast/runtime', async () => (await import('@/test-utils/mockToast')).mockToastStore());
 
 describe('UploadModal', () => {
   const originalCreateObjectURL = URL.createObjectURL;

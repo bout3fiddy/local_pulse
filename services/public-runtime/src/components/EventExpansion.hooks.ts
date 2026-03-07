@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createResource, createSignal, onCleanup } from 'solid-js';
 import type { Accessor } from 'solid-js';
-import type { EventDetail, EventSummary } from '@/types/event';
+import type { EventDetail, EventSummary, GooglePlacesData, PosterMedia } from '@/types/event';
 import { checkCanEdit } from '@/lib/api';
 import { fetchEventDetail } from '@/lib/api/events';
 import { getDisplayLocation } from '@/utils/event';
@@ -21,6 +21,30 @@ import {
 } from '@/lib/cache/eventDetails';
 import { submitEventDwellTelemetry, submitEventViewTelemetry } from '@/lib/telemetry';
 
+/**
+ * Resolved event content accessors.
+ *
+ * Groups the display-ready fields derived from an EventSummary + EventDetail pair.
+ * These accessors always travel together and represent the fully resolved state
+ * needed to render an expanded event view.
+ */
+export interface ResolvedEventContent {
+  displayLocation: Accessor<string | null>;
+  resolvedTitle: Accessor<string>;
+  resolvedPosterUrl: Accessor<string>;
+  resolvedPosterMedia: Accessor<PosterMedia[]>;
+  resolvedEventDatetime: Accessor<string | null>;
+  resolvedEventDatetimes: Accessor<string[] | null>;
+  resolvedVenueMapsUrl: Accessor<string | null | undefined>;
+  resolvedVenueOverride: Accessor<
+    { name?: string; googlePlaces: GooglePlacesData | null } | undefined
+  >;
+  resolvedPulseScript: Accessor<string | null | undefined>;
+  splitPulseScript: Accessor<{ header: string; body: string }>;
+  resolvedTicketingUrl: Accessor<string | null | undefined>;
+  eventType: Accessor<string | null>;
+}
+
 const BACKDROP_GUARD_MS = 250;
 const SPOTIFY_EMBED_URL_REGEX =
   /(?:https?:\/\/)?(?:open\.)?spotify\.com\/(?:embed\/)?(?:artist|track|album|playlist)\/[a-zA-Z0-9]+/i;
@@ -35,10 +59,6 @@ function resolveEventToken(event: EventSummary): string | undefined {
   return getAccessToken() || undefined;
 }
 
-function normalizeError(error: unknown, fallbackMessage: string): Error {
-  return error instanceof Error ? error : new Error(fallbackMessage);
-}
-
 function fallbackOnError<T>(
   error: unknown,
   fallbackValue: T,
@@ -47,7 +67,7 @@ function fallbackOnError<T>(
     onError?: (error: Error) => void;
   }
 ): T {
-  const resolved = normalizeError(error, options.fallbackMessage);
+  const resolved = error instanceof Error ? error : new Error(options.fallbackMessage);
   options.onError?.(resolved);
   return fallbackValue;
 }
@@ -114,6 +134,7 @@ export function useEventDetailState(
     } catch (error) {
       return fallbackOnError(error, null, {
         fallbackMessage: DETAIL_REFRESH_ERROR_MESSAGE,
+        onError: (err) => console.warn('Event detail refresh failed:', err),
       });
     }
   };
@@ -194,6 +215,7 @@ export function useEventEditPermission(event: Accessor<EventSummary>, isAuthenti
       } catch (error) {
         return fallbackOnError(error, false, {
           fallbackMessage: EDIT_PERMISSION_ERROR_MESSAGE,
+          onError: (err) => console.warn('Edit permission check failed:', err),
         });
       }
     },
@@ -299,7 +321,7 @@ export function useResolvedEventContent(
   event: Accessor<EventSummary>,
   detail: Accessor<EventDetail | null | undefined>,
   open: Accessor<boolean>
-) {
+): ResolvedEventContent {
   const displayLocation = createMemo(() => getDisplayLocation(event()));
   const resolvedTitle = createMemo(() => detail()?.event.title ?? event().title);
   const resolvedPosterUrl = createMemo(() => detail()?.poster_url ?? event().poster_url);

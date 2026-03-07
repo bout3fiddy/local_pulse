@@ -1,5 +1,6 @@
-import { Index, Show, createMemo, type JSX } from 'solid-js';
-import { FilterChipButton, FilterChipLink, joinClassNames } from './ui/FilterChip';
+import { For, Show, createMemo, type JSX } from 'solid-js';
+import { cn } from '../lib/solidui-utils';
+import { FilterChipButton, FilterChipLink } from './ui/FilterChip';
 import { useSlidingIndicator } from './useSlidingIndicator';
 
 export type ChipVariant = 'event-filter' | 'city-context' | 'search-intent';
@@ -66,7 +67,7 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
   });
 
   const activeClass = createMemo(() =>
-    joinClassNames(
+    cn(
       'event-filter-tab--active',
       VARIANT_ACTIVE_CLASS[props.variant]
     )
@@ -75,7 +76,7 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
   return (
     <div
       ref={setContainerRef}
-      class={joinClassNames(
+      class={cn(
         'filter-chip-track',
         `filter-chip-track--${props.variant}`,
         VARIANT_TRACK_CLASS[props.variant]
@@ -102,45 +103,45 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
         />
       </Show>
 
-      <Index each={props.items}>
+      <For each={props.items}>
         {(item) =>
-          item().href ? (
+          item.href ? (
             <FilterChipLink
-              ref={setItemRef(item().key)}
-              href={item().href!}
-              class={joinClassNames(
+              ref={setItemRef(item.key)}
+              href={item.href}
+              class={cn(
                 VARIANT_CHIP_CLASS[props.variant],
-                item().class
+                item.class
               )}
-              active={item().active}
-              activeClass={joinClassNames(activeClass(), item().activeClass)}
-              onClick={item().onClick}
-              aria-current={item().ariaCurrent}
-              role={item().role}
-              aria-selected={item().ariaSelected}
+              active={item.active}
+              activeClass={cn(activeClass(), item.activeClass)}
+              onClick={item.onClick}
+              aria-current={item.ariaCurrent}
+              role={item.role}
+              aria-selected={item.ariaSelected}
             >
-              {item().label}
+              {item.label}
             </FilterChipLink>
           ) : (
             <FilterChipButton
-              ref={setItemRef(item().key)}
+              ref={setItemRef(item.key)}
               type="button"
-              class={joinClassNames(
+              class={cn(
                 VARIANT_CHIP_CLASS[props.variant],
-                item().class
+                item.class
               )}
-              active={item().active}
-              activeClass={joinClassNames(activeClass(), item().activeClass)}
-              onClick={item().onClick}
-              disabled={item().disabled}
-              role={item().role}
-              aria-selected={item().ariaSelected}
+              active={item.active}
+              activeClass={cn(activeClass(), item.activeClass)}
+              onClick={item.onClick}
+              disabled={item.disabled}
+              role={item.role}
+              aria-selected={item.ariaSelected}
             >
-              {item().label}
+              {item.label}
             </FilterChipButton>
           )
         }
-      </Index>
+      </For>
     </div>
   );
 }

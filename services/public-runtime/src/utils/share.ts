@@ -1,7 +1,7 @@
 import type { EventSummary } from '@/types/event';
 import { buildEventShareUrl } from '@/utils/event';
 import { copyWithToast } from '@/lib/clipboard/copyWithToast';
-import { showError, showSuccess } from '@/stores/toast';
+import { showError, showSuccess } from '@/lib/toast/runtime';
 
 const SHARE_COPY_SUCCESS_MESSAGE = 'Link copied to clipboard';
 const SHARE_UNAVAILABLE_MESSAGE = 'Sharing is not available on this device.';

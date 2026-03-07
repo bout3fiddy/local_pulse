@@ -77,7 +77,7 @@ function Input(props: InputProps): JSX.Element {
       </Show>
 
       <Show when={hasError()}>
-        <p class="mt-1 font-mono text-xs text-accent-red">{local.error}</p>
+        <p class="field-error-hint">{local.error}</p>
       </Show>
     </div>
   );

@@ -35,18 +35,6 @@ class PlacesSearchRequest:
 
 
 @dataclass(frozen=True)
-class VenueResolutionRequest:
-    """Request object for venue-resolution candidate workflows."""
-
-    all_venue_entities: list[dict[str, Any]]
-    location_hint: str | None
-    poster_text: str
-    poster_id: str
-    run_id: str
-    stage: str
-
-
-@dataclass(frozen=True)
 class VenueEntityStoreRequest:
     """Request object for venue-entity storage operations."""
 
@@ -108,8 +96,8 @@ class PlacesExtractorProtocol(Protocol):
         ...
 
 
-class VenueDiscoveryProtocol(Protocol):
-    """Protocol for venue discovery operations."""
+class VenueResolverProtocol(Protocol):
+    """Protocol for venue resolution: discovery, storage, and optional places lookup."""
 
     places_extractor: PlacesExtractorProtocol | None
 
@@ -147,26 +135,6 @@ class VenueDiscoveryProtocol(Protocol):
         """
         ...
 
-
-class VenueResolutionWorkflowProtocol(Protocol):
-    """Protocol for venue resolution workflows."""
-
-    async def resolve_venue_with_fallback(
-        self,
-        request: VenueResolutionRequest,
-    ) -> dict[str, Any] | None:
-        """
-        Try venue resolution with fallback to alternatives if primary fails.
-
-        @param request: Structured venue-resolution workflow request
-        @return: Resolved venue data or None
-        """
-        ...
-
-
-class VenueStorageProtocol(Protocol):
-    """Protocol for venue storage operations."""
-
     async def store_venue_entity(
         self,
         request: VenueEntityStoreRequest,
@@ -177,15 +145,6 @@ class VenueStorageProtocol(Protocol):
         @param request: Structured venue storage request
         """
         ...
-
-
-class VenueResolverProtocol(
-    VenueDiscoveryProtocol,
-    VenueResolutionWorkflowProtocol,
-    VenueStorageProtocol,
-    Protocol,
-):
-    """Composed protocol for full venue resolver capabilities."""
 
 
 class VisionStorageProtocol(Protocol):
@@ -308,75 +267,9 @@ class EnrichmentProviderProtocol(Protocol):
         """
         ...
 
-    def get_extractor(self) -> Any | None:
-        """
-        Get the underlying extractor for this provider (optional).
 
-        This method exists to avoid isinstance() checks when accessing
-        provider-specific extractors. Providers that don't have an extractor
-        should return None.
-
-        @return: The underlying extractor instance, or None if not applicable
-        @rtype: Optional[Any]
-        """
-        ...
-
-
-class EnrichmentProviderRegistry:
-    """
-    Registry for enrichment providers (OCP compliance).
-
-    Allows registration of providers at runtime without modifying
-    the DeepEnrichmentProcessor code. New providers can be added
-    by simply registering them.
-
-    Usage:
-        registry = EnrichmentProviderRegistry()
-        registry.register(SpotifyEnrichmentProvider(client_id, client_secret))
-        registry.register(BandcampEnrichmentProvider())  # Future provider
-
-        # Get all providers that can handle an entity type
-        for provider in registry.get_providers_for("musical_performer"):
-            result = await provider.enrich(entity)
-    """
-
-    def __init__(self) -> None:
-        """Initialize empty provider registry."""
-        self._providers: list[EnrichmentProviderProtocol] = []
-
-    def register(self, provider: EnrichmentProviderProtocol) -> None:
-        """
-        Register an enrichment provider.
-
-        @param provider: Provider instance implementing EnrichmentProviderProtocol
-        @type provider: EnrichmentProviderProtocol
-        """
-        self._providers.append(provider)
-
-    def get_providers_for(self, entity_type: str) -> list[EnrichmentProviderProtocol]:
-        """
-        Get all providers that can enrich the given entity type.
-
-        @param entity_type: Entity type string
-        @type entity_type: str
-        @return: List of providers that can handle this entity type
-        @rtype: list[EnrichmentProviderProtocol]
-        """
-        return [p for p in self._providers if p.can_enrich(entity_type)]
-
-    def get_all_providers(self) -> list[EnrichmentProviderProtocol]:
-        """
-        Get all registered providers.
-
-        @return: List of all registered providers
-        @rtype: list[EnrichmentProviderProtocol]
-        """
-        return list(self._providers)
-
-    def __len__(self) -> int:
-        """Return number of registered providers."""
-        return len(self._providers)
-
-    def __bool__(self) -> bool:
-        """Return True if any providers are registered."""
-        return bool(self._providers)
+# Backward-compatible re-export so existing ``from protocols import
+# EnrichmentProviderRegistry`` keeps working during migration.
+from local_pulse.pipeline.enrichment.provider_registry import (  # noqa: E402
+    EnrichmentProviderRegistry as EnrichmentProviderRegistry,
+)
