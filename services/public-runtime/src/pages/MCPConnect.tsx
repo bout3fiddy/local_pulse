@@ -9,7 +9,15 @@ import {
   Suspense,
   type JSX,
 } from 'solid-js';
-import { codeToHtml } from 'shiki';
+import type { codeToHtml as CodeToHtmlType } from 'shiki';
+
+let shikiPromise: Promise<{ codeToHtml: typeof CodeToHtmlType }> | null = null;
+function getShiki(): Promise<{ codeToHtml: typeof CodeToHtmlType }> {
+  if (!shikiPromise) {
+    shikiPromise = import('shiki');
+  }
+  return shikiPromise;
+}
 import { useAuth } from '@/stores/auth';
 import {
   Accordion,
@@ -491,6 +499,7 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
     const [html] = createResource(
       () => ({ code: props.code, lang: lang() }),
       async ({ code, lang }) => {
+        const { codeToHtml } = await getShiki();
         const shikiLang = lang === 'text' ? 'txt' : lang;
         return codeToHtml(code, {
           lang: shikiLang,

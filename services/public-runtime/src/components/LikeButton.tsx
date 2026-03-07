@@ -3,7 +3,7 @@ import { Button } from '@/components/ui';
 import { toggleLike } from '@/lib/api/likes';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { submitLikeTelemetry } from '@/lib/telemetry';
-import { setLikeIntent, consumeLikeIntent, clearLikeIntent } from '@/utils/authIntent';
+import { setLikeIntent, clearLikeIntent } from '@/utils/authIntent';
 import { dispatchPosterLiked, dispatchPosterUnliked } from '@/utils/posterEvents';
 import AuthModal from '@/components/AuthModal';
 import { ensureLikeState, getLikeState, setLikeState } from '@/stores/likes';
@@ -98,15 +98,6 @@ function LikeButton(props: LikeButtonProps) {
       setIsSaving(false);
     }
   };
-
-  // Check for pending like intent after auth completes
-  createEffect(() => {
-    if (!user()) return;
-    const pendingPosterId = consumeLikeIntent();
-    if (pendingPosterId === props.posterId && !isLiked()) {
-      void performLike();
-    }
-  });
 
   const handleClick = async () => {
     if (isSaving()) return;

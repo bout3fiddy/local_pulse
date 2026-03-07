@@ -662,6 +662,8 @@ describe('useUploadModalState', () => {
       const state = useUploadModalState({ open: true, onOpenChange: vi.fn() });
       await Promise.resolve();
       await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
 
       expect(state.visiblePublishedPosters().map((p) => p.poster_id)).toEqual(['pub-1']);
       dispose();

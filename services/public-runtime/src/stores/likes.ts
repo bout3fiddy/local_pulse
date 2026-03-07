@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js';
+import { createStore, produce } from 'solid-js/store';
 import { fetchLikeStatus, fetchLikeStatusBatch } from '@/lib/api/likes';
 
 export interface LikeState {
@@ -6,7 +6,7 @@ export interface LikeState {
   count: number;
 }
 
-const [likeStates, setLikeStates] = createSignal<Record<string, LikeState>>({});
+const [likeStates, setLikeStates] = createStore<Record<string, LikeState>>({});
 const inFlightSingle = new Map<string, Promise<LikeState | null>>();
 const inFlightBatch = new Map<string, Promise<Record<string, LikeState>>>();
 
@@ -15,31 +15,38 @@ function buildInFlightKey(posterId: string, token?: string | null): string {
 }
 
 export function getLikeStates(): Record<string, LikeState> {
-  return likeStates();
+  return likeStates;
 }
 
 export function getLikeState(posterId: string): LikeState | undefined {
-  return likeStates()[posterId];
+  return likeStates[posterId];
 }
 
 export function mergeLikeStates(next: Record<string, LikeState>): void {
   if (!Object.keys(next).length) return;
-  setLikeStates((prev) => ({ ...prev, ...next }));
+  setLikeStates(produce((state) => {
+    for (const [id, value] of Object.entries(next)) {
+      state[id] = value;
+    }
+  }));
 }
 
 export function setLikeState(posterId: string, state: LikeState | null): void {
-  setLikeStates((prev) => {
-    if (!state) {
-      if (!(posterId in prev)) return prev;
-      const { [posterId]: _removed, ...rest } = prev;
-      return rest;
-    }
-    return { ...prev, [posterId]: state };
-  });
+  if (!state) {
+    setLikeStates(produce((s) => {
+      delete s[posterId];
+    }));
+  } else {
+    setLikeStates(posterId, state);
+  }
 }
 
 export function clearLikeStates(): void {
-  setLikeStates({});
+  setLikeStates(produce((state) => {
+    for (const key of Object.keys(state)) {
+      delete state[key];
+    }
+  }));
 }
 
 interface EnsureLikeStateOptions {

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, type Accessor } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal, type Accessor } from 'solid-js';
 import type { AuthSession } from '@/types/auth';
 import { createMcpToken, listMcpTokens, revokeMcpToken, type MCPTokenRecord } from '@/lib/api/mcp';
 import { ApiError } from '@/lib/api/client';
@@ -30,38 +30,41 @@ type UseMcpTokenManagerResult = {
 };
 
 export const useMcpTokenManager = (options: UseMcpTokenManagerOptions): UseMcpTokenManagerResult => {
-  const [tokens, setTokens] = createSignal<MCPTokenRecord[]>([]);
-  const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [newToken, setNewToken] = createSignal<string | null>(null);
   const [cachedTokenValue, setCachedTokenValue] = createSignal('');
   const [showSecretToken, setShowSecretToken] = createSignal(false);
   const [revokingTokenId, setRevokingTokenId] = createSignal<string | null>(null);
+  const [mutationLoading, setMutationLoading] = createSignal(false);
 
-  const loadTokens = async () => {
-    if (!options.isAuthenticated() || !options.session()) {
-      setTokens([]);
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-    try {
-      const records = await listMcpTokens(options.session()!.access_token);
-      setTokens(records);
-    } catch (err) {
-      showErrorWithFallback(err, 'Failed to load MCP tokens', (message) => {
-        setError(message);
-        showToast({
-          title: 'Token metadata unavailable',
-          description: message,
-          variant: 'error',
-        });
-      });
-    } finally {
-      setLoading(false);
-    }
+  const tokenSourceKey = (): string | false => {
+    const session = options.session();
+    if (!options.isAuthenticated() || !session) return false;
+    return session.access_token;
   };
+
+  const [tokensResource, { refetch: refetchTokens }] = createResource(
+    tokenSourceKey,
+    async (accessToken: string): Promise<MCPTokenRecord[]> => {
+      try {
+        return await listMcpTokens(accessToken);
+      } catch (err) {
+        showErrorWithFallback(err, 'Failed to load MCP tokens', (message) => {
+          setError(message);
+          showToast({
+            title: 'Token metadata unavailable',
+            description: message,
+            variant: 'error',
+          });
+        });
+        return [];
+      }
+    },
+    { initialValue: [] as MCPTokenRecord[] }
+  );
+
+  const tokens = () => tokensResource.latest ?? [];
+  const loading = () => tokensResource.loading || mutationLoading();
 
   const createToken = async () => {
     if (!options.session()) {
@@ -75,7 +78,7 @@ export const useMcpTokenManager = (options: UseMcpTokenManagerOptions): UseMcpTo
       return;
     }
 
-    setLoading(true);
+    setMutationLoading(true);
     setError(null);
     try {
       const accessToken = options.session()!.access_token;
@@ -105,7 +108,7 @@ export const useMcpTokenManager = (options: UseMcpTokenManagerOptions): UseMcpTo
       if (typeof window !== 'undefined') {
         window.localStorage.setItem(MCP_TOKEN_LOCAL_STORAGE_KEY, response.token);
       }
-      await loadTokens();
+      await refetchTokens();
       showToast({
         title: 'Token created',
         description: 'Copy and store the token now. It is only shown once.',
@@ -133,7 +136,7 @@ export const useMcpTokenManager = (options: UseMcpTokenManagerOptions): UseMcpTo
         variant: 'error',
       });
     } finally {
-      setLoading(false);
+      setMutationLoading(false);
     }
   };
 
@@ -144,7 +147,7 @@ export const useMcpTokenManager = (options: UseMcpTokenManagerOptions): UseMcpTo
     setRevokingTokenId(token.id);
     try {
       await revokeMcpToken(options.session()!.access_token, token.id);
-      await loadTokens();
+      await refetchTokens();
       showToast({
         title: 'Token revoked',
         description: `${token.name} was revoked.`,
@@ -183,10 +186,6 @@ export const useMcpTokenManager = (options: UseMcpTokenManagerOptions): UseMcpTo
     () => `export LOCAL_PULSE_MCP_URL="${options.serverUrl()}"
 export LOCAL_PULSE_MCP_TOKEN="${visibleTokenValue()}"`
   );
-
-  createEffect(() => {
-    void loadTokens();
-  });
 
   createEffect(() => {
     if (typeof window === 'undefined') return;

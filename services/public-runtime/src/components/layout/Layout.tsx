@@ -1,7 +1,12 @@
 import { Suspense, type ParentProps } from 'solid-js';
 import AppToaster from '@/components/ui/AppToaster';
+import { useAuth } from '@/stores/auth';
+import { useLikeIntentConsumer } from '@/hooks/useLikeIntentConsumer';
 
 function Layout(props: ParentProps) {
+  const { user } = useAuth();
+  useLikeIntentConsumer(user);
+
   return (
     <div class="min-h-screen bg-bg-primary">
       <AppToaster />

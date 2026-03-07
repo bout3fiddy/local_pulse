@@ -1,10 +1,10 @@
 import { type RouteDefinition, useParams } from "@solidjs/router";
-import { EventPageContent, loadEventPayload } from "../../_eventPageRoute";
+import { EventPageContent, getEventPayload } from "../../_eventPageRoute";
 
 export const route = {
   preload: ({ params, location }) =>
     params.eventSlug
-      ? loadEventPayload(params.eventSlug, location.pathname, params.citySlug)
+      ? getEventPayload(params.eventSlug, location.pathname, params.citySlug)
       : Promise.resolve(null),
 } satisfies RouteDefinition;
 

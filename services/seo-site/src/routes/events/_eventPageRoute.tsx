@@ -4,38 +4,40 @@
  * Both `/events/e/[eventSlug]` and `/events/[citySlug]/e/[eventSlug]` use the
  * same load-payload → redirect-check → render pipeline. This module owns that
  * pipeline once so the two route files stay thin adapters.
+ *
+ * Uses `query()` so that preload and render share a single cached async owner
+ * per navigation — the payload is fetched once, not twice.
  */
 
-import { createAsync, redirect, useLocation } from "@solidjs/router";
+import { createAsync, query, redirect, useLocation } from "@solidjs/router";
 import { Show, type JSX } from "solid-js";
 import EventSeoPage from "~/components/EventSeoPage";
 import SeoNotFound from "~/components/SeoNotFound";
 import { fetchSeoEventPayload, resolveCanonicalRedirectPath } from "~/lib/seoApi";
 
 /**
- * Load and optionally redirect an SEO event payload.
+ * Cached async owner for SEO event payloads.
  *
- * Shared by both city and non-city route variants. The `citySlug` parameter is
- * forwarded to the API — when undefined the API resolves by event slug alone.
+ * Shared by preload and render. The router deduplicates calls with the same
+ * arguments during a single navigation so the fetch runs once.
  */
-export async function loadEventPayload(
-  eventSlug: string,
-  requestPath: string,
-  citySlug?: string,
-) {
-  const payload = await fetchSeoEventPayload(eventSlug, citySlug);
-  if (!payload) return null;
+export const getEventPayload = query(
+  async (eventSlug: string, requestPath: string, citySlug?: string) => {
+    const payload = await fetchSeoEventPayload(eventSlug, citySlug);
+    if (!payload) return null;
 
-  const redirectPath = resolveCanonicalRedirectPath(
-    requestPath,
-    payload.canonical_path,
-  );
-  if (redirectPath) {
-    throw redirect(redirectPath, 308);
-  }
+    const redirectPath = resolveCanonicalRedirectPath(
+      requestPath,
+      payload.canonical_path,
+    );
+    if (redirectPath) {
+      throw redirect(redirectPath, 308);
+    }
 
-  return payload;
-}
+    return payload;
+  },
+  "seo-event-payload",
+);
 
 /**
  * Render the canonical event SEO page with async payload resolution.
@@ -46,10 +48,10 @@ export function EventPageContent(props: {
 }): JSX.Element {
   const location = useLocation();
   const payload = createAsync(
-    async () => {
+    () => {
       const slug = props.eventSlug();
-      if (!slug) return null;
-      return loadEventPayload(slug, location.pathname, props.citySlug?.());
+      if (!slug) return Promise.resolve(null);
+      return getEventPayload(slug, location.pathname, props.citySlug?.());
     },
     { deferStream: true },
   );
