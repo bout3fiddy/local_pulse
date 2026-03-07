@@ -636,6 +636,50 @@ def _build_poster_media_insert(candidate: PosterMediaCandidate) -> PosterMediaIn
     )
 
 
+async def _transcode_and_store_video(
+    *,
+    content: bytes,
+    suffix: str,
+    poster_id: str,
+    sort_order: int,
+    is_primary: bool,
+    preview_path: str | None,
+    storage_backend: Any,
+) -> PosterMediaInsert:
+    """Shared video pipeline: transcode, extract poster frame, probe metadata, store, and build insert."""
+    async with (
+        _temp_file_context(suffix, content) as temp_video_path,
+        _temp_dir_context() as temp_dir,
+    ):
+        transcoded_path = await transcode_video(temp_video_path, temp_dir)
+        poster_frame_path = await extract_poster_frame(transcoded_path, temp_dir)
+        video_metadata = await probe_video_metadata(transcoded_path)
+
+        video_url = await asyncio.to_thread(
+            storage_backend.store_file,
+            transcoded_path,
+            _build_media_storage_key(poster_id, ".mp4"),
+        )
+        if preview_path is None:
+            preview_path = await asyncio.to_thread(
+                storage_backend.store_file,
+                poster_frame_path,
+                _build_media_storage_key(poster_id, ".jpg"),
+            )
+
+        return _build_poster_media_insert(
+            PosterMediaCandidate(
+                poster_id=poster_id,
+                media_type="video",
+                storage_path=video_url,
+                preview_path=preview_path,
+                sort_order=sort_order,
+                is_primary=is_primary,
+                video_metadata=video_metadata,
+            )
+        )
+
+
 async def _process_primary_media(
     *,
     processor: CombinedProcessor,
@@ -645,7 +689,6 @@ async def _process_primary_media(
     storage_backend: Any,
 ) -> MediaProcessingOutcome:
     poster_media_items: list[PosterMediaInsert] = []
-    video_metadata: dict[str, Any] | None = None
 
     if primary_media.media_type == "video":
         logger.info(
@@ -761,36 +804,17 @@ async def _process_additional_media(
             )
             continue
 
-        async with (
-            _temp_file_context(media.suffix, media.content) as temp_video_path,
-            _temp_dir_context() as temp_dir,
-        ):
-            transcoded_path = await transcode_video(temp_video_path, temp_dir)
-            poster_frame_path = await extract_poster_frame(transcoded_path, temp_dir)
-            metadata_payload = await probe_video_metadata(transcoded_path)
-            video_url = await asyncio.to_thread(
-                storage_backend.store_file,
-                transcoded_path,
-                _build_media_storage_key(result.poster_id, ".mp4"),
+        poster_media_items.append(
+            await _transcode_and_store_video(
+                content=media.content,
+                suffix=media.suffix,
+                poster_id=result.poster_id,
+                sort_order=media.sort_order,
+                is_primary=False,
+                preview_path=None,
+                storage_backend=storage_backend,
             )
-            preview_url = await asyncio.to_thread(
-                storage_backend.store_file,
-                poster_frame_path,
-                _build_media_storage_key(result.poster_id, ".jpg"),
-            )
-            poster_media_items.append(
-                _build_poster_media_insert(
-                    PosterMediaCandidate(
-                        poster_id=result.poster_id,
-                        media_type="video",
-                        storage_path=video_url,
-                        preview_path=preview_url,
-                        sort_order=media.sort_order,
-                        is_primary=False,
-                        video_metadata=metadata_payload,
-                    )
-                )
-            )
+        )
     return poster_media_items
 
 

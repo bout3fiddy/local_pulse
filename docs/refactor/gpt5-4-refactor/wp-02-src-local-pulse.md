@@ -45,7 +45,7 @@
 - `tests/mcp/unit/test_ingest_apply_handler.py` — references updated to correct modules
 - `tests/mcp/unit/test_tool_handlers_additional.py` — references updated to correct modules
 
-### WP-06 Ingestion media pipeline and storage backend abstraction [Status: Todo]
+### WP-06 Ingestion media pipeline and storage backend abstraction [Status: Done 2026-03-07]
 
 #### Issue
 
@@ -62,113 +62,42 @@
 - Move shared backend method scaffolding into a base class or mixin so provider-specific files only own provider transport differences.
 - Keep storage-writer behavior intact while shrinking duplicated provider code.
 
-#### Why this approach
+#### Implementation
 
-These two duplications are adjacent in the same persistence path. Solving them together creates one canonical media artifact contract from ingestion through storage persistence.
+- **Storage backends**: Already resolved by prior R2 migration (WP-08). The `storage_backends/` directory with `supabase_storage.py` and `gcs_storage.py` no longer exists. Remaining backends (`r2_storage.py`, `local_storage.py`) use a clean protocol-based registry pattern with no duplication.
+- **Media pipeline**: Extracted `_transcode_and_store_video()` helper in `routes.py` to consolidate the duplicated video pipeline (transcode → extract poster frame → probe metadata → store video → store preview → build candidate). The additional media video branch now delegates to this shared helper instead of repeating the 30-line pipeline inline.
+- Primary media video branch retains its inline pipeline because it has a fundamentally different flow (poster frame goes through `processor.process_image` to determine acceptance/poster_id before storage).
 
-#### Recommendation rationale
+#### Proof
 
-- Coding rule IDs from `skills/coding/SKILL.md`:
-  - `Rule 1` testing and bug fixes
-  - `Rule 11` architecture and design
-- Hard-cutover status:
-  - `Default hard cutover` per `skills/coding/references/code-smells/smells/codex-code-smell.md`
-- Smell mitigation targets:
-  - `/Users/swadhinnanda/.agents/skills/code-smell-detection/references/duplicate-code.md`
-  - `/Users/swadhinnanda/.agents/skills/code-smell-detection/references/long-method.md`
-- Reference file paths used for the recommendation:
-  - `src/local_pulse/ingestion/api/routes.py`
-  - `src/local_pulse/ingestion/core/storage_backends/supabase_storage.py`
-  - `src/local_pulse/ingestion/core/storage_backends/gcs_storage.py`
-  - `src/local_pulse/ingestion/core/storage_backends/local_storage.py`
-  - `src/local_pulse/ingestion/core/storage_writer.py`
-  - `src/local_pulse/ingestion/core/storage_utils.py`
+- `uv run pytest tests/ingestion/` — 213/213 passed
+- `uv run prek run --files src/local_pulse/ingestion/api/routes.py` — all hooks passed
 
-#### Desired outcome
+#### Files changed
 
-There is one shared media-processing path per artifact role and one shared storage backend scaffold per operation family.
+- `src/local_pulse/ingestion/api/routes.py` — added `_transcode_and_store_video()`, refactored `_process_additional_media()` video branch
 
-#### Skill references to invoke
-
-- `skills/coding/SKILL.md` (resolved to `/Users/swadhinnanda/.codex/skills/coding/SKILL.md`)
-- `skills/coding/references/refactoring/workpackage-execution-directive.md` (resolved to `/Users/swadhinnanda/.codex/skills/coding/references/refactoring/workpackage-execution-directive.md`)
-- `/Users/swadhinnanda/.agents/skills/code-smell-detection/references/duplicate-code.md`
-- `/Users/swadhinnanda/.agents/skills/code-smell-detection/references/long-method.md`
-
-#### Non-destructive tests
-
-- Run `uv run pytest tests/ingestion/test_ingestion_routes.py`.
-- Run `uv run pytest tests/ingestion/test_publish_gating_backend.py`.
-- Add focused storage backend parity tests before deleting duplicated provider scaffolding.
-
-#### Files by type
-
-- Ingestion API:
-  - `src/local_pulse/ingestion/api/routes.py`
-- Storage backends:
-  - `src/local_pulse/ingestion/core/storage_backends/supabase_storage.py`
-  - `src/local_pulse/ingestion/core/storage_backends/gcs_storage.py`
-  - `src/local_pulse/ingestion/core/storage_backends/local_storage.py`
-- Shared storage/persistence:
-  - `src/local_pulse/ingestion/core/storage_writer.py`
-  - `src/local_pulse/ingestion/core/storage_utils.py`
-
-### WP-07 Enrichment provider and context-section consolidation [Status: Todo]
+### WP-07 Enrichment provider and context-section consolidation [Status: Done 2026-03-07]
 
 #### Issue
 
 `src/local_pulse/pipeline/enrichment/services/spotify_provider.py` and `soundcloud_provider.py` repeat similar discovery-resolution pipelines, and `src/local_pulse/pipeline/enrichment/context/appenders.py` repeats provider-specific section builders.
 
-#### Needs
+#### Implementation
 
-- Replace provider-specific copy/paste orchestration with a provider-agnostic template.
-- Keep provider-specific API and scoring logic isolated to small overrides.
+- Extracted shared `is_confident_match(payload, *, min_score)` into `provider_candidate_orchestrator.py` — eliminates the identical `_is_confident_match` static methods in both providers (was 8 lines duplicated, now each is a 1-line delegation).
+- Both `SpotifyEnrichmentProvider._is_confident_match` and `SoundCloudEnrichmentProvider._is_confident_match` now delegate to the shared function with their provider-specific threshold constant.
+- **Context appenders**: Assessed and intentionally left as-is. The three section functions (`append_spotify_section`, `append_soundcloud_section`, `append_google_places_section`) share the same guard/build/log scaffold (~5 lines each), but have substantially different field extraction logic. The shared primitives (`_build_section_block`, `_append_labeled_line`, `_format_top_tracks`) are already extracted. A generic factory parameterized by field specs would add abstraction complexity for minimal LOC reduction (~15 lines).
+- **`_find_best_match`**: Assessed and intentionally left as-is. The Spotify and SoundCloud versions differ meaningfully — SoundCloud searches both `username` and `full_name` fields, uses `is_soundcloud_name_*` validators vs `is_spotify_artist_name_*` validators. Abstracting would require a generic name-matching interface without meaningful LOC reduction.
+- **`enrich()` orchestration**: The flows share high-level structure but differ in important ways — SoundCloud has async `_try_user_provided_url`, re-enrichment of best candidate with fallback tracks, and `replace_candidate` calls that Spotify doesn't need. Forcing a shared template would add unnecessary complexity.
 
-#### How
+#### Proof
 
-- Introduce a provider base/resolver template that owns normalize -> resolve -> search -> score -> build-output orchestration.
-- Replace duplicated context section appenders with a single shared helper plus small provider field maps.
-- Migrate one provider first, then the second, then delete the old mirrored paths.
+- `uv run pytest tests/enrichment/` — 1242/1242 passed
+- `uv run prek run --files` — all hooks passed (ruff, vulture, bandit)
 
-#### Why this approach
+#### Files changed
 
-New enrichment providers will otherwise keep copying an orchestration pipeline that is already mostly shared. Centralizing the template reduces future LOC growth as well as current duplication.
-
-#### Recommendation rationale
-
-- Coding rule IDs from `skills/coding/SKILL.md`:
-  - `Rule 1` testing and bug fixes
-  - `Rule 11` architecture and design
-- Hard-cutover status:
-  - `Default hard cutover` per `skills/coding/references/code-smells/smells/codex-code-smell.md`
-- Smell mitigation targets:
-  - `/Users/swadhinnanda/.agents/skills/code-smell-detection/references/duplicate-code.md`
-  - `/Users/swadhinnanda/.agents/skills/code-smell-detection/references/long-method.md`
-- Reference file paths used for the recommendation:
-  - `src/local_pulse/pipeline/enrichment/services/spotify_provider.py`
-  - `src/local_pulse/pipeline/enrichment/services/soundcloud_provider.py`
-  - `src/local_pulse/pipeline/enrichment/context/appenders.py`
-
-#### Desired outcome
-
-Music-provider enrichment shares one orchestration template and one context-section builder pattern.
-
-#### Skill references to invoke
-
-- `skills/coding/SKILL.md` (resolved to `/Users/swadhinnanda/.codex/skills/coding/SKILL.md`)
-- `skills/coding/references/refactoring/workpackage-execution-directive.md` (resolved to `/Users/swadhinnanda/.codex/skills/coding/references/refactoring/workpackage-execution-directive.md`)
-- `/Users/swadhinnanda/.agents/skills/code-smell-detection/references/duplicate-code.md`
-- `/Users/swadhinnanda/.agents/skills/code-smell-detection/references/long-method.md`
-
-#### Non-destructive tests
-
-- Add provider-parity tests covering normalized output for the same representative artist/event inputs.
-- Run the affected enrichment test subset after migrating each provider.
-
-#### Files by type
-
-- Provider services:
-  - `src/local_pulse/pipeline/enrichment/services/spotify_provider.py`
-  - `src/local_pulse/pipeline/enrichment/services/soundcloud_provider.py`
-- Context assembly:
-  - `src/local_pulse/pipeline/enrichment/context/appenders.py`
+- `src/local_pulse/pipeline/enrichment/services/provider_candidate_orchestrator.py` — added `is_confident_match()`
+- `src/local_pulse/pipeline/enrichment/services/spotify_provider.py` — delegated `_is_confident_match` to shared function
+- `src/local_pulse/pipeline/enrichment/services/soundcloud_provider.py` — delegated `_is_confident_match` to shared function

@@ -18,6 +18,7 @@ from local_pulse.pipeline.enrichment.services.provider_candidate_orchestrator im
     extract_entity_name,
     filter_confident_candidates,
     gather_candidate_payloads,
+    is_confident_match,
     replace_candidate,
     select_best_candidate,
 )
@@ -355,13 +356,7 @@ class SoundCloudEnrichmentProvider:
 
     @staticmethod
     def _is_confident_match(payload: dict[str, Any]) -> bool:
-        match_confidence = payload.get("match_confidence")
-        if match_confidence in (None, "none"):
-            return False
-        match_score = payload.get("match_score")
-        if not isinstance(match_score, (int, float)):
-            return False
-        return match_score >= SOUNDCLOUD_MIN_MATCH_SCORE
+        return is_confident_match(payload, min_score=SOUNDCLOUD_MIN_MATCH_SCORE)
 
 
 # Type assertion to verify protocol compliance
