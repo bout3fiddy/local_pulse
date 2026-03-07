@@ -10,6 +10,7 @@ Use this file for work in `services/public-runtime`.
 
 - Keep event canonical URL behavior consistent between backend SEO builders and frontend slug utilities.
 - Preserve JSON-LD escaping behavior in SEO HTML generation.
+- Keep `services/public-runtime/scripts/*` aligned with toolchain wiring: `check-color-tokens.ts` and `check-ui-guardrails.ts` back `prek` frontend hooks and must cover shared design-system CSS under `libs/web/design-system/styles/*`.
 - Reuse existing SolidUI/Kobalte wrapper components (for example `ModalShell`) instead of introducing direct raw dialog primitives in feature components.
 - For `/mcp-api`, keep flat visual overrides and interaction behavior scoped to existing page-specific style selectors.
 - Use `runWithoutScrollJump` patterns for click-driven state transitions on `/mcp-api` where browser scroll resets are known.

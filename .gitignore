@@ -34,7 +34,7 @@ node_modules/
 # =============================================================================
 # Virtual Environments
 # =============================================================================
-.venv
+.venv*
 env/
 venv/
 ENV/
@@ -197,7 +197,7 @@ debug_*.py
 scripts/codebase_maintenance
 scripts/sandbox
 *.png
-.uv_cache/
+.uv-cache/
 .worktrees/
 session-*.md
 .semsearch/

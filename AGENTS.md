@@ -23,6 +23,7 @@
 - Run only relevant quality gates and affected tests; do not run full-repo hooks/tests unless needed.
 - `docs/` is currently git-ignored; treat `docs/specs/*` as local working notes unless paths are explicitly unignored.
 - Use `apply_patch` for direct patch-style edits.
+- When planning docs or workpackages reference home-scoped skills, use `~/.agents/skills/...` paths; do not point them at `~/.codex/skills/...`.
 - In Python files, only keep `from __future__ import annotations` when runtime-safe typing depends on postponed evaluation (for example unquoted forward references or `TYPE_CHECKING`-only type imports).
 - Keep deploy/release behavior aligned with current scripts; avoid bypassing guarded release flows.
 

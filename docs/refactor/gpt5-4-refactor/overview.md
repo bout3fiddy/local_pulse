@@ -89,4 +89,4 @@ The audit converged on the same failure mode in both active codebase slices: orc
 | WP-06 | Done | 2026-03-07 | 213/213 ingestion tests pass; `wp-02-src-local-pulse.md` -> `WP-06` | -- |
 | WP-07 | Done | 2026-03-07 | 1242/1242 enrichment tests pass; `wp-02-src-local-pulse.md` -> `WP-07` | -- |
 | WP-08 | Done | 2026-03-07 | 1455/1455 tests pass; `wp-03-delete-first.md` -> `WP-08` | -- |
-| WP-09 | Todo | 2026-03-06 | Pending; `wp-03-delete-first.md` -> `WP-09` | Collapse duplicate helper glue and shared constant drift |
+| WP-09 | Done | 2026-03-07 | 749/749 frontend tests pass; `wp-03-delete-first.md` -> `WP-09` | -- |

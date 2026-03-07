@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from starlette.responses import Response
 
+from local_pulse.public_runtime.api.route_constants import SEO_CACHE_CONTROL
 from local_pulse.public_runtime.config import get_settings
 from local_pulse.public_runtime.database import db
 from local_pulse.public_runtime.models import EventDetail
@@ -31,7 +32,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 settings = get_settings()
 
-SEO_PAGE_CACHE_CONTROL = "public, max-age=300, stale-while-revalidate=3600"
 SITEMAP_CACHE_CONTROL = "public, max-age=60, stale-while-revalidate=120"
 ROBOTS_CACHE_CONTROL = "public, max-age=3600"
 INDEXNOW_KEY_CACHE_CONTROL = "public, max-age=300"
@@ -199,7 +199,7 @@ async def _render_event_detail_response(
 
     html_doc = _render_event_page_html(metadata)
     response = HTMLResponse(content=html_doc)
-    response.headers["Cache-Control"] = SEO_PAGE_CACHE_CONTROL
+    response.headers["Cache-Control"] = SEO_CACHE_CONTROL
     return response
 
 

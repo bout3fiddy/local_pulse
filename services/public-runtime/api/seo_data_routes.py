@@ -5,6 +5,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 
+from local_pulse.public_runtime.api.route_constants import SEO_CACHE_CONTROL
 from local_pulse.public_runtime.services.seo_event_lookup_service import load_event_detail_by_slug
 from local_pulse.public_runtime.services.seo_metadata_service import build_event_page_metadata
 from local_pulse.public_runtime.services.serialization_service import serialize_event_detail
@@ -12,8 +13,6 @@ from local_pulse.public_runtime.utils.perf_logging import log_timing, log_timing
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-
-SEO_DATA_CACHE_CONTROL = "public, max-age=300, stale-while-revalidate=3600"
 
 
 @router.get("/api/seo/events/{event_slug}")
@@ -43,7 +42,7 @@ async def get_seo_event_by_slug(
         log_timing_always(logger=logger, label="api.seo.event_by_slug.total", start=total_start)
         return JSONResponse(
             content=payload,
-            headers={"Cache-Control": SEO_DATA_CACHE_CONTROL},
+            headers={"Cache-Control": SEO_CACHE_CONTROL},
         )
     except HTTPException:
         raise

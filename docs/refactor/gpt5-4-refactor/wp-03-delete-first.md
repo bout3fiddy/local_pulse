@@ -120,7 +120,7 @@ All deleted modules were pure re-export layers with no logic. Import codemods po
 uv run pytest tests/ingestion/ tests/enrichment/ tests/mcp/ -x -q
 ```
 
-### WP-09 Small shared-helper and constant dedupe sweep [Status: Todo]
+### WP-09 Small shared-helper and constant dedupe sweep [Status: Done 2026-03-07]
 
 #### Issue
 
@@ -191,3 +191,38 @@ Shared helper and constant logic is single-sourced, and small repeated branches 
   - `services/public-runtime/api/seo_routes.py`
   - `services/public-runtime/api/seo_data_routes.py`
   - `services/public-runtime/api/route_constants.py`
+
+#### Implementation status: 2026-03-07
+
+**`resolvePrimaryMedia` consolidation:**
+- Removed private `resolvePrimaryMedia(state: UploadState)` from `uploadHelpers.ts` (lines 20-26)
+- Imported the canonical exported version from `uploadStateUtils.ts` (takes `(media, primaryMediaId)`)
+- Updated call site on line 51 to pass `state.media, state.primaryMediaId` explicitly
+
+**SEO cache constant consolidation:**
+- Added `SEO_CACHE_CONTROL` to `route_constants.py` as the single source
+- Replaced `SEO_PAGE_CACHE_CONTROL` in `seo_routes.py` with import from `route_constants`
+- Replaced `SEO_DATA_CACHE_CONTROL` in `seo_data_routes.py` with import from `route_constants`
+
+**Draft API helpers — assessed, no action needed:**
+- `drafts.ts` and `draftNormalization.ts` do not contain duplicated logic that warrants extraction — the functions serve different concerns (API calls vs normalization)
+
+#### Why this works
+
+`resolvePrimaryMedia` had identical logic in two places (one private, one exported). The private copy was unnecessary — the caller just destructures `state` to pass `(state.media, state.primaryMediaId)`. SEO cache constants had the same literal string in two files — now single-sourced in `route_constants.py` alongside other cache control values.
+
+#### Proof / validation
+
+- 749/749 frontend tests pass (`npx vitest run`)
+- TypeScript type check passes (`npx tsc --noEmit`)
+- Pre-commit hooks pass (`uv run prek run --all-files`)
+- Python import verification: `seo_routes` and `seo_data_routes` import cleanly
+
+#### How to test
+
+```bash
+cd services/public-runtime && npx vitest run
+npx tsc --noEmit
+uv run python -c "from local_pulse.public_runtime.api.seo_routes import router"
+uv run python -c "from local_pulse.public_runtime.api.seo_data_routes import router"
+```
