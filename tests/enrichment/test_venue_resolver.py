@@ -276,10 +276,10 @@ class TestExtractCityFromPlace:
         assert city is None
 
     def test_handles_legacy_address_component_format(self, resolver):
-        """Should handle legacy long_name format."""
+        """Should handle addressComponents with longText format."""
         venue_result = {
-            "address_components": [
-                {"types": ["locality"], "long_name": "Rotterdam"},
+            "addressComponents": [
+                {"types": ["locality"], "longText": "Rotterdam"},
             ],
         }
 

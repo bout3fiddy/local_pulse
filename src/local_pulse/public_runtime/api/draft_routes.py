@@ -283,18 +283,6 @@ async def delete_draft(
                 detail="Failed to delete draft media",
             )
 
-    image_path = deletion_plan.image_storage_path
-    if image_path:
-        try:
-            await delete_storage_object(settings.drafts_bucket_name, image_path)
-        except Exception as exc:
-            raise_internal_error(
-                logger=logger,
-                exc=exc,
-                log_message="Failed to delete draft image",
-                detail="Failed to delete draft image",
-            )
-
     return {"status": "success", "draft_id": str(draft_id)}
 
 

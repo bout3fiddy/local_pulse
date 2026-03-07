@@ -11,7 +11,8 @@ from fastapi import HTTPException
 TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
-from local_pulse.public_runtime.api.seo_data_routes import SEO_DATA_CACHE_CONTROL, get_seo_event_by_slug
+from local_pulse.public_runtime.api.route_constants import SEO_CACHE_CONTROL
+from local_pulse.public_runtime.api.seo_data_routes import get_seo_event_by_slug
 
 
 @pytest.mark.asyncio
@@ -42,7 +43,7 @@ async def test_get_seo_event_by_slug_returns_payload_and_cache_headers() -> None
 
     payload = json.loads(response.body)
     assert response.status_code == 200
-    assert response.headers["Cache-Control"] == SEO_DATA_CACHE_CONTROL
+    assert response.headers["Cache-Control"] == SEO_CACHE_CONTROL
     assert payload["canonical_path"] == metadata["canonical_path"]
     assert payload["metadata"] == metadata
     assert payload["event_detail"] == serialized

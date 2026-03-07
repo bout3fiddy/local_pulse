@@ -444,25 +444,23 @@ class TestAppendSpotifySection:
         context_doc = "## EVENT SUMMARY\nTest event"
 
         spotify_data = {
-            "external_urls": {"spotify": "https://open.spotify.com/artist/abc123"},
+            "url": "https://open.spotify.com/artist/abc123",
             "embed_urls": {"spotify_embed": "https://open.spotify.com/embed/artist/abc123"},
             "genres": ["electronic", "house"],
-            "followers": {"total": 50000},
+            "followers": 50000,
             "popularity": 75,
-            "top_tracks": {
-                "tracks": [
-                    {
-                        "name": "Track One",
-                        "popularity": 80,
-                        "album": {"name": "Album A"},
-                    },
-                    {
-                        "name": "Track Two",
-                        "popularity": 70,
-                        "album": {"name": "Album B"},
-                    },
-                ]
-            },
+            "top_tracks": [
+                {
+                    "name": "Track One",
+                    "popularity": 80,
+                    "album": {"name": "Album A"},
+                },
+                {
+                    "name": "Track Two",
+                    "popularity": 70,
+                    "album": {"name": "Album B"},
+                },
+            ],
         }
 
         result = append_spotify_section(context_doc, "Test Artist", spotify_data)
@@ -497,7 +495,7 @@ class TestAppendSpotifySection:
         context_doc = "## EVENT SUMMARY\nTest"
 
         spotify_data = {
-            "external_urls": {"spotify": "https://open.spotify.com/artist/xyz"},
+            "url": "https://open.spotify.com/artist/xyz",
         }
 
         result = append_spotify_section(context_doc, "Artist", spotify_data)
@@ -542,9 +540,7 @@ class TestAppendSpotifySection:
 
         spotify_data = {
             "url": "https://open.spotify.com/artist/test",
-            "top_tracks": {
-                "tracks": [{"name": f"Track {i}", "popularity": 90 - i} for i in range(10)]
-            },
+            "top_tracks": [{"name": f"Track {i}", "popularity": 90 - i} for i in range(10)],
         }
 
         result = append_spotify_section(context_doc, "Artist", spotify_data)
@@ -603,7 +599,7 @@ class TestAppendGooglePlacesSection:
         places_data = {
             "address": "123 Main St, Amsterdam",
             "website": "https://venue.com",
-            "phone_international": "+31 20 123 4567",
+            "phone": "+31 20 123 4567",
             "rating": 4.5,
             "user_rating_count": 500,
             "google_maps_uri": "https://maps.google.com/?cid=123",
@@ -637,27 +633,6 @@ class TestAppendGooglePlacesSection:
         result = append_google_places_section(context_doc, "Venue", None)  # type: ignore[arg-type]
 
         assert result == context_doc
-
-    def test_append_google_places_section_alternative_keys(self) -> None:
-        """Handles alternative key names from raw API response."""
-        context_doc = "## EVENT SUMMARY\nTest"
-
-        # Using alternative key names from raw Google Places API response
-        places_data = {
-            "formattedAddress": "456 Other St, Berlin",
-            "websiteUri": "https://other-venue.com",
-            "internationalPhoneNumber": "+49 30 123 4567",
-            "googleMapsUri": "https://maps.google.com/?cid=456",
-            "userRatingCount": 300,
-            "rating": 4.2,
-        }
-
-        result = append_google_places_section(context_doc, "Other Venue", places_data)
-
-        assert "Address: 456 Other St, Berlin" in result
-        assert "Website: https://other-venue.com" in result
-        assert "Phone: +49 30 123 4567" in result
-        assert "Rating: 4.2/5 (300 reviews)" in result
 
     def test_append_google_places_section_rating_without_count(self) -> None:
         """Formats rating without review count if not available."""

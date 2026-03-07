@@ -192,11 +192,13 @@ class TestVisionProcessorAnalyze:
             await processor.analyze("path.jpg", context_doc="ctx", context=context)
 
         to_thread_mock.assert_awaited_once()
-        kwargs = to_thread_mock.await_args.kwargs
-        assert kwargs["max_tokens"] == 1234
-        assert kwargs["poster_id"] == "poster-1"
-        assert kwargs["run_id"] == "run-1"
-        assert kwargs["stage"] == "stage-2"
+        # _run_ingestion now builds an ImageIngestionRequest and passes it as a
+        # positional arg: asyncio.to_thread(ingestor.ingest, request, display_progress=False)
+        request = to_thread_mock.await_args.args[1]
+        assert request.max_tokens == 1234
+        assert request.poster_id == "poster-1"
+        assert request.run_id == "run-1"
+        assert request.stage == "stage-2"
 
     def test_error_result_construction(self):
         """Should construct error result."""

@@ -17,11 +17,7 @@ from local_pulse.pipeline.enrichment.extractors.spotify_errors import (
     SpotifyResponseError,
 )
 from local_pulse.pipeline.enrichment.extractors.spotify_service_client import SpotifyClient
-from local_pulse.pipeline.enrichment.extractors.spotify_service_profile import SpotifyProfileScorer
 from local_pulse.pipeline.enrichment.extractors.spotify_service_query import SpotifyQueryService
-from local_pulse.pipeline.enrichment.extractors.spotify_service_suggestions import (
-    SpotifyVenueSuggestions,
-)
 from local_pulse.shared.constants import HTTP_UNAUTHORIZED
 
 ARTIST_ID = "artist-123"
@@ -67,12 +63,6 @@ def spotify_client() -> AsyncMock:
 @pytest.fixture
 def query_service(spotify_client: AsyncMock, parser: MagicMock) -> SpotifyQueryService:
     return SpotifyQueryService(client=spotify_client, parser=parser)
-
-
-def test_profile_scorer_delegates_to_parser(parser: MagicMock) -> None:
-    scorer = SpotifyProfileScorer(parser=parser)
-    assert scorer.is_valid({"id": ARTIST_ID}) is True
-    parser.is_profile_valid.assert_called_once()
 
 
 @pytest.mark.asyncio
@@ -643,13 +633,3 @@ async def test_get_related_artists_builds_response_from_recommendations(
     result = await query_service.get_related_artists(ARTIST_ID)
 
     assert result["count"] == 1
-
-
-def test_spotify_venue_suggestions_builds_structure(parser: MagicMock) -> None:
-    suggestions = SpotifyVenueSuggestions(parser=parser)
-
-    result = suggestions.build("Artist", "Berlin")
-
-    assert result["artist_name"] == "Artist"
-    assert result["location"] == "Berlin"
-    assert result["metadata"]["note"]

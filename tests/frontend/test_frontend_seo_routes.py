@@ -11,7 +11,8 @@ from starlette.requests import Request
 TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
-from local_pulse.public_runtime.api.seo_routes import SEO_PAGE_CACHE_CONTROL, _render_event_detail_response
+from local_pulse.public_runtime.api.route_constants import SEO_CACHE_CONTROL
+from local_pulse.public_runtime.api.seo_routes import _render_event_detail_response
 from local_pulse.public_runtime.api.seo_routes import _render_event_page_html
 
 
@@ -120,5 +121,5 @@ async def test_render_event_detail_response_renders_html_for_canonical_path() ->
 
     render_page_mock.assert_called_once_with({"canonical_path": "/events/netherlands/e/test-event--1234/"})
     assert response.status_code == 200
-    assert response.headers["Cache-Control"] == SEO_PAGE_CACHE_CONTROL
+    assert response.headers["Cache-Control"] == SEO_CACHE_CONTROL
     assert response.body.decode("utf-8") == expected_html
