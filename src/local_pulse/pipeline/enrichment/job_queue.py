@@ -1,7 +1,6 @@
 """
 Postgres-backed enrichment job queue.
 
-Replaces GCP Pub/Sub for async enrichment dispatch on Hetzner.
 Uses ``FOR UPDATE SKIP LOCKED`` for atomic job claiming and an
 asyncio poll loop gated by a semaphore for concurrency control.
 """
