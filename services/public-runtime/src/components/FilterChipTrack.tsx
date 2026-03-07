@@ -1,5 +1,5 @@
 import { For, Show, createMemo, type JSX } from 'solid-js';
-import { cn } from '../lib/solidui-utils';
+import { cn } from '@/lib/solidui-utils';
 import { FilterChipButton, FilterChipLink } from './ui/FilterChip';
 import { useSlidingIndicator } from './useSlidingIndicator';
 

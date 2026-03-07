@@ -9,8 +9,9 @@ interface FilterChipBaseProps {
 type FilterChipButtonProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> & FilterChipBaseProps;
 type FilterChipLinkProps = JSX.AnchorHTMLAttributes<HTMLAnchorElement> & FilterChipBaseProps;
 
-/** @deprecated Use `cn` from `@/lib/solidui-utils` directly. */
-export const joinClassNames = cn;
+function joinClassNames(...classNames: Array<string | undefined | false>): string {
+  return classNames.filter(Boolean).join(' ');
+}
 
 export function FilterChipButton(props: FilterChipButtonProps): JSX.Element {
   const [local, rest] = splitProps(props, ['active', 'activeClass', 'class']);

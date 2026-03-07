@@ -85,7 +85,6 @@ function Button(props: ButtonProps): JSX.Element {
   const isDisabled = () => local.disabled || local.loading;
 
   const classes = () =>
-    // Keep legacy visual language while delegating the primitive behavior to solidui/Button.
     cn(
       'inline-flex items-center justify-center gap-2 whitespace-nowrap font-mono font-bold uppercase tracking-wider transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed',
       variantClasses[variant()],

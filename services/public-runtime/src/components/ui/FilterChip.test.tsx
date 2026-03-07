@@ -1,6 +1,6 @@
 import { render, screen } from '@solidjs/testing-library';
 import { describe, expect, it } from 'vitest';
-import { FilterChipButton, FilterChipLink, joinClassNames } from './FilterChip';
+import { FilterChipButton, FilterChipLink } from './FilterChip';
 
 describe('FilterChipButton', () => {
   it('applies event-filter-tab base class', () => {
@@ -53,13 +53,5 @@ describe('FilterChipLink', () => {
     ));
     const link = screen.getByRole('link', { name: 'Active Link' });
     expect(link).toHaveClass('link--active');
-  });
-});
-
-describe('joinClassNames (deprecated alias)', () => {
-  it('filters falsy values and joins with space', () => {
-    const result = joinClassNames('a', undefined, false, 'b');
-    expect(result).toContain('a');
-    expect(result).toContain('b');
   });
 });
