@@ -88,23 +88,11 @@ class TestExtractCityFromPlace:
 
         assert city is None
 
-    def test_handles_legacy_address_component_format(self, normalizer):
-        """Should handle legacy long_name format."""
-        venue_result = {
-            "address_components": [
-                {"types": ["locality"], "long_name": "Rotterdam"},
-            ],
-        }
-
-        city = normalizer.extract_city_from_place(venue_result)
-
-        assert city == "Rotterdam"
-
-    def test_handles_longName_format(self, normalizer):
-        """Should handle longName format (another legacy variant)."""
+    def test_extracts_from_address_components_longText(self, normalizer):
+        """Should extract city using longText field."""
         venue_result = {
             "addressComponents": [
-                {"types": ["locality"], "longName": "The Hague"},
+                {"types": ["locality"], "longText": "The Hague"},
             ],
         }
 

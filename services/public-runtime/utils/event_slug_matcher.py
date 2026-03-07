@@ -29,20 +29,9 @@ def extract_city_from_row(row: Mapping[str, Any], search_blob: dict[str, Any] | 
         for component in address_components:
             types = component.get("types", [])
             if "locality" in types:
-                return (
-                    component.get("longText")
-                    or component.get("longName")
-                    or component.get("long_name")
-                )
+                return component.get("longText")
 
-    address_components_old = google_places.get("address_components", [])
-    if isinstance(address_components_old, list):
-        for component in address_components_old:
-            types = component.get("types", [])
-            if "locality" in types:
-                return component.get("longText") or component.get("long_name")
-
-    address = google_places.get("address", "") or google_places.get("formattedAddress", "")
+    address = google_places.get("address", "")
     if isinstance(address, str) and address:
         parts = [part.strip() for part in address.split(",") if part.strip()]
         for part in parts[1:]:

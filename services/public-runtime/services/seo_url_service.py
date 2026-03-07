@@ -60,30 +60,23 @@ def _city_slug_from_google_places(google_places: Mapping[str, Any] | None) -> st
         if city_slug:
             return city_slug
 
-    for key in ("addressComponents", "address_components"):
-        components = google_places.get(key)
-        if not isinstance(components, list):
-            continue
+    components = google_places.get("addressComponents")
+    if isinstance(components, list):
         for component in components:
             if not isinstance(component, Mapping):
                 continue
             types = component.get("types")
             if not isinstance(types, list) or "locality" not in types:
                 continue
-            for field in ("longText", "longName", "long_name"):
-                value = component.get(field)
-                if isinstance(value, str) and value.strip():
-                    city_slug = _slugify_city_candidate(value.strip())
-                    if city_slug:
-                        return city_slug
+            value = component.get("longText")
+            if isinstance(value, str) and value.strip():
+                city_slug = _slugify_city_candidate(value.strip())
+                if city_slug:
+                    return city_slug
 
-    for key in ("address", "formattedAddress"):
-        value = google_places.get(key)
-        if not isinstance(value, str) or not value.strip():
-            continue
-        parts = [part.strip() for part in value.split(",") if part.strip()]
-        if not parts:
-            continue
+    address = google_places.get("address")
+    if isinstance(address, str) and address.strip():
+        parts = [part.strip() for part in address.split(",") if part.strip()]
         # Prefer rightmost non-empty segment before country text.
         for part in reversed(parts):
             if is_country_name(part):

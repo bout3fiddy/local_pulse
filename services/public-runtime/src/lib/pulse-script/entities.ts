@@ -16,16 +16,12 @@ const ADMIN_TYPES = ['administrative_area_level_1'];
 
 const COMPONENT_VALUE_KEYS: Array<keyof AddressComponent> = [
   'longText',
-  'longName',
-  'long_name',
   'shortText',
-  'shortName',
-  'short_name',
 ];
 
 function getAddressComponents(googlePlaces?: GooglePlacesData | null): AddressComponent[] {
   if (!googlePlaces) return [];
-  const components = googlePlaces.addressComponents ?? googlePlaces.address_components;
+  const components = googlePlaces.addressComponents;
   return Array.isArray(components) ? components.filter(Boolean) : [];
 }
 
@@ -60,11 +56,7 @@ function buildStructuredVenueAddress(
   if (!googlePlaces) return null;
   const components = getAddressComponents(googlePlaces);
   if (components.length === 0) {
-    const fallbackAddress =
-      googlePlaces.address ||
-      googlePlaces.formattedAddress ||
-      googlePlaces.formatted_address ||
-      '';
+    const fallbackAddress = googlePlaces.address || '';
     return fallbackAddress.trim() ? { subVenue: null, address: fallbackAddress.trim() } : null;
   }
 

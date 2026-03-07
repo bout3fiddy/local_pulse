@@ -84,13 +84,11 @@ def _render_section_template(
 
 
 VENUE_SECTION_TEMPLATES: tuple[SectionFieldTemplate, ...] = (
-    SectionFieldTemplate(label="Website", resolver=_resolver_from_keys("website", "websiteUri")),
-    SectionFieldTemplate(
-        label="Address", resolver=_resolver_from_keys("address", "formattedAddress")
-    ),
+    SectionFieldTemplate(label="Website", resolver=_resolver_from_keys("website")),
+    SectionFieldTemplate(label="Address", resolver=_resolver_from_keys("address")),
     SectionFieldTemplate(
         label="Phone",
-        resolver=_resolver_from_keys("phone", "internationalPhoneNumber"),
+        resolver=_resolver_from_keys("phone"),
     ),
     SectionFieldTemplate(
         label="Rating",

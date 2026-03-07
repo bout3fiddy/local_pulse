@@ -367,7 +367,7 @@ class Database(AsyncDatabaseFacade):
         poster_url = self.get_poster_url(row["file_path"])
         event_datetime = parse_event_datetime(search_blob)
         event_datetimes = parse_event_datetimes(search_blob)
-        raw_pricing = search_blob.get("pricing", search_blob.get("price"))
+        raw_pricing = search_blob.get("pricing")
         pricing_summary = build_pricing_summary(raw_pricing)
 
         is_safe = row.get("is_safe", True)

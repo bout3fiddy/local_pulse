@@ -205,14 +205,8 @@ def _normalize_spotify_payload(spotify: Any, *, is_venue_or_event: bool) -> dict
     has_url = bool(spotify_url and isinstance(spotify_url, str) and spotify_url.strip())
 
     top_tracks = spotify.get("top_tracks", [])
-    if isinstance(top_tracks, dict):
-        top_tracks = top_tracks.get("tracks", [])
     albums = spotify.get("albums", [])
-    if isinstance(albums, dict):
-        albums = albums.get("items", [])
     followers = spotify.get("followers", 0)
-    if isinstance(followers, dict):
-        followers = followers.get("total", 0)
     popularity = spotify.get("popularity", 0)
 
     tracks_count = len(top_tracks) if isinstance(top_tracks, list) else 0
@@ -371,7 +365,7 @@ def _build_event_from_search_blob(
     event_datetimes = parse_event_datetimes(search_blob)
 
     pricing_value = None
-    raw_price = search_blob.get("price") or search_blob.get("pricing")
+    raw_price = search_blob.get("pricing")
     if raw_price is not None:
         parsed_pricing = parse_raw_pricing(raw_price)
         pricing_value = parsed_pricing if parsed_pricing else None
