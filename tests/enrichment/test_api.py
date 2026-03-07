@@ -21,12 +21,13 @@ POSTER_ID = "00000000-0000-0000-0000-000000000001"
 
 @pytest.fixture
 def api_client():
-    from local_pulse.enrichment_worker.api import app, get_worker
+    from local_pulse.enrichment_worker.api import app, get_worker, verify_enqueue_token
 
     worker = MagicMock()
     worker.db_pool = MagicMock()
 
     app.dependency_overrides[get_worker] = lambda: worker
+    app.dependency_overrides[verify_enqueue_token] = lambda: "allowed@example.com"
 
     client = TestClient(app, raise_server_exceptions=False)
     yield client, worker
@@ -59,6 +60,7 @@ class TestEnqueueEndpoint:
         conn.fetchval.assert_awaited_once()
         sql_arg = conn.fetchval.await_args.args[0]
         assert "INSERT INTO enrichment_jobs" in sql_arg
+        assert str(conn.fetchval.await_args.args[1]) == POSTER_ID
 
 
 class TestHealthEndpoint:

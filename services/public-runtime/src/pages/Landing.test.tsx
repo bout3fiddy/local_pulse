@@ -72,6 +72,17 @@ vi.mock('./landing/useFeaturedDetails', () => ({
   }),
 }));
 
+vi.mock('@/hooks/useReadyDrafts', () => ({
+  useReadyDrafts: () => ({
+    drafts: () => [],
+    draftsLoading: () => false,
+    readyCount: () => 0,
+    hasReadyDrafts: () => false,
+    processingCount: () => 0,
+    refetch: vi.fn(),
+  }),
+}));
+
 vi.mock('@/components/FeaturedCarousel', () => ({
   default: () => <div data-testid="featured-carousel" />,
 }));

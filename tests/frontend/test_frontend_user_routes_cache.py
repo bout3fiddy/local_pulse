@@ -9,8 +9,6 @@ from unittest.mock import AsyncMock
 import pytest
 from fastapi.testclient import TestClient
 
-from local_pulse.shared.auth import get_current_user
-
 TEST_DATABASE_URL = "postgresql://user:pass@localhost:5432/localpulse"
 
 
@@ -54,7 +52,7 @@ def test_users_me_has_no_cache_control(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     monkeypatch.setattr(user_routes.db, "get_user_likes", AsyncMock(return_value=[]))
 
-    client.app.dependency_overrides[get_current_user] = lambda: {
+    client.app.dependency_overrides[user_routes.get_current_user] = lambda: {
         "id": "user-1",
         "email": "test@example.com",
         "user_metadata": {},

@@ -49,7 +49,7 @@ export function isProfileComplete(profile: UserProfile | null): boolean {
 }
 
 function isFirstSignIn(user: { created_at?: string; last_sign_in_at?: string | null }): boolean {
-  if (!user.created_at) return false;
+  if (!user.created_at) return true;
   const { created_at: createdAt, last_sign_in_at: lastSignIn } = user;
   if (!lastSignIn || lastSignIn === createdAt) return true;
   const createdAtMs = Date.parse(createdAt);

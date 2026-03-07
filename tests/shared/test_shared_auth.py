@@ -195,3 +195,39 @@ async def test_get_optional_user_returns_user() -> None:
         result = await get_optional_user(f"{AUTH_HEADER_PREFIX}{TEST_TOKEN}")
 
     assert result == expected
+
+
+@pytest.mark.asyncio
+async def test_resolve_user_from_access_token_attaches_internal_user_id() -> None:
+    verified_user = {
+        "id": "workos-user-123",
+        "workos_user_id": "workos-user-123",
+        "email": "User@Example.com",
+        "user_metadata": {},
+    }
+
+    with (
+        patch(
+            "local_pulse.shared.auth.verify_workos_token",
+            new_callable=AsyncMock,
+            return_value=verified_user,
+        ),
+        patch(
+            "local_pulse.shared.auth._get_auth_db_pool",
+            new_callable=AsyncMock,
+            return_value=object(),
+        ),
+        patch(
+            "local_pulse.shared.auth.resolve_internal_user_id",
+            new_callable=AsyncMock,
+            return_value="550e8400-e29b-41d4-a716-446655440000",
+        ) as mock_resolve_internal_user_id,
+    ):
+        from local_pulse.shared.auth import resolve_user_from_access_token
+
+        result = await resolve_user_from_access_token(f"{TEST_TOKEN}.jwt.value")
+
+    assert result["id"] == "550e8400-e29b-41d4-a716-446655440000"
+    assert result["email"] == TEST_EMAIL
+    assert result["workos_user_id"] == "workos-user-123"
+    mock_resolve_internal_user_id.assert_awaited_once()

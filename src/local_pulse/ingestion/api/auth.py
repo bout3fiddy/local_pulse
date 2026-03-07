@@ -9,11 +9,10 @@ Purpose:
 
 import logging
 
-from fastapi import Header, HTTPException
+from fastapi import Header
 
-from local_pulse.shared.auth import extract_bearer_token, get_auth_bypass_email, require_email_claim
-from local_pulse.shared.error_messages import AuthErrorMessages
-from local_pulse.shared.workos_auth import verify_workos_token
+from local_pulse.shared.auth import authenticate_user_email
+from local_pulse.shared.email_allowlist import require_allowed_email
 
 logger = logging.getLogger(__name__)
 
@@ -30,47 +29,26 @@ async def authenticate_token(
     @return: Verified user email address
     @raises HTTPException: If token is missing or invalid
     """
-    bypass_email = get_auth_bypass_email()
-    if bypass_email:
-        return bypass_email
-
-    if not authorization:
-        logger.warning("❌ Missing Authorization header")
-        raise HTTPException(status_code=401, detail=AuthErrorMessages.MISSING_AUTH_HEADER)
-
-    token = extract_bearer_token(
+    return await authenticate_user_email(
         authorization,
-        missing_auth_detail=AuthErrorMessages.MISSING_AUTH_HEADER,
-        invalid_format_detail=AuthErrorMessages.INVALID_AUTH_FORMAT,
         allow_case_insensitive_scheme=True,
-        require_token=True,
     )
-    # Fast, local validation before calling Supabase. Supabase access tokens are JWTs (3 segments).
-    jwt_segment_count = 3
-    if len(token.split(".")) != jwt_segment_count:
-        # This is client input, not a server-side auth outage, so keep it at warning level.
-        logger.warning("❌ Token verification failed: token is malformed (not a JWT)")
-        raise HTTPException(status_code=401, detail=AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN)
 
-    try:
-        user = await verify_workos_token(token)
-        return require_email_claim(
-            user.get("email"),
-            missing_email_detail=AuthErrorMessages.TOKEN_MISSING_EMAIL,
-        )
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Token verification failed: %s", e, exc_info=True)
-        raise HTTPException(status_code=401, detail=AuthErrorMessages.TOKEN_EXPIRED_SIGN_IN) from e
+
+async def verify_upload_token(
+    authorization: str | None = Header(None, alias="Authorization"),
+) -> str:
+    """Authenticate the caller and enforce the upload allowlist."""
+    email = await authenticate_token(authorization)
+    return authorize_upload(email)
 
 
 def authorize_upload(
     email: str,
-) -> None:
+) -> str:
     """
-    Allow any authenticated user to upload.
+    Restrict uploads to an explicit authenticated email allowlist.
 
     @param email: Authenticated user's email
     """
-    _ = email
+    return require_allowed_email(email)

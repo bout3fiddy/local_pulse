@@ -63,6 +63,8 @@ services:
       dockerfile: platform/infra/deploy/dockerfiles/Dockerfile.frontend
     ports:
       - "8001:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       minio-setup:
         condition: service_completed_successfully
@@ -71,7 +73,7 @@ services:
     environment:
       PORT: "8080"
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres  # gitleaks:allow
-      SUPABASE_URL: http://localhost:54321
+      SUPABASE_URL: http://host.docker.internal:54321
       SUPABASE_SECRET_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU  # gitleaks:allow
       R2_ACCOUNT_ID: local
       R2_ACCESS_KEY_ID: minioadmin  # gitleaks:allow
@@ -120,6 +122,8 @@ services:
       dockerfile: platform/infra/deploy/dockerfiles/Dockerfile.frontend
     ports:
       - "8000:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       minio-setup:
         condition: service_completed_successfully
@@ -128,7 +132,7 @@ services:
     environment:
       PORT: "8080"
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres  # gitleaks:allow
-      SUPABASE_URL: http://localhost:54321
+      SUPABASE_URL: http://host.docker.internal:54321
       # Browser-facing URL - browsers can't resolve Docker hostnames, need localhost
       SUPABASE_BROWSER_URL: http://localhost:54321
       SUPABASE_PUBLISHABLE_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0  # gitleaks:allow

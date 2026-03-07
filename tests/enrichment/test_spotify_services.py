@@ -66,15 +66,12 @@ def query_service(spotify_client: AsyncMock, parser: MagicMock) -> SpotifyQueryS
     return SpotifyQueryService(client=spotify_client, parser=parser)
 
 
-<<<<<<< Updated upstream
-=======
 def test_profile_valid_delegates_to_result_parser() -> None:
     valid_profile = {"id": ARTIST_ID, "top_tracks": {"tracks": [{"id": "t1"}]}}
     assert SpotifyResultParser.is_profile_valid(valid_profile) is True
     assert SpotifyResultParser.is_profile_valid(None) is False
 
 
->>>>>>> Stashed changes
 @pytest.mark.asyncio
 async def test_spotify_client_builds_search_params() -> None:
     token_manager = MagicMock()
@@ -643,8 +640,6 @@ async def test_get_related_artists_builds_response_from_recommendations(
     result = await query_service.get_related_artists(ARTIST_ID)
 
     assert result["count"] == 1
-<<<<<<< Updated upstream
-=======
 
 
 def test_spotify_venue_suggestions_builds_structure() -> None:
@@ -658,4 +653,3 @@ def test_spotify_venue_suggestions_builds_structure() -> None:
     assert result["artist_name"] == "Artist"
     assert result["location"] == "Berlin"
     assert result["metadata"]["note"]
->>>>>>> Stashed changes

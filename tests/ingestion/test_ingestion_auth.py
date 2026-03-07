@@ -4,7 +4,7 @@ Tests for Ingestion Service Authentication and Authorization
 Purpose:
     Tests for ingestion/api/auth.py covering:
     - authenticate_token: JWT token verification via WorkOS
-    - authorize_upload: Upload authorization (now allows any authenticated user)
+    - authorize_upload / verify_upload_token: authenticated email allowlist enforcement
 
 @summary: Authentication and authorization tests for ingestion service
 """
@@ -24,24 +24,20 @@ from local_pulse.shared.error_messages import AuthErrorMessages
 @pytest.mark.asyncio
 async def test_authenticate_token_valid() -> None:
     """Valid token returns normalized email (lowercase, stripped)."""
-    user_dict = {
-        "id": "user-id",
-        "email": "  Test@Example.com  ",
-        "user_metadata": {},
-    }
-
     with patch(
-        "local_pulse.ingestion.api.auth.verify_workos_token",
+        "local_pulse.ingestion.api.auth.authenticate_user_email",
         new_callable=AsyncMock,
-        return_value=user_dict,
-    ):
+        return_value="test@example.com",
+    ) as mock_authenticate_user_email:
         from local_pulse.ingestion.api.auth import authenticate_token
 
-        # WorkOS access tokens are JWTs (3 dot-separated segments). Our auth layer
-        # fast-fails malformed tokens before calling WorkOS.
         result = await authenticate_token("Bearer header.payload.sig")
 
         assert result == "test@example.com"
+        mock_authenticate_user_email.assert_awaited_once_with(
+            "Bearer header.payload.sig",
+            allow_case_insensitive_scheme=True,
+        )
 
 
 @pytest.mark.asyncio
@@ -108,9 +104,13 @@ async def test_authenticate_token_invalid_format_extra_parts() -> None:
 async def test_authenticate_token_malformed_non_jwt_token() -> None:
     """Non-JWT bearer tokens (not 3 segments) are rejected without calling WorkOS."""
     with patch(
-        "local_pulse.ingestion.api.auth.verify_workos_token",
+        "local_pulse.ingestion.api.auth.authenticate_user_email",
         new_callable=AsyncMock,
-    ) as mock_verify:
+        side_effect=HTTPException(
+            status_code=401,
+            detail=AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN,
+        ),
+    ) as mock_authenticate_user_email:
         from local_pulse.ingestion.api.auth import authenticate_token
 
         with pytest.raises(HTTPException) as exc_info:
@@ -118,18 +118,22 @@ async def test_authenticate_token_malformed_non_jwt_token() -> None:
 
         assert exc_info.value.status_code == 401
         assert exc_info.value.detail == AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN
-        mock_verify.assert_not_called()
+        mock_authenticate_user_email.assert_awaited_once_with(
+            "Bearer not-a-jwt",
+            allow_case_insensitive_scheme=True,
+        )
 
 
 @pytest.mark.asyncio
 async def test_authenticate_token_no_email() -> None:
     """Token with no email claim raises 401."""
-    user_dict = {"id": "user-id", "email": None, "user_metadata": {}}
-
     with patch(
-        "local_pulse.ingestion.api.auth.verify_workos_token",
+        "local_pulse.ingestion.api.auth.authenticate_user_email",
         new_callable=AsyncMock,
-        return_value=user_dict,
+        side_effect=HTTPException(
+            status_code=401,
+            detail=AuthErrorMessages.TOKEN_MISSING_EMAIL,
+        ),
     ):
         from local_pulse.ingestion.api.auth import authenticate_token
 
@@ -143,12 +147,13 @@ async def test_authenticate_token_no_email() -> None:
 @pytest.mark.asyncio
 async def test_authenticate_token_empty_email() -> None:
     """Token with empty email raises 401."""
-    user_dict = {"id": "user-id", "email": "", "user_metadata": {}}
-
     with patch(
-        "local_pulse.ingestion.api.auth.verify_workos_token",
+        "local_pulse.ingestion.api.auth.authenticate_user_email",
         new_callable=AsyncMock,
-        return_value=user_dict,
+        side_effect=HTTPException(
+            status_code=401,
+            detail=AuthErrorMessages.TOKEN_MISSING_EMAIL,
+        ),
     ):
         from local_pulse.ingestion.api.auth import authenticate_token
 
@@ -163,9 +168,12 @@ async def test_authenticate_token_empty_email() -> None:
 async def test_authenticate_token_workos_error() -> None:
     """WorkOS verification error raises 401."""
     with patch(
-        "local_pulse.ingestion.api.auth.verify_workos_token",
+        "local_pulse.ingestion.api.auth.authenticate_user_email",
         new_callable=AsyncMock,
-        side_effect=Exception("connection failed"),
+        side_effect=HTTPException(
+            status_code=401,
+            detail=AuthErrorMessages.TOKEN_EXPIRED_SIGN_IN,
+        ),
     ):
         from local_pulse.ingestion.api.auth import authenticate_token
 
@@ -179,29 +187,65 @@ async def test_authenticate_token_workos_error() -> None:
 @pytest.mark.asyncio
 async def test_authenticate_token_bearer_case_insensitive() -> None:
     """'Bearer' prefix check is case-insensitive."""
-    user_dict = {"id": "user-id", "email": "user@example.com", "user_metadata": {}}
-
     with patch(
-        "local_pulse.ingestion.api.auth.verify_workos_token",
+        "local_pulse.ingestion.api.auth.authenticate_user_email",
         new_callable=AsyncMock,
-        return_value=user_dict,
-    ):
+        return_value="user@example.com",
+    ) as mock_authenticate_user_email:
         from local_pulse.ingestion.api.auth import authenticate_token
 
         result = await authenticate_token("bearer valid.payload.sig")
         assert result == "user@example.com"
+        mock_authenticate_user_email.assert_awaited_once_with(
+            "bearer valid.payload.sig",
+            allow_case_insensitive_scheme=True,
+        )
 
 
 # =============================================================================
-# authorize_upload Tests
+# authorize_upload / verify_upload_token Tests
 # =============================================================================
 
 
-def test_authorize_upload_allows_any_email() -> None:
-    """Any authenticated email passes authorization (no exception)."""
+def test_authorize_upload_allows_allowlisted_email(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Allowlisted authenticated email passes authorization."""
     from local_pulse.ingestion.api.auth import authorize_upload
+    from local_pulse.shared.settings import settings
 
-    authorize_upload("allowed@example.com")
+    monkeypatch.setattr(settings, "upload_allowed_emails", "allowed@example.com")
+
+    assert authorize_upload("allowed@example.com") == "allowed@example.com"
+
+
+def test_authorize_upload_rejects_non_allowlisted_email(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from local_pulse.ingestion.api.auth import authorize_upload
+    from local_pulse.shared.settings import settings
+
+    monkeypatch.setattr(settings, "upload_allowed_emails", "allowed@example.com")
+
+    with pytest.raises(HTTPException) as exc_info:
+        authorize_upload("other@example.com")
+
+    assert exc_info.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_verify_upload_token_applies_allowlist(monkeypatch: pytest.MonkeyPatch) -> None:
+    from local_pulse.ingestion.api.auth import verify_upload_token
+    from local_pulse.shared.settings import settings
+
+    monkeypatch.setattr(settings, "upload_allowed_emails", "allowed@example.com")
+
+    with patch(
+        "local_pulse.ingestion.api.auth.authenticate_token",
+        new_callable=AsyncMock,
+        return_value="allowed@example.com",
+    ):
+        result = await verify_upload_token("Bearer header.payload.sig")
+
+    assert result == "allowed@example.com"
 
 
 # =============================================================================

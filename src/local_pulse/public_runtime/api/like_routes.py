@@ -7,10 +7,15 @@ from typing import Any, TypeVar
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from local_pulse.public_runtime.api._route_helpers import (
+    get_current_runtime_user as get_current_user,
+)
+from local_pulse.public_runtime.api._route_helpers import (
+    get_optional_runtime_user as get_optional_user,
+)
 from local_pulse.public_runtime.constants import MAX_LIKE_STATUS_BATCH
 from local_pulse.public_runtime.database import db
 from local_pulse.public_runtime.utils.perf_logging import log_timing, log_timing_always, start_timer
-from local_pulse.shared.auth import get_current_user, get_optional_user
 
 router = APIRouter()
 logger = logging.getLogger(__name__)

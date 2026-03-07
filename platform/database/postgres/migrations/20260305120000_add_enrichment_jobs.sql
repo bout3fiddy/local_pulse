@@ -1,7 +1,7 @@
 -- Postgres-backed enrichment job queue (replaces Pub/Sub)
 CREATE TABLE IF NOT EXISTS public.enrichment_jobs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    poster_id UUID NOT NULL,
+    poster_id UUID NOT NULL REFERENCES public.posters(poster_id) ON DELETE CASCADE,
     status TEXT NOT NULL DEFAULT 'pending'
         CHECK (status IN ('pending', 'running', 'completed', 'failed')),
     attempts INTEGER NOT NULL DEFAULT 0,

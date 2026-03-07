@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 from workos import WorkOSClient
 
 from local_pulse.public_runtime.config import get_auth_config_values
-from local_pulse.shared.auth import get_auth_bypass_user
+from local_pulse.shared.auth import get_auth_bypass_user, resolve_user_from_access_token
 from local_pulse.shared.auth_config import build_auth_config_payload
 from local_pulse.shared.settings import settings
 
@@ -41,6 +41,17 @@ def _set_session_cookie(response: Response, sealed_session: str) -> None:
         samesite="lax",
         max_age=_SESSION_COOKIE_MAX_AGE,
     )
+
+
+def _serialize_refresh_user_timestamp(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return value
+    isoformat = getattr(value, "isoformat", None)
+    if callable(isoformat):
+        return isoformat()
+    return None
 
 
 @router.get("/api/auth/config")
@@ -124,7 +135,22 @@ async def auth_refresh(request: Request, response: Response) -> dict[str, Any]:
             raise HTTPException(status_code=401, detail="Session expired")
 
         _set_session_cookie(response, result.sealed_session)
-        return {"access_token": result.access_token, "expires_in": 300}
+        resolved_user = await resolve_user_from_access_token(result.access_token)
+        refreshed_user = getattr(result, "user", None)
+        return {
+            "access_token": result.access_token,
+            "expires_in": 300,
+            "user": {
+                "id": str(resolved_user.get("id") or ""),
+                "email": str(resolved_user.get("email") or ""),
+                "created_at": _serialize_refresh_user_timestamp(
+                    getattr(refreshed_user, "created_at", None)
+                ),
+                "last_sign_in_at": _serialize_refresh_user_timestamp(
+                    getattr(refreshed_user, "last_sign_in_at", None)
+                ),
+            },
+        }
     except HTTPException:
         raise
     except Exception as exc:

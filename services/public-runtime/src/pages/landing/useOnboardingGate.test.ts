@@ -152,6 +152,46 @@ describe('useOnboardingGate', () => {
 
     dispose();
   });
+
+  it('treats missing timestamps as first sign-in fallback', () => {
+    const [user, setUser] = createSignal<{
+      id: string;
+      created_at?: string;
+      last_sign_in_at?: string | null;
+    } | null>(null);
+    const [profile, setProfile] = createSignal<UserProfile | null>(null);
+    const [profileLoaded, setProfileLoaded] = createSignal(false);
+    const [initialized, setInitialized] = createSignal(false);
+    const [authEvent, setAuthEvent] = createSignal<AuthEvent>(null);
+
+    let state!: ReturnType<typeof useOnboardingGate>;
+    let dispose = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      state = useOnboardingGate({ user, profile, profileLoaded, initialized, authEvent });
+    });
+
+    setInitialized(true);
+    setUser({ id: 'user-1' });
+    setProfile({
+      id: 'user-1',
+      email: 'user@example.com',
+      display_name: '',
+      avatar_url: null,
+      cities: [],
+      likes_count: 0,
+      likes: [],
+      onboarding_prompted_at: null,
+    });
+    setProfileLoaded(true);
+    setAuthEvent('SIGNED_IN');
+
+    expect(state.showOnboardingModal()).toBe(true);
+    expect(markOnboardingPromptedMock).toHaveBeenCalledTimes(1);
+
+    dispose();
+  });
 });
 
 describe('isProfileComplete', () => {

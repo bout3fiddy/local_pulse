@@ -1,4 +1,4 @@
-import type { AuthConfig } from '@/types/auth';
+import type { AuthConfig, AuthUser } from '@/types/auth';
 import { api } from '@/lib/api';
 
 let authConfigPromise: Promise<AuthConfig> | null = null;
@@ -45,6 +45,7 @@ export function getSignInUrl(
 export interface RefreshResult {
   access_token: string;
   expires_in: number;
+  user: AuthUser;
 }
 
 export async function refreshAccessToken(): Promise<RefreshResult> {

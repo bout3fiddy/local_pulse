@@ -1,7 +1,7 @@
 """Tests for WorkOS OAuth callback, logout, and refresh endpoints."""
 
 from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import HTTPException
@@ -155,6 +155,10 @@ async def test_auth_refresh_returns_new_token(monkeypatch: pytest.MonkeyPatch) -
         authenticated=True,
         access_token="new-access-token",
         sealed_session="new-sealed-session",
+        user=SimpleNamespace(
+            created_at="2026-03-01T12:00:00Z",
+            last_sign_in_at="2026-03-02T12:00:00Z",
+        ),
     )
     mock_session = MagicMock()
     mock_session.refresh.return_value = mock_result
@@ -163,6 +167,11 @@ async def test_auth_refresh_returns_new_token(monkeypatch: pytest.MonkeyPatch) -
     mock_client.user_management.load_sealed_session.return_value = mock_session
     monkeypatch.setattr(auth_routes, "_get_workos_client", lambda: mock_client)
     monkeypatch.setattr(auth_routes.settings, "workos_cookie_password", "test-password")
+    monkeypatch.setattr(
+        auth_routes,
+        "resolve_user_from_access_token",
+        AsyncMock(return_value={"id": "user-123", "email": "test@example.com"}),
+    )
 
     mock_request = MagicMock()
     mock_request.cookies = {"wos-session": "old-sealed-session"}
@@ -172,6 +181,12 @@ async def test_auth_refresh_returns_new_token(monkeypatch: pytest.MonkeyPatch) -
 
     assert result["access_token"] == "new-access-token"
     assert result["expires_in"] == 300
+    assert result["user"] == {
+        "id": "user-123",
+        "email": "test@example.com",
+        "created_at": "2026-03-01T12:00:00Z",
+        "last_sign_in_at": "2026-03-02T12:00:00Z",
+    }
     mock_response.set_cookie.assert_called_once()
 
 

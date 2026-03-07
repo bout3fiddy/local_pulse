@@ -9,6 +9,9 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 from local_pulse.public_runtime.api._route_helpers import (
+    get_current_runtime_user as get_current_user,
+)
+from local_pulse.public_runtime.api._route_helpers import (
     require_db_pool,
     require_user_email,
     require_user_id,
@@ -20,7 +23,6 @@ from local_pulse.public_runtime.services.draft_service import (
     build_draft_update_fields,
     serialize_draft_row,
 )
-from local_pulse.shared.auth import get_current_user
 from local_pulse.shared.constants import (
     DRAFT_SIGNED_URL_TTL_SECONDS,
     DRAFTS_PAGE_LIMIT,

@@ -1,18 +1,23 @@
 """Authentication utilities for FastAPI services."""
 
+import asyncio
 import logging
 from typing import Any
 
 from fastapi import Header, HTTPException
 
+from local_pulse.shared.database import DatabasePool
 from local_pulse.shared.error_messages import AuthErrorMessages
 from local_pulse.shared.settings import settings
-from local_pulse.shared.workos_auth import verify_workos_token
+from local_pulse.shared.workos_auth import resolve_internal_user_id, verify_workos_token
 
 logger = logging.getLogger(__name__)
 _AUTH_BYPASS_WARNING_EMITTED = False
 _BEARER_SCHEME = "bearer"
 _AUTH_HEADER_PARTS = 2
+_JWT_SEGMENT_COUNT = 3
+_AUTH_DB_POOL_MANAGER: DatabasePool | None = None
+_AUTH_DB_POOL_LOCK: asyncio.Lock | None = None
 
 
 def _resolve_bypass_user() -> dict[str, Any] | None:
@@ -71,11 +76,89 @@ def _extract_bearer_token(authorization: str | None) -> str:
     )
 
 
-async def _resolve_user_from_token(token: str) -> dict[str, Any]:
+def _get_auth_db_pool_lock() -> asyncio.Lock:
+    global _AUTH_DB_POOL_LOCK
+    if _AUTH_DB_POOL_LOCK is None:
+        _AUTH_DB_POOL_LOCK = asyncio.Lock()
+    return _AUTH_DB_POOL_LOCK
+
+
+async def _get_auth_db_pool() -> Any:
+    global _AUTH_DB_POOL_MANAGER
+    if _AUTH_DB_POOL_MANAGER is not None:
+        return _AUTH_DB_POOL_MANAGER.pool
+
+    async with _get_auth_db_pool_lock():
+        if _AUTH_DB_POOL_MANAGER is None:
+            manager = DatabasePool(application_name="local_pulse_auth")
+            await manager.initialize()
+            _AUTH_DB_POOL_MANAGER = manager
+
+    return _AUTH_DB_POOL_MANAGER.pool
+
+
+async def _attach_internal_user_id(user: dict[str, Any]) -> dict[str, Any]:
+    normalized_email = normalize_email_claim(user.get("email"))
+    workos_user_id = str(user.get("workos_user_id") or "").strip()
+    if not normalized_email or not workos_user_id:
+        if not normalized_email:
+            return user
+        resolved_user = dict(user)
+        resolved_user["email"] = normalized_email
+        return resolved_user
+
+    pool = await _get_auth_db_pool()
+    internal_user_id = await resolve_internal_user_id(pool, workos_user_id, normalized_email)
+    resolved_user = dict(user)
+    resolved_user["id"] = internal_user_id
+    resolved_user["email"] = normalized_email
+    return resolved_user
+
+
+async def resolve_user_from_access_token(token: str) -> dict[str, Any]:
+    user = await verify_workos_token(token)
+    logger.debug("Auth verified: %s", user.get("email"))
+    return await _attach_internal_user_id(user)
+
+
+async def authenticate_user_email(
+    authorization: str | None,
+    *,
+    allow_case_insensitive_scheme: bool = False,
+) -> str:
+    bypass_email = get_auth_bypass_email()
+    if bypass_email:
+        return bypass_email
+
+    token = extract_bearer_token(
+        authorization,
+        missing_auth_detail=AuthErrorMessages.MISSING_AUTH_HEADER,
+        invalid_format_detail=AuthErrorMessages.INVALID_AUTH_FORMAT,
+        allow_case_insensitive_scheme=allow_case_insensitive_scheme,
+        require_token=True,
+    )
+    if len(token.split(".")) != _JWT_SEGMENT_COUNT:
+        logger.warning("Auth verification failed: token is malformed (not a JWT)")
+        raise HTTPException(status_code=401, detail=AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN)
+
     try:
         user = await verify_workos_token(token)
-        logger.debug("Auth verified: %s", user.get("email"))
-        return user
+        return require_email_claim(
+            user.get("email"),
+            missing_email_detail=AuthErrorMessages.TOKEN_MISSING_EMAIL,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Token verification failed: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=401, detail=AuthErrorMessages.TOKEN_EXPIRED_SIGN_IN
+        ) from exc
+
+
+async def _resolve_user_from_token(token: str) -> dict[str, Any]:
+    try:
+        return await resolve_user_from_access_token(token)
     except HTTPException:
         raise
     except Exception as exc:

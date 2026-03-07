@@ -69,7 +69,7 @@ def client_with_mocked_auth(
 ) -> Iterator[TestClient]:
     """Create a TestClient with mocked auth and dependencies."""
     from local_pulse.ingestion.api import state
-    from local_pulse.ingestion.api.auth import authenticate_token
+    from local_pulse.ingestion.api.auth import verify_upload_token
     from local_pulse.ingestion.core.upload_service import UploadService
     from local_pulse.ingestion.main import app
 
@@ -81,10 +81,10 @@ def client_with_mocked_auth(
     state._upload_service = UploadService(processor=mock_processor, db_pool=mock_db_pool)
 
     # Override the auth dependency
-    async def mock_authenticate_token() -> str:
+    async def mock_verify_upload_token() -> str:
         return "test@example.com"
 
-    app.dependency_overrides[authenticate_token] = mock_authenticate_token
+    app.dependency_overrides[verify_upload_token] = mock_verify_upload_token
 
     client = TestClient(app, raise_server_exceptions=False)
     yield client

@@ -14,9 +14,13 @@ from local_pulse.mcp.security.tokens import (
     hash_token_secret,
 )
 from local_pulse.mcp.settings import get_mcp_settings
-from local_pulse.public_runtime.api._route_helpers import require_db_pool
+from local_pulse.public_runtime.api._route_helpers import (
+    get_current_runtime_user as get_current_user,
+)
+from local_pulse.public_runtime.api._route_helpers import (
+    require_db_pool,
+)
 from local_pulse.public_runtime.database import db
-from local_pulse.shared.auth import get_current_user
 
 router = APIRouter()
 

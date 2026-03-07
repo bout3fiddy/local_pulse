@@ -6,7 +6,9 @@ import uuid
 from typing import Any
 
 from joserfc import jwt
+from joserfc.errors import BadSignatureError, InvalidKeyIdError, MissingKeyError
 from joserfc.jwk import KeySet
+from joserfc.jwt import JWTClaimsRegistry
 
 from local_pulse.shared.http_client import async_http_client
 from local_pulse.shared.settings import settings
@@ -41,6 +43,18 @@ async def _fetch_jwks() -> KeySet:
     return _jwks_cache
 
 
+def _claims_registry() -> JWTClaimsRegistry:
+    client_id = settings.workos_client_id
+    if not client_id:
+        raise RuntimeError("WORKOS_CLIENT_ID is required for JWT verification")
+    return JWTClaimsRegistry(
+        leeway=30,
+        iss={"essential": True, "value": WORKOS_ISSUER},
+        aud={"essential": True, "value": client_id},
+        sub={"essential": True},
+    )
+
+
 async def verify_workos_token(token: str, *, _is_retry: bool = False) -> dict[str, Any]:
     """
     Verify a WorkOS JWT access token and return user claims.
@@ -50,22 +64,25 @@ async def verify_workos_token(token: str, *, _is_retry: bool = False) -> dict[st
     """
     try:
         key_set = await _fetch_jwks()
-        claims = jwt.decode(token, key_set)
-        # Validate standard claims (exp, iat, nbf) with 30s leeway
-        claims.validate(leeway=30)
+        try:
+            claims = jwt.decode(token, key_set)
+        except (BadSignatureError, InvalidKeyIdError, MissingKeyError):
+            if _jwks_cache is not None and not _is_retry:
+                clear_jwks_cache()
+                return await verify_workos_token(token, _is_retry=True)
+            raise
 
         payload = claims.claims
-        # Verify issuer
-        if payload.get("iss") != WORKOS_ISSUER:
-            raise ValueError(f"Invalid issuer: {payload.get('iss')}")
+        _claims_registry().validate(payload)
 
-        user_id = payload.get("sub")
+        user_id = str(payload.get("sub") or "").strip()
         email = payload.get("email", "")
         if not user_id:
             raise ValueError("Token missing sub claim")
 
         return {
             "id": user_id,
+            "workos_user_id": user_id,
             "email": email,
             "user_metadata": {
                 "workos_session_id": payload.get("sid"),
@@ -75,10 +92,6 @@ async def verify_workos_token(token: str, *, _is_retry: bool = False) -> dict[st
             },
         }
     except Exception:
-        # On JWKS verification failure, invalidate cache and retry once
-        if _jwks_cache is not None and not _is_retry:
-            clear_jwks_cache()
-            return await verify_workos_token(token, _is_retry=True)
         raise
 
 
@@ -99,33 +112,46 @@ async def resolve_internal_user_id(
         "SELECT legacy_user_id FROM user_identity_map WHERE workos_user_id = $1",
         workos_user_id,
     )
-    if row:
-        return str(row["legacy_user_id"]) if row["legacy_user_id"] else workos_user_id
+    if row and row["legacy_user_id"]:
+        return str(row["legacy_user_id"])
 
     normalized_email = email.lower().strip()
 
     # First login: check if email matches an existing profile
     legacy_row = await pool.fetchrow(
-        "SELECT user_id FROM user_profiles WHERE email = $1",
+        "SELECT id FROM user_profiles WHERE email = $1",
         normalized_email,
     )
-    legacy_id = legacy_row["user_id"] if legacy_row else None
+    legacy_id = legacy_row["id"] if legacy_row else None
 
     if not legacy_id:
         # New user: generate a UUID (WorkOS IDs are TEXT, DB columns are UUID)
         legacy_id = uuid.uuid4()
 
-    # Create mapping
-    await pool.execute(
-        """
-        INSERT INTO user_identity_map (workos_user_id, legacy_user_id, email)
-        VALUES ($1, $2, $3)
-        ON CONFLICT (workos_user_id) DO NOTHING
-        """,
-        workos_user_id,
-        legacy_id,
-        normalized_email,
-    )
+    if row:
+        await pool.execute(
+            """
+            UPDATE user_identity_map
+            SET legacy_user_id = $2, email = $3
+            WHERE workos_user_id = $1
+            """,
+            workos_user_id,
+            legacy_id,
+            normalized_email,
+        )
+    else:
+        await pool.execute(
+            """
+            INSERT INTO user_identity_map (workos_user_id, legacy_user_id, email)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (workos_user_id) DO UPDATE
+            SET legacy_user_id = EXCLUDED.legacy_user_id,
+                email = EXCLUDED.email
+            """,
+            workos_user_id,
+            legacy_id,
+            normalized_email,
+        )
 
     return str(legacy_id)
 

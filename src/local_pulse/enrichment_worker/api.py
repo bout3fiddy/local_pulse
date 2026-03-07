@@ -35,13 +35,16 @@ Design Principles:
 """
 
 import logging
+from uuid import UUID
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, Header, HTTPException
 
 from local_pulse.pipeline.enrichment.config import load_config
 from local_pulse.pipeline.enrichment.job_queue import SQL_ENQUEUE
 from local_pulse.pipeline.enrichment.local_runner import LocalEnrichmentRunner
 from local_pulse.pipeline.enrichment.utils.metrics import get_metrics_snapshot
+from local_pulse.shared.auth import authenticate_user_email
+from local_pulse.shared.email_allowlist import require_allowed_email
 from local_pulse.shared.fastapi_app import configure_logging, create_app
 
 from .worker import EnrichmentWorker
@@ -102,6 +105,20 @@ def get_worker() -> EnrichmentWorker:
     return _worker
 
 
+async def verify_enqueue_token(
+    authorization: str | None = Header(None, alias="Authorization"),
+) -> str:
+    """Authenticate the caller and restrict enqueue access to the uploader allowlist."""
+    email = await authenticate_user_email(
+        authorization,
+        allow_case_insensitive_scheme=True,
+    )
+    return require_allowed_email(
+        email,
+        forbidden_detail="Enqueue access is not enabled for this account",
+    )
+
+
 # =============================================================================
 # Endpoints
 # =============================================================================
@@ -120,8 +137,9 @@ async def health() -> dict[str, object]:
 
 @app.post("/enqueue")
 async def enqueue_poster(
-    poster_id: str,
+    poster_id: UUID,
     worker: EnrichmentWorker = Depends(get_worker),  # noqa: B008
+    _: str = Depends(verify_enqueue_token),  # noqa: B008
 ) -> dict[str, str]:
     """Enqueue a poster for enrichment via Postgres job queue."""
     async with worker.db_pool.acquire() as conn:

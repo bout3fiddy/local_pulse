@@ -21,6 +21,7 @@ from local_pulse.mcp.services import (  # noqa: E402
     tool_handlers_drafts,
     tool_handlers_links,
 )
+from local_pulse.shared.url_validator import URLValidationError  # noqa: E402
 from local_pulse.mcp.tools.registry import ToolContext  # noqa: E402
 
 
@@ -206,6 +207,7 @@ async def test_storage_uri_parsing_and_signed_read_url_paths(
         "create_signed_storage_url",
         AsyncMock(return_value="https://signed.example/object"),
     )
+    monkeypatch.setattr(ingest_apply_service, "validate_url_safe", lambda url: url)
     monkeypatch.setattr(ingest_apply_service.settings, "drafts_bucket_name", "drafts")
 
     assert await tool_handlers._create_draft_media_read_url("https://cdn.test/object.jpg") == (  # noqa: SLF001
@@ -221,6 +223,12 @@ async def test_storage_uri_parsing_and_signed_read_url_paths(
     monkeypatch.setattr(ingest_apply_service.settings, "drafts_bucket_name", None)
     with pytest.raises(ValueError, match="bucket is not configured"):
         await tool_handlers._create_draft_media_read_url("folder/object.jpg")  # noqa: SLF001
+
+
+@pytest.mark.asyncio
+async def test_signed_read_url_rejects_localhost_http_sources() -> None:
+    with pytest.raises(URLValidationError, match="restricted"):
+        await tool_handlers._create_draft_media_read_url("http://127.0.0.1/internal.jpg")  # noqa: SLF001
 
 
 @pytest.mark.asyncio

@@ -32,10 +32,10 @@ from local_pulse.mcp.services.ingest_policy import (
     build_ingest_response,
 )
 from local_pulse.mcp.services.url_builder import build_draft_editor_url
-from local_pulse.shared.http_client import async_http_client
 from local_pulse.shared.path_utils import normalize_storage_key
 from local_pulse.shared.r2_client import create_signed_storage_url
 from local_pulse.shared.settings import settings
+from local_pulse.shared.url_validator import async_safe_fetch, validate_url_safe
 
 logger = logging.getLogger(__name__)
 
@@ -119,7 +119,7 @@ async def _create_draft_media_read_url(storage_path: str) -> str:
         raise ValueError("Draft media storage path is empty")
 
     if raw_path.startswith(("http://", "https://")):
-        return raw_path
+        return validate_url_safe(raw_path)
 
     if raw_path.startswith("r2://"):
         bucket, object_path = _parse_storage_uri(raw_path)
@@ -134,10 +134,9 @@ async def _create_draft_media_read_url(storage_path: str) -> str:
 
 async def _download_draft_media_bytes(storage_path: str) -> bytes:
     media_url = await _create_draft_media_read_url(storage_path)
-    async with async_http_client(timeout=60.0) as client:
-        response = await client.get(media_url)
-        response.raise_for_status()
-        return response.content
+    response = await async_safe_fetch(media_url, timeout=60)
+    response.raise_for_status()
+    return response.content
 
 
 def _filename_for_storage_path(storage_path: str, *, fallback: str) -> str:

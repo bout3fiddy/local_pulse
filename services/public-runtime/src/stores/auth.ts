@@ -81,21 +81,16 @@ function mergeProfileAvatar(previous: UserProfile | null, nextProfile: UserProfi
   return { ...nextProfile, avatar_url: avatarUrl };
 }
 
-/**
- * Decode user info (sub, email) from a JWT access token.
- * Safe to use because the token was already verified by the backend refresh endpoint.
- */
-function decodeAccessTokenUser(token: string): AuthUser | null {
-  try {
-    const parts = token.split('.');
-    if (parts.length !== 3) return null;
-    const payload = parts[1];
-    if (!payload) return null;
-    const decoded = JSON.parse(atob(payload));
-    return { id: decoded.sub ?? '', email: decoded.email ?? '' };
-  } catch {
-    return null;
+function mergeUserProfile(user: AuthUser | null, profile: UserProfile | null): AuthUser | null {
+  if (!profile) {
+    return user;
   }
+  return {
+    id: profile.id,
+    email: profile.email,
+    created_at: user?.created_at,
+    last_sign_in_at: user?.last_sign_in_at,
+  };
 }
 
 function createAuthStateStore(): AuthStateStore {
@@ -173,8 +168,7 @@ function createAuthService(state: AuthStateStore): AuthService {
       const result = await refreshAccessToken();
       const expiresAt = Math.floor(Date.now() / 1000) + result.expires_in;
       state.applySession({ access_token: result.access_token, expires_at: expiresAt });
-      const user = decodeAccessTokenUser(result.access_token);
-      if (user) state.setUser(user);
+      state.setUser(mergeUserProfile(result.user, state.profile()));
       scheduleRefresh(result.expires_in);
     } catch {
       // Session expired, user needs to re-authenticate
@@ -228,10 +222,7 @@ function createAuthService(state: AuthStateStore): AuthService {
         const expiresAt = Math.floor(Date.now() / 1000) + result.expires_in;
         state.applySession({ access_token: result.access_token, expires_at: expiresAt });
         scheduleRefresh(result.expires_in);
-
-        // Decode user info from JWT (sub + email claims)
-        const user = decodeAccessTokenUser(result.access_token);
-        if (user) state.setUser(user);
+        state.setUser(mergeUserProfile(result.user, state.profile()));
 
         state.setAuthEvent('SIGNED_IN');
         void submitAuthCompletedTelemetry('authkit');
@@ -239,6 +230,7 @@ function createAuthService(state: AuthStateStore): AuthService {
         // Fetch profile
         const userProfile = await fetchProfile();
         state.setProfile(userProfile);
+        state.setUser(mergeUserProfile(result.user, userProfile));
         state.setProfileLoaded(true);
       } catch {
         // No valid session — user is not signed in
@@ -265,6 +257,7 @@ function createAuthService(state: AuthStateStore): AuthService {
     const userProfile = await fetchProfile();
     if (userProfile) {
       state.mergeProfile(userProfile);
+      state.setUser(mergeUserProfile(state.user(), userProfile));
     }
   };
 

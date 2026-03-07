@@ -4,6 +4,7 @@ import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from joserfc.errors import BadSignatureError
 
 from local_pulse.shared.workos_auth import (
     JWKS_CACHE_TTL_SECONDS,
@@ -24,6 +25,7 @@ SAMPLE_SESSION_ID = "session_01HPGCS3Q2ZFAKE"
 
 VALID_CLAIMS = {
     "iss": WORKOS_ISSUER,
+    "aud": "client_test123",
     "sub": SAMPLE_WORKOS_USER_ID,
     "email": SAMPLE_EMAIL,
     "sid": SAMPLE_SESSION_ID,
@@ -67,10 +69,12 @@ async def test_verify_workos_token_success() -> None:
     with (
         patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
         patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(VALID_CLAIMS)),
+        patch("local_pulse.shared.workos_auth.settings.workos_client_id", "client_test123"),
     ):
         result = await verify_workos_token("fake.jwt.token")
 
     assert result["id"] == SAMPLE_WORKOS_USER_ID
+    assert result["workos_user_id"] == SAMPLE_WORKOS_USER_ID
     assert result["email"] == SAMPLE_EMAIL
     assert result["user_metadata"]["workos_session_id"] == SAMPLE_SESSION_ID
     assert result["user_metadata"]["org_id"] == "org_01"
@@ -87,7 +91,8 @@ async def test_verify_workos_token_invalid_issuer() -> None:
     with (
         patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
         patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(bad_claims)),
-        pytest.raises(ValueError, match="Invalid issuer"),
+        patch("local_pulse.shared.workos_auth.settings.workos_client_id", "client_test123"),
+        pytest.raises(Exception, match="iss"),
     ):
         await verify_workos_token("fake.jwt.token")
 
@@ -101,13 +106,14 @@ async def test_verify_workos_token_missing_sub() -> None:
     with (
         patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
         patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(no_sub)),
-        pytest.raises(ValueError, match="Token missing sub claim"),
+        patch("local_pulse.shared.workos_auth.settings.workos_client_id", "client_test123"),
+        pytest.raises(Exception, match="sub"),
     ):
         await verify_workos_token("fake.jwt.token")
 
 
 @pytest.mark.asyncio
-async def test_verify_workos_token_cache_invalidation_on_failure() -> None:
+async def test_verify_workos_token_cache_invalidation_on_signature_failure() -> None:
     """JWKS cache is invalidated and retried once on verification failure."""
     import local_pulse.shared.workos_auth as mod
 
@@ -124,17 +130,34 @@ async def test_verify_workos_token_cache_invalidation_on_failure() -> None:
     def mock_decode_fail(token, key_set):
         nonlocal call_count
         call_count += 1
-        raise Exception("signature verification failed")
+        raise BadSignatureError("signature verification failed")
 
     with (
         patch("local_pulse.shared.workos_auth._fetch_jwks", side_effect=mock_fetch),
         patch("local_pulse.shared.workos_auth.jwt.decode", side_effect=mock_decode_fail),
-        pytest.raises(Exception, match="signature verification failed"),
+        patch("local_pulse.shared.workos_auth.settings.workos_client_id", "client_test123"),
+        pytest.raises(BadSignatureError, match="signature verification failed"),
     ):
         await verify_workos_token("fake.jwt.token")
 
     # Should have been called twice (initial + retry)
     assert call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_verify_workos_token_invalid_audience_does_not_retry() -> None:
+    mock_keyset = MagicMock()
+    bad_audience_claims = {**VALID_CLAIMS, "aud": "client_other"}
+
+    with (
+        patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
+        patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(bad_audience_claims)) as mock_decode,
+        patch("local_pulse.shared.workos_auth.settings.workos_client_id", "client_test123"),
+        pytest.raises(Exception, match="aud"),
+    ):
+        await verify_workos_token("fake.jwt.token")
+
+    mock_decode.assert_called_once()
 
 
 # ---------------------------------------------------------------------------
@@ -242,7 +265,7 @@ async def test_resolve_internal_user_id_new_user_with_legacy_profile() -> None:
 
     # First fetchrow: no mapping
     # Second fetchrow: legacy profile found
-    pool.fetchrow.side_effect = [None, {"user_id": legacy_uuid}]
+    pool.fetchrow.side_effect = [None, {"id": legacy_uuid}]
     pool.execute = AsyncMock()
 
     result = await resolve_internal_user_id(pool, "user_workos_123", "Alice@Example.com")

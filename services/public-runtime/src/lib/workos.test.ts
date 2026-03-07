@@ -85,7 +85,17 @@ describe('workos client', () => {
     it('calls POST /auth/refresh with credentials', async () => {
       const mockFetch = vi.fn().mockResolvedValue({
         ok: true,
-        json: () => Promise.resolve({ access_token: 'new-token', expires_in: 300 }),
+        json: () =>
+          Promise.resolve({
+            access_token: 'new-token',
+            expires_in: 300,
+            user: {
+              id: 'user-123',
+              email: 'user@example.com',
+              created_at: '2026-03-01T00:00:00Z',
+              last_sign_in_at: '2026-03-02T00:00:00Z',
+            },
+          }),
       });
       vi.stubGlobal('fetch', mockFetch);
 
@@ -99,6 +109,8 @@ describe('workos client', () => {
       });
       expect(result.access_token).toBe('new-token');
       expect(result.expires_in).toBe(300);
+      expect(result.user.id).toBe('user-123');
+      expect(result.user.created_at).toBe('2026-03-01T00:00:00Z');
 
       vi.unstubAllGlobals();
     });

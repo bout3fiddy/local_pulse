@@ -859,6 +859,10 @@ class Settings(BaseSettings):
         description="Bearer token used for local auth bypass.",
         validation_alias="AUTH_BYPASS_TOKEN",
     )
+    upload_allowed_emails: str | None = Field(
+        default_factory=lambda: get_secret("UPLOAD_ALLOWED_EMAILS"),
+        description="Comma-separated allowlist of authenticated emails permitted to upload/enqueue.",
+    )
 
     # ---------------------------------------------------------------------
     # WorkOS AuthKit configuration

@@ -59,6 +59,16 @@ SET status = 'failed', last_error = $1, updated_at = NOW()
 WHERE id = $2
 """
 
+_SQL_REQUEUE_RUNNING = """\
+UPDATE enrichment_jobs
+SET status = 'pending',
+    scheduled_at = NOW(),
+    started_at = NULL,
+    updated_at = NOW(),
+    last_error = COALESCE(last_error, 'Recovered after worker restart')
+WHERE status = 'running'
+"""
+
 SQL_ENQUEUE = """\
 INSERT INTO enrichment_jobs (poster_id) VALUES ($1) RETURNING id
 """
@@ -94,6 +104,7 @@ class EnrichmentJobQueue:
         """Begin the background poll loop."""
         if self._running:
             return
+        await self._recover_running_jobs()
         self._running = True
         self._loop_task = asyncio.create_task(self._run_loop())
         logger.info(
@@ -119,8 +130,7 @@ class EnrichmentJobQueue:
     async def _run_loop(self) -> None:
         while self._running:
             try:
-                # Skip DB round-trip when all concurrency slots are occupied.
-                available = self._semaphore._value  # noqa: SLF001
+                available = self._max_concurrent - len(self._tasks)
                 if available > 0:
                     jobs = await self._poll_and_claim(available)
                     for job in jobs:
@@ -141,6 +151,11 @@ class EnrichmentJobQueue:
             except Exception:
                 logger.exception("Error in job queue poll loop")
             await asyncio.sleep(self._poll_interval)
+
+    async def _recover_running_jobs(self) -> None:
+        """Return stranded running jobs to the pending queue when a worker restarts."""
+        requeued = await self._pool.execute(_SQL_REQUEUE_RUNNING)
+        logger.info("Recovered stranded enrichment jobs: %s", requeued)
 
     async def _guarded_process(
         self,

@@ -8,6 +8,9 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from local_pulse.public_runtime.api._route_helpers import (
+    get_current_runtime_user as get_current_user,
+)
 from local_pulse.public_runtime.api.error_responses import raise_internal_error
 from local_pulse.public_runtime.api.route_constants import (
     AVATAR_FILE_EXTENSION,
@@ -17,7 +20,6 @@ from local_pulse.public_runtime.api.route_constants import (
 from local_pulse.public_runtime.database import db
 from local_pulse.public_runtime.services.avatar_service import process_avatar_upload
 from local_pulse.public_runtime.utils.perf_logging import log_timing, log_timing_always, start_timer
-from local_pulse.shared.auth import get_current_user
 from local_pulse.shared.constants import (
     AVATAR_SIGNED_URL_TTL_SECONDS,
     DISPLAY_NAME_MAX_LENGTH,
