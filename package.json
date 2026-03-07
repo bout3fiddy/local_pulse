@@ -13,8 +13,5 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.40.0"
-  },
-  "dependencies": {
-    "tokscale": "^1.0.22"
   }
 }
