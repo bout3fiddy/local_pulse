@@ -14,6 +14,8 @@ os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
 from local_pulse.mcp.protocol.errors import MCPError
 from local_pulse.mcp.services import tool_handlers
+from local_pulse.mcp.services import tool_handlers_drafts
+from local_pulse.mcp.services import tool_handlers_links
 from local_pulse.mcp.tools.registry import ToolContext
 
 
@@ -311,7 +313,7 @@ def test_upload_filename_compact_and_client_writable_status_guard() -> None:
         media_type="video",
         index=1,
     )
-    compact = tool_handlers._draft_compact(  # noqa: SLF001
+    compact = tool_handlers_drafts._draft_compact(  # noqa: SLF001
         {
             "id": "draft-1",
             "status": "processing",
@@ -327,9 +329,9 @@ def test_upload_filename_compact_and_client_writable_status_guard() -> None:
     assert compact["editor_url"].endswith("/1")
 
     with pytest.raises(MCPError) as exc_info:
-        tool_handlers._ensure_client_writable_status("ready")  # noqa: SLF001
+        tool_handlers_drafts._ensure_client_writable_status("ready")  # noqa: SLF001
     assert "server-managed" in exc_info.value.message
-    tool_handlers._ensure_client_writable_status("processing")  # noqa: SLF001
+    tool_handlers_drafts._ensure_client_writable_status("processing")  # noqa: SLF001
 
 
 @pytest.mark.asyncio
@@ -540,18 +542,18 @@ async def test_state_persistence_system_error_and_links_helpers(
     assert response["blockers"] == []
     assert response["system_error_code"] == "ingest_runtime_failure"
 
-    relative = await tool_handlers.links_open_handler(  # noqa: SLF001
+    relative = await tool_handlers_links.links_open_handler(  # noqa: SLF001
         SimpleNamespace(url="/mcp-api"),
         ToolContext(authorization=None, principal=None),
     )
-    external = await tool_handlers.links_open_handler(  # noqa: SLF001
+    external = await tool_handlers_links.links_open_handler(  # noqa: SLF001
         SimpleNamespace(url="https://example.com"),
         ToolContext(authorization=None, principal=None),
     )
     assert relative["source"] == "relative"
     assert external["source"] == "external"
     with pytest.raises(MCPError):
-        await tool_handlers.links_open_handler(  # noqa: SLF001
+        await tool_handlers_links.links_open_handler(  # noqa: SLF001
             SimpleNamespace(url="javascript:alert(1)"),
             ToolContext(authorization=None, principal=None),
         )

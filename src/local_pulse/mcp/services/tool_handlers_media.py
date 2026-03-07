@@ -5,7 +5,7 @@ from typing import Any
 from uuid import uuid4
 
 from local_pulse.mcp.protocol.errors import MCPError, invalid_params
-from local_pulse.mcp.services.tool_handlers import (
+from local_pulse.mcp.services._handler_helpers import (
     _build_storage_suffix,
     _extract_storage_mime,
     _extract_storage_size,

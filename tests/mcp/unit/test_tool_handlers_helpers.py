@@ -14,6 +14,7 @@ from local_pulse.mcp.tools.schemas import VisionMediaProvenanceArgs
 TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
+from local_pulse.mcp.services import _handler_helpers  # noqa: E402
 from local_pulse.mcp.services import tool_handlers  # noqa: E402
 
 
@@ -27,18 +28,18 @@ def _principal() -> MCPPrincipal:
 
 
 def test_require_pool_raises_when_database_pool_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", None)
+    monkeypatch.setattr(_handler_helpers.frontend_db, "pool", None)
 
     with pytest.raises(MCPError) as exc_info:
-        tool_handlers._require_pool()  # noqa: SLF001
+        _handler_helpers._require_pool()  # noqa: SLF001
     assert exc_info.value.message == "Database unavailable"
 
 
 def test_require_pool_returns_database_pool(monkeypatch: pytest.MonkeyPatch) -> None:
     marker = object()
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", marker)
+    monkeypatch.setattr(_handler_helpers.frontend_db, "pool", marker)
 
-    assert tool_handlers._require_pool() is marker  # noqa: SLF001
+    assert _handler_helpers._require_pool() is marker  # noqa: SLF001
 
 
 def test_map_ingest_schema_error_handles_known_asyncpg_types(
@@ -89,29 +90,29 @@ def test_raise_mapped_ingest_schema_error_raises_when_mapping_available(
 
 def test_require_principal_enforces_authenticated_context() -> None:
     with pytest.raises(MCPError) as exc_info:
-        tool_handlers._require_principal(ToolContext(authorization=None, principal=None))  # noqa: SLF001
+        _handler_helpers._require_principal(ToolContext(authorization=None, principal=None))  # noqa: SLF001
     assert exc_info.value.message == "Authentication required"
 
     context = ToolContext(authorization="Bearer token", principal=_principal())
-    assert tool_handlers._require_principal(context).user_email == "owner@example.com"  # noqa: SLF001
+    assert _handler_helpers._require_principal(context).user_email == "owner@example.com"  # noqa: SLF001
 
 
 def test_parse_uuid_and_handle_validates_input() -> None:
-    parsed = tool_handlers._parse_uuid("00000000-0000-0000-0000-000000000001", "draft_id")  # noqa: SLF001
+    parsed = _handler_helpers._parse_uuid("00000000-0000-0000-0000-000000000001", "draft_id")  # noqa: SLF001
     assert str(parsed) == "00000000-0000-0000-0000-000000000001"
 
     with pytest.raises(MCPError) as invalid_uuid:
-        tool_handlers._parse_uuid("not-a-uuid", "draft_id")  # noqa: SLF001
+        _handler_helpers._parse_uuid("not-a-uuid", "draft_id")  # noqa: SLF001
     assert "valid UUID" in invalid_uuid.value.message
 
-    handle_uuid = tool_handlers._parse_handle(  # noqa: SLF001
+    handle_uuid = _handler_helpers._parse_handle(  # noqa: SLF001
         "lp_upload_00000000-0000-0000-0000-000000000010",
         "lp_upload",
     )
     assert str(handle_uuid) == "00000000-0000-0000-0000-000000000010"
 
     with pytest.raises(MCPError) as invalid_handle:
-        tool_handlers._parse_handle("wrong_00000000-0000-0000-0000-000000000010", "lp_upload")  # noqa: SLF001
+        _handler_helpers._parse_handle("wrong_00000000-0000-0000-0000-000000000010", "lp_upload")  # noqa: SLF001
     assert "handle format is invalid" in invalid_handle.value.message
 
 
@@ -125,7 +126,7 @@ def test_json_and_row_serialization_helpers() -> None:
         "created_at": created,
         "updated_at": updated,
     }
-    serialized_draft = tool_handlers._serialize_draft_row(draft_row)  # noqa: SLF001
+    serialized_draft = _handler_helpers._serialize_draft_row(draft_row)  # noqa: SLF001
 
     assert serialized_draft["id"] == "00000000-0000-0000-0000-000000000011"
     assert serialized_draft["urls"] == ["https://example.com"]
@@ -153,7 +154,7 @@ def test_json_and_row_serialization_helpers() -> None:
 
 def test_storage_suffix_and_storage_info_helpers() -> None:
     assert (
-        tool_handlers._build_storage_suffix(  # noqa: SLF001
+        _handler_helpers._build_storage_suffix(  # noqa: SLF001
             filename="poster.jpeg",
             content_type="image/png",
             media_type="image",
@@ -161,7 +162,7 @@ def test_storage_suffix_and_storage_info_helpers() -> None:
         == ".jpeg"
     )
     assert (
-        tool_handlers._build_storage_suffix(  # noqa: SLF001
+        _handler_helpers._build_storage_suffix(  # noqa: SLF001
             filename="no-extension",
             content_type="image/png",
             media_type="image",
@@ -169,7 +170,7 @@ def test_storage_suffix_and_storage_info_helpers() -> None:
         == ".png"
     )
     assert (
-        tool_handlers._build_storage_suffix(  # noqa: SLF001
+        _handler_helpers._build_storage_suffix(  # noqa: SLF001
             filename=None,
             content_type="x-unknown/x-unknown",
             media_type="video",
@@ -177,7 +178,7 @@ def test_storage_suffix_and_storage_info_helpers() -> None:
         == ".mp4"
     )
     assert (
-        tool_handlers._build_storage_suffix(  # noqa: SLF001
+        _handler_helpers._build_storage_suffix(  # noqa: SLF001
             filename=None,
             content_type="application/octet-stream",
             media_type="image",
@@ -185,14 +186,14 @@ def test_storage_suffix_and_storage_info_helpers() -> None:
         == ".bin"
     )
 
-    assert tool_handlers._extract_storage_size({"size": 123}) == 123  # noqa: SLF001
-    assert tool_handlers._extract_storage_size({"size": "456"}) == 456  # noqa: SLF001
-    assert tool_handlers._extract_storage_size({"metadata": {"size": "789"}}) == 789  # noqa: SLF001
-    assert tool_handlers._extract_storage_size({"metadata": {"size": "bad"}}) is None  # noqa: SLF001
+    assert _handler_helpers._extract_storage_size({"size": 123}) == 123  # noqa: SLF001
+    assert _handler_helpers._extract_storage_size({"size": "456"}) == 456  # noqa: SLF001
+    assert _handler_helpers._extract_storage_size({"metadata": {"size": "789"}}) == 789  # noqa: SLF001
+    assert _handler_helpers._extract_storage_size({"metadata": {"size": "bad"}}) is None  # noqa: SLF001
 
-    assert tool_handlers._extract_storage_mime({"mimetype": "image/png"}) == "image/png"  # noqa: SLF001
-    assert tool_handlers._extract_storage_mime({"metadata": {"mimetype": "video/mp4"}}) == "video/mp4"  # noqa: SLF001
-    assert tool_handlers._extract_storage_mime({}) is None  # noqa: SLF001
+    assert _handler_helpers._extract_storage_mime({"mimetype": "image/png"}) == "image/png"  # noqa: SLF001
+    assert _handler_helpers._extract_storage_mime({"metadata": {"mimetype": "video/mp4"}}) == "video/mp4"  # noqa: SLF001
+    assert _handler_helpers._extract_storage_mime({}) is None  # noqa: SLF001
 
 
 def test_directives_blockers_and_warnings(

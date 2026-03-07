@@ -85,7 +85,7 @@ The audit converged on the same failure mode in both active codebase slices: orc
 | WP-02 | Done | 2026-03-07 | typecheck + 11/11 tests pass; `wp-01-services.md` -> `WP-02` | -- |
 | WP-03 | Done | 2026-03-07 | 33/33 tests pass; `wp-01-services.md` -> `WP-03` | -- |
 | WP-04 | Done | 2026-03-07 | 749/749 frontend tests pass; `wp-01-services.md` -> `WP-04` | -- |
-| WP-05 | Todo | 2026-03-06 | Pending; `wp-02-src-local-pulse.md` -> `WP-05` | Make MCP handler module ownership explicit |
+| WP-05 | Done | 2026-03-07 | 78/78 MCP tests pass; all pre-commit hooks pass; `wp-02-src-local-pulse.md` -> `WP-05` | -- |
 | WP-06 | Todo | 2026-03-06 | Pending; `wp-02-src-local-pulse.md` -> `WP-06` | Design shared media artifact/storage contracts |
 | WP-07 | Todo | 2026-03-06 | Pending; `wp-02-src-local-pulse.md` -> `WP-07` | Define provider-agnostic enrichment orchestration template |
 | WP-08 | Todo | 2026-03-06 | Pending; `wp-03-delete-first.md` -> `WP-08` | Codemod internal imports off shim modules and remove alias APIs |

@@ -8,6 +8,12 @@ from fastapi import HTTPException, UploadFile
 
 from local_pulse.mcp.protocol.errors import MCPError
 from local_pulse.mcp.services import tool_handlers as _tool_handlers_module
+from local_pulse.mcp.services._handler_helpers import (
+    _fetch_draft_for_owner,
+    _parse_uuid,
+    _require_principal,
+    _serialize_draft_row,
+)
 from local_pulse.mcp.services.tool_handlers import (
     RUN_STATUS_DUPLICATE,
     RUN_STATUS_FAILED,
@@ -31,15 +37,11 @@ from local_pulse.mcp.services.tool_handlers import (
     _event_url_for_poster,
     _extract_research_urls,
     _extract_stage0_dedupe_hints,
-    _fetch_draft_for_owner,
     _fetch_draft_media_rows,
     _fetch_ingest_run_by_idempotency,
     _fetch_ingest_run_for_owner,
     _invoke_ingestion_upload,
-    _parse_uuid,
     _persist_ingest_run_and_draft_state,
-    _require_principal,
-    _serialize_draft_row,
     _serialize_ingest_run_row,
     _sync_processing_run_from_poster_state,
     _validate_vision_result_contract,
@@ -79,18 +81,13 @@ _TOOL_HANDLER_EXPORTS = (
     "_event_url_for_poster",
     "_extract_research_urls",
     "_extract_stage0_dedupe_hints",
-    "_fetch_draft_for_owner",
     "_fetch_draft_media_rows",
     "_fetch_ingest_run_by_idempotency",
     "_fetch_ingest_run_for_owner",
     "_invoke_ingestion_upload",
-    "_parse_uuid",
     "_persist_ingest_run_and_draft_state",
     "_raise_mapped_ingest_schema_error",
-    "_require_pool",
-    "_require_principal",
     "_save_draft_processing_state",
-    "_serialize_draft_row",
     "_serialize_ingest_run_row",
     "_sync_processing_run_from_poster_state",
     "_update_ingest_run",

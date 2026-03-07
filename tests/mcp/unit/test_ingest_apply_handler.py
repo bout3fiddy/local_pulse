@@ -13,7 +13,10 @@ from local_pulse.mcp.protocol.errors import MCPError
 from local_pulse.mcp.security.tokens import MCPPrincipal
 from local_pulse.mcp.tools.registry import ToolContext
 from local_pulse.mcp.tools.schemas import (
+    CapabilitiesGetArgs,
     IngestApplyDraftArgs,
+    IngestGetDirectivesArgs,
+    IngestGetRunStatusArgs,
     IngestValidateApplyRequestArgs,
     IngestValidateVisionResultArgs,
 )
@@ -22,7 +25,10 @@ from local_pulse.shared.constants import MAX_VENUE_NAME_LENGTH
 TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
+from local_pulse.mcp.services import _handler_helpers  # noqa: E402
 from local_pulse.mcp.services import tool_handlers  # noqa: E402
+from local_pulse.mcp.services import tool_handlers_capabilities  # noqa: E402
+from local_pulse.mcp.services import tool_handlers_ingest  # noqa: E402
 
 OWNER_EMAIL = "owner@example.com"
 DRAFT_ID = "00000000-0000-0000-0000-000000000321"
@@ -364,11 +370,11 @@ async def test_ingest_apply_returns_blocker_when_stage0_events_missing(
     save_draft_state = AsyncMock(return_value=None)
 
     monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
-    monkeypatch.setattr(tool_handlers, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
+    monkeypatch.setattr(tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
     monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
     monkeypatch.setattr(tool_handlers, "_update_ingest_run", update_ingest_run)
     monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", save_draft_state)
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
+    monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
         draft_id=DRAFT_ID,
@@ -376,7 +382,7 @@ async def test_ingest_apply_returns_blocker_when_stage0_events_missing(
         directives_version="2026-02-19.1",
         prompt_receipts=_prompt_receipts(),
     )
-    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+    result = await tool_handlers_ingest.ingest_apply_draft_handler(args, _build_context())
 
     assert result["status"] == "failed"
     assert result["publish_ready"] is False
@@ -403,7 +409,7 @@ async def test_ingest_apply_treats_prompt_receipt_mismatch_as_warning(
     conn = _ConnWithTransaction()
 
     monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
-    monkeypatch.setattr(tool_handlers, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
+    monkeypatch.setattr(tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
     monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
     monkeypatch.setattr(tool_handlers, "_update_ingest_run", _make_run_update_stub(run_row))
     monkeypatch.setattr(
@@ -412,7 +418,7 @@ async def test_ingest_apply_treats_prompt_receipt_mismatch_as_warning(
         AsyncMock(return_value=[]),
     )
     monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", AsyncMock(return_value=None))
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
+    monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
         draft_id=DRAFT_ID,
@@ -420,7 +426,7 @@ async def test_ingest_apply_treats_prompt_receipt_mismatch_as_warning(
         directives_version="2026-02-19.1",
         prompt_receipts=[{"prompt_key": "system", "prompt_hash": "ffffffff"}],
     )
-    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+    result = await tool_handlers_ingest.ingest_apply_draft_handler(args, _build_context())
 
     assert result["status"] == "failed"
     assert result["publish_ready"] is False
@@ -440,11 +446,11 @@ async def test_ingest_apply_rejects_webpage_screenshot_vision_provenance(
     save_draft_state = AsyncMock(return_value=None)
 
     monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
-    monkeypatch.setattr(tool_handlers, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
+    monkeypatch.setattr(tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
     monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
     monkeypatch.setattr(tool_handlers, "_update_ingest_run", update_ingest_run)
     monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", save_draft_state)
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
+    monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
         draft_id=DRAFT_ID,
@@ -452,7 +458,7 @@ async def test_ingest_apply_rejects_webpage_screenshot_vision_provenance(
         directives_version="2026-02-19.1",
         prompt_receipts=_prompt_receipts(),
     )
-    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+    result = await tool_handlers_ingest.ingest_apply_draft_handler(args, _build_context())
 
     assert result["status"] == "failed"
     assert result["publish_ready"] is False
@@ -492,7 +498,7 @@ async def test_ingest_apply_hands_off_to_ingestion_upload(
 
     monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
     monkeypatch.setattr(
-        tool_handlers,
+        tool_handlers_ingest,
         "_fetch_draft_for_owner",
         AsyncMock(side_effect=[draft_row, draft_row]),
     )
@@ -534,7 +540,7 @@ async def test_ingest_apply_hands_off_to_ingestion_upload(
         "_compute_draft_publishability",
         AsyncMock(return_value={"publish_ready": True}),
     )
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
+    monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
         draft_id=DRAFT_ID,
@@ -542,7 +548,7 @@ async def test_ingest_apply_hands_off_to_ingestion_upload(
         directives_version="2026-02-19.1",
         prompt_receipts=_prompt_receipts(),
     )
-    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+    result = await tool_handlers_ingest.ingest_apply_draft_handler(args, _build_context())
 
     assert result["status"] == "processing"
     assert result["publish_ready"] is True
@@ -579,7 +585,7 @@ async def test_ingest_apply_drops_non_iso_stage0_datetime_hint(
 
     monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
     monkeypatch.setattr(
-        tool_handlers,
+        tool_handlers_ingest,
         "_fetch_draft_for_owner",
         AsyncMock(side_effect=[draft_row, draft_row]),
     )
@@ -621,7 +627,7 @@ async def test_ingest_apply_drops_non_iso_stage0_datetime_hint(
         "_compute_draft_publishability",
         AsyncMock(return_value={"publish_ready": True}),
     )
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
+    monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
         draft_id=DRAFT_ID,
@@ -629,7 +635,7 @@ async def test_ingest_apply_drops_non_iso_stage0_datetime_hint(
         directives_version="2026-02-19.1",
         prompt_receipts=_prompt_receipts(),
     )
-    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+    result = await tool_handlers_ingest.ingest_apply_draft_handler(args, _build_context())
 
     assert result["status"] == "processing"
     assert captured_upload["event_datetime"] is None
@@ -658,7 +664,7 @@ async def test_ingest_apply_truncates_location_hint_fallback_for_venue_city(
 
     monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
     monkeypatch.setattr(
-        tool_handlers,
+        tool_handlers_ingest,
         "_fetch_draft_for_owner",
         AsyncMock(side_effect=[draft_row, draft_row]),
     )
@@ -700,7 +706,7 @@ async def test_ingest_apply_truncates_location_hint_fallback_for_venue_city(
         "_compute_draft_publishability",
         AsyncMock(return_value={"publish_ready": True}),
     )
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
+    monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
 
     stage0_payload = _stage0_payload()
     stage0_payload["research_payload"]["selection"]["location_hint"] = long_location_hint
@@ -712,7 +718,7 @@ async def test_ingest_apply_truncates_location_hint_fallback_for_venue_city(
         directives_version="2026-02-19.1",
         prompt_receipts=_prompt_receipts(),
     )
-    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+    result = await tool_handlers_ingest.ingest_apply_draft_handler(args, _build_context())
 
     assert result["status"] == "processing"
     assert captured_upload["venue_city"] == long_location_hint[:MAX_VENUE_NAME_LENGTH]
@@ -732,7 +738,7 @@ async def test_ingest_apply_maps_upload_runtime_model_failure_to_system_error(
 
     monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
     monkeypatch.setattr(
-        tool_handlers,
+        tool_handlers_ingest,
         "_fetch_draft_for_owner",
         AsyncMock(return_value=draft_row),
     )
@@ -764,7 +770,7 @@ async def test_ingest_apply_maps_upload_runtime_model_failure_to_system_error(
         "_invoke_ingestion_upload",
         AsyncMock(side_effect=fake_invoke_ingestion_upload),
     )
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
+    monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
         draft_id=DRAFT_ID,
@@ -772,7 +778,7 @@ async def test_ingest_apply_maps_upload_runtime_model_failure_to_system_error(
         directives_version="2026-02-19.1",
         prompt_receipts=_prompt_receipts(),
     )
-    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+    result = await tool_handlers_ingest.ingest_apply_draft_handler(args, _build_context())
 
     assert result["status"] == "failed"
     assert result["blockers"] == []
@@ -790,7 +796,7 @@ async def test_ingest_apply_missing_directives_is_warning_not_blocker(
 
     monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
     monkeypatch.setattr(
-        tool_handlers,
+        tool_handlers_ingest,
         "_fetch_draft_for_owner",
         AsyncMock(return_value=draft_row),
     )
@@ -798,7 +804,7 @@ async def test_ingest_apply_missing_directives_is_warning_not_blocker(
     monkeypatch.setattr(tool_handlers, "_update_ingest_run", _make_run_update_stub(run_row))
     monkeypatch.setattr(tool_handlers, "_fetch_draft_media_rows", fetch_media_rows)
     monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", AsyncMock(return_value=None))
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
+    monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
         draft_id=DRAFT_ID,
@@ -806,7 +812,7 @@ async def test_ingest_apply_missing_directives_is_warning_not_blocker(
         directives_version=None,
         prompt_receipts=[],
     )
-    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+    result = await tool_handlers_ingest.ingest_apply_draft_handler(args, _build_context())
 
     assert result["status"] == "failed"
     assert "missing_primary_media" in result["blockers"]
@@ -826,14 +832,14 @@ async def test_ingest_apply_idempotency_reuses_failed_run_without_insert(
     create_run_mock = AsyncMock(return_value=_base_run_row())
 
     monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=run_row))
-    monkeypatch.setattr(tool_handlers, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
+    monkeypatch.setattr(tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
     monkeypatch.setattr(tool_handlers, "_create_ingest_run", create_run_mock)
     monkeypatch.setattr(
         tool_handlers,
         "_compute_draft_publishability",
         AsyncMock(return_value={"publish_ready": False}),
     )
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", object())
+    monkeypatch.setattr(_handler_helpers.frontend_db, "pool", object())
 
     args = IngestApplyDraftArgs(
         draft_id=DRAFT_ID,
@@ -842,7 +848,7 @@ async def test_ingest_apply_idempotency_reuses_failed_run_without_insert(
         idempotency_key="dedupe-key-1",
         prompt_receipts=_prompt_receipts(),
     )
-    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+    result = await tool_handlers_ingest.ingest_apply_draft_handler(args, _build_context())
 
     assert result["idempotency_hit"] is True
     assert result["status"] == "failed"
@@ -866,15 +872,15 @@ async def test_ingest_get_run_status_syncs_processing_run(
         "_sync_processing_run_from_poster_state",
         AsyncMock(return_value=synced_row),
     )
-    monkeypatch.setattr(tool_handlers, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
+    monkeypatch.setattr(tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
     monkeypatch.setattr(
         tool_handlers,
         "_compute_draft_publishability",
         AsyncMock(return_value={"publish_ready": False}),
     )
 
-    result = await tool_handlers.ingest_get_run_status_handler(
-        tool_handlers.IngestGetRunStatusArgs(run_id=str(RUN_ID)),
+    result = await tool_handlers_ingest.ingest_get_run_status_handler(
+        IngestGetRunStatusArgs(run_id=str(RUN_ID)),
         _build_context(),
     )
 
@@ -892,12 +898,12 @@ async def test_ingest_apply_persists_run_and_draft_state_in_single_transaction(
     save_draft_state = AsyncMock(return_value=None)
 
     monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
-    monkeypatch.setattr(tool_handlers, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
+    monkeypatch.setattr(tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
     monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
     monkeypatch.setattr(tool_handlers, "_update_ingest_run", update_ingest_run)
     monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", save_draft_state)
     monkeypatch.setattr(tool_handlers, "_fetch_draft_media_rows", AsyncMock(return_value=[]))
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
+    monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
         draft_id=DRAFT_ID,
@@ -905,7 +911,7 @@ async def test_ingest_apply_persists_run_and_draft_state_in_single_transaction(
         directives_version="2026-02-19.1",
         prompt_receipts=_prompt_receipts(),
     )
-    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+    result = await tool_handlers_ingest.ingest_apply_draft_handler(args, _build_context())
 
     assert result["status"] == "failed"
     assert "missing_primary_media" in result["blockers"]
@@ -933,7 +939,7 @@ async def test_ingest_apply_primary_file_type_failure_syncs_draft_state(
     save_draft_state = AsyncMock(return_value=None)
 
     monkeypatch.setattr(tool_handlers, "_fetch_ingest_run_by_idempotency", AsyncMock(return_value=None))
-    monkeypatch.setattr(tool_handlers, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
+    monkeypatch.setattr(tool_handlers_ingest, "_fetch_draft_for_owner", AsyncMock(return_value=draft_row))
     monkeypatch.setattr(tool_handlers, "_create_ingest_run", AsyncMock(return_value=run_row))
     monkeypatch.setattr(tool_handlers, "_update_ingest_run", update_ingest_run)
     monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", save_draft_state)
@@ -965,7 +971,7 @@ async def test_ingest_apply_primary_file_type_failure_syncs_draft_state(
             )
         ),
     )
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
+    monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
 
     args = IngestApplyDraftArgs(
         draft_id=DRAFT_ID,
@@ -973,7 +979,7 @@ async def test_ingest_apply_primary_file_type_failure_syncs_draft_state(
         directives_version="2026-02-19.1",
         prompt_receipts=_prompt_receipts(),
     )
-    result = await tool_handlers.ingest_apply_draft_handler(args, _build_context())
+    result = await tool_handlers_ingest.ingest_apply_draft_handler(args, _build_context())
 
     assert result["status"] == "failed"
     assert "missing_primary_media" in result["blockers"]
@@ -1005,7 +1011,7 @@ async def test_sync_processing_run_marks_draft_ready_for_compiled_poster(
     update_ingest_run = AsyncMock(return_value=synced_row)
     save_draft_state = AsyncMock(return_value=None)
 
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
+    monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
     monkeypatch.setattr(
         tool_handlers,
         "_fetch_poster_runtime_state",
@@ -1068,7 +1074,7 @@ async def test_publishability_scopes_poster_lookup_to_owner(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     conn = _OwnershipConn(poster_row=None)
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", _FakePool(conn))
+    monkeypatch.setattr(_handler_helpers.frontend_db, "pool", _FakePool(conn))
     monkeypatch.setattr(
         tool_handlers,
         "_resolve_primary_draft_media",
@@ -1099,12 +1105,12 @@ async def test_ingest_validate_vision_result_flags_screenshot_media(
 ) -> None:
     draft_row = _draft_row()
     monkeypatch.setattr(
-        tool_handlers,
+        tool_handlers_ingest,
         "_fetch_draft_for_owner",
         AsyncMock(return_value=draft_row),
     )
 
-    result = await tool_handlers.ingest_validate_vision_result_handler(
+    result = await tool_handlers_ingest.ingest_validate_vision_result_handler(
         IngestValidateVisionResultArgs(
             draft_id=DRAFT_ID,
             directives_version="2026-02-19.1",
@@ -1127,8 +1133,8 @@ async def test_ingest_validate_vision_result_flags_screenshot_media(
 
 @pytest.mark.asyncio
 async def test_ingest_get_directives_returns_stage0_template_and_system_prompt_receipt() -> None:
-    result = await tool_handlers.ingest_get_directives_handler(
-        tool_handlers.IngestGetDirectivesArgs(),
+    result = await tool_handlers_ingest.ingest_get_directives_handler(
+        IngestGetDirectivesArgs(),
         _build_context(),
     )
 
@@ -1145,8 +1151,8 @@ async def test_ingest_get_directives_returns_stage0_template_and_system_prompt_r
 
 @pytest.mark.asyncio
 async def test_capabilities_get_links_use_mcp_api_route() -> None:
-    result = await tool_handlers.capabilities_get_handler(
-        tool_handlers.CapabilitiesGetArgs(),
+    result = await tool_handlers_capabilities.capabilities_get_handler(
+        CapabilitiesGetArgs(),
         _build_context(),
     )
 
@@ -1160,7 +1166,7 @@ async def test_ingest_validate_apply_request_accepts_golden_payload(
     draft_row = _draft_row()
 
     monkeypatch.setattr(
-        tool_handlers,
+        tool_handlers_ingest,
         "_fetch_draft_for_owner",
         AsyncMock(return_value=draft_row),
     )
@@ -1186,7 +1192,7 @@ async def test_ingest_validate_apply_request_accepts_golden_payload(
         directives_version="2026-02-19.1",
         prompt_receipts=_prompt_receipts(),
     )
-    result = await tool_handlers.ingest_validate_apply_request_handler(args, _build_context())
+    result = await tool_handlers_ingest.ingest_validate_apply_request_handler(args, _build_context())
 
     assert result["ok"] is True
     assert result["can_apply"] is True
@@ -1200,7 +1206,7 @@ async def test_ingest_validate_apply_request_treats_directives_mismatch_as_warni
 ) -> None:
     draft_row = _draft_row()
     monkeypatch.setattr(
-        tool_handlers,
+        tool_handlers_ingest,
         "_fetch_draft_for_owner",
         AsyncMock(return_value=draft_row),
     )
@@ -1225,7 +1231,7 @@ async def test_ingest_validate_apply_request_treats_directives_mismatch_as_warni
         directives_version="2026-02-19.1",
         prompt_receipts=[{"prompt_key": "system", "prompt_hash": "ffffffff"}],
     )
-    result = await tool_handlers.ingest_validate_apply_request_handler(args, _build_context())
+    result = await tool_handlers_ingest.ingest_validate_apply_request_handler(args, _build_context())
 
     assert result["ok"] is True
     assert result["can_apply"] is True

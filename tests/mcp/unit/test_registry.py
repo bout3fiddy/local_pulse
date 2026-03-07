@@ -52,19 +52,19 @@ def test_registry_marks_write_tools(monkeypatch) -> None:
 def test_registry_uses_canonical_ingest_handlers(monkeypatch) -> None:
     _seed_required_env(monkeypatch)
     registry = build_tool_registry()
-    from local_pulse.mcp.services import tool_handlers
+    from local_pulse.mcp.services import tool_handlers_ingest
 
-    assert registry["lp.ingest.get_directives"].handler is tool_handlers.ingest_get_directives_handler
+    assert registry["lp.ingest.get_directives"].handler is tool_handlers_ingest.ingest_get_directives_handler
     assert (
         registry["lp.ingest.validate_vision_result"].handler
-        is tool_handlers.ingest_validate_vision_result_handler
+        is tool_handlers_ingest.ingest_validate_vision_result_handler
     )
     assert (
         registry["lp.ingest.validate_apply_request"].handler
-        is tool_handlers.ingest_validate_apply_request_handler
+        is tool_handlers_ingest.ingest_validate_apply_request_handler
     )
-    assert registry["lp.ingest.apply_draft"].handler is tool_handlers.ingest_apply_draft_handler
-    assert registry["lp.ingest.get_run_status"].handler is tool_handlers.ingest_get_run_status_handler
+    assert registry["lp.ingest.apply_draft"].handler is tool_handlers_ingest.ingest_apply_draft_handler
+    assert registry["lp.ingest.get_run_status"].handler is tool_handlers_ingest.ingest_get_run_status_handler
 
 
 def test_registry_definition_specs_are_unique() -> None:
