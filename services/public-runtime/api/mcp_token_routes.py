@@ -14,6 +14,7 @@ from local_pulse.mcp.security.tokens import (
     hash_token_secret,
 )
 from local_pulse.mcp.settings import get_mcp_settings
+from local_pulse.public_runtime.api._route_helpers import require_db_pool
 from local_pulse.public_runtime.database import db
 from local_pulse.shared.auth import get_current_user
 
@@ -136,8 +137,7 @@ async def list_mcp_tokens(
 ) -> dict[str, Any]:
     """List active MCP tokens for the authenticated user."""
 
-    if not db.pool:
-        raise HTTPException(status_code=500, detail="Database unavailable")
+    require_db_pool()
 
     async with db.pool.acquire() as conn:
         user_id = await _resolve_auth_user_id_for_mcp(conn, user=user)
@@ -166,8 +166,7 @@ async def create_mcp_token(
     """Create a new MCP write token for the authenticated user."""
 
     mcp_settings = get_mcp_settings()
-    if not db.pool:
-        raise HTTPException(status_code=500, detail="Database unavailable")
+    require_db_pool()
 
     async with db.pool.acquire() as conn, conn.transaction():
         user_id = await _resolve_auth_user_id_for_mcp(conn, user=user)

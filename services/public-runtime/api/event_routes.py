@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable
 from enum import Enum
-from typing import Any, Literal, TypeVar
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -13,6 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.responses import Response
 
+from local_pulse.public_runtime.api._route_helpers import json_with_cache, run_timed_json_route
 from local_pulse.public_runtime.api.auth import get_optional_user_email
 from local_pulse.public_runtime.api.error_responses import raise_internal_error
 from local_pulse.public_runtime.api.route_constants import (
@@ -35,13 +35,11 @@ from local_pulse.public_runtime.services.serialization_service import (
     event_summary_to_dict,
     serialize_event_detail,
 )
-from local_pulse.public_runtime.utils.perf_logging import log_timing, log_timing_always, start_timer
 from local_pulse.public_runtime.utils.time_window import resolve_timezone_name
 from local_pulse.shared.auth import get_optional_user
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
-T = TypeVar("T")
 
 
 class BatchEventsRequest(BaseModel):
@@ -255,38 +253,6 @@ def _events_cache_control() -> str:
     )
 
 
-def _json_with_cache(content: Any, *, cache_control: str) -> JSONResponse:
-    return JSONResponse(content=content, headers={"Cache-Control": cache_control})
-
-
-async def _run_timed_json_route(
-    *,
-    fetch_data: Callable[[], Awaitable[T]],
-    to_response: Callable[[T], JSONResponse],
-    db_timing_label: str,
-    total_timing_label: str,
-    error_log_message: str,
-    error_detail: str,
-) -> JSONResponse:
-    total_start = start_timer()
-    try:
-        db_start = start_timer()
-        data = await fetch_data()
-        log_timing(logger=logger, label=db_timing_label, start=db_start)
-        response = to_response(data)
-        log_timing_always(logger=logger, label=total_timing_label, start=total_start)
-        return response
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise_internal_error(
-            logger=logger,
-            exc=exc,
-            log_message=error_log_message,
-            detail=error_detail,
-        )
-
-
 def _build_telemetry_payload(
     request: ProductTelemetryRequest, ip_region: str | None
 ) -> dict[str, Any]:
@@ -373,9 +339,9 @@ async def get_events_batch(request: BatchEventsRequest) -> JSONResponse:
 
     def _to_batch_response(result: dict[str, dict[str, Any]]) -> JSONResponse:
         logger.info("📦 Batch API: Returning %s events", len(result))
-        return _json_with_cache(result, cache_control=_events_cache_control())
+        return json_with_cache(result, cache_control=_events_cache_control())
 
-    return await _run_timed_json_route(
+    return await run_timed_json_route(
         fetch_data=_fetch_batch,
         to_response=_to_batch_response,
         db_timing_label="api.events.batch.db",
@@ -423,7 +389,7 @@ async def get_spa_events(
         # Note: We use cursor-based pagination with has_more flag.
         # The count field represents items fetched so far, NOT total in database.
         # For true total count, a separate COUNT query would be needed.
-        return _json_with_cache(
+        return json_with_cache(
             {
                 "events": events_json,
                 "count": len(events_json),
@@ -432,7 +398,7 @@ async def get_spa_events(
             cache_control=_events_cache_control(),
         )
 
-    return await _run_timed_json_route(
+    return await run_timed_json_route(
         fetch_data=_fetch_events,
         to_response=_to_events_response,
         db_timing_label="api.events.list.db",
@@ -467,7 +433,7 @@ async def search_spa_events(
         has_more = len(events) > request.limit
         events_json = [event_summary_to_dict(event) for event in events[: request.limit]]
 
-        return _json_with_cache(
+        return json_with_cache(
             {
                 "events": events_json,
                 "count": len(events_json),
@@ -476,7 +442,7 @@ async def search_spa_events(
             cache_control=SEARCH_CACHE_CONTROL,
         )
 
-    return await _run_timed_json_route(
+    return await run_timed_json_route(
         fetch_data=_fetch_search_events,
         to_response=_to_search_response,
         db_timing_label="api.events.search.db",
@@ -550,9 +516,9 @@ async def get_spa_event_detail(
             poster_id,
             len(response_data.get("performers", [])),
         )
-        return _json_with_cache(response_data, cache_control=_events_cache_control())
+        return json_with_cache(response_data, cache_control=_events_cache_control())
 
-    return await _run_timed_json_route(
+    return await run_timed_json_route(
         fetch_data=_fetch_event_detail,
         to_response=_to_detail_response,
         db_timing_label="api.events.detail.db",
@@ -588,9 +554,9 @@ async def get_spa_event_detail_by_slug(
             poster_id,
             len(response_data.get("performers", [])),
         )
-        return _json_with_cache(response_data, cache_control=_events_cache_control())
+        return json_with_cache(response_data, cache_control=_events_cache_control())
 
-    return await _run_timed_json_route(
+    return await run_timed_json_route(
         fetch_data=_fetch_event_detail_by_slug,
         to_response=_to_detail_by_slug_response,
         db_timing_label="api.events.detail_by_slug.db",

@@ -1,12 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import {
-  clearToasts,
-  removeToast,
   showError,
   showInfo,
   showSuccess,
-  showWarning,
-  useToasts,
 } from './toast';
 
 const { showToastMock } = vi.hoisted(() => ({ showToastMock: vi.fn() }));
@@ -15,7 +11,7 @@ vi.mock('@design-system/components/solidui/toast', () => ({
   showToast: (options: unknown) => showToastMock(options),
 }));
 
-describe('toast store compatibility facade', () => {
+describe('toast store', () => {
   beforeEach(() => {
     showToastMock.mockReset();
   });
@@ -45,18 +41,6 @@ describe('toast store compatibility facade', () => {
     );
   });
 
-  it('respects custom duration', () => {
-    showWarning('Careful', { duration: 1200 });
-
-    expect(showToastMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        description: 'Careful',
-        variant: 'warning',
-        duration: 1200,
-      })
-    );
-  });
-
   it('dispatches info variant', () => {
     showInfo('FYI');
 
@@ -67,12 +51,6 @@ describe('toast store compatibility facade', () => {
         duration: 4000,
       })
     );
-  });
-
-  it('keeps legacy helper methods as safe no-ops', () => {
-    expect(() => removeToast('missing-id')).not.toThrow();
-    expect(() => clearToasts()).not.toThrow();
-    expect(useToasts()()).toEqual([]);
   });
 
   it('returns unique ids for each dispatched toast', () => {

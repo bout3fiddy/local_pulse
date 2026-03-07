@@ -18,9 +18,6 @@ os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 from local_pulse.public_runtime.api.draft_routes import (
     DraftRequest,
     DraftMediaSyncRequest,
-    _build_draft_update_fields,
-    _normalize_draft_urls,
-    _validate_draft_image_path,
     create_draft,
     delete_draft,
     delete_draft_media,
@@ -32,6 +29,11 @@ from local_pulse.public_runtime.api.draft_routes import (
     update_draft,
     upload_draft_image,
     upload_draft_media,
+)
+from local_pulse.public_runtime.services.draft_service import (
+    build_draft_update_fields,
+    normalize_draft_urls,
+    validate_draft_image_path,
 )
 from local_pulse.shared.constants import DRAFT_SIGNED_URL_TTL_SECONDS, DRAFTS_PAGE_LIMIT
 from local_pulse.shared.image_validator import ImageValidationError
@@ -139,17 +141,17 @@ async def test_get_draft_returns_not_found() -> None:
 
 
 def test_normalize_draft_urls_returns_strings() -> None:
-    assert _normalize_draft_urls(URL_LIST) == URL_LIST
+    assert normalize_draft_urls(URL_LIST) == URL_LIST
 
 
 def test_validate_draft_image_path_accepts_user_prefix() -> None:
-    assert _validate_draft_image_path(IMAGE_PATH, USER_ID) == IMAGE_PATH
+    assert validate_draft_image_path(IMAGE_PATH, USER_ID) == IMAGE_PATH
 
 
 def test_build_draft_update_fields_normalizes_payload() -> None:
     request = DraftRequest(urls=URL_LIST, ticket_url=URL_LIST[0], image_storage_path=IMAGE_PATH)
 
-    fields = _build_draft_update_fields(request, USER_ID)
+    fields = build_draft_update_fields(request, USER_ID)
 
     assert fields["urls"] == URL_LIST
     assert fields["ticket_url"] == URL_LIST[0]

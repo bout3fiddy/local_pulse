@@ -8,34 +8,17 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
+from local_pulse.public_runtime.api._route_helpers import (
+    require_db_pool,
+    require_user_email,
+    require_user_id,
+)
 from local_pulse.public_runtime.api.error_responses import raise_internal_error
 from local_pulse.public_runtime.database import db
 from local_pulse.public_runtime.services.draft_service import (
     DraftService,
-)
-from local_pulse.public_runtime.services.draft_service import (
-    build_draft_update_fields as _service_build_draft_update_fields,
-)
-from local_pulse.public_runtime.services.draft_service import (
-    build_update_params as _service_build_update_params,
-)
-from local_pulse.public_runtime.services.draft_service import (
-    normalize_draft_urls as _service_normalize_draft_urls,
-)
-from local_pulse.public_runtime.services.draft_service import (
-    normalize_metadata as _service_normalize_metadata,
-)
-from local_pulse.public_runtime.services.draft_service import (
-    normalize_urls_output as _service_normalize_urls_output,
-)
-from local_pulse.public_runtime.services.draft_service import (
-    parse_json_field as _service_parse_json_field,
-)
-from local_pulse.public_runtime.services.draft_service import (
-    serialize_draft_row as _service_serialize_draft_row,
-)
-from local_pulse.public_runtime.services.draft_service import (
-    validate_draft_image_path as _service_validate_draft_image_path,
+    build_draft_update_fields,
+    serialize_draft_row,
 )
 from local_pulse.shared.auth import get_current_user
 from local_pulse.shared.constants import (
@@ -113,63 +96,6 @@ class DraftMediaSyncRequest(BaseModel):
     )
 
 
-def _require_user_email(user: dict) -> str:
-    user_email = user.get("email")
-    if not user_email:
-        raise HTTPException(status_code=401, detail="Token missing email claim")
-    return user_email
-
-
-def _require_user_id(user: dict) -> str:
-    user_id = user.get("id")
-    if not user_id:
-        raise HTTPException(status_code=401, detail="Token missing user id")
-    return user_id
-
-
-def _normalize_draft_urls(urls: list[HttpUrl] | None) -> list[str]:
-    return _service_normalize_draft_urls(urls)
-
-
-def _parse_json_field(raw_value: Any, *, field_name: str, draft_id: str | None) -> Any:
-    return _service_parse_json_field(raw_value, field_name=field_name, draft_id=draft_id)
-
-
-def _normalize_metadata(raw_value: Any, *, draft_id: str | None) -> dict[str, Any] | None:
-    return _service_normalize_metadata(raw_value, draft_id=draft_id)
-
-
-def _normalize_urls_output(raw_value: Any, *, draft_id: str | None) -> list[str]:
-    return _service_normalize_urls_output(raw_value, draft_id=draft_id)
-
-
-def _serialize_draft_row(row: dict[str, Any]) -> dict[str, Any]:
-    return _service_serialize_draft_row(row)
-
-
-def _validate_draft_image_path(path: str | None, user_id: str) -> str | None:
-    return _service_validate_draft_image_path(path, user_id)
-
-
-def _build_draft_update_fields(request: DraftRequest, user_id: str) -> dict[str, Any]:
-    return _service_build_draft_update_fields(request, user_id)
-
-
-def _build_update_params(
-    update_fields: dict[str, Any],
-    *,
-    provided_fields: set[str],
-    draft_id: UUID,
-    user_email: str,
-) -> list[Any]:
-    return _service_build_update_params(
-        update_fields,
-        provided_fields=provided_fields,
-        draft_id=draft_id,
-        user_email=user_email,
-    )
-
-
 def _validate_media_type(value: str) -> str:
     if value not in {"image", "video"}:
         raise HTTPException(status_code=400, detail="Invalid media type")
@@ -213,10 +139,9 @@ async def list_drafts(
     user: dict = Depends(get_current_user),  # noqa: B008
 ) -> list[dict[str, Any]]:
     """List draft uploads for the current user."""
-    user_email = _require_user_email(user)
+    user_email = require_user_email(user)
 
-    if not db.pool:
-        raise HTTPException(status_code=500, detail="Database unavailable")
+    require_db_pool()
 
     async with db.pool.acquire() as conn:
         rows = await conn.fetch(
@@ -233,7 +158,7 @@ async def list_drafts(
             DRAFTS_PAGE_LIMIT,
         )
 
-    return [_serialize_draft_row(dict(row)) for row in rows]
+    return [serialize_draft_row(dict(row)) for row in rows]
 
 
 @router.get("/api/drafts/{draft_id}")
@@ -242,10 +167,9 @@ async def get_draft(
     user: dict = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
     """Fetch a single draft for the current user."""
-    user_email = _require_user_email(user)
+    user_email = require_user_email(user)
 
-    if not db.pool:
-        raise HTTPException(status_code=500, detail="Database unavailable")
+    require_db_pool()
 
     async with db.pool.acquire() as conn:
         row = await conn.fetchrow(
@@ -265,7 +189,7 @@ async def get_draft(
     if not row:
         raise HTTPException(status_code=404, detail="Draft not found")
 
-    return _serialize_draft_row(dict(row))
+    return serialize_draft_row(dict(row))
 
 
 @router.post("/api/drafts")
@@ -274,11 +198,10 @@ async def create_draft(
     user: dict = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
     """Create a new draft for the current user."""
-    user_email = _require_user_email(user)
-    user_id = _require_user_id(user)
+    user_email = require_user_email(user)
+    user_id = require_user_id(user)
 
-    if not db.pool:
-        raise HTTPException(status_code=500, detail="Database unavailable")
+    require_db_pool()
 
     async with db.pool.acquire() as conn:
         row = await _draft_service.create_draft(
@@ -301,15 +224,14 @@ async def update_draft(
     user: dict = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
     """Update an existing draft for the current user."""
-    user_email = _require_user_email(user)
-    user_id = _require_user_id(user)
-    update_fields = _build_draft_update_fields(request, user_id)
+    user_email = require_user_email(user)
+    user_id = require_user_id(user)
+    update_fields = build_draft_update_fields(request, user_id)
     provided_fields = set(request.model_fields_set)
     if not update_fields:
         raise HTTPException(status_code=400, detail="No fields to update")
 
-    if not db.pool:
-        raise HTTPException(status_code=500, detail="Database unavailable")
+    require_db_pool()
 
     async with db.pool.acquire() as conn:
         row = await _draft_service.update_draft(
@@ -334,10 +256,9 @@ async def delete_draft(
     user: dict = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
     """Delete a draft and its associated storage image."""
-    user_email = _require_user_email(user)
+    user_email = require_user_email(user)
 
-    if not db.pool:
-        raise HTTPException(status_code=500, detail="Database unavailable")
+    require_db_pool()
 
     async with db.pool.acquire() as conn:
         deletion_plan = await _draft_service.delete_draft(
@@ -385,10 +306,9 @@ async def retry_draft(
     """
     Retry processing for a failed draft by resetting status to processing.
     """
-    user_email = _require_user_email(user)
+    user_email = require_user_email(user)
 
-    if not db.pool:
-        raise HTTPException(status_code=500, detail="Database unavailable")
+    require_db_pool()
 
     async with db.pool.acquire() as conn:
         row = await conn.fetchrow(
@@ -419,7 +339,7 @@ async def upload_draft_image(
     user: dict = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
     """Upload a draft image to R2 storage."""
-    user_id = _require_user_id(user)
+    user_id = require_user_id(user)
 
     try:
         suffix, content = await validate_image_upload(file)
@@ -453,10 +373,9 @@ async def list_draft_media(
     user: dict = Depends(get_current_user),  # noqa: B008
 ) -> list[dict[str, Any]]:
     """List media items for a draft."""
-    user_email = _require_user_email(user)
+    user_email = require_user_email(user)
 
-    if not db.pool:
-        raise HTTPException(status_code=500, detail="Database unavailable")
+    require_db_pool()
 
     async with db.pool.acquire() as conn:
         rows = await conn.fetch(
@@ -502,13 +421,12 @@ async def upload_draft_media(
     user: dict = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
     """Upload a media item to a draft."""
-    user_email = _require_user_email(user)
-    user_id = _require_user_id(user)
+    user_email = require_user_email(user)
+    user_id = require_user_id(user)
     media_type = _validate_media_type(media_type)
     sort_order = _validate_sort_order(sort_order)
 
-    if not db.pool:
-        raise HTTPException(status_code=500, detail="Database unavailable")
+    require_db_pool()
 
     async with db.pool.acquire() as conn:
         draft_row = await conn.fetchrow(
@@ -668,15 +586,14 @@ async def sync_draft_media(
     user: dict = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
     """Sync draft media ordering and primary selection."""
-    user_email = _require_user_email(user)
+    user_email = require_user_email(user)
 
     if request.media:
         primary_count = sum(1 for item in request.media if item.is_primary)
         if primary_count != 1:
             raise HTTPException(status_code=400, detail="One primary media item is required")
 
-    if not db.pool:
-        raise HTTPException(status_code=500, detail="Database unavailable")
+    require_db_pool()
 
     async with db.pool.acquire() as conn:
         if not request.media:
@@ -757,10 +674,9 @@ async def delete_draft_media(
     user: dict = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
     """Delete a single draft media item."""
-    user_email = _require_user_email(user)
+    user_email = require_user_email(user)
 
-    if not db.pool:
-        raise HTTPException(status_code=500, detail="Database unavailable")
+    require_db_pool()
 
     async with db.pool.acquire() as conn:
         row = await conn.fetchrow(
@@ -819,10 +735,9 @@ async def get_draft_image_url(
     @rtype: dict
     @return: Signed URL payload
     """
-    user_email = _require_user_email(user)
+    user_email = require_user_email(user)
 
-    if not db.pool:
-        raise HTTPException(status_code=500, detail="Database unavailable")
+    require_db_pool()
 
     async with db.pool.acquire() as conn:
         row = await conn.fetchrow(

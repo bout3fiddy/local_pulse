@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from typing import Any
 
+from local_pulse.public_runtime.serializers.event_payload_normalizer import normalize_google_places
 from local_pulse.public_runtime.services.slug_service import (
     EventSlugParts,
     is_slug_match,
@@ -20,29 +21,18 @@ def extract_city_from_row(row: Mapping[str, Any], search_blob: dict[str, Any] | 
             return venue_city.strip()
 
     venue_google_places_raw = row.get("venue_google_places_text")
-    google_places = parse_json_field(venue_google_places_raw)
-    if not isinstance(google_places, dict):
+    google_places_raw = parse_json_field(venue_google_places_raw)
+    if not isinstance(google_places_raw, dict):
         return None
 
-    address_components = google_places.get("addressComponents", [])
-    if isinstance(address_components, list):
-        for component in address_components:
-            types = component.get("types", [])
-            if "locality" in types:
-                return (
-                    component.get("longText")
-                    or component.get("longName")
-                    or component.get("long_name")
-                )
+    google_places = normalize_google_places(google_places_raw)
 
-    address_components_old = google_places.get("address_components", [])
-    if isinstance(address_components_old, list):
-        for component in address_components_old:
-            types = component.get("types", [])
-            if "locality" in types:
-                return component.get("longText") or component.get("long_name")
+    for component in google_places["addressComponents"]:
+        types = component.get("types", [])
+        if "locality" in types:
+            return component.get("longText")
 
-    address = google_places.get("address", "") or google_places.get("formattedAddress", "")
+    address = google_places["formattedAddress"]
     if isinstance(address, str) and address:
         parts = [part.strip() for part in address.split(",") if part.strip()]
         for part in parts[1:]:

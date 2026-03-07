@@ -251,12 +251,6 @@ async def indexnow_key_file() -> Response:
     return response
 
 
-@router.get("/sitemap-index.xml", include_in_schema=False)
-async def sitemap_index() -> Response:
-    """Compatibility redirect to primary sitemap endpoint."""
-    return RedirectResponse(url="/sitemap.xml", status_code=307)
-
-
 @router.get("/sitemap.xml", include_in_schema=False)
 async def sitemap_xml() -> Response:
     """Primary dynamic sitemap for current small-site URL volume."""
@@ -281,11 +275,3 @@ async def sitemap_xml() -> Response:
     response = Response(content=xml, media_type=SITEMAP_MEDIA_TYPE)
     response.headers["Cache-Control"] = SITEMAP_CACHE_CONTROL
     return response
-
-
-@router.get("/sitemaps/events-{shard}.xml", include_in_schema=False)
-async def sitemap_events_shard(shard: int) -> Response:
-    """Compatibility redirect from legacy shard endpoints."""
-    if shard < 1:
-        raise HTTPException(status_code=404, detail="Sitemap shard not found")
-    return RedirectResponse(url="/sitemap.xml", status_code=307)

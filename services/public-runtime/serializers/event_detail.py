@@ -10,6 +10,10 @@ import asyncpg
 
 from local_pulse.pipeline.parsing.pricing_utils import parse_raw_pricing
 from local_pulse.public_runtime.models import Entity, Event, EventDetail, Poster, PosterMedia
+from local_pulse.public_runtime.serializers.event_payload_normalizer import (
+    normalize_search_blob_pricing,
+    normalize_spotify_fields,
+)
 from local_pulse.public_runtime.utils.json_utils import flatten_url_list, parse_json_field
 from local_pulse.public_runtime.utils.search_blob import (
     deduplicate_datetimes_by_date,
@@ -201,19 +205,15 @@ def _normalize_spotify_payload(spotify: Any, *, is_venue_or_event: bool) -> dict
     if not isinstance(spotify, dict):
         return None
 
-    spotify_url = spotify.get("url")
+    normalized = normalize_spotify_fields(spotify)
+
+    spotify_url = normalized.get("url")
     has_url = bool(spotify_url and isinstance(spotify_url, str) and spotify_url.strip())
 
-    top_tracks = spotify.get("top_tracks", [])
-    if isinstance(top_tracks, dict):
-        top_tracks = top_tracks.get("tracks", [])
-    albums = spotify.get("albums", [])
-    if isinstance(albums, dict):
-        albums = albums.get("items", [])
-    followers = spotify.get("followers", 0)
-    if isinstance(followers, dict):
-        followers = followers.get("total", 0)
-    popularity = spotify.get("popularity", 0)
+    top_tracks = normalized["top_tracks"]
+    albums = normalized["albums"]
+    followers = normalized["followers"]
+    popularity = normalized.get("popularity", 0)
 
     tracks_count = len(top_tracks) if isinstance(top_tracks, list) else 0
     albums_count = len(albums) if isinstance(albums, list) else 0
@@ -230,7 +230,7 @@ def _normalize_spotify_payload(spotify: Any, *, is_venue_or_event: bool) -> dict
     if not has_valid_content or is_venue_or_event:
         return None
 
-    return spotify
+    return normalized
 
 
 def _normalize_soundcloud_payload(
@@ -371,7 +371,7 @@ def _build_event_from_search_blob(
     event_datetimes = parse_event_datetimes(search_blob)
 
     pricing_value = None
-    raw_price = search_blob.get("price") or search_blob.get("pricing")
+    raw_price = normalize_search_blob_pricing(search_blob)
     if raw_price is not None:
         parsed_pricing = parse_raw_pricing(raw_price)
         pricing_value = parsed_pricing if parsed_pricing else None
