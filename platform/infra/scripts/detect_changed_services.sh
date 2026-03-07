@@ -78,7 +78,7 @@ while IFS= read -r f; do
   esac
 
   case "${f}" in
-    platform/infra/deploy/dockerfiles/Dockerfile.frontend|platform/infra/deploy/scripts/frontend.sh|services/public-runtime/*|src/local_pulse/ingestion/*|src/local_pulse/mcp/*)
+    platform/infra/deploy/dockerfiles/Dockerfile.frontend|platform/infra/deploy/scripts/frontend.sh|services/public-runtime/*|src/local_pulse/public_runtime/*|src/local_pulse/ingestion/*|src/local_pulse/mcp/*)
       do_frontend=1
       ;;
   esac
@@ -90,7 +90,7 @@ while IFS= read -r f; do
   esac
 
   case "${f}" in
-    platform/infra/deploy/dockerfiles/Dockerfile.enrichment|platform/infra/deploy/scripts/enrichment.sh|services/enrichment-worker/*)
+    platform/infra/deploy/dockerfiles/Dockerfile.enrichment|platform/infra/deploy/scripts/enrichment.sh|services/enrichment-worker/*|src/local_pulse/enrichment_worker/*)
       do_enrichment=1
       ;;
   esac

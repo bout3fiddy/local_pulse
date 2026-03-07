@@ -38,6 +38,8 @@ def test_changed_service_detection_stays_lean_without_legacy_deploy_assets() -> 
     assert "libs/web/design-system/*" in detector
     assert "services/public-runtime/*" in detector
     assert "services/enrichment-worker/*" in detector
+    assert "src/local_pulse/public_runtime/*" in detector
+    assert "src/local_pulse/enrichment_worker/*" in detector
     assert "src/local_pulse/shared/*" in detector
     assert "do_enrichment=1" in detector
     assert "platform/infra/deploy/cloudbuild.yaml" in detector

@@ -1,8 +1,7 @@
 """
 Test Suite for Enrichment API Authentication.
 
-Tests the Pub/Sub authentication functions in services/enrichment-worker/api.py
-(imported via the `local_pulse.enrichment_worker` compatibility shim):
+Tests the Pub/Sub authentication functions in local_pulse.enrichment_worker.api:
 - verify_pubsub_token: OIDC JWT token verification
 - _validate_auth_bypass_safety: Security validation for auth bypass
 - _get_pubsub_service_account: Service account retrieval
