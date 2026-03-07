@@ -24,19 +24,13 @@ from asyncpg import Pool
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from local_pulse.ingestion import __version__
-from local_pulse.ingestion.api.dependencies import (
-    get_combined_processor,
-    get_database_pool,
-    get_db_pool,
-    verify_upload_token,
-)
+from local_pulse.ingestion.api.auth import verify_upload_token
 from local_pulse.ingestion.api.enrichment_poller import EnrichmentPoller
-from local_pulse.ingestion.api.models import (
-    HealthResponse,
-    UploadRequest,
-    UploadResponse,
-)
+from local_pulse.ingestion.api.requests import UploadRequest
+from local_pulse.ingestion.api.responses import HealthResponse, UploadResponse
+from local_pulse.ingestion.api.state import get_combined_processor, get_db_pool
 from local_pulse.ingestion.core.combined_processor import CombinedProcessor
+from local_pulse.ingestion.core.database import get_database_pool
 from local_pulse.ingestion.core.poster_media_repository import (
     PosterMediaInsert,
     PosterMediaRepository,

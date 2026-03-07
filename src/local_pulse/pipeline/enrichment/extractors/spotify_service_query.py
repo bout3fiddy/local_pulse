@@ -38,18 +38,6 @@ TResult = TypeVar("TResult")
 
 
 def _resolve_sentry_sdk() -> Any:
-    """Prefer compatibility module's sentry object when available."""
-    try:
-        from local_pulse.pipeline.enrichment.extractors import (
-            spotify_services as compatibility_module,
-        )
-
-        compatibility_sentry = getattr(compatibility_module, "sentry_sdk", None)
-        if compatibility_sentry is not None:
-            return compatibility_sentry
-    except Exception:
-        # Fall back to local sentry_sdk import if compatibility module is unavailable.
-        pass
     return sentry_sdk
 
 

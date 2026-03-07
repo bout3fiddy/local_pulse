@@ -67,7 +67,7 @@ def client_with_mocked_auth(
 ) -> Iterator[TestClient]:
     """Create a TestClient with mocked auth and dependencies."""
     from local_pulse.ingestion.api import state
-    from local_pulse.ingestion.api.dependencies import verify_upload_token
+    from local_pulse.ingestion.api.auth import verify_upload_token
     from local_pulse.ingestion.main import app
 
     monkeypatch.setenv("LOCAL_MODE", "false")

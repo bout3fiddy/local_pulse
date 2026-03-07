@@ -63,7 +63,7 @@ UNIFIED_PUBLIC_RUNTIME = os.getenv("UNIFIED_PUBLIC_RUNTIME", "").strip().lower()
     "on",
 }
 
-FRONTEND_ASSET_DIRS = ("assets", "fonts", "icons", "static")
+FRONTEND_ASSET_DIRS = ("assets", "icons", "static")
 FRONTEND_INDEX_FILENAME = "index.html"
 FRONTEND_SERVICE_WORKER_FILENAME = "sw.js"
 FRONTEND_RESERVED_SPA_ROOTS = {"api", "ingestion", "mcp"}
@@ -138,8 +138,8 @@ _ingestion_startup: Callable[[object | None], Awaitable[None]] | None = None
 _ingestion_shutdown: Callable[[], Awaitable[None]] | None = None
 
 if UNIFIED_PUBLIC_RUNTIME:
-    from local_pulse.ingestion.api.dependencies import init_app_state, shutdown_app_state
     from local_pulse.ingestion.api.routes import router as ingestion_router
+    from local_pulse.ingestion.api.state import init_app_state, shutdown_app_state
     from local_pulse.mcp.api.public_routes import router as mcp_public_router
 
     app.include_router(ingestion_router, prefix="/api/v1")

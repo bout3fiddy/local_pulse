@@ -16,10 +16,7 @@ The actual implementations are in:
 # Re-export implementations
 from local_pulse.ingestion.core.local_storage import LocalStorageBackend
 from local_pulse.ingestion.core.r2_storage import R2StorageBackend
-from local_pulse.ingestion.core.storage_protocols import (
-    StorageBackend,
-    StorageBackendProtocol,
-)
+from local_pulse.ingestion.core.storage_protocols import StorageBackendProtocol
 
 # Re-export registry
 from local_pulse.ingestion.core.storage_registry import (
@@ -32,7 +29,6 @@ from local_pulse.ingestion.core.storage_utils import validate_destination_key
 
 __all__ = [
     # Protocols
-    "StorageBackend",
     "StorageBackendProtocol",
     # Utilities
     "validate_destination_key",

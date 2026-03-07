@@ -10,10 +10,10 @@ from local_pulse.pipeline.enrichment.extractors.spotify_errors import (
     SpotifyRequestError,
 )
 from local_pulse.pipeline.enrichment.extractors.spotify_result_parser import SpotifyResultParser
-from local_pulse.pipeline.enrichment.extractors.spotify_services import (
-    SpotifyClient,
-    SpotifyProfileScorer,
-    SpotifyQueryService,
+from local_pulse.pipeline.enrichment.extractors.spotify_service_client import SpotifyClient
+from local_pulse.pipeline.enrichment.extractors.spotify_service_profile import SpotifyProfileScorer
+from local_pulse.pipeline.enrichment.extractors.spotify_service_query import SpotifyQueryService
+from local_pulse.pipeline.enrichment.extractors.spotify_service_suggestions import (
     SpotifyVenueSuggestions,
 )
 from local_pulse.pipeline.enrichment.extractors.spotify_token_manager import SpotifyTokenManager
