@@ -429,8 +429,8 @@ class TestOpenRouterClientCostTracking:
         with patch.object(client._session, "post", return_value=mock_response):
             client.generate_text("Test prompt", poster_id="poster-123")
 
-        client._cost_tracker.track_api_call.assert_called_once()
-        call_kwargs = client._cost_tracker.track_api_call.call_args.kwargs
+        client.cost_tracker.track_api_call.assert_called_once()
+        call_kwargs = client.cost_tracker.track_api_call.call_args.kwargs
         assert call_kwargs["poster_id"] == "poster-123"
         assert call_kwargs["success"] is True
 
@@ -446,7 +446,7 @@ class TestOpenRouterClientCostTracking:
         with patch.object(client._session, "post", return_value=mock_response):
             client.generate_text("Test prompt")
 
-        call_kwargs = client._cost_tracker.track_api_call.call_args.kwargs
+        call_kwargs = client.cost_tracker.track_api_call.call_args.kwargs
         assert call_kwargs["cost"] == 0.005
 
 
@@ -580,8 +580,8 @@ class TestOpenRouterClientMultimodal:
                 poster_id="poster-123",
             )
 
-        client._cost_tracker.track_api_call.assert_called_once()
-        call_kwargs = client._cost_tracker.track_api_call.call_args.kwargs
+        client.cost_tracker.track_api_call.assert_called_once()
+        call_kwargs = client.cost_tracker.track_api_call.call_args.kwargs
         assert call_kwargs["metadata"]["images"] == 1
         assert call_kwargs["metadata"]["operation"] == "multimodal_vision"
         assert call_kwargs["poster_id"] == "poster-123"

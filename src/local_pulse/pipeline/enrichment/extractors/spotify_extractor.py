@@ -291,7 +291,7 @@ class SpotifyExtractor(BaseAPIExtractor):
         return SpotifyResultParser.process_artist_data(artist, include_external=include_external)
 
     def is_spotify_profile_valid(self, spotify_data: dict[str, Any] | None) -> bool:
-        return self._profile_scorer.is_valid(spotify_data)
+        return SpotifyResultParser.is_profile_valid(spotify_data)
 
     @staticmethod
     def _get_current_timestamp() -> str:
@@ -301,7 +301,38 @@ class SpotifyExtractor(BaseAPIExtractor):
         self, artist_name: str, location: str | None = None
     ) -> dict[str, Any]:
         logger.info("Venue search requested for artist: %s", artist_name)
-        return self._venue_suggestions.build(artist_name, location)
+        return {
+            "artist_name": artist_name,
+            "location": location,
+            "venue_data": [],
+            "integration_suggestions": {
+                "apis_to_consider": [
+                    {
+                        "name": "Songkick API",
+                        "description": "Concert and venue information",
+                        "url": "https://www.songkick.com/developer",
+                    },
+                    {
+                        "name": "Bandsintown API",
+                        "description": "Artist events and venue data",
+                        "url": "https://app.bandsintown.com/api/overview",
+                    },
+                    {
+                        "name": "Ticketmaster Discovery API",
+                        "description": "Events and venue information",
+                        "url": "https://developer.ticketmaster.com/products-and-docs/apis/discovery-api/v2/",
+                    },
+                    {
+                        "name": "Last.fm API",
+                        "description": "Artist events and venue data",
+                        "url": "https://www.last.fm/api",
+                    },
+                ],
+                "note": "Venue data requires integration with external event APIs. "
+                "The APIs above provide real-time concert and venue information.",
+            },
+            "timestamp": self._get_current_timestamp(),
+        }
 
 
 __all__ = [
