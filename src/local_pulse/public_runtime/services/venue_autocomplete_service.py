@@ -11,8 +11,8 @@ from local_pulse.pipeline.venues.venue_data_builder import (
     normalize_place_to_venue_summary,
 )
 from local_pulse.public_runtime.config import get_google_places_api_key
-from local_pulse.shared.constants import VENUE_AUTOCOMPLETE_MAX_RESULTS
 from local_pulse.shared.maps_url_builder import build_google_maps_url
+from local_pulse.shared.venue_constants import VENUE_AUTOCOMPLETE_MAX_RESULTS
 
 logger = logging.getLogger(__name__)
 

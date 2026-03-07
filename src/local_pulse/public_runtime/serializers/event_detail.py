@@ -8,6 +8,12 @@ from zoneinfo import ZoneInfo
 
 import asyncpg
 
+from local_pulse.pipeline.enrichment.constants import (
+    SOUNDCLOUD_MIN_FOLLOWERS,
+    SOUNDCLOUD_MIN_TRACKS,
+    SPOTIFY_MIN_FOLLOWERS,
+    SPOTIFY_MIN_POPULARITY,
+)
 from local_pulse.pipeline.parsing.pricing_utils import parse_raw_pricing
 from local_pulse.public_runtime.models import Entity, Event, EventDetail, Poster, PosterMedia
 from local_pulse.public_runtime.serializers.event_payload_normalizer import (
@@ -22,12 +28,6 @@ from local_pulse.public_runtime.utils.search_blob import (
     parse_event_datetime,
     parse_event_datetimes,
     safe_int,
-)
-from local_pulse.shared.constants import (
-    SOUNDCLOUD_MIN_FOLLOWERS,
-    SOUNDCLOUD_MIN_TRACKS,
-    SPOTIFY_MIN_FOLLOWERS,
-    SPOTIFY_MIN_POPULARITY,
 )
 from local_pulse.shared.entity_types import EntityType
 from local_pulse.shared.settings import settings
