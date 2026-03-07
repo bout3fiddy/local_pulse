@@ -2,7 +2,7 @@
 # Contains common dependencies for frontend, ingestion, and enrichment
 # Model Service stays separate (heavy ML deps)
 #
-# Build: ./platform/infra/deploy/scripts/base.sh
+# Build: docker buildx build -f platform/infra/deploy/dockerfiles/Dockerfile.base .
 # Usage: FROM python:3.14-slim (or a pre-built registry tag)
 
 FROM python:3.14-slim

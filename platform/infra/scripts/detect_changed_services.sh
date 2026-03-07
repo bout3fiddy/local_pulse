@@ -63,7 +63,7 @@ while IFS= read -r f; do
   [ -n "${f}" ] || continue
 
   case "${f}" in
-    platform/infra/deploy/dockerfiles/Dockerfile.base|platform/infra/deploy/scripts/base.sh)
+    platform/infra/deploy/dockerfiles/Dockerfile.base)
       do_base=1
       do_frontend=1
       do_enrichment=1
@@ -71,14 +71,14 @@ while IFS= read -r f; do
   esac
 
   case "${f}" in
-    platform/infra/deploy/cloudbuild.yaml|platform/infra/deploy/scripts/config.sh|platform/infra/deploy/scripts/gcp.sh|platform/infra/deploy/scripts/preflight.sh|platform/infra/scripts/tf.sh|platform/infra/scripts/lib/release-core.sh|platform/infra/scripts/lib/staging.sh|platform/infra/scripts/lib/promote.sh|platform/infra/scripts/lib/staging-lifecycle.sh)
+    railway.toml)
       do_frontend=1
       do_enrichment=1
       ;;
   esac
 
   case "${f}" in
-    platform/infra/deploy/dockerfiles/Dockerfile.frontend|platform/infra/deploy/scripts/frontend.sh|services/public-runtime/*|src/local_pulse/public_runtime/*|src/local_pulse/ingestion/*|src/local_pulse/mcp/*)
+    platform/infra/deploy/dockerfiles/Dockerfile.frontend|services/public-runtime/*|src/local_pulse/public_runtime/*|src/local_pulse/ingestion/*|src/local_pulse/mcp/*)
       do_frontend=1
       ;;
   esac
@@ -90,7 +90,7 @@ while IFS= read -r f; do
   esac
 
   case "${f}" in
-    platform/infra/deploy/dockerfiles/Dockerfile.enrichment|platform/infra/deploy/scripts/enrichment.sh|services/enrichment-worker/*|src/local_pulse/enrichment_worker/*)
+    platform/infra/deploy/dockerfiles/Dockerfile.enrichment|services/enrichment-worker/*|src/local_pulse/enrichment_worker/*)
       do_enrichment=1
       ;;
   esac
