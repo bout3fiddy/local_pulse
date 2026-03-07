@@ -25,21 +25,16 @@ function getOnboardingStorageKey(userId: string): string {
 }
 
 function hasSeenOnboarding(userId: string): boolean {
-  if (typeof window === 'undefined') {
-    return false;
-  }
+  if (typeof window === 'undefined') return false;
   try {
     return window.localStorage.getItem(getOnboardingStorageKey(userId)) === 'true';
   } catch {
-    // Local storage can be unavailable in private mode or locked environments.
     return false;
   }
 }
 
 function markOnboardingSeen(userId: string): void {
-  if (typeof window === 'undefined') {
-    return;
-  }
+  if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(getOnboardingStorageKey(userId), 'true');
   } catch {
@@ -47,52 +42,38 @@ function markOnboardingSeen(userId: string): void {
   }
 }
 
+/** Pure predicate: does this profile still need onboarding completion? */
+export function isProfileComplete(profile: UserProfile | null): boolean {
+  if (!profile) return false;
+  return !!profile.display_name && (profile.cities?.length ?? 0) > 0;
+}
+
+function isFirstSignIn(user: { created_at?: string; last_sign_in_at?: string | null }): boolean {
+  if (!user.created_at) return false;
+  const { created_at: createdAt, last_sign_in_at: lastSignIn } = user;
+  if (!lastSignIn || lastSignIn === createdAt) return true;
+  const createdAtMs = Date.parse(createdAt);
+  const lastSignInMs = Date.parse(lastSignIn);
+  if (Number.isNaN(createdAtMs) || Number.isNaN(lastSignInMs)) return false;
+  return Math.abs(lastSignInMs - createdAtMs) <= FIRST_SIGN_IN_WINDOW_MS;
+}
+
 export function useOnboardingGate(options: OnboardingGateOptions): OnboardingGateState {
   const [showOnboardingModal, setShowOnboardingModal] = createSignal(false);
   const [onboardingDismissed, setOnboardingDismissed] = createSignal(false);
   const [promptedThisSession, setPromptedThisSession] = createSignal(false);
-
-  const isFirstSignIn = () => {
-    const currentUser = options.user();
-    if (!currentUser?.created_at) return false;
-    const createdAt = currentUser.created_at;
-    const lastSignIn = currentUser.last_sign_in_at;
-    if (!lastSignIn) return true;
-    if (lastSignIn === createdAt) return true;
-
-    const createdAtMs = Date.parse(createdAt);
-    const lastSignInMs = Date.parse(lastSignIn);
-    if (Number.isNaN(createdAtMs) || Number.isNaN(lastSignInMs)) {
-      return false;
-    }
-    return Math.abs(lastSignInMs - createdAtMs) <= FIRST_SIGN_IN_WINDOW_MS;
-  };
-
-  const markPrompted = async (): Promise<void> => {
-    const token = getAccessToken();
-    if (!token) return;
-    try {
-      await markOnboardingPrompted(token);
-    } catch {
-      // Best-effort: failing to persist should not block onboarding UI.
-    }
-  };
 
   const handleOnboardingOpenChange = (open: boolean) => {
     setShowOnboardingModal(open);
     if (!open) {
       setOnboardingDismissed(true);
       const currentUser = options.user();
-      if (currentUser?.id) {
-        markOnboardingSeen(currentUser.id);
-      }
+      if (currentUser?.id) markOnboardingSeen(currentUser.id);
     }
   };
 
   createEffect(() => {
-    if (!options.initialized()) {
-      return;
-    }
+    if (!options.initialized()) return;
 
     if (!options.user()) {
       setShowOnboardingModal(false);
@@ -101,55 +82,29 @@ export function useOnboardingGate(options: OnboardingGateOptions): OnboardingGat
       return;
     }
 
-    if (!options.profileLoaded()) {
-      return;
-    }
+    if (!options.profileLoaded()) return;
 
     const userId = options.user()?.id;
-    if (!userId) {
-      return;
-    }
+    if (!userId || hasSeenOnboarding(userId) || onboardingDismissed()) return;
+    if (options.authEvent() !== 'SIGNED_IN') return;
 
-    if (hasSeenOnboarding(userId)) {
-      return;
-    }
-
-    if (onboardingDismissed()) {
-      return;
-    }
-
-    if (options.authEvent() !== 'SIGNED_IN') {
-      return;
-    }
-
-    if (!isFirstSignIn()) {
-      return;
-    }
+    const currentUser = options.user();
+    if (!currentUser || !isFirstSignIn(currentUser)) return;
 
     const currentProfile = options.profile();
-    if (currentProfile?.onboarding_prompted_at) {
-      return;
-    }
-
-    const needsProfile =
-      !currentProfile?.display_name ||
-      (currentProfile?.cities?.length ?? 0) === 0;
-
-    if (!needsProfile) {
-      return;
-    }
+    if (currentProfile?.onboarding_prompted_at || isProfileComplete(currentProfile)) return;
 
     if (!promptedThisSession()) {
       setPromptedThisSession(true);
-      void markPrompted();
+      const token = getAccessToken();
+      if (token) {
+        void markOnboardingPrompted(token).catch(() => {});
+      }
     }
 
     setShowOnboardingModal(true);
     markOnboardingSeen(userId);
   });
 
-  return {
-    showOnboardingModal,
-    handleOnboardingOpenChange,
-  };
+  return { showOnboardingModal, handleOnboardingOpenChange };
 }

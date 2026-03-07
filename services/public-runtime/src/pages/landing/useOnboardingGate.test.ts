@@ -2,7 +2,7 @@ import { createRoot, createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserProfile } from '@/types/auth';
 import type { AuthEvent } from '@/stores/auth';
-import { useOnboardingGate } from './useOnboardingGate';
+import { useOnboardingGate, isProfileComplete } from './useOnboardingGate';
 
 const markOnboardingPromptedMock = vi
   .fn()
@@ -31,7 +31,7 @@ describe('useOnboardingGate', () => {
     const [profile, setProfile] = createSignal<UserProfile | null>(null);
     const [profileLoaded, setProfileLoaded] = createSignal(false);
     const [initialized, setInitialized] = createSignal(false);
-    const [authEvent, setAuthEvent] = createSignal<AuthEvent | null>(null);
+    const [authEvent, setAuthEvent] = createSignal<AuthEvent>(null);
 
     let state!: ReturnType<typeof useOnboardingGate>;
     let dispose = () => {};
@@ -77,7 +77,7 @@ describe('useOnboardingGate', () => {
     const [profile, setProfile] = createSignal<UserProfile | null>(null);
     const [profileLoaded, setProfileLoaded] = createSignal(false);
     const [initialized, setInitialized] = createSignal(false);
-    const [authEvent, setAuthEvent] = createSignal<AuthEvent | null>(null);
+    const [authEvent, setAuthEvent] = createSignal<AuthEvent>(null);
 
     let state!: ReturnType<typeof useOnboardingGate>;
     let dispose = () => {};
@@ -117,7 +117,7 @@ describe('useOnboardingGate', () => {
     const [profile, setProfile] = createSignal<UserProfile | null>(null);
     const [profileLoaded, setProfileLoaded] = createSignal(false);
     const [initialized, setInitialized] = createSignal(false);
-    const [authEvent, setAuthEvent] = createSignal<AuthEvent | null>(null);
+    const [authEvent, setAuthEvent] = createSignal<AuthEvent>(null);
 
     window.localStorage.setItem('lp:onboarding-seen:user-1', 'true');
 
@@ -151,5 +151,53 @@ describe('useOnboardingGate', () => {
     expect(state.showOnboardingModal()).toBe(false);
 
     dispose();
+  });
+});
+
+describe('isProfileComplete', () => {
+  it('returns false for null profile', () => {
+    expect(isProfileComplete(null)).toBe(false);
+  });
+
+  it('returns false when display_name is empty', () => {
+    expect(
+      isProfileComplete({
+        id: 'user-1',
+        email: 'user@example.com',
+        display_name: '',
+        avatar_url: null,
+        cities: ['Amsterdam'],
+        likes_count: 0,
+        likes: [],
+      })
+    ).toBe(false);
+  });
+
+  it('returns false when cities is empty', () => {
+    expect(
+      isProfileComplete({
+        id: 'user-1',
+        email: 'user@example.com',
+        display_name: 'User',
+        avatar_url: null,
+        cities: [],
+        likes_count: 0,
+        likes: [],
+      })
+    ).toBe(false);
+  });
+
+  it('returns true when display_name and cities are present', () => {
+    expect(
+      isProfileComplete({
+        id: 'user-1',
+        email: 'user@example.com',
+        display_name: 'User',
+        avatar_url: null,
+        cities: ['Amsterdam'],
+        likes_count: 0,
+        likes: [],
+      })
+    ).toBe(true);
   });
 });

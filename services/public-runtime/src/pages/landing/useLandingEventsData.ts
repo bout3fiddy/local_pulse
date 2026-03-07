@@ -2,7 +2,7 @@ import { createEffect, createMemo, createResource } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import { fetchEvents } from '@/lib/api';
 import type { EventsResponse } from '@/types/event';
-import { readEventListCache, writeEventListCache } from '@/lib/cache/eventList';
+import { readEventListCache, writeEventListCache } from '@/lib/cache/eventListCache';
 
 const EVENTS_PAGE_LIMIT = 50;
 const EMPTY_EVENTS: EventsResponse['events'] = [];

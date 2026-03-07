@@ -206,6 +206,34 @@ vi.mock('@/utils/event', () => ({
     rejection_details: null,
   }),
   createEventSummaryFromDetail: (...args: unknown[]) => createEventSummaryFromDetailMock(...args),
+  createEventSummaryFromUserPoster: (poster: { poster_id: string; title?: string; poster_url?: string }) => ({
+    poster_id: poster.poster_id,
+    title: poster.title ?? 'Event',
+    poster_url: poster.poster_url ?? '/poster.jpg',
+    poster_media: [],
+    published: true,
+    schedule: null,
+    event_datetime: null,
+    event_datetimes: null,
+    location: null,
+    venue_name: null,
+    venue_city: null,
+    venue_maps_url: null,
+    performers: null,
+    pricing: null,
+    overall_theme: null,
+    atmosphere: null,
+    atmosphere_tags: null,
+    event_type: null,
+    is_recurring: false,
+    recurrence_pattern: null,
+    is_multi_day: false,
+    is_series_instance: false,
+    series_name: null,
+    is_rejected: false,
+    rejection_reason: null,
+    rejection_details: null,
+  }),
   createEventSlug: () => 'poster',
   openEventHash: (...args: unknown[]) => openEventHashMock(...args),
 }));
@@ -227,7 +255,7 @@ vi.mock('@/lib/cache/eventDetails', () => ({
   invalidateEventDetailsByEntity: (...args: unknown[]) => invalidateEventDetailsByEntityMock(...args),
 }));
 
-vi.mock('@/lib/cache/eventList', () => ({
+vi.mock('@/lib/cache/eventListCache', () => ({
   clearEventListCache: () => clearEventListCacheMock(),
 }));
 

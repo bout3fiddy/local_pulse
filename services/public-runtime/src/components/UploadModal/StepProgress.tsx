@@ -1,7 +1,7 @@
 import type { StepProps } from './types';
 import { Button } from '@/components/ui';
 import EnrichmentProgress from './EnrichmentProgress';
-import { useUploadProgressFlow } from './useUploadProgressFlow';
+import { useUploadProgressFlow } from './useUploadProcess';
 
 interface StepProgressProps extends StepProps {
   draftId: string | null;

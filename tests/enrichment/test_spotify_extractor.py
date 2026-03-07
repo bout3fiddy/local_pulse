@@ -811,7 +811,7 @@ def test_get_current_timestamp_delegates_to_parser() -> None:
         assert SpotifyExtractor._get_current_timestamp() == TIMESTAMP_VALUE
 
 
-def test_search_venues_by_artist_returns_inline_structure() -> None:
+def test_search_venues_by_artist_returns_suggestion_structure() -> None:
     extractor = _build_extractor_with_query_service(MagicMock())
 
     result = extractor.search_venues_by_artist(ARTIST_ID, location=VENUE_NAME)
@@ -819,9 +819,8 @@ def test_search_venues_by_artist_returns_inline_structure() -> None:
     assert result["artist_name"] == ARTIST_ID
     assert result["location"] == VENUE_NAME
     assert result["venue_data"] == []
-    assert "integration_suggestions" in result
     assert "apis_to_consider" in result["integration_suggestions"]
-    assert "timestamp" in result
+    assert result["metadata"]["note"]
 
 
 if __name__ == "__main__":

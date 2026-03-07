@@ -17,15 +17,12 @@ import { useReadyDrafts } from '@/hooks/useReadyDrafts';
 import LandingEventsSection from './landing/LandingEventsSection';
 import LandingHero from './landing/LandingHero';
 import { useFeaturedDetails } from './landing/useFeaturedDetails';
-import { useLandingSearch } from './landing/useLandingSearch';
+import { useLandingSearch, useLandingEventFilters } from './landing/useLandingSearch';
 import { SEARCH_EMPTY_MESSAGE } from './landing/searchConstants';
 import { useConsentState } from './landing/useConsentState';
 import { useOnboardingGate } from './landing/useOnboardingGate';
 import { useEventExpansion } from './landing/useEventExpansion';
-import { useEventPrefetch } from './landing/useEventPrefetch';
 import { usePublishFlow } from './landing/usePublishFlow';
-import { useSessionLikes } from './landing/useSessionLikes';
-import { useLandingEventFilters } from './landing/useLandingEventFilters';
 import { useLandingEventsData } from './landing/useLandingEventsData';
 import { useLandingCityContext } from './landing/useLandingCityContext';
 import { useLandingPosterEventBridge } from './landing/useLandingPosterEventBridge';
@@ -52,12 +49,48 @@ function Landing() {
   const consent = useConsentState();
   const onboarding = useOnboardingGate({ user, profile, profileLoaded, initialized, authEvent });
   const [activeTab, setActiveTab] = createSignal<FilterTab>('all');
-  const {
-    likedPosterIds,
-    applySessionLike,
-    applySessionUnlike,
-    resetSessionLikes,
-  } = useSessionLikes(profile);
+
+  // Session likes (inlined from useSessionLikes)
+  const [sessionLikedIds, setSessionLikedIds] = createSignal<Set<string>>(new Set());
+  const [sessionUnlikedIds, setSessionUnlikedIds] = createSignal<Set<string>>(new Set());
+
+  const likedPosterIds = createMemo(() => {
+    const profileLikes = new Set(profile()?.likes?.map((like) => like.poster_id) ?? []);
+    const sessionLikes = sessionLikedIds();
+    const sessionUnlikes = sessionUnlikedIds();
+
+    const result = new Set(profileLikes);
+    sessionLikes.forEach((id) => result.add(id));
+    sessionUnlikes.forEach((id) => result.delete(id));
+    return result;
+  });
+
+  const applySessionLike = (posterId: string): void => {
+    batch(() => {
+      setSessionLikedIds((prev) => new Set([...prev, posterId]));
+      setSessionUnlikedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(posterId);
+        return next;
+      });
+    });
+  };
+
+  const applySessionUnlike = (posterId: string): void => {
+    batch(() => {
+      setSessionUnlikedIds((prev) => new Set([...prev, posterId]));
+      setSessionLikedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(posterId);
+        return next;
+      });
+    });
+  };
+
+  const resetSessionLikes = (): void => {
+    setSessionLikedIds(new Set<string>());
+    setSessionUnlikedIds(new Set<string>());
+  };
 
   const isAuthenticated = createMemo(() => !!user());
   const userId = createMemo(() => user()?.id ?? null);
@@ -106,6 +139,10 @@ function Landing() {
       if (!isBrowser) return;
       setCityContextSlug(getCitySlugFromPath(window.location.pathname));
     },
+    prefetch: {
+      initialPrefetchCount: INITIAL_PREFETCH_COUNT,
+      isLoading,
+    },
   });
   const [scrollToHeroAfterExpansionClose, setScrollToHeroAfterExpansionClose] =
     createSignal(false);
@@ -118,12 +155,6 @@ function Landing() {
     if (current) {
       setLastExpandedEvent(current);
     }
-  });
-
-  useEventPrefetch({
-    events,
-    isLoading,
-    initialPrefetchCount: INITIAL_PREFETCH_COUNT,
   });
 
   const handleEventHover = createEventHoverPrefetcher({});
@@ -209,12 +240,9 @@ function Landing() {
   const {
     topEventTypeTabs,
     visibleEvents,
-  } = useLandingEventFilters({
+  } = useLandingEventFilters(search, {
     baselineEvents,
-    searchActive: search.searchActive,
-    searchResults: search.searchResults,
     cityContextSlug,
-    searchCity: search.searchCity,
     activeTab,
     likedPosterIds,
     featuredPosterIds,

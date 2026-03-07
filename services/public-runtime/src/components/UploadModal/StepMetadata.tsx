@@ -8,7 +8,7 @@ import {
 } from "@/components/ui";
 import { fetchVenueSuggestions, type VenueSuggestion } from "@/lib/api";
 import { validateUrlFormat } from "@/utils/url";
-import { useUploadMetadataDraftState } from "./useUploadMetadataDraftState";
+import { useUploadMetadataDraftState } from './useUploadDrafts';
 
 interface StepMetadataProps extends StepProps {
   draftId: string | null;

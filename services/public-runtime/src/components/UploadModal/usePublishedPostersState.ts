@@ -9,7 +9,7 @@ import {
   getDeletedPosterIds,
   markPosterDeleted,
 } from '@/lib/cache/optimisticActions';
-import { clearEventListCache } from '@/lib/cache/eventList';
+import { clearEventListCache } from '@/lib/cache/eventListCache';
 import { invalidateEventDetailsByEntity } from '@/lib/cache/eventDetails';
 import { dispatchPosterDeleted, dispatchPosterPublished } from '@/utils/posterEvents';
 

@@ -1,7 +1,10 @@
+import { batch, createSignal } from 'solid-js';
 import type { Accessor, Setter } from 'solid-js';
 import { showError } from '@/lib/toast/runtime';
 import { deleteDraftMedia, syncDraftMedia, uploadDraftMedia } from '@/lib/api/drafts';
 import { validateMediaFile, validateMediaSelection } from '@/utils/fileValidation';
+import { createEventSlug, closeEventHash, openEventHash } from '@/utils/event';
+import type { EventSummary } from '@/types/event';
 import type { FlowStep, UploadMediaItem, UploadState } from './types';
 import {
   buildMediaItem,
@@ -10,7 +13,29 @@ import {
   revokeMediaPreview,
 } from './uploadStateUtils';
 
-export interface UploadMediaActionsOptions {
+// --- File Picker ---
+
+export interface FilePickerControls {
+  registerFileInput: (el: HTMLInputElement) => void;
+  triggerFilePicker: () => void;
+  handleFileInputChange: (event: Event) => void;
+}
+
+// --- Preview State ---
+
+export interface PreviewStateControls {
+  previewEvent: Accessor<EventSummary | null>;
+  previewDraftId: Accessor<string | null>;
+  setPreviewEvent: Setter<EventSummary | null>;
+  setPreviewDraftId: Setter<string | null>;
+  openPreview: (event: EventSummary, draftId?: string | null) => void;
+  closePreview: () => void;
+  resetPreview: () => void;
+}
+
+// --- Media Actions ---
+
+export interface UploadMediaOptions {
   state: Accessor<UploadState>;
   setState: Setter<UploadState>;
   setStep: Setter<FlowStep | 'upload'>;
@@ -18,7 +43,63 @@ export interface UploadMediaActionsOptions {
   setUploadReturnStep: Setter<FlowStep | null>;
 }
 
-export function useUploadMediaActions(options: UploadMediaActionsOptions) {
+export interface UploadMediaControls extends FilePickerControls, PreviewStateControls {
+  getPrimaryMedia: (current?: UploadState) => UploadMediaItem | null;
+  syncMediaState: (
+    media: UploadMediaItem[],
+    primaryMediaId: string | null
+  ) => {
+    updatedMedia: UploadMediaItem[];
+    primaryState: Pick<UploadState, 'primaryMediaId' | 'file' | 'previewUrl' | 'imageStoragePath'>;
+    nextPrimaryId: string | null;
+  };
+  ensureDraftMediaPrimary: (
+    media: UploadMediaItem[],
+    primaryMediaId: string | null
+  ) => {
+    updatedMedia: UploadMediaItem[];
+    primaryState: Pick<UploadState, 'primaryMediaId' | 'file' | 'previewUrl' | 'imageStoragePath'>;
+  };
+  handleFilesAdded: (files: File[]) => void;
+  handleSetPrimaryMedia: (mediaId: string) => void;
+  handleRemoveMedia: (mediaId: string) => void;
+  handleMoveMedia: (mediaId: string, direction: 'backward' | 'forward') => void;
+  handleChangeImage: () => void;
+  handleEditImage: () => void;
+  persistDraftMedia: (draftId: string) => Promise<void>;
+}
+
+export function useUploadMedia(options: UploadMediaOptions): UploadMediaControls {
+  // --- Preview State ---
+
+  const [previewEvent, setPreviewEvent] = createSignal<EventSummary | null>(null);
+  const [previewDraftId, setPreviewDraftId] = createSignal<string | null>(null);
+
+  const openPreview = (event: EventSummary, draftId?: string | null) => {
+    batch(() => {
+      setPreviewEvent(event);
+      setPreviewDraftId(draftId ?? null);
+    });
+    openEventHash(createEventSlug(event), event);
+  };
+
+  const closePreview = () => {
+    batch(() => {
+      setPreviewEvent(null);
+      setPreviewDraftId(null);
+    });
+    closeEventHash();
+  };
+
+  const resetPreview = () => {
+    batch(() => {
+      setPreviewEvent(null);
+      setPreviewDraftId(null);
+    });
+  };
+
+  // --- Media Actions ---
+
   const getPrimaryMedia = (current?: UploadState) => {
     const snapshot = current ?? options.state();
     return resolvePrimaryMedia(snapshot.media, snapshot.primaryMediaId);
@@ -231,7 +312,37 @@ export function useUploadMediaActions(options: UploadMediaActionsOptions) {
     }
   };
 
+  // --- File Picker ---
+
+  let fileInputRef: HTMLInputElement | undefined;
+
+  const registerFileInput = (el: HTMLInputElement) => {
+    fileInputRef = el;
+  };
+
+  const triggerFilePicker = () => {
+    fileInputRef?.click();
+  };
+
+  const handleFileInputChange = (event: Event) => {
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    if (files.length > 0) {
+      handleFilesAdded(files);
+    }
+    input.value = '';
+  };
+
   return {
+    // Preview state
+    previewEvent,
+    previewDraftId,
+    setPreviewEvent,
+    setPreviewDraftId,
+    openPreview,
+    closePreview,
+    resetPreview,
+    // Media actions
     getPrimaryMedia,
     syncMediaState,
     ensureDraftMediaPrimary,
@@ -242,5 +353,9 @@ export function useUploadMediaActions(options: UploadMediaActionsOptions) {
     handleChangeImage,
     handleEditImage,
     persistDraftMedia,
+    // File picker
+    registerFileInput,
+    triggerFilePicker,
+    handleFileInputChange,
   };
 }

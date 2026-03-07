@@ -1,6 +1,7 @@
 """Shared helpers for non-music enrichment providers."""
 
 import logging
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
@@ -19,6 +20,8 @@ EVENT_PLATFORM_DOMAINS: dict[str, str] = {
     "meetup.com": "meetup",
     "universe.com": "universe",
 }
+
+SafeFetchCallable = Callable[..., Awaitable[httpx.Response]]
 
 
 def _first_known_url(entity: dict[str, Any], key: str) -> str | None:

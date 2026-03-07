@@ -11,7 +11,7 @@ vi.mock('@/lib/api', () => ({
   fetchEvents: (args: { limit?: number }) => fetchEventsMock(args),
 }));
 
-vi.mock('@/lib/cache/eventList', () => ({
+vi.mock('@/lib/cache/eventListCache', () => ({
   readEventListCache: () => readEventListCacheMock(),
   writeEventListCache: (...args: unknown[]) => writeEventListCacheMock(...args),
 }));

@@ -10,13 +10,11 @@ import {
   closeEventHash,
 } from '@/utils/event';
 import type { FlowStep, UploadModalProps, UploadState, ViewMode } from './types';
-import { useFilePicker } from './useFilePicker';
 import { useUploadResources } from './useUploadResources';
-import { useUploadPreviewState } from './useUploadPreviewState';
 import { usePublishedPostersState } from './usePublishedPostersState';
-import { useUploadMediaActions } from './useUploadMediaActions';
-import { useUploadProcessActions } from './useUploadProcessActions';
-import { useUploadDraftActions } from './useUploadDraftActions';
+import { useUploadMedia } from './useUploadMedia';
+import { useUploadProcessActions } from './useUploadProcess';
+import { useUploadDraftActions } from './useUploadDrafts';
 import {
   revokeMediaPreview,
 } from './uploadStateUtils';
@@ -118,6 +116,14 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   let modalCloseHashHandled = false;
   let modalHasOpened = props.open;
 
+  const mediaActions = useUploadMedia({
+    state,
+    setState,
+    setStep,
+    getStep: step,
+    setUploadReturnStep,
+  });
+
   const {
     previewEvent,
     previewDraftId,
@@ -126,7 +132,10 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
     openPreview,
     closePreview,
     resetPreview,
-  } = useUploadPreviewState();
+    registerFileInput,
+    triggerFilePicker,
+    handleFileInputChange,
+  } = mediaActions;
 
   const {
     drafts,
@@ -230,18 +239,6 @@ export function useUploadModalState(props: UploadModalProps): UploadModalState {
   const handleSkipCrop = () => {
     setStep('metadata');
   };
-
-  const mediaActions = useUploadMediaActions({
-    state,
-    setState,
-    setStep,
-    getStep: step,
-    setUploadReturnStep,
-  });
-
-  const { registerFileInput, triggerFilePicker, handleFileInputChange } = useFilePicker(
-    mediaActions.handleFilesAdded
-  );
 
   const handleNewUpload = () => {
     resetState();

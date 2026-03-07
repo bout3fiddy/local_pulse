@@ -1,5 +1,5 @@
 import { createRoot, createSignal } from 'solid-js';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useEventExpansion } from './useEventExpansion';
 import type { EventSummary } from '@/types/event';
 
@@ -12,6 +12,8 @@ const closeEventHashMock = vi.hoisted(() => vi.fn());
 const updateUrlHashMock = vi.hoisted(() => vi.fn());
 const createEventSummaryFromDetailMock = vi.hoisted(() => vi.fn());
 const fetchEventDetailBySlugMock = vi.hoisted(() => vi.fn());
+const prefetchEventDetailsBatchMock = vi.hoisted(() => vi.fn());
+const shouldPrefetchMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/utils/event', () => ({
   createEventSlug: (event: EventSummary) => createEventSlugMock(event),
@@ -31,6 +33,20 @@ vi.mock('@/lib/api/events', () => ({
 vi.mock('@/stores/auth', () => ({
   getAccessToken: () => 'token-123',
 }));
+
+vi.mock('@/lib/cache/eventDetails', () => ({
+  prefetchEventDetailsBatch: (...args: unknown[]) => prefetchEventDetailsBatchMock(...args),
+}));
+
+vi.mock('@/lib/prefetch/network', () => ({
+  getNavigatorConnection: () => ({ effectiveType: '4g' }),
+  shouldPrefetch: (...args: unknown[]) => shouldPrefetchMock(...args),
+}));
+
+type WindowWithIdleCallbacks = Window & {
+  requestIdleCallback: (callback: () => void) => number;
+  cancelIdleCallback: (id: number) => void;
+};
 
 const buildEvent = (posterId: string): EventSummary => ({
   poster_id: posterId,
@@ -167,6 +183,143 @@ describe('useEventExpansion', () => {
     state.handleCloseExpansion();
 
     expect(syncPathMock).toHaveBeenCalledTimes(1);
+    dispose();
+  });
+});
+
+// --- Prefetch tests (merged from useEventPrefetch) ---
+
+const flushEffects = async () => {
+  await Promise.resolve();
+};
+
+describe('useEventExpansion prefetch', () => {
+  let idleCallbacks = new Map<number, () => void>();
+  let nextIdleId = 1;
+  let requestIdleCallbackMock = vi.fn();
+  let cancelIdleCallbackMock = vi.fn();
+
+  beforeEach(() => {
+    prefetchEventDetailsBatchMock.mockReset();
+    shouldPrefetchMock.mockReset();
+    shouldPrefetchMock.mockReturnValue(true);
+    getUrlEventSlugMock.mockReturnValue('');
+    getUrlEventCitySlugMock.mockReturnValue('');
+    findEventBySlugMock.mockReturnValue(null);
+
+    idleCallbacks = new Map<number, () => void>();
+    nextIdleId = 1;
+
+    requestIdleCallbackMock = vi.fn((callback: () => void) => {
+      const id = nextIdleId++;
+      idleCallbacks.set(id, callback);
+      return id;
+    });
+
+    cancelIdleCallbackMock = vi.fn((id: number) => {
+      idleCallbacks.delete(id);
+    });
+
+    const idleWindow = window as unknown as WindowWithIdleCallbacks;
+    idleWindow.requestIdleCallback = requestIdleCallbackMock;
+    idleWindow.cancelIdleCallback = cancelIdleCallbackMock;
+  });
+
+  it('prevents duplicate scheduling for the same poster-id batch', async () => {
+    const initialEvents = [buildEvent('poster-1'), buildEvent('poster-2')];
+    let setEvents: (next: EventSummary[]) => void = () => undefined;
+    let dispose: () => void = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      const [eventsSignal, setEventsSignal] = createSignal(initialEvents);
+      const [isLoading] = createSignal(false);
+
+      setEvents = (next) => {
+        setEventsSignal(next);
+      };
+
+      useEventExpansion(eventsSignal, {
+        prefetch: {
+          initialPrefetchCount: 2,
+          isLoading,
+        },
+      });
+    });
+
+    await flushEffects();
+    expect(requestIdleCallbackMock).toHaveBeenCalledTimes(1);
+
+    setEvents([...initialEvents]);
+    await flushEffects();
+    expect(requestIdleCallbackMock).toHaveBeenCalledTimes(1);
+
+    const firstIdleId = [...idleCallbacks.keys()][0];
+    const scheduledCallback = idleCallbacks.get(firstIdleId);
+    expect(scheduledCallback).toBeDefined();
+
+    idleCallbacks.delete(firstIdleId);
+    scheduledCallback?.();
+    await flushEffects();
+
+    expect(prefetchEventDetailsBatchMock).toHaveBeenCalledTimes(1);
+    expect(prefetchEventDetailsBatchMock).toHaveBeenCalledWith(['poster-1', 'poster-2']);
+
+    setEvents([...initialEvents]);
+    await flushEffects();
+    expect(requestIdleCallbackMock).toHaveBeenCalledTimes(1);
+
+    dispose();
+  });
+
+  it('schedules a new poster-id batch and prevents stale callbacks from running', async () => {
+    const firstBatch = [buildEvent('poster-1'), buildEvent('poster-2')];
+    const secondBatch = [buildEvent('poster-3'), buildEvent('poster-4')];
+    let setEvents: (next: EventSummary[]) => void = () => undefined;
+    let dispose: () => void = () => {};
+
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      const [eventsSignal, setEventsSignal] = createSignal(firstBatch);
+      const [isLoading] = createSignal(false);
+
+      setEvents = (next) => {
+        setEventsSignal(next);
+      };
+
+      useEventExpansion(eventsSignal, {
+        prefetch: {
+          initialPrefetchCount: 2,
+          isLoading,
+        },
+      });
+    });
+
+    await flushEffects();
+    expect(requestIdleCallbackMock).toHaveBeenCalledTimes(1);
+
+    const firstIdleId = [...idleCallbacks.keys()][0];
+    const staleCallback = idleCallbacks.get(firstIdleId);
+    expect(staleCallback).toBeDefined();
+
+    setEvents(secondBatch);
+    await flushEffects();
+
+    expect(cancelIdleCallbackMock).toHaveBeenCalledWith(firstIdleId);
+    expect(requestIdleCallbackMock).toHaveBeenCalledTimes(2);
+
+    const secondIdleId = [...idleCallbacks.keys()][0];
+    const nextBatchCallback = idleCallbacks.get(secondIdleId);
+    expect(nextBatchCallback).toBeDefined();
+
+    staleCallback?.();
+    idleCallbacks.delete(secondIdleId);
+    nextBatchCallback?.();
+    await flushEffects();
+
+    expect(prefetchEventDetailsBatchMock).toHaveBeenCalledTimes(1);
+    expect(prefetchEventDetailsBatchMock).toHaveBeenCalledWith(['poster-3', 'poster-4']);
+
     dispose();
   });
 });

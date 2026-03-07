@@ -5,7 +5,7 @@ import {
   readEventListCache,
   writeEventListCache,
   EVENT_LIST_CACHE_TTL_MS,
-} from './eventList';
+} from './eventListCache';
 
 const EVENT_RESPONSE: EventsResponse = {
   events: [

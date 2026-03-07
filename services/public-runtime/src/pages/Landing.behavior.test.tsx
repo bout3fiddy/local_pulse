@@ -122,6 +122,13 @@ vi.mock('./landing/useLandingSearch', () => ({
     handleSearchClear: vi.fn(),
     handleSearchRetry: vi.fn(),
   }),
+  useLandingEventFilters: () => ({
+    sourceEvents: () => [],
+    nonPastEvents: () => [],
+    pastEvents: () => [],
+    topEventTypeTabs: () => [],
+    visibleEvents: () => [],
+  }),
 }));
 
 vi.mock('@/components/layout', () => ({

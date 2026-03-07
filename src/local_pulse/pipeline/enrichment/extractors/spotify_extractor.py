@@ -328,10 +328,17 @@ class SpotifyExtractor(BaseAPIExtractor):
                         "url": "https://www.last.fm/api",
                     },
                 ],
-                "note": "Venue data requires integration with external event APIs. "
-                "The APIs above provide real-time concert and venue information.",
+                "integration_approach": [
+                    "1. Use Spotify to get comprehensive artist information",
+                    "2. Cross-reference artist data with venue APIs using artist name/ID",
+                    "3. Combine Spotify metadata with venue/concert information",
+                    "4. Enrich with location data from Google Places API",
+                ],
             },
-            "timestamp": self._get_current_timestamp(),
+            "metadata": {
+                "timestamp": SpotifyResultParser.get_current_timestamp(),
+                "note": "Spotify API does not provide venue information directly",
+            },
         }
 
 
