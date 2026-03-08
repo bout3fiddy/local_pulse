@@ -63,37 +63,34 @@ async def verify_workos_token(token: str, *, _is_retry: bool = False) -> dict[st
     Returns dict with 'id', 'email', 'user_metadata' keys
     to match the existing Supabase auth return shape.
     """
+    key_set = await _fetch_jwks()
     try:
-        key_set = await _fetch_jwks()
-        try:
-            claims = jwt.decode(token, key_set)
-        except (BadSignatureError, InvalidKeyIdError, MissingKeyError):
-            if _jwks_cache is not None and not _is_retry:
-                clear_jwks_cache()
-                return await verify_workos_token(token, _is_retry=True)
-            raise
-
-        payload = claims.claims
-        _claims_registry().validate(payload)
-
-        user_id = str(payload.get("sub") or "").strip()
-        email = payload.get("email", "")
-        if not user_id:
-            raise ValueError("Token missing sub claim")
-
-        return {
-            "id": user_id,
-            "workos_user_id": user_id,
-            "email": email,
-            "user_metadata": {
-                "workos_session_id": payload.get("sid"),
-                "org_id": payload.get("org_id"),
-                "role": payload.get("role"),
-                "permissions": payload.get("permissions", []),
-            },
-        }
-    except Exception:
+        claims = jwt.decode(token, key_set)
+    except (BadSignatureError, InvalidKeyIdError, MissingKeyError):
+        if _jwks_cache is not None and not _is_retry:
+            clear_jwks_cache()
+            return await verify_workos_token(token, _is_retry=True)
         raise
+
+    payload = claims.claims
+    _claims_registry().validate(payload)
+
+    user_id = str(payload.get("sub") or "").strip()
+    email = payload.get("email", "")
+    if not user_id:
+        raise ValueError("Token missing sub claim")
+
+    return {
+        "id": user_id,
+        "workos_user_id": user_id,
+        "email": email,
+        "user_metadata": {
+            "workos_session_id": payload.get("sid"),
+            "org_id": payload.get("org_id"),
+            "role": payload.get("role"),
+            "permissions": payload.get("permissions", []),
+        },
+    }
 
 
 async def resolve_internal_user_id(
