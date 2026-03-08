@@ -101,4 +101,10 @@ COMMENT ON TABLE analytics_content_daily IS 'Daily content performance rollups (
 CREATE INDEX IF NOT EXISTS idx_analytics_content_daily_day
     ON analytics_content_daily (day);
 
--- Rollups are restricted to trusted admin tooling at the application/connection layer.
+-- RLS: keep rollups admin-only by default
+ALTER TABLE analytics_session_rollup_daily ENABLE ROW LEVEL SECURITY;
+ALTER TABLE analytics_user_day ENABLE ROW LEVEL SECURITY;
+ALTER TABLE analytics_churn_breakdown_daily ENABLE ROW LEVEL SECURITY;
+ALTER TABLE analytics_search_quality_daily ENABLE ROW LEVEL SECURITY;
+ALTER TABLE analytics_search_satisfaction_daily ENABLE ROW LEVEL SECURITY;
+ALTER TABLE analytics_content_daily ENABLE ROW LEVEL SECURITY;

@@ -1,6 +1,18 @@
 """Guardrails for Railway runtime release wiring."""
 
+import hashlib
 from pathlib import Path
+
+IMMUTABLE_APPLIED_MIGRATION_CHECKSUMS = {
+    "20260102102538_add_search_telemetry.sql": "4ce4941ab8d53d6d099864f4fe5cda56cdeee4da52a4ae7982ea83d1f9a8a471",
+    "20260105130000_add_consent_records.sql": "f23eaacfadb9ad6077c3f95794fc92d9fdf0a579d80dce090dd32352efa22271",
+    "20260117183000_add_analytics_rollups.sql": "74f8ab6724c022b290d539478e909b5724c44e628b9dcc528b2ebbe782b0b443",
+    "20260118190000_add_advanced_analytics_rollups.sql": "178c1740580cc90758a04cb09f8ab3ab5d783e919766bb7740624932f8aee9d8",
+    "20260119140000_add_reliability_costs_acquisition_rollups.sql": "c65729de44a654d9cde0e2e84430f003f3effbab49a9be98ac2898e2e985ad82",
+    "20260208200000_add_search_simple_and_trgm.sql": "17b67836d57a3e4b919b56e35e564ae5d91a7980382a92fd34c7097db5a21b14",
+    "20260208203500_add_unaccent_search.sql": "0a68eec14362965cf0ad1c9ce5af7eea132f9a9a335f98c473eec9b016787385",
+    "20260223143000_add_structured_dedupe_indexes.sql": "fdc7dc6ea22a236684eae5fea0ab091ce8fbb52e0757ba43a237e40a07ffc0a3",
+}
 
 
 def test_railway_config_declares_runtime_service_defaults() -> None:
@@ -183,3 +195,11 @@ def test_search_telemetry_migration_preserves_applied_rls_checksum() -> None:
     ).read_text()
 
     assert "ALTER TABLE search_telemetry ENABLE ROW LEVEL SECURITY;" in search_telemetry_migration
+
+
+def test_applied_migration_checksums_remain_immutable() -> None:
+    migrations_dir = Path("platform/database/postgres/migrations")
+
+    for filename, expected_checksum in IMMUTABLE_APPLIED_MIGRATION_CHECKSUMS.items():
+        checksum = hashlib.sha256((migrations_dir / filename).read_bytes()).hexdigest()
+        assert checksum == expected_checksum

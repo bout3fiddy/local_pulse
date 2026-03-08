@@ -19,4 +19,6 @@ COMMENT ON TABLE consent_records IS 'Consent audit trail for compliance (admin-o
 CREATE INDEX IF NOT EXISTS idx_consent_records_created_at ON consent_records(created_at);
 CREATE INDEX IF NOT EXISTS idx_consent_records_user_id ON consent_records(user_id);
 
--- Consent records are restricted to trusted backend/admin tooling.
+ALTER TABLE consent_records ENABLE ROW LEVEL SECURITY;
+
+-- Consent records: admin-only (no public policies; service_role bypasses RLS)

@@ -50,4 +50,7 @@ COMMENT ON TABLE telemetry_rollup_top_posters_weekly IS 'Weekly top posters (vie
 CREATE INDEX IF NOT EXISTS idx_rollup_top_posters_week
     ON telemetry_rollup_top_posters_weekly (week_start);
 
--- Rollups are restricted to trusted admin tooling at the application/connection layer.
+-- RLS: keep rollups admin-only by default
+ALTER TABLE telemetry_rollup_daily ENABLE ROW LEVEL SECURITY;
+ALTER TABLE telemetry_rollup_top_queries_daily ENABLE ROW LEVEL SECURITY;
+ALTER TABLE telemetry_rollup_top_posters_weekly ENABLE ROW LEVEL SECURITY;

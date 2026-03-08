@@ -14,13 +14,13 @@ CREATE INDEX IF NOT EXISTS idx_events_event_page_url_lower
 CREATE INDEX IF NOT EXISTS idx_events_title_unaccent_trgm
     ON events
     USING gin (
-        (public.immutable_unaccent(COALESCE(LOWER(title), ''))) extensions.gin_trgm_ops
+        (public.immutable_unaccent(COALESCE(LOWER(title), ''))) gin_trgm_ops
     );
 
 CREATE INDEX IF NOT EXISTS idx_events_location_unaccent_trgm
     ON events
     USING gin (
-        (public.immutable_unaccent(COALESCE(LOWER(location), ''))) extensions.gin_trgm_ops
+        (public.immutable_unaccent(COALESCE(LOWER(location), ''))) gin_trgm_ops
     );
 
 CREATE INDEX IF NOT EXISTS idx_posters_ticketing_url_lower
@@ -30,7 +30,7 @@ CREATE INDEX IF NOT EXISTS idx_posters_ticketing_url_lower
 CREATE INDEX IF NOT EXISTS idx_posters_location_hint_unaccent_trgm
     ON posters
     USING gin (
-        (public.immutable_unaccent(COALESCE(LOWER(location_hint), ''))) extensions.gin_trgm_ops
+        (public.immutable_unaccent(COALESCE(LOWER(location_hint), ''))) gin_trgm_ops
     );
 
 CREATE INDEX IF NOT EXISTS idx_posters_user_provided_urls_gin
