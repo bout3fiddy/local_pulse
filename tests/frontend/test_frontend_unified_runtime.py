@@ -63,6 +63,7 @@ def test_unified_runtime_invokes_ingestion_lifecycle_hooks(
     monkeypatch.setattr(frontend_db, "disconnect", AsyncMock(return_value=None))
     monkeypatch.setattr(frontend_main, "_ingestion_startup", ingestion_startup)
     monkeypatch.setattr(frontend_main, "_ingestion_shutdown", ingestion_shutdown)
+    monkeypatch.setattr(frontend_main, "verify_schema_current", AsyncMock(return_value=None))
 
     with TestClient(frontend_main.app, raise_server_exceptions=False):
         pass

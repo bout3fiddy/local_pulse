@@ -35,6 +35,7 @@ def test_build_auth_config_payload_without_bypass() -> None:
         "provider": "workos",
         "workos_client_id": WORKOS_CLIENT_ID,
         "redirect_uri": None,
+        "session_cookie_present": False,
     }
 
 

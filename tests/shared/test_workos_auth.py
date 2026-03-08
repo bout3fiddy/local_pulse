@@ -4,7 +4,7 @@ import time
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from joserfc.errors import BadSignatureError
+from joserfc.errors import BadSignatureError, ExpiredTokenError, MissingClaimError
 
 from local_pulse.shared.workos_auth import (
     JWKS_CACHE_TTL_SECONDS,
@@ -108,6 +108,36 @@ async def test_verify_workos_token_missing_sub() -> None:
         patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(no_sub)),
         patch("local_pulse.shared.workos_auth.settings.workos_client_id", "client_test123"),
         pytest.raises(Exception, match="sub"),
+    ):
+        await verify_workos_token("fake.jwt.token")
+
+
+@pytest.mark.asyncio
+async def test_verify_workos_token_missing_exp() -> None:
+    """Token without exp claim is rejected."""
+    no_exp = {k: v for k, v in VALID_CLAIMS.items() if k != "exp"}
+    mock_keyset = MagicMock()
+
+    with (
+        patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
+        patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(no_exp)),
+        patch("local_pulse.shared.workos_auth.settings.workos_client_id", "client_test123"),
+        pytest.raises(MissingClaimError, match="exp"),
+    ):
+        await verify_workos_token("fake.jwt.token")
+
+
+@pytest.mark.asyncio
+async def test_verify_workos_token_expired_token() -> None:
+    """Expired token is rejected."""
+    expired_claims = {**VALID_CLAIMS, "exp": int(time.time()) - 3600}
+    mock_keyset = MagicMock()
+
+    with (
+        patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
+        patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(expired_claims)),
+        patch("local_pulse.shared.workos_auth.settings.workos_client_id", "client_test123"),
+        pytest.raises(ExpiredTokenError, match="exp"),
     ):
         await verify_workos_token("fake.jwt.token")
 

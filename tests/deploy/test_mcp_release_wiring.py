@@ -165,5 +165,4 @@ def test_migrations_do_not_reference_supabase_auth_schema() -> None:
 
     assert "REFERENCES auth.users" not in migration_text
     assert "auth.jwt()" not in migration_text
-    assert "extensions.gin_trgm_ops" not in migration_text
     assert "extensions.unaccent(" not in migration_text

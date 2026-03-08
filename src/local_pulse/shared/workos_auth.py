@@ -52,6 +52,7 @@ def _claims_registry() -> JWTClaimsRegistry:
         iss={"essential": True, "value": WORKOS_ISSUER},
         aud={"essential": True, "value": client_id},
         sub={"essential": True},
+        exp={"essential": True},
     )
 
 

@@ -24,10 +24,10 @@ CREATE INDEX IF NOT EXISTS idx_posters_search_tsv_simple
 
 -- Trigram indexes for forgiving partial/typo matching.
 CREATE INDEX IF NOT EXISTS idx_posters_search_blob_title_trgm
-    ON posters USING gin ((LOWER(search_blob->>'title')) gin_trgm_ops);
+    ON posters USING gin ((LOWER(search_blob->>'title')) extensions.gin_trgm_ops);
 
 CREATE INDEX IF NOT EXISTS idx_posters_search_blob_venue_city_trgm
-    ON posters USING gin ((LOWER(search_blob->>'venue_city')) gin_trgm_ops);
+    ON posters USING gin ((LOWER(search_blob->>'venue_city')) extensions.gin_trgm_ops);
 
 CREATE INDEX IF NOT EXISTS idx_posters_search_blob_venue_name_trgm
-    ON posters USING gin ((LOWER(search_blob->>'venue_name')) gin_trgm_ops);
+    ON posters USING gin ((LOWER(search_blob->>'venue_name')) extensions.gin_trgm_ops);

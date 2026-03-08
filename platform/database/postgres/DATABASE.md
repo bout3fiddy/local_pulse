@@ -1051,10 +1051,10 @@ The database uses these PostgreSQL extensions:
 | `pg_graphql` | graphql | GraphQL API (Supabase managed) |
 | `pgcrypto` | extensions | Cryptographic functions |
 | `pg_trgm` | extensions | Trigram similarity + indexes for typo/prefix matching |
-| `unaccent` | extensions | Accent folding for more forgiving search UX |
+| `unaccent` | public | Accent folding for more forgiving search UX |
 
 **Note:** The `vector` extension is installed in the `extensions` schema (not `public`) per Supabase security best practices.
-**Note:** `public.immutable_unaccent(text)` is an immutable wrapper over `extensions.unaccent(text)` so we can safely create expression indexes (required by Postgres).
+**Note:** `public.immutable_unaccent(text)` is an immutable wrapper over `public.unaccent(text)` so we can safely create expression indexes (required by Postgres).
 
 ---
 
