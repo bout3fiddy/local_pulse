@@ -9,7 +9,7 @@ import os
 import sys
 from typing import Literal
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from local_pulse.shared.config.domains import (
@@ -154,6 +154,7 @@ CONSENT_COOKIE_MAX_AGE_DAYS = 180
 DEFAULT_CONSENT_COOKIE_MAX_AGE_SECONDS = (
     SECONDS_PER_MINUTE * MINUTES_PER_HOUR * HOURS_PER_DAY * CONSENT_COOKIE_MAX_AGE_DAYS
 )
+QUOTED_VALUE_MIN_LENGTH = 2
 
 
 def _default_poster_storage_dir() -> str:
@@ -166,6 +167,21 @@ def _poster_storage_dir_default() -> str:
     return (
         os.getenv("POSTER_STORAGE_DIR") or os.getenv("STORAGE_DIR") or _default_poster_storage_dir()
     )
+
+
+def _strip_wrapping_quotes(value: object) -> object:
+    if not isinstance(value, str):
+        return value
+
+    normalized = value.strip()
+    if (
+        len(normalized) >= QUOTED_VALUE_MIN_LENGTH
+        and normalized[0] == normalized[-1]
+        and normalized[0] in {"'", '"'}
+    ):
+        normalized = normalized[1:-1].strip()
+
+    return normalized or None
 
 
 class Settings(BaseSettings):
@@ -553,7 +569,7 @@ class Settings(BaseSettings):
     # ---------------------------------------------------------------------
 
     r2_account_id: str | None = Field(
-        default=None,
+        default_factory=lambda: get_secret("R2_ACCOUNT_ID"),
         description="Cloudflare account ID for R2 storage.",
     )
     r2_access_key_id: str | None = Field(
@@ -565,18 +581,31 @@ class Settings(BaseSettings):
         description="R2 S3-compatible secret access key.",
     )
     r2_bucket_name: str | None = Field(
-        default=None,
+        default_factory=lambda: get_secret("R2_BUCKET_NAME"),
         description="R2 bucket name for poster storage.",
     )
     r2_public_url: str | None = Field(
-        default=None,
+        default_factory=lambda: get_secret("R2_PUBLIC_URL"),
         description="R2 public URL prefix for serving stored objects (e.g. custom domain or r2.dev URL).",
     )
     poster_cdn_public_url: str | None = Field(
-        default=None,
+        default_factory=lambda: get_secret("POSTER_CDN_PUBLIC_URL"),
         validation_alias="POSTER_CDN_PUBLIC_URL",
         description="Optional CDN alias for published poster/media public URLs.",
     )
+
+    @field_validator(
+        "r2_account_id",
+        "r2_access_key_id",
+        "r2_secret_access_key",
+        "r2_bucket_name",
+        "r2_public_url",
+        "poster_cdn_public_url",
+        mode="before",
+    )
+    @classmethod
+    def _normalize_r2_env_strings(cls, value: object) -> object:
+        return _strip_wrapping_quotes(value)
 
     database_url: str | None = Field(
         default_factory=lambda: get_secret("DATABASE_URL"),
