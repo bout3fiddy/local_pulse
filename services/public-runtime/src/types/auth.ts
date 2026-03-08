@@ -7,8 +7,8 @@
  */
 export interface AuthConfig {
   provider: 'workos';
-  workos_client_id: string;
-  redirect_uri: string;
+  workos_client_id: string | null;
+  redirect_uri: string | null;
   session_cookie_present?: boolean;
   auth_bypass?: boolean;
   auth_bypass_user?: {

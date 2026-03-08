@@ -280,14 +280,18 @@ function createAuthService(state: AuthStateStore): AuthService {
   const signIn = (options?: { returnTo?: string }): void => {
     if (authBypassEnabled) return;
     if (!cachedConfig) return;
-    const redirectUri = cachedConfig.redirect_uri;
+    const { redirect_uri: redirectUri, workos_client_id: workosClientId } = cachedConfig;
+    if (!workosClientId || !redirectUri) {
+      state.setError('Authentication is misconfigured');
+      return;
+    }
     const returnTo = options?.returnTo ?? (typeof window !== 'undefined'
       ? `${window.location.pathname}${window.location.search}`
       : '/');
     void submitAuthStartedTelemetry('authkit');
     const signInOptions: SignInOptions = { returnTo };
     if (typeof window !== 'undefined') {
-      window.location.href = getSignInUrl(cachedConfig.workos_client_id, redirectUri, signInOptions);
+      window.location.href = getSignInUrl(workosClientId, redirectUri, signInOptions);
     }
   };
 

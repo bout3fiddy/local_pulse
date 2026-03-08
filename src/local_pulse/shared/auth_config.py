@@ -19,6 +19,8 @@ class AuthConfigValues:
 
 def auth_config_values_from_settings(resolved: Settings) -> AuthConfigValues:
     """Build auth-config values from a shared Settings object."""
+    if resolved.workos_client_id and not resolved.workos_redirect_uri:
+        raise ValueError("WORKOS_REDIRECT_URI is required when WORKOS_CLIENT_ID is configured")
     return AuthConfigValues(
         workos_client_id=resolved.workos_client_id,
         redirect_uri=resolved.workos_redirect_uri,

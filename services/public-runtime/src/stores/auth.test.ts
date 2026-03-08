@@ -80,6 +80,8 @@ function createMockProfile(overrides: Partial<UserProfile> = {}): UserProfile {
 }
 
 describe('auth store', () => {
+  const originalLocation = window.location;
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetAuthConfig.mockResolvedValue({
@@ -92,6 +94,11 @@ describe('auth store', () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+    Object.defineProperty(window, 'location', {
+      value: originalLocation,
+      writable: true,
+      configurable: true,
+    });
   });
 
   describe('useAuth', () => {
@@ -157,6 +164,41 @@ describe('auth store', () => {
     it('can be called without error when no session exists', async () => {
       // When no session exists, refreshProfile should complete without throwing
       await expect(refreshProfile()).resolves.toBeUndefined();
+    });
+  });
+
+  describe('signIn behavior', () => {
+    it('fails fast when redirect_uri is missing', async () => {
+      mockGetAuthConfig.mockResolvedValueOnce({
+        provider: 'workos',
+        workos_client_id: 'client_test123',
+        redirect_uri: null,
+      });
+
+      Object.defineProperty(window, 'location', {
+        value: {
+          ...originalLocation,
+          pathname: '/events',
+          search: '?city=ams',
+          href: 'https://localpulse.nl/events?city=ams',
+        },
+        writable: true,
+        configurable: true,
+      });
+
+      await initAuth();
+
+      createRoot((dispose) => {
+        const auth = useAuth();
+
+        signIn();
+
+        expect(mockGetSignInUrl).not.toHaveBeenCalled();
+        expect(submitAuthStartedTelemetry).not.toHaveBeenCalled();
+        expect(auth.error()).toBe('Authentication is misconfigured');
+
+        dispose();
+      });
     });
   });
 });
