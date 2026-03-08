@@ -45,6 +45,7 @@ from local_pulse.shared.public_runtime import (
     resolve_spa_fallback_response,
 )
 from local_pulse.shared.route_prefix import normalize_route_prefix
+from local_pulse.shared.schema_migrations import verify_schema_current
 from local_pulse.shared.sentry_config import init_sentry
 
 # Configure logging with standardized format
@@ -232,6 +233,8 @@ async def startup_event() -> None:
 
     try:
         await db.connect()
+        if db.pool is not None:
+            await verify_schema_current(db.pool, service_name="frontend")
         if _ingestion_startup is not None:
             await _ingestion_startup(db.pool)
         logger.info("✅ Startup complete!")

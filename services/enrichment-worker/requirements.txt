@@ -4,6 +4,7 @@
 
 # Core Python packages
 pillow>=10.0.0
+pydantic-settings>=2.0.0,<3.0.0
 python-dotenv>=1.0.0,<2.0.0
 
 # Database
@@ -49,5 +50,8 @@ rich>=13.0.0,<14.0.0
 
 # Error tracking and monitoring
 sentry-sdk[fastapi]>=1.40.0,<3.0.0
+
+# Shared auth helpers imported by the enqueue API
+joserfc>=1.0
 
 # QR code decoding is not part of this service

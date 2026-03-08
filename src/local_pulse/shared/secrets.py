@@ -24,6 +24,8 @@ from dotenv import load_dotenv
 logger = logging.getLogger(__name__)
 
 SecretSourceName = Literal["environment", "dotenv", "none"]
+QUOTE_CHARS = frozenset({"'", '"'})
+QUOTED_SECRET_MIN_LENGTH = 2
 
 
 @dataclass(frozen=True)
@@ -55,8 +57,23 @@ def _load_dotenv_once() -> None:
         logger.debug("Failed to load .env file: %s", e)
 
 
+def _normalize_secret_value(value: str | None) -> str | None:
+    if value is None:
+        return None
+
+    normalized = value.strip()
+    if (
+        len(normalized) >= QUOTED_SECRET_MIN_LENGTH
+        and normalized[0] == normalized[-1]
+        and normalized[0] in QUOTE_CHARS
+    ):
+        normalized = normalized[1:-1].strip()
+
+    return normalized or None
+
+
 def _resolve_from_environment(context: SecretResolutionContext) -> SecretResolution:
-    value = os.getenv(context.env_var_name)
+    value = _normalize_secret_value(os.getenv(context.env_var_name))
     if value:
         return SecretResolution(source="environment", value=value)
     return SecretResolution(source="environment")
@@ -64,7 +81,7 @@ def _resolve_from_environment(context: SecretResolutionContext) -> SecretResolut
 
 def _resolve_from_dotenv(context: SecretResolutionContext) -> SecretResolution:
     _load_dotenv_once()
-    value = os.getenv(context.env_var_name)
+    value = _normalize_secret_value(os.getenv(context.env_var_name))
     return SecretResolution(source="dotenv", value=value)
 
 

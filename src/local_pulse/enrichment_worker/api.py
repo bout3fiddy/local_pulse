@@ -47,7 +47,7 @@ from local_pulse.shared.auth import authenticate_user_email
 from local_pulse.shared.email_allowlist import require_allowed_email
 from local_pulse.shared.fastapi_app import configure_logging, create_app
 
-from .worker import EnrichmentWorker
+from .worker import SENTRY_SERVICE_NAME, EnrichmentWorker
 
 # Configure logging with standardized format
 configure_logging()
@@ -74,20 +74,18 @@ _runner: LocalEnrichmentRunner | None = None
 
 @app.on_event("startup")
 async def startup() -> None:
-    """Initialize worker and service on startup."""
+    """Initialize the HTTP API service on startup."""
     global _worker, _runner
 
     logger.info("Initializing enrichment worker...")
     config = load_config()
     worker = EnrichmentWorker(config)
     await worker.initialize()
+    await worker.verify_schema_current(service_name=SENTRY_SERVICE_NAME)
     _worker = worker
 
     _runner = LocalEnrichmentRunner(worker.db_pool, worker.config)
-
-    await worker.start_job_queue(_runner)
-
-    logger.info("Enrichment worker, runner, and job queue ready")
+    logger.info("Enrichment worker API ready (queue polling is owned by queue-worker)")
 
 
 @app.on_event("shutdown")

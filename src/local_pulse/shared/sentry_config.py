@@ -25,6 +25,7 @@ EXPECTED_SPOTIFY_TAG = "spotify_404_expected"
 EXPECTED_SPOTIFY_TAG_VALUE = "true"
 SPOTIFY_CLIENT_LOGGER = "spotipy.client"
 SPOTIFY_RECOMMENDATIONS_PATH = "/v1/recommendations"
+QUOTED_DSN_MIN_LENGTH = 2
 
 SentryEvent = dict[str, Any]
 SentryHint = dict[str, Any]
@@ -38,6 +39,21 @@ def _get_sentry_dsn() -> str | None:
 
 def _normalize_environment(environment: str) -> str:
     return environment.strip().lower()
+
+
+def _normalize_dsn(dsn: str | None) -> str | None:
+    if dsn is None:
+        return None
+
+    normalized = dsn.strip()
+    if (
+        len(normalized) >= QUOTED_DSN_MIN_LENGTH
+        and normalized[0] == normalized[-1]
+        and normalized[0] in {'"', "'"}
+    ):
+        normalized = normalized[1:-1].strip()
+
+    return normalized or None
 
 
 def _is_sentry_enabled(environment: str) -> bool:
@@ -129,7 +145,7 @@ def init_sentry(service_name: str, dsn: str | None = None) -> None:
         )
         return
 
-    dsn = dsn or _get_sentry_dsn()
+    dsn = _normalize_dsn(dsn or _get_sentry_dsn())
 
     if not dsn:
         logger.warning("SENTRY_DSN not found in production - Sentry monitoring disabled")

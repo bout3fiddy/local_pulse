@@ -83,6 +83,7 @@ async def test_startup_initializes_worker_and_service() -> None:
 
     dummy_worker = MagicMock()
     dummy_worker.initialize = AsyncMock()
+    dummy_worker.verify_schema_current = AsyncMock()
     dummy_worker.start_job_queue = AsyncMock()
     dummy_worker.db_pool = MagicMock()
     dummy_worker.config = MagicMock()
@@ -100,6 +101,8 @@ async def test_startup_initializes_worker_and_service() -> None:
 
     assert enrichment_api._worker is dummy_worker
     assert enrichment_api._runner is runner_instance
+    dummy_worker.verify_schema_current.assert_awaited_once_with(service_name="enrichment-worker")
+    dummy_worker.start_job_queue.assert_not_called()
 
 
 @pytest.mark.asyncio

@@ -20,6 +20,7 @@ VERSION_VALUE = "PostgreSQL 15"
 @pytest.mark.asyncio
 async def test_register_pgvector_calls_register_vector() -> None:
     conn = MagicMock()
+    conn.fetchval = AsyncMock(return_value=True)
 
     with patch("local_pulse.shared.database.register_vector", new=AsyncMock()) as mock_register:
         await shared_database.register_pgvector(conn)
@@ -30,6 +31,7 @@ async def test_register_pgvector_calls_register_vector() -> None:
 @pytest.mark.asyncio
 async def test_register_pgvector_raises_on_error() -> None:
     conn = MagicMock()
+    conn.fetchval = AsyncMock(return_value=True)
 
     with patch(
         "local_pulse.shared.database.register_vector",
@@ -37,6 +39,17 @@ async def test_register_pgvector_raises_on_error() -> None:
     ):
         with pytest.raises(RuntimeError, match="adapter failure"):
             await shared_database.register_pgvector(conn)
+
+
+@pytest.mark.asyncio
+async def test_register_pgvector_skips_when_vector_type_missing() -> None:
+    conn = MagicMock()
+    conn.fetchval = AsyncMock(return_value=False)
+
+    with patch("local_pulse.shared.database.register_vector", new=AsyncMock()) as mock_register:
+        await shared_database.register_pgvector(conn)
+
+    mock_register.assert_not_awaited()
 
 
 def test_database_pool_property_requires_initialization() -> None:

@@ -7,10 +7,26 @@ def test_railway_config_declares_runtime_service_defaults() -> None:
     railway_config = Path("railway.toml").read_text()
 
     assert 'builder = "DOCKERFILE"' in railway_config
-    assert 'healthcheckPath = "/health"' in railway_config
+    assert 'restartPolicyType = "ON_FAILURE"' in railway_config
+    assert "railway up --service queue-worker" in railway_config
+    assert "railway environment edit --service-config" in railway_config
     assert "frontend" in railway_config
     assert "enrichment-worker" in railway_config
     assert "queue-worker" in railway_config
+    assert "healthcheckPath" not in railway_config
+
+
+def test_infra_docs_describe_cli_rollout_and_rollback() -> None:
+    infra_readme = Path("platform/infra/README.md").read_text()
+    infra_agents = Path("platform/infra/AGENTS.md").read_text()
+
+    assert "queue-worker" in infra_readme
+    assert "railway up --service queue-worker" in infra_readme
+    assert "railway redeploy --service <service> --yes" in infra_readme
+    assert "startup migrations" in infra_readme
+    assert "railway environment edit --service-config" in infra_agents
+    assert "queue-worker" in infra_agents
+    assert "only service that applies startup migrations" in infra_agents
 
 
 def test_removed_cloudbuild_and_legacy_release_assets_do_not_exist() -> None:
@@ -80,9 +96,20 @@ def test_mcp_requirements_include_frontend_sanitizer_dependencies() -> None:
     assert "tinycss2" in requirements
 
 
+def test_runtime_service_requirements_include_shared_auth_dependencies() -> None:
+    frontend_requirements = Path("services/public-runtime/requirements.txt").read_text()
+    enrichment_requirements = Path("services/enrichment-worker/requirements.txt").read_text()
+
+    assert "workos" in frontend_requirements
+    assert "joserfc" in frontend_requirements
+    assert "joserfc" in enrichment_requirements
+
+
 def test_frontend_image_includes_ingestion_and_mcp_packages() -> None:
     dockerfile = Path("platform/infra/deploy/dockerfiles/Dockerfile.frontend").read_text()
 
+    assert "WORKDIR /app" in dockerfile
+    assert "useradd --create-home --shell /bin/bash --uid 1000 appuser" in dockerfile
     assert "COPY libs/web/design-system/ ../../libs/web/design-system/" in dockerfile
     assert "COPY src/local_pulse/ ./src/local_pulse/" in dockerfile
 
@@ -90,9 +117,46 @@ def test_frontend_image_includes_ingestion_and_mcp_packages() -> None:
 def test_enrichment_image_includes_local_pulse_source_tree() -> None:
     enrichment_dockerfile = Path("platform/infra/deploy/dockerfiles/Dockerfile.enrichment").read_text()
 
+    assert "WORKDIR /app" in enrichment_dockerfile
+    assert "useradd --create-home --shell /bin/bash --uid 1000 appuser" in enrichment_dockerfile
     assert "COPY src/local_pulse/ ./src/local_pulse/" in enrichment_dockerfile
+    assert "COPY platform/database/postgres/migrations/ ./platform/database/postgres/migrations/" in enrichment_dockerfile
+
+
+def test_queue_consumer_entrypoint_exists() -> None:
+    assert Path("src/local_pulse/enrichment_worker/queue_consumer.py").exists()
 
 
 def test_legacy_ingestion_and_mcp_dockerfiles_are_removed() -> None:
     assert not Path("platform/infra/deploy/dockerfiles/Dockerfile.ingestion").exists()
     assert not Path("platform/infra/deploy/dockerfiles/Dockerfile.mcp").exists()
+
+
+def test_schema_bootstrap_matches_post_vector_baseline() -> None:
+    bootstrap_schema = Path("platform/database/postgres/migrations/00000000000001_schema.sql").read_text()
+
+    assert "CREATE SCHEMA IF NOT EXISTS extensions;" in bootstrap_schema
+    assert 'CREATE EXTENSION IF NOT EXISTS "vector"' not in bootstrap_schema
+    assert "sscd_embedding vector" not in bootstrap_schema
+    assert "embedding_mobilenet vector" not in bootstrap_schema
+
+
+def test_migrations_do_not_reference_supabase_storage_tables() -> None:
+    search_telemetry_migration = Path(
+        "platform/database/postgres/migrations/20260102102538_add_search_telemetry.sql"
+    ).read_text()
+
+    assert "storage.buckets" not in search_telemetry_migration
+    assert "storage.objects" not in search_telemetry_migration
+    assert "auth.uid()" not in search_telemetry_migration
+
+
+def test_migrations_do_not_reference_supabase_auth_schema() -> None:
+    migration_text = "\n".join(
+        path.read_text() for path in Path("platform/database/postgres/migrations").glob("*.sql")
+    )
+
+    assert "REFERENCES auth.users" not in migration_text
+    assert "auth.jwt()" not in migration_text
+    assert "extensions.gin_trgm_ops" not in migration_text
+    assert "extensions.unaccent(" not in migration_text

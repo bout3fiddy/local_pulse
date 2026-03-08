@@ -6,57 +6,48 @@ A cloud-native platform for event poster ingestion, AI-powered analysis, entity 
 
 ### System Overview
 
-Local Pulse uses a multi-stage pipeline architecture with clear separation between Python backend services and a TypeScript frontend SPA:
+Local Pulse runs as a three-service Railway deployment backed by Railway Postgres and Cloudflare R2:
 
 ```
-                                    Python Ecosystem
-    +------------------------------------------------------------------+
-    |                                                                  |
-    |   +---------------+     +---------------+     +---------------+  |
-    |   |   Ingestion   |---->|    Model      |---->|  Enrichment   |  |
-    |   |   Service     |     |   Service     |     |   Service     |  |
-    |   | (FastAPI)     |     | (ML/Embed)    |     | (FastAPI)     |  |
-    |   +---------------+     +---------------+     +---------------+  |
-    |          |                                           |           |
-    |          v                                           v           |
-    |   +--------------------------------------------------+          |
-    |   |              Supabase PostgreSQL                 |          |
-    |   +--------------------------------------------------+          |
-    |                              |                                   |
-    |   +---------------+          |                                   |
-    |   |   Frontend    |<---------+                                   |
-    |   |   API         |                                              |
-    |   | (FastAPI)     |                                              |
-    |   +-------+-------+                                              |
-    |           |                                                      |
-    +-----------|----------------------------------------------------- +
-                | JSON API
-                v
-    +-------------------+
-    |   Frontend SPA    |
-    |   (SolidJS/TS)    |
-    +-------------------+
+   +-------------------+      +----------------------+
+   |     frontend      |----->|   Railway Postgres   |
+   | public runtime    |      | schema + job queue   |
+   | ingestion + MCP   |      +----------------------+
+   +---------+---------+                 ^
+             |                           |
+             v                           |
+   +-------------------+      +----------------------+
+   | SolidJS SPA       |      |  enrichment-worker   |
+   | served by FastAPI |      | private HTTP API     |
+   +-------------------+      +----------------------+
+                                         ^
+                                         |
+                              +----------------------+
+                              |     queue-worker     |
+                              | startup migrations + |
+                              | Postgres poll loop   |
+                              +----------------------+
+
+   Object storage: Cloudflare R2
+   Auth: WorkOS
 ```
 
 ### Services
 
-**Ingestion Service** (`src/local_pulse/ingestion`)
-- Structured deduplication (title/venue/date/location/URLs + hash)
-- Poster storage to Supabase Storage
-- Triggers downstream enrichment
+**Frontend** (`services/public-runtime`, `src/local_pulse/public_runtime`)
+- Public FastAPI runtime serving the SolidJS SPA and unified APIs
+- Hosts ingestion endpoints, MCP endpoints, and public runtime routes
+- Verifies schema head on startup before serving traffic
 
-**Enrichment Service** (`services/enrichment-worker`)
-- Website scraping from provided URLs
-- Smart query generation with context
-- Multi-provider API enrichment (Spotify, Google Places, Google KG)
-- LLM-based relevance filtering and consolidation
+**Enrichment Worker API** (`services/enrichment-worker`, `src/local_pulse/enrichment_worker`)
+- Private FastAPI service for enqueue and worker-health endpoints
+- Shares the enrichment image with the queue worker
+- Verifies schema head on startup before serving traffic
 
-**Frontend** (`services/public-runtime`)
-- **Backend**: FastAPI serving JSON APIs
-- **Frontend**: SolidJS Single Page Application (TypeScript)
-- **Styling**: Tailwind CSS v4
-- **Auth**: Supabase Auth with Google OAuth
-- **Build**: Vite for development and production bundling
+**Queue Worker** (`src/local_pulse/enrichment_worker/queue_consumer.py`)
+- Dedicated background process that polls Postgres for enrichment jobs
+- Applies startup migrations before it begins job processing
+- Uses the same Docker image as `enrichment-worker` with a different start command
 
 ### Why Python + TypeScript?
 
@@ -96,70 +87,28 @@ cd local_pulse
 uv sync
 
 # Set up environment variables
-cp env.local.example .env
+cp .env.example .env
 # Edit .env and add your API keys (see Environment Variables section)
 ```
 
 ### Environment Variables
 
-Create a `.env` file in the project root (copy from `env.local.example`):
+Create a `.env` file in the project root (copy from `.env.example`).
 
 ```bash
-# ==============================================================================
-# SUPABASE CONFIGURATION (REQUIRED)
-# ==============================================================================
-# Get these from Supabase Dashboard > Settings > API
-
-# Supabase project URL
-SUPABASE_URL=https://your-project-id.supabase.co
-
-# Anon/public key (safe for frontend)
-SUPABASE_PUBLISHABLE_KEY=your-supabase-anon-key-here
-
-# Service role key (backend only, bypasses RLS)
-SUPABASE_SECRET_KEY=your-supabase-service-role-key-here
-
-# Database connection string - get from Dashboard > Settings > Database
-# Use "Transaction pooler" URI (port 6543) for serverless compatibility
-SUPABASE_DATABASE_URL=postgresql://postgres.your-project-id:password@aws-0-region.pooler.supabase.com:6543/postgres
-
-# ==============================================================================
-# APPLICATION CONFIGURATION
-# ==============================================================================
-
-# Site URL for event links
-SITE_URL=http://localhost:8000
-
-# Ingestion API URL (use localhost for local dev)
-INGESTION_API_URL=http://localhost:8001
-
-# ==============================================================================
-# API Keys (required for enrichment)
-# ==============================================================================
 OPENROUTER_API_KEY=your_openrouter_key
 GOOGLE_PLACES_API_KEY=your_google_places_key
-GOOGLE_CSE_API_KEY=your_google_cse_key
-GOOGLE_CSE_ID=your_cse_id
-GOOGLE_KG_API_KEY=your_google_kg_key
 SPOTIFY_CLIENT_ID=your_spotify_client_id
 SPOTIFY_CLIENT_SECRET=your_spotify_client_secret
 SOUNDCLOUD_CLIENT_ID=your_soundcloud_client_id
 SOUNDCLOUD_CLIENT_SECRET=your_soundcloud_client_secret
 
-# AI Models
-# Multimodal/vision model for poster analysis
-MULTIMODAL_MODEL=google/gemini-2.5-flash-lite-preview-06-17
-# Text model for synthesis and compilation
-TEXT_MODEL=google/gemini-3-flash-preview
-
-# ==============================================================================
-# STORAGE
-# ==============================================================================
-# Local storage directory
-POSTER_STORAGE_DIR=storage/posters
+# Optional local overrides when not using docker-compose managed services
+DATABASE_URL=postgresql://localhost:5432/local_pulse
+SITE_URL=http://localhost:8080
 ```
 
-**Note:** The frontend uses Supabase for both database and authentication. Make sure to configure all Supabase variables before running the frontend.
+Production-only values such as `DATABASE_URL`, `R2_*`, `WORKOS_*`, and `SENTRY_DSN` are set in Railway, not committed to the repo.
 
 ## Usage Guide
 
@@ -171,7 +120,7 @@ Image Upload (API)
         v
 +---------------------------+
 |  Stage 1: Ingestion       |  Structured dedupe + hash dedupe
-|  (Railway)                |  Store in Supabase Storage, save to DB
+|  (Railway)                |  Store poster media in Cloudflare R2, save metadata to DB
 |  Status: pending          |
 +------------+--------------+
              |
@@ -223,20 +172,71 @@ python scripts/validate_setup.py
 
 ## Deployment
 
-Production runs on Railway. Dockerfiles live in `platform/infra/deploy/dockerfiles/`.
-Environment variables and secrets are managed through the Railway dashboard.
+Production runs on Railway with three services:
+
+- `queue-worker`: startup migrations and Postgres queue polling
+- `enrichment-worker`: private HTTP API
+- `frontend`: public runtime and SPA
+
+Dockerfiles live in `platform/infra/deploy/dockerfiles/`. `railway.toml` owns shared checked-in defaults only. Per-service Dockerfile paths, watch patterns, start commands, domains, and HTTP health checks are managed on Railway and should be changed with Railway CLI.
+
+### Canonical Release Path
+
+Deploy from the repo root with Railway CLI. Roll out services in this order so migrations land before HTTP services start:
+
+```bash
+railway up --service queue-worker --detach -m "<summary>"
+railway up --service enrichment-worker --detach -m "<summary>"
+railway up --service frontend --detach -m "<summary>"
+```
+
+`queue-worker` is the only service that runs startup migrations and other DDL on startup. `frontend` and `enrichment-worker` fail fast if the database schema does not match the repo migration head.
+
+### Live Config Management
+
+```bash
+# Inspect live service config
+railway environment config --json
+
+# Update per-service config
+railway environment edit --service-config frontend build.dockerfilePath platform/infra/deploy/dockerfiles/Dockerfile.frontend
+railway environment edit --service-config enrichment-worker build.dockerfilePath platform/infra/deploy/dockerfiles/Dockerfile.enrichment
+railway environment edit --service-config queue-worker deploy.startCommand "python -m local_pulse.enrichment_worker.queue_consumer"
+
+# Manage secrets
+railway variable list --service <service> --json
+railway variable set KEY=value --service <service>
+```
+
+### Validation and Rollback
+
+Validate a release after each deploy:
+
+- `railway service status --all --json`
+- `railway logs --service queue-worker --lines 200 --json`
+- `railway logs --service enrichment-worker --lines 200 --json`
+- `railway logs --service frontend --lines 200 --json`
+- `curl https://localpulse.nl/health`
+
+Rollback is service-scoped:
+
+```bash
+railway deployment list --service <service> --limit 10 --json
+railway redeploy --service <service> --yes
+```
 
 ### Security
 
 All sensitive credentials are configured as environment variables in Railway:
 
-- `SUPABASE_DATABASE_URL`: Supabase PostgreSQL connection string
-- `SUPABASE_URL`: Supabase project URL
-- `SUPABASE_SECRET_KEY`: Supabase service role key
+- `DATABASE_URL`: Railway Postgres connection string
+- `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_PUBLIC_URL`
+- `WORKOS_API_KEY`, `WORKOS_CLIENT_ID`, `WORKOS_COOKIE_PASSWORD`, `WORKOS_REDIRECT_URI`
 - `OPENROUTER_API_KEY`: OpenRouter API key
 - `GOOGLE_PLACES_API_KEY`: Google Places API key
 - `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`
 - `SOUNDCLOUD_CLIENT_ID` / `SOUNDCLOUD_CLIENT_SECRET`
+- `SENTRY_DSN`
 
 ## API Endpoints
 
@@ -312,7 +312,7 @@ This launches Vite dev server on port 3000 with hot module replacement.
 
 ### Frontend Features
 
-- Poster images from Supabase Storage
+- Poster images from Cloudflare R2
 - Reactive UI with SolidJS signals and stores
 - Client-side routing with lazy-loaded pages
 - Spotify embeds when available
@@ -320,19 +320,19 @@ This launches Vite dev server on port 3000 with hot module replacement.
 - Venue details with location data
 - Atmosphere and genre tags
 - Responsive design (mobile, tablet, desktop)
-- Supabase Auth with Google OAuth
+- WorkOS-backed auth flows
 - Like/unlike functionality for authenticated users
 
 ### Authentication
 
-The frontend uses Supabase Auth:
+The frontend uses WorkOS-backed auth:
 
-- **Google OAuth**: Users sign in with their Google account
-- **JWT Tokens**: Managed by Supabase SDK on the client
+- **Hosted sign-in**: Users are redirected through WorkOS AuthKit
+- **JWT Tokens**: Verified by the backend against WorkOS
 - **Protected Routes**: Like/unlike endpoints require authentication
-- **Session Management**: Automatic token refresh and persistence
+- **Session Management**: Backend-managed refresh and cookie/session handling
 
-Configure Supabase in your `.env` file (see Environment Variables section).
+Configure WorkOS-related values in Railway for production and in `.env` only when needed for local integration work.
 
 ### Running Tests
 
@@ -344,7 +344,7 @@ uv run pytest
 uv run pytest tests/test_ingestion.py -v
 
 # Run with coverage
-uv run pytest --cov=apps tests/
+uv run pytest --cov=src/local_pulse tests/
 ```
 
 ### Code Quality
@@ -370,63 +370,19 @@ The project follows strict code quality standards:
 
 ```
 local_pulse/
-├── apps/
-│   ├── ingestion/              # Ingestion Service
-│   │   ├── main.py             # FastAPI application entry point
-│   │   ├── api/                # Web layer (routes, models, dependencies)
-│   │   ├── core/               # Business logic (pipeline, database, storage)
-│   │   └── extractors/         # Stage 1 helpers
-│   │
-│   ├── enrichment/             # Enrichment Service
-│   │   ├── main.py             # FastAPI service entry point
-│   │   ├── api.py              # HTTP endpoints
-│   │   ├── config.py           # Configuration management
-│   │   ├── core/               # OpenRouter LLM client
-│   │   ├── enrichment/         # Smart search, consolidation
-│   │   ├── extractors/         # Spotify, Google Places, Google CSE
-│   │   ├── scrapers/           # Website scraping and synthesis
-│   │   └── utils/              # Cost tracking, Rich UI utilities
-│   │
-│   ├── frontend/               # Frontend Application
-│   │   ├── main.py             # FastAPI backend (JSON APIs)
-│   │   ├── database.py         # Database connection and queries
-│   │   ├── services/           # Business logic (event, city, date services)
-│   │   ├── repositories/       # Data access layer
-│   │   ├── api/                # API routes (auth, edit)
-│   │   ├── validators/         # Input validation
-│   │   │
-│   │   ├── src/                # SolidJS SPA (TypeScript)
-│   │   │   ├── index.tsx       # SPA entry point
-│   │   │   ├── App.tsx         # Router and layout
-│   │   │   ├── components/     # Reusable UI components
-│   │   │   ├── pages/          # Page components (Landing, Timeline, About)
-│   │   │   ├── stores/         # State management (auth, toast)
-│   │   │   ├── hooks/          # Custom hooks (useFilters, useImageLoader)
-│   │   │   ├── lib/            # API client, Supabase, pulse-script
-│   │   │   ├── types/          # TypeScript type definitions
-│   │   │   └── utils/          # Utility functions
-│   │   │
-│   │   ├── public/             # Static assets (fonts)
-│   │   ├── index.html          # SPA HTML shell
-│   │   ├── vite.config.ts      # Vite build configuration
-│   │   ├── package.json        # JavaScript dependencies
-│   │   └── tailwind.config.js  # Tailwind CSS configuration
-│   │
-│   └── shared/                 # Shared utilities across services
-│       ├── entity_types.py     # Common entity type definitions
-│       ├── auth.py             # Authentication utilities
-│       ├── html_sanitizer.py   # Security utilities
-│       └── sentry_config.py    # Error tracking configuration
-│
-├── platform/infra/             # Infrastructure
-│   └── deploy/
-│       └── dockerfiles/        # Service Dockerfiles
-│
-├── migrations/                 # Database schema migrations
-├── scripts/                    # Utility scripts
-├── tests/                      # Test suite
-├── outputs/                    # Generated JSON outputs
-└── storage/                    # Local poster storage
+├── services/public-runtime/                 # SolidJS app + runtime package metadata
+├── services/enrichment-worker/              # Enrichment service package metadata
+├── src/local_pulse/public_runtime/          # Unified frontend/public runtime backend
+├── src/local_pulse/enrichment_worker/       # Enrichment API + queue-consumer entrypoints
+├── src/local_pulse/ingestion/               # Poster ingestion pipeline
+├── src/local_pulse/mcp/                     # MCP endpoints and tool handlers
+├── src/local_pulse/shared/                  # Shared DB/auth/storage/runtime utilities
+├── libs/web/design-system/                  # Shared fonts and cross-app styles
+├── platform/database/postgres/migrations/   # Canonical SQL migrations
+├── platform/infra/deploy/dockerfiles/       # Railway build images
+├── scripts/                                 # Utility scripts
+├── tests/                                   # Test suite
+└── storage/                                 # Local poster storage
 ```
 
 ## Database Schema
@@ -460,7 +416,12 @@ local_pulse/
 
 ## Monitoring
 
-Service logs and metrics are available in the Railway dashboard.
+Use Railway CLI for routine inspection and the Railway dashboard for visual history:
+
+- `railway service status --all --json`
+- `railway logs --service queue-worker --lines 200 --json`
+- `railway logs --service enrichment-worker --lines 200 --json`
+- `railway logs --service frontend --lines 200 --json`
 
 ## Contributing
 

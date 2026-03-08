@@ -13,8 +13,8 @@
 -- EXTENSIONS
 -- ============================================================================
 
+CREATE SCHEMA IF NOT EXISTS extensions;
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";                    -- UUID generation
-CREATE EXTENSION IF NOT EXISTS "vector";                        -- Vector embeddings (public schema)
 
 -- ============================================================================
 -- CORE TABLES
@@ -80,12 +80,6 @@ CREATE TABLE IF NOT EXISTS posters (
     search_tsv tsvector GENERATED ALWAYS AS (
         to_tsvector('english', COALESCE(search_blob->>'full_text', ''))
     ) STORED,                                              -- Full-text search vector for search_blob.full_text
-
-    -- ML embeddings
-    sscd_embedding vector(2048),
-    embedding_mobilenet vector(960),                      -- MobileNetV3 for visual similarity
-    embedding_model TEXT,
-    embedding_extracted_at TIMESTAMPTZ,
     perceptual_hash TEXT,
 
     -- Ownership
@@ -107,7 +101,6 @@ COMMENT ON TABLE posters IS 'Main table storing uploaded event posters and their
 COMMENT ON COLUMN posters.uploaded_by IS 'Email of user who uploaded this poster';
 COMMENT ON COLUMN posters.search_blob IS 'Searchable metadata extracted from compiled_pulse_script for landing page queries';
 COMMENT ON COLUMN posters.search_tsv IS 'Full-text search vector for search_blob.full_text';
-COMMENT ON COLUMN posters.embedding_mobilenet IS 'MobileNetV3 Large embedding (960-dim) for visual similarity search';
 
 -- ----------------------------------------------------------------------------
 -- EVENTS: Event data extracted from posters

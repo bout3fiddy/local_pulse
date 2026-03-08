@@ -3,7 +3,7 @@
 
 CREATE TABLE IF NOT EXISTS public.mcp_api_tokens (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL,
     name TEXT NOT NULL,
     token_hash TEXT NOT NULL,
     token_prefix TEXT NOT NULL,
@@ -22,7 +22,7 @@ CREATE INDEX IF NOT EXISTS idx_mcp_api_tokens_active
 
 CREATE TABLE IF NOT EXISTS public.mcp_upload_sessions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL,
     draft_id UUID NOT NULL REFERENCES public.poster_drafts(id) ON DELETE CASCADE,
     media_type TEXT NOT NULL CHECK (media_type IN ('image', 'video')),
     object_path TEXT NOT NULL,

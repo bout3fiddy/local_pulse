@@ -139,11 +139,11 @@ class SearchTelemetryRepository:
                 )
             except asyncpg.UndefinedColumnError as exc:
                 logger.error(
-                    "search_telemetry extended schema is required; run pending migrations before writing telemetry",
+                    "search_telemetry extended schema is required; queue-worker startup migrations must complete before writing telemetry",
                     exc_info=True,
                 )
                 raise RuntimeError(
-                    "search_telemetry extended schema unavailable; migration required"
+                    "search_telemetry extended schema unavailable; deploy queue-worker so startup migrations can run"
                 ) from exc
 
     async def delete_by_anon_id(self, anon_id: str) -> None:

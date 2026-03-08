@@ -13,7 +13,7 @@
 -- - We keep existing non-unaccent indexes/columns for backward compatibility.
 --
 
-CREATE EXTENSION IF NOT EXISTS "unaccent" SCHEMA extensions;
+CREATE EXTENSION IF NOT EXISTS "unaccent";
 
 -- Immutable wrapper for indexable accent folding.
 CREATE OR REPLACE FUNCTION public.immutable_unaccent(input text)
@@ -22,7 +22,7 @@ LANGUAGE sql
 IMMUTABLE
 PARALLEL SAFE
 AS $$
-    SELECT extensions.unaccent(input);
+    SELECT public.unaccent(input);
 $$;
 
 -- Accent-folded, language-agnostic TSVECTOR for full-text search.
@@ -40,15 +40,15 @@ CREATE INDEX IF NOT EXISTS idx_posters_search_tsv_simple_unaccent
 -- Trigram indexes for forgiving partial/typo matching, accent-insensitive.
 CREATE INDEX IF NOT EXISTS idx_posters_search_blob_title_unaccent_trgm
     ON posters USING gin (
-        (public.immutable_unaccent(COALESCE(LOWER(search_blob->>'title'), ''))) extensions.gin_trgm_ops
+        (public.immutable_unaccent(COALESCE(LOWER(search_blob->>'title'), ''))) gin_trgm_ops
     );
 
 CREATE INDEX IF NOT EXISTS idx_posters_search_blob_venue_city_unaccent_trgm
     ON posters USING gin (
-        (public.immutable_unaccent(COALESCE(LOWER(search_blob->>'venue_city'), ''))) extensions.gin_trgm_ops
+        (public.immutable_unaccent(COALESCE(LOWER(search_blob->>'venue_city'), ''))) gin_trgm_ops
     );
 
 CREATE INDEX IF NOT EXISTS idx_posters_search_blob_venue_name_unaccent_trgm
     ON posters USING gin (
-        (public.immutable_unaccent(COALESCE(LOWER(search_blob->>'venue_name'), ''))) extensions.gin_trgm_ops
+        (public.immutable_unaccent(COALESCE(LOWER(search_blob->>'venue_name'), ''))) gin_trgm_ops
     );

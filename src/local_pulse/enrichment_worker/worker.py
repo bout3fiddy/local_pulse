@@ -21,6 +21,10 @@ import sentry_sdk
 
 from local_pulse.pipeline.enrichment.repositories.poster_repository import PosterRepository
 from local_pulse.shared.database import DatabasePool
+from local_pulse.shared.schema_migrations import (
+    run_startup_migrations,
+    verify_schema_current,
+)
 from local_pulse.shared.sentry_config import init_sentry
 
 if TYPE_CHECKING:
@@ -124,6 +128,18 @@ class EnrichmentWorker:
 
         self._job_queue = EnrichmentJobQueue(self.db_pool, runner)
         await self._job_queue.start()
+
+    async def run_startup_migrations(self) -> tuple[str, ...]:
+        """Apply repo migrations before the dedicated queue worker begins polling."""
+        if self.db_pool is None:
+            raise RuntimeError("Worker not initialized - call initialize() first")
+        return await run_startup_migrations(self.db_pool, applied_by=SENTRY_SERVICE_NAME)
+
+    async def verify_schema_current(self, *, service_name: str) -> None:
+        """Fail fast when the database schema does not match the repo head."""
+        if self.db_pool is None:
+            raise RuntimeError("Worker not initialized - call initialize() first")
+        await verify_schema_current(self.db_pool, service_name=service_name)
 
     async def shutdown(self) -> None:
         """Cleanup job queue and database connection pool."""

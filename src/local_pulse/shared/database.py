@@ -214,6 +214,13 @@ async def register_pgvector(conn: asyncpg.Connection) -> None:
 
     @param conn: asyncpg connection
     """
+    vector_type_exists = await conn.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'vector')"
+    )
+    if not vector_type_exists:
+        logger.info("Skipping pgvector adapter registration: vector type is not installed")
+        return
+
     if register_vector is None:
         raise ModuleNotFoundError(
             "pgvector is not installed. Install pgvector to enable vector type support."

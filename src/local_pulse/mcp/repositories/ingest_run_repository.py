@@ -53,7 +53,8 @@ def _ingest_schema_missing_error() -> MCPError:
         code=-32603,
         message=(
             "MCP ingest persistence is not initialized (missing table mcp_ingest_runs). "
-            f"Server operator must apply migration {MCP_INGEST_RUNS_MIGRATION_ID}."
+            "Deploy queue-worker so startup migrations can run. "
+            f"Expected migration: {MCP_INGEST_RUNS_MIGRATION_ID}."
         ),
         http_status=500,
     )
@@ -64,7 +65,8 @@ def _ingest_schema_drift_error() -> MCPError:
         code=-32603,
         message=(
             "MCP ingest persistence schema mismatch detected (legacy mcp_ingest_runs shape). "
-            f"Server operator must apply migration {MCP_INGEST_RUNS_MIGRATION_ID}."
+            "Deploy queue-worker so startup migrations can run. "
+            f"Expected migration: {MCP_INGEST_RUNS_MIGRATION_ID}."
         ),
         http_status=500,
     )
@@ -82,7 +84,8 @@ def _map_ingest_schema_error(exc: Exception) -> MCPError | None:
                 code=-32603,
                 message=(
                     "MCP ingest persistence schema mismatch: mcp_ingest_runs.user_id is NOT NULL. "
-                    f"Server operator must apply migration {MCP_INGEST_RUNS_MIGRATION_ID}."
+                    "Deploy queue-worker so startup migrations can run. "
+                    f"Expected migration: {MCP_INGEST_RUNS_MIGRATION_ID}."
                 ),
                 http_status=500,
             )

@@ -190,6 +190,51 @@ class TestEnrichmentWorkerShutdown:
         await worker.shutdown()
 
 
+class TestEnrichmentWorkerSchemaLifecycle:
+    @pytest.mark.asyncio
+    async def test_run_startup_migrations_delegates_to_shared_runner(self) -> None:
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker, SENTRY_SERVICE_NAME
+
+        mock_config = MagicMock()
+        mock_config.database_url = "postgresql://test:test@localhost:5432/test"  # pragma: allowlist secret
+        mock_config.polling_interval = 10
+        mock_config.batch_size = 5
+        mock_config.storage_dir = "/tmp/storage"
+
+        worker = EnrichmentWorker(config=mock_config)
+        worker.db_pool = MagicMock()
+
+        with patch(
+            "local_pulse.enrichment_worker.worker.run_startup_migrations",
+            new=AsyncMock(return_value=("0001.sql",)),
+        ) as mock_run:
+            result = await worker.run_startup_migrations()
+
+        assert result == ("0001.sql",)
+        mock_run.assert_awaited_once_with(worker.db_pool, applied_by=SENTRY_SERVICE_NAME)
+
+    @pytest.mark.asyncio
+    async def test_verify_schema_current_delegates_to_shared_verifier(self) -> None:
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker
+
+        mock_config = MagicMock()
+        mock_config.database_url = "postgresql://test:test@localhost:5432/test"  # pragma: allowlist secret
+        mock_config.polling_interval = 10
+        mock_config.batch_size = 5
+        mock_config.storage_dir = "/tmp/storage"
+
+        worker = EnrichmentWorker(config=mock_config)
+        worker.db_pool = MagicMock()
+
+        with patch(
+            "local_pulse.enrichment_worker.worker.verify_schema_current",
+            new=AsyncMock(),
+        ) as mock_verify:
+            await worker.verify_schema_current(service_name="enrichment-worker")
+
+        mock_verify.assert_awaited_once_with(worker.db_pool, service_name="enrichment-worker")
+
+
 class TestEnrichmentWorkerPosterRepository:
     """Tests for EnrichmentWorker.poster_repository property."""
 
