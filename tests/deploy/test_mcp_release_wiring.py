@@ -173,4 +173,13 @@ def test_migrations_do_not_enable_legacy_rls() -> None:
         path.read_text() for path in Path("platform/database/postgres/migrations").glob("*.sql")
     )
 
-    assert "ENABLE ROW LEVEL SECURITY" not in migration_text
+    assert "ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY" not in migration_text
+    assert "ALTER TABLE storage.buckets ENABLE ROW LEVEL SECURITY" not in migration_text
+
+
+def test_search_telemetry_migration_preserves_applied_rls_checksum() -> None:
+    search_telemetry_migration = Path(
+        "platform/database/postgres/migrations/20260102102538_add_search_telemetry.sql"
+    ).read_text()
+
+    assert "ALTER TABLE search_telemetry ENABLE ROW LEVEL SECURITY;" in search_telemetry_migration

@@ -27,3 +27,5 @@ COMMENT ON TABLE search_telemetry IS 'Anonymized search telemetry for analytics 
 CREATE INDEX IF NOT EXISTS idx_search_telemetry_created_at ON search_telemetry (created_at);
 CREATE INDEX IF NOT EXISTS idx_search_telemetry_user_id ON search_telemetry (user_id);
 CREATE INDEX IF NOT EXISTS idx_search_telemetry_anon_id ON search_telemetry (anon_id);
+
+ALTER TABLE search_telemetry ENABLE ROW LEVEL SECURITY;
