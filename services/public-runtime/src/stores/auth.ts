@@ -166,6 +166,12 @@ function createAuthService(state: AuthStateStore): AuthService {
   const doRefresh = async (): Promise<void> => {
     try {
       const result = await refreshAccessToken();
+      if (!result) {
+        state.applySession(null);
+        state.clearProfile();
+        state.setProfileLoaded(true);
+        return;
+      }
       const expiresAt = Math.floor(Date.now() / 1000) + result.expires_in;
       state.applySession({ access_token: result.access_token, expires_at: expiresAt });
       state.setUser(mergeUserProfile(result.user, state.profile()));
@@ -216,25 +222,35 @@ function createAuthService(state: AuthStateStore): AuthService {
         return NOOP_CLEANUP;
       }
 
-      // Try to restore session from cookie via refresh endpoint
-      try {
-        const result = await refreshAccessToken();
-        const expiresAt = Math.floor(Date.now() / 1000) + result.expires_in;
-        state.applySession({ access_token: result.access_token, expires_at: expiresAt });
-        scheduleRefresh(result.expires_in);
-        state.setUser(mergeUserProfile(result.user, state.profile()));
+      if (config.session_cookie_present) {
+        try {
+          const result = await refreshAccessToken();
+          if (!result) {
+            state.applySession(null);
+            state.clearProfile();
+            state.setProfileLoaded(true);
+          } else {
+            const expiresAt = Math.floor(Date.now() / 1000) + result.expires_in;
+            state.applySession({ access_token: result.access_token, expires_at: expiresAt });
+            scheduleRefresh(result.expires_in);
+            state.setUser(mergeUserProfile(result.user, state.profile()));
 
-        state.setAuthEvent('SIGNED_IN');
-        void submitAuthCompletedTelemetry('authkit');
+            state.setAuthEvent('SIGNED_IN');
+            void submitAuthCompletedTelemetry('authkit');
 
-        // Fetch profile
-        const userProfile = await fetchProfile();
-        state.setProfile(userProfile);
-        state.setUser(mergeUserProfile(result.user, userProfile));
-        state.setProfileLoaded(true);
-      } catch {
-        // No valid session — user is not signed in
+            const userProfile = await fetchProfile();
+            state.setProfile(userProfile);
+            state.setUser(mergeUserProfile(result.user, userProfile));
+            state.setProfileLoaded(true);
+          }
+        } catch {
+          state.applySession(null);
+          state.clearProfile();
+          state.setProfileLoaded(true);
+        }
+      } else {
         state.applySession(null);
+        state.clearProfile();
         state.setProfileLoaded(true);
       }
 

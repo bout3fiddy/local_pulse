@@ -30,6 +30,7 @@ def build_auth_config_payload(
     values: AuthConfigValues,
     bypass_user: Mapping[str, Any] | None,
     bypass_token: str | None,
+    session_cookie_present: bool = False,
     provider: str = WORKOS_PROVIDER,
 ) -> dict[str, Any]:
     """Build the auth-config response payload for runtime clients."""
@@ -37,6 +38,7 @@ def build_auth_config_payload(
         "provider": provider,
         "workos_client_id": values.workos_client_id,
         "redirect_uri": values.redirect_uri,
+        "session_cookie_present": session_cookie_present,
     }
     if not bypass_user:
         return payload

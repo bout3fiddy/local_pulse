@@ -103,6 +103,10 @@ describe('workos client', () => {
 
       const result = await refreshAccessToken();
 
+      expect(result).not.toBeNull();
+      if (!result) {
+        throw new Error('Expected refresh result');
+      }
       expect(mockFetch).toHaveBeenCalledWith('/auth/refresh', {
         method: 'POST',
         credentials: 'include',
@@ -125,6 +129,20 @@ describe('workos client', () => {
       const { refreshAccessToken } = await loadWorkosModule();
 
       await expect(refreshAccessToken()).rejects.toThrow('Session expired');
+
+      vi.unstubAllGlobals();
+    });
+
+    it('returns null when refresh reports no active session', async () => {
+      const mockFetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 204,
+      });
+      vi.stubGlobal('fetch', mockFetch);
+
+      const { refreshAccessToken } = await loadWorkosModule();
+
+      await expect(refreshAccessToken()).resolves.toBeNull();
 
       vi.unstubAllGlobals();
     });

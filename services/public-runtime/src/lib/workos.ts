@@ -48,11 +48,14 @@ export interface RefreshResult {
   user: AuthUser;
 }
 
-export async function refreshAccessToken(): Promise<RefreshResult> {
+export async function refreshAccessToken(): Promise<RefreshResult | null> {
   const response = await fetch('/auth/refresh', {
     method: 'POST',
     credentials: 'include', // send session cookie
   });
+  if (response.status === 204) {
+    return null;
+  }
   if (!response.ok) {
     throw new Error('Session expired');
   }

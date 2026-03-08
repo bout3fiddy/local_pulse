@@ -1,12 +1,12 @@
 """Tests for WorkOS OAuth callback, logout, and refresh endpoints."""
 
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from fastapi import HTTPException
 
 from local_pulse.public_runtime.api import auth_routes
+from local_pulse.shared.auth_config import AuthConfigValues
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -191,22 +191,19 @@ async def test_auth_refresh_returns_new_token(monkeypatch: pytest.MonkeyPatch) -
 
 
 @pytest.mark.asyncio
-async def test_auth_refresh_no_cookie_returns_401(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Missing session cookie returns 401."""
+async def test_auth_refresh_no_cookie_returns_204() -> None:
+    """Missing session cookie returns 204 and clears the cookie."""
     mock_request = MagicMock()
     mock_request.cookies = {}
-    mock_response = MagicMock()
+    response = await auth_routes.auth_refresh(mock_request, MagicMock())
 
-    with pytest.raises(HTTPException) as exc_info:
-        await auth_routes.auth_refresh(mock_request, mock_response)
-
-    assert exc_info.value.status_code == 401
-    assert exc_info.value.detail == "No session cookie"
+    assert response.status_code == 204
+    assert "wos-session=\"\"" in response.headers.get("set-cookie", "")
 
 
 @pytest.mark.asyncio
-async def test_auth_refresh_expired_session_returns_401(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Expired session returns 401."""
+async def test_auth_refresh_expired_session_returns_204(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Expired session returns 204 and clears the cookie."""
     mock_result = SimpleNamespace(authenticated=False)
     mock_session = MagicMock()
     mock_session.refresh.return_value = mock_result
@@ -218,18 +215,15 @@ async def test_auth_refresh_expired_session_returns_401(monkeypatch: pytest.Monk
 
     mock_request = MagicMock()
     mock_request.cookies = {"wos-session": "expired-session"}
-    mock_response = MagicMock()
+    response = await auth_routes.auth_refresh(mock_request, MagicMock())
 
-    with pytest.raises(HTTPException) as exc_info:
-        await auth_routes.auth_refresh(mock_request, mock_response)
-
-    assert exc_info.value.status_code == 401
-    assert exc_info.value.detail == "Session expired"
+    assert response.status_code == 204
+    assert "wos-session=\"\"" in response.headers.get("set-cookie", "")
 
 
 @pytest.mark.asyncio
-async def test_auth_refresh_error_returns_401(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Error during refresh returns 401."""
+async def test_auth_refresh_error_returns_204(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Invalid session data returns 204 and clears the cookie."""
     mock_client = MagicMock()
     mock_client.user_management.load_sealed_session.side_effect = Exception("decryption failed")
     monkeypatch.setattr(auth_routes, "_get_workos_client", lambda: mock_client)
@@ -237,10 +231,32 @@ async def test_auth_refresh_error_returns_401(monkeypatch: pytest.MonkeyPatch) -
 
     mock_request = MagicMock()
     mock_request.cookies = {"wos-session": "corrupted-data"}
-    mock_response = MagicMock()
+    response = await auth_routes.auth_refresh(mock_request, MagicMock())
 
-    with pytest.raises(HTTPException) as exc_info:
-        await auth_routes.auth_refresh(mock_request, mock_response)
+    assert response.status_code == 204
+    assert "wos-session=\"\"" in response.headers.get("set-cookie", "")
 
-    assert exc_info.value.status_code == 401
-    assert exc_info.value.detail == "Session refresh failed"
+
+@pytest.mark.asyncio
+async def test_get_auth_config_reports_session_cookie_presence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Auth config reports whether the request includes a WorkOS session cookie."""
+    monkeypatch.setattr(
+        auth_routes,
+        "get_auth_config_values",
+        lambda: AuthConfigValues(
+            workos_client_id="client_test123",
+            redirect_uri="https://localpulse.nl/auth/callback",
+        ),
+    )
+    monkeypatch.setattr(auth_routes, "get_auth_bypass_user", lambda: None)
+    monkeypatch.setattr(auth_routes.settings, "auth_bypass_token", None)
+
+    mock_request = MagicMock()
+    mock_request.cookies = {"wos-session": "sealed-session"}
+
+    payload = await auth_routes.get_auth_config(mock_request)
+
+    assert payload["session_cookie_present"] is True
+    assert payload["workos_client_id"] == "client_test123"

@@ -3,7 +3,7 @@
 import logging
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from workos import WorkOSClient
 
@@ -43,6 +43,18 @@ def _set_session_cookie(response: Response, sealed_session: str) -> None:
     )
 
 
+def _clear_session_cookie(response: Response) -> None:
+    """Remove the sealed session cookie from the response."""
+    response.delete_cookie(_SESSION_COOKIE_NAME, path="/")
+
+
+def _unauthenticated_refresh_response() -> Response:
+    """Return a no-content refresh response for anonymous/expired sessions."""
+    response = Response(status_code=204)
+    _clear_session_cookie(response)
+    return response
+
+
 def _serialize_refresh_user_timestamp(value: Any) -> str | None:
     if value is None:
         return None
@@ -55,7 +67,7 @@ def _serialize_refresh_user_timestamp(value: Any) -> str | None:
 
 
 @router.get("/api/auth/config")
-async def get_auth_config() -> dict[str, Any]:
+async def get_auth_config(request: Request) -> dict[str, Any]:
     """
     Get authentication configuration for frontend.
 
@@ -65,6 +77,7 @@ async def get_auth_config() -> dict[str, Any]:
         values=get_auth_config_values(),
         bypass_user=get_auth_bypass_user(),
         bypass_token=settings.auth_bypass_token,
+        session_cookie_present=bool(request.cookies.get(_SESSION_COOKIE_NAME)),
     )
 
 
@@ -113,16 +126,16 @@ async def auth_logout(
         except Exception:
             pass
     response = RedirectResponse(url=redirect_url, status_code=302)
-    response.delete_cookie(_SESSION_COOKIE_NAME, path="/")
+    _clear_session_cookie(response)
     return response
 
 
-@router.post("/auth/refresh")
-async def auth_refresh(request: Request, response: Response) -> dict[str, Any]:
+@router.post("/auth/refresh", response_model=None)
+async def auth_refresh(request: Request, response: Response) -> Response | dict[str, Any]:
     """Refresh the WorkOS session and return a new access token."""
     cookie = request.cookies.get(_SESSION_COOKIE_NAME)
     if not cookie:
-        raise HTTPException(status_code=401, detail="No session cookie")
+        return _unauthenticated_refresh_response()
 
     workos = _get_workos_client()
     try:
@@ -132,7 +145,7 @@ async def auth_refresh(request: Request, response: Response) -> dict[str, Any]:
         )
         result = session.refresh()
         if not result.authenticated:
-            raise HTTPException(status_code=401, detail="Session expired")
+            return _unauthenticated_refresh_response()
 
         _set_session_cookie(response, result.sealed_session)
         resolved_user = await resolve_user_from_access_token(result.access_token)
@@ -151,8 +164,6 @@ async def auth_refresh(request: Request, response: Response) -> dict[str, Any]:
                 ),
             },
         }
-    except HTTPException:
-        raise
     except Exception as exc:
-        logger.error("Session refresh failed: %s", exc)
-        raise HTTPException(status_code=401, detail="Session refresh failed") from exc
+        logger.info("Session refresh treated as signed-out state: %s", exc)
+        return _unauthenticated_refresh_response()

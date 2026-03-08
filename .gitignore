@@ -153,7 +153,9 @@ fonts/
 *.woff2
 *.otf
 *.ttf
+!libs/web/design-system/assets/
 !libs/web/design-system/assets/fonts/
+!libs/web/design-system/assets/fonts/*.woff2
 !libs/web/design-system/assets/fonts/Chivo-Regular.woff2
 !libs/web/design-system/assets/fonts/Chivo-SemiBold.woff2
 !libs/web/design-system/assets/fonts/GeistMono-Regular.woff2

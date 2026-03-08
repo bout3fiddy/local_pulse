@@ -6,7 +6,7 @@
   "packageManager": "bun@1.3.5",
   "scripts": {
     "dev": "vite --host",
-    "build": "vite build",
+    "build": "vite build && mkdir -p dist/assets/fonts && cp ../../libs/web/design-system/assets/fonts/*.woff2 dist/assets/fonts/",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest",
