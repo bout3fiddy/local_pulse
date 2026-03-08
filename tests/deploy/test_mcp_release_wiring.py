@@ -25,6 +25,9 @@ def test_infra_docs_describe_cli_rollout_and_rollback() -> None:
     assert "railway redeploy --service <service> --yes" in infra_readme
     assert "startup migrations" in infra_readme
     assert "railway environment edit --service-config" in infra_agents
+    assert "detect_changed_services.sh --base-ref origin/main --railway-services" in infra_agents
+    assert "git status --short" in infra_agents
+    assert "merge to `main` does not trigger an in-repo release workflow" in infra_agents
     assert "queue-worker" in infra_agents
     assert "only service that applies startup migrations" in infra_agents
 
@@ -72,6 +75,7 @@ def test_changed_service_detection_tracks_current_runtime_surfaces_only() -> Non
     assert "promote.sh" not in detector
     assert "tf.sh" not in detector
     assert "railway.toml" in detector
+    assert "platform/database/postgres/migrations/*" in detector
     assert "src/local_pulse/ingestion/*" in detector
     assert "src/local_pulse/mcp/*" in detector
     assert "libs/web/design-system/*" in detector
@@ -82,7 +86,10 @@ def test_changed_service_detection_tracks_current_runtime_surfaces_only() -> Non
     assert "src/local_pulse/shared/*" in detector
     assert "src/local_pulse/pipeline/*" in detector
     assert "src/local_pulse/integrations/*" in detector
+    assert "--railway-services" in detector
     assert "do_enrichment=1" in detector
+    assert "out+=(queue-worker)" in detector
+    assert "out+=(enrichment-worker)" in detector
     assert "out+=(frontend)" in detector
     assert "out+=(enrichment)" in detector
     assert "out+=(ingestion)" not in detector

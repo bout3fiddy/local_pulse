@@ -22,6 +22,70 @@ Use this file for work in `platform/infra`.
 - Deploy from the repo root with Railway CLI. The canonical rollout order is `queue-worker`, then `enrichment-worker`, then `frontend`.
 - `frontend` and `enrichment-worker` must only verify schema state on startup; they do not run DDL.
 - Environment variables and secrets are managed with `railway variable ...`; the dashboard is fallback inspection tooling, not the canonical deploy path.
+- GitHub runs CI, not repo-owned auto-deploy. A merge to `main` does not trigger an in-repo release workflow.
+
+## Release latest changes workflow
+
+Use this workflow when the user asks to release, deploy, or ship the latest changes.
+
+1. Resolve the release source before touching Railway.
+   - `railway up` deploys the current checkout, including uncommitted local changes.
+   - Run `git status --short` first. If the tree is dirty and the user did not explicitly ask to deploy those local changes, stop and clarify.
+   - Production/default releases should come from `main`.
+   - Branch deploys are allowed only when the user explicitly asks to deploy the current branch.
+
+2. Refresh the comparison base and Railway context.
+   - `git fetch origin main`
+   - `railway status --json`
+   - Optional read-back before config-sensitive work: `railway environment config --json`
+
+3. Detect which Railway services actually need a release.
+   - Preferred command:
+     `./platform/infra/scripts/detect_changed_services.sh --base-ref origin/main --railway-services`
+   - This compares `HEAD` against the merge-base with `origin/main` and returns actual Railway services in safe rollout order.
+   - Current output contract:
+     - empty output: no Railway deploy required
+     - `frontend`: only the public runtime changed
+     - `queue-worker,enrichment-worker`: enrichment image or migration ownership changed
+     - `queue-worker,enrichment-worker,frontend`: shared/runtime-wide change affecting both images
+
+4. If you need the lower-level release buckets instead of direct service names, use:
+   - `./platform/infra/scripts/detect_changed_services.sh --base-ref origin/main`
+   - Map them as:
+     - `base` -> deploy `queue-worker`, `enrichment-worker`, `frontend`
+     - `enrichment` -> deploy `queue-worker`, then `enrichment-worker`
+     - `frontend` -> deploy `frontend`
+
+5. Deploy only the impacted services, preserving the returned order.
+   - Single-service example:
+     `railway up --service frontend --detach -m "release: <summary>"`
+   - Multi-service example from the detector output:
+     ```bash
+     services="$(./platform/infra/scripts/detect_changed_services.sh --base-ref origin/main --railway-services)"
+     for service in $(printf '%s' "${services}" | tr ',' ' '); do
+       railway up --service "${service}" --detach -m "release: <summary>"
+     done
+     ```
+   - Never deploy `frontend` before `queue-worker` when both are affected, because `queue-worker` owns startup migrations.
+
+6. Validate the release after rollout.
+   - `railway service status --all --json`
+   - `railway logs --service queue-worker --lines 200 --json` when `queue-worker` was deployed
+   - `railway logs --service enrichment-worker --lines 200 --json` when `enrichment-worker` was deployed
+   - `railway logs --service frontend --lines 200 --json` when `frontend` was deployed
+   - `curl -fsS https://localpulse.nl/health` when `frontend` was deployed
+
+7. Roll back only the failing service.
+   - `railway deployment list --service <service> --limit 10 --json`
+   - `railway redeploy --service <service> --yes`
+
+## Changed-service heuristics
+
+- `services/public-runtime/*`, `src/local_pulse/public_runtime/*`, `src/local_pulse/ingestion/*`, `src/local_pulse/mcp/*`, and `libs/web/design-system/*` imply `frontend`.
+- `services/enrichment-worker/*` and `src/local_pulse/enrichment_worker/*` imply `queue-worker` and `enrichment-worker`.
+- `src/local_pulse/shared/*`, `src/local_pulse/pipeline/*`, `src/local_pulse/integrations/*`, `platform/database/postgres/migrations/*`, `railway.toml`, and `platform/infra/deploy/dockerfiles/Dockerfile.base` imply both runtime surfaces, so release all affected services.
+- `platform/infra/deploy/dockerfiles/Dockerfile.frontend` implies `frontend`.
+- `platform/infra/deploy/dockerfiles/Dockerfile.enrichment` implies `queue-worker` and `enrichment-worker`.
 
 ## Deep links
 
