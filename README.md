@@ -283,32 +283,35 @@ In development, Vite proxies `/api/*` requests to FastAPI. In production, both a
 
 - Bun 1.3+
 - Python 3.11+
-- Supabase environment variables configured in `.env`
+- Docker Desktop (for local Postgres + MinIO)
+- Optional API keys in `.env` such as `OPENROUTER_API_KEY`
 
-**Start the backend (FastAPI):**
-
-```bash
-cd services/public-runtime
-./start.sh
-```
-
-This launches the FastAPI API server on port 8000.
-
-**Start the frontend (SolidJS SPA):**
+**Start the full local web stack:**
 
 ```bash
-cd services/public-runtime
-bun install
-bun run dev
+./scripts/local/start.sh
 ```
 
-This launches Vite dev server on port 3000 with hot module replacement.
+This script starts:
+
+- local Postgres on `localhost:54322`
+- local MinIO on `localhost:9000`
+- FastAPI API on `localhost:8000`
+- ingestion API on `localhost:8001`
+- MCP API on `localhost:8004`
+- Vite dev server on `localhost:3000`
 
 **Access the application:**
 
 - Frontend SPA: http://localhost:3000
 - API endpoints: http://localhost:8000/api/*
 - Health check: http://localhost:8000/health
+
+To stop the app processes, press `Ctrl+C`. To stop local infra too, run:
+
+```bash
+docker compose down
+```
 
 ### Frontend Features
 

@@ -340,7 +340,7 @@ class Database(AsyncDatabaseFacade):
         Generate URL for poster image.
 
         Handles storage backends:
-        - Supabase Storage URLs (https://xxx.supabase.co/...) - pass through
+        - Allowlisted R2/CDN public URLs - pass through
         - Local filesystem paths - serve via mounted static files
         """
         try:

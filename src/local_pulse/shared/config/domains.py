@@ -95,16 +95,7 @@ class StorageDomain(BaseModel):
     r2_secret_access_key: str | None
     r2_bucket_name: str | None
     r2_public_url: str | None
-
-
-class SupabaseDomain(BaseModel):
-    supabase_url: str | None
-    supabase_browser_url: str | None
-    database_url: str | None
-    supabase_publishable_key: str | None
-    supabase_secret_key: str | None
-    supabase_storage_bucket: str | None
-    supabase_storage_cache_control_seconds: int
+    poster_cdn_public_url: str | None
 
 
 class EnrichmentDomain(BaseModel):
@@ -186,7 +177,6 @@ class SettingsDomains(BaseModel):
     analytics: AnalyticsDomain
     external_apis: ExternalApiDomain
     storage: StorageDomain
-    supabase: SupabaseDomain
     enrichment: EnrichmentDomain
     dedupe: DedupeDomain
     locale: LocaleDomain

@@ -1,8 +1,8 @@
 """Tests for frontend configuration helpers."""
 
 
-from types import SimpleNamespace
 from unittest.mock import patch
+from types import SimpleNamespace
 
 import pytest
 
@@ -10,18 +10,15 @@ from local_pulse.public_runtime import config as frontend_config
 
 APP_NAME = "Local Pulse"
 INGESTION_URL = "https://ingestion.test"
-SUPABASE_SECRET = "secret-key"
 SUPABASE_DB_URL = "postgresql://user:pass@host/db"
 POSTER_STORAGE_DIR = "/tmp/posters"
 
 
 def test_getters_return_settings_values(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(frontend_config.settings, "supabase_secret_key", SUPABASE_SECRET)
     monkeypatch.setattr(frontend_config.settings, "database_url", SUPABASE_DB_URL)
     monkeypatch.setattr(frontend_config.settings, "poster_storage_dir", POSTER_STORAGE_DIR)
     monkeypatch.setattr(frontend_config.settings, "visual_test_mode", True)
 
-    assert frontend_config.get_supabase_secret_key() == SUPABASE_SECRET
     assert frontend_config.get_database_url() == SUPABASE_DB_URL
     assert frontend_config.get_poster_storage_dir() == POSTER_STORAGE_DIR
     assert frontend_config.is_visual_test_mode() is True

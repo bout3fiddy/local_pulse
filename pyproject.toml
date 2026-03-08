@@ -33,7 +33,6 @@ dependencies = [
     # Database
     "asyncpg>=0.30.0",
     "pgvector>=0.4.1",
-    "supabase>=2.26.0",
     # Cloud storage (R2 via S3-compatible API)
     "boto3>=1.35.0",
     # Vision/image processing

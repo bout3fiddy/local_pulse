@@ -18,7 +18,6 @@ from local_pulse.shared.config.domains import (
     ServiceUrlsDomain,
     SettingsDomains,
     StorageDomain,
-    SupabaseDomain,
 )
 
 __all__ = [
@@ -34,5 +33,4 @@ __all__ = [
     "ServiceUrlsDomain",
     "SettingsDomains",
     "StorageDomain",
-    "SupabaseDomain",
 ]

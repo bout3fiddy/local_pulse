@@ -18,6 +18,16 @@ def test_database_url_field_accepts_database_url_env() -> None:
         assert settings.database_url == "postgresql://user:pass@localhost:5432/db"
 
 
+def test_database_url_field_does_not_accept_supabase_database_url_alias() -> None:
+    with patch.dict(
+        os.environ,
+        {"SUPABASE_DATABASE_URL": "postgresql://user:pass@localhost:5432/db"},
+        clear=True,
+    ):
+        settings = get_settings()
+        assert settings.database_url is None
+
+
 def test_poster_storage_dir_falls_back_to_storage_dir() -> None:
     with patch.dict(os.environ, {"STORAGE_DIR": "/app/storage/posters"}, clear=True):
         settings = get_settings()

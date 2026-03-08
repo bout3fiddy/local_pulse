@@ -9,11 +9,6 @@ from local_pulse.shared.settings import get_settings as get_shared_settings
 logger = logging.getLogger(__name__)
 
 
-def get_supabase_secret_key() -> str | None:
-    """Get Supabase service role key for backend."""
-    return settings.supabase_secret_key
-
-
 def get_database_url() -> str | None:
     """Get database URL (env or Secret Manager)."""
     return settings.database_url

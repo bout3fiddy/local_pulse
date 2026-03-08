@@ -25,7 +25,6 @@ from local_pulse.shared.config.domains import (
     ServiceUrlsDomain,
     SettingsDomains,
     StorageDomain,
-    SupabaseDomain,
 )
 from local_pulse.shared.secrets import get_secret
 
@@ -73,7 +72,6 @@ DEFAULT_POSTER_STORAGE_DIR_LOCAL = "storage/posters"
 DEFAULT_AVATAR_BUCKET_NAME = "user-avatars"
 DEFAULT_AVATAR_STORAGE_PREFIX = "avatars"
 DEFAULT_DRAFTS_BUCKET_NAME = "drafts"
-DEFAULT_SUPABASE_STORAGE_CACHE_CONTROL_SECONDS = 31_536_000
 DEFAULT_FRONTEND_DIST_DIR = "services/public-runtime/dist"
 DEFAULT_ANALYTICS_RAW_RETENTION_DAYS = 90
 DEFAULT_ANALYTICS_ROLLUP_RETENTION_DAYS = 365
@@ -574,41 +572,16 @@ class Settings(BaseSettings):
         default=None,
         description="R2 public URL prefix for serving stored objects (e.g. custom domain or r2.dev URL).",
     )
-
-    # ---------------------------------------------------------------------
-    # Supabase configuration
-    # ---------------------------------------------------------------------
-
-    supabase_url: str | None = Field(
-        default_factory=lambda: get_secret("SUPABASE_URL"),
-        description="Supabase project URL (required for Supabase client).",
-    )
-    supabase_browser_url: str | None = Field(
+    poster_cdn_public_url: str | None = Field(
         default=None,
-        description="Browser-safe Supabase URL (falls back to SUPABASE_URL).",
+        validation_alias="POSTER_CDN_PUBLIC_URL",
+        description="Optional CDN alias for published poster/media public URLs.",
     )
+
     database_url: str | None = Field(
-        default_factory=lambda: get_secret("DATABASE_URL") or get_secret("SUPABASE_DATABASE_URL"),
-        validation_alias=AliasChoices("DATABASE_URL", "SUPABASE_DATABASE_URL"),
+        default_factory=lambda: get_secret("DATABASE_URL"),
+        validation_alias="DATABASE_URL",
         description="PostgreSQL connection string.",
-    )
-    supabase_publishable_key: str | None = Field(
-        default_factory=lambda: get_secret("SUPABASE_PUBLISHABLE_KEY"),
-        description="Supabase anon/public key used by frontend.",
-    )
-    supabase_secret_key: str | None = Field(
-        default_factory=lambda: get_secret("SUPABASE_SECRET_KEY"),
-        description="Supabase service role key used by backend.",
-    )
-    supabase_storage_bucket: str | None = Field(
-        default=None,
-        description="Supabase Storage bucket name for posters/avatars.",
-    )
-    supabase_storage_cache_control_seconds: int = Field(
-        DEFAULT_SUPABASE_STORAGE_CACHE_CONTROL_SECONDS,
-        validation_alias="SUPABASE_STORAGE_CACHE_CONTROL_SECONDS",
-        description="Cache-Control max-age (seconds) for Supabase Storage uploads.",
-        ge=0,
     )
     # ---------------------------------------------------------------------
     # GCP / Enrichment configuration
@@ -1044,15 +1017,7 @@ class Settings(BaseSettings):
                 r2_secret_access_key=self.r2_secret_access_key,
                 r2_bucket_name=self.r2_bucket_name,
                 r2_public_url=self.r2_public_url,
-            ),
-            supabase=SupabaseDomain(
-                supabase_url=self.supabase_url,
-                supabase_browser_url=self.supabase_browser_url,
-                database_url=self.database_url,
-                supabase_publishable_key=self.supabase_publishable_key,
-                supabase_secret_key=self.supabase_secret_key,
-                supabase_storage_bucket=self.supabase_storage_bucket,
-                supabase_storage_cache_control_seconds=self.supabase_storage_cache_control_seconds,
+                poster_cdn_public_url=self.poster_cdn_public_url,
             ),
             enrichment=EnrichmentDomain(
                 openrouter_api_key=self.openrouter_api_key,
