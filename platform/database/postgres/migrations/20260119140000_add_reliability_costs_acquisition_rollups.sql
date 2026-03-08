@@ -140,11 +140,4 @@ COMMENT ON TABLE ga_daily_geo_device IS 'Daily GA4 geo + device metrics cached f
 CREATE INDEX IF NOT EXISTS idx_ga_daily_geo_device_day
     ON ga_daily_geo_device (day);
 
--- RLS: keep rollups admin-only by default
-ALTER TABLE ops_sentry_project_stats_daily ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ops_sentry_top_issues_daily ENABLE ROW LEVEL SECURITY;
-ALTER TABLE finance_costs_daily ENABLE ROW LEVEL SECURITY;
-ALTER TABLE finance_gcp_costs_daily ENABLE ROW LEVEL SECURITY;
-ALTER TABLE finance_openrouter_usage_daily ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ga_daily_acquisition ENABLE ROW LEVEL SECURITY;
-ALTER TABLE ga_daily_geo_device ENABLE ROW LEVEL SECURITY;
+-- Rollups are restricted to trusted admin tooling at the application/connection layer.

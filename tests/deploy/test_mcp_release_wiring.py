@@ -166,3 +166,11 @@ def test_migrations_do_not_reference_supabase_auth_schema() -> None:
     assert "REFERENCES auth.users" not in migration_text
     assert "auth.jwt()" not in migration_text
     assert "extensions.unaccent(" not in migration_text
+
+
+def test_migrations_do_not_enable_legacy_rls() -> None:
+    migration_text = "\n".join(
+        path.read_text() for path in Path("platform/database/postgres/migrations").glob("*.sql")
+    )
+
+    assert "ENABLE ROW LEVEL SECURITY" not in migration_text

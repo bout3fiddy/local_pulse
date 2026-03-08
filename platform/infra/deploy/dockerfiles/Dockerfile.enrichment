@@ -19,8 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && useradd --create-home --shell /bin/bash --uid 1000 appuser \
     && rm -rf /var/lib/apt/lists/*
 
-# Install enrichment-specific Python dependencies
-# (base already has fastapi, uvicorn, asyncpg, sentry-sdk, python-dateutil, etc.)
+# Install enrichment-specific Python dependencies from this service's requirements file.
 COPY services/enrichment-worker/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
