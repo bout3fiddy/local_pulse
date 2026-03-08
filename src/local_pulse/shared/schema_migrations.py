@@ -15,6 +15,7 @@ MIGRATION_TABLE_FQN = f"public.{MIGRATION_TABLE_NAME}"
 _ADVISORY_LOCK_KEY = 6_468_196_066_741_523_721
 _LOCK_POLL_INTERVAL_SECONDS = 0.25
 _LOCK_TIMEOUT_SECONDS = 30.0
+_MIGRATION_SEARCH_PATH = "public, extensions"
 
 
 class SchemaMigrationError(RuntimeError):
@@ -222,6 +223,10 @@ async def _fetch_applied_migrations(conn: asyncpg.Connection) -> dict[str, str]:
     return {str(row["filename"]): str(row["checksum"]) for row in rows}
 
 
+async def _set_migration_search_path(conn: asyncpg.Connection) -> None:
+    await conn.execute(f"SET search_path TO {_MIGRATION_SEARCH_PATH}")
+
+
 async def run_startup_migrations(
     pool: asyncpg.Pool,
     *,
@@ -233,6 +238,7 @@ async def run_startup_migrations(
         await _acquire_advisory_lock(conn, timeout_seconds=lock_timeout_seconds)
         try:
             await _ensure_migration_table(conn)
+            await _set_migration_search_path(conn)
             applied = await _fetch_applied_migrations(conn)
             applied_names = set(applied)
             ran: list[str] = []

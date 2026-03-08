@@ -62,6 +62,7 @@ async def test_run_startup_migrations_applies_missing_files(
     assert applied == (second.filename,)
     execute_calls = conn.execute.await_args_list
     assert any("CREATE TABLE IF NOT EXISTS public.schema_migrations" in args.args[0] for args in execute_calls)
+    assert any(args.args[0] == "SET search_path TO public, extensions" for args in execute_calls)
     assert any(args.args[0] == "SELECT 2" for args in execute_calls)
     assert any(
         "INSERT INTO public.schema_migrations" in args.args[0]
@@ -88,6 +89,7 @@ async def test_run_startup_migrations_records_comment_only_files_without_executi
 
     assert applied == (noop.filename,)
     execute_calls = conn.execute.await_args_list
+    assert any(args.args[0] == "SET search_path TO public, extensions" for args in execute_calls)
     assert not any(args.args[0] == noop.sql for args in execute_calls)
     assert any(
         "INSERT INTO public.schema_migrations" in args.args[0]
@@ -125,12 +127,13 @@ async def test_run_startup_migrations_executes_multi_statement_files_in_order(
     await schema_migrations.run_startup_migrations(pool, applied_by="queue-worker")
 
     execute_calls = [args.args[0] for args in conn.execute.await_args_list]
-    assert execute_calls[1] == 'CREATE EXTENSION IF NOT EXISTS "unaccent"'
-    assert "CREATE OR REPLACE FUNCTION public.immutable_unaccent" in execute_calls[2]
-    assert "SELECT unaccent(input);" in execute_calls[2]
-    assert (
-        execute_calls[3]
-        == "ALTER TABLE posters ADD COLUMN IF NOT EXISTS search_tsv_simple tsvector"
+    search_path_index = execute_calls.index("SET search_path TO public, extensions")
+    first_statement_index = execute_calls.index('CREATE EXTENSION IF NOT EXISTS "unaccent"')
+    assert search_path_index < first_statement_index
+    assert "CREATE OR REPLACE FUNCTION public.immutable_unaccent" in execute_calls[first_statement_index + 1]
+    assert "SELECT unaccent(input);" in execute_calls[first_statement_index + 1]
+    assert execute_calls[first_statement_index + 2] == (
+        "ALTER TABLE posters ADD COLUMN IF NOT EXISTS search_tsv_simple tsvector"
     )
 
 
