@@ -83,6 +83,25 @@ async def test_verify_workos_token_success() -> None:
 
 
 @pytest.mark.asyncio
+async def test_verify_workos_token_success_without_audience_claim() -> None:
+    """AuthKit tokens without aud still verify successfully."""
+    mock_keyset = MagicMock()
+    claims_without_aud = {k: v for k, v in VALID_CLAIMS.items() if k != "aud"}
+
+    with (
+        patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
+        patch(
+            "local_pulse.shared.workos_auth.jwt.decode",
+            return_value=_mock_jwt_decode(claims_without_aud),
+        ),
+    ):
+        result = await verify_workos_token("fake.jwt.token")
+
+    assert result["id"] == SAMPLE_WORKOS_USER_ID
+    assert result["email"] == SAMPLE_EMAIL
+
+
+@pytest.mark.asyncio
 async def test_verify_workos_token_invalid_issuer() -> None:
     """Token with wrong issuer is rejected."""
     bad_claims = {**VALID_CLAIMS, "iss": "https://evil.example.com/"}

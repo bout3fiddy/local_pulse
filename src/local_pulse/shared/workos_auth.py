@@ -44,16 +44,41 @@ async def _fetch_jwks() -> KeySet:
 
 
 def _claims_registry() -> JWTClaimsRegistry:
-    client_id = settings.workos_client_id
-    if not client_id:
-        raise RuntimeError("WORKOS_CLIENT_ID is required for JWT verification")
     return JWTClaimsRegistry(
         leeway=30,
         iss={"essential": True, "value": WORKOS_ISSUER},
-        aud={"essential": True, "value": client_id},
         sub={"essential": True},
         exp={"essential": True},
     )
+
+
+def _validate_optional_audience(payload: dict[str, Any]) -> None:
+    """
+    Validate `aud` only when WorkOS includes it.
+
+    AuthKit session access tokens are verified against a client-scoped JWKS URL and
+    do not consistently include an `aud` claim. Accept the documented token shape,
+    but still reject a mismatched audience when the claim is present.
+    """
+    audience = payload.get("aud")
+    if audience is None:
+        return
+
+    client_id = settings.workos_client_id
+    if not client_id:
+        raise RuntimeError("WORKOS_CLIENT_ID is required for JWT verification")
+
+    if isinstance(audience, str):
+        if audience != client_id:
+            raise ValueError("Invalid aud claim")
+        return
+
+    if isinstance(audience, list):
+        if client_id not in audience:
+            raise ValueError("Invalid aud claim")
+        return
+
+    raise ValueError("Invalid aud claim type")
 
 
 async def verify_workos_token(token: str, *, _is_retry: bool = False) -> dict[str, Any]:
@@ -74,6 +99,7 @@ async def verify_workos_token(token: str, *, _is_retry: bool = False) -> dict[st
 
     payload = claims.claims
     _claims_registry().validate(payload)
+    _validate_optional_audience(payload)
 
     user_id = str(payload.get("sub") or "").strip()
     email = payload.get("email", "")
