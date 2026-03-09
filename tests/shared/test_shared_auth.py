@@ -198,6 +198,44 @@ async def test_get_optional_user_returns_user() -> None:
 
 
 @pytest.mark.asyncio
+async def test_authenticate_user_email_uses_verified_email_without_db_resolution() -> None:
+    with (
+        patch(
+            "local_pulse.shared.auth.verify_workos_token",
+            new_callable=AsyncMock,
+            return_value={"email": " User@Example.com "},
+        ),
+        patch(
+            "local_pulse.shared.auth.resolve_user_from_access_token",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("should not be called"),
+        ) as mock_resolve_user,
+    ):
+        from local_pulse.shared.auth import authenticate_user_email
+
+        result = await authenticate_user_email(f"{AUTH_HEADER_PREFIX}{TEST_TOKEN}.jwt.value")
+
+    assert result == TEST_EMAIL
+    mock_resolve_user.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_authenticate_user_email_maps_verification_errors_to_sign_in_prompt() -> None:
+    with patch(
+        "local_pulse.shared.auth.verify_workos_token",
+        new_callable=AsyncMock,
+        side_effect=RuntimeError("jwks unavailable"),
+    ):
+        from local_pulse.shared.auth import authenticate_user_email
+
+        with pytest.raises(HTTPException) as exc_info:
+            await authenticate_user_email(f"{AUTH_HEADER_PREFIX}{TEST_TOKEN}.jwt.value")
+
+    assert exc_info.value.status_code == HTTP_UNAUTHORIZED
+    assert exc_info.value.detail == "Invalid or expired token. Please sign in again."
+
+
+@pytest.mark.asyncio
 async def test_resolve_user_from_access_token_attaches_internal_user_id() -> None:
     verified_user = {
         "id": "workos-user-123",

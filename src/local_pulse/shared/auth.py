@@ -170,7 +170,7 @@ async def authenticate_user_email(
         raise HTTPException(status_code=401, detail=AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN)
 
     try:
-        user = await resolve_user_from_access_token(token)
+        user = await verify_workos_token(token)
         return require_email_claim(
             user.get("email"),
             missing_email_detail=AuthErrorMessages.TOKEN_MISSING_EMAIL,
