@@ -127,8 +127,9 @@ async def strip_infra_headers(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
     response = await call_next(request)
-    response.headers.pop("x-railway-edge", None)
-    response.headers.pop("x-railway-request-id", None)
+    for header in ("x-railway-edge", "x-railway-request-id"):
+        if header in response.headers:
+            del response.headers[header]
     return response
 
 
