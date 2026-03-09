@@ -8,9 +8,11 @@ from joserfc.errors import BadSignatureError, ExpiredTokenError, MissingClaimErr
 
 from local_pulse.shared.workos_auth import (
     JWKS_CACHE_TTL_SECONDS,
+    WORKOS_AUTHKIT_TOKEN_AUDIENCE,
     WORKOS_ISSUER,
     _fetch_jwks,
     clear_jwks_cache,
+    get_identity_map_entry,
     resolve_internal_user_id,
     verify_workos_token,
 )
@@ -117,6 +119,29 @@ async def test_verify_workos_token_accepts_configured_authkit_issuer() -> None:
 
     assert result["id"] == SAMPLE_WORKOS_USER_ID
     assert result["email"] == SAMPLE_EMAIL
+
+
+@pytest.mark.asyncio
+async def test_verify_workos_token_accepts_authkit_api_claims() -> None:
+    """Hosted AuthKit access tokens use the x/authkit issuer and audience."""
+    mock_keyset = MagicMock()
+    hosted_claims = {
+        "iss": WORKOS_AUTHKIT_TOKEN_AUDIENCE,
+        "aud": WORKOS_AUTHKIT_TOKEN_AUDIENCE,
+        "sub": SAMPLE_WORKOS_USER_ID,
+        "sid": SAMPLE_SESSION_ID,
+        "exp": int(time.time()) + 3600,
+        "iat": int(time.time()),
+    }
+
+    with (
+        patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
+        patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(hosted_claims)),
+    ):
+        result = await verify_workos_token("fake.jwt.token")
+
+    assert result["id"] == SAMPLE_WORKOS_USER_ID
+    assert result["email"] == ""
 
 
 @pytest.mark.asyncio
@@ -356,3 +381,19 @@ async def test_resolve_internal_user_id_brand_new_user() -> None:
 
     uuid.UUID(result)  # Will raise if not valid UUID
     assert pool.execute.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_get_identity_map_entry_returns_normalized_values() -> None:
+    pool = AsyncMock()
+    pool.fetchrow.return_value = {
+        "legacy_user_id": "550e8400-e29b-41d4-a716-446655440000",
+        "email": "User@Example.com",
+    }
+
+    result = await get_identity_map_entry(pool, "user_workos_123")
+
+    assert result == {
+        "legacy_user_id": "550e8400-e29b-41d4-a716-446655440000",
+        "email": "user@example.com",
+    }

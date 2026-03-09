@@ -156,6 +156,7 @@ async def test_auth_refresh_returns_new_token(monkeypatch: pytest.MonkeyPatch) -
         access_token="new-access-token",
         sealed_session="new-sealed-session",
         user=SimpleNamespace(
+            email="test@example.com",
             created_at="2026-03-01T12:00:00Z",
             last_sign_in_at="2026-03-02T12:00:00Z",
         ),
@@ -188,6 +189,10 @@ async def test_auth_refresh_returns_new_token(monkeypatch: pytest.MonkeyPatch) -
         "last_sign_in_at": "2026-03-02T12:00:00Z",
     }
     mock_response.set_cookie.assert_called_once()
+    auth_routes.resolve_user_from_access_token.assert_awaited_once_with(
+        "new-access-token",
+        fallback_email="test@example.com",
+    )
 
 
 @pytest.mark.asyncio
@@ -199,6 +204,7 @@ async def test_auth_refresh_unseals_token_when_sdk_omits_top_level_access_token(
         authenticated=True,
         sealed_session="new-sealed-session",
         user=SimpleNamespace(
+            email="test@example.com",
             created_at="2026-03-01T12:00:00Z",
             last_sign_in_at="2026-03-02T12:00:00Z",
         ),
@@ -226,6 +232,10 @@ async def test_auth_refresh_unseals_token_when_sdk_omits_top_level_access_token(
     assert result["access_token"] == "sealed-access-token"
     mock_session.unseal_data.assert_called_once_with("new-sealed-session", "test-password")
     mock_response.set_cookie.assert_called_once()
+    auth_routes.resolve_user_from_access_token.assert_awaited_once_with(
+        "sealed-access-token",
+        fallback_email="test@example.com",
+    )
 
 
 @pytest.mark.asyncio

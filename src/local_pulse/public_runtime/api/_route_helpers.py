@@ -17,9 +17,13 @@ from fastapi.responses import JSONResponse
 from local_pulse.public_runtime.api.error_responses import raise_internal_error
 from local_pulse.public_runtime.database import db
 from local_pulse.public_runtime.utils.perf_logging import log_timing, log_timing_always, start_timer
-from local_pulse.shared.auth import extract_bearer_token, get_auth_bypass_user, require_email_claim
+from local_pulse.shared.auth import (
+    extract_bearer_token,
+    get_auth_bypass_user,
+    require_email_claim,
+    resolve_user_from_access_token,
+)
 from local_pulse.shared.error_messages import AuthErrorMessages
-from local_pulse.shared.workos_auth import resolve_internal_user_id, verify_workos_token
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T")
@@ -58,21 +62,13 @@ def require_user_id(user: dict) -> str:
 
 
 async def _resolve_runtime_user_from_token(token: str) -> dict[str, Any]:
-    if not db.pool:
-        raise HTTPException(status_code=500, detail="Database unavailable")
-
     try:
-        user = await verify_workos_token(token)
+        user = await resolve_user_from_access_token(token)
         email = require_email_claim(
             user.get("email"),
             missing_email_detail=AuthErrorMessages.TOKEN_MISSING_EMAIL,
         )
-        workos_user_id = str(user.get("workos_user_id") or user.get("id") or "").strip()
-        if not workos_user_id:
-            raise HTTPException(status_code=401, detail="Token missing user id")
-        user["id"] = await resolve_internal_user_id(db.pool, workos_user_id, email)
         user["email"] = email
-        user["workos_user_id"] = workos_user_id
         return user
     except HTTPException:
         raise

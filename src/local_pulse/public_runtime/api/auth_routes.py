@@ -177,8 +177,12 @@ async def auth_refresh(request: Request, response: Response) -> Response | dict[
 
         access_token = _extract_refresh_access_token(session, result)
         _set_session_cookie(response, result.sealed_session)
-        resolved_user = await resolve_user_from_access_token(access_token)
         refreshed_user = getattr(result, "user", None)
+        refreshed_user_email = getattr(refreshed_user, "email", None)
+        resolved_user = await resolve_user_from_access_token(
+            access_token,
+            fallback_email=refreshed_user_email,
+        )
         return {
             "access_token": access_token,
             "expires_in": 300,
