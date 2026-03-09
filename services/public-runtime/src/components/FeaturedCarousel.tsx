@@ -124,6 +124,7 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
           event={props.event}
           class="featured-card-poster-image"
           dateBadgeSize="sm"
+          eager
         />
       </div>
 

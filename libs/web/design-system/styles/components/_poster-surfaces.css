@@ -149,13 +149,19 @@
   .poster-loading {
     position: absolute;
     inset: 0;
+    overflow: hidden;
+  }
+
+  .poster-loading::after {
+    content: '';
+    position: absolute;
+    inset: 0;
     background: linear-gradient(
       110deg,
       rgba(43, 42, 40, 0.03) 8%,
       rgba(43, 42, 40, 0.08) 18%,
       rgba(43, 42, 40, 0.03) 33%
     );
-    background-size: 200% 100%;
     animation: shimmer 1.5s infinite;
   }
 
