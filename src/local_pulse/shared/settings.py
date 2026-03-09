@@ -889,6 +889,11 @@ class Settings(BaseSettings):
         description="WorkOS OAuth callback URI.",
     )
 
+    @field_validator("workos_client_id", "workos_redirect_uri", mode="before")
+    @classmethod
+    def _normalize_workos_auth_strings(cls, value: object) -> object:
+        return _strip_wrapping_quotes(value)
+
     # ---------------------------------------------------------------------
     # Media buckets
     # ---------------------------------------------------------------------
