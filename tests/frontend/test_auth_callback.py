@@ -134,6 +134,7 @@ async def test_auth_logout_with_session_redirects_to_workos(monkeypatch: pytest.
     mock_client.user_management.load_sealed_session.return_value = mock_session
     monkeypatch.setattr(auth_routes, "_get_workos_client", lambda: mock_client)
     monkeypatch.setattr(auth_routes.settings, "workos_cookie_password", "test-password")
+    monkeypatch.setattr(auth_routes.settings, "site_url", "https://localpulse.nl")
 
     mock_request = MagicMock()
     mock_request.cookies = {"wos-session": "sealed-data"}
@@ -142,6 +143,9 @@ async def test_auth_logout_with_session_redirects_to_workos(monkeypatch: pytest.
 
     assert response.status_code == 302
     assert response.headers["location"] == "https://auth.workos.com/logout?session_id=abc"
+    mock_session.get_logout_url.assert_called_once_with(
+        return_to="https://localpulse.nl",
+    )
 
 
 # ---------------------------------------------------------------------------

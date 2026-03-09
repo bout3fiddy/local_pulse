@@ -158,7 +158,9 @@ async def auth_logout(
                 sealed_session=cookie,
                 cookie_password=settings.workos_cookie_password,
             )
-            redirect_url = session.get_logout_url()
+            redirect_url = session.get_logout_url(
+                return_to=settings.site_url,
+            )
         except Exception:
             pass
     response = RedirectResponse(url=redirect_url, status_code=302)
