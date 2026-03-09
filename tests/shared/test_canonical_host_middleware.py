@@ -19,6 +19,10 @@ def _build_app(site_url: str) -> FastAPI:
     async def event() -> dict[str, str]:
         return {"event": "true"}
 
+    @app.get("/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
     return app
 
 
@@ -78,3 +82,17 @@ async def test_preserves_path_and_query_on_redirect() -> None:
     location = response.headers["location"]
     assert "/events/e/test/" in location
     assert "q=music" in location
+
+
+@pytest.mark.asyncio
+async def test_health_path_skips_canonical_redirect() -> None:
+    app = _build_app("https://localpulse.nl")
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="https://internal.railway.app",
+        follow_redirects=False,
+    ) as client:
+        response = await client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}

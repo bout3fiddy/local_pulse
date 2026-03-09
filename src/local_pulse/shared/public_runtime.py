@@ -19,15 +19,25 @@ class CanonicalHostMiddleware(BaseHTTPMiddleware):
     versa).  The canonical hostname is derived from the ``SITE_URL`` setting.
     """
 
-    def __init__(self, app, *, site_url: str) -> None:  # type: ignore[no-untyped-def]
+    def __init__(
+        self,
+        app,
+        *,
+        site_url: str,
+        exempt_paths: tuple[str, ...] = ("/health",),
+    ) -> None:  # type: ignore[no-untyped-def]
         super().__init__(app)
         self._canonical_host = urlparse(site_url).hostname or ""
+        self._exempt_paths = exempt_paths
 
     async def dispatch(
         self,
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
+        if request.url.path in self._exempt_paths:
+            return await call_next(request)
+
         request_host = (request.headers.get("host") or "").split(":")[0].lower()
         if self._canonical_host and request_host and request_host != self._canonical_host:
             target_url = request.url.replace(hostname=self._canonical_host)
