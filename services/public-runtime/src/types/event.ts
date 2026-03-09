@@ -155,7 +155,7 @@ export interface PricingSummary {
  */
 export interface Poster {
   poster_id: string;
-  file_path: string;
+  file_path?: string | null;
   status: string;
   poster_text: string | null;
   overall_theme: string | null;
@@ -179,8 +179,8 @@ export interface PosterMedia {
   id: string;
   poster_id: string;
   media_type: 'image' | 'video';
-  storage_path: string | null;
-  preview_path: string | null;
+  storage_path?: string | null;
+  preview_path?: string | null;
   sort_order: number;
   is_primary: boolean;
   width: number | null;

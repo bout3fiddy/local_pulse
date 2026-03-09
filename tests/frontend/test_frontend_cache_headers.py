@@ -89,3 +89,22 @@ def test_csp_allows_wasm_eval_for_mcp_highlighting(monkeypatch: pytest.MonkeyPat
 
     csp_header = response.headers.get("Content-Security-Policy", "")
     assert "'wasm-unsafe-eval'" in csp_header
+
+
+def test_hsts_header_present_outside_local_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Production-mode responses should emit HSTS."""
+    client = _build_frontend_client(monkeypatch)
+    response = client.get(STATIC_ASSET_PATH)
+
+    assert (
+        response.headers.get("Strict-Transport-Security")
+        == "max-age=31536000; includeSubDomains; preload"
+    )
+
+
+def test_hsts_header_omitted_in_local_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    """LOCAL_MODE should not advertise HSTS on plain HTTP responses."""
+    client = _build_frontend_client(monkeypatch, local_mode=True)
+    response = client.get(STATIC_ASSET_PATH)
+
+    assert "Strict-Transport-Security" not in response.headers

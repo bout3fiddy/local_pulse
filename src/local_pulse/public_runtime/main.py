@@ -86,7 +86,7 @@ def _frontend_security_headers(_request: Request) -> dict[str, str]:
         img_src = f"{img_src} http://localhost:* http://127.0.0.1:*"
         media_src = f"{media_src} http://localhost:* http://127.0.0.1:*"
 
-    return {
+    headers = {
         "Content-Security-Policy": (
             "default-src 'self'; "
             "script-src 'self' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://unpkg.com "
@@ -100,13 +100,15 @@ def _frontend_security_headers(_request: Request) -> dict[str, str]:
             f"connect-src {connect_src} https://cdnjs.cloudflare.com https://maps.googleapis.com https://cdn.jsdelivr.net; "
             "font-src 'self' https://fonts.gstatic.com;"
         ),
-        "Strict-Transport-Security": "max-age=31536000; includeSubDomains; preload",
         "X-Content-Type-Options": "nosniff",
         "X-Frame-Options": "SAMEORIGIN",
         "Referrer-Policy": "strict-origin-when-cross-origin",
         "X-XSS-Protection": "1; mode=block",
         "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()",
     }
+    if not settings.local_mode:
+        headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload"
+    return headers
 
 
 # Initialize FastAPI app
