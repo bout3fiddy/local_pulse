@@ -4,7 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { resolve } from 'path';
 import { designSystemRoot } from './designSystemRoot';
 
-export const LEGACY_BUILD_TARGET = 'es2018';
+export const LEGACY_BUILD_TARGET = 'es2022';
 
 export default defineConfig({
   plugins: [
