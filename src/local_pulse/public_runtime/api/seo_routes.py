@@ -45,6 +45,31 @@ META_DESCRIPTION_TAG_REGEX = re.compile(
     re.IGNORECASE,
 )
 HEAD_CLOSE_TAG_REGEX = re.compile(r"</head>", re.IGNORECASE)
+OG_META_TAG_REGEX = re.compile(
+    r"""<meta\s+property=["']og:[^"']*["'][^>]*/?>""",
+    re.IGNORECASE,
+)
+TWITTER_META_TAG_REGEX = re.compile(
+    r"""<meta\s+name=["']twitter:[^"']*["'][^>]*/?>""",
+    re.IGNORECASE,
+)
+CANONICAL_LINK_TAG_REGEX = re.compile(
+    r"""<link\s+rel=["']canonical["'][^>]*/?>""",
+    re.IGNORECASE,
+)
+WEBSITE_JSONLD_REGEX = re.compile(
+    r"""<script\s+type=["']application/ld\+json["']>[^<]*"@type"\s*:\s*"WebSite"[^<]*</script>""",
+    re.IGNORECASE,
+)
+
+
+def _strip_baseline_seo_tags(document: str) -> str:
+    """Remove baseline OG/Twitter/canonical/WebSite JSON-LD tags before injecting event-specific ones."""
+    document = OG_META_TAG_REGEX.sub("", document)
+    document = TWITTER_META_TAG_REGEX.sub("", document)
+    document = CANONICAL_LINK_TAG_REGEX.sub("", document)
+    document = WEBSITE_JSONLD_REGEX.sub("", document)
+    return document
 
 
 def _normalize_request_path(path: str) -> str:
@@ -131,6 +156,7 @@ def _render_event_page_html(metadata: dict[str, object]) -> str:
     json_ld = metadata.get("json_ld")
 
     page_html = _load_frontend_index_html()
+    page_html = _strip_baseline_seo_tags(page_html)
     page_html = _replace_or_insert_tag(
         page_html,
         TITLE_TAG_REGEX,
@@ -176,12 +202,16 @@ def _render_event_page_html(metadata: dict[str, object]) -> str:
     return _insert_before_head_close(page_html, "\n".join(head_tags))
 
 
-async def _load_event_detail(city_slug: str | None, event_slug: str) -> EventDetail:
-    event_detail = await load_event_detail_by_slug(city_slug, event_slug)
-    if event_detail:
-        return event_detail
+async def _load_event_detail(city_slug: str | None, event_slug: str) -> EventDetail | None:
+    return await load_event_detail_by_slug(city_slug, event_slug)
 
-    raise HTTPException(status_code=404, detail="Event not found")
+
+_EVENT_NOT_FOUND_HTML = (
+    "<!DOCTYPE html><html><head><title>Event Not Found</title></head>"
+    "<body><h1>404 - Event Not Found</h1>"
+    "<p>The event you're looking for doesn't exist or has been removed.</p>"
+    "<a href='/'>Back to homepage</a></body></html>"
+)
 
 
 async def _render_event_detail_response(
@@ -191,6 +221,8 @@ async def _render_event_detail_response(
     event_slug: str,
 ) -> Response:
     event_detail = await _load_event_detail(city_slug, event_slug)
+    if event_detail is None:
+        return HTMLResponse(content=_EVENT_NOT_FOUND_HTML, status_code=404)
     metadata = build_event_page_metadata(event_detail)
 
     canonical_path = str(metadata["canonical_path"])
