@@ -189,9 +189,6 @@ async def auth_refresh(request: Request, response: Response) -> Response | dict[
             return _unauthenticated_refresh_response()
     except HTTPException:
         raise
-    except SessionRefreshServerError as exc:
-        logger.error("Session refresh unavailable: %s", exc, exc_info=True)
-        raise HTTPException(status_code=500, detail="Session refresh unavailable") from exc
     except Exception as exc:
         logger.info("Session refresh treated as signed-out state: %s", exc)
         return _unauthenticated_refresh_response()
