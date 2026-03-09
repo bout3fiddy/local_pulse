@@ -6,11 +6,13 @@ Local Pulse Frontend Web Application.
 
 import logging
 import os
+import re
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import FileResponse, Response
 
@@ -201,10 +203,41 @@ def _frontend_service_worker_response(file_path: Path) -> Response:
     return response
 
 
+_HOMEPAGE_HEAD_SNIPPET = "\n".join(
+    [
+        '<link rel="canonical" href="https://localpulse.nl/" />',
+        '<script type="application/ld+json">',
+        "{",
+        '  "@context": "https://schema.org",',
+        '  "@type": "WebSite",',
+        '  "name": "Local Pulse",',
+        '  "url": "https://localpulse.nl/",',
+        '  "description": "Discover local events, concerts, and cultural happenings",',
+        '  "potentialAction": {',
+        '    "@type": "SearchAction",',
+        '    "target": "https://localpulse.nl/?q={search_term_string}",',
+        '    "query-input": "required name=search_term_string"',
+        "  }",
+        "}",
+        "</script>",
+    ]
+)
+_HEAD_CLOSE_RE = re.compile(r"</head>", re.IGNORECASE)
+
+
 @app.get("/", include_in_schema=False)
 async def frontend_root() -> Response:
-    """Serve the SPA entrypoint."""
-    return _frontend_html_response(dist_dir / FRONTEND_INDEX_FILENAME)
+    """Serve the SPA entrypoint with canonical URL and WebSite JSON-LD."""
+    index_path = dist_dir / FRONTEND_INDEX_FILENAME
+    if not index_path.is_file():
+        raise HTTPException(status_code=404, detail="Frontend asset not found")
+    page_html = index_path.read_text(encoding="utf-8")
+    page_html = _HEAD_CLOSE_RE.sub(
+        lambda _: f"{_HOMEPAGE_HEAD_SNIPPET}\n</head>", page_html, count=1
+    )
+    response = HTMLResponse(content=page_html)
+    response.headers["Cache-Control"] = HTML_CACHE_CONTROL
+    return response
 
 
 @app.get(f"/{FRONTEND_SERVICE_WORKER_FILENAME}", include_in_schema=False)
