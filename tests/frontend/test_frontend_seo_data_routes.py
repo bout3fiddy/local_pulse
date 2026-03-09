@@ -21,7 +21,7 @@ from local_pulse.public_runtime.api.seo_routes import EXPIRED_EVENT_GRACE_DAYS
 def _future_event_detail() -> SimpleNamespace:
     """Build a non-expired event detail stub."""
     future_dt = datetime.now(timezone.utc) + timedelta(days=30)
-    return SimpleNamespace(event=SimpleNamespace(event_datetime=future_dt))
+    return SimpleNamespace(event=SimpleNamespace(event_datetime=future_dt, event_datetimes=None))
 
 
 @pytest.mark.asyncio
@@ -102,7 +102,24 @@ async def test_get_seo_event_by_slug_raises_404_when_missing() -> None:
 async def test_get_seo_event_by_slug_raises_410_for_expired_event() -> None:
     expired_dt = datetime.now(timezone.utc) - timedelta(days=EXPIRED_EVENT_GRACE_DAYS + 1)
     event_detail = SimpleNamespace(
-        event=SimpleNamespace(event_datetime=expired_dt),
+        event=SimpleNamespace(event_datetime=expired_dt, event_datetimes=None),
+    )
+
+    with patch(
+        "local_pulse.public_runtime.api.seo_data_routes.load_event_detail_by_slug",
+        new=AsyncMock(return_value=event_detail),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await get_seo_event_by_slug("old-event--id", city_slug="amsterdam")
+
+    assert exc_info.value.status_code == 410
+
+
+@pytest.mark.asyncio
+async def test_get_seo_event_by_slug_uses_event_datetimes_for_expiration() -> None:
+    expired_dt = datetime.now(timezone.utc) - timedelta(days=EXPIRED_EVENT_GRACE_DAYS + 1)
+    event_detail = SimpleNamespace(
+        event=SimpleNamespace(event_datetime=None, event_datetimes=[expired_dt]),
     )
 
     with patch(

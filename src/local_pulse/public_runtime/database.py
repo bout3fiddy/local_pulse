@@ -7,7 +7,7 @@ Database access layer.
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from datetime import timezone as datetime_timezone
 from typing import Any, TypedDict, cast
 
@@ -38,6 +38,7 @@ from local_pulse.public_runtime.services.poster_urls import build_poster_url
 from local_pulse.public_runtime.services.search_dictionary_service import SearchDictionaryService
 from local_pulse.public_runtime.services.search_plan_service import SearchPlan, extract_search_plan
 from local_pulse.public_runtime.services.slug_service import parse_event_slug
+from local_pulse.public_runtime.utils.event_expiration import EXPIRED_EVENT_GRACE_DAYS
 from local_pulse.public_runtime.utils.event_slug_matcher import (
     extract_city_from_row,
     row_matches_slug,
@@ -562,6 +563,9 @@ class Database(AsyncDatabaseFacade):
         if self.pool is None:
             raise RuntimeError("Database pool not initialized. Call connect() first.")
 
+        expiration_cutoff = datetime.now(datetime_timezone.utc) - timedelta(
+            days=EXPIRED_EVENT_GRACE_DAYS
+        )
         query = """
             SELECT
                 p.poster_id,
@@ -583,15 +587,29 @@ class Database(AsyncDatabaseFacade):
                 ) AS lastmod
             FROM posters p
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+            LEFT JOIN LATERAL (
+                SELECT MAX(dt) AS latest_event_datetime
+                FROM (
+                    SELECT NULLIF(p.search_blob->>'event_datetime', '')::timestamptz AS dt
+                    UNION ALL
+                    SELECT NULLIF(value, '')::timestamptz
+                    FROM jsonb_array_elements_text(
+                        CASE
+                            WHEN jsonb_typeof(p.search_blob->'event_datetimes') = 'array'
+                            THEN p.search_blob->'event_datetimes'
+                            ELSE '[]'::jsonb
+                        END
+                    ) AS value
+                ) AS event_dates
+            ) AS expiration_dates ON TRUE
             WHERE p.status = 'compiled'
                 AND p.search_blob IS NOT NULL
                 AND p.search_blob->>'title' IS NOT NULL
                 AND p.published = TRUE
                 AND (v.is_safe IS NULL OR v.is_safe = true)
                 AND (
-                    p.search_blob->>'event_datetime' IS NULL
-                    OR (p.search_blob->>'event_datetime')::timestamptz
-                        > NOW() - INTERVAL '7 days'
+                    expiration_dates.latest_event_datetime IS NULL
+                    OR expiration_dates.latest_event_datetime >= $4::timestamptz
                 )
             ORDER BY
                 COALESCE(
@@ -605,7 +623,7 @@ class Database(AsyncDatabaseFacade):
             OFFSET $2
         """
         async with self.pool.acquire() as conn:
-            rows = await conn.fetch(query, limit, offset, CONFIDENCE_THRESHOLD)
+            rows = await conn.fetch(query, limit, offset, CONFIDENCE_THRESHOLD, expiration_cutoff)
         return [dict(row) for row in rows]
 
     async def get_event_detail(

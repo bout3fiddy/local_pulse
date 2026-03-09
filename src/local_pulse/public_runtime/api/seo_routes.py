@@ -3,7 +3,7 @@
 import html
 import logging
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -26,6 +26,7 @@ from local_pulse.public_runtime.services.seo_url_service import (
     build_event_path_from_search_blob,
     to_absolute_url,
 )
+from local_pulse.public_runtime.utils import event_expiration
 from local_pulse.public_runtime.utils.json_object_coercion import coerce_json_object
 
 logger = logging.getLogger(__name__)
@@ -40,7 +41,7 @@ SITEMAP_MEDIA_TYPE = "application/xml"
 INDEXNOW_KEY_ROUTE_PATH = get_indexnow_key_path()
 FRONTEND_INDEX_FILENAME = "index.html"
 SITE_NAME = "Local Pulse"
-EXPIRED_EVENT_GRACE_DAYS = 7
+EXPIRED_EVENT_GRACE_DAYS = event_expiration.EXPIRED_EVENT_GRACE_DAYS
 TITLE_TAG_REGEX = re.compile(r"<title>.*?</title>", re.IGNORECASE | re.DOTALL)
 META_DESCRIPTION_TAG_REGEX = re.compile(
     r"""<meta\s+name=["']description["']\s+content=["'][^"']*["']\s*/?>""",
@@ -125,13 +126,18 @@ def _read_frontend_index_html(index_path: str, modified_at_ns: int) -> str:
     return Path(index_path).read_text(encoding="utf-8")
 
 
-def render_frontend_index_with_head_snippet(index_path: Path, snippet: str) -> str:
+def render_frontend_index_with_head_snippet(
+    index_path: Path,
+    snippet: str,
+    *,
+    strip_baseline_seo: bool = False,
+) -> str:
     """Read a frontend shell file and inject additional tags before </head>."""
     stat = index_path.stat()
-    return _insert_before_head_close(
-        _read_frontend_index_html(str(index_path), stat.st_mtime_ns),
-        snippet,
-    )
+    document = _read_frontend_index_html(str(index_path), stat.st_mtime_ns)
+    if strip_baseline_seo:
+        document = _strip_baseline_seo_tags(document)
+    return _insert_before_head_close(document, snippet)
 
 
 def _load_frontend_index_html() -> str:
@@ -235,13 +241,10 @@ _EVENT_GONE_HTML = (
 
 def _is_event_expired(event_detail: EventDetail) -> bool:
     """Check if an event is past its expiration grace period."""
-    event_dt = event_detail.event.event_datetime
-    if event_dt is None:
-        return False
-    if event_dt.tzinfo is None:
-        event_dt = event_dt.replace(tzinfo=timezone.utc)
-    cutoff = datetime.now(timezone.utc) - timedelta(days=EXPIRED_EVENT_GRACE_DAYS)
-    return event_dt < cutoff
+    return event_expiration.is_event_expired(
+        event_detail.event.event_datetime,
+        event_detail.event.event_datetimes,
+    )
 
 
 async def _render_event_detail_response(

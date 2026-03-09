@@ -3,7 +3,7 @@
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from workos import WorkOSClient
 
@@ -18,6 +18,10 @@ router = APIRouter()
 _SESSION_COOKIE_NAME = "wos-session"
 _SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 7  # 7 days
 _workos_client: WorkOSClient | None = None
+
+
+class SessionRefreshServerError(RuntimeError):
+    """Raised when the server cannot safely complete a session refresh."""
 
 
 def _get_workos_client() -> WorkOSClient:
@@ -68,18 +72,22 @@ def _extract_refresh_access_token(session: Any, refresh_result: Any) -> str:
 
     sealed_session = getattr(refresh_result, "sealed_session", None)
     if not isinstance(sealed_session, str) or not sealed_session.strip():
-        raise ValueError("Refresh result missing sealed session")
+        raise SessionRefreshServerError("Refresh result missing sealed session")
     if not settings.workos_cookie_password:
-        raise ValueError("WORKOS_COOKIE_PASSWORD is required to unseal WorkOS sessions")
+        raise SessionRefreshServerError(
+            "WORKOS_COOKIE_PASSWORD is required to unseal WorkOS sessions"
+        )
 
     unseal_data = getattr(session, "unseal_data", None)
     if not callable(unseal_data):
-        raise TypeError("Loaded WorkOS session cannot unseal refreshed session data")
+        raise SessionRefreshServerError(
+            "Loaded WorkOS session cannot unseal refreshed session data"
+        )
 
     session_payload = unseal_data(sealed_session, settings.workos_cookie_password)
     resolved_access_token = session_payload.get("access_token")
     if not isinstance(resolved_access_token, str) or not resolved_access_token.strip():
-        raise ValueError("Refreshed sealed session missing access_token")
+        raise SessionRefreshServerError("Refreshed sealed session missing access_token")
     return resolved_access_token
 
 
@@ -164,6 +172,9 @@ async def auth_refresh(request: Request, response: Response) -> Response | dict[
     cookie = request.cookies.get(_SESSION_COOKIE_NAME)
     if not cookie:
         return _unauthenticated_refresh_response()
+    if not settings.workos_cookie_password:
+        logger.error("Session refresh unavailable: WORKOS_COOKIE_PASSWORD is not configured")
+        raise HTTPException(status_code=500, detail="Session refresh unavailable")
 
     workos = _get_workos_client()
     try:
@@ -174,29 +185,39 @@ async def auth_refresh(request: Request, response: Response) -> Response | dict[
         result = session.refresh()
         if not result.authenticated:
             return _unauthenticated_refresh_response()
-
-        access_token = _extract_refresh_access_token(session, result)
-        _set_session_cookie(response, result.sealed_session)
-        refreshed_user = getattr(result, "user", None)
-        refreshed_user_email = getattr(refreshed_user, "email", None)
-        resolved_user = await resolve_user_from_access_token(
-            access_token,
-            fallback_email=refreshed_user_email,
-        )
-        return {
-            "access_token": access_token,
-            "expires_in": 300,
-            "user": {
-                "id": str(resolved_user.get("id") or ""),
-                "email": str(resolved_user.get("email") or ""),
-                "created_at": _serialize_refresh_user_timestamp(
-                    getattr(refreshed_user, "created_at", None)
-                ),
-                "last_sign_in_at": _serialize_refresh_user_timestamp(
-                    getattr(refreshed_user, "last_sign_in_at", None)
-                ),
-            },
-        }
+    except HTTPException:
+        raise
+    except SessionRefreshServerError as exc:
+        logger.error("Session refresh unavailable: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail="Session refresh unavailable") from exc
     except Exception as exc:
         logger.info("Session refresh treated as signed-out state: %s", exc)
         return _unauthenticated_refresh_response()
+
+    try:
+        access_token = _extract_refresh_access_token(session, result)
+    except SessionRefreshServerError as exc:
+        logger.error("Session refresh unavailable: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail="Session refresh unavailable") from exc
+
+    _set_session_cookie(response, result.sealed_session)
+    refreshed_user = getattr(result, "user", None)
+    refreshed_user_email = getattr(refreshed_user, "email", None)
+    resolved_user = await resolve_user_from_access_token(
+        access_token,
+        fallback_email=refreshed_user_email,
+    )
+    return {
+        "access_token": access_token,
+        "expires_in": 300,
+        "user": {
+            "id": str(resolved_user.get("id") or ""),
+            "email": str(resolved_user.get("email") or ""),
+            "created_at": _serialize_refresh_user_timestamp(
+                getattr(refreshed_user, "created_at", None)
+            ),
+            "last_sign_in_at": _serialize_refresh_user_timestamp(
+                getattr(refreshed_user, "last_sign_in_at", None)
+            ),
+        },
+    }

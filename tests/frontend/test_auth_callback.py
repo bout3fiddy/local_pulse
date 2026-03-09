@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from fastapi import HTTPException
 
 from local_pulse.public_runtime.api import auth_routes
 from local_pulse.shared.auth_config import AuthConfigValues
@@ -283,6 +284,48 @@ async def test_auth_refresh_error_returns_204(monkeypatch: pytest.MonkeyPatch) -
 
     assert response.status_code == 204
     assert "wos-session=\"\"" in response.headers.get("set-cookie", "")
+
+
+@pytest.mark.asyncio
+async def test_auth_refresh_requires_cookie_password(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Missing cookie password is a server misconfiguration, not a signed-out session."""
+    monkeypatch.setattr(auth_routes.settings, "workos_cookie_password", None)
+
+    mock_request = MagicMock()
+    mock_request.cookies = {"wos-session": "sealed-session"}
+
+    with pytest.raises(HTTPException) as exc_info:
+        await auth_routes.auth_refresh(mock_request, MagicMock())
+
+    assert exc_info.value.status_code == 500
+
+
+@pytest.mark.asyncio
+async def test_auth_refresh_propagates_refresh_payload_shape_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Malformed refresh payloads should surface as server errors instead of 204."""
+    mock_result = SimpleNamespace(
+        authenticated=True,
+        sealed_session="new-sealed-session",
+        user=SimpleNamespace(email="test@example.com"),
+    )
+    mock_session = MagicMock()
+    mock_session.refresh.return_value = mock_result
+    mock_session.unseal_data = None
+
+    mock_client = MagicMock()
+    mock_client.user_management.load_sealed_session.return_value = mock_session
+    monkeypatch.setattr(auth_routes, "_get_workos_client", lambda: mock_client)
+    monkeypatch.setattr(auth_routes.settings, "workos_cookie_password", "test-password")
+
+    mock_request = MagicMock()
+    mock_request.cookies = {"wos-session": "sealed-session"}
+
+    with pytest.raises(HTTPException) as exc_info:
+        await auth_routes.auth_refresh(mock_request, MagicMock())
+
+    assert exc_info.value.status_code == 500
 
 
 @pytest.mark.asyncio

@@ -32,6 +32,19 @@ def _workos_user_management_issuer(client_id: str) -> str:
     return _normalize_issuer(f"https://api.workos.com/user_management/{client_id}")
 
 
+def _audience_variants(value: str) -> set[str]:
+    stripped = value.strip()
+    if not stripped:
+        return set()
+
+    variants = {stripped}
+    if stripped.startswith(("http://", "https://")):
+        variants.add(_normalize_issuer(stripped))
+        if stripped.endswith("/"):
+            variants.add(stripped.rstrip("/"))
+    return variants
+
+
 def _get_jwks_url() -> str:
     client_id = settings.workos_client_id
     if not client_id:
@@ -95,22 +108,28 @@ def _validate_optional_audience(payload: dict[str, Any]) -> None:
     if audience is None:
         return
 
-    allowed_audiences = {WORKOS_AUTHKIT_TOKEN_AUDIENCE}
+    allowed_audiences = _audience_variants(WORKOS_AUTHKIT_TOKEN_AUDIENCE)
     client_id = settings.workos_client_id
     if client_id:
-        allowed_audiences.add(client_id)
-        allowed_audiences.add(f"https://api.workos.com/user_management/{client_id.strip()}")
+        allowed_audiences.update(_audience_variants(client_id))
+        allowed_audiences.update(
+            _audience_variants(f"https://api.workos.com/user_management/{client_id.strip()}")
+        )
     configured_issuer = settings.workos_token_issuer
     if isinstance(configured_issuer, str) and configured_issuer.strip():
-        allowed_audiences.add(configured_issuer.strip())
+        allowed_audiences.update(_audience_variants(configured_issuer))
 
     if isinstance(audience, str):
-        if audience not in allowed_audiences:
+        if not _audience_variants(audience).intersection(allowed_audiences):
             raise ValueError("Invalid aud claim")
         return
 
     if isinstance(audience, list):
-        if not any(candidate in allowed_audiences for candidate in audience):
+        if not any(
+            isinstance(candidate, str)
+            and _audience_variants(candidate).intersection(allowed_audiences)
+            for candidate in audience
+        ):
             raise ValueError("Invalid aud claim")
         return
 

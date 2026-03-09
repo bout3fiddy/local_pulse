@@ -139,12 +139,45 @@ def test_render_frontend_index_with_head_snippet_injects_content_before_head_clo
     )
 
 
-def _fake_event_detail(event_datetime: datetime | None = None) -> SimpleNamespace:
-    """Build a minimal fake event detail with the required event.event_datetime."""
-    if event_datetime is None:
+def test_render_frontend_index_with_head_snippet_can_strip_baseline_tags(tmp_path: Path) -> None:
+    index_path = tmp_path / "index.html"
+    index_path.write_text(
+        (
+            "<!doctype html><html><head>"
+            '<meta property="og:title" content="Local Pulse" />'
+            '<meta name="twitter:title" content="Local Pulse" />'
+            '<link rel="canonical" href="https://localpulse.nl/" />'
+            "</head><body></body></html>"
+        ),
+        encoding="utf-8",
+    )
+
+    html_doc = render_frontend_index_with_head_snippet(
+        index_path,
+        '<meta name="robots" content="noindex, nofollow" />',
+        strip_baseline_seo=True,
+    )
+
+    assert '<meta name="robots" content="noindex, nofollow" />' in html_doc
+    assert '<meta property="og:title" content="Local Pulse" />' not in html_doc
+    assert '<meta name="twitter:title" content="Local Pulse" />' not in html_doc
+    assert '<link rel="canonical" href="https://localpulse.nl/" />' not in html_doc
+
+
+def _fake_event_detail(
+    event_datetime: datetime | None = None,
+    event_datetimes: list[datetime] | None = None,
+) -> SimpleNamespace:
+    """Build a minimal fake event detail with the required event date fields."""
+    if event_datetime is None and event_datetimes is None:
         # Default to a future date so event is not expired
         event_datetime = datetime.now(timezone.utc) + timedelta(days=30)
-    return SimpleNamespace(event=SimpleNamespace(event_datetime=event_datetime))
+    return SimpleNamespace(
+        event=SimpleNamespace(
+            event_datetime=event_datetime,
+            event_datetimes=event_datetimes,
+        )
+    )
 
 
 @pytest.mark.asyncio
@@ -226,13 +259,31 @@ def test_is_event_expired_returns_false_for_future_event() -> None:
 
 
 def test_is_event_expired_returns_false_when_no_datetime() -> None:
-    detail = SimpleNamespace(event=SimpleNamespace(event_datetime=None))
+    detail = SimpleNamespace(event=SimpleNamespace(event_datetime=None, event_datetimes=None))
     assert _is_event_expired(detail) is False
 
 
 def test_is_event_expired_handles_naive_datetime() -> None:
     old_dt = datetime.utcnow() - timedelta(days=EXPIRED_EVENT_GRACE_DAYS + 1)  # noqa: DTZ003
     detail = _fake_event_detail(event_datetime=old_dt)
+    assert _is_event_expired(detail) is True
+
+
+def test_is_event_expired_uses_latest_multi_day_datetime() -> None:
+    old_start = datetime.now(timezone.utc) - timedelta(days=EXPIRED_EVENT_GRACE_DAYS + 10)
+    recent_end = datetime.now(timezone.utc) - timedelta(days=EXPIRED_EVENT_GRACE_DAYS - 1)
+    detail = _fake_event_detail(
+        event_datetime=old_start,
+        event_datetimes=[old_start, recent_end],
+    )
+
+    assert _is_event_expired(detail) is False
+
+
+def test_is_event_expired_uses_event_datetimes_when_primary_datetime_missing() -> None:
+    stale_end = datetime.now(timezone.utc) - timedelta(days=EXPIRED_EVENT_GRACE_DAYS + 1)
+    detail = _fake_event_detail(event_datetime=None, event_datetimes=[stale_end])
+
     assert _is_event_expired(detail) is True
 
 

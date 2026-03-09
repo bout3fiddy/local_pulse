@@ -12,11 +12,17 @@ from fastapi.testclient import TestClient
 from local_pulse.public_runtime.api import route_constants
 
 
-def build_frontend_client(monkeypatch: pytest.MonkeyPatch, dist_dir: Path) -> TestClient:
+def build_frontend_client(
+    monkeypatch: pytest.MonkeyPatch,
+    dist_dir: Path,
+    *,
+    site_url: str = "https://staging.localpulse.nl",
+) -> TestClient:
     """Create a TestClient for the frontend app with a custom dist directory."""
     monkeypatch.setenv("FRONTEND_DIST_DIR", str(dist_dir))
     monkeypatch.setenv("VISUAL_TEST_MODE", "true")
     monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
+    monkeypatch.setenv("SITE_URL", site_url)
 
     sentry_stub = SimpleNamespace(init=lambda *args, **kwargs: None)
     integration_stub = SimpleNamespace(
@@ -47,20 +53,67 @@ def test_frontend_root_serves_index(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     dist_dir = tmp_path / "dist"
     dist_dir.mkdir()
     (dist_dir / "index.html").write_text(
-        "<html><head><title>Local Pulse</title></head><body>Local Pulse</body></html>",
+        (
+            "<html><head><title>Local Pulse</title>"
+            '<meta property="og:title" content="Local Pulse — Discover Local Events" />'
+            '<meta property="og:url" content="https://localpulse.nl/" />'
+            '<meta name="twitter:card" content="summary" />'
+            "</head><body>Local Pulse</body></html>"
+        ),
         encoding="utf-8",
     )
     (dist_dir / "sw.js").write_text("self.addEventListener('fetch', () => {});", encoding="utf-8")
 
-    client = build_frontend_client(monkeypatch, dist_dir)
+    client = build_frontend_client(
+        monkeypatch,
+        dist_dir,
+        site_url="https://staging.localpulse.nl",
+    )
 
     response = client.get("/")
 
     assert response.status_code == 200
     assert "text/html" in response.headers.get("content-type", "")
     assert response.headers.get("Cache-Control") == route_constants.HTML_CACHE_CONTROL
-    assert '<link rel="canonical" href="https://localpulse.nl/" />' in response.text
+    assert '<link rel="canonical" href="https://staging.localpulse.nl/" />' in response.text
+    assert '<meta property="og:url" content="https://staging.localpulse.nl/" />' in response.text
+    assert 'content="https://localpulse.nl/"' not in response.text
+    assert '"url": "https://staging.localpulse.nl/"' in response.text
+    assert '"target": "https://staging.localpulse.nl/?q={search_term_string}"' in response.text
     assert '"@type": "WebSite"' in response.text
+
+
+def test_frontend_noindex_pages_strip_homepage_social_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Noindex legal pages should not keep homepage OG/Twitter metadata."""
+    dist_dir = tmp_path / "dist"
+    dist_dir.mkdir()
+    (dist_dir / "index.html").write_text(
+        (
+            "<html><head>"
+            '<meta property="og:title" content="Local Pulse" />'
+            '<meta property="og:url" content="https://localpulse.nl/" />'
+            '<meta name="twitter:title" content="Local Pulse" />'
+            '<link rel="canonical" href="https://localpulse.nl/" />'
+            '<script type="application/ld+json">{"@type":"WebSite"}</script>'
+            "</head><body>Local Pulse</body></html>"
+        ),
+        encoding="utf-8",
+    )
+    (dist_dir / "sw.js").write_text("self.addEventListener('fetch', () => {});", encoding="utf-8")
+
+    client = build_frontend_client(monkeypatch, dist_dir)
+    response = client.get("/privacy")
+
+    assert response.status_code == 200
+    assert '<meta name="robots" content="noindex, nofollow" />' in response.text
+    assert '<meta property="og:title" content="Local Pulse" />' not in response.text
+    assert '<meta property="og:url" content="https://localpulse.nl/" />' not in response.text
+    assert '<meta name="twitter:title" content="Local Pulse" />' not in response.text
+    assert 'rel="canonical"' not in response.text
+    assert '"@type":"WebSite"' not in response.text
 
 
 def test_frontend_spa_fallback_sets_no_store(

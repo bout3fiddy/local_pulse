@@ -4,6 +4,7 @@ Local Pulse Frontend Web Application.
 @summary: FastAPI server for displaying enriched event data from Cloud SQL.
 """
 
+import json
 import logging
 import os
 from collections.abc import Awaitable, Callable
@@ -211,25 +212,43 @@ def _frontend_service_worker_response(file_path: Path) -> Response:
     return response
 
 
-_HOMEPAGE_HEAD_SNIPPET = "\n".join(
-    [
-        '<link rel="canonical" href="https://localpulse.nl/" />',
-        '<script type="application/ld+json">',
-        "{",
-        '  "@context": "https://schema.org",',
-        '  "@type": "WebSite",',
-        '  "name": "Local Pulse",',
-        '  "url": "https://localpulse.nl/",',
-        '  "description": "Discover local events, concerts, and cultural happenings",',
-        '  "potentialAction": {',
-        '    "@type": "SearchAction",',
-        '    "target": "https://localpulse.nl/?q={search_term_string}",',
-        '    "query-input": "required name=search_term_string"',
-        "  }",
-        "}",
-        "</script>",
-    ]
-)
+def _build_homepage_head_snippet() -> str:
+    homepage_url = settings.site_url.rstrip("/") + "/"
+    website_json_ld = json.dumps(
+        {
+            "@context": "https://schema.org",
+            "@type": "WebSite",
+            "name": "Local Pulse",
+            "url": homepage_url,
+            "description": "Discover local events, concerts, and cultural happenings",
+            "potentialAction": {
+                "@type": "SearchAction",
+                "target": f"{homepage_url}?q={{search_term_string}}",
+                "query-input": "required name=search_term_string",
+            },
+        },
+        ensure_ascii=False,
+    )
+    return "\n".join(
+        [
+            f'<link rel="canonical" href="{homepage_url}" />',
+            '<meta property="og:type" content="website" />',
+            '<meta property="og:site_name" content="Local Pulse" />',
+            '<meta property="og:title" content="Local Pulse — Discover Local Events" />',
+            (
+                '<meta property="og:description" '
+                'content="Discover local events, concerts, and cultural happenings" />'
+            ),
+            f'<meta property="og:url" content="{homepage_url}" />',
+            '<meta name="twitter:card" content="summary" />',
+            '<meta name="twitter:title" content="Local Pulse — Discover Local Events" />',
+            (
+                '<meta name="twitter:description" '
+                'content="Discover local events, concerts, and cultural happenings" />'
+            ),
+            f'<script type="application/ld+json">{website_json_ld}</script>',
+        ]
+    )
 
 
 @app.get("/", include_in_schema=False)
@@ -240,7 +259,8 @@ async def frontend_root() -> Response:
         raise HTTPException(status_code=404, detail="Frontend asset not found")
     page_html = seo_routes.render_frontend_index_with_head_snippet(
         index_path,
-        _HOMEPAGE_HEAD_SNIPPET,
+        _build_homepage_head_snippet(),
+        strip_baseline_seo=True,
     )
     response = HTMLResponse(content=page_html)
     response.headers["Cache-Control"] = HTML_CACHE_CONTROL
@@ -262,6 +282,7 @@ async def frontend_noindex_page() -> Response:
     page_html = seo_routes.render_frontend_index_with_head_snippet(
         index_path,
         _NOINDEX_HEAD_SNIPPET,
+        strip_baseline_seo=True,
     )
     response = HTMLResponse(content=page_html)
     response.headers["Cache-Control"] = HTML_CACHE_CONTROL
