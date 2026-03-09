@@ -4,6 +4,7 @@ Local Pulse Frontend Web Application.
 @summary: FastAPI server for displaying enriched event data from Cloud SQL.
 """
 
+import html
 import json
 import logging
 import os
@@ -214,6 +215,7 @@ def _frontend_service_worker_response(file_path: Path) -> Response:
 
 def _build_homepage_head_snippet() -> str:
     homepage_url = settings.site_url.rstrip("/") + "/"
+    escaped_homepage_url = html.escape(homepage_url, quote=True)
     website_json_ld = json.dumps(
         {
             "@context": "https://schema.org",
@@ -229,9 +231,16 @@ def _build_homepage_head_snippet() -> str:
         },
         ensure_ascii=False,
     )
+    escaped_website_json_ld = (
+        website_json_ld.replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
     return "\n".join(
         [
-            f'<link rel="canonical" href="{homepage_url}" />',
+            f'<link rel="canonical" href="{escaped_homepage_url}" />',
             '<meta property="og:type" content="website" />',
             '<meta property="og:site_name" content="Local Pulse" />',
             '<meta property="og:title" content="Local Pulse — Discover Local Events" />',
@@ -239,14 +248,14 @@ def _build_homepage_head_snippet() -> str:
                 '<meta property="og:description" '
                 'content="Discover local events, concerts, and cultural happenings" />'
             ),
-            f'<meta property="og:url" content="{homepage_url}" />',
+            f'<meta property="og:url" content="{escaped_homepage_url}" />',
             '<meta name="twitter:card" content="summary" />',
             '<meta name="twitter:title" content="Local Pulse — Discover Local Events" />',
             (
                 '<meta name="twitter:description" '
                 'content="Discover local events, concerts, and cultural happenings" />'
             ),
-            f'<script type="application/ld+json">{website_json_ld}</script>',
+            f'<script type="application/ld+json">{escaped_website_json_ld}</script>',
         ]
     )
 

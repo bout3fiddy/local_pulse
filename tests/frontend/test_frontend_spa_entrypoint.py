@@ -116,6 +116,37 @@ def test_frontend_noindex_pages_strip_homepage_social_metadata(
     assert '"@type":"WebSite"' not in response.text
 
 
+def test_build_homepage_head_snippet_escapes_runtime_values(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    dist_dir = tmp_path / "dist"
+    dist_dir.mkdir()
+    (dist_dir / "index.html").write_text("<html><head></head><body></body></html>", encoding="utf-8")
+    (dist_dir / "sw.js").write_text("self.addEventListener('fetch', () => {});", encoding="utf-8")
+
+    build_frontend_client(monkeypatch, dist_dir)
+    frontend_main = importlib.import_module("local_pulse.public_runtime.main")
+
+    monkeypatch.setattr(
+        frontend_main.settings,
+        "site_url",
+        "https://staging.localpulse.nl/</script>?x=1&y=2",
+    )
+
+    snippet = frontend_main._build_homepage_head_snippet()
+
+    assert (
+        '<link rel="canonical" '
+        'href="https://staging.localpulse.nl/&lt;/script&gt;?x=1&amp;y=2/" />'
+    ) in snippet
+    assert (
+        '<meta property="og:url" '
+        'content="https://staging.localpulse.nl/&lt;/script&gt;?x=1&amp;y=2/" />'
+    ) in snippet
+    assert "\\u003c/script\\u003e?x=1\\u0026y=2/" in snippet
+
+
 def test_frontend_spa_fallback_sets_no_store(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
