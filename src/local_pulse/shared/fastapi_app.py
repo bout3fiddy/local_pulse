@@ -74,7 +74,7 @@ def create_app(
     @param version: Application version
     @param service_name: Service name for Sentry (e.g., "ingestion-api")
     @param enable_cors: Whether to add CORS middleware
-    @param cors_origins: CORS allowed origins (default: ["*"] if enable_cors)
+    @param cors_origins: CORS allowed origins (required when enable_cors=True)
     @param lifespan: Optional lifespan context manager
     @param fastapi_kwargs: Additional FastAPI constructor arguments
 
@@ -94,10 +94,11 @@ def create_app(
 
     # Add CORS middleware if enabled
     if enable_cors:
-        origins = cors_origins or ["*"]
+        if not cors_origins:
+            raise ValueError("cors_origins must be explicitly provided when enable_cors=True")
         app.add_middleware(
             CORSMiddleware,
-            allow_origins=origins,
+            allow_origins=cors_origins,
             allow_credentials=True,
             allow_methods=["*"],
             allow_headers=["*"],

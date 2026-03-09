@@ -30,6 +30,7 @@ app = create_app(
     version="0.1.0",
     service_name="mcp",
     enable_cors=True,
+    cors_origins=["https://localpulse.nl", "https://staging.localpulse.nl"],
     lifespan=lifespan,
 )
 app.include_router(router)
