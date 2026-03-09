@@ -28,6 +28,10 @@ def _normalize_issuer(value: str) -> str:
     return stripped if stripped.endswith("/") else f"{stripped}/"
 
 
+def _workos_user_management_issuer(client_id: str) -> str:
+    return _normalize_issuer(f"https://api.workos.com/user_management/{client_id}")
+
+
 def _get_jwks_url() -> str:
     client_id = settings.workos_client_id
     if not client_id:
@@ -67,6 +71,9 @@ def _validate_issuer(payload: dict[str, Any]) -> None:
         _normalize_issuer(WORKOS_ISSUER),
         _normalize_issuer(WORKOS_AUTHKIT_TOKEN_AUDIENCE),
     }
+    client_id = settings.workos_client_id
+    if isinstance(client_id, str) and client_id.strip():
+        allowed_issuers.add(_workos_user_management_issuer(client_id.strip()))
     configured_issuer = settings.workos_token_issuer
     if isinstance(configured_issuer, str) and configured_issuer.strip():
         allowed_issuers.add(_normalize_issuer(configured_issuer))
@@ -91,6 +98,7 @@ def _validate_optional_audience(payload: dict[str, Any]) -> None:
     client_id = settings.workos_client_id
     if client_id:
         allowed_audiences.add(client_id)
+        allowed_audiences.add(f"https://api.workos.com/user_management/{client_id.strip()}")
     configured_issuer = settings.workos_token_issuer
     if isinstance(configured_issuer, str) and configured_issuer.strip():
         allowed_audiences.add(configured_issuer.strip())

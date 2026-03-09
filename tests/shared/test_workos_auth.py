@@ -145,6 +145,29 @@ async def test_verify_workos_token_accepts_authkit_api_claims() -> None:
 
 
 @pytest.mark.asyncio
+async def test_verify_workos_token_accepts_user_management_client_issuer() -> None:
+    """Sealed-session access tokens currently use the user_management/client issuer."""
+    mock_keyset = MagicMock()
+    hosted_claims = {
+        "iss": "https://api.workos.com/user_management/client_test123",
+        "sub": SAMPLE_WORKOS_USER_ID,
+        "sid": SAMPLE_SESSION_ID,
+        "exp": int(time.time()) + 3600,
+        "iat": int(time.time()),
+    }
+
+    with (
+        patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
+        patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(hosted_claims)),
+        patch("local_pulse.shared.workos_auth.settings.workos_client_id", "client_test123"),
+    ):
+        result = await verify_workos_token("fake.jwt.token")
+
+    assert result["id"] == SAMPLE_WORKOS_USER_ID
+    assert result["email"] == ""
+
+
+@pytest.mark.asyncio
 async def test_verify_workos_token_invalid_issuer() -> None:
     """Token with wrong issuer is rejected."""
     bad_claims = {**VALID_CLAIMS, "iss": "https://evil.example.com/"}
