@@ -162,7 +162,16 @@
       rgba(43, 42, 40, 0.08) 18%,
       rgba(43, 42, 40, 0.03) 33%
     );
-    animation: shimmer 1.5s infinite;
+    animation: poster-loading-shimmer 1.5s infinite;
+  }
+
+  @keyframes poster-loading-shimmer {
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(100%);
+    }
   }
 
   .poster-card-footer {

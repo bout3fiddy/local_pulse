@@ -122,18 +122,6 @@ app = FastAPI(
 )
 
 
-# Strip infrastructure headers that reveal hosting platform details.
-@app.middleware("http")
-async def strip_infra_headers(
-    request: Request, call_next: Callable[[Request], Awaitable[Response]]
-) -> Response:
-    response = await call_next(request)
-    for header in ("x-railway-edge", "x-railway-request-id"):
-        if header in response.headers:
-            del response.headers[header]
-    return response
-
-
 # Add gzip first so compression wraps dynamic JSON/HTML responses.
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 

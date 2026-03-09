@@ -67,4 +67,5 @@ async def test_health_check_handles_database_error() -> None:
         payload = await health_check()
 
     assert payload["status"] == "degraded"
-    assert payload["database"].startswith("error:")
+    assert payload["database"] == "error: unavailable"
+    assert ERROR_MESSAGE not in payload["database"]
