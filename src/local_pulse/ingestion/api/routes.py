@@ -435,7 +435,8 @@ async def upload_poster(
     except VideoProcessingError as exc:
         raise HTTPException(status_code=500, detail="Video processing failed") from exc
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Pipeline failed: {str(e)}") from e
+        logger.exception("Upload pipeline failed")
+        raise HTTPException(status_code=500, detail="Pipeline failed") from e
 
 
 @router.get("/health", response_model=HealthResponse)

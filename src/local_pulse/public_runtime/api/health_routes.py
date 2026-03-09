@@ -5,7 +5,6 @@ import logging
 from fastapi import APIRouter
 
 from local_pulse.public_runtime.database import db
-from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -30,10 +29,9 @@ async def health_check() -> dict[str, str]:
         # This allows monitoring systems to detect degraded state without causing cascading failures.
         # The error is logged for debugging, but we return a degraded status instead of raising.
         logger.error("Health check database test failed: %s", exc)
-        db_status = f"error: {str(exc)}"
+        db_status = "error"
 
     return {
         "status": "healthy" if db_status == "connected" else "degraded",
-        "service": settings.app_name,
         "database": db_status,
     }
