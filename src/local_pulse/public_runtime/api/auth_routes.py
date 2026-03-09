@@ -55,6 +55,34 @@ def _unauthenticated_refresh_response() -> Response:
     return response
 
 
+def _extract_refresh_access_token(session: Any, refresh_result: Any) -> str:
+    """
+    Resolve the refreshed WorkOS access token across SDK response shapes.
+
+    Recent workos-python releases return a sealed-session refresh payload without
+    exposing `access_token` on the top-level result. Older responses included it.
+    """
+    access_token = getattr(refresh_result, "access_token", None)
+    if isinstance(access_token, str) and access_token.strip():
+        return access_token
+
+    sealed_session = getattr(refresh_result, "sealed_session", None)
+    if not isinstance(sealed_session, str) or not sealed_session.strip():
+        raise ValueError("Refresh result missing sealed session")
+    if not settings.workos_cookie_password:
+        raise ValueError("WORKOS_COOKIE_PASSWORD is required to unseal WorkOS sessions")
+
+    unseal_data = getattr(session, "unseal_data", None)
+    if not callable(unseal_data):
+        raise TypeError("Loaded WorkOS session cannot unseal refreshed session data")
+
+    session_payload = unseal_data(sealed_session, settings.workos_cookie_password)
+    resolved_access_token = session_payload.get("access_token")
+    if not isinstance(resolved_access_token, str) or not resolved_access_token.strip():
+        raise ValueError("Refreshed sealed session missing access_token")
+    return resolved_access_token
+
+
 def _serialize_refresh_user_timestamp(value: Any) -> str | None:
     if value is None:
         return None
@@ -147,11 +175,12 @@ async def auth_refresh(request: Request, response: Response) -> Response | dict[
         if not result.authenticated:
             return _unauthenticated_refresh_response()
 
+        access_token = _extract_refresh_access_token(session, result)
         _set_session_cookie(response, result.sealed_session)
-        resolved_user = await resolve_user_from_access_token(result.access_token)
+        resolved_user = await resolve_user_from_access_token(access_token)
         refreshed_user = getattr(result, "user", None)
         return {
-            "access_token": result.access_token,
+            "access_token": access_token,
             "expires_in": 300,
             "user": {
                 "id": str(resolved_user.get("id") or ""),

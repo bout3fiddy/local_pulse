@@ -191,6 +191,44 @@ async def test_auth_refresh_returns_new_token(monkeypatch: pytest.MonkeyPatch) -
 
 
 @pytest.mark.asyncio
+async def test_auth_refresh_unseals_token_when_sdk_omits_top_level_access_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Refresh supports newer workos-python responses without top-level access_token."""
+    mock_result = SimpleNamespace(
+        authenticated=True,
+        sealed_session="new-sealed-session",
+        user=SimpleNamespace(
+            created_at="2026-03-01T12:00:00Z",
+            last_sign_in_at="2026-03-02T12:00:00Z",
+        ),
+    )
+    mock_session = MagicMock()
+    mock_session.refresh.return_value = mock_result
+    mock_session.unseal_data.return_value = {"access_token": "sealed-access-token"}
+
+    mock_client = MagicMock()
+    mock_client.user_management.load_sealed_session.return_value = mock_session
+    monkeypatch.setattr(auth_routes, "_get_workos_client", lambda: mock_client)
+    monkeypatch.setattr(auth_routes.settings, "workos_cookie_password", "test-password")
+    monkeypatch.setattr(
+        auth_routes,
+        "resolve_user_from_access_token",
+        AsyncMock(return_value={"id": "user-123", "email": "test@example.com"}),
+    )
+
+    mock_request = MagicMock()
+    mock_request.cookies = {"wos-session": "old-sealed-session"}
+    mock_response = MagicMock()
+
+    result = await auth_routes.auth_refresh(mock_request, mock_response)
+
+    assert result["access_token"] == "sealed-access-token"
+    mock_session.unseal_data.assert_called_once_with("new-sealed-session", "test-password")
+    mock_response.set_cookie.assert_called_once()
+
+
+@pytest.mark.asyncio
 async def test_auth_refresh_no_cookie_returns_204() -> None:
     """Missing session cookie returns 204 and clears the cookie."""
     mock_request = MagicMock()
