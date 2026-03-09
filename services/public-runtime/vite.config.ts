@@ -4,7 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { resolve } from 'path';
 import { designSystemRoot } from './designSystemRoot';
 
-export const LEGACY_BUILD_TARGET = 'es2022';
+export const FRONTEND_BUILD_TARGET = 'es2022';
 
 export default defineConfig({
   plugins: [
@@ -36,7 +36,7 @@ export default defineConfig({
   },
 
   build: {
-    target: LEGACY_BUILD_TARGET,
+    target: FRONTEND_BUILD_TARGET,
     outDir: 'dist',
     emptyOutDir: true,
     rollupOptions: {
