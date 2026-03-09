@@ -46,7 +46,10 @@ def test_frontend_root_serves_index(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     """Root path should serve the SPA index.html."""
     dist_dir = tmp_path / "dist"
     dist_dir.mkdir()
-    (dist_dir / "index.html").write_text("<html>Local Pulse</html>", encoding="utf-8")
+    (dist_dir / "index.html").write_text(
+        "<html><head><title>Local Pulse</title></head><body>Local Pulse</body></html>",
+        encoding="utf-8",
+    )
     (dist_dir / "sw.js").write_text("self.addEventListener('fetch', () => {});", encoding="utf-8")
 
     client = build_frontend_client(monkeypatch, dist_dir)
@@ -56,6 +59,8 @@ def test_frontend_root_serves_index(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     assert response.status_code == 200
     assert "text/html" in response.headers.get("content-type", "")
     assert response.headers.get("Cache-Control") == route_constants.HTML_CACHE_CONTROL
+    assert '<link rel="canonical" href="https://localpulse.nl/" />' in response.text
+    assert '"@type": "WebSite"' in response.text
 
 
 def test_frontend_spa_fallback_sets_no_store(

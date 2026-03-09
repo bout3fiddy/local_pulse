@@ -68,6 +68,49 @@ def test_render_event_page_html_escapes_json_ld_script_breakout() -> None:
     assert "<title>Test Event | Local Pulse</title>" in html_doc
 
 
+def test_render_event_page_html_replaces_baseline_tags_and_restores_site_name() -> None:
+    metadata = {
+        "title": "Test Event",
+        "description": "Test description",
+        "canonical_url": "https://example.com/events/e/test-event--poster/",
+        "image_url": None,
+        "image_alt": "Poster",
+        "event_datetime_iso": None,
+        "event_datetime_display": None,
+        "venue_name": None,
+        "venue_address": None,
+        "ticket_url": None,
+        "json_ld": None,
+        "performers": [],
+    }
+
+    shell_html = (
+        "<!doctype html><html><head>"
+        "<meta property=\"og:type\" content=\"website\" />"
+        "<meta property=\"og:site_name\" content=\"Local Pulse\" />"
+        "<meta property=\"og:title\" content=\"Local Pulse — Discover Local Events\" />"
+        "<meta name=\"twitter:title\" content=\"Local Pulse — Discover Local Events\" />"
+        "<link rel=\"canonical\" href=\"https://localpulse.nl/\" />"
+        "<script type=\"application/ld+json\">{\"@type\":\"WebSite\"}</script>"
+        "<meta name=\"description\" content=\"Local Pulse\" />"
+        "<title>Local Pulse</title>"
+        "</head><body><div id=\"root\"></div></body></html>"
+    )
+    with patch(
+        "local_pulse.public_runtime.api.seo_routes._load_frontend_index_html",
+        return_value=shell_html,
+    ):
+        html_doc = _render_event_page_html(metadata)
+
+    assert html_doc.count('<meta property="og:site_name" content="Local Pulse" />') == 1
+    assert '<meta property="og:type" content="website" />' not in html_doc
+    assert '<link rel="canonical" href="https://localpulse.nl/" />' not in html_doc
+    assert '<script type="application/ld+json">{"@type":"WebSite"}</script>' not in html_doc
+    assert (
+        '<meta property="og:title" content="Local Pulse — Discover Local Events" />' not in html_doc
+    )
+
+
 @pytest.mark.asyncio
 async def test_render_event_detail_response_redirects_non_canonical_city_path() -> None:
     request = _build_request("/events/utrecht/e/test-event--1234/")

@@ -39,6 +39,7 @@ SITEMAP_MAX_URLS = 50_000
 SITEMAP_MEDIA_TYPE = "application/xml"
 INDEXNOW_KEY_ROUTE_PATH = get_indexnow_key_path()
 FRONTEND_INDEX_FILENAME = "index.html"
+SITE_NAME = "Local Pulse"
 TITLE_TAG_REGEX = re.compile(r"<title>.*?</title>", re.IGNORECASE | re.DOTALL)
 META_DESCRIPTION_TAG_REGEX = re.compile(
     r"""<meta\s+name=["']description["']\s+content=["'][^"']*["']\s*/?>""",
@@ -178,6 +179,7 @@ def _render_event_page_html(metadata: dict[str, object]) -> str:
         f'<meta property="og:title" content="{html.escape(title, quote=True)}" />',
         f'<meta property="og:description" content="{html.escape(description, quote=True)}" />',
         f'<meta property="og:url" content="{canonical_url_escaped}" />',
+        f'<meta property="og:site_name" content="{html.escape(SITE_NAME, quote=True)}" />',
         f'<meta name="twitter:title" content="{html.escape(title, quote=True)}" />',
         f'<meta name="twitter:description" content="{html.escape(description, quote=True)}" />',
     ]

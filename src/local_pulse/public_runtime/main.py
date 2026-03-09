@@ -6,7 +6,6 @@ Local Pulse Frontend Web Application.
 
 import logging
 import os
-import re
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
@@ -235,7 +234,6 @@ _HOMEPAGE_HEAD_SNIPPET = "\n".join(
         "</script>",
     ]
 )
-_HEAD_CLOSE_RE = re.compile(r"</head>", re.IGNORECASE)
 
 
 @app.get("/", include_in_schema=False)
@@ -244,9 +242,9 @@ async def frontend_root() -> Response:
     index_path = dist_dir / FRONTEND_INDEX_FILENAME
     if not index_path.is_file():
         raise HTTPException(status_code=404, detail="Frontend asset not found")
-    page_html = index_path.read_text(encoding="utf-8")
-    page_html = _HEAD_CLOSE_RE.sub(
-        lambda _: f"{_HOMEPAGE_HEAD_SNIPPET}\n</head>", page_html, count=1
+    page_html = seo_routes._insert_before_head_close(
+        seo_routes._load_frontend_index_html(),
+        _HOMEPAGE_HEAD_SNIPPET,
     )
     response = HTMLResponse(content=page_html)
     response.headers["Cache-Control"] = HTML_CACHE_CONTROL

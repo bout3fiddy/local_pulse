@@ -32,8 +32,11 @@ export function buildFeaturedSummary(
   if (summary) {
     return summary;
   }
-  if (fallbackDescription) return fallbackDescription;
-  if (overallTheme) return overallTheme;
-  if (atmosphere) return atmosphere;
+  const trimmedDescription = fallbackDescription?.trim();
+  if (trimmedDescription) return trimmedDescription;
+  const trimmedOverallTheme = overallTheme?.trim();
+  if (trimmedOverallTheme) return trimmedOverallTheme;
+  const trimmedAtmosphere = atmosphere?.trim();
+  if (trimmedAtmosphere) return trimmedAtmosphere;
   return '';
 }
