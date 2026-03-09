@@ -2,6 +2,7 @@
 
 
 import os
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -13,9 +14,13 @@ TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
 from local_pulse.public_runtime.api.route_constants import SEO_CACHE_CONTROL
-from local_pulse.public_runtime.api.seo_routes import _render_event_detail_response
-from local_pulse.public_runtime.api.seo_routes import _render_event_page_html
-from local_pulse.public_runtime.api.seo_routes import render_frontend_index_with_head_snippet
+from local_pulse.public_runtime.api.seo_routes import (
+    EXPIRED_EVENT_GRACE_DAYS,
+    _is_event_expired,
+    _render_event_detail_response,
+    _render_event_page_html,
+    render_frontend_index_with_head_snippet,
+)
 
 
 def _build_request(path: str) -> Request:
@@ -134,15 +139,23 @@ def test_render_frontend_index_with_head_snippet_injects_content_before_head_clo
     )
 
 
+def _fake_event_detail(event_datetime: datetime | None = None) -> SimpleNamespace:
+    """Build a minimal fake event detail with the required event.event_datetime."""
+    if event_datetime is None:
+        # Default to a future date so event is not expired
+        event_datetime = datetime.now(timezone.utc) + timedelta(days=30)
+    return SimpleNamespace(event=SimpleNamespace(event_datetime=event_datetime))
+
+
 @pytest.mark.asyncio
 async def test_render_event_detail_response_redirects_non_canonical_city_path() -> None:
     request = _build_request("/events/utrecht/e/test-event--1234/")
-    fake_event_detail = SimpleNamespace()
+    fake_detail = _fake_event_detail()
 
     with (
         patch(
             "local_pulse.public_runtime.api.seo_routes._load_event_detail",
-            new=AsyncMock(return_value=fake_event_detail),
+            new=AsyncMock(return_value=fake_detail),
         ),
         patch(
             "local_pulse.public_runtime.api.seo_routes.build_event_page_metadata",
@@ -162,13 +175,13 @@ async def test_render_event_detail_response_redirects_non_canonical_city_path() 
 @pytest.mark.asyncio
 async def test_render_event_detail_response_renders_html_for_canonical_path() -> None:
     request = _build_request("/events/netherlands/e/test-event--1234/")
-    fake_event_detail = SimpleNamespace()
+    fake_detail = _fake_event_detail()
     expected_html = "<html><body>ok</body></html>"
 
     with (
         patch(
             "local_pulse.public_runtime.api.seo_routes._load_event_detail",
-            new=AsyncMock(return_value=fake_event_detail),
+            new=AsyncMock(return_value=fake_detail),
         ),
         patch(
             "local_pulse.public_runtime.api.seo_routes.build_event_page_metadata",
@@ -189,3 +202,55 @@ async def test_render_event_detail_response_renders_html_for_canonical_path() ->
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == SEO_CACHE_CONTROL
     assert response.body.decode("utf-8") == expected_html
+
+
+# --- Expired event tests (MAK-265) ---
+
+
+def test_is_event_expired_returns_true_for_old_event() -> None:
+    old_dt = datetime.now(timezone.utc) - timedelta(days=EXPIRED_EVENT_GRACE_DAYS + 1)
+    detail = _fake_event_detail(event_datetime=old_dt)
+    assert _is_event_expired(detail) is True
+
+
+def test_is_event_expired_returns_false_within_grace_period() -> None:
+    recent_dt = datetime.now(timezone.utc) - timedelta(days=EXPIRED_EVENT_GRACE_DAYS - 1)
+    detail = _fake_event_detail(event_datetime=recent_dt)
+    assert _is_event_expired(detail) is False
+
+
+def test_is_event_expired_returns_false_for_future_event() -> None:
+    future_dt = datetime.now(timezone.utc) + timedelta(days=30)
+    detail = _fake_event_detail(event_datetime=future_dt)
+    assert _is_event_expired(detail) is False
+
+
+def test_is_event_expired_returns_false_when_no_datetime() -> None:
+    detail = SimpleNamespace(event=SimpleNamespace(event_datetime=None))
+    assert _is_event_expired(detail) is False
+
+
+def test_is_event_expired_handles_naive_datetime() -> None:
+    old_dt = datetime.utcnow() - timedelta(days=EXPIRED_EVENT_GRACE_DAYS + 1)  # noqa: DTZ003
+    detail = _fake_event_detail(event_datetime=old_dt)
+    assert _is_event_expired(detail) is True
+
+
+@pytest.mark.asyncio
+async def test_render_event_detail_response_returns_410_for_expired_event() -> None:
+    request = _build_request("/events/amsterdam/e/old-event--1234/")
+    expired_dt = datetime.now(timezone.utc) - timedelta(days=EXPIRED_EVENT_GRACE_DAYS + 1)
+    fake_detail = _fake_event_detail(event_datetime=expired_dt)
+
+    with patch(
+        "local_pulse.public_runtime.api.seo_routes._load_event_detail",
+        new=AsyncMock(return_value=fake_detail),
+    ):
+        response = await _render_event_detail_response(
+            request,
+            city_slug="amsterdam",
+            event_slug="old-event--1234",
+        )
+
+    assert response.status_code == 410
+    assert "Event Expired" in response.body.decode("utf-8")

@@ -3,6 +3,8 @@
 
 import json
 import os
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, call, patch
 
 import pytest
@@ -13,11 +15,18 @@ os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
 from local_pulse.public_runtime.api.route_constants import SEO_CACHE_CONTROL
 from local_pulse.public_runtime.api.seo_data_routes import get_seo_event_by_slug
+from local_pulse.public_runtime.api.seo_routes import EXPIRED_EVENT_GRACE_DAYS
+
+
+def _future_event_detail() -> SimpleNamespace:
+    """Build a non-expired event detail stub."""
+    future_dt = datetime.now(timezone.utc) + timedelta(days=30)
+    return SimpleNamespace(event=SimpleNamespace(event_datetime=future_dt))
 
 
 @pytest.mark.asyncio
 async def test_get_seo_event_by_slug_returns_payload_and_cache_headers() -> None:
-    event_detail = object()
+    event_detail = _future_event_detail()
     metadata = {
         "canonical_path": "/events/amsterdam/e/test-event--id/",
         "canonical_url": "https://example.com/events/amsterdam/e/test-event--id/",
@@ -51,7 +60,7 @@ async def test_get_seo_event_by_slug_returns_payload_and_cache_headers() -> None
 
 @pytest.mark.asyncio
 async def test_get_seo_event_by_slug_uses_city_fallback_lookup() -> None:
-    event_detail = object()
+    event_detail = _future_event_detail()
     metadata = {
         "canonical_path": "/events/e/test-event--id/",
         "canonical_url": "https://example.com/events/e/test-event--id/",
@@ -87,3 +96,20 @@ async def test_get_seo_event_by_slug_raises_404_when_missing() -> None:
             await get_seo_event_by_slug("missing-event--id", city_slug="amsterdam")
 
     assert exc_info.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_get_seo_event_by_slug_raises_410_for_expired_event() -> None:
+    expired_dt = datetime.now(timezone.utc) - timedelta(days=EXPIRED_EVENT_GRACE_DAYS + 1)
+    event_detail = SimpleNamespace(
+        event=SimpleNamespace(event_datetime=expired_dt),
+    )
+
+    with patch(
+        "local_pulse.public_runtime.api.seo_data_routes.load_event_detail_by_slug",
+        new=AsyncMock(return_value=event_detail),
+    ):
+        with pytest.raises(HTTPException) as exc_info:
+            await get_seo_event_by_slug("old-event--id", city_slug="amsterdam")
+
+    assert exc_info.value.status_code == 410

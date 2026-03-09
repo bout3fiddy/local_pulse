@@ -3,7 +3,7 @@
 import html
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -40,6 +40,7 @@ SITEMAP_MEDIA_TYPE = "application/xml"
 INDEXNOW_KEY_ROUTE_PATH = get_indexnow_key_path()
 FRONTEND_INDEX_FILENAME = "index.html"
 SITE_NAME = "Local Pulse"
+EXPIRED_EVENT_GRACE_DAYS = 7
 TITLE_TAG_REGEX = re.compile(r"<title>.*?</title>", re.IGNORECASE | re.DOTALL)
 META_DESCRIPTION_TAG_REGEX = re.compile(
     r"""<meta\s+name=["']description["']\s+content=["'][^"']*["']\s*/?>""",
@@ -224,6 +225,24 @@ _EVENT_NOT_FOUND_HTML = (
     "<a href='/'>Back to homepage</a></body></html>"
 )
 
+_EVENT_GONE_HTML = (
+    "<!DOCTYPE html><html><head><title>Event Expired</title></head>"
+    "<body><h1>410 - Event Expired</h1>"
+    "<p>This event has ended and is no longer available.</p>"
+    "<a href='/'>Discover upcoming events</a></body></html>"
+)
+
+
+def _is_event_expired(event_detail: EventDetail) -> bool:
+    """Check if an event is past its expiration grace period."""
+    event_dt = event_detail.event.event_datetime
+    if event_dt is None:
+        return False
+    if event_dt.tzinfo is None:
+        event_dt = event_dt.replace(tzinfo=timezone.utc)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=EXPIRED_EVENT_GRACE_DAYS)
+    return event_dt < cutoff
+
 
 async def _render_event_detail_response(
     request: Request,
@@ -234,6 +253,8 @@ async def _render_event_detail_response(
     event_detail = await _load_event_detail(city_slug, event_slug)
     if event_detail is None:
         return HTMLResponse(content=_EVENT_NOT_FOUND_HTML, status_code=404)
+    if _is_event_expired(event_detail):
+        return HTMLResponse(content=_EVENT_GONE_HTML, status_code=410)
     metadata = build_event_page_metadata(event_detail)
 
     canonical_path = str(metadata["canonical_path"])

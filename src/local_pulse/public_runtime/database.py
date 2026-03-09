@@ -588,6 +588,11 @@ class Database(AsyncDatabaseFacade):
                 AND p.search_blob->>'title' IS NOT NULL
                 AND p.published = TRUE
                 AND (v.is_safe IS NULL OR v.is_safe = true)
+                AND (
+                    p.search_blob->>'event_datetime' IS NULL
+                    OR (p.search_blob->>'event_datetime')::timestamptz
+                        > NOW() - INTERVAL '7 days'
+                )
             ORDER BY
                 COALESCE(
                     p.updated_at,

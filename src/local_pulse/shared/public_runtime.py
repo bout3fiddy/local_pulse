@@ -2,13 +2,37 @@
 
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from urllib.parse import urlparse
 
 from fastapi import HTTPException, Request
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.responses import Response
+from starlette.responses import RedirectResponse, Response
 
 HeadersBuilder = Callable[[Request], dict[str, str]]
 ResponseBuilder = Callable[[Path], Response]
+
+
+class CanonicalHostMiddleware(BaseHTTPMiddleware):
+    """301-redirect requests from non-canonical host to the canonical one.
+
+    For example, redirect ``www.localpulse.nl`` → ``localpulse.nl`` (or vice
+    versa).  The canonical hostname is derived from the ``SITE_URL`` setting.
+    """
+
+    def __init__(self, app, *, site_url: str) -> None:  # type: ignore[no-untyped-def]
+        super().__init__(app)
+        self._canonical_host = urlparse(site_url).hostname or ""
+
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        request_host = (request.headers.get("host") or "").split(":")[0].lower()
+        if self._canonical_host and request_host and request_host != self._canonical_host:
+            target_url = request.url.replace(hostname=self._canonical_host)
+            return RedirectResponse(url=str(target_url), status_code=301)
+        return await call_next(request)
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):

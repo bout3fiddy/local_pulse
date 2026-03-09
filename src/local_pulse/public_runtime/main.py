@@ -42,6 +42,7 @@ from local_pulse.public_runtime.database import db
 from local_pulse.shared.db_utils import mask_database_url
 from local_pulse.shared.fastapi_app import configure_logging
 from local_pulse.shared.public_runtime import (
+    CanonicalHostMiddleware,
     SecurityHeadersMiddleware,
     resolve_spa_fallback_response,
 )
@@ -124,6 +125,10 @@ app = FastAPI(
 
 # Add gzip first so compression wraps dynamic JSON/HTML responses.
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+# Redirect non-canonical host (e.g. www.localpulse.nl → localpulse.nl).
+if not settings.local_mode:
+    app.add_middleware(CanonicalHostMiddleware, site_url=settings.site_url)
 
 # Add security headers middleware (must be added before routes)
 app.add_middleware(
@@ -235,6 +240,27 @@ async def frontend_root() -> Response:
     page_html = seo_routes.render_frontend_index_with_head_snippet(
         index_path,
         _HOMEPAGE_HEAD_SNIPPET,
+    )
+    response = HTMLResponse(content=page_html)
+    response.headers["Cache-Control"] = HTML_CACHE_CONTROL
+    return response
+
+
+_NOINDEX_HEAD_SNIPPET = '<meta name="robots" content="noindex, nofollow" />'
+
+
+@app.get("/terms", include_in_schema=False)
+@app.get("/terms/", include_in_schema=False)
+@app.get("/privacy", include_in_schema=False)
+@app.get("/privacy/", include_in_schema=False)
+async def frontend_noindex_page() -> Response:
+    """Serve legal pages with noindex to prevent Google from wasting crawl budget."""
+    index_path = dist_dir / FRONTEND_INDEX_FILENAME
+    if not index_path.is_file():
+        raise HTTPException(status_code=404, detail="Frontend asset not found")
+    page_html = seo_routes.render_frontend_index_with_head_snippet(
+        index_path,
+        _NOINDEX_HEAD_SNIPPET,
     )
     response = HTMLResponse(content=page_html)
     response.headers["Cache-Control"] = HTML_CACHE_CONTROL
