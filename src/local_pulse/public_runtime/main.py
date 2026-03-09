@@ -73,10 +73,12 @@ FRONTEND_RESERVED_SPA_ROOTS = {"api", "ingestion", "mcp"}
 def _frontend_security_headers(_request: Request) -> dict[str, str]:
     """Return security headers for frontend runtime responses."""
     connect_src = (
-        "'self' https://*.googleapis.com https://*.run.app https://apis.google.com "
-        "https://api.workos.com https://*.google-analytics.com "
-        "http://localhost:* ws://localhost:* http://127.0.0.1:*"
+        "'self' https://*.googleapis.com https://apis.google.com "
+        "https://api.workos.com https://*.google-analytics.com"
     )
+    if settings.local_mode:
+        connect_src = f"{connect_src} http://localhost:* ws://localhost:* http://127.0.0.1:*"
+
     img_src = "'self' data: https: blob:"
     media_src = "'self' https: blob:"
     if settings.local_mode:
@@ -97,15 +99,24 @@ def _frontend_security_headers(_request: Request) -> dict[str, str]:
             f"connect-src {connect_src} https://cdnjs.cloudflare.com https://maps.googleapis.com https://cdn.jsdelivr.net; "
             "font-src 'self' https://fonts.gstatic.com;"
         ),
+        "Strict-Transport-Security": "max-age=31536000; includeSubDomains; preload",
         "X-Content-Type-Options": "nosniff",
         "X-Frame-Options": "SAMEORIGIN",
         "Referrer-Policy": "strict-origin-when-cross-origin",
         "X-XSS-Protection": "1; mode=block",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()",
     }
 
 
 # Initialize FastAPI app
-app = FastAPI(title=settings.app_name, description="Event discovery platform", version="1.0.0")
+app = FastAPI(
+    title=settings.app_name,
+    description="Event discovery platform",
+    version="1.0.0",
+    docs_url="/docs" if settings.local_mode else None,
+    redoc_url="/redoc" if settings.local_mode else None,
+    openapi_url="/openapi.json" if settings.local_mode else None,
+)
 
 # Add gzip first so compression wraps dynamic JSON/HTML responses.
 app.add_middleware(GZipMiddleware, minimum_size=1024)
