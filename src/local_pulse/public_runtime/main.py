@@ -127,6 +127,7 @@ app = FastAPI(
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 # Redirect non-canonical host (e.g. www.localpulse.nl → localpulse.nl).
+# The middleware skips /health so Railway can probe the service on its internal host.
 if not settings.local_mode:
     app.add_middleware(CanonicalHostMiddleware, site_url=settings.site_url)
 
