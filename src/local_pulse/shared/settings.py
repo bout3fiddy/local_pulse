@@ -888,8 +888,18 @@ class Settings(BaseSettings):
         validation_alias="WORKOS_REDIRECT_URI",
         description="WorkOS OAuth callback URI.",
     )
+    workos_token_issuer: str | None = Field(
+        default=None,
+        validation_alias="WORKOS_TOKEN_ISSUER",
+        description="Optional expected issuer for WorkOS AuthKit access tokens.",
+    )
 
-    @field_validator("workos_client_id", "workos_redirect_uri", mode="before")
+    @field_validator(
+        "workos_client_id",
+        "workos_redirect_uri",
+        "workos_token_issuer",
+        mode="before",
+    )
     @classmethod
     def _normalize_workos_auth_strings(cls, value: object) -> object:
         return _strip_wrapping_quotes(value)
@@ -1102,6 +1112,7 @@ class Settings(BaseSettings):
                 workos_client_id=self.workos_client_id,
                 workos_cookie_password=self.workos_cookie_password,
                 workos_redirect_uri=self.workos_redirect_uri,
+                workos_token_issuer=self.workos_token_issuer,
             ),
             media=MediaDomain(
                 avatar_bucket_name=self.avatar_bucket_name,

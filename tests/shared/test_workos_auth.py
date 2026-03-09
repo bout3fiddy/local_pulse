@@ -102,6 +102,24 @@ async def test_verify_workos_token_success_without_audience_claim() -> None:
 
 
 @pytest.mark.asyncio
+async def test_verify_workos_token_accepts_configured_authkit_issuer() -> None:
+    """Hosted AuthKit domains can be accepted via WORKOS_TOKEN_ISSUER."""
+    mock_keyset = MagicMock()
+    hosted_claims = {**VALID_CLAIMS, "iss": "https://universal-lotus-36.authkit.app"}
+
+    with (
+        patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
+        patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(hosted_claims)),
+        patch("local_pulse.shared.workos_auth.settings.workos_client_id", "client_test123"),
+        patch("local_pulse.shared.workos_auth.settings.workos_token_issuer", "https://universal-lotus-36.authkit.app"),
+    ):
+        result = await verify_workos_token("fake.jwt.token")
+
+    assert result["id"] == SAMPLE_WORKOS_USER_ID
+    assert result["email"] == SAMPLE_EMAIL
+
+
+@pytest.mark.asyncio
 async def test_verify_workos_token_invalid_issuer() -> None:
     """Token with wrong issuer is rejected."""
     bad_claims = {**VALID_CLAIMS, "iss": "https://evil.example.com/"}
@@ -111,6 +129,7 @@ async def test_verify_workos_token_invalid_issuer() -> None:
         patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
         patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(bad_claims)),
         patch("local_pulse.shared.workos_auth.settings.workos_client_id", "client_test123"),
+        patch("local_pulse.shared.workos_auth.settings.workos_token_issuer", None),
         pytest.raises(Exception, match="iss"),
     ):
         await verify_workos_token("fake.jwt.token")

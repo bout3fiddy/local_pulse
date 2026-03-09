@@ -22,6 +22,11 @@ JWKS_CACHE_TTL_SECONDS = 3600  # 1 hour
 WORKOS_ISSUER = "https://api.workos.com/"
 
 
+def _normalize_issuer(value: str) -> str:
+    stripped = value.strip()
+    return stripped if stripped.endswith("/") else f"{stripped}/"
+
+
 def _get_jwks_url() -> str:
     client_id = settings.workos_client_id
     if not client_id:
@@ -46,10 +51,24 @@ async def _fetch_jwks() -> KeySet:
 def _claims_registry() -> JWTClaimsRegistry:
     return JWTClaimsRegistry(
         leeway=30,
-        iss={"essential": True, "value": WORKOS_ISSUER},
         sub={"essential": True},
         exp={"essential": True},
     )
+
+
+def _validate_issuer(payload: dict[str, Any]) -> None:
+    issuer = payload.get("iss")
+    if not isinstance(issuer, str) or not issuer.strip():
+        raise ValueError("Token missing iss claim")
+
+    normalized_issuer = _normalize_issuer(issuer)
+    allowed_issuers = {_normalize_issuer(WORKOS_ISSUER)}
+    configured_issuer = settings.workos_token_issuer
+    if isinstance(configured_issuer, str) and configured_issuer.strip():
+        allowed_issuers.add(_normalize_issuer(configured_issuer))
+
+    if normalized_issuer not in allowed_issuers:
+        raise ValueError("Invalid iss claim")
 
 
 def _validate_optional_audience(payload: dict[str, Any]) -> None:
@@ -99,6 +118,7 @@ async def verify_workos_token(token: str, *, _is_retry: bool = False) -> dict[st
 
     payload = claims.claims
     _claims_registry().validate(payload)
+    _validate_issuer(payload)
     _validate_optional_audience(payload)
 
     user_id = str(payload.get("sub") or "").strip()
