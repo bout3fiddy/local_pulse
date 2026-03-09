@@ -67,6 +67,7 @@ def _validate_issuer(payload: dict[str, Any]) -> None:
         raise ValueError("Token missing iss claim")
 
     normalized_issuer = _normalize_issuer(issuer)
+    # Hosted AuthKit session tokens can use a client-scoped user_management issuer.
     allowed_issuers = {
         _normalize_issuer(WORKOS_ISSUER),
         _normalize_issuer(WORKOS_AUTHKIT_TOKEN_AUDIENCE),
