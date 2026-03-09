@@ -234,9 +234,6 @@ function Landing() {
 
   const searchView = createMemo(() => search.searchActive() || search.searchFocus());
   const showHero = createMemo(() => !searchView());
-  const featuredPosterIds = createMemo(
-    () => new Set(featuredEvents().map((event) => event.poster_id))
-  );
   const {
     topEventTypeTabs,
     visibleEvents,
@@ -245,8 +242,6 @@ function Landing() {
     cityContextSlug,
     activeTab,
     likedPosterIds,
-    featuredPosterIds,
-    excludeFeaturedPosterIds: showHero,
     maxEventTypeTabs: MAX_EVENT_TYPE_TABS,
   });
 

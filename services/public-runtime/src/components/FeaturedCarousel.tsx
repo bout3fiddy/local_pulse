@@ -59,7 +59,9 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
   const summary = createMemo(() =>
     buildFeaturedSummary(
       props.detail?.poster?.compiled_pulse_script,
-      props.detail?.event?.description
+      props.detail?.event?.description,
+      props.detail?.poster?.overall_theme ?? props.detail?.event?.overall_theme,
+      props.detail?.poster?.atmosphere,
     )
   );
 
