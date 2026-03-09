@@ -27,6 +27,7 @@
 - In Python files, only keep `from __future__ import annotations` when runtime-safe typing depends on postponed evaluation (for example unquoted forward references or `TYPE_CHECKING`-only type imports).
 - Keep deploy/release behavior aligned with current scripts; avoid bypassing guarded release flows.
 - When the user asks to release or deploy latest changes, route to `platform/infra/AGENTS.md` and follow its Railway changed-service workflow relative to `origin/main`; do not deploy unaffected services.
+- docs/ is git-ignored on purpose.
 
 ## Task router
 
