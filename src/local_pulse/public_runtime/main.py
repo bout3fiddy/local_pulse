@@ -232,9 +232,8 @@ async def frontend_root() -> Response:
     index_path = dist_dir / FRONTEND_INDEX_FILENAME
     if not index_path.is_file():
         raise HTTPException(status_code=404, detail="Frontend asset not found")
-    stat = index_path.stat()
-    page_html = seo_routes._insert_before_head_close(
-        seo_routes._read_frontend_index_html(str(index_path), stat.st_mtime_ns),
+    page_html = seo_routes.render_frontend_index_with_head_snippet(
+        index_path,
         _HOMEPAGE_HEAD_SNIPPET,
     )
     response = HTMLResponse(content=page_html)

@@ -26,13 +26,14 @@ function FeaturedCarousel(props: FeaturedCarouselProps) {
       <div class="featured-carousel-viewport">
         <div class="featured-carousel-track">
           <For each={props.events}>
-            {(event) => (
+            {(event, index) => (
               <FeaturedCarouselCard
                 event={event}
                 detail={props.details?.[event.poster_id]}
                 onEventClick={props.onEventClick}
                 onEventHover={props.onEventHover}
                 activePosterId={props.activePosterId}
+                eagerPoster={index() === 0}
               />
             )}
           </For>
@@ -48,6 +49,7 @@ interface FeaturedCarouselCardProps {
   onEventClick: (event: EventSummary, options?: ExpansionOpenOptions) => void;
   onEventHover?: (event: EventSummary) => void;
   activePosterId?: string | null;
+  eagerPoster?: boolean;
 }
 
 const FOCUS_THRESHOLD_PX = 48;
@@ -124,7 +126,7 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
           event={props.event}
           class="featured-card-poster-image"
           dateBadgeSize="sm"
-          eager
+          eager={props.eagerPoster}
         />
       </div>
 

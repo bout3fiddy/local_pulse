@@ -124,6 +124,15 @@ def _read_frontend_index_html(index_path: str, modified_at_ns: int) -> str:
     return Path(index_path).read_text(encoding="utf-8")
 
 
+def render_frontend_index_with_head_snippet(index_path: Path, snippet: str) -> str:
+    """Read a frontend shell file and inject additional tags before </head>."""
+    stat = index_path.stat()
+    return _insert_before_head_close(
+        _read_frontend_index_html(str(index_path), stat.st_mtime_ns),
+        snippet,
+    )
+
+
 def _load_frontend_index_html() -> str:
     index_path = Path(settings.frontend_dist_dir) / FRONTEND_INDEX_FILENAME
     try:

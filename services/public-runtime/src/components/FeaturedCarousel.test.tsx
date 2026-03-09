@@ -1,12 +1,15 @@
 import { fireEvent, render, screen } from '@solidjs/testing-library';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EventDetail, EventSummary } from '@/types/event';
 import FeaturedCarousel from './FeaturedCarousel';
 
+const posterImageMock = vi.hoisted(() => vi.fn());
+
 vi.mock('@/components/PosterImage', () => ({
-  default: (props: { event: EventSummary }) => (
-    <div data-testid={`poster-${props.event.poster_id}`} />
-  ),
+  default: (props: { event: EventSummary; eager?: boolean }) => {
+    posterImageMock(props);
+    return <div data-testid={`poster-${props.event.poster_id}`} />;
+  },
 }));
 
 vi.mock('@/components/PulseScriptRenderer', () => ({
@@ -91,6 +94,10 @@ function createEventDetail(posterId: string, title: string): EventDetail {
 }
 
 describe('FeaturedCarousel', () => {
+  beforeEach(() => {
+    posterImageMock.mockClear();
+  });
+
   it('renders all featured events', () => {
     const events = [
       { ...BASE_EVENT, poster_id: 'event-1', title: 'Event One' },
@@ -108,6 +115,21 @@ describe('FeaturedCarousel', () => {
     expect(cards[0]).toHaveAttribute('aria-label', 'Event One details');
     expect(cards[1]).toHaveAttribute('aria-label', 'Event Two details');
     expect(cards[2]).toHaveAttribute('aria-label', 'Event Three details');
+  });
+
+  it('only eagerly prioritizes the lead featured poster image', () => {
+    const events = [
+      { ...BASE_EVENT, poster_id: 'event-1', title: 'Event One' },
+      { ...BASE_EVENT, poster_id: 'event-2', title: 'Event Two' },
+      { ...BASE_EVENT, poster_id: 'event-3', title: 'Event Three' },
+    ];
+
+    render(() => (
+      <FeaturedCarousel events={events} details={null} onEventClick={() => {}} />
+    ));
+
+    expect(posterImageMock).toHaveBeenCalledTimes(3);
+    expect(posterImageMock.mock.calls.map(([props]) => props.eager)).toEqual([true, false, false]);
   });
 
   it('calls onEventClick when first card is clicked', () => {

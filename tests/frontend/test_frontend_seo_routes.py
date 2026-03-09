@@ -2,6 +2,7 @@
 
 
 import os
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -14,6 +15,7 @@ os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 from local_pulse.public_runtime.api.route_constants import SEO_CACHE_CONTROL
 from local_pulse.public_runtime.api.seo_routes import _render_event_detail_response
 from local_pulse.public_runtime.api.seo_routes import _render_event_page_html
+from local_pulse.public_runtime.api.seo_routes import render_frontend_index_with_head_snippet
 
 
 def _build_request(path: str) -> Request:
@@ -108,6 +110,27 @@ def test_render_event_page_html_replaces_baseline_tags_and_restores_site_name() 
     assert '<script type="application/ld+json">{"@type":"WebSite"}</script>' not in html_doc
     assert (
         '<meta property="og:title" content="Local Pulse — Discover Local Events" />' not in html_doc
+    )
+
+
+def test_render_frontend_index_with_head_snippet_injects_content_before_head_close(
+    tmp_path: Path,
+) -> None:
+    index_path = tmp_path / "index.html"
+    index_path.write_text(
+        "<!doctype html><html><head><title>Local Pulse</title></head><body></body></html>",
+        encoding="utf-8",
+    )
+
+    html_doc = render_frontend_index_with_head_snippet(
+        index_path,
+        '<meta name="robots" content="index,follow" />',
+    )
+
+    assert '<meta name="robots" content="index,follow" />' in html_doc
+    assert (
+        html_doc.index('<meta name="robots" content="index,follow" />')
+        < html_doc.index("</head>")
     )
 
 
