@@ -20,6 +20,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from local_pulse.pipeline.enrichment.constants import (
+    SPOTIFY_MAX_SEARCH_LIMIT,
+    SPOTIFY_MIN_FOLLOWERS,
+    SPOTIFY_MIN_POPULARITY,
+)
 from local_pulse.pipeline.enrichment.extractors.spotify_extractor import (
     SpotifyAPIError,
     SpotifyConfigurationError,
@@ -27,12 +32,6 @@ from local_pulse.pipeline.enrichment.extractors.spotify_extractor import (
 )
 from local_pulse.pipeline.enrichment.extractors.spotify_result_parser import SpotifyResultParser
 from local_pulse.pipeline.enrichment.utils.embed_url_generator import SpotifyEmbedGenerator
-from local_pulse.shared.constants import (
-    SPOTIFY_MAX_SEARCH_LIMIT,
-    SPOTIFY_MIN_FOLLOWERS,
-    SPOTIFY_MIN_POPULARITY,
-)
-
 
 # =============================================================================
 # Test Constants (avoiding magic numbers in assertions)
@@ -812,15 +811,16 @@ def test_get_current_timestamp_delegates_to_parser() -> None:
         assert SpotifyExtractor._get_current_timestamp() == TIMESTAMP_VALUE
 
 
-def test_search_venues_by_artist_delegates_to_builder() -> None:
+def test_search_venues_by_artist_returns_suggestion_structure() -> None:
     extractor = _build_extractor_with_query_service(MagicMock())
-    extractor._venue_suggestions = MagicMock()
-    extractor._venue_suggestions.build.return_value = VENUE_RESULT
 
     result = extractor.search_venues_by_artist(ARTIST_ID, location=VENUE_NAME)
 
-    assert result == VENUE_RESULT
-    extractor._venue_suggestions.build.assert_called_once_with(ARTIST_ID, VENUE_NAME)
+    assert result["artist_name"] == ARTIST_ID
+    assert result["location"] == VENUE_NAME
+    assert result["venue_data"] == []
+    assert "apis_to_consider" in result["integration_suggestions"]
+    assert result["metadata"]["note"]
 
 
 if __name__ == "__main__":

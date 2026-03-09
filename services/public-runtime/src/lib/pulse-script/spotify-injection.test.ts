@@ -85,27 +85,12 @@ describe('spotify-injection', () => {
       expect(getSpotifyUrl(performer)).toBe('https://open.spotify.com/artist/123');
     });
 
-    it('returns url from spotify.external_urls.spotify as fallback', () => {
-      const performer = createPerformer('Test', {
-        external_urls: { spotify: 'https://open.spotify.com/artist/456' },
-      });
-      expect(getSpotifyUrl(performer)).toBe('https://open.spotify.com/artist/456');
-    });
-
-    it('prefers spotify.url over external_urls.spotify', () => {
-      const performer = createPerformer('Test', {
-        url: 'https://open.spotify.com/artist/primary',
-        external_urls: { spotify: 'https://open.spotify.com/artist/fallback' },
-      });
-      expect(getSpotifyUrl(performer)).toBe('https://open.spotify.com/artist/primary');
-    });
-
     it('returns null when no spotify data', () => {
       const performer = createPerformer('Test');
       expect(getSpotifyUrl(performer)).toBeNull();
     });
 
-    it('returns null when spotify object exists but has no urls', () => {
+    it('returns null when spotify object exists but has no url', () => {
       const performer = createPerformer('Test', { genres: ['rock'] });
       expect(getSpotifyUrl(performer)).toBeNull();
     });

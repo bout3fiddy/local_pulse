@@ -71,7 +71,6 @@ vi.mock('@/hooks/useMobile', () => ({
 vi.mock('@/lib/api/drafts', () => ({
   fetchDrafts: () => Promise.resolve([]),
   deleteDraft: () => Promise.resolve(),
-  getDraftImageUrl: () => Promise.resolve(''),
 }));
 
 vi.mock('@/lib/api/events', () => ({
@@ -85,7 +84,7 @@ vi.mock('@/lib/cache/optimisticActions', () => ({
   markPosterDeleted: vi.fn(),
 }));
 
-vi.mock('@/stores/toast', async () => (await import('@/test-utils/mockToast')).mockToastStore());
+vi.mock('@/lib/toast/runtime', async () => (await import('@/test-utils/mockToast')).mockToastStore());
 
 describe('UploadModal', () => {
   const originalCreateObjectURL = URL.createObjectURL;

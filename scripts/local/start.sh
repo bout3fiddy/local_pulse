@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 
@@ -18,65 +18,27 @@ prefix_logs() {
     done
 }
 
-run_with_timeout() {
-    local timeout_secs="$1"
-    shift
-    "$@" &
-    local cmd_pid=$!
-    local elapsed=0
-    while kill -0 "$cmd_pid" 2>/dev/null; do
-        if [ "$elapsed" -ge "$timeout_secs" ]; then
-            kill "$cmd_pid" 2>/dev/null || true
-            wait "$cmd_pid" 2>/dev/null || true
-            return 124
-        fi
-        sleep 1
-        elapsed=$((elapsed + 1))
-    done
-    wait "$cmd_pid"
-}
-
-stream_supabase_logs() {
-    local containers="supabase_db_local_pulse supabase_storage_local_pulse supabase_auth_local_pulse"
-
-    for container in $containers; do
-        if docker ps --format '{{.Names}}' | grep -q "^${container}$"; then
-            local short_name="${container#supabase_}"
-            short_name="${short_name%_local_pulse}"
-            short_name=$(echo "$short_name" | tr '[:lower:]' '[:upper:]')
-            (docker logs --tail 0 -f "$container" 2>&1 | while IFS= read -r line; do
-                if echo "$line" | grep -qiE "(error|warn|fatal|fail|exception|violates)"; then
-                    echo -e "${RED}[SUPA:${short_name}]${NC} $line"
-                fi
-            done) &
-        fi
-    done
-}
-
 clear_port() {
-    local port=$1
-    local pid=$(lsof -ti:$port 2>/dev/null || echo "")
-    if [ ! -z "$pid" ]; then
-        kill -9 $pid 2>/dev/null || true
+    local port="$1"
+    local pid
+    pid="$(lsof -ti:"$port" 2>/dev/null || true)"
+    if [ -n "${pid}" ]; then
+        kill -9 "${pid}" 2>/dev/null || true
         sleep 1
     fi
 }
 
-terminate_legacy_processes() {
-    :
-}
-
 port_listening() {
-    local port=$1
+    local port="$1"
     lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1
 }
 
 wait_for_port() {
-    local port=$1
-    local timeout_secs=$2
+    local port="$1"
+    local timeout_secs="$2"
     local elapsed=0
-    while [ "$elapsed" -lt "$timeout_secs" ]; do
-        if port_listening "$port"; then
+    while [ "${elapsed}" -lt "${timeout_secs}" ]; do
+        if port_listening "${port}"; then
             return 0
         fi
         sleep 1
@@ -85,39 +47,15 @@ wait_for_port() {
     return 1
 }
 
-monitor_supabase_db() {
-    local interval_secs=30
-    while true; do
-        sleep "$interval_secs"
-        if ! port_listening 54322; then
-            echo -e "${YELLOW}⚠️  Supabase DB stopped. Restarting...${NC}"
-            supabase start >/dev/null 2>&1 || true
-            if wait_for_port 54322 30; then
-                echo -e "${GREEN}✅ Supabase DB back online${NC}"
-            else
-                echo -e "${RED}❌ Supabase DB still not reachable on port 54322${NC}"
-            fi
-        fi
-    done
-}
-
-check_supabase_cli() {
-    if ! command -v supabase &> /dev/null; then
-        echo -e "${RED}❌ Supabase CLI not found. Install it:${NC}"
-        echo "   brew install supabase/tap/supabase"
-        exit 1
-    fi
-}
-
 check_bun() {
-    if ! command -v bun &> /dev/null; then
+    if ! command -v bun >/dev/null 2>&1; then
         if [ -x "$HOME/.bun/bin/bun" ]; then
             export PATH="$HOME/.bun/bin:$PATH"
         fi
     fi
-    if ! command -v bun &> /dev/null; then
-        echo -e "${RED}❌ Bun not found. Install it:${NC}"
-        echo "   curl -fsSL https://bun.sh/install | bash"
+    if ! command -v bun >/dev/null 2>&1; then
+        echo -e "${RED}Bun not found. Install it with:${NC}"
+        echo "  curl -fsSL https://bun.sh/install | bash"
         exit 1
     fi
 }
@@ -128,27 +66,26 @@ check_uv_python() {
     fi
 
     if [ -f ".python-version" ]; then
-        local pinned_version=""
-        pinned_version=$(tr -d '[:space:]' < .python-version)
-        if [ -n "$pinned_version" ]; then
-            echo -e "${GREEN}✅ Using .python-version (${pinned_version}) for uv run${NC}"
+        local pinned_version
+        pinned_version="$(tr -d '[:space:]' < .python-version)"
+        if [ -n "${pinned_version}" ]; then
+            echo -e "${GREEN}Using .python-version (${pinned_version}) for uv run${NC}"
             return 0
         fi
     fi
 
-    local candidate=""
+    local candidate
     for candidate in python3.14 python3.12 python3.11 python3.10; do
-        if command -v "$candidate" &> /dev/null; then
-            export UV_PYTHON="$candidate"
-            echo -e "${GREEN}✅ Using ${candidate} for uv run${NC}"
+        if command -v "${candidate}" >/dev/null 2>&1; then
+            export UV_PYTHON="${candidate}"
+            echo -e "${GREEN}Using ${candidate} for uv run${NC}"
             return 0
         fi
     done
 
-    echo -e "${RED}❌ Compatible Python not found (3.10–3.14).${NC}"
-    echo -e "${YELLOW}   Install Python 3.14 (or 3.12 for scipy compatibility):${NC}"
-    echo "   brew install python@3.14"
-    echo "   uv python install 3.14"
+    echo -e "${RED}Compatible Python not found (3.10-3.14).${NC}"
+    echo "  brew install python@3.14"
+    echo "  uv python install 3.14"
     exit 1
 }
 
@@ -157,205 +94,160 @@ ensure_bun_install() {
     local label="$2"
     local needs_install="false"
 
-    if [ ! -d "$app_dir/node_modules" ]; then
+    if [ ! -d "${app_dir}/node_modules" ]; then
         needs_install="true"
     fi
-    if [ -f "$app_dir/bun.lock" ] && [ "$app_dir/bun.lock" -nt "$app_dir/node_modules" ]; then
+    if [ -f "${app_dir}/bun.lock" ] && [ "${app_dir}/bun.lock" -nt "${app_dir}/node_modules" ]; then
         needs_install="true"
     fi
-    if [ -f "$app_dir/package.json" ] && [ "$app_dir/package.json" -nt "$app_dir/node_modules" ]; then
+    if [ -f "${app_dir}/package.json" ] && [ "${app_dir}/package.json" -nt "${app_dir}/node_modules" ]; then
         needs_install="true"
     fi
 
-    if [ "$needs_install" = "true" ]; then
-        echo -e "${CYAN}📦 Installing ${label} dependencies (bun)...${NC}"
-        (cd "$app_dir" && bun install)
+    if [ "${needs_install}" = "true" ]; then
+        echo -e "${CYAN}Installing ${label} dependencies (bun)...${NC}"
+        (cd "${app_dir}" && bun install)
     fi
 }
 
 check_docker() {
-    if ! docker info &> /dev/null; then
-        echo -e "${RED}❌ Docker is not running. Please start Docker Desktop.${NC}"
+    if ! docker info >/dev/null 2>&1; then
+        echo -e "${RED}Docker is not running. Start Docker Desktop first.${NC}"
+        exit 1
+    fi
+    if ! docker compose version >/dev/null 2>&1; then
+        echo -e "${RED}docker compose is not available.${NC}"
         exit 1
     fi
 }
 
-start_local_supabase() {
-    echo -e "${CYAN}🔌 Checking Supabase...${NC}"
+start_local_infra() {
+    echo -e "${CYAN}Starting local Postgres and MinIO via docker compose...${NC}"
+    docker compose up -d postgres minio minio-setup >/dev/null
 
-    if supabase status 2>/dev/null | grep -q "API URL"; then
-        echo -e "${GREEN}✅ Supabase already running${NC}"
-    else
-        echo -e "${YELLOW}⏳ Starting Supabase...${NC}"
-        supabase start
-    fi
-
-    # Guard against Docker pausing/stopping the DB container after idle.
-    if ! wait_for_port 54322 10; then
-        echo -e "${YELLOW}⚠️  Supabase DB not reachable. Restarting Supabase...${NC}"
-        supabase start
-    fi
-
-    if ! wait_for_port 54322 30; then
-        echo -e "${RED}❌ Supabase DB did not become ready on port 54322${NC}"
+    if ! wait_for_port 54322 60; then
+        echo -e "${RED}Postgres did not become ready on port 54322.${NC}"
         exit 1
     fi
+    if ! wait_for_port 9000 60; then
+        echo -e "${RED}MinIO did not become ready on port 9000.${NC}"
+        exit 1
+    fi
+
+    echo -e "${GREEN}Local infra ready (Postgres + MinIO).${NC}"
 }
 
-ensure_storage_buckets() {
-    echo -e "${CYAN}📦 Ensuring storage buckets exist...${NC}"
-    if ! run_with_timeout 20 supabase seed buckets --local --yes; then
-        if [ $? -eq 124 ]; then
-            echo -e "${YELLOW}⚠️  Bucket setup timed out. Continue without it.${NC}"
-        else
-            echo -e "${YELLOW}⚠️  Bucket setup failed. Continue without it.${NC}"
+export_local_dev_env() {
+    export DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+    export R2_ACCOUNT_ID="local"
+    export R2_ACCESS_KEY_ID="minioadmin"
+    export R2_SECRET_ACCESS_KEY="minioadmin"
+    export R2_BUCKET_NAME="posters"
+    export R2_PUBLIC_URL="http://localhost:9000/posters"
+    export AWS_ENDPOINT_URL="http://127.0.0.1:9000"
+    export SITE_URL="http://localhost:8000"
+    export INGESTION_API_URL="http://localhost:8001"
+    export MCP_API_URL="http://localhost:8004"
+    export ALLOW_LOCAL_URLS="true"
+
+    echo -e "${GREEN}Using local Postgres at 127.0.0.1:54322${NC}"
+    echo -e "${GREEN}Using local object storage at 127.0.0.1:9000${NC}"
+}
+
+cleanup() {
+    echo ""
+    echo -e "${YELLOW}Stopping app processes...${NC}"
+    for pid in "${SPA_PID:-}" "${API_PID:-}" "${MCP_PID:-}" "${INGESTION_PID:-}"; do
+        if [ -n "${pid}" ]; then
+            kill "${pid}" 2>/dev/null || true
         fi
-        return 0
-    fi
-    echo -e "${GREEN}✅ Storage buckets ready${NC}"
+    done
+    for pid in "${SPA_PID:-}" "${API_PID:-}" "${MCP_PID:-}" "${INGESTION_PID:-}"; do
+        if [ -n "${pid}" ]; then
+            wait "${pid}" 2>/dev/null || true
+        fi
+    done
+    echo -e "${GREEN}App processes stopped.${NC}"
+    echo -e "${YELLOW}Local infra is still running. Stop it with: docker compose down${NC}"
+    exit
 }
+trap cleanup EXIT INT TERM
 
-get_local_supabase_env() {
-    export SUPABASE_URL="http://127.0.0.1:54321"
-    export SUPABASE_DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
-
-    # Get keys from supabase status JSON (keys are UPPERCASE in output)
-    local status_json=$(supabase status -o json 2>/dev/null)
-    local anon_key=$(echo "$status_json" | grep -o '"ANON_KEY": *"[^"]*"' | sed 's/.*: *"//' | sed 's/"$//')
-    local service_key=$(echo "$status_json" | grep -o '"SERVICE_ROLE_KEY": *"[^"]*"' | sed 's/.*: *"//' | sed 's/"$//')
-
-    # Fallback to hardcoded local Supabase demo keys if extraction fails
-    if [ -z "$anon_key" ]; then
-        echo -e "${YELLOW}⚠️  Could not extract keys from supabase status, using defaults${NC}"
-        anon_key="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0"
-        service_key="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU"
-    fi
-
-    export SUPABASE_PUBLISHABLE_KEY="$anon_key"
-    export SUPABASE_SECRET_KEY="$service_key"
-    export SUPABASE_STORAGE_BUCKET="posters"
-    export DATABASE_URL="$SUPABASE_DATABASE_URL"
-
-    echo -e "${GREEN}✅ Using local Supabase at 127.0.0.1:54321${NC}"
-    echo -e "${GREEN}   Service key: ${service_key:0:20}...${NC}"
-}
-
-echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo -e "${CYAN}=================================================================${NC}"
 echo -e "${CYAN}  LOCAL PULSE - Development Mode${NC}"
-echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo -e "${CYAN}=================================================================${NC}"
 echo ""
 
-# Load .env but will override with local values
 if [ -f ".env" ]; then
     set -a
     source .env
     set +a
 fi
 
-check_supabase_cli
 check_bun
 check_uv_python
 check_docker
-start_local_supabase
-ensure_storage_buckets
-get_local_supabase_env
-
-echo -e "${CYAN}📋 Streaming Supabase error logs...${NC}"
-stream_supabase_logs
-
-monitor_supabase_db &
-SUPA_MONITOR_PID=$!
-
-export INGESTION_API_URL="http://localhost:8001"
-export MCP_API_URL="http://localhost:8004"
-export ALLOW_LOCAL_URLS="true"  # Allow localhost URLs for local Supabase storage
-
-cleanup() {
-    echo ""
-    echo -e "${YELLOW}🛑 Stopping services...${NC}"
-    for pid in "$SPA_PID" "$API_PID" "$MCP_PID" "$INGESTION_PID" "$SUPA_MONITOR_PID"; do
-        if [ -n "${pid:-}" ]; then
-            kill "$pid" 2>/dev/null || true
-        fi
-    done
-    pkill -f "docker logs -f supabase_" 2>/dev/null || true
-    for pid in "$SPA_PID" "$API_PID" "$MCP_PID" "$INGESTION_PID"; do
-        if [ -n "${pid:-}" ]; then
-            wait "$pid" 2>/dev/null || true
-        fi
-    done
-    echo -e "${GREEN}✅ Services stopped${NC}"
-    echo -e "${YELLOW}ℹ️  Supabase still running. To stop: supabase stop${NC}"
-    exit
-}
-trap cleanup EXIT INT TERM
+start_local_infra
+export_local_dev_env
 
 clear_port 3000
 clear_port 8000
 clear_port 8001
 clear_port 8004
-clear_port 8003
-clear_port 8082
-
-terminate_legacy_processes
 
 echo ""
-echo -e "${GREEN}📥 Starting ingestion API...${NC}"
+echo -e "${GREEN}Starting ingestion API...${NC}"
 uv run python -m uvicorn local_pulse.ingestion.main:app --reload --host 0.0.0.0 --port 8001 2>&1 | prefix_logs "INGEST" "$GREEN" &
 INGESTION_PID=$!
 sleep 2
 
-if ! kill -0 $INGESTION_PID 2>/dev/null; then
-    echo -e "${RED}❌ Ingestion API failed to start${NC}"
+if ! kill -0 "${INGESTION_PID}" 2>/dev/null; then
+    echo -e "${RED}Ingestion API failed to start.${NC}"
     exit 1
 fi
 
-echo -e "${YELLOW}🔌 Starting API backend...${NC}"
+echo -e "${YELLOW}Starting API backend...${NC}"
 uv run python -m uvicorn local_pulse.public_runtime.main:app --reload --host 0.0.0.0 --port 8000 2>&1 | prefix_logs "API" "$YELLOW" &
 API_PID=$!
 sleep 2
 
-if ! kill -0 $API_PID 2>/dev/null; then
-    echo -e "${RED}❌ API backend failed to start${NC}"
-    kill $INGESTION_PID 2>/dev/null || true
+if ! kill -0 "${API_PID}" 2>/dev/null; then
+    echo -e "${RED}API backend failed to start.${NC}"
     exit 1
 fi
 
-echo -e "${YELLOW}🧰 Starting MCP service...${NC}"
+echo -e "${YELLOW}Starting MCP service...${NC}"
 uv run python -m uvicorn local_pulse.mcp.main:app --reload --host 0.0.0.0 --port 8004 2>&1 | prefix_logs "MCP" "$YELLOW" &
 MCP_PID=$!
 sleep 2
 
-if ! kill -0 $MCP_PID 2>/dev/null; then
-    echo -e "${RED}❌ MCP service failed to start${NC}"
-    kill $INGESTION_PID $API_PID 2>/dev/null || true
+if ! kill -0 "${MCP_PID}" 2>/dev/null; then
+    echo -e "${RED}MCP service failed to start.${NC}"
     exit 1
 fi
 
-echo -e "${MAGENTA}🎨 Starting frontend dev server...${NC}"
+echo -e "${MAGENTA}Starting frontend dev server...${NC}"
 ensure_bun_install "services/public-runtime" "frontend"
-cd services/public-runtime && bun run dev 2>&1 | prefix_logs "FRONT" "$MAGENTA" &
+(cd services/public-runtime && bun run dev 2>&1 | prefix_logs "FRONT" "$MAGENTA") &
 SPA_PID=$!
-cd - > /dev/null
 sleep 2
 
-if ! kill -0 $SPA_PID 2>/dev/null; then
-    echo -e "${RED}❌ Frontend dev server failed to start${NC}"
-    kill $INGESTION_PID $API_PID $MCP_PID 2>/dev/null || true
+if ! kill -0 "${SPA_PID}" 2>/dev/null; then
+    echo -e "${RED}Frontend dev server failed to start.${NC}"
     exit 1
 fi
 
 echo ""
-echo "════════════════════════════════════════════════════════"
+echo "================================================================="
 echo -e "  ${GREEN}All Services Ready${NC}"
-echo "════════════════════════════════════════════════════════"
-echo -e "  🎨 Frontend:  ${MAGENTA}http://localhost:3000${NC}"
-echo -e "  🔌 API:       ${YELLOW}http://localhost:8000${NC}"
-echo -e "  🧰 MCP:       ${YELLOW}http://localhost:8004/mcp${NC}"
-echo -e "  📥 Ingestion: ${GREEN}http://localhost:8001${NC}"
+echo "================================================================="
+echo -e "  Frontend:  ${MAGENTA}http://localhost:3000${NC}"
+echo -e "  API:       ${YELLOW}http://localhost:8000${NC}"
+echo -e "  MCP:       ${YELLOW}http://localhost:8004/mcp${NC}"
+echo -e "  Ingestion: ${GREEN}http://localhost:8001${NC}"
 echo ""
-echo "  Press Ctrl+C to stop all services"
-echo "════════════════════════════════════════════════════════"
+echo "Press Ctrl+C to stop the app processes."
+echo "================================================================="
 echo ""
 
 wait

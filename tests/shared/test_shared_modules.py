@@ -3,52 +3,39 @@ Tests for shared modules - focusing on business logic, not trivial behavior.
 """
 
 import os
-import sys
 from unittest.mock import patch
 
 import pytest
 
-from local_pulse.shared.constants import (
-    GOOGLE_PLACES_DEFAULT_MAX_RESULTS,
-    GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS,
+from local_pulse.pipeline.enrichment.constants import (
     SPOTIFY_API_TIMEOUT_SECONDS,
     SPOTIFY_DEFAULT_MARKET,
     SPOTIFY_DEFAULT_SEARCH_LIMIT,
     SPOTIFY_MAX_RETRIES,
 )
 from local_pulse.shared.entity_types import PosterResultBase
+from local_pulse.shared.venue_constants import (
+    GOOGLE_PLACES_DEFAULT_MAX_RESULTS,
+    GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS,
+)
 
 EXPECTED_GOOGLE_PLACES_DEFAULT_MAX_RESULTS = 20
 EXPECTED_GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS = 15.0
 EXPECTED_SPOTIFY_API_TIMEOUT_SECONDS = 30
 EXPECTED_SPOTIFY_DEFAULT_SEARCH_LIMIT = 20
 EXPECTED_SPOTIFY_MAX_RETRIES = 3
-GCP_PROJECT_ID = "test-project"
-SECRET_NAME = "TEST_SECRET"
-SECRET_VALUE = "secret-value"
-DOTENV_ERROR = "dotenv failure"
-CACHE_KEY = f"default:{SECRET_NAME}"
-DATABASE_URL_VALUE = "postgresql://user:pass@host/db"
 
 
 class TestEnvironment:
     """Tests for local_pulse.shared.environment module."""
 
-    def test_is_cloud_run_returns_true_when_k_service_set(self) -> None:
-        with patch.dict(os.environ, {"K_SERVICE": "my-service"}):
-            from local_pulse.shared.environment import is_cloud_run
+    def test_get_environment_returns_settings_value(self) -> None:
+        from local_pulse.shared.environment import get_environment
 
-            is_cloud_run.cache_clear()
-            assert is_cloud_run() is True
-
-    def test_is_cloud_run_returns_false_when_k_service_not_set(self) -> None:
-        env = os.environ.copy()
-        env.pop("K_SERVICE", None)
-        with patch.dict(os.environ, env, clear=True):
-            from local_pulse.shared.environment import is_cloud_run
-
-            is_cloud_run.cache_clear()
-            assert is_cloud_run() is False
+        get_environment.cache_clear()
+        result = get_environment()
+        assert isinstance(result, str)
+        assert len(result) > 0
 
     def test_get_gcp_project_id_returns_env_var_when_set(self) -> None:
         env = os.environ.copy()
@@ -75,12 +62,12 @@ class TestEnvironment:
             assert get_gcp_project_id() == "local-dev-project"
 
 
-class TestGcpSecrets:
-    """Tests for local_pulse.shared.gcp_secrets module."""
+class TestSecrets:
+    """Tests for local_pulse.shared.secrets module (secret resolution)."""
 
     def test_get_secret_returns_env_var_first(self) -> None:
         with patch.dict(os.environ, {"MY_SECRET": "env-value"}):
-            from local_pulse.shared.gcp_secrets import clear_secret_cache, get_secret
+            from local_pulse.shared.secrets import clear_secret_cache, get_secret
 
             clear_secret_cache()
             result = get_secret("MY_SECRET")
@@ -90,174 +77,44 @@ class TestGcpSecrets:
         env = os.environ.copy()
         env.pop("NONEXISTENT_SECRET", None)
         with patch.dict(os.environ, env, clear=True):
-            from local_pulse.shared.gcp_secrets import clear_secret_cache, get_secret
+            from local_pulse.shared.secrets import clear_secret_cache, get_secret
 
             clear_secret_cache()
-            with patch("local_pulse.shared.gcp_secrets._is_cloud_run", return_value=False):
-                result = get_secret("NONEXISTENT_SECRET")
-                assert result is None
+            result = get_secret("NONEXISTENT_SECRET")
+            assert result is None
 
     def test_get_secret_raises_when_required_and_not_found(self) -> None:
         env = os.environ.copy()
         env.pop("REQUIRED_SECRET", None)
         with patch.dict(os.environ, env, clear=True):
-            from local_pulse.shared.gcp_secrets import clear_secret_cache, get_secret
+            from local_pulse.shared.secrets import clear_secret_cache, get_secret
 
             clear_secret_cache()
-            with (
-                patch("local_pulse.shared.gcp_secrets._is_cloud_run", return_value=False),
-                pytest.raises(ValueError, match="Required secret"),
-            ):
+            with pytest.raises(ValueError, match="Required secret"):
                 get_secret("REQUIRED_SECRET", required=True)
 
     def test_get_secret_uses_custom_env_var_name(self) -> None:
         with patch.dict(os.environ, {"CUSTOM_NAME": "custom-value"}):
-            from local_pulse.shared.gcp_secrets import clear_secret_cache, get_secret
+            from local_pulse.shared.secrets import clear_secret_cache, get_secret
 
             clear_secret_cache()
             result = get_secret("SECRET_NAME", env_var_name="CUSTOM_NAME")
             assert result == "custom-value"
 
-    def test_get_secret_falls_back_to_gcp_in_cloud_run(self) -> None:
-        env = os.environ.copy()
-        env.pop("CLOUD_SECRET", None)
-        with patch.dict(os.environ, env, clear=True):
-            from local_pulse.shared.gcp_secrets import clear_secret_cache, get_secret
-
-            clear_secret_cache()
-            with (
-                patch("local_pulse.shared.gcp_secrets._is_cloud_run", return_value=True),
-                patch(
-                    "local_pulse.shared.gcp_secrets._get_secret_from_gcp",
-                    return_value="gcp-value",
-                ) as mock_get,
-            ):
-                result = get_secret("CLOUD_SECRET")
-
-            assert result == "gcp-value"
-            mock_get.assert_called_once_with("CLOUD_SECRET")
-
-    def test_get_secret_returns_none_when_cloud_project_missing(self) -> None:
-        env = os.environ.copy()
-        env.pop("GCP_PROJECT", None)
-        env.pop("GCLOUD_PROJECT", None)
-        env.pop("GOOGLE_CLOUD_PROJECT", None)
-        env.pop("GCP_PROJECT_ID", None)
-        with patch.dict(os.environ, env, clear=True):
-            from local_pulse.shared.gcp_secrets import clear_secret_cache, get_secret
-
-            clear_secret_cache()
-            with patch("local_pulse.shared.gcp_secrets._is_cloud_run", return_value=True):
-                assert get_secret(SECRET_NAME) is None
-
-    def test_get_secret_raises_when_required_fetch_fails(self) -> None:
-        env = os.environ.copy()
-        env.pop("SECRET_NAME", None)
-        with patch.dict(os.environ, env, clear=True):
-            from local_pulse.shared.gcp_secrets import (
-                SecretFetchError,
-                clear_secret_cache,
-                get_secret,
-            )
-
-            clear_secret_cache()
-            with (
-                patch("local_pulse.shared.gcp_secrets._is_cloud_run", return_value=True),
-                patch(
-                    "local_pulse.shared.gcp_secrets._get_secret_from_gcp",
-                    side_effect=SecretFetchError("boom"),
-                ),
-            ):
-                with pytest.raises(ValueError, match="Required secret"):
-                    get_secret("SECRET_NAME", required=True)
-
-    def test_get_secret_uses_cached_value(self) -> None:
-        from local_pulse.shared import gcp_secrets
-
-        gcp_secrets.clear_secret_cache()
-        gcp_secrets._secret_cache[CACHE_KEY] = SECRET_VALUE
-
-        with (
-            patch("local_pulse.shared.gcp_secrets._is_cloud_run", return_value=True),
-            patch(
-                "local_pulse.shared.gcp_secrets.secretmanager.SecretManagerServiceClient",
-                side_effect=RuntimeError("should not call"),
-            ),
-        ):
-            result = gcp_secrets.get_secret(SECRET_NAME)
-
-        assert result == SECRET_VALUE
-
-    def test_get_secret_fetches_from_gcp_and_caches(self) -> None:
-        from local_pulse.shared import gcp_secrets
-
-        class DummyPayload:
-            data = SECRET_VALUE.encode("utf-8")
-
-        class DummyResponse:
-            payload = DummyPayload()
-
-        class DummyClient:
-            def access_secret_version(self, request: dict[str, str]) -> DummyResponse:
-                assert request["name"].startswith(f"projects/{GCP_PROJECT_ID}/")
-                return DummyResponse()
-
-        gcp_secrets.clear_secret_cache()
-
-        with (
-            patch("local_pulse.shared.gcp_secrets._is_cloud_run", return_value=True),
-            patch("local_pulse.shared.gcp_secrets._get_gcp_project_id", return_value=GCP_PROJECT_ID),
-            patch(
-                "local_pulse.shared.gcp_secrets.secretmanager.SecretManagerServiceClient",
-                return_value=DummyClient(),
-            ),
-        ):
-            result = gcp_secrets.get_secret(SECRET_NAME)
-
-        assert result == SECRET_VALUE
-        assert gcp_secrets._secret_cache[CACHE_KEY] == SECRET_VALUE
-
-    def test_get_secret_loads_dotenv_when_local(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        from local_pulse.shared import gcp_secrets
-
-        gcp_secrets.clear_secret_cache()
-
-        if "pytest" in sys.modules:
-            monkeypatch.delitem(sys.modules, "pytest", raising=False)
-
-        monkeypatch.setattr(gcp_secrets, "load_dotenv", lambda: (_ for _ in ()).throw(RuntimeError(DOTENV_ERROR)))
-
-        with (
-            patch("local_pulse.shared.gcp_secrets._is_cloud_run", return_value=False),
-            patch.dict(os.environ, {}, clear=True),
-        ):
-            result = gcp_secrets.get_secret("LOCAL_ONLY")
-
-        assert result is None
-
     def test_get_database_url_raises_when_missing(self) -> None:
-        from local_pulse.shared.gcp_secrets import clear_secret_cache, get_database_url
+        from local_pulse.shared.secrets import clear_secret_cache, get_database_url
 
         clear_secret_cache()
 
         with (
-            patch("local_pulse.shared.gcp_secrets.get_secret", return_value=None),
-            pytest.raises(ValueError, match="SUPABASE_DATABASE_URL"),
+            patch("local_pulse.shared.secrets.get_secret", return_value=None),
+            pytest.raises(ValueError, match="DATABASE_URL"),
         ):
             get_database_url()
 
 
 class TestDatabasePool:
     """Tests for local_pulse.shared.database module - focus on configuration, not I/O."""
-
-    def test_is_supabase_url_detects_supabase(self) -> None:
-        from local_pulse.shared.database import _is_supabase_url
-
-        assert _is_supabase_url("postgresql://user:pass@aws-0-eu.pooler.supabase.com:6543/db")
-        assert _is_supabase_url("postgresql://user:pass@supabase.co:5432/db")
-        assert not _is_supabase_url("postgresql://user:pass@localhost:5432/db")
 
     def test_mask_url_hides_password(self) -> None:
         from local_pulse.shared.db_utils import _mask_url
@@ -275,29 +132,19 @@ class TestDatabasePool:
         masked = _mask_url(url)
         assert masked == url
 
-    def test_database_pool_configures_supabase_correctly(self) -> None:
+    def test_database_pool_configures_without_supabase_detection(self) -> None:
         with patch.dict(
             os.environ,
-            {"SUPABASE_DATABASE_URL": "postgresql://user:pass@pooler.supabase.com:6543/db"},
+            {"DATABASE_URL": "postgresql://user:pass@railway-host:5432/db"},
         ):
-            from local_pulse.shared.gcp_secrets import clear_secret_cache
+            from local_pulse.shared.secrets import clear_secret_cache
 
             clear_secret_cache()
 
             from local_pulse.shared.database import DatabasePool
 
-            pool = DatabasePool(database_url="postgresql://user:pass@pooler.supabase.com:6543/db")
-            assert pool.is_supabase is True
-
-
-class TestAuth:
-    """Tests for local_pulse.shared.auth module."""
-
-    def test_get_gcp_identity_token_returns_none_locally(self) -> None:
-        from local_pulse.shared.auth import get_gcp_identity_token
-
-        result = get_gcp_identity_token("https://example.com")
-        assert result is None
+            pool = DatabasePool(database_url="postgresql://user:pass@railway-host:5432/db")
+            assert not hasattr(pool, "is_supabase")
 
 
 class TestAPIConstants:

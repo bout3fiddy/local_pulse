@@ -43,6 +43,3 @@ class EventPlatformEnrichmentProvider:
                     )
 
         return None
-
-    def get_extractor(self) -> None:
-        return None

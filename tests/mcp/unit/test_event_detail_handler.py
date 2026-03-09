@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 # Ensure frontend database module import can resolve required settings.
-os.environ.setdefault("SUPABASE_DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
+os.environ.setdefault("DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
 
 from local_pulse.mcp.services import tool_handlers_events
 from local_pulse.mcp.tools.registry import ToolContext

@@ -6,23 +6,20 @@ from unittest.mock import AsyncMock, MagicMock
 import httpx
 import pytest
 
-from local_pulse.pipeline.enrichment.extractors import spotify_services
+from local_pulse.pipeline.enrichment.constants import (
+    SPOTIFY_OBSCURE_FOLLOWERS,
+    SPOTIFY_OBSCURE_POPULARITY,
+)
+from local_pulse.pipeline.enrichment.extractors import spotify_service_query
 from local_pulse.pipeline.enrichment.extractors.spotify_errors import (
     SpotifyAPIError,
     SpotifyRequestError,
     SpotifyResponseError,
 )
-from local_pulse.pipeline.enrichment.extractors.spotify_services import (
-    SpotifyClient,
-    SpotifyProfileScorer,
-    SpotifyQueryService,
-    SpotifyVenueSuggestions,
-)
-from local_pulse.shared.constants import (
-    HTTP_UNAUTHORIZED,
-    SPOTIFY_OBSCURE_FOLLOWERS,
-    SPOTIFY_OBSCURE_POPULARITY,
-)
+from local_pulse.pipeline.enrichment.extractors.spotify_result_parser import SpotifyResultParser
+from local_pulse.pipeline.enrichment.extractors.spotify_service_client import SpotifyClient
+from local_pulse.pipeline.enrichment.extractors.spotify_service_query import SpotifyQueryService
+from local_pulse.shared.constants import HTTP_UNAUTHORIZED
 
 ARTIST_ID = "artist-123"
 OTHER_ARTIST_ID = "artist-456"
@@ -69,10 +66,10 @@ def query_service(spotify_client: AsyncMock, parser: MagicMock) -> SpotifyQueryS
     return SpotifyQueryService(client=spotify_client, parser=parser)
 
 
-def test_profile_scorer_delegates_to_parser(parser: MagicMock) -> None:
-    scorer = SpotifyProfileScorer(parser=parser)
-    assert scorer.is_valid({"id": ARTIST_ID}) is True
-    parser.is_profile_valid.assert_called_once()
+def test_profile_valid_delegates_to_result_parser() -> None:
+    valid_profile = {"id": ARTIST_ID, "top_tracks": {"tracks": [{"id": "t1"}]}}
+    assert SpotifyResultParser.is_profile_valid(valid_profile) is True
+    assert SpotifyResultParser.is_profile_valid(None) is False
 
 
 @pytest.mark.asyncio
@@ -521,7 +518,7 @@ async def test_validate_artist_for_recommendations_handles_exception(
 async def test_fetch_recommendations_handles_404(
     query_service: SpotifyQueryService, spotify_client: AsyncMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(spotify_services.sentry_sdk, "configure_scope", dummy_sentry_scope)
+    monkeypatch.setattr(spotify_service_query.sentry_sdk, "configure_scope", dummy_sentry_scope)
     spotify_client.get_recommendations.side_effect = SpotifyRequestError(
         "not found", status_code=404
     )
@@ -645,10 +642,13 @@ async def test_get_related_artists_builds_response_from_recommendations(
     assert result["count"] == 1
 
 
-def test_spotify_venue_suggestions_builds_structure(parser: MagicMock) -> None:
-    suggestions = SpotifyVenueSuggestions(parser=parser)
+def test_spotify_venue_suggestions_builds_structure() -> None:
+    """Venue suggestion structure is now inlined in SpotifyExtractor.search_venues_by_artist."""
+    from local_pulse.pipeline.enrichment.extractors.spotify_extractor import SpotifyExtractor
 
-    result = suggestions.build("Artist", "Berlin")
+    extractor = MagicMock(spec=SpotifyExtractor)
+    # Call the real method with a mock self
+    result = SpotifyExtractor.search_venues_by_artist(extractor, "Artist", "Berlin")
 
     assert result["artist_name"] == "Artist"
     assert result["location"] == "Berlin"

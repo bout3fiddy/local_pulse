@@ -1,14 +1,12 @@
 import { batch } from 'solid-js';
 import type { Accessor, Setter } from 'solid-js';
-import { getAccessToken } from '@/stores/auth';
-import { showError, showInfo, showSuccess } from '@/stores/toast';
+import { showError, showInfo, showSuccess } from '@/lib/toast/runtime';
+import { requireTokenOrToast } from '@/lib/api/session';
 import { showErrorWithFallback } from '@/lib/toast/showErrorWithFallback';
 import type { Draft } from '@/lib/api/drafts';
 import {
   deleteDraft,
-  fetchDraftMedia,
   fetchDrafts,
-  getDraftImageUrl,
   retryDraft,
 } from '@/lib/api/drafts';
 import { type UserPoster } from '@/lib/api/events';
@@ -17,14 +15,12 @@ import type { EventSummary } from '@/types/event';
 import {
   createEventSummaryFallback,
   createEventSummaryFromDetail,
-  createEventSummaryFromUserPoster,
 } from '@/utils/event';
-import type { FlowStep, UploadMediaItem, UploadState, ViewMode } from './types';
+import type { FlowStep, UploadState, ViewMode } from './types';
 import {
   buildDraftState,
-  buildLegacyDraftMediaItem,
   findNextReviewDraftId,
-  mapDraftMediaItems,
+  loadDraftMedia,
 } from './uploadStateUtils';
 
 const FILE_PICKER_DELAY_MS = 100;
@@ -65,23 +61,7 @@ export function useUploadDraftActions(options: UploadDraftActionsOptions) {
       options.setSidebarCollapsed(true);
     });
 
-    let mediaItems: UploadMediaItem[] = [];
-
-    try {
-      const draftMedia = await fetchDraftMedia(draft.id);
-      mediaItems = mapDraftMediaItems(draftMedia);
-    } catch {
-      // Ignore media fetch errors and fall back to legacy image path.
-    }
-
-    if (mediaItems.length === 0 && draft.image_storage_path) {
-      try {
-        const previewUrl = await getDraftImageUrl(draft.id);
-        mediaItems = [buildLegacyDraftMediaItem(draft.image_storage_path, previewUrl)];
-      } catch {
-        // Failed to get image URL - continue without it.
-      }
-    }
+    const mediaItems = await loadDraftMedia(draft.id);
 
     const draftState = buildDraftState(draft, mediaItems, options.initialState);
     options.setState(draftState);
@@ -94,11 +74,8 @@ export function useUploadDraftActions(options: UploadDraftActionsOptions) {
         return;
       }
 
-      const token = getAccessToken();
-      if (!token) {
-        showError('Please sign in to review this draft');
-        return;
-      }
+      const token = requireTokenOrToast('review this draft');
+      if (!token) return;
 
       try {
         const detail = await fetchEventDetailCached(posterId, token);
@@ -150,11 +127,8 @@ export function useUploadDraftActions(options: UploadDraftActionsOptions) {
   };
 
   const handleRetryDraft = async (draftId: string) => {
-    const token = getAccessToken();
-    if (!token) {
-      showError('Please sign in to retry this draft');
-      return;
-    }
+    const token = requireTokenOrToast('retry this draft');
+    if (!token) return;
 
     try {
       const retriedDraft = await retryDraft(draftId);
@@ -170,21 +144,12 @@ export function useUploadDraftActions(options: UploadDraftActionsOptions) {
       let mediaItems = currentState.draftId === draftId ? currentState.media : [];
 
       if (mediaItems.length === 0) {
-        try {
-          const draftMedia = await fetchDraftMedia(draftId);
-          mediaItems = mapDraftMediaItems(draftMedia);
-        } catch {
-          // Ignore media fetch errors.
-        }
+        mediaItems = await loadDraftMedia(draftId);
       }
 
       if (mediaItems.length === 0) {
-        if (!retriedDraft.image_storage_path) {
-          showError('Draft media missing. Please re-upload to retry.');
-          return;
-        }
-        const previewUrl = await getDraftImageUrl(draftId);
-        mediaItems = [buildLegacyDraftMediaItem(retriedDraft.image_storage_path, previewUrl)];
+        showError('Draft media missing. Please re-upload to retry.');
+        return;
       }
 
       const retryState = buildDraftState(retriedDraft, mediaItems, options.initialState);
@@ -198,7 +163,15 @@ export function useUploadDraftActions(options: UploadDraftActionsOptions) {
   };
 
   const handleSelectPublished = (poster: UserPoster) => {
-    const event = createEventSummaryFromUserPoster(poster);
+    const event = createEventSummaryFallback({
+      posterId: poster.poster_id,
+      title: poster.title,
+      posterUrl: poster.poster_url,
+      eventDate: poster.event_date,
+      venueName: poster.venue_name,
+      venueCity: poster.venue_city,
+      published: poster.published ?? true,
+    });
     options.openPreview(event);
   };
 

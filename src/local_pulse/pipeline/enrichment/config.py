@@ -5,15 +5,13 @@ Purpose:
     Manages environment variables and configuration for the enrichment worker.
     Validates required API keys and provides sensible defaults.
 
-    Uses automatic secret detection:
-    - Cloud Run: Fetches from Google Secret Manager
-    - Local: Loads from .env file
+    Secrets are resolved from environment variables or .env files.
 """
 
 import logging
 from dataclasses import dataclass
 
-from local_pulse.shared.constants import ENTITY_CACHE_TTL_DAYS
+from local_pulse.pipeline.enrichment.constants import ENTITY_CACHE_TTL_DAYS
 from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -132,20 +130,18 @@ def load_config() -> WorkerConfig:
     """
     Load configuration using automatic secret detection.
 
-    Secrets are fetched from:
-    - Google Secret Manager (if running in Cloud Run)
-    - .env file (if running locally)
+    Secrets are resolved from environment variables or .env files.
 
     @return: WorkerConfig instance
     @raises ValueError: If required environment variables are missing
     """
     # Load all secrets using automatic detection
     config = WorkerConfig(
-        database_url=settings.supabase_database_url or "",
+        database_url=settings.database_url or "",
         polling_interval=settings.polling_interval_seconds,
         batch_size=settings.batch_size,
         storage_dir=settings.storage_dir,
-        # API keys and models from Secret Manager or .env (no hardcoded defaults)
+        # API keys and models from env or .env (no hardcoded defaults)
         openrouter_api_key=settings.openrouter_api_key,
         text_model=settings.text_model,
         scraper_model=settings.scraper_model,

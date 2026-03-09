@@ -34,7 +34,7 @@ node_modules/
 # =============================================================================
 # Virtual Environments
 # =============================================================================
-.venv
+.venv*
 env/
 venv/
 ENV/
@@ -77,7 +77,6 @@ Thumbs.db
 .env.*
 !.env.example
 secrets/
-gcp/
 
 # =============================================================================
 # Testing & Coverage
@@ -123,8 +122,8 @@ logs/
 # =============================================================================
 *.csv
 *.sql
-!platform/database/supabase/*.sql
-!platform/database/supabase/**/*.sql
+!platform/database/postgres/*.sql
+!platform/database/postgres/**/*.sql
 *.bak*
 *.json
 !example/*.json
@@ -154,7 +153,9 @@ fonts/
 *.woff2
 *.otf
 *.ttf
+!libs/web/design-system/assets/
 !libs/web/design-system/assets/fonts/
+!libs/web/design-system/assets/fonts/*.woff2
 !libs/web/design-system/assets/fonts/Chivo-Regular.woff2
 !libs/web/design-system/assets/fonts/Chivo-SemiBold.woff2
 !libs/web/design-system/assets/fonts/GeistMono-Regular.woff2
@@ -198,12 +199,11 @@ debug_*.py
 scripts/codebase_maintenance
 scripts/sandbox
 *.png
-.uv_cache/
+.uv-cache/
 .worktrees/
 session-*.md
 .semsearch/
 
-.gcloud*/
 *.gitbundle
 *.bundle
 *.patch

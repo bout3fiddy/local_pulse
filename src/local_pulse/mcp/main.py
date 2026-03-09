@@ -8,8 +8,8 @@ from dotenv import load_dotenv
 if "pytest" not in sys.modules:
     load_dotenv()
 
+from local_pulse.backend.database import db as frontend_db
 from local_pulse.mcp.api.routes import router
-from local_pulse.public_runtime.database import db as frontend_db
 from local_pulse.shared.fastapi_app import configure_logging, create_app
 
 configure_logging()

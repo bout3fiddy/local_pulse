@@ -74,16 +74,25 @@ def test_sleep_with_backoff_calls_sleep(monkeypatch: pytest.MonkeyPatch) -> None
     sleep_mock.assert_called_once_with(SLEEP_SECONDS)
 
 
-def test_cost_tracker_property_lazy_loads(monkeypatch: pytest.MonkeyPatch) -> None:
-    client = _make_client(base_seconds=BACKOFF_BASE_SECONDS, max_seconds=BACKOFF_MAX_SECONDS)
-    client._cost_tracker = None
-
-    monkeypatch.setattr(
-        "local_pulse.pipeline.metrics.cost_calculator.get_global_cost_tracker",
-        lambda: TRACKER_SENTINEL,
+def test_cost_tracker_uses_injected_tracker() -> None:
+    tracker = MagicMock()
+    client = OpenRouterClient(
+        api_key=API_KEY,
+        model=MODEL_NAME,
+        cost_tracker=tracker,
     )
 
-    assert client.cost_tracker == TRACKER_SENTINEL
+    assert client.cost_tracker is tracker
+
+
+def test_cost_tracker_resolves_global_when_not_injected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "local_pulse.pipeline.metrics.cost_tracker.get_global_cost_tracker",
+        lambda: TRACKER_SENTINEL,
+    )
+    client = _make_client(base_seconds=BACKOFF_BASE_SECONDS, max_seconds=BACKOFF_MAX_SECONDS)
+
+    assert client.cost_tracker is TRACKER_SENTINEL
 
 
 @pytest.mark.asyncio

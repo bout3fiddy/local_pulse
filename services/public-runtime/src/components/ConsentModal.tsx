@@ -45,7 +45,7 @@ function ConsentModal(props: ConsentModalProps) {
     <ModalShell open={props.open} onOpenChange={props.onOpenChange} contentClass={contentClass()}>
       <div class="modal-sheet-handle" aria-hidden="true" />
       <div class="flex items-center justify-between px-5 py-4">
-        <h2 class="font-mono text-sm font-bold uppercase tracking-wider text-accent-blue">
+        <h2 class="modal-section-title">
           Privacy settings
         </h2>
         <button
@@ -55,7 +55,7 @@ function ConsentModal(props: ConsentModalProps) {
           aria-label="Close"
         />
       </div>
-      <p class="px-5 pb-2 font-mono text-xs text-fg-tertiary">
+      <p class="modal-subtitle">
         {CONSENT_COPY}
       </p>
 

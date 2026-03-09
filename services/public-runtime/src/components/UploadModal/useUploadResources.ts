@@ -1,4 +1,4 @@
-import { createEffect, createSignal } from 'solid-js';
+import { createResource } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import { getAccessToken } from '@/stores/auth';
 import type { Draft } from '@/lib/api/drafts';
@@ -39,7 +39,6 @@ function areDraftsEqual(previous: Draft, next: Draft): boolean {
   return (
     previous.id === next.id &&
     previous.user_email === next.user_email &&
-    previous.image_storage_path === next.image_storage_path &&
     areStringArraysEqual(previous.urls, next.urls) &&
     previous.ticket_url === next.ticket_url &&
     previous.location_hint === next.location_hint &&
@@ -67,116 +66,48 @@ function mergeDraftsWithStableReferences(previousDrafts: Draft[], nextDrafts: Dr
   });
 }
 
-function hasSameDraftIdentity(previousDrafts: Draft[], nextDrafts: Draft[]): boolean {
-  if (previousDrafts.length !== nextDrafts.length) return false;
-  for (let i = 0; i < previousDrafts.length; i += 1) {
-    if (previousDrafts[i] !== nextDrafts[i]) return false;
-  }
-  return true;
-}
-
 export function useUploadResources(
   open: () => boolean,
   isAuthenticated: () => boolean
 ): UploadResources {
   let lastDrafts: Draft[] = [];
-  let lastPosters: UserPoster[] = [];
-  let draftRequest = 0;
-  let postersRequest = 0;
-  let pendingDraftRefetch = false;
-  let pendingPosterRefetch = false;
 
-  const [drafts, setDrafts] = createSignal<Draft[]>([]);
-  const [draftsLoading, setDraftsLoading] = createSignal(false);
-  const [publishedPosters, setPublishedPosters] = createSignal<UserPoster[]>([]);
-  const [publishedLoading, setPublishedLoading] = createSignal(false);
+  const draftsSourceKey = (): true | false => {
+    if (!open() || !isAuthenticated()) return false;
+    return true;
+  };
 
-  const canFetchDrafts = () => open() && isAuthenticated();
-  const getPosterToken = () => {
+  const postersSourceKey = (): string | false => {
     const token = getAccessToken();
-    return open() && isAuthenticated() && token ? token : null;
+    if (!open() || !isAuthenticated() || !token) return false;
+    return token;
   };
 
-  const fetchDraftsData = async () => {
-    if (!canFetchDrafts()) {
-      pendingDraftRefetch = true;
-      return;
-    }
-
-    const requestId = ++draftRequest;
-    setDraftsLoading(true);
-    pendingDraftRefetch = false;
-
-    try {
+  const [draftsResource, { refetch: refetchDraftsResource }] = createResource(
+    draftsSourceKey,
+    async (): Promise<Draft[]> => {
       const result = await fetchDrafts();
-      if (requestId !== draftRequest) return;
-      const mergedDrafts = mergeDraftsWithStableReferences(lastDrafts, result);
-      if (!hasSameDraftIdentity(lastDrafts, mergedDrafts)) {
-        lastDrafts = mergedDrafts;
-        setDrafts(mergedDrafts);
-      }
-    } catch {
-      if (requestId !== draftRequest) return;
-      setDrafts(lastDrafts);
-    } finally {
-      if (requestId === draftRequest) {
-        setDraftsLoading(false);
-      }
-    }
-  };
+      const merged = mergeDraftsWithStableReferences(lastDrafts, result);
+      lastDrafts = merged;
+      return merged;
+    },
+    { initialValue: [] as Draft[] }
+  );
 
-  const fetchPublishedPostersData = async () => {
-    const token = getPosterToken();
-    if (!token) {
-      pendingPosterRefetch = true;
-      return;
-    }
-
-    const requestId = ++postersRequest;
-    setPublishedLoading(true);
-    pendingPosterRefetch = false;
-
-    try {
-      const result = await fetchUserPosters(token);
-      if (requestId !== postersRequest) return;
-      lastPosters = result;
-      setPublishedPosters(result);
-    } catch {
-      if (requestId !== postersRequest) return;
-      setPublishedPosters(lastPosters);
-    } finally {
-      if (requestId === postersRequest) {
-        setPublishedLoading(false);
-      }
-    }
-  };
-
-  createEffect(() => {
-    if (!canFetchDrafts()) {
-      return;
-    }
-    if (pendingDraftRefetch) {
-      pendingDraftRefetch = false;
-    }
-    void fetchDraftsData();
-  });
-
-  createEffect(() => {
-    if (!getPosterToken()) {
-      return;
-    }
-    if (pendingPosterRefetch) {
-      pendingPosterRefetch = false;
-    }
-    void fetchPublishedPostersData();
-  });
+  const [postersResource, { refetch: refetchPostersResource }] = createResource(
+    postersSourceKey,
+    async (token: string): Promise<UserPoster[]> => {
+      return fetchUserPosters(token);
+    },
+    { initialValue: [] as UserPoster[] }
+  );
 
   return {
-    drafts,
-    draftsLoading,
-    publishedPosters,
-    publishedLoading,
-    refetchDrafts: fetchDraftsData,
-    refetchPublishedPosters: fetchPublishedPostersData,
+    drafts: () => draftsResource.latest ?? [],
+    draftsLoading: () => draftsResource.loading,
+    publishedPosters: () => postersResource.latest ?? [],
+    publishedLoading: () => postersResource.loading,
+    refetchDrafts: () => void refetchDraftsResource(),
+    refetchPublishedPosters: () => void refetchPostersResource(),
   };
 }

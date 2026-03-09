@@ -24,7 +24,7 @@ describe('Button', () => {
     expect(link.className).toContain('inline-flex');
   });
 
-  it('preserves legacy action styling via class mapping', () => {
+  it('applies action variant styling', () => {
     render(() => <Button variant="action">Publish</Button>);
 
     const button = screen.getByRole('button', { name: 'Publish' });

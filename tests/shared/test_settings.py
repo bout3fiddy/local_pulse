@@ -8,15 +8,24 @@ from unittest.mock import patch
 from local_pulse.shared.settings import DEFAULT_SENTRY_API_TOKEN, get_settings
 
 
-def test_database_url_alias_returns_supabase_database_url() -> None:
+def test_database_url_field_accepts_database_url_env() -> None:
+    with patch.dict(
+        os.environ,
+        {"DATABASE_URL": "postgresql://user:pass@localhost:5432/db"},
+        clear=True,
+    ):
+        settings = get_settings()
+        assert settings.database_url == "postgresql://user:pass@localhost:5432/db"
+
+
+def test_database_url_field_does_not_accept_supabase_database_url_alias() -> None:
     with patch.dict(
         os.environ,
         {"SUPABASE_DATABASE_URL": "postgresql://user:pass@localhost:5432/db"},
         clear=True,
     ):
         settings = get_settings()
-        assert settings.database_url == "postgresql://user:pass@localhost:5432/db"
-        assert settings.supabase_database_url == "postgresql://user:pass@localhost:5432/db"
+        assert settings.database_url is None
 
 
 def test_poster_storage_dir_falls_back_to_storage_dir() -> None:
@@ -124,3 +133,22 @@ def test_settings_domains_facade_maps_media_and_auth_values() -> None:
     assert settings.domains.media.max_poster_media_files == 5
     assert settings.auth_bypass == settings.domains.auth.auth_bypass
     assert settings.avatar_bucket_name == settings.domains.media.avatar_bucket_name
+
+
+def test_r2_settings_strip_wrapping_quotes_from_environment() -> None:
+    with patch.dict(
+        os.environ,
+        {
+            "R2_ACCOUNT_ID": '"quoted-account"',
+            "R2_BUCKET_NAME": '"quoted-bucket"',
+            "R2_PUBLIC_URL": '"https://pub.example.r2.dev"',
+            "POSTER_CDN_PUBLIC_URL": '"https://cdn.example.com/posters"',
+        },
+        clear=True,
+    ):
+        settings = get_settings()
+
+    assert settings.r2_account_id == "quoted-account"
+    assert settings.r2_bucket_name == "quoted-bucket"
+    assert settings.r2_public_url == "https://pub.example.r2.dev"
+    assert settings.poster_cdn_public_url == "https://cdn.example.com/posters"

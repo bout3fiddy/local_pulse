@@ -9,8 +9,8 @@ Focus on:
 - Force recompilation behavior
 - Missing context document handling
 - Empty LLM response handling
-- OutputCleaner code fence removal
-- PromptLoader file not found error
+- _clean_llm_output code fence removal
+- _load_prompt file not found error
 
 Example Usage:
     uv run pytest tests/test_pulse_compiler.py -v
@@ -19,17 +19,20 @@ Example Usage:
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from local_pulse.pipeline.enrichment.compiler.pulse_compiler import (
     CompilationResult,
-    OutputCleaner,
-    PromptLoader,
     PulseScriptCompiler,
+    _clean_llm_output,
+    _load_prompt,
 )
-from local_pulse.pipeline.enrichment.repositories.compiler_repository import CompilationState, CompilerRepository
+from local_pulse.pipeline.enrichment.repositories.compiler_repository import (
+    CompilationState,
+    CompilerRepository,
+)
 
 # --- Fixtures ---
 
@@ -74,6 +77,14 @@ def mock_repository() -> MagicMock:
         return_value="# Test Context Document\n\nEvent details here."
     )
     repo.load_poster_region = AsyncMock(return_value=None)
+    repo.load_vision_data = AsyncMock(
+        return_value=(
+            [{"title": "Test Event", "performers": ["Artist 1"]}],
+            [{"name": "Artist 1", "entity_type": "musical_performer"}],
+            {"event_type": "concert", "genre_hints": ["rock"]},
+        )
+    )
+    repo.load_venue_data = AsyncMock(return_value=None)
     repo.store_compilation_result = AsyncMock()
     return repo
 
@@ -82,26 +93,16 @@ def mock_repository() -> MagicMock:
 def mock_llm_client() -> MagicMock:
     """Mock LLM client that returns valid Pulse Script."""
     client = MagicMock()
-    client.generate_text_async = AsyncMock(
-        side_effect=["# Event Title\n\nCompiled event content."]
-    )
+    client.generate_text_async = AsyncMock(side_effect=["# Event Title\n\nCompiled event content."])
     return client
 
 
 @pytest.fixture
-def mock_prompt_loader() -> MagicMock:
-    """Mock prompt loader that returns a test prompt."""
-    loader = MagicMock()
-    loader.load = MagicMock(return_value="System prompt for compiler.")
-    return loader
-
-
-@pytest.fixture
-def mock_output_cleaner() -> MagicMock:
-    """Mock output cleaner that returns cleaned content."""
-    cleaner = MagicMock()
-    cleaner.clean = MagicMock(side_effect=lambda x: x)  # Pass through by default
-    return cleaner
+def prompt_file(tmp_path: Path) -> Path:
+    """Create a temporary prompt file."""
+    p = tmp_path / "test_prompt.md"
+    p.write_text("System prompt for compiler.", encoding="utf-8")
+    return p
 
 
 @pytest.fixture
@@ -110,8 +111,7 @@ def compiler(
     mock_config: MagicMock,
     mock_repository: MagicMock,
     mock_llm_client: MagicMock,
-    mock_prompt_loader: MagicMock,
-    mock_output_cleaner: MagicMock,
+    prompt_file: Path,
 ) -> PulseScriptCompiler:
     """Create PulseScriptCompiler with all mocked dependencies."""
     return PulseScriptCompiler(
@@ -119,8 +119,7 @@ def compiler(
         config=mock_config,
         repository=mock_repository,
         llm_client=mock_llm_client,
-        prompt_loader=mock_prompt_loader,
-        output_cleaner=mock_output_cleaner,
+        prompt_path=prompt_file,
     )
 
 
@@ -159,146 +158,89 @@ class TestCompilationResult:
         assert result.error == "Something went wrong"
 
 
-# --- Tests for OutputCleaner ---
+# --- Tests for _clean_llm_output ---
 
 
-class TestOutputCleaner:
-    """Tests for OutputCleaner class."""
+class TestCleanLlmOutput:
+    """Tests for _clean_llm_output function."""
 
     def test_clean_removes_code_fences(self) -> None:
-        """OutputCleaner should remove markdown code fences from LLM output."""
-        cleaner = OutputCleaner()
+        """Should remove markdown code fences from LLM output."""
         input_text = "```markdown\n# Event Title\n\nContent here.\n```"
-
-        result = cleaner.clean(input_text)
-
-        assert result == "# Event Title\n\nContent here."
+        assert _clean_llm_output(input_text) == "# Event Title\n\nContent here."
 
     def test_clean_handles_only_fences(self) -> None:
-        """OutputCleaner should return empty string for only code fences."""
-        cleaner = OutputCleaner()
-
-        # Edge case: "```markdown```" with no newline
-        result = cleaner.clean("```markdown```")
-        assert result == ""
-
-        # Edge case: "```" only
-        result = cleaner.clean("```")
-        assert result == ""
+        """Should return empty string for only code fences."""
+        assert _clean_llm_output("```markdown```") == ""
+        assert _clean_llm_output("```") == ""
 
     def test_clean_preserves_content_without_fences(self) -> None:
-        """OutputCleaner should preserve content that doesn't have code fences."""
-        cleaner = OutputCleaner()
+        """Should preserve content that doesn't have code fences."""
         input_text = "# Event Title\n\nContent without fences."
-
-        result = cleaner.clean(input_text)
-
-        assert result == "# Event Title\n\nContent without fences."
+        assert _clean_llm_output(input_text) == "# Event Title\n\nContent without fences."
 
     def test_clean_strips_whitespace(self) -> None:
-        """OutputCleaner should strip leading/trailing whitespace."""
-        cleaner = OutputCleaner()
-        input_text = "   \n# Event Title\n   "
-
-        result = cleaner.clean(input_text)
-
-        assert result == "# Event Title"
+        """Should strip leading/trailing whitespace."""
+        assert _clean_llm_output("   \n# Event Title\n   ") == "# Event Title"
 
     def test_clean_handles_code_fences_with_newlines(self) -> None:
-        """OutputCleaner should handle code fences with proper newlines."""
-        cleaner = OutputCleaner()
-        input_text = "```\n# Title\n```"
-
-        result = cleaner.clean(input_text)
-
-        assert result == "# Title"
+        """Should handle code fences with proper newlines."""
+        assert _clean_llm_output("```\n# Title\n```") == "# Title"
 
     def test_clean_empty_after_fences(self) -> None:
-        """OutputCleaner should return empty string when only code fences with newlines."""
-        cleaner = OutputCleaner()
-
-        assert cleaner.clean("```\n```") == ""
-        assert cleaner.clean("```\n   \n```") == ""
-        assert cleaner.clean("```markdown\n   \n```") == ""
+        """Should return empty string when only code fences with newlines."""
+        assert _clean_llm_output("```\n```") == ""
+        assert _clean_llm_output("```\n   \n```") == ""
+        assert _clean_llm_output("```markdown\n   \n```") == ""
 
     def test_clean_malformed_fences_missing_closing(self) -> None:
-        """OutputCleaner should preserve content when closing fence is missing."""
-        cleaner = OutputCleaner()
+        """Should preserve content when closing fence is missing."""
         input_text = "```markdown\n# Event Title\n\nContent here."
-
-        result = cleaner.clean(input_text)
-
-        assert result == "```markdown\n# Event Title\n\nContent here."
+        assert _clean_llm_output(input_text) == "```markdown\n# Event Title\n\nContent here."
 
     def test_clean_malformed_fences_missing_opening(self) -> None:
-        """OutputCleaner should preserve content when opening fence is missing."""
-        cleaner = OutputCleaner()
+        """Should preserve content when opening fence is missing."""
         input_text = "# Event Title\n\nContent here.\n```"
-
-        result = cleaner.clean(input_text)
-
-        assert result == "# Event Title\n\nContent here.\n```"
+        assert _clean_llm_output(input_text) == "# Event Title\n\nContent here.\n```"
 
     def test_clean_language_tag_json_stripped(self) -> None:
-        """OutputCleaner should strip ```json language tag from fences."""
-        cleaner = OutputCleaner()
+        """Should strip ```json language tag from fences."""
         input_text = '```json\n{"title": "Event", "venue": "Club"}\n```'
-
-        result = cleaner.clean(input_text)
-
-        assert result == '{"title": "Event", "venue": "Club"}'
+        assert _clean_llm_output(input_text) == '{"title": "Event", "venue": "Club"}'
 
     def test_clean_language_tag_python_stripped(self) -> None:
-        """OutputCleaner should strip ```python language tag from fences."""
-        cleaner = OutputCleaner()
+        """Should strip ```python language tag from fences."""
         input_text = "```python\nprint('hello')\n```"
-
-        result = cleaner.clean(input_text)
-
-        assert result == "print('hello')"
+        assert _clean_llm_output(input_text) == "print('hello')"
 
     def test_clean_language_tag_with_extra_spaces(self) -> None:
-        """OutputCleaner should handle language tags with various content."""
-        cleaner = OutputCleaner()
+        """Should handle language tags with various content."""
         input_text = "```md\n# Header\n\nParagraph.\n```"
-
-        result = cleaner.clean(input_text)
-
-        assert result == "# Header\n\nParagraph."
+        assert _clean_llm_output(input_text) == "# Header\n\nParagraph."
 
     def test_clean_nested_code_fences(self) -> None:
-        """OutputCleaner should handle content that contains code fence markers inside."""
-        cleaner = OutputCleaner()
+        """Should handle content that contains code fence markers inside."""
         input_text = "```markdown\nHere is code:\n```python\ncode\n```\n```"
-
-        result = cleaner.clean(input_text)
-
-        assert result == "Here is code:\n```python\ncode\n```"
+        assert _clean_llm_output(input_text) == "Here is code:\n```python\ncode\n```"
 
 
-# --- Tests for PromptLoader ---
+# --- Tests for _load_prompt ---
 
 
-class TestPromptLoader:
-    """Tests for PromptLoader class."""
+class TestLoadPrompt:
+    """Tests for _load_prompt function."""
 
     def test_load_file_not_found_raises(self, tmp_path: Path) -> None:
-        """PromptLoader should raise FileNotFoundError for missing prompt file."""
+        """Should raise FileNotFoundError for missing prompt file."""
         nonexistent_path = tmp_path / "nonexistent_prompt.md"
-        loader = PromptLoader(prompt_path=nonexistent_path)
-
         with pytest.raises(FileNotFoundError, match="Compiler prompt not found"):
-            loader.load()
+            _load_prompt(nonexistent_path)
 
     def test_load_reads_file_content(self, tmp_path: Path) -> None:
-        """PromptLoader should successfully read prompt file content."""
+        """Should successfully read prompt file content."""
         prompt_file = tmp_path / "test_prompt.md"
         prompt_file.write_text("This is a test prompt.", encoding="utf-8")
-        loader = PromptLoader(prompt_path=prompt_file)
-
-        result = loader.load()
-
-        assert result == "This is a test prompt."
+        assert _load_prompt(prompt_file) == "This is a test prompt."
 
 
 # --- Tests for PulseScriptCompiler.compile ---
@@ -393,11 +335,9 @@ class TestPulseScriptCompilerCompile:
         compiler: PulseScriptCompiler,
         mock_repository: MagicMock,
         mock_llm_client: MagicMock,
-        mock_output_cleaner: MagicMock,
     ) -> None:
         """Compile should return failure if LLM returns empty response."""
         mock_llm_client.generate_text_async.side_effect = [""]
-        mock_output_cleaner.clean.side_effect = [""]
 
         result = await compiler.compile("test-poster-123")
 
@@ -432,14 +372,13 @@ class TestPulseScriptCompilerCompile:
             '{"credits": []}',
         ]
 
-        with patch(
-            "local_pulse.pipeline.enrichment.compiler.pulse_compiler.extract_search_blob",
-            return_value={"title": "Test Event", "venue_city": "Amsterdam"},
-        ):
-            result = await compiler.compile("test-poster-123")
+        result = await compiler.compile("test-poster-123")
 
         assert result.success is True
         mock_repository.store_compilation_result.assert_called_once()
+        # Verify the search blob was built from structured data (not markdown reparse)
+        mock_repository.load_vision_data.assert_called_once_with("test-poster-123")
+        mock_repository.load_venue_data.assert_called_once_with("test-poster-123")
 
     @pytest.mark.asyncio
     async def test_compile_passes_tracking_params(
@@ -463,52 +402,48 @@ class TestPulseScriptCompilerCompile:
         assert first_call["max_tokens"] == compiler.config.compiler_max_tokens
 
     @pytest.mark.asyncio
-    async def test_compile_uses_output_cleaner(
+    async def test_compile_cleans_code_fences_from_output(
         self,
         compiler: PulseScriptCompiler,
         mock_llm_client: MagicMock,
-        mock_output_cleaner: MagicMock,
     ) -> None:
-        """Compile should use output cleaner on LLM response."""
+        """Compile should clean code fences from LLM response."""
         raw_output = "```markdown\n# Clean Me\n```"
         mock_llm_client.generate_text_async.side_effect = [raw_output]
-        mock_output_cleaner.clean.side_effect = ["# Clean Me"]
 
-        await compiler.compile("test-poster-123")
+        result = await compiler.compile("test-poster-123")
 
-        mock_output_cleaner.clean.assert_any_call(raw_output)
+        assert result.success is True
+        assert result.pulse_script is not None
+        assert "```" not in result.pulse_script
 
     @pytest.mark.asyncio
     async def test_compile_normalizes_html_entities_before_store(
         self,
         compiler: PulseScriptCompiler,
         mock_llm_client: MagicMock,
-        mock_output_cleaner: MagicMock,
         mock_repository: MagicMock,
     ) -> None:
         """Compile should decode HTML entities before persistence."""
         encoded_output = "# M&gt;O&gt;S\n\nAT&amp;T &#39;Live&#39; &quot;Tonight&quot;"
         mock_llm_client.generate_text_async.side_effect = [encoded_output]
-        mock_output_cleaner.clean.side_effect = [encoded_output]
 
         result = await compiler.compile("test-poster-123")
 
         assert result.success is True
-        assert result.pulse_script == '# M>O>S\n\nAT&T \'Live\' "Tonight"'
+        assert result.pulse_script == "# M>O>S\n\nAT&T 'Live' \"Tonight\""
         store_call = mock_repository.store_compilation_result.call_args
         assert store_call is not None
-        assert store_call.args[1] == '# M>O>S\n\nAT&T \'Live\' "Tonight"'
+        assert store_call.args[1] == "# M>O>S\n\nAT&T 'Live' \"Tonight\""
 
     @pytest.mark.asyncio
     async def test_compile_whitespace_only_returns_failure(
         self,
         compiler: PulseScriptCompiler,
         mock_llm_client: MagicMock,
-        mock_output_cleaner: MagicMock,
     ) -> None:
         """Compile should return failure if cleaned output is only whitespace."""
         mock_llm_client.generate_text_async.side_effect = ["   \n\n   "]
-        mock_output_cleaner.clean.side_effect = ["   \n\n   "]
 
         result = await compiler.compile("test-poster-123")
 
@@ -532,14 +467,11 @@ class TestPulseScriptCompilerHeadlinerDedupe:
 
         assert result == "https://open.spotify.com/artist/abc123"
 
-    def test_dedupe_removes_headliner_url_from_entities(self, compiler: PulseScriptCompiler) -> None:
+    def test_dedupe_removes_headliner_url_from_entities(
+        self, compiler: PulseScriptCompiler
+    ) -> None:
         url = "https://open.spotify.com/artist/abc123"
-        pulse_script = (
-            "# Event Title\n\n"
-            f"{url}\n\n"
-            "## Entity: Artist\n\n"
-            f"{url}\n"
-        )
+        pulse_script = f"# Event Title\n\n{url}\n\n## Entity: Artist\n\n{url}\n"
 
         result = compiler._dedupe_headliner_spotify(pulse_script, url)
 
@@ -547,12 +479,7 @@ class TestPulseScriptCompilerHeadlinerDedupe:
 
     def test_dedupe_keeps_first_when_only_in_entities(self, compiler: PulseScriptCompiler) -> None:
         url = "https://open.spotify.com/artist/abc123"
-        pulse_script = (
-            "# Event Title\n\n"
-            "## Entity: Artist\n\n"
-            f"{url}\n"
-            f"{url}\n"
-        )
+        pulse_script = f"# Event Title\n\n## Entity: Artist\n\n{url}\n{url}\n"
 
         result = compiler._dedupe_headliner_spotify(pulse_script, url)
 
@@ -560,15 +487,12 @@ class TestPulseScriptCompilerHeadlinerDedupe:
         assert result.split("## Entity:")[0].count(url) == 1
         assert "## Entity:" in result
 
-    def test_dedupe_removes_embed_variant_from_entities(self, compiler: PulseScriptCompiler) -> None:
+    def test_dedupe_removes_embed_variant_from_entities(
+        self, compiler: PulseScriptCompiler
+    ) -> None:
         url = "https://open.spotify.com/artist/abc123"
         embed_url = "https://open.spotify.com/embed/artist/abc123?utm_source=generator"
-        pulse_script = (
-            "# Event Title\n\n"
-            f"{url}\n\n"
-            "## Entity: Artist\n\n"
-            f"{embed_url}\n"
-        )
+        pulse_script = f"# Event Title\n\n{url}\n\n## Entity: Artist\n\n{embed_url}\n"
 
         result = compiler._dedupe_headliner_spotify(pulse_script, url)
 
@@ -581,11 +505,7 @@ class TestPulseScriptCompilerHeadlinerDedupe:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         url = "https://open.spotify.com/artist/abc123"
-        pulse_script = (
-            "# Event Title\n\n"
-            f"{url}\n"
-            f"{url}\n"
-        )
+        pulse_script = f"# Event Title\n\n{url}\n{url}\n"
 
         calls: list[tuple[str, int]] = []
 
@@ -601,15 +521,12 @@ class TestPulseScriptCompilerHeadlinerDedupe:
 
         assert ("duplicate_spotify_embed", 1) in calls
 
-    def test_dedupe_strips_non_headliner_spotify_in_main(self, compiler: PulseScriptCompiler) -> None:
+    def test_dedupe_strips_non_headliner_spotify_in_main(
+        self, compiler: PulseScriptCompiler
+    ) -> None:
         headliner_url = "https://open.spotify.com/artist/abc123"
         other_url = "https://open.spotify.com/artist/xyz999"
-        pulse_script = (
-            "# Event Title\n\n"
-            f"{other_url}\n\n"
-            "## Entity: Artist\n\n"
-            f"{headliner_url}\n"
-        )
+        pulse_script = f"# Event Title\n\n{other_url}\n\n## Entity: Artist\n\n{headliner_url}\n"
 
         result = compiler._dedupe_headliner_spotify(pulse_script, headliner_url)
 
@@ -626,7 +543,7 @@ class TestPulseScriptCompilerEntityNormalization:
 
         result = compiler._finalize_pulse_script(pulse_script, None)
 
-        assert result == 'M>O>S & Friends \'Night\' "Live"'
+        assert result == "M>O>S & Friends 'Night' \"Live\""
 
     def test_finalize_preserves_cleaned_output_when_unescape_fails(
         self,

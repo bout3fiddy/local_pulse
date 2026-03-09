@@ -8,12 +8,13 @@ import {
   findEventBySlug,
   getUrlEventCitySlug,
   getUrlEventSlug,
-  canonicalizeEventSlugFromQueryParam,
   openEventHash,
   closeEventHash,
   updateUrlHash,
   createEventSummaryFromDetail,
 } from '@/utils/event';
+import { prefetchEventDetailsBatch } from '@/lib/cache/eventDetails';
+import { getNavigatorConnection, shouldPrefetch } from '@/lib/prefetch/network';
 
 interface EventExpansionState {
   expandedEvent: () => EventSummary | null;
@@ -25,8 +26,14 @@ interface EventExpansionState {
   finishCloseExpansion: () => void;
 }
 
+interface EventExpansionPrefetchOptions {
+  initialPrefetchCount: number;
+  isLoading: () => boolean;
+}
+
 interface EventExpansionOptions {
   onPathChangeWithoutPopstate?: () => void;
+  prefetch?: EventExpansionPrefetchOptions;
 }
 
 export function useEventExpansion(
@@ -188,12 +195,6 @@ export function useEventExpansion(
   };
 
   onMount(() => {
-    // Legacy share links may still use `?event=<slug>`. Canonicalize to path-based URLs.
-    const canonicalized = canonicalizeEventSlugFromQueryParam();
-    if (canonicalized) {
-      setHash(canonicalized);
-    }
-
     // Some integrations will drop the initial hash fragment during the first load.
     // Restore it if we already captured an event slug (so deep links still work).
     if (!window.location.hash) {
@@ -252,6 +253,113 @@ export function useEventExpansion(
     }
   };
 
+  // --- Prefetch logic (inlined from useEventPrefetch) ---
+  if (options.prefetch) {
+    const prefetchConfig = options.prefetch;
+    const isBrowserPrefetch = typeof window !== 'undefined';
+    const prefetchedBatchKeys = new Set<string>();
+
+    let scheduledBatchKey: string | null = null;
+    let scheduledToken = 0;
+    let scheduledPrefetchHandle: { type: 'idle' | 'timeout'; id: number | ReturnType<typeof setTimeout> } | null = null;
+
+    const clearScheduledPrefetch = () => {
+      scheduledToken += 1;
+
+      if (!isBrowserPrefetch || !scheduledPrefetchHandle) {
+        scheduledBatchKey = null;
+        scheduledPrefetchHandle = null;
+        return;
+      }
+
+      const handle = scheduledPrefetchHandle;
+      scheduledPrefetchHandle = null;
+      scheduledBatchKey = null;
+
+      if (handle.type === 'idle') {
+        if ('cancelIdleCallback' in window) {
+          window.cancelIdleCallback(handle.id as number);
+        }
+        return;
+      }
+
+      clearTimeout(handle.id as ReturnType<typeof setTimeout>);
+    };
+
+    onCleanup(() => {
+      clearScheduledPrefetch();
+    });
+
+    createEffect(() => {
+      if (!isBrowserPrefetch) {
+        return;
+      }
+
+      const currentEvents = events();
+
+      if (prefetchConfig.isLoading() || currentEvents.length === 0) {
+        clearScheduledPrefetch();
+        return;
+      }
+
+      if (!shouldPrefetch(getNavigatorConnection())) {
+        clearScheduledPrefetch();
+        return;
+      }
+
+      const posterIds = currentEvents
+        .slice(0, prefetchConfig.initialPrefetchCount)
+        .map((event) => event.poster_id);
+      const batchKey = buildPosterBatchKey(posterIds);
+
+      if (!batchKey) {
+        clearScheduledPrefetch();
+        return;
+      }
+
+      if (prefetchedBatchKeys.has(batchKey)) {
+        if (scheduledBatchKey === batchKey) {
+          clearScheduledPrefetch();
+        }
+        return;
+      }
+
+      if (scheduledBatchKey === batchKey) {
+        return;
+      }
+
+      clearScheduledPrefetch();
+      scheduledBatchKey = batchKey;
+      const token = scheduledToken + 1;
+      scheduledToken = token;
+
+      const schedulePrefetch = () => {
+        if (scheduledToken !== token) {
+          return;
+        }
+
+        scheduledPrefetchHandle = null;
+        scheduledBatchKey = null;
+        prefetchedBatchKeys.add(batchKey);
+        void prefetchEventDetailsBatch(posterIds);
+      };
+
+      if ('requestIdleCallback' in window) {
+        const idleId = window.requestIdleCallback(() => schedulePrefetch());
+        scheduledPrefetchHandle = {
+          type: 'idle',
+          id: idleId,
+        };
+      } else {
+        const timeoutId = setTimeout(() => schedulePrefetch(), 0);
+        scheduledPrefetchHandle = {
+          type: 'timeout',
+          id: timeoutId,
+        };
+      }
+    });
+  }
+
   return {
     expandedEvent,
     expansionSource,
@@ -268,4 +376,8 @@ export function useEventExpansion(
       scrollCaptured = false;
     },
   };
+}
+
+function buildPosterBatchKey(posterIds: string[]): string {
+  return [...new Set(posterIds)].sort().join('|');
 }

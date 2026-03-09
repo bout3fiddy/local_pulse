@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-os.environ.setdefault("SUPABASE_DATABASE_URL", "postgresql://user:pass@localhost:5432/localpulse")
+os.environ.setdefault("DATABASE_URL", "postgresql://user:pass@localhost:5432/localpulse")
 os.environ.setdefault("VISUAL_TEST_MODE", "true")
 
 from local_pulse.public_runtime.database import Database

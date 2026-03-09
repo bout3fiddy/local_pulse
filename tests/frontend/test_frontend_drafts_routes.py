@@ -5,22 +5,19 @@ import io
 import json
 import os
 from http import HTTPStatus
-from uuid import uuid4
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException, UploadFile
 
-TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
-os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
+TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
+os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
 from local_pulse.public_runtime.api.draft_routes import (
-    DraftRequest,
     DraftMediaSyncRequest,
-    _build_draft_update_fields,
-    _normalize_draft_urls,
-    _validate_draft_image_path,
+    DraftRequest,
     create_draft,
     delete_draft,
     delete_draft_media,
@@ -33,14 +30,16 @@ from local_pulse.public_runtime.api.draft_routes import (
     upload_draft_image,
     upload_draft_media,
 )
-from local_pulse.shared.constants import DRAFT_SIGNED_URL_TTL_SECONDS, DRAFTS_PAGE_LIMIT
+from local_pulse.public_runtime.services.draft_service import (
+    build_draft_update_fields,
+    normalize_draft_urls,
+)
 from local_pulse.shared.image_validator import ImageValidationError
 from local_pulse.shared.settings import settings
+from local_pulse.shared.status_constants import DRAFT_SIGNED_URL_TTL_SECONDS, DRAFTS_PAGE_LIMIT
 
 USER_EMAIL = "user@example.com"
 USER_ID = "user-1"
-INVALID_IMAGE_PATH = "../evil.png"
-FOREIGN_IMAGE_PATH = "other-user/evil.png"
 IMAGE_PATH = f"{USER_ID}/draft.jpg"
 SIGNED_URL = "https://signed.example/draft.jpg"
 ERROR_MESSAGE = "boom"
@@ -139,21 +138,16 @@ async def test_get_draft_returns_not_found() -> None:
 
 
 def test_normalize_draft_urls_returns_strings() -> None:
-    assert _normalize_draft_urls(URL_LIST) == URL_LIST
-
-
-def test_validate_draft_image_path_accepts_user_prefix() -> None:
-    assert _validate_draft_image_path(IMAGE_PATH, USER_ID) == IMAGE_PATH
+    assert normalize_draft_urls(URL_LIST) == URL_LIST
 
 
 def test_build_draft_update_fields_normalizes_payload() -> None:
-    request = DraftRequest(urls=URL_LIST, ticket_url=URL_LIST[0], image_storage_path=IMAGE_PATH)
+    request = DraftRequest(urls=URL_LIST, ticket_url=URL_LIST[0])
 
-    fields = _build_draft_update_fields(request, USER_ID)
+    fields = build_draft_update_fields(request, USER_ID)
 
     assert fields["urls"] == URL_LIST
     assert fields["ticket_url"] == URL_LIST[0]
-    assert fields["image_storage_path"] == IMAGE_PATH
 
 
 @pytest.mark.asyncio
@@ -203,7 +197,7 @@ async def test_delete_draft_removes_storage_object() -> None:
         )
 
     assert result["status"] == "success"
-    assert mock_delete.await_count == 2
+    assert mock_delete.await_count == 1
 
 
 @pytest.mark.asyncio
@@ -581,32 +575,6 @@ async def test_update_draft_requires_fields() -> None:
     assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
 
 
-@pytest.mark.asyncio
-async def test_update_draft_rejects_invalid_image_path() -> None:
-    draft_id = uuid4()
-
-    with pytest.raises(HTTPException) as exc_info:
-        await update_draft(
-            draft_id=draft_id,
-            request=DraftRequest(image_storage_path=INVALID_IMAGE_PATH),
-            user={"email": USER_EMAIL, "id": USER_ID},
-        )
-
-    assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
-
-
-@pytest.mark.asyncio
-async def test_update_draft_rejects_foreign_image_path() -> None:
-    draft_id = uuid4()
-
-    with pytest.raises(HTTPException) as exc_info:
-        await update_draft(
-            draft_id=draft_id,
-            request=DraftRequest(image_storage_path=FOREIGN_IMAGE_PATH),
-            user={"email": USER_EMAIL, "id": USER_ID},
-        )
-
-    assert exc_info.value.status_code == HTTPStatus.FORBIDDEN
 
 
 @pytest.mark.asyncio
@@ -660,7 +628,8 @@ async def test_delete_draft_returns_not_found() -> None:
 @pytest.mark.asyncio
 async def test_delete_draft_skips_storage_delete_when_no_path() -> None:
     conn = AsyncMock()
-    conn.fetchrow.return_value = {"image_storage_path": None}
+    conn.fetch.return_value = []
+    conn.fetchrow.return_value = {"metadata": None}
     draft_id = uuid4()
 
     with (
@@ -679,7 +648,10 @@ async def test_delete_draft_skips_storage_delete_when_no_path() -> None:
 @pytest.mark.asyncio
 async def test_delete_draft_handles_storage_delete_error() -> None:
     conn = AsyncMock()
-    conn.fetchrow.return_value = {"image_storage_path": IMAGE_PATH}
+    conn.fetch.return_value = [
+        {"storage_path": f"{USER_ID}/media.jpg", "preview_path": None}
+    ]
+    conn.fetchrow.return_value = {"metadata": None}
     draft_id = uuid4()
 
     with (

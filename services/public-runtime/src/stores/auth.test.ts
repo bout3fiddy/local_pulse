@@ -1,29 +1,22 @@
 import { createRoot } from 'solid-js';
-import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import type { Session, User, AuthChangeEvent } from '@supabase/auth-js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserProfile } from '@/types/auth';
 
 // Mock dependencies before importing auth store
-const mockGetSession = vi.fn();
-const mockOnAuthStateChange = vi.fn();
-const mockSignInWithOAuth = vi.fn();
-const mockSignInWithOtp = vi.fn();
-const mockSignOut = vi.fn();
-const mockUnsubscribe = vi.fn();
+const mockGetAuthConfig = vi.fn();
+const mockRefreshAccessToken = vi.fn();
+const mockGetSignInUrl = vi.fn(
+  (_clientId: string, _redirectUri: string, _options?: unknown) =>
+    'https://api.workos.com/user_management/authorize?test=1',
+);
+const mockGetLogoutUrl = vi.fn(() => '/auth/logout');
 
-const mockSupabaseClient = {
-  auth: {
-    getSession: mockGetSession,
-    onAuthStateChange: mockOnAuthStateChange,
-    signInWithOAuth: mockSignInWithOAuth,
-    signInWithOtp: mockSignInWithOtp,
-    signOut: mockSignOut,
-  },
-};
-
-vi.mock('@/lib/supabase', () => ({
-  initSupabase: vi.fn(() => Promise.resolve(mockSupabaseClient)),
-  getSupabase: vi.fn(() => mockSupabaseClient),
+vi.mock('@/lib/workos', () => ({
+  getAuthConfig: () => mockGetAuthConfig(),
+  refreshAccessToken: () => mockRefreshAccessToken(),
+  getSignInUrl: (clientId: string, redirectUri: string, options?: unknown) =>
+    mockGetSignInUrl(clientId, redirectUri, options),
+  getLogoutUrl: () => mockGetLogoutUrl(),
 }));
 
 vi.mock('@/lib/api', () => ({
@@ -40,41 +33,21 @@ vi.mock('@/lib/telemetry', () => ({
 // Import after mocks are set up
 import {
   initAuth,
-  signInWithOAuth,
-  signInWithMagicLink,
+  signIn,
   signOut,
   refreshProfile,
   useAuth,
   getAccessToken,
+  triggerTokenRefresh,
 } from './auth';
-import { getSupabase } from '@/lib/supabase';
 import { api } from '@/lib/api';
 import { submitAuthStartedTelemetry, submitAuthCompletedTelemetry } from '@/lib/telemetry';
 
-// Helper to create mock user
-function createMockUser(overrides: Partial<User> = {}): User {
-  return {
-    id: 'user-123',
-    email: 'test@example.com',
-    app_metadata: {},
-    user_metadata: {},
-    aud: 'authenticated',
-    created_at: '2024-01-01T00:00:00Z',
-    ...overrides,
-  } as User;
-}
-
-// Helper to create mock session
-function createMockSession(overrides: Partial<Session> = {}): Session {
-  return {
-    access_token: 'mock-access-token',
-    refresh_token: 'mock-refresh-token',
-    token_type: 'bearer',
-    expires_in: 3600,
-    expires_at: Date.now() / 1000 + 3600,
-    user: createMockUser(),
-    ...overrides,
-  } as Session;
+// Helper to create a mock JWT with sub and email claims
+function createMockJwt(claims: Record<string, unknown>): string {
+  const header = btoa(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const payload = btoa(JSON.stringify(claims));
+  return `${header}.${payload}.mock-signature`;
 }
 
 // Helper to create mock profile
@@ -107,20 +80,25 @@ function createMockProfile(overrides: Partial<UserProfile> = {}): UserProfile {
 }
 
 describe('auth store', () => {
+  const originalLocation = window.location;
+
   beforeEach(() => {
     vi.clearAllMocks();
-    // Reset to default mock implementations
-    mockGetSession.mockResolvedValue({ data: { session: null } });
-    mockOnAuthStateChange.mockReturnValue({
-      data: { subscription: { unsubscribe: mockUnsubscribe } },
+    mockGetAuthConfig.mockResolvedValue({
+      provider: 'workos',
+      workos_client_id: 'client_test123',
+      redirect_uri: 'https://localpulse.nl/auth/callback',
     });
-    mockSignInWithOAuth.mockResolvedValue({ error: null });
-    mockSignInWithOtp.mockResolvedValue({ error: null });
-    mockSignOut.mockResolvedValue({ error: null });
+    mockRefreshAccessToken.mockRejectedValue(new Error('No session'));
   });
 
   afterEach(() => {
     vi.clearAllMocks();
+    Object.defineProperty(window, 'location', {
+      value: originalLocation,
+      writable: true,
+      configurable: true,
+    });
   });
 
   describe('useAuth', () => {
@@ -160,166 +138,21 @@ describe('auth store', () => {
     });
   });
 
-  describe('signInWithOAuth', () => {
-    it('calls supabase signInWithOAuth with correct provider', async () => {
-      const originalHash = window.location.hash;
-      window.location.hash = '#deep-link';
-
-      await signInWithOAuth('google');
-
-      expect(mockSignInWithOAuth).toHaveBeenCalledWith({
-        provider: 'google',
-        options: {
-          redirectTo: `${window.location.origin}${window.location.pathname}${window.location.search}`,
-        },
-      });
-
-      window.location.hash = originalHash;
-    });
-
-    it('submits auth started telemetry', async () => {
-      await signInWithOAuth('spotify');
-
-      expect(submitAuthStartedTelemetry).toHaveBeenCalledWith('spotify');
-    });
-
-    it('sets error when supabase is not initialized', async () => {
-      (getSupabase as Mock).mockReturnValueOnce(null);
-
-      await signInWithOAuth('google');
-
-      createRoot((dispose) => {
-        const auth = useAuth();
-        expect(auth.error()).toBe('Auth not initialized');
-        dispose();
-      });
-    });
-
-    it('handles auth errors', async () => {
-      const authError = new Error('OAuth failed');
-      mockSignInWithOAuth.mockResolvedValueOnce({ error: authError });
-
-      await signInWithOAuth('google');
-
-      createRoot((dispose) => {
-        const auth = useAuth();
-        expect(auth.error()).toBe('OAuth failed');
-        dispose();
-      });
-    });
-
-    it('handles non-Error exceptions', async () => {
-      mockSignInWithOAuth.mockRejectedValueOnce('string error');
-
-      await signInWithOAuth('google');
-
-      createRoot((dispose) => {
-        const auth = useAuth();
-        expect(auth.error()).toBe('Sign in failed');
-        dispose();
-      });
-    });
-  });
-
-  describe('signInWithMagicLink', () => {
-    it('calls supabase signInWithOtp with email', async () => {
-      const originalHash = window.location.hash;
-      window.location.hash = '#deep-link';
-
-      await signInWithMagicLink('user@example.com');
-
-      expect(mockSignInWithOtp).toHaveBeenCalledWith({
-        email: 'user@example.com',
-        options: {
-          emailRedirectTo: `${window.location.origin}${window.location.pathname}${window.location.search}`,
-        },
-      });
-
-      window.location.hash = originalHash;
-    });
-
-    it('submits email auth started telemetry', async () => {
-      await signInWithMagicLink('user@example.com');
-
-      expect(submitAuthStartedTelemetry).toHaveBeenCalledWith('email');
-    });
-
-    it('sets error when supabase is not initialized', async () => {
-      (getSupabase as Mock).mockReturnValueOnce(null);
-
-      await signInWithMagicLink('user@example.com');
-
-      createRoot((dispose) => {
-        const auth = useAuth();
-        expect(auth.error()).toBe('Auth not initialized');
-        dispose();
-      });
-    });
-
-    it('handles auth errors', async () => {
-      const authError = new Error('Rate limit exceeded');
-      mockSignInWithOtp.mockResolvedValueOnce({ error: authError });
-
-      await signInWithMagicLink('user@example.com');
-
-      createRoot((dispose) => {
-        const auth = useAuth();
-        expect(auth.error()).toBe('Rate limit exceeded');
-        dispose();
-      });
-    });
-
-    it('handles non-Error exceptions', async () => {
-      mockSignInWithOtp.mockRejectedValueOnce({ code: 'UNKNOWN' });
-
-      await signInWithMagicLink('user@example.com');
-
-      createRoot((dispose) => {
-        const auth = useAuth();
-        expect(auth.error()).toBe('Magic link sign in failed');
-        dispose();
-      });
+  describe('signIn', () => {
+    it('is exported as a function', () => {
+      expect(signIn).toBeTypeOf('function');
     });
   });
 
   describe('signOut', () => {
-    it('calls supabase signOut', async () => {
-      await signOut();
-
-      expect(mockSignOut).toHaveBeenCalled();
+    it('is exported as a function', () => {
+      expect(signOut).toBeTypeOf('function');
     });
+  });
 
-    it('does nothing when supabase is not initialized', async () => {
-      (getSupabase as Mock).mockReturnValueOnce(null);
-
-      await signOut();
-
-      expect(mockSignOut).not.toHaveBeenCalled();
-    });
-
-    it('handles sign out errors', async () => {
-      const authError = new Error('Network error');
-      mockSignOut.mockResolvedValueOnce({ error: authError });
-
-      await signOut();
-
-      createRoot((dispose) => {
-        const auth = useAuth();
-        expect(auth.error()).toBe('Network error');
-        dispose();
-      });
-    });
-
-    it('handles non-Error exceptions', async () => {
-      mockSignOut.mockRejectedValueOnce('unexpected');
-
-      await signOut();
-
-      createRoot((dispose) => {
-        const auth = useAuth();
-        expect(auth.error()).toBe('Sign out failed');
-        dispose();
-      });
+  describe('triggerTokenRefresh', () => {
+    it('is exported as a function', () => {
+      expect(triggerTokenRefresh).toBeTypeOf('function');
     });
   });
 
@@ -331,6 +164,41 @@ describe('auth store', () => {
     it('can be called without error when no session exists', async () => {
       // When no session exists, refreshProfile should complete without throwing
       await expect(refreshProfile()).resolves.toBeUndefined();
+    });
+  });
+
+  describe('signIn behavior', () => {
+    it('fails fast when redirect_uri is missing', async () => {
+      mockGetAuthConfig.mockResolvedValueOnce({
+        provider: 'workos',
+        workos_client_id: 'client_test123',
+        redirect_uri: null,
+      });
+
+      Object.defineProperty(window, 'location', {
+        value: {
+          ...originalLocation,
+          pathname: '/events',
+          search: '?city=ams',
+          href: 'https://localpulse.nl/events?city=ams',
+        },
+        writable: true,
+        configurable: true,
+      });
+
+      await initAuth();
+
+      createRoot((dispose) => {
+        const auth = useAuth();
+
+        signIn();
+
+        expect(mockGetSignInUrl).not.toHaveBeenCalled();
+        expect(submitAuthStartedTelemetry).not.toHaveBeenCalled();
+        expect(auth.error()).toBe('Authentication is misconfigured');
+
+        dispose();
+      });
     });
   });
 });

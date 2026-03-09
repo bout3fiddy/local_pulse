@@ -12,7 +12,7 @@ from local_pulse.shared.boundary_validators import (
     validate_http_url,
     validate_iso_datetime_string,
 )
-from local_pulse.shared.constants import (
+from local_pulse.shared.entity_limits import (
     MAX_EVENT_TITLE_LENGTH,
     MAX_EXTRA_CONTEXT_LENGTH,
     MAX_LOCATION_HINT_LENGTH,

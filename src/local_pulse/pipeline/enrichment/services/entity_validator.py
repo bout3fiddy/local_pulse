@@ -14,7 +14,7 @@ from difflib import SequenceMatcher
 from typing import Any
 from urllib.parse import urlparse
 
-from local_pulse.shared.constants import (
+from local_pulse.pipeline.enrichment.constants import (
     MIN_NAME_LENGTH_FOR_SUBSTRING,
     NAME_OVERLAP_THRESHOLD,
     SPOTIFY_ID_MAX_LENGTH,
@@ -84,9 +84,7 @@ class EntityValidator:
         google_places = enriched_data.get("google_places", {})
         if isinstance(google_places, dict) and (
             google_places.get("website")
-            or google_places.get("websiteUri")
             or google_places.get("google_maps_uri")
-            or google_places.get("formattedAddress")
             or google_places.get("address")
         ):
             return True

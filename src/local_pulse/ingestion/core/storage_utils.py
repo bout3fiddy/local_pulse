@@ -17,8 +17,6 @@ from local_pulse.ingestion.core.storage_outcomes import (
 )
 from local_pulse.shared.path_utils import normalize_storage_key
 
-GCS_PUBLIC_HOST = "storage.googleapis.com"
-GCS_PUBLIC_PATH_PARTS = 2
 SUPABASE_PUBLIC_OBJECT_PATH = "/storage/v1/object/public/"
 MISSING_EXCEPTION_MARKERS = ("not found", "404", "notfound")
 PERMISSION_EXCEPTION_MARKERS = ("permission", "forbidden", "403", "unauthorized")
@@ -31,27 +29,6 @@ UNAVAILABLE_EXCEPTION_MARKERS = (
     "toomanyrequests",
     "too many requests",
 )
-
-
-def normalize_gcs_storage_path(file_path: str, bucket_name: str) -> str:
-    """
-    Normalize a GCS file path to an object key.
-
-    @param file_path: Raw file path (gs://, https://, or object key)
-    @param bucket_name: Expected bucket name for normalization
-    @return: Object key path (unchanged if not a matching GCS URL)
-    """
-    if file_path.startswith(f"gs://{bucket_name}/"):
-        return file_path[len(f"gs://{bucket_name}/") :]
-
-    if file_path.startswith("https://"):
-        parsed = urlparse(file_path)
-        if parsed.netloc == GCS_PUBLIC_HOST:
-            parts = parsed.path.lstrip("/").split("/", 1)
-            if len(parts) == GCS_PUBLIC_PATH_PARTS and parts[0] == bucket_name:
-                return parts[1]
-
-    return file_path
 
 
 def normalize_supabase_storage_path(file_path: str, bucket_name: str) -> str:
@@ -85,12 +62,6 @@ def validate_destination_key(destination_key: str) -> str:
     @raises ValueError: If path traversal is detected
     """
     return normalize_storage_key(destination_key)
-
-
-def normalize_gcs_object_key(file_path: str, bucket_name: str) -> str:
-    """Normalize and validate a GCS path/URL into a safe object key."""
-    normalized_path = normalize_gcs_storage_path(file_path, bucket_name)
-    return validate_destination_key(normalized_path)
 
 
 def normalize_supabase_object_key(file_path: str, bucket_name: str) -> str:

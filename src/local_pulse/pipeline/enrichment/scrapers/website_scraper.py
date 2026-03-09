@@ -63,6 +63,11 @@ from dataclasses import dataclass
 
 import httpx
 
+from local_pulse.pipeline.enrichment.constants import (
+    WEBSITE_SCRAPER_CONCURRENCY_LIMIT,
+    WEBSITE_SCRAPER_MAX_REDIRECTS,
+    WEBSITE_SCRAPER_TIMEOUT_SECONDS,
+)
 from local_pulse.pipeline.enrichment.scrapers.website_scraper_extract import (
     StructuredExtraction,
     StructuredPageContent,
@@ -76,11 +81,6 @@ from local_pulse.pipeline.enrichment.scrapers.website_scraper_fallback import (
     _try_fallback_urls as _try_fallback_urls_with_fetch,
 )
 from local_pulse.pipeline.enrichment.scrapers.website_scraper_llm import _synthesize_batch_with_llm
-from local_pulse.shared.constants import (
-    WEBSITE_SCRAPER_CONCURRENCY_LIMIT,
-    WEBSITE_SCRAPER_MAX_REDIRECTS,
-    WEBSITE_SCRAPER_TIMEOUT_SECONDS,
-)
 from local_pulse.shared.llm_client import TextGenerationClient
 from local_pulse.shared.url_validator import (
     URLValidationError,

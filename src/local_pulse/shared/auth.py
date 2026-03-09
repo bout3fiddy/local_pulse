@@ -1,26 +1,23 @@
 """Authentication utilities for FastAPI services."""
 
+import asyncio
 import logging
-import os
 from typing import Any
 
 from fastapi import Header, HTTPException
-from google.auth import default
-from google.auth.transport.requests import Request
-from google.oauth2 import id_token
 
-from local_pulse.shared import supabase_client
+from local_pulse.shared.database import DatabasePool
 from local_pulse.shared.error_messages import AuthErrorMessages
 from local_pulse.shared.settings import settings
+from local_pulse.shared.workos_auth import resolve_internal_user_id, verify_workos_token
 
 logger = logging.getLogger(__name__)
 _AUTH_BYPASS_WARNING_EMITTED = False
 _BEARER_SCHEME = "bearer"
 _AUTH_HEADER_PARTS = 2
-
-
-class IdentityTokenError(RuntimeError):
-    """Raised when Cloud Run identity token retrieval fails in required mode."""
+_JWT_SEGMENT_COUNT = 3
+_AUTH_DB_POOL_MANAGER: DatabasePool | None = None
+_AUTH_DB_POOL_LOCK: asyncio.Lock | None = None
 
 
 def _resolve_bypass_user() -> dict[str, Any] | None:
@@ -79,24 +76,93 @@ def _extract_bearer_token(authorization: str | None) -> str:
     )
 
 
-def _build_user_payload(user: Any) -> dict[str, Any]:
-    return {"id": str(user.id), "email": user.email, "user_metadata": user.user_metadata or {}}
+def _get_auth_db_pool_lock() -> asyncio.Lock:
+    global _AUTH_DB_POOL_LOCK
+    if _AUTH_DB_POOL_LOCK is None:
+        _AUTH_DB_POOL_LOCK = asyncio.Lock()
+    return _AUTH_DB_POOL_LOCK
 
 
-def _resolve_user_from_supabase_token(token: str) -> dict[str, Any]:
+async def _get_auth_db_pool() -> Any:
+    global _AUTH_DB_POOL_MANAGER
+    if _AUTH_DB_POOL_MANAGER is not None:
+        return _AUTH_DB_POOL_MANAGER.pool
+
+    async with _get_auth_db_pool_lock():
+        if _AUTH_DB_POOL_MANAGER is None:
+            manager = DatabasePool(application_name="local_pulse_auth")
+            await manager.initialize()
+            _AUTH_DB_POOL_MANAGER = manager
+
+    return _AUTH_DB_POOL_MANAGER.pool
+
+
+async def _attach_internal_user_id(user: dict[str, Any]) -> dict[str, Any]:
+    normalized_email = normalize_email_claim(user.get("email"))
+    workos_user_id = str(user.get("workos_user_id") or "").strip()
+    if not normalized_email or not workos_user_id:
+        if not normalized_email:
+            return user
+        resolved_user = dict(user)
+        resolved_user["email"] = normalized_email
+        return resolved_user
+
+    pool = await _get_auth_db_pool()
+    internal_user_id = await resolve_internal_user_id(pool, workos_user_id, normalized_email)
+    resolved_user = dict(user)
+    resolved_user["id"] = internal_user_id
+    resolved_user["email"] = normalized_email
+    return resolved_user
+
+
+async def resolve_user_from_access_token(token: str) -> dict[str, Any]:
+    user = await verify_workos_token(token)
+    logger.debug("Auth verified: %s", user.get("email"))
+    return await _attach_internal_user_id(user)
+
+
+async def authenticate_user_email(
+    authorization: str | None,
+    *,
+    allow_case_insensitive_scheme: bool = False,
+) -> str:
+    bypass_email = get_auth_bypass_email()
+    if bypass_email:
+        return bypass_email
+
+    token = extract_bearer_token(
+        authorization,
+        missing_auth_detail=AuthErrorMessages.MISSING_AUTH_HEADER,
+        invalid_format_detail=AuthErrorMessages.INVALID_AUTH_FORMAT,
+        allow_case_insensitive_scheme=allow_case_insensitive_scheme,
+        require_token=True,
+    )
+    if len(token.split(".")) != _JWT_SEGMENT_COUNT:
+        logger.warning("Auth verification failed: token is malformed (not a JWT)")
+        raise HTTPException(status_code=401, detail=AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN)
+
     try:
-        supabase = supabase_client.get_supabase_client()
-        response = supabase.auth.get_user(token)
-        if not response.user:
-            raise HTTPException(status_code=401, detail="Invalid or expired token")
-
-        user = response.user
-        logger.debug("✅ Auth verified: %s", user.email)
-        return _build_user_payload(user)
+        user = await verify_workos_token(token)
+        return require_email_claim(
+            user.get("email"),
+            missing_email_detail=AuthErrorMessages.TOKEN_MISSING_EMAIL,
+        )
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("❌ Auth error: %s", exc)
+        logger.error("Token verification failed: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=401, detail=AuthErrorMessages.TOKEN_EXPIRED_SIGN_IN
+        ) from exc
+
+
+async def _resolve_user_from_token(token: str) -> dict[str, Any]:
+    try:
+        return await resolve_user_from_access_token(token)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Auth error: %s", exc)
         raise HTTPException(status_code=401, detail="Authentication failed") from exc
 
 
@@ -148,41 +214,11 @@ def get_auth_bypass_email() -> str | None:
     return str(email).lower().strip()
 
 
-def get_gcp_identity_token(
-    audience: str,
-    *,
-    required_in_cloud_run: bool = True,
-) -> str | None:
-    """
-    Get Google Cloud identity token for service-to-service authentication.
-
-    Used for authenticated calls between Cloud Run services.
-    Returns None in local development (services are unauthenticated locally).
-
-    @param audience: Target service URL for token audience validation.
-    @return: Identity token or None if not in Cloud Run
-    """
-    if os.getenv("K_SERVICE") is None:
-        return None
-    try:
-        default()
-        request = Request()
-
-        token = id_token.fetch_id_token(request, audience)
-        return token
-    except Exception as e:
-        if required_in_cloud_run:
-            logger.error("Failed to fetch Cloud Run identity token: %s", e, exc_info=True)
-            raise IdentityTokenError("Failed to fetch Cloud Run identity token") from e
-        logger.warning("Could not get identity token in optional mode: %s", e)
-        return None
-
-
 async def get_current_user(
     authorization: str | None = Header(None, alias="Authorization"),
 ) -> dict[str, Any]:
     """
-    Verify user authentication via Supabase JWT.
+    Verify user authentication via WorkOS JWT.
 
     @type authorization: Optional[str]
     @param authorization: Authorization header (Bearer token)
@@ -197,7 +233,7 @@ async def get_current_user(
         return bypass_user
 
     token = _extract_bearer_token(authorization)
-    return _resolve_user_from_supabase_token(token)
+    return await _resolve_user_from_token(token)
 
 
 async def get_optional_user(
@@ -223,6 +259,6 @@ async def get_optional_user(
 
     try:
         token = _extract_bearer_token(authorization)
-        return _resolve_user_from_supabase_token(token)
+        return await _resolve_user_from_token(token)
     except HTTPException:
         return None

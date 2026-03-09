@@ -8,7 +8,7 @@ export function normalizeToAnchorId(name: string): string {
 }
 
 export function getSpotifyUrl(performer: Entity): string | null {
-  return performer.spotify?.url ?? performer.spotify?.external_urls?.spotify ?? null;
+  return performer.spotify?.url ?? null;
 }
 
 export function findEntityCardForPerformer(

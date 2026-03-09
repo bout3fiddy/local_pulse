@@ -6,6 +6,15 @@ import type { EventSummary } from '@/types/event';
 import { resetMockToastStore, toastStoreMock } from '@/test-utils/mockToast';
 
 vi.mock('@/components/ui', () => ({
+  MODAL_SURFACE_MD: 'modal-surface-md',
+  MODAL_SURFACE_MD_SCROLLABLE: 'modal-surface-md-scrollable',
+  MODAL_SURFACE_MD_SCROLLABLE_NO_SHEET: 'modal-surface-md-scrollable-no-sheet',
+  ModalHeader: (props: { title: string; onClose: () => void }) => (
+    <div class="flex items-center justify-between mb-4">
+      <h2>{props.title}</h2>
+      <button type="button" onClick={props.onClose} aria-label="Close" />
+    </div>
+  ),
   ModalShell: (props: { open: boolean; children: JSX.Element }) => (
     <div data-testid="modal-shell" data-open={props.open}>
       {props.children}
@@ -56,7 +65,7 @@ vi.mock('@/components/icons', () => ({
   CloseIcon: () => <span>×</span>,
 }));
 
-vi.mock('@/stores/toast', async () => (await import('@/test-utils/mockToast')).mockToastStore());
+vi.mock('@/lib/toast/runtime', async () => (await import('@/test-utils/mockToast')).mockToastStore());
 
 const mockShowSuccess = toastStoreMock.showSuccess;
 const mockShowError = toastStoreMock.showError;

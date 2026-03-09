@@ -17,7 +17,7 @@ from local_pulse.pipeline.enrichment.repositories.base_repository import (
     BaseRepository,
     StatusUpdater,
 )
-from local_pulse.shared.constants import DRAFT_STATUS_FAILED
+from local_pulse.shared.status_constants import DRAFT_STATUS_FAILED
 
 logger = logging.getLogger(__name__)
 
@@ -149,56 +149,26 @@ class PosterRepository(BaseRepository):
 
     async def flush_cost_metrics(
         self,
-        request: CostMetricsFlushRequest | str,
-        run_id: str | None = None,
-        stage: str | None = None,
-        cost_tracker: Any | None = None,
+        request: CostMetricsFlushRequest,
     ) -> None:
         """
         Flush cost metrics to database.
 
-        Accepts either the typed request object (preferred) or the legacy
-        positional argument contract (poster_id, run_id, stage, cost_tracker).
+        @param request: Structured flush request with poster_id, run_id, stage, cost_tracker
+        @type request: CostMetricsFlushRequest
         """
-        flush_request = self._coerce_flush_request(
-            request,
-            run_id=run_id,
-            stage=stage,
-            cost_tracker=cost_tracker,
-        )
         try:
             async with self.connection() as conn:
-                await flush_request.cost_tracker.flush_to_db(
-                    flush_request.poster_id,
-                    flush_request.run_id,
-                    flush_request.stage,
+                await request.cost_tracker.flush_to_db(
+                    request.poster_id,
+                    request.run_id,
+                    request.stage,
                     conn,
                 )
             logger.info("Cost metrics flushed to database")
         except Exception as e:
             # Cost tracking failure shouldn't block enrichment - explicit business decision
             logger.error(f"Failed to flush cost metrics: {e}", exc_info=True)
-
-    def _coerce_flush_request(
-        self,
-        request: CostMetricsFlushRequest | str,
-        *,
-        run_id: str | None,
-        stage: str | None,
-        cost_tracker: Any | None,
-    ) -> CostMetricsFlushRequest:
-        if isinstance(request, CostMetricsFlushRequest):
-            return request
-        if run_id is None or stage is None or cost_tracker is None:
-            raise ValueError(
-                "Legacy flush_cost_metrics contract requires run_id, stage, and cost_tracker"
-            )
-        return CostMetricsFlushRequest(
-            poster_id=request,
-            run_id=run_id,
-            stage=stage,
-            cost_tracker=cost_tracker,
-        )
 
     async def mark_failed(self, poster_id: str, error_message: str) -> None:
         """

@@ -10,7 +10,6 @@ from local_pulse.shared.db_utils import mask_database_url
 import local_pulse.shared.database as shared_database
 
 DATABASE_URL = "postgresql://user:pass@host/db"
-SUPABASE_URL = "postgresql://user:pass@pooler.supabase.com:6543/db"
 MIN_POOL_SIZE = 2
 MAX_POOL_SIZE = 4
 COMMAND_TIMEOUT = 30.0
@@ -19,20 +18,9 @@ VERSION_VALUE = "PostgreSQL 15"
 
 
 @pytest.mark.asyncio
-async def test_register_pgvector_detects_extensions_schema() -> None:
+async def test_register_pgvector_calls_register_vector() -> None:
     conn = MagicMock()
-    conn.fetchval = AsyncMock(return_value="extensions")
-
-    with patch("local_pulse.shared.database.register_vector", new=AsyncMock()) as mock_register:
-        await shared_database.register_pgvector(conn)
-
-    mock_register.assert_awaited_once_with(conn, schema="extensions")
-
-
-@pytest.mark.asyncio
-async def test_register_pgvector_uses_default_schema_when_missing() -> None:
-    conn = MagicMock()
-    conn.fetchval = AsyncMock(return_value=None)
+    conn.fetchval = AsyncMock(return_value=True)
 
     with patch("local_pulse.shared.database.register_vector", new=AsyncMock()) as mock_register:
         await shared_database.register_pgvector(conn)
@@ -43,7 +31,7 @@ async def test_register_pgvector_uses_default_schema_when_missing() -> None:
 @pytest.mark.asyncio
 async def test_register_pgvector_raises_on_error() -> None:
     conn = MagicMock()
-    conn.fetchval = AsyncMock(return_value="extensions")
+    conn.fetchval = AsyncMock(return_value=True)
 
     with patch(
         "local_pulse.shared.database.register_vector",
@@ -51,6 +39,17 @@ async def test_register_pgvector_raises_on_error() -> None:
     ):
         with pytest.raises(RuntimeError, match="adapter failure"):
             await shared_database.register_pgvector(conn)
+
+
+@pytest.mark.asyncio
+async def test_register_pgvector_skips_when_vector_type_missing() -> None:
+    conn = MagicMock()
+    conn.fetchval = AsyncMock(return_value=False)
+
+    with patch("local_pulse.shared.database.register_vector", new=AsyncMock()) as mock_register:
+        await shared_database.register_pgvector(conn)
+
+    mock_register.assert_not_awaited()
 
 
 def test_database_pool_property_requires_initialization() -> None:
@@ -99,9 +98,9 @@ async def test_database_pool_initialize_returns_existing_pool() -> None:
 
 
 @pytest.mark.asyncio
-async def test_database_pool_initialize_configures_supabase_pool() -> None:
+async def test_database_pool_initialize_creates_pool() -> None:
     pool = shared_database.DatabasePool(
-        database_url=SUPABASE_URL,
+        database_url=DATABASE_URL,
         min_size=MIN_POOL_SIZE,
         max_size=MAX_POOL_SIZE,
         command_timeout=COMMAND_TIMEOUT,
@@ -131,7 +130,7 @@ async def test_database_pool_initialize_configures_supabase_pool() -> None:
 
     assert pool._pool == async_pool
     call_kwargs = mock_create.await_args.kwargs
-    assert call_kwargs["statement_cache_size"] == 0
+    assert "statement_cache_size" not in call_kwargs
     assert call_kwargs["min_size"] == MIN_POOL_SIZE
     assert call_kwargs["max_size"] == MAX_POOL_SIZE
     assert call_kwargs["command_timeout"] == COMMAND_TIMEOUT

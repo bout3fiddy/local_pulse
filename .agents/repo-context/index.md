@@ -19,3 +19,5 @@ Use this directory for detailed, domain-heavy, or volatile repo guidance that sh
 - Frontend scope: `services/public-runtime/AGENTS.md`
 - Agent scope: `apps/agent/AGENTS.md`
 - Infra scope: `platform/infra/AGENTS.md`
+
+Whenever a new `AGENTS.md` is added under repo scope, add a sibling `CLAUDE.md` file containing exactly `@AGENTS.md`.

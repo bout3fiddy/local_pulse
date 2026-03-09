@@ -1,11 +1,32 @@
 export type ParamValue = string | number | boolean | null | undefined;
 export type ParamRecord = Record<string, ParamValue>;
 
-export function objectToSearchParams<T extends ParamRecord>(obj: T): URLSearchParams {
+const URL_PATTERN = /^https?:\/\/[^\s/$.?#].[^\s]*$/i;
+
+/**
+ * Validates a URL string for correct format.
+ * Returns null if valid, or an error message string if invalid.
+ * Empty/whitespace-only strings are considered valid (returns null).
+ */
+export function validateUrlFormat(url: string): string | null {
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+    return "URL must start with http:// or https://";
+  }
+  if (!URL_PATTERN.test(trimmed)) {
+    return "Please enter a valid URL";
+  }
+  return null;
+}
+
+export function objectToSearchParams<T extends ParamRecord>(
+  obj: T,
+): URLSearchParams {
   const params = new URLSearchParams();
 
   for (const [key, value] of Object.entries(obj)) {
-    if (value !== null && value !== undefined && value !== '') {
+    if (value !== null && value !== undefined && value !== "") {
       params.set(key, String(value));
     }
   }
@@ -16,14 +37,16 @@ export function objectToSearchParams<T extends ParamRecord>(obj: T): URLSearchPa
 export function objectToQueryString<T extends ParamRecord>(obj: T): string {
   const params = objectToSearchParams(obj);
   const queryString = params.toString();
-  return queryString ? `?${queryString}` : '';
+  return queryString ? `?${queryString}` : "";
 }
 
-export function objectToParams<T extends ParamRecord>(obj: T): Record<string, string> {
+export function objectToParams<T extends ParamRecord>(
+  obj: T,
+): Record<string, string> {
   const result: Record<string, string> = {};
 
   for (const [key, value] of Object.entries(obj)) {
-    if (value !== null && value !== undefined && value !== '') {
+    if (value !== null && value !== undefined && value !== "") {
       result[key] = String(value);
     }
   }

@@ -25,7 +25,7 @@ function AuthModal(props: AuthModalProps) {
     <ModalShell open={props.open} onOpenChange={props.onOpenChange} contentClass={contentClass()}>
       <div class="modal-sheet-handle" aria-hidden="true" />
       <div class="flex items-center justify-between mb-4">
-        <h2 class="font-mono text-sm font-bold uppercase tracking-wider text-accent-blue">
+        <h2 class="modal-section-title">
           {title()}
           <Show when={props.titleSuffix}>
             <span class="ml-2 font-normal normal-case text-fg-secondary">{props.titleSuffix}</span>
@@ -39,7 +39,7 @@ function AuthModal(props: AuthModalProps) {
         />
       </div>
       <Show when={props.description}>
-        <p class="px-5 pb-2 font-mono text-xs text-fg-tertiary">
+        <p class="modal-subtitle">
           {props.description}
         </p>
       </Show>

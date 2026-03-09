@@ -183,7 +183,7 @@ function OnboardingModal(props: OnboardingModalProps) {
         contentClass={contentClass()}
       >
         <div class="flex items-center justify-between px-5 py-4">
-          <h2 class="font-mono text-sm font-bold uppercase tracking-wider text-accent-blue">
+          <h2 class="modal-section-title">
             Tell us about you
           </h2>
           <button
@@ -193,7 +193,7 @@ function OnboardingModal(props: OnboardingModalProps) {
             aria-label="Close"
           />
         </div>
-        <p class="px-5 pb-2 font-mono text-xs text-fg-tertiary">
+        <p class="modal-subtitle">
           Add your name, cities you're interested in, and an optional avatar.
         </p>
 

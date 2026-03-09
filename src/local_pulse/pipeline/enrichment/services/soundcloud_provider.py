@@ -9,6 +9,10 @@ import logging
 import re
 from typing import Any
 
+from local_pulse.pipeline.enrichment.constants import (
+    SOUNDCLOUD_CANDIDATE_DETAILS_CONCURRENCY_LIMIT,
+    SOUNDCLOUD_MIN_MATCH_SCORE,
+)
 from local_pulse.pipeline.enrichment.extractors.soundcloud_errors import SoundCloudResponseError
 from local_pulse.pipeline.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
 from local_pulse.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderProtocol
@@ -18,12 +22,9 @@ from local_pulse.pipeline.enrichment.services.provider_candidate_orchestrator im
     extract_entity_name,
     filter_confident_candidates,
     gather_candidate_payloads,
+    is_confident_match,
     replace_candidate,
     select_best_candidate,
-)
-from local_pulse.shared.constants import (
-    SOUNDCLOUD_CANDIDATE_DETAILS_CONCURRENCY_LIMIT,
-    SOUNDCLOUD_MIN_MATCH_SCORE,
 )
 from local_pulse.shared.entity_types import EntityType
 from local_pulse.shared.settings import settings
@@ -52,7 +53,9 @@ class SoundCloudEnrichmentProvider:
     def provider_name(self) -> str:
         return "soundcloud"
 
-    def get_extractor(self) -> SoundCloudExtractor:
+    @property
+    def extractor(self) -> SoundCloudExtractor:
+        """Public access to the underlying SoundCloudExtractor instance."""
         return self._extractor
 
     def can_enrich(self, entity_type: str) -> bool:
@@ -355,13 +358,7 @@ class SoundCloudEnrichmentProvider:
 
     @staticmethod
     def _is_confident_match(payload: dict[str, Any]) -> bool:
-        match_confidence = payload.get("match_confidence")
-        if match_confidence in (None, "none"):
-            return False
-        match_score = payload.get("match_score")
-        if not isinstance(match_score, (int, float)):
-            return False
-        return match_score >= SOUNDCLOUD_MIN_MATCH_SCORE
+        return is_confident_match(payload, min_score=SOUNDCLOUD_MIN_MATCH_SCORE)
 
 
 # Type assertion to verify protocol compliance

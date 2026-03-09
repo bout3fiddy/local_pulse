@@ -8,16 +8,20 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from local_pulse.pipeline.enrichment.extractors.soundcloud_errors import SoundCloudResponseError
-from local_pulse.pipeline.enrichment.services import soundcloud_provider as soundcloud_provider_module
+from local_pulse.pipeline.enrichment.services import (
+    soundcloud_provider as soundcloud_provider_module,
+)
 from local_pulse.pipeline.enrichment.services.entity_validator import EntityValidator
-from local_pulse.pipeline.enrichment.services.soundcloud_provider import SoundCloudEnrichmentProvider
+from local_pulse.pipeline.enrichment.services.soundcloud_provider import (
+    SoundCloudEnrichmentProvider,
+)
 
 
-def test_provider_can_enrich_and_get_extractor() -> None:
+def test_provider_can_enrich_and_extractor_property() -> None:
     extractor = MagicMock()
     provider = SoundCloudEnrichmentProvider(soundcloud_extractor=extractor)
 
-    assert provider.get_extractor() is extractor
+    assert provider.extractor is extractor
     assert provider.can_enrich("dj") is True
     assert provider.can_enrich("venue") is False
 
@@ -68,7 +72,9 @@ async def test_enrich_happy_path_refreshes_best_candidate(
         soundcloud_provider_module,
         "replace_candidate",
         lambda payloads, replacement, identifier_key: [
-            replacement if payload.get(identifier_key) == replacement.get(identifier_key) else payload
+            replacement
+            if payload.get(identifier_key) == replacement.get(identifier_key)
+            else payload
             for payload in payloads
         ],
     )

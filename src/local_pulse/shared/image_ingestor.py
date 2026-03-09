@@ -100,30 +100,6 @@ class ImageIngestor:
 
         logger.info("Image ingestor initialized with model: %s", self.openrouter_client.model)
 
-    def ingest_and_extract(
-        self,
-        image_source: str,
-        custom_prompt: str | None = None,
-        max_tokens: int | None = None,
-        temperature: float = DEFAULT_TEMPERATURE,
-        *,
-        display_progress: bool = False,
-        poster_id: str | None = None,
-        run_id: str | None = None,
-        stage: str | None = None,
-    ) -> str:
-        """Backward-compatible wrapper around request-object based ingestion."""
-        request = ImageIngestionRequest(
-            image_source=image_source,
-            prompt=custom_prompt or DEFAULT_OCR_PROMPT,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
-        )
-        return self.ingest(request, display_progress=display_progress)
-
     def ingest(self, request: ImageIngestionRequest, *, display_progress: bool = False) -> str:
         """Ingest an image and extract text using multimodal OCR."""
         if not request.image_source or not request.image_source.strip():

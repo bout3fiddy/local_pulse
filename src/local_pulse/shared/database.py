@@ -5,7 +5,6 @@ Provides unified database connection handling for all services.
 Eliminates duplicated DatabaseManager classes across backend services.
 
 Features:
-- Automatic Supabase/pgbouncer detection
 - pgvector type registration
 - Connection pool lifecycle management
 - Health check utilities
@@ -30,7 +29,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised via reload test
     register_vector = None  # type: ignore[assignment]
 
 from local_pulse.shared.db_utils import mask_database_url
-from local_pulse.shared.gcp_secrets import get_database_url
+from local_pulse.shared.secrets import get_database_url
 
 logger = logging.getLogger(__name__)
 
@@ -69,23 +68,12 @@ ServiceFactory = Callable[[Pool], object]
 ServiceRegistry = Mapping[str, ServiceFactory]
 
 
-def _is_supabase_url(url: str) -> bool:
-    """
-    Detect if URL points to Supabase (uses pgbouncer).
-
-    @param url: Database connection URL
-    @return: True if Supabase pooler detected
-    """
-    url_lower = url.lower()
-    return "supabase" in url_lower or "pooler" in url_lower
-
-
 class DatabasePool:
     """
     Manages PostgreSQL connection pool lifecycle.
 
-    Handles Supabase compatibility, pgvector registration,
-    and provides consistent connection management across services.
+    Provides pgvector registration and consistent connection
+    management across services.
     """
 
     def __init__(
@@ -99,7 +87,7 @@ class DatabasePool:
         """
         Initialize database pool manager.
 
-        @param database_url: PostgreSQL connection URL (defaults to env/Secret Manager)
+        @param database_url: PostgreSQL connection URL (defaults to env)
         @param min_size: Minimum pool connections
         @param max_size: Maximum pool connections
         @param command_timeout: Query timeout in seconds
@@ -111,14 +99,9 @@ class DatabasePool:
         self.command_timeout = command_timeout
         self.application_name = application_name
 
-        # Detect Supabase pooler (uses pgbouncer which doesn't support prepared statements)
-        self.is_supabase = _is_supabase_url(self.database_url)
-
         self._pool: Pool | None = None
 
         logger.info("DatabasePool configured: %s", mask_database_url(self.database_url))
-        if self.is_supabase:
-            logger.info("Supabase detected: statement caching disabled for pgbouncer")
 
     @property
     def pool(self) -> Pool:
@@ -147,10 +130,6 @@ class DatabasePool:
             "command_timeout": self.command_timeout,
             "server_settings": {"application_name": self.application_name},
         }
-
-        # Disable statement cache for pgbouncer compatibility (Supabase)
-        if self.is_supabase:
-            pool_kwargs["statement_cache_size"] = 0
 
         self._pool = await asyncpg.create_pool(**pool_kwargs)
 
@@ -202,7 +181,7 @@ class AsyncDatabaseFacade:
         pool_factory: DatabasePoolFactory = DatabasePool,
     ) -> Pool:
         if not config.database_url:
-            raise ValueError("SUPABASE_DATABASE_URL not configured")
+            raise ValueError("DATABASE_URL not configured")
 
         self._db_pool_manager = pool_factory(
             database_url=config.database_url,
@@ -233,32 +212,21 @@ async def register_pgvector(conn: asyncpg.Connection) -> None:
     """
     Register pgvector type adapter for a connection.
 
-    Automatically detects the schema where vector type is installed
-    (Supabase uses 'extensions' schema).
-
     @param conn: asyncpg connection
     """
+    vector_type_exists = await conn.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'vector')"
+    )
+    if not vector_type_exists:
+        logger.info("Skipping pgvector adapter registration: vector type is not installed")
+        return
+
     if register_vector is None:
         raise ModuleNotFoundError(
             "pgvector is not installed. Install pgvector to enable vector type support."
         )
     try:
-        # Find which schema the vector type is in (Supabase uses 'extensions')
-        vector_schema = await conn.fetchval(
-            """
-            SELECT n.nspname
-            FROM pg_type t
-            JOIN pg_namespace n ON n.oid = t.typnamespace
-            WHERE t.typname = 'vector'
-            LIMIT 1
-        """
-        )
-
-        if vector_schema:
-            await register_vector(conn, schema=vector_schema)
-        else:
-            await register_vector(conn)
-
+        await register_vector(conn)
     except Exception as e:
         logger.error(f"Failed to register pgvector adapter: {e}")
         raise

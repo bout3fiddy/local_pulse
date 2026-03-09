@@ -6,8 +6,8 @@ from typing import Any
 from bs4 import BeautifulSoup
 
 from local_pulse.pipeline.enrichment.protocols import EnrichmentData
+from local_pulse.pipeline.enrichment.scrapers.website_scraper_extract import _extract_meta
 from local_pulse.pipeline.enrichment.services.non_music_provider_common import (
-    _extract_meta,
     _first_known_url,
     fetch_with_policy,
 )
@@ -70,6 +70,3 @@ class WebsiteMetadataEnrichmentProvider:
             provider_data={"url": website_url, "title": title, "description": description},
             provider_name=self.provider_name,
         )
-
-    def get_extractor(self) -> None:
-        return None

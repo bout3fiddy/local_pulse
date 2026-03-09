@@ -1,23 +1,33 @@
 # Enrichment Service - AI-powered poster enrichment pipeline
-# Inherits from shared base image for consistency and faster builds
 #
 # Build: docker buildx build -f platform/infra/deploy/dockerfiles/Dockerfile.enrichment .
-# Requires: Base image must be built first (./platform/infra/deploy/scripts/base.sh)
 
-ARG BASE_IMAGE=gcr.io/localpulse-469114/base:python-3.14
+ARG BASE_IMAGE=python:3.14-slim
 FROM ${BASE_IMAGE}
 
-# Install enrichment-specific Python dependencies
-# (base already has fastapi, uvicorn, asyncpg, sentry-sdk, python-dateutil, etc.)
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONPATH=/app:/app/src
+
+WORKDIR /app
+
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgomp1 \
+    && useradd --create-home --shell /bin/bash --uid 1000 appuser \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install enrichment-specific Python dependencies from this service's requirements file.
 COPY services/enrichment-worker/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application code (selective - only what enrichment needs)
-COPY services/enrichment-worker/ ./services/enrichment-worker/
 COPY src/local_pulse/ ./src/local_pulse/
+COPY platform/database/postgres/migrations/ ./platform/database/postgres/migrations/
 
 # Create storage directories
-USER root
 RUN mkdir -p /app/storage/posters/accepted \
     && chown -R appuser:appuser /app
 USER appuser

@@ -31,6 +31,22 @@ async def gather_candidate_payloads(
     return [payload for payload in results if payload]
 
 
+def is_confident_match(
+    payload: dict[str, Any],
+    *,
+    min_score: float,
+) -> bool:
+    """Check if a candidate payload meets the confidence threshold."""
+
+    match_confidence = payload.get("match_confidence")
+    if match_confidence in (None, "none"):
+        return False
+    match_score = payload.get("match_score")
+    if not isinstance(match_score, (int, float)):
+        return False
+    return match_score >= min_score
+
+
 def filter_confident_candidates(
     payloads: Sequence[dict[str, Any]],
     is_confident: Callable[[dict[str, Any]], bool],

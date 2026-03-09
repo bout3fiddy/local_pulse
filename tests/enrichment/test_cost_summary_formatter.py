@@ -67,16 +67,16 @@ class TestCostSummaryFormatter:
 
         provider_stats, model_stats, totals = formatter._aggregate_stats(rows)
 
-        assert provider_stats["openrouter"]["calls"] == 2
-        assert provider_stats["openrouter"]["tokens_in"] == 300
-        assert provider_stats["openrouter"]["tokens_out"] == 150
-        assert provider_stats["openrouter"]["cost"] == pytest.approx(0.03)
+        assert provider_stats["openrouter"].calls == 2
+        assert provider_stats["openrouter"].tokens_in == 300
+        assert provider_stats["openrouter"].tokens_out == 150
+        assert provider_stats["openrouter"].cost == pytest.approx(0.03)
 
-        assert model_stats["gpt-4"]["calls"] == 2
+        assert model_stats["gpt-4"].calls == 2
 
-        assert totals["calls"] == 2
-        assert totals["input_tokens"] == 300
-        assert totals["output_tokens"] == 150
+        assert totals.calls == 2
+        assert totals.input_tokens == 300
+        assert totals.output_tokens == 150
 
     def test_free_tier_excluded_from_actual_cost(self, formatter):
         rows = [
@@ -87,8 +87,8 @@ class TestCostSummaryFormatter:
 
         _, _, totals = formatter._aggregate_stats(rows)
 
-        assert totals["cost_actual"] == pytest.approx(0.05)
-        assert totals["cost_potential"] == pytest.approx(0.08)
+        assert totals.cost_actual == pytest.approx(0.05)
+        assert totals.cost_potential == pytest.approx(0.08)
 
     def test_custom_free_tier_providers(self):
         from local_pulse.ingestion.core.combined_processor import CostSummaryFormatter
@@ -104,5 +104,5 @@ class TestCostSummaryFormatter:
 
         _, _, totals = custom_formatter._aggregate_stats(rows)
 
-        assert totals["cost_actual"] == pytest.approx(0.05)
-        assert totals["cost_potential"] == pytest.approx(0.15)
+        assert totals.cost_actual == pytest.approx(0.05)
+        assert totals.cost_potential == pytest.approx(0.15)

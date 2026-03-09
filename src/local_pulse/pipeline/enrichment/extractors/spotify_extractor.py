@@ -4,27 +4,23 @@ import logging
 from typing import Any
 
 from local_pulse.integrations.extractors.base import BaseAPIExtractor, TrackedOperationSpec
-from local_pulse.pipeline.enrichment.extractors.spotify_errors import (
-    SpotifyAPIError,
-    SpotifyConfigurationError,
-    SpotifyRequestError,
-)
-from local_pulse.pipeline.enrichment.extractors.spotify_result_parser import SpotifyResultParser
-from local_pulse.pipeline.enrichment.extractors.spotify_services import (
-    SpotifyClient,
-    SpotifyProfileScorer,
-    SpotifyQueryService,
-    SpotifyVenueSuggestions,
-)
-from local_pulse.pipeline.enrichment.extractors.spotify_token_manager import SpotifyTokenManager
-from local_pulse.pipeline.metrics.cost_calculator import APIProvider
-from local_pulse.shared.constants import (
+from local_pulse.pipeline.enrichment.constants import (
     SPOTIFY_API_TIMEOUT_SECONDS,
     SPOTIFY_DEFAULT_MARKET,
     SPOTIFY_DEFAULT_SEARCH_LIMIT,
     SPOTIFY_MAX_RETRIES,
     SPOTIFY_MAX_SEARCH_LIMIT,
 )
+from local_pulse.pipeline.enrichment.extractors.spotify_errors import (
+    SpotifyAPIError,
+    SpotifyConfigurationError,
+    SpotifyRequestError,
+)
+from local_pulse.pipeline.enrichment.extractors.spotify_result_parser import SpotifyResultParser
+from local_pulse.pipeline.enrichment.extractors.spotify_service_client import SpotifyClient
+from local_pulse.pipeline.enrichment.extractors.spotify_service_query import SpotifyQueryService
+from local_pulse.pipeline.enrichment.extractors.spotify_token_manager import SpotifyTokenManager
+from local_pulse.pipeline.metrics.cost_calculator_core import APIProvider
 from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -38,7 +34,6 @@ class SpotifyExtractor(BaseAPIExtractor):
     """Facade for Spotify API operations and enrichment helpers."""
 
     _parser: SpotifyResultParser = SpotifyResultParser()
-    _profile_scorer: SpotifyProfileScorer = SpotifyProfileScorer(_parser)
 
     def __init__(
         self,
@@ -58,7 +53,6 @@ class SpotifyExtractor(BaseAPIExtractor):
             timeout=int(timeout),
         )
         self._parser = SpotifyResultParser()
-        self._profile_scorer = SpotifyProfileScorer(self._parser)
         self._query_service = SpotifyQueryService(
             SpotifyClient(
                 token_manager=token_manager,
@@ -67,8 +61,6 @@ class SpotifyExtractor(BaseAPIExtractor):
             ),
             self._parser,
         )
-        self._venue_suggestions = SpotifyVenueSuggestions(self._parser)
-
         logger.info("Spotify extractor initialized")
 
     def _validate_config(self) -> None:
@@ -299,7 +291,7 @@ class SpotifyExtractor(BaseAPIExtractor):
         return SpotifyResultParser.process_artist_data(artist, include_external=include_external)
 
     def is_spotify_profile_valid(self, spotify_data: dict[str, Any] | None) -> bool:
-        return self._profile_scorer.is_valid(spotify_data)
+        return SpotifyResultParser.is_profile_valid(spotify_data)
 
     @staticmethod
     def _get_current_timestamp() -> str:
@@ -309,7 +301,45 @@ class SpotifyExtractor(BaseAPIExtractor):
         self, artist_name: str, location: str | None = None
     ) -> dict[str, Any]:
         logger.info("Venue search requested for artist: %s", artist_name)
-        return self._venue_suggestions.build(artist_name, location)
+        return {
+            "artist_name": artist_name,
+            "location": location,
+            "venue_data": [],
+            "integration_suggestions": {
+                "apis_to_consider": [
+                    {
+                        "name": "Songkick API",
+                        "description": "Concert and venue information",
+                        "url": "https://www.songkick.com/developer",
+                    },
+                    {
+                        "name": "Bandsintown API",
+                        "description": "Artist events and venue data",
+                        "url": "https://app.bandsintown.com/api/overview",
+                    },
+                    {
+                        "name": "Ticketmaster Discovery API",
+                        "description": "Events and venue information",
+                        "url": "https://developer.ticketmaster.com/products-and-docs/apis/discovery-api/v2/",
+                    },
+                    {
+                        "name": "Last.fm API",
+                        "description": "Artist events and venue data",
+                        "url": "https://www.last.fm/api",
+                    },
+                ],
+                "integration_approach": [
+                    "1. Use Spotify to get comprehensive artist information",
+                    "2. Cross-reference artist data with venue APIs using artist name/ID",
+                    "3. Combine Spotify metadata with venue/concert information",
+                    "4. Enrich with location data from Google Places API",
+                ],
+            },
+            "metadata": {
+                "timestamp": SpotifyResultParser.get_current_timestamp(),
+                "note": "Spotify API does not provide venue information directly",
+            },
+        }
 
 
 __all__ = [

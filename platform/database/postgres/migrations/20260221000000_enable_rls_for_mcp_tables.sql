@@ -1,0 +1,2 @@
+-- No-op: RLS removed in WP-09.4 (Supabase to Railway migration).
+-- Kept as placeholder to preserve migration ordering.

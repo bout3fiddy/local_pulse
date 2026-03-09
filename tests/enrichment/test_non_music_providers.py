@@ -4,7 +4,7 @@
 import httpx
 import pytest
 
-from local_pulse.pipeline.enrichment.services import non_music_providers
+from local_pulse.pipeline.enrichment.services import non_music_provider_common
 from local_pulse.pipeline.enrichment.services.non_music_providers import (
     EventPlatformEnrichmentProvider,
     InstagramEnrichmentProvider,
@@ -35,8 +35,8 @@ async def test_website_metadata_provider_extracts_meta(monkeypatch: pytest.Monke
         return response
 
     monkeypatch.setattr(
-        non_music_providers,
-        "async_safe_fetch",
+        non_music_provider_common,
+        "shared_async_safe_fetch",
         mock_safe_fetch,
     )
 
@@ -64,8 +64,8 @@ async def test_website_metadata_provider_handles_ssrf_validation_error(
         raise URLValidationError("URL points to a restricted IP address")
 
     monkeypatch.setattr(
-        non_music_providers,
-        "async_safe_fetch",
+        non_music_provider_common,
+        "shared_async_safe_fetch",
         mock_safe_fetch_raises,
     )
 
@@ -90,8 +90,8 @@ async def test_website_metadata_provider_reraises_unknown_fetch_errors(
         raise RuntimeError("unexpected fetch failure")
 
     monkeypatch.setattr(
-        non_music_providers,
-        "async_safe_fetch",
+        non_music_provider_common,
+        "shared_async_safe_fetch",
         mock_safe_fetch_raises,
     )
 
@@ -151,8 +151,8 @@ async def test_wikipedia_provider_returns_summary(monkeypatch: pytest.MonkeyPatc
         return response
 
     monkeypatch.setattr(
-        non_music_providers,
-        "async_safe_fetch",
+        non_music_provider_common,
+        "shared_async_safe_fetch",
         mock_safe_fetch,
     )
 
@@ -177,8 +177,8 @@ async def test_wikipedia_provider_handles_ssrf_validation_error(
         raise URLValidationError("URL points to a restricted IP address")
 
     monkeypatch.setattr(
-        non_music_providers,
-        "async_safe_fetch",
+        non_music_provider_common,
+        "shared_async_safe_fetch",
         mock_safe_fetch_raises,
     )
 
@@ -201,8 +201,8 @@ async def test_wikipedia_provider_reraises_unknown_fetch_errors(
         raise RuntimeError("unexpected wikipedia failure")
 
     monkeypatch.setattr(
-        non_music_providers,
-        "async_safe_fetch",
+        non_music_provider_common,
+        "shared_async_safe_fetch",
         mock_safe_fetch_raises,
     )
 

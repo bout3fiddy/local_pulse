@@ -3,12 +3,15 @@ import type { Accessor } from 'solid-js';
 import { searchEvents } from '@/lib/api';
 import type { EventSummary } from '@/types/event';
 import type { SearchTimeIntent } from '@/components/SearchIntentChips';
+import { PAST_EVENTS_TAB, type EventTypeTab, type FilterTab } from '@/components/EventFilterTabs';
+import { filterPastEvents, formatEventType, isEventPast } from '@/utils/event';
 import {
   SEARCH_ERROR_MESSAGE,
   SEARCH_QUERY_MIN_LENGTH,
   SEARCH_RESULTS_ANIMATION_DURATION_MS,
   SEARCH_RESULTS_LIMIT,
 } from './searchConstants';
+import { resolveSourceEvents } from './sourceEvents';
 import { submitSearchTelemetry } from '@/lib/telemetry';
 import type { ConsentPreferences } from '@/lib/consent';
 import { getSearchFieldId } from '@/components/search/constants';
@@ -17,6 +20,16 @@ interface UseLandingSearchOptions {
   consent: Accessor<ConsentPreferences | null>;
   cityOptions?: Accessor<string[]>;
   cityContextCity?: Accessor<string | null>;
+}
+
+interface UseLandingEventFiltersOptions {
+  baselineEvents: Accessor<EventSummary[]>;
+  cityContextSlug: Accessor<string | null>;
+  activeTab: Accessor<FilterTab>;
+  likedPosterIds: Accessor<Set<string>>;
+  featuredPosterIds?: Accessor<Set<string>>;
+  excludeFeaturedPosterIds?: Accessor<boolean>;
+  maxEventTypeTabs: number;
 }
 
 export interface LandingSearchState {
@@ -41,6 +54,14 @@ export interface LandingSearchState {
   handleSearchSubmit: () => void;
   handleSearchRetry: () => void;
   setSearchFocus: (open: boolean) => void;
+}
+
+export interface LandingEventFiltersState {
+  sourceEvents: () => EventSummary[];
+  nonPastEvents: () => EventSummary[];
+  pastEvents: () => EventSummary[];
+  topEventTypeTabs: () => EventTypeTab[];
+  visibleEvents: () => EventSummary[];
 }
 
 interface SearchRequestKey {
@@ -77,11 +98,6 @@ function isSearchRequestValid(
 ): boolean {
   if (hasSearchableQuery(query)) return true;
   return Boolean(timeIntent || (city && normalizeSearchQuery(city)));
-}
-
-function resolveClientTimezone(): string | null {
-  if (typeof Intl === 'undefined') return null;
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
 }
 
 function resolveEffectiveSearchCity(
@@ -226,7 +242,11 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
         previousNonce: previousKey?.nonce ?? 0,
         timeIntent: searchTimeIntent(),
         city: resolveCityForSearch(searchCity()),
-        timezone: searchTimeIntent() ? resolveClientTimezone() : null,
+        timezone: searchTimeIntent()
+          ? (typeof Intl !== 'undefined'
+              ? Intl.DateTimeFormat().resolvedOptions().timeZone || null
+              : null)
+          : null,
       })
     );
   };
@@ -397,5 +417,106 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     handleSearchSubmit,
     handleSearchRetry,
     setSearchFocus,
+  };
+}
+
+// --- Event filters (inlined from useLandingEventFilters) ---
+
+const EMPTY_POSTER_ID_SET = new Set<string>();
+const PAGINATION_VISIBILITY_THRESHOLD = 20;
+
+function buildEventTypeTabs(events: EventSummary[], limit: number): EventTypeTab[] {
+  const counts = new Map<string, number>();
+  for (const event of events) {
+    if (event.event_type) {
+      counts.set(event.event_type, (counts.get(event.event_type) || 0) + 1);
+    }
+  }
+
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([type]) => ({
+      type,
+      label: formatEventType(type) ?? type,
+    }));
+}
+
+export function useLandingEventFilters(
+  search: LandingSearchState,
+  options: UseLandingEventFiltersOptions
+): LandingEventFiltersState {
+  const sourceEvents = createMemo(() =>
+    resolveSourceEvents({
+      baselineEvents: options.baselineEvents(),
+      searchActive: search.searchActive(),
+      searchResults: search.searchResults(),
+      cityContextSlug: options.cityContextSlug(),
+      searchCity: search.searchCity(),
+    })
+  );
+
+  const nonPastEvents = createMemo(() =>
+    sourceEvents().filter((event) => !isEventPast(event))
+  );
+
+  const pastEvents = createMemo(() => filterPastEvents(sourceEvents()));
+
+  const topEventTypeTabs = createMemo((): EventTypeTab[] =>
+    buildEventTypeTabs(nonPastEvents(), options.maxEventTypeTabs)
+  );
+
+  const visibleEvents = createMemo(() => {
+    const tab = options.activeTab();
+    let nextVisibleEvents: EventSummary[];
+
+    if (tab === PAST_EVENTS_TAB) {
+      nextVisibleEvents = pastEvents();
+    } else if (tab === 'likes') {
+      const likedIds = options.likedPosterIds();
+      nextVisibleEvents = nonPastEvents().filter((event) => likedIds.has(event.poster_id));
+    } else if (tab !== 'all') {
+      nextVisibleEvents = nonPastEvents().filter((event) => event.event_type === tab);
+    } else {
+      nextVisibleEvents = nonPastEvents();
+    }
+
+    if (!options.excludeFeaturedPosterIds?.()) {
+      return nextVisibleEvents;
+    }
+
+    const featuredPosterIds = options.featuredPosterIds?.() ?? EMPTY_POSTER_ID_SET;
+    if (featuredPosterIds.size === 0) {
+      return nextVisibleEvents;
+    }
+
+    const dedupedEvents = nextVisibleEvents.filter(
+      (event) => !featuredPosterIds.has(event.poster_id)
+    );
+
+    // Never allow featured dedupe to erase a filtered tab/city slice completely.
+    // In those cases, showing featured events in the grid is preferable to a false empty state.
+    if (nextVisibleEvents.length > 0 && dedupedEvents.length === 0) {
+      return nextVisibleEvents;
+    }
+
+    // Keep pagination visible when the original list paginates and deduping would collapse it
+    // into a single page at common viewport capacities.
+    if (
+      nextVisibleEvents.length > PAGINATION_VISIBILITY_THRESHOLD &&
+      dedupedEvents.length <= PAGINATION_VISIBILITY_THRESHOLD
+    ) {
+      return nextVisibleEvents;
+    }
+
+    return dedupedEvents;
+  });
+
+  return {
+    sourceEvents,
+    nonPastEvents,
+    pastEvents,
+    topEventTypeTabs,
+    visibleEvents,
   };
 }

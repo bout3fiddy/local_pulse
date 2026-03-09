@@ -7,6 +7,14 @@ from typing import Any, TypeVar
 
 import sentry_sdk
 
+from local_pulse.pipeline.enrichment.constants import (
+    SPOTIFY_DEFAULT_MARKET,
+    SPOTIFY_MAX_BATCH_IDS,
+    SPOTIFY_MAX_RELATED_ARTISTS,
+    SPOTIFY_OBSCURE_FOLLOWERS,
+    SPOTIFY_OBSCURE_POPULARITY,
+    SPOTIFY_RECOMMENDATIONS_LIMIT,
+)
 from local_pulse.pipeline.enrichment.extractors.provider_query_executor import ProviderQueryExecutor
 from local_pulse.pipeline.enrichment.extractors.spotify_errors import (
     SpotifyAPIError,
@@ -23,33 +31,13 @@ from local_pulse.pipeline.enrichment.extractors.spotify_service_models import (
     SpotifyTracksResponsePayload,
     TModel,
 )
-from local_pulse.shared.constants import (
-    HTTP_NOT_FOUND,
-    SPOTIFY_DEFAULT_MARKET,
-    SPOTIFY_MAX_BATCH_IDS,
-    SPOTIFY_MAX_RELATED_ARTISTS,
-    SPOTIFY_OBSCURE_FOLLOWERS,
-    SPOTIFY_OBSCURE_POPULARITY,
-    SPOTIFY_RECOMMENDATIONS_LIMIT,
-)
+from local_pulse.shared.constants import HTTP_NOT_FOUND
 
 logger = logging.getLogger(__name__)
 TResult = TypeVar("TResult")
 
 
 def _resolve_sentry_sdk() -> Any:
-    """Prefer compatibility module's sentry object when available."""
-    try:
-        from local_pulse.pipeline.enrichment.extractors import (
-            spotify_services as compatibility_module,
-        )
-
-        compatibility_sentry = getattr(compatibility_module, "sentry_sdk", None)
-        if compatibility_sentry is not None:
-            return compatibility_sentry
-    except Exception:
-        # Fall back to local sentry_sdk import if compatibility module is unavailable.
-        pass
     return sentry_sdk
 
 

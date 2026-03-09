@@ -1,6 +1,6 @@
 const CACHE_VERSION = 'v1';
 const STATIC_CACHE = `localpulse-static-${CACHE_VERSION}`;
-const STATIC_PATH_PREFIXES = ['/assets/', '/fonts/', '/static/'];
+const STATIC_PATH_PREFIXES = ['/assets/', '/static/'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());

@@ -4,7 +4,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from local_pulse.shared.constants import (
+from local_pulse.shared.entity_limits import (
     CONTENT_PREVIEW_LENGTH_100,
     CONTENT_PREVIEW_LENGTH_200,
     MIN_SUBSTANTIAL_CONTENT_LENGTH,
@@ -84,13 +84,11 @@ def _render_section_template(
 
 
 VENUE_SECTION_TEMPLATES: tuple[SectionFieldTemplate, ...] = (
-    SectionFieldTemplate(label="Website", resolver=_resolver_from_keys("website", "websiteUri")),
-    SectionFieldTemplate(
-        label="Address", resolver=_resolver_from_keys("address", "formattedAddress")
-    ),
+    SectionFieldTemplate(label="Website", resolver=_resolver_from_keys("website")),
+    SectionFieldTemplate(label="Address", resolver=_resolver_from_keys("address")),
     SectionFieldTemplate(
         label="Phone",
-        resolver=_resolver_from_keys("phone", "internationalPhoneNumber"),
+        resolver=_resolver_from_keys("phone"),
     ),
     SectionFieldTemplate(
         label="Rating",

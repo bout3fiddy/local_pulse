@@ -11,10 +11,15 @@ from local_pulse.mcp.security.tokens import MCPPrincipal
 from local_pulse.mcp.tools.registry import ToolContext
 from local_pulse.mcp.tools.schemas import VisionMediaProvenanceArgs
 
-TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
-os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
+TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
+os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
-from local_pulse.mcp.services import tool_handlers  # noqa: E402
+from local_pulse.mcp.repositories import ingest_run_repository  # noqa: E402
+from local_pulse.mcp.services import (  # noqa: E402
+    _handler_helpers,
+    ingest_policy,
+    tool_handlers,
+)
 
 
 def _principal() -> MCPPrincipal:
@@ -27,18 +32,18 @@ def _principal() -> MCPPrincipal:
 
 
 def test_require_pool_raises_when_database_pool_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", None)
+    monkeypatch.setattr(_handler_helpers.frontend_db, "pool", None)
 
     with pytest.raises(MCPError) as exc_info:
-        tool_handlers._require_pool()  # noqa: SLF001
+        _handler_helpers._require_pool()  # noqa: SLF001
     assert exc_info.value.message == "Database unavailable"
 
 
 def test_require_pool_returns_database_pool(monkeypatch: pytest.MonkeyPatch) -> None:
     marker = object()
-    monkeypatch.setattr(tool_handlers.frontend_db, "pool", marker)
+    monkeypatch.setattr(_handler_helpers.frontend_db, "pool", marker)
 
-    assert tool_handlers._require_pool() is marker  # noqa: SLF001
+    assert _handler_helpers._require_pool() is marker  # noqa: SLF001
 
 
 def test_map_ingest_schema_error_handles_known_asyncpg_types(
@@ -80,7 +85,7 @@ def test_raise_mapped_ingest_schema_error_raises_when_mapping_available(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     mapped = MCPError(code=-32603, message="mapped", http_status=500)
-    monkeypatch.setattr(tool_handlers, "_map_ingest_schema_error", lambda _exc: mapped)
+    monkeypatch.setattr(ingest_run_repository, "_map_ingest_schema_error", lambda _exc: mapped)
 
     with pytest.raises(MCPError) as exc_info:
         tool_handlers._raise_mapped_ingest_schema_error(RuntimeError("boom"))  # noqa: SLF001
@@ -89,29 +94,29 @@ def test_raise_mapped_ingest_schema_error_raises_when_mapping_available(
 
 def test_require_principal_enforces_authenticated_context() -> None:
     with pytest.raises(MCPError) as exc_info:
-        tool_handlers._require_principal(ToolContext(authorization=None, principal=None))  # noqa: SLF001
+        _handler_helpers._require_principal(ToolContext(authorization=None, principal=None))  # noqa: SLF001
     assert exc_info.value.message == "Authentication required"
 
     context = ToolContext(authorization="Bearer token", principal=_principal())
-    assert tool_handlers._require_principal(context).user_email == "owner@example.com"  # noqa: SLF001
+    assert _handler_helpers._require_principal(context).user_email == "owner@example.com"  # noqa: SLF001
 
 
 def test_parse_uuid_and_handle_validates_input() -> None:
-    parsed = tool_handlers._parse_uuid("00000000-0000-0000-0000-000000000001", "draft_id")  # noqa: SLF001
+    parsed = _handler_helpers._parse_uuid("00000000-0000-0000-0000-000000000001", "draft_id")  # noqa: SLF001
     assert str(parsed) == "00000000-0000-0000-0000-000000000001"
 
     with pytest.raises(MCPError) as invalid_uuid:
-        tool_handlers._parse_uuid("not-a-uuid", "draft_id")  # noqa: SLF001
+        _handler_helpers._parse_uuid("not-a-uuid", "draft_id")  # noqa: SLF001
     assert "valid UUID" in invalid_uuid.value.message
 
-    handle_uuid = tool_handlers._parse_handle(  # noqa: SLF001
+    handle_uuid = _handler_helpers._parse_handle(  # noqa: SLF001
         "lp_upload_00000000-0000-0000-0000-000000000010",
         "lp_upload",
     )
     assert str(handle_uuid) == "00000000-0000-0000-0000-000000000010"
 
     with pytest.raises(MCPError) as invalid_handle:
-        tool_handlers._parse_handle("wrong_00000000-0000-0000-0000-000000000010", "lp_upload")  # noqa: SLF001
+        _handler_helpers._parse_handle("wrong_00000000-0000-0000-0000-000000000010", "lp_upload")  # noqa: SLF001
     assert "handle format is invalid" in invalid_handle.value.message
 
 
@@ -125,7 +130,7 @@ def test_json_and_row_serialization_helpers() -> None:
         "created_at": created,
         "updated_at": updated,
     }
-    serialized_draft = tool_handlers._serialize_draft_row(draft_row)  # noqa: SLF001
+    serialized_draft = _handler_helpers._serialize_draft_row(draft_row)  # noqa: SLF001
 
     assert serialized_draft["id"] == "00000000-0000-0000-0000-000000000011"
     assert serialized_draft["urls"] == ["https://example.com"]
@@ -153,7 +158,7 @@ def test_json_and_row_serialization_helpers() -> None:
 
 def test_storage_suffix_and_storage_info_helpers() -> None:
     assert (
-        tool_handlers._build_storage_suffix(  # noqa: SLF001
+        _handler_helpers._build_storage_suffix(  # noqa: SLF001
             filename="poster.jpeg",
             content_type="image/png",
             media_type="image",
@@ -161,7 +166,7 @@ def test_storage_suffix_and_storage_info_helpers() -> None:
         == ".jpeg"
     )
     assert (
-        tool_handlers._build_storage_suffix(  # noqa: SLF001
+        _handler_helpers._build_storage_suffix(  # noqa: SLF001
             filename="no-extension",
             content_type="image/png",
             media_type="image",
@@ -169,7 +174,7 @@ def test_storage_suffix_and_storage_info_helpers() -> None:
         == ".png"
     )
     assert (
-        tool_handlers._build_storage_suffix(  # noqa: SLF001
+        _handler_helpers._build_storage_suffix(  # noqa: SLF001
             filename=None,
             content_type="x-unknown/x-unknown",
             media_type="video",
@@ -177,7 +182,7 @@ def test_storage_suffix_and_storage_info_helpers() -> None:
         == ".mp4"
     )
     assert (
-        tool_handlers._build_storage_suffix(  # noqa: SLF001
+        _handler_helpers._build_storage_suffix(  # noqa: SLF001
             filename=None,
             content_type="application/octet-stream",
             media_type="image",
@@ -185,14 +190,17 @@ def test_storage_suffix_and_storage_info_helpers() -> None:
         == ".bin"
     )
 
-    assert tool_handlers._extract_storage_size({"size": 123}) == 123  # noqa: SLF001
-    assert tool_handlers._extract_storage_size({"size": "456"}) == 456  # noqa: SLF001
-    assert tool_handlers._extract_storage_size({"metadata": {"size": "789"}}) == 789  # noqa: SLF001
-    assert tool_handlers._extract_storage_size({"metadata": {"size": "bad"}}) is None  # noqa: SLF001
+    assert _handler_helpers._extract_storage_size({"size": 123}) == 123  # noqa: SLF001
+    assert _handler_helpers._extract_storage_size({"size": "456"}) == 456  # noqa: SLF001
+    assert _handler_helpers._extract_storage_size({"metadata": {"size": "789"}}) == 789  # noqa: SLF001
+    assert _handler_helpers._extract_storage_size({"metadata": {"size": "bad"}}) is None  # noqa: SLF001
 
-    assert tool_handlers._extract_storage_mime({"mimetype": "image/png"}) == "image/png"  # noqa: SLF001
-    assert tool_handlers._extract_storage_mime({"metadata": {"mimetype": "video/mp4"}}) == "video/mp4"  # noqa: SLF001
-    assert tool_handlers._extract_storage_mime({}) is None  # noqa: SLF001
+    assert _handler_helpers._extract_storage_mime({"mimetype": "image/png"}) == "image/png"  # noqa: SLF001
+    assert (
+        _handler_helpers._extract_storage_mime({"metadata": {"mimetype": "video/mp4"}})
+        == "video/mp4"
+    )  # noqa: SLF001
+    assert _handler_helpers._extract_storage_mime({}) is None  # noqa: SLF001
 
 
 def test_directives_blockers_and_warnings(
@@ -208,15 +216,15 @@ def test_directives_blockers_and_warnings(
         == []
     )
 
-    monkeypatch.setattr(tool_handlers, "_expected_prompt_hashes", lambda: {"system": "hash-a"})
-    monkeypatch.setattr(tool_handlers, "_normalize_prompt_receipts", lambda _receipts: {})
+    monkeypatch.setattr(ingest_policy, "_expected_prompt_hashes", lambda: {"system": "hash-a"})
+    monkeypatch.setattr(ingest_policy, "_normalize_prompt_receipts", lambda _receipts: {})
     assert tool_handlers._build_directives_blockers(  # noqa: SLF001
         tool_handlers.INGEST_DIRECTIVES_VERSION,
         prompt_receipts=[],
     ) == ["missing_prompt_receipts"]
 
     monkeypatch.setattr(
-        tool_handlers,
+        ingest_policy,
         "_normalize_prompt_receipts",
         lambda _receipts: {"system": "hash-b"},
     )
@@ -264,18 +272,23 @@ def test_validate_vision_result_contract_reports_blockers_and_warnings() -> None
 
 
 def test_datetime_hint_and_media_spec_helpers() -> None:
-    assert tool_handlers._normalize_iso_datetime_hint("2026-03-01T20:00:00Z") == "2026-03-01T20:00:00Z"  # noqa: SLF001
+    assert (
+        tool_handlers._normalize_iso_datetime_hint("2026-03-01T20:00:00Z") == "2026-03-01T20:00:00Z"
+    )  # noqa: SLF001
     assert tool_handlers._normalize_iso_datetime_hint("not-a-date") is None  # noqa: SLF001
 
     assert tool_handlers._safe_poster_id_from_metadata({"poster_id": "bad"}) is None  # noqa: SLF001
-    assert tool_handlers._safe_poster_id_from_metadata(  # noqa: SLF001
-        {"poster_id": "00000000-0000-0000-0000-000000000015"}
-    ) == "00000000-0000-0000-0000-000000000015"
+    assert (
+        tool_handlers._safe_poster_id_from_metadata(  # noqa: SLF001
+            {"poster_id": "00000000-0000-0000-0000-000000000015"}
+        )
+        == "00000000-0000-0000-0000-000000000015"
+    )
 
     specs = tool_handlers._build_prepare_media_specs(  # noqa: SLF001
         media_rows=[
             {
-                "storage_path": "supabase://drafts/owner/a.jpg",
+                "storage_path": "r2://drafts/owner/a.jpg",
                 "media_type": "unknown",
                 "sort_order": "oops",
                 "is_primary": False,
@@ -296,7 +309,7 @@ def test_datetime_hint_and_media_spec_helpers() -> None:
 
     legacy_specs = tool_handlers._build_prepare_media_specs(  # noqa: SLF001
         media_rows=[],
-        draft_row={"image_storage_path": "supabase://drafts/owner/legacy.jpg"},
+        draft_row={"image_storage_path": "r2://drafts/owner/legacy.jpg"},
     )
     assert len(legacy_specs) == 1
     assert legacy_specs[0].is_primary is True

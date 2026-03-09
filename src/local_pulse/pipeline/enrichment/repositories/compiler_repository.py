@@ -206,6 +206,71 @@ class CompilerRepository:
             return None
         return row.get("region")
 
+    async def load_vision_data(
+        self,
+        poster_id: str,
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, dict[str, Any] | None]:
+        """Load structured vision data for search blob assembly.
+
+        Returns the extracted events, entities, and vision context stored
+        during pre-enrichment.  These carry all the fields the search blob
+        needs without reparsing compiled markdown.
+
+        @param poster_id: UUID of poster
+        @return: (extracted_events_list | None,
+                  extracted_entities_list | None,
+                  vision_context_dict | None)
+        """
+        query = """
+            SELECT
+                extracted_events,
+                extracted_entities,
+                vision_context
+            FROM vision_analysis
+            WHERE poster_id = $1
+            LIMIT 1
+        """
+        row = await self._fetch_one(query, poster_id)
+        if not row:
+            return None, None, None
+
+        events_raw = row.get("extracted_events")
+        entities_raw = row.get("extracted_entities")
+        context_raw = row.get("vision_context")
+
+        events = self._parse_json_field(events_raw)
+        entities = self._parse_json_field(entities_raw)
+        vision_context = self._parse_json_field(context_raw)
+
+        return events, entities, vision_context
+
+    @staticmethod
+    def _parse_json_field(value: Any) -> Any | None:
+        """Parse a JSON column value that may arrive as str, dict, or list."""
+        if value is None:
+            return None
+        if isinstance(value, (dict, list)):
+            return value
+        if isinstance(value, str):
+            try:
+                return json.loads(value)
+            except json.JSONDecodeError:
+                return None
+        return None
+
+    async def load_venue_data(
+        self,
+        poster_id: str,
+    ) -> dict[str, Any] | None:
+        """Load venue_data JSON from the posters table.
+
+        Public facade over the private ``_load_venue_data`` helper.
+
+        @param poster_id: UUID of poster
+        @return: Parsed venue data dict or None
+        """
+        return await self._load_venue_data(poster_id)
+
     async def store_pulse_script(self, poster_id: str, pulse_script: str) -> None:
         """
         Store compiled Pulse Script to posters table.

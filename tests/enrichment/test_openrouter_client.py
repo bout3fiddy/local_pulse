@@ -11,7 +11,6 @@ Example Usage:
 """
 
 import json
-from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -339,9 +338,8 @@ class TestOpenRouterClientGenerateText:
             client._session,
             "post",
             side_effect=requests.exceptions.ConnectionError("Connection refused"),
-        ):
-            with pytest.raises(OpenRouterAPIError, match="API request failed"):
-                client.generate_text("Test prompt")
+        ), pytest.raises(OpenRouterAPIError, match="API request failed"):
+            client.generate_text("Test prompt")
 
     def test_generate_text_json_decode_error(self, client: OpenRouterClient) -> None:
         """Invalid JSON response should raise OpenRouterAPIError."""
@@ -395,9 +393,8 @@ class TestOpenRouterClientGenerateText:
 
         with patch.object(
             client._session, "post", side_effect=[mock_response_fail, mock_response_ok]
-        ) as mock_post:
-            with patch.object(client, "_track_cost"):
-                result = client.generate_text("Test prompt")
+        ) as mock_post, patch.object(client, "_track_cost"):
+            result = client.generate_text("Test prompt")
 
         assert result == "Recovered"
         assert mock_post.call_count == 2
@@ -432,8 +429,8 @@ class TestOpenRouterClientCostTracking:
         with patch.object(client._session, "post", return_value=mock_response):
             client.generate_text("Test prompt", poster_id="poster-123")
 
-        client._cost_tracker.track_api_call.assert_called_once()
-        call_kwargs = client._cost_tracker.track_api_call.call_args.kwargs
+        client.cost_tracker.track_api_call.assert_called_once()
+        call_kwargs = client.cost_tracker.track_api_call.call_args.kwargs
         assert call_kwargs["poster_id"] == "poster-123"
         assert call_kwargs["success"] is True
 
@@ -449,7 +446,7 @@ class TestOpenRouterClientCostTracking:
         with patch.object(client._session, "post", return_value=mock_response):
             client.generate_text("Test prompt")
 
-        call_kwargs = client._cost_tracker.track_api_call.call_args.kwargs
+        call_kwargs = client.cost_tracker.track_api_call.call_args.kwargs
         assert call_kwargs["cost"] == 0.005
 
 
@@ -583,8 +580,8 @@ class TestOpenRouterClientMultimodal:
                 poster_id="poster-123",
             )
 
-        client._cost_tracker.track_api_call.assert_called_once()
-        call_kwargs = client._cost_tracker.track_api_call.call_args.kwargs
+        client.cost_tracker.track_api_call.assert_called_once()
+        call_kwargs = client.cost_tracker.track_api_call.call_args.kwargs
         assert call_kwargs["metadata"]["images"] == 1
         assert call_kwargs["metadata"]["operation"] == "multimodal_vision"
         assert call_kwargs["poster_id"] == "poster-123"

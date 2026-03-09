@@ -1,5 +1,12 @@
 import { vi } from 'vitest';
-import type { Toast, ToastType } from '@/stores/toast';
+import type { ToastType } from '@/lib/toast/variants';
+
+interface Toast {
+  id: string;
+  type: ToastType;
+  message: string;
+  duration: number;
+}
 
 const DEFAULT_TOAST_DURATION = 4000;
 

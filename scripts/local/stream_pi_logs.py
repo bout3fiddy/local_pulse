@@ -276,7 +276,8 @@ def _format_run_event(run_dir: Path, event: dict[str, object]) -> list[str]:
         message = _payload_str("error")
         output.append(
             _format_tool(
-                f"[upload] quota exceeded{f': {message}' if message else ''}", error=True
+                f"[upload] quota exceeded{f': {message}' if message else ''}",
+                error=True,
             )
         )
     elif event_type == "upload_failed":
@@ -295,9 +296,7 @@ def _format_run_event(run_dir: Path, event: dict[str, object]) -> list[str]:
             invalid_urls = payload.get("invalid_urls") or []
             if isinstance(invalid_urls, list):
                 output.append(
-                    _format_tool(
-                        f"[inputs] invalid URLs: {len(invalid_urls)}", error=True
-                    )
+                    _format_tool(f"[inputs] invalid URLs: {len(invalid_urls)}", error=True)
                 )
     elif event_type == "search_metrics":
         if isinstance(payload, dict):
@@ -448,9 +447,8 @@ def _extract_token_usage(payload: dict[str, object]) -> dict[str, int] | None:
             or _coerce_int(candidate.get("completionTokens"))
             or _coerce_int(candidate.get("outputTokens"))
         )
-        total = (
-            _coerce_int(candidate.get("total_tokens"))
-            or _coerce_int(candidate.get("totalTokens"))
+        total = _coerce_int(candidate.get("total_tokens")) or _coerce_int(
+            candidate.get("totalTokens")
         )
         if total is None and prompt is not None and completion is not None:
             total = prompt + completion

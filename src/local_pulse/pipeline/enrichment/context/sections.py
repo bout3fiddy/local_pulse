@@ -12,7 +12,7 @@ from local_pulse.pipeline.enrichment.context.formatters import (
     format_spotify_data,
     format_venue_data,
 )
-from local_pulse.shared.constants import MIN_DESCRIPTION_LENGTH
+from local_pulse.shared.entity_limits import MIN_DESCRIPTION_LENGTH
 from local_pulse.shared.entity_types import EntityType
 
 

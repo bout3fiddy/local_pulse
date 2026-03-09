@@ -3,21 +3,31 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: ./platform/infra/scripts/detect_changed_services.sh [--base-ref <ref>]
+Usage: ./platform/infra/scripts/detect_changed_services.sh [--base-ref <ref>] [--railway-services]
 
-Outputs a comma-separated list of services to build/deploy:
+Outputs a comma-separated list of release buckets by default:
   base,frontend,enrichment
 
-Heuristics are conservative: shared/pipeline changes typically trigger multiple services.
+With --railway-services, outputs the actual Railway services to deploy in canonical
+rollout order:
+  queue-worker,enrichment-worker,frontend
+
+Heuristics are conservative: shared, migration, and pipeline changes typically
+trigger multiple services.
 EOF
 }
 
 BASE_REF=""
+OUTPUT_MODE="buckets"
 while [ $# -gt 0 ]; do
   case "$1" in
     --base-ref)
       BASE_REF="$2"
       shift 2
+      ;;
+    --railway-services)
+      OUTPUT_MODE="railway-services"
+      shift
       ;;
     -h|--help)
       usage
@@ -63,7 +73,7 @@ while IFS= read -r f; do
   [ -n "${f}" ] || continue
 
   case "${f}" in
-    platform/infra/deploy/dockerfiles/Dockerfile.base|platform/infra/deploy/scripts/base.sh)
+    platform/infra/deploy/dockerfiles/Dockerfile.base)
       do_base=1
       do_frontend=1
       do_enrichment=1
@@ -71,14 +81,21 @@ while IFS= read -r f; do
   esac
 
   case "${f}" in
-    platform/infra/deploy/cloudbuild.yaml|platform/infra/deploy/scripts/config.sh|platform/infra/deploy/scripts/gcp.sh|platform/infra/deploy/scripts/preflight.sh|platform/infra/scripts/tf.sh|platform/infra/scripts/lib/release-core.sh|platform/infra/scripts/lib/staging.sh|platform/infra/scripts/lib/promote.sh|platform/infra/scripts/lib/staging-lifecycle.sh)
+    railway.toml)
       do_frontend=1
       do_enrichment=1
       ;;
   esac
 
   case "${f}" in
-    platform/infra/deploy/dockerfiles/Dockerfile.frontend|platform/infra/deploy/scripts/frontend.sh|services/public-runtime/*|src/local_pulse/ingestion/*|src/local_pulse/mcp/*)
+    platform/database/postgres/migrations/*)
+      do_frontend=1
+      do_enrichment=1
+      ;;
+  esac
+
+  case "${f}" in
+    platform/infra/deploy/dockerfiles/Dockerfile.frontend|services/public-runtime/*|src/local_pulse/public_runtime/*|src/local_pulse/ingestion/*|src/local_pulse/mcp/*)
       do_frontend=1
       ;;
   esac
@@ -90,7 +107,7 @@ while IFS= read -r f; do
   esac
 
   case "${f}" in
-    platform/infra/deploy/dockerfiles/Dockerfile.enrichment|platform/infra/deploy/scripts/enrichment.sh|services/enrichment-worker/*)
+    platform/infra/deploy/dockerfiles/Dockerfile.enrichment|services/enrichment-worker/*|src/local_pulse/enrichment_worker/*)
       do_enrichment=1
       ;;
   esac
@@ -104,9 +121,15 @@ while IFS= read -r f; do
 done <<<"${changed_files}"
 
 out=()
-if [ "${do_base}" = "1" ]; then out+=(base); fi
-if [ "${do_frontend}" = "1" ]; then out+=(frontend); fi
-if [ "${do_enrichment}" = "1" ]; then out+=(enrichment); fi
+if [ "${OUTPUT_MODE}" = "railway-services" ]; then
+  if [ "${do_enrichment}" = "1" ]; then out+=(queue-worker); fi
+  if [ "${do_enrichment}" = "1" ]; then out+=(enrichment-worker); fi
+  if [ "${do_frontend}" = "1" ]; then out+=(frontend); fi
+else
+  if [ "${do_base}" = "1" ]; then out+=(base); fi
+  if [ "${do_frontend}" = "1" ]; then out+=(frontend); fi
+  if [ "${do_enrichment}" = "1" ]; then out+=(enrichment); fi
+fi
 
 if [ ${#out[@]} -eq 0 ]; then
   echo ""

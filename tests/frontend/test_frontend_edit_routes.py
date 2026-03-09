@@ -10,8 +10,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fastapi import HTTPException
 
-TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
-os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
+TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
+os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
 from local_pulse.public_runtime.api.edit_routes import (
     UpdatePulseScriptRequest,
@@ -444,7 +444,7 @@ async def test_delete_poster_deletes_file_and_record() -> None:
             "local_pulse.public_runtime.api.edit_routes.db.delete_poster",
             new=AsyncMock(return_value=True),
         ),
-        patch("local_pulse.ingestion.core.storage.get_storage_backend", return_value=storage_backend),
+        patch("local_pulse.ingestion.core.storage_registry.get_storage_backend", return_value=storage_backend),
     ):
         response = await delete_poster(poster_uuid, user_email=USER_EMAIL)
 
@@ -475,7 +475,7 @@ async def test_delete_poster_marks_cleanup_failed_when_primary_file_delete_retur
             new=AsyncMock(return_value=True),
         ),
         patch("local_pulse.public_runtime.api.edit_routes.db.pool", media_pool),
-        patch("local_pulse.ingestion.core.storage.get_storage_backend", return_value=storage_backend),
+        patch("local_pulse.ingestion.core.storage_registry.get_storage_backend", return_value=storage_backend),
     ):
         response = await delete_poster(poster_uuid, user_email=USER_EMAIL)
 
@@ -508,7 +508,7 @@ async def test_delete_poster_marks_cleanup_failed_when_media_delete_returns_fals
             new=AsyncMock(return_value=True),
         ),
         patch("local_pulse.public_runtime.api.edit_routes.db.pool", media_pool),
-        patch("local_pulse.ingestion.core.storage.get_storage_backend", return_value=storage_backend),
+        patch("local_pulse.ingestion.core.storage_registry.get_storage_backend", return_value=storage_backend),
     ):
         response = await delete_poster(poster_uuid, user_email=USER_EMAIL)
 
@@ -537,7 +537,7 @@ async def test_delete_poster_raises_when_delete_fails() -> None:
             "local_pulse.public_runtime.api.edit_routes.db.delete_poster",
             new=AsyncMock(return_value=False),
         ),
-        patch("local_pulse.ingestion.core.storage.get_storage_backend", return_value=storage_backend),
+        patch("local_pulse.ingestion.core.storage_registry.get_storage_backend", return_value=storage_backend),
     ):
         with pytest.raises(HTTPException) as exc_info:
             await delete_poster(poster_uuid, user_email=USER_EMAIL)

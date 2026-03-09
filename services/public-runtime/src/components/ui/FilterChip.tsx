@@ -1,4 +1,5 @@
 import { splitProps, type JSX } from 'solid-js';
+import { cn } from '../../lib/solidui-utils';
 
 interface FilterChipBaseProps {
   active?: boolean;
@@ -8,7 +9,7 @@ interface FilterChipBaseProps {
 type FilterChipButtonProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> & FilterChipBaseProps;
 type FilterChipLinkProps = JSX.AnchorHTMLAttributes<HTMLAnchorElement> & FilterChipBaseProps;
 
-export function joinClassNames(...classNames: Array<string | undefined | false>): string {
+function joinClassNames(...classNames: Array<string | undefined | false>): string {
   return classNames.filter(Boolean).join(' ');
 }
 
@@ -18,7 +19,7 @@ export function FilterChipButton(props: FilterChipButtonProps): JSX.Element {
   return (
     <button
       {...rest}
-      class={joinClassNames(
+      class={cn(
         'event-filter-tab',
         local.class,
         local.active && local.activeClass
@@ -33,7 +34,7 @@ export function FilterChipLink(props: FilterChipLinkProps): JSX.Element {
   return (
     <a
       {...rest}
-      class={joinClassNames(
+      class={cn(
         'event-filter-tab',
         local.class,
         local.active && local.activeClass

@@ -1,21 +1,25 @@
 import type { EventDetail } from '@/types/event';
 import {
-  createEventDetailCacheState,
+  clearAll,
+  fetchBatchCached,
+  fetchDetailCached,
+  getCachedDetail,
+  hasFreshDetail,
+  invalidateByEntity,
+  invalidateByTag,
+  prefetchBatch,
+  prefetchDetail,
+  setCachedDetail,
+  subscribeInvalidation,
   type CacheTag,
-} from './eventDetailCacheState';
-import { createEventDetailBatchFetcher } from './eventDetailBatchFetcher';
-import { createEventDetailInvalidationBus } from './eventDetailInvalidationBus';
-
-const cacheState = createEventDetailCacheState();
-const batchFetcher = createEventDetailBatchFetcher(cacheState);
-const invalidationBus = createEventDetailInvalidationBus();
+} from './eventDetailCache';
 
 export function getCachedEventDetail(posterId: string, token?: string): EventDetail | null {
-  return cacheState.getCachedDetail(posterId, token);
+  return getCachedDetail(posterId, token);
 }
 
 export function hasFreshEventDetail(posterId: string, token?: string): boolean {
-  return cacheState.hasFreshDetail(posterId, token);
+  return hasFreshDetail(posterId, token);
 }
 
 export function setCachedEventDetail(
@@ -24,54 +28,44 @@ export function setCachedEventDetail(
   token?: string,
   tags?: CacheTag[]
 ): void {
-  cacheState.setCachedDetail(posterId, detail, token, tags);
+  setCachedDetail(posterId, detail, token, tags);
 }
 
 export function invalidateEventDetailsByTag(tag: CacheTag): string[] {
-  const invalidation = cacheState.invalidateByTag(tag);
-  if (invalidation.posterIds.length === 0) {
-    return [];
-  }
-
-  batchFetcher.deleteInFlightByCacheKeys(invalidation.cacheKeys);
-  invalidationBus.notify(invalidation.posterIds);
-  return invalidation.posterIds;
+  return invalidateByTag(tag);
 }
 
 export function invalidateEventDetailsByEntity(entityType: string, entityId: string): string[] {
-  if (!entityType || !entityId) return [];
-  return invalidateEventDetailsByTag(cacheState.getEntityTag(entityType, entityId));
+  return invalidateByEntity(entityType, entityId);
 }
 
 export function subscribeEventDetailInvalidation(
   listener: (posterIds: string[]) => void
 ): () => void {
-  return invalidationBus.subscribe(listener);
+  return subscribeInvalidation(listener);
 }
 
 export async function fetchEventDetailCached(
   posterId: string,
   token?: string
 ): Promise<EventDetail | null> {
-  return batchFetcher.fetchDetailCached(posterId, token);
+  return fetchDetailCached(posterId, token);
 }
 
 export async function prefetchEventDetail(posterId: string, token?: string): Promise<void> {
-  await batchFetcher.prefetchDetail(posterId, token);
+  await prefetchDetail(posterId, token);
 }
 
 export async function prefetchEventDetailsBatch(posterIds: string[]): Promise<void> {
-  await batchFetcher.prefetchBatch(posterIds);
+  await prefetchBatch(posterIds);
 }
 
 export async function fetchEventDetailsBatchCached(
   posterIds: string[]
 ): Promise<Record<string, EventDetail>> {
-  return batchFetcher.fetchBatchCached(posterIds);
+  return fetchBatchCached(posterIds);
 }
 
 export function clearEventDetailCache(): void {
-  cacheState.clear();
-  invalidationBus.clear();
-  batchFetcher.clear();
+  clearAll();
 }

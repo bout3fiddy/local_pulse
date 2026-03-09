@@ -2,8 +2,8 @@
 
 from urllib.parse import urlencode
 
-from local_pulse.public_runtime.models import EventDetail, EventSummary
-from local_pulse.public_runtime.services.seo_url_service import (
+from local_pulse.backend.models import EventDetail, EventSummary
+from local_pulse.backend.url_service import (
     build_event_path_from_detail,
     build_event_path_from_search_blob,
     to_absolute_url,

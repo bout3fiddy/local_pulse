@@ -16,8 +16,8 @@ from typing import Any
 
 import asyncpg
 
+from local_pulse.pipeline.enrichment.constants import ENRICHMENT_VERSION
 from local_pulse.pipeline.enrichment.repositories.base_repository import BaseRepository
-from local_pulse.shared.constants import ENRICHMENT_VERSION
 
 logger = logging.getLogger(__name__)
 

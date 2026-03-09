@@ -109,7 +109,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="Start here for ingest directives, quality rubric, and required version.",
         args_model=IngestGetDirectivesArgs,
         requires_write=False,
-        handler_module="local_pulse.mcp.services.tool_handlers",
+        handler_module="local_pulse.mcp.services.tool_handlers_ingest",
         handler_name="ingest_get_directives_handler",
     ),
     ToolDefinitionSpec(
@@ -117,7 +117,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="Validate caller-supplied vision_result + media provenance against ingest directives.",
         args_model=IngestValidateVisionResultArgs,
         requires_write=True,
-        handler_module="local_pulse.mcp.services.tool_handlers",
+        handler_module="local_pulse.mcp.services.tool_handlers_ingest",
         handler_name="ingest_validate_vision_result_handler",
     ),
     ToolDefinitionSpec(
@@ -128,7 +128,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         ),
         args_model=IngestValidateApplyRequestArgs,
         requires_write=True,
-        handler_module="local_pulse.mcp.services.tool_handlers",
+        handler_module="local_pulse.mcp.services.tool_handlers_ingest",
         handler_name="ingest_validate_apply_request_handler",
     ),
     ToolDefinitionSpec(
@@ -203,7 +203,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         ),
         args_model=IngestApplyDraftArgs,
         requires_write=True,
-        handler_module="local_pulse.mcp.services.tool_handlers",
+        handler_module="local_pulse.mcp.services.tool_handlers_ingest",
         handler_name="ingest_apply_draft_handler",
     ),
     ToolDefinitionSpec(
@@ -211,7 +211,7 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         description="Get durable status for a previously created ingest run.",
         args_model=IngestGetRunStatusArgs,
         requires_write=True,
-        handler_module="local_pulse.mcp.services.tool_handlers",
+        handler_module="local_pulse.mcp.services.tool_handlers_ingest",
         handler_name="ingest_get_run_status_handler",
     ),
     ToolDefinitionSpec(

@@ -15,7 +15,8 @@ from local_pulse.ingestion.core.cost_formatter import CostSummaryFormatter
 from local_pulse.ingestion.core.duplicate_checker import DuplicateMatch
 from local_pulse.ingestion.core.enrichment_trigger import EnrichmentTrigger
 from local_pulse.ingestion.core.poster_repository import InsertPosterResult, PosterRepository
-from local_pulse.ingestion.core.storage import StorageBackendProtocol, get_storage_backend
+from local_pulse.ingestion.core.storage_protocols import StorageBackendProtocol
+from local_pulse.ingestion.core.storage_registry import get_storage_backend
 from local_pulse.ingestion.core.storage_writer import StorageWriter
 from local_pulse.ingestion.core.structured_dedupe_service import StructuredDedupeService
 from local_pulse.ingestion.core.types import IngestionMetadata, ProcessingResult
@@ -68,7 +69,6 @@ class CombinedProcessor:
         self.enrichment_trigger = enrichment_trigger or EnrichmentTrigger(
             db_pool=db_pool,
             cost_formatter=cost_formatter or CostSummaryFormatter(),
-            pubsub_timeout=settings.pubsub_timeout_seconds,
         )
 
         self.stats = {

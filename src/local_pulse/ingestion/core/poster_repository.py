@@ -2,26 +2,24 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 import asyncpg
 
+from local_pulse.ingestion.core.poster_url_resolver import PosterUrlResolver
+from local_pulse.ingestion.core.region_resolver import derive_region
 from local_pulse.ingestion.core.storage_protocols import StorageBackendProtocol
 from local_pulse.ingestion.core.types import IngestionMetadata
+from local_pulse.ingestion.core.venue_data import VenueData
 from local_pulse.shared.constants import UNKNOWN_REGION
-from local_pulse.shared.locale_data import get_country_code
-from local_pulse.shared.maps_url_builder import build_google_maps_url
 
 logger = logging.getLogger(__name__)
 
 STATUS_PENDING = "pending"
 STATUS_ENRICHED = "enriched"
 STATUS_COMPILED = "compiled"
-VENUE_ITEM_PAIR_LENGTH = 2
-GOOGLE_PLACES_PROVIDER = "google_places_autocomplete"
 
 
 @dataclass(frozen=True)
@@ -32,91 +30,6 @@ class InsertPosterResult:
     status: str | None
     is_new: bool
     should_skip_enrichment: bool
-
-
-@dataclass(frozen=True)
-class VenueData:
-    """Typed helper for venue metadata normalization and merge semantics."""
-
-    values: dict[str, str] | None
-
-    @classmethod
-    def from_value(cls, value: object) -> VenueData:
-        if not value:
-            return cls(values=None)
-
-        if isinstance(value, dict):
-            normalized = {str(key): str(val) for key, val in value.items() if val is not None}
-            return cls(values=normalized or None)
-
-        if isinstance(value, str):
-            try:
-                return cls.from_value(json.loads(value))
-            except (json.JSONDecodeError, TypeError, ValueError):
-                logger.warning("Unable to parse venue_data JSON: %s", value)
-                return cls(values=None)
-
-        if isinstance(value, (list, tuple)):
-            if not all(
-                isinstance(item, (list, tuple)) and len(item) == VENUE_ITEM_PAIR_LENGTH
-                for item in value
-            ):
-                logger.warning("Unexpected venue_data sequence type: %s", type(value))
-                return cls(values=None)
-            normalized = {
-                str(key): str(mapped_value)
-                for key, mapped_value in value
-                if mapped_value is not None
-            }
-            return cls(values=normalized or None)
-
-        logger.warning("Unexpected venue_data type: %s", type(value))
-        return cls(values=None)
-
-    @classmethod
-    def from_metadata(cls, metadata: IngestionMetadata) -> VenueData:
-        if not metadata.location_hint and not metadata.venue_place_id:
-            return cls(values=None)
-
-        maps_url = build_google_maps_url(
-            None,
-            metadata.location_hint,
-            metadata.venue_place_id,
-        )
-        return cls(
-            values={
-                "address": metadata.location_hint or "",
-                "place_id": metadata.venue_place_id or "",
-                "google_maps_uri": maps_url or "",
-                "provider": GOOGLE_PLACES_PROVIDER,
-            }
-        )
-
-    def merge_missing(self, incoming: VenueData) -> VenueData:
-        existing_values = self.values
-        incoming_values = incoming.values
-        if not incoming_values:
-            return self
-        if not existing_values:
-            return incoming
-
-        merged = dict(existing_values)
-        for key, value in incoming_values.items():
-            if not value:
-                continue
-            if not merged.get(key):
-                merged[key] = value
-        return VenueData(values=merged)
-
-    @property
-    def address(self) -> str | None:
-        if not self.values:
-            return None
-        address = self.values.get("address")
-        return address or None
-
-    def to_json(self) -> str | None:
-        return json.dumps(self.values) if self.values else None
 
 
 @dataclass(frozen=True)
@@ -149,52 +62,6 @@ class PosterRepository:
     db_pool: asyncpg.Pool
     storage_backend: StorageBackendProtocol
 
-    def _normalize_venue_data(self, value: object) -> dict[str, str] | None:
-        return VenueData.from_value(value).values
-
-    def _merge_venue_data(
-        self,
-        existing: object,
-        incoming: object,
-    ) -> dict[str, str] | None:
-        existing_data = VenueData.from_value(existing)
-        incoming_data = VenueData.from_value(incoming)
-        return existing_data.merge_missing(incoming_data).values
-
-    def _build_venue_data(self, metadata: IngestionMetadata) -> dict[str, str] | None:
-        return VenueData.from_metadata(metadata).values
-
-    def _derive_region(
-        self,
-        location_hint: str | None,
-        venue_data: dict[str, str] | None,
-    ) -> str:
-        candidates = []
-        if location_hint:
-            candidates.append(location_hint)
-        venue = VenueData.from_value(venue_data)
-        if venue.address:
-            candidates.append(venue.address)
-
-        for candidate in candidates:
-            region = self._extract_region_from_hint(candidate)
-            if region:
-                return region
-
-        return UNKNOWN_REGION
-
-    def _extract_region_from_hint(self, location_hint: str | None) -> str | None:
-        if not location_hint:
-            return None
-
-        parts = [part.strip() for part in location_hint.split(",") if part.strip()]
-        for part in reversed(parts):
-            region = get_country_code(part)
-            if region:
-                return region
-
-        return get_country_code(location_hint)
-
     def _build_insert_context(
         self,
         *,
@@ -207,7 +74,7 @@ class PosterRepository:
             text_hash=content_hash,
             time_interval=timedelta(seconds=processing_time),
             venue_data=venue_data,
-            region=self._derive_region(metadata.location_hint, venue_data.values),
+            region=derive_region(metadata.location_hint, venue_data.values),
         )
 
     async def _find_existing_hash_row(
@@ -363,7 +230,7 @@ class PosterRepository:
         region = (
             existing_region
             if existing_region and existing_region != UNKNOWN_REGION
-            else self._derive_region(location_hint, venue_data.values)
+            else derive_region(location_hint, venue_data.values)
         )
         return PosterMetadataUpdate(
             user_provided_urls=merged_urls or None,
@@ -376,19 +243,11 @@ class PosterRepository:
         )
 
     async def get_public_url(self, poster_id: str) -> str | None:
-        async with self.db_pool.acquire() as conn:
-            file_path = await conn.fetchval(
-                "SELECT file_path FROM posters WHERE poster_id = $1 LIMIT 1",
-                poster_id,
-            )
-
-        if not file_path:
-            return None
-
-        if str(file_path).startswith("http"):
-            return str(file_path)
-
-        return self.storage_backend.get_public_url(str(file_path))
+        resolver = PosterUrlResolver(
+            db_pool=self.db_pool,
+            storage_backend=self.storage_backend,
+        )
+        return await resolver.get_public_url(poster_id)
 
     async def insert_poster(
         self,

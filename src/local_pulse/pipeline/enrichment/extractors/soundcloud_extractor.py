@@ -6,6 +6,11 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from local_pulse.integrations.extractors.base import BaseAPIExtractor, TrackedOperationSpec
+from local_pulse.pipeline.enrichment.constants import (
+    SOUNDCLOUD_API_TIMEOUT_SECONDS,
+    SOUNDCLOUD_DEFAULT_SEARCH_LIMIT,
+    SOUNDCLOUD_MAX_SEARCH_LIMIT,
+)
 from local_pulse.pipeline.enrichment.extractors.soundcloud_errors import (
     SoundCloudAPIError,
     SoundCloudConfigurationError,
@@ -23,12 +28,7 @@ from local_pulse.pipeline.enrichment.extractors.soundcloud_services import (
 from local_pulse.pipeline.enrichment.extractors.soundcloud_token_manager import (
     SoundCloudTokenManager,
 )
-from local_pulse.pipeline.metrics.cost_calculator import APIProvider
-from local_pulse.shared.constants import (
-    SOUNDCLOUD_API_TIMEOUT_SECONDS,
-    SOUNDCLOUD_DEFAULT_SEARCH_LIMIT,
-    SOUNDCLOUD_MAX_SEARCH_LIMIT,
-)
+from local_pulse.pipeline.metrics.cost_calculator_core import APIProvider
 from local_pulse.shared.http_client import async_http_client
 from local_pulse.shared.settings import settings
 

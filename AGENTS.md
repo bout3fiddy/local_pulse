@@ -14,7 +14,7 @@
 - MAK-236 namespace cutover is complete: use `local_pulse.*` imports only; `apps.*` is deprecated and must not be reintroduced.
 - Do not hardcode location/language/event-specific business logic; keep behavior general-purpose and model-driven where needed.
 - Dedupe is metadata-first in ingestion (`StructuredDedupeService`); do not reintroduce model-service or embedding-runtime dependencies.
-- Runtime topology is two app containers (`frontend` unified public runtime + `enrichment-worker`); do not reintroduce dedicated ingestion/mcp Cloud Run services.
+- Runtime topology is two app containers (`frontend` unified public runtime + `enrichment-worker`); do not reintroduce dedicated ingestion/mcp services.
 - Boundary rule: shared domain logic belongs in `src/local_pulse/*`; `services/*` should stay as runtime adapters/entrypoints.
 - MCP clients must target unified frontend MCP endpoints (`https://localpulse.nl/mcp` or `https://staging.localpulse.nl/mcp`); legacy `mcp-service-*.run.app` URLs are retired and return HTML 404s.
 - Ignore unrelated working tree changes outside the current task.
@@ -23,15 +23,18 @@
 - Run only relevant quality gates and affected tests; do not run full-repo hooks/tests unless needed.
 - `docs/` is currently git-ignored; treat `docs/specs/*` as local working notes unless paths are explicitly unignored.
 - Use `apply_patch` for direct patch-style edits.
+- When planning docs or workpackages reference home-scoped skills, use `~/.agents/skills/...` paths; do not point them at `~/.codex/skills/...`.
 - In Python files, only keep `from __future__ import annotations` when runtime-safe typing depends on postponed evaluation (for example unquoted forward references or `TYPE_CHECKING`-only type imports).
 - Keep deploy/release behavior aligned with current scripts; avoid bypassing guarded release flows.
+- When the user asks to release or deploy latest changes, route to `platform/infra/AGENTS.md` and follow its Railway changed-service workflow relative to `origin/main`; do not deploy unaffected services.
+- docs/ is git-ignored on purpose.
 
 ## Task router
 
 - Frontend/UI/SEO/MCP docs page: `services/public-runtime/AGENTS.md`
 - Ingestion API/upload orchestration/core services: `src/local_pulse/ingestion/AGENTS.md`
 - Shared cross-app style modules: `libs/web/design-system/AGENTS.md`
-- Infra/deploy/Terraform/release: `platform/infra/AGENTS.md`
+- Infra/deploy/Terraform/release and repo-specific Railway release workflow: `platform/infra/AGENTS.md`
 - Shared backend pipeline and repo-wide deep context: `.agents/repo-context/index.md`
 
 ## Canonical commands
@@ -40,8 +43,6 @@
 - Frontend tests: `cd services/public-runtime && bun run test:coverage`
 - Repo tests: `UV_PROJECT_ENVIRONMENT=.venv bun run tests`
 - Hooks: `uv run prek run --files <paths>` (or `--all-files` only when required)
-- Terraform wrapper: `./platform/infra/scripts/tf.sh <prod|staging> <init|plan|apply>`
-- Release flow: `./platform/infra/scripts/release.sh staging|promote|suspend-staging`
 
 ## Deep context index
 

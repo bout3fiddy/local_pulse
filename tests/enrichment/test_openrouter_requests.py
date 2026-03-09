@@ -11,7 +11,7 @@ import pytest
 import requests
 
 from local_pulse.integrations.openrouter.client import OpenRouterAPIError, OpenRouterClient, ParsedResponse
-from local_pulse.pipeline.metrics.cost_calculator import CostCalculationError
+from local_pulse.pipeline.metrics.cost_calculator_core import CostCalculationError
 from local_pulse.shared.constants import HTTP_OK
 
 API_KEY = "openrouter-key"
@@ -234,8 +234,8 @@ async def test_make_request_async_raises_on_request_error() -> None:
 
 def test_track_cost_raises_on_cost_calculation_error() -> None:
     client = _build_client()
-    client._cost_tracker = MagicMock()
-    client._cost_tracker.calculate_openrouter_cost.side_effect = CostCalculationError("cost")
+    client.cost_tracker = MagicMock()
+    client.cost_tracker.calculate_openrouter_cost.side_effect = CostCalculationError("cost")
 
     parsed = ParsedResponse(
         content="text",
@@ -251,8 +251,8 @@ def test_track_cost_raises_on_cost_calculation_error() -> None:
 
 def test_track_multimodal_cost_raises_on_cost_calculation_error() -> None:
     client = _build_client()
-    client._cost_tracker = MagicMock()
-    client._cost_tracker.calculate_openrouter_cost.side_effect = CostCalculationError("cost")
+    client.cost_tracker = MagicMock()
+    client.cost_tracker.calculate_openrouter_cost.side_effect = CostCalculationError("cost")
 
     parsed = ParsedResponse(
         content="text",

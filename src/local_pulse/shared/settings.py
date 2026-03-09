@@ -9,10 +9,24 @@ import os
 import sys
 from typing import Literal
 
-from pydantic import AliasChoices, BaseModel, Field, computed_field
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from local_pulse.shared.gcp_secrets import get_secret
+from local_pulse.shared.config.domains import (
+    AnalyticsDomain,
+    AuthDomain,
+    ConsentCookieDomain,
+    DedupeDomain,
+    EnrichmentDomain,
+    ExternalApiDomain,
+    LocaleDomain,
+    MediaDomain,
+    RuntimeSettingsDomain,
+    ServiceUrlsDomain,
+    SettingsDomains,
+    StorageDomain,
+)
+from local_pulse.shared.secrets import get_secret
 
 ENV_FILE = None if "pytest" in sys.modules else ".env"
 
@@ -51,18 +65,13 @@ DEFAULT_GOOGLE_MAPS_BASE_URL = "https://maps.google.com/maps"
 DEFAULT_GOOGLE_MAPS_SEARCH_BASE_URL = "https://www.google.com/maps/search"
 DEFAULT_GOOGLE_MAPS_API_BASE_URL = "https://maps.googleapis.com/maps/api"
 DEFAULT_WIKIPEDIA_API_URL = "https://en.wikipedia.org/api/rest_v1/page/summary"
-DEFAULT_SUPABASE_MANAGEMENT_API_URL = "https://api.supabase.com"
 DEFAULT_ECB_FX_RATES_URL = "https://api.frankfurter.app/latest?from=EUR&to=USD"
 
 # Storage defaults.
 DEFAULT_POSTER_STORAGE_DIR_LOCAL = "storage/posters"
-DEFAULT_POSTER_STORAGE_DIR_CLOUD = "/app/storage/posters"
-DEFAULT_GCS_BUCKET_NAME = "localpulse-posters"
 DEFAULT_AVATAR_BUCKET_NAME = "user-avatars"
 DEFAULT_AVATAR_STORAGE_PREFIX = "avatars"
 DEFAULT_DRAFTS_BUCKET_NAME = "drafts"
-DEFAULT_SUPABASE_STORAGE_CACHE_CONTROL_SECONDS = 31_536_000
-DEFAULT_SUPABASE_PLAN = "pro"
 DEFAULT_FRONTEND_DIST_DIR = "services/public-runtime/dist"
 DEFAULT_ANALYTICS_RAW_RETENTION_DAYS = 90
 DEFAULT_ANALYTICS_ROLLUP_RETENTION_DAYS = 365
@@ -113,9 +122,6 @@ DEFAULT_OPENROUTER_MAX_RETRIES = 2
 DEFAULT_OPENROUTER_RETRY_BACKOFF_BASE_SECONDS = 0.5
 DEFAULT_OPENROUTER_RETRY_BACKOFF_MAX_SECONDS = 4.0
 
-# Pub/Sub defaults.
-DEFAULT_GCP_TOPIC = "poster-enrichment"
-DEFAULT_PUBSUB_TIMEOUT_SECONDS = 2.0
 DEFAULT_ENRICHMENT_POLL_INTERVAL_SECONDS = 0.5
 DEFAULT_ENRICHMENT_TIMEOUT_SECONDS = 60.0
 DEFAULT_INGESTION_PATH_PREFIX = "/ingestion"
@@ -148,15 +154,12 @@ CONSENT_COOKIE_MAX_AGE_DAYS = 180
 DEFAULT_CONSENT_COOKIE_MAX_AGE_SECONDS = (
     SECONDS_PER_MINUTE * MINUTES_PER_HOUR * HOURS_PER_DAY * CONSENT_COOKIE_MAX_AGE_DAYS
 )
+QUOTED_VALUE_MIN_LENGTH = 2
 
 
 def _default_poster_storage_dir() -> str:
-    """Pick storage dir default based on runtime environment."""
-    return (
-        DEFAULT_POSTER_STORAGE_DIR_CLOUD
-        if os.getenv("K_SERVICE")
-        else DEFAULT_POSTER_STORAGE_DIR_LOCAL
-    )
+    """Return the default poster storage directory."""
+    return DEFAULT_POSTER_STORAGE_DIR_LOCAL
 
 
 def _poster_storage_dir_default() -> str:
@@ -166,198 +169,19 @@ def _poster_storage_dir_default() -> str:
     )
 
 
-class RuntimeSettingsDomain(BaseModel):
-    app_name: str
-    environment: str
-    cloud_run_service: str | None
-    local_mode: bool
-    debug: bool
-    visual_test_mode: bool
-    allow_local_urls: bool
-    sentry_release: str | None
-    host_override: str | None
-    port_override: int | None
+def _strip_wrapping_quotes(value: object) -> object:
+    if not isinstance(value, str):
+        return value
 
+    normalized = value.strip()
+    if (
+        len(normalized) >= QUOTED_VALUE_MIN_LENGTH
+        and normalized[0] == normalized[-1]
+        and normalized[0] in {"'", '"'}
+    ):
+        normalized = normalized[1:-1].strip()
 
-class ServiceUrlsDomain(BaseModel):
-    site_url: str
-    ingestion_api_url: str
-    ingestion_path_prefix: str
-    frontend_dist_dir: str
-
-
-class ConsentCookieDomain(BaseModel):
-    consent_cookie_name: str
-    consent_cookie_max_age_seconds: int
-    consent_cookie_samesite: Literal["lax", "strict", "none"]
-    consent_cookie_secure: bool
-    consent_cookie_domain: str | None
-    consent_cookie_path: str
-
-
-class AnalyticsDomain(BaseModel):
-    analytics_raw_retention_days: int
-    analytics_dashboard_min_days: int
-    analytics_dashboard_max_days: int
-    analytics_churn_window_max_days: int
-    analytics_rollup_days_back: int
-    analytics_sync_stale_minutes: int
-    analytics_top_queries_limit: int
-    analytics_top_posters_limit: int
-    analytics_rollup_retention_days: int
-    analytics_user_day_retention_days: int
-    analytics_time_zone: str
-    sentry_api_base_url: str
-    sentry_org_slug: str
-    sentry_project_slug: str
-    sentry_api_token: str | None
-    analytics_sentry_top_issues_limit: int
-    gcp_billing_project_id: str
-    gcp_billing_dataset: str
-    gcp_billing_table: str
-    gcp_billing_account_id: str
-    gcp_billing_access_token: str | None
-    ga4_api_base_url: str
-    ga4_property_id: str
-    ga4_access_token: str | None
-
-
-class ExternalApiDomain(BaseModel):
-    google_places_api_url: str
-    google_places_autocomplete_api_url: str
-    openrouter_api_url: str
-    ecb_fx_rates_url: str
-    spotify_web_base_url: str
-    spotify_embed_base_url: str
-    spotify_api_base_url: str
-    spotify_oauth_url: str
-    soundcloud_web_base_url: str
-    soundcloud_api_base_url: str
-    soundcloud_oauth_url: str
-    soundcloud_oembed_url: str
-    google_maps_base_url: str
-    google_maps_search_base_url: str
-    google_maps_api_base_url: str
-    wikipedia_api_url: str
-
-
-class StorageDomain(BaseModel):
-    poster_storage_dir: str
-    storage_dir: str
-    gcs_bucket_name: str | None
-    s3_bucket_name: str | None
-
-
-class SupabaseDomain(BaseModel):
-    supabase_url: str | None
-    supabase_browser_url: str | None
-    supabase_database_url: str | None
-    supabase_publishable_key: str | None
-    supabase_secret_key: str | None
-    supabase_management_api_url: str
-    supabase_management_project_ref: str | None
-    supabase_management_api_key: str | None
-    supabase_storage_bucket: str | None
-    supabase_storage_cache_control_seconds: int
-    supabase_plan: str
-    supabase_database_limit_mb: int | None
-    supabase_storage_limit_gb: int | None
-
-
-class PubSubDomain(BaseModel):
-    gcp_project_id_raw: str | None
-    enrichment_topic: str
-    pubsub_emulator_host: str | None
-    pubsub_service_account_email: str | None
-    pubsub_audience: str | None
-    skip_pubsub_auth: bool
-    pubsub_timeout_seconds: float
-    enrichment_poll_interval_seconds: float
-    enrichment_timeout_seconds: float
-
-
-class EnrichmentDomain(BaseModel):
-    openrouter_api_key: str | None
-    openrouter_analytics_api_key: str | None
-    openrouter_analytics_base_url: str
-    openrouter_analytics_days: int
-    text_model: str | None
-    scraper_model: str | None
-    matcher_model: str | None
-    multimodal_model: str | None
-    compiler_max_tokens: int
-    scraper_max_tokens: int
-    vision_max_tokens: int
-    openrouter_max_retries: int
-    openrouter_retry_backoff_base_seconds: float
-    openrouter_retry_backoff_max_seconds: float
-    google_places_api_key: str | None
-    spotify_client_id: str | None
-    spotify_client_secret: str | None
-    soundcloud_client_id: str | None
-    soundcloud_client_secret: str | None
-    spotify_timeout_seconds: int
-    soundcloud_timeout_seconds: int
-    website_metadata_timeout_seconds: float
-    wikipedia_timeout_seconds: float
-    batch_size: int
-    polling_interval_seconds: int
-
-
-class DedupeDomain(BaseModel):
-    dedup_strong_match_threshold: float
-    dedup_max_candidates: int
-    dedup_date_window_hours: int
-
-
-class LocaleDomain(BaseModel):
-    default_timezone: str
-    default_region: str | None
-    default_currency: str
-    fixed_cost_openai_codex_monthly_eur: float
-    fixed_cost_cursor_bugbot_monthly_usd: float
-
-
-class AuthDomain(BaseModel):
-    auth_bypass: bool
-    auth_bypass_in_tests: bool
-    auth_bypass_user_email: str
-    auth_bypass_user_id: str
-    auth_bypass_token: str
-
-
-class MediaDomain(BaseModel):
-    avatar_bucket_name: str
-    avatar_storage_prefix: str
-    drafts_bucket_name: str
-    max_poster_media_files: int
-    max_poster_video_files: int
-    max_video_upload_bytes: int
-    video_transcode_max_width: int
-    video_transcode_max_height: int
-    video_transcode_crf: int
-    video_transcode_preset: str
-    video_transcode_audio_bitrate: str
-    video_poster_frame_offset_seconds: float
-    poster_media_prefix: str
-    ffmpeg_path: str
-    ffprobe_path: str
-
-
-class SettingsDomains(BaseModel):
-    runtime: RuntimeSettingsDomain
-    urls: ServiceUrlsDomain
-    consent_cookie: ConsentCookieDomain
-    analytics: AnalyticsDomain
-    external_apis: ExternalApiDomain
-    storage: StorageDomain
-    supabase: SupabaseDomain
-    pubsub: PubSubDomain
-    enrichment: EnrichmentDomain
-    dedupe: DedupeDomain
-    locale: LocaleDomain
-    auth: AuthDomain
-    media: MediaDomain
+    return normalized or None
 
 
 class Settings(BaseSettings):
@@ -379,11 +203,6 @@ class Settings(BaseSettings):
         DEFAULT_ENVIRONMENT,
         description="Environment label (development/staging/production).",
         min_length=1,
-    )
-    cloud_run_service: str | None = Field(
-        default=None,
-        validation_alias="K_SERVICE",
-        description="Cloud Run service name (set automatically in Cloud Run).",
     )
     local_mode: bool = Field(
         default=False,
@@ -739,12 +558,6 @@ class Settings(BaseSettings):
         default_factory=_default_poster_storage_dir,
         description="Generic storage directory for enrichment worker (path).",
     )
-    gcs_bucket_name: str | None = Field(
-        default=None,
-        description="GCS bucket name for poster storage (3-63 chars).",
-        min_length=3,
-        max_length=63,
-    )
     s3_bucket_name: str | None = Field(
         default=None,
         validation_alias="S3_BUCKET",
@@ -752,73 +565,55 @@ class Settings(BaseSettings):
     )
 
     # ---------------------------------------------------------------------
-    # Supabase configuration
+    # Cloudflare R2 configuration
     # ---------------------------------------------------------------------
 
-    supabase_url: str | None = Field(
-        default_factory=lambda: get_secret("SUPABASE_URL"),
-        description="Supabase project URL (required for Supabase client).",
+    r2_account_id: str | None = Field(
+        default_factory=lambda: get_secret("R2_ACCOUNT_ID"),
+        description="Cloudflare account ID for R2 storage.",
     )
-    supabase_browser_url: str | None = Field(
-        default=None,
-        description="Browser-safe Supabase URL (falls back to SUPABASE_URL).",
+    r2_access_key_id: str | None = Field(
+        default_factory=lambda: get_secret("R2_ACCESS_KEY_ID"),
+        description="R2 S3-compatible access key ID.",
     )
-    supabase_database_url: str | None = Field(
-        default_factory=lambda: get_secret("SUPABASE_DATABASE_URL"),
-        description="Supabase Postgres connection string.",
+    r2_secret_access_key: str | None = Field(
+        default_factory=lambda: get_secret("R2_SECRET_ACCESS_KEY"),
+        description="R2 S3-compatible secret access key.",
     )
-    supabase_publishable_key: str | None = Field(
-        default_factory=lambda: get_secret("SUPABASE_PUBLISHABLE_KEY"),
-        description="Supabase anon/public key used by frontend.",
+    r2_bucket_name: str | None = Field(
+        default_factory=lambda: get_secret("R2_BUCKET_NAME"),
+        description="R2 bucket name for poster storage.",
     )
-    supabase_secret_key: str | None = Field(
-        default_factory=lambda: get_secret("SUPABASE_SECRET_KEY"),
-        description="Supabase service role key used by backend.",
+    r2_public_url: str | None = Field(
+        default_factory=lambda: get_secret("R2_PUBLIC_URL"),
+        description="R2 public URL prefix for serving stored objects (e.g. custom domain or r2.dev URL).",
     )
-    supabase_management_api_url: str = Field(
-        DEFAULT_SUPABASE_MANAGEMENT_API_URL,
-        validation_alias="SUPABASE_MANAGEMENT_API_URL",
-        description="Supabase Management API base URL.",
-    )
-    supabase_management_project_ref: str | None = Field(
-        default=None,
-        validation_alias="SUPABASE_MANAGEMENT_PROJECT_REF",
-        description="Supabase project ref for Management API billing lookups.",
-    )
-    supabase_management_api_key: str | None = Field(
-        default_factory=lambda: get_secret("SUPABASE_MANAGEMENT_API_KEY"),
-        description="Supabase Management API access token.",
-    )
-    supabase_storage_bucket: str | None = Field(
-        default=None,
-        description="Supabase Storage bucket name for posters/avatars.",
-    )
-    supabase_storage_cache_control_seconds: int = Field(
-        DEFAULT_SUPABASE_STORAGE_CACHE_CONTROL_SECONDS,
-        validation_alias="SUPABASE_STORAGE_CACHE_CONTROL_SECONDS",
-        description="Cache-Control max-age (seconds) for Supabase Storage uploads.",
-        ge=0,
-    )
-    supabase_plan: str = Field(
-        DEFAULT_SUPABASE_PLAN,
-        validation_alias="SUPABASE_PLAN",
-        description="Supabase plan for usage defaults (free, pro, team, enterprise).",
-    )
-    supabase_database_limit_mb: int | None = Field(
-        default=None,
-        validation_alias="SUPABASE_DATABASE_LIMIT_MB",
-        description="Override database disk limit in MB for analytics jobs.",
-        ge=1,
-    )
-    supabase_storage_limit_gb: int | None = Field(
-        default=None,
-        validation_alias="SUPABASE_STORAGE_LIMIT_GB",
-        description="Override storage limit in GB for analytics jobs.",
-        ge=1,
+    poster_cdn_public_url: str | None = Field(
+        default_factory=lambda: get_secret("POSTER_CDN_PUBLIC_URL"),
+        validation_alias="POSTER_CDN_PUBLIC_URL",
+        description="Optional CDN alias for published poster/media public URLs.",
     )
 
+    @field_validator(
+        "r2_account_id",
+        "r2_access_key_id",
+        "r2_secret_access_key",
+        "r2_bucket_name",
+        "r2_public_url",
+        "poster_cdn_public_url",
+        mode="before",
+    )
+    @classmethod
+    def _normalize_r2_env_strings(cls, value: object) -> object:
+        return _strip_wrapping_quotes(value)
+
+    database_url: str | None = Field(
+        default_factory=lambda: get_secret("DATABASE_URL"),
+        validation_alias="DATABASE_URL",
+        description="PostgreSQL connection string.",
+    )
     # ---------------------------------------------------------------------
-    # GCP / PubSub configuration
+    # GCP / Enrichment configuration
     # ---------------------------------------------------------------------
 
     gcp_project_id_raw: str | None = Field(
@@ -830,32 +625,6 @@ class Settings(BaseSettings):
             "GOOGLE_CLOUD_PROJECT",
         ),
         description="GCP project ID (required in Cloud Run).",
-    )
-    enrichment_topic: str = Field(
-        DEFAULT_GCP_TOPIC,
-        description="Pub/Sub topic name for enrichment triggers.",
-    )
-    pubsub_emulator_host: str | None = Field(
-        default=None,
-        description="Pub/Sub emulator host (set only for local emulation).",
-    )
-    pubsub_service_account_email: str | None = Field(
-        default=None,
-        description="Service account email for Pub/Sub auth (Cloud Run).",
-    )
-    pubsub_audience: str | None = Field(
-        default=None,
-        description="OIDC audience for Pub/Sub auth tokens.",
-    )
-    skip_pubsub_auth: bool = Field(
-        default=False,
-        description="Skip Pub/Sub auth (local emulator only).",
-    )
-    pubsub_timeout_seconds: float = Field(
-        DEFAULT_PUBSUB_TIMEOUT_SECONDS,
-        description="Pub/Sub request timeout in seconds (>0).",
-        gt=0,
-        validation_alias="PUBSUB_TIMEOUT",
     )
     enrichment_poll_interval_seconds: float = Field(
         DEFAULT_ENRICHMENT_POLL_INTERVAL_SECONDS,
@@ -1092,6 +861,33 @@ class Settings(BaseSettings):
         description="Bearer token used for local auth bypass.",
         validation_alias="AUTH_BYPASS_TOKEN",
     )
+    upload_allowed_emails: str | None = Field(
+        default_factory=lambda: get_secret("UPLOAD_ALLOWED_EMAILS"),
+        description="Comma-separated allowlist of authenticated emails permitted to upload/enqueue.",
+    )
+
+    # ---------------------------------------------------------------------
+    # WorkOS AuthKit configuration
+    # ---------------------------------------------------------------------
+
+    workos_api_key: str | None = Field(
+        default_factory=lambda: get_secret("WORKOS_API_KEY"),
+        description="WorkOS API key (secret, server-side only).",
+    )
+    workos_client_id: str | None = Field(
+        default=None,
+        validation_alias="WORKOS_CLIENT_ID",
+        description="WorkOS client ID for AuthKit.",
+    )
+    workos_cookie_password: str | None = Field(
+        default_factory=lambda: get_secret("WORKOS_COOKIE_PASSWORD"),
+        description="32-char password for sealing WorkOS session cookies.",
+    )
+    workos_redirect_uri: str | None = Field(
+        default=None,
+        validation_alias="WORKOS_REDIRECT_URI",
+        description="WorkOS OAuth callback URI.",
+    )
 
     # ---------------------------------------------------------------------
     # Media buckets
@@ -1175,7 +971,6 @@ class Settings(BaseSettings):
             runtime=RuntimeSettingsDomain(
                 app_name=self.app_name,
                 environment=self.environment,
-                cloud_run_service=self.cloud_run_service,
                 local_mode=self.local_mode,
                 debug=self.debug,
                 visual_test_mode=self.visual_test_mode,
@@ -1245,34 +1040,13 @@ class Settings(BaseSettings):
             storage=StorageDomain(
                 poster_storage_dir=self.poster_storage_dir,
                 storage_dir=self.storage_dir,
-                gcs_bucket_name=self.gcs_bucket_name,
                 s3_bucket_name=self.s3_bucket_name,
-            ),
-            supabase=SupabaseDomain(
-                supabase_url=self.supabase_url,
-                supabase_browser_url=self.supabase_browser_url,
-                supabase_database_url=self.supabase_database_url,
-                supabase_publishable_key=self.supabase_publishable_key,
-                supabase_secret_key=self.supabase_secret_key,
-                supabase_management_api_url=self.supabase_management_api_url,
-                supabase_management_project_ref=self.supabase_management_project_ref,
-                supabase_management_api_key=self.supabase_management_api_key,
-                supabase_storage_bucket=self.supabase_storage_bucket,
-                supabase_storage_cache_control_seconds=self.supabase_storage_cache_control_seconds,
-                supabase_plan=self.supabase_plan,
-                supabase_database_limit_mb=self.supabase_database_limit_mb,
-                supabase_storage_limit_gb=self.supabase_storage_limit_gb,
-            ),
-            pubsub=PubSubDomain(
-                gcp_project_id_raw=self.gcp_project_id_raw,
-                enrichment_topic=self.enrichment_topic,
-                pubsub_emulator_host=self.pubsub_emulator_host,
-                pubsub_service_account_email=self.pubsub_service_account_email,
-                pubsub_audience=self.pubsub_audience,
-                skip_pubsub_auth=self.skip_pubsub_auth,
-                pubsub_timeout_seconds=self.pubsub_timeout_seconds,
-                enrichment_poll_interval_seconds=self.enrichment_poll_interval_seconds,
-                enrichment_timeout_seconds=self.enrichment_timeout_seconds,
+                r2_account_id=self.r2_account_id,
+                r2_access_key_id=self.r2_access_key_id,
+                r2_secret_access_key=self.r2_secret_access_key,
+                r2_bucket_name=self.r2_bucket_name,
+                r2_public_url=self.r2_public_url,
+                poster_cdn_public_url=self.poster_cdn_public_url,
             ),
             enrichment=EnrichmentDomain(
                 openrouter_api_key=self.openrouter_api_key,
@@ -1319,6 +1093,10 @@ class Settings(BaseSettings):
                 auth_bypass_user_email=self.auth_bypass_user_email,
                 auth_bypass_user_id=self.auth_bypass_user_id,
                 auth_bypass_token=self.auth_bypass_token,
+                workos_api_key=self.workos_api_key,
+                workos_client_id=self.workos_client_id,
+                workos_cookie_password=self.workos_cookie_password,
+                workos_redirect_uri=self.workos_redirect_uri,
             ),
             media=MediaDomain(
                 avatar_bucket_name=self.avatar_bucket_name,
@@ -1340,29 +1118,14 @@ class Settings(BaseSettings):
         )
 
     @property
-    def is_cloud_run(self) -> bool:
-        """True when running inside Cloud Run."""
-        return self.cloud_run_service is not None
-
-    @property
     def is_test_env(self) -> bool:
         """True when running under pytest."""
         return "pytest" in sys.modules
 
-    @computed_field
-    @property
-    def database_url(self) -> str | None:
-        """Alias for supabase_database_url (backward-compatible)."""
-        return self.supabase_database_url
-
     @property
     def gcp_project_id(self) -> str:
-        """Resolve the GCP project ID, enforcing presence in Cloud Run."""
-        if self.gcp_project_id_raw:
-            return self.gcp_project_id_raw
-        if self.is_cloud_run:
-            raise RuntimeError("GCP project ID must be set in Cloud Run")
-        return DEFAULT_GCP_PROJECT_ID
+        """Resolve the GCP project ID."""
+        return self.gcp_project_id_raw or DEFAULT_GCP_PROJECT_ID
 
     def resolve_host(self, default: str) -> str:
         """Return HOST override when set, otherwise the provided default."""

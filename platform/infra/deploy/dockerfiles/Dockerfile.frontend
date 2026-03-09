@@ -1,9 +1,9 @@
 # Frontend Service - FastAPI + SolidJS SPA
 #
-# This Dockerfile builds the SPA assets inside the container build so Cloud Build
-# can build/push without requiring local Bun builds.
+# This Dockerfile builds the SPA assets inside the container build so the CI
+# builder can build/push without requiring local Bun builds.
 
-ARG BASE_IMAGE=gcr.io/localpulse-469114/base:python-3.14
+ARG BASE_IMAGE=python:3.14-slim
 
 # ====================================================================================
 # STAGE 1: Frontend assets (Bun)
@@ -24,15 +24,23 @@ RUN bun run build
 # ====================================================================================
 FROM ${BASE_IMAGE}
 
-# Build deps required for runtime wheels plus video upload handling.
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONPATH=/app:/app/src
+
+WORKDIR /app
+
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgomp1 \
     ffmpeg \
     gcc \
     g++ \
     libc6-dev \
+    && useradd --create-home --shell /bin/bash --uid 1000 appuser \
     && rm -rf /var/lib/apt/lists/*
-USER appuser
 
 # Install unified runtime dependencies (frontend + ingestion + MCP).
 COPY services/public-runtime/requirements.txt ./requirements.frontend.txt
@@ -45,12 +53,11 @@ RUN pip install --no-cache-dir \
 
 # Copy application code (unified public runtime).
 COPY src/local_pulse/ ./src/local_pulse/
+COPY platform/database/postgres/migrations/ ./platform/database/postgres/migrations/
 
 COPY services/public-runtime/ ./services/public-runtime/
 COPY --from=ui_builder /app/services/public-runtime/dist ./services/public-runtime/dist
 
-# Ensure correct ownership (base image creates appuser)
-USER root
 RUN chown -R appuser:appuser /app
 USER appuser
 

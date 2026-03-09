@@ -49,7 +49,6 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   let trackRef: HTMLDivElement | undefined;
   let fallbackTimeout: ReturnType<typeof setTimeout> | null = null;
   let idleCallbackId: number | null = null;
-  let observer: IntersectionObserver | null = null;
   let scrollTimeout: ReturnType<typeof setTimeout> | null = null;
   let autoScrollInterval: ReturnType<typeof setInterval> | null = null;
   let autoScrollResetTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -159,28 +158,40 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
     fallbackTimeout = setTimeout(load, PREFETCH_FALLBACK_DELAY_MS);
   };
 
-  onMount(() => {
+  createEffect(() => {
     if (!hasVideo() || !canPrefetch()) {
       return;
     }
+
+    if (shouldLoadVideo()) return;
 
     if (typeof IntersectionObserver === 'undefined') {
       schedulePrefetch();
       return;
     }
 
-    observer = new IntersectionObserver(
+    const obs = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
           schedulePrefetch();
-          observer?.disconnect();
+          obs.disconnect();
         }
       },
       { rootMargin: PREFETCH_ROOT_MARGIN }
     );
 
     if (containerRef) {
-      observer.observe(containerRef);
+      obs.observe(containerRef);
+    }
+
+    onCleanup(() => {
+      obs.disconnect();
+    });
+  });
+
+  createEffect(() => {
+    if (!hasVideo()) {
+      setShouldLoadVideo(false);
     }
   });
 
@@ -205,8 +216,6 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   });
 
   onCleanup(() => {
-    observer?.disconnect();
-    observer = null;
     clearPrefetchTimers();
     scrollTimeout = clearTimeoutTimer(scrollTimeout);
     clearAutoScrollTimers();

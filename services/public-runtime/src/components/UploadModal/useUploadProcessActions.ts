@@ -1,6 +1,6 @@
 import type { Accessor, Setter } from 'solid-js';
-import { getAccessToken } from '@/stores/auth';
-import { showError, showInfo } from '@/stores/toast';
+import { showError, showInfo } from '@/lib/toast/runtime';
+import { requireTokenOrToast } from '@/lib/api/session';
 import { showErrorWithFallback } from '@/lib/toast/showErrorWithFallback';
 import { createDraft, updateDraft } from '@/lib/api/drafts';
 import { ApiError, uploadIngestionMedia } from '@/lib/api';
@@ -46,23 +46,20 @@ export function useUploadProcessActions(options: UploadProcessActionsOptions) {
         if (options.state().draftId === draftId) {
           options.setState((prev) => ({ ...prev, draftStatus: 'failed', draftError: message }));
         }
-      } catch {
-        // Ignore secondary failure after upload failure handling.
+      } catch (secondaryErr) {
+        console.warn('Failed to update draft status after upload failure:', secondaryErr);
       }
     }
   };
 
   const handleProcess = async () => {
-    const token = getAccessToken();
-    if (!token) {
-      showError('Please sign in to upload posters');
-      return;
-    }
+    const token = requireTokenOrToast('upload posters');
+    if (!token) return;
 
     let draftId = options.state().draftId;
     try {
       if (!draftId) {
-        const draftData = buildDraftPayload(options.state(), options.state().imageStoragePath);
+        const draftData = buildDraftPayload(options.state());
         const draft = await createDraft({ ...draftData, status: 'processing' });
         draftId = draft.id;
         options.setState((prev) => ({ ...prev, draftId: draft.id, draftStatus: 'processing' }));
@@ -70,7 +67,7 @@ export function useUploadProcessActions(options: UploadProcessActionsOptions) {
 
       await options.persistDraftMedia(draftId);
 
-      const draftData = buildDraftPayload(options.state(), options.state().imageStoragePath);
+      const draftData = buildDraftPayload(options.state());
       await updateDraft(draftId, { ...draftData, status: 'processing', error_message: null });
       options.setState((prev) => ({ ...prev, draftStatus: 'processing', draftError: null }));
 

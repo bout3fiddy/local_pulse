@@ -15,7 +15,7 @@ vi.mock('@/utils/event', () => ({
   buildEventShareUrl: () => 'https://localpulse.app/events/city/e/test-event--poster-1/',
 }));
 
-vi.mock('@/stores/toast', async () => (await import('@/test-utils/mockToast')).mockToastStore());
+vi.mock('@/lib/toast/runtime', async () => (await import('@/test-utils/mockToast')).mockToastStore());
 
 const event: EventSummary = {
   poster_id: 'poster-1',

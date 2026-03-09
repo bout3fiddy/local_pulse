@@ -176,13 +176,11 @@ class TestEnrichmentServicePipeline:
 
         mock_deep_processor = MagicMock()
         mock_deep_processor.process = AsyncMock(
-            return_value=MockProcessorResult(
-                success=True, processing_time=2.0, entities_enriched=5
-            )
+            return_value=MockProcessorResult(success=True, processing_time=2.0, entities_enriched=5)
         )
 
-        mock_compiler = MagicMock()
-        mock_compiler.compile = AsyncMock(
+        mock_compiler_stage = MagicMock()
+        mock_compiler_stage.process = AsyncMock(
             return_value=MockProcessorResult(success=True, processing_time=0.5)
         )
 
@@ -197,7 +195,9 @@ class TestEnrichmentServicePipeline:
                 "_get_deep_enrichment_processor",
                 return_value=mock_deep_processor,
             ),
-            patch.object(enrichment_service, "_get_compiler", return_value=mock_compiler),
+            patch.object(
+                enrichment_service, "_get_compiler_stage", return_value=mock_compiler_stage
+            ),
         ):
             result = await enrichment_service.run_pipeline("test-poster-123")
 
@@ -209,15 +209,11 @@ class TestEnrichmentServicePipeline:
         assert result.final_error is None
 
     @pytest.mark.asyncio
-    async def test_run_pipeline_stage1_fails(
-        self, enrichment_service: EnrichmentService
-    ) -> None:
+    async def test_run_pipeline_stage1_fails(self, enrichment_service: EnrichmentService) -> None:
         """Stage 1 failure should stop pipeline and report error."""
         mock_pre_processor = MagicMock()
         mock_pre_processor.process = AsyncMock(
-            return_value=MockProcessorResult(
-                success=False, error="Vision analysis failed"
-            )
+            return_value=MockProcessorResult(success=False, error="Vision analysis failed")
         )
 
         with patch.object(
@@ -232,9 +228,7 @@ class TestEnrichmentServicePipeline:
         assert result.final_error == "Vision analysis failed"
 
     @pytest.mark.asyncio
-    async def test_run_pipeline_stage2_fails(
-        self, enrichment_service: EnrichmentService
-    ) -> None:
+    async def test_run_pipeline_stage2_fails(self, enrichment_service: EnrichmentService) -> None:
         """Stage 2 failure should stop after stage 1."""
         mock_pre_processor = MagicMock()
         mock_pre_processor.process = AsyncMock(
@@ -243,9 +237,7 @@ class TestEnrichmentServicePipeline:
 
         mock_deep_processor = MagicMock()
         mock_deep_processor.process = AsyncMock(
-            return_value=MockProcessorResult(
-                success=False, error="Entity enrichment failed"
-            )
+            return_value=MockProcessorResult(success=False, error="Entity enrichment failed")
         )
 
         with (
@@ -268,9 +260,7 @@ class TestEnrichmentServicePipeline:
         assert result.final_error == "Entity enrichment failed"
 
     @pytest.mark.asyncio
-    async def test_run_pipeline_stage3_fails(
-        self, enrichment_service: EnrichmentService
-    ) -> None:
+    async def test_run_pipeline_stage3_fails(self, enrichment_service: EnrichmentService) -> None:
         """Stage 3 failure should stop after stage 2."""
         mock_pre_processor = MagicMock()
         mock_pre_processor.process = AsyncMock(
@@ -282,8 +272,8 @@ class TestEnrichmentServicePipeline:
             return_value=MockProcessorResult(success=True, processing_time=2.0)
         )
 
-        mock_compiler = MagicMock()
-        mock_compiler.compile = AsyncMock(
+        mock_compiler_stage = MagicMock()
+        mock_compiler_stage.process = AsyncMock(
             return_value=MockProcessorResult(success=False, error="Compilation failed")
         )
 
@@ -298,7 +288,9 @@ class TestEnrichmentServicePipeline:
                 "_get_deep_enrichment_processor",
                 return_value=mock_deep_processor,
             ),
-            patch.object(enrichment_service, "_get_compiler", return_value=mock_compiler),
+            patch.object(
+                enrichment_service, "_get_compiler_stage", return_value=mock_compiler_stage
+            ),
         ):
             result = await enrichment_service.run_pipeline("test-poster-123")
 
@@ -420,9 +412,7 @@ class TestExecuteStage:
         """Stage execution with metadata extractor should include metadata."""
 
         async def mock_process() -> MockProcessorResult:
-            return MockProcessorResult(
-                success=True, processing_time=1.5, entities_enriched=7
-            )
+            return MockProcessorResult(success=True, processing_time=1.5, entities_enriched=7)
 
         def extract_metadata(r: Any) -> dict[str, Any]:
             return {"entities_enriched": r.entities_enriched, "custom_field": "test"}

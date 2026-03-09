@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 def mcp_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     """Create MCP test client with DB connect/disconnect patched out."""
 
-    monkeypatch.setenv("SUPABASE_DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
 
     from local_pulse.public_runtime.database import db as frontend_db
 

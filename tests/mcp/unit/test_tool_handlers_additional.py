@@ -9,12 +9,20 @@ from uuid import UUID
 
 import pytest
 
-TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
-os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
+TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
+os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
-from local_pulse.mcp.protocol.errors import MCPError
-from local_pulse.mcp.services import tool_handlers
-from local_pulse.mcp.tools.registry import ToolContext
+from local_pulse.mcp.protocol.errors import MCPError  # noqa: E402
+from local_pulse.mcp.repositories import draft_repository, ingest_run_repository  # noqa: E402
+from local_pulse.mcp.services import (  # noqa: E402
+    ingest_apply_service,
+    ingest_policy,
+    tool_handlers,
+    tool_handlers_drafts,
+    tool_handlers_links,
+)
+from local_pulse.shared.url_validator import URLValidationError  # noqa: E402
+from local_pulse.mcp.tools.registry import ToolContext  # noqa: E402
 
 
 class _Acquire:
@@ -29,7 +37,7 @@ class _Acquire:
 
 
 class _Transaction:
-    async def __aenter__(self) -> "_Transaction":
+    async def __aenter__(self) -> _Transaction:
         return self
 
     async def __aexit__(self, exc_type, exc, tb) -> bool:
@@ -119,8 +127,8 @@ def test_research_helpers_cover_context_urls_and_blockers() -> None:
 
 def test_prompt_receipt_and_fix_suggestion_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        tool_handlers,
-        "_cached_ingest_directives_payload",
+        ingest_policy,
+        "cached_ingest_directives_payload",
         lambda: {"prompt_bundle": "not-a-dict"},
     )
     assert tool_handlers._expected_prompt_hashes() == {}  # noqa: SLF001
@@ -181,41 +189,46 @@ def test_stage0_hint_helpers_cover_empty_and_truncated_inputs() -> None:
 async def test_storage_uri_parsing_and_signed_read_url_paths(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    with pytest.raises(ValueError, match="start with supabase://"):
-        tool_handlers._parse_supabase_storage_uri("gs://bucket/object")  # noqa: SLF001
+    with pytest.raises(ValueError, match="start with r2://"):
+        tool_handlers._parse_storage_uri("gs://bucket/object")  # noqa: SLF001
     with pytest.raises(ValueError, match="missing object path"):
-        tool_handlers._parse_supabase_storage_uri("supabase://bucket")  # noqa: SLF001
+        tool_handlers._parse_storage_uri("r2://bucket")  # noqa: SLF001
     with pytest.raises(ValueError, match="missing bucket"):
-        tool_handlers._parse_supabase_storage_uri("supabase:///object")  # noqa: SLF001
+        tool_handlers._parse_storage_uri("r2:///object")  # noqa: SLF001
 
-    bucket, object_path = tool_handlers._parse_supabase_storage_uri(  # noqa: SLF001
-        "supabase://drafts/path/to/object.jpg"
+    bucket, object_path = tool_handlers._parse_storage_uri(  # noqa: SLF001
+        "r2://drafts/path/to/object.jpg"
     )
     assert bucket == "drafts"
     assert object_path == "path/to/object.jpg"
 
     monkeypatch.setattr(
-        tool_handlers,
+        ingest_apply_service,
         "create_signed_storage_url",
         AsyncMock(return_value="https://signed.example/object"),
     )
-    monkeypatch.setattr(tool_handlers.settings, "drafts_bucket_name", "drafts")
-    monkeypatch.setattr(tool_handlers.settings, "supabase_storage_bucket", "fallback")
+    monkeypatch.setattr(ingest_apply_service, "validate_url_safe", lambda url: url)
+    monkeypatch.setattr(ingest_apply_service.settings, "drafts_bucket_name", "drafts")
 
     assert await tool_handlers._create_draft_media_read_url("https://cdn.test/object.jpg") == (  # noqa: SLF001
         "https://cdn.test/object.jpg"
     )
-    supabase_signed = await tool_handlers._create_draft_media_read_url(  # noqa: SLF001
-        "supabase://drafts/object.jpg"
+    r2_signed = await tool_handlers._create_draft_media_read_url(  # noqa: SLF001
+        "r2://drafts/object.jpg"
     )
     plain_path_signed = await tool_handlers._create_draft_media_read_url("folder/object.jpg")  # noqa: SLF001
-    assert supabase_signed == "https://signed.example/object"
+    assert r2_signed == "https://signed.example/object"
     assert plain_path_signed == "https://signed.example/object"
 
-    monkeypatch.setattr(tool_handlers.settings, "drafts_bucket_name", None)
-    monkeypatch.setattr(tool_handlers.settings, "supabase_storage_bucket", None)
+    monkeypatch.setattr(ingest_apply_service.settings, "drafts_bucket_name", None)
     with pytest.raises(ValueError, match="bucket is not configured"):
         await tool_handlers._create_draft_media_read_url("folder/object.jpg")  # noqa: SLF001
+
+
+@pytest.mark.asyncio
+async def test_signed_read_url_rejects_localhost_http_sources() -> None:
+    with pytest.raises(URLValidationError, match="restricted"):
+        await tool_handlers._create_draft_media_read_url("http://127.0.0.1/internal.jpg")  # noqa: SLF001
 
 
 @pytest.mark.asyncio
@@ -239,7 +252,7 @@ async def test_build_ingestion_upload_inputs_handles_empty_and_valid_media(
     assert blank_path_inputs.primary_file is None
 
     monkeypatch.setattr(
-        tool_handlers,
+        ingest_apply_service,
         "_download_draft_media_bytes",
         AsyncMock(side_effect=[b"first", b"second"]),
     )
@@ -247,13 +260,13 @@ async def test_build_ingestion_upload_inputs_handles_empty_and_valid_media(
         media_specs=[
             tool_handlers.DraftMediaSpec(
                 media_type="image",
-                storage_path="supabase://drafts/no-extension",
+                storage_path="r2://drafts/no-extension",
                 sort_order="bad",  # type: ignore[arg-type]
                 is_primary=False,
             ),
             tool_handlers.DraftMediaSpec(
                 media_type="video",
-                storage_path="supabase://drafts/video.mp4",
+                storage_path="r2://drafts/video.mp4",
                 sort_order=5,
                 is_primary=True,
             ),
@@ -272,9 +285,9 @@ async def test_build_ingestion_upload_inputs_handles_empty_and_valid_media(
 async def test_compute_draft_publishability_covers_missing_and_not_compiled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(tool_handlers, "_require_pool", lambda: object())
+    monkeypatch.setattr(draft_repository, "_require_pool", lambda: object())
     monkeypatch.setattr(
-        tool_handlers,
+        draft_repository,
         "_resolve_primary_draft_media",
         AsyncMock(return_value=None),
     )
@@ -287,11 +300,11 @@ async def test_compute_draft_publishability_covers_missing_and_not_compiled(
     assert missing["blockers"] == ["missing_primary_media", "missing_poster_id"]
 
     conn = _Conn(fetchrow_result={"poster_id": "p-1", "status": "processing"})
-    monkeypatch.setattr(tool_handlers, "_require_pool", lambda: _Pool(conn))
+    monkeypatch.setattr(draft_repository, "_require_pool", lambda: _Pool(conn))
     monkeypatch.setattr(
-        tool_handlers,
+        draft_repository,
         "_resolve_primary_draft_media",
-        AsyncMock(return_value=("image", "supabase://drafts/poster.jpg")),
+        AsyncMock(return_value=("image", "r2://drafts/poster.jpg")),
     )
     not_compiled = await tool_handlers._compute_draft_publishability(  # noqa: SLF001
         draft_id=UUID("00000000-0000-0000-0000-000000000902"),
@@ -304,16 +317,16 @@ async def test_compute_draft_publishability_covers_missing_and_not_compiled(
 
 def test_upload_filename_compact_and_client_writable_status_guard() -> None:
     filename_with_ext = tool_handlers._upload_filename_for_media(  # noqa: SLF001
-        "supabase://drafts/asset.png",
+        "r2://drafts/asset.png",
         media_type="image",
         index=0,
     )
     filename_without_ext = tool_handlers._upload_filename_for_media(  # noqa: SLF001
-        "supabase://drafts/video-asset",
+        "r2://drafts/video-asset",
         media_type="video",
         index=1,
     )
-    compact = tool_handlers._draft_compact(  # noqa: SLF001
+    compact = tool_handlers_drafts._draft_compact(  # noqa: SLF001
         {
             "id": "draft-1",
             "status": "processing",
@@ -329,9 +342,9 @@ def test_upload_filename_compact_and_client_writable_status_guard() -> None:
     assert compact["editor_url"].endswith("/1")
 
     with pytest.raises(MCPError) as exc_info:
-        tool_handlers._ensure_client_writable_status("ready")  # noqa: SLF001
+        tool_handlers_drafts._ensure_client_writable_status("ready")  # noqa: SLF001
     assert "server-managed" in exc_info.value.message
-    tool_handlers._ensure_client_writable_status("processing")  # noqa: SLF001
+    tool_handlers_drafts._ensure_client_writable_status("processing")  # noqa: SLF001
 
 
 @pytest.mark.asyncio
@@ -392,7 +405,7 @@ async def test_ingest_run_store_update_and_wrapper_helpers(
         create=AsyncMock(return_value={"id": "created"}),
         update=AsyncMock(return_value={"id": "updated"}),
     )
-    monkeypatch.setattr(tool_handlers, "_ingest_run_store", lambda: fake_store)
+    monkeypatch.setattr(ingest_run_repository, "_ingest_run_store", lambda: fake_store)
     assert await tool_handlers._fetch_ingest_run_for_owner(  # noqa: SLF001
         run_id=run_id,
         owner_email="owner@example.com",
@@ -420,7 +433,7 @@ async def test_state_persistence_system_error_and_links_helpers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     conn = _Conn(fetchrow_result={"id": "ok"})
-    monkeypatch.setattr(tool_handlers, "_require_pool", lambda: _Pool(conn))
+    monkeypatch.setattr(draft_repository, "_require_pool", lambda: _Pool(conn))
     await tool_handlers._save_draft_processing_state(  # noqa: SLF001
         draft_id=UUID("00000000-0000-0000-0000-000000001101"),
         user_email="owner@example.com",
@@ -433,8 +446,8 @@ async def test_state_persistence_system_error_and_links_helpers(
     assert conn.fetchrow_calls
 
     monkeypatch.setattr(
-        tool_handlers,
-        "_update_ingest_run",
+        draft_repository,
+        "update_ingest_run",
         AsyncMock(return_value={"status": "queued"}),
     )
     no_draft_id = await tool_handlers._persist_ingest_run_and_draft_state(  # noqa: SLF001
@@ -449,13 +462,15 @@ async def test_state_persistence_system_error_and_links_helpers(
     assert no_draft_id == {"status": "queued"}
 
     tx_conn = _Conn(fetchrow_result={"status": "compiled"})
-    monkeypatch.setattr(tool_handlers, "_require_pool", lambda: _Pool(tx_conn))
+    monkeypatch.setattr(draft_repository, "_require_pool", lambda: _Pool(tx_conn))
     monkeypatch.setattr(
-        tool_handlers,
-        "_update_ingest_run",
+        draft_repository,
+        "update_ingest_run",
         AsyncMock(return_value={"status": "compiled"}),
     )
-    monkeypatch.setattr(tool_handlers, "_save_draft_processing_state", AsyncMock(return_value=None))
+    monkeypatch.setattr(
+        draft_repository, "save_draft_processing_state", AsyncMock(return_value=None)
+    )
     with_draft_id = await tool_handlers._persist_ingest_run_and_draft_state(  # noqa: SLF001
         run_id=UUID("00000000-0000-0000-0000-000000001103"),
         owner_email="owner@example.com",
@@ -467,10 +482,12 @@ async def test_state_persistence_system_error_and_links_helpers(
     )
     assert with_draft_id == {"status": "compiled"}
 
-    monkeypatch.setattr(tool_handlers.settings, "site_url", "")
+    monkeypatch.setattr(draft_repository.settings, "site_url", "")
     assert tool_handlers._event_url_for_poster("poster-1") == "/event/poster-1/"  # noqa: SLF001
-    monkeypatch.setattr(tool_handlers.settings, "site_url", "https://localpulse.nl/")
-    assert tool_handlers._event_url_for_poster("poster-2") == "https://localpulse.nl/event/poster-2/"  # noqa: SLF001
+    monkeypatch.setattr(draft_repository.settings, "site_url", "https://localpulse.nl/")
+    assert (
+        tool_handlers._event_url_for_poster("poster-2") == "https://localpulse.nl/event/poster-2/"
+    )  # noqa: SLF001
 
     assert tool_handlers._caller_blockers_for_ingestion_http_error(  # noqa: SLF001
         status_code=tool_handlers.HTTP_STATUS_BAD_REQUEST,
@@ -480,10 +497,13 @@ async def test_state_persistence_system_error_and_links_helpers(
         status_code=tool_handlers.HTTP_STATUS_BAD_REQUEST,
         detail="media file missing",
     ) == ["invalid_media_items"]
-    assert tool_handlers._caller_blockers_for_ingestion_http_error(  # noqa: SLF001
-        status_code=500,
-        detail="anything",
-    ) == []
+    assert (
+        tool_handlers._caller_blockers_for_ingestion_http_error(  # noqa: SLF001
+            status_code=500,
+            detail="anything",
+        )
+        == []
+    )
 
     assert (
         tool_handlers._infer_system_error_code(  # noqa: SLF001
@@ -542,18 +562,18 @@ async def test_state_persistence_system_error_and_links_helpers(
     assert response["blockers"] == []
     assert response["system_error_code"] == "ingest_runtime_failure"
 
-    relative = await tool_handlers.links_open_handler(  # noqa: SLF001
+    relative = await tool_handlers_links.links_open_handler(  # noqa: SLF001
         SimpleNamespace(url="/mcp-api"),
         ToolContext(authorization=None, principal=None),
     )
-    external = await tool_handlers.links_open_handler(  # noqa: SLF001
+    external = await tool_handlers_links.links_open_handler(  # noqa: SLF001
         SimpleNamespace(url="https://example.com"),
         ToolContext(authorization=None, principal=None),
     )
     assert relative["source"] == "relative"
     assert external["source"] == "external"
     with pytest.raises(MCPError):
-        await tool_handlers.links_open_handler(  # noqa: SLF001
+        await tool_handlers_links.links_open_handler(  # noqa: SLF001
             SimpleNamespace(url="javascript:alert(1)"),
             ToolContext(authorization=None, principal=None),
         )

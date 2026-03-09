@@ -22,7 +22,7 @@ def _route_methods(app) -> set[tuple[str, str]]:
 
 def _import_unified_frontend(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("UNIFIED_PUBLIC_RUNTIME", "1")
-    monkeypatch.setenv("SUPABASE_DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
     monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
     monkeypatch.setenv("SUPABASE_SECRET_KEY", "test-secret")
@@ -63,6 +63,7 @@ def test_unified_runtime_invokes_ingestion_lifecycle_hooks(
     monkeypatch.setattr(frontend_db, "disconnect", AsyncMock(return_value=None))
     monkeypatch.setattr(frontend_main, "_ingestion_startup", ingestion_startup)
     monkeypatch.setattr(frontend_main, "_ingestion_shutdown", ingestion_shutdown)
+    monkeypatch.setattr(frontend_main, "verify_schema_current", AsyncMock(return_value=None))
 
     with TestClient(frontend_main.app, raise_server_exceptions=False):
         pass

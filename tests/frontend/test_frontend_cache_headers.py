@@ -23,7 +23,7 @@ LOCALHOST_IMG_SRC_TOKEN = "http://localhost:*"
 def _build_frontend_client(
     monkeypatch: pytest.MonkeyPatch, *, local_mode: bool = False
 ) -> TestClient:
-    monkeypatch.setenv("SUPABASE_DATABASE_URL", TEST_DATABASE_URL)
+    monkeypatch.setenv("DATABASE_URL", TEST_DATABASE_URL)
     if local_mode:
         monkeypatch.setenv("LOCAL_MODE", "true")
     else:

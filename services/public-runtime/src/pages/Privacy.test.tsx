@@ -1,13 +1,6 @@
 import { render, screen } from '@solidjs/testing-library';
-import type { JSX } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import Privacy from './Privacy';
-
-vi.mock('@solidjs/router', () => ({
-  A: (props: { href: string; children: JSX.Element }) => (
-    <a href={props.href}>{props.children}</a>
-  ),
-}));
 
 vi.mock('@/components/layout', () => ({
   Header: () => <header data-testid="header" />,
@@ -26,5 +19,28 @@ describe('Privacy', () => {
       (link) => link.getAttribute('href') === 'mailto:fiddyresearch@gmail.com'
     );
     expect(hasPrivacyEmail).toBe(true);
+  });
+
+  it('renders all section headings', () => {
+    render(() => <Privacy />);
+
+    expect(screen.getByText(/1\. Introduction/)).toBeInTheDocument();
+    expect(screen.getByText(/2\. Data Controller/)).toBeInTheDocument();
+    expect(screen.getByText(/13\. Contact Us/)).toBeInTheDocument();
+  });
+
+  it('wraps sections with legal-section class', () => {
+    const { container } = render(() => <Privacy />);
+
+    const sections = container.querySelectorAll('.legal-section');
+    expect(sections.length).toBe(13);
+  });
+
+  it('renders external links with target blank', () => {
+    render(() => <Privacy />);
+
+    const apLink = screen.getByRole('link', { name: /autoriteitpersoonsgegevens/i });
+    expect(apLink.getAttribute('target')).toBe('_blank');
+    expect(apLink.getAttribute('rel')).toContain('noopener');
   });
 });

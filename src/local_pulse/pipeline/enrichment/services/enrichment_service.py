@@ -10,10 +10,14 @@ Design Principles:
     - SRP: Orchestrates pipeline, doesn't handle HTTP concerns
     - DIP: Depends on abstractions (processor interfaces)
     - OCP: New stages can be added via configuration
+
+All pipeline stages now follow the same lifecycle contract via
+``BaseEnrichmentProcessor``.  The compiler stage uses
+``CompilerStageAdapter`` so ``EnrichmentService`` does not need to
+special-case run-id generation or cost flushing.
 """
 
 import logging
-import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Protocol
@@ -22,7 +26,6 @@ import asyncpg
 
 from local_pulse.pipeline.enrichment.services.pipeline_stage import PipelineStage
 from local_pulse.pipeline.enrichment.utils.metrics import increment_metric
-from local_pulse.pipeline.metrics.cost_calculator import get_global_cost_tracker
 
 if TYPE_CHECKING:
     from local_pulse.pipeline.enrichment.core.base_processor import PosterRepositoryProtocol
@@ -151,7 +154,6 @@ class EnrichmentService:
         self.db_pool = db_pool
         self.config = config
         self._processor_cache: dict[PipelineStage, Any] = {}
-        self._last_compile_run_id: str | None = None
 
         # DIP: Accept injected repository or create default
         if poster_repository is not None:
@@ -164,61 +166,40 @@ class EnrichmentService:
             self._poster_repository = PosterRepository(db_pool)
 
     def _get_pre_enrichment_processor(self) -> Any:
-        """Get or create PreEnrichmentProcessor."""
+        """Get or create PreEnrichmentProcessor via composition-root wiring."""
         if PipelineStage.VISION_ANALYSIS not in self._processor_cache:
-            from local_pulse.pipeline.enrichment.pre_enrichment import PreEnrichmentProcessor
+            from local_pulse.pipeline.enrichment.wiring import (
+                build_pre_enrichment_processor,
+            )
 
-            self._processor_cache[PipelineStage.VISION_ANALYSIS] = PreEnrichmentProcessor(
+            self._processor_cache[PipelineStage.VISION_ANALYSIS] = build_pre_enrichment_processor(
                 self.db_pool, self.config
             )
         return self._processor_cache[PipelineStage.VISION_ANALYSIS]
 
     def _get_deep_enrichment_processor(self) -> Any:
-        """Get or create DeepEnrichmentProcessor."""
+        """Get or create DeepEnrichmentProcessor via composition-root wiring."""
         if PipelineStage.ENTITY_ENRICHMENT not in self._processor_cache:
-            from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentProcessor
+            from local_pulse.pipeline.enrichment.wiring import (
+                build_deep_enrichment_processor,
+            )
 
-            self._processor_cache[PipelineStage.ENTITY_ENRICHMENT] = DeepEnrichmentProcessor(
-                self.db_pool, self.config
+            self._processor_cache[PipelineStage.ENTITY_ENRICHMENT] = (
+                build_deep_enrichment_processor(self.db_pool, self.config)
             )
         return self._processor_cache[PipelineStage.ENTITY_ENRICHMENT]
 
-    def _get_compiler(self) -> Any:
-        """Get or create PulseScriptCompiler."""
+    def _get_compiler_stage(self) -> Any:
+        """Get or create CompilerStageAdapter via composition-root wiring."""
         if PipelineStage.COMPILATION not in self._processor_cache:
-            from local_pulse.pipeline.enrichment.compiler.pulse_compiler import PulseScriptCompiler
+            from local_pulse.pipeline.enrichment.compiler.compiler_stage_adapter import (
+                build_compiler_stage_adapter,
+            )
 
-            self._processor_cache[PipelineStage.COMPILATION] = PulseScriptCompiler(
+            self._processor_cache[PipelineStage.COMPILATION] = build_compiler_stage_adapter(
                 self.db_pool, self.config
             )
         return self._processor_cache[PipelineStage.COMPILATION]
-
-    async def _compile_with_tracking(self, poster_id: str) -> Any:
-        """
-        Compile with a run_id so OpenRouter calls can be flushed under stage='compile'.
-        """
-        run_id = str(uuid.uuid4())
-        self._last_compile_run_id = run_id
-        return await self._get_compiler().compile(poster_id, force=False, run_id=run_id)
-
-    async def _flush_compile_costs(self, poster_id: str) -> None:
-        """
-        Compilation is not a BaseEnrichmentProcessor stage, so it doesn't
-        automatically flush cost metrics. Flush them explicitly here.
-        """
-        run_id = self._last_compile_run_id
-        if not run_id:
-            return
-
-        try:
-            tracker = get_global_cost_tracker()
-            async with self.db_pool.acquire() as conn:
-                await tracker.flush_to_db(poster_id, run_id, "compile", conn)
-        except Exception as exc:
-            # Metrics must never fail the pipeline.
-            logger.warning("Failed to flush compile cost metrics: %s", exc, exc_info=True)
-        finally:
-            self._last_compile_run_id = None
 
     async def run_pipeline(self, poster_id: str) -> PipelineResult:
         """
@@ -242,7 +223,7 @@ class EnrichmentService:
         return await self._get_deep_enrichment_processor().process(poster_id)
 
     async def _run_compilation_stage(self, poster_id: str) -> Any:
-        return await self._compile_with_tracking(poster_id)
+        return await self._get_compiler_stage().process(poster_id)
 
     @staticmethod
     def _extract_entities_enriched_metadata(result: Any) -> dict[str, Any]:
@@ -290,8 +271,6 @@ class EnrichmentService:
                 f"✅ Stage {stage_num} ({stage_config.stage.value}) completed for {poster_id} "
                 f"({stage_result.processing_time:.2f}s)"
             )
-            if stage_config.stage == PipelineStage.COMPILATION:
-                await self._flush_compile_costs(poster_id)
 
         result.success = True
         return result

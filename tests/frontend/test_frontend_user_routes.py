@@ -3,7 +3,6 @@
 
 from datetime import datetime
 from types import SimpleNamespace
-from uuid import uuid4
 from unittest.mock import AsyncMock
 
 import pytest
@@ -61,7 +60,11 @@ def test_validate_avatar_path_ownership_allows_none() -> None:
 
 @pytest.mark.asyncio
 async def test_get_current_user_profile_builds_signed_url(monkeypatch: pytest.MonkeyPatch) -> None:
-    profile = {"display_name": "Tester", "avatar_url": "avatars/user-1/pic.jpg"}
+    profile = {
+        "display_name": "Tester",
+        "avatar_url": "avatars/user-1/pic.jpg",
+        "cities": ["Amsterdam"],
+    }
     likes = [{"poster_id": "p1"}]
     monkeypatch.setattr(user_routes.db, "get_user_profile", AsyncMock(return_value=profile))
     monkeypatch.setattr(user_routes.db, "get_user_likes", AsyncMock(return_value=likes))
@@ -69,7 +72,7 @@ async def test_get_current_user_profile_builds_signed_url(monkeypatch: pytest.Mo
         user_routes, "create_signed_storage_url", AsyncMock(return_value="https://signed-url")
     )
 
-    user = {"id": "user-1", "email": "test@example.com", "user_metadata": {"cities": ["Amsterdam"]}}
+    user = {"id": "user-1", "email": "test@example.com", "user_metadata": {}}
     result = await user_routes.get_current_user_profile(user=user)
 
     assert result["avatar_url"] == "https://signed-url"
@@ -99,7 +102,7 @@ async def test_get_current_user_profile_handles_signed_url_failure(
 @pytest.mark.asyncio
 async def test_update_user_profile_clears_avatar(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(user_routes.db, "create_or_update_profile", AsyncMock(return_value={"avatar_url": None}))
-    monkeypatch.setattr(user_routes, "update_user_metadata", AsyncMock())
+    monkeypatch.setattr(user_routes.db, "update_user_cities", AsyncMock())
     request = UpdateProfileRequest(display_name="Name", cities=["Amsterdam"], avatar_path=None)
 
     result = await user_routes.update_user_profile(request, user={"id": "user-1", "email": "u@example.com"})
@@ -116,7 +119,7 @@ async def test_update_user_profile_uses_avatar(monkeypatch: pytest.MonkeyPatch) 
         "create_or_update_profile",
         AsyncMock(return_value={"avatar_url": avatar_path, "display_name": "New"}),
     )
-    monkeypatch.setattr(user_routes, "update_user_metadata", AsyncMock())
+    monkeypatch.setattr(user_routes.db, "update_user_cities", AsyncMock())
     monkeypatch.setattr(
         user_routes,
         "create_signed_storage_url",
@@ -146,7 +149,7 @@ async def test_update_user_profile_omitted_avatar_keeps_existing(monkeypatch: py
         return {"avatar_url": None, "display_name": display_name}
 
     monkeypatch.setattr(user_routes.db, "create_or_update_profile", _create_or_update)
-    monkeypatch.setattr(user_routes, "update_user_metadata", AsyncMock())
+    monkeypatch.setattr(user_routes.db, "update_user_cities", AsyncMock())
 
     request = UpdateProfileRequest(display_name="Keep", cities=["Amsterdam"])
     await user_routes.update_user_profile(request, user={"id": "user-1", "email": "u@example.com"})
@@ -172,7 +175,6 @@ async def test_update_user_profile_handles_internal_error(
         "create_or_update_profile",
         AsyncMock(side_effect=RuntimeError("boom")),
     )
-    monkeypatch.setattr(user_routes, "update_user_metadata", AsyncMock())
     request = UpdateProfileRequest(display_name="Name", cities=["Amsterdam"], avatar_path=None)
 
     with pytest.raises(HTTPException) as exc_info:
@@ -187,18 +189,18 @@ async def test_update_user_profile_omits_cities_update(monkeypatch: pytest.Monke
     monkeypatch.setattr(
         user_routes.db,
         "create_or_update_profile",
-        AsyncMock(return_value={"avatar_url": None, "display_name": "Name"}),
+        AsyncMock(return_value={"avatar_url": None, "display_name": "Name", "cities": ["Paris"]}),
     )
-    update_metadata = AsyncMock()
-    monkeypatch.setattr(user_routes, "update_user_metadata", update_metadata)
+    update_cities = AsyncMock()
+    monkeypatch.setattr(user_routes.db, "update_user_cities", update_cities)
 
     request = UpdateProfileRequest(display_name="Name", avatar_path=None)
     result = await user_routes.update_user_profile(
         request,
-        user={"id": "user-1", "email": "u@example.com", "user_metadata": {"cities": ["Paris"]}},
+        user={"id": "user-1", "email": "u@example.com", "user_metadata": {}},
     )
 
-    update_metadata.assert_not_called()
+    update_cities.assert_not_called()
     assert result["cities"] == ["Paris"]
 
 

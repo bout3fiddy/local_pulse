@@ -41,12 +41,7 @@ def _select_display_name(place: dict[str, Any], fallback_name: str | None) -> st
 
 
 def _extract_address(place: dict[str, Any]) -> str:
-    return (
-        _clean_text(place.get("address"))
-        or _clean_text(place.get("formattedAddress"))
-        or _clean_text(place.get("formatted_address"))
-        or ""
-    )
+    return _clean_text(place.get("address")) or _clean_text(place.get("formattedAddress")) or ""
 
 
 def _extract_editorial_summary(place: dict[str, Any]) -> str:
@@ -109,8 +104,7 @@ def build_venue_data(
             or place.get("website_url")
             or place.get("url")
         ),
-        "addressComponents": place.get("addressComponents", [])
-        or place.get("address_components", []),
+        "addressComponents": place.get("addressComponents", []),
         "editorial_summary": editorial_summary or "",
         "user_rating_count": place.get("userRatingCount") or place.get("user_rating_count"),
     }

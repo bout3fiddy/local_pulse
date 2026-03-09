@@ -21,7 +21,6 @@ vi.mock('@/lib/api/events', () => ({
 const buildDraft = (id: string, overrides: Partial<Draft> = {}): Draft => ({
   id,
   user_email: 'user@example.com',
-  image_storage_path: null,
   urls: [],
   ticket_url: null,
   location_hint: null,

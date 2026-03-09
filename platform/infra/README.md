@@ -1,62 +1,33 @@
 # Local Pulse Infrastructure
 
-Infrastructure and deployment for Local Pulse on Google Cloud.
+Production hosting runs on Railway. Dockerfiles live in `platform/infra/deploy/dockerfiles/`.
 
-## Operator entrypoints
+Runtime topology:
+- `frontend`: public runtime, ingestion APIs, MCP, `/health`
+- `enrichment-worker`: private HTTP service, `/health`
+- `queue-worker`: private background worker, `python -m local_pulse.enrichment_worker.queue_consumer`
 
-Use only these commands directly:
-- `./platform/infra/scripts/tf.sh <prod|staging> <init|plan|apply|output|...>`
-- `./platform/infra/scripts/release.sh staging`
-- `./platform/infra/scripts/release.sh promote`
-- `./platform/infra/scripts/release.sh suspend-staging`
-- `./platform/infra/scripts/export_runtime_config.sh --environment <prod|staging>`
-- `./platform/infra/scripts/ensure_secret_aliases.sh ...`
-- `./platform/infra/scripts/prune_artifact_registry.sh ...`
+`queue-worker` is the only service that runs startup migrations. `frontend` and `enrichment-worker` only verify that the database schema matches the repo head before serving traffic.
 
-`platform/infra/deploy/scripts/` and `platform/infra/deploy/dockerfiles/` are internal implementation used by `release.sh`.
+Canonical Railway operations:
 
-## Ownership model
+```bash
+# Read live service config
+railway environment config --json
 
-- OpenTofu (`platform/infra/`) owns infrastructure topology:
-  - service accounts + IAM
-  - Pub/Sub topology
-  - load balancer + domain mappings
-  - Cloud Run service resources
-- Deploy scripts own runtime rollout details:
-  - image build/push
-  - Cloud Run revision rollout and traffic controls
+# Update per-service config
+railway environment edit --service-config frontend build.dockerfilePath platform/infra/deploy/dockerfiles/Dockerfile.frontend
+railway environment edit --service-config enrichment-worker build.dockerfilePath platform/infra/deploy/dockerfiles/Dockerfile.enrichment
+railway environment edit --service-config queue-worker deploy.startCommand "python -m local_pulse.enrichment_worker.queue_consumer"
 
-## Runtime topology
+# Roll out code in production order
+railway up --service queue-worker --detach -m "<summary>"
+railway up --service enrichment-worker --detach -m "<summary>"
+railway up --service frontend --detach -m "<summary>"
 
-- `frontend` (includes frontend routes, ingestion APIs, MCP transport)
-- `enrichment-worker`
+# Roll back a service
+railway deployment list --service <service> --limit 10 --json
+railway redeploy --service <service> --yes
+```
 
-## Quickstart
-
-1. Copy env templates:
-   - `platform/infra/environments/<env>/backend.hcl.example -> backend.hcl`
-   - `platform/infra/environments/<env>/terraform.tfvars.example -> terraform.tfvars`
-2. Initialize: `./platform/infra/scripts/tf.sh <env> init`
-3. Plan: `./platform/infra/scripts/tf.sh <env> plan`
-4. Apply: `./platform/infra/scripts/tf.sh <env> apply`
-
-## Release flow
-
-1. Staging: `./platform/infra/scripts/release.sh staging --image-tag "$(git rev-parse --short HEAD)"`
-2. Promote: `./platform/infra/scripts/release.sh promote`
-
-`release.sh promote` always runs production OpenTofu apply and then suspends staging.
-
-## Canonical docs
-
-- `platform/infra/scripts/README.md` - command surface
-- `platform/infra/docs/release.md` - release flags and flow
-- `platform/infra/docs/variables.md` - tfvars and secret/version behavior
-- `platform/infra/docs/architecture.md` - structural model
-
-## Notes
-
-- Imperative provisioning scripts were removed; use OpenTofu apply.
-- `tf.sh` is OpenTofu-only and fails fast without `tofu`.
-- Artifact pruning keeps `10` versions per package by default (`PRUNE_ARTIFACT_KEEP_COUNT`).
-- Frontend assets are built during Docker build (local buildx or Cloud Build).
+Secrets stay out of the repo. Set them with `railway variable set ...` and inspect them with `railway variable list --json`.

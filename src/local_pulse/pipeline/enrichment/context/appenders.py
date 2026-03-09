@@ -45,13 +45,9 @@ def _format_top_tracks(
 
 
 def _extract_spotify_tracks(spotify_data: dict[str, Any]) -> list[dict[str, Any]]:
-    top_tracks_data = spotify_data.get("top_tracks", {})
-    if isinstance(top_tracks_data, dict):
-        tracks = top_tracks_data.get("tracks", [])
-    elif isinstance(top_tracks_data, list):
-        tracks = top_tracks_data
-    else:
-        tracks = []
+    tracks = spotify_data.get("top_tracks", [])
+    if not isinstance(tracks, list):
+        return []
     return [track for track in tracks if isinstance(track, dict)]
 
 
@@ -96,9 +92,8 @@ def append_spotify_section(context_doc: str, entity_name: str, spotify_data: dic
         logger.debug("No Spotify data to append for entity: %s", entity_name)
         return context_doc
 
-    external_urls = spotify_data.get("external_urls", {})
     embed_urls = spotify_data.get("embed_urls", {})
-    spotify_url = external_urls.get("spotify", "") or spotify_data.get("url", "")
+    spotify_url = spotify_data.get("url", "")
 
     embed_url = embed_urls.get("spotify_embed", "") or spotify_data.get("embed_url", "")
     if not embed_url and spotify_url:
@@ -106,12 +101,9 @@ def append_spotify_section(context_doc: str, entity_name: str, spotify_data: dic
         embed_url = generated.get("spotify_embed", "")
 
     genres = spotify_data.get("genres", [])
-    followers = spotify_data.get("followers", {})
-    follower_count = (
-        followers.get("total", 0)
-        if isinstance(followers, dict)
-        else (followers if isinstance(followers, int) else 0)
-    )
+    follower_count = spotify_data.get("followers", 0)
+    if not isinstance(follower_count, int):
+        follower_count = 0
     popularity = spotify_data.get("popularity", 0)
 
     tracks_text = _format_top_tracks(
@@ -207,16 +199,12 @@ def append_google_places_section(
 
     provider = places_data.get("provider")
     header = "GOOGLE_PLACES" if not provider or provider == "google_places" else "VENUE_LOOKUP"
-    address = places_data.get("address", "") or places_data.get("formattedAddress", "")
-    website = places_data.get("website", "") or places_data.get("websiteUri", "")
-    phone = (
-        places_data.get("phone", "")
-        or places_data.get("phone_international", "")
-        or places_data.get("internationalPhoneNumber", "")
-    )
+    address = places_data.get("address", "")
+    website = places_data.get("website", "")
+    phone = places_data.get("phone", "")
     rating = places_data.get("rating", 0)
-    review_count = places_data.get("user_rating_count", 0) or places_data.get("userRatingCount", 0)
-    google_maps_uri = places_data.get("google_maps_uri", "") or places_data.get("googleMapsUri", "")
+    review_count = places_data.get("user_rating_count", 0)
+    google_maps_uri = places_data.get("google_maps_uri", "")
     editorial_summary = places_data.get("editorial_summary", "")
     venue_types = places_data.get("types", [])
 

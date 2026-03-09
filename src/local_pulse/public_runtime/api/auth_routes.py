@@ -1,0 +1,169 @@
+"""Authentication configuration and OAuth callback routes."""
+
+import logging
+from typing import Any
+
+from fastapi import APIRouter, Query, Request, Response
+from fastapi.responses import RedirectResponse
+from workos import WorkOSClient
+
+from local_pulse.public_runtime.config import get_auth_config_values
+from local_pulse.shared.auth import get_auth_bypass_user, resolve_user_from_access_token
+from local_pulse.shared.auth_config import build_auth_config_payload
+from local_pulse.shared.settings import settings
+
+logger = logging.getLogger(__name__)
+router = APIRouter()
+
+_SESSION_COOKIE_NAME = "wos-session"
+_SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 7  # 7 days
+_workos_client: WorkOSClient | None = None
+
+
+def _get_workos_client() -> WorkOSClient:
+    global _workos_client
+    if _workos_client is None:
+        _workos_client = WorkOSClient(
+            api_key=settings.workos_api_key,
+            client_id=settings.workos_client_id,
+        )
+    return _workos_client
+
+
+def _set_session_cookie(response: Response, sealed_session: str) -> None:
+    """Set the encrypted session cookie on a response."""
+    response.set_cookie(
+        key=_SESSION_COOKIE_NAME,
+        value=sealed_session,
+        path="/",
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        max_age=_SESSION_COOKIE_MAX_AGE,
+    )
+
+
+def _clear_session_cookie(response: Response) -> None:
+    """Remove the sealed session cookie from the response."""
+    response.delete_cookie(_SESSION_COOKIE_NAME, path="/")
+
+
+def _unauthenticated_refresh_response() -> Response:
+    """Return a no-content refresh response for anonymous/expired sessions."""
+    response = Response(status_code=204)
+    _clear_session_cookie(response)
+    return response
+
+
+def _serialize_refresh_user_timestamp(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return value
+    isoformat = getattr(value, "isoformat", None)
+    if callable(isoformat):
+        return isoformat()
+    return None
+
+
+@router.get("/api/auth/config")
+async def get_auth_config(request: Request) -> dict[str, Any]:
+    """
+    Get authentication configuration for frontend.
+
+    Returns WorkOS auth configuration.
+    """
+    return build_auth_config_payload(
+        values=get_auth_config_values(),
+        bypass_user=get_auth_bypass_user(),
+        bypass_token=settings.auth_bypass_token,
+        session_cookie_present=bool(request.cookies.get(_SESSION_COOKIE_NAME)),
+    )
+
+
+@router.get("/auth/callback")
+async def auth_callback(
+    code: str = Query(...),
+    state: str | None = Query(None),
+) -> Response:
+    """Handle WorkOS OAuth callback: exchange code for session."""
+    try:
+        workos = _get_workos_client()
+        auth_response = workos.user_management.authenticate_with_code(
+            code=code,
+            session={
+                "seal_session": True,
+                "cookie_password": settings.workos_cookie_password,
+            },
+        )
+        # Validate redirect to prevent open-redirect attacks
+        redirect_url = state or "/"
+        if not redirect_url.startswith("/") or redirect_url.startswith("//"):
+            redirect_url = "/"
+        response = RedirectResponse(url=redirect_url, status_code=302)
+        _set_session_cookie(response, auth_response.sealed_session)
+        return response
+    except Exception as exc:
+        logger.error("Auth callback failed: %s", exc)
+        return RedirectResponse(url="/?auth_error=1", status_code=302)
+
+
+@router.get("/auth/logout")
+async def auth_logout(
+    request: Request,
+) -> Response:
+    """Log out: clear session cookie and redirect to WorkOS logout."""
+    workos = _get_workos_client()
+    cookie = request.cookies.get(_SESSION_COOKIE_NAME)
+    redirect_url = "/"
+    if cookie and settings.workos_cookie_password:
+        try:
+            session = workos.user_management.load_sealed_session(
+                sealed_session=cookie,
+                cookie_password=settings.workos_cookie_password,
+            )
+            redirect_url = session.get_logout_url()
+        except Exception:
+            pass
+    response = RedirectResponse(url=redirect_url, status_code=302)
+    _clear_session_cookie(response)
+    return response
+
+
+@router.post("/auth/refresh", response_model=None)
+async def auth_refresh(request: Request, response: Response) -> Response | dict[str, Any]:
+    """Refresh the WorkOS session and return a new access token."""
+    cookie = request.cookies.get(_SESSION_COOKIE_NAME)
+    if not cookie:
+        return _unauthenticated_refresh_response()
+
+    workos = _get_workos_client()
+    try:
+        session = workos.user_management.load_sealed_session(
+            sealed_session=cookie,
+            cookie_password=settings.workos_cookie_password,
+        )
+        result = session.refresh()
+        if not result.authenticated:
+            return _unauthenticated_refresh_response()
+
+        _set_session_cookie(response, result.sealed_session)
+        resolved_user = await resolve_user_from_access_token(result.access_token)
+        refreshed_user = getattr(result, "user", None)
+        return {
+            "access_token": result.access_token,
+            "expires_in": 300,
+            "user": {
+                "id": str(resolved_user.get("id") or ""),
+                "email": str(resolved_user.get("email") or ""),
+                "created_at": _serialize_refresh_user_timestamp(
+                    getattr(refreshed_user, "created_at", None)
+                ),
+                "last_sign_in_at": _serialize_refresh_user_timestamp(
+                    getattr(refreshed_user, "last_sign_in_at", None)
+                ),
+            },
+        }
+    except Exception as exc:
+        logger.info("Session refresh treated as signed-out state: %s", exc)
+        return _unauthenticated_refresh_response()

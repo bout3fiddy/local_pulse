@@ -1,4 +1,5 @@
 import type { JSX } from 'solid-js';
+import { cn } from '../../lib/solidui-utils';
 
 type SkeletonRounded = 'none' | 'sm' | 'md' | 'lg' | 'full';
 
@@ -22,12 +23,14 @@ function Skeleton(props: SkeletonProps): JSX.Element {
   const height = () => props.height ?? 'h-4';
   const rounded = () => props.rounded ?? 'md';
 
-  const classes = () => {
-    const base = 'bg-bg-tertiary animate-pulse';
-    const roundedClass = roundedClasses[rounded()];
-    const custom = props.class ?? '';
-    return `${width()} ${height()} ${base} ${roundedClass} ${custom}`.trim();
-  };
+  const classes = () =>
+    cn(
+      width(),
+      height(),
+      'bg-bg-tertiary animate-pulse',
+      roundedClasses[rounded()],
+      props.class,
+    );
 
   return <div class={classes()} />;
 }

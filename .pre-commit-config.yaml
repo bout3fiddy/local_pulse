@@ -31,7 +31,7 @@ repos:
     hooks:
       - id: vulture
         name: "vulture - Dead code detection"
-        entry: uv run vulture src/local_pulse/ services/ --min-confidence 80
+        entry: uv run vulture src/local_pulse/ services/ vulture_whitelist.py --min-confidence 80
         language: system
         files: \.py$
         pass_filenames: false
@@ -77,14 +77,14 @@ repos:
         name: "design-tokens - Color token validation"
         entry: bash -c 'cd services/public-runtime && bun run lint:tokens'
         language: system
-        files: ^services/public-runtime/src/.*\.(ts|tsx|css)$
+        files: ^(services/public-runtime/src/.*\.(ts|tsx|css)|libs/web/design-system/styles/.*\.css)$
         pass_filenames: false
 
       - id: ui-guardrails
         name: "ui-guardrails - Modal and CSS drift checks"
         entry: bash -c 'cd services/public-runtime && bun run lint:ui'
         language: system
-        files: ^services/public-runtime/src/.*\.(ts|tsx|css)$
+        files: ^(services/public-runtime/src/.*\.(ts|tsx|css)|libs/web/design-system/styles/.*\.css)$
         pass_filenames: false
 
   # ============================================

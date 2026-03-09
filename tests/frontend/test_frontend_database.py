@@ -2,20 +2,21 @@
 
 
 import os
+from collections.abc import Callable
 from datetime import datetime
 from types import SimpleNamespace
-from typing import Any, Callable
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-TEST_SUPABASE_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
-os.environ.setdefault("SUPABASE_DATABASE_URL", TEST_SUPABASE_DATABASE_URL)
+TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
+os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
 import pytest
 
 import local_pulse.public_runtime.database as database_module
 from local_pulse.public_runtime.database import Database
 from local_pulse.public_runtime.repositories.profile_repository import _UNSET
-from local_pulse.shared.constants import DRAFT_STATUS_READY
+from local_pulse.shared.status_constants import DRAFT_STATUS_READY
 
 MOCK_FILE_PATH = "file.jpg"
 SEARCH_QUERY = "techno"
@@ -309,7 +310,7 @@ async def test_connect_requires_database_url() -> None:
     missing_settings = SimpleNamespace(database_url=None)
 
     with patch("local_pulse.public_runtime.database.settings", missing_settings):
-        with pytest.raises(ValueError, match="SUPABASE_DATABASE_URL"):
+        with pytest.raises(ValueError, match="DATABASE_URL"):
             await database.connect()
 
 
@@ -901,11 +902,11 @@ def test_row_matches_slug_city_mismatch(
     assert db._row_matches_slug(row, "amsterdam", "cool-show") is False
 
 
-def test_extract_city_from_row_address_components_old(db: Database) -> None:
+def test_extract_city_from_row_address_components_canonical(db: Database) -> None:
     row = {
         "venue_google_places_text": {
-            "address_components": [
-                {"types": ["locality"], "longText": None, "long_name": "Lisbon"},
+            "addressComponents": [
+                {"types": ["locality"], "longText": "Lisbon"},
             ]
         }
     }

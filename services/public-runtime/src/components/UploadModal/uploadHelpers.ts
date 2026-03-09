@@ -1,4 +1,5 @@
 import type { UploadMediaItem, UploadMediaType, UploadState } from './types';
+import { resolvePrimaryMedia } from './uploadStateUtils';
 import { fetchMediaBlob } from '@/lib/api';
 
 interface UploadImageOptions {
@@ -15,14 +16,6 @@ export interface ResolvedUploadMediaItem {
 export interface ResolvedUploadMedia {
   primary: ResolvedUploadMediaItem;
   additional: ResolvedUploadMediaItem[];
-}
-
-function resolvePrimaryMedia(state: UploadState): UploadMediaItem | null {
-  if (state.primaryMediaId) {
-    const found = state.media.find((item) => item.id === state.primaryMediaId);
-    if (found) return found;
-  }
-  return state.media.find((item) => item.isPrimary) ?? state.media[0] ?? null;
 }
 
 async function resolveMediaBlob(
@@ -48,7 +41,7 @@ export async function resolveUploadMedia(
   state: UploadState,
   options: UploadImageOptions = {}
 ): Promise<ResolvedUploadMedia> {
-  const primaryMedia = resolvePrimaryMedia(state);
+  const primaryMedia = resolvePrimaryMedia(state.media, state.primaryMediaId);
   if (!primaryMedia) {
     throw new Error('No media to upload');
   }

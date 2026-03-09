@@ -81,7 +81,6 @@ vi.mock('@/utils/event', async (importOriginal) => {
     ...actual,
     createEventSlug: (event: EventSummary) => `slug-${event.poster_id}`,
     getUrlEventSlug: () => 'slug-1',
-    canonicalizeEventSlugFromQueryParam: () => null,
     findEventBySlug: (_events: EventSummary[], slug: string) =>
       slug === 'slug-1' ? _events[0] : null,
     getDisplayLocation: () => '',
@@ -122,6 +121,13 @@ vi.mock('./landing/useLandingSearch', () => ({
     handleSearchSubmit: vi.fn(),
     handleSearchClear: vi.fn(),
     handleSearchRetry: vi.fn(),
+  }),
+  useLandingEventFilters: () => ({
+    sourceEvents: () => [],
+    nonPastEvents: () => [],
+    pastEvents: () => [],
+    topEventTypeTabs: () => [],
+    visibleEvents: () => [],
   }),
 }));
 

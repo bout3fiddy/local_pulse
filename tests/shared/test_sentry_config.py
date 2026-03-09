@@ -34,6 +34,18 @@ def test_init_sentry_initializes_for_production() -> None:
     assert call_kwargs["server_name"] == SERVICE_NAME
 
 
+def test_init_sentry_strips_quoted_dsn_before_initializing() -> None:
+    """Quoted DSNs from environment exports should not break startup."""
+    with (
+        patch("local_pulse.shared.sentry_config.get_environment", return_value="production"),
+        patch("local_pulse.shared.sentry_config.sentry_sdk.init") as sentry_init,
+    ):
+        init_sentry(service_name=SERVICE_NAME, dsn=f'"{TEST_DSN}"')
+
+    sentry_init.assert_called_once()
+    assert sentry_init.call_args.kwargs["dsn"] == TEST_DSN
+
+
 def test_init_sentry_registers_expected_transaction_filter() -> None:
     """Health transactions should be filtered out before send."""
     with (

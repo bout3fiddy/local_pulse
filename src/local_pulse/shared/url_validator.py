@@ -10,7 +10,6 @@ from urllib.parse import ParseResult, urlparse
 import httpx
 import requests
 
-from local_pulse.shared.environment import is_cloud_run
 from local_pulse.shared.http_client import async_http_client
 from local_pulse.shared.settings import settings
 
@@ -51,18 +50,18 @@ class URLValidationError(Exception):
 
 def _is_local_urls_allowed(*, allow_local_override: bool | None = None) -> bool:
     if allow_local_override is not None:
-        if is_cloud_run() and allow_local_override:
+        if not settings.local_mode and allow_local_override:
             logger.warning(
-                "SECURITY: allow_local_urls override ignored in Cloud Run. "
-                "Localhost URLs are ALWAYS blocked in production."
+                "SECURITY: allow_local_urls override ignored in production mode. "
+                "Localhost URLs are ALWAYS blocked when LOCAL_MODE is disabled."
             )
             return False
         return allow_local_override
-    if is_cloud_run():
+    if not settings.local_mode:
         if settings.allow_local_urls:
             logger.warning(
-                "SECURITY: ALLOW_LOCAL_URLS is set but ignored in Cloud Run. "
-                "Localhost URLs are ALWAYS blocked in production."
+                "SECURITY: ALLOW_LOCAL_URLS is set but ignored in production mode. "
+                "Localhost URLs are ALWAYS blocked when LOCAL_MODE is disabled."
             )
         return False
     return settings.allow_local_urls

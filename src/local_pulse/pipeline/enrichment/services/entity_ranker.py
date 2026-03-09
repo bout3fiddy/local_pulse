@@ -4,8 +4,11 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
+from local_pulse.pipeline.enrichment.constants import (
+    DEFAULT_ENRICHED_ENTITY_LIMIT,
+    MAX_ENRICHED_ENTITY_LIMIT,
+)
 from local_pulse.pipeline.enrichment.services.entity_validator import EntityValidator
-from local_pulse.shared.constants import DEFAULT_ENRICHED_ENTITY_LIMIT, MAX_ENRICHED_ENTITY_LIMIT
 from local_pulse.shared.entity_types import EntityType
 
 logger = logging.getLogger(__name__)
