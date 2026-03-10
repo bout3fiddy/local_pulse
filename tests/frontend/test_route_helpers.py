@@ -159,3 +159,22 @@ async def test_resolve_runtime_user_from_token_raises_500_for_auth_db_failures(
 
     assert exc_info.value.status_code == 500
     assert exc_info.value.detail == "Database unavailable"
+
+
+@pytest.mark.asyncio
+async def test_resolve_runtime_user_from_token_keeps_invalid_tokens_as_401(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from local_pulse.public_runtime.api import _route_helpers
+
+    monkeypatch.setattr(
+        _route_helpers,
+        "resolve_user_from_access_token",
+        AsyncMock(side_effect=ValueError("invalid iss claim")),
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await _resolve_runtime_user_from_token("token-123")
+
+    assert exc_info.value.status_code == 401
+    assert exc_info.value.detail == "Authentication failed"

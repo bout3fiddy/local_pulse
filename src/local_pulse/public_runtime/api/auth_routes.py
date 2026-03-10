@@ -11,7 +11,7 @@ from local_pulse.public_runtime.config import get_auth_config_values
 from local_pulse.shared.auth import get_auth_bypass_user, resolve_user_from_access_token
 from local_pulse.shared.auth_config import build_auth_config_payload
 from local_pulse.shared.settings import settings
-from local_pulse.shared.workos_auth import verify_workos_token
+from local_pulse.shared.workos_auth import is_workos_token_validation_error, verify_workos_token
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -156,7 +156,11 @@ async def _resolve_refresh_user(
     """
     try:
         return await resolve_user_from_access_token(access_token, fallback_email=fallback_email)
+    except HTTPException:
+        raise
     except Exception as exc:
+        if is_workos_token_validation_error(exc):
+            raise
         logger.warning(
             "Refresh user resolution failed; falling back to WorkOS claims: %s",
             exc,
@@ -303,10 +307,19 @@ async def auth_refresh(request: Request, response: Response) -> Response | dict[
     _set_session_cookie(response, refreshed_sealed_session)
     refreshed_user = getattr(result, "user", None)
     refreshed_user_email = getattr(refreshed_user, "email", None)
-    resolved_user = await _resolve_refresh_user(
-        access_token,
-        fallback_email=refreshed_user_email,
-    )
+    try:
+        resolved_user = await _resolve_refresh_user(
+            access_token,
+            fallback_email=refreshed_user_email,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        if is_workos_token_validation_error(exc):
+            logger.info("Refreshed access token invalid; treating session as signed out: %s", exc)
+            return _unauthenticated_refresh_response()
+        logger.error("Session refresh unavailable: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail="Session refresh unavailable") from exc
     return {
         "access_token": access_token,
         "expires_in": 300,

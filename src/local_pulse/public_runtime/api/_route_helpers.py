@@ -24,6 +24,7 @@ from local_pulse.shared.auth import (
     resolve_user_from_access_token,
 )
 from local_pulse.shared.error_messages import AuthErrorMessages
+from local_pulse.shared.workos_auth import is_workos_token_validation_error
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T")
@@ -73,6 +74,9 @@ async def _resolve_runtime_user_from_token(token: str) -> dict[str, Any]:
     except HTTPException:
         raise
     except Exception as exc:
+        if is_workos_token_validation_error(exc):
+            logger.warning("Auth verification failed: %s", exc, exc_info=True)
+            raise HTTPException(status_code=401, detail="Authentication failed") from exc
         logger.error("Auth infrastructure error: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail="Database unavailable") from exc
 

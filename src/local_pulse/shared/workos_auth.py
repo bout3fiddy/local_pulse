@@ -6,7 +6,13 @@ import uuid
 from typing import Any
 
 from joserfc import jwt
-from joserfc.errors import BadSignatureError, InvalidKeyIdError, MissingKeyError
+from joserfc.errors import (
+    BadSignatureError,
+    ExpiredTokenError,
+    InvalidKeyIdError,
+    MissingClaimError,
+    MissingKeyError,
+)
 from joserfc.jwk import KeySet
 from joserfc.jwt import JWTClaimsRegistry
 
@@ -21,6 +27,14 @@ _jwks_cache_time: float = 0.0
 JWKS_CACHE_TTL_SECONDS = 3600  # 1 hour
 WORKOS_ISSUER = "https://api.workos.com/"
 WORKOS_AUTHKIT_TOKEN_AUDIENCE = "https://api.workos.com/x/authkit"
+WORKOS_TOKEN_VALIDATION_EXCEPTIONS = (
+    BadSignatureError,
+    ExpiredTokenError,
+    InvalidKeyIdError,
+    MissingClaimError,
+    MissingKeyError,
+    ValueError,
+)
 
 
 def _normalize_issuer(value: str) -> str:
@@ -173,6 +187,11 @@ async def verify_workos_token(token: str, *, _is_retry: bool = False) -> dict[st
             "permissions": payload.get("permissions", []),
         },
     }
+
+
+def is_workos_token_validation_error(exc: Exception) -> bool:
+    """Return whether an exception came from JWT verification/claim validation."""
+    return isinstance(exc, WORKOS_TOKEN_VALIDATION_EXCEPTIONS)
 
 
 async def resolve_internal_user_id(
