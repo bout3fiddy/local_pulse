@@ -24,6 +24,23 @@ class SessionRefreshServerError(RuntimeError):
     """Raised when the server cannot safely complete a session refresh."""
 
 
+def _unseal_session_payload(session: Any, sealed_session: str) -> dict[str, Any]:
+    """Unseal a WorkOS session cookie payload for manual refresh fallback."""
+    if not settings.workos_cookie_password:
+        raise SessionRefreshServerError(
+            "WORKOS_COOKIE_PASSWORD is required to unseal WorkOS sessions"
+        )
+
+    unseal_data = getattr(session, "unseal_data", None)
+    if not callable(unseal_data):
+        raise SessionRefreshServerError("Loaded WorkOS session cannot unseal session data")
+
+    payload = unseal_data(sealed_session, settings.workos_cookie_password)
+    if not isinstance(payload, dict):
+        raise SessionRefreshServerError("Unsealed WorkOS session payload is invalid")
+    return payload
+
+
 def _get_workos_client() -> WorkOSClient:
     global _workos_client
     if _workos_client is None:
@@ -70,25 +87,46 @@ def _extract_refresh_access_token(session: Any, refresh_result: Any) -> str:
     if isinstance(access_token, str) and access_token.strip():
         return access_token
 
-    sealed_session = getattr(refresh_result, "sealed_session", None)
-    if not isinstance(sealed_session, str) or not sealed_session.strip():
-        raise SessionRefreshServerError("Refresh result missing sealed session")
-    if not settings.workos_cookie_password:
-        raise SessionRefreshServerError(
-            "WORKOS_COOKIE_PASSWORD is required to unseal WorkOS sessions"
-        )
-
-    unseal_data = getattr(session, "unseal_data", None)
-    if not callable(unseal_data):
-        raise SessionRefreshServerError(
-            "Loaded WorkOS session cannot unseal refreshed session data"
-        )
-
-    session_payload = unseal_data(sealed_session, settings.workos_cookie_password)
+    sealed_session = _extract_refresh_sealed_session(refresh_result)
+    session_payload = _unseal_session_payload(session, sealed_session)
     resolved_access_token = session_payload.get("access_token")
     if not isinstance(resolved_access_token, str) or not resolved_access_token.strip():
         raise SessionRefreshServerError("Refreshed sealed session missing access_token")
     return resolved_access_token
+
+
+def _extract_refresh_sealed_session(refresh_result: Any) -> str:
+    """Resolve the refreshed sealed session across WorkOS response shapes."""
+    sealed_session = getattr(refresh_result, "sealed_session", None)
+    if not isinstance(sealed_session, str) or not sealed_session.strip():
+        raise SessionRefreshServerError("Refresh result missing sealed session")
+    return sealed_session
+
+
+def _extract_refresh_token(session: Any, sealed_session: str) -> str:
+    """Resolve the refresh token from a sealed WorkOS session cookie."""
+    session_payload = _unseal_session_payload(session, sealed_session)
+    refresh_token = session_payload.get("refresh_token")
+    if not isinstance(refresh_token, str) or not refresh_token.strip():
+        raise SessionRefreshServerError("Sealed session missing refresh_token")
+    return refresh_token
+
+
+def _refresh_session_via_refresh_token(
+    *,
+    workos: WorkOSClient,
+    session: Any,
+    sealed_session: str,
+) -> Any:
+    """Fallback refresh flow for SDK versions that fail inside Session.refresh()."""
+    refresh_token = _extract_refresh_token(session, sealed_session)
+    return workos.user_management.authenticate_with_refresh_token(
+        refresh_token=refresh_token,
+        session={
+            "seal_session": True,
+            "cookie_password": settings.workos_cookie_password,
+        },
+    )
 
 
 def _serialize_refresh_user_timestamp(value: Any) -> str | None:
@@ -184,22 +222,51 @@ async def auth_refresh(request: Request, response: Response) -> Response | dict[
             sealed_session=cookie,
             cookie_password=settings.workos_cookie_password,
         )
-        result = session.refresh()
-        if not result.authenticated:
-            return _unauthenticated_refresh_response()
     except HTTPException:
         raise
     except Exception as exc:
         logger.info("Session refresh treated as signed-out state: %s", exc)
         return _unauthenticated_refresh_response()
 
+    result: Any
+    fallback_to_manual_refresh = False
+    try:
+        result = session.refresh()
+        if not result.authenticated:
+            fallback_to_manual_refresh = isinstance(getattr(result, "reason", None), str)
+            if not fallback_to_manual_refresh:
+                return _unauthenticated_refresh_response()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("Session.refresh() failed; retrying via refresh token: %s", exc)
+        fallback_to_manual_refresh = True
+        result = None
+
+    if fallback_to_manual_refresh:
+        try:
+            result = _refresh_session_via_refresh_token(
+                workos=workos,
+                session=session,
+                sealed_session=cookie,
+            )
+        except HTTPException:
+            raise
+        except SessionRefreshServerError as exc:
+            logger.error("Session refresh unavailable: %s", exc, exc_info=True)
+            raise HTTPException(status_code=500, detail="Session refresh unavailable") from exc
+        except Exception as exc:
+            logger.info("Manual session refresh treated as signed-out state: %s", exc)
+            return _unauthenticated_refresh_response()
+
     try:
         access_token = _extract_refresh_access_token(session, result)
+        refreshed_sealed_session = _extract_refresh_sealed_session(result)
     except SessionRefreshServerError as exc:
         logger.error("Session refresh unavailable: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail="Session refresh unavailable") from exc
 
-    _set_session_cookie(response, result.sealed_session)
+    _set_session_cookie(response, refreshed_sealed_session)
     refreshed_user = getattr(result, "user", None)
     refreshed_user_email = getattr(refreshed_user, "email", None)
     resolved_user = await resolve_user_from_access_token(

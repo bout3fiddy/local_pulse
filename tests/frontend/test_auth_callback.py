@@ -244,6 +244,58 @@ async def test_auth_refresh_unseals_token_when_sdk_omits_top_level_access_token(
 
 
 @pytest.mark.asyncio
+async def test_auth_refresh_falls_back_to_manual_refresh_token_exchange(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Refresh retries with the sealed session refresh_token when Session.refresh() blows up."""
+    mock_session = MagicMock()
+    mock_session.refresh.side_effect = AttributeError(
+        "'RefreshWithSessionCookieSuccessResponse' object has no attribute 'access_token'"
+    )
+    mock_session.unseal_data.side_effect = [
+        {"refresh_token": "refresh-token-123"},
+    ]
+
+    manual_refresh_result = SimpleNamespace(
+        access_token="manual-access-token",
+        sealed_session="manual-sealed-session",
+        user=SimpleNamespace(
+            email="test@example.com",
+            created_at="2026-03-01T12:00:00Z",
+            last_sign_in_at="2026-03-02T12:00:00Z",
+        ),
+    )
+
+    mock_client = MagicMock()
+    mock_client.user_management.load_sealed_session.return_value = mock_session
+    mock_client.user_management.authenticate_with_refresh_token.return_value = manual_refresh_result
+    monkeypatch.setattr(auth_routes, "_get_workos_client", lambda: mock_client)
+    monkeypatch.setattr(auth_routes.settings, "workos_cookie_password", "test-password")
+    monkeypatch.setattr(
+        auth_routes,
+        "resolve_user_from_access_token",
+        AsyncMock(return_value={"id": "user-123", "email": "test@example.com"}),
+    )
+
+    mock_request = MagicMock()
+    mock_request.cookies = {"wos-session": "old-sealed-session"}
+    mock_response = MagicMock()
+
+    result = await auth_routes.auth_refresh(mock_request, mock_response)
+
+    assert result["access_token"] == "manual-access-token"
+    mock_client.user_management.authenticate_with_refresh_token.assert_called_once_with(
+        refresh_token="refresh-token-123",
+        session={"seal_session": True, "cookie_password": "test-password"},
+    )
+    mock_response.set_cookie.assert_called_once()
+    auth_routes.resolve_user_from_access_token.assert_awaited_once_with(
+        "manual-access-token",
+        fallback_email="test@example.com",
+    )
+
+
+@pytest.mark.asyncio
 async def test_auth_refresh_no_cookie_returns_204() -> None:
     """Missing session cookie returns 204 and clears the cookie."""
     mock_request = MagicMock()
