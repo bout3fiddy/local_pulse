@@ -73,8 +73,8 @@ async def _resolve_runtime_user_from_token(token: str) -> dict[str, Any]:
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error("Auth error: %s", exc, exc_info=True)
-        raise HTTPException(status_code=401, detail="Authentication failed") from exc
+        logger.error("Auth infrastructure error: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail="Database unavailable") from exc
 
 
 async def get_current_runtime_user(

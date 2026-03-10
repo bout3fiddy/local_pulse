@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 os.environ.setdefault("DATABASE_URL", "postgresql://user:pass@localhost:5432/localpulse")
 
 from local_pulse.public_runtime.api._route_helpers import (
+    _resolve_runtime_user_from_token,
     json_with_cache,
     require_db_pool,
     require_user_email,
@@ -125,3 +126,36 @@ async def test_run_timed_json_route_wraps_unexpected_errors() -> None:
         )
     assert exc_info.value.status_code == 500
     assert exc_info.value.detail == "Something failed"
+
+
+@pytest.mark.asyncio
+async def test_resolve_runtime_user_from_token_returns_resolved_user(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from local_pulse.public_runtime.api import _route_helpers
+
+    resolve_user = AsyncMock(return_value={"id": "user-123", "email": "test@example.com"})
+    monkeypatch.setattr(_route_helpers, "resolve_user_from_access_token", resolve_user)
+
+    result = await _resolve_runtime_user_from_token("token-123")
+
+    assert result == {"id": "user-123", "email": "test@example.com"}
+
+
+@pytest.mark.asyncio
+async def test_resolve_runtime_user_from_token_raises_500_for_auth_db_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from local_pulse.public_runtime.api import _route_helpers
+
+    monkeypatch.setattr(
+        _route_helpers,
+        "resolve_user_from_access_token",
+        AsyncMock(side_effect=RuntimeError("auth db unavailable")),
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await _resolve_runtime_user_from_token("token-123")
+
+    assert exc_info.value.status_code == 500
+    assert exc_info.value.detail == "Database unavailable"

@@ -163,6 +163,9 @@ async def _resolve_refresh_user(
             exc_info=True,
         )
         fallback_user = await verify_workos_token(access_token)
+        # The fallback token verifier only knows the WorkOS subject, not the
+        # internal UUID-backed user id expected by the frontend runtime.
+        fallback_user = {**fallback_user, "id": ""}
         if fallback_email and not fallback_user.get("email"):
             fallback_user = {**fallback_user, "email": fallback_email}
         return fallback_user

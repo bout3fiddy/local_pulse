@@ -338,7 +338,7 @@ async def test_auth_refresh_falls_back_to_verified_workos_claims_when_user_resol
 
     assert result["access_token"] == "new-access-token"
     assert result["user"] == {
-        "id": "workos-user-123",
+        "id": "",
         "email": "test@example.com",
         "created_at": "2026-03-01T12:00:00Z",
         "last_sign_in_at": "2026-03-02T12:00:00Z",
