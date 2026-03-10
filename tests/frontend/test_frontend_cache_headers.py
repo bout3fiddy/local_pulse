@@ -18,6 +18,7 @@ TEST_DATABASE_URL = "postgresql://user:pass@localhost:5432/localpulse"
 STATIC_ASSET_PATH = "/static/images/poster-wall.jpg"
 LOCAL_IMG_SRC_TOKEN = "http://127.0.0.1:*"
 LOCALHOST_IMG_SRC_TOKEN = "http://localhost:*"
+R2_PRECONNECT_ORIGIN = "https://pub-4d9c6122182048829bce73eacc0b75d1.r2.dev"
 
 
 def _build_frontend_client(
@@ -89,6 +90,15 @@ def test_csp_allows_wasm_eval_for_mcp_highlighting(monkeypatch: pytest.MonkeyPat
 
     csp_header = response.headers.get("Content-Security-Policy", "")
     assert "'wasm-unsafe-eval'" in csp_header
+
+
+def test_csp_allows_r2_preconnect_origin_for_fetches(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CSP connect-src should cover the preconnected R2 image origin."""
+    client = _build_frontend_client(monkeypatch)
+    response = client.get(STATIC_ASSET_PATH)
+
+    csp_header = response.headers.get("Content-Security-Policy", "")
+    assert R2_PRECONNECT_ORIGIN in csp_header
 
 
 def test_hsts_header_present_outside_local_mode(monkeypatch: pytest.MonkeyPatch) -> None:

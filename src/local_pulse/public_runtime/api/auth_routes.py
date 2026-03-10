@@ -261,7 +261,10 @@ async def auth_refresh(request: Request, response: Response) -> Response | dict[
     try:
         result = session.refresh()
         if not result.authenticated:
-            fallback_to_manual_refresh = isinstance(getattr(result, "reason", None), str)
+            fallback_reason = getattr(result, "reason", None)
+            fallback_to_manual_refresh = isinstance(fallback_reason, str) and bool(
+                fallback_reason.strip()
+            )
             if not fallback_to_manual_refresh:
                 return _unauthenticated_refresh_response()
     except HTTPException:

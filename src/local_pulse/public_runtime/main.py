@@ -10,6 +10,7 @@ import logging
 import os
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.gzip import GZipMiddleware
@@ -72,6 +73,17 @@ FRONTEND_ASSET_DIRS = ("assets", "icons", "static")
 FRONTEND_INDEX_FILENAME = "index.html"
 FRONTEND_SERVICE_WORKER_FILENAME = "sw.js"
 FRONTEND_RESERVED_SPA_ROOTS = {"api", "ingestion", "mcp"}
+FRONTEND_R2_PRECONNECT_ORIGIN = "https://pub-4d9c6122182048829bce73eacc0b75d1.r2.dev"
+
+
+def _origin_from_url(url: str | None) -> str | None:
+    """Return the origin portion of a configured public URL."""
+    if not url:
+        return None
+    parsed = urlparse(url)
+    if not parsed.scheme or not parsed.netloc:
+        return None
+    return f"{parsed.scheme}://{parsed.netloc}"
 
 
 def _frontend_security_headers(_request: Request) -> dict[str, str]:
@@ -80,6 +92,20 @@ def _frontend_security_headers(_request: Request) -> dict[str, str]:
         "'self' https://*.googleapis.com https://apis.google.com "
         "https://api.workos.com https://*.google-analytics.com"
     )
+    extra_connect_origins = list(
+        dict.fromkeys(
+            filter(
+                None,
+                (
+                    FRONTEND_R2_PRECONNECT_ORIGIN,
+                    _origin_from_url(settings.r2_public_url),
+                    _origin_from_url(settings.poster_cdn_public_url),
+                ),
+            )
+        )
+    )
+    if extra_connect_origins:
+        connect_src = f"{connect_src} {' '.join(extra_connect_origins)}"
     if settings.local_mode:
         connect_src = f"{connect_src} http://localhost:* ws://localhost:* http://127.0.0.1:*"
 

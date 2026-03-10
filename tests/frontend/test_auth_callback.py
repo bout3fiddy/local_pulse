@@ -383,6 +383,30 @@ async def test_auth_refresh_expired_session_returns_204(monkeypatch: pytest.Monk
 
 
 @pytest.mark.asyncio
+async def test_auth_refresh_empty_reason_does_not_trigger_manual_refresh(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Clean expiry responses with an empty reason should stay on the 204 path."""
+    mock_result = SimpleNamespace(authenticated=False, reason="")
+    mock_session = MagicMock()
+    mock_session.refresh.return_value = mock_result
+
+    mock_client = MagicMock()
+    mock_client.user_management.load_sealed_session.return_value = mock_session
+    monkeypatch.setattr(auth_routes, "_get_workos_client", lambda: mock_client)
+    monkeypatch.setattr(auth_routes.settings, "workos_cookie_password", "test-password")
+    manual_refresh = MagicMock(side_effect=AssertionError("manual refresh should not run"))
+    monkeypatch.setattr(auth_routes, "_refresh_session_via_refresh_token", manual_refresh)
+
+    mock_request = MagicMock()
+    mock_request.cookies = {"wos-session": "expired-session"}
+    response = await auth_routes.auth_refresh(mock_request, MagicMock())
+
+    assert response.status_code == 204
+    manual_refresh.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_auth_refresh_error_returns_204(monkeypatch: pytest.MonkeyPatch) -> None:
     """Invalid session data returns 204 and clears the cookie."""
     mock_client = MagicMock()

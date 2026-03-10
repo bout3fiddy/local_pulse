@@ -85,6 +85,20 @@ async def test_preserves_path_and_query_on_redirect() -> None:
 
 
 @pytest.mark.asyncio
+async def test_redirect_uses_canonical_https_scheme_even_when_request_arrives_over_http() -> None:
+    app = _build_app("https://localpulse.nl")
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://www.localpulse.nl",
+        follow_redirects=False,
+    ) as client:
+        response = await client.get("/events/e/test/?q=music")
+
+    assert response.status_code == 301
+    assert response.headers["location"] == "https://localpulse.nl/events/e/test/?q=music"
+
+
+@pytest.mark.asyncio
 async def test_health_path_skips_canonical_redirect() -> None:
     app = _build_app("https://localpulse.nl")
     async with AsyncClient(

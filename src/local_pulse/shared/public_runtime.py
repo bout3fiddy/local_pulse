@@ -27,7 +27,9 @@ class CanonicalHostMiddleware(BaseHTTPMiddleware):
         exempt_paths: tuple[str, ...] = ("/health",),
     ) -> None:  # type: ignore[no-untyped-def]
         super().__init__(app)
-        self._canonical_host = urlparse(site_url).hostname or ""
+        parsed_site = urlparse(site_url)
+        self._canonical_host = parsed_site.hostname or ""
+        self._canonical_scheme = parsed_site.scheme or "https"
         self._exempt_paths = exempt_paths
 
     async def dispatch(
@@ -40,7 +42,10 @@ class CanonicalHostMiddleware(BaseHTTPMiddleware):
 
         request_host = (request.headers.get("host") or "").split(":")[0].lower()
         if self._canonical_host and request_host and request_host != self._canonical_host:
-            target_url = request.url.replace(hostname=self._canonical_host)
+            target_url = request.url.replace(
+                hostname=self._canonical_host,
+                scheme=self._canonical_scheme,
+            )
             return RedirectResponse(url=str(target_url), status_code=301)
         return await call_next(request)
 

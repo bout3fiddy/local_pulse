@@ -214,6 +214,20 @@ describe('Landing', () => {
     expect(screen.getByText('Event Two')).toBeInTheDocument();
   });
 
+  it('does not keep the featured skeleton mounted after an empty featured load', async () => {
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
+    mockFetchEvents.mockResolvedValue(response);
+
+    renderLandingView(() => <Landing />);
+
+    expect(await screen.findByText('Event One')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByTestId('featured-carousel-skeleton')).not.toBeInTheDocument();
+    });
+  });
+
   it('applies filter and requests new data', async () => {
     const response: EventsResponse = buildLandingEventsResponse([
       buildLandingEvent('1', 'Event One'),
