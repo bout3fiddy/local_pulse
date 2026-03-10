@@ -5,6 +5,7 @@ import time
 import uuid
 from typing import Any
 
+import httpx
 from joserfc import jwt
 from joserfc.errors import (
     BadSignatureError,
@@ -31,6 +32,10 @@ WORKOS_AUTHKIT_TOKEN_AUDIENCE = "https://api.workos.com/x/authkit"
 
 class WorkOSTokenValidationError(ValueError):
     """Raised for local WorkOS token claim validation failures."""
+
+
+class WorkOSAuthInfrastructureError(RuntimeError):
+    """Raised when WorkOS verification infrastructure is unavailable."""
 
 
 WORKOS_TOKEN_VALIDATION_EXCEPTIONS = (
@@ -77,11 +82,16 @@ async def _fetch_jwks() -> KeySet:
     now = time.monotonic()
     if _jwks_cache and (now - _jwks_cache_time) < JWKS_CACHE_TTL_SECONDS:
         return _jwks_cache
-    async with async_http_client(timeout=10.0) as client:
-        response = await client.get(_get_jwks_url())
-        response.raise_for_status()
-        jwks_data = response.json()
-    _jwks_cache = KeySet.import_key_set(jwks_data)
+    try:
+        async with async_http_client(timeout=10.0) as client:
+            response = await client.get(_get_jwks_url())
+            response.raise_for_status()
+            jwks_data = response.json()
+        _jwks_cache = KeySet.import_key_set(jwks_data)
+    except httpx.HTTPError as exc:
+        raise WorkOSAuthInfrastructureError("Failed to fetch WorkOS JWKS") from exc
+    except (TypeError, ValueError) as exc:
+        raise WorkOSAuthInfrastructureError("Invalid WorkOS JWKS response") from exc
     _jwks_cache_time = now
     return _jwks_cache
 

@@ -304,7 +304,6 @@ async def auth_refresh(request: Request, response: Response) -> Response | dict[
         logger.error("Session refresh unavailable: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail="Session refresh unavailable") from exc
 
-    _set_session_cookie(response, refreshed_sealed_session)
     refreshed_user = getattr(result, "user", None)
     refreshed_user_email = getattr(refreshed_user, "email", None)
     try:
@@ -320,6 +319,7 @@ async def auth_refresh(request: Request, response: Response) -> Response | dict[
             return _unauthenticated_refresh_response()
         logger.error("Session refresh unavailable: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail="Session refresh unavailable") from exc
+    _set_session_cookie(response, refreshed_sealed_session)
     return {
         "access_token": access_token,
         "expires_in": 300,

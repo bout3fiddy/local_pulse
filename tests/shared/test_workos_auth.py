@@ -1,8 +1,10 @@
 """Tests for WorkOS JWT verification module."""
 
 import time
+from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 from joserfc.errors import BadSignatureError, ExpiredTokenError, MissingClaimError
 
@@ -10,6 +12,7 @@ from local_pulse.shared.workos_auth import (
     JWKS_CACHE_TTL_SECONDS,
     WORKOS_AUTHKIT_TOKEN_AUDIENCE,
     WORKOS_ISSUER,
+    WorkOSAuthInfrastructureError,
     WorkOSTokenValidationError,
     _fetch_jwks,
     clear_jwks_cache,
@@ -410,6 +413,27 @@ async def test_fetch_jwks_refetches_after_ttl() -> None:
 
     assert mock_client.get.call_count == 1
     assert result is new_keyset
+
+
+@pytest.mark.asyncio
+async def test_fetch_jwks_wraps_http_failures() -> None:
+    """JWKS transport failures should surface as auth infrastructure errors."""
+    request = httpx.Request("GET", "https://api.workos.com/sso/jwks/client_test123")
+
+    class _BrokenClient:
+        async def get(self, _url: str) -> None:
+            raise httpx.ConnectError("boom", request=request)
+
+    @asynccontextmanager
+    async def _broken_http_client(**_kwargs):
+        yield _BrokenClient()
+
+    with (
+        patch("local_pulse.shared.workos_auth.settings.workos_client_id", "client_test123"),
+        patch("local_pulse.shared.workos_auth.async_http_client", _broken_http_client),
+        pytest.raises(WorkOSAuthInfrastructureError, match="Failed to fetch WorkOS JWKS"),
+    ):
+        await _fetch_jwks()
 
 
 # ---------------------------------------------------------------------------

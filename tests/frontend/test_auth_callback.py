@@ -389,6 +389,43 @@ async def test_auth_refresh_invalid_refreshed_token_returns_204_without_claims_f
 
 
 @pytest.mark.asyncio
+async def test_auth_refresh_invalid_refreshed_token_does_not_set_new_cookie(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Invalid refreshed tokens should not write a fresh session cookie before sign-out."""
+    mock_result = SimpleNamespace(
+        authenticated=True,
+        access_token="new-access-token",
+        sealed_session="new-sealed-session",
+        user=SimpleNamespace(email="test@example.com"),
+    )
+    mock_session = MagicMock()
+    mock_session.refresh.return_value = mock_result
+
+    mock_client = MagicMock()
+    mock_client.user_management.load_sealed_session.return_value = mock_session
+    monkeypatch.setattr(auth_routes, "_get_workos_client", lambda: mock_client)
+    monkeypatch.setattr(auth_routes.settings, "workos_cookie_password", "test-password")
+    monkeypatch.setattr(
+        auth_routes,
+        "resolve_user_from_access_token",
+        AsyncMock(side_effect=WorkOSTokenValidationError("Invalid iss claim")),
+    )
+    verify_token = AsyncMock()
+    monkeypatch.setattr(auth_routes, "verify_workos_token", verify_token)
+
+    mock_request = MagicMock()
+    mock_request.cookies = {"wos-session": "old-sealed-session"}
+    mock_response = MagicMock()
+
+    response = await auth_routes.auth_refresh(mock_request, mock_response)
+
+    assert response.status_code == 204
+    mock_response.set_cookie.assert_not_called()
+    verify_token.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_auth_refresh_no_cookie_returns_204() -> None:
     """Missing session cookie returns 204 and clears the cookie."""
     mock_request = MagicMock()
