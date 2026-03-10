@@ -150,6 +150,7 @@ class AuthDomain(BaseModel):
     workos_client_id: str | None
     workos_cookie_password: str | None
     workos_redirect_uri: str | None
+    workos_token_issuer: str | None
 
 
 class MediaDomain(BaseModel):

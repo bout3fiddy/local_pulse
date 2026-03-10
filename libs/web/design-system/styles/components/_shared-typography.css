@@ -16,7 +16,8 @@
     padding-inline: 1.25rem; /* px-5 */
     padding-bottom: 0.5rem; /* pb-2 */
     font-family: var(--font-mono), monospace;
-    font-size: 0.75rem; /* text-xs */
+    font-size: 0.8125rem; /* 13px — clear step below title (14px) */
+    line-height: 1.5;
     color: hsl(var(--fg-tertiary));
   }
 

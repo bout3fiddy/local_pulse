@@ -114,6 +114,7 @@ class R2StorageBackend:
                 Key=normalized_key,
                 Body=source_file,
                 ContentType=content_type,
+                CacheControl="public, max-age=31536000, immutable",
             )
 
         public_url = self.get_public_url(normalized_key)

@@ -5,7 +5,7 @@ services:
   postgres:
     image: pgvector/pgvector:pg16
     ports:
-      - "54322:5432"
+      - "${LOCAL_POSTGRES_PORT:-55432}:5432"
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres  # gitleaks:allow pragma: allowlist secret

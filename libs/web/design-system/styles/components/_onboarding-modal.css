@@ -3,28 +3,33 @@
 @layer components {
   /* ==========================================
      ONBOARDING MODAL
-     8px grid system, tight proportions
+     8px grid system, 24px horizontal padding
      ========================================== */
+
+  /* Override shared subtitle to match 24px body padding */
+  .onboarding-subtitle {
+    padding-inline: 1.5rem;
+  }
 
   .onboarding-body {
     display: flex;
     flex-direction: column;
-    gap: 24px;
-    padding: 24px;
+    gap: 32px;
+    padding: 8px 24px 24px;
   }
 
   .onboarding-field {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
 
   .onboarding-label {
     font-family: var(--font-mono);
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.14em;
+    letter-spacing: 0.12em;
     color: var(--color-fg-primary);
   }
 
@@ -46,7 +51,7 @@
   /* Input field */
   .onboarding-input {
     height: 48px;
-    padding: 0 14px;
+    padding: 0 16px;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-default);
     background: var(--color-bg-primary);
@@ -64,6 +69,11 @@
     outline: none;
     border-color: var(--color-action-primary);
     box-shadow: 0 0 0 2px rgba(45, 118, 243, 0.12);
+  }
+
+  .onboarding-input:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
   }
 
   /* Tags input container */
@@ -98,14 +108,16 @@
     font-size: 0.75rem;
     font-weight: 500;
     color: white;
+    max-width: 100%;
+    overflow: hidden;
   }
 
   .onboarding-tag-remove {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 16px;
-    height: 16px;
+    width: 20px;
+    height: 20px;
     padding: 0;
     border: none;
     border-radius: 50%;
@@ -114,6 +126,7 @@
     font-size: 14px;
     line-height: 1;
     cursor: pointer;
+    flex-shrink: 0;
     transition: background 0.15s ease;
   }
 
@@ -143,14 +156,14 @@
   .onboarding-profile-row {
     display: flex;
     gap: 24px;
-    align-items: center;
+    align-items: flex-start;
   }
 
   .onboarding-profile-fields {
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 24px;
     min-width: 0;
   }
 
@@ -284,7 +297,36 @@
     align-items: center;
     justify-content: flex-end;
     gap: 12px;
-    padding: 16px 24px;
-    border-top: 1px solid var(--color-border);
+    padding: 20px 24px;
+  }
+
+  /* ==========================================
+     RESPONSIVE: MOBILE (< 480px)
+     Stack avatar above fields, full-width inputs
+     ========================================== */
+  @media (max-width: 480px) {
+    .onboarding-body {
+      padding: 8px 20px 20px;
+      gap: 24px;
+    }
+
+    .onboarding-profile-row {
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .onboarding-profile-fields {
+      width: 100%;
+      gap: 20px;
+    }
+
+    .onboarding-subtitle {
+      padding-inline: 1.25rem;
+    }
+
+    .onboarding-actions {
+      padding: 16px 20px;
+    }
   }
 }

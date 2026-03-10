@@ -294,12 +294,15 @@ In development, Vite proxies `/api/*` requests to FastAPI. In production, both a
 
 This script starts:
 
-- local Postgres on `localhost:54322`
+- local Postgres on `localhost:55432` by default
 - local MinIO on `localhost:9000`
+- queue worker for startup migrations and Postgres job polling
 - FastAPI API on `localhost:8000`
 - ingestion API on `localhost:8001`
 - MCP API on `localhost:8004`
 - Vite dev server on `localhost:3000`
+
+If `55432` is already in use, the script will automatically try `55433` and `55434`. You can also override the database port explicitly with `LOCAL_POSTGRES_PORT=<port> ./scripts/local/start.sh`.
 
 **Access the application:**
 

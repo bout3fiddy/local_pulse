@@ -4,13 +4,17 @@ Local Pulse Frontend Web Application.
 @summary: FastAPI server for displaying enriched event data from Cloud SQL.
 """
 
+import html
+import json
 import logging
 import os
 from collections.abc import Awaitable, Callable
 from pathlib import Path
+from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import FileResponse, Response
 
@@ -41,6 +45,7 @@ from local_pulse.public_runtime.database import db
 from local_pulse.shared.db_utils import mask_database_url
 from local_pulse.shared.fastapi_app import configure_logging
 from local_pulse.shared.public_runtime import (
+    CanonicalHostMiddleware,
     SecurityHeadersMiddleware,
     resolve_spa_fallback_response,
 )
@@ -68,22 +73,49 @@ FRONTEND_ASSET_DIRS = ("assets", "icons", "static")
 FRONTEND_INDEX_FILENAME = "index.html"
 FRONTEND_SERVICE_WORKER_FILENAME = "sw.js"
 FRONTEND_RESERVED_SPA_ROOTS = {"api", "ingestion", "mcp"}
+FRONTEND_R2_PRECONNECT_ORIGIN = "https://pub-4d9c6122182048829bce73eacc0b75d1.r2.dev"
+
+
+def _origin_from_url(url: str | None) -> str | None:
+    """Return the origin portion of a configured public URL."""
+    if not url:
+        return None
+    parsed = urlparse(url)
+    if not parsed.scheme or not parsed.netloc:
+        return None
+    return f"{parsed.scheme}://{parsed.netloc}"
 
 
 def _frontend_security_headers(_request: Request) -> dict[str, str]:
     """Return security headers for frontend runtime responses."""
     connect_src = (
-        "'self' https://*.googleapis.com https://*.run.app https://apis.google.com "
-        "https://api.workos.com https://*.google-analytics.com "
-        "http://localhost:* ws://localhost:* http://127.0.0.1:*"
+        "'self' https://*.googleapis.com https://apis.google.com "
+        "https://api.workos.com https://*.google-analytics.com"
     )
+    extra_connect_origins = list(
+        dict.fromkeys(
+            filter(
+                None,
+                (
+                    FRONTEND_R2_PRECONNECT_ORIGIN,
+                    _origin_from_url(settings.r2_public_url),
+                    _origin_from_url(settings.poster_cdn_public_url),
+                ),
+            )
+        )
+    )
+    if extra_connect_origins:
+        connect_src = f"{connect_src} {' '.join(extra_connect_origins)}"
+    if settings.local_mode:
+        connect_src = f"{connect_src} http://localhost:* ws://localhost:* http://127.0.0.1:*"
+
     img_src = "'self' data: https: blob:"
     media_src = "'self' https: blob:"
     if settings.local_mode:
         img_src = f"{img_src} http://localhost:* http://127.0.0.1:*"
         media_src = f"{media_src} http://localhost:* http://127.0.0.1:*"
 
-    return {
+    headers = {
         "Content-Security-Policy": (
             "default-src 'self'; "
             "script-src 'self' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://unpkg.com "
@@ -101,14 +133,31 @@ def _frontend_security_headers(_request: Request) -> dict[str, str]:
         "X-Frame-Options": "SAMEORIGIN",
         "Referrer-Policy": "strict-origin-when-cross-origin",
         "X-XSS-Protection": "1; mode=block",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()",
     }
+    if not settings.local_mode:
+        headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload"
+    return headers
 
 
 # Initialize FastAPI app
-app = FastAPI(title=settings.app_name, description="Event discovery platform", version="1.0.0")
+app = FastAPI(
+    title=settings.app_name,
+    description="Event discovery platform",
+    version="1.0.0",
+    docs_url="/docs" if settings.local_mode else None,
+    redoc_url="/redoc" if settings.local_mode else None,
+    openapi_url="/openapi.json" if settings.local_mode else None,
+)
+
 
 # Add gzip first so compression wraps dynamic JSON/HTML responses.
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+# Redirect non-canonical host (e.g. www.localpulse.nl → localpulse.nl).
+# The middleware skips /health so Railway can probe the service on its internal host.
+if not settings.local_mode:
+    app.add_middleware(CanonicalHostMiddleware, site_url=settings.site_url)
 
 # Add security headers middleware (must be added before routes)
 app.add_middleware(
@@ -190,10 +239,83 @@ def _frontend_service_worker_response(file_path: Path) -> Response:
     return response
 
 
+def _build_homepage_head_snippet() -> str:
+    homepage_url = settings.site_url.rstrip("/") + "/"
+    escaped_homepage_url = html.escape(homepage_url, quote=True)
+    website_json_ld = json.dumps(
+        {
+            "@context": "https://schema.org",
+            "@type": "WebSite",
+            "name": "Local Pulse",
+            "url": homepage_url,
+            "description": "Discover local events, concerts, and cultural happenings",
+            "potentialAction": {
+                "@type": "SearchAction",
+                "target": f"{homepage_url}?q={{search_term_string}}",
+                "query-input": "required name=search_term_string",
+            },
+        },
+        ensure_ascii=False,
+    )
+    escaped_website_json_ld = seo_routes.escape_json_ld_for_script_tag(website_json_ld)
+    return "\n".join(
+        [
+            f'<link rel="canonical" href="{escaped_homepage_url}" />',
+            '<meta property="og:type" content="website" />',
+            '<meta property="og:site_name" content="Local Pulse" />',
+            '<meta property="og:title" content="Local Pulse — Discover Local Events" />',
+            (
+                '<meta property="og:description" '
+                'content="Discover local events, concerts, and cultural happenings" />'
+            ),
+            f'<meta property="og:url" content="{escaped_homepage_url}" />',
+            '<meta name="twitter:card" content="summary" />',
+            '<meta name="twitter:title" content="Local Pulse — Discover Local Events" />',
+            (
+                '<meta name="twitter:description" '
+                'content="Discover local events, concerts, and cultural happenings" />'
+            ),
+            f'<script type="application/ld+json">{escaped_website_json_ld}</script>',
+        ]
+    )
+
+
 @app.get("/", include_in_schema=False)
 async def frontend_root() -> Response:
-    """Serve the SPA entrypoint."""
-    return _frontend_html_response(dist_dir / FRONTEND_INDEX_FILENAME)
+    """Serve the SPA entrypoint with canonical URL and WebSite JSON-LD."""
+    index_path = dist_dir / FRONTEND_INDEX_FILENAME
+    if not index_path.is_file():
+        raise HTTPException(status_code=404, detail="Frontend asset not found")
+    page_html = seo_routes.render_frontend_index_with_head_snippet(
+        index_path,
+        _build_homepage_head_snippet(),
+        strip_baseline_seo=True,
+    )
+    response = HTMLResponse(content=page_html)
+    response.headers["Cache-Control"] = HTML_CACHE_CONTROL
+    return response
+
+
+_NOINDEX_HEAD_SNIPPET = '<meta name="robots" content="noindex, nofollow" />'
+
+
+@app.get("/terms", include_in_schema=False)
+@app.get("/terms/", include_in_schema=False)
+@app.get("/privacy", include_in_schema=False)
+@app.get("/privacy/", include_in_schema=False)
+async def frontend_noindex_page() -> Response:
+    """Serve legal pages with noindex to prevent Google from wasting crawl budget."""
+    index_path = dist_dir / FRONTEND_INDEX_FILENAME
+    if not index_path.is_file():
+        raise HTTPException(status_code=404, detail="Frontend asset not found")
+    page_html = seo_routes.render_frontend_index_with_head_snippet(
+        index_path,
+        _NOINDEX_HEAD_SNIPPET,
+        strip_baseline_seo=True,
+    )
+    response = HTMLResponse(content=page_html)
+    response.headers["Cache-Control"] = HTML_CACHE_CONTROL
+    return response
 
 
 @app.get(f"/{FRONTEND_SERVICE_WORKER_FILENAME}", include_in_schema=False)

@@ -26,13 +26,14 @@ function FeaturedCarousel(props: FeaturedCarouselProps) {
       <div class="featured-carousel-viewport">
         <div class="featured-carousel-track">
           <For each={props.events}>
-            {(event) => (
+            {(event, index) => (
               <FeaturedCarouselCard
                 event={event}
                 detail={props.details?.[event.poster_id]}
                 onEventClick={props.onEventClick}
                 onEventHover={props.onEventHover}
                 activePosterId={props.activePosterId}
+                eagerPoster={index() === 0}
               />
             )}
           </For>
@@ -48,6 +49,7 @@ interface FeaturedCarouselCardProps {
   onEventClick: (event: EventSummary, options?: ExpansionOpenOptions) => void;
   onEventHover?: (event: EventSummary) => void;
   activePosterId?: string | null;
+  eagerPoster?: boolean;
 }
 
 const FOCUS_THRESHOLD_PX = 48;
@@ -61,7 +63,9 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
   const summary = createMemo(() =>
     buildFeaturedSummary(
       props.detail?.poster?.compiled_pulse_script,
-      props.detail?.event?.description
+      props.detail?.event?.description,
+      props.detail?.poster?.overall_theme ?? props.detail?.event?.overall_theme,
+      props.detail?.poster?.atmosphere,
     )
   );
 
@@ -182,6 +186,7 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
           event={props.event}
           class="featured-card-poster-image"
           dateBadgeSize="sm"
+          eager={props.eagerPoster}
         />
       </div>
 
@@ -200,6 +205,33 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
         </div>
       </div>
     </article>
+  );
+}
+
+export function FeaturedCarouselSkeleton() {
+  return (
+    <section class="featured-carousel" aria-hidden="true">
+      <div class="featured-carousel-header">
+        <div class="h-6 w-48 bg-bg-tertiary/50 rounded animate-pulse" />
+      </div>
+      <div class="featured-carousel-viewport">
+        <div class="featured-carousel-track">
+          <article class="featured-carousel-card featured-carousel-card--skeleton">
+            <div class="featured-card-poster">
+              <div class="poster-image-panel featured-card-poster-image">
+                <div class="poster-loading" />
+              </div>
+            </div>
+            <div class="featured-card-body">
+              <div class="h-6 w-3/4 bg-bg-tertiary/50 rounded animate-pulse" />
+              <div class="h-4 w-full bg-bg-tertiary/30 rounded animate-pulse mt-3" />
+              <div class="h-4 w-5/6 bg-bg-tertiary/30 rounded animate-pulse mt-2" />
+              <div class="h-4 w-2/3 bg-bg-tertiary/30 rounded animate-pulse mt-2" />
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
   );
 }
 

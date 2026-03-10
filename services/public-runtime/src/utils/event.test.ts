@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { EventSummary } from '@/types/event';
+import type { EventDetail, EventSummary } from '@/types/event';
 import type { UserPoster } from '@/lib/api/events';
 import {
   createSlug,
   createEventSlug,
+  createEventSummaryFromDetail,
   createEventSummaryFromUserPoster,
   findEventBySlug,
   getEarliestEventDate,
@@ -85,6 +86,74 @@ describe('createEventSummaryFromUserPoster', () => {
 
     const summary = createEventSummaryFromUserPoster(poster);
     expect(summary.published).toBe(false);
+  });
+});
+
+describe('createEventSummaryFromDetail', () => {
+  it('accepts public event payloads without raw storage paths', () => {
+    const detail: EventDetail = {
+      poster: {
+        poster_id: 'poster-9',
+        status: 'compiled',
+        poster_text: null,
+        overall_theme: 'Neon',
+        visual_style: null,
+        atmosphere: 'Late-night',
+        atmosphere_tags: null,
+        target_audience: null,
+        audience_tags: null,
+        website_url: null,
+        website_source: null,
+        user_provided_urls: null,
+        ticketing_url: null,
+        vision_status: null,
+        vision_completed_at: null,
+        enriched_at: null,
+        compiled_pulse_script: null,
+      },
+      event: {
+        event_id: 'event-9',
+        title: 'Poster',
+        description: null,
+        schedule: null,
+        event_datetime: null,
+        event_datetimes: null,
+        location: null,
+        performers: null,
+        pricing: null,
+        event_page_url: null,
+        is_recurring: false,
+        recurrence_pattern: null,
+        is_cancelled: false,
+        is_sold_out: false,
+        is_postponed: false,
+        is_multi_day: false,
+        is_series_instance: false,
+        series_name: null,
+      },
+      performers: [],
+      venue: null,
+      poster_url: '/poster.jpg',
+      poster_media: [
+        {
+          id: 'media-1',
+          poster_id: 'poster-9',
+          media_type: 'image',
+          sort_order: 0,
+          is_primary: true,
+          width: null,
+          height: null,
+          duration_seconds: null,
+          media_url: '/media.jpg',
+          preview_url: '/preview.jpg',
+        },
+      ],
+    };
+
+    const summary = createEventSummaryFromDetail(detail);
+
+    expect(summary.poster_id).toBe('poster-9');
+    expect(summary.poster_media[0]?.media_url).toBe('/media.jpg');
   });
 });
 

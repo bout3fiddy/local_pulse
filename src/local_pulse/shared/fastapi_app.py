@@ -28,6 +28,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from local_pulse.shared.sentry_config import init_sentry
+from local_pulse.shared.settings import settings
 
 # Standard log format used across all services
 LOG_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
@@ -74,7 +75,7 @@ def create_app(
     @param version: Application version
     @param service_name: Service name for Sentry (e.g., "ingestion-api")
     @param enable_cors: Whether to add CORS middleware
-    @param cors_origins: CORS allowed origins (default: ["*"] if enable_cors)
+    @param cors_origins: CORS allowed origins (required when enable_cors=True)
     @param lifespan: Optional lifespan context manager
     @param fastapi_kwargs: Additional FastAPI constructor arguments
 
@@ -83,21 +84,26 @@ def create_app(
     # Initialize Sentry for error tracking
     init_sentry(service_name=service_name)
 
-    # Create FastAPI app
+    # Create FastAPI app — disable OpenAPI/Swagger docs in production
+    docs_urls: dict[str, str | None] = {}
+    if not settings.local_mode:
+        docs_urls = {"docs_url": None, "redoc_url": None, "openapi_url": None}
     app = FastAPI(
         title=title,
         description=description,
         version=version,
         lifespan=lifespan,
+        **docs_urls,
         **fastapi_kwargs,
     )
 
     # Add CORS middleware if enabled
     if enable_cors:
-        origins = cors_origins or ["*"]
+        if not cors_origins:
+            raise ValueError("cors_origins must be explicitly provided when enable_cors=True")
         app.add_middleware(
             CORSMiddleware,
-            allow_origins=origins,
+            allow_origins=cors_origins,
             allow_credentials=True,
             allow_methods=["*"],
             allow_headers=["*"],

@@ -17,6 +17,7 @@ TEST_TOKEN = "test-consent-token"
 
 def _load_frontend_app(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setenv("DATABASE_URL", TEST_DATABASE_URL)
+    monkeypatch.setenv("SITE_URL", "http://testserver")
     monkeypatch.setenv("VISUAL_TEST_MODE", "true")
 
     sentry_stub = SimpleNamespace(init=lambda *args, **kwargs: None)

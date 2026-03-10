@@ -10,7 +10,11 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from local_pulse.public_runtime.api import user_routes
-from local_pulse.public_runtime.api.user_routes import UpdateProfileRequest, validate_avatar_path_ownership
+from local_pulse.public_runtime.api.user_routes import (
+    UpdateProfileRequest,
+    _extract_cities,
+    validate_avatar_path_ownership,
+)
 from local_pulse.shared.settings import settings
 
 
@@ -249,3 +253,48 @@ async def test_upload_user_avatar_handles_internal_error(
 
     assert exc_info.value.status_code == 500
     assert exc_info.value.detail == "Failed to upload avatar"
+
+
+# ---------------------------------------------------------------------------
+# _extract_cities tests
+# ---------------------------------------------------------------------------
+
+
+def test_extract_cities_returns_list_from_profile() -> None:
+    assert _extract_cities({"cities": ["Amsterdam", "Utrecht"]}) == ["Amsterdam", "Utrecht"]
+
+
+def test_extract_cities_returns_empty_for_none_profile() -> None:
+    assert _extract_cities(None) == []
+
+
+def test_extract_cities_returns_empty_for_missing_key() -> None:
+    assert _extract_cities({"display_name": "Test"}) == []
+
+
+def test_extract_cities_returns_empty_for_empty_list() -> None:
+    assert _extract_cities({"cities": []}) == []
+
+
+def test_extract_cities_returns_empty_for_non_list_value() -> None:
+    """Guard against unexpected column types (e.g. string from json column)."""
+    assert _extract_cities({"cities": "[]"}) == []
+
+
+def test_extract_cities_returns_empty_for_none_value() -> None:
+    assert _extract_cities({"cities": None}) == []
+
+
+@pytest.mark.asyncio
+async def test_get_current_user_profile_returns_empty_cities_for_non_list(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Profile endpoint should return [] when DB cities value is not a list."""
+    profile = {"display_name": "Tester", "avatar_url": None, "cities": '["Amsterdam"]'}
+    monkeypatch.setattr(user_routes.db, "get_user_profile", AsyncMock(return_value=profile))
+    monkeypatch.setattr(user_routes.db, "get_user_likes", AsyncMock(return_value=[]))
+
+    user = {"id": "user-1", "email": "test@example.com", "user_metadata": {}}
+    result = await user_routes.get_current_user_profile(user=user)
+
+    assert result["cities"] == []

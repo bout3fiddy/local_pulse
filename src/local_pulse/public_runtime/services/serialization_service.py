@@ -90,8 +90,6 @@ def poster_media_to_dict(media: PosterMedia) -> dict[str, Any]:
         "id": media.id,
         "poster_id": media.poster_id,
         "media_type": media.media_type,
-        "storage_path": media.storage_path,
-        "preview_path": media.preview_path,
         "sort_order": media.sort_order,
         "is_primary": media.is_primary,
         "width": media.width,
@@ -165,7 +163,6 @@ def serialize_event_detail(
 
     poster_payload = {
         "poster_id": str(event_detail.poster.poster_id),
-        "file_path": event_detail.poster.file_path,
         "status": event_detail.poster.status,
         "poster_text": event_detail.poster.poster_text,
         "overall_theme": event_detail.poster.overall_theme,

@@ -136,6 +136,12 @@ def _resolve_avatar_update(request: UpdateProfileRequest, user_id: str) -> tuple
     return validated_avatar_path, clear_avatar
 
 
+def _extract_cities(profile: dict[str, Any] | None) -> list[str]:
+    """Extract cities list from profile dict, with a type guard for safety."""
+    raw = (profile or {}).get("cities") or []
+    return raw if isinstance(raw, list) else []
+
+
 def _build_profile_response(
     profile: dict[str, Any] | None,
     avatar_url: str | None,
@@ -199,7 +205,7 @@ async def get_current_user_profile(
     likes_start = start_timer()
     likes = await db.get_user_likes(user["id"])
     log_timing(logger=logger, label="api.users.me.likes", start=likes_start)
-    response_cities = (profile or {}).get("cities") or []
+    response_cities = _extract_cities(profile)
 
     avatar_path = _extract_avatar_path(profile)
     avatar_url = await _sign_avatar_url(
@@ -242,7 +248,7 @@ async def update_user_profile(
             await db.update_user_cities(user["id"], request.cities)
             response_cities = request.cities
         else:
-            response_cities = (profile or {}).get("cities") or []
+            response_cities = _extract_cities(profile)
 
         avatar_path = _extract_avatar_path(profile)
         avatar_url = await _sign_avatar_url(avatar_path)

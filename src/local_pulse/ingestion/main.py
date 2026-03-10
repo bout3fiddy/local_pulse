@@ -39,6 +39,7 @@ app = create_app(
     version=__version__,
     service_name="ingestion-api",
     enable_cors=True,
+    cors_origins=["https://localpulse.nl", "https://staging.localpulse.nl"],
 )
 
 API_PREFIX = "/api/v1"

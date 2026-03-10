@@ -85,6 +85,7 @@ vi.mock('@/hooks/useReadyDrafts', () => ({
 
 vi.mock('@/components/FeaturedCarousel', () => ({
   default: () => <div data-testid="featured-carousel" />,
+  FeaturedCarouselSkeleton: () => <div data-testid="featured-carousel-skeleton" />,
 }));
 
 vi.mock('@/components/UploadModal', () => ({
@@ -211,6 +212,20 @@ describe('Landing', () => {
 
     expect(await screen.findByText('Event One')).toBeInTheDocument();
     expect(screen.getByText('Event Two')).toBeInTheDocument();
+  });
+
+  it('does not keep the featured skeleton mounted after an empty featured load', async () => {
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
+    mockFetchEvents.mockResolvedValue(response);
+
+    renderLandingView(() => <Landing />);
+
+    expect(await screen.findByText('Event One')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByTestId('featured-carousel-skeleton')).not.toBeInTheDocument();
+    });
   });
 
   it('applies filter and requests new data', async () => {

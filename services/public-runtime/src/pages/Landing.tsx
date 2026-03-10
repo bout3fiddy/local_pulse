@@ -2,7 +2,7 @@ import { batch, Show, createMemo, createEffect, createSignal } from 'solid-js';
 import type { EventSummary } from '@/types/event';
 import { PAST_EVENTS_TAB, type FilterTab } from '@/components/EventFilterTabs';
 import UploadModal from '@/components/UploadModal';
-import FeaturedCarousel from '@/components/FeaturedCarousel';
+import FeaturedCarousel, { FeaturedCarouselSkeleton } from '@/components/FeaturedCarousel';
 import CityContextChips from '@/components/CityContextChips';
 import ConsentModal from '@/components/ConsentModal';
 import ConsentBanner from '@/components/ConsentBanner';
@@ -234,9 +234,6 @@ function Landing() {
 
   const searchView = createMemo(() => search.searchActive() || search.searchFocus());
   const showHero = createMemo(() => !searchView());
-  const featuredPosterIds = createMemo(
-    () => new Set(featuredEvents().map((event) => event.poster_id))
-  );
   const {
     topEventTypeTabs,
     visibleEvents,
@@ -245,8 +242,6 @@ function Landing() {
     cityContextSlug,
     activeTab,
     likedPosterIds,
-    featuredPosterIds,
-    excludeFeaturedPosterIds: showHero,
     maxEventTypeTabs: MAX_EVENT_TYPE_TABS,
   });
 
@@ -429,16 +424,28 @@ function Landing() {
             }
           />
 
-          <Show when={featuredEvents().length > 0}>
-            <FeaturedCarousel
-              title={featuredHeading()}
-              events={featuredEvents()}
-              details={featuredDetails()}
-              onEventClick={handleTrackedEventClick}
-              onEventHover={handleEventHover}
-              activePosterId={activePosterId()}
-            />
-          </Show>
+          <div
+            class="featured-carousel-slot"
+            classList={{
+              'featured-carousel-slot--collapsed': !isLoading() && featuredEvents().length === 0,
+            }}
+          >
+            <div class="featured-carousel-slot-inner">
+              <Show
+                when={featuredEvents().length > 0}
+                fallback={isLoading() ? <FeaturedCarouselSkeleton /> : undefined}
+              >
+                <FeaturedCarousel
+                  title={featuredHeading()}
+                  events={featuredEvents()}
+                  details={featuredDetails()}
+                  onEventClick={handleTrackedEventClick}
+                  onEventHover={handleEventHover}
+                  activePosterId={activePosterId()}
+                />
+              </Show>
+            </div>
+          </div>
         </Show>
 
         <LandingEventsSection

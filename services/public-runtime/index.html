@@ -6,17 +6,21 @@
     <meta name="description" content="Local Pulse - Discover events in your city" />
     <title>Local Pulse</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <!-- Warm up Spotify embed connections so iframes render faster in expansions. -->
-    <link rel="dns-prefetch" href="https://open.spotify.com" />
-    <link rel="preconnect" href="https://open.spotify.com" crossorigin />
-    <link rel="dns-prefetch" href="https://embed-cdn.spotifycdn.com" />
-    <link rel="preconnect" href="https://embed-cdn.spotifycdn.com" crossorigin />
-    <link rel="dns-prefetch" href="https://image-cdn-ak.spotifycdn.com" />
-    <link rel="preconnect" href="https://image-cdn-ak.spotifycdn.com" crossorigin />
-    <link rel="dns-prefetch" href="https://encore.scdn.co" />
-    <link rel="preconnect" href="https://encore.scdn.co" crossorigin />
-    <link rel="dns-prefetch" href="https://apresolve.spotify.com" />
-    <link rel="preconnect" href="https://apresolve.spotify.com" crossorigin />
+    <!-- R2 image CDN preconnect – images are the heaviest above-the-fold resources. -->
+    <link rel="preconnect" href="https://pub-4d9c6122182048829bce73eacc0b75d1.r2.dev" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Chivo-Regular.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Chivo-SemiBold.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/GeistMono-Regular.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/GeistMono-Bold.woff2" crossorigin />
+    <!-- Baseline OG / Twitter tags (overridden by server-rendered event pages) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Local Pulse — Discover Local Events" />
+    <meta property="og:description" content="Find events, concerts, and cultural happenings near you" />
+    <meta property="og:url" content="https://localpulse.nl/" />
+    <meta property="og:site_name" content="Local Pulse" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Local Pulse — Discover Local Events" />
+    <meta name="twitter:description" content="Find events, concerts, and cultural happenings near you" />
   </head>
   <body class="bg-bg-primary text-fg-primary font-mono antialiased">
     <div id="root"></div>

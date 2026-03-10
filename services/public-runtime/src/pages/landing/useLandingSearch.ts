@@ -27,8 +27,6 @@ interface UseLandingEventFiltersOptions {
   cityContextSlug: Accessor<string | null>;
   activeTab: Accessor<FilterTab>;
   likedPosterIds: Accessor<Set<string>>;
-  featuredPosterIds?: Accessor<Set<string>>;
-  excludeFeaturedPosterIds?: Accessor<boolean>;
   maxEventTypeTabs: number;
 }
 
@@ -422,9 +420,6 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
 
 // --- Event filters (inlined from useLandingEventFilters) ---
 
-const EMPTY_POSTER_ID_SET = new Set<string>();
-const PAGINATION_VISIBILITY_THRESHOLD = 20;
-
 function buildEventTypeTabs(events: EventSummary[], limit: number): EventTypeTab[] {
   const counts = new Map<string, number>();
   for (const event of events) {
@@ -481,35 +476,7 @@ export function useLandingEventFilters(
       nextVisibleEvents = nonPastEvents();
     }
 
-    if (!options.excludeFeaturedPosterIds?.()) {
-      return nextVisibleEvents;
-    }
-
-    const featuredPosterIds = options.featuredPosterIds?.() ?? EMPTY_POSTER_ID_SET;
-    if (featuredPosterIds.size === 0) {
-      return nextVisibleEvents;
-    }
-
-    const dedupedEvents = nextVisibleEvents.filter(
-      (event) => !featuredPosterIds.has(event.poster_id)
-    );
-
-    // Never allow featured dedupe to erase a filtered tab/city slice completely.
-    // In those cases, showing featured events in the grid is preferable to a false empty state.
-    if (nextVisibleEvents.length > 0 && dedupedEvents.length === 0) {
-      return nextVisibleEvents;
-    }
-
-    // Keep pagination visible when the original list paginates and deduping would collapse it
-    // into a single page at common viewport capacities.
-    if (
-      nextVisibleEvents.length > PAGINATION_VISIBILITY_THRESHOLD &&
-      dedupedEvents.length <= PAGINATION_VISIBILITY_THRESHOLD
-    ) {
-      return nextVisibleEvents;
-    }
-
-    return dedupedEvents;
+    return nextVisibleEvents;
   });
 
   return {

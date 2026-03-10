@@ -26,6 +26,7 @@ from local_pulse.public_runtime.services.seo_url_service import (
     build_event_path_from_search_blob,
     to_absolute_url,
 )
+from local_pulse.public_runtime.utils import event_expiration
 from local_pulse.public_runtime.utils.json_object_coercion import coerce_json_object
 
 logger = logging.getLogger(__name__)
@@ -39,12 +40,39 @@ SITEMAP_MAX_URLS = 50_000
 SITEMAP_MEDIA_TYPE = "application/xml"
 INDEXNOW_KEY_ROUTE_PATH = get_indexnow_key_path()
 FRONTEND_INDEX_FILENAME = "index.html"
+SITE_NAME = "Local Pulse"
+EXPIRED_EVENT_GRACE_DAYS = event_expiration.EXPIRED_EVENT_GRACE_DAYS
 TITLE_TAG_REGEX = re.compile(r"<title>.*?</title>", re.IGNORECASE | re.DOTALL)
 META_DESCRIPTION_TAG_REGEX = re.compile(
     r"""<meta\s+name=["']description["']\s+content=["'][^"']*["']\s*/?>""",
     re.IGNORECASE,
 )
 HEAD_CLOSE_TAG_REGEX = re.compile(r"</head>", re.IGNORECASE)
+OG_META_TAG_REGEX = re.compile(
+    r"""<meta\s+property=["']og:[^"']*["'][^>]*/?>""",
+    re.IGNORECASE,
+)
+TWITTER_META_TAG_REGEX = re.compile(
+    r"""<meta\s+name=["']twitter:[^"']*["'][^>]*/?>""",
+    re.IGNORECASE,
+)
+CANONICAL_LINK_TAG_REGEX = re.compile(
+    r"""<link\s+rel=["']canonical["'][^>]*/?>""",
+    re.IGNORECASE,
+)
+WEBSITE_JSONLD_REGEX = re.compile(
+    r"""<script\s+type=["']application/ld\+json["']>[^<]*"@type"\s*:\s*"WebSite"[^<]*</script>""",
+    re.IGNORECASE,
+)
+
+
+def _strip_baseline_seo_tags(document: str) -> str:
+    """Remove baseline OG/Twitter/canonical/WebSite JSON-LD tags before injecting event-specific ones."""
+    document = OG_META_TAG_REGEX.sub("", document)
+    document = TWITTER_META_TAG_REGEX.sub("", document)
+    document = CANONICAL_LINK_TAG_REGEX.sub("", document)
+    document = WEBSITE_JSONLD_REGEX.sub("", document)
+    return document
 
 
 def _normalize_request_path(path: str) -> str:
@@ -91,11 +119,30 @@ def _escape_json_ld_for_script_tag(json_ld: str) -> str:
     )
 
 
+def escape_json_ld_for_script_tag(json_ld: str) -> str:
+    """Public wrapper for JSON-LD script escaping shared across runtime routes."""
+    return _escape_json_ld_for_script_tag(json_ld)
+
+
 @lru_cache(maxsize=8)
 def _read_frontend_index_html(index_path: str, modified_at_ns: int) -> str:
     """Read frontend shell HTML with cache invalidation on file mtime."""
     _ = modified_at_ns
     return Path(index_path).read_text(encoding="utf-8")
+
+
+def render_frontend_index_with_head_snippet(
+    index_path: Path,
+    snippet: str,
+    *,
+    strip_baseline_seo: bool = False,
+) -> str:
+    """Read a frontend shell file and inject additional tags before </head>."""
+    stat = index_path.stat()
+    document = _read_frontend_index_html(str(index_path), stat.st_mtime_ns)
+    if strip_baseline_seo:
+        document = _strip_baseline_seo_tags(document)
+    return _insert_before_head_close(document, snippet)
 
 
 def _load_frontend_index_html() -> str:
@@ -131,6 +178,7 @@ def _render_event_page_html(metadata: dict[str, object]) -> str:
     json_ld = metadata.get("json_ld")
 
     page_html = _load_frontend_index_html()
+    page_html = _strip_baseline_seo_tags(page_html)
     page_html = _replace_or_insert_tag(
         page_html,
         TITLE_TAG_REGEX,
@@ -152,6 +200,7 @@ def _render_event_page_html(metadata: dict[str, object]) -> str:
         f'<meta property="og:title" content="{html.escape(title, quote=True)}" />',
         f'<meta property="og:description" content="{html.escape(description, quote=True)}" />',
         f'<meta property="og:url" content="{canonical_url_escaped}" />',
+        f'<meta property="og:site_name" content="{html.escape(SITE_NAME, quote=True)}" />',
         f'<meta name="twitter:title" content="{html.escape(title, quote=True)}" />',
         f'<meta name="twitter:description" content="{html.escape(description, quote=True)}" />',
     ]
@@ -176,12 +225,31 @@ def _render_event_page_html(metadata: dict[str, object]) -> str:
     return _insert_before_head_close(page_html, "\n".join(head_tags))
 
 
-async def _load_event_detail(city_slug: str | None, event_slug: str) -> EventDetail:
-    event_detail = await load_event_detail_by_slug(city_slug, event_slug)
-    if event_detail:
-        return event_detail
+async def _load_event_detail(city_slug: str | None, event_slug: str) -> EventDetail | None:
+    return await load_event_detail_by_slug(city_slug, event_slug)
 
-    raise HTTPException(status_code=404, detail="Event not found")
+
+_EVENT_NOT_FOUND_HTML = (
+    "<!DOCTYPE html><html><head><title>Event Not Found</title></head>"
+    "<body><h1>404 - Event Not Found</h1>"
+    "<p>The event you're looking for doesn't exist or has been removed.</p>"
+    "<a href='/'>Back to homepage</a></body></html>"
+)
+
+_EVENT_GONE_HTML = (
+    "<!DOCTYPE html><html><head><title>Event Expired</title></head>"
+    "<body><h1>410 - Event Expired</h1>"
+    "<p>This event has ended and is no longer available.</p>"
+    "<a href='/'>Discover upcoming events</a></body></html>"
+)
+
+
+def _is_event_expired(event_detail: EventDetail) -> bool:
+    """Check if an event is past its expiration grace period."""
+    return event_expiration.is_event_expired(
+        event_detail.event.event_datetime,
+        event_detail.event.event_datetimes,
+    )
 
 
 async def _render_event_detail_response(
@@ -191,6 +259,10 @@ async def _render_event_detail_response(
     event_slug: str,
 ) -> Response:
     event_detail = await _load_event_detail(city_slug, event_slug)
+    if event_detail is None:
+        return HTMLResponse(content=_EVENT_NOT_FOUND_HTML, status_code=404)
+    if _is_event_expired(event_detail):
+        return HTMLResponse(content=_EVENT_GONE_HTML, status_code=410)
     metadata = build_event_page_metadata(event_detail)
 
     canonical_path = str(metadata["canonical_path"])

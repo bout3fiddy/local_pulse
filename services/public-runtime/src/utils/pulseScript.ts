@@ -24,11 +24,19 @@ export function extractPulseScriptSummary(pulseScript: string): string {
 
 export function buildFeaturedSummary(
   pulseScript: string | null | undefined,
-  fallbackDescription: string | null | undefined
+  fallbackDescription: string | null | undefined,
+  overallTheme?: string | null,
+  atmosphere?: string | null,
 ): string {
   const summary = extractPulseScriptSummary(pulseScript ?? '');
   if (summary) {
     return summary;
   }
-  return fallbackDescription?.trim() ?? '';
+  const trimmedDescription = fallbackDescription?.trim();
+  if (trimmedDescription) return trimmedDescription;
+  const trimmedOverallTheme = overallTheme?.trim();
+  if (trimmedOverallTheme) return trimmedOverallTheme;
+  const trimmedAtmosphere = atmosphere?.trim();
+  if (trimmedAtmosphere) return trimmedAtmosphere;
+  return '';
 }

@@ -48,4 +48,23 @@ describe('extractPulseScriptSummary', () => {
 
     expect(result).toBe('Short description.');
   });
+
+  it('skips whitespace-only descriptions before using metadata fallbacks', () => {
+    const script = [
+      '# Only Title',
+      '',
+      '## Event Details',
+      '- **Date:** 2026-01-15',
+    ].join('\n');
+
+    const result = buildFeaturedSummary(script, '   ', 'Immersive techno night', 'Electric');
+
+    expect(result).toBe('Immersive techno night');
+  });
+
+  it('trims fallback metadata before returning it', () => {
+    const result = buildFeaturedSummary('', null, '  Late-night jazz session  ', '  Cozy  ');
+
+    expect(result).toBe('Late-night jazz session');
+  });
 });

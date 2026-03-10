@@ -30,7 +30,7 @@ async def health_check() -> dict[str, str]:
         # This allows monitoring systems to detect degraded state without causing cascading failures.
         # The error is logged for debugging, but we return a degraded status instead of raising.
         logger.error("Health check database test failed: %s", exc)
-        db_status = f"error: {str(exc)}"
+        db_status = "error: unavailable"
 
     return {
         "status": "healthy" if db_status == "connected" else "degraded",

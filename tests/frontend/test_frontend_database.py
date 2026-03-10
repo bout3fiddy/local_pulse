@@ -3,7 +3,7 @@
 
 import os
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -16,6 +16,7 @@ import pytest
 import local_pulse.public_runtime.database as database_module
 from local_pulse.public_runtime.database import Database
 from local_pulse.public_runtime.repositories.profile_repository import _UNSET
+from local_pulse.public_runtime.utils.event_expiration import EXPIRED_EVENT_GRACE_DAYS
 from local_pulse.shared.status_constants import DRAFT_STATUS_READY
 
 MOCK_FILE_PATH = "file.jpg"
@@ -289,6 +290,40 @@ async def test_get_poster_like_count_returns_value(db: Database) -> None:
     result = await db.get_poster_like_count("poster-1")
 
     assert result == 4
+
+
+@pytest.mark.asyncio
+async def test_get_sitemap_events_uses_latest_known_event_occurrence(
+    db: Database,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fixed_now = datetime(2026, 3, 9, 12, 0, tzinfo=database_module.datetime_timezone.utc)
+
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):  # type: ignore[override]
+            if tz is None:
+                return fixed_now.replace(tzinfo=None)
+            return fixed_now.astimezone(tz)
+
+    monkeypatch.setattr(database_module, "datetime", FixedDateTime)
+    conn = AsyncMock()
+    conn.fetch.return_value = []
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    db.pool.acquire.return_value = acquire_context
+
+    await db.get_sitemap_events(limit=25, offset=5)
+
+    query, limit_arg, offset_arg, confidence_arg, cutoff_arg = conn.fetch.await_args.args
+    assert "event_datetimes" in query
+    assert "latest_event_datetime" in query
+    assert "$4::timestamptz" in query
+    assert limit_arg == 25
+    assert offset_arg == 5
+    assert confidence_arg == database_module.CONFIDENCE_THRESHOLD
+    assert cutoff_arg == fixed_now - timedelta(days=EXPIRED_EVENT_GRACE_DAYS)
 
 
 @pytest.mark.asyncio

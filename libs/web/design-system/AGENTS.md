@@ -10,6 +10,7 @@ Use this file for work in `libs/web/design-system`.
 ## Guardrails
 
 - Keep design-system component/view CSS canonical in this directory, even when a module is currently consumed only by `services/public-runtime`.
+- For Paper replication or design-port work, do not reconstruct screens from source snippets alone. Start the real local stack with `./scripts/local/start.sh`, inspect the live rendered page/DOM/computed styles from the running app, then translate that output into Paper. Use source files only to confirm rendering logic or resolve gaps that are not obvious from the live page.
 - Keep onboarding and avatar-crop shared primitives canonical here:
   - `libs/web/design-system/styles/components/_onboarding-modal.css`
   - `libs/web/design-system/styles/components/_avatar-crop-modal.css`

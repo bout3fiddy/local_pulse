@@ -152,3 +152,20 @@ def test_r2_settings_strip_wrapping_quotes_from_environment() -> None:
     assert settings.r2_bucket_name == "quoted-bucket"
     assert settings.r2_public_url == "https://pub.example.r2.dev"
     assert settings.poster_cdn_public_url == "https://cdn.example.com/posters"
+
+
+def test_workos_settings_strip_wrapping_quotes_from_environment() -> None:
+    with patch.dict(
+        os.environ,
+        {
+            "WORKOS_CLIENT_ID": '"client_quoted123"',
+            "WORKOS_REDIRECT_URI": '"https://localpulse.nl/auth/callback"',
+        },
+        clear=True,
+    ):
+        settings = get_settings()
+
+    assert settings.workos_client_id == "client_quoted123"
+    assert settings.workos_redirect_uri == "https://localpulse.nl/auth/callback"
+    assert settings.domains.auth.workos_client_id == "client_quoted123"
+    assert settings.domains.auth.workos_redirect_uri == "https://localpulse.nl/auth/callback"

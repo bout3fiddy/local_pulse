@@ -22,11 +22,11 @@
 - Use `prek` (not `pre-commit`) for hooks: `uv run prek ...`.
 - Run only relevant quality gates and affected tests; do not run full-repo hooks/tests unless needed.
 - `docs/` is currently git-ignored; treat `docs/specs/*` as local working notes unless paths are explicitly unignored.
+- Disposable auth-debug mailbox credentials live under `.local/auth-mailboxes/` and must remain git-ignored.
 - Use `apply_patch` for direct patch-style edits.
 - When planning docs or workpackages reference home-scoped skills, use `~/.agents/skills/...` paths; do not point them at `~/.codex/skills/...`.
 - In Python files, only keep `from __future__ import annotations` when runtime-safe typing depends on postponed evaluation (for example unquoted forward references or `TYPE_CHECKING`-only type imports).
-- Keep deploy/release behavior aligned with current scripts; avoid bypassing guarded release flows.
-- When the user asks to release or deploy latest changes, route to `platform/infra/AGENTS.md` and follow its Railway changed-service workflow relative to `origin/main`; do not deploy unaffected services.
+- When the user asks to release or deploy latest changes, route to `platform/infra/AGENTS.md` and follow its Railway changed-service workflow; do not deploy unaffected services. Any branch can be deployed to production — do not require merging to `main` first.
 - docs/ is git-ignored on purpose.
 
 ## Task router
@@ -34,7 +34,7 @@
 - Frontend/UI/SEO/MCP docs page: `services/public-runtime/AGENTS.md`
 - Ingestion API/upload orchestration/core services: `src/local_pulse/ingestion/AGENTS.md`
 - Shared cross-app style modules: `libs/web/design-system/AGENTS.md`
-- Infra/deploy/Terraform/release and repo-specific Railway release workflow: `platform/infra/AGENTS.md`
+- Infra/deploy/release and repo-specific Railway release workflow: `platform/infra/AGENTS.md`
 - Shared backend pipeline and repo-wide deep context: `.agents/repo-context/index.md`
 
 ## Canonical commands

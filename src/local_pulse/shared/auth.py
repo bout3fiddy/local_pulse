@@ -9,7 +9,11 @@ from fastapi import Header, HTTPException
 from local_pulse.shared.database import DatabasePool
 from local_pulse.shared.error_messages import AuthErrorMessages
 from local_pulse.shared.settings import settings
-from local_pulse.shared.workos_auth import resolve_internal_user_id, verify_workos_token
+from local_pulse.shared.workos_auth import (
+    get_identity_map_entry,
+    resolve_internal_user_id,
+    verify_workos_token,
+)
 
 logger = logging.getLogger(__name__)
 _AUTH_BYPASS_WARNING_EMITTED = False
@@ -97,10 +101,16 @@ async def _get_auth_db_pool() -> Any:
     return _AUTH_DB_POOL_MANAGER.pool
 
 
-async def _attach_internal_user_id(user: dict[str, Any]) -> dict[str, Any]:
-    normalized_email = normalize_email_claim(user.get("email"))
+async def _attach_internal_user_id(
+    user: dict[str, Any],
+    *,
+    fallback_email: str | None = None,
+) -> dict[str, Any]:
+    normalized_email = normalize_email_claim(user.get("email")) or normalize_email_claim(
+        fallback_email
+    )
     workos_user_id = str(user.get("workos_user_id") or "").strip()
-    if not normalized_email or not workos_user_id:
+    if not workos_user_id:
         if not normalized_email:
             return user
         resolved_user = dict(user)
@@ -108,6 +118,20 @@ async def _attach_internal_user_id(user: dict[str, Any]) -> dict[str, Any]:
         return resolved_user
 
     pool = await _get_auth_db_pool()
+    if not normalized_email:
+        mapped_identity = await get_identity_map_entry(pool, workos_user_id)
+        if not mapped_identity:
+            return user
+
+        resolved_user = dict(user)
+        mapped_user_id = mapped_identity.get("legacy_user_id")
+        mapped_email = mapped_identity.get("email")
+        if mapped_user_id:
+            resolved_user["id"] = mapped_user_id
+        if mapped_email:
+            resolved_user["email"] = mapped_email
+        return resolved_user
+
     internal_user_id = await resolve_internal_user_id(pool, workos_user_id, normalized_email)
     resolved_user = dict(user)
     resolved_user["id"] = internal_user_id
@@ -115,10 +139,14 @@ async def _attach_internal_user_id(user: dict[str, Any]) -> dict[str, Any]:
     return resolved_user
 
 
-async def resolve_user_from_access_token(token: str) -> dict[str, Any]:
+async def resolve_user_from_access_token(
+    token: str,
+    *,
+    fallback_email: str | None = None,
+) -> dict[str, Any]:
     user = await verify_workos_token(token)
     logger.debug("Auth verified: %s", user.get("email"))
-    return await _attach_internal_user_id(user)
+    return await _attach_internal_user_id(user, fallback_email=fallback_email)
 
 
 async def authenticate_user_email(

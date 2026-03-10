@@ -1,16 +1,23 @@
 """Tests for WorkOS JWT verification module."""
 
 import time
+from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 from joserfc.errors import BadSignatureError, ExpiredTokenError, MissingClaimError
 
 from local_pulse.shared.workos_auth import (
     JWKS_CACHE_TTL_SECONDS,
+    WORKOS_AUTHKIT_TOKEN_AUDIENCE,
     WORKOS_ISSUER,
+    WorkOSAuthInfrastructureError,
+    WorkOSTokenValidationError,
     _fetch_jwks,
     clear_jwks_cache,
+    get_identity_map_entry,
+    is_workos_token_validation_error,
     resolve_internal_user_id,
     verify_workos_token,
 )
@@ -83,6 +90,138 @@ async def test_verify_workos_token_success() -> None:
 
 
 @pytest.mark.asyncio
+async def test_verify_workos_token_success_without_audience_claim() -> None:
+    """AuthKit tokens without aud still verify successfully."""
+    mock_keyset = MagicMock()
+    claims_without_aud = {k: v for k, v in VALID_CLAIMS.items() if k != "aud"}
+
+    with (
+        patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
+        patch(
+            "local_pulse.shared.workos_auth.jwt.decode",
+            return_value=_mock_jwt_decode(claims_without_aud),
+        ),
+    ):
+        result = await verify_workos_token("fake.jwt.token")
+
+    assert result["id"] == SAMPLE_WORKOS_USER_ID
+    assert result["email"] == SAMPLE_EMAIL
+
+
+@pytest.mark.asyncio
+async def test_verify_workos_token_accepts_configured_authkit_issuer() -> None:
+    """Hosted AuthKit domains can be accepted via WORKOS_TOKEN_ISSUER."""
+    mock_keyset = MagicMock()
+    hosted_claims = {**VALID_CLAIMS, "iss": "https://universal-lotus-36.authkit.app"}
+
+    with (
+        patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
+        patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(hosted_claims)),
+        patch("local_pulse.shared.workos_auth.settings.workos_client_id", "client_test123"),
+        patch("local_pulse.shared.workos_auth.settings.workos_token_issuer", "https://universal-lotus-36.authkit.app"),
+    ):
+        result = await verify_workos_token("fake.jwt.token")
+
+    assert result["id"] == SAMPLE_WORKOS_USER_ID
+    assert result["email"] == SAMPLE_EMAIL
+
+
+@pytest.mark.asyncio
+async def test_verify_workos_token_accepts_configured_issuer_audience_with_trailing_slash() -> None:
+    """Audience validation should normalize configured issuer URLs like issuer validation does."""
+    mock_keyset = MagicMock()
+    hosted_claims = {
+        **VALID_CLAIMS,
+        "iss": "https://universal-lotus-36.authkit.app/",
+        "aud": "https://universal-lotus-36.authkit.app/",
+    }
+
+    with (
+        patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
+        patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(hosted_claims)),
+        patch("local_pulse.shared.workos_auth.settings.workos_client_id", "client_test123"),
+        patch(
+            "local_pulse.shared.workos_auth.settings.workos_token_issuer",
+            "https://universal-lotus-36.authkit.app",
+        ),
+    ):
+        result = await verify_workos_token("fake.jwt.token")
+
+    assert result["id"] == SAMPLE_WORKOS_USER_ID
+    assert result["email"] == SAMPLE_EMAIL
+
+
+@pytest.mark.asyncio
+async def test_verify_workos_token_accepts_authkit_api_claims() -> None:
+    """Hosted AuthKit access tokens use the x/authkit issuer and audience."""
+    mock_keyset = MagicMock()
+    hosted_claims = {
+        "iss": WORKOS_AUTHKIT_TOKEN_AUDIENCE,
+        "aud": WORKOS_AUTHKIT_TOKEN_AUDIENCE,
+        "sub": SAMPLE_WORKOS_USER_ID,
+        "sid": SAMPLE_SESSION_ID,
+        "exp": int(time.time()) + 3600,
+        "iat": int(time.time()),
+    }
+
+    with (
+        patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
+        patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(hosted_claims)),
+    ):
+        result = await verify_workos_token("fake.jwt.token")
+
+    assert result["id"] == SAMPLE_WORKOS_USER_ID
+    assert result["email"] == ""
+
+
+@pytest.mark.asyncio
+async def test_verify_workos_token_accepts_user_management_client_issuer() -> None:
+    """Sealed-session access tokens currently use the user_management/client issuer."""
+    mock_keyset = MagicMock()
+    hosted_claims = {
+        "iss": "https://api.workos.com/user_management/client_test123",
+        "sub": SAMPLE_WORKOS_USER_ID,
+        "sid": SAMPLE_SESSION_ID,
+        "exp": int(time.time()) + 3600,
+        "iat": int(time.time()),
+    }
+
+    with (
+        patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
+        patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(hosted_claims)),
+        patch("local_pulse.shared.workos_auth.settings.workos_client_id", "client_test123"),
+    ):
+        result = await verify_workos_token("fake.jwt.token")
+
+    assert result["id"] == SAMPLE_WORKOS_USER_ID
+    assert result["email"] == ""
+
+
+@pytest.mark.asyncio
+async def test_verify_workos_token_accepts_user_management_audience_with_trailing_slash() -> None:
+    """Audience validation should accept user_management URLs with or without a trailing slash."""
+    mock_keyset = MagicMock()
+    hosted_claims = {
+        "iss": "https://api.workos.com/user_management/client_test123/",
+        "aud": "https://api.workos.com/user_management/client_test123/",
+        "sub": SAMPLE_WORKOS_USER_ID,
+        "sid": SAMPLE_SESSION_ID,
+        "exp": int(time.time()) + 3600,
+        "iat": int(time.time()),
+    }
+
+    with (
+        patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
+        patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(hosted_claims)),
+        patch("local_pulse.shared.workos_auth.settings.workos_client_id", "client_test123"),
+    ):
+        result = await verify_workos_token("fake.jwt.token")
+
+    assert result["id"] == SAMPLE_WORKOS_USER_ID
+    assert result["email"] == ""
+
+
+@pytest.mark.asyncio
 async def test_verify_workos_token_invalid_issuer() -> None:
     """Token with wrong issuer is rejected."""
     bad_claims = {**VALID_CLAIMS, "iss": "https://evil.example.com/"}
@@ -92,6 +231,7 @@ async def test_verify_workos_token_invalid_issuer() -> None:
         patch("local_pulse.shared.workos_auth._fetch_jwks", return_value=mock_keyset),
         patch("local_pulse.shared.workos_auth.jwt.decode", return_value=_mock_jwt_decode(bad_claims)),
         patch("local_pulse.shared.workos_auth.settings.workos_client_id", "client_test123"),
+        patch("local_pulse.shared.workos_auth.settings.workos_token_issuer", None),
         pytest.raises(Exception, match="iss"),
     ):
         await verify_workos_token("fake.jwt.token")
@@ -110,6 +250,12 @@ async def test_verify_workos_token_missing_sub() -> None:
         pytest.raises(Exception, match="sub"),
     ):
         await verify_workos_token("fake.jwt.token")
+
+
+def test_is_workos_token_validation_error_is_narrow() -> None:
+    """Generic ValueError instances should not be treated as JWT validation failures."""
+    assert is_workos_token_validation_error(WorkOSTokenValidationError("Invalid iss claim"))
+    assert not is_workos_token_validation_error(ValueError("db unavailable"))
 
 
 @pytest.mark.asyncio
@@ -269,6 +415,27 @@ async def test_fetch_jwks_refetches_after_ttl() -> None:
     assert result is new_keyset
 
 
+@pytest.mark.asyncio
+async def test_fetch_jwks_wraps_http_failures() -> None:
+    """JWKS transport failures should surface as auth infrastructure errors."""
+    request = httpx.Request("GET", "https://api.workos.com/sso/jwks/client_test123")
+
+    class _BrokenClient:
+        async def get(self, _url: str) -> None:
+            raise httpx.ConnectError("boom", request=request)
+
+    @asynccontextmanager
+    async def _broken_http_client(**_kwargs):
+        yield _BrokenClient()
+
+    with (
+        patch("local_pulse.shared.workos_auth.settings.workos_client_id", "client_test123"),
+        patch("local_pulse.shared.workos_auth.async_http_client", _broken_http_client),
+        pytest.raises(WorkOSAuthInfrastructureError, match="Failed to fetch WorkOS JWKS"),
+    ):
+        await _fetch_jwks()
+
+
 # ---------------------------------------------------------------------------
 # resolve_internal_user_id tests
 # ---------------------------------------------------------------------------
@@ -318,3 +485,19 @@ async def test_resolve_internal_user_id_brand_new_user() -> None:
 
     uuid.UUID(result)  # Will raise if not valid UUID
     assert pool.execute.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_get_identity_map_entry_returns_normalized_values() -> None:
+    pool = AsyncMock()
+    pool.fetchrow.return_value = {
+        "legacy_user_id": "550e8400-e29b-41d4-a716-446655440000",
+        "email": "User@Example.com",
+    }
+
+    result = await get_identity_map_entry(pool, "user_workos_123")
+
+    assert result == {
+        "legacy_user_id": "550e8400-e29b-41d4-a716-446655440000",
+        "email": "user@example.com",
+    }
