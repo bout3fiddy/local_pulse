@@ -8,6 +8,7 @@ from fastapi import HTTPException
 
 from local_pulse.public_runtime.api import auth_routes
 from local_pulse.shared.auth_config import AuthConfigValues
+from local_pulse.shared.workos_auth import WorkOSTokenValidationError
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -372,7 +373,7 @@ async def test_auth_refresh_invalid_refreshed_token_returns_204_without_claims_f
     monkeypatch.setattr(
         auth_routes,
         "resolve_user_from_access_token",
-        AsyncMock(side_effect=ValueError("invalid iss claim")),
+        AsyncMock(side_effect=WorkOSTokenValidationError("Invalid iss claim")),
     )
     verify_token = AsyncMock()
     monkeypatch.setattr(auth_routes, "verify_workos_token", verify_token)

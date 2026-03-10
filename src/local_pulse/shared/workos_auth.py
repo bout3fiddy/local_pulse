@@ -27,13 +27,19 @@ _jwks_cache_time: float = 0.0
 JWKS_CACHE_TTL_SECONDS = 3600  # 1 hour
 WORKOS_ISSUER = "https://api.workos.com/"
 WORKOS_AUTHKIT_TOKEN_AUDIENCE = "https://api.workos.com/x/authkit"
+
+
+class WorkOSTokenValidationError(ValueError):
+    """Raised for local WorkOS token claim validation failures."""
+
+
 WORKOS_TOKEN_VALIDATION_EXCEPTIONS = (
     BadSignatureError,
     ExpiredTokenError,
     InvalidKeyIdError,
     MissingClaimError,
     MissingKeyError,
-    ValueError,
+    WorkOSTokenValidationError,
 )
 
 
@@ -91,7 +97,7 @@ def _claims_registry() -> JWTClaimsRegistry:
 def _validate_issuer(payload: dict[str, Any]) -> None:
     issuer = payload.get("iss")
     if not isinstance(issuer, str) or not issuer.strip():
-        raise ValueError("Token missing iss claim")
+        raise WorkOSTokenValidationError("Token missing iss claim")
 
     normalized_issuer = _normalize_issuer(issuer)
     # Hosted AuthKit session tokens can use a client-scoped user_management issuer.
@@ -107,7 +113,7 @@ def _validate_issuer(payload: dict[str, Any]) -> None:
         allowed_issuers.add(_normalize_issuer(configured_issuer))
 
     if normalized_issuer not in allowed_issuers:
-        raise ValueError("Invalid iss claim")
+        raise WorkOSTokenValidationError("Invalid iss claim")
 
 
 def _validate_optional_audience(payload: dict[str, Any]) -> None:
@@ -135,7 +141,7 @@ def _validate_optional_audience(payload: dict[str, Any]) -> None:
 
     if isinstance(audience, str):
         if not _audience_variants(audience).intersection(allowed_audiences):
-            raise ValueError("Invalid aud claim")
+            raise WorkOSTokenValidationError("Invalid aud claim")
         return
 
     if isinstance(audience, list):
@@ -144,10 +150,10 @@ def _validate_optional_audience(payload: dict[str, Any]) -> None:
             and _audience_variants(candidate).intersection(allowed_audiences)
             for candidate in audience
         ):
-            raise ValueError("Invalid aud claim")
+            raise WorkOSTokenValidationError("Invalid aud claim")
         return
 
-    raise ValueError("Invalid aud claim type")
+    raise WorkOSTokenValidationError("Invalid aud claim type")
 
 
 async def verify_workos_token(token: str, *, _is_retry: bool = False) -> dict[str, Any]:
@@ -174,7 +180,7 @@ async def verify_workos_token(token: str, *, _is_retry: bool = False) -> dict[st
     user_id = str(payload.get("sub") or "").strip()
     email = payload.get("email", "")
     if not user_id:
-        raise ValueError("Token missing sub claim")
+        raise WorkOSTokenValidationError("Token missing sub claim")
 
     return {
         "id": user_id,

@@ -10,9 +10,11 @@ from local_pulse.shared.workos_auth import (
     JWKS_CACHE_TTL_SECONDS,
     WORKOS_AUTHKIT_TOKEN_AUDIENCE,
     WORKOS_ISSUER,
+    WorkOSTokenValidationError,
     _fetch_jwks,
     clear_jwks_cache,
     get_identity_map_entry,
+    is_workos_token_validation_error,
     resolve_internal_user_id,
     verify_workos_token,
 )
@@ -245,6 +247,12 @@ async def test_verify_workos_token_missing_sub() -> None:
         pytest.raises(Exception, match="sub"),
     ):
         await verify_workos_token("fake.jwt.token")
+
+
+def test_is_workos_token_validation_error_is_narrow() -> None:
+    """Generic ValueError instances should not be treated as JWT validation failures."""
+    assert is_workos_token_validation_error(WorkOSTokenValidationError("Invalid iss claim"))
+    assert not is_workos_token_validation_error(ValueError("db unavailable"))
 
 
 @pytest.mark.asyncio

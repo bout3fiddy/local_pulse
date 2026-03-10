@@ -17,6 +17,7 @@ from local_pulse.public_runtime.api._route_helpers import (
     require_user_id,
     run_timed_json_route,
 )
+from local_pulse.shared.workos_auth import WorkOSTokenValidationError
 
 
 # ---------------------------------------------------------------------------
@@ -170,7 +171,7 @@ async def test_resolve_runtime_user_from_token_keeps_invalid_tokens_as_401(
     monkeypatch.setattr(
         _route_helpers,
         "resolve_user_from_access_token",
-        AsyncMock(side_effect=ValueError("invalid iss claim")),
+        AsyncMock(side_effect=WorkOSTokenValidationError("Invalid iss claim")),
     )
 
     with pytest.raises(HTTPException) as exc_info:
