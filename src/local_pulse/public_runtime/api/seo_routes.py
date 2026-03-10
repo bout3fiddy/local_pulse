@@ -119,6 +119,11 @@ def _escape_json_ld_for_script_tag(json_ld: str) -> str:
     )
 
 
+def escape_json_ld_for_script_tag(json_ld: str) -> str:
+    """Public wrapper for JSON-LD script escaping shared across runtime routes."""
+    return _escape_json_ld_for_script_tag(json_ld)
+
+
 @lru_cache(maxsize=8)
 def _read_frontend_index_html(index_path: str, modified_at_ns: int) -> str:
     """Read frontend shell HTML with cache invalidation on file mtime."""

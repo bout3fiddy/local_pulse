@@ -231,7 +231,7 @@ def _build_homepage_head_snippet() -> str:
         },
         ensure_ascii=False,
     )
-    escaped_website_json_ld = seo_routes._escape_json_ld_for_script_tag(website_json_ld)
+    escaped_website_json_ld = seo_routes.escape_json_ld_for_script_tag(website_json_ld)
     return "\n".join(
         [
             f'<link rel="canonical" href="{escaped_homepage_url}" />',
