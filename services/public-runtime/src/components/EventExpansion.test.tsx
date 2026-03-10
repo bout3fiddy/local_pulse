@@ -436,20 +436,15 @@ describe('EventExpansion', () => {
       },
       radiusPx: 18,
     };
-    const originalRequestAnimationFrame = window.requestAnimationFrame;
-    const originalCancelAnimationFrame = window.cancelAnimationFrame;
-
-    Object.defineProperty(window, 'requestAnimationFrame', {
-      configurable: true,
-      value: (callback: FrameRequestCallback) => {
+    const requestAnimationFrameSpy = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((callback: FrameRequestCallback) => {
         callback(0);
         return 1;
-      },
-    });
-    Object.defineProperty(window, 'cancelAnimationFrame', {
-      configurable: true,
-      value: () => undefined,
-    });
+      });
+    const cancelAnimationFrameSpy = vi
+      .spyOn(window, 'cancelAnimationFrame')
+      .mockImplementation(() => undefined);
 
     try {
       renderEventExpansion({ event, detail, open: true, anchor });
@@ -461,14 +456,69 @@ describe('EventExpansion', () => {
       expect(screen.getAllByTestId('pulse-script')).toHaveLength(2);
     } finally {
       vi.useRealTimers();
-      Object.defineProperty(window, 'requestAnimationFrame', {
-        configurable: true,
-        value: originalRequestAnimationFrame,
+      requestAnimationFrameSpy.mockRestore();
+      cancelAnimationFrameSpy.mockRestore();
+    }
+  });
+
+  it('keeps pulse script mounted until the close animation completes', async () => {
+    vi.useFakeTimers();
+    checkCanEditMock.mockResolvedValue({ can_edit: false, reason: '' });
+
+    const event = buildEventSummary('poster-1', 'Event One');
+    const detail = buildDetail(
+      event,
+      '# Event One\n\n**Type:** Club night\n\n## Lineup\n\nHeadliner'
+    );
+    const anchor: ExpansionAnchor = {
+      posterId: event.poster_id,
+      source: 'featured',
+      rect: {
+        top: 12,
+        left: 18,
+        width: 220,
+        height: 320,
+      },
+      radiusPx: 18,
+    };
+    const onClosed = vi.fn();
+    const [closing, setClosing] = createSignal(false);
+    const requestAnimationFrameSpy = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((callback: FrameRequestCallback) => {
+        callback(0);
+        return 1;
       });
-      Object.defineProperty(window, 'cancelAnimationFrame', {
-        configurable: true,
-        value: originalCancelAnimationFrame,
-      });
+    const cancelAnimationFrameSpy = vi
+      .spyOn(window, 'cancelAnimationFrame')
+      .mockImplementation(() => undefined);
+
+    try {
+      render(() => (
+        <EventExpansion
+          open={true}
+          event={event}
+          detail={detail}
+          anchor={anchor}
+          closing={closing()}
+          onClose={NOOP}
+          onClosed={onClosed}
+        />
+      ));
+
+      await vi.advanceTimersByTimeAsync(120);
+      expect(screen.getAllByTestId('pulse-script')).toHaveLength(2);
+
+      setClosing(true);
+
+      expect(screen.getAllByTestId('pulse-script')).toHaveLength(2);
+
+      await vi.advanceTimersByTimeAsync(120);
+      expect(onClosed).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      requestAnimationFrameSpy.mockRestore();
+      cancelAnimationFrameSpy.mockRestore();
     }
   });
 

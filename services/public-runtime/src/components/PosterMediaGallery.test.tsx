@@ -391,6 +391,79 @@ describe('PosterMediaGallery', () => {
     }
   });
 
+  it('keeps detail-surface videos mounted after prefetch even when they are off-screen', async () => {
+    mockShouldPrefetch.mockReturnValue(true);
+    vi.useFakeTimers();
+    const originalMatchMedia = window.matchMedia;
+    const originalRequestIdleCallback = window.requestIdleCallback;
+    window.matchMedia = vi.fn().mockReturnValue({
+      matches: false,
+      media: '',
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    });
+    delete (window as { requestIdleCallback?: typeof window.requestIdleCallback }).requestIdleCallback;
+
+    const media: PosterMedia[] = [
+      {
+        id: 'video-1',
+        poster_id: 'poster-1',
+        media_type: 'video',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 0,
+        is_primary: true,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/video-1.mp4',
+        preview_url: '/video-1.jpg',
+      },
+      {
+        id: 'video-2',
+        poster_id: 'poster-1',
+        media_type: 'video',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 1,
+        is_primary: false,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/video-2.mp4',
+        preview_url: '/video-2.jpg',
+      },
+    ];
+
+    const originalIntersectionObserver = globalThis.IntersectionObserver;
+    delete (globalThis as { IntersectionObserver?: typeof IntersectionObserver }).IntersectionObserver;
+
+    const { container } = render(() => (
+      <PosterMediaGallery media={media} fallbackUrl="/fallback.jpg" title="Poster" />
+    ));
+
+    await vi.advanceTimersByTimeAsync(700);
+    expect(container.querySelectorAll('video')).toHaveLength(2);
+
+    if (originalIntersectionObserver) {
+      globalThis.IntersectionObserver = originalIntersectionObserver;
+    }
+    if (originalRequestIdleCallback) {
+      window.requestIdleCallback = originalRequestIdleCallback;
+    } else {
+      delete (window as { requestIdleCallback?: typeof window.requestIdleCallback }).requestIdleCallback;
+    }
+    if (originalMatchMedia) {
+      window.matchMedia = originalMatchMedia;
+    } else {
+      delete (window as { matchMedia?: typeof window.matchMedia }).matchMedia;
+    }
+  });
+
   it('applies eager responsive loading hints to the first compact-card preview', () => {
     const media: PosterMedia[] = [
       {

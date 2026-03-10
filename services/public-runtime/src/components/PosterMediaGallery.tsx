@@ -81,6 +81,14 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
     } as const;
   };
 
+  const shouldRenderVideo = (index: number, videoUrl: string) => {
+    if (!videoUrl) return false;
+    if (isCardSurface()) {
+      return activeIndex() === index && (shouldLoadVideo() || hasUserInteracted());
+    }
+    return shouldLoadVideo();
+  };
+
   const shouldAutoScroll = () => {
     if (!allowAutoScroll()) return false;
     if (isPaused() || hasUserInteracted()) return false;
@@ -283,11 +291,7 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
                 return (
                   <div class="poster-media-item">
                     <Show
-                      when={
-                        Boolean(videoUrl)
-                        && activeIndex() === index()
-                        && (shouldLoadVideo() || hasUserInteracted())
-                      }
+                      when={shouldRenderVideo(index(), videoUrl)}
                       fallback={
                         <img
                           src={previewSources.src}

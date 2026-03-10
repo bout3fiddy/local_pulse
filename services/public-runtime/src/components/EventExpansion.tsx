@@ -117,6 +117,11 @@ function EventExpansion(props: EventExpansionProps) {
     setShowPulseScript(true);
   };
 
+  const completeClose = () => {
+    setShowPulseScript(false);
+    props.onClosed?.();
+  };
+
   const runOpenAnimation = (anchor: ExpansionAnchor) => {
     if (!shellRef) return;
 
@@ -206,7 +211,7 @@ function EventExpansion(props: EventExpansionProps) {
 
     if (anchor.source === 'featured') {
       if (prefersReducedMotion()) {
-        props.onClosed?.();
+        completeClose();
         return;
       }
 
@@ -222,7 +227,7 @@ function EventExpansion(props: EventExpansionProps) {
           onComplete: () => {
             if (!shellRef) return;
             shellRef.style.removeProperty('transform');
-            props.onClosed?.();
+            completeClose();
           },
         }
       );
@@ -232,7 +237,7 @@ function EventExpansion(props: EventExpansionProps) {
     const to = computeAnchorClipVars(anchor.rect);
 
     if (prefersReducedMotion()) {
-      props.onClosed?.();
+      completeClose();
       return;
     }
 
@@ -250,7 +255,7 @@ function EventExpansion(props: EventExpansionProps) {
         easing: 'inCubic',
         duration: EVENT_EXPANSION_ANIMATION_MS.closeClip,
         onComplete: () => {
-          props.onClosed?.();
+          completeClose();
         },
       }
     );
@@ -264,7 +269,7 @@ function EventExpansion(props: EventExpansionProps) {
     uiAnimation?.cancel();
 
     if (prefersReducedMotion()) {
-      props.onClosed?.();
+      completeClose();
       return;
     }
 
@@ -276,7 +281,7 @@ function EventExpansion(props: EventExpansionProps) {
       {
         duration: EVENT_EXPANSION_ANIMATION_MS.closeFade,
         easing: 'outQuad',
-        onComplete: () => props.onClosed?.(),
+        onComplete: () => completeClose(),
       }
     );
   };
@@ -326,7 +331,6 @@ function EventExpansion(props: EventExpansionProps) {
     const anchor = props.anchor ?? null;
     if (!shellRef) return;
     if (!props.closing) return;
-    setShowPulseScript(false);
     if (!anchor) {
       runFadeClose();
       return;
