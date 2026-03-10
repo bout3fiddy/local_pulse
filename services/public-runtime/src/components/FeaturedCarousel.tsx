@@ -148,4 +148,31 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
   );
 }
 
+export function FeaturedCarouselSkeleton() {
+  return (
+    <section class="featured-carousel" aria-hidden="true">
+      <div class="featured-carousel-header">
+        <div class="h-6 w-48 bg-bg-tertiary/50 rounded animate-pulse" />
+      </div>
+      <div class="featured-carousel-viewport">
+        <div class="featured-carousel-track">
+          <article class="featured-carousel-card featured-carousel-card--skeleton">
+            <div class="featured-card-poster">
+              <div class="poster-image-panel featured-card-poster-image">
+                <div class="poster-loading" />
+              </div>
+            </div>
+            <div class="featured-card-body">
+              <div class="h-6 w-3/4 bg-bg-tertiary/50 rounded animate-pulse" />
+              <div class="h-4 w-full bg-bg-tertiary/30 rounded animate-pulse mt-3" />
+              <div class="h-4 w-5/6 bg-bg-tertiary/30 rounded animate-pulse mt-2" />
+              <div class="h-4 w-2/3 bg-bg-tertiary/30 rounded animate-pulse mt-2" />
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default FeaturedCarousel;

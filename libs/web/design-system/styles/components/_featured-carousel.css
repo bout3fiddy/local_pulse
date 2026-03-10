@@ -300,4 +300,39 @@
       margin-bottom: 0.75rem;
     }
   }
+
+  /* ------------------------------------------
+     CAROUSEL SLOT — CLS-safe mount wrapper
+     ------------------------------------------ */
+  .featured-carousel-slot {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition: grid-template-rows 0.4s ease;
+  }
+
+  .featured-carousel-slot--collapsed {
+    grid-template-rows: 0fr;
+  }
+
+  .featured-carousel-slot--collapsed .poster-loading::after {
+    animation-play-state: paused;
+  }
+
+  .featured-carousel-slot-inner {
+    overflow: hidden;
+    min-height: 0;
+  }
+
+  /* ------------------------------------------
+     CAROUSEL SKELETON
+     ------------------------------------------ */
+  .featured-carousel-card--skeleton {
+    pointer-events: none;
+    cursor: default;
+  }
+
+  .featured-carousel-card--skeleton:hover {
+    transform: none;
+    border-color: var(--color-border);
+  }
 }

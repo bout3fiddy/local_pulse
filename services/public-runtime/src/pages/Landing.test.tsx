@@ -85,6 +85,7 @@ vi.mock('@/hooks/useReadyDrafts', () => ({
 
 vi.mock('@/components/FeaturedCarousel', () => ({
   default: () => <div data-testid="featured-carousel" />,
+  FeaturedCarouselSkeleton: () => <div data-testid="featured-carousel-skeleton" />,
 }));
 
 vi.mock('@/components/UploadModal', () => ({

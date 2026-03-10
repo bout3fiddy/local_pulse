@@ -114,6 +114,7 @@ vi.mock('./landing/LandingEventsSection', () => ({
 
 vi.mock('@/components/FeaturedCarousel', () => ({
   default: () => <div data-testid="featured-carousel" />,
+  FeaturedCarouselSkeleton: () => <div data-testid="featured-carousel-skeleton" />,
 }));
 
 vi.mock('@/components/ConsentModal', () => ({
