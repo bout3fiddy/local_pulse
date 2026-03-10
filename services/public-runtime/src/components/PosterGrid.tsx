@@ -8,6 +8,7 @@ import {
   createSignal,
   onCleanup,
   onMount,
+  untrack,
   type Accessor,
   type JSX,
   useContext,
@@ -141,7 +142,7 @@ function PosterGrid(props: PosterGridProps) {
     // Reset pagination when the source list changes (filters/search).
     props.events;
     setCurrentPage(1);
-    if (!props.loading && props.events.length === 0) {
+    if (!untrack(() => props.loading) && props.events.length === 0) {
       setGridMinHeight(0);
     }
   });

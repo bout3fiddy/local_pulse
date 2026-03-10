@@ -283,6 +283,32 @@ describe('PosterGrid pagination', () => {
     rectSpy.mockRestore();
     rafSpy.mockRestore();
   });
+
+  it('does not reset pagination when loading toggles for the same event list', async () => {
+    setViewportWidth(1200);
+    setOrientation(false);
+
+    let setLoading!: (value: boolean) => void;
+
+    render(() => {
+      const [loading, setLoadingSignal] = createSignal(false);
+      setLoading = setLoadingSignal;
+      return <PosterGrid events={createEvents(13)} loading={loading()} />;
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /go to page 2/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('poster-poster-13')).toBeInTheDocument();
+    });
+
+    setLoading(true);
+    setLoading(false);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('poster-poster-13')).toBeInTheDocument();
+    });
+  });
 });
 
 describe('buildPaginationItems', () => {
