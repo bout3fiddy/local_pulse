@@ -11,6 +11,7 @@ from local_pulse.public_runtime.config import get_auth_config_values
 from local_pulse.shared.auth import get_auth_bypass_user, resolve_user_from_access_token
 from local_pulse.shared.auth_config import build_auth_config_payload
 from local_pulse.shared.settings import settings
+from local_pulse.shared.workos_auth import verify_workos_token
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -138,6 +139,33 @@ def _serialize_refresh_user_timestamp(value: Any) -> str | None:
     if callable(isoformat):
         return isoformat()
     return None
+
+
+async def _resolve_refresh_user(
+    access_token: str,
+    *,
+    fallback_email: str | None = None,
+) -> dict[str, Any]:
+    """
+    Resolve the frontend auth user after refresh.
+
+    Prefer the internal user mapping, but fall back to verified WorkOS claims when
+    downstream user-resolution infrastructure is temporarily unavailable. This keeps
+    a successfully refreshed session usable instead of turning it into a broken
+    login state.
+    """
+    try:
+        return await resolve_user_from_access_token(access_token, fallback_email=fallback_email)
+    except Exception as exc:
+        logger.warning(
+            "Refresh user resolution failed; falling back to WorkOS claims: %s",
+            exc,
+            exc_info=True,
+        )
+        fallback_user = await verify_workos_token(access_token)
+        if fallback_email and not fallback_user.get("email"):
+            fallback_user = {**fallback_user, "email": fallback_email}
+        return fallback_user
 
 
 @router.get("/api/auth/config")
@@ -269,7 +297,7 @@ async def auth_refresh(request: Request, response: Response) -> Response | dict[
     _set_session_cookie(response, refreshed_sealed_session)
     refreshed_user = getattr(result, "user", None)
     refreshed_user_email = getattr(refreshed_user, "email", None)
-    resolved_user = await resolve_user_from_access_token(
+    resolved_user = await _resolve_refresh_user(
         access_token,
         fallback_email=refreshed_user_email,
     )
