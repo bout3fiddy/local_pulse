@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import type { EventSummary } from '@/types/event';
 import PosterGrid, { buildPaginationItems, getPosterMasonryColumnCount } from './PosterGrid';
@@ -212,6 +213,101 @@ describe('PosterGrid pagination', () => {
     expect(scrollY).toBe(900);
 
     scrollToSpy.mockRestore();
+  });
+
+  it('keeps the previous grid reservation until the replacement height is measured', () => {
+    setViewportWidth(1200);
+    setOrientation(false);
+
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const rafSpy = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((cb) => {
+        rafCallbacks.push(cb);
+        return rafCallbacks.length;
+      });
+
+    let currentGridHeight = 240;
+    const rectSpy = vi
+      .spyOn(HTMLDivElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLDivElement) {
+        if (this.classList.contains('poster-masonry')) {
+          return {
+            left: 0,
+            right: 320,
+            top: 0,
+            bottom: currentGridHeight,
+            width: 320,
+            height: currentGridHeight,
+            x: 0,
+            y: 0,
+            toJSON: () => {},
+          } as DOMRect;
+        }
+
+        return {
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: 0,
+          width: 0,
+          height: 0,
+          x: 0,
+          y: 0,
+          toJSON: () => {},
+        } as DOMRect;
+      });
+
+    let setEvents!: (events: EventSummary[]) => void;
+
+    const { container } = render(() => {
+      const [events, setEventsSignal] = createSignal(createEvents(12));
+      setEvents = setEventsSignal;
+      return <PosterGrid events={events()} loading={false} />;
+    });
+
+    rafCallbacks.splice(0).forEach((cb) => cb(0));
+
+    const grid = container.querySelector('.poster-masonry') as HTMLDivElement;
+    expect(grid.style.minHeight).toBe('240px');
+
+    currentGridHeight = 120;
+    setEvents(createEvents(4));
+
+    expect(grid.style.minHeight).toBe('240px');
+
+    rafCallbacks.splice(0).forEach((cb) => cb(0));
+
+    expect(grid.style.minHeight).toBe('120px');
+
+    rectSpy.mockRestore();
+    rafSpy.mockRestore();
+  });
+
+  it('does not reset pagination when loading toggles for the same event list', async () => {
+    setViewportWidth(1200);
+    setOrientation(false);
+
+    let setLoading!: (value: boolean) => void;
+
+    render(() => {
+      const [loading, setLoadingSignal] = createSignal(false);
+      setLoading = setLoadingSignal;
+      return <PosterGrid events={createEvents(13)} loading={loading()} />;
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /go to page 2/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('poster-poster-13')).toBeInTheDocument();
+    });
+
+    setLoading(true);
+    setLoading(false);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('poster-poster-13')).toBeInTheDocument();
+    });
   });
 });
 

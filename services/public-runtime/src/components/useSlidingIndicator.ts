@@ -13,6 +13,7 @@ interface UseSlidingIndicatorOptions<T extends string> {
 interface UseSlidingIndicatorResult<T extends string> {
   indicatorPos: Accessor<IndicatorPosition>;
   isReady: Accessor<boolean>;
+  shouldAnimate: Accessor<boolean>;
   setContainerRef: (el: HTMLElement) => void;
   setItemRef: (key: T) => (el: HTMLElement) => void;
 }
@@ -26,6 +27,7 @@ export function useSlidingIndicator<T extends string>(
 
   const [indicatorPos, setIndicatorPos] = createSignal<IndicatorPosition>({ left: 0, width: 0 });
   const [isReady, setIsReady] = createSignal(false);
+  const [shouldAnimate, setShouldAnimate] = createSignal(false);
 
   const updateIndicator = () => {
     const activeItem = itemRefs.get(options.activeKey());
@@ -35,6 +37,7 @@ export function useSlidingIndicator<T extends string>(
       left: activeItem.offsetLeft,
       width: activeItem.offsetWidth,
     });
+    setIsReady(true);
   };
 
   const scrollActiveItemIntoView = () => {
@@ -60,7 +63,6 @@ export function useSlidingIndicator<T extends string>(
 
   onMount(() => {
     scheduleIndicatorUpdate();
-    requestAnimationFrame(() => setIsReady(true));
 
     const handleResize = () => scheduleIndicatorUpdate();
     const handleScroll = () => scheduleIndicatorUpdate();
@@ -79,6 +81,9 @@ export function useSlidingIndicator<T extends string>(
 
   createEffect((prevKey: T | undefined) => {
     const key = options.activeKey();
+    if (prevKey !== undefined && prevKey !== key && isReady()) {
+      setShouldAnimate(true);
+    }
     scheduleIndicatorUpdate();
     if (prevKey !== undefined && prevKey !== key) {
       scrollActiveItemIntoView();
@@ -102,6 +107,7 @@ export function useSlidingIndicator<T extends string>(
   return {
     indicatorPos,
     isReady,
+    shouldAnimate,
     setContainerRef,
     setItemRef,
   };

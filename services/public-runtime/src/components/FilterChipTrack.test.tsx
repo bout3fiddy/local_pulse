@@ -1,4 +1,5 @@
-import { render, screen } from '@solidjs/testing-library';
+import { render, screen, waitFor } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import FilterChipTrack from './FilterChipTrack';
 
@@ -59,5 +60,72 @@ describe('FilterChipTrack', () => {
       'aria-selected',
       'true'
     );
+  });
+
+  it('reveals the indicator without motion on first paint and animates later active changes', async () => {
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const rafSpy = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((cb) => {
+        rafCallbacks.push(cb);
+        return rafCallbacks.length;
+      });
+
+    let setActiveTab!: (value: string) => void;
+
+    render(() => {
+      const [activeTab, setActiveTabSignal] = createSignal('all');
+      setActiveTab = setActiveTabSignal;
+
+      return (
+        <FilterChipTrack
+          variant="event-filter"
+          showIndicator
+          items={[
+            {
+              key: 'all',
+              label: 'All',
+              active: activeTab() === 'all',
+              onClick: vi.fn(),
+            },
+            {
+              key: 'weekend',
+              label: 'Weekend',
+              active: activeTab() === 'weekend',
+              onClick: vi.fn(),
+            },
+          ]}
+        />
+      );
+    });
+
+    const allTab = screen.getByRole('button', { name: /all/i });
+    const weekendTab = screen.getByRole('button', { name: /weekend/i });
+    const indicator = document.querySelector('.event-filter-indicator') as HTMLElement;
+
+    Object.defineProperty(allTab, 'offsetLeft', { value: 0, configurable: true });
+    Object.defineProperty(allTab, 'offsetWidth', { value: 88, configurable: true });
+    Object.defineProperty(weekendTab, 'offsetLeft', { value: 112, configurable: true });
+    Object.defineProperty(weekendTab, 'offsetWidth', { value: 124, configurable: true });
+
+    rafCallbacks.splice(0).forEach((cb) => cb(0));
+
+    expect(indicator).toHaveClass('event-filter-indicator--ready');
+    expect(indicator).not.toHaveClass('event-filter-indicator--animate');
+    expect(indicator.style.transform).toBe('translateX(0px)');
+    expect(indicator.style.width).toBe('88px');
+
+    setActiveTab('weekend');
+    const updatedWeekendTab = screen.getByRole('button', { name: /weekend/i });
+    Object.defineProperty(updatedWeekendTab, 'offsetLeft', { value: 112, configurable: true });
+    Object.defineProperty(updatedWeekendTab, 'offsetWidth', { value: 124, configurable: true });
+    await waitFor(() => {
+      rafCallbacks.splice(0).forEach((cb) => cb(0));
+      expect(indicator).toHaveClass('event-filter-indicator--animate');
+      expect(indicator.style.transform).toBe('translateX(112px)');
+      expect(indicator.style.width).toBe('124px');
+    });
+
+    rafSpy.mockRestore();
   });
 });

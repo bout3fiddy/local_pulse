@@ -16,6 +16,7 @@ export interface ExpansionAnchor {
 
 export interface ExpansionOpenOptions {
   source?: ExpansionSource;
+  anchor?: ExpansionAnchor | null;
   anchorEl?: HTMLElement | null;
 }
 

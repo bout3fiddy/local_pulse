@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
-import DOMPurify from 'dompurify';
+import DOMPurifyLib from 'dompurify';
 import {
   COMPACT_MOBILE_MEDIA_QUERY,
   ENTITY_HIGHLIGHT_CLASSES,
@@ -56,6 +56,12 @@ interface DeferredEmbedObserverOptions {
   deactivate: (wrapper: HTMLElement) => void;
 }
 
+interface RenderedPulseScriptFeatures {
+  hasEntityLinks: boolean;
+  hasSpotifyEmbeds: boolean;
+  hasSoundCloudEmbeds: boolean;
+}
+
 function isAllowedIframeSource(src: string): boolean {
   return PULSE_SCRIPT_ALLOWED_IFRAME_SOURCES.some((pattern) => pattern.test(src));
 }
@@ -78,7 +84,7 @@ function stripUnapprovedIframes(html: string): string {
 }
 
 function sanitizePulseScriptHtml(rawHtml: string): SanitizedPulseScriptHtml {
-  const sanitized = DOMPurify.sanitize(rawHtml, PULSE_SCRIPT_DOMPURIFY_CONFIG);
+  const sanitized = DOMPurifyLib.sanitize(rawHtml, PULSE_SCRIPT_DOMPURIFY_CONFIG);
   return stripUnapprovedIframes(sanitized) as SanitizedPulseScriptHtml;
 }
 
@@ -307,6 +313,23 @@ function PulseScriptRenderer(props: PulseScriptRendererProps) {
     return sanitizePulseScriptHtml(rawHtml);
   });
 
+  const renderedFeatures = createMemo<RenderedPulseScriptFeatures>(() => {
+    const html = renderedHtml();
+    if (!html) {
+      return {
+        hasEntityLinks: false,
+        hasSpotifyEmbeds: false,
+        hasSoundCloudEmbeds: false,
+      };
+    }
+
+    return {
+      hasEntityLinks: html.includes('data-entity-type'),
+      hasSpotifyEmbeds: html.includes('expanded-spotify-embed--deferred'),
+      hasSoundCloudEmbeds: html.includes('expanded-soundcloud-embed--deferred'),
+    };
+  });
+
   createEffect(() => {
     const container = containerRef();
     if (!container) return;
@@ -343,10 +366,13 @@ function PulseScriptRenderer(props: PulseScriptRendererProps) {
   createEffect(() => {
     const container = containerRef();
     if (!container) return;
+    const features = renderedFeatures();
 
-    const cleanupEntity = setupEntityHandlers(container);
-    const cleanupEmbeds = setupSpotifyEmbedHandlers(container);
-    const cleanupSoundCloud = setupSoundCloudEmbedHandlers(container);
+    const cleanupEntity = features.hasEntityLinks ? setupEntityHandlers(container) : () => undefined;
+    const cleanupEmbeds = features.hasSpotifyEmbeds ? setupSpotifyEmbedHandlers(container) : () => undefined;
+    const cleanupSoundCloud = features.hasSoundCloudEmbeds
+      ? setupSoundCloudEmbedHandlers(container)
+      : () => undefined;
     onCleanup(() => {
       cleanupEntity();
       cleanupEmbeds();

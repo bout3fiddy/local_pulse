@@ -14,7 +14,6 @@ interface PosterImageProps {
   dateBadgeSize?: 'default' | 'sm';
   showLikeButton?: boolean;
   showCityBadge?: boolean;
-  /** Set true for above-the-fold images to disable lazy loading and boost fetch priority. */
   eager?: boolean;
 }
 
@@ -69,6 +68,8 @@ function PosterImage(props: PosterImageProps) {
             fallbackUrl={props.event.poster_url}
             title={props.event.title}
             showNavigation
+            surface="card"
+            eagerFirstMedia={props.eager}
           />
         </Show>
 
