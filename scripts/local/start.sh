@@ -28,6 +28,24 @@ clear_port() {
     fi
 }
 
+resolve_local_postgres_port() {
+    if [ -n "${LOCAL_POSTGRES_PORT:-}" ]; then
+        return 0
+    fi
+
+    local candidate
+    for candidate in 55432 55433 55434; do
+        if ! port_listening "${candidate}"; then
+            export LOCAL_POSTGRES_PORT="${candidate}"
+            return 0
+        fi
+    done
+
+    echo -e "${RED}No free local Postgres port found in 55432-55434.${NC}"
+    echo "  Set LOCAL_POSTGRES_PORT explicitly and retry."
+    exit 1
+}
+
 port_listening() {
     local port="$1"
     lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1
@@ -122,11 +140,12 @@ check_docker() {
 }
 
 start_local_infra() {
+    local postgres_port="${LOCAL_POSTGRES_PORT}"
     echo -e "${CYAN}Starting local Postgres and MinIO via docker compose...${NC}"
     docker compose up -d postgres minio minio-setup >/dev/null
 
-    if ! wait_for_port 54322 60; then
-        echo -e "${RED}Postgres did not become ready on port 54322.${NC}"
+    if ! wait_for_port "${postgres_port}" 60; then
+        echo -e "${RED}Postgres did not become ready on port ${postgres_port}.${NC}"
         exit 1
     fi
     if ! wait_for_port 9000 60; then
@@ -138,7 +157,7 @@ start_local_infra() {
 }
 
 export_local_dev_env() {
-    export DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+    export DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:${LOCAL_POSTGRES_PORT}/postgres"
     export R2_ACCOUNT_ID="local"
     export R2_ACCESS_KEY_ID="minioadmin"
     export R2_SECRET_ACCESS_KEY="minioadmin"
@@ -150,19 +169,19 @@ export_local_dev_env() {
     export MCP_API_URL="http://localhost:8004"
     export ALLOW_LOCAL_URLS="true"
 
-    echo -e "${GREEN}Using local Postgres at 127.0.0.1:54322${NC}"
+    echo -e "${GREEN}Using local Postgres at 127.0.0.1:${LOCAL_POSTGRES_PORT}${NC}"
     echo -e "${GREEN}Using local object storage at 127.0.0.1:9000${NC}"
 }
 
 cleanup() {
     echo ""
     echo -e "${YELLOW}Stopping app processes...${NC}"
-    for pid in "${SPA_PID:-}" "${API_PID:-}" "${MCP_PID:-}" "${INGESTION_PID:-}"; do
+    for pid in "${SPA_PID:-}" "${API_PID:-}" "${MCP_PID:-}" "${INGESTION_PID:-}" "${QUEUE_PID:-}"; do
         if [ -n "${pid}" ]; then
             kill "${pid}" 2>/dev/null || true
         fi
     done
-    for pid in "${SPA_PID:-}" "${API_PID:-}" "${MCP_PID:-}" "${INGESTION_PID:-}"; do
+    for pid in "${SPA_PID:-}" "${API_PID:-}" "${MCP_PID:-}" "${INGESTION_PID:-}" "${QUEUE_PID:-}"; do
         if [ -n "${pid}" ]; then
             wait "${pid}" 2>/dev/null || true
         fi
@@ -187,6 +206,7 @@ fi
 check_bun
 check_uv_python
 check_docker
+resolve_local_postgres_port
 start_local_infra
 export_local_dev_env
 
@@ -203,6 +223,16 @@ sleep 2
 
 if ! kill -0 "${INGESTION_PID}" 2>/dev/null; then
     echo -e "${RED}Ingestion API failed to start.${NC}"
+    exit 1
+fi
+
+echo -e "${GREEN}Starting queue worker...${NC}"
+uv run python -m local_pulse.enrichment_worker.queue_consumer 2>&1 | prefix_logs "QUEUE" "$GREEN" &
+QUEUE_PID=$!
+sleep 4
+
+if ! kill -0 "${QUEUE_PID}" 2>/dev/null; then
+    echo -e "${RED}Queue worker failed to start.${NC}"
     exit 1
 fi
 
