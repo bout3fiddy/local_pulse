@@ -1,11 +1,11 @@
-import { For, Show, createMemo } from 'solid-js';
+import { For, Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import type { EventDetail, EventSummary } from '@/types/event';
 import { getEventAccentColor } from '@/utils/event';
 import { buildFeaturedSummary } from '@/utils/pulseScript';
 import { isActivationKey, isInteractiveElement } from '@/utils/keyboard';
 import PosterImage from '@/components/PosterImage';
 import PulseScriptRenderer from '@/components/PulseScriptRenderer';
-import type { ExpansionOpenOptions } from '@/types/expansion';
+import type { ExpansionAnchor, ExpansionOpenOptions } from '@/types/expansion';
 
 interface FeaturedCarouselProps {
   events: EventSummary[];
@@ -54,6 +54,8 @@ const FOCUS_THRESHOLD_PX = 48;
 
 function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
   let cardRef: HTMLElement | undefined;
+  const [cachedAnchor, setCachedAnchor] = createSignal<ExpansionAnchor | null>(null);
+  const [cardFullyVisible, setCardFullyVisible] = createSignal<boolean | null>(null);
 
   const accentColor = createMemo(() => getEventAccentColor(props.event));
   const summary = createMemo(() =>
@@ -63,32 +65,76 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
     )
   );
 
+  const resetInteractionState = () => {
+    setCachedAnchor(null);
+    setCardFullyVisible(null);
+  };
+
+  const measureInteractionState = () => {
+    if (!cardRef) return;
+
+    const track = cardRef.parentElement as HTMLElement | null;
+    if (!track) return;
+
+    const cardRect = cardRef.getBoundingClientRect();
+    const trackRect = track.getBoundingClientRect();
+    const trackVisibleRight = trackRect.left + track.clientWidth;
+    const styles = getComputedStyle(cardRef);
+    const radiusPx = Number.parseFloat(styles.borderTopLeftRadius);
+
+    const anchor: ExpansionAnchor = {
+      posterId: props.event.poster_id,
+      source: 'featured',
+      rect: {
+        top: cardRect.top,
+        left: cardRect.left,
+        width: cardRect.width,
+        height: cardRect.height,
+      },
+      radiusPx: Number.isFinite(radiusPx) ? radiusPx : 0,
+    };
+
+    const fullyVisible =
+      cardRect.left >= trackRect.left - FOCUS_THRESHOLD_PX
+      && cardRect.right <= trackVisibleRight + FOCUS_THRESHOLD_PX;
+
+    return { anchor, fullyVisible };
+  };
+
+  const captureInteractionState = () => {
+    const state = measureInteractionState();
+    if (!state) return;
+    setCachedAnchor(state.anchor);
+    setCardFullyVisible(state.fullyVisible);
+  };
+
   const handleCardClick = () => {
     if (!cardRef) {
       props.onEventClick(props.event, { source: 'featured' });
       return;
     }
 
-    const track = cardRef.parentElement as HTMLElement | null;
-    if (!track) {
-      props.onEventClick(props.event, { source: 'featured', anchorEl: cardRef });
-      return;
+    let anchor = cachedAnchor();
+    let fullyVisible = cardFullyVisible();
+
+    if (!anchor || fullyVisible === null) {
+      const measuredState = measureInteractionState();
+      if (measuredState) {
+        anchor = measuredState.anchor;
+        fullyVisible = measuredState.fullyVisible;
+        setCachedAnchor(measuredState.anchor);
+        setCardFullyVisible(measuredState.fullyVisible);
+      }
     }
 
-    const cardRect = cardRef.getBoundingClientRect();
-    const trackVisibleLeft = track.getBoundingClientRect().left;
-    const trackVisibleRight = trackVisibleLeft + track.clientWidth;
-
-    const cardFullyVisible =
-      cardRect.left >= trackVisibleLeft - FOCUS_THRESHOLD_PX &&
-      cardRect.right <= trackVisibleRight + FOCUS_THRESHOLD_PX;
-
-    if (!cardFullyVisible) {
+    if (fullyVisible === false) {
       cardRef.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
       return;
     }
 
-    props.onEventClick(props.event, { source: 'featured', anchorEl: cardRef });
+    props.onEventClick(props.event, anchor
+      ? { source: 'featured', anchor }
+      : { source: 'featured', anchorEl: cardRef });
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
@@ -99,8 +145,22 @@ function FeaturedCarouselCard(props: FeaturedCarouselCardProps) {
   };
 
   const handlePrefetch = () => {
+    captureInteractionState();
     props.onEventHover?.(props.event);
   };
+
+  onMount(() => {
+    const track = cardRef?.parentElement as HTMLElement | null;
+    if (!track) return;
+
+    track.addEventListener('scroll', resetInteractionState, { passive: true });
+    window.addEventListener('resize', resetInteractionState);
+
+    onCleanup(() => {
+      track.removeEventListener('scroll', resetInteractionState);
+      window.removeEventListener('resize', resetInteractionState);
+    });
+  });
 
   return (
     <article

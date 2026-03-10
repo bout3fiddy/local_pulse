@@ -14,6 +14,7 @@ interface PosterImageProps {
   dateBadgeSize?: 'default' | 'sm';
   showLikeButton?: boolean;
   showCityBadge?: boolean;
+  eager?: boolean;
 }
 
 function PosterImage(props: PosterImageProps) {
@@ -36,8 +37,9 @@ function PosterImage(props: PosterImageProps) {
                   srcSet={posterSources().srcSet}
                   sizes={posterSources().sizes}
                   alt={props.event.title}
-                  loading="lazy"
-                  decoding="async"
+                  loading={props.eager ? 'eager' : 'lazy'}
+                  decoding={props.eager ? 'sync' : 'async'}
+                  fetchpriority={props.eager ? 'high' : undefined}
                   onLoad={image.onLoad}
                   onError={image.onError}
                   class="poster-card-img"
@@ -66,6 +68,8 @@ function PosterImage(props: PosterImageProps) {
             fallbackUrl={props.event.poster_url}
             title={props.event.title}
             showNavigation
+            surface="card"
+            eagerFirstMedia={props.eager}
           />
         </Show>
 

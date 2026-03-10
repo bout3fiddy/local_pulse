@@ -22,6 +22,7 @@ function EventExpansionPosterPane(props: EventExpansionPosterPaneProps) {
           media={props.posterMedia}
           fallbackUrl={props.posterUrl}
           title={props.title}
+          surface="detail"
         />
 
         <DateBadge datetime={props.datetime} datetimes={props.datetimes} />

@@ -5,6 +5,7 @@ import type { JSX } from 'solid-js';
 import { createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EventDetail, EventSummary } from '@/types/event';
+import type { ExpansionAnchor } from '@/types/expansion';
 import EventExpansion from './EventExpansion';
 
 const checkCanEditMock = vi.fn();
@@ -214,6 +215,7 @@ type RenderEventExpansionOptions = {
   closing?: boolean;
   onClosed?: () => void;
   onPublishSuccess?: (posterId: string) => void;
+  anchor?: ExpansionAnchor | null;
 };
 
 const NOOP = () => undefined;
@@ -226,6 +228,7 @@ const renderEventExpansion = (options: RenderEventExpansionOptions = {}) => {
       event={event}
       onClose={options.onClose ?? NOOP}
       detail={options.detail}
+      anchor={options.anchor}
       closing={options.closing}
       onClosed={options.onClosed}
       onPublishSuccess={options.onPublishSuccess}
@@ -411,6 +414,62 @@ describe('EventExpansion', () => {
     await waitFor(() => {
       expect(fetchEventDetailCachedMock).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('defers pulse script mounting until the featured open animation completes', async () => {
+    vi.useFakeTimers();
+    checkCanEditMock.mockResolvedValue({ can_edit: false, reason: '' });
+
+    const event = buildEventSummary('poster-1', 'Event One');
+    const detail = buildDetail(
+      event,
+      '# Event One\n\n**Type:** Club night\n\n## Lineup\n\nHeadliner'
+    );
+    const anchor: ExpansionAnchor = {
+      posterId: event.poster_id,
+      source: 'featured',
+      rect: {
+        top: 12,
+        left: 18,
+        width: 220,
+        height: 320,
+      },
+      radiusPx: 18,
+    };
+    const originalRequestAnimationFrame = window.requestAnimationFrame;
+    const originalCancelAnimationFrame = window.cancelAnimationFrame;
+
+    Object.defineProperty(window, 'requestAnimationFrame', {
+      configurable: true,
+      value: (callback: FrameRequestCallback) => {
+        callback(0);
+        return 1;
+      },
+    });
+    Object.defineProperty(window, 'cancelAnimationFrame', {
+      configurable: true,
+      value: () => undefined,
+    });
+
+    try {
+      renderEventExpansion({ event, detail, open: true, anchor });
+
+      expect(screen.queryAllByTestId('pulse-script')).toHaveLength(0);
+
+      await vi.advanceTimersByTimeAsync(120);
+
+      expect(screen.getAllByTestId('pulse-script')).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+      Object.defineProperty(window, 'requestAnimationFrame', {
+        configurable: true,
+        value: originalRequestAnimationFrame,
+      });
+      Object.defineProperty(window, 'cancelAnimationFrame', {
+        configurable: true,
+        value: originalCancelAnimationFrame,
+      });
+    }
   });
 
   it('resets closeStarted on reopen when opening without an anchor', async () => {

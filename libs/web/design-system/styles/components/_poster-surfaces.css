@@ -160,18 +160,17 @@
   }
 
   .poster-card-footer {
-    --poster-card-footer-min-height: clamp(5rem, 20vw, 6.25rem);
-    --poster-card-footer-max-height: clamp(6.5rem, 30vw, 9rem);
+    --poster-card-footer-height: clamp(6.5rem, 30vw, 9rem);
     @apply flex flex-col px-3 py-2;
-    min-height: var(--poster-card-footer-min-height);
-    max-height: var(--poster-card-footer-max-height);
+    min-height: var(--poster-card-footer-height);
+    height: var(--poster-card-footer-height);
     border-top: 1px solid var(--color-border);
     background: var(--color-bg-primary);
     overflow: hidden;
   }
 
   .poster-card-footer--roomy {
-    --poster-card-footer-max-height: clamp(7.5rem, 34vw, 10.5rem);
+    --poster-card-footer-height: clamp(7.5rem, 34vw, 10.5rem);
   }
 
   .poster-card-content {
@@ -297,13 +296,12 @@
 
   @media (min-width: 900px) {
     .poster-card-footer {
-      --poster-card-footer-min-height: clamp(4.75rem, 4.8vw, 5.5rem);
-      --poster-card-footer-max-height: clamp(6.5rem, 8vw, 8.5rem);
+      --poster-card-footer-height: clamp(6.5rem, 8vw, 8.5rem);
       @apply px-4 py-2.5;
     }
 
     .poster-card-footer--roomy {
-      --poster-card-footer-max-height: clamp(7.5rem, 10vw, 10rem);
+      --poster-card-footer-height: clamp(7.5rem, 10vw, 10rem);
     }
 
     .poster-card-content {

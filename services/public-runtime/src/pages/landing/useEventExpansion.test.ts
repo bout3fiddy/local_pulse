@@ -185,6 +185,63 @@ describe('useEventExpansion', () => {
     expect(syncPathMock).toHaveBeenCalledTimes(1);
     dispose();
   });
+
+  it('uses a precomputed anchor without measuring the anchor element again', () => {
+    const event = buildEvent('1');
+    const anchorEl = document.createElement('button');
+    const rectSpy = vi.fn();
+    const originalGetComputedStyle = window.getComputedStyle;
+    const getComputedStyleMock = vi.fn(
+      () => ({ borderTopLeftRadius: '0px' }) as unknown as CSSStyleDeclaration
+    );
+    Object.defineProperty(window, 'getComputedStyle', {
+      configurable: true,
+      value: getComputedStyleMock,
+    });
+    Object.defineProperty(anchorEl, 'getBoundingClientRect', {
+      configurable: true,
+      value: rectSpy,
+    });
+
+    createEventSlugMock.mockReturnValue('slug-1');
+    getUrlEventSlugMock.mockReturnValue('');
+    getUrlEventCitySlugMock.mockReturnValue('amsterdam');
+    findEventBySlugMock.mockReturnValue(null);
+
+    const anchor = {
+      posterId: event.poster_id,
+      source: 'featured' as const,
+      rect: { top: 8, left: 16, width: 240, height: 320 },
+      radiusPx: 18,
+    };
+
+    let state!: ReturnType<typeof useEventExpansion>;
+    let dispose: () => void = () => undefined;
+
+    try {
+      createRoot((cleanup) => {
+        dispose = cleanup;
+        const [events] = createSignal<EventSummary[]>([event]);
+        state = useEventExpansion(events);
+      });
+
+      state.handleEventClick(event, {
+        source: 'featured',
+        anchor,
+        anchorEl,
+      });
+
+      expect(state.expansionAnchor()).toEqual(anchor);
+      expect(rectSpy).not.toHaveBeenCalled();
+      expect(getComputedStyleMock).not.toHaveBeenCalled();
+    } finally {
+      dispose();
+      Object.defineProperty(window, 'getComputedStyle', {
+        configurable: true,
+        value: originalGetComputedStyle,
+      });
+    }
+  });
 });
 
 // --- Prefetch tests (merged from useEventPrefetch) ---

@@ -3,10 +3,13 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { EventSummary } from '@/types/event';
 import PosterImage from './PosterImage';
 
-const mockBuildPosterGridSources = vi.hoisted(() => vi.fn());
+const mockBuildPosterGridSources = vi.hoisted(() =>
+  vi.fn((url: string, _options?: unknown) => ({ src: url, srcSet: '', sizes: '' }))
+);
 
 vi.mock('@/utils/imageSources', () => ({
-  buildPosterGridSources: (url: string) => mockBuildPosterGridSources(url),
+  buildPosterGridSources: (url: string, options?: unknown) =>
+    mockBuildPosterGridSources(url, options),
 }));
 
 const buildEvent = (posterId: string): EventSummary => ({
@@ -55,6 +58,36 @@ describe('PosterImage', () => {
     expect(img).toHaveAttribute('src', '/api/posters/1.jpg');
     expect(img).toHaveAttribute('srcset', '/api/posters/1-320.jpg 320w');
     expect(img).toHaveAttribute('sizes', '(max-width: 640px) 100vw, 50vw');
-    expect(mockBuildPosterGridSources).toHaveBeenCalledWith('/api/posters/1.jpg');
+    expect(mockBuildPosterGridSources).toHaveBeenCalledWith('/api/posters/1.jpg', undefined);
+  });
+
+  it('passes eager image-first behavior through to gallery-backed cards', () => {
+    const event = buildEvent('1');
+    event.poster_media = [
+      {
+        id: 'video-1',
+        poster_id: '1',
+        media_type: 'video',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 0,
+        is_primary: true,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/api/posters/1.mp4',
+        preview_url: '/api/posters/1-preview.jpg',
+      },
+    ];
+
+    render(() => <PosterImage event={event} eager />);
+
+    const preview = screen.getByRole('img', { name: 'Event 1 video preview' });
+    expect(preview).toHaveAttribute('loading', 'eager');
+    expect(preview).toHaveAttribute('decoding', 'sync');
+    expect(preview).toHaveAttribute('fetchpriority', 'high');
+    expect(mockBuildPosterGridSources).toHaveBeenCalledWith('/api/posters/1-preview.jpg', {
+      useDerivatives: true,
+    });
   });
 });

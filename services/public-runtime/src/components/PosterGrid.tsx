@@ -91,16 +91,37 @@ function PosterGrid(props: PosterGridProps) {
   const [gridMinHeight, setGridMinHeight] = createSignal(0);
   let gridRef: HTMLDivElement | undefined;
   let gridObserver: ResizeObserver | null = null;
+  let minHeightRafId: number | null = null;
   const masonrySpanStore = createMasonrySpanStore();
 
   const notifyResize = () => setResizeTick((value) => value + 1);
 
-  const updateGridMinHeight = () => {
+  const measureNaturalGridHeight = () => {
     if (!gridRef) return;
+    const previousMinHeight = gridRef.style.minHeight;
+    gridRef.style.minHeight = '';
     const measuredHeight = Math.ceil(gridRef.getBoundingClientRect().height);
-    if (measuredHeight > gridMinHeight()) {
-      setGridMinHeight(measuredHeight);
+    gridRef.style.minHeight = previousMinHeight;
+    return measuredHeight;
+  };
+
+  const updateGridMinHeight = () => {
+    const measuredHeight = measureNaturalGridHeight();
+    if (measuredHeight === undefined || measuredHeight === gridMinHeight()) {
+      return;
     }
+    setGridMinHeight(measuredHeight);
+  };
+
+  const scheduleGridMinHeightUpdate = () => {
+    if (typeof window === 'undefined') return;
+    if (minHeightRafId !== null) {
+      cancelAnimationFrame(minHeightRafId);
+    }
+    minHeightRafId = requestAnimationFrame(() => {
+      minHeightRafId = null;
+      updateGridMinHeight();
+    });
   };
 
   const itemsPerPage = createMemo(() => {
@@ -120,7 +141,9 @@ function PosterGrid(props: PosterGridProps) {
     // Reset pagination when the source list changes (filters/search).
     props.events;
     setCurrentPage(1);
-    setGridMinHeight(0);
+    if (!props.loading && props.events.length === 0) {
+      setGridMinHeight(0);
+    }
   });
 
   createEffect(() => {
@@ -138,10 +161,7 @@ function PosterGrid(props: PosterGridProps) {
 
   createEffect(() => {
     visibleEvents();
-    if (typeof window === 'undefined') return;
-    requestAnimationFrame(() => {
-      updateGridMinHeight();
-    });
+    scheduleGridMinHeightUpdate();
   });
 
   const visibleSkeletonCount = createMemo(() => Math.min(skeletonCount(), itemsPerPage()));
@@ -168,6 +188,9 @@ function PosterGrid(props: PosterGridProps) {
   onCleanup(() => {
     if (typeof window !== 'undefined') {
       window.removeEventListener('resize', notifyResize);
+    }
+    if (minHeightRafId !== null) {
+      cancelAnimationFrame(minHeightRafId);
     }
     if (gridObserver) {
       gridObserver.disconnect();

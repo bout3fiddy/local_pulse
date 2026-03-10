@@ -14,6 +14,8 @@ interface PosterMediaGalleryProps {
   fallbackUrl: string;
   title: string;
   showNavigation?: boolean;
+  surface?: 'card' | 'detail';
+  eagerFirstMedia?: boolean;
 }
 
 const PREFETCH_ROOT_MARGIN = '240px';
@@ -23,7 +25,7 @@ const SCROLL_DEBOUNCE_MS = 40;
 const AUTO_SCROLL_INTERVAL_MS = 4000;
 const AUTO_SCROLL_RESET_DELAY_MS = 250;
 
-function sortMedia(media: PosterMedia[]): PosterMedia[] {
+function sortMediaByOrder(media: PosterMedia[]): PosterMedia[] {
   return [...media].sort((a, b) => {
     const order = a.sort_order - b.sort_order;
     if (order !== 0) return order;
@@ -31,15 +33,24 @@ function sortMedia(media: PosterMedia[]): PosterMedia[] {
   });
 }
 
+function prioritizePrimaryMedia(media: PosterMedia[]): PosterMedia[] {
+  const primaryIndex = media.findIndex((item) => item.is_primary);
+  if (primaryIndex <= 0) return media;
+
+  const next = [...media];
+  const [primary] = next.splice(primaryIndex, 1);
+  next.unshift(primary);
+  return next;
+}
+
 function PosterMediaGallery(props: PosterMediaGalleryProps) {
-  const orderedMedia = createMemo(() => sortMedia(props.media ?? []));
-  const mediaCount = createMemo(() => orderedMedia().length);
-  const primaryMediaId = createMemo(() => {
-    const media = orderedMedia();
-    if (media.length === 0) return null;
-    const primary = media.find((item) => item.is_primary);
-    return primary?.id ?? media[0]?.id ?? null;
+  const surface = createMemo(() => props.surface ?? 'detail');
+  const isCardSurface = createMemo(() => surface() === 'card');
+  const orderedMedia = createMemo(() => {
+    const ordered = sortMediaByOrder(props.media ?? []);
+    return isCardSurface() ? prioritizePrimaryMedia(ordered) : ordered;
   });
+  const mediaCount = createMemo(() => orderedMedia().length);
   const [shouldLoadVideo, setShouldLoadVideo] = createSignal(false);
   const [activeIndex, setActiveIndex] = createSignal(0);
   const [isPaused, setIsPaused] = createSignal(false);
@@ -56,6 +67,19 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   const hasVideo = createMemo(() => orderedMedia().some((item) => item.media_type === 'video'));
   const canNavigate = createMemo(() => Boolean(props.showNavigation) && mediaCount() > 1);
   const allowAutoScroll = createMemo(() => mediaCount() > 1 && !hasVideo());
+  const shouldDeferVideoUpgrade = createMemo(() => !isCardSurface());
+
+  const buildPreviewSources = (previewUrl: string, isPrimary: boolean) =>
+    buildPosterGridSources(previewUrl, { useDerivatives: isPrimary });
+
+  const firstMediaLoadingAttrs = (index: number) => {
+    const eager = Boolean(props.eagerFirstMedia) && index === 0;
+    return {
+      loading: eager ? 'eager' : 'lazy',
+      decoding: eager ? 'sync' : 'async',
+      fetchpriority: eager ? 'high' : undefined,
+    } as const;
+  };
 
   const shouldAutoScroll = () => {
     if (!allowAutoScroll()) return false;
@@ -159,6 +183,11 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   };
 
   createEffect(() => {
+    if (!shouldDeferVideoUpgrade()) {
+      setShouldLoadVideo(false);
+      return;
+    }
+
     if (!hasVideo() || !canPrefetch()) {
       return;
     }
@@ -238,28 +267,37 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
             src={props.fallbackUrl}
             alt={props.title}
             class="poster-media-item-image"
-            loading="lazy"
-            decoding="async"
+            loading={props.eagerFirstMedia ? 'eager' : 'lazy'}
+            decoding={props.eagerFirstMedia ? 'sync' : 'async'}
+            fetchpriority={props.eagerFirstMedia ? 'high' : undefined}
           />
         }
       >
         <div ref={trackRef} class="poster-media-track">
           <For each={orderedMedia()}>
-            {(item) => {
+            {(item, index) => {
               if (item.media_type === 'video') {
                 const preview = item.preview_url ?? props.fallbackUrl;
                 const videoUrl = item.media_url ?? '';
+                const previewSources = buildPreviewSources(preview, item.is_primary);
                 return (
                   <div class="poster-media-item">
                     <Show
-                      when={shouldLoadVideo() && videoUrl}
+                      when={
+                        Boolean(videoUrl)
+                        && activeIndex() === index()
+                        && (shouldLoadVideo() || hasUserInteracted())
+                      }
                       fallback={
                         <img
-                          src={preview}
+                          src={previewSources.src}
+                          srcSet={previewSources.srcSet}
+                          sizes={previewSources.sizes}
                           alt={`${props.title} video preview`}
                           class="poster-media-item-image"
-                          loading="lazy"
-                          decoding="async"
+                          loading={firstMediaLoadingAttrs(index()).loading}
+                          decoding={firstMediaLoadingAttrs(index()).decoding}
+                          fetchpriority={firstMediaLoadingAttrs(index()).fetchpriority}
                         />
                       }
                     >
@@ -270,7 +308,7 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
                         autoplay
                         loop
                         muted
-                        controls
+                        controls={!isCardSurface()}
                         preload="metadata"
                         playsinline
                       />
@@ -290,8 +328,9 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
                     sizes={sources.sizes}
                     alt={props.title}
                     class="poster-media-item-image"
-                    loading="lazy"
-                    decoding="async"
+                    loading={firstMediaLoadingAttrs(index()).loading}
+                    decoding={firstMediaLoadingAttrs(index()).decoding}
+                    fetchpriority={firstMediaLoadingAttrs(index()).fetchpriority}
                   />
                 </div>
               );
