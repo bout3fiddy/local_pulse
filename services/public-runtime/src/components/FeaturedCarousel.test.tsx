@@ -127,7 +127,10 @@ describe('FeaturedCarousel', () => {
     expect(handleClick).toHaveBeenCalledTimes(1);
     expect(handleClick).toHaveBeenCalledWith(
       events[0],
-      expect.objectContaining({ source: 'featured', anchorEl: expect.any(HTMLElement) })
+      expect.objectContaining({
+        source: 'featured',
+        anchor: expect.objectContaining({ posterId: 'event-1', source: 'featured' }),
+      })
     );
   });
 
@@ -148,7 +151,10 @@ describe('FeaturedCarousel', () => {
     expect(handleClick).toHaveBeenCalledTimes(1);
     expect(handleClick).toHaveBeenCalledWith(
       events[1],
-      expect.objectContaining({ source: 'featured', anchorEl: expect.any(HTMLElement) })
+      expect.objectContaining({
+        source: 'featured',
+        anchor: expect.objectContaining({ posterId: 'event-2', source: 'featured' }),
+      })
     );
   });
 
@@ -170,19 +176,28 @@ describe('FeaturedCarousel', () => {
     fireEvent.click(cards[0]);
     expect(handleClick).toHaveBeenLastCalledWith(
       events[0],
-      expect.objectContaining({ source: 'featured', anchorEl: expect.any(HTMLElement) })
+      expect.objectContaining({
+        source: 'featured',
+        anchor: expect.objectContaining({ posterId: 'event-1', source: 'featured' }),
+      })
     );
 
     fireEvent.click(cards[1]);
     expect(handleClick).toHaveBeenLastCalledWith(
       events[1],
-      expect.objectContaining({ source: 'featured', anchorEl: expect.any(HTMLElement) })
+      expect.objectContaining({
+        source: 'featured',
+        anchor: expect.objectContaining({ posterId: 'event-2', source: 'featured' }),
+      })
     );
 
     fireEvent.click(cards[2]);
     expect(handleClick).toHaveBeenLastCalledWith(
       events[2],
-      expect.objectContaining({ source: 'featured', anchorEl: expect.any(HTMLElement) })
+      expect.objectContaining({
+        source: 'featured',
+        anchor: expect.objectContaining({ posterId: 'event-3', source: 'featured' }),
+      })
     );
 
     expect(handleClick).toHaveBeenCalledTimes(3);
@@ -204,7 +219,10 @@ describe('FeaturedCarousel', () => {
 
     expect(handleClick).toHaveBeenCalledWith(
       events[1],
-      expect.objectContaining({ source: 'featured', anchorEl: expect.any(HTMLElement) })
+      expect.objectContaining({
+        source: 'featured',
+        anchor: expect.objectContaining({ posterId: 'event-2', source: 'featured' }),
+      })
     );
   });
 
@@ -250,6 +268,274 @@ describe('FeaturedCarousel', () => {
     fireEvent.pointerEnter(firstCard);
 
     expect(handleHover).toHaveBeenCalledWith(events[0]);
+  });
+
+  it('reuses cached geometry on click after hover prefetch', () => {
+    const events = [
+      { ...BASE_EVENT, poster_id: 'event-1', title: 'Event One' },
+    ];
+    const handleClick = vi.fn();
+    const originalGetComputedStyle = window.getComputedStyle;
+
+    try {
+      render(() => (
+        <FeaturedCarousel events={events} details={null} onEventClick={handleClick} />
+      ));
+
+      const firstCard = screen.getByRole('button', { name: /Event One details/i }) as HTMLElement;
+      const track = firstCard.parentElement as HTMLElement | null;
+      expect(track).toBeTruthy();
+      if (!track) {
+        throw new Error('Expected featured carousel track');
+      }
+
+      const cardRectSpy = vi.fn(() => ({
+        top: 24,
+        left: 32,
+        right: 252,
+        bottom: 344,
+        width: 220,
+        height: 320,
+        x: 32,
+        y: 24,
+        toJSON: () => undefined,
+      }) as DOMRect);
+      const trackRectSpy = vi.fn(() => ({
+        top: 0,
+        left: 0,
+        right: 1024,
+        bottom: 400,
+        width: 1024,
+        height: 400,
+        x: 0,
+        y: 0,
+        toJSON: () => undefined,
+      }) as DOMRect);
+
+      Object.defineProperty(firstCard, 'getBoundingClientRect', {
+        configurable: true,
+        value: cardRectSpy,
+      });
+      Object.defineProperty(track, 'getBoundingClientRect', {
+        configurable: true,
+        value: trackRectSpy,
+      });
+      Object.defineProperty(track, 'clientWidth', {
+        configurable: true,
+        value: 1024,
+      });
+      const getComputedStyleMock = vi.fn((element: Element) => {
+        const style = originalGetComputedStyle(element);
+        if (element !== firstCard) {
+          return style;
+        }
+        return new Proxy(style, {
+          get(target, property) {
+            if (property === 'borderTopLeftRadius') return '18px';
+            return Reflect.get(target, property);
+          },
+        }) as CSSStyleDeclaration;
+      });
+      Object.defineProperty(window, 'getComputedStyle', {
+        configurable: true,
+        value: getComputedStyleMock,
+      });
+
+      fireEvent.pointerEnter(firstCard);
+
+      cardRectSpy.mockClear();
+      trackRectSpy.mockClear();
+      getComputedStyleMock.mockClear();
+
+      fireEvent.click(firstCard);
+
+      expect(cardRectSpy).not.toHaveBeenCalled();
+      expect(trackRectSpy).not.toHaveBeenCalled();
+      expect(getComputedStyleMock).not.toHaveBeenCalled();
+      expect(handleClick).toHaveBeenCalledWith(
+        events[0],
+        expect.objectContaining({
+          source: 'featured',
+          anchor: expect.objectContaining({
+            posterId: 'event-1',
+            source: 'featured',
+            radiusPx: 18,
+          }),
+        })
+      );
+    } finally {
+      Object.defineProperty(window, 'getComputedStyle', {
+        configurable: true,
+        value: originalGetComputedStyle,
+      });
+    }
+  });
+
+  it('still measures on first click when no prefetch state exists and scrolls partially visible cards into view', () => {
+    const events = [
+      { ...BASE_EVENT, poster_id: 'event-1', title: 'Event One' },
+    ];
+    const handleClick = vi.fn();
+    const scrollIntoViewSpy = vi.fn();
+
+    render(() => (
+      <FeaturedCarousel events={events} details={null} onEventClick={handleClick} />
+    ));
+
+    const firstCard = screen.getByRole('button', { name: /Event One details/i }) as HTMLElement;
+    const track = firstCard.parentElement as HTMLElement | null;
+    expect(track).toBeTruthy();
+    if (!track) {
+      throw new Error('Expected featured carousel track');
+    }
+
+    Object.defineProperty(firstCard, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({
+        top: 24,
+        left: -80,
+        right: 140,
+        bottom: 344,
+        width: 220,
+        height: 320,
+        x: -80,
+        y: 24,
+        toJSON: () => undefined,
+      }) as DOMRect,
+    });
+    Object.defineProperty(track, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({
+        top: 0,
+        left: 0,
+        right: 240,
+        bottom: 400,
+        width: 240,
+        height: 400,
+        x: 0,
+        y: 0,
+        toJSON: () => undefined,
+      }) as DOMRect,
+    });
+    Object.defineProperty(track, 'clientWidth', {
+      configurable: true,
+      value: 240,
+    });
+    Object.defineProperty(firstCard, 'scrollIntoView', {
+      configurable: true,
+      value: scrollIntoViewSpy,
+    });
+
+    fireEvent.click(firstCard);
+
+    expect(scrollIntoViewSpy).toHaveBeenCalledWith({
+      behavior: 'smooth',
+      inline: 'start',
+      block: 'nearest',
+    });
+    expect(handleClick).not.toHaveBeenCalled();
+  });
+
+  it('invalidates cached geometry after carousel scroll before click', () => {
+    const events = [
+      { ...BASE_EVENT, poster_id: 'event-1', title: 'Event One' },
+    ];
+    const handleClick = vi.fn();
+    const originalGetComputedStyle = window.getComputedStyle;
+
+    try {
+      render(() => (
+        <FeaturedCarousel events={events} details={null} onEventClick={handleClick} />
+      ));
+
+      const firstCard = screen.getByRole('button', { name: /Event One details/i }) as HTMLElement;
+      const track = firstCard.parentElement as HTMLElement | null;
+      expect(track).toBeTruthy();
+      if (!track) {
+        throw new Error('Expected featured carousel track');
+      }
+
+      const cardRectSpy = vi.fn(() => ({
+        top: 24,
+        left: 32,
+        right: 252,
+        bottom: 344,
+        width: 220,
+        height: 320,
+        x: 32,
+        y: 24,
+        toJSON: () => undefined,
+      }) as DOMRect);
+      const trackRectSpy = vi.fn(() => ({
+        top: 0,
+        left: 0,
+        right: 1024,
+        bottom: 400,
+        width: 1024,
+        height: 400,
+        x: 0,
+        y: 0,
+        toJSON: () => undefined,
+      }) as DOMRect);
+
+      Object.defineProperty(firstCard, 'getBoundingClientRect', {
+        configurable: true,
+        value: cardRectSpy,
+      });
+      Object.defineProperty(track, 'getBoundingClientRect', {
+        configurable: true,
+        value: trackRectSpy,
+      });
+      Object.defineProperty(track, 'clientWidth', {
+        configurable: true,
+        value: 1024,
+      });
+      const getComputedStyleMock = vi.fn((element: Element) => {
+        const style = originalGetComputedStyle(element);
+        if (element !== firstCard) {
+          return style;
+        }
+        return new Proxy(style, {
+          get(target, property) {
+            if (property === 'borderTopLeftRadius') return '18px';
+            return Reflect.get(target, property);
+          },
+        }) as CSSStyleDeclaration;
+      });
+      Object.defineProperty(window, 'getComputedStyle', {
+        configurable: true,
+        value: getComputedStyleMock,
+      });
+
+      fireEvent.pointerEnter(firstCard);
+
+      cardRectSpy.mockClear();
+      trackRectSpy.mockClear();
+      getComputedStyleMock.mockClear();
+
+      fireEvent.scroll(track);
+      fireEvent.click(firstCard);
+
+      expect(cardRectSpy).toHaveBeenCalledTimes(1);
+      expect(trackRectSpy).toHaveBeenCalledTimes(1);
+      expect(getComputedStyleMock).toHaveBeenCalledTimes(1);
+      expect(handleClick).toHaveBeenCalledWith(
+        events[0],
+        expect.objectContaining({
+          source: 'featured',
+          anchor: expect.objectContaining({
+            posterId: 'event-1',
+            source: 'featured',
+            radiusPx: 18,
+          }),
+        })
+      );
+    } finally {
+      Object.defineProperty(window, 'getComputedStyle', {
+        configurable: true,
+        value: originalGetComputedStyle,
+      });
+    }
   });
 
   it('displays updated title from detail when event is edited', () => {

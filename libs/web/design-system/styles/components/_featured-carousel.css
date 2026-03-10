@@ -193,9 +193,17 @@
     display: none;
   }
 
-  /* Interleaved tags marquee for featured cards and expanded view */
-  .featured-card-script .expanded-tags-marquee,
-  .pulse-script-rendered .expanded-tags-marquee {
+  .featured-card-script .expanded-tags-marquee {
+    margin: 0 0 0.5rem 0;
+  }
+
+  .featured-card-script .expanded-tags-marquee-inner {
+    @apply flex flex-wrap gap-2;
+    animation: none;
+  }
+
+  /* Keep the marquee treatment in the full expansion view only. */
+  .pulse-script-rendered:not(.featured-card-script) .expanded-tags-marquee {
     @apply overflow-hidden;
     white-space: nowrap;
     margin: 0 0 0.5rem 0;
@@ -209,20 +217,17 @@
     );
   }
 
-  .featured-card-script .expanded-tags-marquee-inner,
-  .pulse-script-rendered .expanded-tags-marquee-inner {
+  .pulse-script-rendered:not(.featured-card-script) .expanded-tags-marquee-inner {
     @apply inline-flex gap-2;
     animation: marquee-tags 20s linear infinite;
   }
 
-  .featured-card-script .expanded-tags-marquee:hover .expanded-tags-marquee-inner,
-  .pulse-script-rendered .expanded-tags-marquee:hover .expanded-tags-marquee-inner {
+  .pulse-script-rendered:not(.featured-card-script) .expanded-tags-marquee:hover .expanded-tags-marquee-inner {
     animation-play-state: paused;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .featured-card-script .expanded-tags-marquee-inner,
-    .pulse-script-rendered .expanded-tags-marquee-inner {
+    .pulse-script-rendered:not(.featured-card-script) .expanded-tags-marquee-inner {
       animation: none;
       flex-wrap: wrap;
     }

@@ -229,7 +229,8 @@ export function useEventExpansion(
     const source = clickOptions?.source ?? 'grid';
     setExpansionSource(source);
     setExpansionAnchor(
-      clickOptions?.anchorEl ? buildAnchor(event.poster_id, source, clickOptions.anchorEl) : null
+      clickOptions?.anchor
+      ?? (clickOptions?.anchorEl ? buildAnchor(event.poster_id, source, clickOptions.anchorEl) : null)
     );
 
     open();

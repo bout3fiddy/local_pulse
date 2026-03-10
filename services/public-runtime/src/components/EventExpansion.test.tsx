@@ -5,6 +5,7 @@ import type { JSX } from 'solid-js';
 import { createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EventDetail, EventSummary } from '@/types/event';
+import type { ExpansionAnchor } from '@/types/expansion';
 import EventExpansion from './EventExpansion';
 
 const checkCanEditMock = vi.fn();
@@ -214,6 +215,7 @@ type RenderEventExpansionOptions = {
   closing?: boolean;
   onClosed?: () => void;
   onPublishSuccess?: (posterId: string) => void;
+  anchor?: ExpansionAnchor | null;
 };
 
 const NOOP = () => undefined;
@@ -226,6 +228,7 @@ const renderEventExpansion = (options: RenderEventExpansionOptions = {}) => {
       event={event}
       onClose={options.onClose ?? NOOP}
       detail={options.detail}
+      anchor={options.anchor}
       closing={options.closing}
       onClosed={options.onClosed}
       onPublishSuccess={options.onPublishSuccess}
@@ -411,6 +414,112 @@ describe('EventExpansion', () => {
     await waitFor(() => {
       expect(fetchEventDetailCachedMock).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('defers pulse script mounting until the featured open animation completes', async () => {
+    vi.useFakeTimers();
+    checkCanEditMock.mockResolvedValue({ can_edit: false, reason: '' });
+
+    const event = buildEventSummary('poster-1', 'Event One');
+    const detail = buildDetail(
+      event,
+      '# Event One\n\n**Type:** Club night\n\n## Lineup\n\nHeadliner'
+    );
+    const anchor: ExpansionAnchor = {
+      posterId: event.poster_id,
+      source: 'featured',
+      rect: {
+        top: 12,
+        left: 18,
+        width: 220,
+        height: 320,
+      },
+      radiusPx: 18,
+    };
+    const requestAnimationFrameSpy = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((callback: FrameRequestCallback) => {
+        callback(0);
+        return 1;
+      });
+    const cancelAnimationFrameSpy = vi
+      .spyOn(window, 'cancelAnimationFrame')
+      .mockImplementation(() => undefined);
+
+    try {
+      renderEventExpansion({ event, detail, open: true, anchor });
+
+      expect(screen.queryAllByTestId('pulse-script')).toHaveLength(0);
+
+      await vi.advanceTimersByTimeAsync(120);
+
+      expect(screen.getAllByTestId('pulse-script')).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+      requestAnimationFrameSpy.mockRestore();
+      cancelAnimationFrameSpy.mockRestore();
+    }
+  });
+
+  it('keeps pulse script mounted until the close animation completes', async () => {
+    vi.useFakeTimers();
+    checkCanEditMock.mockResolvedValue({ can_edit: false, reason: '' });
+
+    const event = buildEventSummary('poster-1', 'Event One');
+    const detail = buildDetail(
+      event,
+      '# Event One\n\n**Type:** Club night\n\n## Lineup\n\nHeadliner'
+    );
+    const anchor: ExpansionAnchor = {
+      posterId: event.poster_id,
+      source: 'featured',
+      rect: {
+        top: 12,
+        left: 18,
+        width: 220,
+        height: 320,
+      },
+      radiusPx: 18,
+    };
+    const onClosed = vi.fn();
+    const [closing, setClosing] = createSignal(false);
+    const requestAnimationFrameSpy = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((callback: FrameRequestCallback) => {
+        callback(0);
+        return 1;
+      });
+    const cancelAnimationFrameSpy = vi
+      .spyOn(window, 'cancelAnimationFrame')
+      .mockImplementation(() => undefined);
+
+    try {
+      render(() => (
+        <EventExpansion
+          open={true}
+          event={event}
+          detail={detail}
+          anchor={anchor}
+          closing={closing()}
+          onClose={NOOP}
+          onClosed={onClosed}
+        />
+      ));
+
+      await vi.advanceTimersByTimeAsync(120);
+      expect(screen.getAllByTestId('pulse-script')).toHaveLength(2);
+
+      setClosing(true);
+
+      expect(screen.getAllByTestId('pulse-script')).toHaveLength(2);
+
+      await vi.advanceTimersByTimeAsync(120);
+      expect(onClosed).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      requestAnimationFrameSpy.mockRestore();
+      cancelAnimationFrameSpy.mockRestore();
+    }
   });
 
   it('resets closeStarted on reopen when opening without an anchor', async () => {

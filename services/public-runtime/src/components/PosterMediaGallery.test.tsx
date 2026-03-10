@@ -1,10 +1,14 @@
-import { render } from '@solidjs/testing-library';
+import { render, screen } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PosterMedia } from '@/types/event';
 import PosterMediaGallery from './PosterMediaGallery';
 
+const mockBuildPosterGridSources = vi.hoisted(() =>
+  vi.fn((src: string, _options?: unknown) => ({ src, srcSet: '', sizes: '' }))
+);
+
 vi.mock('@/utils/imageSources', () => ({
-  buildPosterGridSources: (src: string) => ({ src, srcSet: '', sizes: '' }),
+  buildPosterGridSources: (src: string, options?: unknown) => mockBuildPosterGridSources(src, options),
 }));
 
 const mockGetNavigatorConnection = vi.fn(() => null);
@@ -24,6 +28,7 @@ describe('PosterMediaGallery', () => {
     mockGetNavigatorConnection.mockReturnValue(null);
     mockShouldPrefetch.mockReset();
     mockShouldPrefetch.mockReturnValue(false);
+    mockBuildPosterGridSources.mockClear();
   });
 
   afterEach(() => {
@@ -31,7 +36,7 @@ describe('PosterMediaGallery', () => {
     vi.restoreAllMocks();
   });
 
-  it('orders media by global sort_order', () => {
+  it('preserves global sort_order in detail mode', () => {
     const media: PosterMedia[] = [
       {
         id: 'video-1',
@@ -71,6 +76,54 @@ describe('PosterMediaGallery', () => {
     expect(items).toHaveLength(2);
     expect(items[0].querySelector('img')?.getAttribute('alt')).toBe('Poster video preview');
     expect(items[1].querySelector('img')?.getAttribute('alt')).toBe('Poster');
+    unmount();
+  });
+
+  it('prioritizes primary media on compact card surfaces', () => {
+    const media: PosterMedia[] = [
+      {
+        id: 'video-1',
+        poster_id: 'poster-1',
+        media_type: 'video',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 0,
+        is_primary: false,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/video.mp4',
+        preview_url: '/video.jpg',
+      },
+      {
+        id: 'image-1',
+        poster_id: 'poster-1',
+        media_type: 'image',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 1,
+        is_primary: true,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/image.jpg',
+        preview_url: '/image.jpg',
+      },
+    ];
+
+    const { container } = render(() => (
+      <PosterMediaGallery
+        media={media}
+        fallbackUrl="/fallback.jpg"
+        title="Poster"
+        surface="card"
+      />
+    ));
+
+    const items = container.querySelectorAll('.poster-media-item');
+    expect(items).toHaveLength(2);
+    expect(items[0].querySelector('img')?.getAttribute('alt')).toBe('Poster');
+    expect(items[1].querySelector('img')?.getAttribute('alt')).toBe('Poster video preview');
   });
 
   it('clears prefetch timeout on cleanup', () => {
@@ -242,5 +295,207 @@ describe('PosterMediaGallery', () => {
     } else {
       delete (HTMLElement.prototype as { scrollTo?: typeof HTMLElement.prototype.scrollTo }).scrollTo;
     }
+  });
+
+  it('keeps compact card videos on the preview image before interaction', () => {
+    mockShouldPrefetch.mockReturnValue(true);
+    vi.useFakeTimers();
+
+    const media: PosterMedia[] = [
+      {
+        id: 'video-1',
+        poster_id: 'poster-1',
+        media_type: 'video',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 0,
+        is_primary: true,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/video.mp4',
+        preview_url: '/video.jpg',
+      },
+    ];
+
+    const { container } = render(() => (
+      <PosterMediaGallery
+        media={media}
+        fallbackUrl="/fallback.jpg"
+        title="Poster"
+        surface="card"
+      />
+    ));
+
+    vi.advanceTimersByTime(5000);
+    expect(container.querySelector('video')).toBeNull();
+    expect(screen.getByRole('img', { name: 'Poster video preview' })).toBeInTheDocument();
+  });
+
+  it('still upgrades videos in detail mode after the prefetch delay', async () => {
+    mockShouldPrefetch.mockReturnValue(true);
+    vi.useFakeTimers();
+    const originalMatchMedia = window.matchMedia;
+    const originalRequestIdleCallback = window.requestIdleCallback;
+    window.matchMedia = vi.fn().mockReturnValue({
+      matches: false,
+      media: '',
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    });
+    delete (window as { requestIdleCallback?: typeof window.requestIdleCallback }).requestIdleCallback;
+
+    const media: PosterMedia[] = [
+      {
+        id: 'video-1',
+        poster_id: 'poster-1',
+        media_type: 'video',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 0,
+        is_primary: true,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/video.mp4',
+        preview_url: '/video.jpg',
+      },
+    ];
+
+    const originalIntersectionObserver = globalThis.IntersectionObserver;
+    delete (globalThis as { IntersectionObserver?: typeof IntersectionObserver }).IntersectionObserver;
+
+    const { container } = render(() => (
+      <PosterMediaGallery media={media} fallbackUrl="/fallback.jpg" title="Poster" />
+    ));
+
+    await vi.advanceTimersByTimeAsync(700);
+    expect(container.querySelector('video')).toBeInTheDocument();
+
+    if (originalIntersectionObserver) {
+      globalThis.IntersectionObserver = originalIntersectionObserver;
+    }
+    if (originalRequestIdleCallback) {
+      window.requestIdleCallback = originalRequestIdleCallback;
+    } else {
+      delete (window as { requestIdleCallback?: typeof window.requestIdleCallback }).requestIdleCallback;
+    }
+    if (originalMatchMedia) {
+      window.matchMedia = originalMatchMedia;
+    } else {
+      delete (window as { matchMedia?: typeof window.matchMedia }).matchMedia;
+    }
+  });
+
+  it('keeps detail-surface videos mounted after prefetch even when they are off-screen', async () => {
+    mockShouldPrefetch.mockReturnValue(true);
+    vi.useFakeTimers();
+    const originalMatchMedia = window.matchMedia;
+    const originalRequestIdleCallback = window.requestIdleCallback;
+    window.matchMedia = vi.fn().mockReturnValue({
+      matches: false,
+      media: '',
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    });
+    delete (window as { requestIdleCallback?: typeof window.requestIdleCallback }).requestIdleCallback;
+
+    const media: PosterMedia[] = [
+      {
+        id: 'video-1',
+        poster_id: 'poster-1',
+        media_type: 'video',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 0,
+        is_primary: true,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/video-1.mp4',
+        preview_url: '/video-1.jpg',
+      },
+      {
+        id: 'video-2',
+        poster_id: 'poster-1',
+        media_type: 'video',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 1,
+        is_primary: false,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/video-2.mp4',
+        preview_url: '/video-2.jpg',
+      },
+    ];
+
+    const originalIntersectionObserver = globalThis.IntersectionObserver;
+    delete (globalThis as { IntersectionObserver?: typeof IntersectionObserver }).IntersectionObserver;
+
+    const { container } = render(() => (
+      <PosterMediaGallery media={media} fallbackUrl="/fallback.jpg" title="Poster" />
+    ));
+
+    await vi.advanceTimersByTimeAsync(700);
+    expect(container.querySelectorAll('video')).toHaveLength(2);
+
+    if (originalIntersectionObserver) {
+      globalThis.IntersectionObserver = originalIntersectionObserver;
+    }
+    if (originalRequestIdleCallback) {
+      window.requestIdleCallback = originalRequestIdleCallback;
+    } else {
+      delete (window as { requestIdleCallback?: typeof window.requestIdleCallback }).requestIdleCallback;
+    }
+    if (originalMatchMedia) {
+      window.matchMedia = originalMatchMedia;
+    } else {
+      delete (window as { matchMedia?: typeof window.matchMedia }).matchMedia;
+    }
+  });
+
+  it('applies eager responsive loading hints to the first compact-card preview', () => {
+    const media: PosterMedia[] = [
+      {
+        id: 'video-1',
+        poster_id: 'poster-1',
+        media_type: 'video',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 0,
+        is_primary: true,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/video.mp4',
+        preview_url: '/video.jpg',
+      },
+    ];
+
+    render(() => (
+      <PosterMediaGallery
+        media={media}
+        fallbackUrl="/fallback.jpg"
+        title="Poster"
+        surface="card"
+        eagerFirstMedia
+      />
+    ));
+
+    const img = screen.getByRole('img', { name: 'Poster video preview' });
+    expect(img).toHaveAttribute('loading', 'eager');
+    expect(img).toHaveAttribute('decoding', 'sync');
+    expect(img).toHaveAttribute('fetchpriority', 'high');
+    expect(mockBuildPosterGridSources).toHaveBeenCalledWith('/video.jpg', { useDerivatives: true });
   });
 });

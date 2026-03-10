@@ -61,9 +61,12 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
   const fallbackLayoutDependency = createMemo(() =>
     props.items.map((item) => `${item.key}:${item.active ? '1' : '0'}`).join('|')
   );
-  const { indicatorPos, isReady, setContainerRef, setItemRef } = useSlidingIndicator<string>({
+  const resolvedLayoutDependency = createMemo<() => unknown>(() =>
+    props.layoutDependency ?? fallbackLayoutDependency
+  );
+  const { indicatorPos, isReady, shouldAnimate, setContainerRef, setItemRef } = useSlidingIndicator<string>({
     activeKey,
-    layoutDependency: props.layoutDependency ?? fallbackLayoutDependency,
+    layoutDependency: () => resolvedLayoutDependency()(),
   });
 
   const activeClass = createMemo(() =>
@@ -95,7 +98,10 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
       <Show when={showIndicator() && props.items.length > 0}>
         <div
           class="event-filter-indicator"
-          classList={{ 'event-filter-indicator--ready': isReady() }}
+          classList={{
+            'event-filter-indicator--ready': isReady(),
+            'event-filter-indicator--animate': shouldAnimate(),
+          }}
           style={{
             transform: `translateX(${indicatorPos().left}px)`,
             width: `${indicatorPos().width}px`,

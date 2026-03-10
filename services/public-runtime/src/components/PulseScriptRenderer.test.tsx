@@ -140,6 +140,12 @@ describe('PulseScriptRenderer', () => {
     expect(iframe?.getAttribute('src')).toContain('w.soundcloud.com/player');
   });
 
+  it('skips deferred embed observers when markup has no embeds', () => {
+    renderWithMarkdown('Plain text only.');
+
+    expect(observerInstances).toHaveLength(0);
+  });
+
   it('lazy-loads SoundCloud embeds when visible', () => {
     const container = renderWithMarkdown(
       'https://soundcloud.com/artist/track'

@@ -1,4 +1,4 @@
-import { Show, createEffect, onCleanup } from 'solid-js';
+import { Show, createEffect, createSignal, onCleanup } from 'solid-js';
 import type { EventDetail, EventSummary } from '@/types/event';
 import type { ExpansionAnchor } from '@/types/expansion';
 import { useAuth } from '@/stores/auth';
@@ -39,7 +39,6 @@ interface EventExpansionProps {
 
 function EventExpansion(props: EventExpansionProps) {
   const { isAuthenticated } = useAuth();
-  if (!props.event) return null;
   const isOpen = () => props.open ?? true;
   const eventAccessor = () => props.event;
   const detailAccessor = () => props.detail;
@@ -53,6 +52,8 @@ function EventExpansion(props: EventExpansionProps) {
   let clipAnimation: AnimationHandle | null = null;
   let uiAnimation: AnimationHandle | null = null;
   let closeStarted = false;
+  const [showPulseScript, setShowPulseScript] = createSignal(false);
+  const handleClose = () => props.onClose();
 
   const resetOpenState = () => {
     closeStarted = false;
@@ -78,21 +79,99 @@ function EventExpansion(props: EventExpansionProps) {
     setCloseButtonHiddenTransform(closeBtnRef, visible);
   };
 
+  const animateSecondaryUiIn = () => {
+    const secondaryTargets = [detailPaneRef, closeBtnRef].filter(Boolean) as HTMLElement[];
+    if (secondaryTargets.length === 0) return;
+    uiAnimation = animateCssProperties(
+      secondaryTargets,
+      {
+        opacity: ['0', '1'],
+        transform: ['translateY(8px)', 'translateY(0px)'],
+      },
+      {
+        delay: EVENT_EXPANSION_ANIMATION_MS.secondaryInDelay,
+        duration: EVENT_EXPANSION_ANIMATION_MS.secondaryIn,
+        easing: 'outQuad',
+      }
+    );
+  };
+
+  const animateSecondaryUiOut = () => {
+    const secondaryTargets = [detailPaneRef, closeBtnRef].filter(Boolean) as HTMLElement[];
+    if (secondaryTargets.length === 0) return;
+    uiAnimation = animateCssProperties(
+      secondaryTargets,
+      {
+        opacity: ['1', '0'],
+        transform: ['translateY(0px)', 'translateY(8px)'],
+      },
+      {
+        duration: EVENT_EXPANSION_ANIMATION_MS.secondaryOut,
+        easing: 'inQuad',
+      }
+    );
+  };
+
+  const showSecondaryUiAfterOpen = () => {
+    setSecondaryUi(true);
+    setShowPulseScript(true);
+  };
+
+  const completeClose = () => {
+    setShowPulseScript(false);
+    props.onClosed?.();
+  };
+
   const runOpenAnimation = (anchor: ExpansionAnchor) => {
     if (!shellRef) return;
 
     shellRef.style.removeProperty('opacity');
+    shellRef.style.removeProperty('transform');
 
     resetOpenState();
 
     setSecondaryUi(false);
+    setShowPulseScript(false);
+
+    if (anchor.source === 'featured') {
+      applyClipStyles(shellRef, { top: 0, right: 0, bottom: 0, left: 0 }, 0, 0);
+
+      if (prefersReducedMotion()) {
+        showSecondaryUiAfterOpen();
+        return;
+      }
+
+      requestAnimationFrame(() => {
+        if (!shellRef) return;
+
+        clipAnimation = animateCssProperties(
+          shellRef,
+          {
+            opacity: ['0', '1'],
+            transform: ['translateY(18px)', 'translateY(0px)'],
+          },
+          {
+            easing: 'outCubic',
+            duration: EVENT_EXPANSION_ANIMATION_MS.openClip,
+            onComplete: () => {
+              if (!shellRef) return;
+              shellRef.style.removeProperty('transform');
+              showSecondaryUiAfterOpen();
+            },
+          }
+        );
+
+        animateSecondaryUiIn();
+      });
+      return;
+    }
 
     const from = computeAnchorClipVars(anchor.rect);
     applyClipStyles(shellRef, from, anchor.radiusPx, 1);
 
     if (prefersReducedMotion()) {
       applyClipStyles(shellRef, { top: 0, right: 0, bottom: 0, left: 0 }, 0, 0);
-      setSecondaryUi(true);
+      showSecondaryUiAfterOpen();
       return;
     }
 
@@ -113,26 +192,12 @@ function EventExpansion(props: EventExpansionProps) {
           easing: 'outCubic',
           duration: EVENT_EXPANSION_ANIMATION_MS.openClip,
           onComplete: () => {
-            setSecondaryUi(true);
+            showSecondaryUiAfterOpen();
           },
         }
       );
 
-      const secondaryTargets = [detailPaneRef, closeBtnRef].filter(Boolean) as HTMLElement[];
-      if (secondaryTargets.length > 0) {
-        uiAnimation = animateCssProperties(
-          secondaryTargets,
-          {
-            opacity: ['0', '1'],
-            transform: ['translateY(8px)', 'translateY(0px)'],
-          },
-          {
-            delay: EVENT_EXPANSION_ANIMATION_MS.secondaryInDelay,
-            duration: EVENT_EXPANSION_ANIMATION_MS.secondaryIn,
-            easing: 'outQuad',
-          }
-        );
-      }
+      animateSecondaryUiIn();
     });
   };
 
@@ -142,26 +207,37 @@ function EventExpansion(props: EventExpansionProps) {
 
     clipAnimation?.cancel();
     uiAnimation?.cancel();
+    animateSecondaryUiOut();
+
+    if (anchor.source === 'featured') {
+      if (prefersReducedMotion()) {
+        completeClose();
+        return;
+      }
+
+      clipAnimation = animateCssProperties(
+        shellRef,
+        {
+          opacity: ['1', '0'],
+          transform: ['translateY(0px)', 'translateY(12px)'],
+        },
+        {
+          easing: 'outQuad',
+          duration: EVENT_EXPANSION_ANIMATION_MS.closeFade,
+          onComplete: () => {
+            if (!shellRef) return;
+            shellRef.style.removeProperty('transform');
+            completeClose();
+          },
+        }
+      );
+      return;
+    }
 
     const to = computeAnchorClipVars(anchor.rect);
 
-    const secondaryTargets = [detailPaneRef, closeBtnRef].filter(Boolean) as HTMLElement[];
-    if (secondaryTargets.length > 0) {
-      animateCssProperties(
-        secondaryTargets,
-        {
-          opacity: ['1', '0'],
-          transform: ['translateY(0px)', 'translateY(8px)'],
-        },
-        {
-          duration: EVENT_EXPANSION_ANIMATION_MS.secondaryOut,
-          easing: 'inQuad',
-        }
-      );
-    }
-
     if (prefersReducedMotion()) {
-      props.onClosed?.();
+      completeClose();
       return;
     }
 
@@ -179,7 +255,7 @@ function EventExpansion(props: EventExpansionProps) {
         easing: 'inCubic',
         duration: EVENT_EXPANSION_ANIMATION_MS.closeClip,
         onComplete: () => {
-          props.onClosed?.();
+          completeClose();
         },
       }
     );
@@ -193,7 +269,7 @@ function EventExpansion(props: EventExpansionProps) {
     uiAnimation?.cancel();
 
     if (prefersReducedMotion()) {
-      props.onClosed?.();
+      completeClose();
       return;
     }
 
@@ -205,7 +281,7 @@ function EventExpansion(props: EventExpansionProps) {
       {
         duration: EVENT_EXPANSION_ANIMATION_MS.closeFade,
         easing: 'outQuad',
-        onComplete: () => props.onClosed?.(),
+        onComplete: () => completeClose(),
       }
     );
   };
@@ -215,7 +291,7 @@ function EventExpansion(props: EventExpansionProps) {
 
   const { showEditor, setShowEditor, showShareModal, setShowShareModal, handleShare } =
     useEventExpansionUi(eventAccessor, canEdit);
-  const { handleBackdropClick } = useBackdropClose(isOpen, props.onClose);
+  const { handleBackdropClick } = useBackdropClose(isOpen, handleClose);
 
   const {
     displayLocation,
@@ -246,8 +322,9 @@ function EventExpansion(props: EventExpansionProps) {
     // URL-opened expansions (no click anchor) should render immediately.
     resetOpenState();
     shellRef.style.removeProperty('opacity');
+    shellRef.style.removeProperty('transform');
     applyClipStyles(shellRef, { top: 0, right: 0, bottom: 0, left: 0 }, 0, 0);
-    setSecondaryUi(true);
+    showSecondaryUiAfterOpen();
   });
 
   createEffect(() => {
@@ -270,7 +347,7 @@ function EventExpansion(props: EventExpansionProps) {
     <ModalShell
       open={isOpen()}
       onOpenChange={(open) => {
-        if (!open) props.onClose();
+        if (!open) handleClose();
       }}
       overlayClass="modal-overlay modal-overlay--expansion"
       containerClass="modal-container modal-container--fullscreen"
@@ -285,7 +362,7 @@ function EventExpansion(props: EventExpansionProps) {
       <button
         type="button"
         class="close-btn absolute top-4 right-4 z-[5]"
-        onClick={props.onClose}
+        onClick={() => handleClose()}
         aria-label="Close"
         ref={closeBtnRef}
       />
@@ -423,22 +500,24 @@ function EventExpansion(props: EventExpansionProps) {
                   </div>
                 }
               >
-                {/* Header section (title + tags) */}
-                <Show when={splitPulseScript().header}>
-                  <PulseScriptRenderer
-                    markdown={splitPulseScript().header}
-                    venueMapsUrl={resolvedVenueMapsUrl() ?? undefined}
-                    venueOverride={resolvedVenueOverride()}
-                  />
-                </Show>
+                <Show when={showPulseScript()}>
+                  {/* Header section (title + tags) */}
+                  <Show when={splitPulseScript().header}>
+                    <PulseScriptRenderer
+                      markdown={splitPulseScript().header}
+                      venueMapsUrl={resolvedVenueMapsUrl() ?? undefined}
+                      venueOverride={resolvedVenueOverride()}
+                    />
+                  </Show>
 
-                {/* Body section (lineup, event details, etc.) */}
-                <Show when={splitPulseScript().body}>
-                  <PulseScriptRenderer
-                    markdown={splitPulseScript().body}
-                    venueMapsUrl={resolvedVenueMapsUrl() ?? undefined}
-                    venueOverride={resolvedVenueOverride()}
-                  />
+                  {/* Body section (lineup, event details, etc.) */}
+                  <Show when={splitPulseScript().body}>
+                    <PulseScriptRenderer
+                      markdown={splitPulseScript().body}
+                      venueMapsUrl={resolvedVenueMapsUrl() ?? undefined}
+                      venueOverride={resolvedVenueOverride()}
+                    />
+                  </Show>
                 </Show>
               </Show>
             </div>

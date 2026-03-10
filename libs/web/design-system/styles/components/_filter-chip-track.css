@@ -37,6 +37,9 @@
 
   .event-filter-indicator--ready {
     opacity: 1;
+  }
+
+  .event-filter-indicator--animate {
     transition:
       transform var(--event-filter-indicator-motion-duration) var(--event-filter-indicator-motion-easing),
       width var(--event-filter-indicator-motion-duration) var(--event-filter-indicator-motion-easing),
