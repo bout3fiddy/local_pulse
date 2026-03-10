@@ -433,7 +433,7 @@ function Landing() {
             <div class="featured-carousel-slot-inner">
               <Show
                 when={featuredEvents().length > 0}
-                fallback={<FeaturedCarouselSkeleton />}
+                fallback={isLoading() ? <FeaturedCarouselSkeleton /> : undefined}
               >
                 <FeaturedCarousel
                   title={featuredHeading()}

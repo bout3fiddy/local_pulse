@@ -31,8 +31,7 @@ Use this workflow when the user asks to release, deploy, or ship the latest chan
 1. Resolve the release source before touching Railway.
    - `railway up` deploys the current checkout, including uncommitted local changes.
    - Run `git status --short` first. If the tree is dirty and the user did not explicitly ask to deploy those local changes, stop and clarify.
-   - Production/default releases should come from `main`.
-   - Branch deploys are allowed only when the user explicitly asks to deploy the current branch.
+   - Deploy from whichever branch the user is on. Any branch can be deployed to production — do not require or merge to `main` first.
 
 2. Refresh the comparison base and Railway context.
    - `git fetch origin main`
