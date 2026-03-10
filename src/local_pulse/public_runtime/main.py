@@ -231,13 +231,7 @@ def _build_homepage_head_snippet() -> str:
         },
         ensure_ascii=False,
     )
-    escaped_website_json_ld = (
-        website_json_ld.replace("<", "\\u003c")
-        .replace(">", "\\u003e")
-        .replace("&", "\\u0026")
-        .replace("\u2028", "\\u2028")
-        .replace("\u2029", "\\u2029")
-    )
+    escaped_website_json_ld = seo_routes._escape_json_ld_for_script_tag(website_json_ld)
     return "\n".join(
         [
             f'<link rel="canonical" href="{escaped_homepage_url}" />',
