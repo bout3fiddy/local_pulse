@@ -82,7 +82,7 @@ sentry-cli releases info --org "${SENTRY_ORG}" <release>
 ### Synthetic event smoke test
 
 ```bash
-sentry-cli send-event -m "observability smoke test from local_pulse_observability"
+sentry-cli send-event -m "observability smoke test from local_pulse"
 ```
 
 ### Monitor fallback
