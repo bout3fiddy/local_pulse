@@ -13,7 +13,7 @@ import {
 } from "./lib/credentials";
 import { callMcpTool } from "./lib/mcp-client";
 import { isLikelyMcpToken } from "./lib/token";
-import { CliApiError, fetchRunStatus, uploadPoster } from "./lib/upload-client";
+import { fetchRunStatus, uploadPoster, verifyCliToken } from "./lib/upload-client";
 
 const cli = Cli.create("lp", {
   version: "0.0.0",
@@ -248,16 +248,5 @@ function sleep(milliseconds: number): Promise<void> {
 }
 
 async function validateLoginToken(apiUrl: string, token: string): Promise<void> {
-  try {
-    await fetchRunStatus(apiUrl, token, "00000000-0000-0000-0000-000000000000");
-  } catch (error) {
-    if (
-      error instanceof CliApiError &&
-      error.httpStatus === 404 &&
-      error.message === "Ingest run not found"
-    ) {
-      return;
-    }
-    throw error;
-  }
+  await verifyCliToken(apiUrl, token);
 }

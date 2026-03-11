@@ -94,3 +94,10 @@ class RunStatusResponse(BaseModel):
     published: bool
     event_url: str | None = None
     terminal: bool
+
+
+class TokenVerificationResponse(BaseModel):
+    """Response model for CLI token verification."""
+
+    authenticated: bool = True
+    email: str

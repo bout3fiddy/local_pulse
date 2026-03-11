@@ -137,6 +137,35 @@ export async function fetchRunStatus(
   return payload;
 }
 
+export async function verifyCliToken(
+  apiUrl: string,
+  token: string,
+): Promise<Record<string, unknown>> {
+  const response = await fetch(`${normalizeApiUrl(apiUrl)}/api/v1/token/verify`, {
+    method: "GET",
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: "application/json",
+    },
+  });
+
+  const payload = await parseJsonResponse(response);
+  if (!response.ok) {
+    const detail =
+      typeof payload.detail === "string"
+        ? payload.detail
+        : typeof payload.error === "string"
+          ? payload.error
+          : `Token verification failed (${response.status})`;
+    throw new CliApiError(detail, {
+      httpStatus: response.status,
+      body: payload,
+    });
+  }
+
+  return payload;
+}
+
 async function validateIngestOptions(options: IngestUploadOptions): Promise<void> {
   await assertReadableFile(options.file, "file");
 

@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -59,8 +59,12 @@ export async function saveCredentials(credentials: StoredCredentials): Promise<s
       null,
       2,
     ) + "\n",
-    "utf8",
+    {
+      encoding: "utf8",
+      mode: 0o600,
+    },
   );
+  await chmod(path, 0o600);
   return path;
 }
 

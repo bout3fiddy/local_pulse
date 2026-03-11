@@ -15,9 +15,14 @@ from asyncpg import Pool
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from local_pulse.ingestion import __version__
-from local_pulse.ingestion.api.auth import verify_upload_token
+from local_pulse.ingestion.api.auth import authenticate_token, verify_upload_token
 from local_pulse.ingestion.api.requests import UploadRequest
-from local_pulse.ingestion.api.responses import HealthResponse, RunStatusResponse, UploadResponse
+from local_pulse.ingestion.api.responses import (
+    HealthResponse,
+    RunStatusResponse,
+    TokenVerificationResponse,
+    UploadResponse,
+)
 from local_pulse.ingestion.api.state import get_db_pool, get_upload_service
 from local_pulse.ingestion.core.types import UploadCommand, UploadResult, ValidatedMedia
 from local_pulse.ingestion.core.upload_service import UploadService
@@ -379,6 +384,15 @@ def _build_run_status_response(row: dict[str, Any], run_id: str) -> RunStatusRes
 # =============================================================================
 # Route Handlers
 # =============================================================================
+
+
+@router.get("/token/verify", response_model=TokenVerificationResponse)
+async def verify_cli_token(
+    user_email: str = Depends(authenticate_token),  # noqa: B008
+) -> TokenVerificationResponse:
+    """Validate the bearer token without enforcing the upload allowlist."""
+
+    return TokenVerificationResponse(email=user_email)
 
 
 @router.post("/upload", response_model=UploadResponse)

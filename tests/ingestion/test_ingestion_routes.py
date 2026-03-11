@@ -585,6 +585,39 @@ class TestHealthCheck:
 class TestUploadPoster:
     """Tests for upload_poster endpoint."""
 
+    def test_verify_cli_token_returns_authenticated_email(
+        self,
+        mock_db_pool: MagicMock,
+        mock_processor: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Valid tokens can be probed without the upload allowlist."""
+        from local_pulse.ingestion.api import state
+        from local_pulse.ingestion.api.auth import authenticate_token
+        from local_pulse.ingestion.core.upload_service import UploadService
+        from local_pulse.ingestion.main import app
+
+        monkeypatch.setenv("LOCAL_MODE", "false")
+        state._db_pool = mock_db_pool
+        state._combined_processor = mock_processor
+        state._upload_service = UploadService(processor=mock_processor, db_pool=mock_db_pool)
+
+        async def mock_authenticate_token() -> str:
+            return "test@example.com"
+
+        app.dependency_overrides[authenticate_token] = mock_authenticate_token
+        client = TestClient(app, raise_server_exceptions=False)
+        try:
+            response = client.get("/api/v1/token/verify")
+        finally:
+            app.dependency_overrides.clear()
+
+        assert response.status_code == HTTPStatus.OK
+        assert response.json() == {
+            "authenticated": True,
+            "email": "test@example.com",
+        }
+
     def test_upload_poster_success(
         self,
         client_with_mocked_auth: TestClient,

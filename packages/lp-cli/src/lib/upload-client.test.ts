@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
 
-import { CliApiError, fetchRunStatus } from "./upload-client";
+import { CliApiError, fetchRunStatus, verifyCliToken } from "./upload-client";
 
 const ORIGINAL_FETCH = globalThis.fetch;
 
@@ -62,5 +62,33 @@ describe("upload-client", () => {
       expect((error as CliApiError).httpStatus).toBe(401);
       expect((error as CliApiError).message).toBe("Invalid CLI token");
     }
+  });
+
+  it("calls the token verification endpoint", async () => {
+    globalThis.fetch = mock(async (input, init) => {
+      expect(String(input)).toBe("https://localpulse.nl/api/v1/token/verify");
+      expect(init?.headers).toEqual({
+        accept: "application/json",
+        authorization: "Bearer lp_mcp_11111111-1111-4111-8111-111111111111_secret",
+      });
+
+      return new Response(
+        JSON.stringify({
+          authenticated: true,
+          email: "user@example.com",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    const result = await verifyCliToken(
+      "https://localpulse.nl",
+      "lp_mcp_11111111-1111-4111-8111-111111111111_secret",
+    );
+
+    expect(result).toEqual({
+      authenticated: true,
+      email: "user@example.com",
+    });
   });
 });
