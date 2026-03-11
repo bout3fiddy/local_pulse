@@ -1,4 +1,4 @@
-"""Tool execution orchestration for MCP."""
+"""Tool execution orchestration for the read-only MCP surface."""
 
 import logging
 import re
@@ -6,11 +6,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from local_pulse.backend.database import db as frontend_db
-from local_pulse.mcp.observability.audit_log import log_write_audit
 from local_pulse.mcp.protocol.errors import MCPError
-from local_pulse.mcp.security.tokens import MCPPrincipal, authenticate_mcp_bearer_token
-from local_pulse.mcp.settings import get_mcp_settings
 from local_pulse.mcp.tools.registry import ToolContext, ToolDefinition, build_tool_registry
 
 logger = logging.getLogger(__name__)
@@ -36,14 +32,6 @@ _FIELD_ERROR_CODE_MAP = {
     "bool_type": "invalid_type",
     "none_required": "invalid_type",
 }
-
-
-def _extract_object_ref(arguments: dict[str, Any]) -> str | None:
-    for key in ("run_id", "draft_id", "poster_id", "media_handle", "upload_handle", "url"):
-        value = arguments.get(key)
-        if isinstance(value, str) and value.strip():
-            return value
-    return None
 
 
 def _format_error_path(loc: tuple[Any, ...]) -> str:
@@ -114,19 +102,15 @@ def _build_validation_errors(exc: ValidationError) -> list[dict[str, Any]]:
 
 
 class ToolExecutor:
-    """Resolve, authorize, and execute registered tools."""
+    """Resolve and execute registered public tools."""
 
     def __init__(self) -> None:
         self._registry = build_tool_registry()
 
     def tool_specs(self) -> list[dict[str, Any]]:
-        """Return tool definitions for tools/list."""
-
         return [definition.schema() for definition in self._registry.values()]
 
     def get_tool(self, name: str) -> ToolDefinition | None:
-        """Lookup a tool definition by name."""
-
         return self._registry.get(name)
 
     def _resolve_definition(self, tool_name: str) -> ToolDefinition:
@@ -134,26 +118,6 @@ class ToolExecutor:
         if definition is None:
             raise MCPError(code=-32601, message=f"Unknown tool: {tool_name}", http_status=404)
         return definition
-
-    async def _resolve_write_principal(
-        self,
-        *,
-        definition: ToolDefinition,
-        authorization: str | None,
-    ) -> MCPPrincipal | None:
-        if not definition.requires_write:
-            return None
-
-        pool = frontend_db.pool
-        if pool is None:
-            raise MCPError(code=-32603, message="Database unavailable", http_status=500)
-
-        mcp_settings = get_mcp_settings()
-        return await authenticate_mcp_bearer_token(
-            pool=pool,
-            authorization=authorization,
-            required_scope=mcp_settings.write_scope,
-        )
 
     def _parse_arguments(
         self,
@@ -177,94 +141,29 @@ class ToolExecutor:
                 },
             ) from exc
 
-    @staticmethod
-    def _build_context(
-        *,
-        authorization: str | None,
-        principal: MCPPrincipal | None,
-    ) -> ToolContext:
-        return ToolContext(authorization=authorization, principal=principal)
-
-    @staticmethod
-    def _log_write_audit(
-        *,
-        definition: ToolDefinition,
-        principal: MCPPrincipal | None,
-        tool_name: str,
-        object_ref: str | None,
-        outcome: str,
-        detail: str | None = None,
-    ) -> None:
-        if not definition.requires_write or principal is None:
-            return
-        log_write_audit(
-            principal=principal,
-            tool_name=tool_name,
-            object_ref=object_ref,
-            outcome=outcome,
-            detail=detail,
-        )
-
     async def execute(
         self,
         *,
         tool_name: str,
         arguments: dict[str, Any],
-        authorization: str | None,
     ) -> dict[str, Any]:
-        """Validate args, enforce auth, and execute handler."""
+        """Validate args and execute a public tool handler."""
 
         definition = self._resolve_definition(tool_name)
-        principal = await self._resolve_write_principal(
-            definition=definition,
-            authorization=authorization,
-        )
         parsed_args = self._parse_arguments(
             definition=definition,
             tool_name=tool_name,
             arguments=arguments,
         )
-        context = self._build_context(
-            authorization=authorization,
-            principal=principal,
-        )
-        object_ref = _extract_object_ref(arguments)
-        self._log_write_audit(
-            definition=definition,
-            principal=principal,
-            tool_name=tool_name,
-            object_ref=object_ref,
-            outcome="attempt",
-        )
-
+        context = ToolContext()
         try:
-            result = await definition.handler(parsed_args, context)
+            return await definition.handler(parsed_args, context)
         except MCPError:
-            self._log_write_audit(
-                definition=definition,
-                principal=principal,
-                tool_name=tool_name,
-                object_ref=object_ref,
-                outcome="error",
-            )
             raise
         except Exception as exc:
             logger.exception("Unhandled tool error", exc_info=exc)
-            self._log_write_audit(
-                definition=definition,
-                principal=principal,
-                tool_name=tool_name,
-                object_ref=object_ref,
-                outcome="error",
-                detail="unhandled_exception",
-            )
-            raise MCPError(code=-32603, message="Tool execution failed", http_status=500) from exc
-
-        self._log_write_audit(
-            definition=definition,
-            principal=principal,
-            tool_name=tool_name,
-            object_ref=object_ref,
-            outcome="success",
-        )
-        return result
+            raise MCPError(
+                code=-32603,
+                message="Internal server error",
+                http_status=500,
+            ) from exc

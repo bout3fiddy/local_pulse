@@ -1,0 +1,67 @@
+export type JsonRpcError = {
+  code: number;
+  message: string;
+  data?: unknown;
+};
+
+type ToolCallResponse = {
+  result?: {
+    structuredContent?: unknown;
+  };
+  error?: JsonRpcError;
+};
+
+export class McpToolError extends Error {
+  readonly httpStatus: number;
+  readonly code?: number;
+  readonly data?: unknown;
+
+  constructor(message: string, options: { httpStatus: number; code?: number; data?: unknown }) {
+    super(message);
+    this.name = "McpToolError";
+    this.httpStatus = options.httpStatus;
+    this.code = options.code;
+    this.data = options.data;
+  }
+}
+
+export async function callMcpTool<T>(
+  apiUrl: string,
+  toolName: string,
+  args: Record<string, unknown>,
+  token?: string,
+): Promise<T> {
+  const response = await fetch(normalizeMcpUrl(apiUrl), {
+    method: "POST",
+    headers: {
+      accept: "application/json",
+      "content-type": "application/json",
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: `${toolName}-${Date.now()}`,
+      method: "tools/call",
+      params: {
+        name: toolName,
+        arguments: args,
+      },
+    }),
+  });
+
+  const payload = (await response.json()) as ToolCallResponse;
+  if (!response.ok || payload.error) {
+    throw new McpToolError(payload.error?.message || `MCP request failed (${response.status})`, {
+      httpStatus: response.status,
+      code: payload.error?.code,
+      data: payload.error?.data,
+    });
+  }
+
+  return (payload.result?.structuredContent ?? {}) as T;
+}
+
+function normalizeMcpUrl(apiUrl: string): string {
+  const base = apiUrl.endsWith("/") ? apiUrl.slice(0, -1) : apiUrl;
+  return `${base}/mcp`;
+}

@@ -1,4 +1,4 @@
-"""Registry for MCP tools and metadata."""
+"""Registry for the public read-only MCP tools."""
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -9,22 +9,10 @@ from pydantic import BaseModel
 
 from local_pulse.mcp.tools.schemas import (
     CapabilitiesGetArgs,
-    DraftAttachMediaArgs,
-    DraftCreateArgs,
-    DraftGetArgs,
-    DraftListArgs,
-    DraftSaveArgs,
-    DraftUpdateArgs,
     EventDetailArgs,
     EventSummaryArgs,
-    IngestApplyDraftArgs,
     IngestGetDirectivesArgs,
-    IngestGetRunStatusArgs,
-    IngestValidateApplyRequestArgs,
-    IngestValidateVisionResultArgs,
     LinksOpenArgs,
-    MediaCommitUploadArgs,
-    MediaCreateUploadSessionArgs,
     SearchEventsArgs,
 )
 
@@ -35,8 +23,8 @@ ToolHandler = Callable[[BaseModel, "ToolContext"], Awaitable[dict[str, Any]]]
 class ToolContext:
     """Execution context passed to tool handlers."""
 
-    authorization: str | None
-    principal: Any | None
+    authorization: str | None = None
+    principal: Any | None = None
 
 
 @dataclass(slots=True, frozen=True)
@@ -50,8 +38,6 @@ class ToolDefinition:
     handler: ToolHandler
 
     def schema(self) -> dict[str, Any]:
-        """Return MCP tool descriptor."""
-
         return {
             "name": self.name,
             "description": self.description,
@@ -74,7 +60,7 @@ class ToolDefinitionSpec:
 TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
     ToolDefinitionSpec(
         name="lp.capabilities.get",
-        description="Return Local Pulse MCP capabilities, tool groups, and auth model.",
+        description="Return Local Pulse MCP capabilities, mode, and submission guidance.",
         args_model=CapabilitiesGetArgs,
         requires_write=False,
         handler_module="local_pulse.mcp.services.tool_handlers_capabilities",
@@ -106,113 +92,11 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
     ),
     ToolDefinitionSpec(
         name="lp.ingest.get_directives",
-        description="Start here for ingest directives, quality rubric, and required version.",
+        description="Return ingest directives, quality rubric, and CLI submission guidance.",
         args_model=IngestGetDirectivesArgs,
         requires_write=False,
         handler_module="local_pulse.mcp.services.tool_handlers_ingest",
         handler_name="ingest_get_directives_handler",
-    ),
-    ToolDefinitionSpec(
-        name="lp.ingest.validate_vision_result",
-        description="Validate caller-supplied vision_result + media provenance against ingest directives.",
-        args_model=IngestValidateVisionResultArgs,
-        requires_write=True,
-        handler_module="local_pulse.mcp.services.tool_handlers_ingest",
-        handler_name="ingest_validate_vision_result_handler",
-    ),
-    ToolDefinitionSpec(
-        name="lp.ingest.validate_apply_request",
-        description=(
-            "Validate lp.ingest.apply_draft Stage 0 payload; directives/prompt receipts are advisory "
-            "without creating runs or applying writes."
-        ),
-        args_model=IngestValidateApplyRequestArgs,
-        requires_write=True,
-        handler_module="local_pulse.mcp.services.tool_handlers_ingest",
-        handler_name="ingest_validate_apply_request_handler",
-    ),
-    ToolDefinitionSpec(
-        name="lp.drafts.list",
-        description="List caller-owned drafts with editor URLs.",
-        args_model=DraftListArgs,
-        requires_write=True,
-        handler_module="local_pulse.mcp.services.tool_handlers_drafts",
-        handler_name="drafts_list_handler",
-    ),
-    ToolDefinitionSpec(
-        name="lp.drafts.get",
-        description="Read a caller-owned draft with computed review-readiness blockers.",
-        args_model=DraftGetArgs,
-        requires_write=True,
-        handler_module="local_pulse.mcp.services.tool_handlers_drafts",
-        handler_name="drafts_get_handler",
-    ),
-    ToolDefinitionSpec(
-        name="lp.drafts.create_from_input",
-        description="Create a caller-owned draft from text input fields.",
-        args_model=DraftCreateArgs,
-        requires_write=True,
-        handler_module="local_pulse.mcp.services.tool_handlers_drafts",
-        handler_name="drafts_create_from_input_handler",
-    ),
-    ToolDefinitionSpec(
-        name="lp.drafts.update",
-        description="Update caller-owned draft metadata.",
-        args_model=DraftUpdateArgs,
-        requires_write=True,
-        handler_module="local_pulse.mcp.services.tool_handlers_drafts",
-        handler_name="drafts_update_handler",
-    ),
-    ToolDefinitionSpec(
-        name="lp.media.create_upload_session",
-        description="Create a short-lived signed upload session for draft media.",
-        args_model=MediaCreateUploadSessionArgs,
-        requires_write=True,
-        handler_module="local_pulse.mcp.services.tool_handlers_media",
-        handler_name="media_create_upload_session_handler",
-    ),
-    ToolDefinitionSpec(
-        name="lp.media.commit_upload",
-        description="Commit an uploaded media session after upload completion.",
-        args_model=MediaCommitUploadArgs,
-        requires_write=True,
-        handler_module="local_pulse.mcp.services.tool_handlers_media",
-        handler_name="media_commit_upload_handler",
-    ),
-    ToolDefinitionSpec(
-        name="lp.drafts.attach_media",
-        description="Attach committed media to a caller-owned draft.",
-        args_model=DraftAttachMediaArgs,
-        requires_write=True,
-        handler_module="local_pulse.mcp.services.tool_handlers_media",
-        handler_name="drafts_attach_media_handler",
-    ),
-    ToolDefinitionSpec(
-        name="lp.drafts.save",
-        description="Persist caller-owned draft state. Publish is explicitly rejected.",
-        args_model=DraftSaveArgs,
-        requires_write=True,
-        handler_module="local_pulse.mcp.services.tool_handlers_drafts",
-        handler_name="drafts_save_handler",
-    ),
-    ToolDefinitionSpec(
-        name="lp.ingest.apply_draft",
-        description=(
-            "Run caller Stage 0 handoff through the server ingestion upload pipeline for a draft. "
-            "lp.ingest.get_directives is recommended but not required."
-        ),
-        args_model=IngestApplyDraftArgs,
-        requires_write=True,
-        handler_module="local_pulse.mcp.services.tool_handlers_ingest",
-        handler_name="ingest_apply_draft_handler",
-    ),
-    ToolDefinitionSpec(
-        name="lp.ingest.get_run_status",
-        description="Get durable status for a previously created ingest run.",
-        args_model=IngestGetRunStatusArgs,
-        requires_write=True,
-        handler_module="local_pulse.mcp.services.tool_handlers_ingest",
-        handler_name="ingest_get_run_status_handler",
     ),
     ToolDefinitionSpec(
         name="lp.links.open",
@@ -225,23 +109,22 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
 )
 
 
-def _load_handler(module_name: str, handler_name: str) -> ToolHandler:
-    module = import_module(module_name)
-    handler = getattr(module, handler_name)
+def _resolve_handler(spec: ToolDefinitionSpec) -> ToolHandler:
+    module = import_module(spec.handler_module)
+    handler = getattr(module, spec.handler_name)
     return handler
 
 
 def build_tool_registry() -> dict[str, ToolDefinition]:
-    """Build canonical v1 tool registry."""
+    """Return registry keyed by tool name."""
 
-    definitions = (
-        ToolDefinition(
+    return {
+        spec.name: ToolDefinition(
             name=spec.name,
             description=spec.description,
             args_model=spec.args_model,
             requires_write=spec.requires_write,
-            handler=_load_handler(spec.handler_module, spec.handler_name),
+            handler=_resolve_handler(spec),
         )
         for spec in TOOL_DEFINITION_SPECS
-    )
-    return {definition.name: definition for definition in definitions}
+    }

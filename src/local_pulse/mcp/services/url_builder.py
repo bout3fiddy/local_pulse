@@ -1,7 +1,5 @@
 """Build website URLs returned by MCP tools."""
 
-from urllib.parse import urlencode
-
 from local_pulse.backend.models import EventDetail, EventSummary
 from local_pulse.backend.url_service import (
     build_event_path_from_detail,
@@ -30,10 +28,3 @@ def build_event_frontend_url_from_detail(event_detail: EventDetail) -> str:
     """Build user-facing event URL from EventDetail."""
 
     return to_absolute_url(build_event_path_from_detail(event_detail))
-
-
-def build_draft_editor_url(draft_id: str) -> str:
-    """Build website URL that opens the upload editor to a specific draft."""
-
-    query = urlencode({"upload": "1", "draftId": draft_id})
-    return to_absolute_url(f"/?{query}")

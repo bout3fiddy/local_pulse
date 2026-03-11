@@ -1,4 +1,4 @@
-"""Website-authenticated MCP token endpoints."""
+"""Website-authenticated CLI token endpoints."""
 
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
@@ -8,28 +8,26 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from local_pulse.mcp.security.tokens import (
+from local_pulse.public_runtime.api._route_helpers import (
+    get_current_runtime_user as get_current_user,
+)
+from local_pulse.public_runtime.api._route_helpers import require_db_pool
+from local_pulse.public_runtime.database import db
+from local_pulse.shared.cli.token_settings import get_cli_token_settings
+from local_pulse.shared.cli.tokens import (
     build_plaintext_token,
     generate_token_secret,
     hash_token_secret,
 )
-from local_pulse.mcp.settings import get_mcp_settings
-from local_pulse.public_runtime.api._route_helpers import (
-    get_current_runtime_user as get_current_user,
-)
-from local_pulse.public_runtime.api._route_helpers import (
-    require_db_pool,
-)
-from local_pulse.public_runtime.database import db
 
 router = APIRouter()
 
 
-class CreateMCPTokenRequest(BaseModel):
+class CreateCliTokenRequest(BaseModel):
     """Request body for token creation."""
 
     model_config = ConfigDict(str_strip_whitespace=True)
-    name: str = Field(default="Primary MCP Token", min_length=1, max_length=120)
+    name: str = Field(default="Primary CLI Token", min_length=1, max_length=120)
 
 
 def _isoformat_or_none(value: Any) -> str | None:
@@ -38,7 +36,7 @@ def _isoformat_or_none(value: Any) -> str | None:
     return value.isoformat()
 
 
-def _serialize_mcp_token_row(row: Mapping[str, Any]) -> dict[str, Any]:
+def _serialize_cli_token_row(row: Mapping[str, Any]) -> dict[str, Any]:
     return {
         "id": str(row["id"]),
         "name": row["name"],
@@ -50,12 +48,12 @@ def _serialize_mcp_token_row(row: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _serialize_created_mcp_token_response(
+def _serialize_created_cli_token_response(
     *,
     row: Mapping[str, Any],
     plaintext_token: str,
 ) -> dict[str, Any]:
-    token_payload = _serialize_mcp_token_row(row)
+    token_payload = _serialize_cli_token_row(row)
     return {
         "token": plaintext_token,
         "token_id": token_payload["id"],
@@ -77,7 +75,7 @@ def _require_user_id(user: dict[str, Any]) -> UUID:
         raise HTTPException(status_code=401, detail="Token contains invalid user id") from exc
 
 
-async def _resolve_auth_user_id_for_mcp(
+async def _resolve_auth_user_id_for_cli(
     conn: Any,
     *,
     user: dict[str, Any],
@@ -122,7 +120,7 @@ async def _resolve_auth_user_id_for_mcp(
     raise HTTPException(status_code=401, detail="Token user id not found in auth.users")
 
 
-async def _lock_mcp_token_quota_row(conn: Any, *, user_id: UUID) -> None:
+async def _lock_cli_token_quota_row(conn: Any, *, user_id: UUID) -> None:
     """Serialize token creation per user to enforce active-token quota atomically."""
     await conn.fetchval(
         """
@@ -135,16 +133,16 @@ async def _lock_mcp_token_quota_row(conn: Any, *, user_id: UUID) -> None:
     )
 
 
-@router.get("/api/mcp/tokens")
-async def list_mcp_tokens(
+@router.get("/api/cli/tokens")
+async def list_cli_tokens(
     user: dict[str, Any] = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
-    """List active MCP tokens for the authenticated user."""
+    """List active CLI tokens for the authenticated user."""
 
     require_db_pool()
 
     async with db.pool.acquire() as conn:
-        user_id = await _resolve_auth_user_id_for_mcp(conn, user=user)
+        user_id = await _resolve_auth_user_id_for_cli(conn, user=user)
         rows = await conn.fetch(
             """
             SELECT id, name, scopes, token_prefix, expires_at, created_at, last_used_at
@@ -158,23 +156,23 @@ async def list_mcp_tokens(
             user_id,
         )
 
-    tokens = [_serialize_mcp_token_row(row) for row in rows]
+    tokens = [_serialize_cli_token_row(row) for row in rows]
     return {"tokens": tokens}
 
 
-@router.post("/api/mcp/tokens")
-async def create_mcp_token(
-    request: CreateMCPTokenRequest,
+@router.post("/api/cli/tokens")
+async def create_cli_token(
+    request: CreateCliTokenRequest,
     user: dict[str, Any] = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
-    """Create a new MCP write token for the authenticated user."""
+    """Create a new CLI token for the authenticated user."""
 
-    mcp_settings = get_mcp_settings()
+    token_settings = get_cli_token_settings()
     require_db_pool()
 
     async with db.pool.acquire() as conn, conn.transaction():
-        user_id = await _resolve_auth_user_id_for_mcp(conn, user=user)
-        await _lock_mcp_token_quota_row(conn, user_id=user_id)
+        user_id = await _resolve_auth_user_id_for_cli(conn, user=user)
+        await _lock_cli_token_quota_row(conn, user_id=user_id)
         active_count = await conn.fetchval(
             """
             SELECT COUNT(*)
@@ -185,17 +183,17 @@ async def create_mcp_token(
             """,
             user_id,
         )
-        if int(active_count or 0) >= mcp_settings.max_active_tokens_per_user:
+        if int(active_count or 0) >= token_settings.max_active_tokens_per_user:
             raise HTTPException(
                 status_code=409,
-                detail="Maximum active MCP tokens reached for this user",
+                detail="Maximum active CLI tokens reached for this user",
             )
 
         token_id = uuid4()
         secret = generate_token_secret()
         token_hash = hash_token_secret(secret)
         token_prefix = f"lp_mcp_{token_id}"
-        expires_at = datetime.now(timezone.utc) + timedelta(days=mcp_settings.token_ttl_days)
+        expires_at = datetime.now(timezone.utc) + timedelta(days=token_settings.token_ttl_days)
         row = await conn.fetchrow(
             """
             INSERT INTO mcp_api_tokens (
@@ -209,25 +207,25 @@ async def create_mcp_token(
             request.name,
             token_hash,
             token_prefix,
-            [mcp_settings.write_scope],
+            [token_settings.write_scope],
             expires_at,
         )
         if not row:
-            raise HTTPException(status_code=500, detail="Failed to create MCP token")
+            raise HTTPException(status_code=500, detail="Failed to create CLI token")
 
     plaintext_token = build_plaintext_token(token_id, secret)
-    return _serialize_created_mcp_token_response(
+    return _serialize_created_cli_token_response(
         row=row,
         plaintext_token=plaintext_token,
     )
 
 
-@router.delete("/api/mcp/tokens/{token_id}")
-async def revoke_mcp_token(
+@router.delete("/api/cli/tokens/{token_id}")
+async def revoke_cli_token(
     token_id: str,
     user: dict[str, Any] = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
-    """Revoke an active MCP write token for the authenticated user."""
+    """Revoke an active CLI token for the authenticated user."""
 
     if not db.pool:
         raise HTTPException(status_code=500, detail="Database unavailable")
@@ -235,10 +233,10 @@ async def revoke_mcp_token(
     try:
         parsed_token_id = UUID(token_id)
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail="MCP token not found") from exc
+        raise HTTPException(status_code=404, detail="CLI token not found") from exc
 
     async with db.pool.acquire() as conn, conn.transaction():
-        user_id = await _resolve_auth_user_id_for_mcp(conn, user=user)
+        user_id = await _resolve_auth_user_id_for_cli(conn, user=user)
         revoked_token_id = await conn.fetchval(
             """
             UPDATE mcp_api_tokens
@@ -253,6 +251,6 @@ async def revoke_mcp_token(
         )
 
     if not revoked_token_id:
-        raise HTTPException(status_code=404, detail="MCP token not found")
+        raise HTTPException(status_code=404, detail="CLI token not found")
 
     return {"revoked": True, "token_id": str(revoked_token_id)}

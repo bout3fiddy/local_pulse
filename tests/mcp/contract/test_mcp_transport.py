@@ -1,6 +1,5 @@
 """Contract tests for MCP transport envelopes."""
 
-
 from fastapi.testclient import TestClient
 import pytest
 
@@ -21,19 +20,37 @@ def test_initialize_returns_server_info(mcp_client: TestClient) -> None:
     assert "protocolVersion" in body["result"]
 
 
-def test_tools_list_includes_v1_tools(mcp_client: TestClient) -> None:
+def test_tools_list_includes_exactly_the_public_tools(mcp_client: TestClient) -> None:
     response = mcp_client.post("/mcp", json=_rpc_payload("tools/list"))
     assert response.status_code == 200
     tools = response.json()["result"]["tools"]
     names = {tool["name"] for tool in tools}
-    assert "lp.search.events" in names
-    assert "lp.ingest.get_directives" in names
-    assert "lp.ingest.validate_vision_result" in names
-    assert "lp.ingest.validate_apply_request" in names
-    assert "lp.drafts.save" in names
-    assert "lp.drafts.get" in names
-    assert "lp.ingest.apply_draft" in names
-    assert "lp.ingest.get_run_status" in names
+    assert names == {
+        "lp.capabilities.get",
+        "lp.search.events",
+        "lp.events.get_summary",
+        "lp.events.get_detail",
+        "lp.ingest.get_directives",
+        "lp.links.open",
+    }
+
+
+def test_removed_write_tools_return_unknown_tool(mcp_client: TestClient) -> None:
+    response = mcp_client.post(
+        "/mcp",
+        json=_rpc_payload(
+            "tools/call",
+            {
+                "name": "lp.ingest.get_run_status",
+                "arguments": {"run_id": "00000000-0000-0000-0000-000000000000"},
+            },
+        ),
+    )
+
+    assert response.status_code == 404
+    body = response.json()
+    assert body["error"]["code"] == -32601
+    assert body["error"]["message"] == "Unknown tool: lp.ingest.get_run_status"
 
 
 def test_links_open_returns_structured_content(mcp_client: TestClient) -> None:
@@ -43,14 +60,14 @@ def test_links_open_returns_structured_content(mcp_client: TestClient) -> None:
             "tools/call",
             {
                 "name": "lp.links.open",
-                "arguments": {"url": "/about"},
+                "arguments": {"url": "https://localpulse.nl/about"},
             },
         ),
     )
     assert response.status_code == 200
     body = response.json()
     assert body["result"]["isError"] is False
-    assert body["result"]["structuredContent"]["url"].endswith("/about")
+    assert body["result"]["structuredContent"]["url"] == "https://localpulse.nl/about"
 
 
 def test_invalid_tool_arguments_return_structured_validation_errors(
@@ -109,7 +126,7 @@ def test_unhandled_transport_errors_are_not_masked(
             "tools/call",
             {
                 "name": "lp.links.open",
-                "arguments": {"url": "/about"},
+                "arguments": {"url": "https://localpulse.nl/about"},
             },
         ),
     )

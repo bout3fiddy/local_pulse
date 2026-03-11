@@ -6,22 +6,26 @@ import {
   Suspense,
   type Accessor,
   type JSX,
-} from 'solid-js';
-import { codeToHtml } from 'shiki';
+} from "solid-js";
+import { codeToHtml } from "shiki";
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
-} from '@design-system/components/solidui/accordion';
-import { Button } from '@design-system/components/solidui/button';
-import { Callout, CalloutContent, CalloutTitle } from '@design-system/components/solidui/callout';
-import { Card, CardContent } from '@design-system/components/solidui/card';
+} from "@design-system/components/solidui/accordion";
+import { Button } from "@design-system/components/solidui/button";
+import {
+  Callout,
+  CalloutContent,
+  CalloutTitle,
+} from "@design-system/components/solidui/callout";
+import { Card, CardContent } from "@design-system/components/solidui/card";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
-} from '@design-system/components/solidui/collapsible';
+} from "@design-system/components/solidui/collapsible";
 import {
   Table,
   TableBody,
@@ -29,9 +33,14 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@design-system/components/solidui/table';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@design-system/components/solidui/tabs';
-import { showToast } from '@design-system/components/solidui/toast';
+} from "@design-system/components/solidui/table";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@design-system/components/solidui/tabs";
+import { showToast } from "@design-system/components/solidui/toast";
 import {
   ADVANCED_USE_CASE_POINTS,
   ADVANCED_USE_CASE_SUMMARY,
@@ -51,22 +60,25 @@ import {
   TOOL_DOCS,
   TRANSPORT_POINTS,
   WORKFLOW_SNIPPETS,
-} from '@/content/mcp/referenceContent';
-import { copyWithToast } from '@/lib/clipboard/copyWithToast';
-import type { MCPTokenRecord } from '@/lib/api/mcp';
-import type { McpDeploymentInfo } from './mcpDeploymentTypes';
+} from "@/content/mcp/referenceContent";
+import { copyWithToast } from "@/lib/clipboard/copyWithToast";
+import type { MCPTokenRecord } from "@/lib/api/mcp";
+import type { McpDeploymentInfo } from "./mcpDeploymentTypes";
 
 // ---------------------------------------------------------------------------
 // Shared utilities
 // ---------------------------------------------------------------------------
 
-export const asYamlList = (items: string[]): string => items.map((item) => `- ${item}`).join('\n');
+export const asYamlList = (items: string[]): string =>
+  items.map((item) => `- ${item}`).join("\n");
 
 export const inlineCodeFromTicks = (text: string): JSX.Element => {
   const segments = text.split(/`([^`]+)`/g);
   return (
     <>
-      {segments.map((segment, index) => (index % 2 === 1 ? <code>{segment}</code> : segment))}
+      {segments.map((segment, index) =>
+        index % 2 === 1 ? <code>{segment}</code> : segment,
+      )}
     </>
   );
 };
@@ -83,15 +95,15 @@ export const CodeSnippet = (props: {
   copyable?: boolean;
   runWithoutScrollJump: (action: () => void) => void;
 }) => {
-  const lang = createMemo<CodeLang>(() => props.lang ?? 'bash');
+  const lang = createMemo<CodeLang>(() => props.lang ?? "bash");
   const copyable = createMemo(() => props.copyable ?? true);
   const [html] = createResource(
     () => ({ code: props.code, lang: lang() }),
     async ({ code, lang }) => {
-      const shikiLang = lang === 'text' ? 'txt' : lang;
+      const shikiLang = lang === "text" ? "txt" : lang;
       return codeToHtml(code, {
         lang: shikiLang,
-        theme: 'github-light',
+        theme: "github-light",
       });
     },
   );
@@ -100,19 +112,19 @@ export const CodeSnippet = (props: {
     return copyWithToast({
       value,
       successMessage: successLabel,
-      errorMessage: 'Clipboard write failed. Copy manually from the block.',
+      errorMessage: "Clipboard write failed. Copy manually from the block.",
       onSuccess: (message) => {
         showToast({
-          title: 'Copied',
+          title: "Copied",
           description: message,
-          variant: 'success',
+          variant: "success",
         });
       },
       onError: (message) => {
         showToast({
-          title: 'Copy failed',
+          title: "Copy failed",
           description: message,
-          variant: 'error',
+          variant: "error",
         });
       },
     });
@@ -120,17 +132,18 @@ export const CodeSnippet = (props: {
 
   return (
     <div
-      class={`mcp-code relative w-full overflow-hidden border border-border bg-card ${copyable() ? 'mcp-code-copyable' : ''
-        } ${props.class ?? ''}`}
+      class={`mcp-code relative w-full overflow-hidden border border-border bg-card ${
+        copyable() ? "mcp-code-copyable" : ""
+      } ${props.class ?? ""}`}
     >
       <Show when={copyable()}>
         <Button
           variant="secondary"
           class="mcp-code-copy-button"
-          aria-label={`Copy ${props.label ?? 'snippet'}`}
+          aria-label={`Copy ${props.label ?? "snippet"}`}
           onClick={() =>
             props.runWithoutScrollJump(() => {
-              void copyText(props.code, `${props.label ?? 'Snippet'} copied.`);
+              void copyText(props.code, `${props.label ?? "Snippet"} copied.`);
             })
           }
         >
@@ -161,7 +174,9 @@ export type TokenSetupContentProps = {
   loading: Accessor<boolean>;
   createToken: () => Promise<void>;
   showSecretToken: Accessor<boolean>;
-  setShowSecretToken: (setter: boolean | ((prev: boolean) => boolean)) => boolean;
+  setShowSecretToken: (
+    setter: boolean | ((prev: boolean) => boolean),
+  ) => boolean;
   canRevealFullSecret: Accessor<boolean>;
   visibleTokenValue: Accessor<string>;
   tokenEnvExample: Accessor<string>;
@@ -180,10 +195,11 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
     fallback={
       <div class="mcp-token-stack">
         <Button class="mcp-token-create-button" disabled>
-          Create MCP Write Token
+          Create CLI Token
         </Button>
         <p class="mcp-body">
-          Sign in from the website header, then open this dialog and click the button.
+          Sign in from the website header, then open this dialog and click the
+          button.
         </p>
       </div>
     }
@@ -200,45 +216,48 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
             }
             disabled={props.loading()}
           >
-            {props.loading() ? 'Working...' : 'Create MCP Write Token'}
+            {props.loading() ? "Working..." : "Create CLI Token"}
           </Button>
         </div>
       </section>
 
       <section class="mcp-token-surface space-y-3">
         <p class="mcp-body">
-          Copy export commands directly. Token secrets are only available at creation time in this
-          browser session.
+          Copy these CLI environment variables directly. Token secrets are only
+          available at creation time in this browser session.
         </p>
         <div class="flex items-center justify-between gap-2">
-          <h4 class="text-sm font-medium text-foreground">Your secret token</h4>
+          <h4 class="text-sm font-medium text-foreground">Your CLI token</h4>
           <Button
             type="button"
             variant="outline"
             size="sm"
             disabled={!props.canRevealFullSecret()}
             onClick={() =>
-              props.runWithoutScrollJump(() => props.setShowSecretToken((current) => !current))
+              props.runWithoutScrollJump(() =>
+                props.setShowSecretToken((current) => !current),
+              )
             }
           >
-            {props.showSecretToken() ? 'Hide' : 'Show'}
+            {props.showSecretToken() ? "Hide" : "Show"}
           </Button>
         </div>
         <CodeSnippet
           code={props.visibleTokenValue()}
-          label="Your secret token"
+          label="Your CLI token"
           lang="text"
           copyable={props.showSecretToken() && props.canRevealFullSecret()}
           runWithoutScrollJump={props.runWithoutScrollJump}
         />
         <Show when={!props.canRevealFullSecret()}>
           <p class="text-sm text-muted-foreground">
-            Full secret is unavailable here. Create a new token to reveal and copy it.
+            Full secret is unavailable here. Create a new token to reveal and
+            copy it.
           </p>
         </Show>
         <CodeSnippet
           code={props.tokenEnvExample()}
-          label="Export environment variables"
+          label="Export CLI environment variables"
           lang="bash"
           runWithoutScrollJump={props.runWithoutScrollJump}
         />
@@ -249,15 +268,15 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
         </Show>
         <Show when={!props.newToken() && props.tokens().length > 0}>
           <p class="text-sm text-muted-foreground">
-            Active token metadata is listed below. Secrets are never returned again from metadata
-            endpoints.
+            Active token metadata is listed below. Secrets are never returned
+            again from metadata endpoints.
           </p>
         </Show>
       </section>
 
       <Show when={props.tokens().length > 0}>
         <section class="space-y-3">
-          <h4 class="mcp-subsection-title">Active token metadata</h4>
+          <h4 class="mcp-subsection-title">Active CLI token metadata</h4>
           <div class="grid gap-3">
             <For each={props.tokens()}>
               {(token) => (
@@ -269,14 +288,19 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
                         type="button"
                         variant="outline"
                         size="sm"
-                        disabled={props.revokingTokenId() === token.id || props.loading()}
+                        disabled={
+                          props.revokingTokenId() === token.id ||
+                          props.loading()
+                        }
                         onClick={() =>
                           props.runWithoutScrollJump(() => {
                             void props.revokeToken(token);
                           })
                         }
                       >
-                        {props.revokingTokenId() === token.id ? 'Revoking\u2026' : 'Revoke'}
+                        {props.revokingTokenId() === token.id
+                          ? "Revoking\u2026"
+                          : "Revoke"}
                       </Button>
                     </div>
                     <dl class="mcp-token-meta-list">
@@ -319,20 +343,27 @@ export type McpDocSectionsProps = {
   mobileContentsOpen: Accessor<boolean>;
   setMobileContentsOpen: (value: boolean) => void;
   transportEnvelopeOpen: Accessor<boolean>;
-  setTransportEnvelopeOpen: (value: boolean | ((prev: boolean) => boolean)) => boolean;
+  setTransportEnvelopeOpen: (
+    value: boolean | ((prev: boolean) => boolean),
+  ) => boolean;
   startupChecklistOpen: Accessor<boolean>;
-  setStartupChecklistOpen: (value: boolean | ((prev: boolean) => boolean)) => boolean;
+  setStartupChecklistOpen: (
+    value: boolean | ((prev: boolean) => boolean),
+  ) => boolean;
   runWithoutScrollJump: (action: () => void) => void;
 };
 
 export const McpDocSections = (props: McpDocSectionsProps) => (
   <>
     <div class="mb-5 md:hidden">
-      <Collapsible open={props.mobileContentsOpen()} onOpenChange={props.setMobileContentsOpen}>
+      <Collapsible
+        open={props.mobileContentsOpen()}
+        onOpenChange={props.setMobileContentsOpen}
+      >
         <CollapsibleTrigger class="inline-flex h-10 w-full items-center justify-between gap-2 border border-input px-4 py-2 text-sm font-medium text-foreground ring-offset-background transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
           Contents
           <span class="text-xs text-muted-foreground">
-            {props.mobileContentsOpen() ? 'Hide' : 'Show'}
+            {props.mobileContentsOpen() ? "Hide" : "Show"}
           </span>
         </CollapsibleTrigger>
         <CollapsibleContent class="mt-2 border border-border bg-background p-3">
@@ -343,9 +374,16 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
                   <li>
                     <a
                       href={`#${item.id}`}
-                      class={`mcp-sidebar-link block px-2 py-1.5 text-sm ${props.activeSection() === item.id ? 'mcp-sidebar-link-active' : ''
-                        }`}
-                      aria-current={props.activeSection() === item.id ? 'location' : undefined}
+                      class={`mcp-sidebar-link block px-2 py-1.5 text-sm ${
+                        props.activeSection() === item.id
+                          ? "mcp-sidebar-link-active"
+                          : ""
+                      }`}
+                      aria-current={
+                        props.activeSection() === item.id
+                          ? "location"
+                          : undefined
+                      }
                       onClick={() => {
                         props.setActiveSection(item.id);
                         props.setMobileContentsOpen(false);
@@ -365,8 +403,8 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
     <section id="overview" class="mcp-doc-section">
       <h2 class="mcp-section-title">Overview</h2>
       <p class="mcp-body">
-        Local Pulse MCP exposes event discovery and draft/media management through JSON-RPC
-        on Streamable HTTP.
+        Local Pulse MCP exposes read-only event discovery and ingestion
+        directives through JSON-RPC on Streamable HTTP.
       </p>
       <div class="mcp-section-surface space-y-4">
         <div class="mcp-table-wrap">
@@ -390,31 +428,29 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
           </Table>
         </div>
         <p class="mcp-body">
-          Read calls are public. Write calls require a valid
-          <code> LOCAL_PULSE_MCP_TOKEN </code> and remain ownership-scoped to the
-          authenticated principal.
+          MCP calls are public and read-only. Use the <code>lp</code> CLI with
+          <code> LP_TOKEN </code> for authenticated event submission and
+          run-status polling.
         </p>
         <div class="space-y-4">
           <h3 class="mcp-subsection-title">Usage examples</h3>
           <For each={OVERVIEW_USAGE_EXAMPLES}>
             {(example) => (
               <Callout variant="default">
-                <CalloutTitle class="mcp-callout-title">{example.heading}</CalloutTitle>
+                <CalloutTitle class="mcp-callout-title">
+                  {example.heading}
+                </CalloutTitle>
                 <CalloutContent class="mcp-callout-content">
                   <div class="space-y-3">
                     <p class="mcp-body">{example.purpose}</p>
-                    <p class="mcp-body">
-                      Prompt to paste into your AI Agent:
-                    </p>
+                    <p class="mcp-body">Prompt to paste into your AI Agent:</p>
                     <CodeSnippet
                       code={example.prompt}
                       label={`${example.heading} prompt`}
                       lang="text"
                       runWithoutScrollJump={props.runWithoutScrollJump}
                     />
-                    <p class="mcp-body">
-                      Typical agent flow:
-                    </p>
+                    <p class="mcp-body">Typical agent flow:</p>
                     <ol class="list-decimal space-y-2 pl-5 mcp-body text-muted-foreground">
                       <For each={example.agentActions}>
                         {(step) => <li>{inlineCodeFromTicks(step)}</li>}
@@ -428,12 +464,12 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
           </For>
         </div>
         <Callout variant="default">
-          <CalloutTitle class="mcp-callout-title">Advanced use cases</CalloutTitle>
+          <CalloutTitle class="mcp-callout-title">
+            Advanced use cases
+          </CalloutTitle>
           <CalloutContent class="mcp-callout-content">
             <div class="space-y-3">
-              <p class="mcp-body">
-                {ADVANCED_USE_CASE_SUMMARY}
-              </p>
+              <p class="mcp-body">{ADVANCED_USE_CASE_SUMMARY}</p>
               <ol class="list-decimal space-y-2 pl-5 mcp-body text-muted-foreground">
                 <For each={ADVANCED_USE_CASE_POINTS}>
                   {(point) => <li>{inlineCodeFromTicks(point)}</li>}
@@ -455,8 +491,8 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
               1.
             </span>
             <div class="mcp-quickstart-step-content">
-              Deployment detected: <code>{props.deployment().label}</code>. Set the MCP endpoint
-              to <code>{props.serverUrl()}</code>.
+              Deployment detected: <code>{props.deployment().label}</code>. Set
+              the MCP endpoint to <code>{props.serverUrl()}</code>.
             </div>
           </li>
           <li class="mcp-quickstart-item">
@@ -464,8 +500,8 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
               2.
             </span>
             <div class="mcp-quickstart-step-content">
-              Export environment variables (the URL variable is optional if your MCP
-              client config already hardcodes the endpoint).
+              Export environment variables (the URL variable is optional if your
+              MCP client config already hardcodes the endpoint).
               <CodeSnippet
                 code={props.envExample()}
                 label="Environment block"
@@ -480,7 +516,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
             </span>
             <div class="mcp-quickstart-step-content">
               {inlineCodeFromTicks(
-                'Call `initialize` and `tools/list` before invoking tool methods.',
+                "Call `initialize` and `tools/list` before invoking tool methods.",
               )}
             </div>
           </li>
@@ -489,7 +525,8 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
               4.
             </span>
             <div class="mcp-quickstart-step-content">
-              Read calls are public. Write calls must include bearer token auth.
+              Read calls are public. Use <code>lp ingest</code> and{" "}
+              <code>lp status</code> for authenticated submission and polling.
             </div>
           </li>
         </ol>
@@ -499,7 +536,9 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
             class="mt-3"
             value={props.activeSnippet()}
             onChange={(value) =>
-              props.runWithoutScrollJump(() => props.setActiveSnippet(value as SnippetKey))
+              props.runWithoutScrollJump(() =>
+                props.setActiveSnippet(value as SnippetKey),
+              )
             }
           >
             <TabsList class="mcp-quickstart-tabs h-auto w-full flex-wrap justify-start gap-0 border border-border bg-muted/30 p-0">
@@ -533,9 +572,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
 
     <section id="auth" class="mcp-doc-section">
       <h2 class="mcp-section-title">Authentication</h2>
-      <p class="mcp-body">
-        {inlineCodeFromTicks(AUTHENTICATION_POINTS[0])}
-      </p>
+      <p class="mcp-body">{inlineCodeFromTicks(AUTHENTICATION_POINTS[0])}</p>
       <div class="mcp-section-surface space-y-4">
         <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
           <For each={AUTHENTICATION_POINTS.slice(1)}>
@@ -549,7 +586,9 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
       <h2 class="mcp-section-title">Transport Protocol</h2>
       <div class="mcp-section-surface space-y-4">
         <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
-          <For each={TRANSPORT_POINTS(props.deployment().label, props.serverUrl())}>
+          <For
+            each={TRANSPORT_POINTS(props.deployment().label, props.serverUrl())}
+          >
             {(point) => <li>{inlineCodeFromTicks(point)}</li>}
           </For>
         </ul>
@@ -561,12 +600,14 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
             class="mcp-toggle-button inline-flex h-10 items-center justify-center gap-2 border border-input px-4 py-2 text-sm font-medium text-foreground ring-offset-background transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             aria-expanded={props.transportEnvelopeOpen()}
             onClick={() =>
-              props.runWithoutScrollJump(() => props.setTransportEnvelopeOpen((current) => !current))
+              props.runWithoutScrollJump(() =>
+                props.setTransportEnvelopeOpen((current) => !current),
+              )
             }
           >
             {props.transportEnvelopeOpen()
-              ? 'Hide message envelope example'
-              : 'Show message envelope example'}
+              ? "Hide message envelope example"
+              : "Show message envelope example"}
           </Button>
           <Show when={props.transportEnvelopeOpen()}>
             <div class="mt-2">
@@ -585,7 +626,8 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
     <section id="tools" class="mcp-doc-section">
       <h2 class="mcp-section-title">Tool Reference</h2>
       <p class="mcp-body">
-        Complete MCP v1 tool catalog. Start with the matrix, then expand details per tool.
+        Complete MCP v1 tool catalog. Start with the matrix, then expand details
+        per tool.
       </p>
       <div class="mcp-section-surface space-y-5">
         <div class="mcp-table-wrap">
@@ -604,9 +646,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
                     <TableCell>
                       <code class="break-all sm:break-normal">{tool.name}</code>
                     </TableCell>
-                    <TableCell class="break-words">
-                      {tool.auth === 'none' ? 'none' : 'write token'}
-                    </TableCell>
+                    <TableCell class="break-words">public</TableCell>
                     <TableCell class="break-words">{tool.purpose}</TableCell>
                   </TableRow>
                 )}
@@ -618,7 +658,10 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
         <Accordion multiple collapsible class="mcp-connected-accordion w-full">
           <For each={TOOL_DOCS}>
             {(tool) => (
-              <AccordionItem value={tool.name} class="mcp-connected-item overflow-hidden">
+              <AccordionItem
+                value={tool.name}
+                class="mcp-connected-item overflow-hidden"
+              >
                 <AccordionTrigger
                   class="mcp-connected-trigger px-4 py-3 text-left hover:no-underline"
                   onPointerDown={(e) => e.preventDefault()}
@@ -627,22 +670,6 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
                     <code class="mcp-tool-name mcp-tool-trigger-name font-semibold">
                       {tool.name}
                     </code>
-                    <Show when={tool.auth !== 'none'}>
-                      <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                        class="h-3.5 w-3.5 text-warning-foreground"
-                        aria-label="Requires write token"
-                      >
-                        <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                      </svg>
-                    </Show>
                   </div>
                 </AccordionTrigger>
                 <AccordionContent class="mcp-connected-content px-4 pb-4 mcp-body">
@@ -686,7 +713,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
           <For each={WORKFLOW_SNIPPETS}>
             {(workflow, index) => (
               <div
-                class={`space-y-4 ${index() === 0 ? '' : 'border-t border-border pt-6'}`}
+                class={`space-y-4 ${index() === 0 ? "" : "border-t border-border pt-6"}`}
               >
                 <h3 class="mcp-subsection-title">{workflow.heading}</h3>
                 <CodeSnippet
@@ -701,14 +728,18 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
         </div>
         <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
           <li>
-            {inlineCodeFromTicks('Use `lp_upload_<uuid>` from `create_upload_session` in the commit step.')}
-          </li>
-          <li>
-            {inlineCodeFromTicks('Use `lp_media_<uuid>` from `commit_upload` in the attach step.')}
+            {inlineCodeFromTicks(
+              "Start with `lp.ingest.get_directives` to fetch the current submission contract before preparing CLI inputs.",
+            )}
           </li>
           <li>
             {inlineCodeFromTicks(
-              'After attaching media, call `lp.drafts.save` to persist metadata/status updates.',
+              "Use read-only MCP tools to gather context, but hand off the actual submission to `lp ingest`.",
+            )}
+          </li>
+          <li>
+            {inlineCodeFromTicks(
+              "Poll ownership-scoped status with `lp status <run_id>` after a successful upload.",
             )}
           </li>
         </ul>
@@ -716,9 +747,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
     </section>
 
     <section id="limits" class="mcp-doc-section">
-      <h2 class="mcp-section-title">
-        Limits &amp; Constraints
-      </h2>
+      <h2 class="mcp-section-title">Limits &amp; Constraints</h2>
       <div class="mcp-section-surface">
         <div class="mcp-table-wrap">
           <Table class="w-full table-auto md:table-fixed">
@@ -734,7 +763,9 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
                 {(limit) => (
                   <TableRow>
                     <TableCell>
-                      <code class="break-all sm:break-normal">{limit.parameter}</code>
+                      <code class="break-all sm:break-normal">
+                        {limit.parameter}
+                      </code>
                     </TableCell>
                     <TableCell class="break-words">{limit.bound}</TableCell>
                     <TableCell class="break-words">{limit.notes}</TableCell>
@@ -748,9 +779,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
     </section>
 
     <section id="errors" class="mcp-doc-section">
-      <h2 class="mcp-section-title">
-        Errors &amp; Troubleshooting
-      </h2>
+      <h2 class="mcp-section-title">Errors &amp; Troubleshooting</h2>
       <div class="mcp-section-surface space-y-4">
         <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
           <For each={ERROR_POINTS}>
@@ -765,17 +794,21 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
             class="mcp-toggle-button inline-flex h-10 items-center justify-center gap-2 border border-input px-4 py-2 text-sm font-medium text-foreground ring-offset-background transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             aria-expanded={props.startupChecklistOpen()}
             onClick={() =>
-              props.runWithoutScrollJump(() => props.setStartupChecklistOpen((current) => !current))
+              props.runWithoutScrollJump(() =>
+                props.setStartupChecklistOpen((current) => !current),
+              )
             }
           >
             {props.startupChecklistOpen()
-              ? 'Hide common startup issues'
-              : 'Show common startup issues'}
+              ? "Hide common startup issues"
+              : "Show common startup issues"}
           </Button>
           <Show when={props.startupChecklistOpen()}>
             <div class="mt-2">
               <Callout variant="default">
-                <CalloutTitle class="mcp-callout-title">Startup checklist</CalloutTitle>
+                <CalloutTitle class="mcp-callout-title">
+                  Startup checklist
+                </CalloutTitle>
                 <CalloutContent class="mcp-callout-content">
                   <ul class="list-disc space-y-2 pl-5 mcp-body">
                     <For each={STARTUP_CHECKLIST_POINTS}>
@@ -807,10 +840,11 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
         <Accordion collapsible class="mcp-connected-accordion w-full">
           <For each={FAQ_ACCORDION_ITEMS}>
             {(item) => (
-              <AccordionItem value={item.id} class="mcp-connected-item overflow-hidden">
-                <AccordionTrigger
-                  class="mcp-connected-trigger mcp-faq-trigger px-4 py-3 hover:no-underline"
-                >
+              <AccordionItem
+                value={item.id}
+                class="mcp-connected-item overflow-hidden"
+              >
+                <AccordionTrigger class="mcp-connected-trigger mcp-faq-trigger px-4 py-3 hover:no-underline">
                   {item.question}
                 </AccordionTrigger>
                 <AccordionContent class="mcp-connected-content mcp-body px-4 pb-4 text-muted-foreground">

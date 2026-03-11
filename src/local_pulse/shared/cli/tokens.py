@@ -1,4 +1,4 @@
-"""Token generation and validation for MCP write auth."""
+"""Token generation and validation for CLI-authenticated write flows."""
 
 import hashlib
 import hmac
@@ -9,15 +9,17 @@ from uuid import UUID
 
 from asyncpg import Pool
 
-from local_pulse.mcp.protocol.errors import auth_required
-
 TOKEN_PREFIX = "lp_mcp"
 BEARER_PARTS = 2
 
 
+class CLITokenAuthError(Exception):
+    """Raised when CLI token validation fails."""
+
+
 @dataclass(slots=True, frozen=True)
-class MCPPrincipal:
-    """Authenticated write principal for an MCP request."""
+class CliPrincipal:
+    """Authenticated principal for CLI-owned write routes."""
 
     user_id: str
     user_email: str
@@ -34,7 +36,7 @@ class ParsedBearerToken:
 
 
 @dataclass(slots=True, frozen=True)
-class MCPTokenRecord:
+class CliTokenRecord:
     """Normalized token record loaded from persistent storage."""
 
     id: UUID
@@ -62,21 +64,21 @@ def parse_plaintext_token(token: str) -> tuple[UUID, str]:
 
     prefix = f"{TOKEN_PREFIX}_"
     if not token.startswith(prefix):
-        raise auth_required("Invalid MCP token format")
+        raise CLITokenAuthError("Invalid CLI token format")
 
     suffix = token[len(prefix) :]
     try:
         token_id_raw, secret = suffix.split("_", 1)
     except ValueError as exc:
-        raise auth_required("Invalid MCP token format") from exc
+        raise CLITokenAuthError("Invalid CLI token format") from exc
 
     if not secret.strip():
-        raise auth_required("Invalid MCP token format")
+        raise CLITokenAuthError("Invalid CLI token format")
 
     try:
         token_id = UUID(token_id_raw)
     except ValueError as exc:
-        raise auth_required("Invalid MCP token format") from exc
+        raise CLITokenAuthError("Invalid CLI token format") from exc
     return token_id, secret
 
 
@@ -88,11 +90,11 @@ def generate_token_secret() -> str:
 
 def _extract_bearer_token(authorization: str | None) -> str:
     if not authorization:
-        raise auth_required("Missing Authorization header")
+        raise CLITokenAuthError("Missing Authorization header")
 
     parts = authorization.strip().split(" ", 1)
     if len(parts) != BEARER_PARTS or parts[0].lower() != "bearer":
-        raise auth_required("Invalid Authorization header format")
+        raise CLITokenAuthError("Invalid Authorization header format")
     return parts[1].strip()
 
 
@@ -108,7 +110,7 @@ def _coerce_token_id(token_id: object) -> UUID:
     try:
         return UUID(str(token_id))
     except ValueError as exc:
-        raise auth_required("Invalid MCP token") from exc
+        raise CLITokenAuthError("Invalid CLI token") from exc
 
 
 def _coerce_scopes(scopes: object) -> tuple[str, ...]:
@@ -117,10 +119,10 @@ def _coerce_scopes(scopes: object) -> tuple[str, ...]:
     return tuple(str(scope) for scope in scopes)
 
 
-def _build_token_record(row: object) -> MCPTokenRecord:
+def _build_token_record(row: object) -> CliTokenRecord:
     if not isinstance(row, dict):
-        raise auth_required("Invalid MCP token")
-    return MCPTokenRecord(
+        raise CLITokenAuthError("Invalid CLI token")
+    return CliTokenRecord(
         id=_coerce_token_id(row.get("id")),
         user_id=str(row.get("user_id") or ""),
         token_hash=str(row.get("token_hash") or ""),
@@ -130,7 +132,7 @@ def _build_token_record(row: object) -> MCPTokenRecord:
     )
 
 
-async def _load_token_record(pool: Pool, token_id: UUID) -> MCPTokenRecord:
+async def _load_token_record(pool: Pool, token_id: UUID) -> CliTokenRecord:
     row = await pool.fetchrow(
         """
         SELECT id, user_id, token_hash, scopes, expires_at, revoked_at
@@ -141,31 +143,31 @@ async def _load_token_record(pool: Pool, token_id: UUID) -> MCPTokenRecord:
         token_id,
     )
     if not row:
-        raise auth_required("Invalid MCP token")
+        raise CLITokenAuthError("Invalid CLI token")
     return _build_token_record(dict(row))
 
 
-def _validate_token_state(record: MCPTokenRecord, now: datetime) -> None:
+def _validate_token_state(record: CliTokenRecord, now: datetime) -> None:
     if record.revoked_at is not None:
-        raise auth_required("MCP token has been revoked")
+        raise CLITokenAuthError("CLI token has been revoked")
     if record.expires_at is None or record.expires_at <= now:
-        raise auth_required("MCP token has expired")
+        raise CLITokenAuthError("CLI token has expired")
 
 
-def _validate_token_secret(record: MCPTokenRecord, secret: str) -> None:
+def _validate_token_secret(record: CliTokenRecord, secret: str) -> None:
     provided_hash = hash_token_secret(secret)
     if not hmac.compare_digest(record.token_hash, provided_hash):
-        raise auth_required("Invalid MCP token")
+        raise CLITokenAuthError("Invalid CLI token")
 
 
-def _validate_required_scope(record: MCPTokenRecord, required_scope: str) -> None:
+def _validate_required_scope(record: CliTokenRecord, required_scope: str) -> None:
     if required_scope not in record.scopes:
-        raise auth_required("MCP token missing required scope")
+        raise CLITokenAuthError("CLI token missing required scope")
 
 
 def _validate_token_access(
     *,
-    record: MCPTokenRecord,
+    record: CliTokenRecord,
     secret: str,
     required_scope: str,
 ) -> None:
@@ -197,17 +199,17 @@ async def _resolve_user_email(pool: Pool, user_id: str) -> str:
         user_id,
     )
     if not email:
-        raise auth_required("Token user account no longer exists")
+        raise CLITokenAuthError("Token user account no longer exists")
     return str(email).lower().strip()
 
 
-async def authenticate_mcp_bearer_token(
+async def authenticate_cli_bearer_token(
     *,
     pool: Pool,
     authorization: str | None,
     required_scope: str,
-) -> MCPPrincipal:
-    """Authenticate and authorize an MCP write bearer token."""
+) -> CliPrincipal:
+    """Authenticate and authorize a CLI bearer token."""
 
     parsed = _parse_bearer_credentials(authorization)
     record = await _load_token_record(pool, parsed.token_id)
@@ -219,7 +221,7 @@ async def authenticate_mcp_bearer_token(
     await _touch_token_usage(pool, record.id)
     user_id = record.user_id
     user_email = await _resolve_user_email(pool, user_id)
-    return MCPPrincipal(
+    return CliPrincipal(
         user_id=user_id,
         user_email=user_email,
         token_id=str(record.id),

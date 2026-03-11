@@ -20,6 +20,7 @@ import os
 from collections.abc import Iterator
 from dataclasses import dataclass
 from http import HTTPStatus
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -320,6 +321,7 @@ class TestUploadResultToResponse:
 
         assert response.success is True
         assert response.accepted is True
+        assert response.run_id == "new-poster-123"
         assert response.poster_id == "new-poster-123"
         assert response.is_duplicate is False
         assert response.event_title == "Concert Tonight"
@@ -609,7 +611,77 @@ class TestUploadPoster:
         data = response.json()
         assert data["success"] is True
         assert data["accepted"] is True
+        assert data["run_id"] == "new-poster-id"
         assert data["poster_id"] == "new-poster-id"
+
+    def test_get_run_status_returns_payload(
+        self,
+        client_with_mocked_auth: TestClient,
+        mock_db_pool: MagicMock,
+    ) -> None:
+        """Returns CLI polling status for an owned poster/run."""
+        from local_pulse.shared.settings import settings
+
+        conn = mock_db_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow = AsyncMock(
+            return_value={
+                "poster_id": "00000000-0000-0000-0000-000000000001",
+                "status": "compiled",
+                "uploaded_by": "test@example.com",
+                "failed_reason": None,
+                "published": True,
+                "title": "Test Event",
+                "is_safe": True,
+                "rejection_reason": None,
+            }
+        )
+
+        response = client_with_mocked_auth.get(
+            "/api/v1/runs/00000000-0000-0000-0000-000000000001/status",
+        )
+
+        assert response.status_code == HTTPStatus.OK
+        assert response.json() == {
+            "run_id": "00000000-0000-0000-0000-000000000001",
+            "poster_id": "00000000-0000-0000-0000-000000000001",
+            "status": "compiled",
+            "is_ready": True,
+            "is_processing": False,
+            "is_rejected": False,
+            "rejection_reason": None,
+            "is_failed": False,
+            "failed_reason": None,
+            "title": "Test Event",
+            "published": True,
+            "event_url": f"{settings.site_url.rstrip('/')}/event/00000000-0000-0000-0000-000000000001/",
+            "terminal": True,
+        }
+
+    def test_get_run_status_rejects_non_owner(
+        self,
+        client_with_mocked_auth: TestClient,
+        mock_db_pool: MagicMock,
+    ) -> None:
+        """Run status remains ownership scoped for CLI polling."""
+        conn = mock_db_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow = AsyncMock(
+            return_value={
+                "poster_id": "00000000-0000-0000-0000-000000000001",
+                "status": "pending_enrichment",
+                "uploaded_by": "other@example.com",
+                "failed_reason": None,
+                "published": False,
+                "title": None,
+                "is_safe": True,
+                "rejection_reason": None,
+            }
+        )
+
+        response = client_with_mocked_auth.get(
+            "/api/v1/runs/00000000-0000-0000-0000-000000000001/status",
+        )
+
+        assert response.status_code == HTTPStatus.FORBIDDEN
 
     def test_upload_poster_persists_primary_media_row(
         self,
@@ -715,6 +787,47 @@ class TestUploadPoster:
         )
 
         assert response.status_code == HTTPStatus.UNAUTHORIZED
+
+    def test_upload_poster_accepts_mcp_token(
+        self,
+        client_no_auth_override: TestClient,
+        mock_processor: MagicMock,
+        monkeypatch: pytest.MonkeyPatch,
+        valid_image_bytes: bytes,
+    ) -> None:
+        """Accepts lp_mcp bearer tokens on the upload route."""
+        from local_pulse.ingestion.core.upload_service import _EnrichmentOutcome
+        from local_pulse.shared.settings import settings
+
+        mock_processor.process_image = AsyncMock(return_value=MockProcessingResult())
+        monkeypatch.setattr(settings, "upload_allowed_emails", "mcp@example.com")
+
+        with (
+            patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
+            patch(
+                "local_pulse.ingestion.core.upload_service._poll_enrichment_if_local_mode",
+                new=AsyncMock(
+                    return_value=_EnrichmentOutcome(event_title="Test Event", venue_name="Test Venue")
+                ),
+            ),
+            patch(
+                "local_pulse.ingestion.api.auth.get_cli_token_settings",
+                lambda: SimpleNamespace(write_scope="write"),
+            ),
+            patch(
+                "local_pulse.ingestion.api.auth.authenticate_cli_bearer_token",
+                new=AsyncMock(return_value=SimpleNamespace(user_email="mcp@example.com")),
+            ),
+        ):
+            response = client_no_auth_override.post(
+                "/api/v1/upload",
+                files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
+                headers={
+                    "Authorization": "Bearer lp_mcp_00000000-0000-0000-0000-000000000001_secret"
+                },
+            )
+
+        assert response.status_code == HTTPStatus.OK
 
     def test_upload_poster_no_account_quota_gate(
         self,
@@ -920,3 +1033,58 @@ class TestUploadPoster:
         payload = response.json()
         assert payload["event_title"] == "Enriched Title"
         assert payload["venue_name"] == "Enriched Venue"
+
+
+class TestRunStatus:
+    def test_get_run_status_returns_owned_poster_status(
+        self,
+        client_with_mocked_auth: TestClient,
+        mock_db_pool: MagicMock,
+    ) -> None:
+        from local_pulse.shared.settings import settings
+
+        conn = mock_db_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow = AsyncMock(
+            return_value={
+                "poster_id": "00000000-0000-0000-0000-000000000123",
+                "status": "compiled",
+                "uploaded_by": "test@example.com",
+                "failed_reason": None,
+                "published": True,
+                "title": "Run Status Event",
+                "is_safe": True,
+                "rejection_reason": None,
+            }
+        )
+
+        response = client_with_mocked_auth.get("/api/v1/runs/00000000-0000-0000-0000-000000000123/status")
+
+        assert response.status_code == HTTPStatus.OK
+        assert response.json() == {
+            "run_id": "00000000-0000-0000-0000-000000000123",
+            "poster_id": "00000000-0000-0000-0000-000000000123",
+            "status": "compiled",
+            "is_ready": True,
+            "is_processing": False,
+            "is_rejected": False,
+            "rejection_reason": None,
+            "is_failed": False,
+            "failed_reason": None,
+            "title": "Run Status Event",
+            "published": True,
+            "event_url": f"{settings.site_url.rstrip('/')}/event/00000000-0000-0000-0000-000000000123/",
+            "terminal": True,
+        }
+
+    def test_get_run_status_returns_not_found_for_missing_run(
+        self,
+        client_with_mocked_auth: TestClient,
+        mock_db_pool: MagicMock,
+    ) -> None:
+        conn = mock_db_pool.acquire.return_value.__aenter__.return_value
+        conn.fetchrow = AsyncMock(return_value=None)
+
+        response = client_with_mocked_auth.get("/api/v1/runs/00000000-0000-0000-0000-000000000999/status")
+
+        assert response.status_code == HTTPStatus.NOT_FOUND
+        assert response.json()["detail"] == "Ingest run not found"

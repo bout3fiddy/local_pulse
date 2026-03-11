@@ -20,13 +20,13 @@ from starlette.responses import FileResponse, Response
 
 from local_pulse.public_runtime.api import (
     auth_routes,
+    cli_token_routes,
     consent_routes,
     draft_routes,
     edit_routes,
     event_routes,
     health_routes,
     like_routes,
-    mcp_token_routes,
     poster_routes,
     seo_data_routes,
     seo_routes,
@@ -173,7 +173,7 @@ app.include_router(poster_routes.router)
 app.include_router(auth_routes.router)
 app.include_router(consent_routes.router)
 app.include_router(user_routes.router)
-app.include_router(mcp_token_routes.router)
+app.include_router(cli_token_routes.router)
 app.include_router(draft_routes.router)
 app.include_router(like_routes.router)
 app.include_router(event_routes.router)

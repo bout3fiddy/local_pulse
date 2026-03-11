@@ -64,6 +64,7 @@ class UploadResponse(BaseModel):
 
     success: bool = True
     accepted: bool = True
+    run_id: str | None = None
     poster_id: str | None = None
     poster_url: str | None = None
     event_url: str | None = None
@@ -75,3 +76,21 @@ class UploadResponse(BaseModel):
     processing_time: float = 0.0
     vision_completed: bool = False
     message: str = ""
+
+
+class RunStatusResponse(BaseModel):
+    """Response model for CLI run-status polling."""
+
+    run_id: str
+    poster_id: str
+    status: str
+    is_ready: bool
+    is_processing: bool
+    is_rejected: bool
+    rejection_reason: str | None = None
+    is_failed: bool
+    failed_reason: str | None = None
+    title: str | None = None
+    published: bool
+    event_url: str | None = None
+    terminal: bool

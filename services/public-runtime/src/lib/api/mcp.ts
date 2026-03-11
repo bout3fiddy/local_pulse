@@ -1,5 +1,5 @@
-import { api } from './client';
-import { requireAuthHeadersFromToken } from './session';
+import { api } from "./client";
+import { requireAuthHeadersFromToken } from "./session";
 
 export interface MCPTokenRecord {
   id: string;
@@ -21,8 +21,10 @@ export interface CreateMCPTokenResponse {
   created_at: string | null;
 }
 
-export async function listMcpTokens(accessToken: string): Promise<MCPTokenRecord[]> {
-  const response = await api.get<{ tokens: MCPTokenRecord[] }>('/mcp/tokens', {
+export async function listMcpTokens(
+  accessToken: string,
+): Promise<MCPTokenRecord[]> {
+  const response = await api.get<{ tokens: MCPTokenRecord[] }>("/cli/tokens", {
     headers: requireAuthHeadersFromToken(accessToken),
   });
   return response.tokens ?? [];
@@ -30,18 +32,21 @@ export async function listMcpTokens(accessToken: string): Promise<MCPTokenRecord
 
 export async function createMcpToken(
   accessToken: string,
-  payload?: { name?: string }
+  payload?: { name?: string },
 ): Promise<CreateMCPTokenResponse> {
-  return api.post<CreateMCPTokenResponse>('/mcp/tokens', payload ?? {}, {
+  return api.post<CreateMCPTokenResponse>("/cli/tokens", payload ?? {}, {
     headers: requireAuthHeadersFromToken(accessToken),
   });
 }
 
 export async function revokeMcpToken(
   accessToken: string,
-  tokenId: string
+  tokenId: string,
 ): Promise<{ revoked: boolean; token_id: string }> {
-  return api.delete<{ revoked: boolean; token_id: string }>(`/mcp/tokens/${tokenId}`, {
-    headers: requireAuthHeadersFromToken(accessToken),
-  });
+  return api.delete<{ revoked: boolean; token_id: string }>(
+    `/cli/tokens/${tokenId}`,
+    {
+      headers: requireAuthHeadersFromToken(accessToken),
+    },
+  );
 }
