@@ -13,6 +13,8 @@ type ToolCallResponse = {
   error?: JsonRpcError;
 };
 
+type StructuredContent = Record<string, unknown>;
+
 export class McpToolError extends Error {
   readonly httpStatus: number;
   readonly code?: number;
@@ -71,7 +73,15 @@ export async function callMcpTool<T>(
     });
   }
 
-  return (payload.result?.structuredContent ?? {}) as T;
+  const structuredContent = payload.result?.structuredContent ?? {};
+  if (!isStructuredContent(structuredContent)) {
+    throw new McpToolError("MCP tool returned invalid structured content", {
+      httpStatus: response.status,
+      data: structuredContent,
+    });
+  }
+
+  return structuredContent as T;
 }
 
 function parseToolCallResponse(rawBody: string): ToolCallResponse | null {
@@ -84,4 +94,8 @@ function parseToolCallResponse(rawBody: string): ToolCallResponse | null {
   } catch {
     return null;
   }
+}
+
+function isStructuredContent(value: unknown): value is StructuredContent {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

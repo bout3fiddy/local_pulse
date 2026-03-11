@@ -232,15 +232,7 @@ export LP_TOKEN="${visibleTokenValue()}"`,
 };
 
 function getApiErrorDetail(error: ApiError): string {
-  if (
-    typeof error.body === "object" &&
-    error.body !== null &&
-    "detail" in error.body &&
-    typeof (error.body as { detail?: unknown }).detail === "string"
-  ) {
-    return (error.body as { detail: string }).detail;
-  }
-  return "";
+  return typeof error.body === "string" ? "" : error.body?.detail ?? "";
 }
 
 function migrateLegacyTokenValue(storage: Storage): string | null {

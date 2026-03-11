@@ -113,4 +113,26 @@ describe("mcp-client", () => {
       expect((error as McpToolError).data).toEqual({ bodySnippet: "<html>not found</html>" });
     }
   });
+
+  it("rejects non-object structured content", async () => {
+    globalThis.fetch = mock(async () => {
+      return new Response(
+        JSON.stringify({
+          id: 1,
+          jsonrpc: "2.0",
+          result: {
+            structuredContent: "oops",
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    await expect(
+      callMcpTool("https://localpulse.nl", "lp.capabilities.get", {}),
+    ).rejects.toMatchObject({
+      message: "MCP tool returned invalid structured content",
+      data: "oops",
+    });
+  });
 });

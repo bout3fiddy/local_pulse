@@ -86,6 +86,27 @@ describe("upload-client", () => {
     }
   });
 
+  it("fails fast on non-json API error responses", async () => {
+    globalThis.fetch = mock(async () => {
+      return new Response("<html>bad gateway</html>", {
+        status: 502,
+        headers: { "Content-Type": "text/html" },
+      });
+    }) as typeof fetch;
+
+    await expect(
+      fetchRunStatus(
+        "https://localpulse.nl",
+        "lp_mcp_11111111-1111-4111-8111-111111111111_secret",
+        "00000000-0000-0000-0000-000000000123",
+      ),
+    ).rejects.toMatchObject({
+      message: "API returned a non-JSON error response",
+      httpStatus: 502,
+      body: { bodySnippet: "<html>bad gateway</html>" },
+    });
+  });
+
   it("calls the token verification endpoint", async () => {
     globalThis.fetch = mock(async (input, init) => {
       expect(String(input)).toBe("https://localpulse.nl/api/v1/token/verify");

@@ -3,6 +3,7 @@
 import importlib
 import sys
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import UUID
 
@@ -300,7 +301,9 @@ async def test_create_cli_token_returns_created_payload(monkeypatch: pytest.Monk
     monkeypatch.setattr(
         cli_token_routes,
         "get_cli_token_settings",
-        lambda: type("Settings", (), {"max_active_tokens_per_user": 5, "token_ttl_days": 30, "write_scope": "write"})(),
+        lambda: SimpleNamespace(
+            max_active_tokens_per_user=5, token_ttl_days=30, write_scope="write"
+        ),
     )
     monkeypatch.setattr(cli_token_routes, "_resolve_auth_user_id_for_cli", AsyncMock(return_value=user_id))
     monkeypatch.setattr(cli_token_routes, "_lock_cli_token_quota_row", AsyncMock(return_value=None))
@@ -325,7 +328,9 @@ async def test_create_cli_token_rejects_quota_exhaustion(monkeypatch: pytest.Mon
     monkeypatch.setattr(
         cli_token_routes,
         "get_cli_token_settings",
-        lambda: type("Settings", (), {"max_active_tokens_per_user": 5, "token_ttl_days": 30, "write_scope": "write"})(),
+        lambda: SimpleNamespace(
+            max_active_tokens_per_user=5, token_ttl_days=30, write_scope="write"
+        ),
     )
     monkeypatch.setattr(cli_token_routes, "_resolve_auth_user_id_for_cli", AsyncMock(return_value=user_id))
     monkeypatch.setattr(cli_token_routes, "_lock_cli_token_quota_row", AsyncMock(return_value=None))
@@ -354,7 +359,9 @@ async def test_create_cli_token_raises_when_insert_returns_no_row(monkeypatch: p
     monkeypatch.setattr(
         cli_token_routes,
         "get_cli_token_settings",
-        lambda: type("Settings", (), {"max_active_tokens_per_user": 5, "token_ttl_days": 30, "write_scope": "write"})(),
+        lambda: SimpleNamespace(
+            max_active_tokens_per_user=5, token_ttl_days=30, write_scope="write"
+        ),
     )
     monkeypatch.setattr(cli_token_routes, "_resolve_auth_user_id_for_cli", AsyncMock(return_value=user_id))
     monkeypatch.setattr(cli_token_routes, "_lock_cli_token_quota_row", AsyncMock(return_value=None))

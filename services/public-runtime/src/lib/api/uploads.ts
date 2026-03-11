@@ -42,15 +42,16 @@ function normalizeUploadError(error: unknown, fallback: string): Error {
   return new Error(fallback);
 }
 
-function extractErrorDetail(body: unknown): string | null {
+function extractErrorDetail(body: ApiError["body"]): string | null {
   if (typeof body === 'string' && body.trim().length > 0) {
-    return body;
+    return body.trim();
   }
-  if (body && typeof body === 'object' && 'detail' in body) {
-    const detail = (body as { detail?: unknown }).detail;
-    if (typeof detail === 'string' && detail.trim().length > 0) {
-      return detail;
-    }
+  if (!body || typeof body === 'string') {
+    return null;
+  }
+  const detail = body?.detail?.trim();
+  if (detail) {
+    return detail;
   }
   return null;
 }

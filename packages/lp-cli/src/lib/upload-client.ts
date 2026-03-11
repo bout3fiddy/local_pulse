@@ -262,98 +262,80 @@ function extractApiErrorMessage(payload: ApiResponseBody, fallback: string): str
 }
 
 function parseUploadPosterResult(payload: ApiResponseBody): UploadPosterResult {
-  return {
-    success: requireBooleanField(payload, "success"),
-    accepted: requireBooleanField(payload, "accepted"),
-    run_id: readNullableStringField(payload, "run_id"),
-    poster_id: readNullableStringField(payload, "poster_id"),
-    poster_url: readNullableStringField(payload, "poster_url"),
-    event_url: readNullableStringField(payload, "event_url"),
-    existing_event_url: readNullableStringField(payload, "existing_event_url"),
-    event_title: readNullableStringField(payload, "event_title"),
-    venue_name: readNullableStringField(payload, "venue_name"),
-    is_duplicate: requireBooleanField(payload, "is_duplicate"),
-    duplicate_similarity: readNullableNumberField(payload, "duplicate_similarity"),
-    processing_time: requireNumberField(payload, "processing_time"),
-    vision_completed: requireBooleanField(payload, "vision_completed"),
-    message: requireStringField(payload, "message"),
-  };
+  const result = payload as Partial<UploadPosterResult>;
+  if (
+    !isBoolean(result.success) ||
+    !isBoolean(result.accepted) ||
+    !isNullableString(result.run_id) ||
+    !isNullableString(result.poster_id) ||
+    !isNullableString(result.poster_url) ||
+    !isNullableString(result.event_url) ||
+    !isNullableString(result.existing_event_url) ||
+    !isNullableString(result.event_title) ||
+    !isNullableString(result.venue_name) ||
+    !isBoolean(result.is_duplicate) ||
+    !isNullableNumber(result.duplicate_similarity) ||
+    !isNumber(result.processing_time) ||
+    !isBoolean(result.vision_completed) ||
+    !isString(result.message)
+  ) {
+    throw new Error("Invalid API response: expected upload result payload.");
+  }
+  return result as UploadPosterResult;
 }
 
 function parseRunStatusResult(payload: ApiResponseBody): RunStatusResult {
-  return {
-    run_id: requireStringField(payload, "run_id"),
-    poster_id: requireStringField(payload, "poster_id"),
-    status: requireStringField(payload, "status"),
-    is_ready: requireBooleanField(payload, "is_ready"),
-    is_processing: requireBooleanField(payload, "is_processing"),
-    is_rejected: requireBooleanField(payload, "is_rejected"),
-    rejection_reason: readNullableStringField(payload, "rejection_reason"),
-    is_failed: requireBooleanField(payload, "is_failed"),
-    failed_reason: readNullableStringField(payload, "failed_reason"),
-    title: readNullableStringField(payload, "title"),
-    published: requireBooleanField(payload, "published"),
-    event_url: readNullableStringField(payload, "event_url"),
-    terminal: requireBooleanField(payload, "terminal"),
-  };
+  const result = payload as Partial<RunStatusResult>;
+  if (
+    !isString(result.run_id) ||
+    !isString(result.poster_id) ||
+    !isString(result.status) ||
+    !isBoolean(result.is_ready) ||
+    !isBoolean(result.is_processing) ||
+    !isBoolean(result.is_rejected) ||
+    !isNullableString(result.rejection_reason) ||
+    !isBoolean(result.is_failed) ||
+    !isNullableString(result.failed_reason) ||
+    !isNullableString(result.title) ||
+    !isBoolean(result.published) ||
+    !isNullableString(result.event_url) ||
+    !isBoolean(result.terminal)
+  ) {
+    throw new Error("Invalid API response: expected run-status payload.");
+  }
+  return result as RunStatusResult;
 }
 
 function parseVerifyCliTokenResult(payload: ApiResponseBody): VerifyCliTokenResult {
-  return {
-    email: requireStringField(payload, "email"),
-    authenticated: readOptionalBooleanField(payload, "authenticated"),
-  };
+  const result = payload as Partial<VerifyCliTokenResult>;
+  if (!isString(result.email) || !isOptionalBoolean(result.authenticated)) {
+    throw new Error("Invalid API response: expected token verification payload.");
+  }
+  return result as VerifyCliTokenResult;
 }
 
-function requireStringField(payload: ApiResponseBody, field: string): string {
-  const value = payload[field];
-  if (typeof value === "string") {
-    return value;
-  }
-  throw new Error(`Invalid API response: expected string field \`${field}\`.`);
+function isString(value: unknown): value is string {
+  return typeof value === "string";
 }
 
-function readNullableStringField(payload: ApiResponseBody, field: string): string | null {
-  const value = payload[field];
-  if (typeof value === "string" || value === null) {
-    return value;
-  }
-  throw new Error(`Invalid API response: expected string|null field \`${field}\`.`);
+function isNullableString(value: unknown): value is string | null {
+  return typeof value === "string" || value === null;
 }
 
-function requireBooleanField(payload: ApiResponseBody, field: string): boolean {
-  const value = payload[field];
-  if (typeof value === "boolean") {
-    return value;
-  }
-  throw new Error(`Invalid API response: expected boolean field \`${field}\`.`);
+function isBoolean(value: unknown): value is boolean {
+  return typeof value === "boolean";
 }
 
-function readOptionalBooleanField(payload: ApiResponseBody, field: string): boolean | undefined {
-  const value = payload[field];
-  if (typeof value === "boolean") {
-    return value;
-  }
-  if (typeof value === "undefined") {
-    return undefined;
-  }
-  throw new Error(`Invalid API response: expected boolean|undefined field \`${field}\`.`);
+function isOptionalBoolean(value: unknown): value is boolean | undefined {
+  return typeof value === "boolean" || typeof value === "undefined";
 }
 
-function requireNumberField(payload: ApiResponseBody, field: string): number {
-  const value = payload[field];
-  if (typeof value === "number") {
-    return value;
-  }
-  throw new Error(`Invalid API response: expected number field \`${field}\`.`);
+function isNumber(value: unknown): value is number {
+  return typeof value === "number";
 }
 
-function readNullableNumberField(payload: ApiResponseBody, field: string): number | null {
-  const value = payload[field];
-  if (typeof value === "number" || value === null) {
-    return value;
-  }
-  throw new Error(`Invalid API response: expected number|null field \`${field}\`.`);
+function isNullableNumber(value: unknown): value is number | null {
+  return typeof value === "number" || value === null;
 }
 
 async function parseJsonResponse(response: Response): Promise<ApiResponseBody> {
@@ -362,11 +344,34 @@ async function parseJsonResponse(response: Response): Promise<ApiResponseBody> {
     return {};
   }
 
+  let parsed: unknown;
   try {
-    return JSON.parse(text) as ApiResponseBody;
+    parsed = JSON.parse(text) as unknown;
   } catch {
-    return { detail: text };
+    const body = text.slice(0, 200);
+    if (!response.ok) {
+      throw new CliApiError("API returned a non-JSON error response", {
+        httpStatus: response.status,
+        body: body ? { bodySnippet: body } : undefined,
+      });
+    }
+    throw new Error("API returned a non-JSON response");
   }
+
+  if (!isApiResponseBody(parsed)) {
+    if (!response.ok) {
+      throw new CliApiError("API returned a non-object error response", {
+        httpStatus: response.status,
+      });
+    }
+    throw new Error("API returned a non-object JSON response");
+  }
+
+  return parsed;
+}
+
+function isApiResponseBody(value: unknown): value is ApiResponseBody {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 const VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".m4v", ".webm"]);

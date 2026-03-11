@@ -1,5 +1,13 @@
 const API_BASE = '/api';
 
+export type ApiErrorBody =
+  | string
+  | {
+      detail?: string;
+      error?: string;
+      [key: string]: unknown;
+    };
+
 export function buildRequestUrl(endpoint: string, params?: Record<string, string>): string {
   const isAbsoluteUrl = endpoint.startsWith('http://') || endpoint.startsWith('https://');
   const isRootPath = endpoint.startsWith(API_BASE) || endpoint.startsWith('/ingestion');
@@ -57,9 +65,20 @@ export async function parseResponseBody<T>(response: Response): Promise<T> {
   return await response.json();
 }
 
-export function parseApiErrorBody(rawBody: string): unknown {
+export function parseApiErrorBody(rawBody: string): ApiErrorBody | undefined {
+  if (!rawBody.trim()) {
+    return undefined;
+  }
+
   try {
-    return JSON.parse(rawBody);
+    const parsed = JSON.parse(rawBody) as unknown;
+    if (typeof parsed === 'string') {
+      return parsed;
+    }
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as ApiErrorBody;
+    }
+    return rawBody;
   } catch {
     // Non-JSON response body; keep raw text.
     return rawBody;
