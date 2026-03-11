@@ -1,3 +1,5 @@
+import { buildMcpUrl } from "./api-url";
+
 export type JsonRpcError = {
   code: number;
   message: string;
@@ -28,10 +30,10 @@ export class McpToolError extends Error {
 export async function callMcpTool<T>(
   apiUrl: string,
   toolName: string,
-  args: Record<string, unknown>,
+  args: object,
   token?: string,
 ): Promise<T> {
-  const response = await fetch(normalizeMcpUrl(apiUrl), {
+  const response = await fetch(buildMcpUrl(apiUrl), {
     method: "POST",
     headers: {
       accept: "application/json",
@@ -70,11 +72,6 @@ export async function callMcpTool<T>(
   }
 
   return (payload.result?.structuredContent ?? {}) as T;
-}
-
-function normalizeMcpUrl(apiUrl: string): string {
-  const base = apiUrl.endsWith("/") ? apiUrl.slice(0, -1) : apiUrl;
-  return `${base}/mcp`;
 }
 
 function parseToolCallResponse(rawBody: string): ToolCallResponse | null {

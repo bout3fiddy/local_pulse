@@ -18,7 +18,6 @@ def _build_definition(handler: AsyncMock) -> ToolDefinition:
         name="lp.test.tool",
         description="test tool",
         args_model=_DraftArgs,
-        requires_write=False,
         handler=handler,
     )
 

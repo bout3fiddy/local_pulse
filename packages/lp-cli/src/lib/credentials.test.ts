@@ -4,10 +4,10 @@ import { stat } from "node:fs/promises";
 import {
   getCredentialsPath,
   loadStoredCredentials,
-  normalizeApiUrl,
   resolveApiUrl,
   saveCredentials,
 } from "./credentials";
+import { normalizeApiUrl } from "./api-url";
 
 const ORIGINAL_ENV = { ...process.env };
 

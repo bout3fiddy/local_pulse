@@ -16,6 +16,7 @@ from local_pulse.ingestion.api.state import get_db_pool
 from local_pulse.shared.auth import authenticate_user_email
 from local_pulse.shared.cli.token_settings import get_cli_token_settings
 from local_pulse.shared.cli.tokens import (
+    BEARER_PARTS,
     TOKEN_PREFIX,
     CLITokenAuthError,
     authenticate_cli_bearer_token,
@@ -23,14 +24,13 @@ from local_pulse.shared.cli.tokens import (
 from local_pulse.shared.email_allowlist import require_allowed_email
 
 logger = logging.getLogger(__name__)
-_AUTH_HEADER_PARTS = 2
 
 
 def _is_cli_bearer_token(authorization: str | None) -> bool:
     if not authorization:
         return False
     parts = authorization.strip().split(" ", 1)
-    if len(parts) != _AUTH_HEADER_PARTS or parts[0].lower() != "bearer":
+    if len(parts) != BEARER_PARTS or parts[0].lower() != "bearer":
         return False
     return parts[1].strip().startswith(f"{TOKEN_PREFIX}_")
 

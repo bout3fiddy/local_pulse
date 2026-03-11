@@ -96,27 +96,7 @@ export const useMcpTokenManager = (
     setError(null);
     try {
       const accessToken = options.session()!.access_token;
-      let response;
-      try {
-        response = await createMcpToken(accessToken);
-      } catch (tokenError) {
-        if (!(tokenError instanceof ApiError) || tokenError.status !== 409) {
-          throw tokenError;
-        }
-        const detail =
-          typeof tokenError.body === "object" &&
-          tokenError.body !== null &&
-          "detail" in tokenError.body &&
-          typeof (tokenError.body as { detail?: unknown }).detail === "string"
-            ? (tokenError.body as { detail: string }).detail
-            : "";
-        if (!detail.toLowerCase().includes("maximum active cli tokens")) {
-          const uniqueName = `CLI Token ${new Date().toISOString().replace(/[:.]/g, "-")}`;
-          response = await createMcpToken(accessToken, { name: uniqueName });
-        } else {
-          throw tokenError;
-        }
-      }
+      const response = await createMcpToken(accessToken);
       setNewToken(response.token);
       setCachedTokenValue(response.token);
       if (typeof window !== "undefined") {
@@ -135,11 +115,7 @@ export const useMcpTokenManager = (
       const message =
         tokenError instanceof ApiError &&
         tokenError.status === 409 &&
-        typeof tokenError.body === "object" &&
-        tokenError.body !== null &&
-        "detail" in tokenError.body &&
-        typeof (tokenError.body as { detail?: unknown }).detail === "string" &&
-        (tokenError.body as { detail: string }).detail
+        getApiErrorDetail(tokenError)
           .toLowerCase()
           .includes("maximum active cli tokens")
           ? "Maximum active tokens reached. Existing token metadata cannot reveal the secret value. Use a previously copied token, or revoke one active token before creating a new one."
@@ -218,9 +194,7 @@ export LP_TOKEN="${visibleTokenValue()}"`,
 
   createEffect(() => {
     if (typeof window === "undefined") return;
-    const savedToken =
-      window.localStorage.getItem(CLI_TOKEN_LOCAL_STORAGE_KEY) ||
-      window.localStorage.getItem(MCP_TOKEN_LOCAL_STORAGE_KEY);
+    const savedToken = migrateLegacyTokenValue(window.localStorage);
     if (savedToken && savedToken.trim().length > 0) {
       setCachedTokenValue(savedToken.trim());
     }
@@ -256,3 +230,32 @@ export LP_TOKEN="${visibleTokenValue()}"`,
     visibleTokenValue,
   };
 };
+
+function getApiErrorDetail(error: ApiError): string {
+  if (
+    typeof error.body === "object" &&
+    error.body !== null &&
+    "detail" in error.body &&
+    typeof (error.body as { detail?: unknown }).detail === "string"
+  ) {
+    return (error.body as { detail: string }).detail;
+  }
+  return "";
+}
+
+function migrateLegacyTokenValue(storage: Storage): string | null {
+  const cliToken = storage.getItem(CLI_TOKEN_LOCAL_STORAGE_KEY);
+  if (cliToken?.trim()) {
+    return cliToken.trim();
+  }
+
+  const legacyToken = storage.getItem(MCP_TOKEN_LOCAL_STORAGE_KEY);
+  if (!legacyToken?.trim()) {
+    return null;
+  }
+
+  const migratedToken = legacyToken.trim();
+  storage.setItem(CLI_TOKEN_LOCAL_STORAGE_KEY, migratedToken);
+  storage.removeItem(MCP_TOKEN_LOCAL_STORAGE_KEY);
+  return migratedToken;
+}

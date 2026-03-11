@@ -14,7 +14,6 @@ import {
   BreadcrumbSeparator,
 } from "@design-system/components/solidui/breadcrumb";
 import { Button } from "@design-system/components/solidui/button";
-import { showToast } from "@design-system/components/solidui/toast";
 import ModalShell from "@/components/ui/ModalShell";
 import { Header, Footer } from "@/components/layout";
 import {
@@ -38,8 +37,8 @@ import {
   TRANSPORT_POINTS,
   WORKFLOW_SNIPPETS,
 } from "@/content/mcp/referenceContent";
-import { copyWithToast } from "@/lib/clipboard/copyWithToast";
 import { useMcpScrollSpy } from "@/pages/mcp/useMcpScrollSpy";
+import { copyMcpText } from "@/pages/mcp/copyMcpText";
 import { useMcpTokenManager } from "@/pages/mcp/useMcpTokenManager";
 import { useAdvancedSettings } from "@/pages/mcp/useAdvancedSettings";
 import { McpDocSections, TokenSetupContent } from "@/pages/mcp/McpSections";
@@ -281,28 +280,6 @@ export LP_API_URL="${cliApiUrl()}"
     return lines.join("\n").trim();
   });
 
-  const copyText = async (value: string, successLabel: string) => {
-    return copyWithToast({
-      value,
-      successMessage: successLabel,
-      errorMessage: "Clipboard write failed. Copy manually from the block.",
-      onSuccess: (message) => {
-        showToast({
-          title: "Copied",
-          description: message,
-          variant: "success",
-        });
-      },
-      onError: (message) => {
-        showToast({
-          title: "Copy failed",
-          description: message,
-          variant: "error",
-        });
-      },
-    });
-  };
-
   createEffect(() => {
     if (typeof document === "undefined") return;
     document.documentElement.classList.add("mcp-flat-page");
@@ -359,7 +336,7 @@ export LP_API_URL="${cliApiUrl()}"
               title="Copy instructions for your LLM agent to familiarize it with the MCP server and its features."
               onClick={() =>
                 runWithoutScrollJump(() => {
-                  void copyText(
+                  void copyMcpText(
                     llmInstructionsMarkdown(),
                     "LLM instructions copied.",
                   );

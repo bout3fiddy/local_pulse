@@ -485,7 +485,7 @@ async def upload_poster(
 async def get_run_status(
     run_id: UUID,
     db_pool: Pool = Depends(get_db_pool),  # noqa: B008
-    user_email: str = Depends(verify_upload_token),  # noqa: B008
+    user_email: str = Depends(authenticate_token),  # noqa: B008
 ) -> RunStatusResponse:
     """Return CLI polling status for a previously accepted upload."""
 

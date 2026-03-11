@@ -18,7 +18,7 @@ from local_pulse.mcp.tools.schemas import SearchEventsArgs
 @pytest.mark.asyncio
 async def test_search_events_handler_maps_value_error_to_invalid_params() -> None:
     args = SearchEventsArgs(query="test", time_intent="today", timezone="UTC")
-    context = ToolContext(authorization=None, principal=None)
+    context = ToolContext()
     mock_search = AsyncMock(side_effect=ValueError("Invalid timezone: Not/A_Real_Zone"))
 
     original = tool_handlers_events.frontend_db.search_events

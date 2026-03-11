@@ -1,5 +1,6 @@
 import { saveCredentials } from "./credentials";
-import { callMcpTool } from "./mcp-client";
+import { callMcpTool, McpToolError } from "./mcp-client";
+import type { CapabilitiesResult } from "./mcp-tool-types";
 import { verifyCliToken } from "./upload-client";
 
 const LOGIN_NEXT_COMMANDS = [
@@ -8,10 +9,19 @@ const LOGIN_NEXT_COMMANDS = [
   "lp ingest ./poster.jpg",
 ];
 
+export type LoginResult = {
+  saved: true;
+  validation: "authenticated_cli_probe";
+  api_url: string;
+  credentials_path: string;
+  capabilities_version: string | null;
+  next: string[];
+};
+
 export async function loginWithToken(
   apiUrl: string,
   token: string,
-): Promise<Record<string, unknown>> {
+): Promise<LoginResult> {
   await verifyCliToken(apiUrl, token);
   const credentialsPath = await saveCredentials({
     api_url: apiUrl,
@@ -28,11 +38,18 @@ export async function loginWithToken(
   };
 }
 
-async function fetchCapabilitiesVersion(apiUrl: string): Promise<unknown> {
+async function fetchCapabilitiesVersion(apiUrl: string): Promise<string | null> {
   try {
-    const capabilities = await callMcpTool<Record<string, unknown>>(apiUrl, "lp.capabilities.get", {});
+    const capabilities = await callMcpTool<CapabilitiesResult>(
+      apiUrl,
+      "lp.capabilities.get",
+      {},
+    );
     return capabilities.version ?? null;
-  } catch {
-    return null;
+  } catch (error) {
+    if (error instanceof McpToolError || error instanceof TypeError) {
+      return null;
+    }
+    throw error;
   }
 }

@@ -17,7 +17,6 @@ export type CodeLang = "bash" | "json" | "text" | "yaml";
 
 export type ToolDoc = {
   name: string;
-  auth: "none";
   purpose: string;
   arguments: string[];
   notes: string[];
@@ -61,7 +60,6 @@ export const OVERVIEW_AT_A_GLANCE = [
 export const TOOL_DOCS: ToolDoc[] = [
   {
     name: "lp.capabilities.get",
-    auth: "none",
     purpose:
       "Returns MCP version, mode, tool list, and links to the onboarding page.",
     arguments: ["No arguments."],
@@ -69,7 +67,6 @@ export const TOOL_DOCS: ToolDoc[] = [
   },
   {
     name: "lp.search.events",
-    auth: "none",
     purpose: "Searches public events with compact cards and frontend URLs.",
     arguments: [
       "query: string (max 200)",
@@ -83,14 +80,12 @@ export const TOOL_DOCS: ToolDoc[] = [
   },
   {
     name: "lp.events.get_summary",
-    auth: "none",
     purpose: "Returns a compact event summary by poster id.",
     arguments: ["poster_id: required string"],
     notes: ["Returns 404 if the event is not publicly visible."],
   },
   {
     name: "lp.events.get_detail",
-    auth: "none",
     purpose: "Returns bounded event detail sections by poster id.",
     arguments: [
       "poster_id: required string",
@@ -102,7 +97,6 @@ export const TOOL_DOCS: ToolDoc[] = [
   },
   {
     name: "lp.ingest.get_directives",
-    auth: "none",
     purpose:
       "Returns the latest CLI submission contract, quality gates, and research prompt receipts.",
     arguments: ["No arguments."],
@@ -110,7 +104,6 @@ export const TOOL_DOCS: ToolDoc[] = [
   },
   {
     name: "lp.links.open",
-    auth: "none",
     purpose: "Validates and normalizes a URL for safe user navigation.",
     arguments: ["url: required string"],
     notes: ["Pass a safe absolute URL. Relative paths are rejected."],

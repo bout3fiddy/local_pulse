@@ -21,11 +21,14 @@ def test_registry_contains_exactly_the_public_tools(monkeypatch) -> None:
     assert set(registry.keys()) == expected
 
 
-def test_registry_marks_all_tools_as_public(monkeypatch) -> None:
+def test_registry_schema_exposes_name_description_and_input_schema(monkeypatch) -> None:
     _seed_required_env(monkeypatch)
     registry = build_tool_registry()
 
-    assert all(definition.requires_write is False for definition in registry.values())
+    assert all(
+        set(definition.schema().keys()) == {"name", "description", "inputSchema"}
+        for definition in registry.values()
+    )
 
 
 def test_registry_uses_read_only_ingest_handler(monkeypatch) -> None:

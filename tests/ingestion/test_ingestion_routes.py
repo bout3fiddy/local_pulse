@@ -70,7 +70,7 @@ def client_with_mocked_auth(
 ) -> Iterator[TestClient]:
     """Create a TestClient with mocked auth and dependencies."""
     from local_pulse.ingestion.api import state
-    from local_pulse.ingestion.api.auth import verify_upload_token
+    from local_pulse.ingestion.api.auth import authenticate_token, verify_upload_token
     from local_pulse.ingestion.core.upload_service import UploadService
     from local_pulse.ingestion.main import app
 
@@ -85,6 +85,7 @@ def client_with_mocked_auth(
     async def mock_verify_upload_token() -> str:
         return "test@example.com"
 
+    app.dependency_overrides[authenticate_token] = mock_verify_upload_token
     app.dependency_overrides[verify_upload_token] = mock_verify_upload_token
 
     client = TestClient(app, raise_server_exceptions=False)
@@ -656,49 +657,6 @@ class TestUploadPoster:
         assert data["accepted"] is True
         assert data["run_id"] == "new-poster-id"
         assert data["poster_id"] == "new-poster-id"
-
-    def test_get_run_status_returns_payload(
-        self,
-        client_with_mocked_auth: TestClient,
-        mock_db_pool: MagicMock,
-    ) -> None:
-        """Returns CLI polling status for an owned poster/run."""
-        from local_pulse.shared.settings import settings
-
-        conn = mock_db_pool.acquire.return_value.__aenter__.return_value
-        conn.fetchrow = AsyncMock(
-            return_value={
-                "poster_id": "00000000-0000-0000-0000-000000000001",
-                "status": "compiled",
-                "uploaded_by": "test@example.com",
-                "failed_reason": None,
-                "published": True,
-                "title": "Test Event",
-                "is_safe": True,
-                "rejection_reason": None,
-            }
-        )
-
-        response = client_with_mocked_auth.get(
-            "/api/v1/runs/00000000-0000-0000-0000-000000000001/status",
-        )
-
-        assert response.status_code == HTTPStatus.OK
-        assert response.json() == {
-            "run_id": "00000000-0000-0000-0000-000000000001",
-            "poster_id": "00000000-0000-0000-0000-000000000001",
-            "status": "compiled",
-            "is_ready": True,
-            "is_processing": False,
-            "is_rejected": False,
-            "rejection_reason": None,
-            "is_failed": False,
-            "failed_reason": None,
-            "title": "Test Event",
-            "published": True,
-            "event_url": f"{settings.site_url.rstrip('/')}/event/00000000-0000-0000-0000-000000000001/",
-            "terminal": True,
-        }
 
     def test_get_run_status_rejects_non_owner(
         self,

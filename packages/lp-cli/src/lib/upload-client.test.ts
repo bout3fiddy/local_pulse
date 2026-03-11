@@ -22,7 +22,18 @@ describe("upload-client", () => {
       return new Response(
         JSON.stringify({
           run_id: "00000000-0000-0000-0000-000000000123",
+          poster_id: "00000000-0000-0000-0000-000000000123",
           status: "pending_enrichment",
+          is_ready: false,
+          is_processing: true,
+          is_rejected: false,
+          rejection_reason: null,
+          is_failed: false,
+          failed_reason: null,
+          title: "Warehouse Session",
+          published: true,
+          event_url: "https://localpulse.nl/events/warehouse-session",
+          terminal: false,
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
@@ -36,7 +47,18 @@ describe("upload-client", () => {
 
     expect(result).toEqual({
       run_id: "00000000-0000-0000-0000-000000000123",
+      poster_id: "00000000-0000-0000-0000-000000000123",
       status: "pending_enrichment",
+      is_ready: false,
+      is_processing: true,
+      is_rejected: false,
+      rejection_reason: null,
+      is_failed: false,
+      failed_reason: null,
+      title: "Warehouse Session",
+      published: true,
+      event_url: "https://localpulse.nl/events/warehouse-session",
+      terminal: false,
     });
   });
 

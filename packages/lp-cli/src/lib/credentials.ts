@@ -2,12 +2,12 @@ import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { DEFAULT_API_URL, normalizeApiUrl } from "./api-url";
+
 export type StoredCredentials = {
   token?: string;
   api_url: string;
 };
-
-const DEFAULT_API_URL = "https://localpulse.nl";
 
 export function getDefaultApiUrl(): string {
   return normalizeApiUrl(process.env.LP_API_URL?.trim());
@@ -15,15 +15,6 @@ export function getDefaultApiUrl(): string {
 
 export function getCredentialsPath(): string {
   return join(process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config"), "lp", "credentials.json");
-}
-
-export function normalizeApiUrl(value?: string | null): string {
-  const trimmed = value?.trim();
-  if (!trimmed) {
-    return DEFAULT_API_URL;
-  }
-
-  return trimmed.replace(/\/+$/, "");
 }
 
 export async function loadStoredCredentials(): Promise<StoredCredentials | null> {

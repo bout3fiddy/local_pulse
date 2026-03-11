@@ -1,7 +1,12 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join } from "node:path";
 
-import { type IngestUploadOptions, uploadPoster } from "./upload-client";
+import {
+  CliApiError,
+  type IngestUploadOptions,
+  type UploadResult,
+  uploadPoster,
+} from "./upload-client";
 
 type BatchManifestEntry = {
   file: string;
@@ -23,8 +28,19 @@ type BatchManifestEntry = {
 type BatchResult = {
   file: string;
   ok: boolean;
-  response?: Record<string, unknown>;
+  response?: UploadResult;
   error?: string;
+};
+
+export type BatchRunResult = {
+  results: BatchResult[];
+  batch_summary: {
+    total: number;
+    succeeded: number;
+    failed: number;
+    failed_manifest_path: string | null;
+  };
+  next: string[];
 };
 
 export async function runBatchIngest(args: {
@@ -33,7 +49,7 @@ export async function runBatchIngest(args: {
   manifestPath: string;
   concurrency: number;
   dryRun?: boolean;
-}): Promise<Record<string, unknown>> {
+}): Promise<BatchRunResult> {
   const entries = await readBatchManifest(args.manifestPath);
   const normalizedEntries = entries.map((entry) => normalizeManifestEntry(entry, args.manifestPath));
   const results = await mapWithConcurrency(normalizedEntries, args.concurrency, async (entry) => {
@@ -48,6 +64,12 @@ export async function runBatchIngest(args: {
         response,
       } satisfies BatchResult;
     } catch (error) {
+      if (
+        error instanceof CliApiError &&
+        (error.httpStatus === 401 || error.httpStatus === 403)
+      ) {
+        throw error;
+      }
       return {
         file: entry.file,
         ok: false,

@@ -40,7 +40,6 @@ import {
   TabsList,
   TabsTrigger,
 } from "@design-system/components/solidui/tabs";
-import { showToast } from "@design-system/components/solidui/toast";
 import {
   ADVANCED_USE_CASE_POINTS,
   ADVANCED_USE_CASE_SUMMARY,
@@ -61,8 +60,8 @@ import {
   TRANSPORT_POINTS,
   WORKFLOW_SNIPPETS,
 } from "@/content/mcp/referenceContent";
-import { copyWithToast } from "@/lib/clipboard/copyWithToast";
 import type { MCPTokenRecord } from "@/lib/api/mcp";
+import { copyMcpText } from "./copyMcpText";
 import type { McpDeploymentInfo } from "./mcpDeploymentTypes";
 
 // ---------------------------------------------------------------------------
@@ -108,28 +107,6 @@ export const CodeSnippet = (props: {
     },
   );
 
-  const copyText = async (value: string, successLabel: string) => {
-    return copyWithToast({
-      value,
-      successMessage: successLabel,
-      errorMessage: "Clipboard write failed. Copy manually from the block.",
-      onSuccess: (message) => {
-        showToast({
-          title: "Copied",
-          description: message,
-          variant: "success",
-        });
-      },
-      onError: (message) => {
-        showToast({
-          title: "Copy failed",
-          description: message,
-          variant: "error",
-        });
-      },
-    });
-  };
-
   return (
     <div
       class={`mcp-code relative w-full overflow-hidden border border-border bg-card ${
@@ -143,7 +120,7 @@ export const CodeSnippet = (props: {
           aria-label={`Copy ${props.label ?? "snippet"}`}
           onClick={() =>
             props.runWithoutScrollJump(() => {
-              void copyText(props.code, `${props.label ?? "Snippet"} copied.`);
+              void copyMcpText(props.code, `${props.label ?? "Snippet"} copied.`);
             })
           }
         >

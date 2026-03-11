@@ -316,6 +316,60 @@ async def test_create_cli_token_returns_created_payload(monkeypatch: pytest.Monk
 
 
 @pytest.mark.asyncio
+async def test_create_cli_token_rejects_quota_exhaustion(monkeypatch: pytest.MonkeyPatch) -> None:
+    cli_token_routes = _import_cli_token_routes(monkeypatch)
+    user_id = UUID("77777777-7777-7777-7777-777777777777")
+    conn = _RouteConn(fetchval_values=[5])
+
+    monkeypatch.setattr(cli_token_routes.db, "pool", _Pool(conn))
+    monkeypatch.setattr(
+        cli_token_routes,
+        "get_cli_token_settings",
+        lambda: type("Settings", (), {"max_active_tokens_per_user": 5, "token_ttl_days": 30, "write_scope": "write"})(),
+    )
+    monkeypatch.setattr(cli_token_routes, "_resolve_auth_user_id_for_cli", AsyncMock(return_value=user_id))
+    monkeypatch.setattr(cli_token_routes, "_lock_cli_token_quota_row", AsyncMock(return_value=None))
+
+    with pytest.raises(HTTPException) as exc_info:
+        await cli_token_routes.create_cli_token(
+            cli_token_routes.CreateCliTokenRequest(name="Primary"),
+            user={"id": str(user_id)},
+        )
+
+    assert exc_info.value.status_code == 409
+    assert exc_info.value.detail == "Maximum active CLI tokens reached for this user"
+
+
+@pytest.mark.asyncio
+async def test_create_cli_token_raises_when_insert_returns_no_row(monkeypatch: pytest.MonkeyPatch) -> None:
+    cli_token_routes = _import_cli_token_routes(monkeypatch)
+    user_id = UUID("77777777-7777-7777-7777-777777777777")
+    token_id = UUID("88888888-8888-8888-8888-888888888888")
+    conn = _RouteConn(fetchval_values=[1], fetchrow_values=[None])
+
+    monkeypatch.setattr(cli_token_routes.db, "pool", _Pool(conn))
+    monkeypatch.setattr(cli_token_routes, "uuid4", lambda: token_id)
+    monkeypatch.setattr(cli_token_routes, "generate_token_secret", lambda: "secret")
+    monkeypatch.setattr(cli_token_routes, "hash_token_secret", lambda _secret: "hash")
+    monkeypatch.setattr(
+        cli_token_routes,
+        "get_cli_token_settings",
+        lambda: type("Settings", (), {"max_active_tokens_per_user": 5, "token_ttl_days": 30, "write_scope": "write"})(),
+    )
+    monkeypatch.setattr(cli_token_routes, "_resolve_auth_user_id_for_cli", AsyncMock(return_value=user_id))
+    monkeypatch.setattr(cli_token_routes, "_lock_cli_token_quota_row", AsyncMock(return_value=None))
+
+    with pytest.raises(HTTPException) as exc_info:
+        await cli_token_routes.create_cli_token(
+            cli_token_routes.CreateCliTokenRequest(name="Primary"),
+            user={"id": str(user_id)},
+        )
+
+    assert exc_info.value.status_code == 500
+    assert exc_info.value.detail == "Failed to create CLI token"
+
+
+@pytest.mark.asyncio
 async def test_revoke_cli_token_returns_revoked_payload(monkeypatch: pytest.MonkeyPatch) -> None:
     cli_token_routes = _import_cli_token_routes(monkeypatch)
     user_id = UUID("99999999-9999-9999-9999-999999999999")
@@ -327,3 +381,39 @@ async def test_revoke_cli_token_returns_revoked_payload(monkeypatch: pytest.Monk
     payload = await cli_token_routes.revoke_cli_token(str(revoked_id), user={"id": str(user_id)})
 
     assert payload == {"revoked": True, "token_id": str(revoked_id)}
+
+
+@pytest.mark.asyncio
+async def test_revoke_cli_token_returns_not_found_for_invalid_uuid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cli_token_routes = _import_cli_token_routes(monkeypatch)
+    monkeypatch.setattr(cli_token_routes.db, "pool", _Pool(_RouteConn()))
+
+    with pytest.raises(HTTPException) as exc_info:
+        await cli_token_routes.revoke_cli_token(
+            token_id="not-a-uuid",
+            user={"id": "00000000-0000-0000-0000-000000000001"},
+        )
+
+    assert exc_info.value.status_code == 404
+    assert exc_info.value.detail == "CLI token not found"
+
+
+@pytest.mark.asyncio
+async def test_revoke_cli_token_returns_not_found_for_missing_row(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cli_token_routes = _import_cli_token_routes(monkeypatch)
+    user_id = UUID("99999999-9999-9999-9999-999999999999")
+    token_id = UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+    conn = _RouteConn(fetchval_values=[None])
+
+    monkeypatch.setattr(cli_token_routes, "_resolve_auth_user_id_for_cli", AsyncMock(return_value=user_id))
+    monkeypatch.setattr(cli_token_routes.db, "pool", _Pool(conn))
+
+    with pytest.raises(HTTPException) as exc_info:
+        await cli_token_routes.revoke_cli_token(str(token_id), user={"id": str(user_id)})
+
+    assert exc_info.value.status_code == 404
+    assert exc_info.value.detail == "CLI token not found"

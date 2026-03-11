@@ -1,6 +1,8 @@
 import { access, readFile } from "node:fs/promises";
 import { basename, extname } from "node:path";
 
+import { buildApiUrl, normalizeApiUrl } from "./api-url";
+
 export type IngestUploadOptions = {
   file: string;
   urls?: string[];
@@ -19,11 +21,64 @@ export type IngestUploadOptions = {
   dryRun?: boolean;
 };
 
+type ApiResponseBody = Record<string, unknown> & {
+  detail?: unknown;
+  error?: unknown;
+};
+
+export type UploadDryRunResult = {
+  dry_run: true;
+  valid: true;
+  file: string;
+  extra_media_count: number;
+  api_url: string;
+};
+
+export type UploadPosterResult = {
+  success: boolean;
+  accepted: boolean;
+  run_id: string | null;
+  poster_id: string | null;
+  poster_url: string | null;
+  event_url: string | null;
+  existing_event_url: string | null;
+  event_title: string | null;
+  venue_name: string | null;
+  is_duplicate: boolean;
+  duplicate_similarity: number | null;
+  processing_time: number;
+  vision_completed: boolean;
+  message: string;
+};
+
+export type UploadResult = UploadDryRunResult | UploadPosterResult;
+
+export type RunStatusResult = {
+  run_id: string;
+  poster_id: string;
+  status: string;
+  is_ready: boolean;
+  is_processing: boolean;
+  is_rejected: boolean;
+  rejection_reason: string | null;
+  is_failed: boolean;
+  failed_reason: string | null;
+  title: string | null;
+  published: boolean;
+  event_url: string | null;
+  terminal: boolean;
+};
+
+export type VerifyCliTokenResult = {
+  email: string;
+  authenticated?: boolean;
+};
+
 export class CliApiError extends Error {
   readonly httpStatus: number;
-  readonly body?: Record<string, unknown>;
+  readonly body?: ApiResponseBody;
 
-  constructor(message: string, options: { httpStatus: number; body?: Record<string, unknown> }) {
+  constructor(message: string, options: { httpStatus: number; body?: ApiResponseBody }) {
     super(message);
     this.name = "CliApiError";
     this.httpStatus = options.httpStatus;
@@ -35,7 +90,7 @@ export async function uploadPoster(
   apiUrl: string,
   token: string,
   options: IngestUploadOptions,
-): Promise<Record<string, unknown>> {
+): Promise<UploadResult> {
   await validateIngestOptions(options);
   if (options.dryRun) {
     return {
@@ -78,7 +133,7 @@ export async function uploadPoster(
     form.set("media_order", JSON.stringify(mediaOrder));
   }
 
-  const response = await fetch(`${normalizeApiUrl(apiUrl)}/api/v1/upload`, {
+  const response = await fetch(buildApiUrl(apiUrl, "/api/v1/upload"), {
     method: "POST",
     headers: {
       authorization: `Bearer ${token}`,
@@ -89,59 +144,21 @@ export async function uploadPoster(
 
   const payload = await parseJsonResponse(response);
   if (!response.ok) {
-    const detail =
-      typeof payload.detail === "string"
-        ? payload.detail
-        : typeof payload.error === "string"
-          ? payload.error
-          : `Upload failed (${response.status})`;
-    throw new CliApiError(detail, {
+    throw new CliApiError(extractApiErrorMessage(payload, `Upload failed (${response.status})`), {
       httpStatus: response.status,
       body: payload,
     });
   }
 
-  return payload;
+  return parseUploadPosterResult(payload);
 }
 
 export async function fetchRunStatus(
   apiUrl: string,
   token: string,
   runId: string,
-): Promise<Record<string, unknown>> {
-  const response = await fetch(
-    `${normalizeApiUrl(apiUrl)}/api/v1/runs/${encodeURIComponent(runId)}/status`,
-    {
-      method: "GET",
-      headers: {
-        authorization: `Bearer ${token}`,
-        accept: "application/json",
-      },
-    },
-  );
-
-  const payload = await parseJsonResponse(response);
-  if (!response.ok) {
-    const detail =
-      typeof payload.detail === "string"
-        ? payload.detail
-        : typeof payload.error === "string"
-          ? payload.error
-          : `Run status failed (${response.status})`;
-    throw new CliApiError(detail, {
-      httpStatus: response.status,
-      body: payload,
-    });
-  }
-
-  return payload;
-}
-
-export async function verifyCliToken(
-  apiUrl: string,
-  token: string,
-): Promise<Record<string, unknown>> {
-  const response = await fetch(`${normalizeApiUrl(apiUrl)}/api/v1/token/verify`, {
+): Promise<RunStatusResult> {
+  const response = await fetch(buildApiUrl(apiUrl, `/api/v1/runs/${encodeURIComponent(runId)}/status`), {
     method: "GET",
     headers: {
       authorization: `Bearer ${token}`,
@@ -151,19 +168,36 @@ export async function verifyCliToken(
 
   const payload = await parseJsonResponse(response);
   if (!response.ok) {
-    const detail =
-      typeof payload.detail === "string"
-        ? payload.detail
-        : typeof payload.error === "string"
-          ? payload.error
-          : `Token verification failed (${response.status})`;
-    throw new CliApiError(detail, {
+    throw new CliApiError(extractApiErrorMessage(payload, `Run status failed (${response.status})`), {
       httpStatus: response.status,
       body: payload,
     });
   }
 
-  return payload;
+  return parseRunStatusResult(payload);
+}
+
+export async function verifyCliToken(
+  apiUrl: string,
+  token: string,
+): Promise<VerifyCliTokenResult> {
+  const response = await fetch(buildApiUrl(apiUrl, "/api/v1/token/verify"), {
+    method: "GET",
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: "application/json",
+    },
+  });
+
+  const payload = await parseJsonResponse(response);
+  if (!response.ok) {
+    throw new CliApiError(extractApiErrorMessage(payload, `Token verification failed (${response.status})`), {
+      httpStatus: response.status,
+      body: payload,
+    });
+  }
+
+  return parseVerifyCliTokenResult(payload);
 }
 
 async function validateIngestOptions(options: IngestUploadOptions): Promise<void> {
@@ -205,10 +239,6 @@ function setOptionalField(form: FormData, key: string, value: string | undefined
   }
 }
 
-function normalizeApiUrl(apiUrl: string): string {
-  return apiUrl.replace(/\/+$/, "");
-}
-
 function detectMediaType(path: string): "image" | "video" {
   const extension = extname(path).toLowerCase();
   return VIDEO_EXTENSIONS.has(extension) ? "video" : "image";
@@ -221,14 +251,119 @@ function mimeTypeForPath(path: string): string {
   );
 }
 
-async function parseJsonResponse(response: Response): Promise<Record<string, unknown>> {
+function extractApiErrorMessage(payload: ApiResponseBody, fallback: string): string {
+  if (typeof payload.detail === "string") {
+    return payload.detail;
+  }
+  if (typeof payload.error === "string") {
+    return payload.error;
+  }
+  return fallback;
+}
+
+function parseUploadPosterResult(payload: ApiResponseBody): UploadPosterResult {
+  return {
+    success: requireBooleanField(payload, "success"),
+    accepted: requireBooleanField(payload, "accepted"),
+    run_id: readNullableStringField(payload, "run_id"),
+    poster_id: readNullableStringField(payload, "poster_id"),
+    poster_url: readNullableStringField(payload, "poster_url"),
+    event_url: readNullableStringField(payload, "event_url"),
+    existing_event_url: readNullableStringField(payload, "existing_event_url"),
+    event_title: readNullableStringField(payload, "event_title"),
+    venue_name: readNullableStringField(payload, "venue_name"),
+    is_duplicate: requireBooleanField(payload, "is_duplicate"),
+    duplicate_similarity: readNullableNumberField(payload, "duplicate_similarity"),
+    processing_time: requireNumberField(payload, "processing_time"),
+    vision_completed: requireBooleanField(payload, "vision_completed"),
+    message: requireStringField(payload, "message"),
+  };
+}
+
+function parseRunStatusResult(payload: ApiResponseBody): RunStatusResult {
+  return {
+    run_id: requireStringField(payload, "run_id"),
+    poster_id: requireStringField(payload, "poster_id"),
+    status: requireStringField(payload, "status"),
+    is_ready: requireBooleanField(payload, "is_ready"),
+    is_processing: requireBooleanField(payload, "is_processing"),
+    is_rejected: requireBooleanField(payload, "is_rejected"),
+    rejection_reason: readNullableStringField(payload, "rejection_reason"),
+    is_failed: requireBooleanField(payload, "is_failed"),
+    failed_reason: readNullableStringField(payload, "failed_reason"),
+    title: readNullableStringField(payload, "title"),
+    published: requireBooleanField(payload, "published"),
+    event_url: readNullableStringField(payload, "event_url"),
+    terminal: requireBooleanField(payload, "terminal"),
+  };
+}
+
+function parseVerifyCliTokenResult(payload: ApiResponseBody): VerifyCliTokenResult {
+  return {
+    email: requireStringField(payload, "email"),
+    authenticated: readOptionalBooleanField(payload, "authenticated"),
+  };
+}
+
+function requireStringField(payload: ApiResponseBody, field: string): string {
+  const value = payload[field];
+  if (typeof value === "string") {
+    return value;
+  }
+  throw new Error(`Invalid API response: expected string field \`${field}\`.`);
+}
+
+function readNullableStringField(payload: ApiResponseBody, field: string): string | null {
+  const value = payload[field];
+  if (typeof value === "string" || value === null) {
+    return value;
+  }
+  throw new Error(`Invalid API response: expected string|null field \`${field}\`.`);
+}
+
+function requireBooleanField(payload: ApiResponseBody, field: string): boolean {
+  const value = payload[field];
+  if (typeof value === "boolean") {
+    return value;
+  }
+  throw new Error(`Invalid API response: expected boolean field \`${field}\`.`);
+}
+
+function readOptionalBooleanField(payload: ApiResponseBody, field: string): boolean | undefined {
+  const value = payload[field];
+  if (typeof value === "boolean") {
+    return value;
+  }
+  if (typeof value === "undefined") {
+    return undefined;
+  }
+  throw new Error(`Invalid API response: expected boolean|undefined field \`${field}\`.`);
+}
+
+function requireNumberField(payload: ApiResponseBody, field: string): number {
+  const value = payload[field];
+  if (typeof value === "number") {
+    return value;
+  }
+  throw new Error(`Invalid API response: expected number field \`${field}\`.`);
+}
+
+function readNullableNumberField(payload: ApiResponseBody, field: string): number | null {
+  const value = payload[field];
+  if (typeof value === "number" || value === null) {
+    return value;
+  }
+  throw new Error(`Invalid API response: expected number|null field \`${field}\`.`);
+}
+
+async function parseJsonResponse(response: Response): Promise<ApiResponseBody> {
   const text = await response.text();
   if (!text.trim()) {
     return {};
   }
 
   try {
-    return JSON.parse(text) as Record<string, unknown>;
+    return JSON.parse(text) as ApiResponseBody;
   } catch {
     return { detail: text };
   }

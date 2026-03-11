@@ -70,7 +70,7 @@ async def test_events_get_detail_handler_builds_expected_sections() -> None:
             poster_id="p-12345678",
             sections=["poster", "links", "pulse_script", "poster"],
         )
-        context = ToolContext(authorization=None, principal=None)
+        context = ToolContext()
 
         result = await tool_handlers_events.events_get_detail_handler(args, context)
     finally:
@@ -108,7 +108,7 @@ async def test_events_get_detail_handler_tolerates_invalid_serialized_shapes() -
             poster_id="p-12345678",
             sections=["event", "poster", "performers", "venue", "media", "links", "pulse_script"],
         )
-        context = ToolContext(authorization=None, principal=None)
+        context = ToolContext()
 
         result = await tool_handlers_events.events_get_detail_handler(args, context)
     finally:

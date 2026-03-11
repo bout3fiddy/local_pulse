@@ -12,8 +12,20 @@ import {
 } from "./lib/credentials";
 import { loginWithToken } from "./lib/login";
 import { callMcpTool } from "./lib/mcp-client";
+import type {
+  EventDetailResult,
+  EventSummaryResult,
+  IngestDirectivesResult,
+  SearchEventsResult,
+} from "./lib/mcp-tool-types";
 import { isLikelyMcpToken } from "./lib/token";
-import { fetchRunStatus, uploadPoster } from "./lib/upload-client";
+import {
+  fetchRunStatus,
+  type RunStatusResult,
+  uploadPoster,
+} from "./lib/upload-client";
+
+const MAX_STATUS_OBSERVATIONS = 50;
 
 const cli = Cli.create("lp", {
   version: "0.0.0",
@@ -39,7 +51,7 @@ const cli = Cli.create("lp", {
     description: "Fetch ingest directives and quality gates.",
     async run() {
       const apiUrl = await resolveApiUrl();
-      const directives = await callMcpTool<Record<string, unknown>>(
+      const directives = await callMcpTool<IngestDirectivesResult>(
         apiUrl,
         "lp.ingest.get_directives",
         {},
@@ -61,7 +73,7 @@ const cli = Cli.create("lp", {
     }),
     async run(c) {
       const apiUrl = await resolveApiUrl();
-      return await callMcpTool<Record<string, unknown>>(apiUrl, "lp.search.events", {
+      return await callMcpTool<SearchEventsResult>(apiUrl, "lp.search.events", {
         query: c.args.query,
         city: c.options.city,
         time_intent: c.options.time,
@@ -86,7 +98,7 @@ const cli = Cli.create("lp", {
     async run(c) {
       const apiUrl = await resolveApiUrl();
       const toolName = c.options.summary ? "lp.events.get_summary" : "lp.events.get_detail";
-      return await callMcpTool<Record<string, unknown>>(apiUrl, toolName, {
+      return await callMcpTool<EventSummaryResult | EventDetailResult>(apiUrl, toolName, {
         poster_id: c.args.posterId,
         ...(c.options.summary
           ? {}
@@ -164,8 +176,8 @@ const cli = Cli.create("lp", {
           c.options.dryRun
             ? []
             : [
-                ...(typeof result.run_id === "string" ? [`lp status ${result.run_id}`] : []),
-                ...(typeof result.poster_id === "string" ? [`lp event ${result.poster_id}`] : []),
+                ...("run_id" in result && typeof result.run_id === "string" ? [`lp status ${result.run_id}`] : []),
+                ...("poster_id" in result && typeof result.poster_id === "string" ? [`lp event ${result.poster_id}`] : []),
               ],
       };
     },
@@ -182,11 +194,14 @@ const cli = Cli.create("lp", {
     async run(c) {
       const apiUrl = await resolveApiUrl();
       const token = await requireToken();
-      const observations: Array<Record<string, unknown>> = [];
+      const observations: RunStatusResult[] = [];
 
       while (true) {
         const result = await fetchRunStatus(apiUrl, token, c.args.runId);
         observations.push(result);
+        if (observations.length > MAX_STATUS_OBSERVATIONS) {
+          observations.shift();
+        }
 
         if (!c.options.watch || result.terminal === true) {
           return c.options.watch ? { ...result, observations } : result;

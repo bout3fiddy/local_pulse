@@ -2,9 +2,16 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, mock } from "bun:test";
 
 import { runBatchIngest } from "./batch";
+import { CliApiError } from "./upload-client";
+
+const ORIGINAL_FETCH = globalThis.fetch;
+
+afterEach(() => {
+  globalThis.fetch = ORIGINAL_FETCH;
+});
 
 describe("batch", () => {
   it("processes a dry-run manifest and writes no failed manifest on success", async () => {
@@ -71,5 +78,35 @@ describe("batch", () => {
     expect(await readFile(failedManifestPath, "utf8")).toBe(
       `${JSON.stringify({ file: join(directory, "missing.jpg"), city: "Amsterdam" })}\n`,
     );
+  });
+
+  it("aborts the batch when the API rejects the token", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "lp-cli-batch-"));
+    const file = join(directory, "poster.jpg");
+    const manifest = join(directory, "manifest.jsonl");
+
+    await writeFile(file, "placeholder");
+    await writeFile(
+      manifest,
+      `${JSON.stringify({ file: "./poster.jpg", city: "Amsterdam" })}\n`,
+    );
+
+    globalThis.fetch = mock(async () => {
+      return new Response(
+        JSON.stringify({
+          detail: "Invalid CLI token",
+        }),
+        { status: 401, headers: { "Content-Type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    await expect(
+      runBatchIngest({
+        apiUrl: "https://localpulse.nl",
+        token: "lp_mcp_11111111-1111-4111-8111-111111111111_secret",
+        manifestPath: manifest,
+        concurrency: 1,
+      }),
+    ).rejects.toBeInstanceOf(CliApiError);
   });
 });
