@@ -10,6 +10,7 @@ import json
 import logging
 from dataclasses import dataclass
 from typing import Any
+from uuid import UUID
 
 from asyncpg import Pool
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
@@ -361,7 +362,7 @@ def _build_run_status_response(row: dict[str, Any], run_id: str) -> RunStatusRes
     is_processing = status == "pending_enrichment"
     is_rejected = row["is_safe"] is False
     is_failed = status == "failed"
-    published = bool(row.get("published", True))
+    published = True if row["published"] is None else bool(row["published"])
     event_url = f"{settings.site_url.rstrip('/')}/event/{run_id}/" if is_ready else None
 
     return RunStatusResponse(
@@ -482,11 +483,13 @@ async def upload_poster(
 
 @router.get("/runs/{run_id}/status", response_model=RunStatusResponse)
 async def get_run_status(
-    run_id: str,
+    run_id: UUID,
     db_pool: Pool = Depends(get_db_pool),  # noqa: B008
     user_email: str = Depends(verify_upload_token),  # noqa: B008
 ) -> RunStatusResponse:
     """Return CLI polling status for a previously accepted upload."""
+
+    normalized_run_id = str(run_id)
 
     try:
         async with db_pool.acquire() as conn:
@@ -507,7 +510,7 @@ async def get_run_status(
                 WHERE p.poster_id = $1
                 LIMIT 1
                 """,
-                run_id,
+                normalized_run_id,
             )
     except Exception as exc:
         logger.error("Error fetching CLI run status: %s", exc, exc_info=True)
@@ -520,7 +523,7 @@ async def get_run_status(
     if owner_email != user_email.strip().lower():
         raise HTTPException(status_code=403, detail="Not authorized to view this ingest run")
 
-    return _build_run_status_response(dict(row), run_id)
+    return _build_run_status_response(dict(row), normalized_run_id)
 
 
 @router.get("/health", response_model=HealthResponse)

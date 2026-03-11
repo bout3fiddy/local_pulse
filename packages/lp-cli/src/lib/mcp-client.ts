@@ -49,7 +49,18 @@ export async function callMcpTool<T>(
     }),
   });
 
-  const payload = (await response.json()) as ToolCallResponse;
+  const rawBody = await response.text();
+  const payload = parseToolCallResponse(rawBody);
+  if (!payload) {
+    throw new McpToolError(
+      response.ok ? "MCP server returned a non-JSON response" : `MCP request failed (${response.status})`,
+      {
+        httpStatus: response.status,
+        data: rawBody ? { bodySnippet: rawBody.slice(0, 200) } : undefined,
+      },
+    );
+  }
+
   if (!response.ok || payload.error) {
     throw new McpToolError(payload.error?.message || `MCP request failed (${response.status})`, {
       httpStatus: response.status,
@@ -64,4 +75,16 @@ export async function callMcpTool<T>(
 function normalizeMcpUrl(apiUrl: string): string {
   const base = apiUrl.endsWith("/") ? apiUrl.slice(0, -1) : apiUrl;
   return `${base}/mcp`;
+}
+
+function parseToolCallResponse(rawBody: string): ToolCallResponse | null {
+  if (!rawBody.trim()) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(rawBody) as ToolCallResponse;
+  } catch {
+    return null;
+  }
 }

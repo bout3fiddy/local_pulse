@@ -92,4 +92,25 @@ describe("mcp-client", () => {
       expect((error as McpToolError).data).toEqual({ scope: "write" });
     }
   });
+
+  it("wraps non-JSON MCP failures in McpToolError", async () => {
+    globalThis.fetch = mock(async () => {
+      return new Response("<html>not found</html>", {
+        status: 404,
+        headers: { "Content-Type": "text/html" },
+      });
+    }) as typeof fetch;
+
+    try {
+      await callMcpTool("https://localpulse.nl", "lp.search.events", {
+        query: "amsterdam",
+      });
+      throw new Error("expected callMcpTool to throw");
+    } catch (error) {
+      expect(error).toBeInstanceOf(McpToolError);
+      expect((error as McpToolError).message).toBe("MCP request failed (404)");
+      expect((error as McpToolError).httpStatus).toBe(404);
+      expect((error as McpToolError).data).toEqual({ bodySnippet: "<html>not found</html>" });
+    }
+  });
 });
