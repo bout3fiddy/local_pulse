@@ -39,7 +39,7 @@ import {
 } from "@/content/mcp/referenceContent";
 import { useMcpScrollSpy } from "@/pages/mcp/useMcpScrollSpy";
 import { copyMcpText } from "@/pages/mcp/copyMcpText";
-import { useMcpTokenManager } from "@/pages/mcp/useMcpTokenManager";
+import { useCliTokenManager } from "@/pages/mcp/useMcpTokenManager";
 import { useAdvancedSettings } from "@/pages/mcp/useAdvancedSettings";
 import { McpDocSections, TokenSetupContent } from "@/pages/mcp/McpSections";
 import type { McpDeploymentInfo } from "@/pages/mcp/mcpDeploymentTypes";
@@ -158,7 +158,7 @@ function MCPConnect() {
     tokenEnvExample,
     tokens,
     visibleTokenValue,
-  } = useMcpTokenManager({
+  } = useCliTokenManager({
     isAuthenticated,
     serverUrl: cliApiUrl,
     session,

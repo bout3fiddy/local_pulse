@@ -268,7 +268,7 @@ export const MESSAGE_ENVELOPE_EXAMPLE = `{
 
 export const AUTHENTICATION_POINTS = [
   "MCP read tools are public. `/mcp` does not require bearer-token authentication.",
-  "Authenticated submission uses CLI tokens formatted as `lp_mcp_<token_id>_<secret>`.",
+  "Authenticated submission uses CLI tokens formatted as `lp_cli_<token_id>_<secret>`.",
   "Store CLI credentials in `LP_TOKEN` and optionally `LP_API_URL`.",
   "Token TTL is 30 days.",
   "Max active tokens per user is 1.",

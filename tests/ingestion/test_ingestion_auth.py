@@ -205,8 +205,8 @@ async def test_authenticate_token_bearer_case_insensitive() -> None:
 
 
 @pytest.mark.asyncio
-async def test_authenticate_token_valid_mcp_token() -> None:
-    """MCP bearer tokens authenticate against the MCP token store."""
+async def test_authenticate_token_valid_cli_token() -> None:
+    """CLI bearer tokens authenticate against the CLI token store."""
     with (
         patch(
             "local_pulse.ingestion.api.auth.authenticate_user_email",
@@ -222,7 +222,7 @@ async def test_authenticate_token_valid_mcp_token() -> None:
 
         db_pool = AsyncMock()
         result = await authenticate_token(
-            "Bearer lp_mcp_11111111-1111-1111-1111-111111111111_secret",
+            "Bearer lp_cli_11111111-1111-1111-1111-111111111111_secret",
             db_pool,
         )
 
@@ -243,7 +243,7 @@ async def test_authenticate_token_invalid_mcp_token() -> None:
 
         with pytest.raises(HTTPException) as exc_info:
             await authenticate_token(
-                "Bearer lp_mcp_11111111-1111-1111-1111-111111111111_secret",
+                "Bearer lp_cli_11111111-1111-1111-1111-111111111111_secret",
                 AsyncMock(),
             )
 
@@ -269,14 +269,14 @@ async def test_authenticate_token_accepts_mcp_bearer_token(
         db_pool = object()
 
         result = await authenticate_token(
-            "Bearer lp_mcp_00000000-0000-0000-0000-000000000001_secret",
+            "Bearer lp_cli_00000000-0000-0000-0000-000000000001_secret",
             db_pool=db_pool,
         )
 
         assert result == "mcp@example.com"
         mock_authenticate_cli_bearer_token.assert_awaited_once_with(
             pool=db_pool,
-            authorization="Bearer lp_mcp_00000000-0000-0000-0000-000000000001_secret",
+            authorization="Bearer lp_cli_00000000-0000-0000-0000-000000000001_secret",
             required_scope="write",
         )
 
@@ -288,7 +288,7 @@ async def test_authenticate_token_mcp_bearer_token_without_db_pool(
 
     with pytest.raises(HTTPException) as exc_info:
         await authenticate_token(
-            "Bearer lp_mcp_00000000-0000-0000-0000-000000000001_secret",
+            "Bearer lp_cli_00000000-0000-0000-0000-000000000001_secret",
             db_pool=None,
         )
 

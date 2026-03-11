@@ -17,7 +17,7 @@ import {
 } from "./lib/credentials";
 import { loginWithToken } from "./lib/login";
 import { printError, printSuccess } from "./lib/output";
-import { isLikelyMcpToken } from "./lib/token";
+import { isLikelyCliToken } from "./lib/token";
 import {
   fetchRunStatus,
   type RunStatusResult,
@@ -81,8 +81,8 @@ async function runLogin(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   assertPositionals(parsed, 0, "lp login [--token <token>] [--api-url <url>]");
   const apiUrl = readStringOption(parsed, "api-url")?.trim() || getDefaultApiUrl();
   const token = await resolveLoginToken(readStringOption(parsed, "token"));
-  if (!isLikelyMcpToken(token)) {
-    throw new Error("Invalid token format. Expected lp_mcp_<uuid>_<secret>.");
+  if (!isLikelyCliToken(token)) {
+    throw new Error("Invalid token format. Expected lp_cli_<uuid>_<secret>.");
   }
 
   printSuccess(await loginWithToken(apiUrl, token), parsed);

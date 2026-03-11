@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createMcpToken, listMcpTokens, revokeMcpToken } from "./mcp";
+import { createCliToken, listCliTokens, revokeCliToken } from "./mcp";
 
 const apiMock = vi.hoisted(() => ({
   get: vi.fn(),
@@ -20,7 +20,7 @@ vi.mock("./session", () => ({
     requireAuthHeadersFromTokenMock(token),
 }));
 
-describe("mcp api", () => {
+describe("cli token api", () => {
   beforeEach(() => {
     apiMock.get.mockReset();
     apiMock.post.mockReset();
@@ -31,7 +31,7 @@ describe("mcp api", () => {
   it("lists caller tokens with centralized auth headers", async () => {
     apiMock.get.mockResolvedValue({ tokens: [{ id: "tok-1" }] });
 
-    const tokens = await listMcpTokens("token-1");
+    const tokens = await listCliTokens("token-1");
 
     expect(tokens).toEqual([{ id: "tok-1" }]);
     expect(apiMock.get).toHaveBeenCalledWith("/cli/tokens", {
@@ -41,11 +41,11 @@ describe("mcp api", () => {
   });
 
   it("creates and revokes tokens with centralized auth headers", async () => {
-    apiMock.post.mockResolvedValue({ token: "lp_mcp_x", token_id: "tok-2" });
+    apiMock.post.mockResolvedValue({ token: "lp_cli_x", token_id: "tok-2" });
     apiMock.delete.mockResolvedValue({ revoked: true, token_id: "tok-2" });
 
-    await createMcpToken("token-2", { name: "CLI" });
-    await revokeMcpToken("token-2", "tok-2");
+    await createCliToken("token-2", { name: "CLI" });
+    await revokeCliToken("token-2", "tok-2");
 
     expect(apiMock.post).toHaveBeenCalledWith(
       "/cli/tokens",

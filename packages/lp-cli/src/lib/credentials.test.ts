@@ -25,19 +25,19 @@ describe("credentials", () => {
   it("persists and reloads stored credentials", async () => {
     await saveCredentials({
       api_url: "https://staging.localpulse.nl/",
-      token: "lp_mcp_11111111-1111-4111-8111-111111111111_secret",
+      token: "lp_cli_11111111-1111-4111-8111-111111111111_secret",
     });
 
     expect(await loadStoredCredentials()).toEqual({
       api_url: "https://staging.localpulse.nl",
-      token: "lp_mcp_11111111-1111-4111-8111-111111111111_secret",
+      token: "lp_cli_11111111-1111-4111-8111-111111111111_secret",
     });
   });
 
   it("writes credentials with owner-only permissions", async () => {
     await saveCredentials({
       api_url: "https://localpulse.nl",
-      token: "lp_mcp_11111111-1111-4111-8111-111111111111_secret",
+      token: "lp_cli_11111111-1111-4111-8111-111111111111_secret",
     });
 
     const fileStat = await stat(getCredentialsPath());
@@ -48,7 +48,7 @@ describe("credentials", () => {
   it("prefers env api urls over stored credentials", async () => {
     await saveCredentials({
       api_url: "https://staging.localpulse.nl",
-      token: "lp_mcp_11111111-1111-4111-8111-111111111111_secret",
+      token: "lp_cli_11111111-1111-4111-8111-111111111111_secret",
     });
     process.env.LP_API_URL = "https://localpulse.nl/";
 

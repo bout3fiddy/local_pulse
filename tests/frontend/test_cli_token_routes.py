@@ -175,7 +175,7 @@ def test_serialize_cli_token_row_serializes_datetime_fields(
         "id": UUID("44444444-4444-4444-4444-444444444444"),
         "name": "Primary CLI Token",
         "scopes": ["write"],
-        "token_prefix": "lp_mcp_44444444-4444-4444-4444-444444444444",
+        "token_prefix": "lp_cli_44444444-4444-4444-4444-444444444444",
         "expires_at": expires_at,
         "created_at": created_at,
         "last_used_at": None,
@@ -199,7 +199,7 @@ def test_serialize_created_cli_token_response_maps_token_id(
         "id": UUID("55555555-5555-5555-5555-555555555555"),
         "name": "Secondary CLI Token",
         "scopes": None,
-        "token_prefix": "lp_mcp_55555555-5555-5555-5555-555555555555",
+        "token_prefix": "lp_cli_55555555-5555-5555-5555-555555555555",
         "expires_at": None,
         "created_at": created_at,
         "last_used_at": None,
@@ -254,7 +254,7 @@ async def test_list_cli_tokens_returns_serialized_rows(monkeypatch: pytest.Monke
         "id": UUID("66666666-6666-6666-6666-666666666666"),
         "name": "Token A",
         "scopes": None,
-        "token_prefix": "lp_mcp_66666666-6666-6666-6666-666666666666",
+        "token_prefix": "lp_cli_66666666-6666-6666-6666-666666666666",
         "expires_at": expires_at,
         "created_at": created_at,
         "last_used_at": None,
@@ -287,7 +287,7 @@ async def test_create_cli_token_returns_created_payload(monkeypatch: pytest.Monk
                 "id": token_id,
                 "name": "Primary",
                 "scopes": ["write"],
-                "token_prefix": f"lp_mcp_{token_id}",
+                "token_prefix": f"lp_cli_{token_id}",
                 "expires_at": datetime(2026, 3, 24, 12, 0, tzinfo=timezone.utc),
                 "created_at": datetime(2026, 2, 24, 12, 0, tzinfo=timezone.utc),
             }
@@ -313,7 +313,7 @@ async def test_create_cli_token_returns_created_payload(monkeypatch: pytest.Monk
         user={"id": str(user_id)},
     )
 
-    assert payload["token"] == f"lp_mcp_{token_id}_secret"
+    assert payload["token"] == f"lp_cli_{token_id}_secret"
     assert payload["token_id"] == str(token_id)
     assert payload["name"] == "Primary"
 

@@ -829,7 +829,7 @@ class TestUploadPoster:
                 "/api/v1/upload",
                 files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
                 headers={
-                    "Authorization": "Bearer lp_mcp_00000000-0000-0000-0000-000000000001_secret"
+                    "Authorization": "Bearer lp_cli_00000000-0000-0000-0000-000000000001_secret"
                 },
             )
 

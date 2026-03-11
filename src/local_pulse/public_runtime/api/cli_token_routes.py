@@ -15,6 +15,7 @@ from local_pulse.public_runtime.api._route_helpers import require_db_pool
 from local_pulse.public_runtime.database import db
 from local_pulse.shared.cli.token_settings import get_cli_token_settings
 from local_pulse.shared.cli.tokens import (
+    CLI_TOKEN_PREFIX,
     build_plaintext_token,
     generate_token_secret,
     hash_token_secret,
@@ -192,7 +193,7 @@ async def create_cli_token(
         token_id = uuid4()
         secret = generate_token_secret()
         token_hash = hash_token_secret(secret)
-        token_prefix = f"lp_mcp_{token_id}"
+        token_prefix = f"{CLI_TOKEN_PREFIX}_{token_id}"
         expires_at = datetime.now(timezone.utc) + timedelta(days=token_settings.token_ttl_days)
         row = await conn.fetchrow(
             """

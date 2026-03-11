@@ -103,7 +103,7 @@ describe("batch", () => {
     await expect(
       runBatchIngest({
         apiUrl: "https://localpulse.nl",
-        token: "lp_mcp_11111111-1111-4111-8111-111111111111_secret",
+        token: "lp_cli_11111111-1111-4111-8111-111111111111_secret",
         manifestPath: manifest,
         concurrency: 1,
       }),

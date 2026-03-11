@@ -29,7 +29,7 @@ describe("login", () => {
       if (url === "https://localpulse.nl/api/v1/token/verify") {
         expect(init?.method).toBe("GET");
         expect(init?.headers).toEqual({
-          authorization: "Bearer lp_mcp_11111111-1111-4111-8111-111111111111_secret",
+          authorization: "Bearer lp_cli_11111111-1111-4111-8111-111111111111_secret",
           accept: "application/json",
         });
         return new Response(
@@ -54,7 +54,7 @@ describe("login", () => {
 
     const result = await loginWithToken(
       "https://localpulse.nl",
-      "lp_mcp_11111111-1111-4111-8111-111111111111_secret",
+      "lp_cli_11111111-1111-4111-8111-111111111111_secret",
     );
 
     expect(requestCount).toBe(2);
@@ -67,7 +67,7 @@ describe("login", () => {
     });
     expect(await loadStoredCredentials()).toEqual({
       api_url: "https://localpulse.nl",
-      token: "lp_mcp_11111111-1111-4111-8111-111111111111_secret",
+      token: "lp_cli_11111111-1111-4111-8111-111111111111_secret",
     });
   });
 });

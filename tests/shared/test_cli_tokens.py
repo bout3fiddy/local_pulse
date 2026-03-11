@@ -13,8 +13,8 @@ VALID_SECRET = "super-secret-value"
 VALID_HASH = tokens.hash_token_secret(VALID_SECRET)
 
 
-def _build_token(plain_secret: str = VALID_SECRET) -> str:
-    return f"lp_mcp_{TOKEN_ID}_{plain_secret}"
+def _build_token(plain_secret: str = VALID_SECRET, *, prefix: str = "lp_cli") -> str:
+    return f"{prefix}_{TOKEN_ID}_{plain_secret}"
 
 
 def _build_pool(
@@ -44,8 +44,14 @@ def _build_pool(
 
 def test_parse_plaintext_token_rejects_empty_secret() -> None:
     with pytest.raises(tokens.CLITokenAuthError) as exc_info:
-        tokens.parse_plaintext_token("lp_mcp_11111111-1111-1111-1111-111111111111_  ")
+        tokens.parse_plaintext_token("lp_cli_11111111-1111-1111-1111-111111111111_  ")
     assert str(exc_info.value) == "Invalid CLI token format"
+
+
+def test_parse_plaintext_token_accepts_legacy_prefix() -> None:
+    token_id, secret = tokens.parse_plaintext_token(_build_token(prefix="lp_mcp"))
+    assert token_id == TOKEN_ID
+    assert secret == VALID_SECRET
 
 
 @pytest.mark.asyncio

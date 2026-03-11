@@ -60,7 +60,7 @@ import {
   TRANSPORT_POINTS,
   WORKFLOW_SNIPPETS,
 } from "@/content/mcp/referenceContent";
-import type { MCPTokenRecord } from "@/lib/api/mcp";
+import type { CliTokenRecord } from "@/lib/api/mcp";
 import { copyMcpText } from "./copyMcpText";
 import type { McpDeploymentInfo } from "./mcpDeploymentTypes";
 
@@ -158,9 +158,9 @@ export type TokenSetupContentProps = {
   visibleTokenValue: Accessor<string>;
   tokenEnvExample: Accessor<string>;
   newToken: Accessor<string | null>;
-  tokens: Accessor<MCPTokenRecord[]>;
+  tokens: Accessor<CliTokenRecord[]>;
   error: Accessor<string | null>;
-  revokeToken: (token: MCPTokenRecord) => Promise<void>;
+  revokeToken: (token: CliTokenRecord) => Promise<void>;
   revokingTokenId: Accessor<string | null>;
   formatTokenExpiry: (expiresAt: string | null) => string;
   runWithoutScrollJump: (action: () => void) => void;

@@ -1,5 +1,8 @@
-const MCP_TOKEN_PATTERN = /^lp_mcp_[0-9a-fA-F-]{36}_.+$/;
+const CLI_TOKEN_PATTERNS = [
+  /^lp_cli_[0-9a-fA-F-]{36}_.+$/,
+  /^lp_mcp_[0-9a-fA-F-]{36}_.+$/,
+];
 
-export function isLikelyMcpToken(token: string): boolean {
-  return MCP_TOKEN_PATTERN.test(token.trim());
+export function isLikelyCliToken(token: string): boolean {
+  return CLI_TOKEN_PATTERNS.some((pattern) => pattern.test(token.trim()));
 }

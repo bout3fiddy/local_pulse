@@ -16,7 +16,7 @@ describe("upload-client", () => {
       );
       expect(init?.headers).toEqual({
         accept: "application/json",
-        authorization: "Bearer lp_mcp_11111111-1111-4111-8111-111111111111_secret",
+        authorization: "Bearer lp_cli_11111111-1111-4111-8111-111111111111_secret",
       });
 
       return new Response(
@@ -41,7 +41,7 @@ describe("upload-client", () => {
 
     const result = await fetchRunStatus(
       "https://localpulse.nl",
-      "lp_mcp_11111111-1111-4111-8111-111111111111_secret",
+      "lp_cli_11111111-1111-4111-8111-111111111111_secret",
       "00000000-0000-0000-0000-000000000123",
     );
 
@@ -75,7 +75,7 @@ describe("upload-client", () => {
     try {
       await fetchRunStatus(
         "https://localpulse.nl",
-        "lp_mcp_11111111-1111-4111-8111-111111111111_secret",
+        "lp_cli_11111111-1111-4111-8111-111111111111_secret",
         "00000000-0000-0000-0000-000000000123",
       );
       throw new Error("expected fetchRunStatus to throw");
@@ -97,7 +97,7 @@ describe("upload-client", () => {
     await expect(
       fetchRunStatus(
         "https://localpulse.nl",
-        "lp_mcp_11111111-1111-4111-8111-111111111111_secret",
+        "lp_cli_11111111-1111-4111-8111-111111111111_secret",
         "00000000-0000-0000-0000-000000000123",
       ),
     ).rejects.toMatchObject({
@@ -112,7 +112,7 @@ describe("upload-client", () => {
       expect(String(input)).toBe("https://localpulse.nl/api/v1/token/verify");
       expect(init?.headers).toEqual({
         accept: "application/json",
-        authorization: "Bearer lp_mcp_11111111-1111-4111-8111-111111111111_secret",
+        authorization: "Bearer lp_cli_11111111-1111-4111-8111-111111111111_secret",
       });
 
       return new Response(
@@ -126,7 +126,7 @@ describe("upload-client", () => {
 
     const result = await verifyCliToken(
       "https://localpulse.nl",
-      "lp_mcp_11111111-1111-4111-8111-111111111111_secret",
+      "lp_cli_11111111-1111-4111-8111-111111111111_secret",
     );
 
     expect(result).toEqual({

@@ -9,7 +9,9 @@ from uuid import UUID
 
 from asyncpg import Pool
 
-TOKEN_PREFIX = "lp_mcp"
+CLI_TOKEN_PREFIX = "lp_cli"
+LEGACY_CLI_TOKEN_PREFIXES = ("lp_mcp",)
+SUPPORTED_CLI_TOKEN_PREFIXES = (CLI_TOKEN_PREFIX, *LEGACY_CLI_TOKEN_PREFIXES)
 BEARER_PARTS = 2
 
 
@@ -56,17 +58,13 @@ def hash_token_secret(secret: str) -> str:
 def build_plaintext_token(token_id: UUID, secret: str) -> str:
     """Build token string shown once to the user."""
 
-    return f"{TOKEN_PREFIX}_{token_id}_{secret}"
+    return f"{CLI_TOKEN_PREFIX}_{token_id}_{secret}"
 
 
 def parse_plaintext_token(token: str) -> tuple[UUID, str]:
     """Parse token format into token id and secret."""
 
-    prefix = f"{TOKEN_PREFIX}_"
-    if not token.startswith(prefix):
-        raise CLITokenAuthError("Invalid CLI token format")
-
-    suffix = token[len(prefix) :]
+    suffix = _strip_supported_token_prefix(token)
     try:
         token_id_raw, secret = suffix.split("_", 1)
     except ValueError as exc:
@@ -80,6 +78,13 @@ def parse_plaintext_token(token: str) -> tuple[UUID, str]:
     except ValueError as exc:
         raise CLITokenAuthError("Invalid CLI token format") from exc
     return token_id, secret
+
+
+def is_cli_plaintext_token(token: str) -> bool:
+    """Return whether a plaintext token uses a supported CLI token prefix."""
+
+    stripped = token.strip()
+    return any(stripped.startswith(f"{prefix}_") for prefix in SUPPORTED_CLI_TOKEN_PREFIXES)
 
 
 def generate_token_secret() -> str:
@@ -96,6 +101,15 @@ def _extract_bearer_token(authorization: str | None) -> str:
     if len(parts) != BEARER_PARTS or parts[0].lower() != "bearer":
         raise CLITokenAuthError("Invalid Authorization header format")
     return parts[1].strip()
+
+
+def _strip_supported_token_prefix(token: str) -> str:
+    stripped = token.strip()
+    for prefix in SUPPORTED_CLI_TOKEN_PREFIXES:
+        prefix_with_separator = f"{prefix}_"
+        if stripped.startswith(prefix_with_separator):
+            return stripped[len(prefix_with_separator) :]
+    raise CLITokenAuthError("Invalid CLI token format")
 
 
 def _parse_bearer_credentials(authorization: str | None) -> ParsedBearerToken:
