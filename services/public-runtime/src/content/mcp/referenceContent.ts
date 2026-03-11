@@ -163,7 +163,7 @@ export const WORKFLOW_SNIPPETS = [
     code: `# 1) Authenticate the CLI once
 lp login --token "$LP_TOKEN"
 
-# 2) Pull the current ingestion directives
+# 2) Pull the current ingestion directives from the CLI REST surface
 lp directives
 
 # 3) Submit a poster with source URLs and metadata
@@ -293,6 +293,7 @@ export const QUICKSTART_SETUP_POINTS = (
 ): string[] => [
   `Deployment detected: ${deploymentLabel}. Set the MCP endpoint to \`${serverUrl}\`.`,
   "Export environment variables for the read-only MCP endpoint and, if needed, for the CLI API base URL.",
+  "The `lp` CLI uses `/api/cli/*` for reads and `/api/v1/*` for writes; it does not proxy through `/mcp`.",
   "Call `initialize` and `tools/list` before invoking tool methods.",
   "Read calls are public. Use `lp ingest` and `lp status` for authenticated submission and polling.",
 ];

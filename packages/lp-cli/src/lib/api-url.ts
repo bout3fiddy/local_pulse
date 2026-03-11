@@ -13,7 +13,3 @@ export function buildApiUrl(apiUrl: string, path: string): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   return `${normalizeApiUrl(apiUrl)}${normalizedPath}`;
 }
-
-export function buildMcpUrl(apiUrl: string): string {
-  return buildApiUrl(apiUrl, "/mcp");
-}

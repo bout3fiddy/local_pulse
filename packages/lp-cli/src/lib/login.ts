@@ -1,6 +1,5 @@
 import { saveCredentials } from "./credentials";
-import { callMcpTool, McpToolError } from "./mcp-client";
-import type { CapabilitiesResult } from "./mcp-tool-types";
+import { fetchCliInfo } from "./cli-read-client";
 import { verifyCliToken } from "./upload-client";
 
 const LOGIN_NEXT_COMMANDS = [
@@ -14,7 +13,7 @@ export type LoginResult = {
   validation: "authenticated_cli_probe";
   api_url: string;
   credentials_path: string;
-  capabilities_version: string | null;
+  cli_api_version: string | null;
   next: string[];
 };
 
@@ -33,21 +32,17 @@ export async function loginWithToken(
     validation: "authenticated_cli_probe",
     api_url: apiUrl,
     credentials_path: credentialsPath,
-    capabilities_version: await fetchCapabilitiesVersion(apiUrl),
+    cli_api_version: await fetchCliInfoVersion(apiUrl),
     next: LOGIN_NEXT_COMMANDS,
   };
 }
 
-async function fetchCapabilitiesVersion(apiUrl: string): Promise<string | null> {
+async function fetchCliInfoVersion(apiUrl: string): Promise<string | null> {
   try {
-    const capabilities = await callMcpTool<CapabilitiesResult>(
-      apiUrl,
-      "lp.capabilities.get",
-      {},
-    );
-    return capabilities.version ?? null;
+    const info = await fetchCliInfo(apiUrl);
+    return info.version ?? null;
   } catch (error) {
-    if (error instanceof McpToolError || error instanceof TypeError) {
+    if (error instanceof Error) {
       return null;
     }
     throw error;

@@ -1,7 +1,15 @@
 import { access, readFile } from "node:fs/promises";
 import { basename, extname } from "node:path";
 
+import {
+  CliApiError,
+  type ApiResponseBody,
+  extractApiErrorMessage,
+  parseApiJsonBody,
+} from "./api-response";
 import { buildApiUrl, normalizeApiUrl } from "./api-url";
+
+export { CliApiError } from "./api-response";
 
 export type IngestUploadOptions = {
   file: string;
@@ -19,11 +27,6 @@ export type IngestUploadOptions = {
   primaryMediaType?: "image" | "video";
   primarySortOrder?: number;
   dryRun?: boolean;
-};
-
-type ApiResponseBody = Record<string, unknown> & {
-  detail?: unknown;
-  error?: unknown;
 };
 
 export type UploadDryRunResult = {
@@ -73,18 +76,6 @@ export type VerifyCliTokenResult = {
   email: string;
   authenticated?: boolean;
 };
-
-export class CliApiError extends Error {
-  readonly httpStatus: number;
-  readonly body?: ApiResponseBody;
-
-  constructor(message: string, options: { httpStatus: number; body?: ApiResponseBody }) {
-    super(message);
-    this.name = "CliApiError";
-    this.httpStatus = options.httpStatus;
-    this.body = options.body;
-  }
-}
 
 export async function uploadPoster(
   apiUrl: string,
@@ -142,7 +133,7 @@ export async function uploadPoster(
     body: form,
   });
 
-  const payload = await parseJsonResponse(response);
+  const payload = await parseApiJsonBody(response);
   if (!response.ok) {
     throw new CliApiError(extractApiErrorMessage(payload, `Upload failed (${response.status})`), {
       httpStatus: response.status,
@@ -166,7 +157,7 @@ export async function fetchRunStatus(
     },
   });
 
-  const payload = await parseJsonResponse(response);
+  const payload = await parseApiJsonBody(response);
   if (!response.ok) {
     throw new CliApiError(extractApiErrorMessage(payload, `Run status failed (${response.status})`), {
       httpStatus: response.status,
@@ -189,7 +180,7 @@ export async function verifyCliToken(
     },
   });
 
-  const payload = await parseJsonResponse(response);
+  const payload = await parseApiJsonBody(response);
   if (!response.ok) {
     throw new CliApiError(extractApiErrorMessage(payload, `Token verification failed (${response.status})`), {
       httpStatus: response.status,
@@ -249,16 +240,6 @@ function mimeTypeForPath(path: string): string {
   return MIME_BY_EXTENSION[extension] ?? (
     detectMediaType(path) === "video" ? "video/mp4" : "image/jpeg"
   );
-}
-
-function extractApiErrorMessage(payload: ApiResponseBody, fallback: string): string {
-  if (typeof payload.detail === "string") {
-    return payload.detail;
-  }
-  if (typeof payload.error === "string") {
-    return payload.error;
-  }
-  return fallback;
 }
 
 function parseUploadPosterResult(payload: ApiResponseBody): UploadPosterResult {
@@ -336,42 +317,6 @@ function isNumber(value: unknown): value is number {
 
 function isNullableNumber(value: unknown): value is number | null {
   return typeof value === "number" || value === null;
-}
-
-async function parseJsonResponse(response: Response): Promise<ApiResponseBody> {
-  const text = await response.text();
-  if (!text.trim()) {
-    return {};
-  }
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text) as unknown;
-  } catch {
-    const body = text.slice(0, 200);
-    if (!response.ok) {
-      throw new CliApiError("API returned a non-JSON error response", {
-        httpStatus: response.status,
-        body: body ? { bodySnippet: body } : undefined,
-      });
-    }
-    throw new Error("API returned a non-JSON response");
-  }
-
-  if (!isApiResponseBody(parsed)) {
-    if (!response.ok) {
-      throw new CliApiError("API returned a non-object error response", {
-        httpStatus: response.status,
-      });
-    }
-    throw new Error("API returned a non-object JSON response");
-  }
-
-  return parsed;
-}
-
-function isApiResponseBody(value: unknown): value is ApiResponseBody {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 const VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".m4v", ".webm"]);

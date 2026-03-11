@@ -48,7 +48,7 @@ def _build_cli_ingest_template() -> dict[str, Any]:
 
 @lru_cache(maxsize=1)
 def cached_ingest_directives_payload() -> dict[str, Any]:
-    """Return the cached directives payload consumed by `lp directives`."""
+    """Return the cached directives payload exposed by public read surfaces."""
 
     system_prompt = build_system_prompt()
     prompt_bundle = {
@@ -77,7 +77,10 @@ def cached_ingest_directives_payload() -> dict[str, Any]:
             "mode": "cli",
             "command": "lp ingest <file> [--url <url>...] [--city <hint>] [--ticket-url <url>]",
             "status_command": "lp status <run_id>",
-            "note": "MCP is read-only. Use the `lp` CLI for authenticated event submission.",
+            "note": (
+                "MCP is read-only. The `lp` CLI uses `/api/cli/*` for reads and "
+                "`/api/v1/*` for authenticated submission."
+            ),
         },
         "required_artifacts": [
             "event poster or video file",

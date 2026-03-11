@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 describe("login", () => {
-  it("saves credentials even when capabilities fetch fails", async () => {
+  it("saves credentials even when CLI info fetch fails", async () => {
     let requestCount = 0;
     globalThis.fetch = mock(async (input, init) => {
       requestCount += 1;
@@ -41,8 +41,8 @@ describe("login", () => {
         );
       }
 
-      if (url === "https://localpulse.nl/mcp") {
-        expect(init?.method).toBe("POST");
+      if (url === "https://localpulse.nl/api/cli/info") {
+        expect(init?.method).toBe("GET");
         return new Response("temporarily unavailable", {
           status: 503,
           headers: { "Content-Type": "text/plain" },
@@ -62,7 +62,7 @@ describe("login", () => {
       saved: true,
       api_url: "https://localpulse.nl",
       validation: "authenticated_cli_probe",
-      capabilities_version: null,
+      cli_api_version: null,
       credentials_path: getCredentialsPath(),
     });
     expect(await loadStoredCredentials()).toEqual({

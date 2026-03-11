@@ -1,13 +1,12 @@
-export type CapabilitiesResult = {
+export type CliInfoResult = {
   version: string;
-  mode: "read_only";
-  tools: string[];
+  mode: "read_write";
+  surface: "rest";
+  ingest_directives_version: string;
   links: {
     onboarding_url: string;
     website_url: string;
   };
-  ingest_directives_version: string;
-  submit_events_note: string;
 };
 
 export type SearchEventCard = {
