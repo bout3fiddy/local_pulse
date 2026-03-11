@@ -1,5 +1,5 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, extname, isAbsolute, join } from "node:path";
 
 import { type IngestUploadOptions, uploadPoster } from "./upload-client";
 
@@ -135,7 +135,8 @@ async function writeFailedManifest(
   manifestPath: string,
   failedEntries: IngestUploadOptions[],
 ): Promise<string> {
-  const path = join(dirname(manifestPath), "failed.jsonl");
+  const manifestBaseName = basename(manifestPath, extname(manifestPath));
+  const path = join(dirname(manifestPath), `${manifestBaseName}-failed.jsonl`);
   await mkdir(dirname(path), { recursive: true });
   const payload = failedEntries
     .map((entry) =>

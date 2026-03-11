@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -41,5 +41,35 @@ describe("batch", () => {
         valid: true,
       },
     });
+  });
+
+  it("writes failed manifests beside the source manifest using the manifest stem", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "lp-cli-batch-"));
+    const manifest = join(directory, "amsterdam.jsonl");
+
+    await writeFile(
+      manifest,
+      `${JSON.stringify({ file: "./missing.jpg", city: "Amsterdam" })}\n`,
+    );
+
+    const result = await runBatchIngest({
+      apiUrl: "https://localpulse.nl",
+      token: "",
+      manifestPath: manifest,
+      concurrency: 1,
+      dryRun: true,
+    });
+
+    const failedManifestPath = join(directory, "amsterdam-failed.jsonl");
+    expect(result.batch_summary).toEqual({
+      total: 1,
+      succeeded: 0,
+      failed: 1,
+      failed_manifest_path: failedManifestPath,
+    });
+    expect(result.next).toEqual([`lp ingest --batch ${failedManifestPath}`]);
+    expect(await readFile(failedManifestPath, "utf8")).toBe(
+      `${JSON.stringify({ file: join(directory, "missing.jpg"), city: "Amsterdam" })}\n`,
+    );
   });
 });

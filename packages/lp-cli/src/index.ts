@@ -9,11 +9,11 @@ import {
   getCredentialsPath,
   getDefaultApiUrl,
   resolveApiUrl,
-  saveCredentials,
 } from "./lib/credentials";
+import { loginWithToken } from "./lib/login";
 import { callMcpTool } from "./lib/mcp-client";
 import { isLikelyMcpToken } from "./lib/token";
-import { fetchRunStatus, uploadPoster, verifyCliToken } from "./lib/upload-client";
+import { fetchRunStatus, uploadPoster } from "./lib/upload-client";
 
 const cli = Cli.create("lp", {
   version: "0.0.0",
@@ -32,25 +32,7 @@ const cli = Cli.create("lp", {
         throw new Error("Invalid token format. Expected lp_mcp_<uuid>_<secret>.");
       }
 
-      const capabilities = await callMcpTool<Record<string, unknown>>(apiUrl, "lp.capabilities.get", {});
-      await validateLoginToken(apiUrl, token);
-      const credentialsPath = await saveCredentials({
-        api_url: apiUrl,
-        token,
-      });
-
-      return {
-        saved: true,
-        validation: "authenticated_cli_probe",
-        api_url: apiUrl,
-        credentials_path: credentialsPath,
-        capabilities_version: capabilities.version ?? null,
-        next: [
-          "lp directives",
-          'lp search "amsterdam events"',
-          "lp ingest ./poster.jpg",
-        ],
-      };
+      return await loginWithToken(apiUrl, token);
     },
   })
   .command("directives", {
@@ -245,8 +227,4 @@ function sleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, milliseconds);
   });
-}
-
-async function validateLoginToken(apiUrl: string, token: string): Promise<void> {
-  await verifyCliToken(apiUrl, token);
 }
