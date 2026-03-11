@@ -32,7 +32,7 @@ Do not use Cloudflare as the primary source for:
 
 ## Preflight
 
-Open [installation.md](/Users/swadhinnanda/Projects/git/local_pulse_observability/.agents/observability/installation.md) first, then run:
+Open [installation.md](installation.md) first, then run:
 
 ```bash
 wrangler whoami

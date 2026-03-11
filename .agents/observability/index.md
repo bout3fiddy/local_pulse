@@ -23,7 +23,7 @@ Use this guide when the user asks questions about traffic, product usage, perfor
 
 ## Required preflight
 
-1. Read [installation.md](/Users/swadhinnanda/Projects/git/local_pulse_observability/.agents/observability/installation.md).
+1. Read [installation.md](installation.md).
 2. Pick an explicit window before querying anything.
 3. Verify auth for the chosen surface.
 4. Check freshness before treating cached tables or rollups as truth.
@@ -77,8 +77,8 @@ Caveats: rollups are external-sync tables; raw search_telemetry used to confirm 
 
 ## Next guide to open
 
-- Install/auth/env setup: [installation.md](/Users/swadhinnanda/Projects/git/local_pulse_observability/.agents/observability/installation.md)
-- Cloudflare traffic and performance: [cloudflare.md](/Users/swadhinnanda/Projects/git/local_pulse_observability/.agents/observability/cloudflare.md)
-- Railway service health and deploys: [railway.md](/Users/swadhinnanda/Projects/git/local_pulse_observability/.agents/observability/railway.md)
-- Sentry issues, events, traces, releases: [sentry.md](/Users/swadhinnanda/Projects/git/local_pulse_observability/.agents/observability/sentry.md)
-- Postgres product, acquisition, reliability, and cost queries: [postgres.md](/Users/swadhinnanda/Projects/git/local_pulse_observability/.agents/observability/postgres.md)
+- Install/auth/env setup: [installation.md](installation.md)
+- Cloudflare traffic and performance: [cloudflare.md](cloudflare.md)
+- Railway service health and deploys: [railway.md](railway.md)
+- Sentry issues, events, traces, releases: [sentry.md](sentry.md)
+- Postgres product, acquisition, reliability, and cost queries: [postgres.md](postgres.md)

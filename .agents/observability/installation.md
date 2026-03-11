@@ -43,7 +43,7 @@ These are the common observability env vars across the four surfaces.
 | Sentry | `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Optional `SENTRY_URL` for self-hosted or region-specific routing. |
 | Postgres | `DATABASE_URL` | Use a read-only credential when possible. |
 
-Repo-visible observability-related runtime vars already modeled in [settings.py](/Users/swadhinnanda/Projects/git/local_pulse_observability/src/local_pulse/shared/settings.py):
+Repo-visible observability-related runtime vars already modeled in [settings.py](../../src/local_pulse/shared/settings.py):
 
 - `SENTRY_API_BASE_URL` or `SENTRY_BASE_URL`
 - `SENTRY_ORG_SLUG` or `SENTRY_ORG`

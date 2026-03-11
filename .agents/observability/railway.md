@@ -41,7 +41,7 @@ Local Pulse production services:
 - `enrichment-worker`
 - `queue-worker`
 
-The repo-specific deploy/runbook lives in [platform/infra/AGENTS.md](/Users/swadhinnanda/Projects/git/local_pulse_observability/platform/infra/AGENTS.md).
+The repo-specific deploy/runbook lives in [platform/infra/AGENTS.md](../../platform/infra/AGENTS.md).
 
 ## Service health
 
