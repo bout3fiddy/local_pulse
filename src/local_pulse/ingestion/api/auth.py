@@ -13,13 +13,13 @@ from asyncpg import Pool
 from fastapi import Depends, Header, HTTPException
 
 from local_pulse.ingestion.api.state import get_db_pool
+from local_pulse.shared.auth import authenticate_user_email
 from local_pulse.shared.cli.token_settings import get_cli_token_settings
 from local_pulse.shared.cli.tokens import (
     TOKEN_PREFIX,
     CLITokenAuthError,
     authenticate_cli_bearer_token,
 )
-from local_pulse.shared.auth import authenticate_user_email
 from local_pulse.shared.email_allowlist import require_allowed_email
 
 logger = logging.getLogger(__name__)
