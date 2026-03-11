@@ -9,6 +9,8 @@ Use Railway Postgres as the canonical normalized query plane for product usage, 
 
 ## Preflight
 
+For production observability, begin from the Railway production DB context. Do not start from a shell-level `DATABASE_URL` unless it has already been validated against that prod target.
+
 ```bash
 test -n "${DATABASE_URL}"
 psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c 'select now();'
@@ -16,14 +18,47 @@ psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c 'select now();'
 
 Prefer read-only credentials. Use `-X` on every call to avoid user-local `psqlrc` side effects.
 
+`DATABASE_URL` must point at the Local Pulse production app database. A URL that merely connects is not enough; it must also expose the Local Pulse app tables used by this workflow.
+
+Preferred prod-first workflow:
+
+```bash
+railway status --json | jq
+railway connect Postgres-DMF1 --environment production
+```
+
+Use the actual production DB service name from Railway if it differs from `Postgres-DMF1`.
+
+## Target validation
+
+Before running KPI queries, prove that you are on the correct database:
+
+```bash
+psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "
+select current_database(), current_user, current_schema();
+select
+  to_regclass('public.events') as events_table,
+  to_regclass('public.search_telemetry') as search_telemetry_table,
+  to_regclass('public.telemetry_rollup_daily') as telemetry_rollup_daily_table;
+"
+```
+
+Interpretation:
+
+- if any of the `to_regclass(...)` checks are `null`, stop and fix the connection target before trusting any query
+- if the Local Pulse app tables are missing, you are on the wrong database
+- if the connection target came from an ambient local `DATABASE_URL`, treat that as suspect until it passes the validation above
+- if the URL points at `*.railway.internal` and fails from the local shell, use Railway's DB bridge from [railway.md](railway.md)
+
 ## Source-of-truth map
 
 | Metric family | Primary table | Class | Freshness check | Caveat |
 | --- | --- | --- | --- | --- |
 | Product event stream | `search_telemetry` | live raw | `max(created_at)` | 90-day retention only |
+| Event inventory | `events` | live relational | `max(event_datetime)` | inventory count, not popularity |
 | Daily product KPIs | `telemetry_rollup_daily` | external-sync rollup | `max(day)` plus `telemetry_sync_state` | documented with no active in-repo writer |
 | Top queries | `telemetry_rollup_top_queries_daily` | external-sync rollup | `max(day)` | bounded top-N only |
-| Top posters | `telemetry_rollup_top_posters_weekly` | external-sync rollup | `max(week_start)` | bounded top-N only |
+| Top posters or event pages | `telemetry_rollup_top_posters_weekly` | external-sync rollup | `max(week_start)` | current popularity signal is poster/page level |
 | Rollup freshness | `telemetry_sync_state` | sync metadata | singleton row | latest only |
 | Reliability trend | `ops_sentry_project_stats_daily` | external-sync rollup | `max(day)` | not as fresh as Sentry MCP |
 | Top Sentry issues | `ops_sentry_top_issues_daily` | external-sync rollup | `max(day)` | cached summary only |
@@ -31,7 +66,9 @@ Prefer read-only credentials. Use `-X` on every call to avoid user-local `psqlrc
 | Model usage trend | `finance_openrouter_usage_daily` | external-sync rollup | `max(day)` | daily granularity |
 | Acquisition | `ga_daily_acquisition` | external-sync rollup | `max(day)` | GA sessions/users, not edge traffic |
 | Geo and device | `ga_daily_geo_device` | external-sync rollup | `max(day)` | GA semantics apply |
-| Per-poster API cost | `api_call_metrics` | live detailed | `max(created_at)` | per-poster, not normalized daily trend |
+| Auth user creation proxy | `auth.users` | live relational | `max(created_at)` | new-user creation only, not auth-completion truth |
+| Per-poster API cost summary | `poster_costs` | live aggregate | row presence for affected posters | summary table, not per-call detail |
+| Per-call API cost detail | `api_call_metrics` | live detailed | `max(created_at)` if table is exposed | some prod roles may not expose this table |
 
 ## Shared freshness audit
 
@@ -52,6 +89,7 @@ Interpretation:
 
 - if `last_success_at` is stale or null, treat rollups as suspect
 - if `max(day)` trails the requested window, say so explicitly
+- if `ga_day` is null, acquisition rollups are unavailable for that period
 - when rollups are stale, fall back to raw `search_telemetry` or upstream systems
 
 ## Raw vs rollup rules
@@ -61,6 +99,18 @@ Interpretation:
 - Use GA rollups for acquisition, sessions, geo, and device questions.
 - Use `ops_sentry_*` only for historical summaries, not live incident response.
 - Use `finance_*` for cost trend reporting, not for exact invoice reconciliation.
+- If a query returns zero rows or all-null aggregates for the requested window, check `max(day)` or `max(created_at)` before reporting it as true zero activity.
+
+## Fallback matrix when Postgres is stale or sparse
+
+| Need | First choice | If stale | If still unavailable |
+| --- | --- | --- | --- |
+| Product KPIs and search quality | `telemetry_rollup_daily` | `search_telemetry` | Say the section is unavailable for the requested window |
+| Acquisition, geo, device | `ga_daily_*` rollups | none inside Postgres | Use Cloudflare only for traffic context and say user/acquisition data is unavailable |
+| Reliability trend | `ops_sentry_*` rollups | Sentry MCP | Use Railway logs for current symptoms and say historical Sentry rollups are stale |
+| Spend and model usage | `finance_*` rollups | upstream vendor surfaces | Say the spend section is unavailable from Postgres |
+| Event inventory | `events` | n/a | If `events` is present, this remains live even when rollups are stale |
+| Event or poster popularity | `telemetry_rollup_top_posters_weekly` | none inside Postgres | Say popularity is unavailable or stale rather than inferring it |
 
 ## Query recipes
 
@@ -130,6 +180,36 @@ limit 50;
 "
 ```
 
+### Event inventory
+
+```bash
+psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "
+select
+  count(*) as total_events,
+  count(*) filter (where event_datetime >= now()) as upcoming_events,
+  count(distinct poster_id) as posters_with_events
+from events;
+"
+```
+
+### Most visited event or poster pages
+
+Use `telemetry_rollup_top_posters_weekly` as the current page-popularity proxy:
+
+```bash
+psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "
+select week_start, poster_id, views, likes, unique_viewers
+from telemetry_rollup_top_posters_weekly
+where week_start >= date '2026-02-17'
+order by week_start desc, views desc
+limit 25;
+"
+```
+
+If you need event-level popularity rather than poster/page popularity, say that the current tracked rollup is poster-based.
+
+If the current week returns no rows, check `max(week_start)` before reporting that there was no page activity.
+
 ### Acquisition by source, medium, campaign
 
 ```bash
@@ -196,15 +276,19 @@ order by day, cost_usd desc;
 
 ### Per-poster API cost detail
 
+Prefer the aggregate summary table that is exposed to the prod read path:
+
 ```bash
 psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "
-select poster_id, run_id, stage, provider, model, cost_usd, tokens_input, tokens_output, duration_ms, success
-from api_call_metrics
-where id is not null
-order by run_id desc, poster_id desc
+select poster_id, total_cost_usd, llm_cost_usd, cse_cost_usd, places_cost_usd,
+       spotify_cost_usd, tokens_input_total, tokens_output_total
+from poster_costs
+order by total_cost_usd desc nulls last
 limit 100;
 "
 ```
+
+If your role exposes `api_call_metrics`, you can use it for per-call drill-down. Do not assume it is available on every prod credential.
 
 ## Caveats
 
@@ -213,3 +297,5 @@ limit 100;
 - Multiple rollup tables are documented as having no active in-repo writer; always include freshness evidence.
 - `ga_daily_*` answers sessions and acquisition, not Cloudflare edge requests.
 - `ops_sentry_*` is cached reliability context, not live incident truth.
+- Zero rows in the requested window can mean stale ingestion rather than true zero usage.
+- `auth.users` can support new-user creation checks, but not auth-completion truth.

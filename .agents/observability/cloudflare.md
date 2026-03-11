@@ -41,6 +41,29 @@ test -n "${CLOUDFLARE_ACCOUNT_ID}"
 test -n "${CLOUDFLARE_ZONE_ID}"
 ```
 
+`wrangler whoami` is not enough for GraphQL analytics. Treat the explicit token, account ID, and zone ID env vars as required even when Wrangler CLI auth is healthy.
+
+Before attempting the traffic section, prove that the current token can read analytics for the configured zone:
+
+```bash
+payload="$(jq -n \
+  --arg zone "${CLOUDFLARE_ZONE_ID}" \
+  '{query: "{ viewer { zones(filter: { zoneTag: \"" + $zone + "\" }) { requests: httpRequestsAdaptiveGroups(limit: 1) { count } } } }"}'
+)"
+
+curl -sS https://api.cloudflare.com/client/v4/graphql \
+  -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+  -H "Content-Type: application/json" \
+  --data "${payload}" | jq
+```
+
+Interpretation:
+
+- if the request succeeds, Cloudflare traffic is available for the report
+- if Cloudflare returns an auth or permission error, the token is missing the required analytics scope for this account or zone
+- if Cloudflare returns `invalid zone filter`, inspect the rendered payload first, then verify the zone ID
+- if this preflight fails, mark the traffic section unavailable immediately instead of discovering the failure in the middle of the report
+
 ## Primary structured workflow: GraphQL Analytics API
 
 Endpoint:
@@ -54,6 +77,32 @@ Headers:
 ```bash
 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}"
 -H "Content-Type: application/json"
+```
+
+## Shell-safety rule
+
+When building GraphQL payloads:
+
+- do not use a quoted heredoc such as `<<'EOF'` if you expect shell env vars like `${CLOUDFLARE_ZONE_ID}` to expand
+- prefer `jq -n` or an intentionally unquoted heredoc for JSON payload construction
+- if Cloudflare returns `invalid zone filter`, inspect the rendered payload first before assuming the zone ID is wrong
+
+Quick sanity-check pattern:
+
+```bash
+payload="$(jq -n \
+  --arg zone "${CLOUDFLARE_ZONE_ID}" \
+  --arg start "2026-03-10T00:00:00Z" \
+  --arg end "2026-03-11T00:00:00Z" \
+  '{
+    query: "{ viewer { zones(filter: { zoneTag: \"" + $zone + "\" }) { requests: httpRequestsAdaptiveGroups(limit: 1, filter: { datetime_geq: \"" + $start + "\", datetime_lt: \"" + $end + "\" }) { count sum { visits edgeResponseBytes } } } } }"
+  }'
+)"
+
+curl -sS https://api.cloudflare.com/client/v4/graphql \
+  -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+  -H "Content-Type: application/json" \
+  --data "${payload}" | jq '.data.viewer.zones[0].requests'
 ```
 
 ### Requests by hour
@@ -155,6 +204,7 @@ Rules:
 - Ad blockers, browser privacy settings, and SPA hash routing can affect Web Analytics.
 - Cloudflare edge traffic is not equal to Local Pulse active users.
 - `wrangler` is useful for auth and account context, not as the main analytics client.
+- An `invalid zone filter` response is often a shell-rendering mistake, not necessarily a bad zone ID.
 
 ## Fallback order
 

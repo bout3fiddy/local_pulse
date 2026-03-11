@@ -43,6 +43,24 @@ Prompt patterns that work well:
 - `show the slowest traces for the last 24 complete hours`
 - `analyze this issue with Seer and suggest a fix`
 
+## First-pass query shaping
+
+Start narrow on the first request:
+
+- scope to the specific org and project
+- use a complete 24-hour or 1-hour window first
+- ask for counts before large issue lists or trace sets
+- keep initial limits small, usually `5` to `10`
+
+If MCP calls stall or time out:
+
+1. retry with a smaller time window
+2. retry with a smaller limit and one dataset at a time
+3. split counts, issue lists, traces, and releases into separate calls
+4. continue the broader update with Railway and Cloudflare while noting that Sentry MCP timed out
+
+Do not block the whole observability update on one heavy MCP query.
+
 ## CLI preflight
 
 ```bash
@@ -104,6 +122,7 @@ sentry-cli monitors --help
 - Sentry MCP is usually fresher than Postgres `ops_sentry_*` rollups.
 - Use Postgres `ops_sentry_project_stats_daily` and `ops_sentry_top_issues_daily` only for normalized historical summaries or when MCP is unavailable.
 - Region handling matters on Sentry Cloud. If MCP returns a `regionUrl`, keep using it for follow-up calls.
+- If MCP times out, say so explicitly and continue with smaller follow-up calls or CLI release checks rather than abandoning the entire update.
 
 ## Fallback order
 

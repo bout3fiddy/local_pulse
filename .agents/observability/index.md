@@ -7,6 +7,22 @@ last_verified: 2026-03-11
 
 Use this guide when the user asks questions about traffic, product usage, performance, errors, deployments, service health, or cost.
 
+## Consolidated update workflow
+
+When the user asks for a broad update such as:
+
+- "give me an observability update"
+- "give me a full report on our infra"
+- "give me a production report"
+- "how is prod?"
+- "give me the latest update"
+- "how are things looking?"
+- "what changed in production?"
+
+route to [update.md](update.md).
+
+That runbook defines the required sweep across Railway, Sentry, Cloudflare, and Postgres, including the expected sections, freshness checks, and product-vs-traffic distinctions.
+
 ## First-pass routing
 
 | Question | Primary surface | Secondary surface | Why |
@@ -26,7 +42,9 @@ Use this guide when the user asks questions about traffic, product usage, perfor
 1. Read [installation.md](installation.md).
 2. Pick an explicit window before querying anything.
 3. Verify auth for the chosen surface.
-4. Check freshness before treating cached tables or rollups as truth.
+4. For Postgres, start from the Railway production database context, not from an ambient local `DATABASE_URL`.
+5. Validate that the connection target actually exposes Local Pulse app tables such as `public.events`, `public.search_telemetry`, and `public.telemetry_rollup_daily`.
+6. Check freshness before treating cached tables or rollups as truth.
 
 ## Preferred surfaces
 
@@ -49,6 +67,7 @@ Use this guide when the user asks questions about traffic, product usage, perfor
 ## Freshness contract
 
 - Postgres rollups: check `max(day)` and `telemetry_sync_state.last_success_at`.
+- Postgres raw telemetry: check `max(created_at)` before treating zero rows in the requested window as true zero activity.
 - Sentry: MCP results are usually fresher than Postgres rollups.
 - Railway: logs and deployment history are near-real-time; usage and metrics can be dashboard/API-first.
 - Cloudflare: GraphQL traffic is the structured source; Web Analytics and Observatory may lag or be sampled differently.
@@ -78,6 +97,7 @@ Caveats: rollups are external-sync tables; raw search_telemetry used to confirm 
 ## Next guide to open
 
 - Install/auth/env setup: [installation.md](installation.md)
+- Consolidated update workflow: [update.md](update.md)
 - Cloudflare traffic and performance: [cloudflare.md](cloudflare.md)
 - Railway service health and deploys: [railway.md](railway.md)
 - Sentry issues, events, traces, releases: [sentry.md](sentry.md)

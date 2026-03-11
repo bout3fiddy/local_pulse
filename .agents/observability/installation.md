@@ -32,6 +32,19 @@ codex --dangerously-bypass-approvals-and-sandbox
 
 Use it only if you intentionally want the no-approval, no-sandbox path on your own machine.
 
+## Consolidated update runbook
+
+Once the required CLIs and auth are available, a broad observability sweep should follow [update.md](update.md).
+
+The agent-facing request can be plain language, for example:
+
+```text
+Give me an observability update for production.
+Give me the latest observability update for the last 7 complete UTC days vs the previous 7 complete UTC days.
+```
+
+If your shell defines a personal alias such as `codexxx`, that is still only a local shortcut and not a repo requirement.
+
 ## Shared env vars
 
 These are the common observability env vars across the four surfaces.
@@ -41,7 +54,9 @@ These are the common observability env vars across the four surfaces.
 | Cloudflare | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID` | Token must cover the analytics and zone/account reads needed by your account. |
 | Railway | `RAILWAY_API_TOKEN` | CLI can also use `railway login`; token is better for non-interactive use. |
 | Sentry | `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Optional `SENTRY_URL` for self-hosted or region-specific routing. |
-| Postgres | `DATABASE_URL` | Use a read-only credential when possible. |
+| Postgres | `DATABASE_URL` | Use a read-only credential when possible. This must point at the Local Pulse production app database. |
+
+For production observability, the canonical starting point is the Railway production database context. Treat any shell-level `DATABASE_URL` as untrusted until it matches that target and exposes the Local Pulse app tables needed by these runbooks.
 
 Repo-visible observability-related runtime vars already modeled in [settings.py](../../src/local_pulse/shared/settings.py):
 
@@ -89,6 +104,8 @@ test -n "${CLOUDFLARE_ACCOUNT_ID}"
 test -n "${CLOUDFLARE_ZONE_ID}"
 ```
 
+`wrangler whoami` only proves CLI auth. Cloudflare GraphQL analytics still requires the explicit API token, account ID, and zone ID env vars above.
+
 ### Sentry
 
 ```bash
@@ -105,7 +122,19 @@ sentry-cli info
 psql --version
 test -n "${DATABASE_URL}"
 psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c 'select now();'
+psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "select to_regclass('public.events'), to_regclass('public.search_telemetry'), to_regclass('public.telemetry_rollup_daily');"
 ```
+
+If those `to_regclass(...)` checks come back `null`, you are connected to the wrong database for Local Pulse observability even if `select now()` succeeds.
+
+Preferred production entrypoint:
+
+```bash
+railway status --json
+railway connect Postgres-DMF1 --environment production
+```
+
+Use the real DB service name from `railway status --json` if it differs from `Postgres-DMF1`.
 
 ## Auth model by surface
 
@@ -120,3 +149,6 @@ psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c 'select now();'
 - Missing token: do not guess; report the missing env var.
 - Wrong Railway link context: fix with `railway link` or explicit `--project/--environment/--service`.
 - Wrong Postgres credential: fail closed and request a read-only URL instead of using a wider credential.
+- Wrong Postgres starting point: never begin a production observability sweep from an unvalidated local or copied `DATABASE_URL`.
+- Wrong Postgres target: if the Local Pulse `public.*` tables are missing, you are on the wrong database.
+- Railway-local hostnames: if a copied runtime URL points at `*.railway.internal`, it may work only inside Railway networking. Use `railway connect <db-service> --environment production` as the operational bridge instead of forcing the local shell to resolve it.

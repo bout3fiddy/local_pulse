@@ -19,6 +19,8 @@
 - MCP clients must target unified frontend MCP endpoints (`https://localpulse.nl/mcp` or `https://staging.localpulse.nl/mcp`); legacy `mcp-service-*.run.app` URLs are retired and return HTML 404s.
 - Ignore unrelated working tree changes outside the current task.
 - All observability-specific runbooks live under `.agents/observability/`; do not add new observability docs under `.agents/repo-context/`.
+- Broad production status asks such as "full infra report", "how is prod", "give me a production update", or "what changed in production" route to `.agents/observability/index.md` first. Do not require the user to spell out the workflow.
+- For production observability, do not trust an ambient `DATABASE_URL` by default. Anchor Postgres access to the Railway production database first, then use a direct `DATABASE_URL` only after it is validated against the Local Pulse app tables.
 - Use `uv` for Python workflows and `bun` for JS/TS workflows when the repo supports them.
 - Use `prek` (not `pre-commit`) for hooks: `uv run prek ...`.
 - Run only relevant quality gates and affected tests; do not run full-repo hooks/tests unless needed.
@@ -35,8 +37,8 @@
 - Frontend/UI/SEO/MCP docs page: `services/public-runtime/AGENTS.md`
 - Ingestion API/upload orchestration/core services: `src/local_pulse/ingestion/AGENTS.md`
 - Shared cross-app style modules: `libs/web/design-system/AGENTS.md`
-- Infra/deploy/release and repo-specific Railway release workflow: `platform/infra/AGENTS.md`
-- Observability: start at `.agents/observability/index.md`; this is the canonical router for Cloudflare, Railway, Sentry, Postgres, installation, auth, and CLI preflight
+- Infra/deploy/release workflow only: `platform/infra/AGENTS.md`
+- Observability and production status: start at `.agents/observability/index.md`; use this for vague or broad asks like infra report, prod report, prod health, what changed, latest update, traffic, errors, service health, or cost. This is the canonical router for Cloudflare, Railway, Sentry, Postgres, installation, auth, CLI preflight, and the consolidated update workflow in `.agents/observability/update.md`
 - Shared backend pipeline and repo-wide deep context: `.agents/repo-context/index.md`
 
 ## Canonical commands

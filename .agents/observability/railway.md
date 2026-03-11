@@ -103,7 +103,7 @@ Then compare with:
 
 ## Database bridge
 
-Railway is the safest operational bridge when you do not already have a direct `DATABASE_URL` in scope.
+Railway is the safest operational bridge when you do not already have a direct `DATABASE_URL` in scope, or when the direct URL looks suspicious.
 
 ```bash
 railway connect postgres
@@ -115,7 +115,39 @@ If the database service name is not `postgres`, inspect the linked services firs
 railway status --json | jq
 ```
 
-Prefer direct `psql "${DATABASE_URL}"` once you have a verified read-only connection string.
+Warnings:
+
+- For production observability, do not assume an ambient `DATABASE_URL` is the correct target just because it connects.
+- Runtime `DATABASE_URL` values that point at `*.railway.internal` may work inside Railway networking but fail from the local shell.
+
+Current production may expose a non-generic DB service name such as `Postgres-DMF1`, so prefer the actual service name from `railway status --json` when connecting:
+
+```bash
+railway connect Postgres-DMF1 --environment production
+```
+
+After connecting, validate the target before running observability queries:
+
+```sql
+select
+  to_regclass('public.events') as events_table,
+  to_regclass('public.search_telemetry') as search_telemetry_table,
+  to_regclass('public.telemetry_rollup_daily') as telemetry_rollup_daily_table;
+```
+
+Prefer direct `psql "${DATABASE_URL}"` only after you have verified that the URL lands on the same app database.
+
+## Log classification caveat
+
+Repeated frontend `POST /mcp` `404 Not Found` lines can be client misuse or probing noise rather than a frontend outage.
+
+Treat them as actionable only if they correlate with:
+
+- user-facing failures on the same path or host
+- a drop in the expected `200` or `202` MCP responses
+- a deployment change that altered MCP routing behavior
+
+Otherwise note them as noisy logs and continue with the broader sweep.
 
 ## Metrics and usage caveat
 
