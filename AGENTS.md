@@ -18,6 +18,7 @@
 - Boundary rule: shared domain logic belongs in `src/local_pulse/*`; `services/*` should stay as runtime adapters/entrypoints.
 - MCP clients must target unified frontend MCP endpoints (`https://localpulse.nl/mcp` or `https://staging.localpulse.nl/mcp`); legacy `mcp-service-*.run.app` URLs are retired and return HTML 404s.
 - Ignore unrelated working tree changes outside the current task.
+- All observability-specific runbooks live under `.agents/observability/`; do not add new observability docs under `.agents/repo-context/`.
 - Use `uv` for Python workflows and `bun` for JS/TS workflows when the repo supports them.
 - Use `prek` (not `pre-commit`) for hooks: `uv run prek ...`.
 - Run only relevant quality gates and affected tests; do not run full-repo hooks/tests unless needed.
@@ -35,6 +36,7 @@
 - Ingestion API/upload orchestration/core services: `src/local_pulse/ingestion/AGENTS.md`
 - Shared cross-app style modules: `libs/web/design-system/AGENTS.md`
 - Infra/deploy/release and repo-specific Railway release workflow: `platform/infra/AGENTS.md`
+- Observability: start at `.agents/observability/index.md`; this is the canonical router for Cloudflare, Railway, Sentry, Postgres, installation, auth, and CLI preflight
 - Shared backend pipeline and repo-wide deep context: `.agents/repo-context/index.md`
 
 ## Canonical commands
