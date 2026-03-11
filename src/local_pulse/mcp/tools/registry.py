@@ -22,6 +22,7 @@ ToolHandler = Callable[[BaseModel, "ToolContext"], Awaitable[dict[str, Any]]]
 @dataclass(slots=True, frozen=True)
 class ToolContext:
     """Execution context passed to tool handlers."""
+
     pass
 
 
