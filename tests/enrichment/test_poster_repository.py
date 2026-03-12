@@ -10,14 +10,12 @@ Test Coverage:
     - Update poster status
     - Load poster metadata
     - Mark poster as rejected
-    - Flush cost metrics
 """
 
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from local_pulse.pipeline.enrichment.core.base_processor import CostMetricsFlushRequest
 from local_pulse.pipeline.enrichment.repositories.poster_repository import PosterRepository
 
 
@@ -213,82 +211,6 @@ class TestPosterRepositoryProcessingState:
         assert result.is_compiled() is False
 
 
-class TestPosterRepositoryFlushCostMetrics:
-    """Test cost metrics flushing functionality."""
-
-    @pytest.mark.asyncio
-    async def test_flush_cost_metrics_success(self, mock_db_pool):
-        """Should flush cost metrics to database successfully."""
-        repo = PosterRepository(mock_db_pool)
-
-        # Mock cost tracker
-        mock_cost_tracker = MagicMock()
-        mock_cost_tracker.flush_to_db = AsyncMock()
-
-        await repo.flush_cost_metrics(
-            CostMetricsFlushRequest(
-                poster_id="test-poster-id",
-                run_id="run-uuid",
-                stage="pre_enrichment",
-                cost_tracker=mock_cost_tracker,
-            )
-        )
-
-        mock_cost_tracker.flush_to_db.assert_called_once_with(
-            "test-poster-id",
-            "run-uuid",
-            "pre_enrichment",
-            mock_db_pool._mock_conn,
-        )
-
-    @pytest.mark.asyncio
-    async def test_flush_cost_metrics_failure_does_not_raise(self, mock_db_pool):
-        """Cost tracking failure should not raise (non-blocking)."""
-        repo = PosterRepository(mock_db_pool)
-
-        # Mock cost tracker that raises exception
-        mock_cost_tracker = MagicMock()
-        mock_cost_tracker.flush_to_db = AsyncMock(
-            side_effect=Exception("Database error")
-        )
-
-        # Should not raise - cost tracking is non-blocking
-        await repo.flush_cost_metrics(
-            CostMetricsFlushRequest(
-                poster_id="test-poster-id",
-                run_id="run-uuid",
-                stage="pre_enrichment",
-                cost_tracker=mock_cost_tracker,
-            )
-        )
-
-        # Verify it was called despite error
-        mock_cost_tracker.flush_to_db.assert_called_once()
-
-    @pytest.mark.asyncio
-    async def test_flush_cost_metrics_different_stages(self, mock_db_pool):
-        """Should work with different processing stages."""
-        repo = PosterRepository(mock_db_pool)
-
-        mock_cost_tracker = MagicMock()
-        mock_cost_tracker.flush_to_db = AsyncMock()
-
-        stages = ["pre_enrichment", "deep_enrichment", "compilation"]
-
-        for stage in stages:
-            await repo.flush_cost_metrics(
-                CostMetricsFlushRequest(
-                    poster_id="test-poster-id",
-                    run_id="run-uuid",
-                    stage=stage,
-                    cost_tracker=mock_cost_tracker,
-                )
-            )
-
-            call_args = mock_cost_tracker.flush_to_db.call_args
-            assert call_args[0][2] == stage
-
-
 class TestPosterRepositoryMarkFailed:
     """Test marking posters as failed functionality."""
 
@@ -347,7 +269,7 @@ class TestPosterRepositoryIntegration:
 
     @pytest.mark.asyncio
     async def test_typical_enrichment_workflow(self, mock_db_pool):
-        """Test typical enrichment workflow: load -> update -> flush."""
+        """Test typical enrichment workflow: load then update statuses."""
         repo = PosterRepository(mock_db_pool)
 
         # Mock metadata load
@@ -375,19 +297,7 @@ class TestPosterRepositoryIntegration:
         # Step 3: Update status to enriched
         await repo.update_status("test-poster-id", "enriched")
 
-        # Step 4: Flush metrics
-        mock_cost_tracker = MagicMock()
-        mock_cost_tracker.flush_to_db = AsyncMock()
-        await repo.flush_cost_metrics(
-            CostMetricsFlushRequest(
-                poster_id="test-poster-id",
-                run_id="run-uuid",
-                stage="pre_enrichment",
-                cost_tracker=mock_cost_tracker,
-            )
-        )
-
-        # Verify all calls were made
+        # Verify all calls were made. The final "enriched" status also syncs
+        # the linked draft row, so there are three execute calls in total.
         assert mock_db_pool._mock_conn.fetchrow.call_count == 1
         assert mock_db_pool._mock_conn.execute.call_count == 3
-        assert mock_cost_tracker.flush_to_db.call_count == 1

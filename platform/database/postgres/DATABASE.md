@@ -80,7 +80,6 @@ USER UPLOADS POSTER IMAGE
 │    - Entities extracted → `entities` table                  │
 │    - Events extracted → `events` table                      │
 │    - External APIs called (Spotify, Google Places, etc.)    │
-│    - API costs tracked in `api_call_metrics`                │
 │    - Written by: services/enrichment-worker/deep_enrichment.py         │
 └─────────────────────────────────────────────────────────────┘
          │
@@ -117,19 +116,13 @@ USER UPLOADS POSTER IMAGE
 | `vision_analysis` | AI vision results | enrichment | frontend |
 | `poster_drafts` | User upload drafts | frontend | frontend |
 | `event_likes` | User saved events | frontend | frontend |
+| `user_profiles` | User accounts | frontend | frontend |
+| `entity_cache` | Cached entity lookups | enrichment | enrichment |
+| `event_types_registry` | Event type definitions | enrichment | enrichment |
 
 **Notes:**
 - Artist/illustrator attribution is not stored in a dedicated table.
-| `user_profiles` | User accounts | frontend | frontend |
-| `api_call_metrics` | API call costs | enrichment | - |
-| `poster_costs` | Cost per poster | enrichment | - |
-| `entity_cache` | Cached entity lookups | enrichment | enrichment |
-| `event_types_registry` | Event type definitions | enrichment | enrichment |
-| `ops_sentry_project_stats_daily` | Daily Sentry project stats (restricted) | analytics ingest job | analytics tooling |
-| `ops_sentry_top_issues_daily` | Daily Sentry top issues (restricted) | analytics ingest job | analytics tooling |
-| `finance_costs_daily` | Unified daily costs (restricted) | analytics ingest job | analytics tooling |
-| `finance_gcp_costs_daily` | Daily GCP billing rollups (restricted) | analytics ingest job | analytics tooling |
-| `finance_openrouter_usage_daily` | Daily OpenRouter usage (restricted) | analytics ingest job | analytics tooling |
+- Cost-tracking tables and admin observability rollups were retired by `20260312130000_drop_cost_and_stale_observability_rollups.sql`.
 
 ### Foreign Key Relationships
 
@@ -139,8 +132,6 @@ posters (poster_id)
     ├──── events.poster_id
     ├──── entities.poster_id
     ├──── vision_analysis.poster_id
-    ├──── api_call_metrics.poster_id
-    ├──── poster_costs.poster_id
     └──── event_likes.poster_id
 
 user_profiles (id)
@@ -373,58 +364,9 @@ user_profiles (id)
 
 ---
 
-### `api_call_metrics`
+### Retired analytics and cost tables
 
-> **API cost tracking.** Every external API call is logged here.
-
-**Written by:**
-- `services/enrichment-worker/utils/cost_calculator.py`
-- `apps/ingestion/core/combined_processor.py`
-
-**Columns:**
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `id` | UUID (PK) | Metric record ID |
-| `poster_id` | UUID (FK) | Which poster this was for |
-| `run_id` | UUID | Processing run identifier |
-| `stage` | TEXT | `vision`, `enrichment`, `compilation` |
-| `provider` | TEXT | `openai`, `google`, `spotify`, etc. |
-| `model` | TEXT | Specific model used |
-| `tokens_input` | INTEGER | Input tokens consumed |
-| `tokens_output` | INTEGER | Output tokens generated |
-| `cost_usd` | NUMERIC | Cost in USD |
-| `duration_ms` | NUMERIC | Call duration |
-| `success` | BOOLEAN | Did call succeed? |
-| `error_message` | TEXT | Error details if failed |
-
----
-
-### `poster_costs`
-
-> **Aggregated costs per poster.** Summary of all API costs.
-
-**Written by:**
-- `services/enrichment-worker/utils/cost_calculator.py`
-
-**Columns:**
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `poster_id` | UUID (PK, FK) | One-to-one with posters |
-| `total_cost_usd` | NUMERIC | Total cost |
-| `llm_cost_usd` | NUMERIC | LLM API costs |
-| `cse_cost_usd` | NUMERIC | Google Custom Search costs |
-| `places_cost_usd` | NUMERIC | Google Places costs |
-| `spotify_cost_usd` | NUMERIC | Spotify API costs (free) |
-| `tokens_input_total` | INTEGER | Total input tokens |
-| `tokens_output_total` | INTEGER | Total output tokens |
-
----
-
-### Retired analytics tables
-
-The following historical tables were part of an earlier self-rolled telemetry and GA reporting stack and are no longer part of the supported schema:
+The following historical tables are no longer part of the supported schema:
 
 - `search_telemetry`
 - `telemetry_rollup_daily`
@@ -434,146 +376,18 @@ The following historical tables were part of an earlier self-rolled telemetry an
 - `ga_daily_acquisition`
 - `ga_daily_geo_device`
 - `consent_records`
+- `api_call_metrics`
+- `poster_costs`
+- `ops_sentry_project_stats_daily`
+- `ops_sentry_top_issues_daily`
+- `finance_costs_daily`
+- `finance_gcp_costs_daily`
+- `finance_openrouter_usage_daily`
 
-Historical migrations remain in `platform/database/postgres/migrations/` for checksum compatibility. Fresh environments may create some of these tables while replaying old migrations, but the current schema head retires them via `20260312110000_drop_retired_telemetry_and_consent_tables.sql`.
+Historical migrations remain in `platform/database/postgres/migrations/` for checksum compatibility. Fresh environments may create some of these tables while replaying old migrations, but the current schema head retires them via:
 
----
-
-### `ops_sentry_project_stats_daily`
-
-> **Daily Sentry project stats (restricted).** Cached reliability counts per day.
-
-**Written by:**
-- No active in-repo writer.
-
-**Read by:**
-- Analytics tooling (service role)
-
-**Columns:**
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `day` | DATE | UTC day |
-| `project_slug` | TEXT | Sentry project slug |
-| `error_events_count` | INTEGER | Total error events |
-| `transaction_events_count` | INTEGER | Total transactions (optional) |
-| `created_at` | TIMESTAMPTZ | Row creation timestamp |
-| `updated_at` | TIMESTAMPTZ | Row update timestamp |
-
-**Primary key:** `(day, project_slug)`
-
----
-
-### `ops_sentry_top_issues_daily`
-
-> **Daily Sentry top issues (restricted).** Bounded list of top issues.
-
-**Written by:**
-- No active in-repo writer.
-
-**Read by:**
-- Analytics tooling (service role)
-
-**Columns:**
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `day` | DATE | UTC day |
-| `issue_id` | TEXT | Sentry issue id |
-| `project_slug` | TEXT | Sentry project slug |
-| `title` | TEXT | Issue title |
-| `count` | INTEGER | Event count |
-| `first_seen` | TIMESTAMPTZ | First seen timestamp |
-| `last_seen` | TIMESTAMPTZ | Last seen timestamp |
-| `is_unresolved` | BOOLEAN | True if unresolved |
-| `created_at` | TIMESTAMPTZ | Row creation timestamp |
-| `updated_at` | TIMESTAMPTZ | Row update timestamp |
-
-**Primary key:** `(day, issue_id)`
-
----
-
-### `finance_costs_daily`
-
-> **Unified daily costs (restricted).** Aggregated spend by vendor and service.
-
-**Written by:**
-- No active in-repo writer.
-
-**Read by:**
-- Analytics tooling (service role)
-
-**Columns:**
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `day` | DATE | UTC day |
-| `vendor` | TEXT | Vendor id (`gcp`, `openrouter`, etc.) |
-| `service` | TEXT | Service identifier |
-| `cost_usd` | NUMERIC | Total cost in USD |
-| `currency` | TEXT | Currency code |
-| `metadata` | JSONB | Optional metadata |
-| `created_at` | TIMESTAMPTZ | Row creation timestamp |
-| `updated_at` | TIMESTAMPTZ | Row update timestamp |
-
-**Primary key:** `(day, vendor, service)`
-
----
-
-### `finance_gcp_costs_daily`
-
-> **Daily GCP billing rollups (restricted).** Cached from BigQuery export.
-
-**Written by:**
-- No active in-repo writer.
-
-**Read by:**
-- Analytics tooling (service role)
-
-**Columns:**
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `day` | DATE | UTC day |
-| `gcp_service` | TEXT | GCP service name |
-| `sku` | TEXT | Billing SKU |
-| `project_id` | TEXT | GCP project id |
-| `cost_usd` | NUMERIC | Cost in USD |
-| `credits_usd` | NUMERIC | Credits in USD |
-| `labels` | JSONB | Resource labels |
-| `created_at` | TIMESTAMPTZ | Row creation timestamp |
-| `updated_at` | TIMESTAMPTZ | Row update timestamp |
-
-**Primary key:** `(day, gcp_service, sku, project_id)`
-
----
-
-### `finance_openrouter_usage_daily`
-
-> **Daily OpenRouter usage rollups (restricted).** Cached usage summary for admin reporting.
-
-**Written by:**
-- No active in-repo writer.
-
-**Read by:**
-- Analytics tooling (service role)
-
-**Columns:**
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `day` | DATE | UTC day |
-| `model` | TEXT | OpenRouter model name |
-| `requests` | INTEGER | Request count |
-| `prompt_tokens` | INTEGER | Prompt tokens |
-| `completion_tokens` | INTEGER | Completion tokens |
-| `total_tokens` | INTEGER | Total tokens |
-| `cost_usd` | NUMERIC | Total cost in USD |
-| `cache_hit_rate` | NUMERIC | Cache hit rate (0-1) |
-| `created_at` | TIMESTAMPTZ | Row creation timestamp |
-| `updated_at` | TIMESTAMPTZ | Row update timestamp |
-
-**Primary key:** `(day, model)`
+- `20260312110000_drop_retired_telemetry_and_consent_tables.sql`
+- `20260312130000_drop_cost_and_stale_observability_rollups.sql`
 
 ---
 
@@ -696,7 +510,6 @@ Backend services use privileged database access from the runtime environment. We
 maintain permissive "Service can ..." policies. Client roles (anon/authenticated) have
 INSERT/UPDATE/DELETE revoked on internal tables:
 - `posters`, `events`, `entities`, `vision_analysis`
-- `api_call_metrics`, `poster_costs`
 - `entity_cache`, `event_types_registry`
 
 ### User-Scoped Access
@@ -711,12 +524,7 @@ Users can only access their own data:
 
 ### Admin-Only Access
 
-These tables have RLS enabled but no public policies; service_role access only:
-- `ops_sentry_project_stats_daily`
-- `ops_sentry_top_issues_daily`
-- `finance_costs_daily`
-- `finance_gcp_costs_daily`
-- `finance_openrouter_usage_daily`
+The historical admin observability rollups were removed from the supported schema by `20260312130000_drop_cost_and_stale_observability_rollups.sql`. Any new admin-only reporting tables should be documented here only after they are part of the active schema head.
 
 **Example Policy:**
 ```sql
@@ -739,12 +547,6 @@ CREATE POLICY "Users can view own drafts" ON poster_drafts
 | `poster_drafts` | Until submitted/deleted | User action or 30-day cleanup |
 | `event_likes` | Forever | User can unlike |
 | `user_profiles` | Forever | User-managed profile updates |
-| `api_call_metrics` | Forever | Could add archival |
-| `ops_sentry_project_stats_daily` | 12 months | External ingest refresh |
-| `ops_sentry_top_issues_daily` | 12 months | External ingest refresh |
-| `finance_costs_daily` | 12 months | External ingest refresh |
-| `finance_gcp_costs_daily` | 12 months | External ingest refresh |
-| `finance_openrouter_usage_daily` | 12 months | External ingest refresh |
 | `entity_cache` | Refreshed periodically | Based on `last_enriched_at` |
 
 ### Cascade Deletes
@@ -753,8 +555,6 @@ When a poster is deleted, these are automatically deleted:
 - All `events` for that poster
 - All `entities` for that poster
 - The `vision_analysis` record
-- All `api_call_metrics` for that poster
-- The `poster_costs` record
 - All `event_likes` for that poster
 
 ### Cleanup Scripts

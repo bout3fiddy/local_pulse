@@ -21,7 +21,7 @@ Start with live provider checks before reading repo files or historical docs. Us
 4. Run the minimal Cloudflare capability check before attempting the traffic section.
 5. For Postgres, start from the Railway production DB context rather than a shell-level `DATABASE_URL` when possible.
 6. Validate that the connection target exposes Local Pulse core tables such as `public.posters`, `public.events`, and `public.entities`.
-7. Run the Postgres freshness audit before promising reliability-rollup or spend sections.
+7. Run the Postgres event-inventory freshness checks before promising schema-backed inventory sections.
 8. If a source is stale or missing, mark that section unavailable and continue with the other surfaces.
 
 Before the report body, emit a short preflight summary that states:
@@ -36,7 +36,7 @@ Before the report body, emit a short preflight summary that states:
 1. [railway.md](railway.md) for service health, deploy correlation, and runtime logs.
 2. [sentry.md](sentry.md) for issue spikes, traces, releases, and active reliability problems.
 3. [cloudflare.md](cloudflare.md) for traffic and browser-facing performance.
-4. [postgres.md](postgres.md) for event inventory, reliability rollups, cost trends, and schema validation.
+4. [postgres.md](postgres.md) for event inventory and schema validation.
 
 ## Minimum coverage
 
@@ -48,9 +48,7 @@ Every update should try to cover the following, but only when the primary source
 - traffic trend
 - browser/performance trend
 - current event inventory
-- notable spend or model-usage changes
-
-If a source is unavailable, stale, or missing auth, say so explicitly and continue with the other surfaces.
+- If a source is unavailable, stale, or missing auth, say so explicitly and continue with the other surfaces.
 Do not turn stale or null data into an implied zero.
 
 Self-rolled telemetry and GA-derived acquisition metrics are retired. Do not promise active users, searches, zero-result rate, acquisition, geo/device mix, or event-page popularity unless a new trusted source has been introduced and documented.
@@ -64,8 +62,7 @@ Use this section order:
 3. Errors and reliability
 4. Traffic and performance
 5. Product and content state
-6. Spend and cost
-7. Freshness and caveats
+6. Freshness and caveats
 
 Within those sections, keep three distinctions explicit:
 
@@ -92,7 +89,7 @@ For each section:
 
 ## Fallback behavior
 
-- If Postgres rollups are stale but `events` is live, still report event inventory from `events`.
+- If `events` is live, still report event inventory from `events` even when other historical sources are unavailable.
 - If there is no trusted product-metrics source, mark user/search/acquisition sections unavailable rather than inventing proxies.
 - If Sentry MCP queries are slow, split them into smaller count or issue-list queries and continue the rest of the update in parallel.
 

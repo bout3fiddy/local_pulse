@@ -6,14 +6,11 @@ from typing import Any, Literal
 
 import asyncpg
 
-from local_pulse.ingestion.core.cost_formatter import CostSummaryFormatter
 from local_pulse.ingestion.core.enrichment_status import fetch_poster_status
 from local_pulse.pipeline.enrichment.job_queue import SQL_ENQUEUE
 from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
-
-MAX_COST_SUMMARY_ROWS = 200
 
 
 @dataclass(frozen=True)
@@ -21,7 +18,6 @@ class EnrichmentTrigger:
     """Trigger enrichment via Postgres job queue or synchronous local pipeline."""
 
     db_pool: asyncpg.Pool
-    cost_formatter: CostSummaryFormatter
 
     async def trigger(self, poster_id: str) -> bool:
         if self._resolve_execution_policy() == "queue":
@@ -52,7 +48,6 @@ class EnrichmentTrigger:
             if not result.success:
                 logger.error("Enrichment pipeline failed: %s", result.final_error)
                 return False
-            await self._log_cost_summary(poster_id)
             return True
         except Exception as exc:
             await self._report_sync_failure(
@@ -117,28 +112,3 @@ class EnrichmentTrigger:
                 exc,
                 exc_info=True,
             )
-
-    async def _log_cost_summary(self, poster_id: str) -> None:
-        try:
-            async with self.db_pool.acquire() as conn:
-                rows = await conn.fetch(
-                    """
-                    SELECT provider, model, operation, tokens_input, tokens_output, cost_usd, stage
-                    FROM api_call_metrics
-                    WHERE poster_id = $1
-                    ORDER BY created_at
-                    LIMIT $2
-                    """,
-                    poster_id,
-                    MAX_COST_SUMMARY_ROWS,
-                )
-
-            if not rows:
-                logger.info("No cost data found for poster %s", poster_id[:8])
-                return
-
-            for line in self.cost_formatter.format(rows):
-                logger.info(line)
-        except Exception as exc:
-            # Cost summary logging should not fail the main pipeline.
-            logger.warning("Failed to log cost summary: %s", exc)

@@ -119,8 +119,6 @@ sentry-cli monitors --help
 
 ## Freshness and fallback
 
-- Sentry MCP is usually fresher than Postgres `ops_sentry_*` rollups.
-- Use Postgres `ops_sentry_project_stats_daily` and `ops_sentry_top_issues_daily` only for normalized historical summaries or when MCP is unavailable.
 - Region handling matters on Sentry Cloud. If MCP returns a `regionUrl`, keep using it for follow-up calls.
 - If MCP times out, say so explicitly and continue with smaller follow-up calls or CLI release checks rather than abandoning the entire update.
 
@@ -129,4 +127,3 @@ sentry-cli monitors --help
 1. Sentry MCP for diagnosis.
 2. `sentry-cli` for auth and release-oriented checks.
 3. Railway deploy history for rollout correlation.
-4. Postgres `ops_sentry_*` for cached trend summaries.

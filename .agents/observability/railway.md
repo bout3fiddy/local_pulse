@@ -152,8 +152,8 @@ Otherwise note them as noisy logs and continue with the broader sweep.
 ## Metrics and usage caveat
 
 - Railway CLI is strong for status, deployments, and logs.
-- Metrics and spend are not as CLI-first as the other workflows.
-- If the question is about CPU, memory, or spend and the CLI does not expose it cleanly, document that the answer is dashboard/API-first and cross-check with Postgres `finance_*` or application signals.
+- Metrics are not as CLI-first as the other workflows.
+- If the question is about CPU, memory, or spend and the CLI does not expose it cleanly, document that the answer is dashboard/API-first. Do not fall back to retired Postgres cost rollups.
 
 ## Fallback order
 

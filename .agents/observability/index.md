@@ -5,7 +5,7 @@ last_verified: 2026-03-12
 
 # Observability Router
 
-Use this guide when the user asks questions about production traffic, performance, errors, deployments, service health, event inventory, or cost.
+Use this guide when the user asks questions about production traffic, performance, errors, deployments, service health, or event inventory.
 
 ## Consolidated update workflow
 
@@ -31,11 +31,10 @@ That runbook defines the required sweep across Railway, Sentry, Cloudflare, and 
 | Is traffic up? | Cloudflare GraphQL Analytics API | Cloudflare Web Analytics | Edge request volume belongs to Cloudflare first. |
 | Which countries, paths, or referrers changed? | Cloudflare GraphQL Analytics API | Cloudflare Web Analytics | Cloudflare owns edge request geography and path mix. |
 | Is the site slower? | Cloudflare Web Analytics and Observatory | Railway logs/health, Sentry traces | Start with browser and edge signals before blaming the backend. |
-| What errors spiked? | Sentry MCP tools | Postgres `ops_sentry_*` rollups | MCP is fresher and richer than cached rollups. |
+| What errors spiked? | Sentry MCP tools | Railway logs and deploy history | Sentry is the diagnostic source of truth; Railway helps with correlation. |
 | Did a deploy cause this? | Railway deployments plus logs, then Sentry releases | Cloudflare traffic trend | Correlate every source over the same time window. |
 | Which service is unhealthy? | Railway CLI | Sentry issues, Railway dashboard metrics | Railway is authoritative for deploy/runtime health. |
 | Are events still present and upcoming? | Postgres `events` | Cloudflare top paths | Event inventory is relational data, not traffic. |
-| Is spend rising? | Postgres `finance_*` rollups | Railway dashboard usage, OpenRouter activity | Keep infra spend and model spend separate. |
 
 ## Required preflight
 
@@ -67,7 +66,6 @@ That runbook defines the required sweep across Railway, Sentry, Cloudflare, and 
 ## Freshness contract
 
 - Postgres event inventory is live relational data once the target is validated.
-- Postgres cost and reliability rollups: check `max(day)` before treating them as current.
 - Sentry: MCP results are usually fresher than Postgres rollups.
 - Railway: logs and deployment history are near-real-time.
 - Cloudflare: GraphQL traffic is the structured source; Web Analytics and Observatory may lag or be sampled differently.
@@ -105,4 +103,4 @@ Self-rolled telemetry and GA-derived acquisition metrics are retired. Do not pro
 - Cloudflare traffic and performance: [cloudflare.md](cloudflare.md)
 - Railway service health and deploys: [railway.md](railway.md)
 - Sentry issues, events, traces, releases: [sentry.md](sentry.md)
-- Postgres event inventory, reliability, and cost queries: [postgres.md](postgres.md)
+- Postgres event inventory and schema validation: [postgres.md](postgres.md)
