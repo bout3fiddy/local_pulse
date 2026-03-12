@@ -21,7 +21,6 @@ import {
   useBackdropClose,
   useEventDetailState,
   useEventEditPermission,
-  useEventExpansionTelemetry,
   useEventExpansionUi,
   useResolvedEventContent,
 } from './EventExpansion.hooks';
@@ -43,7 +42,6 @@ function EventExpansion(props: EventExpansionProps) {
   const eventAccessor = () => props.event;
   const detailAccessor = () => props.detail;
   const canEdit = useEventEditPermission(eventAccessor, isAuthenticated);
-  useEventExpansionTelemetry(eventAccessor, isOpen);
 
   let shellRef: HTMLDivElement | undefined;
   let detailPaneRef: HTMLDivElement | undefined;

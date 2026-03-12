@@ -10,36 +10,9 @@ from local_pulse.pipeline.metrics.cost_calculator_core import APICall, APIProvid
 from local_pulse.pipeline.metrics.cost_repository import CostRepository
 
 
-class _TelemetryWriterStub:
-    def __init__(self) -> None:
-        self.calls: list[dict[str, str]] = []
-
-    async def write(
-        self,
-        *,
-        conn: object,
-        call: APICall,
-        provider: str,
-        poster_id: str,
-        run_id: str,
-        stage: str,
-    ) -> None:
-        _ = conn
-        _ = call
-        self.calls.append(
-            {
-                "provider": provider,
-                "poster_id": poster_id,
-                "run_id": run_id,
-                "stage": stage,
-            }
-        )
-
-
 @pytest.mark.asyncio
-async def test_save_api_calls_records_openrouter_telemetry_only() -> None:
-    writer = _TelemetryWriterStub()
-    repository = CostRepository(telemetry_writer=writer)
+async def test_save_api_calls_persists_each_call_with_stage_fallback() -> None:
+    repository = CostRepository()
     conn = AsyncMock()
     timestamp = datetime.now(timezone.utc)
 
@@ -48,13 +21,14 @@ async def test_save_api_calls_records_openrouter_telemetry_only() -> None:
             provider=APIProvider.OPENROUTER,
             timestamp=timestamp,
             cost=0.1,
-            metadata={},
+            metadata={"model": "openai/gpt-5", "operation": "completion"},
         ),
         APICall(
             provider=APIProvider.GOOGLE_PLACES,
             timestamp=timestamp,
             cost=0.2,
-            metadata={},
+            metadata={"queries": 2},
+            stage="enrichment",
         ),
     ]
 
@@ -66,8 +40,12 @@ async def test_save_api_calls_records_openrouter_telemetry_only() -> None:
         conn=conn,
     )
 
-    assert len(writer.calls) == 1
-    assert writer.calls[0]["provider"] == "openrouter"
+    assert conn.execute.await_count == 2
+    first_call = conn.execute.await_args_list[0].args
+    second_call = conn.execute.await_args_list[1].args
+
+    assert first_call[1:5] == ("poster-1", "run-1", "pre_enrichment", "openrouter")
+    assert second_call[1:5] == ("poster-1", "run-1", "enrichment", "google_places")
 
 
 @pytest.mark.asyncio

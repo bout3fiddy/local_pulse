@@ -12,12 +12,9 @@ import {
   SEARCH_RESULTS_LIMIT,
 } from './searchConstants';
 import { resolveSourceEvents } from './sourceEvents';
-import { submitSearchTelemetry } from '@/lib/telemetry';
-import type { ConsentPreferences } from '@/lib/consent';
 import { getSearchFieldId } from '@/components/search/constants';
 
 interface UseLandingSearchOptions {
-  consent: Accessor<ConsentPreferences | null>;
   cityOptions?: Accessor<string[]>;
   cityContextCity?: Accessor<string | null>;
 }
@@ -265,20 +262,8 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     if (searchResultsResource.loading) return;
 
     if (result?.error) {
-      const message = result.error instanceof Error ? result.error.message : SEARCH_ERROR_MESSAGE;
       setSearchError(SEARCH_ERROR_MESSAGE);
       setSearchLoading(false);
-      if (hasSearchableQuery(key.query)) {
-        void submitSearchTelemetry(
-          {
-            query: key.query,
-            resultsCount: 0,
-            status: 'error',
-            errorMessage: message,
-          },
-          options.consent()
-        );
-      }
       return;
     }
 
@@ -286,16 +271,6 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     setSearchResults(result.results);
     startSearchAnimation();
     setSearchLoading(false);
-    if (hasSearchableQuery(result.query)) {
-      void submitSearchTelemetry(
-        {
-          query: result.query,
-          resultsCount: result.results.length,
-          status: 'success',
-        },
-        options.consent()
-      );
-    }
   });
 
   const handleSearchOpen = () => {

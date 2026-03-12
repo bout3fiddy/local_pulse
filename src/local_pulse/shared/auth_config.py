@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from urllib.parse import urljoin
 from typing import Any
 
 from local_pulse.shared.settings import Settings
@@ -19,11 +20,12 @@ class AuthConfigValues:
 
 def auth_config_values_from_settings(resolved: Settings) -> AuthConfigValues:
     """Build auth-config values from a shared Settings object."""
-    if resolved.workos_client_id and not resolved.workos_redirect_uri:
-        raise ValueError("WORKOS_REDIRECT_URI is required when WORKOS_CLIENT_ID is configured")
+    redirect_uri = resolved.workos_redirect_uri
+    if resolved.workos_client_id and not redirect_uri:
+        redirect_uri = urljoin(resolved.site_url.rstrip("/") + "/", "auth/callback")
     return AuthConfigValues(
         workos_client_id=resolved.workos_client_id,
-        redirect_uri=resolved.workos_redirect_uri,
+        redirect_uri=redirect_uri,
     )
 
 

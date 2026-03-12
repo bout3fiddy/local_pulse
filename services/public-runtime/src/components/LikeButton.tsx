@@ -2,7 +2,6 @@ import { batch, createEffect, createMemo, createSignal, onCleanup } from 'solid-
 import { Button } from '@/components/ui';
 import { toggleLike } from '@/lib/api/likes';
 import { getAccessToken, useAuth } from '@/stores/auth';
-import { submitLikeTelemetry } from '@/lib/telemetry';
 import { setLikeIntent, clearLikeIntent } from '@/utils/authIntent';
 import { dispatchPosterLiked, dispatchPosterUnliked } from '@/utils/posterEvents';
 import AuthModal from '@/components/AuthModal';
@@ -87,7 +86,6 @@ function LikeButton(props: LikeButtonProps) {
       const response = await toggleLike(props.posterId, token);
       setLikeState(props.posterId, response);
       if (!previousLiked && response.liked) {
-        void submitLikeTelemetry(props.posterId);
         dispatchPosterLiked(props.posterId);
       } else if (previousLiked && !response.liked) {
         dispatchPosterUnliked(props.posterId);

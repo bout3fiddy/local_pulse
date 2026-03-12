@@ -19,7 +19,6 @@ import {
   setCachedEventDetail,
   subscribeEventDetailInvalidation,
 } from '@/lib/cache/eventDetails';
-import { submitEventDwellTelemetry, submitEventViewTelemetry } from '@/lib/telemetry';
 
 /**
  * Resolved event content accessors.
@@ -257,40 +256,6 @@ export function useEventExpansionUi(event: Accessor<EventSummary>, canEdit: Acce
     setShowShareModal,
     handleShare,
   };
-}
-
-export function useEventExpansionTelemetry(event: Accessor<EventSummary>, open: Accessor<boolean>) {
-  let currentPosterId: string | null = null;
-  let openedAt = 0;
-
-  const recordDwell = (posterId: string | null, startMs: number) => {
-    if (!posterId || startMs <= 0) return;
-    const dwellMs = Date.now() - startMs;
-    if (dwellMs <= 0) return;
-    void submitEventDwellTelemetry(posterId, dwellMs);
-  };
-
-  createEffect(() => {
-    if (!open()) return;
-    const posterId = event().poster_id;
-    if (!posterId) return;
-    if (currentPosterId && currentPosterId !== posterId) {
-      recordDwell(currentPosterId, openedAt);
-    }
-    currentPosterId = posterId;
-    openedAt = Date.now();
-    void submitEventViewTelemetry(posterId);
-  });
-
-  createEffect(() => {
-    if (open()) return;
-    recordDwell(currentPosterId, openedAt);
-    openedAt = 0;
-  });
-
-  onCleanup(() => {
-    recordDwell(currentPosterId, openedAt);
-  });
 }
 
 export function useBackdropClose(open: Accessor<boolean>, onClose: () => void) {

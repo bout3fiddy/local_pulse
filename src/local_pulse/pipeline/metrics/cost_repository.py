@@ -107,12 +107,6 @@ class CostRepository:
     POSTER_COST_PROVIDER_KEYS = POSTER_COST_PROVIDER_KEYS
     POSTER_COST_UPSERT_QUERY = _build_poster_cost_upsert_query()
 
-    def __init__(
-        self,
-        telemetry_writer: "OpenRouterTelemetryWriter | None" = None,
-    ) -> None:
-        self._telemetry_writer = telemetry_writer or OpenRouterTelemetryWriter()
-
     async def save_api_calls(
         self,
         calls: list[APICall],
@@ -148,18 +142,6 @@ class CostRepository:
                 float(call.duration_ms),
                 call.success,
                 call.error_message,
-            )
-
-            if call.provider != APIProvider.OPENROUTER:
-                continue
-
-            await self._telemetry_writer.write(
-                conn=conn,
-                call=call,
-                provider=provider_str,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage_value,
             )
 
     async def update_poster_costs(
@@ -206,85 +188,3 @@ class CostRepository:
             total_cost,
             total_calls,
         )
-
-
-@dataclass(slots=True)
-class OpenRouterTelemetryWriter:
-    """Best-effort OpenRouter telemetry persistence."""
-
-    telemetry_query: str = """
-        INSERT INTO search_telemetry (
-            event_name,
-            route,
-            anon_id,
-            query,
-            results_count,
-            status,
-            error_message,
-            timezone,
-            device_type,
-            browser,
-            language,
-            ip_region,
-            referrer,
-            utm_source,
-            utm_medium,
-            utm_campaign,
-            utm_term,
-            utm_content,
-            event_properties
-        )
-        VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-            $14, $15, $16, $17, $18, $19::jsonb
-        )
-    """
-
-    async def write(
-        self,
-        *,
-        conn: Any,
-        call: APICall,
-        provider: str,
-        poster_id: str,
-        run_id: str,
-        stage: str,
-    ) -> None:
-        event_properties = {
-            "provider": provider,
-            "model": call.metadata.get("model"),
-            "operation": call.metadata.get("operation"),
-            "input_tokens": call.metadata.get("input_tokens", 0),
-            "output_tokens": call.metadata.get("output_tokens", 0),
-            "total_tokens": call.metadata.get("input_tokens", 0)
-            + call.metadata.get("output_tokens", 0),
-            "cost_usd": float(call.cost),
-            "poster_id": poster_id,
-            "run_id": run_id,
-            "stage": stage,
-        }
-        try:
-            await conn.execute(
-                self.telemetry_query,
-                "openrouter_call_completed",
-                f"/pipeline/{stage}",
-                None,
-                "",
-                0,
-                "success" if call.success else "error",
-                call.error_message,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                None,
-                json.dumps(event_properties),
-            )
-        except Exception as exc:  # noqa: BLE001 - best-effort telemetry
-            logger.warning("Failed to record OpenRouter telemetry: %s", exc)

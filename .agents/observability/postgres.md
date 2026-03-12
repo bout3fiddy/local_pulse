@@ -1,11 +1,11 @@
 ---
 owner: platform
-last_verified: 2026-03-11
+last_verified: 2026-03-12
 ---
 
 # Postgres Observability
 
-Use Railway Postgres as the canonical normalized query plane for product usage, acquisition, reliability rollups, and cost trends.
+Use Railway Postgres as the canonical normalized query plane for event inventory, reliability rollups, cost trends, and schema validation.
 
 ## Preflight
 
@@ -31,22 +31,22 @@ Use the actual production DB service name from Railway if it differs from `Postg
 
 ## Target validation
 
-Before running KPI queries, prove that you are on the correct database:
+Before running observability queries, prove that you are on the correct database:
 
 ```bash
 psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "
 select current_database(), current_user, current_schema();
 select
+  to_regclass('public.posters') as posters_table,
   to_regclass('public.events') as events_table,
-  to_regclass('public.search_telemetry') as search_telemetry_table,
-  to_regclass('public.telemetry_rollup_daily') as telemetry_rollup_daily_table;
+  to_regclass('public.entities') as entities_table;
 "
 ```
 
 Interpretation:
 
 - if any of the `to_regclass(...)` checks are `null`, stop and fix the connection target before trusting any query
-- if the Local Pulse app tables are missing, you are on the wrong database
+- if the Local Pulse core tables are missing, you are on the wrong database
 - if the connection target came from an ambient local `DATABASE_URL`, treat that as suspect until it passes the validation above
 - if the URL points at `*.railway.internal` and fails from the local shell, use Railway's DB bridge from [railway.md](railway.md)
 
@@ -54,20 +54,13 @@ Interpretation:
 
 | Metric family | Primary table | Class | Freshness check | Caveat |
 | --- | --- | --- | --- | --- |
-| Product event stream | `search_telemetry` | live raw | `max(created_at)` | 90-day retention only |
 | Event inventory | `events` | live relational | `max(event_datetime)` | inventory count, not popularity |
-| Daily product KPIs | `telemetry_rollup_daily` | external-sync rollup | `max(day)` plus `telemetry_sync_state` | documented with no active in-repo writer |
-| Top queries | `telemetry_rollup_top_queries_daily` | external-sync rollup | `max(day)` | bounded top-N only |
-| Top posters or event pages | `telemetry_rollup_top_posters_weekly` | external-sync rollup | `max(week_start)` | current popularity signal is poster/page level |
-| Rollup freshness | `telemetry_sync_state` | sync metadata | singleton row | latest only |
 | Reliability trend | `ops_sentry_project_stats_daily` | external-sync rollup | `max(day)` | not as fresh as Sentry MCP |
 | Top Sentry issues | `ops_sentry_top_issues_daily` | external-sync rollup | `max(day)` | cached summary only |
 | Unified cost trend | `finance_costs_daily` | external-sync rollup | `max(day)` | daily granularity |
 | Model usage trend | `finance_openrouter_usage_daily` | external-sync rollup | `max(day)` | daily granularity |
-| Acquisition | `ga_daily_acquisition` | external-sync rollup | `max(day)` | GA sessions/users, not edge traffic |
-| Geo and device | `ga_daily_geo_device` | external-sync rollup | `max(day)` | GA semantics apply |
-| Auth user creation proxy | `auth.users` | live relational | `max(created_at)` | new-user creation only, not auth-completion truth |
-| Per-poster API cost summary | `poster_costs` | live aggregate | row presence for affected posters | summary table, not per-call detail |
+| Auth user creation proxy | `auth.users` | live relational | `max(created_at)` | new-user creation only, not active-user truth |
+| Per-poster API cost summary | `poster_costs` | live aggregate | `max(last_updated)` | summary table, not per-call detail |
 | Per-call API cost detail | `api_call_metrics` | live detailed | `max(created_at)` if table is exposed | some prod roles may not expose this table |
 
 ## Shared freshness audit
@@ -77,108 +70,39 @@ Run this before trusting any rollup table:
 ```bash
 psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "
 select
-  (select max(day) from telemetry_rollup_daily) as telemetry_day,
-  (select max(day) from ga_daily_acquisition) as ga_day,
   (select max(day) from ops_sentry_project_stats_daily) as sentry_day,
   (select max(day) from finance_costs_daily) as finance_day,
-  (select last_success_at from telemetry_sync_state where id = 1) as telemetry_last_success_at;
+  (select max(day) from finance_openrouter_usage_daily) as openrouter_day,
+  (select max(last_updated) from poster_costs) as poster_costs_last_updated,
+  (select max(created_at) from api_call_metrics) as api_call_metrics_last_seen,
+  (select max(event_datetime) from events) as max_event_datetime;
 "
 ```
 
 Interpretation:
 
-- if `last_success_at` is stale or null, treat rollups as suspect
 - if `max(day)` trails the requested window, say so explicitly
-- if `ga_day` is null, acquisition rollups are unavailable for that period
-- when rollups are stale, fall back to raw `search_telemetry` or upstream systems
+- if `poster_costs_last_updated` or `api_call_metrics_last_seen` are null, poster-level cost detail may be unavailable
+- `events` remains usable for inventory even when the rollup tables are stale
 
-## Raw vs rollup rules
+## Rules
 
-- Use `search_telemetry` for event-level investigation and raw search-quality checks.
-- Use `telemetry_rollup_daily` for stable daily KPI comparisons.
-- Use GA rollups for acquisition, sessions, geo, and device questions.
+- Use `events` for inventory and upcoming supply questions.
 - Use `ops_sentry_*` only for historical summaries, not live incident response.
 - Use `finance_*` for cost trend reporting, not for exact invoice reconciliation.
+- Active users, search quality, acquisition, geo/device mix, and page-popularity metrics are intentionally unsupported after telemetry retirement unless a new documented source exists.
 - If a query returns zero rows or all-null aggregates for the requested window, check `max(day)` or `max(created_at)` before reporting it as true zero activity.
 
 ## Fallback matrix when Postgres is stale or sparse
 
 | Need | First choice | If stale | If still unavailable |
 | --- | --- | --- | --- |
-| Product KPIs and search quality | `telemetry_rollup_daily` | `search_telemetry` | Say the section is unavailable for the requested window |
-| Acquisition, geo, device | `ga_daily_*` rollups | none inside Postgres | Use Cloudflare only for traffic context and say user/acquisition data is unavailable |
 | Reliability trend | `ops_sentry_*` rollups | Sentry MCP | Use Railway logs for current symptoms and say historical Sentry rollups are stale |
 | Spend and model usage | `finance_*` rollups | upstream vendor surfaces | Say the spend section is unavailable from Postgres |
 | Event inventory | `events` | n/a | If `events` is present, this remains live even when rollups are stale |
-| Event or poster popularity | `telemetry_rollup_top_posters_weekly` | none inside Postgres | Say popularity is unavailable or stale rather than inferring it |
+| Event or poster popularity | none in current Postgres schema | Cloudflare path mix only as traffic context | Say popularity is unavailable rather than inferring it |
 
 ## Query recipes
-
-### Active users and product KPIs
-
-```bash
-psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "
-select day, active_users, searches, views, likes, uploads_completed, auth_completed,
-       zero_result_searches, total_searches
-from telemetry_rollup_daily
-where day >= date '2026-03-01' and day < date '2026-03-08'
-order by day;
-"
-```
-
-### Zero-result rate
-
-```bash
-psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "
-select day,
-       zero_result_searches,
-       total_searches,
-       round(100.0 * zero_result_searches / nullif(total_searches, 0), 2) as zero_result_rate_pct
-from telemetry_rollup_daily
-where day >= date '2026-03-01' and day < date '2026-03-08'
-order by day;
-"
-```
-
-### Raw search failures from `search_telemetry`
-
-```bash
-psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "
-select date_trunc('hour', created_at) as hour,
-       count(*) filter (where event_name = 'search_submitted') as searches,
-       count(*) filter (where status = 'error') as search_errors,
-       count(*) filter (where event_name = 'search_submitted' and coalesce(results_count, 0) = 0) as zero_result_searches
-from search_telemetry
-where created_at >= timestamptz '2026-03-01T00:00:00Z'
-  and created_at < timestamptz '2026-03-08T00:00:00Z'
-group by 1
-order by 1;
-"
-```
-
-### Top queries
-
-```bash
-psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "
-select day, query, search_count, unique_searchers
-from telemetry_rollup_top_queries_daily
-where day >= date '2026-03-01' and day < date '2026-03-08'
-order by day desc, search_count desc
-limit 50;
-"
-```
-
-### Top posters
-
-```bash
-psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "
-select week_start, poster_id, views, likes, unique_viewers
-from telemetry_rollup_top_posters_weekly
-where week_start >= date '2026-02-17'
-order by week_start desc, views desc
-limit 50;
-"
-```
 
 ### Event inventory
 
@@ -192,44 +116,16 @@ from events;
 "
 ```
 
-### Most visited event or poster pages
-
-Use `telemetry_rollup_top_posters_weekly` as the current page-popularity proxy:
+### Upcoming event concentration
 
 ```bash
 psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "
-select week_start, poster_id, views, likes, unique_viewers
-from telemetry_rollup_top_posters_weekly
-where week_start >= date '2026-02-17'
-order by week_start desc, views desc
-limit 25;
-"
-```
-
-If you need event-level popularity rather than poster/page popularity, say that the current tracked rollup is poster-based.
-
-If the current week returns no rows, check `max(week_start)` before reporting that there was no page activity.
-
-### Acquisition by source, medium, campaign
-
-```bash
-psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "
-select day, source, medium, campaign, sessions, active_users, new_users,
-       engaged_sessions, avg_session_duration
-from ga_daily_acquisition
-where day >= date '2026-03-01' and day < date '2026-03-08'
-order by day, sessions desc;
-"
-```
-
-### Geo and device mix
-
-```bash
-psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "
-select day, country, region, device_category, sessions, active_users, new_users
-from ga_daily_geo_device
-where day >= date '2026-03-01' and day < date '2026-03-08'
-order by day, sessions desc;
+select coalesce(location, '(unknown)') as location,
+       count(*) filter (where event_datetime >= now()) as upcoming_events
+from events
+group by 1
+order by upcoming_events desc, location asc
+limit 10;
 "
 ```
 
@@ -258,7 +154,7 @@ limit 50;
 
 ```bash
 psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "
-select day, vendor, service, cost_usd, currency
+select day, vendor, service, cost_usd
 from finance_costs_daily
 where day >= date '2026-03-01' and day < date '2026-03-08'
 order by day, vendor, service;
@@ -267,35 +163,44 @@ order by day, vendor, service;
 
 ```bash
 psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "
-select day, model, requests, prompt_tokens, completion_tokens, total_tokens, cost_usd, cache_hit_rate
+select day, model, requests, total_tokens, cost_usd
 from finance_openrouter_usage_daily
 where day >= date '2026-03-01' and day < date '2026-03-08'
-order by day, cost_usd desc;
+order by day, model;
 "
 ```
 
-### Per-poster API cost detail
-
-Prefer the aggregate summary table that is exposed to the prod read path:
+### Poster and API cost detail
 
 ```bash
 psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "
-select poster_id, total_cost_usd, llm_cost_usd, cse_cost_usd, places_cost_usd,
-       spotify_cost_usd, tokens_input_total, tokens_output_total
+select poster_id, total_cost_usd, llm_cost_usd, last_updated
 from poster_costs
-order by total_cost_usd desc nulls last
-limit 100;
+order by last_updated desc
+limit 25;
 "
 ```
 
-If your role exposes `api_call_metrics`, you can use it for per-call drill-down. Do not assume it is available on every prod credential.
+```bash
+psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "
+select created_at, poster_id, provider, model, cost_usd, success
+from api_call_metrics
+order by created_at desc
+limit 50;
+"
+```
 
-## Caveats
+### Unsupported product-metrics call
 
-- `search_telemetry.user_id` is legacy/unused; user analysis is anon-id and rollup driven.
-- Raw telemetry retention is limited to 90 days.
-- Multiple rollup tables are documented as having no active in-repo writer; always include freshness evidence.
-- `ga_daily_*` answers sessions and acquisition, not Cloudflare edge requests.
-- `ops_sentry_*` is cached reliability context, not live incident truth.
-- Zero rows in the requested window can mean stale ingestion rather than true zero usage.
-- `auth.users` can support new-user creation checks, but not auth-completion truth.
+```text
+Primary source: none
+Freshness: self-rolled telemetry and GA-derived acquisition tables are retired
+Metric: active users, searches, zero-result rate, acquisition, geo/device mix, and page popularity
+Result: unavailable by design until a new trusted source is introduced
+Caveat: do not substitute Cloudflare request counts as product-user truth
+```
+
+## Notes
+
+- Cloudflare request counts are not equal to Postgres user/session concepts.
+- Self-rolled telemetry and GA-derived acquisition tables are retired and should not be reintroduced without an explicit replacement plan.

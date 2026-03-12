@@ -160,6 +160,19 @@ def test_schema_bootstrap_matches_post_vector_baseline() -> None:
     assert "embedding_mobilenet vector" not in bootstrap_schema
 
 
+def test_schema_bootstrap_excludes_retired_telemetry_and_consent_tables() -> None:
+    bootstrap_schema = Path("platform/database/postgres/migrations/00000000000001_schema.sql").read_text()
+
+    assert "CREATE TABLE IF NOT EXISTS search_telemetry" not in bootstrap_schema
+    assert "CREATE TABLE IF NOT EXISTS consent_records" not in bootstrap_schema
+    assert "CREATE TABLE IF NOT EXISTS telemetry_rollup_daily" not in bootstrap_schema
+    assert "CREATE TABLE IF NOT EXISTS telemetry_rollup_top_queries_daily" not in bootstrap_schema
+    assert "CREATE TABLE IF NOT EXISTS telemetry_rollup_top_posters_weekly" not in bootstrap_schema
+    assert "CREATE TABLE IF NOT EXISTS telemetry_sync_state" not in bootstrap_schema
+    assert "CREATE TABLE IF NOT EXISTS ga_daily_acquisition" not in bootstrap_schema
+    assert "CREATE TABLE IF NOT EXISTS ga_daily_geo_device" not in bootstrap_schema
+
+
 def test_migrations_do_not_reference_supabase_storage_tables() -> None:
     search_telemetry_migration = Path(
         "platform/database/postgres/migrations/20260102102538_add_search_telemetry.sql"
@@ -195,6 +208,21 @@ def test_search_telemetry_migration_preserves_applied_rls_checksum() -> None:
     ).read_text()
 
     assert "ALTER TABLE search_telemetry ENABLE ROW LEVEL SECURITY;" in search_telemetry_migration
+
+
+def test_drop_migration_retires_legacy_telemetry_and_consent_tables() -> None:
+    drop_migration = Path(
+        "platform/database/postgres/migrations/20260312110000_drop_retired_telemetry_and_consent_tables.sql"
+    ).read_text()
+
+    assert "DROP TABLE IF EXISTS search_telemetry CASCADE;" in drop_migration
+    assert "DROP TABLE IF EXISTS consent_records CASCADE;" in drop_migration
+    assert "DROP TABLE IF EXISTS telemetry_rollup_daily CASCADE;" in drop_migration
+    assert "DROP TABLE IF EXISTS telemetry_rollup_top_queries_daily CASCADE;" in drop_migration
+    assert "DROP TABLE IF EXISTS telemetry_rollup_top_posters_weekly CASCADE;" in drop_migration
+    assert "DROP TABLE IF EXISTS telemetry_sync_state CASCADE;" in drop_migration
+    assert "DROP TABLE IF EXISTS ga_daily_acquisition CASCADE;" in drop_migration
+    assert "DROP TABLE IF EXISTS ga_daily_geo_device CASCADE;" in drop_migration
 
 
 def test_applied_migration_checksums_remain_immutable() -> None:

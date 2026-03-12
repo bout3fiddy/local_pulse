@@ -50,15 +50,6 @@ describe('layout components', () => {
     expect(screen.getByTestId('section-content').closest('section')?.className).toContain('custom-section');
   });
 
-  it('triggers privacy settings from footer', () => {
-    const onPrivacySettings = vi.fn();
-    render(() => <Footer onPrivacySettings={onPrivacySettings} />);
-
-    fireEvent.click(screen.getByRole('button', { name: /privacy settings/i }));
-
-    expect(onPrivacySettings).toHaveBeenCalled();
-  });
-
   it('places MCP link in Developers instead of Legal', () => {
     render(() => <Footer />);
 

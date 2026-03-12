@@ -10,7 +10,6 @@ import {
   uploadIngestionMedia,
   type IngestionUploadResponse,
 } from '@/lib/api';
-import { submitUploadCompletedTelemetry, submitUploadStartedTelemetry } from '@/lib/telemetry';
 import { dispatchPosterPublished } from '@/utils/posterEvents';
 import { buildUploadFormData, resolveUploadMedia } from './uploadHelpers';
 import { buildDraftPayload } from './draftHelpers';
@@ -213,7 +212,6 @@ export function useUploadProgressFlow(options: UseUploadProgressFlowOptions): {
         setPhase('complete');
         options.onUpdate({ progress: 100, uploading: false });
         dispatchPosterPublished(status.poster_id);
-        void submitUploadCompletedTelemetry(status.poster_id);
 
         const draftId = options.getDraftId();
         if (draftId) {
@@ -272,7 +270,6 @@ export function useUploadProgressFlow(options: UseUploadProgressFlowOptions): {
 
     options.onUpdate({ uploading: true, progress: 0, error: null });
     setPhase('uploading');
-    void submitUploadStartedTelemetry(UPLOAD_SOURCE_MODAL);
 
     try {
       const resolved = await resolveUploadMedia(options.getState(), {

@@ -4,7 +4,6 @@ import { consumeLikeIntent } from '@/utils/authIntent';
 import { toggleLike } from '@/lib/api/likes';
 import { setLikeState } from '@/stores/likes';
 import { getAccessToken } from '@/stores/auth';
-import { submitLikeTelemetry } from '@/lib/telemetry';
 import { dispatchPosterLiked } from '@/utils/posterEvents';
 
 /**
@@ -29,7 +28,6 @@ export function useLikeIntentConsumer(user: Accessor<unknown | null>): void {
         const response = await toggleLike(pendingPosterId, token);
         setLikeState(pendingPosterId, response);
         if (response.liked) {
-          void submitLikeTelemetry(pendingPosterId);
           dispatchPosterLiked(pendingPosterId);
         }
       } catch {

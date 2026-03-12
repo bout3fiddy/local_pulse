@@ -20,15 +20,11 @@ from local_pulse.public_runtime.constants import (
     MAX_LIKE_STATUS_BATCH,
 )
 from local_pulse.public_runtime.models import EventDetail, EventSummary, PosterMedia
-from local_pulse.public_runtime.repositories.consent_repository import ConsentRepository
 from local_pulse.public_runtime.repositories.event_query_repository import EventQueryRepository
 from local_pulse.public_runtime.repositories.like_repository import LikeRepository
 from local_pulse.public_runtime.repositories.poster_media_repository import PosterMediaRepository
 from local_pulse.public_runtime.repositories.poster_repository import PosterRepository
 from local_pulse.public_runtime.repositories.profile_repository import ProfileRepository
-from local_pulse.public_runtime.repositories.search_telemetry_repository import (
-    SearchTelemetryRepository,
-)
 from local_pulse.public_runtime.serializers.event_detail import (
     build_event_detail_from_search_blob,
     build_mock_event_detail,
@@ -209,8 +205,6 @@ class _FrontendRepositories(TypedDict):
     poster_media_repo: PosterMediaRepository
     like_repo: LikeRepository
     profile_repo: ProfileRepository
-    consent_repo: ConsentRepository
-    search_telemetry_repo: SearchTelemetryRepository
 
 
 FRONTEND_REPOSITORY_REGISTRY: ServiceRegistry = {
@@ -219,8 +213,6 @@ FRONTEND_REPOSITORY_REGISTRY: ServiceRegistry = {
     "poster_media_repo": PosterMediaRepository,
     "like_repo": LikeRepository,
     "profile_repo": ProfileRepository,
-    "consent_repo": ConsentRepository,
-    "search_telemetry_repo": SearchTelemetryRepository,
 }
 
 
@@ -241,8 +233,6 @@ class Database(AsyncDatabaseFacade):
         self._poster_media_repo: PosterMediaRepository | None = None
         self._like_repo: LikeRepository | None = None
         self._profile_repo: ProfileRepository | None = None
-        self._consent_repo: ConsentRepository | None = None
-        self._search_telemetry_repo: SearchTelemetryRepository | None = None
         self._search_dictionary_service: SearchDictionaryService | None = None
 
     def _initialize_repositories(self) -> None:
@@ -257,8 +247,6 @@ class Database(AsyncDatabaseFacade):
         self._poster_media_repo = repositories["poster_media_repo"]
         self._like_repo = repositories["like_repo"]
         self._profile_repo = repositories["profile_repo"]
-        self._consent_repo = repositories["consent_repo"]
-        self._search_telemetry_repo = repositories["search_telemetry_repo"]
         self._search_dictionary_service = SearchDictionaryService(self._event_queries)
 
     def _ensure_repositories(self) -> None:
@@ -270,8 +258,6 @@ class Database(AsyncDatabaseFacade):
             or self._poster_media_repo is None
             or self._like_repo is None
             or self._profile_repo is None
-            or self._consent_repo is None
-            or self._search_telemetry_repo is None
         ):
             self._initialize_repositories()
 
@@ -323,8 +309,6 @@ class Database(AsyncDatabaseFacade):
         self._poster_media_repo = None
         self._like_repo = None
         self._profile_repo = None
-        self._consent_repo = None
-        self._search_telemetry_repo = None
         self._search_dictionary_service = None
         logger.info("Database connection pool closed")
 
@@ -941,37 +925,6 @@ class Database(AsyncDatabaseFacade):
         """Update city preferences in the user_profiles table."""
         self._ensure_repositories()
         await self._profile_repo.update_cities(user_id, cities)  # type: ignore[union-attr]
-
-    async def record_consent(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """Persist a consent record for audit purposes."""
-        self._ensure_repositories()
-        record_start = start_timer()
-        record = await self._consent_repo.insert_consent_record(  # type: ignore[union-attr]
-            payload
-        )
-        log_timing(logger=logger, label="db.consent.insert", start=record_start)
-        return record
-
-    async def fetch_consent_by_token_hash(self, token_hash: str) -> dict[str, Any] | None:
-        """Fetch the latest consent record for a token hash."""
-        self._ensure_repositories()
-        fetch_start = start_timer()
-        record = await self._consent_repo.fetch_by_token_hash(  # type: ignore[union-attr]
-            token_hash
-        )
-        log_timing(logger=logger, label="db.consent.fetch", start=fetch_start)
-        return record
-
-    async def record_product_telemetry(self, payload: dict[str, Any]) -> None:
-        """Persist anonymized product telemetry payload."""
-        self._ensure_repositories()
-        await self._search_telemetry_repo.insert_telemetry(payload)  # type: ignore[union-attr]
-
-    async def delete_telemetry_by_anon_id(self, anon_id: str) -> None:
-        """Delete telemetry rows for a given anonymous id."""
-        self._ensure_repositories()
-        await self._search_telemetry_repo.delete_by_anon_id(anon_id)  # type: ignore[union-attr]
-
 
 # Global database instance
 

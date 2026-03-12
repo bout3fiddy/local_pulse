@@ -130,9 +130,9 @@ After connecting, validate the target before running observability queries:
 
 ```sql
 select
+  to_regclass('public.posters') as posters_table,
   to_regclass('public.events') as events_table,
-  to_regclass('public.search_telemetry') as search_telemetry_table,
-  to_regclass('public.telemetry_rollup_daily') as telemetry_rollup_daily_table;
+  to_regclass('public.entities') as entities_table;
 ```
 
 Prefer direct `psql "${DATABASE_URL}"` only after you have verified that the URL lands on the same app database.

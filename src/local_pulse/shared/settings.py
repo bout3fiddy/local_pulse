@@ -15,7 +15,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from local_pulse.shared.config.domains import (
     AnalyticsDomain,
     AuthDomain,
-    ConsentCookieDomain,
     DedupeDomain,
     EnrichmentDomain,
     ExternalApiDomain,
@@ -52,7 +51,6 @@ DEFAULT_OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_OPENROUTER_ANALYTICS_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_OPENROUTER_ANALYTICS_DAYS = 30
 DEFAULT_SENTRY_API_BASE_URL = "https://sentry.io/api/0"
-DEFAULT_GA4_API_BASE_URL = "https://analyticsdata.googleapis.com/v1beta"
 DEFAULT_SPOTIFY_WEB_BASE_URL = "https://open.spotify.com"
 DEFAULT_SPOTIFY_EMBED_BASE_URL = "https://open.spotify.com/embed"
 DEFAULT_SPOTIFY_API_BASE_URL = "https://api.spotify.com/v1"
@@ -130,10 +128,6 @@ DEFAULT_INGESTION_PATH_PREFIX = "/ingestion"
 DEFAULT_TIMEZONE = "UTC"
 DEFAULT_CURRENCY = "USD"
 DEFAULT_GCP_PROJECT_ID = "local-dev-project"
-DEFAULT_CONSENT_COOKIE_NAME = "localpulse_consent"
-DEFAULT_CONSENT_COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "lax"
-DEFAULT_CONSENT_COOKIE_SECURE = True
-DEFAULT_CONSENT_COOKIE_PATH = "/"
 DEFAULT_ANALYTICS_TIMEZONE = "Europe/Amsterdam"
 DEFAULT_SENTRY_ORG_SLUG = "sentry-org-placeholder"
 DEFAULT_SENTRY_PROJECT_SLUG = "sentry-project-placeholder"
@@ -143,17 +137,11 @@ DEFAULT_GCP_BILLING_DATASET = "gcp_billing_dataset_placeholder"
 DEFAULT_GCP_BILLING_TABLE = "gcp_billing_table_placeholder"
 DEFAULT_GCP_BILLING_ACCOUNT_ID = "gcp_billing_account_placeholder"
 DEFAULT_GCP_BILLING_ACCESS_TOKEN = "gcp-billing-access-token-placeholder"  # nosec B105
-DEFAULT_GA4_PROPERTY_ID = "ga4-property-placeholder"
-DEFAULT_GA4_ACCESS_TOKEN = "ga4-access-token-placeholder"  # nosec B105
 DEFAULT_FIXED_COST_OPENAI_CODEX_MONTHLY_EUR = 229.0
 DEFAULT_FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD = 60.0
 SECONDS_PER_MINUTE = 60
 MINUTES_PER_HOUR = 60
 HOURS_PER_DAY = 24
-CONSENT_COOKIE_MAX_AGE_DAYS = 180
-DEFAULT_CONSENT_COOKIE_MAX_AGE_SECONDS = (
-    SECONDS_PER_MINUTE * MINUTES_PER_HOUR * HOURS_PER_DAY * CONSENT_COOKIE_MAX_AGE_DAYS
-)
 QUOTED_VALUE_MIN_LENGTH = 2
 
 
@@ -263,45 +251,6 @@ class Settings(BaseSettings):
         DEFAULT_FRONTEND_DIST_DIR,
         description="Filesystem path to built frontend assets (Vite dist).",
         validation_alias=AliasChoices("FRONTEND_DIST_DIR", "FRONTEND_DIST_PATH"),
-    )
-
-    # ---------------------------------------------------------------------
-    # Consent cookie configuration
-    # ---------------------------------------------------------------------
-
-    consent_cookie_name: str = Field(
-        DEFAULT_CONSENT_COOKIE_NAME,
-        description="Cookie name used to store consent token.",
-        min_length=1,
-        max_length=128,
-        validation_alias=AliasChoices("CONSENT_COOKIE_NAME", "CONSENT_COOKIE"),
-    )
-    consent_cookie_max_age_seconds: int = Field(
-        DEFAULT_CONSENT_COOKIE_MAX_AGE_SECONDS,
-        description="Consent cookie max-age in seconds.",
-        gt=0,
-        validation_alias="CONSENT_COOKIE_MAX_AGE_SECONDS",
-    )
-    consent_cookie_samesite: Literal["lax", "strict", "none"] = Field(
-        DEFAULT_CONSENT_COOKIE_SAMESITE,
-        description="SameSite policy for consent cookie.",
-        validation_alias="CONSENT_COOKIE_SAMESITE",
-    )
-    consent_cookie_secure: bool = Field(
-        DEFAULT_CONSENT_COOKIE_SECURE,
-        description="Whether the consent cookie is marked Secure.",
-        validation_alias="CONSENT_COOKIE_SECURE",
-    )
-    consent_cookie_domain: str | None = Field(
-        default=None,
-        description="Optional domain for consent cookie (defaults to host-only).",
-        validation_alias="CONSENT_COOKIE_DOMAIN",
-    )
-    consent_cookie_path: str = Field(
-        DEFAULT_CONSENT_COOKIE_PATH,
-        description="Path scope for consent cookie.",
-        min_length=1,
-        validation_alias="CONSENT_COOKIE_PATH",
     )
 
     # ---------------------------------------------------------------------
@@ -456,21 +405,6 @@ class Settings(BaseSettings):
         DEFAULT_GCP_BILLING_ACCESS_TOKEN,
         description="Access token for BigQuery API (placeholder until configured).",
         validation_alias=AliasChoices("GCP_BILLING_ACCESS_TOKEN"),
-    )
-    ga4_api_base_url: str = Field(
-        DEFAULT_GA4_API_BASE_URL,
-        description="Base URL for GA4 Data API.",
-        validation_alias=AliasChoices("GA4_API_BASE_URL", "GA4_BASE_URL"),
-    )
-    ga4_property_id: str = Field(
-        DEFAULT_GA4_PROPERTY_ID,
-        description="GA4 property id.",
-        validation_alias=AliasChoices("GA4_PROPERTY_ID", "GA4_PROPERTY"),
-    )
-    ga4_access_token: str | None = Field(
-        DEFAULT_GA4_ACCESS_TOKEN,
-        description="GA4 Data API access token (placeholder until configured).",
-        validation_alias=AliasChoices("GA4_ACCESS_TOKEN"),
     )
 
     # ---------------------------------------------------------------------
@@ -1000,14 +934,6 @@ class Settings(BaseSettings):
                 ingestion_path_prefix=self.ingestion_path_prefix,
                 frontend_dist_dir=self.frontend_dist_dir,
             ),
-            consent_cookie=ConsentCookieDomain(
-                consent_cookie_name=self.consent_cookie_name,
-                consent_cookie_max_age_seconds=self.consent_cookie_max_age_seconds,
-                consent_cookie_samesite=self.consent_cookie_samesite,
-                consent_cookie_secure=self.consent_cookie_secure,
-                consent_cookie_domain=self.consent_cookie_domain,
-                consent_cookie_path=self.consent_cookie_path,
-            ),
             analytics=AnalyticsDomain(
                 analytics_raw_retention_days=self.analytics_raw_retention_days,
                 analytics_dashboard_min_days=self.analytics_dashboard_min_days,
@@ -1030,9 +956,6 @@ class Settings(BaseSettings):
                 gcp_billing_table=self.gcp_billing_table,
                 gcp_billing_account_id=self.gcp_billing_account_id,
                 gcp_billing_access_token=self.gcp_billing_access_token,
-                ga4_api_base_url=self.ga4_api_base_url,
-                ga4_property_id=self.ga4_property_id,
-                ga4_access_token=self.ga4_access_token,
             ),
             external_apis=ExternalApiDomain(
                 google_places_api_url=self.google_places_api_url,

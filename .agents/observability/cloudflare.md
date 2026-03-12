@@ -189,7 +189,7 @@ Rules:
 
 - Treat Web Analytics and Observatory as dashboard-first surfaces unless you already have a machine-readable export path for the account.
 - Report them as browser-performance corroboration, not as product-user truth.
-- If Web Analytics and Postgres disagree, keep users/sessions on the Postgres or GA side and keep requests on the Cloudflare side.
+- If Web Analytics and the rest of the stack disagree, keep requests on the Cloudflare side and call out that Local Pulse does not currently maintain a first-party user analytics source.
 
 ## Bot traffic
 
@@ -210,5 +210,4 @@ Rules:
 
 1. Cloudflare GraphQL for structured traffic questions.
 2. Web Analytics or Observatory for browser/performance corroboration.
-3. Postgres `ga_daily_*` for acquisition/user context.
-4. Railway and Sentry only after you confirm the issue is not purely traffic or browser-side.
+3. Railway and Sentry only after you confirm the issue is not purely traffic or browser-side.

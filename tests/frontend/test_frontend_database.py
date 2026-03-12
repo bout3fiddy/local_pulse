@@ -43,8 +43,6 @@ def db() -> Database:
     database._poster_media_repo = poster_media_repo
     database._like_repo = MagicMock()
     database._profile_repo = MagicMock()
-    database._consent_repo = MagicMock()
-    database._search_telemetry_repo = MagicMock()
     return database
 
 
@@ -75,8 +73,6 @@ def test_initialize_repositories_sets_instances() -> None:
     assert database._poster_media_repo is not None
     assert database._like_repo is not None
     assert database._profile_repo is not None
-    assert database._consent_repo is not None
-    assert database._search_telemetry_repo is not None
 
 
 def test_ensure_repositories_initializes_missing() -> None:
@@ -87,8 +83,6 @@ def test_ensure_repositories_initializes_missing() -> None:
     database._poster_media_repo = None
     database._like_repo = None
     database._profile_repo = None
-    database._consent_repo = None
-    database._search_telemetry_repo = None
     called = {"initialized": False}
 
     def _initialize() -> None:
@@ -845,7 +839,6 @@ async def test_disconnect_resets_repositories() -> None:
     database._like_repo = object()
     database._profile_repo = object()
     database._consent_repo = object()
-    database._search_telemetry_repo = object()
 
     await database.disconnect()
 
@@ -1008,53 +1001,3 @@ async def test_get_user_likes_formats_rows(db: Database) -> None:
             "liked_at": "2024-01-02",
         }
     ]
-
-
-@pytest.mark.asyncio
-async def test_record_consent_calls_repo(db: Database) -> None:
-    db._ensure_repositories = lambda: None  # type: ignore[assignment]
-    db._consent_repo.insert_consent_record = AsyncMock(return_value={"id": 1})
-
-    result = await db.record_consent({"foo": "bar"})
-
-    assert result == {"id": 1}
-
-
-@pytest.mark.asyncio
-async def test_fetch_consent_by_token_hash_returns_record(db: Database) -> None:
-    db._ensure_repositories = lambda: None  # type: ignore[assignment]
-    db._consent_repo.fetch_by_token_hash = AsyncMock(return_value={"id": 2})
-
-    result = await db.fetch_consent_by_token_hash("token-hash")
-
-    assert result == {"id": 2}
-
-
-@pytest.mark.asyncio
-async def test_record_product_telemetry_calls_repo(db: Database) -> None:
-    db._ensure_repositories = lambda: None  # type: ignore[assignment]
-    called: dict[str, Any] = {}
-
-    async def _insert(payload: dict[str, Any]) -> None:
-        called["payload"] = payload
-
-    db._search_telemetry_repo.insert_telemetry = _insert
-
-    await db.record_product_telemetry({"event_name": "x"})
-
-    assert called["payload"]["event_name"] == "x"
-
-
-@pytest.mark.asyncio
-async def test_delete_telemetry_by_anon_id_calls_repo(db: Database) -> None:
-    db._ensure_repositories = lambda: None  # type: ignore[assignment]
-    called: dict[str, Any] = {}
-
-    async def _delete(anon_id: str) -> None:
-        called["anon_id"] = anon_id
-
-    db._search_telemetry_repo.delete_by_anon_id = _delete
-
-    await db.delete_telemetry_by_anon_id("anon-1")
-
-    assert called["anon_id"] == "anon-1"

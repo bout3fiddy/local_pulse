@@ -1,7 +1,7 @@
 # Local Pulse Database Documentation
 
 > **Data Dictionary** for the Local Pulse event poster platform.
-> Last updated: 2026-02-08
+> Last updated: 2026-03-12
 
 ## Table of Contents
 
@@ -18,7 +18,7 @@
 
 ## Overview
 
-Local Pulse uses **Supabase** (PostgreSQL) as its database. The system processes event posters through an AI pipeline that extracts event information.
+Local Pulse uses **PostgreSQL** as its database. Production currently runs on Railway Postgres, and local development uses the repo's Docker-backed Postgres stack. The system processes event posters through an AI pipeline that extracts event information.
 
 ### Architecture
 
@@ -125,19 +125,11 @@ USER UPLOADS POSTER IMAGE
 | `poster_costs` | Cost per poster | enrichment | - |
 | `entity_cache` | Cached entity lookups | enrichment | enrichment |
 | `event_types_registry` | Event type definitions | enrichment | enrichment |
-| `search_telemetry` | Product analytics (restricted) | frontend | analytics tooling |
-| `telemetry_rollup_daily` | Daily telemetry rollups (restricted) | analytics rollup job | analytics tooling |
-| `telemetry_rollup_top_queries_daily` | Top queries rollups (restricted) | analytics rollup job | analytics tooling |
-| `telemetry_rollup_top_posters_weekly` | Top posters rollups (restricted) | analytics rollup job | analytics tooling |
-| `telemetry_sync_state` | Analytics sync state (restricted) | analytics sync runtime | analytics tooling |
 | `ops_sentry_project_stats_daily` | Daily Sentry project stats (restricted) | analytics ingest job | analytics tooling |
 | `ops_sentry_top_issues_daily` | Daily Sentry top issues (restricted) | analytics ingest job | analytics tooling |
 | `finance_costs_daily` | Unified daily costs (restricted) | analytics ingest job | analytics tooling |
 | `finance_gcp_costs_daily` | Daily GCP billing rollups (restricted) | analytics ingest job | analytics tooling |
 | `finance_openrouter_usage_daily` | Daily OpenRouter usage (restricted) | analytics ingest job | analytics tooling |
-| `ga_daily_acquisition` | Daily GA4 acquisition rollups (restricted) | analytics ingest job | analytics tooling |
-| `ga_daily_geo_device` | Daily GA4 geo/device rollups (restricted) | analytics ingest job | analytics tooling |
-| `consent_records` | Consent audit trail (restricted) | frontend | analytics tooling |
 
 ### Foreign Key Relationships
 
@@ -351,7 +343,7 @@ user_profiles (id)
 | Column | Type | Description |
 |--------|------|-------------|
 | `id` | UUID (PK) | Like record ID |
-| `user_id` | UUID (FK) | Supabase auth user ID |
+| `user_id` | UUID (FK) | Current authenticated user ID |
 | `poster_id` | UUID (FK) | Which poster was liked |
 | `created_at` | TIMESTAMPTZ | When liked |
 
@@ -371,7 +363,7 @@ user_profiles (id)
 
 | Column | Type | Description |
 |--------|------|-------------|
-| `id` | UUID (PK) | Matches Supabase auth.users.id |
+| `id` | UUID (PK) | Canonical application user id |
 | `email` | TEXT | User email |
 | `display_name` | TEXT | Public name |
 | `avatar_url` | TEXT | Profile picture URL |
@@ -430,147 +422,20 @@ user_profiles (id)
 
 ---
 
-### `search_telemetry`
+### Retired analytics tables
 
-> **Product analytics (restricted).** Anonymized product telemetry for audit/compliance.
+The following historical tables were part of an earlier self-rolled telemetry and GA reporting stack and are no longer part of the supported schema:
 
-**Written by:**
-- `services/public-runtime/api/event_routes.py`
+- `search_telemetry`
+- `telemetry_rollup_daily`
+- `telemetry_rollup_top_queries_daily`
+- `telemetry_rollup_top_posters_weekly`
+- `telemetry_sync_state`
+- `ga_daily_acquisition`
+- `ga_daily_geo_device`
+- `consent_records`
 
-**Read by:**
-- Admin tooling only (service role)
-
-**Columns:**
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `id` | UUID (PK) | Telemetry record ID |
-| `created_at` | TIMESTAMPTZ | When the event was recorded |
-| `event_name` | TEXT | Event name (`search_submitted`, `event_viewed`, `event_liked`, etc.) |
-| `route` | TEXT | Client route (path + hash) |
-| `user_id` | UUID | Legacy/unused (no user association) |
-| `anon_id` | TEXT | Anonymous client id (nullable; opt-in only) |
-| `query` | TEXT | Search query text (opt-in only; empty for non-search events) |
-| `results_count` | INTEGER | Number of results returned (search only) |
-| `status` | TEXT | `success` or `error` (search only) |
-| `error_message` | TEXT | Error details if failed (search only) |
-| `timezone` | TEXT | Client timezone (opt-in only) |
-| `device_type` | TEXT | Client device type (opt-in only) |
-| `browser` | TEXT | Client browser label (opt-in only) |
-| `language` | TEXT | Client language (opt-in only) |
-| `location` | JSONB | Optional precise location (opt-in + location enabled) |
-| `ip_region` | TEXT | IP-derived region (coarse) |
-| `referrer` | TEXT | Document referrer (opt-in only) |
-| `utm_source` | TEXT | UTM source (opt-in only) |
-| `utm_medium` | TEXT | UTM medium (opt-in only) |
-| `utm_campaign` | TEXT | UTM campaign (opt-in only) |
-| `utm_term` | TEXT | UTM term (opt-in only) |
-| `utm_content` | TEXT | UTM content (opt-in only) |
-| `event_properties` | JSONB | Optional event metadata (opt-in only) |
-
----
-
-### `telemetry_rollup_daily`
-
-> **Daily telemetry rollups (restricted).** Aggregated counts for dashboards.
-
-**Written by:**
-- No active in-repo writer.
-
-**Read by:**
-- Analytics tooling (service role)
-
-**Columns:**
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `day` | DATE (PK) | UTC day for rollup |
-| `active_users` | INTEGER | Distinct anon users per day |
-| `searches` | INTEGER | Total searches per day |
-| `views` | INTEGER | Total poster views per day |
-| `likes` | INTEGER | Total likes per day |
-| `uploads_completed` | INTEGER | Upload completions per day |
-| `auth_completed` | INTEGER | Auth completions per day |
-| `zero_result_searches` | INTEGER | Searches with zero results |
-| `total_searches` | INTEGER | Total searches per day |
-| `created_at` | TIMESTAMPTZ | Row creation timestamp |
-| `updated_at` | TIMESTAMPTZ | Row update timestamp |
-
----
-
-### `telemetry_rollup_top_queries_daily`
-
-> **Top queries per day (restricted).** Bounded to top N queries per day.
-
-**Written by:**
-- No active in-repo writer.
-
-**Read by:**
-- Analytics tooling (service role)
-
-**Columns:**
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `day` | DATE | UTC day |
-| `query` | TEXT | Search query |
-| `search_count` | INTEGER | Total searches for query |
-| `unique_searchers` | INTEGER | Distinct anon users |
-| `created_at` | TIMESTAMPTZ | Row creation timestamp |
-
-**Primary key:** `(day, query)`
-
----
-
-### `telemetry_rollup_top_posters_weekly`
-
-> **Top posters per week (restricted).** Bounded to top N posters per week.
-
-**Written by:**
-- No active in-repo writer.
-
-**Read by:**
-- Analytics tooling (service role)
-
-**Columns:**
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `week_start` | DATE | Monday UTC week start |
-| `poster_id` | TEXT | Poster identifier |
-| `views` | INTEGER | Total views |
-| `likes` | INTEGER | Total likes |
-| `unique_viewers` | INTEGER | Distinct anon viewers |
-| `created_at` | TIMESTAMPTZ | Row creation timestamp |
-
-**Primary key:** `(week_start, poster_id)`
-
----
-
-### `telemetry_sync_state`
-
-> **Analytics sync status (restricted).** Tracks the last dashboard-triggered sync run.
-
-**Written by:**
-- No active in-repo writer.
-
-**Read by:**
-- Admin analytics UI (status banner)
-
-**Columns:**
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `id` | INTEGER (PK) | Singleton row (always `1`) |
-| `status` | TEXT | `idle`, `running`, `success`, `failed` |
-| `started_at` | TIMESTAMPTZ | Sync start timestamp |
-| `finished_at` | TIMESTAMPTZ | Sync finish timestamp |
-| `last_success_at` | TIMESTAMPTZ | Last successful sync timestamp |
-| `requested_by` | TEXT | Operator email who triggered sync |
-| `error_message` | TEXT | Error message (if failed) |
-| `rollup_result` | JSONB | Rollup job stats |
-| `parquet_result` | JSONB | Deprecated legacy field retained for backward compatibility; not read/written by current analytics runtime |
-| `updated_at` | TIMESTAMPTZ | Last update timestamp |
+Historical migrations remain in `platform/database/postgres/migrations/` for checksum compatibility, but new environments should not recreate or depend on these tables.
 
 ---
 
@@ -685,7 +550,7 @@ user_profiles (id)
 
 ### `finance_openrouter_usage_daily`
 
-> **Daily OpenRouter usage rollups (restricted).** Derived from telemetry or OpenRouter activity API.
+> **Daily OpenRouter usage rollups (restricted).** Cached usage summary for admin reporting.
 
 **Written by:**
 - No active in-repo writer.
@@ -709,90 +574,6 @@ user_profiles (id)
 | `updated_at` | TIMESTAMPTZ | Row update timestamp |
 
 **Primary key:** `(day, model)`
-
----
-
-### `ga_daily_acquisition`
-
-> **Daily GA4 acquisition rollups (restricted).** Cached channel metrics.
-
-**Written by:**
-- No active in-repo writer.
-
-**Read by:**
-- Analytics tooling (service role)
-
-**Columns:**
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `day` | DATE | UTC day |
-| `source` | TEXT | Traffic source |
-| `medium` | TEXT | Traffic medium |
-| `campaign` | TEXT | Campaign name |
-| `sessions` | INTEGER | Session count |
-| `active_users` | INTEGER | Active user count |
-| `new_users` | INTEGER | New users |
-| `engaged_sessions` | INTEGER | Engaged sessions |
-| `avg_session_duration` | NUMERIC | Avg session duration (seconds) |
-| `created_at` | TIMESTAMPTZ | Row creation timestamp |
-| `updated_at` | TIMESTAMPTZ | Row update timestamp |
-
-**Primary key:** `(day, source, medium, campaign)`
-
----
-
-### `ga_daily_geo_device`
-
-> **Daily GA4 geo/device rollups (restricted).** Cached geo + device segments.
-
-**Written by:**
-- No active in-repo writer.
-
-**Read by:**
-- Analytics tooling (service role)
-
-**Columns:**
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `day` | DATE | UTC day |
-| `country` | TEXT | Country |
-| `region` | TEXT | Region |
-| `device_category` | TEXT | Device category |
-| `sessions` | INTEGER | Session count |
-| `active_users` | INTEGER | Active users |
-| `created_at` | TIMESTAMPTZ | Row creation timestamp |
-| `updated_at` | TIMESTAMPTZ | Row update timestamp |
-
-**Primary key:** `(day, country, region, device_category)`
-
----
-
-### `consent_records`
-
-> **Consent audit trail (restricted).** Stores consent decisions for compliance.
-
-**Written by:**
-- `services/public-runtime/api/consent_routes.py`
-
-**Read by:**
-- Admin tooling only (service role)
-
-**Columns:**
-
-| Column | Type | Description |
-|--------|------|-------------|
-| `id` | UUID (PK) | Consent record ID |
-| `created_at` | TIMESTAMPTZ | When consent was recorded |
-| `token_hash` | TEXT | Hash of consent cookie token |
-| `consent_version` | INTEGER | Consent schema version |
-| `essential` | BOOLEAN | Essential storage flag (always true) |
-| `analytics_level` | TEXT | `minimal`, `full`, or `none` |
-| `location_enabled` | BOOLEAN | Precise location consent |
-| `user_id` | UUID | Optional user id (if authenticated) |
-| `ip_region` | TEXT | IP-derived region (coarse) |
-| `user_agent` | TEXT | Client user-agent string |
 
 ---
 
@@ -911,7 +692,7 @@ These tables allow anyone to read:
 
 ### Service Role Access
 
-Backend services use the Supabase service role (bypasses RLS). We intentionally do **not**
+Backend services use privileged database access from the runtime environment. We intentionally do **not**
 maintain permissive "Service can ..." policies. Client roles (anon/authenticated) have
 INSERT/UPDATE/DELETE revoked on internal tables:
 - `posters`, `events`, `entities`, `vision_analysis`
@@ -931,19 +712,11 @@ Users can only access their own data:
 ### Admin-Only Access
 
 These tables have RLS enabled but no public policies; service_role access only:
-- `search_telemetry`
-- `telemetry_rollup_daily`
-- `telemetry_rollup_top_queries_daily`
-- `telemetry_rollup_top_posters_weekly`
-- `telemetry_sync_state`
 - `ops_sentry_project_stats_daily`
 - `ops_sentry_top_issues_daily`
 - `finance_costs_daily`
 - `finance_gcp_costs_daily`
 - `finance_openrouter_usage_daily`
-- `ga_daily_acquisition`
-- `ga_daily_geo_device`
-- `consent_records`
 
 **Example Policy:**
 ```sql
@@ -967,19 +740,11 @@ CREATE POLICY "Users can view own drafts" ON poster_drafts
 | `event_likes` | Forever | User can unlike |
 | `user_profiles` | Forever | User-managed profile updates |
 | `api_call_metrics` | Forever | Could add archival |
-| `search_telemetry` | 90 days (raw) | Scheduled purge + manual deletion |
-| `telemetry_rollup_daily` | 12 months | Dashboard sync refresh |
-| `telemetry_rollup_top_queries_daily` | 12 months | Dashboard sync refresh |
-| `telemetry_rollup_top_posters_weekly` | 12 months | Dashboard sync refresh |
-| `telemetry_sync_state` | Latest only | Overwritten on each sync |
 | `ops_sentry_project_stats_daily` | 12 months | External ingest refresh |
 | `ops_sentry_top_issues_daily` | 12 months | External ingest refresh |
 | `finance_costs_daily` | 12 months | External ingest refresh |
 | `finance_gcp_costs_daily` | 12 months | External ingest refresh |
 | `finance_openrouter_usage_daily` | 12 months | External ingest refresh |
-| `ga_daily_acquisition` | 12 months | External ingest refresh |
-| `ga_daily_geo_device` | 12 months | External ingest refresh |
-| `consent_records` | Forever (audit) | Manual deletion only |
 | `entity_cache` | Refreshed periodically | Based on `last_enriched_at` |
 
 ### Cascade Deletes
@@ -1002,41 +767,28 @@ When a poster is deleted, these are automatically deleted:
 
 ## Setting Up a New Database
 
-### Option 1: Using Supabase CLI (Recommended)
+### Option 1: Local repo stack
 
 ```bash
-# 1. Create a new Supabase project
-supabase projects create my-project --org-id <org-id> --region eu-west-1
-
-# 2. Link to it
-supabase link --project-ref <project-ref>
-
-# 3. Push the schema
-supabase db push
-
-# 4. Get credentials
-supabase status
+./scripts/local/start.sh
 ```
 
-### Option 2: Manual Setup
+This boots the local Docker services, exports the local `DATABASE_URL`, and starts the queue-worker that applies startup migrations.
 
-1. Create project at https://supabase.com/dashboard
-2. Apply the database migrations:
-   - Local dev: `supabase db push --local`
-   - Remote project: `supabase db push --linked` (after `supabase link`)
-3. Configure storage buckets in dashboard
-4. Set up auth providers (Google OAuth)
+### Option 2: Manual PostgreSQL setup
+
+1. Provision a PostgreSQL database with the required extensions.
+2. Apply the SQL migrations under `platform/database/postgres/migrations/` in order.
+3. Point the runtime at that database with `DATABASE_URL`.
+4. Start the queue-worker first so startup migration verification runs before the other services.
 
 ### Required Environment Variables
 
 ```bash
-SUPABASE_URL=https://<project-ref>.supabase.co
-SUPABASE_PUBLISHABLE_KEY=eyJ...   # Public key (safe for frontend)
-SUPABASE_SECRET_KEY=eyJ...        # Secret key (backend only!)
-SUPABASE_DATABASE_URL=postgresql://postgres.[project-ref]:[password]@aws-0-[region].pooler.supabase.com:6543/postgres
+DATABASE_URL=postgresql://user:password@host:5432/localpulse
 ```
 
-**Note:** Use the pooler connection (port 6543) for serverless/CI environments.
+For production observability, prefer entering via the Railway production DB context first and treat any ambient shell `DATABASE_URL` as untrusted until it is validated against the Local Pulse app tables.
 
 ---
 
@@ -1088,12 +840,6 @@ Key indexes for query performance:
 | `idx_posters_location_hint_unaccent_trgm` | posters | immutable_unaccent(LOWER(location_hint)) (GIN trgm) | Structured dedupe location-hint fuzzy matching |
 | `idx_posters_user_provided_urls_gin` | posters | user_provided_urls (GIN) | Structured dedupe URL overlap checks |
 | `idx_entity_cache_lookup` | entity_cache | normalized_name, entity_type, region | Cache lookups |
-| `idx_search_telemetry_created_at` | search_telemetry | created_at | Admin queries by time |
-| `idx_search_telemetry_user_id` | search_telemetry | user_id | Legacy (unused) |
-| `idx_search_telemetry_anon_id` | search_telemetry | anon_id | Anonymous telemetry |
-| `idx_search_telemetry_event_name` | search_telemetry | event_name | Rollups by event type |
-| `idx_consent_records_created_at` | consent_records | created_at | Audit timeline queries |
-| `idx_consent_records_user_id` | consent_records | user_id | Lookup by user |
 
 ---
 

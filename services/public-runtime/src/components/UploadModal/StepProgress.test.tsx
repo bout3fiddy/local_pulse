@@ -15,11 +15,6 @@ vi.mock('@/utils/posterEvents', () => ({
   dispatchPosterPublished: vi.fn(),
 }));
 
-vi.mock('@/lib/telemetry', () => ({
-  submitUploadCompletedTelemetry: vi.fn(),
-  submitUploadStartedTelemetry: vi.fn(),
-}));
-
 vi.mock('@/components/ui', () => ({
   Button: (props: { onClick?: () => void; children: string }) => (
     <button type="button" onClick={props.onClick}>

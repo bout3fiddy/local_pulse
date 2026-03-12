@@ -65,8 +65,6 @@ Repo-visible observability-related runtime vars already modeled in [settings.py]
 - `SENTRY_PROJECT_SLUG` or `SENTRY_PROJECT`
 - `SENTRY_API_TOKEN`
 - `ANALYTICS_SENTRY_TOP_ISSUES_LIMIT`
-- `GA4_PROPERTY_ID`
-- `GA4_ACCESS_TOKEN`
 - `GCP_BILLING_PROJECT_ID`
 - `GCP_BILLING_DATASET`
 - `GCP_BILLING_TABLE`
@@ -122,7 +120,7 @@ sentry-cli info
 psql --version
 test -n "${DATABASE_URL}"
 psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c 'select now();'
-psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "select to_regclass('public.events'), to_regclass('public.search_telemetry'), to_regclass('public.telemetry_rollup_daily');"
+psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c "select to_regclass('public.posters'), to_regclass('public.events'), to_regclass('public.entities');"
 ```
 
 If those `to_regclass(...)` checks come back `null`, you are connected to the wrong database for Local Pulse observability even if `select now()` succeeds.
