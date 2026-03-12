@@ -248,13 +248,6 @@ function Landing() {
   });
   const searchErrorMessage = createMemo(() => search.searchError());
 
-  const handleTrackedEventClick = (
-    event: EventSummary,
-    options?: { source?: 'grid' | 'featured'; anchorEl?: HTMLElement | null }
-  ) => {
-    handleEventClick(event, options);
-  };
-
   const handleSearchTimeIntentTabChange = (intent: SearchTimeIntent | null) => {
     if (activeTab() !== 'all') {
       setActiveTab('all');
@@ -406,7 +399,7 @@ function Landing() {
                   title={featuredHeading()}
                   events={featuredEvents()}
                   details={featuredDetails()}
-                  onEventClick={handleTrackedEventClick}
+                  onEventClick={handleEventClick}
                   onEventHover={handleEventHover}
                   activePosterId={activePosterId()}
                 />
@@ -422,7 +415,7 @@ function Landing() {
           showEmptyState={showEmptyState()}
           search={landingEventsSearchModel()}
           skeletonCount={GRID_SKELETON_COUNT}
-          onEventClick={handleTrackedEventClick}
+          onEventClick={handleEventClick}
           // Poster grid/card clicks stage from the clicked card element.
           onRetry={search.searchActive() ? search.handleSearchRetry : refetch}
           onEventHover={handleEventHover}
