@@ -7,6 +7,9 @@
     "tests": "uv run pytest; cd services/public-runtime && bun run test:coverage",
     "typecheck": "cd services/public-runtime && bun run typecheck",
     "build": "cd services/public-runtime && bun run build",
+    "lp-obs": "./bin/lp-obs",
+    "lp-obs:test": "cd tools/lp-obs && bun test",
+    "lp-obs:typecheck": "cd tools/lp-obs && bun run typecheck",
     "test:visual": "bunx playwright test",
     "test:visual:ui": "bunx playwright test --ui",
     "test:visual:update": "bunx playwright test --update-snapshots"

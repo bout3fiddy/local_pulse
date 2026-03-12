@@ -1,0 +1,60 @@
+{
+  "schemaVersion": "1.0.0",
+  "name": "production",
+  "description": "Local Pulse production observability profile",
+  "timezone": "Europe/Amsterdam",
+  "defaults": {
+    "format": "json",
+    "timeoutSeconds": 30,
+    "strict": false,
+    "compare": "previous",
+    "depth": "standard",
+    "backend": "auto"
+  },
+  "railway": {
+    "projectName": "local-pulse",
+    "environmentName": "production",
+    "defaultServices": ["frontend", "enrichment-worker", "queue-worker"],
+    "healthcheckServices": ["frontend", "enrichment-worker"],
+    "databaseServiceName": "Postgres-DMF1",
+    "apiTokenEnv": "RAILWAY_API_TOKEN"
+  },
+  "cloudflare": {
+    "apiTokenEnv": "CLOUDFLARE_API_TOKEN",
+    "accountIdEnv": "CLOUDFLARE_ACCOUNT_ID",
+    "zoneIdEnv": "CLOUDFLARE_ZONE_ID",
+    "primaryDataset": "httpRequestsAdaptiveGroups"
+  },
+  "postgres": {
+    "databaseUrlEnv": "DATABASE_URL",
+    "validationTables": ["public.posters", "public.events", "public.entities"],
+    "bridgeProvider": "railway",
+    "bridgeServiceName": "Postgres-DMF1",
+    "applicationName": "lp-obs",
+    "sslMode": "require",
+    "connectTimeoutSeconds": 10
+  },
+  "sentry": {
+    "apiBaseUrlEnv": ["SENTRY_API_BASE_URL", "SENTRY_BASE_URL"],
+    "fallbackApiBaseUrl": "https://sentry.io/api/0",
+    "orgSlugEnv": ["SENTRY_ORG_SLUG", "SENTRY_ORG"],
+    "projectSlugEnv": ["SENTRY_PROJECT_SLUG", "SENTRY_PROJECT"],
+    "environment": "production",
+    "apiTokenEnv": ["SENTRY_AUTH_TOKEN", "SENTRY_API_TOKEN"],
+    "topIssuesLimit": 20
+  },
+  "healthChecks": [
+    {
+      "id": "public-runtime-health",
+      "label": "Public runtime /health",
+      "url": "https://localpulse.nl/health",
+      "expectedStatus": 200
+    },
+    {
+      "id": "unified-mcp-health",
+      "label": "Unified MCP /mcp/health",
+      "url": "https://localpulse.nl/mcp/health",
+      "expectedStatus": 200
+    }
+  ]
+}

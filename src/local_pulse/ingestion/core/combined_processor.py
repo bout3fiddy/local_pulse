@@ -11,7 +11,6 @@ from typing import Any
 
 import asyncpg
 
-from local_pulse.ingestion.core.cost_formatter import CostSummaryFormatter
 from local_pulse.ingestion.core.duplicate_checker import DuplicateMatch
 from local_pulse.ingestion.core.enrichment_trigger import EnrichmentTrigger
 from local_pulse.ingestion.core.poster_repository import InsertPosterResult, PosterRepository
@@ -45,7 +44,6 @@ class CombinedProcessor:
         db_pool: asyncpg.Pool,
         config: Any,
         storage_backend: StorageBackendProtocol | None = None,
-        cost_formatter: CostSummaryFormatter | None = None,
         structured_dedupe_service: StructuredDedupeService | None = None,
         storage_writer: StorageWriter | None = None,
         poster_repository: PosterRepository | None = None,
@@ -66,10 +64,7 @@ class CombinedProcessor:
         self.structured_dedupe_service = structured_dedupe_service or StructuredDedupeService(
             db_pool=db_pool
         )
-        self.enrichment_trigger = enrichment_trigger or EnrichmentTrigger(
-            db_pool=db_pool,
-            cost_formatter=cost_formatter or CostSummaryFormatter(),
-        )
+        self.enrichment_trigger = enrichment_trigger or EnrichmentTrigger(db_pool=db_pool)
 
         self.stats = {
             "total_processed": 0,

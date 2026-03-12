@@ -20,17 +20,6 @@ vi.mock('@/lib/api/likes', () => ({
   toggleLike: () => Promise.resolve({ liked: true, count: 1 }),
 }));
 
-vi.mock('@/lib/consent', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/consent')>();
-  return {
-    ...actual,
-    buildConsentPreferences: (analytics: string) => ({ analytics }),
-    loadConsentPreferences: vi.fn().mockResolvedValue(null),
-    writeConsentPreferences: vi.fn().mockResolvedValue(null),
-    clearAnonId: vi.fn(),
-  };
-});
-
 vi.mock('@/lib/cache/eventDetails', () => {
   const mockEventDetail = {
     poster: { poster_id: '1', compiled_pulse_script: '# Test Event' },
@@ -141,18 +130,6 @@ vi.mock('@/components/FeaturedCarousel', () => ({
   FeaturedCarouselSkeleton: () => <div data-testid="featured-carousel-skeleton" />,
 }));
 
-vi.mock('@/components/ConsentModal', () => ({
-  default: (props: { open: boolean }) => (
-    <div data-testid="consent-modal" data-open={props.open} />
-  ),
-}));
-
-vi.mock('@/components/ConsentBanner', () => ({
-  default: (props: { open: boolean }) => (
-    <div data-testid="consent-banner" data-open={props.open} />
-  ),
-}));
-
 vi.mock('@/components/OnboardingModal', () => ({
   default: () => <div data-testid="onboarding-modal" />,
 }));
@@ -207,16 +184,6 @@ describe('Landing behavior', () => {
       delete (window as { requestIdleCallback?: unknown }).requestIdleCallback;
     }
     (window as { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback = (cb) => cb();
-  });
-
-  it('shows consent banner when no stored preferences', async () => {
-    const response: EventsResponse = buildLandingEventsResponse([]);
-    fetchEventsMock.mockResolvedValueOnce(response);
-
-    renderLandingView(() => <Landing />);
-
-    const consentBanner = await screen.findByTestId('consent-banner');
-    expect(consentBanner.getAttribute('data-open')).toBe('true');
   });
 
   it('opens event expansion when hash matches an event', async () => {

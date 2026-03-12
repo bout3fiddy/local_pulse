@@ -13,7 +13,6 @@ interface HeaderProps {
   searchActive?: boolean;
   onPublish?: () => void;
   onLogoClick?: () => void;
-  onPrivacySettings?: () => void;
   draftsPollingEnabled?: () => boolean;
   readyDrafts?: ReadyDraftsResult;
 }
@@ -191,7 +190,6 @@ function Header(props: HeaderProps) {
                   displayName={displayName()}
                   avatarUrl={avatarUrl()}
                   onProfile={() => setShowOnboardingModal(true)}
-                  onPrivacySettings={() => props.onPrivacySettings?.()}
                   onSignOut={() => void signOut()}
                 />
               </Show>

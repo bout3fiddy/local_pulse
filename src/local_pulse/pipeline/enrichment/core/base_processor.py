@@ -9,7 +9,7 @@ Architecture:
     Uses the Template Method design pattern:
     - Base class defines the algorithm skeleton in `process()`
     - Subclasses implement abstract methods for stage-specific logic
-    - Common operations (timing, logging, cost tracking, status updates) are centralized
+    - Common operations (timing, logging, status updates) are centralized
 
 Design Principles:
     - DRY: Common code lives in one place
@@ -28,7 +28,6 @@ from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar
 import asyncpg
 
 from local_pulse.pipeline.enrichment.config import WorkerConfig
-from local_pulse.pipeline.metrics.cost_tracker import get_global_cost_tracker
 from local_pulse.shared.entity_types import PosterResultBase
 
 if TYPE_CHECKING:
@@ -62,13 +61,6 @@ class PosterRepositoryProtocol(Protocol):
 
     async def load_metadata(self, poster_id: str) -> dict[str, Any] | None:
         """Load poster metadata from database."""
-        ...
-
-    async def flush_cost_metrics(
-        self,
-        request: "CostMetricsFlushRequest",
-    ) -> None:
-        """Flush cost metrics to database."""
         ...
 
 
@@ -119,16 +111,6 @@ class ProcessLifecycleContext:
         return time.time() - self.start_time
 
 
-@dataclass(frozen=True)
-class CostMetricsFlushRequest:
-    """Structured request object for cost-metrics persistence."""
-
-    poster_id: str
-    run_id: str
-    stage: str
-    cost_tracker: Any
-
-
 # TypeVar for generic result types in subclasses
 TResult = TypeVar("TResult", bound=PosterResultBase)
 
@@ -145,7 +127,6 @@ class BaseEnrichmentProcessor(ABC, Generic[TResult]):
     - Database pool and config management
     - Repository initialization (PosterRepository, EventRepository)
     - Process timing and run ID generation
-    - Cost metric flushing
     - Status updates
     - Error handling and result creation
 
@@ -325,15 +306,6 @@ class BaseEnrichmentProcessor(ABC, Generic[TResult]):
         )
 
     async def _finalize_success(self, context: ProcessLifecycleContext) -> None:
-        logger.info("💰 Flushing cost metrics to database...")
-        cost_tracker = get_global_cost_tracker()
-        request = CostMetricsFlushRequest(
-            poster_id=context.poster_id,
-            run_id=context.run_id,
-            stage=self.stage_name,
-            cost_tracker=cost_tracker,
-        )
-        await self.poster_repo.flush_cost_metrics(request)
         await self._update_status(context.poster_id, self._get_final_status())
 
     def _finalize_result(

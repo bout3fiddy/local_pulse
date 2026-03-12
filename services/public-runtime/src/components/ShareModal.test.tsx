@@ -70,11 +70,6 @@ vi.mock('@/lib/toast/runtime', async () => (await import('@/test-utils/mockToast
 const mockShowSuccess = toastStoreMock.showSuccess;
 const mockShowError = toastStoreMock.showError;
 
-vi.mock('@/lib/telemetry', () => ({
-  submitCopyLinkTelemetry: vi.fn(),
-  submitShareClickedTelemetry: vi.fn(),
-}));
-
 vi.mock('@/utils/event', () => ({
   createEventSlug: (event: EventSummary) => `${event.poster_id}-${event.title.toLowerCase().replace(/\s+/g, '-')}`,
   buildEventShareUrl: (event: EventSummary) =>

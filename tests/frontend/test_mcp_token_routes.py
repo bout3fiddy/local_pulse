@@ -87,71 +87,38 @@ def _import_mcp_token_routes(monkeypatch: pytest.MonkeyPatch):
     return importlib.import_module("local_pulse.public_runtime.api.mcp_token_routes")
 
 
-@pytest.mark.asyncio
-async def test_resolve_auth_user_id_uses_claim_user_id_when_present(
+def test_resolve_auth_user_id_uses_claim_user_id_when_present(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     mcp_token_routes = _import_mcp_token_routes(monkeypatch)
     expected = UUID("11111111-1111-1111-1111-111111111111")
-    conn = _FakeConn(responses=[expected])
 
-    user_id = await mcp_token_routes._resolve_auth_user_id_for_mcp(
-        conn,
-        user={"id": str(expected), "email": "dev@example.com"},
+    user_id = mcp_token_routes._resolve_auth_user_id_for_mcp(
+        {"id": str(expected), "email": "dev@example.com"},
     )
 
     assert user_id == expected
-    assert len(conn.calls) == 1
-    assert "FROM auth.users" in conn.calls[0][0]
 
 
-@pytest.mark.asyncio
-async def test_resolve_auth_user_id_falls_back_to_bypass_email_lookup(
+def test_resolve_auth_user_id_uses_bypass_claim_user_id(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     mcp_token_routes = _import_mcp_token_routes(monkeypatch)
-    claimed = UUID("00000000-0000-0000-0000-000000000000")
-    resolved = UUID("22222222-2222-2222-2222-222222222222")
-    conn = _FakeConn(responses=[None, resolved])
+    expected = UUID("22222222-2222-2222-2222-222222222222")
 
-    user_id = await mcp_token_routes._resolve_auth_user_id_for_mcp(
-        conn,
-        user={
-            "id": str(claimed),
+    user_id = mcp_token_routes._resolve_auth_user_id_for_mcp(
+        {
+            "id": str(expected),
             "email": "BypassUser@example.com",
             "user_metadata": {"auth_bypass": True},
         },
     )
 
-    assert user_id == resolved
-    assert len(conn.calls) == 2
-    assert "WHERE lower(email) = lower($1)" in conn.calls[1][0]
-    assert conn.calls[1][1] == "BypassUser@example.com"
+    assert user_id == expected
 
 
 @pytest.mark.asyncio
-async def test_resolve_auth_user_id_rejects_missing_bypass_user(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    mcp_token_routes = _import_mcp_token_routes(monkeypatch)
-    conn = _FakeConn(responses=[None, None])
-
-    with pytest.raises(HTTPException) as exc_info:
-        await mcp_token_routes._resolve_auth_user_id_for_mcp(
-            conn,
-            user={
-                "id": "00000000-0000-0000-0000-000000000000",
-                "email": "missing@example.com",
-                "user_metadata": {"auth_bypass": True},
-            },
-        )
-
-    assert exc_info.value.status_code == 401
-    assert "Auth bypass user is not present in auth.users" in str(exc_info.value.detail)
-
-
-@pytest.mark.asyncio
-async def test_lock_mcp_token_quota_row_uses_for_update(
+async def test_lock_mcp_token_quota_row_uses_64_bit_advisory_lock_key(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     mcp_token_routes = _import_mcp_token_routes(monkeypatch)
@@ -162,7 +129,9 @@ async def test_lock_mcp_token_quota_row_uses_for_update(
 
     assert len(conn.calls) == 1
     query, value = conn.calls[0]
-    assert "FOR UPDATE" in query
+    assert "pg_advisory_xact_lock" in query
+    assert "md5" in query
+    assert "bit(64)" in query
     assert value == user_id
 
 
@@ -265,7 +234,7 @@ async def test_list_mcp_tokens_returns_serialized_rows(monkeypatch: pytest.Monke
     monkeypatch.setattr(
         mcp_token_routes,
         "_resolve_auth_user_id_for_mcp",
-        AsyncMock(return_value=UUID("00000000-0000-0000-0000-000000000002")),
+        lambda user: UUID(str(user["id"])),
     )
 
     payload = await mcp_token_routes.list_mcp_tokens(
@@ -313,7 +282,7 @@ async def test_create_mcp_token_returns_created_payload(monkeypatch: pytest.Monk
             write_scope="lp.write",
         ),
     )
-    monkeypatch.setattr(mcp_token_routes, "_resolve_auth_user_id_for_mcp", AsyncMock(return_value=user_id))
+    monkeypatch.setattr(mcp_token_routes, "_resolve_auth_user_id_for_mcp", lambda user: UUID(str(user["id"])))
     monkeypatch.setattr(mcp_token_routes, "_lock_mcp_token_quota_row", AsyncMock(return_value=None))
 
     payload = await mcp_token_routes.create_mcp_token(
@@ -341,7 +310,7 @@ async def test_create_mcp_token_rejects_quota_and_missing_insert_row(
             write_scope="lp.write",
         ),
     )
-    monkeypatch.setattr(mcp_token_routes, "_resolve_auth_user_id_for_mcp", AsyncMock(return_value=user_id))
+    monkeypatch.setattr(mcp_token_routes, "_resolve_auth_user_id_for_mcp", lambda user: UUID(str(user["id"])))
     monkeypatch.setattr(mcp_token_routes, "_lock_mcp_token_quota_row", AsyncMock(return_value=None))
     monkeypatch.setattr(mcp_token_routes, "generate_token_secret", lambda: "secret")
     monkeypatch.setattr(mcp_token_routes, "hash_token_secret", lambda _secret: "hash")
@@ -372,7 +341,7 @@ async def test_revoke_mcp_token_handles_invalid_and_missing_rows(
 ) -> None:
     mcp_token_routes = _import_mcp_token_routes(monkeypatch)
     user_id = UUID("00000000-0000-0000-0000-000000000005")
-    monkeypatch.setattr(mcp_token_routes, "_resolve_auth_user_id_for_mcp", AsyncMock(return_value=user_id))
+    monkeypatch.setattr(mcp_token_routes, "_resolve_auth_user_id_for_mcp", lambda user: UUID(str(user["id"])))
 
     conn = _RouteConn(fetchval_values=[None])
     monkeypatch.setattr(mcp_token_routes.db, "pool", _Pool(conn))
@@ -394,7 +363,7 @@ async def test_revoke_mcp_token_returns_revoked_payload(monkeypatch: pytest.Monk
     mcp_token_routes = _import_mcp_token_routes(monkeypatch)
     user_id = UUID("00000000-0000-0000-0000-000000000006")
     revoked_id = UUID("99999999-9999-9999-9999-999999999999")
-    monkeypatch.setattr(mcp_token_routes, "_resolve_auth_user_id_for_mcp", AsyncMock(return_value=user_id))
+    monkeypatch.setattr(mcp_token_routes, "_resolve_auth_user_id_for_mcp", lambda user: UUID(str(user["id"])))
     monkeypatch.setattr(mcp_token_routes.db, "pool", _Pool(_RouteConn(fetchval_values=[revoked_id])))
 
     payload = await mcp_token_routes.revoke_mcp_token(str(revoked_id), user={"id": str(user_id)})

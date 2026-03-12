@@ -27,14 +27,6 @@ vi.mock('@/lib/api/likes', () => ({
   toggleLike: () => Promise.resolve({ liked: true, count: 1 }),
 }));
 
-vi.mock('@/lib/telemetry', () => ({
-  submitSearchTelemetry: vi.fn(),
-  submitSearchResultClickedTelemetry: vi.fn(),
-  submitFilterAppliedTelemetry: vi.fn(),
-  submitEventViewTelemetry: vi.fn(),
-  submitEventDwellTelemetry: vi.fn(),
-}));
-
 vi.mock('@/lib/cache/eventList', () => ({
   readEventListCache: () => null,
   writeEventListCache: vi.fn(),
@@ -122,14 +114,6 @@ vi.mock('@/components/SearchModal', () => ({
       <span data-open={props.open ? 'true' : 'false'} />
     </div>
   ),
-}));
-
-vi.mock('@/components/ConsentModal', () => ({
-  default: () => <div data-testid="consent-modal" />,
-}));
-
-vi.mock('@/components/ConsentBanner', () => ({
-  default: () => <div data-testid="consent-banner" />,
 }));
 
 vi.mock('@/components/OnboardingModal', () => ({

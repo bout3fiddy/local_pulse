@@ -215,6 +215,12 @@ clear_port 8000
 clear_port 8001
 clear_port 8004
 
+if port_listening 3000; then
+    echo -e "${RED}Port 3000 is still occupied after local cleanup.${NC}"
+    echo "  Stop the other frontend dev server and retry."
+    exit 1
+fi
+
 echo ""
 echo -e "${GREEN}Starting ingestion API...${NC}"
 uv run python -m uvicorn local_pulse.ingestion.main:app --reload --host 0.0.0.0 --port 8001 2>&1 | prefix_logs "INGEST" "$GREEN" &
@@ -258,7 +264,7 @@ fi
 
 echo -e "${MAGENTA}Starting frontend dev server...${NC}"
 ensure_bun_install "services/public-runtime" "frontend"
-(cd services/public-runtime && bun run dev 2>&1 | prefix_logs "FRONT" "$MAGENTA") &
+(cd services/public-runtime && bun run dev -- --port 3000 --strictPort 2>&1 | prefix_logs "FRONT" "$MAGENTA") &
 SPA_PID=$!
 sleep 2
 

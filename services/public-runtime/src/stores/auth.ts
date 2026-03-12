@@ -11,7 +11,6 @@ import type { SignInOptions } from '@/lib/workos';
 import { api } from '@/lib/api';
 import { buildAuthHeaders } from '@/lib/api/auth';
 import type { AuthConfig, AuthUser, AuthSession, UserProfile } from '@/types/auth';
-import { submitAuthCompletedTelemetry, submitAuthStartedTelemetry } from '@/lib/telemetry';
 
 const NOOP_CLEANUP = (): void => {};
 const TOKEN_REFRESH_BUFFER_MS = 60_000; // Refresh 1 minute before expiry
@@ -236,7 +235,6 @@ function createAuthService(state: AuthStateStore): AuthService {
             state.setUser(mergeUserProfile(result.user, state.profile()));
 
             state.setAuthEvent('SIGNED_IN');
-            void submitAuthCompletedTelemetry('authkit');
 
             const userProfile = await fetchProfile();
             state.setProfile(userProfile);
@@ -288,7 +286,6 @@ function createAuthService(state: AuthStateStore): AuthService {
     const returnTo = options?.returnTo ?? (typeof window !== 'undefined'
       ? `${window.location.pathname}${window.location.search}`
       : '/');
-    void submitAuthStartedTelemetry('authkit');
     const signInOptions: SignInOptions = { returnTo };
     if (typeof window !== 'undefined') {
       window.location.href = getSignInUrl(workosClientId, redirectUri, signInOptions);

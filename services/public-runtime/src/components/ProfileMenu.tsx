@@ -5,7 +5,6 @@ interface ProfileMenuProps {
   displayName: string;
   avatarUrl?: string | null;
   onProfile: () => void;
-  onPrivacySettings: () => void;
   onSignOut: () => void;
 }
 
@@ -30,9 +29,6 @@ function ProfileMenu(props: ProfileMenuProps): JSX.Element {
         <DropdownMenu.Content class="profile-menu">
           <DropdownMenu.Item class="profile-menu-item" onSelect={props.onProfile}>
             Profile
-          </DropdownMenu.Item>
-          <DropdownMenu.Item class="profile-menu-item" onSelect={props.onPrivacySettings}>
-            Privacy settings
           </DropdownMenu.Item>
           <DropdownMenu.Item class="profile-menu-item" onSelect={props.onSignOut}>
             Sign out
