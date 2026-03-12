@@ -78,19 +78,6 @@ export const resolveMcpDeployment = (
     };
   }
 
-  const isStagingHost =
-    normalizedHost === "staging.localpulse.nl" ||
-    normalizedHost.startsWith("staging.") ||
-    normalizedHost.includes(".staging.") ||
-    normalizedHost.includes("-staging");
-  if (isStagingHost) {
-    return {
-      environment: "staging",
-      label: "Staging",
-      endpoint: endpointFromOrigin,
-    };
-  }
-
   const isProductionHost =
     normalizedHost === PRODUCTION_MCP_HOST ||
     normalizedHost === `www.${PRODUCTION_MCP_HOST}`;

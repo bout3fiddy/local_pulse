@@ -45,19 +45,6 @@ describe("resolveMcpDeployment", () => {
     });
   });
 
-  it("returns staging deployment info for staging hostnames", () => {
-    expect(
-      resolveMcpDeployment(
-        "https://staging.localpulse.nl",
-        "staging.localpulse.nl",
-      ),
-    ).toEqual({
-      environment: "staging",
-      label: "Staging",
-      endpoint: "https://staging.localpulse.nl/mcp",
-    });
-  });
-
   it("pins production endpoint to canonical production MCP URL", () => {
     expect(
       resolveMcpDeployment("https://www.localpulse.nl", "www.localpulse.nl"),

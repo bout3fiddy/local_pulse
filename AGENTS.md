@@ -6,7 +6,7 @@
 - Core domains: unified public runtime (`services/public-runtime`), MCP ingest tooling (`src/local_pulse/mcp`), ingestion runtime (`src/local_pulse/ingestion`), shared Python domains (`src/local_pulse/*`), and infrastructure (`platform/infra`).
 - Shared cross-app UI styles and SolidUI import entrypoints live under `libs/web/design-system` (consumed by `services/public-runtime`).
 - Canonical shared font assets live under `libs/web/design-system/assets/fonts`; runtime styles should reference that source of truth.
-- MCP ingest writes (`lp.ingest.apply_draft`) must follow the production upload pipeline semantics (`src/local_pulse/ingestion/api/routes.py` `upload_poster`).
+- MCP is read-only; event submission goes through the `lp` CLI (`lp ingest`) which posts to `POST /api/v1/upload`.
 
 ## Critical guardrails
 
@@ -16,7 +16,7 @@
 - Dedupe is metadata-first in ingestion (`StructuredDedupeService`); do not reintroduce model-service or embedding-runtime dependencies.
 - Runtime topology is two app containers (`frontend` unified public runtime + `enrichment-worker`); do not reintroduce dedicated ingestion/mcp services.
 - Boundary rule: shared domain logic belongs in `src/local_pulse/*`; `services/*` should stay as runtime adapters/entrypoints.
-- MCP clients must target unified frontend MCP endpoints (`https://localpulse.nl/mcp` or `https://staging.localpulse.nl/mcp`); legacy `mcp-service-*.run.app` URLs are retired and return HTML 404s.
+- MCP clients must target the production endpoint `https://localpulse.nl/mcp`; there is no staging environment. Legacy `mcp-service-*.run.app` URLs are retired.
 - Ignore unrelated working tree changes outside the current task.
 - Use `uv` for Python workflows and `bun` for JS/TS workflows when the repo supports them.
 - Use `prek` (not `pre-commit`) for hooks: `uv run prek ...`.

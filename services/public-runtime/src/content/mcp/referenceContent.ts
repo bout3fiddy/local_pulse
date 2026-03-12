@@ -263,11 +263,10 @@ export const ERROR_POINTS = [
 ] as const;
 
 export const STARTUP_CHECKLIST_POINTS = [
-  "Missing CLI token env var: run `lp login --token ...` or set `LP_TOKEN` before calling `lp ingest` or `lp status`.",
-  "Endpoint mismatch: ensure client `url` points to the MCP endpoint exposed by your environment.",
-  "If `initialize` returns `text/html`, your client is pointed at a webpage or retired host; use `/mcp` on the unified runtime (`https://localpulse.nl/mcp` or `https://staging.localpulse.nl/mcp`).",
-  "If `lp status` returns `403`, verify the run belongs to the same account that created the token.",
-  "Service unavailable: verify the website runtime is reachable from your client runtime network.",
+  "Missing CLI token: run `lp auth login --token ...` or set `LP_TOKEN` before calling `lp ingest`.",
+  "Endpoint mismatch: ensure client `url` points to `https://localpulse.nl/mcp`.",
+  "If `initialize` returns `text/html`, your client is pointed at a webpage or retired host; use the production endpoint `https://localpulse.nl/mcp`.",
+  "Service unavailable: verify the website runtime is reachable from your client network.",
 ] as const;
 
 export const SECURITY_POINTS = [
