@@ -435,7 +435,7 @@ The following historical tables were part of an earlier self-rolled telemetry an
 - `ga_daily_geo_device`
 - `consent_records`
 
-Historical migrations remain in `platform/database/postgres/migrations/` for checksum compatibility, but new environments should not recreate or depend on these tables.
+Historical migrations remain in `platform/database/postgres/migrations/` for checksum compatibility. Fresh environments may create some of these tables while replaying old migrations, but the current schema head retires them via `20260312110000_drop_retired_telemetry_and_consent_tables.sql`.
 
 ---
 

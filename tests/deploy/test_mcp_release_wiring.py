@@ -4,6 +4,7 @@ import hashlib
 from pathlib import Path
 
 IMMUTABLE_APPLIED_MIGRATION_CHECKSUMS = {
+    "00000000000001_schema.sql": "ddb3492216faf737d7b42bc8215e1b42e462c9a2cdde076464b38461f53135de",
     "20260102102538_add_search_telemetry.sql": "4ce4941ab8d53d6d099864f4fe5cda56cdeee4da52a4ae7982ea83d1f9a8a471",
     "20260105130000_add_consent_records.sql": "f23eaacfadb9ad6077c3f95794fc92d9fdf0a579d80dce090dd32352efa22271",
     "20260117183000_add_analytics_rollups.sql": "74f8ab6724c022b290d539478e909b5724c44e628b9dcc528b2ebbe782b0b443",
@@ -158,19 +159,6 @@ def test_schema_bootstrap_matches_post_vector_baseline() -> None:
     assert 'CREATE EXTENSION IF NOT EXISTS "vector"' not in bootstrap_schema
     assert "sscd_embedding vector" not in bootstrap_schema
     assert "embedding_mobilenet vector" not in bootstrap_schema
-
-
-def test_schema_bootstrap_excludes_retired_telemetry_and_consent_tables() -> None:
-    bootstrap_schema = Path("platform/database/postgres/migrations/00000000000001_schema.sql").read_text()
-
-    assert "CREATE TABLE IF NOT EXISTS search_telemetry" not in bootstrap_schema
-    assert "CREATE TABLE IF NOT EXISTS consent_records" not in bootstrap_schema
-    assert "CREATE TABLE IF NOT EXISTS telemetry_rollup_daily" not in bootstrap_schema
-    assert "CREATE TABLE IF NOT EXISTS telemetry_rollup_top_queries_daily" not in bootstrap_schema
-    assert "CREATE TABLE IF NOT EXISTS telemetry_rollup_top_posters_weekly" not in bootstrap_schema
-    assert "CREATE TABLE IF NOT EXISTS telemetry_sync_state" not in bootstrap_schema
-    assert "CREATE TABLE IF NOT EXISTS ga_daily_acquisition" not in bootstrap_schema
-    assert "CREATE TABLE IF NOT EXISTS ga_daily_geo_device" not in bootstrap_schema
 
 
 def test_migrations_do_not_reference_supabase_storage_tables() -> None:

@@ -347,6 +347,59 @@ CREATE TABLE IF NOT EXISTS poster_costs (
 COMMENT ON TABLE poster_costs IS 'Aggregated costs per poster for cost tracking';
 
 -- ----------------------------------------------------------------------------
+-- SEARCH_TELEMETRY: Anonymized product analytics
+-- Written by: frontend (via backend)
+-- Read by: (admin only)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS search_telemetry (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    created_at TIMESTAMPTZ DEFAULT now(),
+    event_name TEXT NOT NULL DEFAULT 'search_submitted',
+    route TEXT,
+    user_id UUID,
+    anon_id TEXT,
+    query TEXT NOT NULL,
+    results_count INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL CHECK (status IN ('success', 'error')),
+    error_message TEXT,
+    timezone TEXT,
+    device_type TEXT,
+    browser TEXT,
+    language TEXT,
+    location JSONB,
+    ip_region TEXT,
+    referrer TEXT,
+    utm_source TEXT,
+    utm_medium TEXT,
+    utm_campaign TEXT,
+    utm_term TEXT,
+    utm_content TEXT,
+    event_properties JSONB
+);
+
+COMMENT ON TABLE search_telemetry IS 'Anonymized product telemetry for analytics and audit (admin-only)';
+
+-- ----------------------------------------------------------------------------
+-- CONSENT_RECORDS: Consent audit trail
+-- Written by: frontend (via backend)
+-- Read by: (admin only)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS consent_records (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    created_at TIMESTAMPTZ DEFAULT now(),
+    token_hash TEXT NOT NULL UNIQUE,
+    consent_version INTEGER NOT NULL,
+    essential BOOLEAN NOT NULL DEFAULT true,
+    analytics_level TEXT NOT NULL CHECK (analytics_level IN ('minimal', 'full', 'none')),
+    location_enabled BOOLEAN NOT NULL DEFAULT false,
+    user_id UUID,
+    ip_region TEXT,
+    user_agent TEXT
+);
+
+COMMENT ON TABLE consent_records IS 'Consent audit trail for compliance (admin-only)';
+
+-- ----------------------------------------------------------------------------
 -- ANALYTICS ROLLUPS: Reliability + FinOps + Acquisition (admin-only)
 -- Written by: admin analytics
 -- Read by: admin analytics
@@ -422,7 +475,38 @@ CREATE TABLE IF NOT EXISTS finance_openrouter_usage_daily (
     PRIMARY KEY (day, model)
 );
 
-COMMENT ON TABLE finance_openrouter_usage_daily IS 'Daily OpenRouter usage rollups for admin reporting';
+COMMENT ON TABLE finance_openrouter_usage_daily IS 'Daily OpenRouter usage rollups derived from telemetry (admin-only)';
+
+CREATE TABLE IF NOT EXISTS ga_daily_acquisition (
+    day DATE NOT NULL,
+    source TEXT NOT NULL,
+    medium TEXT NOT NULL,
+    campaign TEXT NOT NULL,
+    sessions INTEGER NOT NULL DEFAULT 0,
+    active_users INTEGER NOT NULL DEFAULT 0,
+    new_users INTEGER NOT NULL DEFAULT 0,
+    engaged_sessions INTEGER NOT NULL DEFAULT 0,
+    avg_session_duration NUMERIC NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (day, source, medium, campaign)
+);
+
+COMMENT ON TABLE ga_daily_acquisition IS 'Daily GA4 acquisition metrics cached for admin (admin-only)';
+
+CREATE TABLE IF NOT EXISTS ga_daily_geo_device (
+    day DATE NOT NULL,
+    country TEXT NOT NULL,
+    region TEXT NOT NULL,
+    device_category TEXT NOT NULL,
+    sessions INTEGER NOT NULL DEFAULT 0,
+    active_users INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (day, country, region, device_category)
+);
+
+COMMENT ON TABLE ga_daily_geo_device IS 'Daily GA4 geo + device metrics cached for admin (admin-only)';
 
 -- ----------------------------------------------------------------------------
 -- ENTITY_CACHE: Cache enrichment lookups
@@ -493,6 +577,11 @@ CREATE INDEX IF NOT EXISTS idx_api_call_metrics_poster_id ON api_call_metrics(po
 CREATE INDEX IF NOT EXISTS idx_api_call_metrics_run_id ON api_call_metrics(run_id);
 CREATE INDEX IF NOT EXISTS idx_api_call_metrics_provider ON api_call_metrics(provider, created_at DESC);
 
+-- Search telemetry
+CREATE INDEX IF NOT EXISTS idx_search_telemetry_created_at ON search_telemetry(created_at);
+CREATE INDEX IF NOT EXISTS idx_search_telemetry_user_id ON search_telemetry(user_id);
+CREATE INDEX IF NOT EXISTS idx_search_telemetry_anon_id ON search_telemetry(anon_id);
+CREATE INDEX IF NOT EXISTS idx_search_telemetry_event_name ON search_telemetry(event_name);
 CREATE INDEX IF NOT EXISTS idx_api_call_metrics_stage ON api_call_metrics(stage, created_at DESC);
 
 -- Reliability + FinOps + Acquisition rollups
@@ -504,6 +593,12 @@ CREATE INDEX IF NOT EXISTS idx_finance_costs_daily_day ON finance_costs_daily(da
 CREATE INDEX IF NOT EXISTS idx_finance_gcp_costs_daily_day ON finance_gcp_costs_daily(day);
 CREATE INDEX IF NOT EXISTS idx_finance_gcp_costs_daily_project ON finance_gcp_costs_daily(project_id);
 CREATE INDEX IF NOT EXISTS idx_finance_openrouter_usage_daily_day ON finance_openrouter_usage_daily(day);
+CREATE INDEX IF NOT EXISTS idx_ga_daily_acquisition_day ON ga_daily_acquisition(day);
+CREATE INDEX IF NOT EXISTS idx_ga_daily_geo_device_day ON ga_daily_geo_device(day);
+
+-- Consent records
+CREATE INDEX IF NOT EXISTS idx_consent_records_created_at ON consent_records(created_at);
+CREATE INDEX IF NOT EXISTS idx_consent_records_user_id ON consent_records(user_id);
 
 -- Poster costs
 CREATE INDEX IF NOT EXISTS idx_poster_costs_last_updated ON poster_costs(last_updated DESC);
