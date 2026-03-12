@@ -521,6 +521,7 @@ class TestCostTrackerContext(unittest.TestCase):
         self.assertAlmostEqual(totals["costs_by_provider"]["openrouter"], 0.003, places=6)
         self.assertAlmostEqual(totals["costs_by_provider"]["google_places"], 0.010, places=6)
 
+
 # =============================================================================
 # CostTracker Delegation Tests
 # =============================================================================
@@ -756,7 +757,9 @@ class TestFirecrawlCalculatorRegistry(unittest.TestCase):
 
     def test_registry_contains_all_operations(self):
         """Test that registry contains calculators for all operation types."""
-        from local_pulse.pipeline.metrics.cost_calculator_core import FIRECRAWL_OPERATION_CALCULATORS
+        from local_pulse.pipeline.metrics.cost_calculator_core import (
+            FIRECRAWL_OPERATION_CALCULATORS,
+        )
 
         self.assertIn("scrape", FIRECRAWL_OPERATION_CALCULATORS)
         self.assertIn("extract", FIRECRAWL_OPERATION_CALCULATORS)

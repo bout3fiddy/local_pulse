@@ -22,7 +22,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from local_pulse.pipeline.enrichment.config import WorkerConfig
-from local_pulse.pipeline.enrichment.core.base_processor import BaseEnrichmentProcessor, EnrichmentResult
+from local_pulse.pipeline.enrichment.core.base_processor import (
+    BaseEnrichmentProcessor,
+    EnrichmentResult,
+)
 from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentProcessor
 from local_pulse.pipeline.enrichment.pre_enrichment import PreEnrichmentProcessor
 
@@ -284,6 +287,7 @@ class TestDeepEnrichmentProcessorIntegration:
             assert result.error is not None
             assert "Database connection lost" in result.error
             assert result.processing_time > 0
+
 
 class TestForceMode:
     """Tests for force mode parameter propagation."""

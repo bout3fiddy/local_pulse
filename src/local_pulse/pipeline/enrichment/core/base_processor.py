@@ -63,6 +63,7 @@ class PosterRepositoryProtocol(Protocol):
         """Load poster metadata from database."""
         ...
 
+
 class EventRepositoryProtocol(Protocol):
     """
     Protocol defining the event repository interface.
@@ -108,6 +109,7 @@ class ProcessLifecycleContext:
 
     def elapsed(self) -> float:
         return time.time() - self.start_time
+
 
 # TypeVar for generic result types in subclasses
 TResult = TypeVar("TResult", bound=PosterResultBase)
