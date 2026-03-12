@@ -77,59 +77,17 @@ def _require_user_id(user: dict[str, Any]) -> UUID:
         raise HTTPException(status_code=401, detail="Token contains invalid user id") from exc
 
 
-async def _resolve_auth_user_id_for_mcp(
-    conn: Any,
-    *,
-    user: dict[str, Any],
-) -> UUID:
-    user_id = _require_user_id(user)
-    resolved_user_id = await conn.fetchval(
-        """
-        SELECT id
-        FROM auth.users
-        WHERE id = $1
-        LIMIT 1
-        """,
-        user_id,
-    )
-    if resolved_user_id:
-        return UUID(str(resolved_user_id))
+def _resolve_auth_user_id_for_mcp(user: dict[str, Any]) -> UUID:
+    """Return the canonical internal UUID already attached by frontend auth."""
 
-    user_metadata = user.get("user_metadata")
-    is_auth_bypass = bool(isinstance(user_metadata, dict) and user_metadata.get("auth_bypass"))
-    user_email = user.get("email")
-    if is_auth_bypass and isinstance(user_email, str) and user_email.strip():
-        bypass_user_id = await conn.fetchval(
-            """
-            SELECT id
-            FROM auth.users
-            WHERE lower(email) = lower($1)
-            LIMIT 1
-            """,
-            user_email.strip(),
-        )
-        if bypass_user_id:
-            return UUID(str(bypass_user_id))
-
-        raise HTTPException(
-            status_code=401,
-            detail=(
-                "Auth bypass user is not present in auth.users. "
-                "Sign in once locally or set AUTH_BYPASS_USER_ID to an existing auth user id."
-            ),
-        )
-
-    raise HTTPException(status_code=401, detail="Token user id not found in auth.users")
+    return _require_user_id(user)
 
 
 async def _lock_mcp_token_quota_row(conn: Any, *, user_id: UUID) -> None:
     """Serialize token creation per user to enforce active-token quota atomically."""
     await conn.fetchval(
         """
-        SELECT id
-        FROM auth.users
-        WHERE id = $1
-        FOR UPDATE
+        SELECT pg_advisory_xact_lock(hashtext($1::text))
         """,
         user_id,
     )
@@ -144,7 +102,7 @@ async def list_mcp_tokens(
     require_db_pool()
 
     async with db.pool.acquire() as conn:
-        user_id = await _resolve_auth_user_id_for_mcp(conn, user=user)
+        user_id = _resolve_auth_user_id_for_mcp(user)
         rows = await conn.fetch(
             """
             SELECT id, name, scopes, token_prefix, expires_at, created_at, last_used_at
@@ -173,7 +131,7 @@ async def create_mcp_token(
     require_db_pool()
 
     async with db.pool.acquire() as conn, conn.transaction():
-        user_id = await _resolve_auth_user_id_for_mcp(conn, user=user)
+        user_id = _resolve_auth_user_id_for_mcp(user)
         await _lock_mcp_token_quota_row(conn, user_id=user_id)
         active_count = await conn.fetchval(
             """
@@ -238,7 +196,7 @@ async def revoke_mcp_token(
         raise HTTPException(status_code=404, detail="MCP token not found") from exc
 
     async with db.pool.acquire() as conn, conn.transaction():
-        user_id = await _resolve_auth_user_id_for_mcp(conn, user=user)
+        user_id = _resolve_auth_user_id_for_mcp(user)
         revoked_token_id = await conn.fetchval(
             """
             UPDATE mcp_api_tokens
