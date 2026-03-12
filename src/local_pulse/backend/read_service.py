@@ -173,11 +173,15 @@ async def get_event_summary_payload(poster_id: str) -> dict[str, Any] | None:
     if detail is None:
         return None
 
-    detail_payload = serialize_event_detail(detail, include_private=False, log_context="public.summary")
+    detail_payload = serialize_event_detail(
+        detail, include_private=False, log_context="public.summary"
+    )
     return {
         "poster_id": poster_id,
         "title": detail.event.title,
-        "event_datetime": detail.event.event_datetime.isoformat() if detail.event.event_datetime else None,
+        "event_datetime": detail.event.event_datetime.isoformat()
+        if detail.event.event_datetime
+        else None,
         "location": detail.event.location,
         "venue_city": extract_venue_city(detail_payload),
         "performers": [performer.name for performer in detail.performers],
