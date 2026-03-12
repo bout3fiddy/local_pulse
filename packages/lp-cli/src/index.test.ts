@@ -1,4 +1,10 @@
+import { writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it } from "bun:test";
+
+import { validateResearchPayload } from "./lib/research-schema";
 
 const cwd = new URL("..", import.meta.url).pathname;
 
@@ -37,7 +43,7 @@ describe("lp", () => {
     expect(stdout.trim()).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  it("shows ingest help with domain flags", () => {
+  it("shows ingest help with domain flags and research", () => {
     const { exitCode, stdout } = runCli("ingest", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("--performers");
@@ -48,6 +54,8 @@ describe("lp", () => {
     expect(stdout).toContain("--urls");
     expect(stdout).toContain("--date");
     expect(stdout).toContain("--dry-run");
+    expect(stdout).toContain("--research");
+    expect(stdout).toContain("--generate-skeleton");
     expect(stdout).not.toContain("--draft-id");
     expect(stdout).not.toContain("--primary-media-type");
     expect(stdout).not.toContain("--primary-sort-order");
@@ -95,5 +103,46 @@ describe("lp", () => {
     const { exitCode, stderr } = runCli("search");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("Search query is required");
+  });
+
+  it("outputs valid JSON from --generate-skeleton", () => {
+    const { exitCode, stdout } = runCli("ingest", "--generate-skeleton");
+    expect(exitCode).toBe(0);
+    const skeleton = JSON.parse(stdout);
+    expect(() => validateResearchPayload(skeleton)).not.toThrow();
+    expect(skeleton.performers).toBeDefined();
+    expect(skeleton.event).toBeDefined();
+    expect(skeleton.venue).toBeDefined();
+    expect(skeleton.organizer).toBeDefined();
+  });
+
+  it("rejects --research with flat stitch flags", async () => {
+    const researchFile = join(tmpdir(), `lp-test-${Date.now()}.json`);
+    await writeFile(researchFile, JSON.stringify({ performers: [{ name: "Test" }] }));
+
+    const { exitCode, stderr } = runCli("ingest", "poster.jpg", "--research", researchFile, "--performers", "DJ Nobu");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("mutually exclusive");
+  });
+
+  it("validates research payload from file with --dry-run", async () => {
+    const researchFile = join(tmpdir(), `lp-test-${Date.now()}.json`);
+    await writeFile(researchFile, JSON.stringify({
+      performers: [{ name: "DJ Nobu", genre: "techno" }],
+      event: { title: "Test Night" },
+    }));
+
+    const { exitCode, stdout } = runCli("ingest", "../../README.md", "--research", researchFile, "--dry-run");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("Dry run passed");
+  });
+
+  it("rejects invalid research payload", async () => {
+    const researchFile = join(tmpdir(), `lp-test-${Date.now()}.json`);
+    await writeFile(researchFile, JSON.stringify({ performers: "not-an-array" }));
+
+    const { exitCode, stderr } = runCli("ingest", "../../README.md", "--research", researchFile, "--dry-run");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("Invalid research payload");
   });
 });

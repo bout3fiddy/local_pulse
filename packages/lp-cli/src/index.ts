@@ -13,6 +13,12 @@ import {
 } from "./lib/credentials";
 import { loginWithToken } from "./lib/login";
 import { exitCodeForError, printError } from "./lib/output";
+import { readResearchPayload } from "./lib/research-reader";
+import {
+  generateResearchSkeleton,
+  mapResearchToUploadFields,
+  stitchResearchContext,
+} from "./lib/research-schema";
 import { isLikelyCliToken } from "./lib/token";
 import {
   type UploadPosterResult,
@@ -20,6 +26,8 @@ import {
 } from "./lib/upload-client";
 
 const VERSION = "0.1.0";
+
+const FLAT_STITCH_FLAGS = ["performers", "genre", "socials", "organizer", "price"] as const;
 
 void main(process.argv.slice(2));
 
@@ -106,34 +114,82 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
     return;
   }
 
+  if (hasOption(parsed, "generate-skeleton")) {
+    stdout.write(`${JSON.stringify(generateResearchSkeleton(), null, 2)}\n`);
+    return;
+  }
+
   if (parsed.positionals.length !== 1) {
     throw new Error("Usage: lp ingest <file> [options]. Run `lp ingest --help` for details.");
   }
 
   const file = parsed.positionals[0];
+  const researchPath = readStringOption(parsed, "research");
+
+  if (researchPath) {
+    const usedFlatFlags = FLAT_STITCH_FLAGS.filter((f) => hasOption(parsed, f));
+    if (usedFlatFlags.length > 0) {
+      throw new Error(
+        `--research and --${usedFlatFlags[0]} are mutually exclusive. Use --research for structured input or flat flags, not both.`,
+      );
+    }
+  }
+
   const apiUrl = await resolveApiUrl();
   const dryRun = hasOption(parsed, "dry-run");
   const token = dryRun ? "" : await requireToken();
 
-  const extraContext = buildExtraContext({
-    context: readStringOption(parsed, "context"),
-    performers: readStringArrayOption(parsed, "performers"),
-    genre: readStringOption(parsed, "genre"),
-    socials: readStringArrayOption(parsed, "socials"),
-    organizer: readStringOption(parsed, "organizer"),
-    price: readStringOption(parsed, "price"),
-  });
+  let context: string | undefined;
+  let title: string | undefined;
+  let datetime: string | undefined;
+  let city: string | undefined;
+  let venue: string | undefined;
+  let venuePlaceId: string | undefined;
+  let urls: string[] | undefined;
+  let ticketUrl: string | undefined;
+
+  if (researchPath) {
+    const payload = await readResearchPayload(researchPath);
+    const mapped = mapResearchToUploadFields(payload);
+    const stitched = stitchResearchContext(payload);
+    const explicitContext = readStringOption(parsed, "context");
+
+    context = [stitched, explicitContext].filter(Boolean).join("\n\n") || undefined;
+    title = readStringOption(parsed, "title") ?? mapped.title;
+    datetime = readStringOption(parsed, "date") ?? mapped.datetime;
+    city = readStringOption(parsed, "city") ?? mapped.city;
+    venue = readStringOption(parsed, "venue") ?? mapped.venue;
+    venuePlaceId = readStringOption(parsed, "google-place-id") ?? mapped.venuePlaceId;
+    urls = readStringArrayOption(parsed, "urls") ?? mapped.urls;
+    ticketUrl = readStringOption(parsed, "ticket-url") ?? mapped.ticketUrl;
+  } else {
+    context = buildExtraContext({
+      context: readStringOption(parsed, "context"),
+      performers: readStringArrayOption(parsed, "performers"),
+      genre: readStringOption(parsed, "genre"),
+      socials: readStringArrayOption(parsed, "socials"),
+      organizer: readStringOption(parsed, "organizer"),
+      price: readStringOption(parsed, "price"),
+    }) || undefined;
+    title = readStringOption(parsed, "title");
+    datetime = readStringOption(parsed, "date");
+    city = readStringOption(parsed, "city");
+    venue = readStringOption(parsed, "venue");
+    venuePlaceId = readStringOption(parsed, "google-place-id");
+    urls = readStringArrayOption(parsed, "urls");
+    ticketUrl = readStringOption(parsed, "ticket-url");
+  }
 
   const result = await uploadPoster(apiUrl, token, {
     file,
-    urls: readStringArrayOption(parsed, "urls"),
-    city: readStringOption(parsed, "city"),
-    venuePlaceId: readStringOption(parsed, "google-place-id"),
-    context: extraContext || undefined,
-    ticketUrl: readStringOption(parsed, "ticket-url"),
-    title: readStringOption(parsed, "title"),
-    datetime: readStringOption(parsed, "date"),
-    venue: readStringOption(parsed, "venue"),
+    urls,
+    city,
+    venuePlaceId,
+    context,
+    ticketUrl,
+    title,
+    datetime,
+    venue,
     extraMedia: readStringArrayOption(parsed, "extra-media"),
     dryRun,
   });
@@ -327,6 +383,14 @@ fill in as many as you can for best enrichment quality.
 Arguments:
   file                    Path to primary poster image (JPEG, PNG, WebP)
 
+Research (structured input):
+  --research <file|->     JSON research payload with entity relationships
+  --generate-skeleton     Print an empty research template and exit
+
+  When --research is provided, the structured payload maps directly to
+  upload fields and produces richer extra_context. Direct flags (--title,
+  --city, etc.) override research values when both are present.
+
 Event metadata:
   --title <text>          Event title
   --date <iso8601>        Event date and time (e.g. "2026-03-14T22:00")
@@ -342,7 +406,7 @@ Location:
   --venue <text>          Venue name (e.g. "Shelter Amsterdam")
   --google-place-id <id>  Google Places ID for the venue (skips venue matching)
 
-Lineup & credits:
+Lineup & credits (flat flags, mutually exclusive with --research):
   --performers <name>...  Artists or DJs on the lineup (e.g. "DJ Nobu" "Objekt")
   --organizer <text>      Promoter or collective behind the event
   --socials <url>...      Instagram, RA, or other profile URLs for artists/venue
