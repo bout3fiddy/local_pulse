@@ -118,6 +118,7 @@ describe("infra report", () => {
       "events",
     ]);
     expect(report.summary).toContain("healthy");
+    expect(report).toMatchSnapshot("report-infra-success-path");
   });
 
   test("triggers drill-down sections when anomalies are present", async () => {
@@ -188,5 +189,6 @@ describe("infra report", () => {
         sentryIssues: true,
       },
     });
+    expect(report).toMatchSnapshot("report-infra-anomaly-path");
   });
 });

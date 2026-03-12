@@ -36,9 +36,15 @@ describe("cli contract", () => {
     const reportFixture = JSON.parse(
       await readFile(path.join(FIXTURE_DIR, "report-infra-partial.json"), "utf8"),
     );
+    const unavailableFixture = JSON.parse(
+      await readFile(path.join(FIXTURE_DIR, "section-unavailable.json"), "utf8"),
+    );
 
     expect(() => assertCommandResult(doctorFixture)).not.toThrow();
     expect(() => assertCommandResult(reportFixture)).not.toThrow();
+    expect(doctorFixture).toMatchSnapshot("doctor-contract-success");
+    expect(reportFixture).toMatchSnapshot("report-infra-partial");
+    expect(unavailableFixture).toMatchSnapshot("section-unavailable");
   });
 
   test("usage errors map to exit code 30", async () => {
