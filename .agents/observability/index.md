@@ -7,6 +7,24 @@ last_verified: 2026-03-12
 
 Use this guide when the user asks questions about production traffic, performance, errors, deployments, service health, or event inventory.
 
+## Default execution surface
+
+Load [../skills/observability-cli/SKILL.md](../skills/observability-cli/SKILL.md) and use the repo-local CLI first.
+
+For broad asks, the first operational action is:
+
+```bash
+./bin/lp-obs report infra --profile production --last <complete-window> --compare previous --format json
+```
+
+If the shell entrypoint is unavailable, use the repo script:
+
+```bash
+bun run lp-obs -- report infra --profile production --last <complete-window> --compare previous --format json
+```
+
+Do not start with a manual Railway plus Cloudflare plus Sentry plus Postgres sweep unless the CLI has already marked a section unavailable or contradictory.
+
 ## Consolidated update workflow
 
 When the user asks for a broad update such as:
@@ -21,37 +39,31 @@ When the user asks for a broad update such as:
 
 route to [update.md](update.md).
 
-That runbook defines the required sweep across Railway, Sentry, Cloudflare, and Postgres.
+That runbook is CLI-first. Provider docs remain fallback policy and drill-down material, not the default execution path.
 
 ## First-pass routing
 
-| Question | Primary surface | Secondary surface | Why |
-| --- | --- | --- | --- |
-| Are services healthy? | Railway CLI plus public health endpoints | Sentry, Railway logs | Railway is authoritative for deploy and runtime state. |
-| Is traffic up? | Cloudflare GraphQL Analytics API | Cloudflare Web Analytics | Edge request volume belongs to Cloudflare first. |
-| Which countries, paths, or referrers changed? | Cloudflare GraphQL Analytics API | Cloudflare Web Analytics | Cloudflare owns edge request geography and path mix. |
-| Is the site slower? | Cloudflare Web Analytics and Observatory | Railway logs/health, Sentry traces | Start with browser and edge signals before blaming the backend. |
-| What errors spiked? | Sentry MCP tools | Railway logs and deploy history | Sentry is the diagnostic source of truth; Railway helps with correlation. |
-| Did a deploy cause this? | Railway deployments plus logs, then Sentry releases | Cloudflare traffic trend | Correlate every source over the same time window. |
-| Which service is unhealthy? | Railway CLI | Sentry issues, Railway dashboard metrics | Railway is authoritative for deploy/runtime health. |
-| Are events still present and upcoming? | Postgres `events` | Cloudflare top paths | Event inventory is relational data, not traffic. |
+| Question | First action | Raw fallback |
+| --- | --- | --- |
+| Broad production update | `./bin/lp-obs report infra` | [update.md](update.md) plus the matching provider doc only for unavailable sections |
+| Service health, deploys, logs | `./bin/lp-obs railway ...` | [railway.md](railway.md) |
+| Traffic or edge errors | `./bin/lp-obs cloudflare ...` | [cloudflare.md](cloudflare.md) |
+| Issues, tags, releases | `./bin/lp-obs sentry ...` | [sentry.md](sentry.md) |
+| Event inventory or freshness | `./bin/lp-obs postgres ...` | [postgres.md](postgres.md) |
 
 ## Required preflight
 
-1. Read [installation.md](installation.md).
-2. Pick an explicit window before querying anything.
-3. Verify auth for the chosen surface.
-4. For Postgres, start from the Railway production database context, not from an ambient local `DATABASE_URL`.
-5. Validate that the connection target actually exposes Local Pulse core app tables such as `public.posters`, `public.events`, and `public.entities`.
-6. Check freshness before treating cached tables or rollups as truth.
+1. Pick an explicit complete comparison window before running anything.
+2. Let `./bin/lp-obs report infra` or the targeted `./bin/lp-obs <provider>` command perform the first contract and capability pass.
+3. Open [installation.md](installation.md) only if the CLI is missing or reports missing auth or env.
+4. For Postgres, still fail closed unless the target exposes `public.posters`, `public.events`, and `public.entities`.
 
 ## Preferred surfaces
 
-- Start with machine-readable outputs: MCP tools, `--json`, GraphQL, and SQL.
-- Treat dashboards as fallback inspection surfaces unless the product is dashboard-only.
-- For Sentry diagnosis, prefer MCP over CLI.
-- For Railway service health and deploy history, prefer Railway CLI over dashboard clicks.
-- For Cloudflare traffic, prefer GraphQL over `wrangler`.
+- Start with `./bin/lp-obs report infra` for broad asks.
+- Stay inside `./bin/lp-obs railway`, `./bin/lp-obs cloudflare`, `./bin/lp-obs sentry`, and `./bin/lp-obs postgres` for focused follow-up.
+- Treat the provider runbooks in this folder as fallback-only execution guides.
+- Treat dashboards as last-resort inspection surfaces unless the product area is dashboard-only.
 
 ## Shared time-window rule
 
@@ -65,10 +77,11 @@ That runbook defines the required sweep across Railway, Sentry, Cloudflare, and 
 
 ## Freshness contract
 
+- `./bin/lp-obs report infra` should be the first place you read freshness and availability.
 - Postgres event inventory is live relational data once the target is validated.
-- Sentry: MCP results are usually fresher than Postgres rollups.
-- Railway: logs and deployment history are near-real-time.
-- Cloudflare: GraphQL traffic is the structured source; Web Analytics and Observatory may lag or be sampled differently.
+- Railway logs and deployment history are near-real-time.
+- Cloudflare GraphQL is the structured traffic source; browser-facing dashboards can lag or be sampled differently.
+- Sentry issue and release sections still need explicit freshness notes, especially when the CLI has fallen back to raw provider checks.
 
 ## Reporting contract
 
@@ -99,8 +112,9 @@ Self-rolled telemetry and GA-derived acquisition metrics are retired. Do not pro
 ## Next guide to open
 
 - Install/auth/env setup: [installation.md](installation.md)
+- Repo-local CLI skill: [../skills/observability-cli/SKILL.md](../skills/observability-cli/SKILL.md)
 - Consolidated update workflow: [update.md](update.md)
-- Cloudflare traffic and performance: [cloudflare.md](cloudflare.md)
-- Railway service health and deploys: [railway.md](railway.md)
-- Sentry issues, events, traces, releases: [sentry.md](sentry.md)
-- Postgres event inventory and schema validation: [postgres.md](postgres.md)
+- Cloudflare raw fallback and caveats: [cloudflare.md](cloudflare.md)
+- Railway raw fallback and DB bridge: [railway.md](railway.md)
+- Sentry raw fallback and specialist flows: [sentry.md](sentry.md)
+- Postgres raw validation and SQL drill-down: [postgres.md](postgres.md)

@@ -1,29 +1,28 @@
 ---
 owner: platform
-last_verified: 2026-03-11
+last_verified: 2026-03-12
 ---
 
 # Railway Observability
 
-Use Railway for service health, deployment correlation, runtime logs, and the database bridge into Postgres.
+Use this guide only after `lp-obs report infra` or `lp-obs railway ...` marks the Railway section degraded, unavailable, or in need of raw deploy or log detail.
 
-## Use and do not use
+## CLI-first path
 
-Use Railway when the question is:
+- Broad production asks start with `lp-obs report infra`.
+- Focused follow-up stays inside the CLI first:
 
-- which service is unhealthy?
-- what changed recently?
-- what do runtime logs say?
-- did a deployment correlate with the issue?
-- how do I connect to the production database?
+  ```bash
+  ./bin/lp-obs railway health --profile production --format json
+  ./bin/lp-obs railway deploys --profile production --format json
+  ./bin/lp-obs railway logs --profile production --last <window> --format json
+  ```
 
-Do not use Railway as the primary source for:
+Use raw Railway commands only if those commands still leave the question unresolved.
 
-- detailed product analytics
-- browser performance
-- deep issue diagnosis when Sentry MCP can answer it better
+Railway is authoritative for service health, deployment correlation, runtime logs, and the database bridge into Postgres. It is not the primary source for browser performance, deep issue RCA, or product analytics.
 
-## Preflight
+## Raw fallback preflight
 
 ```bash
 railway --version
@@ -43,19 +42,15 @@ Local Pulse production services:
 
 The repo-specific deploy/runbook lives in [platform/infra/AGENTS.md](../../platform/infra/AGENTS.md).
 
-## Service health
+## Raw fallback triage
+
+### Service health
 
 ```bash
 railway service status --all --json | jq
 ```
 
-Use this first for:
-
-- which service is failing
-- whether the failure is deploy-time or runtime
-- whether multiple services degraded at once
-
-## Deployment history
+### Deployment history
 
 ```bash
 railway deployment list --service frontend --environment production --limit 10 --json | jq
@@ -63,13 +58,7 @@ railway deployment list --service enrichment-worker --environment production --l
 railway deployment list --service queue-worker --environment production --limit 10 --json | jq
 ```
 
-Use this when the question is:
-
-- did a deploy happen in the incident window?
-- which service changed first?
-- is this issue isolated to one service image?
-
-## Runtime logs
+### Runtime logs
 
 ```bash
 railway logs --service frontend --environment production --lines 200 --json | jq
@@ -84,22 +73,6 @@ Recommended log workflow:
 3. Confirm whether the same error appears across multiple services.
 4. If the logs show application errors, jump to Sentry.
 5. If the logs show connection or startup issues, correlate with deploys and database availability.
-
-## Deployment correlation workflow
-
-Use the same time window across Railway and Sentry.
-
-```bash
-railway service status --all --json | jq
-railway deployment list --service frontend --environment production --limit 10 --json | jq
-railway logs --service frontend --environment production --lines 200 --json | jq
-```
-
-Then compare with:
-
-- Sentry release list and issue/regression timing
-- Cloudflare traffic change in the same window
-- Postgres freshness if the symptom is analytics-facing
 
 ## Database bridge
 
@@ -152,12 +125,12 @@ Otherwise note them as noisy logs and continue with the broader sweep.
 ## Metrics and usage caveat
 
 - Railway CLI is strong for status, deployments, and logs.
-- Metrics are not as CLI-first as the other workflows.
-- If the question is about CPU, memory, or spend and the CLI does not expose it cleanly, document that the answer is dashboard/API-first. Do not fall back to retired Postgres cost rollups.
+- If the question is about CPU, memory, or spend and the CLI does not expose it cleanly, say that the answer is dashboard or API first. Do not fall back to retired Postgres cost rollups.
 
 ## Fallback order
 
-1. Railway CLI for service status, deploys, and logs.
-2. Sentry for application errors and traces.
-3. Postgres for data freshness or product-side symptoms.
-4. Cloudflare for request-volume context.
+1. `./bin/lp-obs railway ...`
+2. Raw Railway CLI for service status, deploys, logs, and DB bridge.
+3. Sentry for application-error drill-down.
+4. Postgres for data freshness or product-side symptoms.
+5. Cloudflare for request-volume context.

@@ -5,20 +5,28 @@ last_verified: 2026-03-12
 
 # Postgres Observability
 
-Use Railway Postgres as the canonical query plane for event inventory, event freshness, and schema validation.
+Use this guide only after `lp-obs report infra` or `lp-obs postgres ...` marks the Postgres section invalid, stale, unavailable, or in need of raw SQL detail.
 
-## Preflight
+## CLI-first path
+
+- Broad production asks start with `lp-obs report infra`.
+- Focused follow-up stays inside the CLI first:
+
+  ```bash
+  ./bin/lp-obs postgres validate --profile production --format json
+  ./bin/lp-obs postgres freshness --profile production --format json
+  ./bin/lp-obs postgres events --profile production --format json
+  ```
+
+Use raw SQL only if those commands still leave the question unresolved.
+
+## Target rule
 
 For production observability, begin from the Railway production DB context. Do not trust a shell-level `DATABASE_URL` until it has been validated against the Local Pulse app tables.
 
-```bash
-test -n "${DATABASE_URL}"
-psql "${DATABASE_URL}" -X -v ON_ERROR_STOP=1 -c 'select now();'
-```
-
 Prefer read-only credentials. Use `-X` on every call to avoid local `psqlrc` side effects.
 
-Preferred prod-first workflow:
+Preferred prod-first fallback workflow:
 
 ```bash
 railway status --json | jq
@@ -27,7 +35,7 @@ railway connect Postgres-DMF1 --environment production
 
 Use the actual production DB service name from Railway if it differs from `Postgres-DMF1`.
 
-## Target validation
+## Raw fallback validation
 
 Before running observability queries, prove that you are on the correct database:
 
@@ -57,7 +65,7 @@ Interpretation:
 | Event distribution | `events` | live relational | n/a | location/type breakdowns are operational metadata, not user demand |
 | Auth user creation proxy | `auth.users` | live relational | `max(created_at)` | new-user creation only, not active-user truth |
 
-## Shared freshness audit
+## Raw fallback freshness audit
 
 Run this before trusting event inventory recency:
 
@@ -85,17 +93,17 @@ Interpretation:
 - Cost-tracking tables and stale observability rollups were removed by `20260312130000_drop_cost_and_stale_observability_rollups.sql`; do not reference them as fallback surfaces.
 - If a query returns zero rows or all-null aggregates for the requested window, check the validation and freshness queries before reporting true zero activity.
 
-## Fallback matrix when Postgres is sparse
+## Raw fallback matrix when Postgres is sparse
 
 | Need | First choice | If unavailable | If still unavailable |
 | --- | --- | --- | --- |
-| Event inventory | `events` | none | Say event inventory is unavailable from Postgres |
-| Event freshness | `events.created_at` / `events.updated_at` | schema inspection | Say recent-write activity is unavailable rather than inferring it |
-| Reliability trend | Sentry MCP or `lp-obs sentry ...` | Railway logs for current symptoms | Say historical reliability rollups are unavailable from Postgres |
+| Event inventory | `./bin/lp-obs postgres events` | raw `events` SQL | Say event inventory is unavailable from Postgres |
+| Event freshness | `./bin/lp-obs postgres freshness` | raw freshness SQL | Say recent-write activity is unavailable rather than inferring it |
+| Reliability trend | `./bin/lp-obs sentry ...` | Railway logs for current symptoms | Say historical reliability rollups are unavailable from Postgres |
 | Spend and model usage | upstream vendor surfaces | none | Say the spend section is unavailable from Postgres |
 | Event or poster popularity | none in current Postgres schema | Cloudflare path mix only as traffic context | Say popularity is unavailable rather than inferring it |
 
-## Query recipes
+## Raw query recipes
 
 ### Event inventory
 

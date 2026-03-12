@@ -7,36 +7,54 @@ last_verified: 2026-03-12
 
 Use this workflow when the user asks for a general update, status sweep, observability summary, health summary, daily update, latest update, or a broad "how are things looking?" report.
 
+## First action
+
+Run the repo-local report first:
+
+```bash
+./bin/lp-obs report infra --profile production --last <complete-window> --compare previous --format json
+```
+
+If the shell entrypoint is unavailable, use:
+
+```bash
+bun run lp-obs -- report infra --profile production --last <complete-window> --compare previous --format json
+```
+
+Do not start with a hand-built provider sweep. The report is now the default orchestration surface.
+
 ## Required behavior
 
-Use the observability runbooks in this folder to gather the latest useful signal across Cloudflare, Railway, Sentry, and Postgres. Do not answer from memory. Prefer structured sources and explicit freshness statements.
+Use `report infra` output as the backbone for the answer. Do not answer from memory. Prefer structured sources and explicit freshness statements.
 
-Start with live provider checks before reading repo files or historical docs. Use repo context only after the live surfaces have established the current production state or when you need to explain confirmed drift.
+Start with live CLI output before reading repo files or historical docs. Use repo context only after live surfaces have established current production state or when you need to explain confirmed drift.
 
-## Required preflight checks
+## Execution order
 
 1. Pick an explicit complete comparison window.
-2. Check Railway status and the public health endpoints first.
-3. Verify auth for each surface you intend to use.
-4. Run the minimal Cloudflare capability check before attempting the traffic section.
-5. For Postgres, start from the Railway production DB context rather than a shell-level `DATABASE_URL` when possible.
-6. Validate that the connection target exposes Local Pulse core tables such as `public.posters`, `public.events`, and `public.entities`.
-7. Run the Postgres event-inventory freshness checks before promising schema-backed inventory sections.
-8. If a source is stale or missing, mark that section unavailable and continue with the other surfaces.
+2. Run `./bin/lp-obs report infra`.
+3. Treat the report preflight as the auth and capability summary.
+4. If a section needs deeper inspection, stay inside the CLI first with `./bin/lp-obs railway ...`, `./bin/lp-obs cloudflare ...`, `./bin/lp-obs sentry ...`, or `./bin/lp-obs postgres ...`.
+5. Open a raw provider runbook only if the CLI marks that section unavailable, sampled, contradictory, or still too coarse for the question.
+6. If a source is stale or missing, mark that section unavailable and continue with the other surfaces.
+7. Use repo context only after live output is in hand.
 
-Before the report body, emit a short preflight summary that states:
+Before the report body, emit a short preflight summary from the CLI output that states:
 
 - which providers are authenticated
 - whether Cloudflare analytics is actually readable for the configured zone
 - whether the Postgres target is valid
 - which sections are available versus unavailable for the chosen window
 
-## Sources to cover
+## Drill-down map
 
-1. [railway.md](railway.md) for service health, deploy correlation, and runtime logs.
-2. [sentry.md](sentry.md) for issue spikes, traces, releases, and active reliability problems.
-3. [cloudflare.md](cloudflare.md) for traffic and browser-facing performance.
-4. [postgres.md](postgres.md) for event inventory and schema validation.
+| If the report shows | Next action | Raw fallback |
+| --- | --- | --- |
+| degraded service health or deploy correlation need | `./bin/lp-obs railway health`, `deploys`, `logs` | [railway.md](railway.md) |
+| traffic drop, edge 5xx, or Cloudflare unavailable | `./bin/lp-obs cloudflare traffic`, `edge-errors` | [cloudflare.md](cloudflare.md) |
+| Sentry spike, unresolved issues, or release question | `./bin/lp-obs sentry counts`, `issues`, `tags`, `releases` | [sentry.md](sentry.md) |
+| invalid DB target, stale freshness, or inventory question | `./bin/lp-obs postgres validate`, `freshness`, `events` | [postgres.md](postgres.md) |
+| missing CLI or auth/env contract failure | `./bin/lp-obs doctor contract` | [installation.md](installation.md) |
 
 ## Minimum coverage
 
@@ -48,7 +66,9 @@ Every update should try to cover the following, but only when the primary source
 - traffic trend
 - browser/performance trend
 - current event inventory
-- If a source is unavailable, stale, or missing auth, say so explicitly and continue with the other surfaces.
+
+If a source is unavailable, stale, or missing auth, say so explicitly and continue with the other surfaces.
+
 Do not turn stale or null data into an implied zero.
 
 Self-rolled telemetry and GA-derived acquisition metrics are retired. Do not promise active users, searches, zero-result rate, acquisition, geo/device mix, or event-page popularity unless a new trusted source has been introduced and documented.
@@ -72,7 +92,7 @@ Within those sections, keep three distinctions explicit:
 
 ## Required details
 
-For each section:
+For each section, state:
 
 - name the exact time window
 - name the primary source
@@ -89,9 +109,9 @@ For each section:
 
 ## Fallback behavior
 
-- If `events` is live, still report event inventory from `events` even when other historical sources are unavailable.
-- If there is no trusted product-metrics source, mark user/search/acquisition sections unavailable rather than inventing proxies.
-- If Sentry MCP queries are slow, split them into smaller count or issue-list queries and continue the rest of the update in parallel.
+- If `events` is live, still report event inventory from `events` even when other sections are unavailable.
+- If there is no trusted product-metrics source, mark user, search, acquisition, and popularity sections unavailable rather than inventing proxies.
+- If the CLI reports an unavailable section, open only the matching provider doc instead of restarting a full manual sweep.
 
 ## Suggested phrasing
 

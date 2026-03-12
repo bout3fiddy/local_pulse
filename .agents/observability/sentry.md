@@ -1,32 +1,39 @@
 ---
 owner: platform
-last_verified: 2026-03-11
+last_verified: 2026-03-12
 ---
 
 # Sentry Observability
 
-Use Sentry MCP first for diagnosis. Use `sentry-cli` second for auth verification, releases, monitors, and smoke-test style fallback operations.
+Use this guide only after `lp-obs report infra` or `lp-obs sentry ...` marks the Sentry section unavailable, contradictory, or too coarse for the question, or when you need specialist issue-level actions that the CLI does not expose.
 
-## Primary routing
+## CLI-first path
 
-| Question | Primary interface | Why |
+- Broad production asks start with `lp-obs report infra`.
+- Focused follow-up stays inside the CLI first:
+
+  ```bash
+  ./bin/lp-obs sentry counts --profile production --last <window> --format json
+  ./bin/lp-obs sentry issues --profile production --last <window> --format json
+  ./bin/lp-obs sentry tags --profile production --format json
+  ./bin/lp-obs sentry releases --profile production --format json
+  ```
+
+Use raw Sentry tools only if those commands still leave the question unresolved.
+
+## When raw Sentry is still appropriate
+
+| Need | Raw interface | Why |
 | --- | --- | --- |
-| What errors spiked? | Sentry MCP `search_events` or `search_issues` | Better aggregation and diagnosis flow. |
-| Which issue affects the most users? | Sentry MCP `search_issues` or `get_issue_details` | User counts and issue metadata are already shaped for this. |
-| What trace is slow? | Sentry MCP `search_events` and `get_trace_details` | Trace drill-down is richer in MCP. |
-| What release likely introduced this? | Sentry MCP `find_releases`, then Railway deploy history | Releases and deploy timing need correlation. |
-| Run RCA on a known issue | Sentry MCP `analyze_issue_with_seer` | This is the deepest diagnosis surface. |
-| Verify CLI auth or list releases | `sentry-cli` | Operational fallback, not primary diagnosis. |
+| Run RCA on a known issue | Sentry MCP `analyze_issue_with_seer` | This remains the deepest diagnosis surface. |
+| Inspect one issue or one trace in detail | Sentry MCP `get_issue_details`, `search_issue_events`, `get_trace_details` | Issue and trace drill-down are richer than a summary report. |
+| Reassign, resolve, or ignore a known issue | Sentry MCP `update_issue` | This is an explicit issue-management action, not a reporting path. |
+| Verify CLI auth or release fallback | `sentry-cli` | Operational fallback, not primary diagnosis. |
 
-## MCP-first commands
+## Raw MCP specialist commands
 
 Use these tool families before reaching for CLI:
 
-- `whoami`
-- `find_organizations`
-- `find_projects`
-- `find_releases`
-- `search_issues`
 - `get_issue_details`
 - `search_issue_events`
 - `get_issue_tag_values`
@@ -35,15 +42,7 @@ Use these tool families before reaching for CLI:
 - `analyze_issue_with_seer`
 - `update_issue`
 
-Prompt patterns that work well:
-
-- `how many errors in the last 24 complete hours for project X`
-- `unresolved issues affecting the most users in production`
-- `events from the last hour for issue ABC-123`
-- `show the slowest traces for the last 24 complete hours`
-- `analyze this issue with Seer and suggest a fix`
-
-## First-pass query shaping
+## Raw MCP query shaping
 
 Start narrow on the first request:
 
@@ -61,7 +60,7 @@ If MCP calls stall or time out:
 
 Do not block the whole observability update on one heavy MCP query.
 
-## CLI preflight
+## Raw CLI preflight
 
 ```bash
 sentry-cli --version
@@ -77,7 +76,7 @@ Optional for self-hosted or region-specific setups:
 test -n "${SENTRY_URL}"
 ```
 
-## CLI workflows
+## Raw CLI workflows
 
 ### Auth and config check
 
@@ -103,19 +102,11 @@ sentry-cli releases info --org "${SENTRY_ORG}" <release>
 sentry-cli send-event -m "observability smoke test from local_pulse"
 ```
 
-### Monitor fallback
-
-Monitor subcommands vary slightly by installed version. Check the installed help before scripting them:
-
-```bash
-sentry-cli monitors --help
-```
-
 ## `sentry-cli` vs `sentry`
 
 - This repo only requires `sentry-cli` for local fallback paths.
 - The newer `sentry` CLI surface may exist in some environments, but the repo-native workflow does not depend on it.
-- If both are available, keep diagnosis on MCP, keep release/ops checks on the installed CLI that actually supports the needed subcommands on this machine.
+- If both are available, keep the default reporting path on `lp-obs`, keep raw diagnosis on MCP, and keep release or ops checks on the installed CLI that actually supports the needed subcommands on this machine.
 
 ## Freshness and fallback
 
@@ -124,6 +115,7 @@ sentry-cli monitors --help
 
 ## Fallback order
 
-1. Sentry MCP for diagnosis.
-2. `sentry-cli` for auth and release-oriented checks.
-3. Railway deploy history for rollout correlation.
+1. `./bin/lp-obs sentry ...`
+2. Sentry MCP for issue and trace drill-down or specialist actions.
+3. `sentry-cli` for auth and release-oriented fallback checks.
+4. Railway deploy history for rollout correlation.

@@ -1,16 +1,37 @@
 ---
 owner: platform
-last_verified: 2026-03-11
+last_verified: 2026-03-12
 ---
 
 # Observability Installation
 
-This repo needs a small local CLI baseline before observability workflows are reliable.
+This repo now uses `lp-obs` as the default observability entrypoint. The raw provider CLIs remain fallback tools for auth debugging and deeper drill-down.
+
+## Repo entrypoints
+
+Preferred entrypoint:
+
+```bash
+./bin/lp-obs report infra --profile production --last <complete-window> --compare previous --format json
+```
+
+Repo-script fallback:
+
+```bash
+bun run lp-obs -- report infra --profile production --last <complete-window> --compare previous --format json
+```
+
+Contract check:
+
+```bash
+./bin/lp-obs doctor contract --profile production --format json
+```
 
 ## Required CLIs
 
 | Tool | Required for | Install command used on macOS | Verify |
 | --- | --- | --- | --- |
+| `lp-obs` | Repo-local observability routing | shipped from this repo via `bin/lp-obs` | `test -x ./bin/lp-obs` |
 | `codex` | Running repo-aware agent prompts | `brew install --cask codex` | `codex --version` |
 | `railway` | Service health, deploys, logs, DB bridge | `brew install railway` | `railway --version` |
 | `wrangler` | Cloudflare auth and account context | `npm install -g wrangler` | `wrangler --version` |
@@ -34,7 +55,7 @@ Use it only if you intentionally want the no-approval, no-sandbox path on your o
 
 ## Consolidated update runbook
 
-Once the required CLIs and auth are available, a broad observability sweep should follow [update.md](update.md).
+Once the required CLIs and auth are available, broad observability asks should start with [update.md](update.md) and therefore with `lp-obs report infra`, not with handcrafted provider commands.
 
 The agent-facing request can be plain language, for example:
 
@@ -56,27 +77,33 @@ These are the common observability env vars across the four surfaces.
 | Sentry | `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Optional `SENTRY_URL` for self-hosted or region-specific routing. |
 | Postgres | `DATABASE_URL` | Use a read-only credential when possible. This must point at the Local Pulse production app database. |
 
-For production observability, the canonical starting point is the Railway production database context. Treat any shell-level `DATABASE_URL` as untrusted until it matches that target and exposes the Local Pulse app tables needed by these runbooks.
+For production observability, the canonical starting point for database work is still the Railway production database context. Treat any shell-level `DATABASE_URL` as untrusted until it matches that target and exposes the Local Pulse app tables needed by these runbooks.
 
-Repo-visible observability-related runtime vars already modeled in [settings.py](../../src/local_pulse/shared/settings.py):
+## Default verification flow
 
-- `SENTRY_API_BASE_URL` or `SENTRY_BASE_URL`
-- `SENTRY_ORG_SLUG` or `SENTRY_ORG`
-- `SENTRY_PROJECT_SLUG` or `SENTRY_PROJECT`
-- `SENTRY_API_TOKEN`
-- `ANALYTICS_SENTRY_TOP_ISSUES_LIMIT`
-- `GCP_BILLING_PROJECT_ID`
-- `GCP_BILLING_DATASET`
-- `GCP_BILLING_TABLE`
-- `GCP_BILLING_ACCOUNT_ID`
-- `GCP_BILLING_ACCESS_TOKEN`
-- `OPENROUTER_PROVISIONING_KEY`
-- `OPENROUTER_ANALYTICS_BASE_URL`
-- `OPENROUTER_ANALYTICS_DAYS`
+1. Verify the repo entrypoint:
 
-## Auth preflight
+   ```bash
+   test -x ./bin/lp-obs
+   ```
 
-Run only the checks needed for the surface you are about to use.
+2. Verify the contract and auth surface:
+
+   ```bash
+   ./bin/lp-obs doctor contract --profile production --format json
+   ```
+
+3. Run the broad report:
+
+   ```bash
+   ./bin/lp-obs report infra --profile production --last <complete-window> --compare previous --format json
+   ```
+
+Only drop to the raw checks below if the CLI is missing, the contract fails, or a report section is explicitly unavailable.
+
+## Raw auth preflight
+
+Run only the checks needed for the surface that the CLI flagged. These are fallback checks, not the default starting point.
 
 ### Codex
 
@@ -144,6 +171,7 @@ Use the real DB service name from `railway status --json` if it differs from `Po
 ## Failure modes
 
 - Missing CLI: install it before asking the agent to use that workflow.
+- If `lp-obs` is not on `PATH`, use `./bin/lp-obs ...` or `bun run lp-obs -- ...` from the repo root.
 - Missing token: do not guess; report the missing env var.
 - Wrong Railway link context: fix with `railway link` or explicit `--project/--environment/--service`.
 - Wrong Postgres credential: fail closed and request a read-only URL instead of using a wider credential.
