@@ -6,6 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from local_pulse.backend.time_utils import resolve_timezone_name
 
+RESEARCH_PAYLOAD_SCHEMA_VERSION = "1.0"
+
 
 class BaseToolArgs(BaseModel):
     """Base model for tool arguments."""
@@ -46,5 +48,3 @@ class EventDetailArgs(BaseToolArgs):
     sections: list[
         Literal["event", "poster", "performers", "venue", "media", "pulse_script", "links"]
     ] = Field(default_factory=lambda: ["event", "links"])
-
-

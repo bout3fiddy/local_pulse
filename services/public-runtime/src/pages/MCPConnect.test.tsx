@@ -228,7 +228,7 @@ describe("MCPConnect", () => {
 
     try {
       fireEvent.click(
-        screen.getByRole("button", { name: /lp\.capabilities\.get/i }),
+        screen.getByRole("button", { name: /lp\.search\.events/i }),
       );
       mockedScrollY = 0;
       vi.advanceTimersByTime(400);
