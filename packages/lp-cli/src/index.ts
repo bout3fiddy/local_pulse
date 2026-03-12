@@ -128,7 +128,7 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
     file,
     urls: readStringArrayOption(parsed, "urls"),
     city: readStringOption(parsed, "city"),
-    venuePlaceId: readStringOption(parsed, "venue-place-id"),
+    venuePlaceId: readStringOption(parsed, "google-place-id"),
     context: extraContext || undefined,
     ticketUrl: readStringOption(parsed, "ticket-url"),
     title: readStringOption(parsed, "title"),
@@ -340,17 +340,17 @@ Source URLs:
 Location:
   --city <text>           City name (e.g. "Amsterdam")
   --venue <text>          Venue name (e.g. "Shelter Amsterdam")
-  --venue-place-id <id>   Google Places ID for precise venue match
+  --google-place-id <id>  Google Places ID for the venue (skips venue matching)
 
-People:
-  --performers <name>...  Performer / artist names (multiple values)
-  --organizer <text>      Organizer or promoter name
-  --socials <url>...      Social media links for performers, venue, or organizer
+Lineup & credits:
+  --performers <name>...  Artists or DJs on the lineup (e.g. "DJ Nobu" "Objekt")
+  --organizer <text>      Promoter or collective behind the event
+  --socials <url>...      Instagram, RA, or other profile URLs for artists/venue
 
 Extra:
-  --context <text>        Free-form extra context for enrichment
-  --extra-media <file>... Additional media files (max 2)
-  --dry-run               Validate inputs without uploading
+  --context <text>        Anything else useful (e.g. "Two rooms, main opens at 22:00")
+  --extra-media <file>... Up to 2 additional poster or flyer images
+  --dry-run               Check that all inputs are valid without uploading
 
 Options:
   --help                  Show this help

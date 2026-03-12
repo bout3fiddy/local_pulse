@@ -54,6 +54,7 @@ describe("lp", () => {
     expect(stdout).not.toContain("--batch");
     expect(stdout).not.toContain("--concurrency");
     expect(stdout).not.toContain("--venue-city");
+    expect(stdout).not.toContain("--venue-place-id");
   });
 
   it("shows search help with --date instead of --time", () => {
