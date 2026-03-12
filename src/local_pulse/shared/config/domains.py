@@ -7,8 +7,6 @@ these types — not on the monolithic ``Settings`` class or ``SettingsProxy``.
 
 from __future__ import annotations
 
-from typing import Literal
-
 from pydantic import BaseModel
 
 

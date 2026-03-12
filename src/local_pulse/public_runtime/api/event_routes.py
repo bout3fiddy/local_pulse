@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -244,6 +244,8 @@ async def search_spa_events(
         error_log_message="Error in SPA search endpoint",
         error_detail="Failed to search events",
     )
+
+
 @router.get("/api/events/{poster_id}")
 async def get_spa_event_detail(
     poster_id: str, user_email: str | None = Depends(get_optional_user_email)

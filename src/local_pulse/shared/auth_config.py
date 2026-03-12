@@ -2,8 +2,8 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from urllib.parse import urljoin
 from typing import Any
+from urllib.parse import urljoin
 
 from local_pulse.shared.settings import Settings
 
