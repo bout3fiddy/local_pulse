@@ -27,8 +27,6 @@ import {
 
 const VERSION = "0.1.0";
 
-const FLAT_STITCH_FLAGS = ["performers", "genre", "socials", "organizer", "price"] as const;
-
 void main(process.argv.slice(2));
 
 async function main(argv: string[]): Promise<void> {
@@ -120,76 +118,36 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   }
 
   if (parsed.positionals.length !== 1) {
-    throw new Error("Usage: lp ingest <file> [options]. Run `lp ingest --help` for details.");
+    throw new Error("Usage: lp ingest <file> --research <payload.json>. Run `lp ingest --help` for details.");
   }
 
   const file = parsed.positionals[0];
   const researchPath = readStringOption(parsed, "research");
 
-  if (researchPath) {
-    const usedFlatFlags = FLAT_STITCH_FLAGS.filter((f) => hasOption(parsed, f));
-    if (usedFlatFlags.length > 0) {
-      throw new Error(
-        `--research and --${usedFlatFlags[0]} are mutually exclusive. Use --research for structured input or flat flags, not both.`,
-      );
-    }
+  if (!researchPath) {
+    throw new Error("--research <file|-> is required. Run `lp ingest --generate-skeleton` for the expected format.");
   }
+
+  const payload = await readResearchPayload(researchPath);
+  const mapped = mapResearchToUploadFields(payload);
+  const stitched = stitchResearchContext(payload);
+  const explicitContext = readStringOption(parsed, "context");
+  const context = [stitched, explicitContext].filter(Boolean).join("\n\n") || undefined;
 
   const apiUrl = await resolveApiUrl();
   const dryRun = hasOption(parsed, "dry-run");
   const token = dryRun ? "" : await requireToken();
 
-  let context: string | undefined;
-  let title: string | undefined;
-  let datetime: string | undefined;
-  let city: string | undefined;
-  let venue: string | undefined;
-  let venuePlaceId: string | undefined;
-  let urls: string[] | undefined;
-  let ticketUrl: string | undefined;
-
-  if (researchPath) {
-    const payload = await readResearchPayload(researchPath);
-    const mapped = mapResearchToUploadFields(payload);
-    const stitched = stitchResearchContext(payload);
-    const explicitContext = readStringOption(parsed, "context");
-
-    context = [stitched, explicitContext].filter(Boolean).join("\n\n") || undefined;
-    title = readStringOption(parsed, "title") ?? mapped.title;
-    datetime = readStringOption(parsed, "date") ?? mapped.datetime;
-    city = readStringOption(parsed, "city") ?? mapped.city;
-    venue = readStringOption(parsed, "venue") ?? mapped.venue;
-    venuePlaceId = readStringOption(parsed, "google-place-id") ?? mapped.venuePlaceId;
-    urls = readStringArrayOption(parsed, "urls") ?? mapped.urls;
-    ticketUrl = readStringOption(parsed, "ticket-url") ?? mapped.ticketUrl;
-  } else {
-    context = buildExtraContext({
-      context: readStringOption(parsed, "context"),
-      performers: readStringArrayOption(parsed, "performers"),
-      genre: readStringOption(parsed, "genre"),
-      socials: readStringArrayOption(parsed, "socials"),
-      organizer: readStringOption(parsed, "organizer"),
-      price: readStringOption(parsed, "price"),
-    }) || undefined;
-    title = readStringOption(parsed, "title");
-    datetime = readStringOption(parsed, "date");
-    city = readStringOption(parsed, "city");
-    venue = readStringOption(parsed, "venue");
-    venuePlaceId = readStringOption(parsed, "google-place-id");
-    urls = readStringArrayOption(parsed, "urls");
-    ticketUrl = readStringOption(parsed, "ticket-url");
-  }
-
   const result = await uploadPoster(apiUrl, token, {
     file,
-    urls,
-    city,
-    venuePlaceId,
+    urls: readStringArrayOption(parsed, "urls") ?? mapped.urls,
+    city: readStringOption(parsed, "city") ?? mapped.city,
+    venuePlaceId: readStringOption(parsed, "google-place-id") ?? mapped.venuePlaceId,
     context,
-    ticketUrl,
-    title,
-    datetime,
-    venue,
+    ticketUrl: readStringOption(parsed, "ticket-url") ?? mapped.ticketUrl,
+    title: readStringOption(parsed, "title") ?? mapped.title,
+    datetime: readStringOption(parsed, "date") ?? mapped.datetime,
+    venue: readStringOption(parsed, "venue") ?? mapped.venue,
     extraMedia: readStringArrayOption(parsed, "extra-media"),
     dryRun,
   });
@@ -200,38 +158,6 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   }
 
   printIngestResult(result);
-}
-
-function buildExtraContext(args: {
-  context?: string;
-  performers?: string[];
-  genre?: string;
-  socials?: string[];
-  organizer?: string;
-  price?: string;
-}): string {
-  const parts: string[] = [];
-
-  if (args.context?.trim()) {
-    parts.push(args.context.trim());
-  }
-  if (args.performers?.length) {
-    parts.push(`Performers: ${args.performers.join(", ")}`);
-  }
-  if (args.genre?.trim()) {
-    parts.push(`Genre: ${args.genre.trim()}`);
-  }
-  if (args.organizer?.trim()) {
-    parts.push(`Organizer: ${args.organizer.trim()}`);
-  }
-  if (args.price?.trim()) {
-    parts.push(`Price: ${args.price.trim()}`);
-  }
-  if (args.socials?.length) {
-    parts.push(`Socials: ${args.socials.join(", ")}`);
-  }
-
-  return parts.join("\n");
 }
 
 function printIngestResult(result: UploadPosterResult): void {
@@ -375,49 +301,46 @@ Without --token, prompts interactively (visit https://localpulse.nl/mcp-api to c
 }
 
 function ingestHelp(): string {
-  return `Usage: lp ingest <file> [options]
+  return `Usage: lp ingest <file> --research <payload.json> [options]
 
-Ingest an event poster into Local Pulse. The flags describe the event —
-fill in as many as you can for best enrichment quality.
+Ingest an event poster into Local Pulse. Requires a structured research
+payload describing the event entities and their relationships.
 
 Arguments:
   file                    Path to primary poster image (JPEG, PNG, WebP)
 
-Research (structured input):
-  --research <file|->     JSON research payload with entity relationships
+Research payload:
+  --research <file|->     JSON research payload (required)
   --generate-skeleton     Print an empty research template and exit
 
-  When --research is provided, the structured payload maps directly to
-  upload fields and produces richer extra_context. Direct flags (--title,
-  --city, etc.) override research values when both are present.
+  The research payload captures entities with their relationships:
+  performers (name, genre, socials), organizer (name, socials),
+  venue (name, city, google_place_id), event (title, date, price,
+  urls, ticket_url), and free-form context.
 
-Event metadata:
-  --title <text>          Event title
-  --date <iso8601>        Event date and time (e.g. "2026-03-14T22:00")
-  --genre <text>          Music genre or event type (e.g. "techno", "jazz")
-  --price <text>          Ticket price info (e.g. "€15-25", "Free")
+  Run \`lp ingest --generate-skeleton\` to see the full schema.
 
-Source URLs:
-  --urls <url>...         Event page and source URLs (multiple values)
-  --ticket-url <url>      Ticketing / purchase URL
-
-Location:
-  --city <text>           City name (e.g. "Amsterdam")
-  --venue <text>          Venue name (e.g. "Shelter Amsterdam")
-  --google-place-id <id>  Google Places ID for the venue (skips venue matching)
-
-Lineup & credits (flat flags, mutually exclusive with --research):
-  --performers <name>...  Artists or DJs on the lineup (e.g. "DJ Nobu" "Objekt")
-  --organizer <text>      Promoter or collective behind the event
-  --socials <url>...      Instagram, RA, or other profile URLs for artists/venue
+Override fields (take precedence over research values):
+  --title <text>          Override event title
+  --date <iso8601>        Override event date/time
+  --city <text>           Override city
+  --venue <text>          Override venue name
+  --google-place-id <id>  Override Google Places ID
+  --urls <url>...         Override source URLs
+  --ticket-url <url>      Override ticketing URL
+  --context <text>        Append extra context to research payload
 
 Extra:
-  --context <text>        Anything else useful (e.g. "Two rooms, main opens at 22:00")
   --extra-media <file>... Up to 2 additional poster or flyer images
   --dry-run               Check that all inputs are valid without uploading
 
 Options:
   --help                  Show this help
+
+Example:
+  lp ingest --generate-skeleton > research.json
+  # fill in the research payload
+  lp ingest ./poster.jpg --research research.json
 `;
 }
 

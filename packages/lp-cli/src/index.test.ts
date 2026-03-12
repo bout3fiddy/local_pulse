@@ -43,26 +43,18 @@ describe("lp", () => {
     expect(stdout.trim()).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  it("shows ingest help with domain flags and research", () => {
+  it("shows ingest help with research as primary input", () => {
     const { exitCode, stdout } = runCli("ingest", "--help");
     expect(exitCode).toBe(0);
-    expect(stdout).toContain("--performers");
-    expect(stdout).toContain("--genre");
-    expect(stdout).toContain("--socials");
-    expect(stdout).toContain("--organizer");
-    expect(stdout).toContain("--price");
-    expect(stdout).toContain("--urls");
-    expect(stdout).toContain("--date");
-    expect(stdout).toContain("--dry-run");
     expect(stdout).toContain("--research");
     expect(stdout).toContain("--generate-skeleton");
-    expect(stdout).not.toContain("--draft-id");
-    expect(stdout).not.toContain("--primary-media-type");
-    expect(stdout).not.toContain("--primary-sort-order");
+    expect(stdout).toContain("--dry-run");
+    expect(stdout).not.toContain("--performers");
+    expect(stdout).not.toContain("--genre");
+    expect(stdout).not.toContain("--socials");
+    expect(stdout).not.toContain("--organizer");
+    expect(stdout).not.toContain("--price");
     expect(stdout).not.toContain("--batch");
-    expect(stdout).not.toContain("--concurrency");
-    expect(stdout).not.toContain("--venue-city");
-    expect(stdout).not.toContain("--venue-place-id");
   });
 
   it("shows search help with --date instead of --time", () => {
@@ -93,6 +85,12 @@ describe("lp", () => {
     expect(stderr).toContain("Unknown command: bogus");
   });
 
+  it("requires --research for ingest", () => {
+    const { exitCode, stderr } = runCli("ingest", "poster.jpg");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("--research");
+  });
+
   it("requires a file argument for ingest", () => {
     const { exitCode, stderr } = runCli("ingest");
     expect(exitCode).toBe(1);
@@ -114,15 +112,6 @@ describe("lp", () => {
     expect(skeleton.event).toBeDefined();
     expect(skeleton.venue).toBeDefined();
     expect(skeleton.organizer).toBeDefined();
-  });
-
-  it("rejects --research with flat stitch flags", async () => {
-    const researchFile = join(tmpdir(), `lp-test-${Date.now()}.json`);
-    await writeFile(researchFile, JSON.stringify({ performers: [{ name: "Test" }] }));
-
-    const { exitCode, stderr } = runCli("ingest", "poster.jpg", "--research", researchFile, "--performers", "DJ Nobu");
-    expect(exitCode).toBe(1);
-    expect(stderr).toContain("mutually exclusive");
   });
 
   it("validates research payload from file with --dry-run", async () => {
