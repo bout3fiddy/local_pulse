@@ -148,25 +148,29 @@ function assertEnvRef(value: unknown, label: string): EnvRef {
   throw new Error(`${label} must be a string or string array`);
 }
 
+function assertSection(value: unknown, label: string): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`${label} must be present`);
+  }
+
+  return value as Record<string, unknown>;
+}
+
 function validateProfile(raw: unknown): ProfileConfig {
   if (!raw || typeof raw !== "object") {
     throw new Error("Profile payload must be an object");
   }
 
   const record = raw as Record<string, unknown>;
-  const defaults = record.defaults as Record<string, unknown>;
-  const railway = record.railway as Record<string, unknown>;
-  const cloudflare = record.cloudflare as Record<string, unknown>;
-  const postgres = record.postgres as Record<string, unknown>;
-  const sentry = record.sentry as Record<string, unknown>;
-
-  if (!defaults || typeof defaults !== "object") {
-    throw new Error("defaults must be present");
-  }
+  const defaults = assertSection(record.defaults, "defaults");
   if (!Array.isArray(record.healthChecks)) {
     throw new Error("healthChecks must be an array");
   }
 
+  const railway = assertSection(record.railway, "railway");
+  const cloudflare = assertSection(record.cloudflare, "cloudflare");
+  const postgres = assertSection(record.postgres, "postgres");
+  const sentry = assertSection(record.sentry, "sentry");
   const healthChecks = record.healthChecks as Array<Record<string, unknown>>;
 
   return {
