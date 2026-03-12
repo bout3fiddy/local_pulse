@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { stat } from "node:fs/promises";
 
 import {
+  deleteCredentials,
   getCredentialsPath,
   loadStoredCredentials,
   resolveApiUrl,
@@ -53,5 +54,19 @@ describe("credentials", () => {
     process.env.LP_API_URL = "https://localpulse.nl/";
 
     expect(await resolveApiUrl()).toBe("https://localpulse.nl");
+  });
+
+  it("deletes stored credentials", async () => {
+    await saveCredentials({
+      api_url: "https://localpulse.nl",
+      token: "lp_cli_11111111-1111-4111-8111-111111111111_secret",
+    });
+
+    expect(await deleteCredentials()).toBe(true);
+    expect(await loadStoredCredentials()).toBeNull();
+  });
+
+  it("returns false when deleting non-existent credentials", async () => {
+    expect(await deleteCredentials()).toBe(false);
   });
 });

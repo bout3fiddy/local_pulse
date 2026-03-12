@@ -7,23 +7,12 @@ import {
 import { buildApiUrl } from "./api-url";
 import type {
   CliInfoResult,
-  EventDetailResult,
-  EventSummaryResult,
-  IngestDirectivesResult,
   SearchEventsResult,
 } from "./cli-read-types";
 
 export async function fetchCliInfo(apiUrl: string): Promise<CliInfoResult> {
   const payload = await getJson(apiUrl, "/api/cli/info", "CLI info failed");
   return parseCliInfoResult(payload);
-}
-
-export async function fetchCliDirectives(apiUrl: string): Promise<IngestDirectivesResult> {
-  const payload = await getJson(apiUrl, "/api/cli/directives", "CLI directives failed");
-  if (typeof payload.directives_version !== "string") {
-    throw new Error("Invalid API response: expected directives payload.");
-  }
-  return payload as IngestDirectivesResult;
 }
 
 export async function searchCliEvents(
@@ -58,36 +47,6 @@ export async function searchCliEvents(
     "CLI search failed",
   );
   return parseSearchEventsResult(payload);
-}
-
-export async function fetchCliEventSummary(
-  apiUrl: string,
-  posterId: string,
-): Promise<EventSummaryResult> {
-  const payload = await getJson(
-    apiUrl,
-    `/api/cli/events/${encodeURIComponent(posterId)}/summary`,
-    "CLI event summary failed",
-  );
-  return parseEventSummaryResult(payload);
-}
-
-export async function fetchCliEventDetail(
-  apiUrl: string,
-  posterId: string,
-  sections?: string[],
-): Promise<EventDetailResult> {
-  const search = new URLSearchParams();
-  if (sections && sections.length > 0) {
-    search.set("sections", sections.join(","));
-  }
-  const suffix = search.size > 0 ? `?${search.toString()}` : "";
-  const payload = await getJson(
-    apiUrl,
-    `/api/cli/events/${encodeURIComponent(posterId)}${suffix}`,
-    "CLI event detail failed",
-  );
-  return parseEventDetailResult(payload);
 }
 
 async function getJson(
@@ -135,37 +94,4 @@ function parseSearchEventsResult(payload: ApiResponseBody): SearchEventsResult {
     throw new Error("Invalid API response: expected CLI search payload.");
   }
   return result as SearchEventsResult;
-}
-
-function parseEventSummaryResult(payload: ApiResponseBody): EventSummaryResult {
-  const result = payload as Partial<EventSummaryResult>;
-  if (
-    typeof result.poster_id !== "string" ||
-    (typeof result.title !== "string" && result.title !== null) ||
-    (typeof result.event_datetime !== "string" && result.event_datetime !== null) ||
-    (typeof result.location !== "string" && result.location !== null) ||
-    (typeof result.venue_city !== "string" && result.venue_city !== null) ||
-    !Array.isArray(result.performers) ||
-    typeof result.frontend_url !== "string"
-  ) {
-    throw new Error("Invalid API response: expected CLI event summary payload.");
-  }
-  return result as EventSummaryResult;
-}
-
-function parseEventDetailResult(payload: ApiResponseBody): EventDetailResult {
-  const result = payload as Partial<EventDetailResult>;
-  if (
-    typeof result.poster_id !== "string" ||
-    typeof result.frontend_url !== "string" ||
-    !isRecord(result.sections) ||
-    !Array.isArray(result.available_sections)
-  ) {
-    throw new Error("Invalid API response: expected CLI event detail payload.");
-  }
-  return result as EventDetailResult;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

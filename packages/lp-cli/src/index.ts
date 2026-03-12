@@ -1,31 +1,25 @@
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 
-import { hasOption, parseArgv, readBooleanOption, readNumberOption, readStringArrayOption, readStringOption } from "./lib/argv";
+import { hasOption, parseArgv, readNumberOption, readStringArrayOption, readStringOption } from "./lib/argv";
 import { requireToken } from "./lib/auth";
-import { runBatchIngest } from "./lib/batch";
+import { searchCliEvents } from "./lib/cli-read-client";
+import type { SearchEventCard } from "./lib/cli-read-types";
 import {
-  fetchCliDirectives,
-  fetchCliEventDetail,
-  fetchCliEventSummary,
-  searchCliEvents,
-} from "./lib/cli-read-client";
-import {
+  deleteCredentials,
   getCredentialsPath,
   getDefaultApiUrl,
   resolveApiUrl,
 } from "./lib/credentials";
 import { loginWithToken } from "./lib/login";
-import { printError, printSuccess } from "./lib/output";
+import { exitCodeForError, printError } from "./lib/output";
 import { isLikelyCliToken } from "./lib/token";
 import {
-  fetchRunStatus,
-  type RunStatusResult,
+  type UploadPosterResult,
   uploadPoster,
 } from "./lib/upload-client";
 
-const VERSION = "0.0.0";
-const MAX_STATUS_OBSERVATIONS = 50;
+const VERSION = "0.1.0";
 
 void main(process.argv.slice(2));
 
@@ -45,58 +39,156 @@ async function main(argv: string[]): Promise<void> {
 
   try {
     switch (command) {
-      case "login":
-        await runLogin(parsed);
-        break;
-      case "directives":
-        await runDirectives(parsed);
-        break;
-      case "search":
-        await runSearch(parsed);
-        break;
-      case "event":
-        await runEvent(parsed);
+      case "auth":
+        await runAuth(parsed);
         break;
       case "ingest":
         await runIngest(parsed);
         break;
-      case "status":
-        await runStatus(parsed);
+      case "search":
+        await runSearch(parsed);
         break;
       default:
-        throw new Error(`Unknown command: ${command}`);
+        throw new Error(`Unknown command: ${command}. Run \`lp --help\` for usage.`);
     }
   } catch (error) {
-    printError(error, parsed);
-    process.exitCode = 1;
+    printError(error);
+    process.exitCode = exitCodeForError(error);
   }
 }
 
-async function runLogin(parsed: ReturnType<typeof parseArgv>): Promise<void> {
-  if (hasOption(parsed, "help")) {
-    stdout.write(loginHelp());
+async function runAuth(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+  if (hasOption(parsed, "help") && parsed.positionals.length === 0) {
+    stdout.write(authHelp());
     return;
   }
 
-  assertPositionals(parsed, 0, "lp login [--token <token>] [--api-url <url>]");
+  const subcommand = parsed.positionals[0];
+  if (!subcommand || (subcommand !== "login" && subcommand !== "logout")) {
+    throw new Error("Usage: lp auth <login|logout>. Run `lp auth --help` for details.");
+  }
+
+  if (subcommand === "login") {
+    await runAuthLogin(parsed);
+  } else {
+    await runAuthLogout();
+  }
+}
+
+async function runAuthLogin(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+  if (hasOption(parsed, "help")) {
+    stdout.write(authLoginHelp());
+    return;
+  }
+
   const apiUrl = readStringOption(parsed, "api-url")?.trim() || getDefaultApiUrl();
   const token = await resolveLoginToken(readStringOption(parsed, "token"));
   if (!isLikelyCliToken(token)) {
     throw new Error("Invalid token format. Expected lp_cli_<uuid>_<secret>.");
   }
 
-  printSuccess(await loginWithToken(apiUrl, token), parsed);
+  const result = await loginWithToken(apiUrl, token);
+  stdout.write(`Authenticated. Credentials saved to ${result.credentials_path}\n`);
 }
 
-async function runDirectives(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+async function runAuthLogout(): Promise<void> {
+  const deleted = await deleteCredentials();
+  if (deleted) {
+    stdout.write("Logged out. Credentials removed.\n");
+  } else {
+    stdout.write("No credentials found.\n");
+  }
+}
+
+async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   if (hasOption(parsed, "help")) {
-    stdout.write(directivesHelp());
+    stdout.write(ingestHelp());
     return;
   }
 
-  assertPositionals(parsed, 0, "lp directives");
+  if (parsed.positionals.length !== 1) {
+    throw new Error("Usage: lp ingest <file> [options]. Run `lp ingest --help` for details.");
+  }
+
+  const file = parsed.positionals[0];
   const apiUrl = await resolveApiUrl();
-  printSuccess(await fetchCliDirectives(apiUrl), parsed);
+  const dryRun = hasOption(parsed, "dry-run");
+  const token = dryRun ? "" : await requireToken();
+
+  const extraContext = buildExtraContext({
+    context: readStringOption(parsed, "context"),
+    performers: readStringArrayOption(parsed, "performers"),
+    genre: readStringOption(parsed, "genre"),
+    socials: readStringArrayOption(parsed, "socials"),
+    organizer: readStringOption(parsed, "organizer"),
+    price: readStringOption(parsed, "price"),
+  });
+
+  const result = await uploadPoster(apiUrl, token, {
+    file,
+    urls: readStringArrayOption(parsed, "urls"),
+    city: readStringOption(parsed, "city"),
+    venuePlaceId: readStringOption(parsed, "venue-place-id"),
+    context: extraContext || undefined,
+    ticketUrl: readStringOption(parsed, "ticket-url"),
+    title: readStringOption(parsed, "title"),
+    datetime: readStringOption(parsed, "date"),
+    venue: readStringOption(parsed, "venue"),
+    extraMedia: readStringArrayOption(parsed, "extra-media"),
+    dryRun,
+  });
+
+  if ("dry_run" in result) {
+    stdout.write(`Dry run passed: ${result.file} (${result.extra_media_count} extra media)\n`);
+    return;
+  }
+
+  printIngestResult(result);
+}
+
+function buildExtraContext(args: {
+  context?: string;
+  performers?: string[];
+  genre?: string;
+  socials?: string[];
+  organizer?: string;
+  price?: string;
+}): string {
+  const parts: string[] = [];
+
+  if (args.context?.trim()) {
+    parts.push(args.context.trim());
+  }
+  if (args.performers?.length) {
+    parts.push(`Performers: ${args.performers.join(", ")}`);
+  }
+  if (args.genre?.trim()) {
+    parts.push(`Genre: ${args.genre.trim()}`);
+  }
+  if (args.organizer?.trim()) {
+    parts.push(`Organizer: ${args.organizer.trim()}`);
+  }
+  if (args.price?.trim()) {
+    parts.push(`Price: ${args.price.trim()}`);
+  }
+  if (args.socials?.length) {
+    parts.push(`Socials: ${args.socials.join(", ")}`);
+  }
+
+  return parts.join("\n");
+}
+
+function printIngestResult(result: UploadPosterResult): void {
+  stdout.write(`${result.message}\n`);
+  if (result.run_id) {
+    stdout.write(`Run ID: ${result.run_id}\n`);
+  }
+  if (result.event_url) {
+    stdout.write(`Event: ${result.event_url}\n`);
+  }
+  if (result.is_duplicate && result.existing_event_url) {
+    stdout.write(`Duplicate of: ${result.existing_event_url}\n`);
+  }
 }
 
 async function runSearch(parsed: ReturnType<typeof parseArgv>): Promise<void> {
@@ -107,141 +199,45 @@ async function runSearch(parsed: ReturnType<typeof parseArgv>): Promise<void> {
 
   const query = parsed.positionals.join(" ").trim();
   if (!query) {
-    throw new Error("Search query is required.");
+    throw new Error("Search query is required. Run `lp search --help` for usage.");
   }
 
   const apiUrl = await resolveApiUrl();
-  printSuccess(
-    await searchCliEvents(apiUrl, {
-      query,
-      city: readStringOption(parsed, "city"),
-      time_intent: readTimeIntentOption(parsed),
-      timezone: readStringOption(parsed, "tz"),
-      limit: readNumberOption(parsed, "limit") ?? 10,
-      cursor: readNumberOption(parsed, "cursor") ?? 0,
-    }),
-    parsed,
-  );
-}
-
-async function runEvent(parsed: ReturnType<typeof parseArgv>): Promise<void> {
-  if (hasOption(parsed, "help")) {
-    stdout.write(eventHelp());
-    return;
-  }
-
-  assertPositionals(parsed, 1, "lp event <poster-id> [--summary] [--sections <list>]");
-  const [posterId] = parsed.positionals;
-  const apiUrl = await resolveApiUrl();
-  const summary = readBooleanOption(parsed, "summary") ?? false;
-
-  if (summary) {
-    printSuccess(await fetchCliEventSummary(apiUrl, posterId), parsed);
-    return;
-  }
-
-  const sections = readStringOption(parsed, "sections")
-    ?.split(",")
-    .map((value) => value.trim())
-    .filter(Boolean);
-  printSuccess(await fetchCliEventDetail(apiUrl, posterId, sections), parsed);
-}
-
-async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
-  if (hasOption(parsed, "help")) {
-    stdout.write(ingestHelp());
-    return;
-  }
-
-  if (parsed.positionals.length > 1) {
-    throw new Error("Provide a single media file or use `--batch <manifest.jsonl>`.");
-  }
-
-  const apiUrl = await resolveApiUrl();
-  const dryRun = readBooleanOption(parsed, "dry-run") ?? false;
-  const token = dryRun ? "" : await requireToken();
-  const batch = readStringOption(parsed, "batch");
-
-  if (batch) {
-    printSuccess(
-      await runBatchIngest({
-        apiUrl,
-        token,
-        manifestPath: batch,
-        concurrency: readNumberOption(parsed, "concurrency") ?? 3,
-        dryRun,
-      }),
-      parsed,
-    );
-    return;
-  }
-
-  const file = parsed.positionals[0];
-  if (!file) {
-    throw new Error("Provide a media file or use `--batch <manifest.jsonl>`.");
-  }
-
-  const result = await uploadPoster(apiUrl, token, {
-    file,
-    urls: readStringArrayOption(parsed, "url"),
+  const result = await searchCliEvents(apiUrl, {
+    query,
     city: readStringOption(parsed, "city"),
-    venuePlaceId: readStringOption(parsed, "venue-place-id"),
-    context: readStringOption(parsed, "context"),
-    ticketUrl: readStringOption(parsed, "ticket-url"),
-    title: readStringOption(parsed, "title"),
-    datetime: readStringOption(parsed, "datetime"),
-    venue: readStringOption(parsed, "venue"),
-    venueCity: readStringOption(parsed, "venue-city"),
-    extraMedia: readStringArrayOption(parsed, "extra-media"),
-    draftId: readStringOption(parsed, "draft-id"),
-    primaryMediaType: readPrimaryMediaTypeOption(parsed),
-    primarySortOrder: readNumberOption(parsed, "primary-sort-order"),
-    dryRun,
+    time_intent: readDateFilterOption(parsed),
+    timezone: readStringOption(parsed, "tz"),
+    limit: readNumberOption(parsed, "limit") ?? 10,
+    cursor: readNumberOption(parsed, "cursor") ?? 0,
   });
 
-  printSuccess(
-    {
-      ...result,
-      next:
-        dryRun
-          ? []
-          : [
-              ...("run_id" in result && typeof result.run_id === "string" ? [`lp status ${result.run_id}`] : []),
-              ...("poster_id" in result && typeof result.poster_id === "string" ? [`lp event ${result.poster_id}`] : []),
-            ],
-    },
-    parsed,
-  );
-}
-
-async function runStatus(parsed: ReturnType<typeof parseArgv>): Promise<void> {
-  if (hasOption(parsed, "help")) {
-    stdout.write(statusHelp());
+  if (result.results.length === 0) {
+    stdout.write("No events found.\n");
     return;
   }
 
-  assertPositionals(parsed, 1, "lp status <run-id> [--watch] [--poll-interval <seconds>]");
-  const [runId] = parsed.positionals;
-  const apiUrl = await resolveApiUrl();
-  const token = await requireToken();
-  const watch = readBooleanOption(parsed, "watch") ?? false;
-  const pollInterval = readNumberOption(parsed, "poll-interval") ?? 5;
-  const observations: RunStatusResult[] = [];
-
-  while (true) {
-    const result = await fetchRunStatus(apiUrl, token, runId);
-    observations.push(result);
-    if (observations.length > MAX_STATUS_OBSERVATIONS) {
-      observations.shift();
-    }
-
-    if (!watch || result.terminal === true) {
-      printSuccess(watch ? { ...result, observations } : result, parsed);
-      return;
-    }
-
-    await sleep(pollInterval * 1000);
+  for (const card of result.results) {
+    printSearchCard(card);
   }
+
+  if (result.next_cursor !== null) {
+    stdout.write(`\n(more results: lp search "${query}" --cursor ${result.next_cursor})\n`);
+  }
+}
+
+function printSearchCard(card: SearchEventCard): void {
+  const parts = [card.title ?? "Untitled"];
+  if (card.event_datetime) {
+    parts.push(card.event_datetime);
+  }
+  if (card.venue_name && card.venue_city) {
+    parts.push(`${card.venue_name}, ${card.venue_city}`);
+  } else if (card.location) {
+    parts.push(card.location);
+  }
+  stdout.write(`${parts.join(" — ")}\n`);
+  stdout.write(`  ${card.frontend_url}\n`);
 }
 
 async function resolveLoginToken(explicitToken?: string): Promise<string> {
@@ -268,147 +264,113 @@ async function resolveLoginToken(explicitToken?: string): Promise<string> {
   }
 }
 
-function assertPositionals(
-  parsed: ReturnType<typeof parseArgv>,
-  expected: number,
-  usage: string,
-): void {
-  if (parsed.positionals.length !== expected) {
-    throw new Error(`Usage: ${usage}`);
-  }
-}
-
-function readPrimaryMediaTypeOption(
-  parsed: ReturnType<typeof parseArgv>,
-): "image" | "video" | undefined {
-  const value = readStringOption(parsed, "primary-media-type");
-  if (!value) {
-    return undefined;
-  }
-  if (value === "image" || value === "video") {
-    return value;
-  }
-  throw new Error("`--primary-media-type` must be `image` or `video`.");
-}
-
-function readTimeIntentOption(
+function readDateFilterOption(
   parsed: ReturnType<typeof parseArgv>,
 ): "today" | "weekend" | undefined {
-  const value = readStringOption(parsed, "time");
+  const value = readStringOption(parsed, "date");
   if (!value) {
     return undefined;
   }
   if (value === "today" || value === "weekend") {
     return value;
   }
-  throw new Error("`--time` must be `today` or `weekend`.");
-}
-
-function sleep(milliseconds: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, milliseconds);
-  });
+  throw new Error("`--date` must be `today` or `weekend`.");
 }
 
 function rootHelp(): string {
-  return `lp - Local Pulse CLI
-
-Usage:
-  lp <command> [options]
+  return `Usage: lp <command> [options]
 
 Commands:
-  login       Store a Local Pulse CLI token
-  directives  Fetch ingest directives over the CLI REST surface
-  search      Search Local Pulse events over the CLI REST surface
-  event       Fetch event detail or summary over the CLI REST surface
-  ingest      Upload a poster to the ingestion API
-  status      Fetch ingest run status
+  ingest   Ingest an event poster into Local Pulse
+  search   Search existing events
+  auth     Login and logout
 
-Global options:
-  -h, --help                 Show help
-  --version                  Show version
-  --format json              Render JSON output
-  --filter-output <path>     Filter JSON output by key path
+Options:
+  --help     Show help
+  --version  Show version
+
+Environment:
+  LP_TOKEN    Override stored auth token
+  LP_API_URL  Override API base URL (default: https://localpulse.nl)
 `;
 }
 
-function loginHelp(): string {
-  return `Usage:
-  lp login [--token <token>] [--api-url <url>]
+function authHelp(): string {
+  return `Usage: lp auth <command>
 
-Options:
-  --token <token>            Local Pulse CLI token
-  --api-url <url>            Override API base URL
-  -h, --help                 Show help
+Commands:
+  login    Authenticate with a Local Pulse CLI token
+  logout   Remove stored credentials
+
+Run \`lp auth login --help\` for login options.
 `;
 }
 
-function directivesHelp(): string {
-  return `Usage:
-  lp directives
+function authLoginHelp(): string {
+  return `Usage: lp auth login [--token <token>]
 
 Options:
-  -h, --help                 Show help
-`;
-}
+  --token <token>        Local Pulse CLI token
+  --api-url <url>        Override API base URL
+  --help                 Show this help
 
-function searchHelp(): string {
-  return `Usage:
-  lp search <query> [options]
-
-Options:
-  --city <city>              City filter
-  --time <today|weekend>     Time intent
-  --tz <timezone>            IANA timezone
-  --limit <n>                Result limit
-  --cursor <n>               Pagination cursor
-  -h, --help                 Show help
-`;
-}
-
-function eventHelp(): string {
-  return `Usage:
-  lp event <poster-id> [options]
-
-Options:
-  --summary                  Return compact summary payload
-  --sections <csv>           Detail sections: event,poster,performers,venue,media,pulse_script,links
-  -h, --help                 Show help
+Without --token, prompts interactively (visit https://localpulse.nl/mcp-api to create a token).
 `;
 }
 
 function ingestHelp(): string {
-  return `Usage:
-  lp ingest [file] [options]
+  return `Usage: lp ingest <file> [options]
+
+Ingest an event poster into Local Pulse. The flags describe the event —
+fill in as many as you can for best enrichment quality.
+
+Arguments:
+  file                    Path to primary poster image (JPEG, PNG, WebP)
+
+Event metadata:
+  --title <text>          Event title
+  --date <iso8601>        Event date and time (e.g. "2026-03-14T22:00")
+  --genre <text>          Music genre or event type (e.g. "techno", "jazz")
+  --price <text>          Ticket price info (e.g. "€15-25", "Free")
+
+Source URLs:
+  --urls <url>...         Event page and source URLs (multiple values)
+  --ticket-url <url>      Ticketing / purchase URL
+
+Location:
+  --city <text>           City name (e.g. "Amsterdam")
+  --venue <text>          Venue name (e.g. "Shelter Amsterdam")
+  --venue-place-id <id>   Google Places ID for precise venue match
+
+People:
+  --performers <name>...  Performer / artist names (multiple values)
+  --organizer <text>      Organizer or promoter name
+  --socials <url>...      Social media links for performers, venue, or organizer
+
+Extra:
+  --context <text>        Free-form extra context for enrichment
+  --extra-media <file>... Additional media files (max 2)
+  --dry-run               Validate inputs without uploading
 
 Options:
-  --url <url>                        Repeatable source URL
-  --city <city>                      Location hint
-  --venue-place-id <id>              Google Places place ID
-  --context <text>                   Extra enrichment context
-  --ticket-url <url>                 Ticketing URL
-  --title <title>                    Known event title
-  --datetime <iso>                   Known event datetime
-  --venue <name>                     Known venue name
-  --venue-city <city>                Known venue city
-  --extra-media <file>               Additional media file (repeatable)
-  --draft-id <id>                    Existing draft id
-  --primary-media-type <image|video> Primary media type
-  --primary-sort-order <n>           Primary media sort order
-  --batch <manifest.jsonl>           JSONL manifest path
-  --concurrency <n>                  Batch concurrency
-  --dry-run [true|false]             Validate inputs without uploading
-  -h, --help                         Show help
+  --help                  Show this help
 `;
 }
 
-function statusHelp(): string {
-  return `Usage:
-  lp status <run-id> [options]
+function searchHelp(): string {
+  return `Usage: lp search <query> [options]
+
+Search existing events on Local Pulse.
+
+Arguments:
+  query                 Free-text search query
 
 Options:
-  --watch                            Poll until terminal
-  --poll-interval <seconds>          Polling interval in seconds
-  -h, --help                         Show help
+  --city <text>         Filter by city
+  --date <today|weekend> Time intent filter
+  --tz <timezone>       IANA timezone (requires --date)
+  --limit <n>           Results per page (1-25, default 10)
+  --cursor <n>          Pagination offset
+  --help                Show this help
 `;
 }

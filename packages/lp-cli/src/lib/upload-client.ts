@@ -21,11 +21,7 @@ export type IngestUploadOptions = {
   title?: string;
   datetime?: string;
   venue?: string;
-  venueCity?: string;
   extraMedia?: string[];
-  draftId?: string;
-  primaryMediaType?: "image" | "video";
-  primarySortOrder?: number;
   dryRun?: boolean;
 };
 
@@ -55,22 +51,6 @@ export type UploadPosterResult = {
 };
 
 export type UploadResult = UploadDryRunResult | UploadPosterResult;
-
-export type RunStatusResult = {
-  run_id: string;
-  poster_id: string;
-  status: string;
-  is_ready: boolean;
-  is_processing: boolean;
-  is_rejected: boolean;
-  rejection_reason: string | null;
-  is_failed: boolean;
-  failed_reason: string | null;
-  title: string | null;
-  published: boolean;
-  event_url: string | null;
-  terminal: boolean;
-};
 
 export type VerifyCliTokenResult = {
   email: string;
@@ -105,11 +85,8 @@ export async function uploadPoster(
   setOptionalField(form, "event_title", options.title);
   setOptionalField(form, "event_datetime", options.datetime);
   setOptionalField(form, "venue_name", options.venue);
-  setOptionalField(form, "venue_city", options.venueCity);
-  setOptionalField(form, "draft_id", options.draftId);
-  setOptionalField(form, "primary_media_type", options.primaryMediaType);
-  if (typeof options.primarySortOrder === "number") {
-    form.set("primary_sort_order", String(options.primarySortOrder));
+  if (options.city) {
+    setOptionalField(form, "venue_city", options.city);
   }
 
   if (options.extraMedia?.length) {
@@ -144,30 +121,6 @@ export async function uploadPoster(
   return parseUploadPosterResult(payload);
 }
 
-export async function fetchRunStatus(
-  apiUrl: string,
-  token: string,
-  runId: string,
-): Promise<RunStatusResult> {
-  const response = await fetch(buildApiUrl(apiUrl, `/api/v1/runs/${encodeURIComponent(runId)}/status`), {
-    method: "GET",
-    headers: {
-      authorization: `Bearer ${token}`,
-      accept: "application/json",
-    },
-  });
-
-  const payload = await parseApiJsonBody(response);
-  if (!response.ok) {
-    throw new CliApiError(extractApiErrorMessage(payload, `Run status failed (${response.status})`), {
-      httpStatus: response.status,
-      body: payload,
-    });
-  }
-
-  return parseRunStatusResult(payload);
-}
-
 export async function verifyCliToken(
   apiUrl: string,
   token: string,
@@ -193,10 +146,6 @@ export async function verifyCliToken(
 
 async function validateIngestOptions(options: IngestUploadOptions): Promise<void> {
   await assertReadableFile(options.file, "file");
-
-  if (typeof options.primarySortOrder === "number" && options.primarySortOrder < 0) {
-    throw new Error("`--primary-sort-order` must be >= 0.");
-  }
 
   if (options.extraMedia && options.extraMedia.length > 2) {
     throw new Error("`--extra-media` supports at most 2 files.");
@@ -263,28 +212,6 @@ function parseUploadPosterResult(payload: ApiResponseBody): UploadPosterResult {
     throw new Error("Invalid API response: expected upload result payload.");
   }
   return result as UploadPosterResult;
-}
-
-function parseRunStatusResult(payload: ApiResponseBody): RunStatusResult {
-  const result = payload as Partial<RunStatusResult>;
-  if (
-    !isString(result.run_id) ||
-    !isString(result.poster_id) ||
-    !isString(result.status) ||
-    !isBoolean(result.is_ready) ||
-    !isBoolean(result.is_processing) ||
-    !isBoolean(result.is_rejected) ||
-    !isNullableString(result.rejection_reason) ||
-    !isBoolean(result.is_failed) ||
-    !isNullableString(result.failed_reason) ||
-    !isNullableString(result.title) ||
-    !isBoolean(result.published) ||
-    !isNullableString(result.event_url) ||
-    !isBoolean(result.terminal)
-  ) {
-    throw new Error("Invalid API response: expected run-status payload.");
-  }
-  return result as RunStatusResult;
 }
 
 function parseVerifyCliTokenResult(payload: ApiResponseBody): VerifyCliTokenResult {
