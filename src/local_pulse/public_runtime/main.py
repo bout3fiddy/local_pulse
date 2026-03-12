@@ -87,9 +87,7 @@ def _origin_from_url(url: str | None) -> str | None:
 
 def _frontend_security_headers(_request: Request) -> dict[str, str]:
     """Return security headers for frontend runtime responses."""
-    connect_src = (
-        "'self' https://*.googleapis.com https://apis.google.com https://api.workos.com"
-    )
+    connect_src = "'self' https://*.googleapis.com https://apis.google.com https://api.workos.com"
     extra_connect_origins = list(
         dict.fromkeys(
             filter(

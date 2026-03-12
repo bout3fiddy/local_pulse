@@ -926,6 +926,7 @@ class Database(AsyncDatabaseFacade):
         self._ensure_repositories()
         await self._profile_repo.update_cities(user_id, cities)  # type: ignore[union-attr]
 
+
 # Global database instance
 
 db = Database()
