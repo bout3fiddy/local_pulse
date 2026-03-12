@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { rm, writeFile } from "node:fs/promises";
+import path from "node:path";
 
 import { loadProfile } from "../src/core/profile";
 
@@ -33,5 +35,65 @@ describe("profile loading", () => {
       "public.events",
       "public.entities",
     ]);
+  });
+
+  test("fails with a structured validation error when healthChecks is not an array", async () => {
+    const profileName = "__invalid_healthchecks__";
+    const profilePath = path.resolve(import.meta.dir, `../profiles/${profileName}.json`);
+    const payload = {
+      schemaVersion: "1.0.0",
+      name: "invalid",
+      description: "invalid test profile",
+      timezone: "UTC",
+      defaults: {
+        format: "json",
+        timeoutSeconds: 10,
+        strict: false,
+        compare: "previous",
+        depth: "standard",
+        backend: "auto",
+      },
+      railway: {
+        projectName: "localpulse",
+        environmentName: "production",
+        defaultServices: ["frontend"],
+        healthcheckServices: ["frontend"],
+        databaseServiceName: "Postgres-DMF1",
+        apiTokenEnv: "RAILWAY_API_TOKEN",
+      },
+      cloudflare: {
+        apiTokenEnv: "CLOUDFLARE_API_TOKEN",
+        accountIdEnv: "CLOUDFLARE_ACCOUNT_ID",
+        zoneIdEnv: "CLOUDFLARE_ZONE_ID",
+        primaryDataset: "httpRequestsAdaptiveGroups",
+      },
+      postgres: {
+        databaseUrlEnv: "DATABASE_URL",
+        validationTables: ["public.posters", "public.events", "public.entities"],
+        bridgeProvider: "railway",
+        bridgeServiceName: "Postgres-DMF1",
+        applicationName: "lp-obs",
+        sslMode: "require",
+        connectTimeoutSeconds: 10,
+      },
+      sentry: {
+        apiBaseUrlEnv: ["SENTRY_API_BASE_URL", "SENTRY_BASE_URL"],
+        fallbackApiBaseUrl: "https://sentry.io/api/0",
+        orgSlugEnv: "SENTRY_ORG",
+        projectSlugEnv: "SENTRY_PROJECT",
+        environment: "production",
+        apiTokenEnv: "SENTRY_AUTH_TOKEN",
+        topIssuesLimit: 10,
+      },
+      healthChecks: null,
+    };
+
+    await writeFile(profilePath, JSON.stringify(payload), "utf8");
+
+    try {
+      await expect(loadProfile(profileName, {})).rejects.toThrow("healthChecks must be an array");
+    } finally {
+      await rm(profilePath, { force: true });
+    }
   });
 });

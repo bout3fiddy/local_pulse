@@ -159,11 +159,15 @@ function validateProfile(raw: unknown): ProfileConfig {
   const cloudflare = record.cloudflare as Record<string, unknown>;
   const postgres = record.postgres as Record<string, unknown>;
   const sentry = record.sentry as Record<string, unknown>;
-  const healthChecks = record.healthChecks as Array<Record<string, unknown>>;
 
   if (!defaults || typeof defaults !== "object") {
     throw new Error("defaults must be present");
   }
+  if (!Array.isArray(record.healthChecks)) {
+    throw new Error("healthChecks must be an array");
+  }
+
+  const healthChecks = record.healthChecks as Array<Record<string, unknown>>;
 
   return {
     schemaVersion: assertString(record.schemaVersion, "schemaVersion"),

@@ -118,7 +118,7 @@ def test_resolve_auth_user_id_uses_bypass_claim_user_id(
 
 
 @pytest.mark.asyncio
-async def test_lock_mcp_token_quota_row_uses_for_update(
+async def test_lock_mcp_token_quota_row_uses_64_bit_advisory_lock_key(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     mcp_token_routes = _import_mcp_token_routes(monkeypatch)
@@ -130,6 +130,8 @@ async def test_lock_mcp_token_quota_row_uses_for_update(
     assert len(conn.calls) == 1
     query, value = conn.calls[0]
     assert "pg_advisory_xact_lock" in query
+    assert "md5" in query
+    assert "bit(64)" in query
     assert value == user_id
 
 

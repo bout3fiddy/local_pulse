@@ -87,7 +87,9 @@ async def _lock_mcp_token_quota_row(conn: Any, *, user_id: UUID) -> None:
     """Serialize token creation per user to enforce active-token quota atomically."""
     await conn.fetchval(
         """
-        SELECT pg_advisory_xact_lock(hashtext($1::text))
+        SELECT pg_advisory_xact_lock(
+            ('x' || substring(md5($1::text), 1, 16))::bit(64)::bigint
+        )
         """,
         user_id,
     )
