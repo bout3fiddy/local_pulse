@@ -39,17 +39,17 @@ When the user asks for a broad update such as:
 
 route to [update.md](update.md).
 
-That runbook is CLI-first. Provider docs remain fallback policy and drill-down material, not the default execution path.
+That runbook is CLI-first. The fallback layer is now consolidated in [provider-fallbacks.md](provider-fallbacks.md), not split across per-provider runbooks.
 
 ## First-pass routing
 
 | Question | First action | Raw fallback |
 | --- | --- | --- |
-| Broad production update | `./bin/lp-obs report infra` | [update.md](update.md) plus the matching provider doc only for unavailable sections |
-| Service health, deploys, logs | `./bin/lp-obs railway ...` | [railway.md](railway.md) |
-| Traffic or edge errors | `./bin/lp-obs cloudflare ...` | [cloudflare.md](cloudflare.md) |
-| Issues, tags, releases | `./bin/lp-obs sentry ...` | [sentry.md](sentry.md) |
-| Event inventory or freshness | `./bin/lp-obs postgres ...` | [postgres.md](postgres.md) |
+| Broad production update | `./bin/lp-obs report infra` | [update.md](update.md) plus [provider-fallbacks.md](provider-fallbacks.md) only for flagged sections |
+| Service health, deploys, logs | `./bin/lp-obs railway ...` | [provider-fallbacks.md#railway](provider-fallbacks.md#railway) |
+| Traffic or edge errors | `./bin/lp-obs cloudflare ...` | [provider-fallbacks.md#cloudflare](provider-fallbacks.md#cloudflare) |
+| Issues, tags, releases | `./bin/lp-obs sentry ...` | [provider-fallbacks.md#sentry](provider-fallbacks.md#sentry) |
+| Event inventory or freshness | `./bin/lp-obs postgres ...` | [provider-fallbacks.md#postgres](provider-fallbacks.md#postgres) |
 
 ## Required preflight
 
@@ -62,7 +62,7 @@ That runbook is CLI-first. Provider docs remain fallback policy and drill-down m
 
 - Start with `./bin/lp-obs report infra` for broad asks.
 - Stay inside `./bin/lp-obs railway`, `./bin/lp-obs cloudflare`, `./bin/lp-obs sentry`, and `./bin/lp-obs postgres` for focused follow-up.
-- Treat the provider runbooks in this folder as fallback-only execution guides.
+- Treat [provider-fallbacks.md](provider-fallbacks.md) as the fallback-only execution guide.
 - Treat dashboards as last-resort inspection surfaces unless the product area is dashboard-only.
 
 ## Shared time-window rule
@@ -114,7 +114,4 @@ Self-rolled telemetry and GA-derived acquisition metrics are retired. Do not pro
 - Install/auth/env setup: [installation.md](installation.md)
 - Repo-local CLI skill: [../skills/observability-cli/SKILL.md](../skills/observability-cli/SKILL.md)
 - Consolidated update workflow: [update.md](update.md)
-- Cloudflare raw fallback and caveats: [cloudflare.md](cloudflare.md)
-- Railway raw fallback and DB bridge: [railway.md](railway.md)
-- Sentry raw fallback and specialist flows: [sentry.md](sentry.md)
-- Postgres raw validation and SQL drill-down: [postgres.md](postgres.md)
+- Consolidated raw fallback guide: [provider-fallbacks.md](provider-fallbacks.md)

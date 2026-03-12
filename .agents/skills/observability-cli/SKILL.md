@@ -41,7 +41,7 @@ Use this skill for Local Pulse production observability asks.
    - `./bin/lp-obs postgres validate --profile production --format json`
    - `./bin/lp-obs postgres freshness --profile production --format json`
    - `./bin/lp-obs postgres events --profile production --format json`
-5. Open the matching provider runbook only if the CLI marks a section unavailable, sampled, contradictory, or explicitly requires raw fallback.
+5. Open [provider-fallbacks.md](../../observability/provider-fallbacks.md) only if the CLI marks a section unavailable, sampled, contradictory, or explicitly requires raw fallback.
 6. Open [installation.md](../../observability/installation.md) only when the CLI itself is missing or its contract/auth checks fail.
 
 ## Guardrails
@@ -55,10 +55,8 @@ Use this skill for Local Pulse production observability asks.
 
 ## Raw fallback map
 
-- Cloudflare raw GraphQL or dashboard checks: [cloudflare.md](../../observability/cloudflare.md)
-- Railway status, deploy, log, or DB bridge commands: [railway.md](../../observability/railway.md)
-- Sentry MCP or `sentry-cli` specialist flows: [sentry.md](../../observability/sentry.md)
-- Postgres validation or SQL drill-down: [postgres.md](../../observability/postgres.md)
+- Consolidated provider fallback guide: [provider-fallbacks.md](../../observability/provider-fallbacks.md)
+- Install/auth/env troubleshooting: [installation.md](../../observability/installation.md)
 
 ## Answer contract
 

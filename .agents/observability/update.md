@@ -35,7 +35,7 @@ Start with live CLI output before reading repo files or historical docs. Use rep
 2. Run `./bin/lp-obs report infra`.
 3. Treat the report preflight as the auth and capability summary.
 4. If a section needs deeper inspection, stay inside the CLI first with `./bin/lp-obs railway ...`, `./bin/lp-obs cloudflare ...`, `./bin/lp-obs sentry ...`, or `./bin/lp-obs postgres ...`.
-5. Open a raw provider runbook only if the CLI marks that section unavailable, sampled, contradictory, or still too coarse for the question.
+5. Open [provider-fallbacks.md](provider-fallbacks.md) only if the CLI marks a section unavailable, sampled, contradictory, or still too coarse for the question.
 6. If a source is stale or missing, mark that section unavailable and continue with the other surfaces.
 7. Use repo context only after live output is in hand.
 
@@ -50,10 +50,10 @@ Before the report body, emit a short preflight summary from the CLI output that 
 
 | If the report shows | Next action | Raw fallback |
 | --- | --- | --- |
-| degraded service health or deploy correlation need | `./bin/lp-obs railway health`, `deploys`, `logs` | [railway.md](railway.md) |
-| traffic drop, edge 5xx, or Cloudflare unavailable | `./bin/lp-obs cloudflare traffic`, `edge-errors` | [cloudflare.md](cloudflare.md) |
-| Sentry spike, unresolved issues, or release question | `./bin/lp-obs sentry counts`, `issues`, `tags`, `releases` | [sentry.md](sentry.md) |
-| invalid DB target, stale freshness, or inventory question | `./bin/lp-obs postgres validate`, `freshness`, `events` | [postgres.md](postgres.md) |
+| degraded service health or deploy correlation need | `./bin/lp-obs railway health`, `deploys`, `logs` | [provider-fallbacks.md#railway](provider-fallbacks.md#railway) |
+| traffic drop, edge 5xx, or Cloudflare unavailable | `./bin/lp-obs cloudflare traffic`, `edge-errors` | [provider-fallbacks.md#cloudflare](provider-fallbacks.md#cloudflare) |
+| Sentry spike, unresolved issues, or release question | `./bin/lp-obs sentry counts`, `issues`, `tags`, `releases` | [provider-fallbacks.md#sentry](provider-fallbacks.md#sentry) |
+| invalid DB target, stale freshness, or inventory question | `./bin/lp-obs postgres validate`, `freshness`, `events` | [provider-fallbacks.md#postgres](provider-fallbacks.md#postgres) |
 | missing CLI or auth/env contract failure | `./bin/lp-obs doctor contract` | [installation.md](installation.md) |
 
 ## Minimum coverage

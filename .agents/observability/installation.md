@@ -5,7 +5,7 @@ last_verified: 2026-03-12
 
 # Observability Installation
 
-This repo now uses `lp-obs` as the default observability entrypoint. The raw provider CLIs remain fallback tools for auth debugging and deeper drill-down.
+This repo now uses `lp-obs` as the default observability entrypoint. Raw provider checks remain fallback tools for auth debugging and deeper drill-down, and they are now consolidated in [provider-fallbacks.md](provider-fallbacks.md).
 
 ## Repo entrypoints
 
@@ -99,7 +99,7 @@ For production observability, the canonical starting point for database work is 
    ./bin/lp-obs report infra --profile production --last <complete-window> --compare previous --format json
    ```
 
-Only drop to the raw checks below if the CLI is missing, the contract fails, or a report section is explicitly unavailable.
+Only drop to the raw checks below if the CLI is missing, the contract fails, or a report section is explicitly unavailable. For provider-specific fallback steps after that, open [provider-fallbacks.md](provider-fallbacks.md).
 
 ## Raw auth preflight
 

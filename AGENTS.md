@@ -18,8 +18,8 @@
 - Boundary rule: shared domain logic belongs in `src/local_pulse/*`; `services/*` should stay as runtime adapters/entrypoints.
 - MCP clients must target unified frontend MCP endpoints (`https://localpulse.nl/mcp` or `https://staging.localpulse.nl/mcp`); legacy `mcp-service-*.run.app` URLs are retired and return HTML 404s.
 - Ignore unrelated working tree changes outside the current task.
-- All observability-specific runbooks live under `.agents/observability/`; do not add new observability docs under `.agents/repo-context/`.
-- Broad production status asks such as "full infra report", "how is prod", "give me a production update", or "what changed in production" route to `.agents/observability/index.md` first. Do not require the user to spell out the workflow.
+- Observability execution routing lives in `.agents/skills/observability-cli/SKILL.md`; concise install/policy/fallback docs live under `.agents/observability/`. Do not add new observability docs under `.agents/repo-context/`.
+- Broad production status asks such as "full infra report", "how is prod", "give me a production update", or "what changed in production" route to `.agents/skills/observability-cli/SKILL.md` first. Do not require the user to spell out the workflow.
 - For production observability, do not trust an ambient `DATABASE_URL` by default. Anchor Postgres access to the Railway production database first, then use a direct `DATABASE_URL` only after it is validated against the Local Pulse app tables.
 - Use `uv` for Python workflows and `bun` for JS/TS workflows when the repo supports them.
 - Use `prek` (not `pre-commit`) for hooks: `uv run prek ...`.
@@ -38,7 +38,7 @@
 - Ingestion API/upload orchestration/core services: `src/local_pulse/ingestion/AGENTS.md`
 - Shared cross-app style modules: `libs/web/design-system/AGENTS.md`
 - Infra/deploy/release workflow only: `platform/infra/AGENTS.md`
-- Observability and production status: start at `.agents/observability/index.md`; use this for vague or broad asks like infra report, prod report, prod health, what changed, latest update, traffic, errors, service health, or cost. This is the canonical router for Cloudflare, Railway, Sentry, Postgres, installation, auth, CLI preflight, and the consolidated update workflow in `.agents/observability/update.md`
+- Observability and production status: start at `.agents/skills/observability-cli/SKILL.md`; use `.agents/observability/index.md` for concise policy and `.agents/observability/provider-fallbacks.md` only when the CLI marks a section unavailable, sampled, contradictory, or too coarse.
 - Shared backend pipeline and repo-wide deep context: `.agents/repo-context/index.md`
 
 ## Canonical commands
