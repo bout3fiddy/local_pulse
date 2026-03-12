@@ -380,8 +380,8 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
     <section id="overview" class="mcp-doc-section">
       <h2 class="mcp-section-title">Overview</h2>
       <p class="mcp-body">
-        Local Pulse MCP exposes read-only event discovery and ingestion
-        directives through JSON-RPC on Streamable HTTP.
+        Local Pulse MCP exposes read-only event discovery
+        through JSON-RPC on Streamable HTTP.
       </p>
       <div class="mcp-section-surface space-y-4">
         <div class="mcp-table-wrap">
@@ -706,7 +706,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
         <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
           <li>
             {inlineCodeFromTicks(
-              "Start with `lp.ingest.get_directives` to fetch the current submission contract before preparing CLI inputs.",
+              "Use `lp ingest --generate-skeleton` to get the research payload template before preparing CLI inputs.",
             )}
           </li>
           <li>

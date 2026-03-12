@@ -12,7 +12,7 @@ export const NAV_ITEMS = [
 ] as const;
 
 export type NavSectionId = (typeof NAV_ITEMS)[number]["id"];
-export type SnippetKey = "initialize" | "tools-list" | "search" | "directives";
+export type SnippetKey = "initialize" | "tools-list" | "search";
 export type CodeLang = "bash" | "json" | "text" | "yaml";
 
 export type ToolDoc = {
@@ -38,7 +38,7 @@ export const OVERVIEW_AT_A_GLANCE = [
   {
     topic: "MCP mode",
     detail:
-      "Public read-only tools for search, event detail, directives, and safe link opening.",
+      "Public read-only tools for event search and detail lookup.",
   },
   {
     topic: "Submission path",
@@ -48,23 +48,11 @@ export const OVERVIEW_AT_A_GLANCE = [
   {
     topic: "CLI auth",
     detail:
-      "Create a CLI token on this page, then store it as `LP_TOKEN` for `lp ingest` and `lp status`.",
-  },
-  {
-    topic: "Run status",
-    detail:
-      "`lp status <run_id>` polls `/api/v1/runs/<run_id>/status` and remains ownership-scoped to the token owner.",
+      "Create a CLI token on this page, then run `lp auth login` to store it for `lp ingest`.",
   },
 ] as const;
 
 export const TOOL_DOCS: ToolDoc[] = [
-  {
-    name: "lp.capabilities.get",
-    purpose:
-      "Returns MCP version, mode, tool list, and links to the onboarding page.",
-    arguments: ["No arguments."],
-    notes: ["Use this first to discover the current read-only MCP contract."],
-  },
   {
     name: "lp.search.events",
     purpose: "Searches public events with compact cards and frontend URLs.",
@@ -95,19 +83,6 @@ export const TOOL_DOCS: ToolDoc[] = [
       "Use sections to control payload size and only fetch what you need.",
     ],
   },
-  {
-    name: "lp.ingest.get_directives",
-    purpose:
-      "Returns the latest CLI submission contract, quality gates, and research prompt receipts.",
-    arguments: ["No arguments."],
-    notes: ["Call this before preparing or running `lp ingest` commands."],
-  },
-  {
-    name: "lp.links.open",
-    purpose: "Validates and normalizes a URL for safe user navigation.",
-    arguments: ["url: required string"],
-    notes: ["Pass a safe absolute URL. Relative paths are rejected."],
-  },
 ];
 
 export const QUICKSTART_SNIPPETS: {
@@ -136,13 +111,6 @@ export const QUICKSTART_SNIPPETS: {
   -H 'content-type: application/json' \\
   -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lp.search.events","arguments":{"query":"music","city":"Amsterdam","limit":5}}}'`,
   },
-  {
-    key: "directives",
-    label: "Get directives",
-    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
-  -H 'content-type: application/json' \\
-  -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"lp.ingest.get_directives","arguments":{}}}'`,
-  },
 ];
 
 export const WORKFLOW_SNIPPETS = [
@@ -161,19 +129,13 @@ export const WORKFLOW_SNIPPETS = [
   {
     heading: "Submit an event via the CLI",
     code: `# 1) Authenticate the CLI once
-lp login --token "$LP_TOKEN"
+lp auth login --token "$LP_TOKEN"
 
-# 2) Pull the current ingestion directives from the CLI REST surface
-lp directives
+# 2) Generate a research template and fill it in
+lp ingest --generate-skeleton > research.json
 
-# 3) Submit a poster with source URLs and metadata
-lp ingest ./poster.jpg \\
-  --url https://example.com/event \\
-  --city "Amsterdam" \\
-  --ticket-url https://tickets.example.com/event
-
-# 4) Poll run status
-lp status <run_id>`,
+# 3) Submit a poster with the research payload
+lp ingest ./poster.jpg --research research.json`,
   },
 ] as const;
 
@@ -195,27 +157,25 @@ Then fetch one deeper detail view per shortlisted event and summarize each in on
   {
     heading: "Research first, then submit with the CLI",
     purpose:
-      "Ask an AI Agent to use read-only MCP for context gathering, then hand you a ready-to-run CLI ingest command.",
-    prompt: `Prepare a Local Pulse submission plan for https://example.com/event.
-Use Local Pulse MCP only for read-only discovery and ingest directives.
-Before suggesting a CLI command, run web search to collect better entity context:
+      "Ask an AI Agent to use read-only MCP for context gathering, then produce a structured research payload for CLI submission.",
+    prompt: `Prepare a Local Pulse submission for https://example.com/event.
+Use Local Pulse MCP for read-only discovery of existing events and venues.
+Run web search to collect entity context:
 - Find official event, venue, organizer, ticketing, and artist pages.
-- Use Playwright when needed to navigate JS-heavy pages and discover canonical links.
 - Find social profiles for key entities and add short factual notes about who they are.
 - Prefer scrapeable canonical URLs (avoid shorteners, login-only pages, or blocked pages).
 
 Then produce:
-- the best source URLs to pass as repeated \`--url\` flags
-- a \`lp ingest\` command with \`--ticket-url\`, \`--city\`, \`--title\`, \`--datetime\`, \`--venue\`, and \`--venue-city\` when those fields are supported by evidence
-- a short rationale for every supplied field
-- the exact follow-up command \`lp status <run_id>\` once a run id exists`,
+- a \`--research\` JSON payload with performers, organizer, venue, event, and context sections
+- a \`lp ingest\` command referencing the research file
+- a short rationale for every supplied field`,
     agentActions: [
-      "Calls `lp.ingest.get_directives` to learn the current quality gates and submission contract.",
       "Uses `lp.search.events` and `lp.events.get_detail` to gather adjacent event context and compare naming, venue, and date patterns.",
-      "Returns a ready-to-run `lp ingest ...` command instead of attempting any MCP write.",
+      "Builds a structured research payload with performers, organizer, venue, and event metadata.",
+      "Returns a ready-to-run `lp ingest ... --research research.json` command instead of attempting any MCP write.",
     ],
     aftermath:
-      "Submission and status polling happen through the CLI. MCP stays read-only, while the CLI talks to the production upload pipeline and ownership-scoped run-status endpoint.",
+      "Submission happens through the CLI with a structured research payload. MCP stays read-only, while the CLI talks to the production upload pipeline.",
   },
 ];
 
@@ -243,11 +203,6 @@ export const LIMIT_ROWS = [
     parameter: "lp.events.get_detail.sections",
     bound: "1-6",
     notes: "Use section filters to keep payloads bounded.",
-  },
-  {
-    parameter: "lp.links.open.url",
-    bound: "Safe absolute URL",
-    notes: "Relative paths and unsafe targets are rejected.",
   },
   {
     parameter: "lp.search.events.timezone",

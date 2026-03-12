@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from local_pulse.mcp.tools.schemas import LinksOpenArgs, SearchEventsArgs
+from local_pulse.mcp.tools.schemas import SearchEventsArgs
 
 
 def test_search_events_timezone_requires_time_intent() -> None:
@@ -19,8 +19,3 @@ def test_search_events_rejects_invalid_timezone() -> None:
 def test_search_events_accepts_valid_timezone() -> None:
     args = SearchEventsArgs(query="test", time_intent="today", timezone="Europe/Amsterdam")
     assert args.timezone == "Europe/Amsterdam"
-
-
-def test_links_open_rejects_unsafe_urls() -> None:
-    with pytest.raises(ValidationError):
-        LinksOpenArgs(url="http://127.0.0.1/internal")

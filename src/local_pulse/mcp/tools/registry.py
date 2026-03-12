@@ -8,11 +8,8 @@ from typing import Any
 from pydantic import BaseModel
 
 from local_pulse.mcp.tools.schemas import (
-    CapabilitiesGetArgs,
     EventDetailArgs,
     EventSummaryArgs,
-    IngestGetDirectivesArgs,
-    LinksOpenArgs,
     SearchEventsArgs,
 )
 
@@ -56,13 +53,6 @@ class ToolDefinitionSpec:
 
 TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
     ToolDefinitionSpec(
-        name="lp.capabilities.get",
-        description="Return Local Pulse MCP capabilities, mode, and submission guidance.",
-        args_model=CapabilitiesGetArgs,
-        handler_module="local_pulse.mcp.services.tool_handlers_capabilities",
-        handler_name="capabilities_get_handler",
-    ),
-    ToolDefinitionSpec(
         name="lp.search.events",
         description="Search public events and return compact cards with frontend URLs.",
         args_model=SearchEventsArgs,
@@ -82,20 +72,6 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
         args_model=EventDetailArgs,
         handler_module="local_pulse.mcp.services.tool_handlers_events",
         handler_name="events_get_detail_handler",
-    ),
-    ToolDefinitionSpec(
-        name="lp.ingest.get_directives",
-        description="Return ingest directives, quality rubric, and CLI submission guidance.",
-        args_model=IngestGetDirectivesArgs,
-        handler_module="local_pulse.mcp.services.tool_handlers_ingest",
-        handler_name="ingest_get_directives_handler",
-    ),
-    ToolDefinitionSpec(
-        name="lp.links.open",
-        description="Return a validated user-navigable URL.",
-        args_model=LinksOpenArgs,
-        handler_module="local_pulse.mcp.services.tool_handlers_links",
-        handler_name="links_open_handler",
     ),
 )
 

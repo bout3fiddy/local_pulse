@@ -26,48 +26,34 @@ def test_tools_list_includes_exactly_the_public_tools(mcp_client: TestClient) ->
     tools = response.json()["result"]["tools"]
     names = {tool["name"] for tool in tools}
     assert names == {
-        "lp.capabilities.get",
         "lp.search.events",
         "lp.events.get_summary",
         "lp.events.get_detail",
-        "lp.ingest.get_directives",
-        "lp.links.open",
     }
 
 
-def test_removed_write_tools_return_unknown_tool(mcp_client: TestClient) -> None:
+@pytest.mark.parametrize(
+    "tool_name",
+    [
+        "lp.capabilities.get",
+        "lp.ingest.get_directives",
+        "lp.ingest.get_run_status",
+        "lp.links.open",
+    ],
+)
+def test_removed_tools_return_unknown_tool(mcp_client: TestClient, tool_name: str) -> None:
     response = mcp_client.post(
         "/mcp",
         json=_rpc_payload(
             "tools/call",
-            {
-                "name": "lp.ingest.get_run_status",
-                "arguments": {"run_id": "00000000-0000-0000-0000-000000000000"},
-            },
+            {"name": tool_name, "arguments": {}},
         ),
     )
 
     assert response.status_code == 404
     body = response.json()
     assert body["error"]["code"] == -32601
-    assert body["error"]["message"] == "Unknown tool: lp.ingest.get_run_status"
-
-
-def test_links_open_returns_structured_content(mcp_client: TestClient) -> None:
-    response = mcp_client.post(
-        "/mcp",
-        json=_rpc_payload(
-            "tools/call",
-            {
-                "name": "lp.links.open",
-                "arguments": {"url": "https://localpulse.nl/about"},
-            },
-        ),
-    )
-    assert response.status_code == 200
-    body = response.json()
-    assert body["result"]["isError"] is False
-    assert body["result"]["structuredContent"]["url"] == "https://localpulse.nl/about"
+    assert body["error"]["message"] == f"Unknown tool: {tool_name}"
 
 
 def test_invalid_tool_arguments_return_structured_validation_errors(
@@ -78,7 +64,7 @@ def test_invalid_tool_arguments_return_structured_validation_errors(
         json=_rpc_payload(
             "tools/call",
             {
-                "name": "lp.links.open",
+                "name": "lp.events.get_detail",
                 "arguments": {},
             },
         ),
@@ -88,10 +74,10 @@ def test_invalid_tool_arguments_return_structured_validation_errors(
     assert body["error"]["code"] == -32602
     error_data = body["error"]["data"]
     assert error_data["error_code"] == "invalid_tool_arguments"
-    assert error_data["tool_name"] == "lp.links.open"
+    assert error_data["tool_name"] == "lp.events.get_detail"
     assert error_data["validation_errors"]
     assert error_data["validation_errors"][0]["code"] == "missing_required_field"
-    assert error_data["validation_errors"][0]["field"] == "url"
+    assert error_data["validation_errors"][0]["field"] == "poster_id"
 
 
 def test_initialized_notification_is_accepted(mcp_client: TestClient) -> None:
@@ -125,8 +111,8 @@ def test_unhandled_transport_errors_are_not_masked(
         json=_rpc_payload(
             "tools/call",
             {
-                "name": "lp.links.open",
-                "arguments": {"url": "https://localpulse.nl/about"},
+                "name": "lp.search.events",
+                "arguments": {"query": "test"},
             },
         ),
     )

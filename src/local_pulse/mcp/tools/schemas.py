@@ -5,27 +5,12 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from local_pulse.backend.time_utils import resolve_timezone_name
-from local_pulse.shared.entity_limits import MAX_URL_LENGTH
-from local_pulse.shared.url_validator import URLValidationError, validate_url_safe
-
-RESEARCH_PAYLOAD_SCHEMA_VERSION = "1.0"
-
-
-def _validate_safe_url(value: str) -> str:
-    try:
-        return validate_url_safe(value)
-    except URLValidationError as exc:
-        raise ValueError(str(exc)) from exc
 
 
 class BaseToolArgs(BaseModel):
     """Base model for tool arguments."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-
-
-class CapabilitiesGetArgs(BaseToolArgs):
-    """No-input args for capabilities tool."""
 
 
 class SearchEventsArgs(BaseToolArgs):
@@ -63,16 +48,3 @@ class EventDetailArgs(BaseToolArgs):
     ] = Field(default_factory=lambda: ["event", "links"])
 
 
-class IngestGetDirectivesArgs(BaseToolArgs):
-    """No-input args for ingest directives tool."""
-
-
-class LinksOpenArgs(BaseToolArgs):
-    """URL-open helper args."""
-
-    url: str = Field(..., min_length=1, max_length=MAX_URL_LENGTH)
-
-    @field_validator("url")
-    @classmethod
-    def _validate_url(cls, value: str) -> str:
-        return _validate_safe_url(value)
