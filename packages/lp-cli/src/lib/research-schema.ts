@@ -3,27 +3,33 @@ import Ajv from "ajv";
 
 const PerformerSchema = Type.Object({
   name: Type.String(),
+  type: Type.Optional(Type.String()),
   genre: Type.Optional(Type.String()),
   socials: Type.Optional(Type.Array(Type.String())),
+  context: Type.Optional(Type.String()),
 });
 
 const OrganizerSchema = Type.Object({
   name: Type.String(),
   socials: Type.Optional(Type.Array(Type.String())),
+  context: Type.Optional(Type.String()),
 });
 
 const VenueSchema = Type.Object({
   name: Type.Optional(Type.String()),
   city: Type.Optional(Type.String()),
   google_place_id: Type.Optional(Type.String()),
+  context: Type.Optional(Type.String()),
 });
 
 const EventSchema = Type.Object({
   title: Type.Optional(Type.String()),
   date: Type.Optional(Type.String()),
+  type: Type.Optional(Type.String()),
   price: Type.Optional(Type.String()),
   urls: Type.Optional(Type.Array(Type.String())),
   ticket_url: Type.Optional(Type.String()),
+  context: Type.Optional(Type.String()),
 });
 
 export const ResearchPayloadSchema = Type.Object({
@@ -50,11 +56,34 @@ export function validateResearchPayload(data: unknown): ResearchPayload {
 export function generateResearchSkeleton(): ResearchPayload {
   return {
     performers: [
-      { name: "", genre: "", socials: [] },
+      {
+        name: "DJ Nobu",
+        type: "DJ",
+        genre: "techno",
+        socials: ["https://instagram.com/djnobu", "https://ra.co/dj/djnobu"],
+        context: "Berlin-based Japanese DJ, known for long hypnotic sets",
+      },
     ],
-    organizer: { name: "", socials: [] },
-    venue: { name: "", city: "", google_place_id: "" },
-    event: { title: "", date: "", price: "", urls: [], ticket_url: "" },
+    organizer: {
+      name: "Dekmantel",
+      socials: ["https://instagram.com/daboratorium"],
+      context: "Amsterdam-based collective, running events since 2007",
+    },
+    venue: {
+      name: "Shelter Amsterdam",
+      city: "Amsterdam",
+      google_place_id: "",
+      context: "Underground club beneath A'DAM Tower, 350 capacity, one room",
+    },
+    event: {
+      title: "Shelter Presents: DJ Nobu",
+      date: "2026-03-14T22:00:00+01:00",
+      type: "club night",
+      price: "€15-25",
+      urls: ["https://ra.co/events/1234567"],
+      ticket_url: "https://tickets.example.com/shelter-nobu",
+      context: "Part of ADE week. Doors at 22:00. Cash only at door.",
+    },
     context: "",
   };
 }
@@ -86,30 +115,45 @@ export function stitchResearchContext(payload: ResearchPayload): string {
 
   if (payload.performers?.length) {
     const lines = payload.performers.map((p) => {
+      const parts = [`- ${p.name}`];
       const attrs: string[] = [];
-      if (p.genre) attrs.push(`genre: ${p.genre}`);
-      if (p.socials?.length) attrs.push(`socials: ${p.socials.join(", ")}`);
-      const suffix = attrs.length ? ` [${attrs.join("] [")}]` : "";
-      return `- ${p.name}${suffix}`;
+      if (p.type) attrs.push(p.type);
+      if (p.genre) attrs.push(p.genre);
+      if (attrs.length) parts[0] += ` (${attrs.join(", ")})`;
+      if (p.socials?.length) parts.push(`  Profiles: ${p.socials.join(", ")}`);
+      if (p.context) parts.push(`  ${p.context}`);
+      return parts.join("\n");
     });
     sections.push(`## Performers\n${lines.join("\n")}`);
   }
 
   if (payload.organizer?.name) {
-    const attrs: string[] = [];
+    const lines = [`- ${payload.organizer.name}`];
     if (payload.organizer.socials?.length) {
-      attrs.push(`socials: ${payload.organizer.socials.join(", ")}`);
+      lines.push(`  Profiles: ${payload.organizer.socials.join(", ")}`);
     }
-    const suffix = attrs.length ? ` [${attrs.join("] [")}]` : "";
-    sections.push(`## Organizer\n- ${payload.organizer.name}${suffix}`);
+    if (payload.organizer.context) {
+      lines.push(`  ${payload.organizer.context}`);
+    }
+    sections.push(`## Organizer\n${lines.join("\n")}`);
   }
 
-  if (payload.event?.price) {
-    sections.push(`## Price\n${payload.event.price}`);
+  if (payload.venue?.context) {
+    sections.push(`## Venue\n${payload.venue.context}`);
+  }
+
+  if (payload.event) {
+    const eventParts: string[] = [];
+    if (payload.event.type) eventParts.push(`Type: ${payload.event.type}`);
+    if (payload.event.price) eventParts.push(`Price: ${payload.event.price}`);
+    if (payload.event.context) eventParts.push(payload.event.context);
+    if (eventParts.length) {
+      sections.push(`## Event\n${eventParts.join("\n")}`);
+    }
   }
 
   if (payload.context?.trim()) {
-    sections.push(`## Context\n${payload.context.trim()}`);
+    sections.push(`## Additional context\n${payload.context.trim()}`);
   }
 
   return sections.join("\n\n");

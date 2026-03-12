@@ -304,21 +304,50 @@ function ingestHelp(): string {
   return `Usage: lp ingest <file> --research <payload.json> [options]
 
 Ingest an event poster into Local Pulse. Requires a structured research
-payload describing the event entities and their relationships.
+payload that captures entities, their attributes, and relationships.
 
 Arguments:
   file                    Path to primary poster image (JPEG, PNG, WebP)
 
 Research payload:
   --research <file|->     JSON research payload (required)
-  --generate-skeleton     Print an empty research template and exit
+  --generate-skeleton     Print an example research template and exit
 
-  The research payload captures entities with their relationships:
-  performers (name, genre, socials), organizer (name, socials),
-  venue (name, city, google_place_id), event (title, date, price,
-  urls, ticket_url), and free-form context.
+  The payload is JSON with five top-level sections. All are optional,
+  but the more you provide, the better the enrichment.
 
-  Run \`lp ingest --generate-skeleton\` to see the full schema.
+  performers[]            Who is performing or presenting
+    .name                 Full name (required per performer)
+    .type                 What they are: "DJ", "band", "speaker", "visual artist"
+    .genre                Style or genre: "techno", "jazz", "stand-up comedy"
+    .socials[]            Profile URLs: Instagram, RA, Bandcamp, personal site
+    .context              Anything else: bio, residencies, notable releases
+
+  organizer               Who is putting on the event
+    .name                 Collective, promoter, or brand name (required)
+    .socials[]            Profile URLs
+    .context              History, reputation, previous events, affiliation
+
+  venue                   Where the event happens
+    .name                 Venue name
+    .city                 City name
+    .google_place_id      Google Places ID (skips venue matching if provided)
+    .context              Capacity, room layout, vibe, accessibility, location tips
+
+  event                   What the event is
+    .title                Event name
+    .date                 ISO 8601 datetime (e.g. "2026-03-14T22:00:00+01:00")
+    .type                 Kind of event: "club night", "festival", "exhibition",
+                          "workshop", "concert", "open air", "listening session"
+    .price                Ticket price info: "€15-25", "Free", "Sold out"
+    .urls[]               Source pages: RA, venue site, Facebook event
+    .ticket_url           Direct ticketing / purchase URL
+    .context              Schedule, door policy, age restrictions, special notes
+
+  context                 Anything that doesn't fit above: background on the
+                          scene, cross-references to other events, corrections
+
+  Run \`lp ingest --generate-skeleton\` for a complete example.
 
 Override fields (take precedence over research values):
   --title <text>          Override event title
@@ -339,7 +368,7 @@ Options:
 
 Example:
   lp ingest --generate-skeleton > research.json
-  # fill in the research payload
+  # research and fill in the payload
   lp ingest ./poster.jpg --research research.json
 `;
 }
