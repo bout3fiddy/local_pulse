@@ -44,12 +44,12 @@ from local_pulse.public_runtime.config import get_settings
 from local_pulse.public_runtime.database import db
 from local_pulse.shared.db_utils import mask_database_url
 from local_pulse.shared.fastapi_app import configure_logging
+from local_pulse.shared.path_utils import normalize_route_prefix
 from local_pulse.shared.public_runtime import (
     CanonicalHostMiddleware,
     SecurityHeadersMiddleware,
     resolve_spa_fallback_response,
 )
-from local_pulse.shared.route_prefix import normalize_route_prefix
 from local_pulse.shared.schema_migrations import verify_schema_current
 from local_pulse.shared.sentry_config import init_sentry
 

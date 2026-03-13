@@ -16,8 +16,7 @@ import pytest
 
 from local_pulse.integrations.openrouter.client import OpenRouterAPIError, OpenRouterClient
 from local_pulse.shared.image_errors import ImageIngestionError, ImageLoadError, ImageProcessingError
-from local_pulse.shared.image_extractor import ImageExtractor
-from local_pulse.shared.image_ingestor import ImageIngestionRequest, ImageIngestor
+from local_pulse.shared.image_ingestor import ImageExtractor, ImageIngestionRequest, ImageIngestor
 
 IMAGE_SOURCE = "https://example.com/image.jpg"
 ENCODED_IMAGE = "base64data"

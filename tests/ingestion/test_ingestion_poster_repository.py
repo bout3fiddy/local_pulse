@@ -97,7 +97,7 @@ async def test_insert_poster_derives_region_from_location_hint(
 
     metadata = IngestionMetadata(location_hint="Austin, United States")
 
-    with patch("local_pulse.ingestion.core.region_resolver.get_country_code", return_value="US"):
+    with patch("local_pulse.ingestion.core.poster_repository.get_country_code", return_value="US"):
         await repository.insert_poster(
             stored_path="gs://bucket/poster.jpg",
             content_hash="hash-789",

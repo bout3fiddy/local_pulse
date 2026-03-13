@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from asyncpg import Connection, Pool
 
-from local_pulse.ingestion.core.enrichment_status import (
+from local_pulse.ingestion.core.enrichment_trigger import (
     fetch_poster_status,
     is_enrichment_completion_status,
 )

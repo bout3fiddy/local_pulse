@@ -22,7 +22,7 @@ from local_pulse.ingestion import __version__
 from local_pulse.ingestion.api.routes import router
 from local_pulse.ingestion.api.state import init_app_state, shutdown_app_state
 from local_pulse.shared.fastapi_app import configure_logging, create_app
-from local_pulse.shared.route_prefix import normalize_route_prefix
+from local_pulse.shared.path_utils import normalize_route_prefix
 from local_pulse.shared.settings import settings
 
 # Load environment variables (skip during tests to avoid leaking .env settings)

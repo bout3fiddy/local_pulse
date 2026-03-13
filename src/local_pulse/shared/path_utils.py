@@ -1,8 +1,9 @@
 """
-Path security utilities.
+Path security and normalization utilities.
 
 Purpose:
-    Provides secure path handling to prevent path traversal attacks (CWE-22).
+    Provides secure path handling to prevent path traversal attacks (CWE-22)
+    and route prefix normalization.
 """
 
 import os
@@ -66,3 +67,13 @@ def validate_path_component(path_component: str) -> bool:
         return False
 
     return True
+
+
+def normalize_route_prefix(prefix: str) -> str | None:
+    """Normalize a route prefix, returning None for empty/root-only values."""
+    cleaned = prefix.strip()
+    if not cleaned or cleaned == "/":
+        return None
+    if not cleaned.startswith("/"):
+        cleaned = f"/{cleaned}"
+    return cleaned.rstrip("/")

@@ -3,7 +3,7 @@
 
 from unittest.mock import MagicMock
 
-from local_pulse.public_runtime.utils.json_object_coercion import coerce_json_object
+from local_pulse.public_runtime.utils.json_utils import coerce_json_object
 
 
 def test_coerce_json_object_returns_existing_dict() -> None:

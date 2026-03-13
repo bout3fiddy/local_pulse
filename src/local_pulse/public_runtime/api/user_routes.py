@@ -20,18 +20,14 @@ from local_pulse.public_runtime.api.route_constants import (
 from local_pulse.public_runtime.database import db
 from local_pulse.public_runtime.services.avatar_service import process_avatar_upload
 from local_pulse.public_runtime.utils.perf_logging import log_timing, log_timing_always, start_timer
-from local_pulse.shared.constants import (
-    AVATAR_SIGNED_URL_TTL_SECONDS,
-    DISPLAY_NAME_MAX_LENGTH,
-    DISPLAY_NAME_MIN_LENGTH,
-    MAX_CITY_NAME_LENGTH,
-    MIN_CITY_NAME_LENGTH,
-)
+from local_pulse.shared.constants import DISPLAY_NAME_MAX_LENGTH, DISPLAY_NAME_MIN_LENGTH
+from local_pulse.shared.entity_limits import MAX_CITY_NAME_LENGTH, MIN_CITY_NAME_LENGTH
 from local_pulse.shared.r2_client import (
     create_signed_storage_url,
     upload_storage_object,
 )
 from local_pulse.shared.settings import settings
+from local_pulse.shared.status_constants import AVATAR_SIGNED_URL_TTL_SECONDS
 
 logger = logging.getLogger(__name__)
 router = APIRouter()

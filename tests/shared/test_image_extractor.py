@@ -3,7 +3,7 @@
 
 from unittest.mock import MagicMock
 
-from local_pulse.shared.image_extractor import ImageExtractor
+from local_pulse.shared.image_ingestor import ImageExtractor
 
 
 def test_extract_text_delegates_to_openrouter() -> None:

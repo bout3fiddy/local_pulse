@@ -10,7 +10,7 @@ from local_pulse.public_runtime.services.slug_service import (
     normalize_slug_candidate,
 )
 from local_pulse.public_runtime.utils.json_utils import parse_json_field
-from local_pulse.shared.constants import MIN_CITY_NAME_LENGTH as CONST_MIN_CITY_NAME_LENGTH
+from local_pulse.shared.entity_limits import MIN_CITY_NAME_LENGTH as CONST_MIN_CITY_NAME_LENGTH
 from local_pulse.shared.locale_data import is_country_name
 
 

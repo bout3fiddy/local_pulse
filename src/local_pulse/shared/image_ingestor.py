@@ -20,7 +20,6 @@ from local_pulse.shared.cli.rich_utils import (
     progress_context,
 )
 from local_pulse.shared.image_errors import ImageIngestionError
-from local_pulse.shared.image_extractor import ImageExtractor
 from local_pulse.shared.image_loader import ImageLoader
 from local_pulse.shared.image_transformer import (
     DEFAULT_MAX_IMAGE_SIZE_BYTES,
@@ -33,6 +32,37 @@ from local_pulse.shared.settings import settings
 load_dotenv()
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ImageExtractor:
+    """Extract text from base64-encoded images using OpenRouter."""
+
+    client: OpenRouterClient
+
+    def extract_text(
+        self,
+        *,
+        base64_image: str,
+        prompt: str,
+        max_tokens: int | None,
+        temperature: float,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> str:
+        """Invoke the OpenRouter multimodal API for text extraction."""
+        logger.info("Extracting text using multimodal model: %s", self.client.model)
+        return self.client.generate_multimodal(
+            prompt=prompt,
+            base64_image=base64_image,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            poster_id=poster_id,
+            run_id=run_id,
+            stage=stage,
+        )
+
 
 DEFAULT_TIMEOUT_SECONDS = 30.0
 DEFAULT_TEMPERATURE = 0.1

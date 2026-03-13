@@ -27,7 +27,7 @@ from local_pulse.public_runtime.services.seo_url_service import (
     to_absolute_url,
 )
 from local_pulse.public_runtime.utils import event_expiration
-from local_pulse.public_runtime.utils.json_object_coercion import coerce_json_object
+from local_pulse.public_runtime.utils.json_utils import coerce_json_object
 
 logger = logging.getLogger(__name__)
 router = APIRouter()

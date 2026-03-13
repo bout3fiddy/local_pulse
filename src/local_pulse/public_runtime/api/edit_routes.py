@@ -19,7 +19,7 @@ from local_pulse.public_runtime.services.seo_url_service import (
     build_event_path_from_detail,
     build_event_path_from_search_blob,
 )
-from local_pulse.public_runtime.utils.json_object_coercion import coerce_json_object
+from local_pulse.public_runtime.utils.json_utils import coerce_json_object
 from local_pulse.shared.entity_limits import MAX_PULSE_SCRIPT_LENGTH
 from local_pulse.shared.html_sanitizer import sanitize_pulse_script
 

@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from local_pulse.ingestion.core.enrichment_status import (
+from local_pulse.ingestion.core.enrichment_trigger import (
     fetch_poster_status,
     is_enrichment_completion_status,
 )

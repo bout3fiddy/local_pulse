@@ -23,9 +23,7 @@ from local_pulse.public_runtime.services.draft_service import (
     build_draft_update_fields,
     serialize_draft_row,
 )
-from local_pulse.shared.constants import (
-    DRAFT_SIGNED_URL_TTL_SECONDS,
-    DRAFTS_PAGE_LIMIT,
+from local_pulse.shared.entity_limits import (
     MAX_EXTRA_CONTEXT_LENGTH,
     MAX_LOCATION_HINT_LENGTH,
     MAX_URL_LENGTH,
@@ -37,6 +35,7 @@ from local_pulse.shared.r2_client import (
     upload_storage_object,
 )
 from local_pulse.shared.settings import settings
+from local_pulse.shared.status_constants import DRAFT_SIGNED_URL_TTL_SECONDS, DRAFTS_PAGE_LIMIT
 from local_pulse.shared.video_validator import VideoValidationError, validate_video_upload
 
 logger = logging.getLogger(__name__)

@@ -12,26 +12,6 @@ INGEST_DIRECTIVES_UPDATED_AT = "2026-02-19T00:00:00Z"
 INGEST_DIRECTIVES_FIRST_CALL = "lp.ingest.get_directives"
 
 
-def _prompt_hash(value: str) -> str:
-    return sha256(value.encode("utf-8")).hexdigest()
-
-
-def _prompt_receipts_expected_from_bundle(prompt_bundle: dict[str, Any]) -> list[dict[str, str]]:
-    expected: list[dict[str, str]] = []
-    payload = prompt_bundle.get("system")
-    if not isinstance(payload, dict):
-        return expected
-    prompt_hash = payload.get("hash")
-    if isinstance(prompt_hash, str) and prompt_hash.strip():
-        expected.append(
-            {
-                "prompt_key": "system",
-                "prompt_hash": prompt_hash.strip().lower(),
-            }
-        )
-    return expected
-
-
 def _build_cli_ingest_template() -> dict[str, Any]:
     return {
         "file": "./poster.jpg",
@@ -51,14 +31,25 @@ def cached_ingest_directives_payload() -> dict[str, Any]:
     """Return the cached directives payload exposed by public read surfaces."""
 
     system_prompt = build_system_prompt()
+    system_prompt_hash = sha256(system_prompt.encode("utf-8")).hexdigest()
     prompt_bundle = {
         "system": {
             "id": "system.base",
-            "hash": _prompt_hash(system_prompt),
+            "hash": system_prompt_hash,
             "text": system_prompt,
         },
     }
-    prompt_receipts_expected = _prompt_receipts_expected_from_bundle(prompt_bundle)
+
+    # Build expected prompt receipts from the bundle
+    prompt_receipts_expected: list[dict[str, str]] = []
+    if system_prompt_hash.strip():
+        prompt_receipts_expected.append(
+            {
+                "prompt_key": "system",
+                "prompt_hash": system_prompt_hash.strip().lower(),
+            }
+        )
+
     checksum_source = "\n\n".join(
         (
             INGEST_DIRECTIVES_VERSION,

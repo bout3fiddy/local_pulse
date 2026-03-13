@@ -1,10 +1,37 @@
-"""JSON parsing helpers for frontend backend."""
+"""JSON parsing and coercion helpers for frontend backend."""
 
 import json
 import logging
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+
+def coerce_json_object(
+    raw_value: Any,
+    *,
+    field_name: str,
+    record_id: str | None = None,
+    logger: logging.Logger | None = None,
+) -> dict[str, Any] | None:
+    if isinstance(raw_value, dict):
+        return raw_value
+    if not isinstance(raw_value, str):
+        return None
+
+    try:
+        parsed = json.loads(raw_value)
+    except json.JSONDecodeError as exc:
+        if logger is not None:
+            logger.warning(
+                "Failed to parse %s for record_id=%s: %s",
+                field_name,
+                record_id,
+                exc,
+            )
+        return None
+
+    return parsed if isinstance(parsed, dict) else None
 
 
 def parse_json_field(json_text: Any | None) -> dict[str, Any] | list[Any] | None:
