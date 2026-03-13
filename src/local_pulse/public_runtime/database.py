@@ -312,14 +312,6 @@ class Database(AsyncDatabaseFacade):
         self._search_dictionary_service = None
         logger.info("Database connection pool closed")
 
-    def _get_mock_events(self) -> list[EventSummary]:
-        """
-        Return mock events for visual testing.
-
-        Returns an empty list to avoid mock data in visual tests.
-        """
-        return []
-
     def get_poster_url(self, file_path: str) -> str:
         """
         Generate URL for poster image.
@@ -389,9 +381,8 @@ class Database(AsyncDatabaseFacade):
         Get enriched events for landing page with optional filtering and pagination.
         """
         if self._visual_test_mode:
-            mock_events = self._get_mock_events()
-            logger.info("🧪 VISUAL_TEST_MODE: Returning %s mock events", len(mock_events))
-            return mock_events[:limit]
+            logger.info("🧪 VISUAL_TEST_MODE: Returning 0 mock events")
+            return []
 
         self._ensure_repositories()
         total_start = start_timer()
@@ -779,14 +770,6 @@ class Database(AsyncDatabaseFacade):
         """Check if user has liked a poster."""
         self._ensure_repositories()
         return await self._like_repo.fetch_like(user_id, poster_id)  # type: ignore[union-attr]
-
-    async def create_like(self, user_id: str, poster_id: str) -> dict[str, Any] | None:
-        """Create a like for a poster."""
-        self._ensure_repositories()
-        like = await self._like_repo.create_like(user_id, poster_id)  # type: ignore[union-attr]
-        if like:
-            logger.info("❤️  User %s... liked poster %s...", user_id[:8], poster_id[:8])
-        return like
 
     async def toggle_like(self, user_id: str, poster_id: str) -> tuple[bool, dict[str, Any] | None]:
         """Atomically toggle like status."""
