@@ -8,10 +8,35 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <!-- R2 image CDN preconnect – images are the heaviest above-the-fold resources. -->
     <link rel="preconnect" href="https://pub-4d9c6122182048829bce73eacc0b75d1.r2.dev" crossorigin />
-    <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Chivo-Regular.woff2" crossorigin />
-    <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Chivo-SemiBold.woff2" crossorigin />
-    <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/GeistMono-Regular.woff2" crossorigin />
-    <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/GeistMono-Bold.woff2" crossorigin />
+    <!-- Preload the self-hosted shell fonts so first paint does not wait on CSS font discovery. -->
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="../../libs/web/design-system/assets/fonts/Chivo-Regular.woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="../../libs/web/design-system/assets/fonts/Chivo-SemiBold.woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="../../libs/web/design-system/assets/fonts/GeistMono-Regular.woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      as="font"
+      type="font/woff2"
+      href="../../libs/web/design-system/assets/fonts/GeistMono-Bold.woff2"
+      crossorigin
+    />
     <!-- Baseline OG / Twitter tags (overridden by server-rendered event pages) -->
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Local Pulse — Discover Local Events" />

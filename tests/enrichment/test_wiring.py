@@ -326,7 +326,6 @@ class TestCompilerStageAdapter:
     ) -> None:
         """process() should delegate to the underlying PulseScriptCompiler.compile()."""
         mock_poster_repo = MagicMock()
-        mock_poster_repo.flush_cost_metrics = AsyncMock()
         mock_poster_repo.update_status = AsyncMock()
         mock_event_repo = MagicMock()
 
@@ -352,8 +351,6 @@ class TestCompilerStageAdapter:
         assert result.success is True
         assert result.poster_id == "poster-1"
         assert result.pulse_script == "# Hello"
-        # The base class should have called flush_cost_metrics on success
-        mock_poster_repo.flush_cost_metrics.assert_called_once()
         # The base class should have called update_status on success
         mock_poster_repo.update_status.assert_called_once_with("poster-1", "compiled")
 
@@ -363,7 +360,6 @@ class TestCompilerStageAdapter:
     ) -> None:
         """process() should handle compile failure gracefully."""
         mock_poster_repo = MagicMock()
-        mock_poster_repo.flush_cost_metrics = AsyncMock()
         mock_poster_repo.update_status = AsyncMock()
         mock_event_repo = MagicMock()
 
@@ -388,8 +384,7 @@ class TestCompilerStageAdapter:
 
         assert result.success is False
         assert "No context document found" in (result.error or "")
-        # Should NOT flush cost metrics on failure
-        mock_poster_repo.flush_cost_metrics.assert_not_called()
+        mock_poster_repo.update_status.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_process_handles_exception(
@@ -397,7 +392,6 @@ class TestCompilerStageAdapter:
     ) -> None:
         """process() should catch and wrap exceptions from the compiler."""
         mock_poster_repo = MagicMock()
-        mock_poster_repo.flush_cost_metrics = AsyncMock()
         mock_event_repo = MagicMock()
 
         mock_compiler = MagicMock()
@@ -423,7 +417,6 @@ class TestCompilerStageAdapter:
     ) -> None:
         """The run_id from process lifecycle should be forwarded to compile()."""
         mock_poster_repo = MagicMock()
-        mock_poster_repo.flush_cost_metrics = AsyncMock()
         mock_poster_repo.update_status = AsyncMock()
         mock_event_repo = MagicMock()
 

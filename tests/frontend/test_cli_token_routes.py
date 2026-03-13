@@ -150,7 +150,7 @@ async def test_resolve_auth_user_id_rejects_missing_bypass_user(
 
 
 @pytest.mark.asyncio
-async def test_lock_cli_token_quota_row_uses_for_update(
+async def test_lock_cli_token_quota_row_uses_64_bit_advisory_lock_key(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cli_token_routes = _import_cli_token_routes(monkeypatch)
@@ -161,7 +161,9 @@ async def test_lock_cli_token_quota_row_uses_for_update(
 
     assert len(conn.calls) == 1
     query, value = conn.calls[0]
-    assert "FOR UPDATE" in query
+    assert "pg_advisory_xact_lock" in query
+    assert "md5" in query
+    assert "bit(64)" in query
     assert value == user_id
 
 

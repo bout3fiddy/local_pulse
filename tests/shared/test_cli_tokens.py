@@ -69,6 +69,11 @@ async def test_authenticate_cli_bearer_token_returns_principal_and_touches_usage
     assert principal.token_id == str(TOKEN_ID)
     assert principal.scope == "write"
     pool.execute.assert_awaited_once()
+    pool.fetchval.assert_awaited_once()
+    email_query = pool.fetchval.await_args.args[0]
+    assert "user_profiles" in email_query
+    assert "user_identity_map" in email_query
+    assert "auth.users" not in email_query
 
 
 @pytest.mark.asyncio
@@ -145,3 +150,19 @@ async def test_authenticate_cli_bearer_token_rejects_missing_header() -> None:
     assert str(exc_info.value) == "Missing Authorization header"
 
     pool.fetchrow.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_authenticate_cli_bearer_token_rejects_missing_user_email_mapping() -> None:
+    pool = _build_pool()
+    pool.fetchval = AsyncMock(return_value=None)
+
+    with pytest.raises(tokens.CLITokenAuthError) as exc_info:
+        await tokens.authenticate_cli_bearer_token(
+            pool=pool,
+            authorization=f"Bearer {_build_token()}",
+            required_scope="write",
+        )
+    assert str(exc_info.value) == "Token user account no longer exists"
+
+    pool.execute.assert_not_awaited()

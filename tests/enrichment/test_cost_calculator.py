@@ -523,57 +523,6 @@ class TestCostTrackerContext(unittest.TestCase):
 
 
 # =============================================================================
-# Cost Tracker Database Flush Tests
-# =============================================================================
-
-
-class TestCostTrackerDatabaseFlush(unittest.TestCase):
-    """Test cost tracker database flush functionality."""
-
-    def setUp(self):
-        """Set up test fixtures."""
-        self.tracker = CostTracker()
-
-    def test_flush_to_db_structure(self):
-        """Test that flush_to_db creates correct data structure."""
-        import asyncio
-        import uuid
-
-        poster_id = str(uuid.uuid4())
-        run_id = str(uuid.uuid4())
-        stage = "pre_enrichment"
-
-        # Track some API calls
-        self.tracker.track_api_call(
-            provider=APIProvider.OPENROUTER,
-            cost=0.001,
-            metadata={"model": "test-model", "input_tokens": 100, "output_tokens": 50},
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
-        )
-        self.tracker.track_api_call(
-            provider=APIProvider.GOOGLE_PLACES,
-            cost=0.002,
-            metadata={"queries": 1},
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
-        )
-
-        # Mock database connection
-        mock_conn = AsyncMock()
-        mock_conn.execute = AsyncMock()
-
-        async def test_flush():
-            await self.tracker.flush_to_db(poster_id, run_id, stage, mock_conn)
-            # Verify execute was called (for insert and upsert)
-            self.assertGreaterEqual(mock_conn.execute.call_count, 1)
-
-        asyncio.run(test_flush())
-
-
-# =============================================================================
 # CostTracker Delegation Tests
 # =============================================================================
 
@@ -808,7 +757,9 @@ class TestFirecrawlCalculatorRegistry(unittest.TestCase):
 
     def test_registry_contains_all_operations(self):
         """Test that registry contains calculators for all operation types."""
-        from local_pulse.pipeline.metrics.cost_calculator_core import FIRECRAWL_OPERATION_CALCULATORS
+        from local_pulse.pipeline.metrics.cost_calculator_core import (
+            FIRECRAWL_OPERATION_CALCULATORS,
+        )
 
         self.assertIn("scrape", FIRECRAWL_OPERATION_CALCULATORS)
         self.assertIn("extract", FIRECRAWL_OPERATION_CALCULATORS)

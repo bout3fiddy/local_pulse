@@ -22,7 +22,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from local_pulse.pipeline.enrichment.config import WorkerConfig
-from local_pulse.pipeline.enrichment.core.base_processor import BaseEnrichmentProcessor, EnrichmentResult
+from local_pulse.pipeline.enrichment.core.base_processor import (
+    BaseEnrichmentProcessor,
+    EnrichmentResult,
+)
 from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentProcessor
 from local_pulse.pipeline.enrichment.pre_enrichment import PreEnrichmentProcessor
 
@@ -284,80 +287,6 @@ class TestDeepEnrichmentProcessorIntegration:
             assert result.error is not None
             assert "Database connection lost" in result.error
             assert result.processing_time > 0
-
-
-class TestCostFlushingIntegration:
-    """Tests for cost metric flushing in template method."""
-
-    @pytest.mark.asyncio
-    async def test_cost_flushed_on_success(self, mock_db_pool, mock_config):
-        """Verify cost metrics are flushed when processing succeeds."""
-        processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
-
-        from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentResult
-
-        mock_result = DeepEnrichmentResult(
-            success=True,
-            poster_id="test-id",
-            entities_enriched=5,
-            cache_hits=2,
-            cache_misses=3,
-        )
-
-        with patch.object(processor, "_execute", new_callable=AsyncMock) as mock_execute:
-            mock_execute.return_value = mock_result
-
-            with patch.object(
-                processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock
-            ) as mock_flush:
-                await processor.process("test-id")
-
-                mock_flush.assert_called_once()
-                call_args = mock_flush.call_args
-                request = call_args[0][0]
-                assert request.poster_id == "test-id"
-                assert request.stage == "deep_enrichment"
-
-    @pytest.mark.asyncio
-    async def test_cost_not_flushed_on_failure(self, mock_db_pool, mock_config):
-        """Verify cost metrics are NOT flushed when processing fails."""
-        processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
-
-        from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentResult
-
-        mock_result = DeepEnrichmentResult(
-            success=False,
-            poster_id="test-id",
-            entities_enriched=0,
-            cache_hits=0,
-            cache_misses=0,
-            error="Something went wrong",
-        )
-
-        with patch.object(processor, "_execute", new_callable=AsyncMock) as mock_execute:
-            mock_execute.return_value = mock_result
-
-            with patch.object(
-                processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock
-            ) as mock_flush:
-                await processor.process("test-id")
-
-                mock_flush.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_cost_not_flushed_on_exception(self, mock_db_pool, mock_config):
-        """Verify cost metrics are NOT flushed when exception occurs."""
-        processor = DeepEnrichmentProcessor(mock_db_pool, mock_config)
-
-        with patch.object(processor, "_execute", new_callable=AsyncMock) as mock_execute:
-            mock_execute.side_effect = Exception("Kaboom!")
-
-            with patch.object(
-                processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock
-            ) as mock_flush:
-                await processor.process("test-id")
-
-                mock_flush.assert_not_called()
 
 
 class TestForceMode:

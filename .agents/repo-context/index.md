@@ -13,6 +13,7 @@ Use this directory for detailed, domain-heavy, or volatile repo guidance that sh
 - Infrastructure, release, and deploy notes: `.agents/repo-context/infra.md`
 - Backend static pipeline map and service boundaries: `.agents/repo-context/backend.md`
 - Agentic ingest/runtime/extension details: `.agents/repo-context/agent.md`
+- Observability is intentionally separated from repo context. Start at `.agents/observability/index.md`.
 
 ## Scoped instruction files
 

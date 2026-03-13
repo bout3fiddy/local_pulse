@@ -18,7 +18,7 @@ Use this file for work in `services/public-runtime`.
 - Keep SolidUI bridge tokens and MCP flat-page utility rules in `services/public-runtime/src/styles/index.css`; do not reintroduce `services/public-runtime/src/styles-solidui.css`.
 - Keep shared component/view CSS in `libs/web/design-system/styles/*` and import shared files from that location in `frontend`.
 - Keep design-system component CSS single-sourced in `libs/web/design-system/styles/components/*`; do not reintroduce frontend-local copies under `services/public-runtime/src/styles/design-system/components/`.
-- Do not reintroduce app-local copies for shared styles (`_auth`, `_autocomplete`, `_profile-menu`, `_consent-modal`, `_consent-banner`); keep those canonical in `libs/web/design-system/styles/components/`.
+- Do not reintroduce app-local copies for shared styles (`_auth`, `_autocomplete`, `_profile-menu`); keep those canonical in `libs/web/design-system/styles/components/`.
 - Keep toast styling canonical in `libs/web/design-system/styles/components/_toast.css`; do not reintroduce app-local `src/styles/design-system/components/_toast.css`.
 - Keep shared search-results base primitives canonical in `libs/web/design-system/styles/components/_search-results-base.css`; keep frontend search input/shimmer overrides in `libs/web/design-system/styles/components/_search-results.css`.
 - Keep modal-shell/search-modal primitives canonical in `libs/web/design-system/styles/components/_modal-shell.css` and `libs/web/design-system/styles/components/_search-modal.css`; do not reintroduce app-local `_modal-shell.css`/`_search-modal.css` copies.
@@ -28,7 +28,6 @@ Use this file for work in `services/public-runtime`.
 - Keep the canonical toast dispatch path in `services/public-runtime/src/lib/toast/runtime.ts`; treat `services/public-runtime/src/stores/toast.ts` as compatibility-only and do not reintroduce `ToastContainer.tsx` or parallel toast runtimes.
 - Keep `services/public-runtime/src/components/ui/ModalShell.tsx` aligned with Kobalte-managed scroll locking (`preventScroll`); do not reintroduce manual `document.body.style.paddingRight` compensation logic.
 - Keep `services/public-runtime/src/components/AuthModal.tsx` directly composed on `ModalShell` (`Dialog` header primitives) rather than reintroducing a `BaseModal` wrapper for auth-only modal flow.
-- Keep `services/public-runtime/src/components/ConsentModal.tsx` directly composed on `ModalShell` rather than routing through `BaseModal`; preserve existing footer action layout and scrollable body behavior.
 - Keep `services/public-runtime/src/components/ShareModal.tsx` directly composed on `ModalShell` rather than routing through `BaseModal`; preserve existing share-option action wiring and copy-link feedback behavior.
 - Keep `services/public-runtime/src/components/OnboardingModal.tsx` directly composed on `ModalShell` rather than routing through `BaseModal`; preserve crop-modal close-guard behavior and onboarding footer action layout.
 - Keep pure UploadModal media/draft state normalization helpers in `services/public-runtime/src/components/UploadModal/uploadStateUtils.ts`; keep `useUploadModalState.ts` focused on orchestration.
@@ -44,8 +43,7 @@ Use this file for work in `services/public-runtime`.
 - Reuse `services/public-runtime/src/lib/api/session.ts` for API auth policy (`requireAccessToken` / `requireAuthHeaders` / `requireAuthHeadersFromToken` / `authHeadersFromOptionalToken` / `optionalAuthHeadersFromToken`) instead of duplicating token/header guards across API modules.
 - Keep draft metadata/filename normalization helpers in `services/public-runtime/src/lib/api/draftNormalization.ts`; keep `services/public-runtime/src/lib/api/drafts.ts` focused on transport endpoints and request wiring.
 - Keep API client URL/header/response parsing helpers in `services/public-runtime/src/lib/api/clientRequestUtils.ts`; keep `services/public-runtime/src/lib/api/client.ts` focused on request orchestration, in-flight dedupe, and error mapping.
-- Keep product-telemetry transport helpers and request types in `services/public-runtime/src/lib/api/telemetry.ts`; keep `services/public-runtime/src/lib/api/events.ts` focused on event/poster API concerns.
-- Keep all telemetry logic (context derivation, payload building, consent gating, event submission) consolidated in `services/public-runtime/src/lib/telemetry.ts`; do not reintroduce separate `telemetryContext.ts` or `telemetryPayloadBuilder.ts` files.
+- Do not reintroduce frontend telemetry, GA, cookie-banner, or privacy-settings UI without an explicit product decision and a matching backend/schema plan.
 - Keep event-detail cache state/batch-fetch/invalidation primitives consolidated in `services/public-runtime/src/lib/cache/eventDetailCache.ts`; keep `eventDetails.ts` as the public facade. Do not reintroduce separate `eventDetailCacheState.ts`, `eventDetailBatchFetcher.ts`, or `eventDetailInvalidationBus.ts` files.
 - Keep ShareModal styling colocated in `services/public-runtime/src/components/ShareModal.tsx`; do not reintroduce detached `_share-modal.css` selectors.
 - Keep ShareModal platform metadata and static copy in `services/public-runtime/src/content/share/shareModalContent.ts`; keep `ShareModal.tsx` focused on interaction handlers.

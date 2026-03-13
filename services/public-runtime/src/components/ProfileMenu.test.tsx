@@ -43,7 +43,6 @@ describe('ProfileMenu', () => {
       <ProfileMenu
         displayName="Jane Doe"
         onProfile={vi.fn()}
-        onPrivacySettings={vi.fn()}
         onSignOut={vi.fn()}
       />
     ));
@@ -57,7 +56,6 @@ describe('ProfileMenu', () => {
         displayName="Jane Doe"
         avatarUrl="https://example.com/avatar.jpg"
         onProfile={vi.fn()}
-        onPrivacySettings={vi.fn()}
         onSignOut={vi.fn()}
       />
     ));
@@ -69,24 +67,20 @@ describe('ProfileMenu', () => {
 
   it('fires menu item handlers', () => {
     const onProfile = vi.fn();
-    const onPrivacySettings = vi.fn();
     const onSignOut = vi.fn();
 
     render(() => (
       <ProfileMenu
         displayName="Jane Doe"
         onProfile={onProfile}
-        onPrivacySettings={onPrivacySettings}
         onSignOut={onSignOut}
       />
     ));
 
     fireEvent.click(screen.getByText('Profile'));
-    fireEvent.click(screen.getByText('Privacy settings'));
     fireEvent.click(screen.getByText('Sign out'));
 
     expect(onProfile).toHaveBeenCalledTimes(1);
-    expect(onPrivacySettings).toHaveBeenCalledTimes(1);
     expect(onSignOut).toHaveBeenCalledTimes(1);
   });
 });

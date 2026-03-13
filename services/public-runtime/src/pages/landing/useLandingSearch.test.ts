@@ -12,7 +12,6 @@ import type { EventSummary } from '@/types/event';
 import { buildLandingEvent, buildLandingEventsResponse } from '@/test-utils/landing';
 
 const mockSearchEvents = vi.fn();
-const mockSubmitSearchTelemetry = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('@/lib/api', () => ({
   searchEvents: (args: {
@@ -25,10 +24,6 @@ vi.mock('@/lib/api', () => ({
     mockSearchEvents(args),
 }));
 
-vi.mock('@/lib/telemetry', () => ({
-  submitSearchTelemetry: (...args: unknown[]) => mockSubmitSearchTelemetry(...args),
-}));
-
 const flushPromises = async () => {
   await Promise.resolve();
   await Promise.resolve();
@@ -37,7 +32,6 @@ const flushPromises = async () => {
 describe('useLandingSearch', () => {
   beforeEach(() => {
     mockSearchEvents.mockReset();
-    mockSubmitSearchTelemetry.mockReset();
   });
 
   it('only searches after submit', async () => {
@@ -47,7 +41,7 @@ describe('useLandingSearch', () => {
 
     createRoot((cleanup) => {
       dispose = cleanup;
-      search = useLandingSearch({ consent: () => null });
+      search = useLandingSearch({});
     });
 
     search.handleSearchInput('art');
@@ -62,10 +56,6 @@ describe('useLandingSearch', () => {
     expect(mockSearchEvents).toHaveBeenCalledWith(
       expect.objectContaining({ query: 'art', limit: SEARCH_RESULTS_LIMIT })
     );
-    expect(mockSubmitSearchTelemetry).toHaveBeenCalledWith(
-      expect.objectContaining({ query: 'art', status: 'success' }),
-      null
-    );
 
     dispose();
   });
@@ -78,7 +68,7 @@ describe('useLandingSearch', () => {
 
     createRoot((cleanup) => {
       dispose = cleanup;
-      search = useLandingSearch({ consent: () => null });
+      search = useLandingSearch({});
     });
 
     search.handleSearchInput('design');
@@ -101,7 +91,7 @@ describe('useLandingSearch', () => {
 
     createRoot((cleanup) => {
       dispose = cleanup;
-      search = useLandingSearch({ consent: () => null });
+      search = useLandingSearch({});
     });
 
     search.handleSearchInput('art');
@@ -131,7 +121,7 @@ describe('useLandingSearch', () => {
 
     createRoot((cleanup) => {
       dispose = cleanup;
-      search = useLandingSearch({ consent: () => null });
+      search = useLandingSearch({});
     });
 
     search.handleSearchInput('music');
@@ -140,30 +130,6 @@ describe('useLandingSearch', () => {
     await flushPromises();
 
     expect(search.searchError()).toBe(SEARCH_ERROR_MESSAGE);
-
-    dispose();
-  });
-
-  it('submits telemetry on search submit', async () => {
-    mockSearchEvents.mockResolvedValue(buildLandingEventsResponse([]));
-
-    let search!: ReturnType<typeof useLandingSearch>;
-    let dispose: () => void = () => {};
-
-    createRoot((cleanup) => {
-      dispose = cleanup;
-      search = useLandingSearch({ consent: () => null });
-    });
-
-    search.handleSearchInput('events');
-    search.handleSearchSubmit();
-
-    await flushPromises();
-
-    expect(mockSubmitSearchTelemetry).toHaveBeenCalledWith(
-      expect.objectContaining({ query: 'events' }),
-      null
-    );
 
     dispose();
   });
@@ -187,7 +153,7 @@ describe('useLandingSearch', () => {
 
     createRoot((cleanup) => {
       dispose = cleanup;
-      search = useLandingSearch({ consent: () => null });
+      search = useLandingSearch({});
     });
 
     search.handleSearchInput('art');
@@ -219,7 +185,7 @@ describe('useLandingSearch', () => {
 
     createRoot((cleanup) => {
       dispose = cleanup;
-      search = useLandingSearch({ consent: () => null });
+      search = useLandingSearch({});
     });
 
     search.handleSearchInput('design');
@@ -245,7 +211,7 @@ describe('useLandingSearch', () => {
 
     createRoot((cleanup) => {
       dispose = cleanup;
-      search = useLandingSearch({ consent: () => null });
+      search = useLandingSearch({});
     });
 
     search.handleSearchTimeIntentChange('today');
@@ -255,7 +221,6 @@ describe('useLandingSearch', () => {
     expect(mockSearchEvents).toHaveBeenCalledWith(
       expect.objectContaining({ query: '', time_intent: 'today', limit: SEARCH_RESULTS_LIMIT })
     );
-    expect(mockSubmitSearchTelemetry).not.toHaveBeenCalled();
 
     dispose();
   });
@@ -269,7 +234,6 @@ describe('useLandingSearch', () => {
     createRoot((cleanup) => {
       dispose = cleanup;
       search = useLandingSearch({
-        consent: () => null,
         cityContextCity: () => 'Amsterdam',
       });
     });
@@ -296,7 +260,7 @@ describe('useLandingSearch', () => {
       dispose = cleanup;
       const [cityContextCity, setValue] = createSignal<string | null>('Amsterdam');
       setCityContext = setValue;
-      search = useLandingSearch({ consent: () => null, cityContextCity });
+      search = useLandingSearch({ cityContextCity });
     });
 
     search.handleSearchInput('art');
@@ -323,7 +287,7 @@ describe('useLandingSearch', () => {
 
     createRoot((cleanup) => {
       dispose = cleanup;
-      search = useLandingSearch({ consent: () => null });
+      search = useLandingSearch({});
     });
 
     // Submit a filter-only search.

@@ -127,6 +127,13 @@ def _coerce_token_id(token_id: object) -> UUID:
         raise CLITokenAuthError("Invalid CLI token") from exc
 
 
+def _coerce_user_id(user_id: object) -> UUID:
+    try:
+        return UUID(str(user_id))
+    except ValueError as exc:
+        raise CLITokenAuthError("Invalid CLI token") from exc
+
+
 def _coerce_scopes(scopes: object) -> tuple[str, ...]:
     if not isinstance(scopes, list | tuple):
         return ()
@@ -136,9 +143,10 @@ def _coerce_scopes(scopes: object) -> tuple[str, ...]:
 def _build_token_record(row: object) -> CliTokenRecord:
     if not isinstance(row, dict):
         raise CLITokenAuthError("Invalid CLI token")
+    user_id = _coerce_user_id(row.get("user_id"))
     return CliTokenRecord(
         id=_coerce_token_id(row.get("id")),
-        user_id=str(row.get("user_id") or ""),
+        user_id=str(user_id),
         token_hash=str(row.get("token_hash") or ""),
         scopes=_coerce_scopes(row.get("scopes")),
         expires_at=row.get("expires_at"),
@@ -203,14 +211,29 @@ async def _touch_token_usage(pool: Pool, token_id: UUID) -> None:
 
 
 async def _resolve_user_email(pool: Pool, user_id: str) -> str:
+    parsed_user_id = _coerce_user_id(user_id)
     email = await pool.fetchval(
         """
         SELECT email
-        FROM auth.users
-        WHERE id = $1
+        FROM (
+            SELECT lower(trim(email)) AS email, 0 AS source_rank
+            FROM user_profiles
+            WHERE id = $1
+              AND email IS NOT NULL
+              AND btrim(email) <> ''
+
+            UNION ALL
+
+            SELECT lower(trim(email)) AS email, 1 AS source_rank
+            FROM user_identity_map
+            WHERE legacy_user_id = $1
+              AND email IS NOT NULL
+              AND btrim(email) <> ''
+        ) AS candidate_emails
+        ORDER BY source_rank
         LIMIT 1
         """,
-        user_id,
+        parsed_user_id,
     )
     if not email:
         raise CLITokenAuthError("Token user account no longer exists")
@@ -232,9 +255,9 @@ async def authenticate_cli_bearer_token(
         secret=parsed.secret,
         required_scope=required_scope,
     )
-    await _touch_token_usage(pool, record.id)
     user_id = record.user_id
     user_email = await _resolve_user_email(pool, user_id)
+    await _touch_token_usage(pool, record.id)
     return CliPrincipal(
         user_id=user_id,
         user_email=user_email,

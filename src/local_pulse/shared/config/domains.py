@@ -7,8 +7,6 @@ these types — not on the monolithic ``Settings`` class or ``SettingsProxy``.
 
 from __future__ import annotations
 
-from typing import Literal
-
 from pydantic import BaseModel
 
 
@@ -29,15 +27,6 @@ class ServiceUrlsDomain(BaseModel):
     ingestion_api_url: str
     ingestion_path_prefix: str
     frontend_dist_dir: str
-
-
-class ConsentCookieDomain(BaseModel):
-    consent_cookie_name: str
-    consent_cookie_max_age_seconds: int
-    consent_cookie_samesite: Literal["lax", "strict", "none"]
-    consent_cookie_secure: bool
-    consent_cookie_domain: str | None
-    consent_cookie_path: str
 
 
 class AnalyticsDomain(BaseModel):
@@ -62,9 +51,6 @@ class AnalyticsDomain(BaseModel):
     gcp_billing_table: str
     gcp_billing_account_id: str
     gcp_billing_access_token: str | None
-    ga4_api_base_url: str
-    ga4_property_id: str
-    ga4_access_token: str | None
 
 
 class ExternalApiDomain(BaseModel):
@@ -174,7 +160,6 @@ class MediaDomain(BaseModel):
 class SettingsDomains(BaseModel):
     runtime: RuntimeSettingsDomain
     urls: ServiceUrlsDomain
-    consent_cookie: ConsentCookieDomain
     analytics: AnalyticsDomain
     external_apis: ExternalApiDomain
     storage: StorageDomain

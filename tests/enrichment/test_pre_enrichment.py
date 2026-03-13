@@ -98,7 +98,6 @@ def mock_poster_repo() -> MagicMock:
             "ticketing_url": "https://tickets.example.com/event",
         }
     )
-    repo.flush_cost_metrics = AsyncMock()
     return repo
 
 

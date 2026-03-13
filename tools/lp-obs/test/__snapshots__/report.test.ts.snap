@@ -1,0 +1,525 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`infra report builds a success-path report envelope: report-infra-success-path 1`] = `
+{
+  "available": true,
+  "context": {
+    "commandPath": [
+      "report",
+      "infra",
+    ],
+    "invokedAt": "2026-03-12T12:00:00.000Z",
+    "options": {
+      "backend": "auto",
+      "depth": "standard",
+      "format": "json",
+      "strict": false,
+      "timeoutSeconds": 5,
+    },
+    "profile": {
+      "name": "production",
+      "path": "/Users/swadhinnanda/Projects/git/local_pulse_observability/tools/lp-obs/profiles/production.json",
+      "source": "file",
+      "timezone": "Europe/Amsterdam",
+    },
+    "schemaVersion": "1.0.0",
+    "window": {
+      "compareMode": "previous",
+      "compareWindow": {
+        "end": "2026-03-12T05:00:00.000Z",
+        "label": "compare",
+        "start": "2026-03-12T00:00:00.000Z",
+      },
+      "end": "2026-03-12T10:00:00.000Z",
+      "label": "primary",
+      "start": "2026-03-12T05:00:00.000Z",
+      "strategy": "explicit",
+      "timezone": "UTC",
+    },
+  },
+  "data": {
+    "anomalyTriggers": {
+      "cloudflareEdgeErrors": false,
+      "railwayLogs": false,
+      "sentryIssues": false,
+    },
+  },
+  "errors": [],
+  "exit": {
+    "classification": "success",
+    "code": 0,
+    "summary": "All requested sections completed successfully.",
+  },
+  "freshness": {
+    "maxAgeSeconds": 300,
+    "observedAt": "2026-03-12T12:00:00.000Z",
+    "status": "fresh",
+    "summary": "Report freshness is derived from the underlying live provider sections.",
+  },
+  "kind": "report",
+  "sections": [
+    {
+      "available": true,
+      "backend": "local",
+      "data": {
+        "availableSections": [
+          "railway",
+          "cloudflare",
+          "sentry",
+          "postgres",
+          "events",
+        ],
+        "healthChecks": [
+          {
+            "diagnostics": [],
+            "expectedStatus": 200,
+            "id": "public-runtime-health",
+            "label": "Public runtime /health",
+            "ok": true,
+            "statusCode": 200,
+            "url": "https://localpulse.nl/health",
+          },
+          {
+            "diagnostics": [],
+            "expectedStatus": 200,
+            "id": "unified-mcp-health",
+            "label": "Unified MCP /mcp/health",
+            "ok": true,
+            "statusCode": 200,
+            "url": "https://localpulse.nl/mcp/health",
+          },
+        ],
+        "unavailableSections": [],
+        "window": {
+          "compareMode": "previous",
+          "compareWindow": {
+            "end": "2026-03-12T05:00:00.000Z",
+            "label": "compare",
+            "start": "2026-03-12T00:00:00.000Z",
+          },
+          "end": "2026-03-12T10:00:00.000Z",
+          "label": "primary",
+          "start": "2026-03-12T05:00:00.000Z",
+          "strategy": "explicit",
+          "timezone": "UTC",
+        },
+      },
+      "errors": [],
+      "freshness": {
+        "maxAgeSeconds": 60,
+        "observedAt": "2026-03-12T12:00:00.000Z",
+        "status": "fresh",
+        "summary": "Preflight combines live provider checks and public health endpoints.",
+      },
+      "id": "preflight",
+      "source": "lp-obs",
+      "status": "ok",
+      "summary": "All required sections are available for primary.",
+      "title": "Preflight",
+      "warnings": [],
+    },
+    {
+      "available": true,
+      "backend": "cli",
+      "data": {
+        "deploys": {},
+        "health": {
+          "services": [
+            {
+              "status": "SUCCESS",
+              "stopped": false,
+            },
+          ],
+        },
+        "logs": null,
+      },
+      "errors": [],
+      "freshness": {
+        "maxAgeSeconds": 60,
+        "observedAt": "2026-03-12T12:00:00.000Z",
+        "status": "fresh",
+        "summary": "test",
+      },
+      "id": "railway",
+      "source": "railway-cli",
+      "status": "ok",
+      "summary": "1/1 Railway services healthy; deploy history included.",
+      "title": "Railway",
+      "warnings": [],
+    },
+    {
+      "available": true,
+      "backend": "api",
+      "data": {
+        "edgeErrors": null,
+        "traffic": {
+          "anomalies": {
+            "edge5xxCount": 0,
+          },
+          "current": {
+            "statusMix": [
+              {
+                "count": 10,
+                "statusCode": 200,
+              },
+            ],
+          },
+        },
+      },
+      "errors": [],
+      "freshness": {
+        "maxAgeSeconds": 60,
+        "observedAt": "2026-03-12T12:00:00.000Z",
+        "status": "fresh",
+        "summary": "test",
+      },
+      "id": "cloudflare",
+      "source": "cloudflare-graphql",
+      "status": "ok",
+      "summary": "Traffic healthy.",
+      "title": "Cloudflare",
+      "warnings": [],
+    },
+    {
+      "available": true,
+      "backend": "api",
+      "data": {
+        "counts": {
+          "issues": [],
+          "topIssues": [],
+        },
+        "issues": null,
+      },
+      "errors": [],
+      "freshness": {
+        "maxAgeSeconds": 60,
+        "observedAt": "2026-03-12T12:00:00.000Z",
+        "status": "fresh",
+        "summary": "test",
+      },
+      "id": "sentry",
+      "source": "sentry-api",
+      "status": "ok",
+      "summary": "No active issues.",
+      "title": "Sentry",
+      "warnings": [],
+    },
+    {
+      "available": true,
+      "backend": "bun-sql",
+      "data": {
+        "timestamps": {
+          "max_event_datetime": "2026-03-15T00:00:00Z",
+        },
+      },
+      "errors": [],
+      "freshness": {
+        "maxAgeSeconds": 60,
+        "observedAt": "2026-03-12T12:00:00.000Z",
+        "status": "fresh",
+        "summary": "test",
+      },
+      "id": "postgres",
+      "source": "postgres-direct",
+      "status": "ok",
+      "summary": "Postgres healthy.",
+      "title": "Postgres",
+      "warnings": [],
+    },
+    {
+      "available": true,
+      "backend": "bun-sql",
+      "data": {
+        "inventory": {
+          "total_events": 10,
+          "upcoming_events": 4,
+        },
+      },
+      "errors": [],
+      "freshness": {
+        "maxAgeSeconds": 60,
+        "observedAt": "2026-03-12T12:00:00.000Z",
+        "status": "fresh",
+        "summary": "test",
+      },
+      "id": "events",
+      "source": "postgres-direct",
+      "status": "ok",
+      "summary": "Events healthy.",
+      "title": "Events",
+      "warnings": [],
+    },
+  ],
+  "summary": "6 sections healthy, 0 degraded, 0 unavailable.",
+  "warnings": [],
+}
+`;
+
+exports[`infra report triggers drill-down sections when anomalies are present: report-infra-anomaly-path 1`] = `
+{
+  "available": true,
+  "context": {
+    "commandPath": [
+      "report",
+      "infra",
+    ],
+    "invokedAt": "2026-03-12T12:00:00.000Z",
+    "options": {
+      "backend": "auto",
+      "depth": "standard",
+      "format": "json",
+      "strict": false,
+      "timeoutSeconds": 5,
+    },
+    "profile": {
+      "name": "production",
+      "path": "/Users/swadhinnanda/Projects/git/local_pulse_observability/tools/lp-obs/profiles/production.json",
+      "source": "file",
+      "timezone": "Europe/Amsterdam",
+    },
+    "schemaVersion": "1.0.0",
+    "window": {
+      "compareMode": "previous",
+      "compareWindow": null,
+      "end": "2026-03-12T10:00:00.000Z",
+      "label": "primary",
+      "start": "2026-03-12T05:00:00.000Z",
+      "strategy": "explicit",
+      "timezone": "UTC",
+    },
+  },
+  "data": {
+    "anomalyTriggers": {
+      "cloudflareEdgeErrors": true,
+      "railwayLogs": true,
+      "sentryIssues": true,
+    },
+  },
+  "errors": [],
+  "exit": {
+    "classification": "success",
+    "code": 0,
+    "summary": "All requested sections completed successfully.",
+  },
+  "freshness": {
+    "maxAgeSeconds": 300,
+    "observedAt": "2026-03-12T12:00:00.000Z",
+    "status": "fresh",
+    "summary": "Report freshness is derived from the underlying live provider sections.",
+  },
+  "kind": "report",
+  "sections": [
+    {
+      "available": true,
+      "backend": "local",
+      "data": {
+        "availableSections": [
+          "railway",
+          "cloudflare",
+          "sentry",
+          "postgres",
+          "events",
+        ],
+        "healthChecks": [
+          {
+            "diagnostics": [],
+            "expectedStatus": 200,
+            "id": "public-runtime-health",
+            "label": "Public runtime /health",
+            "ok": true,
+            "statusCode": 200,
+            "url": "https://localpulse.nl/health",
+          },
+          {
+            "diagnostics": [],
+            "expectedStatus": 200,
+            "id": "unified-mcp-health",
+            "label": "Unified MCP /mcp/health",
+            "ok": true,
+            "statusCode": 200,
+            "url": "https://localpulse.nl/mcp/health",
+          },
+        ],
+        "unavailableSections": [],
+        "window": {
+          "compareMode": "previous",
+          "compareWindow": null,
+          "end": "2026-03-12T10:00:00.000Z",
+          "label": "primary",
+          "start": "2026-03-12T05:00:00.000Z",
+          "strategy": "explicit",
+          "timezone": "UTC",
+        },
+      },
+      "errors": [],
+      "freshness": {
+        "maxAgeSeconds": 60,
+        "observedAt": "2026-03-12T12:00:00.000Z",
+        "status": "fresh",
+        "summary": "Preflight combines live provider checks and public health endpoints.",
+      },
+      "id": "preflight",
+      "source": "lp-obs",
+      "status": "ok",
+      "summary": "All required sections are available for primary.",
+      "title": "Preflight",
+      "warnings": [],
+    },
+    {
+      "available": true,
+      "backend": "cli",
+      "data": {
+        "deploys": {
+          "logsByService": [
+            {},
+          ],
+        },
+        "health": {
+          "services": [
+            {
+              "status": "FAILED",
+              "stopped": false,
+            },
+          ],
+        },
+        "logs": {
+          "logsByService": [
+            {},
+          ],
+        },
+      },
+      "errors": [],
+      "freshness": {
+        "maxAgeSeconds": 60,
+        "observedAt": "2026-03-12T12:00:00.000Z",
+        "status": "fresh",
+        "summary": "test",
+      },
+      "id": "railway",
+      "source": "railway-cli",
+      "status": "ok",
+      "summary": "0/1 Railway services healthy; deploy history included; anomaly-triggered logs fetched from 1 services.",
+      "title": "Railway",
+      "warnings": [],
+    },
+    {
+      "available": true,
+      "backend": "api",
+      "data": {
+        "edgeErrors": {
+          "current": {
+            "rows": [
+              {
+                "count": 8,
+                "path": "/health",
+              },
+            ],
+          },
+        },
+        "traffic": {
+          "anomalies": {
+            "edge5xxCount": 8,
+          },
+          "current": {
+            "statusMix": [
+              {
+                "count": 8,
+                "statusCode": 504,
+              },
+            ],
+          },
+        },
+      },
+      "errors": [],
+      "freshness": {
+        "maxAgeSeconds": 60,
+        "observedAt": "2026-03-12T12:00:00.000Z",
+        "status": "fresh",
+        "summary": "test",
+      },
+      "id": "cloudflare",
+      "source": "cloudflare-graphql",
+      "status": "ok",
+      "summary": "Traffic degraded. Edge-error drill-down was fetched because 5xx activity crossed the anomaly threshold.",
+      "title": "Cloudflare",
+      "warnings": [],
+    },
+    {
+      "available": true,
+      "backend": "api",
+      "data": {
+        "counts": {
+          "issues": [
+            {
+              "shortId": "X-1",
+            },
+          ],
+          "topIssues": [
+            {
+              "shortId": "X-1",
+            },
+          ],
+        },
+        "issues": {
+          "issues": [
+            {
+              "shortId": "X-1",
+            },
+          ],
+        },
+      },
+      "errors": [],
+      "freshness": {
+        "maxAgeSeconds": 60,
+        "observedAt": "2026-03-12T12:00:00.000Z",
+        "status": "fresh",
+        "summary": "test",
+      },
+      "id": "sentry",
+      "source": "sentry-api",
+      "status": "ok",
+      "summary": "issues present Issue drill-down was fetched because unresolved issues were present.",
+      "title": "Sentry",
+      "warnings": [],
+    },
+    {
+      "available": true,
+      "backend": "bun-sql",
+      "data": {},
+      "errors": [],
+      "freshness": {
+        "maxAgeSeconds": 60,
+        "observedAt": "2026-03-12T12:00:00.000Z",
+        "status": "fresh",
+        "summary": "test",
+      },
+      "id": "postgres",
+      "source": "postgres-direct",
+      "status": "ok",
+      "summary": "postgres",
+      "title": "Postgres",
+      "warnings": [],
+    },
+    {
+      "available": true,
+      "backend": "bun-sql",
+      "data": {},
+      "errors": [],
+      "freshness": {
+        "maxAgeSeconds": 60,
+        "observedAt": "2026-03-12T12:00:00.000Z",
+        "status": "fresh",
+        "summary": "test",
+      },
+      "id": "events",
+      "source": "postgres-direct",
+      "status": "ok",
+      "summary": "postgres",
+      "title": "Events",
+      "warnings": [],
+    },
+  ],
+  "summary": "6 sections healthy, 0 degraded, 0 unavailable.",
+  "warnings": [],
+}
+`;

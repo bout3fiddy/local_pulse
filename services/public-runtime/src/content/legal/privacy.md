@@ -32,9 +32,9 @@ at the email address above.
 
 ### Information Collected Automatically
 
-- **Usage Data:** How you interact with our Service, including pages viewed, search queries, events browsed, and features used.
-- **Device Information:** Browser type, operating system, device identifiers, and general location derived from IP address.
-- **Cookies and Similar Technologies:** We use essential cookies for core functionality and optional analytics cookies with your consent. See our [Cookie Settings](/privacy) for details.
+- **Service and Security Logs:** Our hosting and infrastructure providers process standard request metadata such as IP address, user agent, timestamps, and error logs to keep the Service available, secure, and abuse-resistant.
+- **Device Information:** Browser type, operating system, and related technical identifiers needed to render the Service correctly.
+- **Essential Cookies:** We use only essential cookies required for authentication, security, and basic site preferences.
 
 ## 4. How We Use Your Information (Legal Basis)
 
@@ -60,7 +60,6 @@ against your rights and freedoms.
 ### Consent (Article 6(1)(a) GDPR)
 
 - Send you marketing communications (if you opt in)
-- Use analytics cookies to understand visitor behavior
 
 ### Legal Obligation (Article 6(1)(c) GDPR)
 
@@ -72,7 +71,7 @@ against your rights and freedoms.
 We do not sell your personal information. We may share information in
 the following circumstances:
 
-- **Service Providers:** With third parties who perform services on our behalf (hosting, analytics, authentication).
+- **Service Providers:** With third parties who perform services on our behalf (hosting, security, authentication, and infrastructure operations).
 - **Legal Requirements:** When required by law, legal process, or to protect our rights, safety, or property.
 - **Business Transfers:** In connection with a merger, acquisition, or sale of assets, with appropriate confidentiality protections.
 - **With Your Consent:** When you explicitly authorize us to share information.
@@ -85,7 +84,7 @@ the purposes for which it was collected. Specific retention periods:
 - **Account data:** Retained while your account is active. You may request deletion at any time.
 - **Uploaded posters:** Retained while the event is relevant. Posters for past events are periodically removed along with associated images from our storage.
 - **Enrichment cache:** Cached venue and artist data expires after 30 days and is refreshed as needed.
-- **Analytics/telemetry data:** Search and product telemetry can be deleted upon request using your anonymous identifier. Consent preferences are stored for 180 days.
+- **Operational logs:** Retained only as long as needed for security, reliability, and troubleshooting, subject to our providers' retention windows.
 - **Draft posters:** Temporary upload URLs expire after 15 minutes. Drafts are deleted when you publish or manually remove them.
 
 You may request deletion of your account and associated data at any time
@@ -117,16 +116,13 @@ Phone: +31 (0)88 - 180 52 50
 
 ## 8. Cookies and Tracking
 
-We use cookies and similar tracking technologies to collect and store
-information. In accordance with EU cookie law (ePrivacy Directive) and
-GDPR, we request your consent before placing non-essential cookies.
+We use cookies and similar technologies only where needed to provide the
+Service securely and keep authenticated sessions working.
 
-- **Strictly Necessary Cookies:** Required for core site functionality (authentication, security, preferences). These are placed without consent as they are essential to provide the Service.
-- **Analytics Cookies:** Help us understand how visitors interact with our Service. These are only placed after you give explicit consent via our cookie banner. You can withdraw consent at any time.
+- **Strictly Necessary Cookies:** Required for core site functionality, authentication, security, and basic preferences. These are placed without consent because they are necessary to provide the Service.
+- **No Analytics Cookies:** We do not currently deploy optional analytics or advertising cookies on the public site.
 
-You can manage your cookie preferences at any time through our Privacy
-Settings accessible from the footer of any page, or by adjusting your
-browser settings. Note that disabling essential cookies may affect site functionality.
+You can control cookies through your browser settings. Note that disabling essential cookies may affect site functionality.
 
 ## 9. Security
 

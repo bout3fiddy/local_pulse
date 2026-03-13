@@ -1,7 +1,7 @@
 """
 Local Pulse Frontend Web Application.
 
-@summary: FastAPI server for displaying enriched event data from Cloud SQL.
+@summary: FastAPI server for displaying enriched event data from PostgreSQL.
 """
 
 import html
@@ -22,7 +22,6 @@ from local_pulse.public_runtime.api import (
     auth_routes,
     cli_read_routes,
     cli_token_routes,
-    consent_routes,
     draft_routes,
     edit_routes,
     event_routes,
@@ -89,10 +88,7 @@ def _origin_from_url(url: str | None) -> str | None:
 
 def _frontend_security_headers(_request: Request) -> dict[str, str]:
     """Return security headers for frontend runtime responses."""
-    connect_src = (
-        "'self' https://*.googleapis.com https://apis.google.com "
-        "https://api.workos.com https://*.google-analytics.com"
-    )
+    connect_src = "'self' https://*.googleapis.com https://apis.google.com https://api.workos.com"
     extra_connect_origins = list(
         dict.fromkeys(
             filter(
@@ -120,8 +116,7 @@ def _frontend_security_headers(_request: Request) -> dict[str, str]:
         "Content-Security-Policy": (
             "default-src 'self'; "
             "script-src 'self' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com https://unpkg.com "
-            "https://apis.google.com https://maps.googleapis.com https://cdn.jsdelivr.net "
-            "https://www.googletagmanager.com; "
+            "https://apis.google.com https://maps.googleapis.com https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; "
             f"img-src {img_src}; "
             f"media-src {media_src}; "
@@ -172,7 +167,6 @@ app.add_middleware(
 app.include_router(static_routes.router)
 app.include_router(poster_routes.router)
 app.include_router(auth_routes.router)
-app.include_router(consent_routes.router)
 app.include_router(user_routes.router)
 app.include_router(cli_read_routes.router)
 app.include_router(cli_token_routes.router)

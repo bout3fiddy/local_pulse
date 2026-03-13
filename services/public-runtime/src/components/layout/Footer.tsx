@@ -31,14 +31,10 @@ const FOOTER_SECTIONS = [
   },
 ] as const;
 
-interface FooterProps {
-  onPrivacySettings?: () => void;
-}
-
 /**
  * Application footer with multi-column Booking-style layout.
  */
-function Footer(props: FooterProps) {
+function Footer() {
   return (
     <footer class="site-footer">
       <div class="site-footer-inner">
@@ -55,13 +51,6 @@ function Footer(props: FooterProps) {
                       </li>
                     )}
                   </For>
-                  {section.title === 'Legal' && props.onPrivacySettings ? (
-                    <li>
-                      <FooterAction onClick={props.onPrivacySettings}>
-                        Privacy settings
-                      </FooterAction>
-                    </li>
-                  ) : null}
                 </ul>
               </div>
             )}
@@ -93,18 +82,6 @@ function FooterLink(props: { href: string; children: string; external?: boolean 
     >
       {props.children}
     </A>
-  );
-}
-
-function FooterAction(props: { onClick: () => void; children: string }) {
-  return (
-    <button
-      type="button"
-      onClick={props.onClick}
-      class="site-footer-link"
-    >
-      {props.children}
-    </button>
   );
 }
 

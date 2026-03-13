@@ -4,7 +4,6 @@
 import os
 
 from types import SimpleNamespace
-from uuid import uuid4
 from unittest.mock import AsyncMock
 
 import pytest
@@ -15,11 +14,6 @@ os.environ.setdefault("DATABASE_URL", "postgresql://user:pass@localhost:5432/loc
 os.environ.setdefault("VISUAL_TEST_MODE", "true")
 
 from local_pulse.public_runtime.api import event_routes, route_constants
-from local_pulse.public_runtime.api.event_routes import (
-    ProductTelemetryRequest,
-    TelemetryEventName,
-    extract_ip_region,
-)
 
 
 @pytest.mark.asyncio
@@ -36,45 +30,6 @@ async def test_get_events_batch_sets_cache_control(
         route_constants.EVENTS_CACHE_SWR_SECONDS,
     )
     assert response.headers.get("Cache-Control") == expected
-
-
-def test_product_telemetry_requires_anon_for_non_baseline() -> None:
-    with pytest.raises(ValidationError):
-        ProductTelemetryRequest(event_name=TelemetryEventName.EVENT_LIKED, route="/")
-
-
-def test_product_telemetry_requires_query_fields_for_search_with_anon() -> None:
-    with pytest.raises(ValidationError):
-        ProductTelemetryRequest(
-            event_name=TelemetryEventName.SEARCH_SUBMITTED,
-            route="/",
-            anon_id=uuid4(),
-            query=None,
-        )
-
-
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [("results_count", None), ("status", None)],
-)
-def test_product_telemetry_requires_results_and_status(field: str, value: object) -> None:
-    payload: dict[str, object] = {
-        "event_name": TelemetryEventName.SEARCH_SUBMITTED,
-        "route": "/",
-        "anon_id": uuid4(),
-        "query": "dance",
-        "results_count": 1,
-        "status": "success",
-    }
-    payload[field] = value
-
-    with pytest.raises(ValidationError):
-        ProductTelemetryRequest(**payload)
-
-
-def test_extract_ip_region_checks_lowercase() -> None:
-    headers = {"cf-ipcountry": "NL"}
-    assert extract_ip_region(headers) == "NL"
 
 
 @pytest.mark.asyncio
@@ -142,151 +97,6 @@ def test_search_events_request_clamps_short_query_when_filters_present() -> None
 def test_search_events_request_rejects_timezone_without_time_intent() -> None:
     with pytest.raises(ValidationError):
         event_routes.SearchEventsRequest(timezone="America/New_York")
-
-
-@pytest.mark.asyncio
-async def test_record_product_telemetry_sanitizes_when_anonymous(monkeypatch: pytest.MonkeyPatch) -> None:
-    recorded: dict[str, dict] = {}
-
-    async def _capture(payload: dict[str, object]) -> None:
-        recorded["payload"] = payload
-
-    monkeypatch.setattr(event_routes.db, "record_product_telemetry", _capture)
-
-    request = ProductTelemetryRequest(
-        event_name=TelemetryEventName.EVENT_VIEWED,
-        route="/home",
-        anon_id=None,
-    )
-    http_request = SimpleNamespace(headers={"CF-IPCountry": "US"})
-
-    response = await event_routes.record_product_telemetry(request, http_request, _user=None)
-
-    assert response.status_code == 204
-    payload = recorded["payload"]
-    assert payload["query"] == ""
-    assert payload["results_count"] == 0
-    assert payload["ip_region"] is None
-    assert payload["event_properties"] is None
-
-
-@pytest.mark.asyncio
-async def test_record_product_telemetry_preserves_unknown_results_for_anonymous_search(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    recorded: dict[str, dict] = {}
-
-    async def _capture(payload: dict[str, object]) -> None:
-        recorded["payload"] = payload
-
-    monkeypatch.setattr(event_routes.db, "record_product_telemetry", _capture)
-
-    request = ProductTelemetryRequest(
-        event_name=TelemetryEventName.SEARCH_SUBMITTED,
-        route="/search",
-        anon_id=None,
-    )
-    http_request = SimpleNamespace(headers={})
-
-    response = await event_routes.record_product_telemetry(request, http_request, _user=None)
-
-    assert response.status_code == 204
-    payload = recorded["payload"]
-    assert payload["results_count"] is None
-    assert payload["query"] == ""
-
-
-@pytest.mark.asyncio
-async def test_record_product_telemetry_overrides_non_search_fields(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    recorded: dict[str, dict] = {}
-
-    async def _capture(payload: dict[str, object]) -> None:
-        recorded["payload"] = payload
-
-    monkeypatch.setattr(event_routes.db, "record_product_telemetry", _capture)
-
-    request = ProductTelemetryRequest(
-        event_name=TelemetryEventName.EVENT_VIEWED,
-        route="/home",
-        anon_id=uuid4(),
-        query="house",
-        results_count=5,
-        status="error",
-        error_message="oops",
-    )
-    http_request = SimpleNamespace(headers={"CF-IPCountry": "CA"})
-
-    response = await event_routes.record_product_telemetry(request, http_request, _user=None)
-
-    assert response.status_code == 204
-    payload = recorded["payload"]
-    assert payload["query"] == ""
-    assert payload["results_count"] == 0
-    assert payload["status"] == "success"
-    assert payload["error_message"] is None
-    assert payload["ip_region"] == "CA"
-
-
-@pytest.mark.asyncio
-async def test_record_product_telemetry_swallows_errors(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    caplog.set_level("ERROR")
-    monkeypatch.setattr(
-        event_routes.db,
-        "record_product_telemetry",
-        AsyncMock(side_effect=RuntimeError("boom")),
-    )
-
-    request = ProductTelemetryRequest(
-        event_name=TelemetryEventName.EVENT_VIEWED,
-        route="/home",
-        anon_id=uuid4(),
-    )
-    http_request = SimpleNamespace(headers={})
-
-    response = await event_routes.record_product_telemetry(request, http_request, _user=None)
-
-    assert response.status_code == 204
-    assert "Failed to record product telemetry" in caplog.text
-
-
-@pytest.mark.asyncio
-async def test_delete_product_telemetry_calls_db(monkeypatch: pytest.MonkeyPatch) -> None:
-    called = {}
-
-    async def _delete(anon_id: str) -> None:
-        called["anon_id"] = anon_id
-
-    monkeypatch.setattr(event_routes.db, "delete_telemetry_by_anon_id", _delete)
-
-    anon = uuid4()
-    request = event_routes.DeleteTelemetryRequest(anon_id=anon)
-    response = await event_routes.delete_product_telemetry(request)
-
-    assert response.status_code == 204
-    assert called["anon_id"] == str(anon)
-
-
-@pytest.mark.asyncio
-async def test_delete_product_telemetry_handles_errors(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        event_routes.db,
-        "delete_telemetry_by_anon_id",
-        AsyncMock(side_effect=RuntimeError("boom")),
-    )
-
-    request = event_routes.DeleteTelemetryRequest(anon_id=uuid4())
-
-    with pytest.raises(HTTPException) as exc_info:
-        await event_routes.delete_product_telemetry(request)
-
-    assert exc_info.value.status_code == 500
-    assert exc_info.value.detail == "Failed to delete telemetry"
-
-
 @pytest.mark.asyncio
 async def test_get_spa_event_detail_returns_404(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(event_routes.db, "get_event_detail", AsyncMock(return_value=None))
