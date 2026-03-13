@@ -11,6 +11,7 @@ import pytest
 os.environ.setdefault("DATABASE_URL", "postgresql://user:pass@localhost:5432/db")
 
 from local_pulse.mcp.services import tool_handlers_events
+from local_pulse.backend import read_service
 from local_pulse.mcp.tools.registry import ToolContext
 from local_pulse.mcp.tools.schemas import EventDetailArgs
 
@@ -21,14 +22,14 @@ def _patch_event_detail_dependencies(
     max_detail_sections: int = 10,
     max_detail_text_chars: int = 12,
 ) -> dict[str, object]:
-    original_get_detail = tool_handlers_events.frontend_db.get_event_detail
-    original_serialize = tool_handlers_events.serialize_event_detail
-    original_build_frontend_url = tool_handlers_events.build_event_frontend_url_from_detail
+    original_get_detail = read_service.db.get_event_detail
+    original_serialize = read_service.serialize_event_detail
+    original_build_frontend_url = read_service.build_event_frontend_url_from_detail
     original_get_mcp_settings = tool_handlers_events.get_mcp_settings
 
-    tool_handlers_events.frontend_db.get_event_detail = AsyncMock(return_value=object())
-    tool_handlers_events.serialize_event_detail = lambda *_args, **_kwargs: serialized
-    tool_handlers_events.build_event_frontend_url_from_detail = (
+    read_service.db.get_event_detail = AsyncMock(return_value=object())
+    read_service.serialize_event_detail = lambda *_args, **_kwargs: serialized
+    read_service.build_event_frontend_url_from_detail = (
         lambda _detail: "https://localpulse.nl/events/p-12345678"
     )
     tool_handlers_events.get_mcp_settings = lambda: SimpleNamespace(
@@ -44,9 +45,9 @@ def _patch_event_detail_dependencies(
 
 
 def _restore_event_detail_dependencies(originals: dict[str, object]) -> None:
-    tool_handlers_events.frontend_db.get_event_detail = originals["get_detail"]
-    tool_handlers_events.serialize_event_detail = originals["serialize"]
-    tool_handlers_events.build_event_frontend_url_from_detail = originals["build_frontend_url"]
+    read_service.db.get_event_detail = originals["get_detail"]
+    read_service.serialize_event_detail = originals["serialize"]
+    read_service.build_event_frontend_url_from_detail = originals["build_frontend_url"]
     tool_handlers_events.get_mcp_settings = originals["get_mcp_settings"]
 
 
@@ -70,7 +71,7 @@ async def test_events_get_detail_handler_builds_expected_sections() -> None:
             poster_id="p-12345678",
             sections=["poster", "links", "pulse_script", "poster"],
         )
-        context = ToolContext(authorization=None, principal=None)
+        context = ToolContext()
 
         result = await tool_handlers_events.events_get_detail_handler(args, context)
     finally:
@@ -108,7 +109,7 @@ async def test_events_get_detail_handler_tolerates_invalid_serialized_shapes() -
             poster_id="p-12345678",
             sections=["event", "poster", "performers", "venue", "media", "links", "pulse_script"],
         )
-        context = ToolContext(authorization=None, principal=None)
+        context = ToolContext()
 
         result = await tool_handlers_events.events_get_detail_handler(args, context)
     finally:

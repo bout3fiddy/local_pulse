@@ -10,14 +10,20 @@ import json
 import logging
 from dataclasses import dataclass
 from typing import Any
+from uuid import UUID
 
 from asyncpg import Pool
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from local_pulse.ingestion import __version__
-from local_pulse.ingestion.api.auth import verify_upload_token
+from local_pulse.ingestion.api.auth import authenticate_token, verify_upload_token
 from local_pulse.ingestion.api.requests import UploadRequest
-from local_pulse.ingestion.api.responses import HealthResponse, UploadResponse
+from local_pulse.ingestion.api.responses import (
+    HealthResponse,
+    RunStatusResponse,
+    TokenVerificationResponse,
+    UploadResponse,
+)
 from local_pulse.ingestion.api.state import get_db_pool, get_upload_service
 from local_pulse.ingestion.core.types import UploadCommand, UploadResult, ValidatedMedia
 from local_pulse.ingestion.core.upload_service import UploadService
@@ -335,6 +341,7 @@ def _upload_result_to_response(result: UploadResult) -> UploadResponse:
     return UploadResponse(
         success=result.success,
         accepted=result.accepted,
+        run_id=result.poster_id,
         poster_id=result.poster_id,
         poster_url=result.poster_url,
         event_url=result.event_url,
@@ -349,9 +356,44 @@ def _upload_result_to_response(result: UploadResult) -> UploadResponse:
     )
 
 
+def _build_run_status_response(row: dict[str, Any], run_id: str) -> RunStatusResponse:
+    status = str(row["status"])
+    is_ready = status in ("enriched", "compiled")
+    is_processing = status == "pending_enrichment"
+    is_rejected = row["is_safe"] is False
+    is_failed = status == "failed"
+    published = True if row["published"] is None else bool(row["published"])
+    event_url = f"{settings.site_url.rstrip('/')}/event/{run_id}/" if is_ready else None
+
+    return RunStatusResponse(
+        run_id=run_id,
+        poster_id=run_id,
+        status=status,
+        is_ready=is_ready,
+        is_processing=is_processing,
+        is_rejected=is_rejected,
+        rejection_reason=row["rejection_reason"] if is_rejected else None,
+        is_failed=is_failed,
+        failed_reason=row["failed_reason"] if is_failed else None,
+        title=row["title"],
+        published=published,
+        event_url=event_url,
+        terminal=is_ready or is_rejected or is_failed,
+    )
+
+
 # =============================================================================
 # Route Handlers
 # =============================================================================
+
+
+@router.get("/token/verify", response_model=TokenVerificationResponse)
+async def verify_cli_token(
+    user_email: str = Depends(authenticate_token),  # noqa: B008
+) -> TokenVerificationResponse:
+    """Validate the bearer token without enforcing the upload allowlist."""
+
+    return TokenVerificationResponse(email=user_email)
 
 
 @router.post("/upload", response_model=UploadResponse)
@@ -437,6 +479,51 @@ async def upload_poster(
     except Exception as e:
         logger.exception("Upload pipeline failed")
         raise HTTPException(status_code=500, detail="Pipeline failed") from e
+
+
+@router.get("/runs/{run_id}/status", response_model=RunStatusResponse)
+async def get_run_status(
+    run_id: UUID,
+    db_pool: Pool = Depends(get_db_pool),  # noqa: B008
+    user_email: str = Depends(authenticate_token),  # noqa: B008
+) -> RunStatusResponse:
+    """Return CLI polling status for a previously accepted upload."""
+
+    normalized_run_id = str(run_id)
+
+    try:
+        async with db_pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                SELECT
+                    p.poster_id,
+                    p.status,
+                    p.uploaded_by,
+                    p.failed_reason,
+                    p.published,
+                    e.title,
+                    va.is_safe,
+                    va.rejection_reason
+                FROM posters p
+                LEFT JOIN events e ON p.poster_id = e.poster_id
+                LEFT JOIN vision_analysis va ON p.poster_id = va.poster_id
+                WHERE p.poster_id = $1
+                LIMIT 1
+                """,
+                normalized_run_id,
+            )
+    except Exception as exc:
+        logger.error("Error fetching CLI run status: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to fetch run status") from exc
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Ingest run not found")
+
+    owner_email = str(row["uploaded_by"] or "").strip().lower()
+    if owner_email != user_email.strip().lower():
+        raise HTTPException(status_code=403, detail="Not authorized to view this ingest run")
+
+    return _build_run_status_response(dict(row), normalized_run_id)
 
 
 @router.get("/health", response_model=HealthResponse)

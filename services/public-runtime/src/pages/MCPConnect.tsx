@@ -1,16 +1,21 @@
-import { createEffect, createMemo, createSignal, For, onCleanup } from 'solid-js';
-import { useAuth } from '@/stores/auth';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+} from "solid-js";
+import { useAuth } from "@/stores/auth";
 import {
   Breadcrumb,
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbList,
   BreadcrumbSeparator,
-} from '@design-system/components/solidui/breadcrumb';
-import { Button } from '@design-system/components/solidui/button';
-import { showToast } from '@design-system/components/solidui/toast';
-import ModalShell from '@/components/ui/ModalShell';
-import { Header, Footer } from '@/components/layout';
+} from "@design-system/components/solidui/breadcrumb";
+import { Button } from "@design-system/components/solidui/button";
+import ModalShell from "@/components/ui/ModalShell";
+import { Header, Footer } from "@/components/layout";
 import {
   ADVANCED_USE_CASE_POINTS,
   ADVANCED_USE_CASE_SUMMARY,
@@ -31,59 +36,70 @@ import {
   TOOL_DOCS,
   TRANSPORT_POINTS,
   WORKFLOW_SNIPPETS,
-} from '@/content/mcp/referenceContent';
-import { copyWithToast } from '@/lib/clipboard/copyWithToast';
-import { useMcpScrollSpy } from '@/pages/mcp/useMcpScrollSpy';
-import { useMcpTokenManager } from '@/pages/mcp/useMcpTokenManager';
-import { useAdvancedSettings } from '@/pages/mcp/useAdvancedSettings';
-import { McpDocSections, TokenSetupContent } from '@/pages/mcp/McpSections';
-import type { McpDeploymentInfo } from '@/pages/mcp/mcpDeploymentTypes';
+} from "@/content/mcp/referenceContent";
+import { useMcpScrollSpy } from "@/pages/mcp/useMcpScrollSpy";
+import { copyMcpText } from "@/pages/mcp/copyMcpText";
+import { useCliTokenManager } from "@/pages/mcp/useMcpTokenManager";
+import { useAdvancedSettings } from "@/pages/mcp/useAdvancedSettings";
+import { McpDocSections, TokenSetupContent } from "@/pages/mcp/McpSections";
+import type { McpDeploymentInfo } from "@/pages/mcp/mcpDeploymentTypes";
 
-export { resolveActiveNavSection } from '@/pages/mcp/useMcpScrollSpy';
-export type { McpDeploymentEnvironment, McpDeploymentInfo } from '@/pages/mcp/mcpDeploymentTypes';
+export { resolveActiveNavSection } from "@/pages/mcp/useMcpScrollSpy";
+export type {
+  McpDeploymentEnvironment,
+  McpDeploymentInfo,
+} from "@/pages/mcp/mcpDeploymentTypes";
 
-const PRODUCTION_MCP_HOST = 'localpulse.nl';
+const PRODUCTION_MCP_HOST = "localpulse.nl";
 const PRODUCTION_MCP_ENDPOINT = `https://${PRODUCTION_MCP_HOST}/mcp`;
 
-const normalizeOrigin = (origin: string): string => origin.replace(/\/+$/, '');
+const normalizeOrigin = (origin: string): string => origin.replace(/\/+$/, "");
 
-export const resolveMcpDeployment = (origin: string, hostname: string): McpDeploymentInfo => {
+export const resolveMcpDeployment = (
+  origin: string,
+  hostname: string,
+): McpDeploymentInfo => {
   const normalizedOrigin = normalizeOrigin(origin);
   const normalizedHost = hostname.toLowerCase();
   const endpointFromOrigin = `${normalizedOrigin}/mcp`;
 
   const isLocalHost =
-    normalizedHost === 'localhost' ||
-    normalizedHost === '127.0.0.1' ||
-    normalizedHost === '::1' ||
-    normalizedHost === '[::1]' ||
-    normalizedHost === 'host.docker.internal' ||
-    normalizedHost.endsWith('.local');
+    normalizedHost === "localhost" ||
+    normalizedHost === "127.0.0.1" ||
+    normalizedHost === "::1" ||
+    normalizedHost === "[::1]" ||
+    normalizedHost === "host.docker.internal" ||
+    normalizedHost.endsWith(".local");
   if (isLocalHost) {
-    return { environment: 'local', label: 'Local', endpoint: endpointFromOrigin };
-  }
-
-  const isStagingHost =
-    normalizedHost === 'staging.localpulse.nl' ||
-    normalizedHost.startsWith('staging.') ||
-    normalizedHost.includes('.staging.') ||
-    normalizedHost.includes('-staging');
-  if (isStagingHost) {
-    return { environment: 'staging', label: 'Staging', endpoint: endpointFromOrigin };
+    return {
+      environment: "local",
+      label: "Local",
+      endpoint: endpointFromOrigin,
+    };
   }
 
   const isProductionHost =
-    normalizedHost === PRODUCTION_MCP_HOST || normalizedHost === `www.${PRODUCTION_MCP_HOST}`;
+    normalizedHost === PRODUCTION_MCP_HOST ||
+    normalizedHost === `www.${PRODUCTION_MCP_HOST}`;
   if (isProductionHost) {
-    return { environment: 'production', label: 'Production', endpoint: PRODUCTION_MCP_ENDPOINT };
+    return {
+      environment: "production",
+      label: "Production",
+      endpoint: PRODUCTION_MCP_ENDPOINT,
+    };
   }
 
-  return { environment: 'custom', label: 'Custom', endpoint: endpointFromOrigin };
+  return {
+    environment: "custom",
+    label: "Custom",
+    endpoint: endpointFromOrigin,
+  };
 };
 
 function MCPConnect() {
   const { session, isAuthenticated } = useAuth();
-  const [activeSnippet, setActiveSnippet] = createSignal<SnippetKey>('initialize');
+  const [activeSnippet, setActiveSnippet] =
+    createSignal<SnippetKey>("initialize");
   const [tokenDialogOpen, setTokenDialogOpen] = createSignal(false);
 
   const {
@@ -101,16 +117,20 @@ function MCPConnect() {
   });
 
   const deployment = createMemo<McpDeploymentInfo>(() => {
-    if (typeof window === 'undefined') {
+    if (typeof window === "undefined") {
       return {
-        environment: 'custom',
-        label: 'Custom',
-        endpoint: '/mcp',
+        environment: "custom",
+        label: "Custom",
+        endpoint: "/mcp",
       };
     }
-    return resolveMcpDeployment(window.location.origin, window.location.hostname);
+    return resolveMcpDeployment(
+      window.location.origin,
+      window.location.hostname,
+    );
   });
   const serverUrl = createMemo(() => deployment().endpoint);
+  const cliApiUrl = createMemo(() => serverUrl().replace(/\/mcp$/, ""));
   const {
     canRevealFullSecret,
     createToken,
@@ -125,15 +145,16 @@ function MCPConnect() {
     tokenEnvExample,
     tokens,
     visibleTokenValue,
-  } = useMcpTokenManager({
+  } = useCliTokenManager({
     isAuthenticated,
-    serverUrl,
+    serverUrl: cliApiUrl,
     session,
   });
 
   const envExample = createMemo(
     () => `export LOCAL_PULSE_MCP_URL="${serverUrl()}"
-export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
+export LP_API_URL="${cliApiUrl()}"
+# Set LP_TOKEN after creating a CLI token if you plan to submit uploads.`,
   );
 
   const llmInstructionsMarkdown = createMemo(() => {
@@ -143,138 +164,116 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
     };
     const appendNumbered = (items: readonly string[]) => {
       items.forEach((item, index) => append(`${index + 1}. ${item}`));
-      append('');
+      append("");
     };
     const appendCodeBlock = (lang: CodeLang, code: string) => {
-      append(`\`\`\`${lang}`, code, '```', '');
+      append(`\`\`\`${lang}`, code, "```", "");
     };
 
-    append('# Local Pulse MCP API Reference', '');
+    append("# Local Pulse MCP API Reference", "");
     append(
-      'Instructions for your AI Agent to understand Local Pulse MCP capabilities, limits, and recommended workflows.',
-      '',
+      "Instructions for your AI Agent to understand Local Pulse MCP capabilities, limits, and recommended workflows.",
+      "",
     );
 
-    append('## Overview', '');
+    append("## Overview", "");
     append(
-      'Local Pulse MCP exposes event discovery and draft/media management through JSON-RPC on Streamable HTTP.',
-      '',
+      "Local Pulse MCP exposes read-only event discovery and ingestion directives through JSON-RPC on Streamable HTTP. Authenticated event submission happens through the `lp` CLI.",
+      "",
     );
-    append('### At a glance', '');
+    append("### At a glance", "");
     OVERVIEW_AT_A_GLANCE.forEach((row, index) => {
       append(`${index + 1}. **${row.topic}**: ${row.detail}`);
     });
-    append('');
+    append("");
     append(
-      'Read calls are public. Write calls require a valid `LOCAL_PULSE_MCP_TOKEN` and remain ownership-scoped to the authenticated principal.',
-      '',
+      "MCP calls are public and read-only. Use `LP_TOKEN` with the `lp` CLI for authenticated submission and run-status polling.",
+      "",
     );
 
-    append('### Usage examples', '');
+    append("### Usage examples", "");
     OVERVIEW_USAGE_EXAMPLES.forEach((example) => {
-      append(`#### ${example.heading}`, '');
-      append(example.purpose, '');
-      append('Prompt to paste into your AI Agent:', '');
-      appendCodeBlock('text', example.prompt);
-      append('Typical agent flow:', '');
+      append(`#### ${example.heading}`, "");
+      append(example.purpose, "");
+      append("Prompt to paste into your AI Agent:", "");
+      appendCodeBlock("text", example.prompt);
+      append("Typical agent flow:", "");
       appendNumbered(example.agentActions);
-      append(`Aftermath: ${example.aftermath}`, '');
+      append(`Aftermath: ${example.aftermath}`, "");
     });
 
-    append('### Advanced use cases', '');
-    append(ADVANCED_USE_CASE_SUMMARY, '');
+    append("### Advanced use cases", "");
+    append(ADVANCED_USE_CASE_SUMMARY, "");
     appendNumbered(ADVANCED_USE_CASE_POINTS);
 
-    append('## Quickstart', '');
+    append("## Quickstart", "");
     appendNumbered(QUICKSTART_SETUP_POINTS(deployment().label, serverUrl()));
-    appendCodeBlock('bash', envExample());
-    append('### Quickstart command examples', '');
+    appendCodeBlock("bash", envExample());
+    append("### Quickstart command examples", "");
     QUICKSTART_SNIPPETS.forEach((snippet) => {
-      append(`#### ${snippet.label}`, '');
-      appendCodeBlock('bash', snippet.code);
+      append(`#### ${snippet.label}`, "");
+      appendCodeBlock("bash", snippet.code);
     });
 
-    append('## Authentication', '');
+    append("## Authentication", "");
     appendNumbered(AUTHENTICATION_POINTS);
 
-    append('## Transport Protocol', '');
+    append("## Transport Protocol", "");
     appendNumbered(TRANSPORT_POINTS(deployment().label, serverUrl()));
-    append('Message envelope example:', '');
-    appendCodeBlock('json', MESSAGE_ENVELOPE_EXAMPLE);
+    append("Message envelope example:", "");
+    appendCodeBlock("json", MESSAGE_ENVELOPE_EXAMPLE);
 
-    append('## Tool Reference', '');
+    append("## Tool Reference", "");
     TOOL_DOCS.forEach((tool) => {
-      append(`### \`${tool.name}\``, '');
+      append(`### \`${tool.name}\``, "");
       appendNumbered([
-        `Auth: ${tool.auth === 'none' ? 'none (public read)' : 'write-token (bearer required)'}`,
+        "Auth: none (public read-only MCP)",
         `Purpose: ${tool.purpose}`,
       ]);
-      append('Arguments:', '');
+      append("Arguments:", "");
       appendNumbered(tool.arguments);
-      append('Notes:', '');
+      append("Notes:", "");
       appendNumbered(tool.notes);
     });
 
-    append('## Workflow Recipes', '');
+    append("## Workflow Recipes", "");
     WORKFLOW_SNIPPETS.forEach((workflow) => {
-      append(`### ${workflow.heading}`, '');
-      appendCodeBlock('bash', workflow.code);
+      append(`### ${workflow.heading}`, "");
+      appendCodeBlock("bash", workflow.code);
     });
 
-    append('## Limits & Constraints', '');
-    append('| Parameter | Bound | Notes |');
-    append('| --- | --- | --- |');
+    append("## Limits & Constraints", "");
+    append("| Parameter | Bound | Notes |");
+    append("| --- | --- | --- |");
     LIMIT_ROWS.forEach((row) => {
       append(`| \`${row.parameter}\` | ${row.bound} | ${row.notes} |`);
     });
-    append('');
+    append("");
 
-    append('## Errors & Troubleshooting', '');
+    append("## Errors & Troubleshooting", "");
     appendNumbered(ERROR_POINTS);
-    append('Startup checklist:', '');
+    append("Startup checklist:", "");
     appendNumbered(STARTUP_CHECKLIST_POINTS);
 
-    append('## Security Model', '');
+    append("## Security Model", "");
     appendNumbered(SECURITY_POINTS);
 
-    append('## FAQ', '');
+    append("## FAQ", "");
     FAQ_DOC_POINTS.forEach((item) => {
-      append(`### ${item.heading}`, '');
-      append(item.answer, '');
+      append(`### ${item.heading}`, "");
+      append(item.answer, "");
     });
 
-    return lines.join('\n').trim();
+    return lines.join("\n").trim();
   });
 
-  const copyText = async (value: string, successLabel: string) => {
-    return copyWithToast({
-      value,
-      successMessage: successLabel,
-      errorMessage: 'Clipboard write failed. Copy manually from the block.',
-      onSuccess: (message) => {
-        showToast({
-          title: 'Copied',
-          description: message,
-          variant: 'success',
-        });
-      },
-      onError: (message) => {
-        showToast({
-          title: 'Copy failed',
-          description: message,
-          variant: 'error',
-        });
-      },
-    });
-  };
-
   createEffect(() => {
-    if (typeof document === 'undefined') return;
-    document.documentElement.classList.add('mcp-flat-page');
-    document.body.classList.add('mcp-flat-page');
+    if (typeof document === "undefined") return;
+    document.documentElement.classList.add("mcp-flat-page");
+    document.body.classList.add("mcp-flat-page");
     onCleanup(() => {
-      document.documentElement.classList.remove('mcp-flat-page');
-      document.body.classList.remove('mcp-flat-page');
+      document.documentElement.classList.remove("mcp-flat-page");
+      document.body.classList.remove("mcp-flat-page");
     });
   });
 
@@ -298,26 +297,36 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
 
         <header class="mb-8 space-y-4 border-b pb-6">
           <div class="space-y-2">
-            <h1 class="mcp-title font-semibold tracking-tight">Local Pulse MCP API Reference</h1>
+            <h1 class="mcp-title font-semibold tracking-tight">
+              Local Pulse MCP API Reference
+            </h1>
             <p class="mcp-body text-muted-foreground">
-              A documentation-first setup page for connecting MCP clients to Local Pulse event search
-              and draft tooling.
+              A documentation-first setup page for connecting read-only MCP
+              clients to Local Pulse event discovery and pairing them with the
+              `lp` CLI submission flow.
             </p>
           </div>
 
           <div class="flex flex-wrap gap-2">
             <Button
               class="mcp-token-cta"
-              onClick={() => runWithoutScrollJump(() => setTokenDialogOpen(true))}
+              onClick={() =>
+                runWithoutScrollJump(() => setTokenDialogOpen(true))
+              }
             >
-              {isAuthenticated() ? 'Open Token Setup' : 'Sign In Then Open Token Setup'}
+              {isAuthenticated()
+                ? "Open CLI Token Setup"
+                : "Sign In Then Open CLI Token Setup"}
             </Button>
             <Button
               class="mcp-token-cta"
               title="Copy instructions for your LLM agent to familiarize it with the MCP server and its features."
               onClick={() =>
                 runWithoutScrollJump(() => {
-                  void copyText(llmInstructionsMarkdown(), 'LLM instructions copied.');
+                  void copyMcpText(
+                    llmInstructionsMarkdown(),
+                    "LLM instructions copied.",
+                  );
                 })
               }
             >
@@ -336,9 +345,12 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
           <div class="mcp-token-dialog-header border-b">
             <div class="mcp-token-dialog-header-row">
               <div class="mcp-token-dialog-copy">
-                <h2 class="mcp-subsection-title mcp-token-dialog-title">Token Setup Dialog</h2>
+                <h2 class="mcp-subsection-title mcp-token-dialog-title">
+                  CLI Token Setup
+                </h2>
                 <p class="mcp-body mcp-token-dialog-description">
-                  Create, copy, and review MCP write token metadata without leaving this page.
+                  Create, copy, and review CLI token metadata for `lp ingest`
+                  and `lp status` without leaving this page.
                 </p>
               </div>
               <Button
@@ -377,7 +389,9 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
           <div class="grid grid-cols-1 items-start gap-6 md:grid-cols-[13rem_minmax(0,1fr)] lg:grid-cols-[14rem_minmax(0,1fr)]">
             <aside class="mcp-doc-left hidden border border-border p-4 sm:p-5 md:block">
               <div class="space-y-3">
-                <p class="text-xs font-semibold tracking-wide uppercase">Contents</p>
+                <p class="text-xs font-semibold tracking-wide uppercase">
+                  Contents
+                </p>
               </div>
               <nav aria-label="Page contents" class="mt-4">
                 <ul class="space-y-1">
@@ -386,9 +400,14 @@ export LOCAL_PULSE_MCP_TOKEN="lp_mcp_<token_id>_<secret>"`
                       <li>
                         <a
                           href={`#${item.id}`}
-                          class={`mcp-sidebar-link block px-2 py-1.5 text-sm ${activeSection() === item.id ? 'mcp-sidebar-link-active' : ''
-                            }`}
-                          aria-current={activeSection() === item.id ? 'location' : undefined}
+                          class={`mcp-sidebar-link block px-2 py-1.5 text-sm ${
+                            activeSection() === item.id
+                              ? "mcp-sidebar-link-active"
+                              : ""
+                          }`}
+                          aria-current={
+                            activeSection() === item.id ? "location" : undefined
+                          }
                           onClick={() => setActiveSection(item.id)}
                         >
                           {item.label}
