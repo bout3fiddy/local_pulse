@@ -77,17 +77,6 @@ describe('PosterCard', () => {
     );
   });
 
-  it('renders price with currency symbol', () => {
-    const eventWithPrice: EventSummary = {
-      ...EVENT,
-      pricing: { amount: 12, currency: 'eur' },
-    };
-
-    render(() => <PosterCard event={eventWithPrice} />);
-
-    expect(screen.getByText('€12')).toBeInTheDocument();
-  });
-
   it('can hide the card while the expansion overlay is active', () => {
     render(() => <PosterCard event={EVENT} hidden />);
 
@@ -110,7 +99,7 @@ describe('PosterCard', () => {
     expect(screen.getByText('TivoliVredenburg')).toBeInTheDocument();
   });
 
-  it('renders location when title does not include venue name', () => {
+  it('renders venue name in the card footer', () => {
     const eventWithDistinctVenue: EventSummary = {
       ...EVENT,
       title: 'Utrecht Blues Festival',
@@ -120,11 +109,11 @@ describe('PosterCard', () => {
 
     const { container } = render(() => <PosterCard event={eventWithDistinctVenue} />);
 
-    expect(container.querySelector('.poster-card-location')).toBeInTheDocument();
+    expect(container.querySelector('.poster-card-venue')).toBeInTheDocument();
     expect(screen.getByText('TivoliVredenburg')).toBeInTheDocument();
   });
 
-  it('renders venue and city on a single location lane with full tooltip text', () => {
+  it('renders only venue name without city in the card footer', () => {
     const eventWithLocation: EventSummary = {
       ...EVENT,
       title: 'Radio Winter',
@@ -133,11 +122,12 @@ describe('PosterCard', () => {
     };
 
     const { container } = render(() => <PosterCard event={eventWithLocation} />);
-    const location = container.querySelector('.poster-card-location');
+    const venue = container.querySelector('.poster-card-venue');
 
-    expect(location).toBeInTheDocument();
-    expect(location).toHaveAttribute('title', 'NAR, Utrecht');
-    expect(location).toHaveTextContent('NAR, Utrecht');
+    expect(venue).toBeInTheDocument();
+    expect(venue).toHaveTextContent('NAR');
+    // City is no longer shown on the card — only venue name
+    expect(venue).not.toHaveTextContent('Utrecht');
   });
 
   it('does not strip title when trailing segment does not match venue', () => {
@@ -153,20 +143,6 @@ describe('PosterCard', () => {
     expect(screen.getByText('Party at Dawn')).toBeInTheDocument();
   });
 
-  it('adds roomy footer mode for long titles to reduce early clipping', () => {
-    const longTitleEvent: EventSummary = {
-      ...EVENT,
-      title: 'Walk & Talk at TivoliVredenburg with extra community introductions',
-      venue_name: 'TivoliVredenburg',
-      venue_city: 'Utrecht',
-    };
-
-    const { container } = render(() => <PosterCard event={longTitleEvent} />);
-    const footer = container.querySelector('.poster-card-footer');
-
-    expect(footer).toHaveClass('poster-card-footer--roomy');
-  });
-
   it('applies two-line title clamp class for poster card titles', () => {
     const longTitleEvent: EventSummary = {
       ...EVENT,
@@ -179,5 +155,58 @@ describe('PosterCard', () => {
     const titleLink = container.querySelector('.poster-card-title-link');
 
     expect(titleLink).toHaveClass('poster-card-title-link--clamped');
+  });
+
+  it('renders accent bar between image and footer', () => {
+    const { container } = render(() => <PosterCard event={EVENT} />);
+    const accent = container.querySelector('.poster-card-accent');
+
+    expect(accent).toBeInTheDocument();
+  });
+
+  it('renders event type as plain text in footer info', () => {
+    const eventWithType: EventSummary = {
+      ...EVENT,
+      event_type: 'concert',
+    };
+
+    const { container } = render(() => <PosterCard event={eventWithType} />);
+    const typeEl = container.querySelector('.poster-card-type');
+
+    expect(typeEl).toBeInTheDocument();
+    expect(typeEl).toHaveTextContent('Concert');
+  });
+
+  it('does not render event type when absent', () => {
+    const { container } = render(() => <PosterCard event={EVENT} />);
+    const typeEl = container.querySelector('.poster-card-type');
+
+    expect(typeEl).not.toBeInTheDocument();
+  });
+
+  it('does not render venue when absent', () => {
+    const { container } = render(() => <PosterCard event={EVENT} />);
+    const venue = container.querySelector('.poster-card-venue');
+
+    expect(venue).not.toBeInTheDocument();
+  });
+
+  it('renders footer with row layout containing info section', () => {
+    const eventWithDetails: EventSummary = {
+      ...EVENT,
+      title: 'Jazz Night',
+      venue_name: 'Blue Note',
+      event_type: 'concert',
+    };
+
+    const { container } = render(() => <PosterCard event={eventWithDetails} />);
+    const footer = container.querySelector('.poster-card-footer');
+    const info = container.querySelector('.poster-card-info');
+
+    expect(footer).toBeInTheDocument();
+    expect(info).toBeInTheDocument();
+    expect(info?.querySelector('.poster-card-title')).toBeInTheDocument();
+    expect(info?.querySelector('.poster-card-venue')).toBeInTheDocument();
+    expect(info?.querySelector('.poster-card-type')).toBeInTheDocument();
   });
 });

@@ -3,7 +3,6 @@ import type { EventSummary } from '@/types/event';
 import type { ExpansionOpenOptions } from '@/types/expansion';
 import { PAST_EVENTS_TAB, type FilterTab } from '@/components/EventFilterTabs';
 import UploadModal from '@/components/UploadModal';
-import CityPicker from '@/components/CityPicker';
 import ConsentModal from '@/components/ConsentModal';
 import ConsentBanner from '@/components/ConsentBanner';
 import OnboardingModal from '@/components/OnboardingModal';
@@ -357,6 +356,9 @@ function Landing() {
         onLogoClick={handleLogoClick}
         onPrivacySettings={consent.openConsentModal}
         readyDrafts={readyDrafts}
+        cityOptions={cityContextOptions()}
+        activeCitySlug={cityContextSlug()}
+        onCityChange={handleCityContextChange}
       />
 
       <main class="landing-main">
@@ -367,15 +369,6 @@ function Landing() {
           onSearchClear={search.handleSearchClear}
           searchActive={search.searchActive()}
           submitDisabled={!search.searchReady()}
-          cityPicker={
-            cityContextOptions().length > 0 || cityContextSlug() ? (
-              <CityPicker
-                options={cityContextOptions()}
-                activeCitySlug={cityContextSlug()}
-                onSelectCity={handleCityContextChange}
-              />
-            ) : undefined
-          }
         />
 
         <LandingEventsSection

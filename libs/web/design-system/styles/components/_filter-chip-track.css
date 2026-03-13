@@ -1,8 +1,8 @@
 @layer components {
   .event-filter-tabs {
-    --event-filter-chip-height: 34px;
+    --event-filter-chip-height: 32px;
     --event-filter-chip-radius: 9999px;
-    --event-filter-chip-padding-inline: 1.25rem;
+    --event-filter-chip-padding-inline: 16px;
     --event-filter-indicator-motion-duration: 280ms;
     --event-filter-indicator-motion-easing: var(--ease-spring);
     --event-filter-active-fallback-bg: var(--color-action-primary);
@@ -10,8 +10,10 @@
     position: relative;
     display: flex;
     flex-wrap: nowrap;
-    gap: 0.5rem;
-    margin-top: 1rem;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 0;
     overflow-x: auto;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
@@ -58,12 +60,13 @@
     height: var(--event-filter-chip-height);
     padding: 0 var(--event-filter-chip-padding-inline);
     border-radius: var(--event-filter-chip-radius);
-    border: 1px solid var(--event-filter-border, var(--color-border));
-    background: var(--event-filter-bg, transparent);
-    color: var(--event-filter-fg, var(--color-fg-secondary));
+    border: none;
+    background: var(--color-bg-primary);
+    box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.12);
+    color: var(--color-fg-primary);
     font-family: var(--font-mono);
-    font-size: 0.73rem;
-    font-weight: 650;
+    font-size: 11px;
+    font-weight: 500;
     letter-spacing: 0.05em;
     text-transform: uppercase;
     text-decoration: none;
@@ -72,7 +75,6 @@
     transform: scale(1);
     transition:
       transform var(--transition-spring),
-      border-color 180ms var(--ease-in-out-smooth),
       background 180ms var(--ease-in-out-smooth),
       color 180ms var(--ease-in-out-smooth),
       box-shadow 180ms var(--ease-in-out-smooth),
@@ -80,8 +82,8 @@
   }
 
   .event-filter-tab:hover:not(:disabled):not(.event-filter-tab--active):not(.city-context-chip--active):not(.search-intent-chip--active) {
-    border-color: var(--event-filter-hover-border, var(--color-action-primary));
-    color: var(--event-filter-hover-fg, var(--color-action-primary));
+    box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.24);
+    color: var(--color-action-primary);
   }
 
   .event-filter-tab:active:not(:disabled) {
@@ -100,27 +102,37 @@
 
   /* Active tab - text only, background from indicator */
   .event-filter-tab--active {
-    border-color: var(--event-filter-active-border, transparent);
-    background: var(--event-filter-active-bg, transparent);
-    color: var(--event-filter-active-fg, white);
+    border: none;
+    box-shadow: none;
+    background: transparent;
+    color: #FFFAF5;
+    font-weight: 600;
   }
 
   .event-filter-tab--active:hover {
-    border-color: var(--event-filter-active-border, transparent);
-    background: var(--event-filter-active-bg, transparent);
-    color: var(--event-filter-active-fg, white);
+    border: none;
+    box-shadow: none;
+    background: transparent;
+    color: #FFFAF5;
   }
 
   /* Before the shared indicator is measured, apply a temporary filled fallback. */
   .filter-chip-track--indicator-pending .event-filter-tab--active {
-    border-color: var(--event-filter-active-fallback-bg);
+    border: none;
+    box-shadow: none;
     background: var(--event-filter-active-fallback-bg);
     color: var(--event-filter-active-fallback-fg);
   }
 
   .filter-chip-track--fill-static .event-filter-tab--active {
-    border-color: var(--event-filter-active-fallback-bg);
+    border: none;
+    box-shadow: none;
     background: var(--event-filter-active-fallback-bg);
     color: var(--event-filter-active-fallback-fg);
+  }
+
+  /* Muted text for time-intent and past-event chips when inactive */
+  .event-filter-tab--muted:not(.event-filter-tab--active) {
+    color: #8A7E74;
   }
 }

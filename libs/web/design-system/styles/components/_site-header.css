@@ -280,6 +280,43 @@
     }
   }
 
+  .header-city-btn {
+    display: flex;
+    align-items: center;
+    height: 36px;
+    border-radius: 999px;
+    padding-inline: 14px;
+    gap: 6px;
+    background: rgba(31, 24, 20, 0.04);
+    border: none;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-fg-primary);
+    transition: background 150ms ease;
+    flex-shrink: 0;
+  }
+
+  .header-city-btn:hover {
+    background: rgba(31, 24, 20, 0.08);
+  }
+
+  .header-city-btn:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+  }
+
+  .header-city-icon {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+  }
+
+  .header-city-btn--muted {
+    color: var(--color-fg-tertiary);
+  }
+
   .header-cta {
     @apply font-mono uppercase font-semibold;
     font-size: 0.6875rem;

@@ -3,11 +3,13 @@ import { batch, createSignal, Show, createMemo } from 'solid-js';
 import { useAuth, signOut } from '@/stores/auth';
 import AuthModal from '@/components/AuthModal';
 import AuthPopover from '@/components/AuthPopover';
+import CityPickerModal from '@/components/CityPickerModal';
 import OnboardingModal from '@/components/OnboardingModal';
 import ProfileMenu from '@/components/ProfileMenu';
 import { useMobile } from '@/hooks/useMobile';
 import { useReadyDrafts, type ReadyDraftsResult } from '@/hooks/useReadyDrafts';
 import { setAuthIntent, clearAuthIntent } from '@/utils/authIntent';
+import type { CityContextOption } from '@/utils/cityContext';
 
 interface HeaderProps {
   onPublish?: () => void;
@@ -15,6 +17,9 @@ interface HeaderProps {
   onPrivacySettings?: () => void;
   draftsPollingEnabled?: () => boolean;
   readyDrafts?: ReadyDraftsResult;
+  cityOptions?: CityContextOption[];
+  activeCitySlug?: string | null;
+  onCityChange?: (slug: string | null) => void;
 }
 
 const PUBLISH_FALLBACK_URL = '/?upload=1';
@@ -25,7 +30,15 @@ function Header(props: HeaderProps) {
   const [showAuthModal, setShowAuthModal] = createSignal(false);
   const [showPublishAuthModal, setShowPublishAuthModal] = createSignal(false);
   const [showOnboardingModal, setShowOnboardingModal] = createSignal(false);
+  const [showCityModal, setShowCityModal] = createSignal(false);
   const isMobile = useMobile();
+  const activeCityLabel = createMemo(() => {
+    const slug = props.activeCitySlug;
+    if (!slug) return 'All cities';
+    const match = props.cityOptions?.find((o) => o.slug === slug);
+    return match?.city ?? 'All cities';
+  });
+  const hasCityOptions = createMemo(() => (props.cityOptions?.length ?? 0) > 0);
   const readyDrafts = props.readyDrafts ?? useReadyDrafts(isAuthenticated, props.draftsPollingEnabled);
 
   // Determine button text based on ready drafts
@@ -108,6 +121,21 @@ function Header(props: HeaderProps) {
           </nav>
 
           <div class="header-actions">
+          <Show when={hasCityOptions()}>
+            <button
+              type="button"
+              class="header-city-btn"
+              classList={{ 'header-city-btn--muted': !props.activeCitySlug }}
+              onClick={() => setShowCityModal(true)}
+            >
+              <svg class="header-city-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
+                <circle cx="12" cy="10" r="3" />
+              </svg>
+              <span>{activeCityLabel()}</span>
+            </button>
+          </Show>
+
           <Show
             when={user() || isMobile()}
               fallback={(
@@ -205,6 +233,15 @@ function Header(props: HeaderProps) {
       </Show>
       <Show when={user()}>
         <OnboardingModal open={showOnboardingModal()} onOpenChange={setShowOnboardingModal} />
+      </Show>
+      <Show when={hasCityOptions() && props.onCityChange}>
+        <CityPickerModal
+          open={showCityModal()}
+          onOpenChange={setShowCityModal}
+          options={props.cityOptions!}
+          activeCitySlug={props.activeCitySlug ?? null}
+          onSelectCity={props.onCityChange!}
+        />
       </Show>
     </>
   );

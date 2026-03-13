@@ -83,6 +83,7 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
           active: props.searchTimeIntent === 'today',
           role: 'tab',
           ariaSelected: props.searchTimeIntent === 'today',
+          class: 'event-filter-tab--muted',
           onClick: () => toggleTimeIntent('today'),
         },
         {
@@ -91,6 +92,7 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
           active: props.searchTimeIntent === 'weekend',
           role: 'tab',
           ariaSelected: props.searchTimeIntent === 'weekend',
+          class: 'event-filter-tab--muted',
           onClick: () => toggleTimeIntent('weekend'),
         }
       );
@@ -103,6 +105,7 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
         active: isActive(PAST_EVENTS_TAB),
         role: 'tab',
         ariaSelected: isActive(PAST_EVENTS_TAB),
+        class: 'event-filter-tab--muted',
         onClick: () => props.onTabChange(PAST_EVENTS_TAB),
       }
     );

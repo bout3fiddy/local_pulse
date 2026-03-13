@@ -1,4 +1,4 @@
-import { Show, type Component, type JSX } from 'solid-js';
+import { Show, type Component } from 'solid-js';
 import { SearchIcon } from '@/components/icons';
 import SearchInputField from '@/components/ui/SearchInputField';
 import { SEARCH_PLACEHOLDER } from './searchConstants';
@@ -10,7 +10,6 @@ interface LandingHeroProps {
   onSearchClear: () => void;
   searchActive: boolean;
   submitDisabled: boolean;
-  cityPicker?: JSX.Element;
 }
 
 const LandingHero: Component<LandingHeroProps> = (props) => {
@@ -61,9 +60,6 @@ const LandingHero: Component<LandingHeroProps> = (props) => {
             {props.searchActive ? 'Search' : 'Explore'}
           </button>
         </form>
-        <Show when={props.cityPicker}>
-          <div class="hero-city-context">{props.cityPicker}</div>
-        </Show>
       </div>
     </section>
   );

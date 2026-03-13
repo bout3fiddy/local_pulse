@@ -46,17 +46,6 @@ describe('LandingHero', () => {
     expect(svg!.getAttribute('viewBox')).toBe('0 0 24 24');
   });
 
-  it('renders city picker below the search row when provided', () => {
-    render(() => (
-      <LandingHero
-        {...defaultProps}
-        cityPicker={<div data-testid="hero-city-picker">City picker</div>}
-      />
-    ));
-
-    expect(screen.getByTestId('hero-city-picker')).toBeInTheDocument();
-  });
-
   it('shows "Search" button text when search is active', () => {
     render(() => <LandingHero {...defaultProps} searchActive={true} />);
     expect(screen.getByRole('button', { name: /search/i })).toBeInTheDocument();
