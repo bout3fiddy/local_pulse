@@ -10,7 +10,6 @@ import { useReadyDrafts, type ReadyDraftsResult } from '@/hooks/useReadyDrafts';
 import { setAuthIntent, clearAuthIntent } from '@/utils/authIntent';
 
 interface HeaderProps {
-  searchActive?: boolean;
   onPublish?: () => void;
   onLogoClick?: () => void;
   onPrivacySettings?: () => void;
@@ -87,10 +86,7 @@ function Header(props: HeaderProps) {
 
   return (
     <>
-      <header
-        class="site-header"
-        classList={{ 'site-header--search-active': props.searchActive }}
-      >
+      <header class="site-header">
         <div class="header-inner">
           <div class="header-brand">
             <A

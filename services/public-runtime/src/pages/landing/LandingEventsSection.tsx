@@ -69,7 +69,7 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
         onTabChange={props.onTabChange!}
         eventTypeTabs={props.eventTypeTabs}
         showLikesTab={props.isAuthenticated}
-        showTimeIntentTabs={search().active && !!search().onTimeIntentChange}
+        showTimeIntentTabs={!!search().onTimeIntentChange}
         searchTimeIntent={search().timeIntent ?? null}
         onSearchTimeIntentChange={search().onTimeIntentChange}
       />

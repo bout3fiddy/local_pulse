@@ -14,8 +14,6 @@ import {
 import { resolveSourceEvents } from './sourceEvents';
 import { submitSearchTelemetry } from '@/lib/telemetry';
 import type { ConsentPreferences } from '@/lib/consent';
-import { getSearchFieldId } from '@/components/search/constants';
-
 interface UseLandingSearchOptions {
   consent: Accessor<ConsentPreferences | null>;
   cityOptions?: Accessor<string[]>;
@@ -142,25 +140,6 @@ async function runSearchRequest(key: SearchRequestKey): Promise<SearchResourceRe
       error: err instanceof Error ? err : new Error(SEARCH_ERROR_MESSAGE),
     };
   }
-}
-
-function focusSearchInput(): void {
-  if (typeof document === 'undefined') {
-    return;
-  }
-
-  const input = document.getElementById(getSearchFieldId('modal'));
-  if (input instanceof HTMLInputElement) {
-    input.focus();
-  }
-}
-
-function focusSearchInputSoon(): void {
-  if (typeof queueMicrotask === 'function') {
-    queueMicrotask(() => focusSearchInput());
-    return;
-  }
-  setTimeout(() => focusSearchInput(), 0);
 }
 
 export function useLandingSearch(options: UseLandingSearchOptions): LandingSearchState {
@@ -313,9 +292,6 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
 
   const handleSearchClear = () => {
     resetSearchState();
-    if (searchFocus()) {
-      focusSearchInput();
-    }
   };
 
   const handleSearchRetry = () => {
@@ -348,7 +324,6 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     if (!searchReady()) return;
     const query = normalizedSearchQuery();
     setSearchActive(true);
-    setSearchFocus(false);
     triggerSearch(query);
   };
 
@@ -363,11 +338,6 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     if (!retrySignal) return;
     if (!searchActive()) return;
     handleSearchRetryInternal();
-  });
-
-  createEffect(() => {
-    if (!searchFocus()) return;
-    focusSearchInputSoon();
   });
 
   createEffect(

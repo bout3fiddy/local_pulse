@@ -91,13 +91,6 @@ vi.mock('@/utils/event', async (importOriginal) => {
   };
 });
 
-vi.mock('./landing/useFeaturedDetails', () => ({
-  useFeaturedDetails: () => ({
-    featuredEvents: () => [],
-    featuredDetails: () => null,
-  }),
-}));
-
 vi.mock('./landing/useLandingSearch', () => ({
   useLandingSearch: () => ({
     searchActive: () => false,
@@ -136,11 +129,6 @@ vi.mock('@/components/layout', () => ({
   Footer: () => <footer />,
 }));
 
-vi.mock('@/components/FeaturedCarousel', () => ({
-  default: () => <div data-testid="featured-carousel" />,
-  FeaturedCarouselSkeleton: () => <div data-testid="featured-carousel-skeleton" />,
-}));
-
 vi.mock('@/components/ConsentModal', () => ({
   default: (props: { open: boolean }) => (
     <div data-testid="consent-modal" data-open={props.open} />
@@ -155,10 +143,6 @@ vi.mock('@/components/ConsentBanner', () => ({
 
 vi.mock('@/components/OnboardingModal', () => ({
   default: () => <div data-testid="onboarding-modal" />,
-}));
-
-vi.mock('@/components/SearchModal', () => ({
-  default: () => <div data-testid="search-modal" />,
 }));
 
 vi.mock('@/components/EventExpansion', () => ({

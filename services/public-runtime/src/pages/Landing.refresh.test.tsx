@@ -93,13 +93,6 @@ vi.mock('@/lib/telemetry', () => ({
   submitFilterAppliedTelemetry: vi.fn(),
 }));
 
-vi.mock('./landing/useFeaturedDetails', () => ({
-  useFeaturedDetails: () => ({
-    featuredEvents: () => [],
-    featuredDetails: () => null,
-  }),
-}));
-
 vi.mock('./landing/LandingEventsSection', () => ({
   default: (props: { events: EventSummary[] }) => (
     <section>
@@ -112,11 +105,6 @@ vi.mock('./landing/LandingEventsSection', () => ({
   ),
 }));
 
-vi.mock('@/components/FeaturedCarousel', () => ({
-  default: () => <div data-testid="featured-carousel" />,
-  FeaturedCarouselSkeleton: () => <div data-testid="featured-carousel-skeleton" />,
-}));
-
 vi.mock('@/components/ConsentModal', () => ({
   default: () => <div data-testid="consent-modal" />,
 }));
@@ -127,10 +115,6 @@ vi.mock('@/components/ConsentBanner', () => ({
 
 vi.mock('@/components/OnboardingModal', () => ({
   default: () => <div data-testid="onboarding-modal" />,
-}));
-
-vi.mock('@/components/SearchModal', () => ({
-  default: () => <div data-testid="search-modal" />,
 }));
 
 vi.mock('@/components/EventExpansion', () => ({

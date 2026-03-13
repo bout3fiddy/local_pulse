@@ -1,16 +1,16 @@
 @layer components {
   /* ------------------------------------------
-     HERO SECTION (Search-First Design)
+     HERO SECTION (Warm minimal)
      ------------------------------------------ */
   .hero-block {
-    background: var(--color-hero-bg);
+    background: var(--color-bg-primary);
   }
 
   .hero-title {
     font-family: 'Chivo', var(--font-sans);
     font-weight: 600;
     font-size: clamp(2.5rem, 6vw, 3.75rem);
-    color: white;
+    color: var(--color-fg-primary);
     line-height: 1.1;
     margin-bottom: 1rem;
   }
@@ -19,7 +19,7 @@
     font-family: 'Chivo', var(--font-sans);
     font-weight: 400;
     font-size: clamp(1rem, 2vw, 1.25rem);
-    color: white;
+    color: var(--color-fg-secondary);
     line-height: 1.5;
     margin-bottom: 2rem;
     max-width: 600px;
@@ -27,12 +27,12 @@
 
   .hero-search-row {
     @apply flex items-center gap-3 w-full;
-    max-width: var(--featured-card-max-width);
+    max-width: var(--hero-content-max-width);
   }
 
   .hero-city-context {
     width: 100%;
-    max-width: var(--featured-card-max-width);
+    max-width: var(--hero-content-max-width);
     margin-top: 1rem;
   }
 
@@ -139,7 +139,7 @@
   }
 
   .hero-btn-explore:focus-visible {
-    outline: 2px solid white;
+    outline: 2px solid var(--color-focus-ring);
     outline-offset: 2px;
   }
 
@@ -167,8 +167,25 @@
   }
 
   .hero-btn-publish:focus-visible {
-    outline: 2px solid white;
+    outline: 2px solid var(--color-focus-ring);
     outline-offset: 2px;
+  }
+
+  .hero-search-clear {
+    @apply font-mono uppercase font-semibold;
+    font-size: 0.65rem;
+    letter-spacing: 0.08em;
+    color: var(--color-fg-tertiary);
+    background: none;
+    border: none;
+    padding: 0 1rem;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: color 0.15s ease;
+  }
+
+  .hero-search-clear:hover {
+    color: var(--color-fg-primary);
   }
 
   /* ------------------------------------------
@@ -176,18 +193,11 @@
      ------------------------------------------ */
   .landing-page {
     @apply relative min-h-screen;
-  }
-
-  .landing-page--search {
     background: var(--color-bg-primary);
   }
 
   .landing-main {
     @apply relative;
-  }
-
-  .landing-main--search {
-    z-index: var(--z-search-surface);
   }
 
   .landing-hero {
@@ -205,7 +215,7 @@
   }
 
   .landing-hero-content {
-    @apply relative z-10 flex flex-col items-start max-w-7xl mx-auto px-4 w-full;
+    @apply relative z-10 flex flex-col items-center text-center max-w-7xl mx-auto px-4 w-full;
   }
 
   @supports (animation-timeline: view()) {

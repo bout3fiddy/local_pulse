@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import type { EventSummary } from '@/types/event';
-import PosterGrid, { buildPaginationItems, getPosterMasonryColumnCount } from './PosterGrid';
+import PosterGrid, { getPosterMasonryColumnCount } from './PosterGrid';
 
 vi.mock('./PosterCard', () => ({
   default: (props: { event: EventSummary }) => (
@@ -93,126 +93,116 @@ describe('getPosterMasonryColumnCount', () => {
   });
 });
 
-describe('PosterGrid pagination', () => {
-  it('does not paginate when mobile portrait fits 10 rows (2 columns = 20 items)', () => {
+describe('PosterGrid show-more pagination', () => {
+  it('shows all events when count fits within one page', () => {
     setViewportWidth(390);
     setOrientation(false);
     render(() => <PosterGrid events={createEvents(20)} loading={false} />);
 
     expect(screen.getAllByTestId(/poster-poster-/i)).toHaveLength(20);
-    expect(screen.queryByRole('navigation', { name: /poster pages/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /show more events/i })).toBeNull();
   });
 
-  it('paginates on mobile portrait when exceeding 20 items', async () => {
+  it('shows first page and "Show More Events" button when exceeding page size', () => {
     setViewportWidth(390);
     setOrientation(false);
     render(() => <PosterGrid events={createEvents(21)} loading={false} />);
 
     expect(screen.getAllByTestId(/poster-poster-/i)).toHaveLength(20);
     expect(screen.queryByTestId('poster-poster-21')).toBeNull();
-    expect(screen.getByRole('navigation', { name: /poster pages/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /show more events/i })).toBeInTheDocument();
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: /go to page 2/i }));
+  it('shows next page of items after clicking "Show More Events"', async () => {
+    setViewportWidth(1200);
+    setOrientation(false);
+    // 4 columns x 3 rows = 12 items per page; 25 total = 2+ pages
+    render(() => <PosterGrid events={createEvents(25)} loading={false} />);
+
+    expect(screen.getAllByTestId(/poster-poster-/i)).toHaveLength(12);
+
+    fireEvent.click(screen.getByRole('button', { name: /show more events/i }));
 
     await waitFor(() => {
-      expect(screen.getByTestId('poster-poster-21')).toBeInTheDocument();
+      expect(screen.getAllByTestId(/poster-poster-/i)).toHaveLength(24);
     });
   });
 
-  it('paginates on mobile landscape after 9 items (3 columns x 3 rows)', async () => {
+  it('hides "Show More Events" after click (infinite scroll takes over)', async () => {
+    setViewportWidth(1200);
+    setOrientation(false);
+    render(() => <PosterGrid events={createEvents(25)} loading={false} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /show more events/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /show more events/i })).toBeNull();
+    });
+  });
+
+  it('paginates on mobile landscape after 9 items (3 columns x 3 rows)', () => {
     setViewportWidth(700);
     setOrientation(true);
     render(() => <PosterGrid events={createEvents(10)} loading={false} />);
 
     expect(screen.getAllByTestId(/poster-poster-/i)).toHaveLength(9);
     expect(screen.queryByTestId('poster-poster-10')).toBeNull();
-    expect(screen.getByRole('navigation', { name: /poster pages/i })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /go to page 2/i }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('poster-poster-10')).toBeInTheDocument();
-    });
+    expect(screen.getByRole('button', { name: /show more events/i })).toBeInTheDocument();
   });
 
-  it('does not paginate when results fit within 3 rows', () => {
-    // 4 columns => 12 items per page (3 rows)
+  it('does not show "Show More Events" when results fit within page', () => {
     setViewportWidth(1200);
     setOrientation(false);
     render(() => <PosterGrid events={createEvents(12)} loading={false} />);
 
     expect(screen.getAllByTestId(/poster-poster-/i)).toHaveLength(12);
-    expect(screen.queryByRole('navigation', { name: /poster pages/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /show more events/i })).toBeNull();
   });
 
-  it('paginates when results would require a 4th row', async () => {
-    // 4 columns => 12 items per page (3 rows)
+  it('resets to first page when events list changes', async () => {
     setViewportWidth(1200);
     setOrientation(false);
-    render(() => <PosterGrid events={createEvents(13)} loading={false} />);
 
-    expect(screen.getAllByTestId(/poster-poster-/i)).toHaveLength(12);
-    expect(screen.queryByTestId('poster-poster-13')).toBeNull();
+    let setEvents!: (events: EventSummary[]) => void;
 
-    const nav = screen.getByRole('navigation', { name: /poster pages/i });
-    expect(nav).toBeInTheDocument();
+    render(() => {
+      const [events, setEventsSignal] = createSignal(createEvents(25));
+      setEvents = setEventsSignal;
+      return <PosterGrid events={events()} loading={false} />;
+    });
 
-    fireEvent.click(screen.getByRole('button', { name: /go to page 2/i }));
+    // Click show more to expand
+    fireEvent.click(screen.getByRole('button', { name: /show more events/i }));
 
     await waitFor(() => {
-      expect(screen.getByTestId('poster-poster-13')).toBeInTheDocument();
+      expect(screen.getAllByTestId(/poster-poster-/i)).toHaveLength(24);
+    });
+
+    // Change events list — should reset to first page
+    setEvents(createEvents(25));
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId(/poster-poster-/i)).toHaveLength(12);
+      expect(screen.getByRole('button', { name: /show more events/i })).toBeInTheDocument();
     });
   });
 
-  it('adjusts pagination when the viewport grows (more columns => more items per page)', async () => {
+  it('adjusts visible count when the viewport grows', async () => {
     setViewportWidth(1200);
     setOrientation(false);
+    // 4 cols x 3 rows = 12 per page; 13 events triggers show-more
     render(() => <PosterGrid events={createEvents(13)} loading={false} />);
-    expect(screen.getByRole('navigation', { name: /poster pages/i })).toBeInTheDocument();
 
-    // 5 columns => 15 items per page; pagination should disappear.
+    expect(screen.getByRole('button', { name: /show more events/i })).toBeInTheDocument();
+
+    // 5 columns => 15 items per page; show-more should disappear.
     setViewportWidth(1600);
     fireEvent(window, new Event('resize'));
 
     await waitFor(() => {
-      expect(screen.queryByRole('navigation', { name: /poster pages/i })).toBeNull();
+      expect(screen.queryByRole('button', { name: /show more events/i })).toBeNull();
       expect(screen.getAllByTestId(/poster-poster-/i)).toHaveLength(13);
     });
-  });
-
-  it('does not mutate viewport scroll when switching pages', async () => {
-    let scrollY = 900;
-    Object.defineProperty(window, 'scrollY', {
-      configurable: true,
-      get: () => scrollY,
-    });
-
-    const scrollToSpy = vi
-      .spyOn(window, 'scrollTo')
-      .mockImplementation((options?: ScrollToOptions | number) => {
-        if (typeof options === 'number') {
-          scrollY = options;
-          return;
-        }
-        if (options && typeof options.top === 'number') {
-          scrollY = options.top;
-        }
-      });
-
-    setViewportWidth(1200);
-    setOrientation(false);
-    render(() => <PosterGrid events={createEvents(13)} loading={false} />);
-
-    fireEvent.click(screen.getByRole('button', { name: /go to page 2/i }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('poster-poster-13')).toBeInTheDocument();
-    });
-
-    expect(scrollToSpy).not.toHaveBeenCalled();
-    expect(scrollY).toBe(900);
-
-    scrollToSpy.mockRestore();
   });
 
   it('keeps the previous grid reservation until the replacement height is measured', () => {
@@ -282,52 +272,5 @@ describe('PosterGrid pagination', () => {
 
     rectSpy.mockRestore();
     rafSpy.mockRestore();
-  });
-
-  it('does not reset pagination when loading toggles for the same event list', async () => {
-    setViewportWidth(1200);
-    setOrientation(false);
-
-    let setLoading!: (value: boolean) => void;
-
-    render(() => {
-      const [loading, setLoadingSignal] = createSignal(false);
-      setLoading = setLoadingSignal;
-      return <PosterGrid events={createEvents(13)} loading={loading()} />;
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /go to page 2/i }));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('poster-poster-13')).toBeInTheDocument();
-    });
-
-    setLoading(true);
-    setLoading(false);
-
-    await waitFor(() => {
-      expect(screen.getByTestId('poster-poster-13')).toBeInTheDocument();
-    });
-  });
-});
-
-describe('buildPaginationItems', () => {
-  it('shows all pages for small totals', () => {
-    expect(buildPaginationItems(1, 1)).toEqual([1]);
-    expect(buildPaginationItems(8, 1)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-  });
-
-  it('shows 3 pages on either side of an ellipsis (examples)', () => {
-    expect(buildPaginationItems(11, 2)).toEqual([1, 2, 3, 'ellipsis', 9, 10, 11]);
-    expect(buildPaginationItems(14, 5)).toEqual([4, 5, 6, 'ellipsis', 12, 13, 14]);
-    expect(buildPaginationItems(14, 13)).toEqual([1, 2, 3, 'ellipsis', 12, 13, 14]);
-  });
-
-  it('removes the ellipsis when the gap is small', () => {
-    // Adjacent clusters: 9..11 and 12..14
-    expect(buildPaginationItems(14, 10)).toEqual([9, 10, 11, 12, 13, 14]);
-
-    // Single missing page: include it instead of "..."
-    expect(buildPaginationItems(14, 9)).toEqual([8, 9, 10, 11, 12, 13, 14]);
   });
 });

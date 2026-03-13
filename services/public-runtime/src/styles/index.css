@@ -2,9 +2,9 @@
 @import '../../../../libs/web/design-system/styles/components/_auth.css';
 @import '../../../../libs/web/design-system/styles/components/_autocomplete.css';
 @import '../../../../libs/web/design-system/styles/components/_modal-shell.css';
-@import '../../../../libs/web/design-system/styles/components/_search-modal.css';
 @import '../../../../libs/web/design-system/styles/components/_search-intent-chips.css';
 @import '../../../../libs/web/design-system/styles/components/_city-context-chips.css';
+@import '../../../../libs/web/design-system/styles/components/_city-picker.css';
 @import '../../../../libs/web/design-system/styles/components/_filter-chip-track.css';
 @import '../../../../libs/web/design-system/styles/components/_profile-menu.css';
 @import '../../../../libs/web/design-system/styles/components/_consent-modal.css';
@@ -14,7 +14,6 @@
 @import '../../../../libs/web/design-system/styles/components/_search-results.css';
 @import '../../../../libs/web/design-system/styles/components/_toast.css';
 @import '../../../../libs/web/design-system/styles/components/_date-badge.css';
-@import '../../../../libs/web/design-system/styles/components/_featured-carousel.css';
 @import '../../../../libs/web/design-system/styles/components/_footer.css';
 @import '../../../../libs/web/design-system/styles/components/_site-header.css';
 @import '../../../../libs/web/design-system/styles/components/_event-expansion.css';
@@ -1163,14 +1162,6 @@
   --hero-padding: clamp(32px, 4vw, 56px);
   --hero-content-max-width: 820px;
   --hero-search-height: 44px;
-  --featured-card-max-width: 960px;
-  --featured-card-min-width: 520px;
-  --featured-card-peek: 80px;
-  --featured-card-gap: 24px;
-  --featured-poster-min-width: 240px;
-  --search-backdrop-color: rgba(255, 248, 240, 0.6);
-  --search-backdrop-blur: 8px;
-  --z-search-surface: 40;
 }
 
 /* ============================================
@@ -1451,7 +1442,6 @@ html::view-transition-group(.event-poster) {
 /* Nest poster transitions under the card transition (when supported) so the poster stays clipped
    and moves with the card as it expands. */
 .poster-card,
-.featured-carousel-card,
 .expansion-shell {
   view-transition-group: contain;
 }
@@ -1485,7 +1475,6 @@ button:focus-visible,
   /* Disable transforms that create motion */
   .poster-card:hover,
   .poster-card:active,
-  .featured-carousel-card:hover,
   .hero-btn-explore:hover,
   .header-publish-btn:hover,
   .date-badge:hover {

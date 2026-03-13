@@ -168,6 +168,9 @@ export_local_dev_env() {
     export INGESTION_API_URL="http://localhost:8001"
     export MCP_API_URL="http://localhost:8004"
     export ALLOW_LOCAL_URLS="true"
+    # Local poster seeding currently copies original objects only, not responsive derivatives.
+    # Disable derivative URL generation so the Vite app renders the available originals.
+    export VITE_POSTER_DERIVATIVES="false"
 
     echo -e "${GREEN}Using local Postgres at 127.0.0.1:${LOCAL_POSTGRES_PORT}${NC}"
     echo -e "${GREEN}Using local object storage at 127.0.0.1:9000${NC}"

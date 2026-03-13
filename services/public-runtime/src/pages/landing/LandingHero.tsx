@@ -1,19 +1,22 @@
-import { Show, createSignal, type Component, type JSX } from 'solid-js';
+import { Show, type Component, type JSX } from 'solid-js';
 import { SearchIcon } from '@/components/icons';
 import SearchInputField from '@/components/ui/SearchInputField';
 import { SEARCH_PLACEHOLDER } from './searchConstants';
 
 interface LandingHeroProps {
-  onExplore: (query: string) => void;
-  cityContextChips?: JSX.Element;
+  query: string;
+  onSearchInput: (value: string) => void;
+  onSearchSubmit: () => void;
+  onSearchClear: () => void;
+  searchActive: boolean;
+  submitDisabled: boolean;
+  cityPicker?: JSX.Element;
 }
 
 const LandingHero: Component<LandingHeroProps> = (props) => {
-  const [query, setQuery] = createSignal('');
-
   const handleSubmit = (e: Event) => {
     e.preventDefault();
-    props.onExplore(query());
+    props.onSearchSubmit();
   };
 
   return (
@@ -30,19 +33,36 @@ const LandingHero: Component<LandingHeroProps> = (props) => {
             </span>
             <SearchInputField
               context="hero"
-              value={query()}
+              value={props.query}
               class="hero-search-input"
               placeholder={SEARCH_PLACEHOLDER}
-              onInput={setQuery}
-              onSubmit={() => props.onExplore(query())}
+              onInput={props.onSearchInput}
+              onSubmit={props.onSearchSubmit}
             />
+            <Show when={props.query.length > 0}>
+              <button
+                type="button"
+                class="hero-search-clear"
+                onClick={(event) => {
+                  event.preventDefault();
+                  props.onSearchClear();
+                }}
+                aria-label="Clear search"
+              >
+                Clear
+              </button>
+            </Show>
           </div>
-          <button type="submit" class="hero-btn-explore">
-            Explore
+          <button
+            type="submit"
+            class="hero-btn-explore"
+            disabled={props.submitDisabled}
+          >
+            {props.searchActive ? 'Search' : 'Explore'}
           </button>
         </form>
-        <Show when={props.cityContextChips}>
-          <div class="hero-city-context">{props.cityContextChips}</div>
+        <Show when={props.cityPicker}>
+          <div class="hero-city-context">{props.cityPicker}</div>
         </Show>
       </div>
     </section>

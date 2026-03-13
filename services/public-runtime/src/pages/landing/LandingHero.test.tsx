@@ -2,23 +2,41 @@ import { render, screen, fireEvent } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
 import LandingHero from './LandingHero';
 
+const defaultProps = {
+  query: '',
+  onSearchInput: vi.fn(),
+  onSearchSubmit: vi.fn(),
+  onSearchClear: vi.fn(),
+  searchActive: false,
+  submitDisabled: false,
+};
+
 describe('LandingHero', () => {
-  it('submits explore on enter and button click', () => {
-    const onExplore = vi.fn();
-    render(() => <LandingHero onExplore={onExplore} />);
+  it('submits search on enter and button click', () => {
+    const onSearchSubmit = vi.fn();
+    const onSearchInput = vi.fn();
+    render(() => (
+      <LandingHero
+        {...defaultProps}
+        onSearchInput={onSearchInput}
+        onSearchSubmit={onSearchSubmit}
+      />
+    ));
 
     const input = screen.getByLabelText('Search events') as HTMLInputElement;
     fireEvent.input(input, { target: { value: 'techno' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(onExplore).toHaveBeenCalledWith('techno');
+    expect(onSearchInput).toHaveBeenCalledWith('techno');
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSearchSubmit).toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: /explore/i }));
-    expect(onExplore).toHaveBeenCalledTimes(2);
+    expect(onSearchSubmit).toHaveBeenCalledTimes(2);
   });
 
   it('renders a search icon SVG inside the hero search pill', () => {
-    const { container } = render(() => <LandingHero onExplore={vi.fn()} />);
+    const { container } = render(() => <LandingHero {...defaultProps} />);
 
     const iconWrapper = container.querySelector('.hero-search-icon');
     expect(iconWrapper).toBeInTheDocument();
@@ -28,14 +46,34 @@ describe('LandingHero', () => {
     expect(svg!.getAttribute('viewBox')).toBe('0 0 24 24');
   });
 
-  it('renders contextual chips below the search row when provided', () => {
+  it('renders city picker below the search row when provided', () => {
     render(() => (
       <LandingHero
-        onExplore={vi.fn()}
-        cityContextChips={<div data-testid="hero-city-chips">City chips</div>}
+        {...defaultProps}
+        cityPicker={<div data-testid="hero-city-picker">City picker</div>}
       />
     ));
 
-    expect(screen.getByTestId('hero-city-chips')).toBeInTheDocument();
+    expect(screen.getByTestId('hero-city-picker')).toBeInTheDocument();
+  });
+
+  it('shows "Search" button text when search is active', () => {
+    render(() => <LandingHero {...defaultProps} searchActive={true} />);
+    expect(screen.getByRole('button', { name: /search/i })).toBeInTheDocument();
+  });
+
+  it('shows clear button when query is present', () => {
+    render(() => <LandingHero {...defaultProps} query="techno" />);
+    expect(screen.getByRole('button', { name: /clear search/i })).toBeInTheDocument();
+  });
+
+  it('calls onSearchClear when clear button is clicked', () => {
+    const onSearchClear = vi.fn();
+    render(() => (
+      <LandingHero {...defaultProps} query="techno" onSearchClear={onSearchClear} />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: /clear search/i }));
+    expect(onSearchClear).toHaveBeenCalled();
   });
 });

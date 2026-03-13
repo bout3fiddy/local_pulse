@@ -65,13 +65,6 @@ vi.mock('@/utils/authIntent', () => ({
   clearAuthIntent: vi.fn(),
 }));
 
-vi.mock('./landing/useFeaturedDetails', () => ({
-  useFeaturedDetails: () => ({
-    featuredEvents: () => [],
-    featuredDetails: () => null,
-  }),
-}));
-
 vi.mock('@/hooks/useReadyDrafts', () => ({
   useReadyDrafts: () => ({
     drafts: () => [],
@@ -81,11 +74,6 @@ vi.mock('@/hooks/useReadyDrafts', () => ({
     processingCount: () => 0,
     refetch: vi.fn(),
   }),
-}));
-
-vi.mock('@/components/FeaturedCarousel', () => ({
-  default: () => <div data-testid="featured-carousel" />,
-  FeaturedCarouselSkeleton: () => <div data-testid="featured-carousel-skeleton" />,
 }));
 
 vi.mock('@/components/UploadModal', () => ({
@@ -101,27 +89,6 @@ vi.mock('@/components/layout', () => ({
     </header>
   ),
   Footer: () => <footer data-testid="footer" />,
-}));
-
-vi.mock('@/components/SearchModal', () => ({
-  default: (props: {
-    open: boolean;
-    query: string;
-    onInput: (value: string) => void;
-    onSubmit: () => void;
-  }) => (
-    <div>
-      <input
-        aria-label="Search modal input"
-        value={props.query}
-        onInput={(event) => props.onInput(event.currentTarget.value)}
-      />
-      <button type="button" onClick={() => props.onSubmit()}>
-        Submit search
-      </button>
-      <span data-open={props.open ? 'true' : 'false'} />
-    </div>
-  ),
 }));
 
 vi.mock('@/components/ConsentModal', () => ({
@@ -214,20 +181,6 @@ describe('Landing', () => {
     expect(screen.getByText('Event Two')).toBeInTheDocument();
   });
 
-  it('does not keep the featured skeleton mounted after an empty featured load', async () => {
-    const response: EventsResponse = buildLandingEventsResponse([
-      buildLandingEvent('1', 'Event One'),
-    ]);
-    mockFetchEvents.mockResolvedValue(response);
-
-    renderLandingView(() => <Landing />);
-
-    expect(await screen.findByText('Event One')).toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.queryByTestId('featured-carousel-skeleton')).not.toBeInTheDocument();
-    });
-  });
-
   it('applies filter and requests new data', async () => {
     const response: EventsResponse = buildLandingEventsResponse([
       buildLandingEvent('1', 'Event One'),
@@ -255,7 +208,7 @@ describe('Landing', () => {
     expect(await screen.findByText('Art Show')).toBeInTheDocument();
   });
 
-  it('resets to the hero view when the header logo is clicked', async () => {
+  it('clears search results when the header logo is clicked', async () => {
     const response: EventsResponse = buildLandingEventsResponse([
       buildLandingEvent('1', 'Event One'),
     ]);
@@ -274,14 +227,15 @@ describe('Landing', () => {
 
     expect(await screen.findByText('Art Show')).toBeInTheDocument();
     expect(screen.queryByText('Event One')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Search events')).not.toBeInTheDocument();
+
+    // Hero search input stays visible (inline search)
+    expect(screen.getByLabelText('Search events')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('header-logo'));
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Search events')).toBeInTheDocument();
+      expect(screen.getByText('Event One')).toBeInTheDocument();
     });
-    expect(screen.getByText('Event One')).toBeInTheDocument();
     expect(screen.queryByText('Art Show')).not.toBeInTheDocument();
   });
 

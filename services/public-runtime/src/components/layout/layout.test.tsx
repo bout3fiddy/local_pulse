@@ -1,5 +1,5 @@
 import type { JSX } from 'solid-js';
-import { fireEvent, render, screen, within } from '@solidjs/testing-library';
+import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
 import Layout from './Layout';
 import Footer from './Footer';
@@ -59,16 +59,23 @@ describe('layout components', () => {
     expect(onPrivacySettings).toHaveBeenCalled();
   });
 
-  it('places MCP link in Developers instead of Legal', () => {
+  it('renders flat footer links including MCP', () => {
     render(() => <Footer />);
 
-    const developersColumn = screen.getByRole('heading', { name: /developers/i }).closest('.site-footer-column') as HTMLElement | null;
-    const legalColumn = screen.getByRole('heading', { name: /legal/i }).closest('.site-footer-column') as HTMLElement | null;
+    const expectedLinks = [
+      { name: /^about$/i, href: '/about' },
+      { name: /^privacy$/i, href: '/privacy' },
+      { name: /^terms$/i, href: '/terms' },
+      { name: /^mcp$/i, href: '/mcp-api' },
+      { name: /^instagram$/i, href: 'https://www.instagram.com/nanda.swadhin/' },
+      { name: /^x$/i, href: 'https://x.com/fiddyresearch' },
+    ];
 
-    expect(developersColumn).not.toBeNull();
-    expect(legalColumn).not.toBeNull();
+    for (const { name, href } of expectedLinks) {
+      expect(screen.getByRole('link', { name })).toHaveAttribute('href', href);
+    }
 
-    expect(within(developersColumn!).getByRole('link', { name: /connect via mcp/i })).toHaveAttribute('href', '/mcp-api');
-    expect(within(legalColumn!).queryByRole('link', { name: /connect via mcp/i })).not.toBeInTheDocument();
+    // No column headings in the flat footer
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
   });
 });

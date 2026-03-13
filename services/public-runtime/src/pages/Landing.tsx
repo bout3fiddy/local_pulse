@@ -1,13 +1,12 @@
 import { batch, Show, createMemo, createEffect, createSignal } from 'solid-js';
 import type { EventSummary } from '@/types/event';
+import type { ExpansionOpenOptions } from '@/types/expansion';
 import { PAST_EVENTS_TAB, type FilterTab } from '@/components/EventFilterTabs';
 import UploadModal from '@/components/UploadModal';
-import FeaturedCarousel, { FeaturedCarouselSkeleton } from '@/components/FeaturedCarousel';
-import CityContextChips from '@/components/CityContextChips';
+import CityPicker from '@/components/CityPicker';
 import ConsentModal from '@/components/ConsentModal';
 import ConsentBanner from '@/components/ConsentBanner';
 import OnboardingModal from '@/components/OnboardingModal';
-import SearchModal from '@/components/SearchModal';
 import EventExpansion from '@/components/EventExpansion';
 import { Footer, Header } from '@/components/layout';
 import { getAccessToken, useAuth } from '@/stores/auth';
@@ -16,7 +15,6 @@ import type { LikeState } from '@/stores/likes';
 import { useReadyDrafts } from '@/hooks/useReadyDrafts';
 import LandingEventsSection from './landing/LandingEventsSection';
 import LandingHero from './landing/LandingHero';
-import { useFeaturedDetails } from './landing/useFeaturedDetails';
 import { useLandingSearch, useLandingEventFilters } from './landing/useLandingSearch';
 import { SEARCH_EMPTY_MESSAGE } from './landing/searchConstants';
 import { useConsentState } from './landing/useConsentState';
@@ -29,7 +27,6 @@ import { useLandingPosterEventBridge } from './landing/useLandingPosterEventBrid
 import { createEventHoverPrefetcher } from '@/lib/prefetch/eventExpansion';
 import {
   collectCityContextOptions,
-  filterEventsByCitySlug,
   getCityLabel,
   getCitySlugFromPath,
 } from '@/utils/cityContext';
@@ -39,7 +36,6 @@ import type { SearchTimeIntent } from '@/components/SearchIntentChips';
 const INITIAL_PREFETCH_COUNT = 8;
 const LIKE_STATUS_BATCH_LIMIT = 50;
 const GRID_SKELETON_COUNT = 12;
-const FEATURED_EVENTS_COUNT = 10;
 const MAX_EVENT_TYPE_TABS = 4;
 const CITY_CONTEXT_CHIP_LIMIT = 8;
 
@@ -100,14 +96,6 @@ function Landing() {
   const { cityContextSlug, setCityContextSlug, handleCityContextChange } = useLandingCityContext(isBrowser);
   const { events, isLoading, error, refetch } = useLandingEventsData(isBrowser);
   const baselineEvents = createMemo(() => events());
-  const featuredSourceEvents = createMemo(() =>
-    filterEventsByCitySlug(baselineEvents(), cityContextSlug())
-  );
-
-  const { featuredEvents, featuredDetails } = useFeaturedDetails(
-    featuredSourceEvents,
-    FEATURED_EVENTS_COUNT
-  );
 
   const cityContextOptions = createMemo(() =>
     collectCityContextOptions(baselineEvents(), CITY_CONTEXT_CHIP_LIMIT)
@@ -123,10 +111,6 @@ function Landing() {
   const cityContextLabel = createMemo(() =>
     getCityLabel(cityContextSlug(), cityContextOptions())
   );
-  const featuredHeading = createMemo(() =>
-    cityContextLabel() ? `Featured in ${cityContextLabel()}` : 'Featured Events'
-  );
-
   const {
     expandedEvent,
     expansionAnchor,
@@ -189,25 +173,10 @@ function Landing() {
     }
   });
 
-  const scrollToEvents = (): void => {
-    document.getElementById('events')?.scrollIntoView({ behavior: 'smooth' });
-  };
-
-  const handleHeroExplore = (query: string): void => {
-    if (query.trim()) {
-      search.handleSearchInput(query);
-      search.handleSearchSubmit();
-    } else {
-      scrollToEvents();
-    }
-  };
   const handlePublishClick = publishFlow.handlePublishClick;
 
   const handleLogoClick = () => {
-    // Clicking the logo should always return to the baseline landing experience
-    // (hero view, no search overlay/results, no expansion modal).
     batch(() => {
-      search.setSearchFocus(false);
       search.handleSearchClear();
       if (cityContextSlug()) {
         handleCityContextChange(null);
@@ -232,8 +201,6 @@ function Landing() {
     }
   };
 
-  const searchView = createMemo(() => search.searchActive() || search.searchFocus());
-  const showHero = createMemo(() => !searchView());
   const {
     topEventTypeTabs,
     visibleEvents,
@@ -256,7 +223,7 @@ function Landing() {
 
   const handleTrackedEventClick = (
     event: EventSummary,
-    options?: { source?: 'grid' | 'featured'; anchorEl?: HTMLElement | null }
+    options?: ExpansionOpenOptions
   ) => {
     if (search.searchActive()) {
       const query = trimmedQuery();
@@ -284,7 +251,13 @@ function Landing() {
     if (activeTab() !== 'all') {
       setActiveTab('all');
     }
-    search.handleSearchTimeIntentChange(intent);
+    if (intent && !search.searchActive()) {
+      // Entering search mode via time-intent pill in browse view.
+      search.handleSearchTimeIntentChange(intent);
+      search.handleSearchSubmit();
+    } else {
+      search.handleSearchTimeIntentChange(intent);
+    }
   };
 
   const handleTabChange = (tab: FilterTab) => {
@@ -358,7 +331,7 @@ function Landing() {
   );
   const landingEventsSearchModel = createMemo(() => ({
     active: search.searchActive(),
-    view: searchView(),
+    view: search.searchActive(),
     loading: search.searchLoading(),
     animating: search.searchAnimating(),
     query: trimmedQuery(),
@@ -378,75 +351,32 @@ function Landing() {
   }));
 
   return (
-    <div
-      class="landing-page"
-      classList={{ 'landing-page--search': searchView() }}
-    >
+    <div class="landing-page">
       <Header
-        searchActive={searchView()}
         onPublish={handlePublishClick}
         onLogoClick={handleLogoClick}
         onPrivacySettings={consent.openConsentModal}
         readyDrafts={readyDrafts}
       />
 
-      <SearchModal
-        open={search.searchFocus()}
-        query={search.searchQuery()}
-        timeIntent={search.searchTimeIntent()}
-        onTimeIntentChange={search.handleSearchTimeIntentChange}
-        city={search.searchCity()}
-        cityOptions={search.searchCityOptions()}
-        onCityChange={search.handleSearchCityChange}
-        onOpenChange={search.setSearchFocus}
-        onInput={search.handleSearchInput}
-        onClear={search.handleSearchClear}
-        onSubmit={search.handleSearchSubmit}
-        submitDisabled={!search.searchReady()}
-      />
-
-      <main
-        class="landing-main"
-        classList={{ 'landing-main--search': searchView() }}
-      >
-        <Show when={showHero()}>
-          <LandingHero
-            onExplore={handleHeroExplore}
-            cityContextChips={
-              cityContextOptions().length > 0 || cityContextSlug() ? (
-                <CityContextChips
-                  options={cityContextOptions()}
-                  activeCitySlug={cityContextSlug()}
-                  onSelectCity={handleCityContextChange}
-                  inHero
-                />
-              ) : undefined
-            }
-          />
-
-          <div
-            class="featured-carousel-slot"
-            classList={{
-              'featured-carousel-slot--collapsed': !isLoading() && featuredEvents().length === 0,
-            }}
-          >
-            <div class="featured-carousel-slot-inner">
-              <Show
-                when={featuredEvents().length > 0}
-                fallback={isLoading() ? <FeaturedCarouselSkeleton /> : undefined}
-              >
-                <FeaturedCarousel
-                  title={featuredHeading()}
-                  events={featuredEvents()}
-                  details={featuredDetails()}
-                  onEventClick={handleTrackedEventClick}
-                  onEventHover={handleEventHover}
-                  activePosterId={activePosterId()}
-                />
-              </Show>
-            </div>
-          </div>
-        </Show>
+      <main class="landing-main">
+        <LandingHero
+          query={search.searchQuery()}
+          onSearchInput={search.handleSearchInput}
+          onSearchSubmit={search.handleSearchSubmit}
+          onSearchClear={search.handleSearchClear}
+          searchActive={search.searchActive()}
+          submitDisabled={!search.searchReady()}
+          cityPicker={
+            cityContextOptions().length > 0 || cityContextSlug() ? (
+              <CityPicker
+                options={cityContextOptions()}
+                activeCitySlug={cityContextSlug()}
+                onSelectCity={handleCityContextChange}
+              />
+            ) : undefined
+          }
+        />
 
         <LandingEventsSection
           events={visibleEvents()}

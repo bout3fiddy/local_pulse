@@ -366,85 +366,48 @@
     align-self: start;
   }
 
-  /* Poster grid pagination */
-  .poster-grid-pagination {
-    @apply mt-10 flex items-center justify-end;
-    user-select: none;
-    overflow-anchor: none;
+  /* Show more button + infinite scroll sentinel */
+  .poster-grid-show-more {
+    @apply mt-10 flex items-center justify-center;
   }
 
-  .poster-grid-pagination * {
-    overflow-anchor: none;
+  .poster-grid-show-more-btn {
+    @apply font-mono uppercase font-semibold;
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    padding: 0.75rem 2rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-primary);
+    color: var(--color-fg-secondary);
+    box-shadow: var(--btn-shadow-rest);
+    transition:
+      transform var(--transition-bounce),
+      box-shadow var(--transition-fast),
+      border-color 0.2s ease,
+      color 0.2s ease;
   }
 
-  .poster-grid-pagination-bar {
-    @apply flex items-center gap-2;
+  .poster-grid-show-more-btn:hover {
+    transform: translateY(-1px);
+    border-color: var(--color-border-hover);
+    box-shadow: var(--btn-shadow-hover);
+    color: var(--color-fg-primary);
   }
 
-  .poster-grid-pagination-pages {
-    @apply flex items-center gap-1;
+  .poster-grid-show-more-btn:active {
+    transform: translateY(1px);
+    box-shadow: var(--btn-shadow-active);
   }
 
-  .poster-grid-pagination-control {
-    /* Reduce the visual weight vs standard CTAs */
-    @apply bg-bg-secondary shadow-soft-sm hover:shadow-soft-md rounded-lg;
-  }
-
-  .poster-grid-pagination-control:hover:not(:disabled) {
-    border-color: var(--color-action-primary);
-    color: var(--color-action-primary);
-  }
-
-  .poster-grid-pagination-arrow {
-    @apply size-4;
-  }
-
-  .poster-grid-pagination-arrow--prev {
-    transform: rotate(180deg);
-  }
-
-  .poster-grid-pagination-page {
-    /* Slimmer than other UI buttons; keeps focus on the grid content */
-    @apply border border-transparent shadow-none hover:shadow-none rounded-md w-8 h-8 p-0 min-w-0 text-fg-secondary;
-  }
-
-  .poster-grid-pagination-page:hover {
-    background: var(--color-action-primary-10);
-    color: var(--color-action-primary);
-    border-color: color-mix(in srgb, var(--color-action-primary) 30%, transparent);
-  }
-
-  .poster-grid-pagination-page--active {
-    background: var(--color-action-primary);
-    color: var(--color-action-primary-inverse);
-    box-shadow: var(--shadow-soft-sm);
-  }
-
-  .poster-grid-pagination-page--active:hover {
-    background: var(--color-action-primary-hover);
-    color: var(--color-action-primary-inverse);
-  }
-
-  .poster-grid-pagination-page__label {
-    line-height: 1;
-  }
-
-  .poster-grid-pagination-ellipsis {
-    @apply font-mono font-bold text-fg-tertiary;
-    padding: 0 0.75rem;
+  .poster-grid-sentinel {
+    height: 1px;
+    width: 100%;
   }
 
   @media (max-width: 767px) {
-    .poster-grid-pagination {
-      @apply mt-6 justify-center;
-    }
-
-    .poster-grid-pagination-bar {
-      @apply w-full max-w-[22rem] justify-between;
-    }
-
-    .poster-grid-pagination-pages {
-      @apply flex-1 justify-center;
+    .poster-grid-show-more {
+      @apply mt-6;
     }
   }
 
