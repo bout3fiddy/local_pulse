@@ -195,8 +195,13 @@ function PosterGrid(props: PosterGridProps) {
   };
 
   // Re-setup observer when infinite scroll toggles (hasMore is checked inside the callback).
+  // When infinite scroll is disabled, clear sentinelRef to avoid observing a detached element.
   createEffect(() => {
-    infiniteScrollEnabled();
+    if (!infiniteScrollEnabled()) {
+      if (sentinelObserver) { sentinelObserver.disconnect(); sentinelObserver = null; }
+      sentinelRef = undefined;
+      return;
+    }
     setupSentinelObserver();
   });
 
@@ -285,7 +290,7 @@ function PosterGrid(props: PosterGridProps) {
           </div>
         </Show>
         <Show when={infiniteScrollEnabled() && hasMore()}>
-          <div ref={sentinelRef} class="poster-grid-sentinel" aria-hidden="true" />
+          <div ref={(el) => { sentinelRef = el; setupSentinelObserver(); }} class="poster-grid-sentinel" aria-hidden="true" />
         </Show>
       </>
     </MasonryResizeContext.Provider>

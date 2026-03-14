@@ -508,14 +508,19 @@ function EventPage() {
   const [showShareModal, setShowShareModal] = createSignal(false);
   const [showEditor, setShowEditor] = createSignal(false);
   const [selectedEntity, setSelectedEntity] = createSignal<{ entity: Entity; isVenue: boolean } | null>(null);
+  const [fetchError, setFetchError] = createSignal<string | null>(null);
 
   const [detail, { refetch: refetchDetail }] = createResource(
     () => ({ slug: params.eventSlug, citySlug: params.citySlug ?? null, token: getAccessToken() || undefined }),
     async (input) => {
       if (!input.slug) return null;
+      setFetchError(null);
       try {
         return await fetchEventDetailBySlug(input.slug, { citySlug: input.citySlug, token: input.token });
-      } catch { return null; }
+      } catch (err) {
+        setFetchError(err instanceof Error ? err.message : 'Failed to load event');
+        return null;
+      }
     }
   );
 
@@ -744,7 +749,7 @@ function EventPage() {
             <Show when={similarEvents().length > 0}>
               <span class="event-page-section-label">Similar Events</span>
               <For each={similarEvents()}>{(ev) => <SimilarEventRow event={ev} />}</For>
-              <a class="event-page-explore-link" href="/" onClick={(e) => { e.preventDefault(); navigate('/'); }}>
+              <a class="event-page-explore-link" href="/" onClick={(e) => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); navigate('/'); } }}>
                 Explore similar <ChevronRightIcon />
               </a>
             </Show>
@@ -752,10 +757,15 @@ function EventPage() {
         </div>
       </Show>
 
-      {/* Not found — clean centered state */}
+      {/* Error or not found — clean centered state */}
       <Show when={!detail() && !detail.loading}>
         <div class="flex flex-col items-center justify-center flex-1 py-24 gap-5" style="min-height: 50vh">
-          <span class="font-mono text-xs tracking-widest uppercase" style="color: #B8ADA3; letter-spacing: 0.12em">Event not found</span>
+          <Show when={fetchError()} fallback={
+            <span class="font-mono text-xs tracking-widest uppercase" style="color: #B8ADA3; letter-spacing: 0.12em">Event not found</span>
+          }>
+            <span class="font-mono text-xs tracking-widest uppercase" style="color: #B8ADA3; letter-spacing: 0.12em">Something went wrong</span>
+            <button type="button" class="event-page-btn-secondary" onClick={() => void refetchDetail()}>Retry</button>
+          </Show>
           <button type="button" class="event-page-back-btn" onClick={handleBack}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
             Back to events
