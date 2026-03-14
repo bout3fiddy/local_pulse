@@ -284,6 +284,12 @@
     overflow-anchor: none;
   }
 
+  @media (max-width: 640px) {
+    .poster-masonry {
+      --masonry-gap: 10px;
+    }
+  }
+
   .poster-card-wrapper {
     --masonry-span: 1;
     grid-row-end: span var(--masonry-span);
