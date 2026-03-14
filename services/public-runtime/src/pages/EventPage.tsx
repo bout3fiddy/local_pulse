@@ -554,9 +554,12 @@ function EventPage() {
     if (d?.venue?.google_places?.city) return d.venue.google_places.city;
     const s = eventSummary();
     if (s?.venue_city) return s.venue_city;
-    // Use city slug from URL (clean, no postal codes)
+    // Use city slug from URL (clean, no postal codes) — convert hyphens to spaces and title-case
     if (params.citySlug) {
-      return params.citySlug.charAt(0).toUpperCase() + params.citySlug.slice(1);
+      return params.citySlug
+        .split('-')
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
     }
     return null;
   });
@@ -595,8 +598,9 @@ function EventPage() {
   );
 
   const handleBack = () => {
-    if (window.history.length > 1) navigate(-1);
-    else navigate('/');
+    // Always navigate to landing — history.length is unreliable for detecting
+    // in-app navigation vs. external referrers (shared links, search engines).
+    navigate('/');
   };
 
   return (

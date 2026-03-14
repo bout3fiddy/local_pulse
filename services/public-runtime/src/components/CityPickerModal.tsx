@@ -45,19 +45,23 @@ function CityPickerModal(props: CityPickerModalProps): JSX.Element {
     props.onOpenChange(open);
   };
 
+  // Index -1 = nothing highlighted, 0 = "All cities", 1+ = filteredOptions()[idx - 1]
   const handleKeyDown = (e: KeyboardEvent) => {
     const opts = filteredOptions();
+    const totalItems = opts.length + 1; // +1 for "All cities"
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setHighlightedIndex((prev) => (prev < opts.length - 1 ? prev + 1 : 0));
+      setHighlightedIndex((prev) => (prev < totalItems - 1 ? prev + 1 : 0));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setHighlightedIndex((prev) => (prev > 0 ? prev - 1 : opts.length - 1));
+      setHighlightedIndex((prev) => (prev > 0 ? prev - 1 : totalItems - 1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
       const idx = highlightedIndex();
-      if (idx >= 0 && idx < opts.length) {
-        handleSelect(opts[idx].slug);
+      if (idx === 0) {
+        handleSelect(null); // "All cities"
+      } else if (idx > 0 && idx <= opts.length) {
+        handleSelect(opts[idx - 1].slug);
       }
     }
   };
@@ -103,6 +107,7 @@ function CityPickerModal(props: CityPickerModalProps): JSX.Element {
           class="city-picker-modal-option"
           classList={{
             'city-picker-modal-option--active': !props.activeCitySlug,
+            'city-picker-modal-option--highlighted': highlightedIndex() === 0,
           }}
           onClick={() => handleSelect(null)}
         >
@@ -121,7 +126,7 @@ function CityPickerModal(props: CityPickerModalProps): JSX.Element {
               class="city-picker-modal-option"
               classList={{
                 'city-picker-modal-option--active': props.activeCitySlug === option.slug,
-                'city-picker-modal-option--highlighted': highlightedIndex() === index(),
+                'city-picker-modal-option--highlighted': highlightedIndex() === index() + 1,
               }}
               onClick={() => handleSelect(option.slug)}
               data-testid={`city-picker-modal-option-${option.slug}`}
