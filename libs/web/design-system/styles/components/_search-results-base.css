@@ -1,4 +1,20 @@
 @layer components {
+  .search-results-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .search-results-title {
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--color-fg-secondary);
+  }
+
   .search-message {
     padding: 2.5rem 0;
     text-align: center;

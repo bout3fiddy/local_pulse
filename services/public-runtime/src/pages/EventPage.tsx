@@ -18,6 +18,7 @@ import ShareModal from '@/components/ShareModal';
 import PulseEditor from '@/components/PulseEditor';
 import { Spinner } from '@/components/ui';
 import { checkCanEdit } from '@/lib/api';
+import { sanitizeUrl } from '@/lib/pulse-script/utils';
 
 // ---- Date formatting (thin wrappers around utils/date) ----
 
@@ -90,22 +91,28 @@ function getEntitySubtitle(entity: Entity, isVenue: boolean): string | null {
   return null;
 }
 
+function safeUrl(url: string): string | null {
+  const safe = sanitizeUrl(url);
+  return safe === '#' ? null : safe;
+}
+
 function getEntitySocialLinks(entity: Entity): Array<{ type: string; url: string }> {
   const links: Array<{ type: string; url: string }> = [];
+  const push = (type: string, raw: string | undefined | null) => {
+    if (!raw) return;
+    const url = safeUrl(raw);
+    if (url) links.push({ type, url });
+  };
   const sm = entity.social_media;
-  if (sm?.instagram) links.push({ type: 'instagram', url: sm.instagram });
-  if (entity.spotify?.url) links.push({ type: 'spotify', url: entity.spotify.url });
-  if (entity.soundcloud?.url) links.push({ type: 'soundcloud', url: entity.soundcloud.url });
-  if (sm?.youtube) links.push({ type: 'youtube', url: sm.youtube });
-  if (sm?.bandcamp) links.push({ type: 'bandcamp', url: sm.bandcamp });
-  if (sm?.facebook) links.push({ type: 'facebook', url: sm.facebook });
-  if (sm?.website) links.push({ type: 'website', url: sm.website });
-  if (!links.some((l) => l.type === 'website') && entity.google_places?.website) {
-    links.push({ type: 'website', url: entity.google_places.website });
-  }
-  if (entity.google_places?.google_maps_uri) {
-    links.push({ type: 'maps', url: entity.google_places.google_maps_uri });
-  }
+  push('instagram', sm?.instagram);
+  push('spotify', entity.spotify?.url);
+  push('soundcloud', entity.soundcloud?.url);
+  push('youtube', sm?.youtube);
+  push('bandcamp', sm?.bandcamp);
+  push('facebook', sm?.facebook);
+  push('website', sm?.website);
+  if (!links.some((l) => l.type === 'website')) push('website', entity.google_places?.website);
+  push('maps', entity.google_places?.google_maps_uri);
   return links;
 }
 
@@ -538,8 +545,8 @@ function EventPage() {
   const posterMedia = createMemo(() => detail()?.poster_media ?? []);
   const datetime = createMemo(() => detail()?.event.event_datetime ?? null);
   const datetimes = createMemo(() => detail()?.event.event_datetimes ?? null);
-  const venueMapsUrl = createMemo(() => detail()?.venue?.google_places?.google_maps_uri ?? null);
-  const ticketingUrl = createMemo(() => detail()?.poster?.ticketing_url ?? null);
+  const venueMapsUrl = createMemo(() => safeUrl(detail()?.venue?.google_places?.google_maps_uri ?? ''));
+  const ticketingUrl = createMemo(() => safeUrl(detail()?.poster?.ticketing_url ?? ''));
   const tags = createMemo(() => detail() ? collectEventTags(detail()!) : []);
   const venueName = createMemo(() => detail()?.venue?.name ?? eventSummary()?.venue_name ?? null);
   const venueCity = createMemo(() => {

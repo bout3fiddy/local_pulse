@@ -350,13 +350,18 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
 // --- Event filters (inlined from useLandingEventFilters) ---
 
 const MASS_NOUNS = new Set(['music', 'art', 'comedy', 'poetry']);
+const VOWELS = new Set(['a', 'e', 'i', 'o', 'u']);
 
 function pluralizeTabLabel(label: string): string {
   const lower = label.toLowerCase();
   if (lower.endsWith('s')) return label;
   const lastWord = lower.split(' ').pop() ?? lower;
   if (MASS_NOUNS.has(lastWord)) return label;
-  if (lastWord.endsWith('y')) return label;
+  if (lastWord.endsWith('y') && lastWord.length > 1) {
+    const charBeforeY = lastWord[lastWord.length - 2];
+    if (VOWELS.has(charBeforeY)) return label + 's'; // "day" → "days"
+    return label.slice(0, -1) + 'ies'; // "community" → "communities"
+  }
   return label + 's';
 }
 
