@@ -31,6 +31,7 @@ function Header(props: HeaderProps) {
   const [showPublishAuthModal, setShowPublishAuthModal] = createSignal(false);
   const [showOnboardingModal, setShowOnboardingModal] = createSignal(false);
   const [showCityModal, setShowCityModal] = createSignal(false);
+  const [showMobileMenu, setShowMobileMenu] = createSignal(false);
   const isMobile = useMobile();
   const activeCityLabel = createMemo(() => {
     const slug = props.activeCitySlug;
@@ -130,6 +131,22 @@ function Header(props: HeaderProps) {
             </button>
           </Show>
 
+          <Show when={isMobile()}>
+            <button
+              type="button"
+              class="header-burger"
+              onClick={() => setShowMobileMenu(!showMobileMenu())}
+              aria-label="Menu"
+              aria-expanded={showMobileMenu()}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="header-burger-icon">
+                <Show when={!showMobileMenu()} fallback={<path d="M18 6L6 18M6 6l12 12" />}>
+                  <path d="M4 6h16M4 12h16M4 18h16" />
+                </Show>
+              </svg>
+            </button>
+          </Show>
+
           <Show
             when={user() || isMobile()}
               fallback={(
@@ -216,6 +233,48 @@ function Header(props: HeaderProps) {
             </Show>
           </div>
         </div>
+
+        <Show when={isMobile() && showMobileMenu()}>
+          <div class="header-mobile-menu">
+            <button
+              type="button"
+              class="header-mobile-menu-item"
+              onClick={() => {
+                setShowMobileMenu(false);
+                handlePublishClick();
+              }}
+            >
+              Publish
+            </button>
+            <Show
+              when={!user()}
+              fallback={
+                <button
+                  type="button"
+                  class="header-mobile-menu-item"
+                  onClick={() => {
+                    setShowMobileMenu(false);
+                    void signOut();
+                  }}
+                >
+                  Sign out
+                </button>
+              }
+            >
+              <button
+                type="button"
+                class="header-mobile-menu-item"
+                onClick={() => {
+                  setShowMobileMenu(false);
+                  setShowAuthModal(true);
+                }}
+                disabled={loading()}
+              >
+                Sign in
+              </button>
+            </Show>
+          </div>
+        </Show>
       </header>
       <Show when={isMobile() && !user()}>
         <AuthModal open={showAuthModal()} onOpenChange={setShowAuthModal} />
