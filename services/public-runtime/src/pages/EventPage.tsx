@@ -1,5 +1,5 @@
 import { Show, For, createMemo, createResource, createSignal } from 'solid-js';
-import { useParams, useNavigate } from '@solidjs/router';
+import { useParams, useNavigate, A } from '@solidjs/router';
 import type { EventDetail, EventSummary, Entity } from '@/types/event';
 import { fetchEventDetailBySlug, fetchEvents } from '@/lib/api/events';
 import { getAccessToken } from '@/stores/auth';
@@ -383,11 +383,32 @@ function EntitySheet(props: {
   const links = () => getEntitySocialLinks(props.entity);
   const description = () => {
     const d = props.entity.description;
-    if (!d || isRawSocialMetadata(d)) return null;
-    return d;
+    if (d && !isRawSocialMetadata(d)) return d;
+    // Fallback: Google Knowledge Graph description
+    const kg = props.entity.google_kg;
+    const kgDesc = (kg?.detailedDescription as Record<string, string> | undefined)?.articleBody
+      ?? (kg?.description as string | undefined);
+    if (kgDesc && typeof kgDesc === 'string' && kgDesc.length > 10) return kgDesc;
+    // Fallback: Spotify genres as a short bio line
+    const genres = props.entity.spotify?.genres;
+    if (genres && genres.length > 0) return genres.slice(0, 3).join(', ');
+    return null;
   };
-  const upcomingLabel = () =>
-    props.isVenue ? `Upcoming at ${props.entity.name}` : `More from ${props.entity.name}`;
+  const upcomingLabel = () => `Upcoming at ${props.entity.name}`;
+
+  /** Build a Spotify embed URL from the entity's Spotify artist ID. */
+  const spotifyEmbedUrl = () => {
+    const sid = props.entity.spotify?.spotify_id;
+    if (!sid) return null;
+    return `https://open.spotify.com/embed/artist/${sid}?utm_source=generator&theme=0`;
+  };
+
+  /** Build a SoundCloud embed URL from the entity's SoundCloud data. */
+  const soundcloudEmbedUrl = () => {
+    const sc = props.entity.soundcloud;
+    if (!sc?.url) return null;
+    return `https://w.soundcloud.com/player/?url=${encodeURIComponent(sc.url)}&color=%23704214&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false`;
+  };
 
   const handleOverlayClick = (e: MouseEvent) => {
     if (e.target === e.currentTarget) props.onClose();
@@ -434,13 +455,40 @@ function EntitySheet(props: {
           </div>
         </Show>
 
-        {/* Upcoming events at this venue/by this artist */}
-        <Show when={props.relatedEvents && props.relatedEvents.length > 0}>
+        {/* Spotify / SoundCloud embed */}
+        <Show when={spotifyEmbedUrl()}>
+          <div class="entity-sheet-embed">
+            <iframe
+              src={spotifyEmbedUrl()!}
+              width="100%"
+              height="152"
+              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+              loading="lazy"
+              style="border-radius: 12px; border: 0;"
+            />
+          </div>
+        </Show>
+        <Show when={!spotifyEmbedUrl() && soundcloudEmbedUrl()}>
+          <div class="entity-sheet-embed">
+            <iframe
+              width="100%"
+              height="166"
+              scrolling="no"
+              allow="autoplay"
+              src={soundcloudEmbedUrl()!}
+              loading="lazy"
+              style="border-radius: 12px; border: 0;"
+            />
+          </div>
+        </Show>
+
+        {/* Upcoming events at this venue */}
+        <Show when={props.isVenue && props.relatedEvents && props.relatedEvents.length > 0}>
           <div class="entity-sheet-upcoming">
             <span class="entity-sheet-upcoming-label">{upcomingLabel()}</span>
             <For each={props.relatedEvents}>
               {(ev) => (
-                <a class="entity-sheet-event-row" href={createEventPath(ev)}>
+                <A class="entity-sheet-event-row" href={createEventPath(ev)}>
                   <div class="entity-sheet-date-badge">
                     <DateBadge datetime={ev.event_datetime} datetimes={ev.event_datetimes} />
                   </div>
@@ -451,7 +499,7 @@ function EntitySheet(props: {
                     </Show>
                   </div>
                   <div class="entity-sheet-event-chevron"><ChevronRightIcon /></div>
-                </a>
+                </A>
               )}
             </For>
           </div>
@@ -484,7 +532,7 @@ function SimilarEventRow(props: { event: EventSummary }) {
   };
 
   return (
-    <a class="event-page-similar-row" href={eventPath()}>
+    <A class="event-page-similar-row" href={eventPath()}>
       <div class="event-page-similar-thumb">
         <Show when={props.event.poster_url}>
           <img src={props.event.poster_url} alt={props.event.title} loading="lazy" />
@@ -495,7 +543,7 @@ function SimilarEventRow(props: { event: EventSummary }) {
         <Show when={venueMeta()}><span class="event-page-similar-meta">{venueMeta()}</span></Show>
         <Show when={tagLine()}><span class="event-page-similar-tags">{tagLine()}</span></Show>
       </div>
-    </a>
+    </A>
   );
 }
 
