@@ -3,18 +3,14 @@
 from __future__ import annotations
 
 import logging
-from enum import Enum
 from typing import Any, Literal
-from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from starlette.responses import Response
 
 from local_pulse.public_runtime.api._route_helpers import json_with_cache, run_timed_json_route
 from local_pulse.public_runtime.api.auth import get_optional_user_email
-from local_pulse.public_runtime.api.error_responses import raise_internal_error
 from local_pulse.public_runtime.api.route_constants import (
     EVENTS_CACHE_MAX_AGE_SECONDS,
     EVENTS_CACHE_SWR_SECONDS,
@@ -23,10 +19,6 @@ from local_pulse.public_runtime.api.route_constants import (
     SEARCH_LIMIT_MAX,
     SEARCH_QUERY_MAX_LENGTH,
     SEARCH_QUERY_MIN_LENGTH,
-    TELEMETRY_ERROR_MAX_LENGTH,
-    TELEMETRY_FIELD_MAX_LENGTH,
-    TELEMETRY_REGION_HEADERS,
-    TELEMETRY_ROUTE_MAX_LENGTH,
     build_cache_control,
 )
 from local_pulse.public_runtime.database import db
@@ -105,142 +97,6 @@ class SearchEventsRequest(BaseModel):
         return self
 
 
-class TelemetryEventName(str, Enum):
-    SEARCH_SUBMITTED = "search_submitted"
-    SEARCH_RESULT_CLICKED = "search_result_clicked"
-    EVENT_VIEWED = "event_viewed"
-    EVENT_LIKED = "event_liked"
-    EVENT_DWELL = "event_dwell"
-    FILTER_APPLIED = "filter_applied"
-    SHARE_CLICKED = "share_clicked"
-    COPY_LINK = "copy_link"
-    UPLOAD_STARTED = "upload_started"
-    UPLOAD_COMPLETED = "upload_completed"
-    AUTH_STARTED = "auth_started"
-    AUTH_COMPLETED = "auth_completed"
-    OPENROUTER_CALL_COMPLETED = "openrouter_call_completed"
-
-
-BASELINE_EVENT_NAMES = {
-    TelemetryEventName.SEARCH_SUBMITTED,
-    TelemetryEventName.EVENT_VIEWED,
-}
-
-
-class ProductTelemetryRequest(BaseModel):
-    """Request body for anonymized product telemetry."""
-
-    model_config = ConfigDict(str_strip_whitespace=True)
-
-    event_name: TelemetryEventName = Field(..., description="Telemetry event name")
-    route: str = Field(
-        ...,
-        min_length=1,
-        max_length=TELEMETRY_ROUTE_MAX_LENGTH,
-        description="Client route at time of event",
-    )
-    anon_id: UUID | None = Field(None, description="Anonymous client id")
-    query: str | None = Field(
-        None,
-        min_length=SEARCH_QUERY_MIN_LENGTH,
-        max_length=SEARCH_QUERY_MAX_LENGTH,
-        description="Search query text (opt-in only)",
-    )
-    results_count: int | None = Field(None, ge=0, description="Number of results returned")
-    status: Literal["success", "error"] | None = Field(None, description="Search status")
-    error_message: str | None = Field(
-        None,
-        max_length=TELEMETRY_ERROR_MAX_LENGTH,
-        description="Error detail when search fails",
-    )
-    timezone: str | None = Field(
-        None,
-        max_length=TELEMETRY_FIELD_MAX_LENGTH,
-        description="Client timezone",
-    )
-    device_type: str | None = Field(
-        None,
-        max_length=TELEMETRY_FIELD_MAX_LENGTH,
-        description="Client device type",
-    )
-    browser: str | None = Field(
-        None,
-        max_length=TELEMETRY_FIELD_MAX_LENGTH,
-        description="Client browser label",
-    )
-    language: str | None = Field(
-        None,
-        max_length=TELEMETRY_FIELD_MAX_LENGTH,
-        description="Client language",
-    )
-    referrer: str | None = Field(
-        None,
-        max_length=TELEMETRY_FIELD_MAX_LENGTH,
-        description="Document referrer (opt-in only)",
-    )
-    utm_source: str | None = Field(
-        None,
-        max_length=TELEMETRY_FIELD_MAX_LENGTH,
-        description="UTM source (opt-in only)",
-    )
-    utm_medium: str | None = Field(
-        None,
-        max_length=TELEMETRY_FIELD_MAX_LENGTH,
-        description="UTM medium (opt-in only)",
-    )
-    utm_campaign: str | None = Field(
-        None,
-        max_length=TELEMETRY_FIELD_MAX_LENGTH,
-        description="UTM campaign (opt-in only)",
-    )
-    utm_term: str | None = Field(
-        None,
-        max_length=TELEMETRY_FIELD_MAX_LENGTH,
-        description="UTM term (opt-in only)",
-    )
-    utm_content: str | None = Field(
-        None,
-        max_length=TELEMETRY_FIELD_MAX_LENGTH,
-        description="UTM content (opt-in only)",
-    )
-    event_properties: dict[str, Any] | None = Field(
-        None,
-        description="Optional event metadata (opt-in only)",
-    )
-
-    @model_validator(mode="after")
-    def validate_event_constraints(self) -> ProductTelemetryRequest:
-        if self.anon_id is None and self.event_name not in BASELINE_EVENT_NAMES:
-            raise ValueError("anon_id is required for this event")
-
-        if self.event_name == TelemetryEventName.SEARCH_SUBMITTED and self.anon_id is not None:
-            if not self.query:
-                raise ValueError("query is required for search_submitted when anon_id is provided")
-            if self.results_count is None:
-                raise ValueError(
-                    "results_count is required for search_submitted when anon_id is provided"
-                )
-            if self.status is None:
-                raise ValueError("status is required for search_submitted when anon_id is provided")
-
-        return self
-
-
-class DeleteTelemetryRequest(BaseModel):
-    """Request body for telemetry delete."""
-
-    anon_id: UUID = Field(..., description="Anonymous client id")
-
-
-def extract_ip_region(headers: dict[str, str]) -> str | None:
-    # Starlette lowercases header names, so check both original and lowercase variants
-    for header_name in TELEMETRY_REGION_HEADERS:
-        region = headers.get(header_name) or headers.get(header_name.lower())
-        if region:
-            return region
-    return None
-
-
 def _paginate_events(events: list[EventSummary], limit: int) -> tuple[list[EventSummary], bool]:
     has_more = len(events) > limit
     return (events[:limit], has_more) if has_more else (events, has_more)
@@ -251,68 +107,6 @@ def _events_cache_control() -> str:
         EVENTS_CACHE_MAX_AGE_SECONDS,
         EVENTS_CACHE_SWR_SECONDS,
     )
-
-
-def _build_telemetry_payload(
-    request: ProductTelemetryRequest, ip_region: str | None
-) -> dict[str, Any]:
-    anon_id = str(request.anon_id) if request.anon_id else None
-    results_count = request.results_count if request.results_count is not None else None
-    payload: dict[str, Any] = {
-        "event_name": request.event_name.value,
-        "route": request.route,
-        "anon_id": anon_id,
-        "query": request.query or "",
-        "results_count": results_count,
-        "status": request.status or "success",
-        "error_message": request.error_message,
-        "timezone": request.timezone,
-        "device_type": request.device_type,
-        "browser": request.browser,
-        "language": request.language,
-        "ip_region": ip_region,
-        "referrer": request.referrer,
-        "utm_source": request.utm_source,
-        "utm_medium": request.utm_medium,
-        "utm_campaign": request.utm_campaign,
-        "utm_term": request.utm_term,
-        "utm_content": request.utm_content,
-        "event_properties": request.event_properties,
-    }
-
-    if anon_id is None:
-        payload.update(
-            {
-                "query": "",
-                "results_count": None,
-                "status": "success",
-                "error_message": None,
-                "timezone": None,
-                "device_type": None,
-                "browser": None,
-                "language": None,
-                "ip_region": None,
-                "referrer": None,
-                "utm_source": None,
-                "utm_medium": None,
-                "utm_campaign": None,
-                "utm_term": None,
-                "utm_content": None,
-                "event_properties": None,
-            }
-        )
-
-    if request.event_name != TelemetryEventName.SEARCH_SUBMITTED:
-        payload.update(
-            {
-                "query": "",
-                "results_count": 0,
-                "status": "success",
-                "error_message": None,
-            }
-        )
-
-    return payload
 
 
 @router.post("/api/events/batch")
@@ -450,45 +244,6 @@ async def search_spa_events(
         error_log_message="Error in SPA search endpoint",
         error_detail="Failed to search events",
     )
-
-
-@router.post("/api/events/telemetry", status_code=204)
-async def record_product_telemetry(
-    request: ProductTelemetryRequest,
-    http_request: Request,
-    _user: dict | None = Depends(get_optional_user),  # noqa: B008
-) -> Response:
-    """Record anonymized product telemetry for analytics and audit."""
-    ip_region = extract_ip_region(dict(http_request.headers))
-    payload = _build_telemetry_payload(request, ip_region)
-
-    try:
-        await db.record_product_telemetry(payload)
-    except Exception as exc:
-        logger.error(
-            "Failed to record product telemetry: %s",
-            exc,
-            exc_info=True,
-        )
-        return Response(status_code=204)
-
-    return Response(status_code=204)
-
-
-@router.post("/api/events/telemetry/delete", status_code=204)
-async def delete_product_telemetry(request: DeleteTelemetryRequest) -> Response:
-    """Delete all telemetry tied to a specific anonymous id."""
-    try:
-        await db.delete_telemetry_by_anon_id(str(request.anon_id))
-    except Exception as exc:
-        raise_internal_error(
-            logger=logger,
-            exc=exc,
-            log_message="Failed to delete telemetry by anon_id",
-            detail="Failed to delete telemetry",
-        )
-
-    return Response(status_code=204)
 
 
 @router.get("/api/events/{poster_id}")

@@ -65,11 +65,6 @@ vi.mock('@/components/ShareModal', () => ({
   default: () => <div data-testid="share-modal" />,
 }));
 
-vi.mock('@/lib/telemetry', () => ({
-  submitEventViewTelemetry: vi.fn(),
-  submitEventDwellTelemetry: vi.fn(),
-}));
-
 vi.mock('@/components/ui', () => ({
   DateBadge: () => <div data-testid="date-badge" />,
   Spinner: () => <div data-testid="spinner" />,

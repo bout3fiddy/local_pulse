@@ -12,10 +12,7 @@ ERROR_MESSAGE = "boom"
 
 
 def _build_trigger() -> EnrichmentTrigger:
-    return EnrichmentTrigger(
-        db_pool=MagicMock(),
-        cost_formatter=MagicMock(),
-    )
+    return EnrichmentTrigger(db_pool=MagicMock())
 
 
 def test_resolve_execution_policy_returns_queue_or_sync() -> None:
@@ -45,10 +42,7 @@ async def test_trigger_enqueues_job_when_not_local_mode() -> None:
     db_pool = MagicMock()
     db_pool.acquire.return_value = AcquireContextManager()
 
-    trigger = EnrichmentTrigger(
-        db_pool=db_pool,
-        cost_formatter=MagicMock(),
-    )
+    trigger = EnrichmentTrigger(db_pool=db_pool)
 
     with patch("local_pulse.ingestion.core.enrichment_trigger.settings.local_mode", new=False):
         result = await trigger.trigger(POSTER_ID)
@@ -94,10 +88,7 @@ async def test_enqueue_job_returns_false_on_db_error() -> None:
     db_pool = MagicMock()
     db_pool.acquire.return_value = AcquireContextManager()
 
-    trigger = EnrichmentTrigger(
-        db_pool=db_pool,
-        cost_formatter=MagicMock(),
-    )
+    trigger = EnrichmentTrigger(db_pool=db_pool)
 
     result = await trigger._enqueue_job(POSTER_ID)
 
@@ -116,13 +107,11 @@ async def test_run_sync_enrichment_returns_false_on_failure() -> None:
             "local_pulse.pipeline.enrichment.local_runner.build_default_runner",
             return_value=runner,
         ),
-        patch.object(EnrichmentTrigger, "_log_cost_summary", new_callable=AsyncMock) as mock_log,
     ):
         result = await trigger._run_sync_enrichment(POSTER_ID)
 
     assert result is False
     runner.run.assert_awaited_once_with(POSTER_ID)
-    mock_log.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -152,71 +141,17 @@ async def test_run_sync_enrichment_handles_exception() -> None:
 
 
 @pytest.mark.asyncio
-async def test_run_sync_enrichment_calls_cost_summary_on_success() -> None:
+async def test_run_sync_enrichment_returns_true_on_success() -> None:
     trigger = _build_trigger()
     success_result = SimpleNamespace(success=True, final_error=None)
     runner = MagicMock()
     runner.run = AsyncMock(return_value=success_result)
 
-    with (
-        patch(
-            "local_pulse.pipeline.enrichment.local_runner.build_default_runner",
-            return_value=runner,
-        ),
-        patch.object(EnrichmentTrigger, "_log_cost_summary", new_callable=AsyncMock) as mock_log,
+    with patch(
+        "local_pulse.pipeline.enrichment.local_runner.build_default_runner",
+        return_value=runner,
     ):
         result = await trigger._run_sync_enrichment(POSTER_ID)
 
     assert result is True
     runner.run.assert_awaited_once_with(POSTER_ID)
-    mock_log.assert_awaited_once_with(POSTER_ID)
-
-
-@pytest.mark.asyncio
-async def test_log_cost_summary_handles_empty_rows() -> None:
-    conn = MagicMock()
-    conn.fetch = AsyncMock(return_value=[])
-
-    class AcquireContextManager:
-        async def __aenter__(self) -> MagicMock:
-            return conn
-
-        async def __aexit__(
-            self, exc_type: object | None, exc: BaseException | None, tb: object | None
-        ) -> bool:
-            return False
-
-    db_pool = MagicMock()
-    db_pool.acquire.return_value = AcquireContextManager()
-
-    trigger = EnrichmentTrigger(
-        db_pool=db_pool,
-        cost_formatter=MagicMock(),
-    )
-
-    await trigger._log_cost_summary(POSTER_ID)
-
-
-@pytest.mark.asyncio
-async def test_log_cost_summary_handles_exception() -> None:
-    conn = MagicMock()
-    conn.fetch = AsyncMock(side_effect=RuntimeError(ERROR_MESSAGE))
-
-    class AcquireContextManager:
-        async def __aenter__(self) -> MagicMock:
-            return conn
-
-        async def __aexit__(
-            self, exc_type: object | None, exc: BaseException | None, tb: object | None
-        ) -> bool:
-            return False
-
-    db_pool = MagicMock()
-    db_pool.acquire.return_value = AcquireContextManager()
-
-    trigger = EnrichmentTrigger(
-        db_pool=db_pool,
-        cost_formatter=MagicMock(),
-    )
-
-    await trigger._log_cost_summary(POSTER_ID)

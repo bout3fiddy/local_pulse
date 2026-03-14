@@ -9,11 +9,13 @@ Purpose:
 @summary: Authentication and authorization tests for ingestion service
 """
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import HTTPException
 
+from local_pulse.shared.cli.tokens import CLITokenAuthError
 from local_pulse.shared.error_messages import AuthErrorMessages
 
 # =============================================================================
@@ -202,6 +204,98 @@ async def test_authenticate_token_bearer_case_insensitive() -> None:
         )
 
 
+@pytest.mark.asyncio
+async def test_authenticate_token_valid_cli_token() -> None:
+    """CLI bearer tokens authenticate against the CLI token store."""
+    with (
+        patch(
+            "local_pulse.ingestion.api.auth.authenticate_user_email",
+            new_callable=AsyncMock,
+        ) as mock_authenticate_user_email,
+        patch(
+            "local_pulse.ingestion.api.auth.authenticate_cli_bearer_token",
+            new_callable=AsyncMock,
+            return_value=type("Principal", (), {"user_email": "agent@example.com"})(),
+        ) as mock_authenticate_cli_bearer_token,
+    ):
+        from local_pulse.ingestion.api.auth import authenticate_token
+
+        db_pool = AsyncMock()
+        result = await authenticate_token(
+            "Bearer lp_cli_11111111-1111-1111-1111-111111111111_secret",
+            db_pool,
+        )
+
+        assert result == "agent@example.com"
+        mock_authenticate_user_email.assert_not_awaited()
+        mock_authenticate_cli_bearer_token.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_authenticate_token_invalid_mcp_token() -> None:
+    """CLI token auth errors are surfaced as FastAPI HTTP exceptions."""
+    with patch(
+        "local_pulse.ingestion.api.auth.authenticate_cli_bearer_token",
+        new_callable=AsyncMock,
+        side_effect=CLITokenAuthError("Invalid CLI token"),
+    ):
+        from local_pulse.ingestion.api.auth import authenticate_token
+
+        with pytest.raises(HTTPException) as exc_info:
+            await authenticate_token(
+                "Bearer lp_cli_11111111-1111-1111-1111-111111111111_secret",
+                AsyncMock(),
+            )
+
+        assert exc_info.value.status_code == 401
+        assert exc_info.value.detail == "Invalid CLI token"
+
+
+@pytest.mark.asyncio
+async def test_authenticate_token_accepts_mcp_bearer_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with patch(
+        "local_pulse.ingestion.api.auth.authenticate_cli_bearer_token",
+        new_callable=AsyncMock,
+        return_value=SimpleNamespace(user_email="mcp@example.com"),
+    ) as mock_authenticate_cli_bearer_token:
+        from local_pulse.ingestion.api.auth import authenticate_token
+
+        monkeypatch.setattr(
+            "local_pulse.ingestion.api.auth.get_cli_token_settings",
+            lambda: SimpleNamespace(write_scope="write"),
+        )
+        db_pool = object()
+
+        result = await authenticate_token(
+            "Bearer lp_cli_00000000-0000-0000-0000-000000000001_secret",
+            db_pool=db_pool,
+        )
+
+        assert result == "mcp@example.com"
+        mock_authenticate_cli_bearer_token.assert_awaited_once_with(
+            pool=db_pool,
+            authorization="Bearer lp_cli_00000000-0000-0000-0000-000000000001_secret",
+            required_scope="write",
+        )
+
+
+@pytest.mark.asyncio
+async def test_authenticate_token_mcp_bearer_token_without_db_pool(
+) -> None:
+    from local_pulse.ingestion.api.auth import authenticate_token
+
+    with pytest.raises(HTTPException) as exc_info:
+        await authenticate_token(
+            "Bearer lp_cli_00000000-0000-0000-0000-000000000001_secret",
+            db_pool=None,
+        )
+
+    assert exc_info.value.status_code == 500
+    assert exc_info.value.detail == "Database unavailable"
+
+
 # =============================================================================
 # authorize_upload / verify_upload_token Tests
 # =============================================================================
@@ -243,7 +337,7 @@ async def test_verify_upload_token_applies_allowlist(monkeypatch: pytest.MonkeyP
         new_callable=AsyncMock,
         return_value="allowed@example.com",
     ):
-        result = await verify_upload_token("Bearer header.payload.sig")
+        result = await verify_upload_token("Bearer header.payload.sig", AsyncMock())
 
     assert result == "allowed@example.com"
 

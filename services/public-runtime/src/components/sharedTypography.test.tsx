@@ -50,66 +50,6 @@ describe('AuthModal — semantic class composition', () => {
 });
 
 // ---------------------------------------------------------------------------
-// ConsentModal
-// ---------------------------------------------------------------------------
-vi.mock('@/components/ui', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/ui')>();
-  return {
-    ...actual,
-    ModalShell: (props: { children: JSX.Element }) => (
-      <div data-testid="modal-shell">{props.children}</div>
-    ),
-    Button: (props: { children: JSX.Element; onClick?: () => void }) => (
-      <button type="button" onClick={props.onClick}>
-        {props.children}
-      </button>
-    ),
-  };
-});
-
-describe('ConsentModal — semantic class composition', () => {
-  it('renders modal-section-title on the heading', async () => {
-    const ConsentModal = (await import('./ConsentModal')).default;
-    const { buildConsentPreferences } = await import('@/lib/consent');
-    render(() => (
-      <ConsentModal
-        open={true}
-        preferences={buildConsentPreferences('none')}
-        onOpenChange={() => undefined}
-        onSave={() => undefined}
-        onAcceptAll={() => undefined}
-        onReject={() => undefined}
-        onDeleteAnalytics={() => undefined}
-      />
-    ));
-
-    const heading = screen.getByText('Privacy settings');
-    expect(heading.className).toContain('modal-section-title');
-  });
-
-  it('renders modal-subtitle on the privacy copy', async () => {
-    const ConsentModal = (await import('./ConsentModal')).default;
-    const { buildConsentPreferences } = await import('@/lib/consent');
-    render(() => (
-      <ConsentModal
-        open={true}
-        preferences={buildConsentPreferences('none')}
-        onOpenChange={() => undefined}
-        onSave={() => undefined}
-        onAcceptAll={() => undefined}
-        onReject={() => undefined}
-        onDeleteAnalytics={() => undefined}
-      />
-    ));
-
-    const subtitle = screen.getByText(
-      /We never share your data/
-    );
-    expect(subtitle.className).toContain('modal-subtitle');
-  });
-});
-
-// ---------------------------------------------------------------------------
 // Input — field-error-hint
 // ---------------------------------------------------------------------------
 describe('Input — field-error-hint class', () => {

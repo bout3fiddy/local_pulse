@@ -14,7 +14,6 @@ import type { EventSummary } from '@/types/event';
 import { buildEventShareUrl } from '@/utils/event';
 import { copyWithToast } from '@/lib/clipboard/copyWithToast';
 import { showSuccess, showError } from '@/lib/toast/runtime';
-import { submitCopyLinkTelemetry, submitShareClickedTelemetry } from '@/lib/telemetry';
 
 interface ShareModalProps {
   open: boolean;
@@ -59,7 +58,6 @@ function ShareModal(props: ShareModalProps) {
 
     if (copied) {
       setCopied(true);
-      void submitCopyLinkTelemetry(props.event.poster_id);
       setTimeout(() => setCopied(false), 2000);
     }
   };
@@ -114,7 +112,6 @@ function ShareModal(props: ShareModalProps) {
   }));
 
   const handleShare = (option: ShareOption) => {
-    void submitShareClickedTelemetry(props.event.poster_id, option.id);
     option.action(shareUrl(), props.event.title);
   };
 

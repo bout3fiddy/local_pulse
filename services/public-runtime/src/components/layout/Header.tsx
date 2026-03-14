@@ -14,7 +14,6 @@ import type { CityContextOption } from '@/utils/cityContext';
 interface HeaderProps {
   onPublish?: () => void;
   onLogoClick?: () => void;
-  onPrivacySettings?: () => void;
   draftsPollingEnabled?: () => boolean;
   readyDrafts?: ReadyDraftsResult;
   cityOptions?: CityContextOption[];
@@ -242,7 +241,6 @@ function Header(props: HeaderProps) {
                   displayName={displayName()}
                   avatarUrl={avatarUrl()}
                   onProfile={() => setShowOnboardingModal(true)}
-                  onPrivacySettings={() => props.onPrivacySettings?.()}
                   onSignOut={() => void signOut()}
                 />
               </Show>

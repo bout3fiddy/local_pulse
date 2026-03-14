@@ -25,11 +25,6 @@ vi.mock('@/lib/api', () => ({
   },
 }));
 
-vi.mock('@/lib/telemetry', () => ({
-  submitAuthStartedTelemetry: vi.fn(() => Promise.resolve()),
-  submitAuthCompletedTelemetry: vi.fn(() => Promise.resolve()),
-}));
-
 // Import after mocks are set up
 import {
   initAuth,
@@ -41,7 +36,6 @@ import {
   triggerTokenRefresh,
 } from './auth';
 import { api } from '@/lib/api';
-import { submitAuthStartedTelemetry, submitAuthCompletedTelemetry } from '@/lib/telemetry';
 
 // Helper to create a mock JWT with sub and email claims
 function createMockJwt(claims: Record<string, unknown>): string {
@@ -194,7 +188,6 @@ describe('auth store', () => {
         signIn();
 
         expect(mockGetSignInUrl).not.toHaveBeenCalled();
-        expect(submitAuthStartedTelemetry).not.toHaveBeenCalled();
         expect(auth.error()).toBe('Authentication is misconfigured');
 
         dispose();

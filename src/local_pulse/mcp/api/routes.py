@@ -1,8 +1,8 @@
 """MCP HTTP transport routes."""
 
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import APIRouter, Header, Response
+from fastapi import APIRouter, Response
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
@@ -25,15 +25,11 @@ def _jsonrpc_error(*, request_id: Any, error: MCPError) -> dict[str, Any]:
 
 @router.get("/health")
 async def health() -> dict[str, str]:
-    """Health endpoint for probes."""
-
     return {"service": "mcp", "status": "ok"}
 
 
 @router.get("/")
 async def root() -> dict[str, str]:
-    """Root endpoint with basic service metadata."""
-
     mcp_settings = get_mcp_settings()
     return {
         "service": mcp_settings.server_name,
@@ -44,8 +40,6 @@ async def root() -> dict[str, str]:
 
 @router.get("/mcp")
 async def mcp_transport_info() -> dict[str, Any]:
-    """Non-RPC MCP endpoint metadata."""
-
     mcp_settings = get_mcp_settings()
     return {
         "jsonrpc": "2.0",
@@ -57,10 +51,7 @@ async def mcp_transport_info() -> dict[str, Any]:
 
 
 @router.post("/mcp")
-async def mcp_transport(
-    payload: JsonRpcRequest,
-    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
-) -> Response:
+async def mcp_transport(payload: JsonRpcRequest) -> Response:
     """JSON-RPC endpoint implementing streamable HTTP request/response behavior."""
 
     request_id = payload.id
@@ -103,7 +94,6 @@ async def mcp_transport(
             tool_result = await executor.execute(
                 tool_name=params.name,
                 arguments=params.arguments,
-                authorization=authorization,
             )
             result = {
                 "structuredContent": tool_result,

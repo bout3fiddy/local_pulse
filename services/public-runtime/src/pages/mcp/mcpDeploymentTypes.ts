@@ -1,4 +1,4 @@
-export type McpDeploymentEnvironment = 'local' | 'staging' | 'production' | 'custom';
+export type McpDeploymentEnvironment = 'local' | 'production' | 'custom';
 
 export type McpDeploymentInfo = {
   environment: McpDeploymentEnvironment;

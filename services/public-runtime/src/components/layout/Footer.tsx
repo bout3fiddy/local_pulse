@@ -10,14 +10,10 @@ const FOOTER_LINKS = [
   { label: 'X', href: 'https://x.com/fiddyresearch', external: true },
 ] as const;
 
-interface FooterProps {
-  onPrivacySettings?: () => void;
-}
-
 /**
  * Application footer with inline brand + link row.
  */
-function Footer(props: FooterProps) {
+function Footer() {
   return (
     <footer class="site-footer">
       <div class="site-footer-inner">
@@ -35,11 +31,6 @@ function Footer(props: FooterProps) {
               </FooterLink>
             )}
           </For>
-          {props.onPrivacySettings ? (
-            <FooterAction onClick={props.onPrivacySettings}>
-              Privacy settings
-            </FooterAction>
-          ) : null}
         </div>
       </div>
     </footer>
@@ -66,18 +57,6 @@ function FooterLink(props: { href: string; children: string; external?: boolean 
     >
       {props.children}
     </A>
-  );
-}
-
-function FooterAction(props: { onClick: () => void; children: string }) {
-  return (
-    <button
-      type="button"
-      onClick={props.onClick}
-      class="site-footer-link"
-    >
-      {props.children}
-    </button>
   );
 }
 

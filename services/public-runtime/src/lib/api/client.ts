@@ -1,5 +1,6 @@
 import { createInFlightCache } from '@/lib/inFlightCache';
 import {
+  type ApiErrorBody,
   buildHeadersKey,
   buildRequestHeaders,
   buildRequestUrl,
@@ -14,7 +15,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
-    public body?: unknown
+    public body?: ApiErrorBody
   ) {
     super(message);
     this.name = 'ApiError';

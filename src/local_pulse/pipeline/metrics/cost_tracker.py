@@ -6,7 +6,6 @@ from datetime import datetime
 from typing import Any
 
 from local_pulse.pipeline.metrics.cost_calculator_core import APICall, APIProvider, CostCalculator
-from local_pulse.pipeline.metrics.cost_repository import CostRepository
 from local_pulse.pipeline.metrics.cost_totals import CostTotals
 
 logger = logging.getLogger(__name__)
@@ -16,20 +15,13 @@ class CostTracker:
     """
     Thread-safe in-memory cost tracker.
 
-    Single Responsibility: Track API calls in memory, delegate DB to repository.
-    Uses composition for cost calculation and DB persistence.
+    Single Responsibility: Track API calls in memory and expose aggregate snapshots.
     """
 
-    def __init__(
-        self,
-        max_history: int = 1000,
-        repository: CostRepository | None = None,
-    ) -> None:
+    def __init__(self, max_history: int = 1000) -> None:
         self._lock = threading.Lock()
         self._api_calls: list[APICall] = []
         self._max_history = max_history
-        self._start_time = datetime.now()
-        self._repository = repository or CostRepository()
 
         self._session_costs: dict[APIProvider, float] = dict.fromkeys(APIProvider, 0.0)
         self._session_calls: dict[APIProvider, int] = dict.fromkeys(APIProvider, 0)
@@ -148,53 +140,14 @@ class CostTracker:
             totals = CostTotals.from_calls(filtered_calls)
             return filtered_calls, totals.as_dict()
 
-    async def flush_to_db(
-        self,
-        poster_id: str,
-        run_id: str,
-        stage: str,
-        conn: Any,
-    ) -> None:
-        calls, totals = self.snapshot_by_context(poster_id=poster_id, run_id=run_id)
-
-        if not calls:
-            logger.debug(
-                "No API calls to flush for poster_id=%s, run_id=%s, stage=%s",
-                poster_id,
-                run_id,
-                stage,
-            )
-            return
-
-        logger.info(
-            "Flushing %s API calls to DB for poster_id=%s, stage=%s",
-            len(calls),
-            poster_id,
-            stage,
-        )
-
-        await self._repository.save_api_calls(calls, poster_id, run_id, stage, conn)
-        await self._repository.update_poster_costs(poster_id, run_id, totals, conn)
-
-        logger.info(
-            "Flushed costs to DB: poster_id=%s, total=$%.6f, calls=%s",
-            poster_id,
-            totals["total_cost"],
-            totals["total_calls"],
-        )
-
 
 _global_cost_tracker: CostTracker | None = None
 _tracker_lock = threading.Lock()
 
 
-def create_cost_tracker(
-    *,
-    max_history: int = 1000,
-    repository: CostRepository | None = None,
-) -> CostTracker:
-    """Create a tracker instance with optional injected repository."""
-    return CostTracker(max_history=max_history, repository=repository)
+def create_cost_tracker(*, max_history: int = 1000) -> CostTracker:
+    """Create a tracker instance."""
+    return CostTracker(max_history=max_history)
 
 
 def set_global_cost_tracker(tracker: CostTracker | None) -> None:

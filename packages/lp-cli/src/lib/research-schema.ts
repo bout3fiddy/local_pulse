@@ -1,0 +1,160 @@
+import { Type, type Static } from "@sinclair/typebox";
+import Ajv from "ajv";
+
+const PerformerSchema = Type.Object({
+  name: Type.String(),
+  type: Type.Optional(Type.String()),
+  genre: Type.Optional(Type.String()),
+  socials: Type.Optional(Type.Array(Type.String())),
+  context: Type.Optional(Type.String()),
+});
+
+const OrganizerSchema = Type.Object({
+  name: Type.String(),
+  socials: Type.Optional(Type.Array(Type.String())),
+  context: Type.Optional(Type.String()),
+});
+
+const VenueSchema = Type.Object({
+  name: Type.Optional(Type.String()),
+  city: Type.Optional(Type.String()),
+  google_place_id: Type.Optional(Type.String()),
+  context: Type.Optional(Type.String()),
+});
+
+const EventSchema = Type.Object({
+  title: Type.Optional(Type.String()),
+  date: Type.Optional(Type.String()),
+  type: Type.Optional(Type.String()),
+  price: Type.Optional(Type.String()),
+  urls: Type.Optional(Type.Array(Type.String())),
+  ticket_url: Type.Optional(Type.String()),
+  context: Type.Optional(Type.String()),
+});
+
+export const ResearchPayloadSchema = Type.Object({
+  performers: Type.Optional(Type.Array(PerformerSchema)),
+  organizer: Type.Optional(OrganizerSchema),
+  venue: Type.Optional(VenueSchema),
+  event: Type.Optional(EventSchema),
+  context: Type.Optional(Type.String()),
+});
+
+export type ResearchPayload = Static<typeof ResearchPayloadSchema>;
+
+const ajv = new Ajv({ allErrors: true });
+const validate = ajv.compile(ResearchPayloadSchema);
+
+export function validateResearchPayload(data: unknown): ResearchPayload {
+  if (validate(data)) {
+    return data;
+  }
+  const messages = (validate.errors ?? []).map((e) => `${e.instancePath || "/"}: ${e.message}`);
+  throw new Error(`Invalid research payload:\n${messages.join("\n")}`);
+}
+
+export function generateResearchSkeleton(): ResearchPayload {
+  return {
+    performers: [
+      {
+        name: "DJ Nobu",
+        type: "DJ",
+        genre: "techno",
+        socials: ["https://instagram.com/djnobu", "https://ra.co/dj/djnobu"],
+        context: "Berlin-based Japanese DJ, known for long hypnotic sets",
+      },
+    ],
+    organizer: {
+      name: "Dekmantel",
+      socials: ["https://instagram.com/daboratorium"],
+      context: "Amsterdam-based collective, running events since 2007",
+    },
+    venue: {
+      name: "Shelter Amsterdam",
+      city: "Amsterdam",
+      google_place_id: "",
+      context: "Underground club beneath A'DAM Tower, 350 capacity, one room",
+    },
+    event: {
+      title: "Shelter Presents: DJ Nobu",
+      date: "2026-03-14T22:00:00+01:00",
+      type: "club night",
+      price: "€15-25",
+      urls: ["https://ra.co/events/1234567"],
+      ticket_url: "https://tickets.example.com/shelter-nobu",
+      context: "Part of ADE week. Doors at 22:00. Cash only at door.",
+    },
+    context: "",
+  };
+}
+
+export function mapResearchToUploadFields(
+  payload: ResearchPayload,
+): {
+  title?: string;
+  datetime?: string;
+  city?: string;
+  venue?: string;
+  venuePlaceId?: string;
+  urls?: string[];
+  ticketUrl?: string;
+} {
+  return {
+    title: payload.event?.title || undefined,
+    datetime: payload.event?.date || undefined,
+    city: payload.venue?.city || undefined,
+    venue: payload.venue?.name || undefined,
+    venuePlaceId: payload.venue?.google_place_id || undefined,
+    urls: payload.event?.urls?.length ? payload.event.urls : undefined,
+    ticketUrl: payload.event?.ticket_url || undefined,
+  };
+}
+
+export function stitchResearchContext(payload: ResearchPayload): string {
+  const sections: string[] = [];
+
+  if (payload.performers?.length) {
+    const lines = payload.performers.map((p) => {
+      const parts = [`- ${p.name}`];
+      const attrs: string[] = [];
+      if (p.type) attrs.push(p.type);
+      if (p.genre) attrs.push(p.genre);
+      if (attrs.length) parts[0] += ` (${attrs.join(", ")})`;
+      if (p.socials?.length) parts.push(`  Profiles: ${p.socials.join(", ")}`);
+      if (p.context) parts.push(`  ${p.context}`);
+      return parts.join("\n");
+    });
+    sections.push(`## Performers\n${lines.join("\n")}`);
+  }
+
+  if (payload.organizer?.name) {
+    const lines = [`- ${payload.organizer.name}`];
+    if (payload.organizer.socials?.length) {
+      lines.push(`  Profiles: ${payload.organizer.socials.join(", ")}`);
+    }
+    if (payload.organizer.context) {
+      lines.push(`  ${payload.organizer.context}`);
+    }
+    sections.push(`## Organizer\n${lines.join("\n")}`);
+  }
+
+  if (payload.venue?.context) {
+    sections.push(`## Venue\n${payload.venue.context}`);
+  }
+
+  if (payload.event) {
+    const eventParts: string[] = [];
+    if (payload.event.type) eventParts.push(`Type: ${payload.event.type}`);
+    if (payload.event.price) eventParts.push(`Price: ${payload.event.price}`);
+    if (payload.event.context) eventParts.push(payload.event.context);
+    if (eventParts.length) {
+      sections.push(`## Event\n${eventParts.join("\n")}`);
+    }
+  }
+
+  if (payload.context?.trim()) {
+    sections.push(`## Additional context\n${payload.context.trim()}`);
+  }
+
+  return sections.join("\n\n");
+}

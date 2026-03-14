@@ -2,8 +2,6 @@ import { batch, createMemo, createEffect, createSignal } from 'solid-js';
 import type { EventSummary } from '@/types/event';
 import { PAST_EVENTS_TAB, type FilterTab } from '@/components/EventFilterTabs';
 import UploadModal from '@/components/UploadModal';
-import ConsentModal from '@/components/ConsentModal';
-import ConsentBanner from '@/components/ConsentBanner';
 import OnboardingModal from '@/components/OnboardingModal';
 import { Footer, Header } from '@/components/layout';
 import { getAccessToken, useAuth } from '@/stores/auth';
@@ -14,7 +12,6 @@ import LandingEventsSection from './landing/LandingEventsSection';
 import LandingHero from './landing/LandingHero';
 import { useLandingSearch, useLandingEventFilters } from './landing/useLandingSearch';
 import { SEARCH_EMPTY_MESSAGE } from './landing/searchConstants';
-import { useConsentState } from './landing/useConsentState';
 import { useOnboardingGate } from './landing/useOnboardingGate';
 import { usePublishFlow } from './landing/usePublishFlow';
 import { useLandingEventsData } from './landing/useLandingEventsData';
@@ -25,7 +22,6 @@ import {
   getCityLabel,
 } from '@/utils/cityContext';
 import { createEventPath } from '@/utils/event';
-import { submitFilterAppliedTelemetry, submitSearchResultClickedTelemetry } from '@/lib/telemetry';
 import type { SearchTimeIntent } from '@/components/SearchIntentChips';
 
 const LIKE_STATUS_BATCH_LIMIT = 50;
@@ -36,7 +32,6 @@ const CITY_CONTEXT_CHIP_LIMIT = 8;
 function Landing() {
   const { user, profile, profileLoaded, initialized, authEvent } = useAuth();
   const publishFlow = usePublishFlow(user);
-  const consent = useConsentState();
   const onboarding = useOnboardingGate({ user, profile, profileLoaded, initialized, authEvent });
   const [activeTab, setActiveTab] = createSignal<FilterTab>('all');
 
@@ -98,7 +93,6 @@ function Landing() {
     () => cityContextOptions().find((option) => option.slug === cityContextSlug())?.city ?? null
   );
   const search = useLandingSearch({
-    consent: consent.consentPreferences,
     cityOptions: () => profile()?.cities ?? [],
     cityContextCity,
   });
@@ -168,26 +162,6 @@ function Landing() {
   const searchErrorMessage = createMemo(() => search.searchError());
 
   const handleTrackedEventClick = (event: EventSummary) => {
-    if (search.searchActive()) {
-      const query = trimmedQuery();
-      if (query) {
-        const results = visibleEvents();
-        const position = results.findIndex((row) => row.poster_id === event.poster_id) + 1;
-        if (position > 0) {
-          void submitSearchResultClickedTelemetry(
-            {
-              query,
-              posterId: event.poster_id,
-              position,
-              resultsCount: results.length,
-              source: 'search',
-            },
-            consent.consentPreferences()
-          );
-        }
-      }
-    }
-    // Navigate to event page instead of opening overlay
     window.location.href = createEventPath(event);
   };
 
@@ -209,13 +183,6 @@ function Landing() {
     if (search.searchActive() && search.searchTimeIntent() && (tab === 'all' || tab === PAST_EVENTS_TAB)) {
       search.handleSearchTimeIntentChange(null);
     }
-    void submitFilterAppliedTelemetry(
-      {
-        filter: tab,
-        source: search.searchActive() ? 'search' : 'browse',
-      },
-      consent.consentPreferences()
-    );
   };
 
   const likeBatchPosterIds = createMemo(() =>
@@ -299,7 +266,6 @@ function Landing() {
       <Header
         onPublish={handlePublishClick}
         onLogoClick={handleLogoClick}
-        onPrivacySettings={consent.openConsentModal}
         readyDrafts={readyDrafts}
         cityOptions={cityContextOptions()}
         activeCitySlug={cityContextSlug()}
@@ -335,23 +301,7 @@ function Landing() {
         />
       </main>
 
-      <Footer onPrivacySettings={consent.openConsentModal} />
-
-      <ConsentBanner
-        open={consent.showConsentBanner()}
-        onEnableRicher={consent.enableRicher}
-        onOptOut={consent.optOut}
-      />
-
-      <ConsentModal
-        open={consent.showConsentModal()}
-        preferences={consent.consentForModal()}
-        onOpenChange={consent.handleConsentOpenChange}
-        onSave={consent.handleConsentSave}
-        onAcceptAll={consent.acceptAll}
-        onReject={consent.rejectAll}
-        onDeleteAnalytics={consent.deleteAnalytics}
-      />
+      <Footer />
       <OnboardingModal
         open={onboarding.showOnboardingModal()}
         onOpenChange={onboarding.handleOnboardingOpenChange}

@@ -12,7 +12,6 @@ from typing import Any
 
 import asyncpg
 
-from local_pulse.pipeline.enrichment.core.base_processor import CostMetricsFlushRequest
 from local_pulse.pipeline.enrichment.repositories.base_repository import (
     BaseRepository,
     StatusUpdater,
@@ -146,29 +145,6 @@ class PosterRepository(BaseRepository):
             compiled_pulse_script=row.get("compiled_pulse_script"),
             compiled_at=row.get("compiled_at"),
         )
-
-    async def flush_cost_metrics(
-        self,
-        request: CostMetricsFlushRequest,
-    ) -> None:
-        """
-        Flush cost metrics to database.
-
-        @param request: Structured flush request with poster_id, run_id, stage, cost_tracker
-        @type request: CostMetricsFlushRequest
-        """
-        try:
-            async with self.connection() as conn:
-                await request.cost_tracker.flush_to_db(
-                    request.poster_id,
-                    request.run_id,
-                    request.stage,
-                    conn,
-                )
-            logger.info("Cost metrics flushed to database")
-        except Exception as e:
-            # Cost tracking failure shouldn't block enrichment - explicit business decision
-            logger.error(f"Failed to flush cost metrics: {e}", exc_info=True)
 
     async def mark_failed(self, poster_id: str, error_message: str) -> None:
         """

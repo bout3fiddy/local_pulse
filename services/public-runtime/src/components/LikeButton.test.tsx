@@ -23,10 +23,6 @@ vi.mock('@/stores/auth', () => {
   };
 });
 
-vi.mock('@/lib/telemetry', () => ({
-  submitLikeTelemetry: vi.fn(),
-}));
-
 const mockDispatchPosterLiked = vi.fn();
 const mockDispatchPosterUnliked = vi.fn();
 

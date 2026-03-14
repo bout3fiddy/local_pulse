@@ -9,7 +9,6 @@ Test Coverage:
     - Template method pattern (process() delegates to _execute())
     - Common initialization (db_pool, config, repositories)
     - Error handling and result creation
-    - Cost flushing integration
     - Processing time tracking
     - Abstract method enforcement
 
@@ -27,7 +26,6 @@ import pytest
 from local_pulse.pipeline.enrichment.config import WorkerConfig
 from local_pulse.pipeline.enrichment.core.base_processor import (
     BaseEnrichmentProcessor,
-    CostMetricsFlushRequest,
     EnrichmentResult,
     EventRepositoryProtocol,
     PosterRepositoryProtocol,
@@ -72,7 +70,6 @@ class MockProcessor(BaseEnrichmentProcessor[MockResult]):
             poster_repo.update_status = AsyncMock()
             poster_repo.mark_rejected = AsyncMock()
             poster_repo.load_metadata = AsyncMock(return_value=None)
-            poster_repo.flush_cost_metrics = AsyncMock()
         if event_repo is None:
             event_repo = MagicMock()
             event_repo.store_events = AsyncMock(return_value=0)
@@ -184,9 +181,7 @@ class TestTemplateMethodPattern:
     async def test_process_calls_execute(self, mock_db_pool, mock_config):
         """process() delegates to _execute() with run_id."""
         processor = MockProcessor(mock_db_pool, mock_config)
-
-        with patch.object(processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock):
-            result = await processor.process("test-poster-id")
+        result = await processor.process("test-poster-id")
 
         assert processor._execute_called
         assert processor._execute_args["poster_id"] == "test-poster-id"
@@ -197,9 +192,7 @@ class TestTemplateMethodPattern:
     async def test_process_passes_force_flag(self, mock_db_pool, mock_config):
         """process() passes force flag to _execute()."""
         processor = MockProcessor(mock_db_pool, mock_config)
-
-        with patch.object(processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock):
-            await processor.process("test-poster-id", force=True)
+        await processor.process("test-poster-id", force=True)
 
         assert processor._execute_args["force"] is True
 
@@ -207,9 +200,7 @@ class TestTemplateMethodPattern:
     async def test_process_updates_status_on_success(self, mock_db_pool, mock_config):
         """process() updates poster status using _get_final_status when successful."""
         processor = MockProcessor(mock_db_pool, mock_config)
-
-        with patch.object(processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock):
-            await processor.process("test-poster-id")
+        await processor.process("test-poster-id")
 
         assert processor.poster_repo.update_status.called
         assert processor.poster_repo.update_status.call_args[0] == (
@@ -226,9 +217,7 @@ class TestTemplateMethodPattern:
             custom_field="custom_value",
         )
         processor = MockProcessor(mock_db_pool, mock_config, execute_result=expected_result)
-
-        with patch.object(processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock):
-            result = await processor.process("test-poster-id")
+        result = await processor.process("test-poster-id")
 
         assert result.success is True
         assert result.custom_field == "custom_value"
@@ -241,9 +230,7 @@ class TestProcessingTimeTracking:
     async def test_process_sets_processing_time(self, mock_db_pool, mock_config):
         """process() sets processing_time on the result."""
         processor = MockProcessor(mock_db_pool, mock_config)
-
-        with patch.object(processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock):
-            result = await processor.process("test-poster-id")
+        result = await processor.process("test-poster-id")
 
         assert result.processing_time > 0
 
@@ -258,9 +245,7 @@ class TestProcessingTimeTracking:
                 return MockResult(success=True, poster_id=poster_id)
 
         processor = SlowProcessor(mock_db_pool, mock_config)
-
-        with patch.object(processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock):
-            result = await processor.process("test-poster-id")
+        result = await processor.process("test-poster-id")
 
         # Processing time should be at least the sleep duration
         assert result.processing_time >= sleep_duration
@@ -300,57 +285,6 @@ class TestErrorHandling:
 
         # MockResult is the type returned by _create_error_result
         assert isinstance(result, MockResult)
-
-
-class TestCostFlushing:
-    """Test cost metric flushing integration."""
-
-    @pytest.mark.asyncio
-    async def test_process_flushes_cost_metrics_on_success(self, mock_db_pool, mock_config):
-        """process() calls flush_cost_metrics on successful completion."""
-        processor = MockProcessor(mock_db_pool, mock_config)
-
-        with patch.object(
-            processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock
-        ) as mock_flush:
-            await processor.process("test-poster-id")
-
-            mock_flush.assert_called_once()
-            call_args = mock_flush.call_args
-            request = call_args.args[0]
-            assert isinstance(request, CostMetricsFlushRequest)
-            assert request.poster_id == "test-poster-id"
-            assert request.stage == "mock_stage"
-
-    @pytest.mark.asyncio
-    async def test_process_does_not_flush_on_failure(self, mock_db_pool, mock_config):
-        """process() does not flush cost metrics when _execute() fails."""
-        error = ValueError("Test error")
-        processor = MockProcessor(mock_db_pool, mock_config, execute_error=error)
-
-        with patch.object(
-            processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock
-        ) as mock_flush:
-            await processor.process("test-poster-id")
-
-            mock_flush.assert_not_called()
-
-    @pytest.mark.asyncio
-    async def test_process_does_not_flush_on_unsuccessful_result(self, mock_db_pool, mock_config):
-        """process() does not flush cost metrics when result.success is False."""
-        failed_result = MockResult(
-            success=False,
-            poster_id="test-poster-id",
-            error="Validation failed",
-        )
-        processor = MockProcessor(mock_db_pool, mock_config, execute_result=failed_result)
-
-        with patch.object(
-            processor.poster_repo, "flush_cost_metrics", new_callable=AsyncMock
-        ) as mock_flush:
-            await processor.process("test-poster-id")
-
-            mock_flush.assert_not_called()
 
 
 class TestAbstractMethods:
@@ -472,20 +406,16 @@ class TestDependencyInjection:
         assert processor.event_repo is mock_event_repo
 
     @pytest.mark.asyncio
-    async def test_process_uses_injected_poster_repo_for_cost_flushing(
+    async def test_process_uses_injected_poster_repo_for_status_updates(
         self, mock_db_pool, mock_config
     ):
-        """process() uses the injected poster_repo for cost flushing."""
+        """process() uses the injected poster_repo for status updates."""
         mock_poster_repo = MagicMock(spec=PosterRepositoryProtocol)
-        mock_poster_repo.flush_cost_metrics = AsyncMock()
+        mock_poster_repo.update_status = AsyncMock()
 
         processor = MockProcessor(mock_db_pool, mock_config, poster_repo=mock_poster_repo)
 
         await processor.process("test-poster-id")
 
         # Verify the injected repository was used
-        mock_poster_repo.flush_cost_metrics.assert_called_once()
-        call_args = mock_poster_repo.flush_cost_metrics.call_args
-        request = call_args.args[0]
-        assert isinstance(request, CostMetricsFlushRequest)
-        assert request.poster_id == "test-poster-id"
+        mock_poster_repo.update_status.assert_called_once_with("test-poster-id", "mock_completed")

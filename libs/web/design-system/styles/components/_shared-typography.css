@@ -1,6 +1,6 @@
 @layer components {
   /* Modal/section header — accent-blue mono uppercase label used across
-     AuthModal, ConsentModal, OnboardingModal, ShareModal, UploadFlow. */
+     AuthModal, OnboardingModal, ShareModal, UploadFlow. */
   .modal-section-title {
     font-family: var(--font-mono), monospace;
     font-size: 0.875rem; /* text-sm */
@@ -11,7 +11,7 @@
   }
 
   /* Modal subtitle — tertiary hint text below modal headers,
-     used in AuthModal, ConsentModal, OnboardingModal. */
+     used in AuthModal and OnboardingModal. */
   .modal-subtitle {
     padding-inline: 1.25rem; /* px-5 */
     padding-bottom: 0.5rem; /* pb-2 */

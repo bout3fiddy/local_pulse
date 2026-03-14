@@ -19,8 +19,9 @@ vi.mock('@/stores/auth', () => ({
 }));
 
 vi.mock('@/lib/api/mcp', () => ({
-  listMcpTokens: vi.fn(async () => []),
-  createMcpToken: vi.fn(),
+  listCliTokens: vi.fn(async () => []),
+  createCliToken: vi.fn(),
+  revokeCliToken: vi.fn(),
 }));
 
 describe('asYamlList', () => {
