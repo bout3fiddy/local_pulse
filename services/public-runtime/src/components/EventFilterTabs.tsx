@@ -104,7 +104,7 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
       next.push(
         {
           key: 'weekend',
-          label: 'This weekend',
+          label: 'Weekends',
           active: props.searchTimeIntent === 'weekend',
           role: 'tab',
           ariaSelected: props.searchTimeIntent === 'weekend',

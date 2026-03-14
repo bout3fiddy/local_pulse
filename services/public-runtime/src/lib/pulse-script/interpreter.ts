@@ -48,8 +48,8 @@ export function renderDocument(markdown: string, options: RenderOptions = {}): s
 
   let html = render(main, options);
 
-  // In compact mode, skip entity cards entirely (they're for full expansion)
-  if (options.compact) {
+  // In compact mode or skipEntities mode, skip entity cards entirely
+  if (options.compact || options.skipEntities) {
     return html;
   }
 

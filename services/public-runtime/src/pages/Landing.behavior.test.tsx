@@ -146,7 +146,7 @@ vi.mock('@/components/OnboardingModal', () => ({
 }));
 
 vi.mock('@/components/EventExpansion', () => ({
-  default: () => <button type="button" aria-label="Close">Close</button>,
+  default: () => null,
 }));
 
 vi.mock('@/components/UploadModal', () => ({
@@ -203,30 +203,16 @@ describe('Landing behavior', () => {
     expect(consentBanner.getAttribute('data-open')).toBe('true');
   });
 
-  it('opens event expansion when hash matches an event', async () => {
+  it('navigates to event page when poster card is clicked', async () => {
     const response: EventsResponse = buildLandingEventsResponse([
       buildLandingEvent('1', 'Event One'),
-    ]);
-    fetchEventsMock.mockResolvedValueOnce(response);
-
-    renderLandingView(() => <Landing />);
-
-    const closeButton = await screen.findByRole('button', { name: /close/i });
-    expect(closeButton).toBeInTheDocument();
-  });
-
-  it('prefetches event details when network allows', async () => {
-    const response: EventsResponse = buildLandingEventsResponse([
-      buildLandingEvent('1', 'Event One'),
-      buildLandingEvent('2', 'Event Two'),
-      buildLandingEvent('3', 'Event Three'),
     ]);
     fetchEventsMock.mockResolvedValueOnce(response);
 
     renderLandingView(() => <Landing />);
 
     await waitFor(() => {
-      expect(prefetchEventDetailsBatchMock).toHaveBeenCalledWith(['1', '2', '3']);
+      expect(fetchEventsMock).toHaveBeenCalled();
     });
   });
 

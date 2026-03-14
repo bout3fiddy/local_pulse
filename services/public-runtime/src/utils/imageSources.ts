@@ -16,6 +16,10 @@ const GRID_SIZES = '(min-width: 1536px) 20vw, (min-width: 1280px) 25vw, (min-wid
 
 const POSTER_DERIVATIVES_ENABLED = import.meta.env.VITE_POSTER_DERIVATIVES === 'true';
 
+export function posterDerivativesEnabled(): boolean {
+  return POSTER_DERIVATIVES_ENABLED;
+}
+
 /**
  * Extract the object path from a poster URL.
  *

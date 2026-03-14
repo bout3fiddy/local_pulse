@@ -70,7 +70,7 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
         showTimeIntentTabs={!!search().onTimeIntentChange}
         searchTimeIntent={search().timeIntent ?? null}
         onSearchTimeIntentChange={search().onTimeIntentChange}
-        searchCount={search().active ? search().count : undefined}
+        searchCount={props.gridLoading ? undefined : props.events.length}
       />
     </Show>
   );
@@ -84,7 +84,7 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
         <Show when={!search().view}>
           {renderFilterTabs()}
         </Show>
-        <Show when={search().active}>
+        <Show when={search().view}>
           <div class="search-results-toolbar">
             <Show
               when={

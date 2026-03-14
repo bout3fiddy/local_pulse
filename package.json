@@ -13,5 +13,8 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.40.0"
+  },
+  "dependencies": {
+    "agentation": "^2.3.2"
   }
 }

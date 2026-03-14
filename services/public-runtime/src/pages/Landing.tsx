@@ -1,12 +1,10 @@
-import { batch, Show, createMemo, createEffect, createSignal } from 'solid-js';
+import { batch, createMemo, createEffect, createSignal } from 'solid-js';
 import type { EventSummary } from '@/types/event';
-import type { ExpansionOpenOptions } from '@/types/expansion';
 import { PAST_EVENTS_TAB, type FilterTab } from '@/components/EventFilterTabs';
 import UploadModal from '@/components/UploadModal';
 import ConsentModal from '@/components/ConsentModal';
 import ConsentBanner from '@/components/ConsentBanner';
 import OnboardingModal from '@/components/OnboardingModal';
-import EventExpansion from '@/components/EventExpansion';
 import { Footer, Header } from '@/components/layout';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { clearLikeStates, ensureLikeStates, getLikeState, mergeLikeStates } from '@/stores/likes';
@@ -18,21 +16,18 @@ import { useLandingSearch, useLandingEventFilters } from './landing/useLandingSe
 import { SEARCH_EMPTY_MESSAGE } from './landing/searchConstants';
 import { useConsentState } from './landing/useConsentState';
 import { useOnboardingGate } from './landing/useOnboardingGate';
-import { useEventExpansion } from './landing/useEventExpansion';
 import { usePublishFlow } from './landing/usePublishFlow';
 import { useLandingEventsData } from './landing/useLandingEventsData';
 import { useLandingCityContext } from './landing/useLandingCityContext';
 import { useLandingPosterEventBridge } from './landing/useLandingPosterEventBridge';
-import { createEventHoverPrefetcher } from '@/lib/prefetch/eventExpansion';
 import {
   collectCityContextOptions,
   getCityLabel,
-  getCitySlugFromPath,
 } from '@/utils/cityContext';
+import { createEventPath } from '@/utils/event';
 import { submitFilterAppliedTelemetry, submitSearchResultClickedTelemetry } from '@/lib/telemetry';
 import type { SearchTimeIntent } from '@/components/SearchIntentChips';
 
-const INITIAL_PREFETCH_COUNT = 8;
 const LIKE_STATUS_BATCH_LIMIT = 50;
 const GRID_SKELETON_COUNT = 12;
 const MAX_EVENT_TYPE_TABS = 4;
@@ -92,7 +87,7 @@ function Landing() {
   const readyDrafts = useReadyDrafts(isAuthenticated, () => !publishFlow.showUploadModal());
 
   const isBrowser = typeof window !== 'undefined';
-  const { cityContextSlug, setCityContextSlug, handleCityContextChange } = useLandingCityContext(isBrowser);
+  const { cityContextSlug, handleCityContextChange } = useLandingCityContext(isBrowser);
   const { events, isLoading, error, refetch } = useLandingEventsData(isBrowser);
   const baselineEvents = createMemo(() => events());
 
@@ -110,37 +105,6 @@ function Landing() {
   const cityContextLabel = createMemo(() =>
     getCityLabel(cityContextSlug(), cityContextOptions())
   );
-  const {
-    expandedEvent,
-    expansionAnchor,
-    closing: expansionClosing,
-    handleEventClick,
-    handleCloseExpansion,
-    finishCloseExpansion,
-  } = useEventExpansion(events, {
-    onPathChangeWithoutPopstate: () => {
-      if (!isBrowser) return;
-      setCityContextSlug(getCitySlugFromPath(window.location.pathname));
-    },
-    prefetch: {
-      initialPrefetchCount: INITIAL_PREFETCH_COUNT,
-      isLoading,
-    },
-  });
-  const [scrollToHeroAfterExpansionClose, setScrollToHeroAfterExpansionClose] =
-    createSignal(false);
-  const activePosterId = createMemo(() => expandedEvent()?.poster_id ?? null);
-  const [lastExpandedEvent, setLastExpandedEvent] = createSignal<EventSummary | null>(null);
-  const expansionEvent = createMemo(() => expandedEvent() ?? lastExpandedEvent());
-
-  createEffect(() => {
-    const current = expandedEvent();
-    if (current) {
-      setLastExpandedEvent(current);
-    }
-  });
-
-  const handleEventHover = createEventHoverPrefetcher({});
 
   createEffect(() => {
     userId();
@@ -180,24 +144,7 @@ function Landing() {
       if (cityContextSlug()) {
         handleCityContextChange(null);
       }
-      if (expandedEvent()) {
-        setScrollToHeroAfterExpansionClose(true);
-        handleCloseExpansion();
-      }
     });
-  };
-
-  const handleExpansionClosed = () => {
-    finishCloseExpansion();
-    if (!scrollToHeroAfterExpansionClose()) return;
-    setScrollToHeroAfterExpansionClose(false);
-    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-      try {
-        window.scrollTo(0, 0);
-      } catch {
-        // Ignore environments (ex: JSDOM) where scrollTo is not implemented.
-      }
-    }
   };
 
   const {
@@ -220,10 +167,7 @@ function Landing() {
   });
   const searchErrorMessage = createMemo(() => search.searchError());
 
-  const handleTrackedEventClick = (
-    event: EventSummary,
-    options?: ExpansionOpenOptions
-  ) => {
+  const handleTrackedEventClick = (event: EventSummary) => {
     if (search.searchActive()) {
       const query = trimmedQuery();
       if (query) {
@@ -243,7 +187,8 @@ function Landing() {
         }
       }
     }
-    handleEventClick(event, options);
+    // Navigate to event page instead of opening overlay
+    window.location.href = createEventPath(event);
   };
 
   const handleSearchTimeIntentTabChange = (intent: SearchTimeIntent | null) => {
@@ -330,7 +275,7 @@ function Landing() {
   );
   const landingEventsSearchModel = createMemo(() => ({
     active: search.searchActive(),
-    view: search.searchActive(),
+    view: search.searchActive() && !!trimmedQuery(),
     loading: search.searchLoading(),
     animating: search.searchAnimating(),
     query: trimmedQuery(),
@@ -381,12 +326,11 @@ function Landing() {
           onEventClick={handleTrackedEventClick}
           // Poster grid/card clicks stage from the clicked card element.
           onRetry={search.searchActive() ? search.handleSearchRetry : refetch}
-          onEventHover={handleEventHover}
           isAuthenticated={isAuthenticated()}
           activeTab={activeTab()}
           onTabChange={handleTabChange}
           eventTypeTabs={topEventTypeTabs()}
-          activePosterId={activePosterId()}
+          activePosterId={null}
           cityContextLabel={cityContextLabel()}
         />
       </main>
@@ -398,17 +342,6 @@ function Landing() {
         onEnableRicher={consent.enableRicher}
         onOptOut={consent.optOut}
       />
-
-      <Show when={expansionEvent()}>
-        <EventExpansion
-          open={!!expandedEvent()}
-          event={expansionEvent()!}
-          onClose={handleCloseExpansion}
-          anchor={expansionAnchor()}
-          closing={expansionClosing()}
-          onClosed={handleExpansionClosed}
-        />
-      </Show>
 
       <ConsentModal
         open={consent.showConsentModal()}

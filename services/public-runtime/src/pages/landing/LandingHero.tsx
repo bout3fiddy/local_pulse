@@ -57,7 +57,7 @@ const LandingHero: Component<LandingHeroProps> = (props) => {
               class="hero-btn-explore"
               disabled={props.submitDisabled}
             >
-              {props.searchActive ? 'Search' : 'Explore'}
+              {props.searchActive && props.query.length > 0 ? 'Search' : 'Explore'}
             </button>
           </div>
         </form>

@@ -42,6 +42,11 @@ interface PulseScriptRendererProps {
    * - Skips entity cards
    */
   compact?: boolean;
+  /**
+   * Skip entity card rendering. Used by EventPage where entities are
+   * rendered as structured components from EventDetail data.
+   */
+  skipEntities?: boolean;
 }
 
 type SanitizedPulseScriptHtml = string & { readonly __sanitizedPulseScriptHtml: true };
@@ -308,7 +313,7 @@ function PulseScriptRenderer(props: PulseScriptRendererProps) {
 
   const renderedHtml = createMemo(() => {
     if (!props.markdown) return EMPTY_SANITIZED_HTML;
-    const options: RenderOptions = { compact: props.compact, venueOverride: props.venueOverride };
+    const options: RenderOptions = { compact: props.compact, skipEntities: props.skipEntities, venueOverride: props.venueOverride };
     const rawHtml = renderDocument(props.markdown, options);
     return sanitizePulseScriptHtml(rawHtml);
   });

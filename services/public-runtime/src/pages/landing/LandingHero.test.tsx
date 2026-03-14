@@ -46,9 +46,14 @@ describe('LandingHero', () => {
     expect(svg!.getAttribute('viewBox')).toBe('0 0 24 24');
   });
 
-  it('shows "Search" button text when search is active', () => {
+  it('shows "Search" button text when search is active with a query', () => {
+    render(() => <LandingHero {...defaultProps} searchActive={true} query="techno" />);
+    expect(screen.getByRole('button', { name: /^search$/i })).toBeInTheDocument();
+  });
+
+  it('shows "Explore" button text when search is active but query is empty', () => {
     render(() => <LandingHero {...defaultProps} searchActive={true} />);
-    expect(screen.getByRole('button', { name: /search/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /explore/i })).toBeInTheDocument();
   });
 
   it('shows clear button when query is present', () => {

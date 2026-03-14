@@ -20,6 +20,9 @@ interface HeaderProps {
   cityOptions?: CityContextOption[];
   activeCitySlug?: string | null;
   onCityChange?: (slug: string | null) => void;
+  /** Show a back button next to the logo (e.g. "Back to events"). */
+  backLabel?: string;
+  onBack?: () => void;
 }
 
 const PUBLISH_FALLBACK_URL = '/?upload=1';
@@ -113,6 +116,16 @@ function Header(props: HeaderProps) {
               <span class="header-logo-primary">local</span>
               <span class="header-logo-accent">Pulse</span>
             </A>
+            <Show when={props.backLabel}>
+              <button
+                type="button"
+                class="event-page-back-btn"
+                onClick={() => props.onBack?.()}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+                {props.backLabel}
+              </button>
+            </Show>
           </div>
 
           <div class="header-actions">
@@ -139,11 +152,14 @@ function Header(props: HeaderProps) {
               aria-label="Menu"
               aria-expanded={showMobileMenu()}
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="header-burger-icon">
-                <Show when={!showMobileMenu()} fallback={<path d="M18 6L6 18M6 6l12 12" />}>
+              <span class="header-burger-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="header-burger-icon-hamburger">
                   <path d="M4 6h16M4 12h16M4 18h16" />
-                </Show>
-              </svg>
+                </svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="header-burger-icon-close">
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              </span>
             </button>
           </Show>
 
@@ -234,45 +250,49 @@ function Header(props: HeaderProps) {
           </div>
         </div>
 
-        <Show when={isMobile() && showMobileMenu()}>
-          <div class="header-mobile-menu">
-            <button
-              type="button"
-              class="header-mobile-menu-item"
-              onClick={() => {
-                setShowMobileMenu(false);
-                handlePublishClick();
-              }}
-            >
-              Publish
-            </button>
-            <Show
-              when={!user()}
-              fallback={
+        <Show when={isMobile()}>
+          <div class="header-mobile-panel" data-open={showMobileMenu()}>
+            <div class="header-mobile-panel-inner">
+              <div class="header-mobile-menu">
                 <button
                   type="button"
-                  class="header-mobile-menu-item"
+                  class="header-mobile-publish"
                   onClick={() => {
                     setShowMobileMenu(false);
-                    void signOut();
+                    handlePublishClick();
                   }}
                 >
-                  Sign out
+                  Publish
                 </button>
-              }
-            >
-              <button
-                type="button"
-                class="header-mobile-menu-item"
-                onClick={() => {
-                  setShowMobileMenu(false);
-                  setShowAuthModal(true);
-                }}
-                disabled={loading()}
-              >
-                Sign in
-              </button>
-            </Show>
+                <Show
+                  when={!user()}
+                  fallback={
+                    <button
+                      type="button"
+                      class="header-mobile-ghost"
+                      onClick={() => {
+                        setShowMobileMenu(false);
+                        void signOut();
+                      }}
+                    >
+                      Sign out
+                    </button>
+                  }
+                >
+                  <button
+                    type="button"
+                    class="header-mobile-ghost"
+                    onClick={() => {
+                      setShowMobileMenu(false);
+                      setShowAuthModal(true);
+                    }}
+                    disabled={loading()}
+                  >
+                    Sign in
+                  </button>
+                </Show>
+              </div>
+            </div>
           </div>
         </Show>
       </header>

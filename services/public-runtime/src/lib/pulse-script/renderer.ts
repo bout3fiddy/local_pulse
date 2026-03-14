@@ -54,6 +54,11 @@ export interface RenderOptions {
    * - Uses native compact player (152px) with prev/next track controls
    */
   compact?: boolean;
+  /**
+   * Skip entity card rendering. Used by EventPage where entities are
+   * rendered as structured components from EventDetail data.
+   */
+  skipEntities?: boolean;
   venueOverride?: VenueInlineOverride;
 }
 

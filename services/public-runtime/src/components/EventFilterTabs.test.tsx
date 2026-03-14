@@ -35,7 +35,7 @@ describe('EventFilterTabs', () => {
     expect(screen.getByRole('tab', { name: /my likes/i })).toBeInTheDocument();
   });
 
-  it('renders This weekend tab when search time-intent tabs are enabled', () => {
+  it('renders Weekends tab when search time-intent tabs are enabled', () => {
     const onTabChange = vi.fn();
     const onSearchTimeIntentChange = vi.fn();
     render(() => (
@@ -48,7 +48,7 @@ describe('EventFilterTabs', () => {
       />
     ));
 
-    expect(screen.getByRole('tab', { name: /this weekend/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /weekends/i })).toBeInTheDocument();
   });
 
   it('marks "All" tab as active when activeTab is "all"', () => {
