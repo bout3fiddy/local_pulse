@@ -137,12 +137,16 @@ vi.mock('@/hooks/useMobile', () => ({
   useMobile: () => () => false,
 }));
 
-vi.mock('@solidjs/router', () => ({
-  A: (props: { href: string; children: JSX.Element }) => (
-    <a href={props.href}>{props.children}</a>
-  ),
-  useNavigate: () => vi.fn(),
-}));
+vi.mock('@solidjs/router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@solidjs/router')>();
+  return {
+    ...actual,
+    A: (props: { href: string; children: JSX.Element }) => (
+      <a href={props.href}>{props.children}</a>
+    ),
+    useNavigate: () => vi.fn(),
+  };
+});
 
 vi.mock('@/stores/auth', () => {
   const [user] = createSignal({ id: 'user-1', email: 'test@example.com' });

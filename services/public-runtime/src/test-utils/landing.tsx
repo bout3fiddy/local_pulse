@@ -1,4 +1,5 @@
 import { render } from '@solidjs/testing-library';
+import { Route, Router } from '@solidjs/router';
 import type { JSX } from 'solid-js';
 import type { EventSummary, EventsResponse } from '@/types/event';
 
@@ -45,5 +46,9 @@ export function buildLandingEventsResponse(events: EventSummary[]): EventsRespon
 }
 
 export function renderLandingView(view: () => JSX.Element) {
-  return render(view);
+  return render(() => (
+    <Router root={(props) => props.children}>
+      <Route path="*" component={() => view()} />
+    </Router>
+  ));
 }

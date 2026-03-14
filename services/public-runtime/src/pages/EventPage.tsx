@@ -5,6 +5,11 @@ import { fetchEventDetailBySlug, fetchEvents } from '@/lib/api/events';
 import { getAccessToken } from '@/stores/auth';
 import { useAuth } from '@/stores/auth';
 import { createEventSummaryFromDetail, createEventPath, formatEventType } from '@/utils/event';
+import {
+  formatFullDate as formatFullDateUtil,
+  formatShortDate as formatShortDateUtil,
+  formatTime2Digit,
+} from '@/utils/date';
 import { Header, Footer } from '@/components/layout';
 import DateBadge from '@/components/ui/DateBadge';
 import PosterMediaGallery from '@/components/PosterMediaGallery';
@@ -14,18 +19,12 @@ import PulseEditor from '@/components/PulseEditor';
 import { Spinner } from '@/components/ui';
 import { checkCanEdit } from '@/lib/api';
 
-// ---- Date formatting ----
+// ---- Date formatting (thin wrappers around utils/date) ----
 
 function formatFullDate(datetime: string | null): string | null {
   if (!datetime) return null;
-  const d = new Date(datetime);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString('en-US', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+  try { return formatFullDateUtil(datetime); }
+  catch { return null; }
 }
 
 function formatTimeRange(datetime: string | null): string | null {
@@ -33,14 +32,13 @@ function formatTimeRange(datetime: string | null): string | null {
   const d = new Date(datetime);
   if (Number.isNaN(d.getTime())) return null;
   if (d.getHours() === 0 && d.getMinutes() === 0) return null;
-  return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return formatTime2Digit(datetime);
 }
 
 function formatShortDate(datetime: string | null): string | null {
   if (!datetime) return null;
-  const d = new Date(datetime);
-  if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const result = formatShortDateUtil(datetime);
+  return result || null;
 }
 
 // ---- Entity helpers ----
@@ -72,7 +70,6 @@ function getEntityTypeLabel(entity: Entity): string {
 
 /** Check if a description is just raw social media handles/metadata, not real content. */
 function isRawSocialMetadata(desc: string): boolean {
-  const lower = desc.toLowerCase();
   // If it starts with social platform handles or contains "managed by", it's metadata
   if (/^(instagram:|spotify:|soundcloud:|twitter:|facebook:|managed by)/i.test(desc.trim())) return true;
   // If most of the text is @handles and platform names
@@ -97,6 +94,11 @@ function getEntitySocialLinks(entity: Entity): Array<{ type: string; url: string
   const links: Array<{ type: string; url: string }> = [];
   const sm = entity.social_media;
   if (sm?.instagram) links.push({ type: 'instagram', url: sm.instagram });
+  if (entity.spotify?.url) links.push({ type: 'spotify', url: entity.spotify.url });
+  if (entity.soundcloud?.url) links.push({ type: 'soundcloud', url: entity.soundcloud.url });
+  if (sm?.youtube) links.push({ type: 'youtube', url: sm.youtube });
+  if (sm?.bandcamp) links.push({ type: 'bandcamp', url: sm.bandcamp });
+  if (sm?.facebook) links.push({ type: 'facebook', url: sm.facebook });
   if (sm?.website) links.push({ type: 'website', url: sm.website });
   if (!links.some((l) => l.type === 'website') && entity.google_places?.website) {
     links.push({ type: 'website', url: entity.google_places.website });
@@ -104,7 +106,6 @@ function getEntitySocialLinks(entity: Entity): Array<{ type: string; url: string
   if (entity.google_places?.google_maps_uri) {
     links.push({ type: 'maps', url: entity.google_places.google_maps_uri });
   }
-  if (entity.spotify?.url) links.push({ type: 'spotify', url: entity.spotify.url });
   return links;
 }
 
@@ -195,9 +196,9 @@ function buildAboutMarkdown(paragraphs: string[], embedUrls: string[]): string {
 
 // ---- SVG icons ----
 
-function LocationIcon() {
+function LocationIcon(props: { class?: string }) {
   return (
-    <svg class="event-page-venue-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <svg class={props.class} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
       <circle cx="12" cy="10" r="3" />
     </svg>
@@ -240,6 +241,77 @@ function InstagramIcon() {
   );
 }
 
+function SpotifyIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M8 15c2.5-1 5.5-1 8 .5" />
+      <path d="M7 12.5c3-1.5 7-1.5 10 .5" />
+      <path d="M6 10c3.5-1.5 8.5-1.5 12 .5" />
+    </svg>
+  );
+}
+
+function SoundCloudIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 18v-4m3 4v-6m3 6v-8m3 8V8a4 4 0 014-4c1.5 0 2.8.8 3.5 2H20a2 2 0 010 4h-5v8" />
+    </svg>
+  );
+}
+
+function YouTubeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M22.54 6.42a2.78 2.78 0 00-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 00-1.94 2A29 29 0 001 11.75a29 29 0 00.46 5.33A2.78 2.78 0 003.4 19.1c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 001.94-2 29 29 0 00.46-5.25 29 29 0 00-.46-5.43z" />
+      <polygon points="9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02" />
+    </svg>
+  );
+}
+
+function FacebookIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z" />
+    </svg>
+  );
+}
+
+
+function GlobeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="10" /><line x1="2" y1="12" x2="22" y2="12" /><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z" />
+    </svg>
+  );
+}
+
+function entityLinkIcon(type: string) {
+  switch (type) {
+    case 'instagram': return <InstagramIcon />;
+    case 'spotify': return <SpotifyIcon />;
+    case 'soundcloud': return <SoundCloudIcon />;
+    case 'youtube': return <YouTubeIcon />;
+    case 'facebook': return <FacebookIcon />;
+    case 'maps': return <LocationIcon />;
+    case 'bandcamp': return <ExternalLinkIcon />;
+    case 'website': default: return <GlobeIcon />;
+  }
+}
+
+function entityLinkLabel(type: string): string {
+  switch (type) {
+    case 'instagram': return 'Instagram';
+    case 'spotify': return 'Spotify';
+    case 'soundcloud': return 'SoundCloud';
+    case 'youtube': return 'YouTube';
+    case 'facebook': return 'Facebook';
+    case 'bandcamp': return 'Bandcamp';
+    case 'maps': return 'Directions';
+    case 'website': default: return 'Website';
+  }
+}
+
 // ---- Entity Row ----
 
 /** Deterministic color from entity name for avatar background. */
@@ -279,10 +351,8 @@ function EntityRow(props: { entity: Entity; isVenue?: boolean; onClick?: () => v
       <div class="event-page-entity-actions">
         <For each={links()}>
           {(link) => (
-            <a class="event-page-entity-action" href={link.url} target="_blank" rel="noopener noreferrer" title={link.type} onClick={(e) => e.stopPropagation()}>
-              <Show when={link.type === 'instagram'} fallback={<ExternalLinkIcon />}>
-                <InstagramIcon />
-              </Show>
+            <a class="event-page-entity-action" href={link.url} target="_blank" rel="noopener noreferrer" title={entityLinkLabel(link.type)} onClick={(e) => e.stopPropagation()}>
+              {entityLinkIcon(link.type)}
             </a>
           )}
         </For>
@@ -334,9 +404,7 @@ function EntitySheet(props: {
           <h2 class="entity-sheet-name">{props.entity.name}</h2>
           <Show when={location()}>
             <div class="entity-sheet-location">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" /><circle cx="12" cy="10" r="3" />
-              </svg>
+              <LocationIcon />
               <span>{location()}</span>
             </div>
           </Show>
@@ -351,17 +419,8 @@ function EntitySheet(props: {
             <For each={links()}>
               {(link) => (
                 <a class="entity-sheet-action-btn" href={link.url} target="_blank" rel="noopener noreferrer">
-                  {link.type === 'instagram' ? <InstagramIcon /> :
-                   link.type === 'maps' ? (
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" /><circle cx="12" cy="10" r="3" />
-                    </svg>
-                   ) : (
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <circle cx="12" cy="12" r="10" /><line x1="2" y1="12" x2="22" y2="12" /><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z" />
-                    </svg>
-                   )}
-                  <span>{link.type === 'instagram' ? 'Instagram' : link.type === 'maps' ? 'Directions' : 'Website'}</span>
+                  {entityLinkIcon(link.type)}
+                  <span>{entityLinkLabel(link.type)}</span>
                 </a>
               )}
             </For>
@@ -574,7 +633,7 @@ function EventPage() {
               {/* Venue */}
               <Show when={venueName()}>
                 <div class="event-page-venue-row">
-                  <LocationIcon />
+                  <LocationIcon class="event-page-venue-icon" />
                   <Show when={venueMapsUrl()} fallback={
                     <><span class="event-page-venue-name">{venueName()}</span>
                     <Show when={venueCity()}><span class="event-page-venue-city">· {venueCity()}</span></Show></>

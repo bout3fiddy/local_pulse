@@ -27,7 +27,6 @@ interface UseLandingEventFiltersOptions {
 }
 
 export interface LandingSearchState {
-  searchFocus: () => boolean;
   searchActive: () => boolean;
   searchQuery: () => string;
   searchSubmittedQuery: () => string;
@@ -41,13 +40,10 @@ export interface LandingSearchState {
   searchCity: () => string | null;
   searchCityOptions: () => string[];
   handleSearchCityChange: (city: string | null) => void;
-  handleSearchOpen: () => void;
-  handleSearchClose: () => void;
   handleSearchInput: (value: string) => void;
   handleSearchClear: () => void;
   handleSearchSubmit: () => void;
   handleSearchRetry: () => void;
-  setSearchFocus: (open: boolean) => void;
 }
 
 export interface LandingEventFiltersState {
@@ -141,7 +137,6 @@ async function runSearchRequest(key: SearchRequestKey): Promise<SearchResourceRe
 }
 
 export function useLandingSearch(options: UseLandingSearchOptions): LandingSearchState {
-  const [searchFocus, setSearchFocus] = createSignal(false);
   const [searchActive, setSearchActive] = createSignal(false);
   const [searchQuery, setSearchQuery] = createSignal('');
   // The last query that was actually submitted and used to fetch the current result set.
@@ -253,14 +248,6 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     setSearchLoading(false);
   });
 
-  const handleSearchOpen = () => {
-    setSearchFocus(true);
-  };
-
-  const handleSearchClose = () => {
-    setSearchFocus(false);
-  };
-
   const handleSearchInput = (value: string) => {
     setSearchQuery(value);
     setSearchError(null);
@@ -340,7 +327,6 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
   );
 
   return {
-    searchFocus,
     searchActive,
     searchQuery,
     searchSubmittedQuery,
@@ -354,13 +340,10 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     searchCity,
     searchCityOptions,
     handleSearchCityChange,
-    handleSearchOpen,
-    handleSearchClose,
     handleSearchInput,
     handleSearchClear,
     handleSearchSubmit,
     handleSearchRetry,
-    setSearchFocus,
   };
 }
 

@@ -1,4 +1,5 @@
 import { batch, createMemo, createEffect, createSignal } from 'solid-js';
+import { useNavigate } from '@solidjs/router';
 import type { EventSummary } from '@/types/event';
 import { PAST_EVENTS_TAB, type FilterTab } from '@/components/EventFilterTabs';
 import UploadModal from '@/components/UploadModal';
@@ -30,6 +31,7 @@ const MAX_EVENT_TYPE_TABS = 4;
 const CITY_CONTEXT_CHIP_LIMIT = 8;
 
 function Landing() {
+  const navigate = useNavigate();
   const { user, profile, profileLoaded, initialized, authEvent } = useAuth();
   const publishFlow = usePublishFlow(user);
   const onboarding = useOnboardingGate({ user, profile, profileLoaded, initialized, authEvent });
@@ -162,7 +164,7 @@ function Landing() {
   const searchErrorMessage = createMemo(() => search.searchError());
 
   const handleTrackedEventClick = (event: EventSummary) => {
-    window.location.href = createEventPath(event);
+    navigate(createEventPath(event));
   };
 
   const handleSearchTimeIntentTabChange = (intent: SearchTimeIntent | null) => {

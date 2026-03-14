@@ -194,10 +194,9 @@ function PosterGrid(props: PosterGridProps) {
     sentinelObserver.observe(sentinelRef);
   };
 
-  // Re-setup observer when infinite scroll toggles or sentinel element changes.
+  // Re-setup observer when infinite scroll toggles (hasMore is checked inside the callback).
   createEffect(() => {
     infiniteScrollEnabled();
-    hasMore();
     setupSentinelObserver();
   });
 
