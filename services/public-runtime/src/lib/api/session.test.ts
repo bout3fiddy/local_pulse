@@ -15,6 +15,7 @@ const buildAuthHeadersMock = vi.hoisted(() =>
 
 vi.mock('@/stores/auth', () => ({
   getAccessToken: () => authState.token,
+  isAuthBypassed: () => false,
 }));
 
 vi.mock('./auth', () => ({

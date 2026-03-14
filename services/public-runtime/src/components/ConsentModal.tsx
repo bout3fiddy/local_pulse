@@ -66,12 +66,16 @@ function ConsentModal(props: ConsentModalProps) {
               <p class="consent-title">Analytics</p>
               <p class="consent-description">Help us improve with anonymous usage data.</p>
             </div>
-            <input
-              type="checkbox"
-              checked={analyticsEnabled()}
-              onInput={(event) => setAnalyticsEnabled(event.currentTarget.checked)}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={analyticsEnabled()}
               aria-label="Analytics"
-            />
+              class={`consent-toggle ${analyticsEnabled() ? 'consent-toggle--on' : ''}`}
+              onClick={() => setAnalyticsEnabled(!analyticsEnabled())}
+            >
+              <span class="consent-toggle-thumb" />
+            </button>
           </div>
         </div>
       </div>
@@ -87,7 +91,7 @@ function ConsentModal(props: ConsentModalProps) {
           </button>
           <div class="consent-actions-right">
             <Button variant="ghost" onClick={() => props.onOpenChange(false)}>Cancel</Button>
-            <Button onClick={handleSave}>Save</Button>
+            <Button variant="action" onClick={handleSave}>Save</Button>
           </div>
         </div>
       </div>

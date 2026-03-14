@@ -58,20 +58,13 @@
      ========================================== */
   .consent-row {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 24px;
-    padding: 16px 0;
-    border-bottom: 1px solid var(--color-border);
-  }
-
-  .consent-row:first-child {
-    padding-top: 8px;
-  }
-
-  .consent-row:last-child {
-    border-bottom: none;
-    padding-bottom: 8px;
+    padding: 16px;
+    background: #F5F0EB;
+    border-radius: 10px;
+    border: 1px solid rgba(31, 24, 20, 0.06);
   }
 
   /* ==========================================
@@ -99,26 +92,41 @@
   }
 
   /* ==========================================
-     CHECKBOX STYLING
-     Larger touch target, proper alignment,
-     focus states for accessibility
+     TOGGLE SWITCH
      ========================================== */
-  .consent-row input[type='checkbox'] {
+  .consent-toggle {
     flex-shrink: 0;
-    width: 24px;
+    position: relative;
+    width: 44px;
     height: 24px;
-    margin-top: 0;
-    accent-color: var(--color-control-accent);
+    border-radius: 9999px;
+    border: none;
+    background: #C8BFB2;
     cursor: pointer;
-    border-radius: 4px;
+    padding: 2px;
+    transition: background 0.2s ease;
   }
 
-  .consent-row input[type='checkbox']:disabled {
-    cursor: not-allowed;
-    opacity: 0.7;
+  .consent-toggle--on {
+    background: var(--color-action-primary, #8B6A50);
   }
 
-  .consent-row input[type='checkbox']:focus-visible {
+  .consent-toggle-thumb {
+    display: block;
+    width: 20px;
+    height: 20px;
+    border-radius: 9999px;
+    background: white;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+    transition: transform 0.2s ease;
+    transform: translateX(0);
+  }
+
+  .consent-toggle--on .consent-toggle-thumb {
+    transform: translateX(20px);
+  }
+
+  .consent-toggle:focus-visible {
     outline: 2px solid var(--color-focus-ring);
     outline-offset: 2px;
   }
@@ -189,22 +197,14 @@
      Stack content and buttons vertically
      ========================================== */
   @media (max-width: 640px) {
-    /* Stack checkbox below text on narrow screens */
     .consent-row {
-      flex-direction: column;
-      align-items: stretch;
       gap: 12px;
-      padding: 14px 0;
-    }
-
-    /* Checkbox aligned left on its own row */
-    .consent-row input[type='checkbox'] {
-      align-self: flex-start;
+      padding: 14px;
     }
 
     /* Footer: Stack buttons vertically */
     .consent-actions {
-      flex-direction: column-reverse; /* Primary action at bottom (thumb zone) */
+      flex-direction: column-reverse;
       align-items: stretch;
       gap: 10px;
       padding: 14px 16px;
@@ -216,7 +216,6 @@
       justify-content: center;
     }
 
-    /* Adjust text sizes */
     .consent-title {
       font-size: 0.7rem;
     }
@@ -230,9 +229,6 @@
     }
   }
 
-  /* ==========================================
-     RESPONSIVE: VERY SMALL SCREENS (< 380px)
-     ========================================== */
   @media (max-width: 380px) {
     .consent-body {
       padding: 0 12px 6px;
@@ -244,7 +240,7 @@
     }
 
     .consent-row {
-      padding: 12px 0;
+      padding: 12px;
     }
 
     .consent-title {
@@ -257,11 +253,9 @@
     }
   }
 
-  /* ==========================================
-     REDUCED MOTION
-     ========================================== */
   @media (prefers-reduced-motion: reduce) {
-    .consent-row input[type='checkbox'],
+    .consent-toggle,
+    .consent-toggle-thumb,
     .consent-actions > button {
       transition: none;
     }

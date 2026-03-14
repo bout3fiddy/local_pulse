@@ -29,6 +29,7 @@ vi.mock('@/stores/auth', () => ({
     isAuthenticated: () => true,
   }),
   getAccessToken: () => 'token-123',
+  isAuthBypassed: () => false,
 }));
 
 vi.mock('@/lib/cache/eventDetails', () => ({

@@ -89,23 +89,23 @@ describe('ConsentModal', () => {
     });
   });
 
-  describe('checkbox states', () => {
-    it('reflects initial analytics preference as checked', () => {
+  describe('toggle states', () => {
+    it('reflects initial analytics preference as on', () => {
       const propsWithAnalytics = {
         ...defaultProps,
         preferences: buildConsentPreferences('full'),
       };
       render(() => <ConsentModal {...propsWithAnalytics} />);
 
-      const analyticsCheckbox = screen.getByLabelText('Analytics') as HTMLInputElement;
-      expect(analyticsCheckbox.checked).toBe(true);
+      const toggle = screen.getByRole('switch', { name: 'Analytics' });
+      expect(toggle.getAttribute('aria-checked')).toBe('true');
     });
 
-    it('reflects initial analytics preference as unchecked', () => {
+    it('reflects initial analytics preference as off', () => {
       render(() => <ConsentModal {...defaultProps} />);
 
-      const analyticsCheckbox = screen.getByLabelText('Analytics') as HTMLInputElement;
-      expect(analyticsCheckbox.checked).toBe(false);
+      const toggle = screen.getByRole('switch', { name: 'Analytics' });
+      expect(toggle.getAttribute('aria-checked')).toBe('false');
     });
 
   });

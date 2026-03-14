@@ -16,6 +16,9 @@ import { submitAuthCompletedTelemetry, submitAuthStartedTelemetry } from '@/lib/
 const NOOP_CLEANUP = (): void => {};
 const TOKEN_REFRESH_BUFFER_MS = 60_000; // Refresh 1 minute before expiry
 
+/** Module-level signal: true when running with auth bypass (local dev mode). */
+const [authBypassed, setAuthBypassed] = createSignal(false);
+
 type AuthSignal<T> = () => T;
 
 /**
@@ -213,6 +216,7 @@ function createAuthService(state: AuthStateStore): AuthService {
       const bypass = resolveAuthBypass(config);
       if (bypass) {
         authBypassEnabled = true;
+        setAuthBypassed(true);
         state.applySession({ access_token: bypass.token, expires_at: Infinity });
         state.setUser(bypass.user);
         state.clearProfile();
@@ -391,3 +395,8 @@ export function useAuth(): {
 export function getAccessToken(): string | null {
   return authState.getAccessToken();
 }
+
+/**
+ * Whether auth bypass (local dev mode) is active.
+ */
+export { authBypassed as isAuthBypassed };

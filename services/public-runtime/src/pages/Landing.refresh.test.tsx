@@ -163,6 +163,7 @@ vi.mock('@/stores/auth', () => {
       isAuthenticated: () => true,
     }),
     getAccessToken: () => accessToken,
+    isAuthBypassed: () => false,
   };
 });
 

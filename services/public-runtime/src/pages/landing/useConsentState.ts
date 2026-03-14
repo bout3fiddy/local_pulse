@@ -11,6 +11,7 @@ import { syncGaConsent } from '@/lib/ga4';
 import { deleteAnalyticsData } from '@/lib/telemetry';
 import { showError, showSuccess } from '@/lib/toast/runtime';
 import { showErrorWithFallback } from '@/lib/toast/showErrorWithFallback';
+import { isAuthBypassed } from '@/stores/auth';
 
 interface ConsentState {
   showConsentBanner: () => boolean;
@@ -85,6 +86,9 @@ export function useConsentState(): ConsentState {
   };
 
   onMount(() => {
+    // Skip consent UI entirely in local dev mode (auth bypass)
+    if (isAuthBypassed()) return;
+
     const hydrateConsent = async () => {
       try {
         const stored = await loadConsentPreferences();
@@ -111,7 +115,7 @@ export function useConsentState(): ConsentState {
     showConsentModal,
     consentPreferences,
     consentForModal,
-    openConsentModal: () => setShowConsentModal(true),
+    openConsentModal: () => { if (!isAuthBypassed()) setShowConsentModal(true); },
     handleConsentOpenChange,
     handleConsentSave,
     acceptAll: () => setAnalyticsLevel('full'),

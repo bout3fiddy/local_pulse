@@ -11,6 +11,7 @@ vi.mock('@/lib/api', () => ({
 
 vi.mock('@/stores/auth', () => ({
   getAccessToken: () => 'token-123',
+  isAuthBypassed: () => false,
 }));
 
 describe('PulseEditor', () => {

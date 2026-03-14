@@ -62,6 +62,7 @@ vi.mock('@/stores/auth', () => ({
     user: () => ({ id: 'user-1', email: 'test@example.com' }),
   }),
   getAccessToken: () => 'token-123',
+  isAuthBypassed: () => false,
 }));
 
 vi.mock('@/hooks/useMobile', () => ({

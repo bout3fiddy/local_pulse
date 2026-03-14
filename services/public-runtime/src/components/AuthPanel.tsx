@@ -26,6 +26,7 @@ function AuthPanel(props: AuthPanelProps) {
         fallback={
           <>
             <Button
+              variant="action"
               onClick={handleSignIn}
               disabled={loading()}
               class="auth-provider-button"
@@ -48,6 +49,7 @@ function AuthPanel(props: AuthPanelProps) {
 
         <div class="auth-section">
           <Button
+            variant="action"
             class="auth-email-button"
             onClick={handleSignIn}
             disabled={loading()}

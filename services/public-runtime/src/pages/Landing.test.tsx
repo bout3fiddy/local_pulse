@@ -154,6 +154,7 @@ vi.mock('@/stores/auth', () => {
   return {
     useAuth: () => ({ user, profile, profileLoaded, loading, initialized, authEvent, isAuthenticated }),
     getAccessToken: () => 'token-123',
+    isAuthBypassed: () => false,
   };
 });
 

@@ -13,6 +13,7 @@ vi.mock('@/stores/auth', () => ({
     isAuthenticated: () => false,
   }),
   getAccessToken: () => null,
+  isAuthBypassed: () => false,
 }));
 
 vi.mock('@/lib/api/mcp', () => ({

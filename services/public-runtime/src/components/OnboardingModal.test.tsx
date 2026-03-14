@@ -67,6 +67,7 @@ vi.mock('@/stores/auth', () => ({
     refreshProfile: mockRefreshProfile,
   }),
   getAccessToken: () => accessToken,
+  isAuthBypassed: () => false,
 }));
 
 vi.mock('@/lib/api/users', () => ({

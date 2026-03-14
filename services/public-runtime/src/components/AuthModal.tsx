@@ -24,7 +24,7 @@ function AuthModal(props: AuthModalProps) {
   return (
     <ModalShell open={props.open} onOpenChange={props.onOpenChange} contentClass={contentClass()}>
       <div class="modal-sheet-handle" aria-hidden="true" />
-      <div class="flex items-center justify-between mb-4">
+      <div class="flex items-center justify-between px-5 py-4">
         <h2 class="modal-section-title">
           {title()}
           <Show when={props.titleSuffix}>

@@ -21,6 +21,7 @@ vi.mock('./auth', () => ({
 
 vi.mock('@/stores/auth', () => ({
   getAccessToken: () => 'token-123',
+  isAuthBypassed: () => false,
 }));
 
 describe('drafts api', () => {

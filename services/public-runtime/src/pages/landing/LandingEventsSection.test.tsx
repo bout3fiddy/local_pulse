@@ -14,6 +14,7 @@ vi.mock('@/stores/auth', () => ({
     user: () => null,
   }),
   getAccessToken: () => null,
+  isAuthBypassed: () => false,
 }));
 
 const buildEvent = (posterId: string): EventSummary => ({

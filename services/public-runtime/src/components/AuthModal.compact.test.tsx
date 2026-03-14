@@ -11,6 +11,7 @@ vi.mock('@/stores/auth', () => ({
     loading: () => loadingValue,
     error: () => null,
   }),
+  isAuthBypassed: () => false,
 }));
 
 vi.mock('@solidjs/router', () => ({

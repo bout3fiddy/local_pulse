@@ -179,6 +179,7 @@ vi.mock('@/stores/auth', () => {
       authEvent,
     }),
     getAccessToken: () => null,
+    isAuthBypassed: () => false,
   };
 });
 

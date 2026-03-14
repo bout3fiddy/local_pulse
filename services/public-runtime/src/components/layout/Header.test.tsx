@@ -36,6 +36,7 @@ vi.mock('@/stores/auth', () => ({
     isAuthenticated: () => authState.isAuthenticated,
   }),
   signOut: () => signOutMock(),
+  isAuthBypassed: () => false,
 }));
 
 vi.mock('@/hooks/useMobile', () => ({

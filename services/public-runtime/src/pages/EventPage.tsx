@@ -8,9 +8,10 @@ import { createEventSummaryFromDetail, createEventPath, formatEventType } from '
 import { Header, Footer } from '@/components/layout';
 import DateBadge from '@/components/ui/DateBadge';
 import PosterMediaGallery from '@/components/PosterMediaGallery';
+import PulseScriptRenderer from '@/components/PulseScriptRenderer';
 import ShareModal from '@/components/ShareModal';
 import PulseEditor from '@/components/PulseEditor';
-import { Button, Spinner } from '@/components/ui';
+import { Spinner } from '@/components/ui';
 import { checkCanEdit } from '@/lib/api';
 
 // ---- Date formatting ----
@@ -61,13 +62,35 @@ function getEntityLocation(entity: Entity): string | null {
 
 function getEntityTypeLabel(entity: Entity): string {
   if (entity.entity_type === 'venue') return 'Venue';
-  if (entity.entity_type === 'artist') return 'Artist';
-  return entity.event_role ?? entity.entity_type;
+  if (entity.entity_type === 'artist' || entity.entity_type === 'musical_performer') return 'Artist';
+  if (entity.event_role) {
+    // Humanize: "musical_performer" → "Performer"
+    return entity.event_role.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+  }
+  return entity.entity_type.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+}
+
+/** Check if a description is just raw social media handles/metadata, not real content. */
+function isRawSocialMetadata(desc: string): boolean {
+  const lower = desc.toLowerCase();
+  // If it starts with social platform handles or contains "managed by", it's metadata
+  if (/^(instagram:|spotify:|soundcloud:|twitter:|facebook:|managed by)/i.test(desc.trim())) return true;
+  // If most of the text is @handles and platform names
+  const handleCount = (desc.match(/@\w+/g) || []).length;
+  if (handleCount >= 2 && desc.length < 200) return true;
+  return false;
 }
 
 function getEntitySubtitle(entity: Entity, isVenue: boolean): string | null {
   if (isVenue) return getEntityLocation(entity);
-  return entity.description ?? entity.event_role ?? null;
+  // Filter out raw social metadata from description
+  if (entity.description && !isRawSocialMetadata(entity.description)) {
+    return entity.description;
+  }
+  if (entity.event_role) {
+    return entity.event_role.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+  }
+  return null;
 }
 
 function getEntitySocialLinks(entity: Entity): Array<{ type: string; url: string }> {
@@ -98,7 +121,10 @@ function collectEventTags(detail: EventDetail): string[] {
   return tags.slice(0, 4);
 }
 
-// ---- About text: extract from description + pulse script ----
+// ---- About text: extract from pulse script header (before first ##) ----
+
+const SPOTIFY_URL_RE = /https?:\/\/(?:open\.)?spotify\.com\/(?:embed\/)?(?:artist|track|album|playlist)\/[a-zA-Z0-9]+/;
+const SOUNDCLOUD_URL_RE = /https?:\/\/(?:www\.)?soundcloud\.com\/[^\s]+/;
 
 /** Strip markdown inline syntax from text (links, bold, italic, entity refs). */
 function stripMarkdownInline(text: string): string {
@@ -109,26 +135,62 @@ function stripMarkdownInline(text: string): string {
     .replace(/`([^`]+)`/g, '$1');                 // `code` → code
 }
 
-function extractAboutText(detail: EventDetail): string[] {
-  // Primary source: event description
+/**
+ * Extract plain-text paragraphs from the pulse script header (before first ## section).
+ * Returns all paragraphs — caller picks paragraph[0] for hero, paragraph[1+] for about.
+ */
+function extractAboutParagraphs(detail: EventDetail): string[] {
+  // Primary: event.description (single paragraph)
   if (detail.event.description) return [stripMarkdownInline(detail.event.description)];
 
-  // Fallback: pull plain-text paragraphs from pulse script body
   const script = detail.poster.compiled_pulse_script;
   if (!script) return [];
 
+  // Only look at the header (before first ## section heading)
+  const sectionIdx = script.search(/^##\s+/m);
+  const header = sectionIdx > 0 ? script.slice(0, sectionIdx) : script;
+
   const paragraphs: string[] = [];
-  for (const line of script.split('\n')) {
+  for (const line of header.split('\n')) {
     const trimmed = line.trim();
     if (!trimmed) continue;
-    if (trimmed.startsWith('#')) continue;
-    if (trimmed.startsWith('-') && trimmed.includes('**')) continue;
-    if (trimmed.startsWith('!')) continue;
-    if (trimmed.startsWith('## Entity:')) break;
-    if (/^\*\*[^*]+:\*\*/.test(trimmed)) continue;
-    if (trimmed.length > 30) paragraphs.push(stripMarkdownInline(trimmed));
+    if (trimmed.startsWith('#')) continue;                     // title
+    if (trimmed.startsWith('-') && trimmed.includes('**')) continue; // metadata
+    if (/^\*\*[^*]+:\*\*/.test(trimmed)) continue;            // key-value
+    if (trimmed.startsWith('!') || trimmed.startsWith('[')) continue; // images/links
+    if (trimmed.length > 25) paragraphs.push(stripMarkdownInline(trimmed));
   }
-  return paragraphs.slice(0, 3);
+  return paragraphs;
+}
+
+/**
+ * Extract Spotify/SoundCloud embed URLs from anywhere in the pulse script.
+ * These get rendered as embeds in the about section.
+ */
+function extractEmbedUrls(detail: EventDetail): string[] {
+  const script = detail.poster.compiled_pulse_script;
+  if (!script) return [];
+  const urls: string[] = [];
+  for (const line of script.split('\n')) {
+    const spotifyMatch = SPOTIFY_URL_RE.exec(line);
+    if (spotifyMatch) urls.push(spotifyMatch[0]);
+    const scMatch = SOUNDCLOUD_URL_RE.exec(line);
+    if (scMatch) urls.push(scMatch[0]);
+  }
+  return urls;
+}
+
+/**
+ * Build a minimal markdown string for PulseScriptRenderer containing
+ * only the about paragraphs (2nd onwards) and any embed URLs.
+ */
+function buildAboutMarkdown(paragraphs: string[], embedUrls: string[]): string {
+  const parts: string[] = [];
+  // Skip first paragraph (used in hero), take rest
+  paragraphs.slice(1).forEach((p) => parts.push(p));
+  // Append embed URLs as bare lines so PulseScriptRenderer detects them
+  embedUrls.forEach((url) => parts.push('', url));
+  return parts.join('\n\n');
 }
 
 // ---- SVG icons ----
@@ -187,7 +249,7 @@ function entityAvatarColor(name: string): string {
   return colors[Math.abs(hash) % colors.length];
 }
 
-function EntityRow(props: { entity: Entity; isVenue?: boolean }) {
+function EntityRow(props: { entity: Entity; isVenue?: boolean; onClick?: () => void }) {
   const avatarUrl = () => getEntityAvatarUrl(props.entity);
   const subtitle = () => getEntitySubtitle(props.entity, !!props.isVenue);
   const typeLabel = () => getEntityTypeLabel(props.entity);
@@ -195,7 +257,7 @@ function EntityRow(props: { entity: Entity; isVenue?: boolean }) {
   const isRound = () => !props.isVenue;
 
   return (
-    <div class="event-page-entity-row">
+    <div class="event-page-entity-row" onClick={() => props.onClick?.()}>
       <div
         class="event-page-entity-avatar"
         classList={{ 'event-page-entity-avatar--round': isRound() }}
@@ -226,6 +288,111 @@ function EntityRow(props: { entity: Entity; isVenue?: boolean }) {
         </For>
       </div>
       <div class="event-page-entity-chevron"><ChevronRightIcon /></div>
+    </div>
+  );
+}
+
+// ---- Entity Sheet (expanded entity detail) ----
+
+function EntitySheet(props: {
+  entity: Entity;
+  isVenue?: boolean;
+  onClose: () => void;
+  relatedEvents?: EventSummary[];
+}) {
+  const avatarUrl = () => getEntityAvatarUrl(props.entity);
+  const location = () => getEntityLocation(props.entity);
+  const typeLabel = () => getEntityTypeLabel(props.entity);
+  const links = () => getEntitySocialLinks(props.entity);
+  const description = () => {
+    const d = props.entity.description;
+    if (!d || isRawSocialMetadata(d)) return null;
+    return d;
+  };
+  const upcomingLabel = () =>
+    props.isVenue ? `Upcoming at ${props.entity.name}` : `More from ${props.entity.name}`;
+
+  const handleOverlayClick = (e: MouseEvent) => {
+    if (e.target === e.currentTarget) props.onClose();
+  };
+
+  return (
+    <div class="entity-sheet-overlay" onClick={handleOverlayClick}>
+      <div class="entity-sheet">
+        {/* Header */}
+        <div class="entity-sheet-header">
+          <span class="entity-sheet-type">{typeLabel()}</span>
+          <button type="button" class="entity-sheet-close" onClick={props.onClose} aria-label="Close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Info */}
+        <div class="entity-sheet-info">
+          <h2 class="entity-sheet-name">{props.entity.name}</h2>
+          <Show when={location()}>
+            <div class="entity-sheet-location">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" /><circle cx="12" cy="10" r="3" />
+              </svg>
+              <span>{location()}</span>
+            </div>
+          </Show>
+          <Show when={description()}>
+            <p class="entity-sheet-description">{description()}</p>
+          </Show>
+        </div>
+
+        {/* Social action buttons */}
+        <Show when={links().length > 0}>
+          <div class="entity-sheet-actions">
+            <For each={links()}>
+              {(link) => (
+                <a class="entity-sheet-action-btn" href={link.url} target="_blank" rel="noopener noreferrer">
+                  {link.type === 'instagram' ? <InstagramIcon /> :
+                   link.type === 'maps' ? (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" /><circle cx="12" cy="10" r="3" />
+                    </svg>
+                   ) : (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <circle cx="12" cy="12" r="10" /><line x1="2" y1="12" x2="22" y2="12" /><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z" />
+                    </svg>
+                   )}
+                  <span>{link.type === 'instagram' ? 'Instagram' : link.type === 'maps' ? 'Directions' : 'Website'}</span>
+                </a>
+              )}
+            </For>
+          </div>
+        </Show>
+
+        {/* Upcoming events at this venue/by this artist */}
+        <Show when={props.relatedEvents && props.relatedEvents.length > 0}>
+          <div class="entity-sheet-upcoming">
+            <span class="entity-sheet-upcoming-label">{upcomingLabel()}</span>
+            <For each={props.relatedEvents}>
+              {(ev) => (
+                <a class="entity-sheet-event-row" href={createEventPath(ev)}>
+                  <div class="entity-sheet-date-badge">
+                    <DateBadge datetime={ev.event_datetime} datetimes={ev.event_datetimes} />
+                  </div>
+                  <div class="entity-sheet-event-info">
+                    <span class="entity-sheet-event-title">{ev.title}</span>
+                    <Show when={ev.event_type}>
+                      <span class="entity-sheet-event-type">{ev.event_type}</span>
+                    </Show>
+                  </div>
+                  <div class="entity-sheet-event-chevron"><ChevronRightIcon /></div>
+                </a>
+              )}
+            </For>
+          </div>
+        </Show>
+
+        <div class="entity-sheet-spacer" />
+      </div>
     </div>
   );
 }
@@ -274,6 +441,7 @@ function EventPage() {
   const { isAuthenticated } = useAuth();
   const [showShareModal, setShowShareModal] = createSignal(false);
   const [showEditor, setShowEditor] = createSignal(false);
+  const [selectedEntity, setSelectedEntity] = createSignal<{ entity: Entity; isVenue: boolean } | null>(null);
 
   const [detail, { refetch: refetchDetail }] = createResource(
     () => ({ slug: params.eventSlug, citySlug: params.citySlug ?? null, token: getAccessToken() || undefined }),
@@ -320,27 +488,34 @@ function EventPage() {
     if (d?.venue?.google_places?.city) return d.venue.google_places.city;
     const s = eventSummary();
     if (s?.venue_city) return s.venue_city;
-    // Fallback: extract city from location string (last comma-separated part)
-    const loc = d?.event.location ?? s?.location;
-    if (loc) {
-      const parts = loc.split(',');
-      return parts.length > 1 ? parts[parts.length - 1].trim() : parts[0].trim();
+    // Use city slug from URL (clean, no postal codes)
+    if (params.citySlug) {
+      return params.citySlug.charAt(0).toUpperCase() + params.citySlug.slice(1);
     }
     return null;
   });
   const fullDate = createMemo(() => formatFullDate(datetime()));
   const timeRange = createMemo(() => formatTimeRange(datetime()));
-  const aboutParagraphs = createMemo(() => detail() ? extractAboutText(detail()!) : []);
+  const aboutParagraphs = createMemo(() => detail() ? extractAboutParagraphs(detail()!) : []);
+  const embedUrls = createMemo(() => detail() ? extractEmbedUrls(detail()!) : []);
+  // Markdown for PulseScriptRenderer: paragraphs 2+ plus any embed URLs
+  const aboutMarkdown = createMemo(() => buildAboutMarkdown(aboutParagraphs(), embedUrls()));
   const venue = createMemo(() => detail()?.venue ?? null);
   const performers = createMemo(() => detail()?.performers ?? []);
   const hasEntities = createMemo(() => !!venue() || performers().length > 0);
 
-  // Similar events: same city, exclude self
+  // Similar events: same city, exclude self.
+  // Use citySlug from URL as primary source since venue.google_places.city is often null.
+  const similarCity = createMemo(() => {
+    if (params.citySlug) return params.citySlug;
+    return venueCity();
+  });
+
   const [similarEvents] = createResource(
     () => {
       const s = eventSummary();
       if (!s) return null;
-      const city = venueCity();
+      const city = similarCity();
       return city ? { city, excludeId: s.poster_id } : null;
     },
     async (input) => {
@@ -362,7 +537,8 @@ function EventPage() {
     <div class="event-page">
       <Header backLabel="Back to events" onBack={handleBack} />
 
-      {/* Hero */}
+      {/* Hero — only render when loading or data exists */}
+      <Show when={detail() || detail.loading}>
       <div class="event-page-hero">
         <div class="event-page-bound event-page-hero-inner">
           <div class="event-page-poster">
@@ -449,19 +625,21 @@ function EventPage() {
           </div>
         </div>
       </div>
+      </Show>
 
       {/* Content (main + sidebar) */}
       <Show when={detail()}>
         <div class="event-page-bound event-page-content-inner">
           <div class="event-page-main">
-            {/* About */}
-            <Show when={aboutParagraphs().length > 0}>
+            {/* About — paragraphs 2+ from header, plus Spotify/SoundCloud embeds */}
+            <Show when={aboutMarkdown().trim()}>
               <div class="event-page-section">
                 <span class="event-page-section-label">About this event</span>
                 <div class="event-page-section-body">
-                  <For each={aboutParagraphs()}>
-                    {(p) => <p>{p}</p>}
-                  </For>
+                  <PulseScriptRenderer
+                    markdown={aboutMarkdown()}
+                    skipEntities={true}
+                  />
                 </div>
               </div>
             </Show>
@@ -484,8 +662,8 @@ function EventPage() {
               <div class="event-page-section">
                 <span class="event-page-section-label">People & Places</span>
                 <div class="event-page-entities">
-                  <Show when={venue()}><EntityRow entity={venue()!} isVenue={true} /></Show>
-                  <For each={performers()}>{(p) => <EntityRow entity={p} />}</For>
+                  <Show when={venue()}><EntityRow entity={venue()!} isVenue={true} onClick={() => setSelectedEntity({ entity: venue()!, isVenue: true })} /></Show>
+                  <For each={performers()}>{(p) => <EntityRow entity={p} onClick={() => setSelectedEntity({ entity: p, isVenue: false })} />}</For>
                 </div>
               </div>
             </Show>
@@ -504,11 +682,14 @@ function EventPage() {
         </div>
       </Show>
 
-      {/* Loading / not found */}
+      {/* Not found — clean centered state */}
       <Show when={!detail() && !detail.loading}>
-        <div class="flex flex-col items-center justify-center py-20 gap-6">
-          <div class="font-mono text-sm text-fg-tertiary tracking-widest uppercase">Event not found</div>
-          <Button variant="action" size="sm" onClick={handleBack}>Back to events</Button>
+        <div class="flex flex-col items-center justify-center flex-1 py-24 gap-5" style="min-height: 50vh">
+          <span class="font-mono text-xs tracking-widest uppercase" style="color: #B8ADA3; letter-spacing: 0.12em">Event not found</span>
+          <button type="button" class="event-page-back-btn" onClick={handleBack}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+            Back to events
+          </button>
         </div>
       </Show>
 
@@ -523,6 +704,14 @@ function EventPage() {
           onClose={() => setShowEditor(false)}
           onSaveSuccess={() => { void refetchDetail(); }}
           isPublished={eventSummary()?.published !== false}
+        />
+      </Show>
+      <Show when={selectedEntity()}>
+        <EntitySheet
+          entity={selectedEntity()!.entity}
+          isVenue={selectedEntity()!.isVenue}
+          onClose={() => setSelectedEntity(null)}
+          relatedEvents={similarEvents()}
         />
       </Show>
 

@@ -32,6 +32,7 @@ vi.mock('@/lib/api/events', () => ({
 
 vi.mock('@/stores/auth', () => ({
   getAccessToken: () => 'token-123',
+  isAuthBypassed: () => false,
 }));
 
 vi.mock('@/lib/cache/eventDetails', () => ({

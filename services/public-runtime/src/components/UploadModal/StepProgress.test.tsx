@@ -5,6 +5,7 @@ import type { UploadMediaItem } from './types';
 
 vi.mock('@/stores/auth', () => ({
   getAccessToken: () => 'token-123',
+  isAuthBypassed: () => false,
 }));
 
 vi.mock('@/lib/api/drafts', () => ({
