@@ -1,8 +1,6 @@
 import { Show } from 'solid-js';
 import type { Component } from 'solid-js';
 import { EmptyState, ErrorState } from '@/components/PosterGrid';
-import SearchResultsSearchBar from '@/components/SearchResultsSearchBar';
-import SearchResultsHeader from '@/components/SearchResultsHeader';
 import EventFilterTabs, { type FilterTab, type EventTypeTab } from '@/components/EventFilterTabs';
 import EventGallery from '@/components/EventGallery';
 import SearchIntentChips, { type SearchTimeIntent } from '@/components/SearchIntentChips';
@@ -72,6 +70,7 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
         showTimeIntentTabs={!!search().onTimeIntentChange}
         searchTimeIntent={search().timeIntent ?? null}
         onSearchTimeIntentChange={search().onTimeIntentChange}
+        searchCount={search().active ? search().count : undefined}
       />
     </Show>
   );
@@ -83,32 +82,10 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
         classList={{ 'landing-events-inner--search': search().view }}
       >
         <Show when={!search().view}>
-          <header class="events-section-header">
-            <h2 class="events-section-title">
-              {props.cityContextLabel
-                ? `Browse Events in ${props.cityContextLabel}`
-                : 'Browse Events'}
-            </h2>
-            <p class="events-section-subtitle">
-              {props.cityContextLabel
-                ? `Fresh picks and upcoming happenings around ${props.cityContextLabel}`
-                : "Pick a vibe and discover what's happening near you"}
-            </p>
-            {renderFilterTabs()}
-          </header>
+          {renderFilterTabs()}
         </Show>
         <Show when={search().active}>
           <div class="search-results-toolbar">
-            <Show when={search().onInput && search().onSubmit && search().onClear}>
-              <SearchResultsSearchBar
-                query={search().inputValue}
-                onInput={search().onInput!}
-                onSubmit={search().onSubmit!}
-                onCancel={search().onClear!}
-                submitDisabled={search().submitDisabled}
-                autoFocus={false}
-              />
-            </Show>
             <Show
               when={
                 search().onTimeIntentChange &&
@@ -125,12 +102,6 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
                 onCityChange={search().onCityChange!}
                 showTimeIntents={false}
                 disabled={search().loading}
-              />
-            </Show>
-            <Show when={search().query}>
-              <SearchResultsHeader
-                query={search().query}
-                count={search().count}
               />
             </Show>
             {renderFilterTabs()}

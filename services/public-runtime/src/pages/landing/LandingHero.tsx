@@ -23,7 +23,7 @@ const LandingHero: Component<LandingHeroProps> = (props) => {
       <div class="landing-hero-content">
         <h1 class="hero-title">Discover your city's pulse</h1>
         <p class="hero-subtitle">
-          Browse hip sub-cultural events, workshops, communities and more ...
+          Sub-cultural events, workshops, communities and more
         </p>
         <form class="hero-search-row" onSubmit={handleSubmit}>
           <div class="hero-search-pill">
@@ -51,14 +51,14 @@ const LandingHero: Component<LandingHeroProps> = (props) => {
                 Clear
               </button>
             </Show>
+            <button
+              type="submit"
+              class="hero-btn-explore"
+              disabled={props.submitDisabled}
+            >
+              {props.searchActive ? 'Search' : 'Explore'}
+            </button>
           </div>
-          <button
-            type="submit"
-            class="hero-btn-explore"
-            disabled={props.submitDisabled}
-          >
-            {props.searchActive ? 'Search' : 'Explore'}
-          </button>
         </form>
       </div>
     </section>

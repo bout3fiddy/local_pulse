@@ -28,6 +28,7 @@ interface FilterChipTrackProps {
   layoutDependency?: () => unknown;
   role?: JSX.HTMLAttributes<HTMLElement>['role'];
   ariaLabel?: string;
+  prefixLabel?: string;
 }
 
 const VARIANT_TRACK_CLASS: Record<ChipVariant, string> = {
@@ -107,6 +108,10 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
             width: `${indicatorPos().width}px`,
           }}
         />
+      </Show>
+
+      <Show when={props.prefixLabel}>
+        <span class="filter-chip-track-count" aria-live="polite">{props.prefixLabel}</span>
       </Show>
 
       <For each={props.items}>

@@ -19,6 +19,7 @@ interface EventFilterTabsProps {
   showTimeIntentTabs?: boolean;
   searchTimeIntent?: SearchTimeIntent | null;
   onSearchTimeIntentChange?: (intent: SearchTimeIntent | null) => void;
+  searchCount?: number;
 }
 
 function HeartIcon() {
@@ -75,27 +76,16 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
       },
     ];
 
-    if (canToggleTimeIntent()) {
-      next.push(
-        {
-          key: 'today',
-          label: 'Today',
-          active: props.searchTimeIntent === 'today',
-          role: 'tab',
-          ariaSelected: props.searchTimeIntent === 'today',
-          class: 'event-filter-tab--muted',
-          onClick: () => toggleTimeIntent('today'),
-        },
-        {
-          key: 'weekend',
-          label: 'Weekends',
-          active: props.searchTimeIntent === 'weekend',
-          role: 'tab',
-          ariaSelected: props.searchTimeIntent === 'weekend',
-          class: 'event-filter-tab--muted',
-          onClick: () => toggleTimeIntent('weekend'),
-        }
-      );
+    // Event type tabs first (Music, Workshops, Community, etc.)
+    for (const eventTypeTab of props.eventTypeTabs ?? []) {
+      next.push({
+        key: eventTypeTab.type,
+        label: eventTypeTab.label,
+        active: isActive(eventTypeTab.type),
+        role: 'tab',
+        ariaSelected: isActive(eventTypeTab.type),
+        onClick: () => props.onTabChange(eventTypeTab.type),
+      });
     }
 
     next.push(
@@ -109,6 +99,20 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
         onClick: () => props.onTabChange(PAST_EVENTS_TAB),
       }
     );
+
+    if (canToggleTimeIntent()) {
+      next.push(
+        {
+          key: 'weekend',
+          label: 'This weekend',
+          active: props.searchTimeIntent === 'weekend',
+          role: 'tab',
+          ariaSelected: props.searchTimeIntent === 'weekend',
+          class: 'event-filter-tab--muted',
+          onClick: () => toggleTimeIntent('weekend'),
+        }
+      );
+    }
 
     if (props.showLikesTab) {
       next.push({
@@ -126,17 +130,6 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
       });
     }
 
-    for (const eventTypeTab of props.eventTypeTabs ?? []) {
-      next.push({
-        key: eventTypeTab.type,
-        label: eventTypeTab.label,
-        active: isActive(eventTypeTab.type),
-        role: 'tab',
-        ariaSelected: isActive(eventTypeTab.type),
-        onClick: () => props.onTabChange(eventTypeTab.type),
-      });
-    }
-
     return next;
   });
 
@@ -148,6 +141,7 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
       layoutDependency={layoutDependency}
       role="tablist"
       ariaLabel="Event filters"
+      prefixLabel={props.searchCount !== undefined ? `${props.searchCount} event${props.searchCount !== 1 ? 's' : ''}` : undefined}
     />
   );
 };

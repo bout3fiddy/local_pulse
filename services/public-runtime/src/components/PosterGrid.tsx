@@ -276,13 +276,13 @@ function PosterGrid(props: PosterGridProps) {
         </div>
         <Show when={showMoreButton()}>
           <div class="poster-grid-show-more">
-            <Button
-              variant="secondary"
+            <button
+              type="button"
               class="poster-grid-show-more-btn"
               onClick={handleShowMore}
             >
               Show More Events
-            </Button>
+            </button>
           </div>
         </Show>
         <Show when={infiniteScrollEnabled() && hasMore()}>

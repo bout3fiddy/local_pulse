@@ -938,7 +938,7 @@
 
   /* Background colors */
   --color-bg-primary: #fffaf5;
-  --color-bg-secondary: #f7f2ed;
+  --color-bg-secondary: #f5efe7;
   --color-bg-tertiary: #ebe6e1;
   --color-bg-disabled: #e5eaea;
 
@@ -1153,7 +1153,7 @@
   --radius-default: 10px;
   --radius-lg: 16px;
   --radius-full: 9999px;
-  --masonry-gap: 16px;
+  --masonry-gap: 12px;
   --masonry-row-height: 8px;
   --masonry-column-min: 220px;
   --masonry-column-max: 320px;

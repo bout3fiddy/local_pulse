@@ -124,7 +124,7 @@
     font-family: var(--font-logo), sans-serif;
     font-size: 1.25rem;
     font-weight: 700;
-    color: var(--color-fg-primary);
+    color: #1F1814;
   }
 
   .header-logo:focus-visible {
