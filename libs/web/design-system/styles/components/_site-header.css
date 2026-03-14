@@ -354,8 +354,21 @@
     .header-logo-primary {
       font-size: 15px;
     }
+
     .header-logo-accent {
       font-size: 17px;
+    }
+
+    .header-publish-btn {
+      display: none;
+    }
+
+    .header-cta {
+      display: none;
+    }
+
+    .header-actions {
+      gap: 0.5rem;
     }
   }
 }

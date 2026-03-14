@@ -23,7 +23,8 @@ const LandingHero: Component<LandingHeroProps> = (props) => {
       <div class="landing-hero-content">
         <h1 class="hero-title">Discover your city's pulse</h1>
         <p class="hero-subtitle">
-          Sub-cultural events, workshops, communities and more
+          <span class="hero-subtitle-full">Sub-cultural events, workshops, communities and more</span>
+          <span class="hero-subtitle-short">Sub-cultural events, workshops and more</span>
         </p>
         <form class="hero-search-row" onSubmit={handleSubmit}>
           <div class="hero-search-pill">

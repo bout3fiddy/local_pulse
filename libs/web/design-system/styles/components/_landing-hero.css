@@ -32,10 +32,22 @@
     max-width: 600px;
   }
 
+  .hero-subtitle-short {
+    display: none;
+  }
+
   @media (max-width: 640px) {
     .hero-subtitle {
       font-size: 12px;
       line-height: 16px;
+    }
+
+    .hero-subtitle-full {
+      display: none;
+    }
+
+    .hero-subtitle-short {
+      display: inline;
     }
   }
 
