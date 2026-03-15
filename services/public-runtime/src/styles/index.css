@@ -14,10 +14,8 @@
 @import '../../../../libs/web/design-system/styles/components/_date-badge.css';
 @import '../../../../libs/web/design-system/styles/components/_footer.css';
 @import '../../../../libs/web/design-system/styles/components/_site-header.css';
-@import '../../../../libs/web/design-system/styles/components/_event-expansion.css';
 @import '../../../../libs/web/design-system/styles/components/_landing-hero.css';
 @import '../../../../libs/web/design-system/styles/components/_poster-surfaces.css';
-@import '../../../../libs/web/design-system/styles/components/_pulse-script-rendered.css';
 @import '../../../../libs/web/design-system/styles/components/_event-page.css';
 @import '../../../../libs/web/design-system/styles/views/_legal.css';
 @layer base {

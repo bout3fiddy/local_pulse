@@ -118,9 +118,7 @@ vi.mock('@/components/OnboardingModal', () => ({
   default: () => <div data-testid="onboarding-modal" />,
 }));
 
-vi.mock('@/components/EventExpansion', () => ({
-  default: () => null,
-}));
+
 
 vi.mock('@/components/UploadModal', () => ({
   default: () => <div data-testid="upload-modal" />,

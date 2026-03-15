@@ -117,9 +117,7 @@ vi.mock('@/components/OnboardingModal', () => ({
   default: () => <div data-testid="onboarding-modal" />,
 }));
 
-vi.mock('@/components/EventExpansion', () => ({
-  default: () => <div data-testid="event-expansion" />,
-}));
+
 
 vi.mock('@/components/AuthPopover', () => ({
   default: (props: { trigger: JSX.Element }) => <div>{props.trigger}</div>,

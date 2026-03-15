@@ -16,9 +16,7 @@ vi.mock('@kobalte/core/dialog', () => {
   return { Dialog };
 });
 
-vi.mock('@/components/EventExpansion', () => ({
-  default: () => <div data-testid="event-expansion" />,
-}));
+
 
 vi.mock('./DraftsSidebar', () => ({
   default: () => <div data-testid="drafts-sidebar" />,

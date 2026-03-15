@@ -13,12 +13,10 @@ import {
 import { Header, Footer } from '@/components/layout';
 import DateBadge from '@/components/ui/DateBadge';
 import PosterMediaGallery from '@/components/PosterMediaGallery';
-import PulseScriptRenderer from '@/components/PulseScriptRenderer';
 import ShareModal from '@/components/ShareModal';
 import PulseEditor from '@/components/PulseEditor';
 import { Spinner } from '@/components/ui';
 import { checkCanEdit } from '@/lib/api';
-import { sanitizeUrl } from '@/lib/pulse-script/utils';
 
 // ---- Date formatting (thin wrappers around utils/date) ----
 
@@ -56,7 +54,14 @@ function getEntityLocation(entity: Entity): string | null {
   const gp = entity.google_places;
   if (!gp) return null;
   if (gp.city && gp.country) return `${gp.city}, ${gp.country}`;
-  return gp.city ?? gp.address ?? null;
+  if (gp.city) return gp.city;
+  return gp.address ?? null;
+}
+
+/** Build a Google Maps search URL from venue name + city. */
+function buildGoogleMapsSearchUrl(venueName: string, city?: string | null): string {
+  const q = city ? `${venueName}, ${city}` : venueName;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
 }
 
 function getEntityTypeLabel(entity: Entity): string {
@@ -91,9 +96,15 @@ function getEntitySubtitle(entity: Entity, isVenue: boolean): string | null {
   return null;
 }
 
+const DANGEROUS_SCHEMES = ['javascript:', 'data:', 'vbscript:'];
+
 function safeUrl(url: string): string | null {
-  const safe = sanitizeUrl(url);
-  return safe === '#' ? null : safe;
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase().replace(/\s/g, '');
+  if (DANGEROUS_SCHEMES.some((s) => lower.startsWith(s))) return null;
+  return trimmed;
 }
 
 function getEntitySocialLinks(entity: Entity): Array<{ type: string; url: string }> {
@@ -112,7 +123,12 @@ function getEntitySocialLinks(entity: Entity): Array<{ type: string; url: string
   push('facebook', sm?.facebook);
   push('website', sm?.website);
   if (!links.some((l) => l.type === 'website')) push('website', entity.google_places?.website);
-  push('maps', entity.google_places?.google_maps_uri);
+  // Maps link: simple Google Maps search with venue name + city
+  if (entity.google_places) {
+    const gp = entity.google_places;
+    const mapsUrl = buildGoogleMapsSearchUrl(gp.name ?? entity.name, gp.city);
+    links.push({ type: 'maps', url: mapsUrl });
+  }
   return links;
 }
 
@@ -127,6 +143,44 @@ function collectEventTags(detail: EventDetail): string[] {
     if (!tags.includes(a)) tags.push(a);
   });
   return tags.slice(0, 4);
+}
+
+// ---- Entity description extraction from pulse script ----
+
+/**
+ * Extract description paragraphs for a named entity from the compiled pulse script.
+ * Looks for `## Entity: {name}` sections and returns the prose paragraphs within.
+ */
+function extractEntityDescriptionFromScript(script: string | null | undefined, entityName: string): string | null {
+  if (!script) return null;
+
+  // Find the "## Entity: {name}" section (case-insensitive match on entity name)
+  const escapedName = entityName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const sectionRe = new RegExp(`^##\\s+Entity:\\s*${escapedName}\\s*$`, 'im');
+  const match = sectionRe.exec(script);
+  if (!match) return null;
+
+  // Extract content between this heading and the next ## heading (or end of script)
+  const startIdx = match.index + match[0].length;
+  const nextSection = script.slice(startIdx).search(/^##\s+/m);
+  const sectionContent = nextSection > 0
+    ? script.slice(startIdx, startIdx + nextSection)
+    : script.slice(startIdx);
+
+  // Collect prose paragraphs — skip metadata lines, links, and short lines
+  const paragraphs: string[] = [];
+  for (const line of sectionContent.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (trimmed.startsWith('#')) continue;
+    if (trimmed.startsWith('-') && trimmed.includes('**')) continue;  // metadata bullets
+    if (/^\*\*[^*]+:\*\*/.test(trimmed)) continue;                   // key-value pairs
+    if (/^\[.*\]\(.*\)$/.test(trimmed)) continue;                    // standalone links
+    if (trimmed.length < 20) continue;
+    paragraphs.push(stripMarkdownInline(trimmed));
+  }
+
+  return paragraphs.length > 0 ? paragraphs.join('\n\n') : null;
 }
 
 // ---- About text: extract from pulse script header (before first ##) ----
@@ -188,17 +242,86 @@ function extractEmbedUrls(detail: EventDetail): string[] {
   return urls;
 }
 
+// ---- Lightweight inline markdown renderer ----
+
+const TAG_COLORS = ['#3A5A6B', '#B2491F', '#B2491F', '#2D5A3D', '#8A6E2F', '#4A6B5A'];
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 /**
- * Build a minimal markdown string for PulseScriptRenderer containing
- * only the about paragraphs (2nd onwards) and any embed URLs.
+ * Render inline markdown: **bold** → colored tag pills, *italic* → colored text.
+ * Returns sanitized HTML string.
  */
-function buildAboutMarkdown(paragraphs: string[], embedUrls: string[]): string {
-  const parts: string[] = [];
-  // Skip first paragraph (used in hero), take rest
-  paragraphs.slice(1).forEach((p) => parts.push(p));
-  // Append embed URLs as bare lines so PulseScriptRenderer detects them
-  embedUrls.forEach((url) => parts.push('', url));
-  return parts.join('\n\n');
+function renderInlineMarkdown(text: string): string {
+  let tagIdx = 0;
+  let emIdx = 0;
+  let html = escapeHtml(text);
+  // **bold** → colored tag pill
+  html = html.replace(/\*\*([^*]+)\*\*/g, () => {
+    const color = TAG_COLORS[tagIdx % TAG_COLORS.length];
+    tagIdx++;
+    return `<span class="event-page-inline-tag" style="color:${color}">$1</span>`;
+  });
+  // Rerun to get the captured group since replace callback lost it
+  tagIdx = 0;
+  html = escapeHtml(text);
+  html = html.replace(/\*\*([^*]+)\*\*/g, (_, content) => {
+    const color = TAG_COLORS[tagIdx % TAG_COLORS.length];
+    tagIdx++;
+    return `<span class="event-page-inline-tag" style="color:${color}">${content}</span>`;
+  });
+  // *italic* → colored emphasis (not real italic)
+  html = html.replace(/\*([^*]+)\*/g, (_, content) => {
+    const color = TAG_COLORS[emIdx % TAG_COLORS.length];
+    emIdx++;
+    return `<span class="event-page-inline-em" style="color:${color}">${content}</span>`;
+  });
+  return html;
+}
+
+/** Build Spotify embed URL from an open.spotify.com URL. */
+function buildSpotifyEmbedUrl(url: string): string | null {
+  const match = url.match(/spotify\.com\/(?:embed\/)?(artist|track|album|playlist)\/([a-zA-Z0-9]+)/);
+  if (!match) return null;
+  return `https://open.spotify.com/embed/${match[1]}/${match[2]}?utm_source=generator&theme=0`;
+}
+
+/** Build SoundCloud embed URL. */
+function buildSoundCloudEmbedUrl(url: string): string | null {
+  // Already an embed URL
+  const embedMatch = url.match(/w\.soundcloud\.com\/player\/\?url=([^&]+)/);
+  if (embedMatch) return url;
+  // Regular soundcloud URL
+  const scMatch = url.match(/soundcloud\.com\/([a-zA-Z0-9_-]+(?:\/(?:sets\/)?[a-zA-Z0-9_-]+)?)/);
+  if (!scMatch) return null;
+  return `https://w.soundcloud.com/player/?url=${encodeURIComponent(`https://soundcloud.com/${scMatch[1]}`)}&color=%23704214&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false`;
+}
+
+/** Lightweight embed iframe for Spotify/SoundCloud URLs. */
+function EmbedIframe(props: { url: string }) {
+  const embedSrc = () => {
+    if (SPOTIFY_URL_RE.test(props.url)) return buildSpotifyEmbedUrl(props.url);
+    if (SOUNDCLOUD_URL_RE.test(props.url)) return buildSoundCloudEmbedUrl(props.url);
+    return null;
+  };
+  const isSpotify = () => SPOTIFY_URL_RE.test(props.url);
+
+  return (
+    <Show when={embedSrc()}>
+      <div class="event-page-embed">
+        <iframe
+          src={embedSrc()!}
+          width="100%"
+          height={isSpotify() ? '352' : '166'}
+          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+          loading="lazy"
+          style="border-radius: 12px; border: 0;"
+        />
+      </div>
+    </Show>
+  );
 }
 
 // ---- SVG icons ----
@@ -376,19 +499,22 @@ function EntitySheet(props: {
   isVenue?: boolean;
   onClose: () => void;
   relatedEvents?: EventSummary[];
+  pulseScript?: string | null;
 }) {
   const avatarUrl = () => getEntityAvatarUrl(props.entity);
   const location = () => getEntityLocation(props.entity);
   const typeLabel = () => getEntityTypeLabel(props.entity);
   const links = () => getEntitySocialLinks(props.entity);
   const description = () => {
+    // Primary: rich description from pulse script entity section
+    const scriptDesc = extractEntityDescriptionFromScript(props.pulseScript, props.entity.name);
+    if (scriptDesc) return scriptDesc;
+    // Fallback: entity.description from DB (if not raw social metadata)
     const d = props.entity.description;
     if (d && !isRawSocialMetadata(d)) return d;
-    // Fallback: Google Knowledge Graph description
-    const kg = props.entity.google_kg;
-    const kgDesc = (kg?.detailedDescription as Record<string, string> | undefined)?.articleBody
-      ?? (kg?.description as string | undefined);
-    if (kgDesc && typeof kgDesc === 'string' && kgDesc.length > 10) return kgDesc;
+    // Fallback: SoundCloud description
+    const scDesc = props.entity.soundcloud?.description;
+    if (scDesc && typeof scDesc === 'string' && scDesc.length > 10 && !isRawSocialMetadata(scDesc)) return scDesc;
     // Fallback: Spotify genres as a short bio line
     const genres = props.entity.spotify?.genres;
     if (genres && genres.length > 0) return genres.slice(0, 3).join(', ');
@@ -437,7 +563,11 @@ function EntitySheet(props: {
             </div>
           </Show>
           <Show when={description()}>
-            <p class="entity-sheet-description">{description()}</p>
+            <div class="entity-sheet-description">
+              <For each={description()!.split('\n\n')}>
+                {(para) => <p>{para}</p>}
+              </For>
+            </div>
           </Show>
         </div>
 
@@ -598,7 +728,12 @@ function EventPage() {
   const posterMedia = createMemo(() => detail()?.poster_media ?? []);
   const datetime = createMemo(() => detail()?.event.event_datetime ?? null);
   const datetimes = createMemo(() => detail()?.event.event_datetimes ?? null);
-  const venueMapsUrl = createMemo(() => safeUrl(detail()?.venue?.google_places?.google_maps_uri ?? ''));
+  const venueMapsUrl = createMemo(() => {
+    const name = detail()?.venue?.name ?? eventSummary()?.venue_name;
+    if (!name) return null;
+    const city = detail()?.venue?.google_places?.city ?? venueCity();
+    return buildGoogleMapsSearchUrl(name, city);
+  });
   const ticketingUrl = createMemo(() => safeUrl(detail()?.poster?.ticketing_url ?? ''));
   const tags = createMemo(() => detail() ? collectEventTags(detail()!) : []);
   const venueName = createMemo(() => detail()?.venue?.name ?? eventSummary()?.venue_name ?? null);
@@ -620,8 +755,7 @@ function EventPage() {
   const timeRange = createMemo(() => formatTimeRange(datetime()));
   const aboutParagraphs = createMemo(() => detail() ? extractAboutParagraphs(detail()!) : []);
   const embedUrls = createMemo(() => detail() ? extractEmbedUrls(detail()!) : []);
-  // Markdown for PulseScriptRenderer: paragraphs 2+ plus any embed URLs
-  const aboutMarkdown = createMemo(() => buildAboutMarkdown(aboutParagraphs(), embedUrls()));
+  const aboutExtraParagraphs = createMemo(() => aboutParagraphs().slice(1));
   const venue = createMemo(() => detail()?.venue ?? null);
   const performers = createMemo(() => detail()?.performers ?? []);
   const hasEntities = createMemo(() => !!venue() || performers().length > 0);
@@ -725,7 +859,12 @@ function EventPage() {
               {/* Actions */}
               <div class="event-page-actions">
                 <Show when={ticketingUrl()}>
-                  <a class="event-page-btn-primary" href={ticketingUrl()!} target="_blank" rel="noopener noreferrer">Get Tickets</a>
+                  <a class="event-page-btn-primary" href={ticketingUrl()!} target="_blank" rel="noopener noreferrer">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M16.5 6v.75m0 3v.75m0 3v.75m0 3V18m-9-5.25h5.25M7.5 15h3M3.375 5.25c-.621 0-1.125.504-1.125 1.125v3.026a2.999 2.999 0 010 5.198v3.026c0 .621.504 1.125 1.125 1.125h17.25c.621 0 1.125-.504 1.125-1.125v-3.026a2.999 2.999 0 010-5.198V6.375c0-.621-.504-1.125-1.125-1.125H3.375z" />
+                    </svg>
+                    Score Tickets
+                  </a>
                 </Show>
                 <button type="button" class="event-page-btn-secondary">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z" /></svg>
@@ -755,14 +894,16 @@ function EventPage() {
         <div class="event-page-bound event-page-content-inner">
           <div class="event-page-main">
             {/* About — paragraphs 2+ from header, plus Spotify/SoundCloud embeds */}
-            <Show when={aboutMarkdown().trim()}>
+            <Show when={aboutExtraParagraphs().length > 0 || embedUrls().length > 0}>
               <div class="event-page-section">
                 <span class="event-page-section-label">About this event</span>
-                <div class="event-page-section-body">
-                  <PulseScriptRenderer
-                    markdown={aboutMarkdown()}
-                    skipEntities={true}
-                  />
+                <div class="event-page-section-body event-page-about-prose">
+                  <For each={aboutExtraParagraphs()}>
+                    {(para) => <p innerHTML={renderInlineMarkdown(para)} />}
+                  </For>
+                  <For each={embedUrls()}>
+                    {(url) => <EmbedIframe url={url} />}
+                  </For>
                 </div>
               </div>
             </Show>
@@ -840,6 +981,7 @@ function EventPage() {
           isVenue={selectedEntity()!.isVenue}
           onClose={() => setSelectedEntity(null)}
           relatedEvents={similarEvents()}
+          pulseScript={detail()?.poster.compiled_pulse_script}
         />
       </Show>
 

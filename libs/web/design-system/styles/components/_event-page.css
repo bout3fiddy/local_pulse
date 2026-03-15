@@ -259,6 +259,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    gap: 10px;
     height: 44px;
     border-radius: 9999px;
     padding: 0 28px;
@@ -273,6 +274,12 @@
     cursor: pointer;
     text-decoration: none;
     transition: filter var(--duration-fast) ease;
+  }
+
+  .event-page-btn-primary svg {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
   }
 
   .event-page-btn-primary:hover {
@@ -363,6 +370,29 @@
 
   .event-page-section-body p + p {
     margin-top: 14px;
+  }
+
+  /* Inline markdown: **bold** tag pills and *italic* emphasis */
+  .event-page-inline-tag {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    font-size: 0.85em;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+  }
+
+  .event-page-inline-em {
+    font-weight: 600;
+    font-style: normal;
+  }
+
+  /* Embeds in about section */
+  .event-page-embed {
+    margin-top: 16px;
+  }
+
+  .event-page-embed + .event-page-embed {
+    margin-top: 12px;
   }
 
   /* ---- Entity rows (People & Places) ---- */
@@ -832,6 +862,13 @@
     font-weight: 400;
     line-height: 20px;
     color: #5A524A;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .entity-sheet-description p {
+    margin: 0;
   }
 
   /* Social action buttons */
@@ -871,6 +908,11 @@
   .entity-sheet-action-btn svg {
     width: 14px;
     height: 14px;
+  }
+
+  /* Embed player (Spotify / SoundCloud) */
+  .entity-sheet-embed {
+    padding: 16px 16px 0;
   }
 
   /* Upcoming events section */
