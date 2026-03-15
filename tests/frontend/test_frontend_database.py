@@ -960,6 +960,13 @@ def test_row_matches_slug_unescapes_html_entities_in_title(
     assert db._row_matches_slug(row, "amsterdam", "ruben-friends") is True
 
 
+def test_row_matches_slug_accepts_legacy_escaped_html_entity_slug(
+    db: Database, make_row: Callable[[str, str, str | None], dict[str, Any]]
+) -> None:
+    row = make_row("poster-1", "Ruben &amp; Friends", "Amsterdam")
+    assert db._row_matches_slug(row, "amsterdam", "ruben-amp-friends") is True
+
+
 def test_extract_city_from_row_address_components_canonical(db: Database) -> None:
     row = {
         "venue_google_places_text": {

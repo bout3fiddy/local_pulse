@@ -66,11 +66,15 @@ def row_matches_slug(
     event_slug_parts = _coerce_event_slug_parts(base_event_slug)
     search_blob = parse_json_field(row.get("search_blob"))
     raw_title = search_blob.get("title") if isinstance(search_blob, dict) else ""
-    title = html.unescape(raw_title) if isinstance(raw_title, str) else ""
-    if not title:
+    if not isinstance(raw_title, str) or not raw_title:
         return False
 
-    if not is_slug_match(title, event_slug_parts.base_slug):
+    title_candidates = tuple(
+        dict.fromkeys(candidate for candidate in (raw_title, html.unescape(raw_title)) if candidate)
+    )
+    if not any(
+        is_slug_match(candidate, event_slug_parts.base_slug) for candidate in title_candidates
+    ):
         return False
 
     normalized_city_slug = normalize_slug_candidate(city_slug)
