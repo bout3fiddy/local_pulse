@@ -1,4 +1,4 @@
-import type { JSX } from 'solid-js';
+import { Show, createContext, createSignal, type JSX, useContext } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
@@ -6,16 +6,48 @@ import type { CityContextOption } from '@/utils/cityContext';
 import CityPickerPopover from './CityPickerPopover';
 
 vi.mock('@kobalte/core/popover', () => {
-  const Popover = (props: { children: JSX.Element }) => (
-    <div data-testid="popover">{props.children}</div>
-  );
-  const Trigger = (props: { children: JSX.Element }) => (
-    <div data-testid="trigger">{props.children}</div>
-  );
+  const PopoverContext = createContext<{
+    open: () => boolean;
+    setOpen: (open: boolean) => void;
+  }>();
+
+  const Popover = (props: {
+    children: JSX.Element;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+  }) => {
+    const [internalOpen, setInternalOpen] = createSignal(props.open ?? false);
+    const open = () => props.open ?? internalOpen();
+    const setOpen = (nextOpen: boolean) => {
+      props.onOpenChange?.(nextOpen);
+      if (props.open === undefined) {
+        setInternalOpen(nextOpen);
+      }
+    };
+
+    return (
+      <PopoverContext.Provider value={{ open, setOpen }}>
+        <div data-testid="popover">{props.children}</div>
+      </PopoverContext.Provider>
+    );
+  };
+  const Trigger = (props: { children: JSX.Element }) => {
+    const popover = useContext(PopoverContext);
+    return (
+      <div data-testid="trigger" onClick={() => popover?.setOpen(!popover.open())}>
+        {props.children}
+      </div>
+    );
+  };
   const Portal = (props: { children: JSX.Element }) => <>{props.children}</>;
-  const Content = (props: { children: JSX.Element }) => (
-    <div data-testid="content">{props.children}</div>
-  );
+  const Content = (props: { children: JSX.Element }) => {
+    const popover = useContext(PopoverContext);
+    return (
+      <Show when={popover?.open() ?? true}>
+        <div data-testid="content">{props.children}</div>
+      </Show>
+    );
+  };
   const CloseButton = (props: {
     as?: keyof JSX.IntrinsicElements;
     children?: JSX.Element;
@@ -27,6 +59,7 @@ vi.mock('@kobalte/core/popover', () => {
     onClick?: () => void;
     onFocus?: () => void;
   }) => {
+    const popover = useContext(PopoverContext);
     const component = props.as ?? 'button';
     return (
       <Dynamic
@@ -36,7 +69,10 @@ vi.mock('@kobalte/core/popover', () => {
         tabIndex={props.tabIndex}
         aria-label={props['aria-label']}
         aria-selected={props['aria-selected']}
-        onClick={props.onClick}
+        onClick={() => {
+          props.onClick?.();
+          popover?.setOpen(false);
+        }}
         onFocus={props.onFocus}
       >
         {props.children}
@@ -77,6 +113,7 @@ describe('CityPickerPopover', () => {
       />
     ));
 
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
     expect(screen.queryByPlaceholderText('Search cities...')).not.toBeInTheDocument();
 
     const listbox = screen.getByRole('listbox', { name: 'City options' });
@@ -88,6 +125,7 @@ describe('CityPickerPopover', () => {
     fireEvent.keyDown(listbox, { key: 'Enter' });
 
     expect(onSelectCity).toHaveBeenCalledWith('amsterdam');
+    expect(screen.queryByTestId('content')).not.toBeInTheDocument();
   });
 
   it('renders focusable options for keyboard-only users', () => {
@@ -102,6 +140,7 @@ describe('CityPickerPopover', () => {
       />
     ));
 
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
     const amsterdamOption = screen.getByRole('option', { name: /amsterdam/i });
     expect(amsterdamOption).toHaveAttribute('tabindex', '0');
 

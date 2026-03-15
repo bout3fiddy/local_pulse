@@ -10,6 +10,7 @@ interface CityPickerPopoverProps {
 }
 
 function CityPickerPopover(props: CityPickerPopoverProps) {
+  const [open, setOpen] = createSignal(false);
   const [query, setQuery] = createSignal('');
   const [highlightedIndex, setHighlightedIndex] = createSignal(-1);
   let inputRef: HTMLInputElement | undefined;
@@ -28,10 +29,11 @@ function CityPickerPopover(props: CityPickerPopoverProps) {
 
   const handleSelect = (slug: string | null) => {
     props.onSelectCity(slug);
-    resetState();
+    handleOpenChange(false);
   };
 
   const handleOpenChange = (open: boolean) => {
+    setOpen(open);
     if (!open) resetState();
     if (open) {
       requestAnimationFrame(() => {
@@ -67,7 +69,12 @@ function CityPickerPopover(props: CityPickerPopoverProps) {
   const showSearch = () => props.options.length >= 6;
 
   return (
-    <Popover gutter={12} placement="bottom-end" onOpenChange={handleOpenChange}>
+    <Popover
+      gutter={12}
+      placement="bottom-end"
+      open={open()}
+      onOpenChange={handleOpenChange}
+    >
       <Popover.Trigger class="city-picker-popover-trigger" as="div">
         {props.trigger}
       </Popover.Trigger>

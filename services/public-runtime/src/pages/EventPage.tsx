@@ -11,7 +11,6 @@ import type { PricingPayload } from '@/utils/pricing';
 import {
   formatFullDate as formatFullDateUtil,
   formatShortDate as formatShortDateUtil,
-  formatTime2Digit,
 } from '@/utils/date';
 import { Header, Footer } from '@/components/layout';
 import DateBadge from '@/components/ui/DateBadge';
@@ -27,6 +26,7 @@ import {
   renderInlineMarkdown,
   stripMarkdownForPlainText,
 } from './eventPageRichText';
+import { formatEventTimeRange } from './eventPageTime';
 
 // ---- Date formatting (thin wrappers around utils/date) ----
 
@@ -37,11 +37,7 @@ function formatFullDate(datetime: string | null): string | null {
 }
 
 function formatTimeRange(datetime: string | null): string | null {
-  if (!datetime) return null;
-  const d = new Date(datetime);
-  if (Number.isNaN(d.getTime())) return null;
-  if (d.getHours() === 0 && d.getMinutes() === 0) return null;
-  return formatTime2Digit(datetime);
+  return formatEventTimeRange(datetime);
 }
 
 function formatShortDate(datetime: string | null): string | null {
