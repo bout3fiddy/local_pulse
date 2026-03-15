@@ -107,6 +107,17 @@ def test_build_event_path_from_search_blob_falls_back_to_address_city_segment() 
     assert path == "/events/utrecht/e/address-event--poster-1/"
 
 
+def test_build_event_path_from_search_blob_unescapes_html_entities_in_title() -> None:
+    path = build_event_path_from_search_blob(
+        poster_id="poster-1",
+        search_blob={
+            "title": "Ruben &amp; Friends",
+            "venue_city": "Amsterdam",
+        },
+    )
+    assert path == "/events/amsterdam/e/ruben-friends--poster-1/"
+
+
 def test_normalize_city_slug_for_lookup_returns_none_for_empty_input() -> None:
     assert normalize_city_slug_for_lookup("   ") is None
 
