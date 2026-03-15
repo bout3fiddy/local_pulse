@@ -2,8 +2,7 @@ import { Show, For, createMemo, createResource, createSignal } from 'solid-js';
 import { useParams, useNavigate, A } from '@solidjs/router';
 import type { EventDetail, EventSummary, Entity } from '@/types/event';
 import { fetchEventDetailBySlug, fetchEvents } from '@/lib/api/events';
-import { getAccessToken } from '@/stores/auth';
-import { useAuth } from '@/stores/auth';
+import { getAccessToken, useAuth } from '@/stores/auth';
 import { createEventSummaryFromDetail, createEventPath, formatEventType } from '@/utils/event';
 import { createCitySlug } from '@/utils/eventSlug';
 import { formatPricingPayload } from '@/utils/pricing';
@@ -758,11 +757,7 @@ function EventPage() {
     navigate('/');
   };
 
-  /** Delegated click handler for [Name](@artist) entity reference links in prose. */
-  const handleEntityRefClick = (e: MouseEvent) => {
-    const target = (e.target as HTMLElement).closest<HTMLElement>('.event-page-entity-ref');
-    if (!target) return;
-    e.preventDefault();
+  const activateEntityRef = (target: HTMLElement) => {
     const name = target.dataset.entityName;
     if (!name) return;
     const nameLower = name.toLowerCase();
@@ -777,6 +772,22 @@ function EventPage() {
     if (v && v.name.toLowerCase() === nameLower) {
       setSelectedEntity({ entity: v, isVenue: true });
     }
+  };
+
+  /** Delegated click handler for [Name](@artist) entity reference links in prose. */
+  const handleEntityRefClick = (e: MouseEvent) => {
+    const target = (e.target as HTMLElement).closest<HTMLElement>('.event-page-entity-ref');
+    if (!target) return;
+    e.preventDefault();
+    activateEntityRef(target);
+  };
+
+  const handleEntityRefKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const target = (e.target as HTMLElement).closest<HTMLElement>('.event-page-entity-ref');
+    if (!target) return;
+    e.preventDefault();
+    activateEntityRef(target);
   };
 
   return (
@@ -842,7 +853,12 @@ function EventPage() {
 
               {/* Description (desktop only per Paper design) */}
               <Show when={aboutParagraphs().length > 0}>
-                <p class="event-page-description" innerHTML={renderInlineMarkdown(aboutParagraphs()[0])} onClick={handleEntityRefClick} />
+                <p
+                  class="event-page-description"
+                  innerHTML={renderInlineMarkdown(aboutParagraphs()[0])}
+                  onClick={handleEntityRefClick}
+                  onKeyDown={handleEntityRefKeyDown}
+                />
               </Show>
 
               {/* Pricing + Actions */}
@@ -888,7 +904,11 @@ function EventPage() {
             <Show when={aboutExtraParagraphs().length > 0 || embedUrls().length > 0}>
               <div class="event-page-section">
                 <span class="event-page-section-label">About this event</span>
-                <div class="event-page-section-body event-page-about-prose" onClick={handleEntityRefClick}>
+                <div
+                  class="event-page-section-body event-page-about-prose"
+                  onClick={handleEntityRefClick}
+                  onKeyDown={handleEntityRefKeyDown}
+                >
                   <For each={aboutExtraParagraphs()}>
                     {(para) => <p innerHTML={renderInlineMarkdown(para)} />}
                   </For>

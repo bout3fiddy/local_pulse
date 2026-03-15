@@ -18,6 +18,9 @@ describe('eventPageRichText', () => {
     expect(html).toContain('event-page-inline-tag');
     expect(html).toContain('event-page-inline-em');
     expect(html).toContain('data-entity-name="DJ Hyperdrive"');
+    expect(html).toContain('href="#"');
+    expect(html).toContain('role="button"');
+    expect(html).toContain('tabindex="0"');
   });
 
   it('cycles through distinct colors for successive bold tags', () => {

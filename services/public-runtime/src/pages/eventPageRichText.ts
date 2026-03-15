@@ -31,7 +31,7 @@ export function renderInlineMarkdown(text: string): string {
   const processed = text.replace(/\[([^\]]+)\]\(@(\w+)\)/g, (_, name, type) => {
     const idx = entityRefs.length;
     entityRefs.push(
-      `<a class="event-page-entity-ref" data-entity-name="${escapeHtml(name)}" data-entity-type="${escapeHtml(type)}">${escapeHtml(name)}</a>`
+      `<a class="event-page-entity-ref" href="#" role="button" tabindex="0" data-entity-name="${escapeHtml(name)}" data-entity-type="${escapeHtml(type)}">${escapeHtml(name)}</a>`
     );
     return `\x00EREF${idx}\x00`;
   });
