@@ -239,6 +239,23 @@ function escapeIcsText(text: string): string {
     .replace(/\n/g, '\\n');
 }
 
+function buildIcsUid(url: string): string {
+  const source = (() => {
+    try {
+      const pathname = new URL(url).pathname.replace(/^\/|\/$/g, '');
+      return pathname || url;
+    } catch {
+      return url;
+    }
+  })();
+
+  const normalized = source
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+  return `${normalized || 'event'}@localpulse.nl`;
+}
+
 /**
  * Generate an ICS file content string (for Apple Calendar / Outlook desktop).
  */
@@ -266,7 +283,7 @@ export function buildIcsContent(data: CalendarEventData): string {
     lines.push(foldLine(`LOCATION:${escapeIcsText(data.location)}`));
   }
   lines.push(foldLine(`URL:${data.url}`));
-  lines.push(`UID:${Date.now()}@localpulse.nl`);
+  lines.push(`UID:${buildIcsUid(data.url)}`);
   lines.push(`DTSTAMP:${formatDateTimeUtc(new Date())}`);
   lines.push('END:VEVENT');
   lines.push('END:VCALENDAR');
