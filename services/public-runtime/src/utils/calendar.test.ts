@@ -38,6 +38,27 @@ describe('buildIcsContent', () => {
     expect(secondUid).toBe('UID:events-utrecht-e-night-session--poster-2@localpulse.nl');
     expect(secondUid).not.toBe(firstUid);
   });
+
+  it('folds multibyte UTF-8 summary lines within 75 octets', () => {
+    const content = buildIcsContent({
+      ...BASE_EVENT,
+      title: `Late Night ${'é'.repeat(40)}`,
+    });
+    const lines = content.split('\r\n');
+    const summaryStart = lines.findIndex((line) => line.startsWith('SUMMARY:'));
+    const summaryLines: string[] = [];
+
+    for (let index = summaryStart; index >= 0 && index < lines.length; index += 1) {
+      const line = lines[index];
+      if (index > summaryStart && !line.startsWith(' ')) break;
+      summaryLines.push(line);
+    }
+
+    expect(summaryLines.length).toBeGreaterThan(1);
+    for (const line of summaryLines) {
+      expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75);
+    }
+  });
 });
 
 describe('normalizeCalendarDateTimeInput', () => {

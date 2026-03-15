@@ -54,6 +54,8 @@ function formatDurationYahoo(startDate: Date, endDate: Date): string {
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const HAS_EXPLICIT_TIMEZONE_PATTERN = /(?:Z|[+-]\d{2}:\d{2})$/i;
 const DEFAULT_EVENT_DURATION_HOURS = 3;
+const ICS_LINE_MAX_OCTETS = 75;
+const UTF8_ENCODER = new TextEncoder();
 
 export function normalizeCalendarDateTimeInput(rawDatetime: string): string {
   return HAS_EXPLICIT_TIMEZONE_PATTERN.test(rawDatetime) ? rawDatetime : `${rawDatetime}Z`;
@@ -232,14 +234,20 @@ export function buildOutlookUrl(data: CalendarEventData): string {
 
 /** Fold ICS lines at 75 octets per RFC 5545. */
 function foldLine(line: string): string {
-  const maxLen = 75;
-  if (line.length <= maxLen) return line;
+  if (UTF8_ENCODER.encode(line).length <= ICS_LINE_MAX_OCTETS) return line;
   const parts: string[] = [];
-  parts.push(line.slice(0, maxLen));
-  let pos = maxLen;
-  while (pos < line.length) {
-    parts.push(' ' + line.slice(pos, pos + maxLen - 1));
-    pos += maxLen - 1;
+  let current = '';
+  for (const char of line) {
+    const candidate = current ? `${current}${char}` : char;
+    if (current && UTF8_ENCODER.encode(candidate).length > ICS_LINE_MAX_OCTETS) {
+      parts.push(current);
+      current = ` ${char}`;
+      continue;
+    }
+    current = candidate;
+  }
+  if (current) {
+    parts.push(current);
   }
   return parts.join('\r\n');
 }
