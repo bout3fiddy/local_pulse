@@ -202,8 +202,8 @@ export function buildYahooCalendarUrl(data: CalendarEventData): string {
 
   if (data.isAllDay) {
     params.set('st', formatDateOnly(data.startDate));
-    params.set('dur', 'allday');
     params.set('et', formatDateOnly(data.endDate));
+    params.set('allday', '1');
   } else {
     params.set('st', formatDateTimeYahoo(data.startDate));
     params.set('dur', formatDurationYahoo(data.startDate, data.endDate));

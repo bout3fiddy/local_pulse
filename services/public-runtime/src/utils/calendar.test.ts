@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarEventData } from './calendar';
-import { buildCalendarEventData, buildIcsContent, normalizeCalendarDateTimeInput } from './calendar';
+import {
+  buildCalendarEventData,
+  buildIcsContent,
+  buildYahooCalendarUrl,
+  normalizeCalendarDateTimeInput,
+} from './calendar';
 
 function extractLine(content: string, prefix: string): string | undefined {
   return content.split('\r\n').find((line) => line.startsWith(prefix));
@@ -58,6 +63,24 @@ describe('buildIcsContent', () => {
     for (const line of summaryLines) {
       expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75);
     }
+  });
+});
+
+describe('buildYahooCalendarUrl', () => {
+  it('uses allday=1 without dur for all-day events', () => {
+    const url = new URL(
+      buildYahooCalendarUrl({
+        ...BASE_EVENT,
+        startDate: new Date('2026-03-20T00:00:00.000Z'),
+        endDate: new Date('2026-03-21T00:00:00.000Z'),
+        isAllDay: true,
+      }),
+    );
+
+    expect(url.searchParams.get('st')).toBe('20260320');
+    expect(url.searchParams.get('et')).toBe('20260321');
+    expect(url.searchParams.get('allday')).toBe('1');
+    expect(url.searchParams.has('dur')).toBe(false);
   });
 });
 
