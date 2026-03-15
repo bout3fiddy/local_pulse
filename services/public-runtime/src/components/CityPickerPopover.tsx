@@ -13,6 +13,7 @@ function CityPickerPopover(props: CityPickerPopoverProps) {
   const [query, setQuery] = createSignal('');
   const [highlightedIndex, setHighlightedIndex] = createSignal(-1);
   let inputRef: HTMLInputElement | undefined;
+  let listRef: HTMLUListElement | undefined;
 
   const filteredOptions = createMemo(() => {
     const q = query().toLowerCase().trim();
@@ -33,8 +34,13 @@ function CityPickerPopover(props: CityPickerPopoverProps) {
   const handleOpenChange = (open: boolean) => {
     if (!open) resetState();
     if (open) {
-      // Auto-focus the search input when opening
-      requestAnimationFrame(() => inputRef?.focus());
+      requestAnimationFrame(() => {
+        if (showSearch()) {
+          inputRef?.focus();
+          return;
+        }
+        listRef?.focus();
+      });
     }
   };
 
@@ -90,19 +96,24 @@ function CityPickerPopover(props: CityPickerPopoverProps) {
           </Show>
 
           <ul
+            ref={listRef}
             class="city-picker-modal-list"
             role="listbox"
             aria-label="City options"
+            tabIndex={0}
+            onKeyDown={handleKeyDown}
           >
             <Popover.CloseButton
               as="li"
               role="option"
               aria-selected={!props.activeCitySlug}
               class="city-picker-modal-option"
+              tabIndex={0}
               classList={{
                 'city-picker-modal-option--active': !props.activeCitySlug,
                 'city-picker-modal-option--highlighted': highlightedIndex() === 0,
               }}
+              onFocus={() => setHighlightedIndex(0)}
               onClick={() => handleSelect(null)}
             >
               <span>All cities</span>
@@ -119,10 +130,12 @@ function CityPickerPopover(props: CityPickerPopoverProps) {
                   role="option"
                   aria-selected={props.activeCitySlug === option.slug}
                   class="city-picker-modal-option"
+                  tabIndex={0}
                   classList={{
                     'city-picker-modal-option--active': props.activeCitySlug === option.slug,
                     'city-picker-modal-option--highlighted': highlightedIndex() === index() + 1,
                   }}
+                  onFocus={() => setHighlightedIndex(index() + 1)}
                   onClick={() => handleSelect(option.slug)}
                 >
                   <span>{option.city}</span>

@@ -52,7 +52,12 @@ function formatDurationYahoo(startDate: Date, endDate: Date): string {
 }
 
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const HAS_EXPLICIT_TIMEZONE_PATTERN = /(?:Z|[+-]\d{2}:\d{2})$/i;
 const DEFAULT_EVENT_DURATION_HOURS = 3;
+
+export function normalizeCalendarDateTimeInput(rawDatetime: string): string {
+  return HAS_EXPLICIT_TIMEZONE_PATTERN.test(rawDatetime) ? rawDatetime : `${rawDatetime}Z`;
+}
 
 /**
  * Build CalendarEventData from an EventSummary (poster card) or EventDetail (event page).
@@ -75,7 +80,7 @@ export function buildCalendarEventData(
     startDate = new Date(Date.UTC(y, m - 1, d));
     isAllDay = true;
   } else if (rawDatetime) {
-    startDate = new Date(rawDatetime);
+    startDate = new Date(normalizeCalendarDateTimeInput(rawDatetime));
     if (Number.isNaN(startDate.getTime())) {
       startDate = new Date();
     }

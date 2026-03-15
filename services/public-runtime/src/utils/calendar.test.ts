@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarEventData } from './calendar';
-import { buildIcsContent } from './calendar';
+import { buildIcsContent, normalizeCalendarDateTimeInput } from './calendar';
 
 function extractLine(content: string, prefix: string): string | undefined {
   return content.split('\r\n').find((line) => line.startsWith(prefix));
@@ -37,5 +37,19 @@ describe('buildIcsContent', () => {
 
     expect(secondUid).toBe('UID:events-utrecht-e-night-session--poster-2@localpulse.nl');
     expect(secondUid).not.toBe(firstUid);
+  });
+});
+
+describe('normalizeCalendarDateTimeInput', () => {
+  it('treats bare timed datetimes as UTC', () => {
+    expect(normalizeCalendarDateTimeInput('2026-03-20T19:00:00')).toBe('2026-03-20T19:00:00Z');
+  });
+
+  it('preserves explicit UTC datetimes', () => {
+    expect(normalizeCalendarDateTimeInput('2026-03-20T19:00:00Z')).toBe('2026-03-20T19:00:00Z');
+  });
+
+  it('preserves explicit offset datetimes', () => {
+    expect(normalizeCalendarDateTimeInput('2026-03-20T19:00:00+01:00')).toBe('2026-03-20T19:00:00+01:00');
   });
 });
