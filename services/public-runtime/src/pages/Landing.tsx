@@ -38,6 +38,7 @@ function Landing() {
   const onboarding = useOnboardingGate({ user, profile, profileLoaded, initialized, authEvent });
   const [activeTab, setActiveTab] = createSignal<FilterTab>('all');
   const [calendarEvent, setCalendarEvent] = createSignal<EventSummary | null>(null);
+  const [showCalendarModal, setShowCalendarModal] = createSignal(false);
 
   // Session likes (inlined from useSessionLikes)
   const [sessionLikedIds, setSessionLikedIds] = createSignal<Set<string>>(new Set());
@@ -294,7 +295,6 @@ function Landing() {
           search={landingEventsSearchModel()}
           skeletonCount={GRID_SKELETON_COUNT}
           onEventClick={handleTrackedEventClick}
-          onCalendarClick={(event) => setCalendarEvent(event)}
           onRetry={search.searchActive() ? search.handleSearchRetry : refetch}
           isAuthenticated={isAuthenticated()}
           activeTab={activeTab()}
@@ -302,6 +302,12 @@ function Landing() {
           eventTypeTabs={topEventTypeTabs()}
           activePosterId={null}
           cityContextLabel={cityContextLabel()}
+          onCalendarClick={(event) => {
+            batch(() => {
+              setCalendarEvent(event);
+              setShowCalendarModal(true);
+            });
+          }}
         />
       </main>
 
@@ -318,8 +324,8 @@ function Landing() {
       />
       {calendarEvent() && (
         <CalendarModal
-          open={!!calendarEvent()}
-          onOpenChange={(open) => { if (!open) setCalendarEvent(null); }}
+          open={showCalendarModal()}
+          onOpenChange={setShowCalendarModal}
           event={calendarEvent()!}
         />
       )}

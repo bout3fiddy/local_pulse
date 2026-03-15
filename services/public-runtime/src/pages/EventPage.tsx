@@ -235,14 +235,14 @@ function extractAboutParagraphs(detail: EventDetail): string[] {
 function extractEmbedUrls(detail: EventDetail): string[] {
   const script = detail.poster.compiled_pulse_script;
   if (!script) return [];
-  const urls: string[] = [];
+  const urls = new Set<string>();
   for (const line of script.split('\n')) {
     const spotifyMatch = SPOTIFY_URL_RE.exec(line);
-    if (spotifyMatch) urls.push(spotifyMatch[0]);
+    if (spotifyMatch) urls.add(spotifyMatch[0]);
     const scMatch = SOUNDCLOUD_URL_RE.exec(line);
-    if (scMatch) urls.push(scMatch[0]);
+    if (scMatch) urls.add(scMatch[0]);
   }
-  return urls;
+  return [...urls];
 }
 
 /** Build Spotify embed URL from an open.spotify.com URL. */

@@ -6,7 +6,7 @@ interface DateBadgeProps {
   datetimes: string[] | null;
   showTba?: boolean;
   size?: 'default' | 'sm';
-  onClick?: (e: MouseEvent) => void;
+  onClick?: () => void;
 }
 
 function CalHint() {
@@ -30,7 +30,7 @@ function DateBadge(props: DateBadgeProps) {
     if (!props.onClick) return;
     e.stopPropagation();
     e.preventDefault();
-    props.onClick(e);
+    props.onClick();
   };
 
   const handleKeyDown: JSX.EventHandlerUnion<HTMLDivElement, KeyboardEvent> = (e) => {
@@ -38,7 +38,7 @@ function DateBadge(props: DateBadgeProps) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.stopPropagation();
       e.preventDefault();
-      props.onClick(e as unknown as MouseEvent);
+      props.onClick();
     }
   };
 

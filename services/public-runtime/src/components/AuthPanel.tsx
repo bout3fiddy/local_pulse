@@ -12,9 +12,11 @@ interface AuthPanelProps {
 /** Map raw API/server errors to user-friendly messages. */
 function sanitizeError(raw: string | null): string | null {
   if (!raw) return null;
-  if (/5\d{2}|internal server/i.test(raw)) return 'Something went wrong. Please try again.';
+  if (/\b(?:http|status(?: code)?)\s*5\d{2}\b|^5\d{2}$|internal server/i.test(raw)) {
+    return 'Something went wrong. Please try again.';
+  }
   if (/network|fetch|timeout/i.test(raw)) return 'Connection issue. Check your network and try again.';
-  if (/401|unauthorized/i.test(raw)) return 'Your session has expired. Please sign in again.';
+  if (/\b401\b|unauthorized/i.test(raw)) return 'Your session has expired. Please sign in again.';
   if (/misconfigured/i.test(raw)) return 'Sign-in is temporarily unavailable.';
   return raw;
 }

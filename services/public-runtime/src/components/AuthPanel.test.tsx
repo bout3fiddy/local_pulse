@@ -76,4 +76,31 @@ describe('AuthPanel', () => {
     const button = screen.getByRole('button', { name: /signing in/i });
     expect(button).toBeDisabled();
   });
+
+  it('does not mask unrelated numeric error messages', () => {
+    errorValue = 'Venue capacity: 567';
+
+    render(() => <AuthPanel variant="compact" />);
+    fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+
+    expect(screen.getByText('Venue capacity: 567')).toBeInTheDocument();
+  });
+
+  it('still masks standalone 5xx status errors', () => {
+    errorValue = '503';
+
+    render(() => <AuthPanel variant="compact" />);
+    fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+
+    expect(screen.getByText('Something went wrong. Please try again.')).toBeInTheDocument();
+  });
+
+  it('still masks explicit HTTP 5xx status errors', () => {
+    errorValue = 'HTTP 503 from auth backend';
+
+    render(() => <AuthPanel variant="compact" />);
+    fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+
+    expect(screen.getByText('Something went wrong. Please try again.')).toBeInTheDocument();
+  });
 });

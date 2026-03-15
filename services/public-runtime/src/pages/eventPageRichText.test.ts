@@ -20,6 +20,13 @@ describe('eventPageRichText', () => {
     expect(html).toContain('data-entity-name="DJ Hyperdrive"');
   });
 
+  it('cycles through distinct colors for successive bold tags', () => {
+    const html = renderInlineMarkdown('**One** **Two** **Three**');
+    const colors = [...html.matchAll(/style="color:([^"]+)"/g)].map((match) => match[1]);
+
+    expect(colors.slice(0, 3)).toEqual(['#3A5A6B', '#B2491F', '#7A4F9A']);
+  });
+
   it('strips markdown for plain-text entity descriptions', () => {
     expect(
       stripMarkdownForPlainText('**Bold** text with *emphasis*, [venue](https://example.com), and `code`')

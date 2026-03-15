@@ -1,4 +1,4 @@
-const TAG_COLORS = ['#3A5A6B', '#B2491F', '#B2491F', '#2D5A3D', '#8A6E2F', '#4A6B5A'];
+const TAG_COLORS = ['#3A5A6B', '#B2491F', '#7A4F9A', '#2D5A3D', '#8A6E2F', '#4A6B5A'];
 
 export function stripMarkdownForPlainText(text: string): string {
   return text
