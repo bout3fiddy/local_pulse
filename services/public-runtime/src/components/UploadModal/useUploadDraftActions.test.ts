@@ -23,6 +23,7 @@ vi.mock('@/lib/cache/eventDetails', () => ({
 
 vi.mock('@/stores/auth', () => ({
   getAccessToken: () => 'mock-token',
+  isAuthBypassed: () => false,
 }));
 
 vi.mock('@/lib/toast/runtime', () => ({

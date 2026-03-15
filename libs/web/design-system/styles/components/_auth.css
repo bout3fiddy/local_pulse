@@ -3,8 +3,8 @@
     background: var(--color-bg-primary);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
-    padding: 1.5rem;
-    width: 280px;
+    padding: 1.25rem;
+    width: 300px;
     box-shadow: var(--shadow-soft-md);
     z-index: var(--z-dropdown);
     animation: auth-popover-enter 0.15s ease-out;
@@ -186,6 +186,13 @@
     border-color: #1DB954;
   }
 
+  .auth-popover-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.75rem;
+  }
+
   .auth-intro {
     font-family: var(--font-mono);
     font-size: 0.65rem;
@@ -194,6 +201,15 @@
     color: var(--color-fg-tertiary);
     text-align: center;
     margin-bottom: 0.5rem;
+  }
+
+  .auth-legal {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.02em;
+    color: var(--color-fg-tertiary);
+    text-align: center;
+    margin-top: 1rem;
   }
 
   .auth-intro-link {

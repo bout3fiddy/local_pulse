@@ -1,19 +1,21 @@
-import { Show, createSignal, type Component, type JSX } from 'solid-js';
+import { Show, type Component } from 'solid-js';
 import { SearchIcon } from '@/components/icons';
 import SearchInputField from '@/components/ui/SearchInputField';
 import { SEARCH_PLACEHOLDER } from './searchConstants';
 
 interface LandingHeroProps {
-  onExplore: (query: string) => void;
-  cityContextChips?: JSX.Element;
+  query: string;
+  onSearchInput: (value: string) => void;
+  onSearchSubmit: () => void;
+  onSearchClear: () => void;
+  searchActive: boolean;
+  submitDisabled: boolean;
 }
 
 const LandingHero: Component<LandingHeroProps> = (props) => {
-  const [query, setQuery] = createSignal('');
-
   const handleSubmit = (e: Event) => {
     e.preventDefault();
-    props.onExplore(query());
+    props.onSearchSubmit();
   };
 
   return (
@@ -21,7 +23,8 @@ const LandingHero: Component<LandingHeroProps> = (props) => {
       <div class="landing-hero-content">
         <h1 class="hero-title">Discover your city's pulse</h1>
         <p class="hero-subtitle">
-          Browse hip sub-cultural events, workshops, communities and more ...
+          <span class="hero-subtitle-full">Sub-cultural events, workshops, communities and more</span>
+          <span class="hero-subtitle-short">Sub-cultural events, workshops and more</span>
         </p>
         <form class="hero-search-row" onSubmit={handleSubmit}>
           <div class="hero-search-pill">
@@ -30,20 +33,34 @@ const LandingHero: Component<LandingHeroProps> = (props) => {
             </span>
             <SearchInputField
               context="hero"
-              value={query()}
+              value={props.query}
               class="hero-search-input"
               placeholder={SEARCH_PLACEHOLDER}
-              onInput={setQuery}
-              onSubmit={() => props.onExplore(query())}
+              onInput={props.onSearchInput}
+              onSubmit={props.onSearchSubmit}
             />
+            <Show when={props.query.length > 0}>
+              <button
+                type="button"
+                class="hero-search-clear"
+                onClick={(event) => {
+                  event.preventDefault();
+                  props.onSearchClear();
+                }}
+                aria-label="Clear search"
+              >
+                Clear
+              </button>
+            </Show>
+            <button
+              type="submit"
+              class="hero-btn-explore"
+              disabled={props.submitDisabled}
+            >
+              {props.searchActive && props.query.length > 0 ? 'Search' : 'Explore'}
+            </button>
           </div>
-          <button type="submit" class="hero-btn-explore">
-            Explore
-          </button>
         </form>
-        <Show when={props.cityContextChips}>
-          <div class="hero-city-context">{props.cityContextChips}</div>
-        </Show>
       </div>
     </section>
   );

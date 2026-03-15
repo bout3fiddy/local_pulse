@@ -18,16 +18,23 @@ vi.mock('@kobalte/core/popover', () => {
   const Content = (props: { children: JSX.Element }) => (
     <div data-testid="content">{props.children}</div>
   );
+  const CloseButton = (props: { children?: JSX.Element; class?: string; 'aria-label'?: string }) => (
+    <button type="button" class={props.class} aria-label={props['aria-label']}>
+      {props.children}
+    </button>
+  );
 
   const PopoverComponent = Popover as typeof Popover & {
     Trigger: typeof Trigger;
     Portal: typeof Portal;
     Content: typeof Content;
+    CloseButton: typeof CloseButton;
   };
 
   PopoverComponent.Trigger = Trigger;
   PopoverComponent.Portal = Portal;
   PopoverComponent.Content = Content;
+  PopoverComponent.CloseButton = CloseButton;
 
   return { Popover: PopoverComponent };
 });

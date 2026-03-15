@@ -12,6 +12,7 @@ const signOutMock = vi.fn();
 vi.mock('@/stores/auth', () => ({
   getAccessToken: () => getAccessTokenMock(),
   signOut: () => signOutMock(),
+  isAuthBypassed: () => false,
 }));
 
 describe('useReadyDrafts', () => {

@@ -129,6 +129,7 @@ vi.mock('@/stores/auth', () => ({
     user: () => userValue,
   }),
   getAccessToken: () => tokenValue,
+  isAuthBypassed: () => false,
 }));
 
 vi.mock('@/lib/toast/runtime', async () => (await import('@/test-utils/mockToast')).mockToastStore());

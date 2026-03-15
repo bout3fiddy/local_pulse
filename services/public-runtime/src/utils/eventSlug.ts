@@ -121,7 +121,7 @@ function normalizeLocationCityCandidate(candidate: string): string {
   return tokens.join(' ');
 }
 
-function createCitySlug(city: string | null | undefined): string | null {
+export function createCitySlug(city: string | null | undefined): string | null {
   if (!city) return null;
   const citySlug = createSlug(normalizeLocationCityCandidate(city));
   return citySlug || null;

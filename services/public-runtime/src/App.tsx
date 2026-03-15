@@ -4,6 +4,7 @@ import Layout from '@/components/layout/Layout';
 import { initAuth } from '@/stores/auth';
 
 const Landing = lazy(() => import('@/pages/Landing'));
+const EventPage = lazy(() => import('@/pages/EventPage'));
 const About = lazy(() => import('@/pages/About'));
 const MCPConnect = lazy(() => import('@/pages/MCPConnect'));
 const Privacy = lazy(() => import('@/pages/Privacy'));
@@ -33,8 +34,8 @@ function App() {
     <Router root={Layout}>
       <Route path="/" component={Landing} />
       <Route path="/cities/:citySlug" component={Landing} />
-      <Route path="/events/e/:eventSlug" component={Landing} />
-      <Route path="/events/:citySlug/e/:eventSlug" component={Landing} />
+      <Route path="/events/e/:eventSlug" component={EventPage} />
+      <Route path="/events/:citySlug/e/:eventSlug" component={EventPage} />
       <Route path="/about" component={About} />
       <Route path="/mcp-api" component={MCPConnect} />
       <Route path="/privacy" component={Privacy} />

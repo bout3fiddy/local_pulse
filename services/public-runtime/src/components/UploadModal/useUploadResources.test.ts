@@ -8,6 +8,7 @@ const fetchUserPostersMock = vi.fn();
 
 vi.mock('@/stores/auth', () => ({
   getAccessToken: () => 'token-123',
+  isAuthBypassed: () => false,
 }));
 
 vi.mock('@/lib/api/drafts', () => ({

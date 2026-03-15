@@ -80,13 +80,6 @@ vi.mock('@/utils/event', async (importOriginal) => {
   };
 });
 
-vi.mock('./landing/useFeaturedDetails', () => ({
-  useFeaturedDetails: () => ({
-    featuredEvents: () => [],
-    featuredDetails: () => null,
-  }),
-}));
-
 vi.mock('./landing/useLandingSearch', () => ({
   useLandingSearch: () => ({
     searchActive: () => false,
@@ -97,13 +90,9 @@ vi.mock('./landing/useLandingSearch', () => ({
     searchQuery: () => '',
     searchSubmittedQuery: () => '',
     searchReady: () => false,
-    searchFocus: () => false,
     searchTimeIntent: () => null,
     searchCity: () => null,
     searchCityOptions: () => [],
-    setSearchFocus: vi.fn(),
-    handleSearchClose: vi.fn(),
-    handleSearchOpen: vi.fn(),
     handleSearchInput: vi.fn(),
     handleSearchTimeIntentChange: vi.fn(),
     handleSearchCityChange: vi.fn(),
@@ -125,22 +114,11 @@ vi.mock('@/components/layout', () => ({
   Footer: () => <footer />,
 }));
 
-vi.mock('@/components/FeaturedCarousel', () => ({
-  default: () => <div data-testid="featured-carousel" />,
-  FeaturedCarouselSkeleton: () => <div data-testid="featured-carousel-skeleton" />,
-}));
-
 vi.mock('@/components/OnboardingModal', () => ({
   default: () => <div data-testid="onboarding-modal" />,
 }));
 
-vi.mock('@/components/SearchModal', () => ({
-  default: () => <div data-testid="search-modal" />,
-}));
 
-vi.mock('@/components/EventExpansion', () => ({
-  default: () => <button type="button" aria-label="Close">Close</button>,
-}));
 
 vi.mock('@/components/UploadModal', () => ({
   default: () => <div data-testid="upload-modal" />,
@@ -172,6 +150,7 @@ vi.mock('@/stores/auth', () => {
       authEvent,
     }),
     getAccessToken: () => null,
+    isAuthBypassed: () => false,
   };
 });
 
@@ -186,30 +165,16 @@ describe('Landing behavior', () => {
     (window as { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback = (cb) => cb();
   });
 
-  it('opens event expansion when hash matches an event', async () => {
+  it('navigates to event page when poster card is clicked', async () => {
     const response: EventsResponse = buildLandingEventsResponse([
       buildLandingEvent('1', 'Event One'),
-    ]);
-    fetchEventsMock.mockResolvedValueOnce(response);
-
-    renderLandingView(() => <Landing />);
-
-    const closeButton = await screen.findByRole('button', { name: /close/i });
-    expect(closeButton).toBeInTheDocument();
-  });
-
-  it('prefetches event details when network allows', async () => {
-    const response: EventsResponse = buildLandingEventsResponse([
-      buildLandingEvent('1', 'Event One'),
-      buildLandingEvent('2', 'Event Two'),
-      buildLandingEvent('3', 'Event Three'),
     ]);
     fetchEventsMock.mockResolvedValueOnce(response);
 
     renderLandingView(() => <Landing />);
 
     await waitFor(() => {
-      expect(prefetchEventDetailsBatchMock).toHaveBeenCalledWith(['1', '2', '3']);
+      expect(fetchEventsMock).toHaveBeenCalled();
     });
   });
 

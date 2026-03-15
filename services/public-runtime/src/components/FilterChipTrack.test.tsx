@@ -62,6 +62,46 @@ describe('FilterChipTrack', () => {
     );
   });
 
+  it('renders prefix label when prefixLabel is provided', () => {
+    render(() => (
+      <FilterChipTrack
+        variant="event-filter"
+        prefixLabel="10 events"
+        items={[
+          {
+            key: 'all',
+            label: 'All',
+            active: true,
+            onClick: vi.fn(),
+          },
+        ]}
+      />
+    ));
+
+    const countLabel = screen.getByText('10 events');
+    expect(countLabel).toBeInTheDocument();
+    expect(countLabel).toHaveClass('filter-chip-track-count');
+    expect(countLabel).toHaveAttribute('aria-live', 'polite');
+  });
+
+  it('does not render prefix label when prefixLabel is not provided', () => {
+    render(() => (
+      <FilterChipTrack
+        variant="event-filter"
+        items={[
+          {
+            key: 'all',
+            label: 'All',
+            active: true,
+            onClick: vi.fn(),
+          },
+        ]}
+      />
+    ));
+
+    expect(screen.queryByText(/events?$/)).toBeNull();
+  });
+
   it('reveals the indicator without motion on first paint and animates later active changes', async () => {
     const rafCallbacks: FrameRequestCallback[] = [];
     const rafSpy = vi

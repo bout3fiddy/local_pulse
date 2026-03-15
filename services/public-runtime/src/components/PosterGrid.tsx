@@ -18,13 +18,9 @@ import type { ExpansionOpenOptions } from '@/types/expansion';
 import PosterCard from './PosterCard';
 import PosterCardSkeleton from './PosterCardSkeleton';
 import { Button } from '@/components/ui';
-import { ArrowRightIcon } from '@/components/icons';
 import {
-  buildPaginationItems,
   calculateMasonrySpan,
-  clampPaginationPage,
   getMasonryMetrics,
-  getPaginatedItems,
   getPosterGridItemsPerPageForViewport,
   getPosterMasonryColumnCount,
 } from './posterGridUtils';
@@ -49,11 +45,9 @@ function getPosterGridItemsPerPage(): number {
 }
 
 export {
-  buildPaginationItems,
   getPosterGridItemsPerPageForViewport,
   getPosterMasonryColumnCount,
 };
-export type { PaginationItem } from './posterGridUtils';
 
 interface MasonrySpanStore {
   get: (posterId: string) => number | undefined;
@@ -76,6 +70,7 @@ interface PosterGridProps {
   skeletonCount?: number;
   onEventClick?: (event: EventSummary, options?: ExpansionOpenOptions) => void;
   onEventHover?: (event: EventSummary) => void;
+  onCalendarClick?: (event: EventSummary) => void;
   activePosterId?: string | null;
 }
 
@@ -88,10 +83,13 @@ interface PosterGridProps {
 function PosterGrid(props: PosterGridProps) {
   const skeletonCount = () => props.skeletonCount ?? 8;
   const [resizeTick, setResizeTick] = createSignal(0);
-  const [currentPage, setCurrentPage] = createSignal(1);
   const [gridMinHeight, setGridMinHeight] = createSignal(0);
+  const [infiniteScrollEnabled, setInfiniteScrollEnabled] = createSignal(false);
+  const [visibleCount, setVisibleCount] = createSignal(0);
   let gridRef: HTMLDivElement | undefined;
+  let sentinelRef: HTMLDivElement | undefined;
   let gridObserver: ResizeObserver | null = null;
+  let sentinelObserver: IntersectionObserver | null = null;
   let minHeightRafId: number | null = null;
   const masonrySpanStore = createMasonrySpanStore();
 
@@ -130,34 +128,36 @@ function PosterGrid(props: PosterGridProps) {
     return getPosterGridItemsPerPage();
   });
 
-  const totalPages = createMemo(() => {
-    const perPage = itemsPerPage();
-    if (perPage <= 0) return 1;
-    return Math.max(1, Math.ceil(props.events.length / perPage));
-  });
-
-  const shouldPaginate = createMemo(() => !props.loading && totalPages() > 1);
-
+  // Reset visible count and infinite scroll when the source list changes (filters/search).
   createEffect(() => {
-    // Reset pagination when the source list changes (filters/search).
     props.events;
-    setCurrentPage(1);
+    const perPage = untrack(itemsPerPage);
+    setVisibleCount(perPage);
+    setInfiniteScrollEnabled(false);
     if (!untrack(() => props.loading) && props.events.length === 0) {
       setGridMinHeight(0);
     }
   });
 
+  // Re-clamp visible count on viewport resize.
   createEffect(() => {
-    // Clamp page on resize / data changes.
-    const clamped = clampPaginationPage(currentPage(), totalPages());
-    if (clamped !== currentPage()) {
-      setCurrentPage(clamped);
-    }
+    const perPage = itemsPerPage();
+    setVisibleCount((prev) => {
+      // If infinite scroll is not enabled, snap to current page size.
+      if (!untrack(infiniteScrollEnabled)) return perPage;
+      // Otherwise keep at least one page visible.
+      return Math.max(prev, perPage);
+    });
   });
 
+  const hasMore = createMemo(() => visibleCount() < props.events.length);
+  const showMoreButton = createMemo(
+    () => !props.loading && hasMore() && !infiniteScrollEnabled()
+  );
+
   const visibleEvents = createMemo(() => {
-    if (!shouldPaginate()) return props.events;
-    return getPaginatedItems(props.events, currentPage(), itemsPerPage());
+    if (props.events.length <= visibleCount()) return props.events;
+    return props.events.slice(0, visibleCount());
   });
 
   createEffect(() => {
@@ -167,12 +167,53 @@ function PosterGrid(props: PosterGridProps) {
 
   const visibleSkeletonCount = createMemo(() => Math.min(skeletonCount(), itemsPerPage()));
 
-  const paginationItems = createMemo(() => buildPaginationItems(totalPages(), currentPage()));
+  const loadNextPage = () => {
+    const perPage = itemsPerPage();
+    setVisibleCount((prev) => Math.min(prev + perPage, props.events.length));
+  };
+
+  const handleShowMore = () => {
+    setInfiniteScrollEnabled(true);
+    loadNextPage();
+  };
+
+  const disconnectSentinelObserver = () => {
+    if (sentinelObserver) {
+      sentinelObserver.disconnect();
+      sentinelObserver = null;
+    }
+  };
+
+  const clearSentinelObserver = () => {
+    disconnectSentinelObserver();
+    sentinelRef = undefined;
+  };
+
+  // IntersectionObserver for infinite scroll sentinel.
+  const setupSentinelObserver = () => {
+    disconnectSentinelObserver();
+    if (!sentinelRef || typeof window === 'undefined' || typeof window.IntersectionObserver !== 'function') return;
+    sentinelObserver = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && infiniteScrollEnabled() && hasMore()) {
+          loadNextPage();
+        }
+      },
+      { rootMargin: '200px' }
+    );
+    sentinelObserver.observe(sentinelRef);
+  };
+
+  // Disconnect as soon as infinite scroll is disabled or the sentinel disappears.
+  createEffect(() => {
+    const shouldObserve = infiniteScrollEnabled() && hasMore();
+    if (shouldObserve) return;
+    clearSentinelObserver();
+  });
 
   onMount(() => {
     if (typeof window === 'undefined') return;
 
-    // Pagination depends on viewport width (media-query column count), not just element size.
     window.addEventListener('resize', notifyResize);
 
     if ('ResizeObserver' in window && gridRef) {
@@ -197,14 +238,8 @@ function PosterGrid(props: PosterGridProps) {
       gridObserver.disconnect();
       gridObserver = null;
     }
+    clearSentinelObserver();
   });
-
-  const goToPage = (page: number) => {
-    const clamped = clampPaginationPage(page, totalPages());
-    const previousPage = currentPage();
-    if (clamped === previousPage) return;
-    setCurrentPage(clamped);
-  };
 
   return (
     <MasonryResizeContext.Provider value={resizeTick}>
@@ -239,6 +274,7 @@ function PosterGrid(props: PosterGridProps) {
                     event={event}
                     onClick={props.onEventClick}
                     onHover={props.onEventHover}
+                    onCalendarClick={props.onCalendarClick}
                     hidden={props.activePosterId === event.poster_id}
                   />
                 </MasonryItem>
@@ -246,57 +282,28 @@ function PosterGrid(props: PosterGridProps) {
             </For>
           </Show>
         </div>
-        <Show when={shouldPaginate()}>
-          <nav class="poster-grid-pagination" aria-label="Poster pages">
-            <div class="poster-grid-pagination-bar">
-              <Button
-                variant="secondary"
-                size="icon-sm"
-                class="poster-grid-pagination-control"
-                onClick={() => goToPage(currentPage() - 1)}
-                disabled={currentPage() <= 1}
-                aria-label="Previous page"
-              >
-                <ArrowRightIcon class="poster-grid-pagination-arrow poster-grid-pagination-arrow--prev" />
-              </Button>
-              <div class="poster-grid-pagination-pages">
-                <For each={paginationItems()}>
-                  {(item) => (
-                    <Show
-                      when={item !== 'ellipsis'}
-                      fallback={<span class="poster-grid-pagination-ellipsis">...</span>}
-                    >
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        class={[
-                          'poster-grid-pagination-page',
-                          item === currentPage() ? 'poster-grid-pagination-page--active' : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' ')}
-                        onClick={() => goToPage(item as number)}
-                        aria-label={`Go to page ${item}`}
-                        aria-current={item === currentPage() ? 'page' : undefined}
-                      >
-                        <span class="poster-grid-pagination-page__label">{item}</span>
-                      </Button>
-                    </Show>
-                  )}
-                </For>
-              </div>
-              <Button
-                variant="secondary"
-                size="icon-sm"
-                class="poster-grid-pagination-control"
-                onClick={() => goToPage(currentPage() + 1)}
-                disabled={currentPage() >= totalPages()}
-                aria-label="Next page"
-              >
-                <ArrowRightIcon class="poster-grid-pagination-arrow" />
-              </Button>
-            </div>
-          </nav>
+        <Show when={showMoreButton()}>
+          <div class="poster-grid-show-more">
+            <button
+              type="button"
+              class="poster-grid-show-more-btn"
+              onClick={handleShowMore}
+            >
+              Show More Events
+            </button>
+          </div>
+        </Show>
+        <Show when={infiniteScrollEnabled() && hasMore()}>
+          <div
+            ref={(el) => {
+              sentinelRef = el;
+              if (infiniteScrollEnabled() && hasMore()) {
+                setupSentinelObserver();
+              }
+            }}
+            class="poster-grid-sentinel"
+            aria-hidden="true"
+          />
         </Show>
       </>
     </MasonryResizeContext.Provider>

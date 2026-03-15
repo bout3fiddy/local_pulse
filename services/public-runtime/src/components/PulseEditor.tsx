@@ -2,7 +2,6 @@ import { createSignal, Show } from 'solid-js';
 import { savePulseScript } from '@/lib/api';
 import { getAccessToken } from '@/stores/auth';
 import { dispatchPosterPublished } from '@/utils/posterEvents';
-import PulseScriptRenderer from './PulseScriptRenderer';
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -146,10 +145,7 @@ function PulseEditor(props: PulseEditorProps) {
         {/* Preview Panel */}
         <div class="flex-1 flex flex-col overflow-hidden min-h-[40vh] md:min-h-0">
           <div class="flex-1 overflow-y-auto p-4 bg-bg-secondary">
-            <PulseScriptRenderer
-              markdown={content()}
-              class="max-w-none"
-            />
+            <pre class="font-mono text-sm text-fg-secondary whitespace-pre-wrap break-words max-w-none">{content()}</pre>
           </div>
         </div>
       </div>

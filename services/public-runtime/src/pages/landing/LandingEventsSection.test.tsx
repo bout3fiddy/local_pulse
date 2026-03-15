@@ -14,6 +14,7 @@ vi.mock('@/stores/auth', () => ({
     user: () => null,
   }),
   getAccessToken: () => null,
+  isAuthBypassed: () => false,
 }));
 
 const buildEvent = (posterId: string): EventSummary => ({
@@ -75,10 +76,16 @@ const baseProps = {
 };
 
 describe('LandingEventsSection', () => {
-  it('renders browse header when search view is inactive', () => {
-    render(() => <LandingEventsSection {...baseProps} />);
+  it('renders filter tabs directly when search view is inactive', () => {
+    render(() => (
+      <LandingEventsSection
+        {...baseProps}
+        activeTab="all"
+        onTabChange={() => undefined}
+      />
+    ));
 
-    expect(screen.getByText('Browse Events')).toBeInTheDocument();
+    expect(screen.getByRole('tablist')).toBeInTheDocument();
   });
 
   it('hides browse header when search view is active', () => {
@@ -92,18 +99,17 @@ describe('LandingEventsSection', () => {
     expect(screen.queryByText('Browse Events')).toBeNull();
   });
 
-  it('renders city-specific browse copy when city context is set', () => {
+  it('renders filter tabs when city context is set', () => {
     render(() => (
       <LandingEventsSection
         {...baseProps}
         cityContextLabel="Amsterdam"
+        activeTab="all"
+        onTabChange={() => undefined}
       />
     ));
 
-    expect(screen.getByText('Browse Events in Amsterdam')).toBeInTheDocument();
-    expect(
-      screen.getByText('Fresh picks and upcoming happenings around Amsterdam')
-    ).toBeInTheDocument();
+    expect(screen.getByRole('tablist')).toBeInTheDocument();
   });
 
   it('keeps the grid visible when a search error occurs', () => {

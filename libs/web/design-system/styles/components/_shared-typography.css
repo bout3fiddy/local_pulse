@@ -7,7 +7,7 @@
     font-weight: 700; /* font-bold */
     text-transform: uppercase;
     letter-spacing: 0.05em; /* tracking-wider */
-    color: hsl(var(--accent-blue));
+    color: var(--color-action-primary);
   }
 
   /* Modal subtitle — tertiary hint text below modal headers,

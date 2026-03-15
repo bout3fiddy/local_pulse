@@ -27,6 +27,14 @@ vi.mock('@/lib/api/likes', () => ({
   toggleLike: () => Promise.resolve({ liked: true, count: 1 }),
 }));
 
+vi.mock('@/lib/telemetry', () => ({
+  submitSearchTelemetry: vi.fn(),
+  submitSearchResultClickedTelemetry: vi.fn(),
+  submitFilterAppliedTelemetry: vi.fn(),
+  submitEventViewTelemetry: vi.fn(),
+  submitEventDwellTelemetry: vi.fn(),
+}));
+
 vi.mock('@/lib/cache/eventList', () => ({
   readEventListCache: () => null,
   writeEventListCache: vi.fn(),
@@ -57,13 +65,6 @@ vi.mock('@/utils/authIntent', () => ({
   clearAuthIntent: vi.fn(),
 }));
 
-vi.mock('./landing/useFeaturedDetails', () => ({
-  useFeaturedDetails: () => ({
-    featuredEvents: () => [],
-    featuredDetails: () => null,
-  }),
-}));
-
 vi.mock('@/hooks/useReadyDrafts', () => ({
   useReadyDrafts: () => ({
     drafts: () => [],
@@ -75,13 +76,19 @@ vi.mock('@/hooks/useReadyDrafts', () => ({
   }),
 }));
 
-vi.mock('@/components/FeaturedCarousel', () => ({
-  default: () => <div data-testid="featured-carousel" />,
-  FeaturedCarouselSkeleton: () => <div data-testid="featured-carousel-skeleton" />,
-}));
-
 vi.mock('@/components/UploadModal', () => ({
   default: () => <div data-testid="upload-modal" />,
+}));
+
+vi.mock('@/components/CalendarModal', () => ({
+  default: (props: { open: boolean; event: EventSummary; onOpenChange?: (open: boolean) => void }) => (
+    <div data-testid="calendar-modal" data-open={props.open ? 'true' : 'false'}>
+      <span>{props.event.title}</span>
+      <button type="button" onClick={() => props.onOpenChange?.(false)}>
+        Close calendar
+      </button>
+    </div>
+  ),
 }));
 
 vi.mock('@/components/layout', () => ({
@@ -95,25 +102,12 @@ vi.mock('@/components/layout', () => ({
   Footer: () => <footer data-testid="footer" />,
 }));
 
-vi.mock('@/components/SearchModal', () => ({
-  default: (props: {
-    open: boolean;
-    query: string;
-    onInput: (value: string) => void;
-    onSubmit: () => void;
-  }) => (
-    <div>
-      <input
-        aria-label="Search modal input"
-        value={props.query}
-        onInput={(event) => props.onInput(event.currentTarget.value)}
-      />
-      <button type="button" onClick={() => props.onSubmit()}>
-        Submit search
-      </button>
-      <span data-open={props.open ? 'true' : 'false'} />
-    </div>
-  ),
+vi.mock('@/components/ConsentModal', () => ({
+  default: () => <div data-testid="consent-modal" />,
+}));
+
+vi.mock('@/components/ConsentBanner', () => ({
+  default: () => <div data-testid="consent-banner" />,
 }));
 
 vi.mock('@/components/OnboardingModal', () => ({
@@ -124,6 +118,7 @@ vi.mock('./landing/LandingEventsSection', () => ({
   default: (props: {
     events: EventSummary[];
     onTabChange?: (tab: string) => void;
+    onCalendarClick?: (event: EventSummary) => void;
     search?: {
       onTimeIntentChange?: (intent: 'today' | 'weekend' | null) => void;
     };
@@ -150,6 +145,13 @@ vi.mock('./landing/LandingEventsSection', () => ({
       >
         Show weekend events
       </button>
+      <button
+        type="button"
+        data-testid="open-calendar-modal"
+        onClick={() => props.events[0] && props.onCalendarClick?.(props.events[0])}
+      >
+        Open calendar modal
+      </button>
       <ul>
         {props.events.map((event) => (
           <li>{event.title}</li>
@@ -171,6 +173,7 @@ vi.mock('@/stores/auth', () => {
   return {
     useAuth: () => ({ user, profile, profileLoaded, loading, initialized, authEvent, isAuthenticated }),
     getAccessToken: () => 'token-123',
+    isAuthBypassed: () => false,
   };
 });
 
@@ -196,20 +199,6 @@ describe('Landing', () => {
 
     expect(await screen.findByText('Event One')).toBeInTheDocument();
     expect(screen.getByText('Event Two')).toBeInTheDocument();
-  });
-
-  it('does not keep the featured skeleton mounted after an empty featured load', async () => {
-    const response: EventsResponse = buildLandingEventsResponse([
-      buildLandingEvent('1', 'Event One'),
-    ]);
-    mockFetchEvents.mockResolvedValue(response);
-
-    renderLandingView(() => <Landing />);
-
-    expect(await screen.findByText('Event One')).toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.queryByTestId('featured-carousel-skeleton')).not.toBeInTheDocument();
-    });
   });
 
   it('applies filter and requests new data', async () => {
@@ -239,7 +228,7 @@ describe('Landing', () => {
     expect(await screen.findByText('Art Show')).toBeInTheDocument();
   });
 
-  it('resets to the hero view when the header logo is clicked', async () => {
+  it('clears search results when the header logo is clicked', async () => {
     const response: EventsResponse = buildLandingEventsResponse([
       buildLandingEvent('1', 'Event One'),
     ]);
@@ -258,15 +247,35 @@ describe('Landing', () => {
 
     expect(await screen.findByText('Art Show')).toBeInTheDocument();
     expect(screen.queryByText('Event One')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Search events')).not.toBeInTheDocument();
+
+    // Hero search input stays visible (inline search)
+    expect(screen.getByLabelText('Search events')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('header-logo'));
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Search events')).toBeInTheDocument();
+      expect(screen.getByText('Event One')).toBeInTheDocument();
     });
-    expect(screen.getByText('Event One')).toBeInTheDocument();
     expect(screen.queryByText('Art Show')).not.toBeInTheDocument();
+  });
+
+  it('keeps CalendarModal mounted while closing so the exit transition can play', async () => {
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
+    mockFetchEvents.mockResolvedValue(response);
+
+    renderLandingView(() => <Landing />);
+    await screen.findByText('Event One');
+
+    fireEvent.click(screen.getByTestId('open-calendar-modal'));
+
+    const modal = await screen.findByTestId('calendar-modal');
+    expect(modal.getAttribute('data-open')).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: /close calendar/i }));
+
+    expect(screen.getByTestId('calendar-modal').getAttribute('data-open')).toBe('false');
   });
 
   it('drops lpEvent history state when logo clears city context on event routes', async () => {

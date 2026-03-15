@@ -2,14 +2,15 @@ import { Show, createMemo } from 'solid-js';
 import type { EventSummary } from '@/types/event';
 import { createEventPath, createEventSlug, getEventAccentColor, formatEventType } from '@/utils/event';
 import { isActivationKey, isInteractiveElement } from '@/utils/keyboard';
-import { formatPriceSummary } from '@/utils/pricing';
 import PosterImage from '@/components/PosterImage';
+import { DateBadge } from '@/components/ui';
 import type { ExpansionOpenOptions } from '@/types/expansion';
 
 interface PosterCardProps {
   event: EventSummary;
   onClick?: (event: EventSummary, options?: ExpansionOpenOptions) => void;
   onHover?: (event: EventSummary) => void;
+  onCalendarClick?: (event: EventSummary) => void;
   hidden?: boolean;
 }
 
@@ -59,33 +60,12 @@ function stripTrailingVenueFromTitle(title: string, venueName: string | null | u
   return beforeMarker;
 }
 
-function getFirstGenre(event: EventSummary): string | null {
-  const genres = event.genres;
-  if (genres && genres.length > 0) return genres[0];
-  return null;
-}
-
-function getSafeTextLength(value: string | null | undefined): number {
-  return value?.trim().length ?? 0;
-}
-
-function formatLocationLabel(
-  venueName: string | null | undefined,
-  venueCity: string | null | undefined
-): string | null {
-  const venue = venueName?.trim() || null;
-  const city = venueCity?.trim() || null;
-  if (venue && city) return `${venue}, ${city}`;
-  return venue ?? city;
-}
 
 function PosterCard(props: PosterCardProps) {
   let articleRef: HTMLElement | undefined;
 
   const accentColor = createMemo(() => getEventAccentColor(props.event));
   const venueName = createMemo(() => props.event.venue_name?.trim() || null);
-  const venueCity = createMemo(() => props.event.venue_city?.trim() || null);
-  const locationLabel = createMemo(() => formatLocationLabel(venueName(), venueCity()));
   const displayTitle = createMemo(() => {
     const stripped = stripTrailingVenueFromTitle(props.event.title, venueName());
     return stripped || props.event.title.trim();
@@ -93,16 +73,6 @@ function PosterCard(props: PosterCardProps) {
   const eventSlug = createMemo(() => createEventSlug(props.event));
   const eventPath = createMemo(() => createEventPath(props.event));
   const eventTypeLabel = createMemo(() => formatEventType(props.event.event_type));
-  const genreTag = createMemo(() => getFirstGenre(props.event));
-  const priceDisplay = createMemo(() => formatPriceSummary(props.event.pricing));
-  const shouldShowLocation = createMemo(() => !!locationLabel());
-  const useRoomyFooter = createMemo(() => {
-    const titleLength = getSafeTextLength(displayTitle());
-    const locationLength = shouldShowLocation() ? getSafeTextLength(locationLabel()) : 0;
-
-    // Give long titles / detailed locations extra vertical room before overflow scrolling.
-    return titleLength >= 24 || locationLength >= 20;
-  });
 
   const handlePrefetch = () => {
     props.onHover?.(props.event);
@@ -148,27 +118,21 @@ function PosterCard(props: PosterCardProps) {
     >
       <PosterImage
         event={props.event}
-        dateBadgeSize="sm"
         showLikeButton
         showCityBadge={false}
       />
 
-      <div class="poster-card-footer" classList={{ 'poster-card-footer--roomy': useRoomyFooter() }}>
-        <div class="poster-card-content">
-          <Show when={eventTypeLabel() || genreTag()}>
-            <div class="poster-card-tags" aria-label="Event tags">
-              <Show when={eventTypeLabel()}>
-                <span class="poster-card-type-tag" title={eventTypeLabel() ?? ''}>
-                  {eventTypeLabel()}
-                </span>
-              </Show>
-              <Show when={genreTag()}>
-                <span class="poster-card-genre-tag" title={genreTag() ?? ''}>
-                  {genreTag()}
-                </span>
-              </Show>
-            </div>
-          </Show>
+      <div class="poster-card-accent" />
+
+      <div class="poster-card-footer">
+        <DateBadge
+          datetime={props.event.event_datetime}
+          datetimes={props.event.event_datetimes}
+          showTba
+          size="sm"
+          onClick={props.onCalendarClick ? () => props.onCalendarClick!(props.event) : undefined}
+        />
+        <div class="poster-card-info">
           <h3 class="poster-card-title">
             <a
               href={eventPath()}
@@ -179,21 +143,13 @@ function PosterCard(props: PosterCardProps) {
               {displayTitle()}
             </a>
           </h3>
-          <Show when={shouldShowLocation()}>
-            <p class="poster-card-location" title={locationLabel() ?? undefined}>
-              <Show when={venueName()}>
-                <span>{venueName()}</span>
-                <Show when={venueCity()}>, </Show>
-              </Show>
-              <Show when={venueCity()}>
-                <span class="poster-card-city">{venueCity()}</span>
-              </Show>
-            </p>
+          <Show when={venueName()}>
+            <p class="poster-card-venue">{venueName()}</p>
+          </Show>
+          <Show when={eventTypeLabel()}>
+            <p class="poster-card-type">{eventTypeLabel()}</p>
           </Show>
         </div>
-        <Show when={priceDisplay()}>
-          <span class="poster-card-price">{priceDisplay()}</span>
-        </Show>
       </div>
     </article>
   );

@@ -1,7 +1,7 @@
 import { createEffect, createSignal } from 'solid-js';
 import type { UserProfile } from '@/types/auth';
 import type { AuthEvent } from '@/stores/auth';
-import { getAccessToken } from '@/stores/auth';
+import { getAccessToken, isAuthBypassed } from '@/stores/auth';
 import { markOnboardingPrompted } from '@/lib/api/users';
 
 interface OnboardingGateOptions {
@@ -74,6 +74,7 @@ export function useOnboardingGate(options: OnboardingGateOptions): OnboardingGat
 
   createEffect(() => {
     if (!options.initialized()) return;
+    if (isAuthBypassed()) return;
 
     if (!options.user()) {
       setShowOnboardingModal(false);

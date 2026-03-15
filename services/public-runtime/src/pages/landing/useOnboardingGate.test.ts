@@ -14,6 +14,7 @@ vi.mock('@/lib/api/users', () => ({
 
 vi.mock('@/stores/auth', () => ({
   getAccessToken: () => 'token-1',
+  isAuthBypassed: () => false,
 }));
 
 describe('useOnboardingGate', () => {

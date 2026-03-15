@@ -23,7 +23,7 @@ export function getPosterMasonryColumnCount(
   if (isLandscape && viewportWidth < POSTER_GRID_BREAKPOINTS.md) {
     return 3;
   }
-  if (viewportWidth >= POSTER_GRID_BREAKPOINTS.xl) return 5;
+  if (viewportWidth >= POSTER_GRID_BREAKPOINTS.xl) return 4;
   if (viewportWidth >= POSTER_GRID_BREAKPOINTS.lg) return 4;
   if (viewportWidth >= POSTER_GRID_BREAKPOINTS.md) return 3;
   return 2;

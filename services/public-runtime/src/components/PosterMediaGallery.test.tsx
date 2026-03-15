@@ -6,9 +6,11 @@ import PosterMediaGallery from './PosterMediaGallery';
 const mockBuildPosterGridSources = vi.hoisted(() =>
   vi.fn((src: string, _options?: unknown) => ({ src, srcSet: '', sizes: '' }))
 );
+const mockPosterDerivativesEnabled = vi.hoisted(() => vi.fn(() => false));
 
 vi.mock('@/utils/imageSources', () => ({
   buildPosterGridSources: (src: string, options?: unknown) => mockBuildPosterGridSources(src, options),
+  posterDerivativesEnabled: () => mockPosterDerivativesEnabled(),
 }));
 
 const mockGetNavigatorConnection = vi.fn(() => null);
@@ -29,6 +31,8 @@ describe('PosterMediaGallery', () => {
     mockShouldPrefetch.mockReset();
     mockShouldPrefetch.mockReturnValue(false);
     mockBuildPosterGridSources.mockClear();
+    mockPosterDerivativesEnabled.mockReset();
+    mockPosterDerivativesEnabled.mockReturnValue(false);
   });
 
   afterEach(() => {
@@ -464,7 +468,41 @@ describe('PosterMediaGallery', () => {
     }
   });
 
+  it('does not request derivatives for primary media when derivatives are globally disabled', () => {
+    const media: PosterMedia[] = [
+      {
+        id: 'image-1',
+        poster_id: 'poster-1',
+        media_type: 'image',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 0,
+        is_primary: true,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/image-1.jpg',
+        preview_url: '/image-1.jpg',
+      },
+    ];
+
+    render(() => (
+      <PosterMediaGallery
+        media={media}
+        fallbackUrl="/fallback.jpg"
+        title="Poster"
+        surface="card"
+      />
+    ));
+
+    expect(mockBuildPosterGridSources).toHaveBeenCalledWith('/image-1.jpg', {
+      useDerivatives: false,
+    });
+  });
+
   it('applies eager responsive loading hints to the first compact-card preview', () => {
+    mockPosterDerivativesEnabled.mockReturnValue(true);
+
     const media: PosterMedia[] = [
       {
         id: 'video-1',

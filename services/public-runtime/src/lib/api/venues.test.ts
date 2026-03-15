@@ -21,6 +21,7 @@ vi.mock('./auth', () => ({
 
 vi.mock('@/stores/auth', () => ({
   getAccessToken: () => authState.token,
+  isAuthBypassed: () => false,
 }));
 
 describe('venues api', () => {

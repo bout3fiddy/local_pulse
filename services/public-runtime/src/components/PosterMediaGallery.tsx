@@ -1,6 +1,6 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import type { PosterMedia } from '@/types/event';
-import { buildPosterGridSources } from '@/utils/imageSources';
+import { buildPosterGridSources, posterDerivativesEnabled } from '@/utils/imageSources';
 import { getNavigatorConnection, shouldPrefetch } from '@/lib/prefetch/network';
 import {
   calculateNextPosterMediaIndex,
@@ -68,9 +68,10 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   const canNavigate = createMemo(() => Boolean(props.showNavigation) && mediaCount() > 1);
   const allowAutoScroll = createMemo(() => mediaCount() > 1 && !hasVideo());
   const shouldDeferVideoUpgrade = createMemo(() => !isCardSurface());
+  const usePrimaryDerivatives = (isPrimary: boolean) => isPrimary && posterDerivativesEnabled();
 
   const buildPreviewSources = (previewUrl: string, isPrimary: boolean) =>
-    buildPosterGridSources(previewUrl, { useDerivatives: isPrimary });
+    buildPosterGridSources(previewUrl, { useDerivatives: usePrimaryDerivatives(isPrimary) });
 
   const firstMediaLoadingAttrs = (index: number) => {
     const eager = Boolean(props.eagerFirstMedia) && index === 0;
@@ -322,7 +323,7 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
               }
 
               const sourceUrl = item.media_url ?? props.fallbackUrl;
-              const useDerivatives = item.is_primary;
+              const useDerivatives = usePrimaryDerivatives(item.is_primary);
               const sources = buildPosterGridSources(sourceUrl, { useDerivatives });
               return (
                 <div class="poster-media-item">

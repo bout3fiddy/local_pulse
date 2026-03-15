@@ -6,10 +6,12 @@ import PosterImage from './PosterImage';
 const mockBuildPosterGridSources = vi.hoisted(() =>
   vi.fn((url: string, _options?: unknown) => ({ src: url, srcSet: '', sizes: '' }))
 );
+const mockPosterDerivativesEnabled = vi.hoisted(() => vi.fn(() => false));
 
 vi.mock('@/utils/imageSources', () => ({
   buildPosterGridSources: (url: string, options?: unknown) =>
     mockBuildPosterGridSources(url, options),
+  posterDerivativesEnabled: () => mockPosterDerivativesEnabled(),
 }));
 
 const buildEvent = (posterId: string): EventSummary => ({
@@ -43,6 +45,8 @@ const buildEvent = (posterId: string): EventSummary => ({
 describe('PosterImage', () => {
   beforeEach(() => {
     mockBuildPosterGridSources.mockReset();
+    mockPosterDerivativesEnabled.mockReset();
+    mockPosterDerivativesEnabled.mockReturnValue(false);
   });
 
   it('applies responsive poster sources', () => {
@@ -87,7 +91,7 @@ describe('PosterImage', () => {
     expect(preview).toHaveAttribute('decoding', 'sync');
     expect(preview).toHaveAttribute('fetchpriority', 'high');
     expect(mockBuildPosterGridSources).toHaveBeenCalledWith('/api/posters/1-preview.jpg', {
-      useDerivatives: true,
+      useDerivatives: false,
     });
   });
 });

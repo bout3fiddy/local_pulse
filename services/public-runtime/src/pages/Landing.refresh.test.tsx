@@ -87,11 +87,10 @@ vi.mock('@/utils/authIntent', () => ({
   clearLikeIntent: vi.fn(),
 }));
 
-vi.mock('./landing/useFeaturedDetails', () => ({
-  useFeaturedDetails: () => ({
-    featuredEvents: () => [],
-    featuredDetails: () => null,
-  }),
+vi.mock('@/lib/telemetry', () => ({
+  submitSearchTelemetry: vi.fn(),
+  submitSearchResultClickedTelemetry: vi.fn(),
+  submitFilterAppliedTelemetry: vi.fn(),
 }));
 
 vi.mock('./landing/LandingEventsSection', () => ({
@@ -106,22 +105,19 @@ vi.mock('./landing/LandingEventsSection', () => ({
   ),
 }));
 
-vi.mock('@/components/FeaturedCarousel', () => ({
-  default: () => <div data-testid="featured-carousel" />,
-  FeaturedCarouselSkeleton: () => <div data-testid="featured-carousel-skeleton" />,
+vi.mock('@/components/ConsentModal', () => ({
+  default: () => <div data-testid="consent-modal" />,
+}));
+
+vi.mock('@/components/ConsentBanner', () => ({
+  default: () => <div data-testid="consent-banner" />,
 }));
 
 vi.mock('@/components/OnboardingModal', () => ({
   default: () => <div data-testid="onboarding-modal" />,
 }));
 
-vi.mock('@/components/SearchModal', () => ({
-  default: () => <div data-testid="search-modal" />,
-}));
 
-vi.mock('@/components/EventExpansion', () => ({
-  default: () => <div data-testid="event-expansion" />,
-}));
 
 vi.mock('@/components/AuthPopover', () => ({
   default: (props: { trigger: JSX.Element }) => <div>{props.trigger}</div>,
@@ -139,12 +135,16 @@ vi.mock('@/hooks/useMobile', () => ({
   useMobile: () => () => false,
 }));
 
-vi.mock('@solidjs/router', () => ({
-  A: (props: { href: string; children: JSX.Element }) => (
-    <a href={props.href}>{props.children}</a>
-  ),
-  useNavigate: () => vi.fn(),
-}));
+vi.mock('@solidjs/router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@solidjs/router')>();
+  return {
+    ...actual,
+    A: (props: { href: string; children: JSX.Element }) => (
+      <a href={props.href}>{props.children}</a>
+    ),
+    useNavigate: () => vi.fn(),
+  };
+});
 
 vi.mock('@/stores/auth', () => {
   const [user] = createSignal({ id: 'user-1', email: 'test@example.com' });
@@ -165,6 +165,7 @@ vi.mock('@/stores/auth', () => {
       isAuthenticated: () => true,
     }),
     getAccessToken: () => accessToken,
+    isAuthBypassed: () => false,
   };
 });
 

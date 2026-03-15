@@ -1,7 +1,6 @@
 export interface ShareModalOptionContent {
   id: ShareModalOptionId;
   label: string;
-  icon: string;
 }
 
 export type ShareModalOptionId =
@@ -25,49 +24,13 @@ export const SHARE_MODAL_COPY = {
 } as const;
 
 export const SHARE_MODAL_OPTIONS: readonly ShareModalOptionContent[] = [
-  {
-    id: 'whatsapp',
-    label: 'WhatsApp',
-    icon: '/icons/social/whatsapp.svg',
-  },
-  {
-    id: 'telegram',
-    label: 'Telegram',
-    icon: '/icons/social/telegram.svg',
-  },
-  {
-    id: 'twitter',
-    label: 'X',
-    icon: '/icons/social/x-twitter.svg',
-  },
-  {
-    id: 'facebook',
-    label: 'Facebook',
-    icon: '/icons/social/facebook.svg',
-  },
-  {
-    id: 'instagram',
-    label: 'Instagram',
-    icon: '/icons/social/instagram.svg',
-  },
-  {
-    id: 'tiktok',
-    label: 'TikTok',
-    icon: '/icons/social/tiktok.svg',
-  },
-  {
-    id: 'snapchat',
-    label: 'Snapchat',
-    icon: '/icons/social/snapchat.svg',
-  },
-  {
-    id: 'wechat',
-    label: 'WeChat',
-    icon: '/icons/social/wechat.svg',
-  },
-  {
-    id: 'email',
-    label: 'Email',
-    icon: '/icons/social/email.svg',
-  },
+  { id: 'whatsapp', label: 'WhatsApp' },
+  { id: 'telegram', label: 'Telegram' },
+  { id: 'twitter', label: 'X' },
+  { id: 'facebook', label: 'Facebook' },
+  { id: 'instagram', label: 'Instagram' },
+  { id: 'tiktok', label: 'TikTok' },
+  { id: 'snapchat', label: 'Snapchat' },
+  { id: 'wechat', label: 'WeChat' },
+  { id: 'email', label: 'Email' },
 ] as const;

@@ -315,7 +315,6 @@ describe('useLandingSearch', () => {
 
 function buildMockSearchState(overrides: Partial<LandingSearchState> = {}): LandingSearchState {
   return {
-    searchFocus: () => false,
     searchActive: () => false,
     searchQuery: () => '',
     searchSubmittedQuery: () => '',
@@ -329,13 +328,10 @@ function buildMockSearchState(overrides: Partial<LandingSearchState> = {}): Land
     searchCity: () => null,
     searchCityOptions: () => [],
     handleSearchCityChange: () => {},
-    handleSearchOpen: () => {},
-    handleSearchClose: () => {},
     handleSearchInput: () => {},
     handleSearchClear: () => {},
     handleSearchSubmit: () => {},
     handleSearchRetry: () => {},
-    setSearchFocus: () => {},
     ...overrides,
   };
 }

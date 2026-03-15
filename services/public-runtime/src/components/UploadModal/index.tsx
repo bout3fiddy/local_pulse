@@ -1,6 +1,6 @@
-import { Show, Suspense, lazy } from 'solid-js';
+import { Show, Suspense } from 'solid-js';
 import { ACCEPTED_TYPES_STRING } from '@/utils/fileValidation';
-import { ModalShell, Spinner } from '@/components/ui';
+import { ModalShell } from '@/components/ui';
 import { MODAL_SURFACE_BASE_CLASS } from '@/components/ui/modalPrimitives';
 import DraftsSidebar from './DraftsSidebar';
 import UploadFlow from './UploadFlow';
@@ -9,8 +9,6 @@ import UploadModalEmptyState from './UploadModalEmptyState';
 import UploadModalHeader from './UploadModalHeader';
 import type { UploadModalProps } from './types';
 import { useUploadModalState } from './useUploadModalState';
-
-const EventExpansion = lazy(() => import('@/components/EventExpansion'));
 
 function UploadModal(props: UploadModalProps) {
   const modal = useUploadModalState(props);
@@ -139,22 +137,7 @@ function UploadModal(props: UploadModalProps) {
         </>
       </Show>
 
-      <Show when={modal.previewEvent()}>
-        <Suspense
-          fallback={(
-            <div class="fixed inset-0 flex items-center justify-center bg-black/70">
-              <Spinner size="md" />
-            </div>
-          )}
-        >
-          <EventExpansion
-            event={modal.previewEvent()!}
-            onClose={modal.handlePreviewClose}
-            detail={null}
-            onPublishSuccess={modal.handlePublishSuccess}
-          />
-        </Suspense>
-      </Show>
+      {/* Preview navigates to the event page via handleViewPoster */}
     </>
   );
 }

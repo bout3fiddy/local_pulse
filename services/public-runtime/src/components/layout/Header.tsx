@@ -3,18 +3,26 @@ import { batch, createSignal, Show, createMemo } from 'solid-js';
 import { useAuth, signOut } from '@/stores/auth';
 import AuthModal from '@/components/AuthModal';
 import AuthPopover from '@/components/AuthPopover';
+import CityPickerModal from '@/components/CityPickerModal';
+import CityPickerPopover from '@/components/CityPickerPopover';
 import OnboardingModal from '@/components/OnboardingModal';
 import ProfileMenu from '@/components/ProfileMenu';
 import { useMobile } from '@/hooks/useMobile';
 import { useReadyDrafts, type ReadyDraftsResult } from '@/hooks/useReadyDrafts';
 import { setAuthIntent, clearAuthIntent } from '@/utils/authIntent';
+import type { CityContextOption } from '@/utils/cityContext';
 
 interface HeaderProps {
-  searchActive?: boolean;
   onPublish?: () => void;
   onLogoClick?: () => void;
   draftsPollingEnabled?: () => boolean;
   readyDrafts?: ReadyDraftsResult;
+  cityOptions?: CityContextOption[];
+  activeCitySlug?: string | null;
+  onCityChange?: (slug: string | null) => void;
+  /** Show a back button next to the logo (e.g. "Back to events"). */
+  backLabel?: string;
+  onBack?: () => void;
 }
 
 const PUBLISH_FALLBACK_URL = '/?upload=1';
@@ -25,7 +33,16 @@ function Header(props: HeaderProps) {
   const [showAuthModal, setShowAuthModal] = createSignal(false);
   const [showPublishAuthModal, setShowPublishAuthModal] = createSignal(false);
   const [showOnboardingModal, setShowOnboardingModal] = createSignal(false);
+  const [showCityModal, setShowCityModal] = createSignal(false);
+  const [showMobileMenu, setShowMobileMenu] = createSignal(false);
   const isMobile = useMobile();
+  const activeCityLabel = createMemo(() => {
+    const slug = props.activeCitySlug;
+    if (!slug) return 'All cities';
+    const match = props.cityOptions?.find((o) => o.slug === slug);
+    return match?.city ?? 'All cities';
+  });
+  const hasCityOptions = createMemo(() => (props.cityOptions?.length ?? 0) > 0);
   const readyDrafts = props.readyDrafts ?? useReadyDrafts(isAuthenticated, props.draftsPollingEnabled);
 
   // Determine button text based on ready drafts
@@ -86,10 +103,7 @@ function Header(props: HeaderProps) {
 
   return (
     <>
-      <header
-        class="site-header"
-        classList={{ 'site-header--search-active': props.searchActive }}
-      >
+      <header class="site-header">
         <div class="header-inner">
           <div class="header-brand">
             <A
@@ -102,15 +116,77 @@ function Header(props: HeaderProps) {
               <span class="header-logo-primary">local</span>
               <span class="header-logo-accent">Pulse</span>
             </A>
+            <Show when={props.backLabel}>
+              <button
+                type="button"
+                class="event-page-back-btn"
+                onClick={() => props.onBack?.()}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+                {props.backLabel}
+              </button>
+            </Show>
           </div>
 
-          <nav class="header-nav" aria-label="Primary">
-            <A href="/mcp-api" class="header-agent-btn">
-              Connect Agent
-            </A>
-          </nav>
-
           <div class="header-actions">
+          <Show when={hasCityOptions() && props.onCityChange}>
+            <Show
+              when={!isMobile()}
+              fallback={(
+                <button
+                  type="button"
+                  class="header-city-btn"
+                  classList={{ 'header-city-btn--muted': !props.activeCitySlug }}
+                  onClick={() => setShowCityModal(true)}
+                >
+                  <svg class="header-city-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
+                    <circle cx="12" cy="10" r="3" />
+                  </svg>
+                  <span>{activeCityLabel()}</span>
+                </button>
+              )}
+            >
+              <CityPickerPopover
+                trigger={(
+                  <button
+                    type="button"
+                    class="header-city-btn"
+                    classList={{ 'header-city-btn--muted': !props.activeCitySlug }}
+                  >
+                    <svg class="header-city-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
+                      <circle cx="12" cy="10" r="3" />
+                    </svg>
+                    <span>{activeCityLabel()}</span>
+                  </button>
+                )}
+                options={props.cityOptions!}
+                activeCitySlug={props.activeCitySlug ?? null}
+                onSelectCity={props.onCityChange!}
+              />
+            </Show>
+          </Show>
+
+          <Show when={isMobile()}>
+            <button
+              type="button"
+              class="header-burger"
+              onClick={() => setShowMobileMenu(!showMobileMenu())}
+              aria-label="Menu"
+              aria-expanded={showMobileMenu()}
+            >
+              <span class="header-burger-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="header-burger-icon-hamburger">
+                  <path d="M4 6h16M4 12h16M4 18h16" />
+                </svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="header-burger-icon-close">
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              </span>
+            </button>
+          </Show>
+
           <Show
             when={user() || isMobile()}
               fallback={(
@@ -196,6 +272,52 @@ function Header(props: HeaderProps) {
             </Show>
           </div>
         </div>
+
+        <Show when={isMobile()}>
+          <div class="header-mobile-panel" data-open={showMobileMenu()}>
+            <div class="header-mobile-panel-inner">
+              <div class="header-mobile-menu">
+                <button
+                  type="button"
+                  class="header-mobile-publish"
+                  onClick={() => {
+                    setShowMobileMenu(false);
+                    handlePublishClick();
+                  }}
+                >
+                  Publish
+                </button>
+                <Show
+                  when={!user()}
+                  fallback={
+                    <button
+                      type="button"
+                      class="header-mobile-ghost"
+                      onClick={() => {
+                        setShowMobileMenu(false);
+                        void signOut();
+                      }}
+                    >
+                      Sign out
+                    </button>
+                  }
+                >
+                  <button
+                    type="button"
+                    class="header-mobile-ghost"
+                    onClick={() => {
+                      setShowMobileMenu(false);
+                      setShowAuthModal(true);
+                    }}
+                    disabled={loading()}
+                  >
+                    Sign in
+                  </button>
+                </Show>
+              </div>
+            </div>
+          </div>
+        </Show>
       </header>
       <Show when={isMobile() && !user()}>
         <AuthModal open={showAuthModal()} onOpenChange={setShowAuthModal} />
@@ -207,6 +329,15 @@ function Header(props: HeaderProps) {
       </Show>
       <Show when={user()}>
         <OnboardingModal open={showOnboardingModal()} onOpenChange={setShowOnboardingModal} />
+      </Show>
+      <Show when={isMobile() && hasCityOptions() && props.onCityChange}>
+        <CityPickerModal
+          open={showCityModal()}
+          onOpenChange={setShowCityModal}
+          options={props.cityOptions!}
+          activeCitySlug={props.activeCitySlug ?? null}
+          onSelectCity={props.onCityChange!}
+        />
       </Show>
     </>
   );

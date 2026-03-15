@@ -3,7 +3,6 @@ import type { EventSummary } from '@/types/event';
 import { getDisplayLocation } from '@/utils/event';
 import { useImageLoader } from '@/hooks/useImageLoader';
 import { ImageIcon } from '@/components/icons';
-import { DateBadge } from '@/components/ui';
 import { buildPosterGridSources } from '@/utils/imageSources';
 import LikeButton from '@/components/LikeButton';
 import PosterMediaGallery from '@/components/PosterMediaGallery';
@@ -11,7 +10,6 @@ import PosterMediaGallery from '@/components/PosterMediaGallery';
 interface PosterImageProps {
   event: EventSummary;
   class?: string;
-  dateBadgeSize?: 'default' | 'sm';
   showLikeButton?: boolean;
   showCityBadge?: boolean;
   eager?: boolean;
@@ -72,13 +70,6 @@ function PosterImage(props: PosterImageProps) {
             eagerFirstMedia={props.eager}
           />
         </Show>
-
-        <DateBadge
-          datetime={props.event.event_datetime}
-          datetimes={props.event.event_datetimes}
-          showTba
-          size={props.dateBadgeSize}
-        />
 
         <Show when={props.showCityBadge !== false && displayLocation()}>
           <div class="absolute bottom-4 left-4 z-[2]">

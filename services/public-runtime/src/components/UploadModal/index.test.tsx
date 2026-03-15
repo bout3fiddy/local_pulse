@@ -16,9 +16,7 @@ vi.mock('@kobalte/core/dialog', () => {
   return { Dialog };
 });
 
-vi.mock('@/components/EventExpansion', () => ({
-  default: () => <div data-testid="event-expansion" />,
-}));
+
 
 vi.mock('./DraftsSidebar', () => ({
   default: () => <div data-testid="drafts-sidebar" />,
@@ -62,6 +60,7 @@ vi.mock('@/stores/auth', () => ({
     user: () => ({ id: 'user-1', email: 'test@example.com' }),
   }),
   getAccessToken: () => 'token-123',
+  isAuthBypassed: () => false,
 }));
 
 vi.mock('@/hooks/useMobile', () => ({

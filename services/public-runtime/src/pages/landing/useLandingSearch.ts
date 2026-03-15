@@ -12,7 +12,6 @@ import {
   SEARCH_RESULTS_LIMIT,
 } from './searchConstants';
 import { resolveSourceEvents } from './sourceEvents';
-import { getSearchFieldId } from '@/components/search/constants';
 
 interface UseLandingSearchOptions {
   cityOptions?: Accessor<string[]>;
@@ -28,7 +27,6 @@ interface UseLandingEventFiltersOptions {
 }
 
 export interface LandingSearchState {
-  searchFocus: () => boolean;
   searchActive: () => boolean;
   searchQuery: () => string;
   searchSubmittedQuery: () => string;
@@ -42,13 +40,10 @@ export interface LandingSearchState {
   searchCity: () => string | null;
   searchCityOptions: () => string[];
   handleSearchCityChange: (city: string | null) => void;
-  handleSearchOpen: () => void;
-  handleSearchClose: () => void;
   handleSearchInput: (value: string) => void;
   handleSearchClear: () => void;
   handleSearchSubmit: () => void;
   handleSearchRetry: () => void;
-  setSearchFocus: (open: boolean) => void;
 }
 
 export interface LandingEventFiltersState {
@@ -141,27 +136,7 @@ async function runSearchRequest(key: SearchRequestKey): Promise<SearchResourceRe
   }
 }
 
-function focusSearchInput(): void {
-  if (typeof document === 'undefined') {
-    return;
-  }
-
-  const input = document.getElementById(getSearchFieldId('modal'));
-  if (input instanceof HTMLInputElement) {
-    input.focus();
-  }
-}
-
-function focusSearchInputSoon(): void {
-  if (typeof queueMicrotask === 'function') {
-    queueMicrotask(() => focusSearchInput());
-    return;
-  }
-  setTimeout(() => focusSearchInput(), 0);
-}
-
 export function useLandingSearch(options: UseLandingSearchOptions): LandingSearchState {
-  const [searchFocus, setSearchFocus] = createSignal(false);
   const [searchActive, setSearchActive] = createSignal(false);
   const [searchQuery, setSearchQuery] = createSignal('');
   // The last query that was actually submitted and used to fetch the current result set.
@@ -273,14 +248,6 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     setSearchLoading(false);
   });
 
-  const handleSearchOpen = () => {
-    setSearchFocus(true);
-  };
-
-  const handleSearchClose = () => {
-    setSearchFocus(false);
-  };
-
   const handleSearchInput = (value: string) => {
     setSearchQuery(value);
     setSearchError(null);
@@ -288,9 +255,6 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
 
   const handleSearchClear = () => {
     resetSearchState();
-    if (searchFocus()) {
-      focusSearchInput();
-    }
   };
 
   const handleSearchRetry = () => {
@@ -323,7 +287,6 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     if (!searchReady()) return;
     const query = normalizedSearchQuery();
     setSearchActive(true);
-    setSearchFocus(false);
     triggerSearch(query);
   };
 
@@ -338,11 +301,6 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     if (!retrySignal) return;
     if (!searchActive()) return;
     handleSearchRetryInternal();
-  });
-
-  createEffect(() => {
-    if (!searchFocus()) return;
-    focusSearchInputSoon();
   });
 
   createEffect(
@@ -369,7 +327,6 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
   );
 
   return {
-    searchFocus,
     searchActive,
     searchQuery,
     searchSubmittedQuery,
@@ -383,17 +340,30 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     searchCity,
     searchCityOptions,
     handleSearchCityChange,
-    handleSearchOpen,
-    handleSearchClose,
     handleSearchInput,
     handleSearchClear,
     handleSearchSubmit,
     handleSearchRetry,
-    setSearchFocus,
   };
 }
 
 // --- Event filters (inlined from useLandingEventFilters) ---
+
+const MASS_NOUNS = new Set(['music', 'art', 'comedy', 'poetry']);
+const VOWELS = new Set(['a', 'e', 'i', 'o', 'u']);
+
+function pluralizeTabLabel(label: string): string {
+  const lower = label.toLowerCase();
+  if (lower.endsWith('s')) return label;
+  const lastWord = lower.split(' ').pop() ?? lower;
+  if (MASS_NOUNS.has(lastWord)) return label;
+  if (lastWord.endsWith('y') && lastWord.length > 1) {
+    const charBeforeY = lastWord[lastWord.length - 2];
+    if (VOWELS.has(charBeforeY)) return label + 's'; // "day" → "days"
+    return label.slice(0, -1) + 'ies'; // "community" → "communities"
+  }
+  return label + 's';
+}
 
 function buildEventTypeTabs(events: EventSummary[], limit: number): EventTypeTab[] {
   const counts = new Map<string, number>();
@@ -408,7 +378,7 @@ function buildEventTypeTabs(events: EventSummary[], limit: number): EventTypeTab
     .slice(0, limit)
     .map(([type]) => ({
       type,
-      label: formatEventType(type) ?? type,
+      label: pluralizeTabLabel(formatEventType(type) ?? type),
     }));
 }
 

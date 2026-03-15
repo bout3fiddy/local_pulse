@@ -51,7 +51,7 @@ export const MODAL_SURFACE_MD_SCROLLABLE_NO_SHEET = buildModalSurfaceClass({
 /* ── Leaf primitives ───────────────────────────────────────────────── */
 
 const HEADER_TITLE_CLASS =
-  'font-mono text-sm font-bold uppercase tracking-wider text-accent-blue';
+  'font-mono text-sm font-bold uppercase tracking-wider text-action-primary';
 
 interface ModalCloseButtonProps {
   onClose: () => void;
