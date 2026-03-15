@@ -59,6 +59,12 @@ export function normalizeCalendarDateTimeInput(rawDatetime: string): string {
   return HAS_EXPLICIT_TIMEZONE_PATTERN.test(rawDatetime) ? rawDatetime : `${rawDatetime}Z`;
 }
 
+function addressIncludesCity(address: string, city: string): boolean {
+  const normalizedAddress = address.trim().toLowerCase();
+  const normalizedCity = city.trim().toLowerCase();
+  return !!normalizedCity && normalizedAddress.includes(normalizedCity);
+}
+
 /**
  * Build CalendarEventData from an EventSummary (poster card) or EventDetail (event page).
  */
@@ -113,10 +119,13 @@ export function buildCalendarEventData(
 
   // Build location string
   const locationParts: string[] = [];
+  const address = detail?.venue?.google_places?.address?.trim() || null;
   if (event.venue_name) locationParts.push(event.venue_name);
-  if (event.venue_city) locationParts.push(event.venue_city);
-  if (detail?.venue?.google_places?.address) {
-    locationParts.push(detail.venue.google_places.address);
+  if (event.venue_city && (!address || !addressIncludesCity(address, event.venue_city))) {
+    locationParts.push(event.venue_city);
+  }
+  if (address) {
+    locationParts.push(address);
   }
   const location = locationParts.length > 0 ? locationParts.join(', ') : null;
 

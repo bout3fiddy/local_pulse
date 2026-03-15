@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarEventData } from './calendar';
-import { buildIcsContent, normalizeCalendarDateTimeInput } from './calendar';
+import { buildCalendarEventData, buildIcsContent, normalizeCalendarDateTimeInput } from './calendar';
 
 function extractLine(content: string, prefix: string): string | undefined {
   return content.split('\r\n').find((line) => line.startsWith(prefix));
@@ -51,5 +51,32 @@ describe('normalizeCalendarDateTimeInput', () => {
 
   it('preserves explicit offset datetimes', () => {
     expect(normalizeCalendarDateTimeInput('2026-03-20T19:00:00+01:00')).toBe('2026-03-20T19:00:00+01:00');
+  });
+});
+
+describe('buildCalendarEventData', () => {
+  it('does not duplicate the city when the address already includes it', () => {
+    const data = buildCalendarEventData(
+      {
+        poster_id: 'poster-1',
+        title: 'Night Session',
+        event_datetime: '2026-03-20T19:00:00+01:00',
+        event_datetimes: null,
+        venue_name: 'Paradiso',
+        venue_city: 'Amsterdam',
+        performers: [],
+      } as never,
+      {
+        event: { description: null },
+        performers: [],
+        venue: {
+          google_places: {
+            address: 'Leidseplein 12, 1017 PT Amsterdam',
+          },
+        },
+      } as never,
+    );
+
+    expect(data.location).toBe('Paradiso, Leidseplein 12, 1017 PT Amsterdam');
   });
 });
