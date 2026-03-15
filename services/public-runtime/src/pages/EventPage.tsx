@@ -176,6 +176,7 @@ function extractEntityDescriptionFromScript(script: string | null | undefined, e
     if (trimmed.startsWith('-') && trimmed.includes('**')) continue;  // metadata bullets
     if (/^\*\*[^*]+:\*\*/.test(trimmed)) continue;                   // key-value pairs
     if (/^\[.*\]\(.*\)$/.test(trimmed)) continue;                    // standalone links
+    if (/^https?:\/\/\S+$/.test(trimmed)) continue;                 // bare URLs
     if (trimmed.length < 20) continue;
     paragraphs.push(stripMarkdownInline(trimmed));
   }
@@ -220,7 +221,8 @@ function extractAboutParagraphs(detail: EventDetail): string[] {
     if (trimmed.startsWith('-') && trimmed.includes('**')) continue; // metadata
     if (/^\*\*[^*]+:\*\*/.test(trimmed)) continue;            // key-value
     if (trimmed.startsWith('!') || trimmed.startsWith('[')) continue; // images/links
-    if (trimmed.length > 25) paragraphs.push(stripMarkdownInline(trimmed));
+    if (/^https?:\/\/\S+$/.test(trimmed)) continue;           // bare URLs
+    if (trimmed.length > 25) paragraphs.push(trimmed);
   }
   return paragraphs;
 }
@@ -853,7 +855,7 @@ function EventPage() {
 
               {/* Description (desktop only per Paper design) */}
               <Show when={aboutParagraphs().length > 0}>
-                <p class="event-page-description">{aboutParagraphs()[0]}</p>
+                <p class="event-page-description" innerHTML={renderInlineMarkdown(aboutParagraphs()[0])} />
               </Show>
 
               {/* Actions */}
@@ -866,10 +868,6 @@ function EventPage() {
                     Score Tickets
                   </a>
                 </Show>
-                <button type="button" class="event-page-btn-secondary">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z" /></svg>
-                  <span>Like</span>
-                </button>
                 <button type="button" class="event-page-btn-secondary" onClick={() => setShowShareModal(true)}>
                   <ShareIcon /><span>Share</span>
                 </button>
