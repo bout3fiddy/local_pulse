@@ -2,7 +2,7 @@
 Non-music enrichment providers for entity metadata.
 
 Provides lightweight, low-cost enrichment for entities that are not served
-by Spotify (websites, Instagram, Wikipedia, and event platforms).
+by music-provider enrichment (websites, Instagram, Wikipedia, and event platforms).
 """
 
 from local_pulse.pipeline.enrichment.scrapers.website_scraper_extract import _extract_meta

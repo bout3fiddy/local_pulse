@@ -4,8 +4,6 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-from local_pulse.pipeline.enrichment.utils.embed_url_generator import SpotifyEmbedGenerator
-
 logger = logging.getLogger(__name__)
 
 EnrichmentAppender = Callable[[str, str, dict[str, Any]], str]
@@ -44,28 +42,11 @@ def _format_top_tracks(
     return "\n".join(lines) if lines else "  (no top tracks available)"
 
 
-def _extract_spotify_tracks(spotify_data: dict[str, Any]) -> list[dict[str, Any]]:
-    tracks = spotify_data.get("top_tracks", [])
-    if not isinstance(tracks, list):
-        return []
-    return [track for track in tracks if isinstance(track, dict)]
-
-
 def _extract_soundcloud_tracks(soundcloud_data: dict[str, Any]) -> list[dict[str, Any]]:
     top_tracks = soundcloud_data.get("top_tracks", [])
     if not isinstance(top_tracks, list):
         return []
     return [track for track in top_tracks if isinstance(track, dict)]
-
-
-def _format_spotify_track(track: dict[str, Any]) -> str:
-    track_name = _first_non_empty_string(track, ("name",)) or "Unknown"
-    track_popularity = track.get("popularity", 0)
-    album_info = track.get("album", {})
-    album_name = album_info.get("name", "") if isinstance(album_info, dict) else ""
-    if album_name:
-        return f"{track_name} (from *{album_name}*, popularity: {track_popularity})"
-    return f"{track_name} (popularity: {track_popularity})"
 
 
 def _format_soundcloud_track(track: dict[str, Any]) -> str:
@@ -84,51 +65,6 @@ def _build_section_block(
 ) -> str:
     section_parts = [f"\n\n=== {section_type}: {entity_name} ===", *lines]
     return "\n".join(section_parts)
-
-
-def append_spotify_section(context_doc: str, entity_name: str, spotify_data: dict[str, Any]) -> str:
-    """Append Spotify enrichment data as a structured section."""
-    if not spotify_data:
-        logger.debug("No Spotify data to append for entity: %s", entity_name)
-        return context_doc
-
-    embed_urls = spotify_data.get("embed_urls", {})
-    spotify_url = spotify_data.get("url", "")
-
-    embed_url = embed_urls.get("spotify_embed", "") or spotify_data.get("embed_url", "")
-    if not embed_url and spotify_url:
-        generated = SpotifyEmbedGenerator.generate("", "artist", spotify_url)
-        embed_url = generated.get("spotify_embed", "")
-
-    genres = spotify_data.get("genres", [])
-    follower_count = spotify_data.get("followers", 0)
-    if not isinstance(follower_count, int):
-        follower_count = 0
-    popularity = spotify_data.get("popularity", 0)
-
-    tracks_text = _format_top_tracks(
-        _extract_spotify_tracks(spotify_data),
-        formatter=_format_spotify_track,
-    )
-
-    section_lines: list[str] = []
-    _append_labeled_line(section_lines, label="Artist URL", value=spotify_url)
-    _append_labeled_line(section_lines, label="Embed URL", value=embed_url)
-    if genres:
-        section_lines.append(f"Genres: {', '.join(genres)}")
-    section_lines.append(f"Top Tracks:\n{tracks_text}")
-    if follower_count > 0:
-        _append_labeled_line(section_lines, label="Followers", value=f"{follower_count:,}")
-    if popularity > 0:
-        _append_labeled_line(section_lines, label="Popularity", value=f"{popularity}/100")
-
-    section = _build_section_block(
-        section_type="SPOTIFY",
-        entity_name=entity_name,
-        lines=section_lines,
-    )
-    logger.debug("Appended Spotify section for %s: %s chars", entity_name, len(section))
-    return context_doc + section
 
 
 def append_soundcloud_section(
@@ -257,6 +193,5 @@ def append_enrichment_sections(
     return context_doc
 
 
-ENRICHMENT_APPENDERS["spotify"] = append_spotify_section
 ENRICHMENT_APPENDERS["soundcloud"] = append_soundcloud_section
 ENRICHMENT_APPENDERS["google_places"] = append_google_places_section

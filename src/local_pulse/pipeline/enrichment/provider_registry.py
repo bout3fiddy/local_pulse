@@ -32,7 +32,7 @@ class EnrichmentProviderRegistry:
 
     Usage:
         registry = EnrichmentProviderRegistry()
-        registry.register(SpotifyEnrichmentProvider(client_id, client_secret))
+        registry.register(SoundCloudEnrichmentProvider(client_id, client_secret))
         registry.register(BandcampEnrichmentProvider())  # Future provider
 
         # Get all providers that can handle an entity type

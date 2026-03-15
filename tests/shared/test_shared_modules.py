@@ -162,15 +162,6 @@ class TestAPIConstants:
         )
         assert GOOGLE_PLACES_DEFAULT_MAX_RESULTS == EXPECTED_GOOGLE_PLACES_DEFAULT_MAX_RESULTS
 
-    def test_constants_are_used_by_spotify_extractor(self) -> None:
-        import inspect
-
-        from local_pulse.pipeline.enrichment.extractors.spotify_extractor import SpotifyExtractor
-
-        sig = inspect.signature(SpotifyExtractor.__init__)
-        params = sig.parameters
-        assert params["timeout"].default == SPOTIFY_API_TIMEOUT_SECONDS
-
 
 class TestPosterResultBase:
     def test_defaults(self) -> None:

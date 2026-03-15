@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from local_pulse.pipeline.enrichment.constants import ENTITY_ENRICHMENT_CONCURRENCY_LIMIT
-from local_pulse.pipeline.enrichment.extractors.spotify_errors import SpotifyResponseError
 from local_pulse.pipeline.enrichment.provider_registry import EnrichmentProviderRegistry
 from local_pulse.pipeline.enrichment.services.entity_cache import EntityCache
 from local_pulse.pipeline.enrichment.services.entity_validator import EntityValidator
@@ -18,7 +17,6 @@ DEFAULT_IMPORTANCE_SCORE = 0.5
 DEFAULT_CONFIDENCE = 0.9
 DESCRIPTION_PROVIDER_PRIORITY = (
     "wikipedia",
-    "spotify",
     "website_metadata",
     "event_platform",
     "instagram",
@@ -58,7 +56,6 @@ class EntityEnrichmentRunner:
         self._entity_validator = entity_validator
         self._provider_registry = provider_registry
         self._provider_result_handlers: dict[str, ProviderResultHandler] = {
-            "spotify": self._handle_spotify_result,
             "soundcloud": self._handle_soundcloud_result,
             "bandcamp": self._handle_bandcamp_result,
             "instagram": self._handle_instagram_result,
@@ -137,12 +134,7 @@ class EntityEnrichmentRunner:
         *,
         default_importance: float,
     ) -> dict[str, Any]:
-        spotify_data = enriched_data.get("spotify", {})
         soundcloud_data = enriched_data.get("soundcloud", {})
-
-        spotify_candidates: list[dict[str, Any]] = []
-        if isinstance(spotify_data, dict):
-            spotify_candidates = spotify_data.pop("candidates", []) or []
 
         soundcloud_candidates: list[dict[str, Any]] = []
         if isinstance(soundcloud_data, dict):
@@ -154,9 +146,7 @@ class EntityEnrichmentRunner:
             "importance_score": default_importance,
             "confidence": entity.get("confidence", DEFAULT_CONFIDENCE),
             "description": enriched_data.get("description", ""),
-            "spotify": spotify_data,
             "soundcloud": soundcloud_data,
-            "spotify_candidates": spotify_candidates,
             "soundcloud_candidates": soundcloud_candidates,
             "social_media": enriched_data.get("social_media", {}),
             "google_places": enriched_data.get("google_places", {}),
@@ -235,13 +225,6 @@ class EntityEnrichmentRunner:
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
         for provider, result in zip(providers, results, strict=False):
-            if isinstance(result, SpotifyResponseError):
-                logger.error(
-                    "Provider %s response schema invalid: %s",
-                    provider.provider_name,
-                    result,
-                )
-                continue
             if isinstance(result, Exception):
                 logger.warning("Provider %s failed: %s", provider.provider_name, result)
                 continue
@@ -260,7 +243,6 @@ class EntityEnrichmentRunner:
     ) -> tuple[dict[str, Any], dict[str, str]]:
         enriched: dict[str, Any] = {
             "description": "",
-            "spotify": {},
             "soundcloud": {},
             "social_media": {},
             "google_places": {},
@@ -308,11 +290,6 @@ class EntityEnrichmentRunner:
 
         if result.description:
             description_candidates[result.provider_name] = result.description
-
-    def _handle_spotify_result(
-        self, enriched: dict[str, Any], provider_data: dict[str, Any]
-    ) -> None:
-        enriched["spotify"] = provider_data
 
     def _handle_soundcloud_result(
         self, enriched: dict[str, Any], provider_data: dict[str, Any]

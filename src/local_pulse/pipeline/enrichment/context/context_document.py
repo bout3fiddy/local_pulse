@@ -8,7 +8,6 @@ from local_pulse.pipeline.enrichment.context.appenders import (
     append_enrichment_sections,
     append_google_places_section,
     append_soundcloud_section,
-    append_spotify_section,
 )
 from local_pulse.pipeline.enrichment.context.sections import SECTION_REGISTRY, ContextDocumentInputs
 from local_pulse.pipeline.enrichment.context.updater import update_with_enrichment
@@ -124,7 +123,6 @@ __all__ = [
     "ContextDocumentBuilder",
     "ContextDocumentInputs",
     "build_context_document",
-    "append_spotify_section",
     "append_soundcloud_section",
     "append_google_places_section",
     "append_enrichment_sections",

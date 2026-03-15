@@ -51,6 +51,8 @@ SPOTIFY_URL_TOKENS: dict[str, str] = {
 }
 
 GOOGLE_SEARCH_BASE_URL = "https://www.google.com/maps"
+SPOTIFY_WEB_BASE_URL = "https://open.spotify.com"
+SPOTIFY_EMBED_BASE_URL = "https://open.spotify.com/embed"
 
 
 @dataclass(frozen=True)
@@ -98,11 +100,11 @@ def _as_mapping(value: Any) -> Mapping[str, Any] | None:
 
 
 def _spotify_web_base() -> str:
-    return settings.spotify_web_base_url.rstrip("/")
+    return SPOTIFY_WEB_BASE_URL.rstrip("/")
 
 
 def _spotify_embed_base() -> str:
-    return settings.spotify_embed_base_url.rstrip("/")
+    return SPOTIFY_EMBED_BASE_URL.rstrip("/")
 
 
 def _google_maps_base() -> str:

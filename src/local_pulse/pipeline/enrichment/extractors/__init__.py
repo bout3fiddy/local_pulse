@@ -7,9 +7,7 @@ Purpose:
 
 Components:
     - BaseAPIExtractor: Abstract base class with shared functionality
-    - SpotifyExtractor: Spotify API for music and artist data (facade)
-    - SpotifyResultParser: Transforms Spotify API responses (SRP compliance)
-    - SpotifyTokenManager: Manages Spotify credentials (SRP compliance)
+    - SoundCloudExtractor: SoundCloud API for music and artist data
 
 Design Principles:
     - DRY: BaseAPIExtractor provides shared cost tracking, error handling
@@ -30,9 +28,6 @@ from local_pulse.integrations.extractors.base import (
 from local_pulse.integrations.google_places.autocomplete import GooglePlacesAutocompleteExtractor
 
 from .soundcloud_extractor import SoundCloudExtractor
-from .spotify_extractor import SpotifyExtractor
-from .spotify_result_parser import SpotifyResultParser
-from .spotify_token_manager import SpotifyConfigurationError, SpotifyTokenManager
 
 __all__ = [
     # Base class and exceptions
@@ -43,9 +38,4 @@ __all__ = [
     # Extractors
     "GooglePlacesAutocompleteExtractor",
     "SoundCloudExtractor",
-    "SpotifyExtractor",
-    # Spotify components (SRP compliance)
-    "SpotifyResultParser",
-    "SpotifyTokenManager",
-    "SpotifyConfigurationError",
 ]

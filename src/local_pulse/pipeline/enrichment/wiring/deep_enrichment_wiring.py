@@ -33,18 +33,11 @@ def build_deep_enrichment_processor(
     @param config: Worker configuration
     @return: Fully wired DeepEnrichmentProcessor
     """
-    from local_pulse.integrations.openrouter.client import OpenRouterClient
-
     # Late import to avoid circular dependency
     from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentProcessor
     from local_pulse.pipeline.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
-    from local_pulse.pipeline.enrichment.extractors.spotify_extractor import SpotifyExtractor
     from local_pulse.pipeline.enrichment.protocols import EnrichmentProviderRegistry
     from local_pulse.pipeline.enrichment.repositories import EventRepository, PosterRepository
-    from local_pulse.pipeline.enrichment.services.context_document_updater import (
-        ContextDocumentUpdater,
-    )
-    from local_pulse.pipeline.enrichment.services.context_matcher_gate import ContextMatcherGate
     from local_pulse.pipeline.enrichment.services.enriched_entity_store import EnrichedEntityStore
     from local_pulse.pipeline.enrichment.services.entity_cache import EntityCache
     from local_pulse.pipeline.enrichment.services.entity_enrichment_runner import (
@@ -61,9 +54,6 @@ def build_deep_enrichment_processor(
     from local_pulse.pipeline.enrichment.services.soundcloud_provider import (
         SoundCloudEnrichmentProvider,
     )
-    from local_pulse.pipeline.enrichment.services.spotify_provider import (
-        SpotifyEnrichmentProvider,
-    )
 
     # --- repositories ---
     poster_repo = PosterRepository(db_pool)
@@ -76,20 +66,6 @@ def build_deep_enrichment_processor(
 
     # --- provider registry (OCP) ---
     registry = EnrichmentProviderRegistry()
-
-    if config.spotify_client_id and config.spotify_client_secret:
-        try:
-            spotify_provider = SpotifyEnrichmentProvider(
-                spotify_extractor=SpotifyExtractor(
-                    client_id=config.spotify_client_id,
-                    client_secret=config.spotify_client_secret,
-                ),
-                entity_validator=entity_validator,
-            )
-            registry.register(spotify_provider)
-            logger.info("   Registered Spotify provider")
-        except Exception as exc:
-            logger.warning("   Spotify not available: %s", exc)
 
     if config.soundcloud_client_id and config.soundcloud_client_secret:
         try:
@@ -125,16 +101,6 @@ def build_deep_enrichment_processor(
     # --- entity store ---
     entity_store = EnrichedEntityStore(db_pool)
 
-    # --- context updater ---
-    matcher_gate = None
-    if config.openrouter_api_key and config.matcher_model:
-        matcher_client = OpenRouterClient(
-            api_key=config.openrouter_api_key,
-            model=config.matcher_model,
-        )
-        matcher_gate = ContextMatcherGate(matcher_client)
-    context_updater = ContextDocumentUpdater(db_pool, matcher_gate=matcher_gate)
-
     return DeepEnrichmentProcessor(
         db_pool,
         config,
@@ -146,5 +112,4 @@ def build_deep_enrichment_processor(
         entity_ranker=entity_ranker,
         enrichment_runner=enrichment_runner,
         entity_store=entity_store,
-        context_updater=context_updater,
     )

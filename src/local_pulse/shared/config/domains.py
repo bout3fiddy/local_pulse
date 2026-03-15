@@ -58,10 +58,6 @@ class ExternalApiDomain(BaseModel):
     google_places_autocomplete_api_url: str
     openrouter_api_url: str
     ecb_fx_rates_url: str
-    spotify_web_base_url: str
-    spotify_embed_base_url: str
-    spotify_api_base_url: str
-    spotify_oauth_url: str
     soundcloud_web_base_url: str
     soundcloud_api_base_url: str
     soundcloud_oauth_url: str
@@ -100,11 +96,8 @@ class EnrichmentDomain(BaseModel):
     openrouter_retry_backoff_base_seconds: float
     openrouter_retry_backoff_max_seconds: float
     google_places_api_key: str | None
-    spotify_client_id: str | None
-    spotify_client_secret: str | None
     soundcloud_client_id: str | None
     soundcloud_client_secret: str | None
-    spotify_timeout_seconds: int
     soundcloud_timeout_seconds: int
     website_metadata_timeout_seconds: float
     wikipedia_timeout_seconds: float

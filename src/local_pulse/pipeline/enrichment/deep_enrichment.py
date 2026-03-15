@@ -4,25 +4,21 @@ Deep Enrichment Processor - Stage 3 of the 3-Stage Pipeline (Entity Enrichment)
 Purpose:
     Enriches the Top 5 entities (ranked by vision's importance_score) with:
     - Entity cache lookup (enrich once, never more)
-    - Extensible provider-based enrichment (Spotify, future providers)
+    - Extensible provider-based enrichment (SoundCloud, future providers)
     - Quality filtering (LLM-as-judge approach)
 
-    This stage adds Spotify embeds and artist metadata to entities.
-    The enrichment data is APPENDED to the context_document for the
-    LLM compiler (Stage 4) to use.
+    This stage stores enriched entity metadata for later runtime use.
 
 Architecture:
     1. Load vision data (entities with importance_score)
     2. Filter out venues (handled by Google Places in Stage 2)
     3. Sort by importance_score, take top 5
     4. For each entity: check cache → enrich via providers if miss → store to cache
-    5. Append enrichment data to context_document
-    6. Store enriched entities to database
+    5. Store enriched entities to database
 
 Design Decisions:
     - Aggressive caching (30-day freshness, hit tracking)
     - Top 5 only (vision already ranked by importance)
-    - Context document is updated with enrichment sections for compiler
     - No external web search (removed Exa - cost savings, signal-to-noise)
     - Extends BaseEnrichmentProcessor for DRY compliance
     - DIP: Accepts EnrichmentProviderRegistry via constructor for testability
@@ -38,14 +34,10 @@ from typing import TYPE_CHECKING, Any
 
 import asyncpg
 
-from local_pulse.integrations.openrouter.client import OpenRouterClient
 from local_pulse.pipeline.enrichment.config import WorkerConfig
 from local_pulse.pipeline.enrichment.core.base_processor import BaseEnrichmentProcessor
 from local_pulse.pipeline.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
-from local_pulse.pipeline.enrichment.extractors.spotify_extractor import SpotifyExtractor
 from local_pulse.pipeline.enrichment.provider_registry import EnrichmentProviderRegistry
-from local_pulse.pipeline.enrichment.services.context_document_updater import ContextDocumentUpdater
-from local_pulse.pipeline.enrichment.services.context_matcher_gate import ContextMatcherGate
 from local_pulse.pipeline.enrichment.services.enriched_entity_store import EnrichedEntityStore
 from local_pulse.pipeline.enrichment.services.entity_cache import EntityCache
 from local_pulse.pipeline.enrichment.services.entity_enrichment_runner import (
@@ -62,9 +54,6 @@ from local_pulse.pipeline.enrichment.services.non_music_providers import (
 )
 from local_pulse.pipeline.enrichment.services.soundcloud_provider import (
     SoundCloudEnrichmentProvider,
-)
-from local_pulse.pipeline.enrichment.services.spotify_provider import (
-    SpotifyEnrichmentProvider,  # Used in _create_default_registry
 )
 from local_pulse.shared.constants import UNKNOWN_REGION
 from local_pulse.shared.entity_limits import MIN_CITY_NAME_LENGTH
@@ -131,7 +120,6 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         entity_ranker: EntityRanker | None = None,
         enrichment_runner: EntityEnrichmentRunner | None = None,
         entity_store: EnrichedEntityStore | None = None,
-        context_updater: ContextDocumentUpdater | None = None,
     ) -> None:
         """
         Initialize deep enrichment processor with dependency injection.
@@ -161,8 +149,6 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         @type enrichment_runner: EntityEnrichmentRunner | None
         @param entity_store: Optional enriched entity store (DIP)
         @type entity_store: EnrichedEntityStore | None
-        @param context_updater: Optional context document updater (DIP)
-        @type context_updater: ContextDocumentUpdater | None
         """
         # DIP: Accept injected repositories or create defaults
         if poster_repo is None or event_repo is None:
@@ -188,7 +174,7 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         # SRP: Entity ranking is now delegated to EntityRanker
         self._entity_ranker = entity_ranker or self._build_entity_ranker(self.entity_validator)
 
-        # DIP + OCP: Use injected registry or create default with Spotify
+        # DIP + OCP: Use injected registry or create default music providers.
         self._provider_registry = self._resolve_provider_registry(
             provider_registry,
             config,
@@ -200,7 +186,6 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
             provider_registry=self._provider_registry,
         )
         self._entity_store = entity_store or self._build_entity_store(db_pool)
-        self._context_updater = context_updater or self._build_context_updater(db_pool)
 
         self._log_startup_info()
 
@@ -242,16 +227,6 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
     def _build_entity_store(self, db_pool: asyncpg.Pool) -> EnrichedEntityStore:
         return EnrichedEntityStore(db_pool)
 
-    def _build_context_updater(self, db_pool: asyncpg.Pool) -> ContextDocumentUpdater:
-        matcher_gate = None
-        if self.config.openrouter_api_key and self.config.matcher_model:
-            matcher_client = OpenRouterClient(
-                api_key=self.config.openrouter_api_key,
-                model=self.config.matcher_model,
-            )
-            matcher_gate = ContextMatcherGate(matcher_client)
-        return ContextDocumentUpdater(db_pool, matcher_gate=matcher_gate)
-
     def _log_startup_info(self) -> None:
         provider_names = [p.provider_name for p in self._provider_registry.get_all_providers()]
         logger.info("🚀 Entity Enrichment Processor initialized")
@@ -279,21 +254,6 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
 
     def _build_music_provider_factories(self, config: WorkerConfig) -> list[ProviderFactorySpec]:
         provider_factories: list[ProviderFactorySpec] = []
-
-        # Register Spotify provider if credentials available
-        if config.spotify_client_id and config.spotify_client_secret:
-            provider_factories.append(
-                ProviderFactorySpec(
-                    provider_name="Spotify",
-                    factory=lambda: SpotifyEnrichmentProvider(
-                        spotify_extractor=SpotifyExtractor(
-                            client_id=config.spotify_client_id,
-                            client_secret=config.spotify_client_secret,
-                        ),
-                        entity_validator=self.entity_validator,
-                    ),
-                )
-            )
 
         # Register SoundCloud provider if credentials available
         if config.soundcloud_client_id and config.soundcloud_client_secret:
@@ -451,15 +411,7 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
             context=enrichment_context,
         )
 
-        # Get context document for Spotify section appending
-        context_document = vision_data.get("context_document", "")
-
         await self._entity_store.store_entities(poster_id, enriched_entities)
-        await self._append_enrichment_sections(
-            poster_id=poster_id,
-            context_document=context_document,
-            enriched_entities=enriched_entities,
-        )
 
         # NOTE: Status updates and cost flushing handled by BaseEnrichmentProcessor.process()
 
@@ -508,25 +460,6 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
             )
 
         return top_entities
-
-    async def _append_enrichment_sections(
-        self,
-        *,
-        poster_id: str,
-        context_document: str,
-        enriched_entities: list[dict[str, Any]],
-    ) -> None:
-        logger.info("Updating context_document with enrichment sections...")
-        _, enrichments_added = await self._context_updater.append_spotify_sections(
-            poster_id=poster_id,
-            context_document=context_document,
-            enriched_entities=enriched_entities,
-        )
-
-        if enrichments_added > 0:
-            logger.info("Context document updated with %s enrichment section(s)", enrichments_added)
-        else:
-            logger.info("No enrichment sections to add to context document")
 
     async def _load_vision_data(self, poster_id: str) -> dict[str, Any] | None:
         """

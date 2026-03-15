@@ -44,12 +44,10 @@ class WorkerConfig:
     @param text_model: Text model for synthesis and compilation (REQUIRED via TEXT_MODEL env var)
     @param multimodal_model: Vision model identifier (REQUIRED via MULTIMODAL_MODEL env var)
     @param google_places_api_key: Google Places API key
-    @param spotify_client_id: Spotify API client ID
-    @param spotify_client_secret: Spotify API client secret
     @param soundcloud_client_id: SoundCloud API client ID
     @param soundcloud_client_secret: SoundCloud API client secret
     @param scraper_model: Cheap model for scraper consolidation
-    @param matcher_model: Model for context matcher gate (Spotify vs SoundCloud)
+    @param matcher_model: Optional matcher model for provider-ranking experiments
     @param compiler_max_tokens: Max tokens for compiler output
     @param scraper_max_tokens: Max tokens for scraper consolidation output
     @param vision_max_tokens: Max tokens for vision output
@@ -72,8 +70,6 @@ class WorkerConfig:
 
     # Optional enrichment API keys
     google_places_api_key: str | None = None
-    spotify_client_id: str | None = None
-    spotify_client_secret: str | None = None
     soundcloud_client_id: str | None = None
     soundcloud_client_secret: str | None = None
 
@@ -90,9 +86,6 @@ class WorkerConfig:
     # Cache configuration
     entity_cache_ttl_days: int = ENTITY_CACHE_TTL_DAYS
 
-    # Spotify API configuration
-    spotify_max_retries: int = 3
-    spotify_timeout_seconds: int = 30
     soundcloud_timeout_seconds: int = 15
 
     def __post_init__(self) -> None:
@@ -114,11 +107,9 @@ class WorkerConfig:
         """
         Derive list of enabled enrichment providers based on available API keys.
 
-        Spotify and venue lookup providers are supported.
+        SoundCloud and venue lookup providers are supported.
         """
         providers = []
-        if self.spotify_client_id and self.spotify_client_secret:
-            providers.append("spotify")
         if self.soundcloud_client_id and self.soundcloud_client_secret:
             providers.append("soundcloud")
         if self.google_places_api_key:
@@ -148,12 +139,8 @@ def load_config() -> WorkerConfig:
         matcher_model=settings.matcher_model,
         multimodal_model=settings.multimodal_model,
         google_places_api_key=settings.google_places_api_key,
-        spotify_client_id=settings.spotify_client_id,
-        spotify_client_secret=settings.spotify_client_secret,
         soundcloud_client_id=settings.soundcloud_client_id,
         soundcloud_client_secret=settings.soundcloud_client_secret,
-        # Spotify API timeouts (configurable via environment)
-        spotify_timeout_seconds=settings.spotify_timeout_seconds,
         soundcloud_timeout_seconds=settings.soundcloud_timeout_seconds,
         # LLM output limits
         compiler_max_tokens=settings.compiler_max_tokens,

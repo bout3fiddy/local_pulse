@@ -14,26 +14,26 @@ def validator():
 class TestHasUsefulContent:
     """Test content usefulness validation."""
 
-    def test_has_spotify_url_is_useful(self, validator):
-        """Entity with Spotify URL is useful."""
-        enriched = {"spotify": {"url": "https://open.spotify.com/artist/abc123"}}
+    def test_has_soundcloud_url_is_useful(self, validator):
+        """Entity with SoundCloud URL is useful."""
+        enriched = {"soundcloud": {"url": "https://soundcloud.com/example"}}
 
         assert validator.has_useful_content(enriched) is True
 
-    def test_empty_spotify_is_not_useful(self, validator):
-        """Entity with empty Spotify dict is not useful."""
-        enriched = {"spotify": {}}
+    def test_empty_soundcloud_is_not_useful(self, validator):
+        """Entity with empty SoundCloud dict is not useful."""
+        enriched = {"soundcloud": {}}
 
         assert validator.has_useful_content(enriched) is False
 
-    def test_spotify_without_url_is_not_useful(self, validator):
-        """Entity with Spotify data but no URL is not useful."""
-        enriched = {"spotify": {"name": "Artist", "followers": 1000}}
+    def test_soundcloud_without_url_is_not_useful(self, validator):
+        """Entity with SoundCloud data but no URL is not useful."""
+        enriched = {"soundcloud": {"username": "Artist", "followers_count": 1000}}
 
         assert validator.has_useful_content(enriched) is False
 
-    def test_no_spotify_key_is_not_useful(self, validator):
-        """Entity without Spotify key is not useful."""
+    def test_description_only_is_not_useful(self, validator):
+        """Description-only payloads are not useful."""
         enriched = {"description": "Some description"}
 
         assert validator.has_useful_content(enriched) is False
