@@ -23,6 +23,17 @@ describe('eventPageRichText', () => {
     expect(html).toContain('tabindex="0"');
   });
 
+  it('does not let emphasis parsing mutate entity-ref markup', () => {
+    const html = renderInlineMarkdown(
+      normalizeRichTextParagraph('[B*Witched](@artist) and *real emphasis*')
+    );
+
+    expect(html).toContain('data-entity-name="B*Witched"');
+    expect(html).toContain('>B*Witched</a>');
+    expect(html).toContain('event-page-inline-em');
+    expect(html).toContain('real emphasis</span>');
+  });
+
   it('cycles through distinct colors for successive bold tags', () => {
     const html = renderInlineMarkdown('**One** **Two** **Three**');
     const colors = [...html.matchAll(/style="color:([^"]+)"/g)].map((match) => match[1]);

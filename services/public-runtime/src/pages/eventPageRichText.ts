@@ -37,7 +37,6 @@ export function renderInlineMarkdown(text: string): string {
   });
 
   let html = escapeHtml(processed);
-  html = html.replace(/\x00EREF(\d+)\x00/g, (_, idx) => entityRefs[Number(idx)]);
 
   html = html.replace(/\*\*([^*]+)\*\*/g, (_, content) => {
     const color = TAG_COLORS[tagIdx % TAG_COLORS.length];
@@ -50,6 +49,8 @@ export function renderInlineMarkdown(text: string): string {
     emIdx++;
     return `<span class="event-page-inline-em" style="color:${color}">${content}</span>`;
   });
+
+  html = html.replace(/\x00EREF(\d+)\x00/g, (_, idx) => entityRefs[Number(idx)]);
 
   return html;
 }

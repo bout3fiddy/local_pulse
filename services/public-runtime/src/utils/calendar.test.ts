@@ -64,6 +64,19 @@ describe('buildIcsContent', () => {
       expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75);
     }
   });
+
+  it('escapes carriage returns in ICS text fields', () => {
+    const description = 'Line 1\rATTACH:https://example.com/evil.ics';
+    const content = buildIcsContent({
+      ...BASE_EVENT,
+      description,
+    });
+
+    expect(extractLine(content, 'DESCRIPTION:')).toBe(
+      'DESCRIPTION:Line 1\\nATTACH:https://example.com/evil.ics',
+    );
+    expect(content).not.toContain('\rATTACH:https://example.com/evil.ics');
+  });
 });
 
 describe('buildYahooCalendarUrl', () => {
