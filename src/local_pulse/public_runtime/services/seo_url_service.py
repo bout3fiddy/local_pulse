@@ -1,5 +1,6 @@
 """Helpers for canonical SEO URL construction."""
 
+import html
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urljoin
@@ -247,7 +248,7 @@ def build_event_path_from_search_blob(
     if search_blob:
         raw_title = search_blob.get("title")
         if isinstance(raw_title, str) and raw_title.strip():
-            title = raw_title.strip()
+            title = html.unescape(raw_title.strip())
         raw_city = search_blob.get("venue_city")
         if isinstance(raw_city, str):
             explicit_city = raw_city

@@ -204,6 +204,29 @@ async def test_get_event_by_slug_accepts_city_mismatch_when_uuid_slug_matches(
 
 
 @pytest.mark.asyncio
+async def test_get_event_by_slug_accepts_html_escaped_title_when_uuid_slug_matches(
+    db: Database, make_row: Callable[[str, str, str | None], dict[str, Any]]
+) -> None:
+    poster_id = "0e07b489-4943-43e9-93e5-f7c3bbb42f53"
+    row = make_row(poster_id, "WEERD (4 YEARS) / Wes &amp; Vasco at NAR", "Utrecht")
+
+    event_queries = db._event_queries
+    event_queries.fetch_by_poster_prefix = AsyncMock(return_value=row)
+    event_queries.fetch_slug_candidates = AsyncMock(return_value=[])
+
+    detail = MagicMock()
+    db.get_event_detail = AsyncMock(return_value=detail)
+
+    result = await db.get_event_by_slug(
+        "utrecht",
+        "weerd-4-years-wes-vasco-at-nar--0e07b489-4943-43e9-93e5-f7c3bbb42f53",
+    )
+
+    assert result == detail
+    event_queries.fetch_slug_candidates.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_get_event_by_slug_rejects_legacy_city_prefixed_uuid_slug_without_city(
     db: Database, make_row: Callable[[str, str, str | None], dict[str, Any]]
 ) -> None:
@@ -928,6 +951,13 @@ def test_row_matches_slug_city_mismatch(
 ) -> None:
     row = make_row("poster-1", "Cool Show", "Rotterdam")
     assert db._row_matches_slug(row, "amsterdam", "cool-show") is False
+
+
+def test_row_matches_slug_unescapes_html_entities_in_title(
+    db: Database, make_row: Callable[[str, str, str | None], dict[str, Any]]
+) -> None:
+    row = make_row("poster-1", "Ruben &amp; Friends", "Amsterdam")
+    assert db._row_matches_slug(row, "amsterdam", "ruben-friends") is True
 
 
 def test_extract_city_from_row_address_components_canonical(db: Database) -> None:

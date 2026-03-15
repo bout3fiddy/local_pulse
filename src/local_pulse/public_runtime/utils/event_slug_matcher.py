@@ -1,5 +1,6 @@
 """Helpers for matching event slugs against database rows."""
 
+import html
 from collections.abc import Mapping
 from typing import Any
 
@@ -64,7 +65,8 @@ def row_matches_slug(
 ) -> bool:
     event_slug_parts = _coerce_event_slug_parts(base_event_slug)
     search_blob = parse_json_field(row.get("search_blob"))
-    title = search_blob.get("title") if isinstance(search_blob, dict) else ""
+    raw_title = search_blob.get("title") if isinstance(search_blob, dict) else ""
+    title = html.unescape(raw_title) if isinstance(raw_title, str) else ""
     if not title:
         return False
 
