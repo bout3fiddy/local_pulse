@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EventSummary } from '@/types/event';
 import {
+  createCitySlug,
   createEventPath,
   getUrlEventCitySlug,
   getUrlEventSlug,
@@ -83,6 +84,11 @@ describe('eventSlug', () => {
     history.replaceState({}, '', '/events/amsterdam/e/test-event--poster-1/');
 
     expect(getUrlEventCitySlug()).toBe('amsterdam');
+  });
+
+  it('normalizes display names into city slugs', () => {
+    expect(createCitySlug('New York')).toBe('new-york');
+    expect(createCitySlug('3511 BD Utrecht')).toBe('utrecht');
   });
 
   it('normalizes postal-prefixed venue_city when building event paths', () => {

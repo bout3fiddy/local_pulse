@@ -5,6 +5,7 @@ import { fetchEventDetailBySlug, fetchEvents } from '@/lib/api/events';
 import { getAccessToken } from '@/stores/auth';
 import { useAuth } from '@/stores/auth';
 import { createEventSummaryFromDetail, createEventPath, formatEventType } from '@/utils/event';
+import { createCitySlug } from '@/utils/eventSlug';
 import {
   formatFullDate as formatFullDateUtil,
   formatShortDate as formatShortDateUtil,
@@ -19,6 +20,11 @@ import LikeButton from '@/components/LikeButton';
 import PulseEditor from '@/components/PulseEditor';
 import { Spinner } from '@/components/ui';
 import { checkCanEdit } from '@/lib/api';
+import {
+  normalizeRichTextParagraph,
+  renderInlineMarkdown,
+  stripMarkdownForPlainText,
+} from './eventPageRichText';
 
 // ---- Date formatting (thin wrappers around utils/date) ----
 
@@ -180,7 +186,7 @@ function extractEntityDescriptionFromScript(script: string | null | undefined, e
     if (/^\[.*\]\(.*\)$/.test(trimmed)) continue;                    // standalone links
     if (/^https?:\/\/\S+$/.test(trimmed)) continue;                 // bare URLs
     if (trimmed.length < 20) continue;
-    paragraphs.push(stripMarkdownInline(trimmed));
+    paragraphs.push(stripMarkdownForPlainText(trimmed));
   }
 
   return paragraphs.length > 0 ? paragraphs.join('\n\n') : null;
@@ -191,22 +197,13 @@ function extractEntityDescriptionFromScript(script: string | null | undefined, e
 const SPOTIFY_URL_RE = /https?:\/\/(?:open\.)?spotify\.com\/(?:embed\/)?(?:artist|track|album|playlist)\/[a-zA-Z0-9]+/;
 const SOUNDCLOUD_URL_RE = /https?:\/\/(?:www\.)?soundcloud\.com\/[^\s]+/;
 
-/** Strip markdown inline syntax from text (links, bold, italic, entity refs). */
-function stripMarkdownInline(text: string): string {
-  return text
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')  // [text](url) → text
-    .replace(/\*\*([^*]+)\*\*/g, '$1')          // **bold** → bold
-    .replace(/\*([^*]+)\*/g, '$1')               // *italic* → italic
-    .replace(/`([^`]+)`/g, '$1');                 // `code` → code
-}
-
 /**
  * Extract plain-text paragraphs from the pulse script header (before first ## section).
  * Returns all paragraphs — caller picks paragraph[0] for hero, paragraph[1+] for about.
  */
 function extractAboutParagraphs(detail: EventDetail): string[] {
   // Primary: event.description (single paragraph)
-  if (detail.event.description) return [stripMarkdownInline(detail.event.description)];
+  if (detail.event.description) return [normalizeRichTextParagraph(detail.event.description)];
 
   const script = detail.poster.compiled_pulse_script;
   if (!script) return [];
@@ -224,7 +221,7 @@ function extractAboutParagraphs(detail: EventDetail): string[] {
     if (/^\*\*[^*]+:\*\*/.test(trimmed)) continue;            // key-value
     if (trimmed.startsWith('!') || trimmed.startsWith('[')) continue; // images/links
     if (/^https?:\/\/\S+$/.test(trimmed)) continue;           // bare URLs
-    if (trimmed.length > 25) paragraphs.push(trimmed);
+    if (trimmed.length > 25) paragraphs.push(normalizeRichTextParagraph(trimmed));
   }
   return paragraphs;
 }
@@ -244,55 +241,6 @@ function extractEmbedUrls(detail: EventDetail): string[] {
     if (scMatch) urls.push(scMatch[0]);
   }
   return urls;
-}
-
-// ---- Lightweight inline markdown renderer ----
-
-const TAG_COLORS = ['#3A5A6B', '#B2491F', '#B2491F', '#2D5A3D', '#8A6E2F', '#4A6B5A'];
-
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-/**
- * Render inline markdown:
- * - [Name](@artist|@venue) → clickable entity reference link
- * - **bold** → colored tag pill
- * - *italic* → colored emphasis text
- * Returns sanitized HTML string.
- */
-function renderInlineMarkdown(text: string): string {
-  let tagIdx = 0;
-  let emIdx = 0;
-  // First extract entity refs before escaping (they contain special chars)
-  // Replace [Name](@type) with placeholders, escape, then restore
-  const entityRefs: string[] = [];
-  let processed = text.replace(/\[([^\]]+)\]\(@(\w+)\)/g, (_, name, type) => {
-    const idx = entityRefs.length;
-    entityRefs.push(
-      `<a class="event-page-entity-ref" data-entity-name="${escapeHtml(name)}" data-entity-type="${escapeHtml(type)}">${escapeHtml(name)}</a>`
-    );
-    return `\x00EREF${idx}\x00`;
-  });
-
-  let html = escapeHtml(processed);
-
-  // Restore entity refs
-  html = html.replace(/\x00EREF(\d+)\x00/g, (_, idx) => entityRefs[Number(idx)]);
-
-  // **bold** → colored tag
-  html = html.replace(/\*\*([^*]+)\*\*/g, (_, content) => {
-    const color = TAG_COLORS[tagIdx % TAG_COLORS.length];
-    tagIdx++;
-    return `<span class="event-page-inline-tag" style="color:${color}">${content}</span>`;
-  });
-  // *italic* → colored emphasis (not real italic)
-  html = html.replace(/\*([^*]+)\*/g, (_, content) => {
-    const color = TAG_COLORS[emIdx % TAG_COLORS.length];
-    emIdx++;
-    return `<span class="event-page-inline-em" style="color:${color}">${content}</span>`;
-  });
-  return html;
 }
 
 /** Build Spotify embed URL from an open.spotify.com URL. */
@@ -779,7 +727,7 @@ function EventPage() {
   // Use citySlug from URL as primary source since venue.google_places.city is often null.
   const similarCity = createMemo(() => {
     if (params.citySlug) return params.citySlug;
-    return venueCity();
+    return createCitySlug(venueCity());
   });
 
   const [similarEvents] = createResource(

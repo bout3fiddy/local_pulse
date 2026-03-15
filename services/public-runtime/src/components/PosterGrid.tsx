@@ -177,13 +177,22 @@ function PosterGrid(props: PosterGridProps) {
     loadNextPage();
   };
 
-  // IntersectionObserver for infinite scroll sentinel.
-  const setupSentinelObserver = () => {
+  const disconnectSentinelObserver = () => {
     if (sentinelObserver) {
       sentinelObserver.disconnect();
       sentinelObserver = null;
     }
-    if (!sentinelRef || typeof window === 'undefined' || !('IntersectionObserver' in window)) return;
+  };
+
+  const clearSentinelObserver = () => {
+    disconnectSentinelObserver();
+    sentinelRef = undefined;
+  };
+
+  // IntersectionObserver for infinite scroll sentinel.
+  const setupSentinelObserver = () => {
+    disconnectSentinelObserver();
+    if (!sentinelRef || typeof window === 'undefined' || typeof window.IntersectionObserver !== 'function') return;
     sentinelObserver = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting && infiniteScrollEnabled() && hasMore()) {
@@ -195,15 +204,11 @@ function PosterGrid(props: PosterGridProps) {
     sentinelObserver.observe(sentinelRef);
   };
 
-  // Re-setup observer when infinite scroll toggles (hasMore is checked inside the callback).
-  // When infinite scroll is disabled, clear sentinelRef to avoid observing a detached element.
+  // Disconnect as soon as infinite scroll is disabled or the sentinel disappears.
   createEffect(() => {
-    if (!infiniteScrollEnabled()) {
-      if (sentinelObserver) { sentinelObserver.disconnect(); sentinelObserver = null; }
-      sentinelRef = undefined;
-      return;
-    }
-    setupSentinelObserver();
+    const shouldObserve = infiniteScrollEnabled() && hasMore();
+    if (shouldObserve) return;
+    clearSentinelObserver();
   });
 
   onMount(() => {
@@ -233,10 +238,7 @@ function PosterGrid(props: PosterGridProps) {
       gridObserver.disconnect();
       gridObserver = null;
     }
-    if (sentinelObserver) {
-      sentinelObserver.disconnect();
-      sentinelObserver = null;
-    }
+    clearSentinelObserver();
   });
 
   return (
@@ -292,7 +294,16 @@ function PosterGrid(props: PosterGridProps) {
           </div>
         </Show>
         <Show when={infiniteScrollEnabled() && hasMore()}>
-          <div ref={(el) => { sentinelRef = el; setupSentinelObserver(); }} class="poster-grid-sentinel" aria-hidden="true" />
+          <div
+            ref={(el) => {
+              sentinelRef = el;
+              if (infiniteScrollEnabled() && hasMore()) {
+                setupSentinelObserver();
+              }
+            }}
+            class="poster-grid-sentinel"
+            aria-hidden="true"
+          />
         </Show>
       </>
     </MasonryResizeContext.Provider>

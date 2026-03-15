@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EventSummary } from '@/types/event';
 import PosterGrid, { getPosterMasonryColumnCount } from './PosterGrid';
 
@@ -74,6 +74,61 @@ function setOrientation(isLandscape: boolean) {
   });
 }
 
+interface MockIntersectionObserverInstance {
+  callback: IntersectionObserverCallback;
+  observe: ReturnType<typeof vi.fn>;
+  disconnect: ReturnType<typeof vi.fn>;
+  unobserve: ReturnType<typeof vi.fn>;
+}
+
+const originalIntersectionObserver = globalThis.IntersectionObserver;
+
+function installIntersectionObserverMock() {
+  const instances: MockIntersectionObserverInstance[] = [];
+  const MockIntersectionObserver = vi.fn(function (
+    this: MockIntersectionObserverInstance,
+    callback: IntersectionObserverCallback
+  ) {
+    this.callback = callback;
+    this.observe = vi.fn();
+    this.disconnect = vi.fn();
+    this.unobserve = vi.fn();
+    instances.push(this);
+  });
+
+  Object.defineProperty(globalThis, 'IntersectionObserver', {
+    configurable: true,
+    writable: true,
+    value: MockIntersectionObserver,
+  });
+  Object.defineProperty(window, 'IntersectionObserver', {
+    configurable: true,
+    writable: true,
+    value: MockIntersectionObserver,
+  });
+
+  return { MockIntersectionObserver, instances };
+}
+
+afterEach(() => {
+  if (originalIntersectionObserver === undefined) {
+    delete (globalThis as { IntersectionObserver?: typeof IntersectionObserver }).IntersectionObserver;
+    delete (window as Window & { IntersectionObserver?: typeof IntersectionObserver }).IntersectionObserver;
+    return;
+  }
+
+  Object.defineProperty(globalThis, 'IntersectionObserver', {
+    configurable: true,
+    writable: true,
+    value: originalIntersectionObserver,
+  });
+  Object.defineProperty(window, 'IntersectionObserver', {
+    configurable: true,
+    writable: true,
+    value: originalIntersectionObserver,
+  });
+});
+
 describe('getPosterMasonryColumnCount', () => {
   it('matches the CSS masonry breakpoints', () => {
     expect(getPosterMasonryColumnCount(0)).toBe(2);
@@ -137,6 +192,44 @@ describe('PosterGrid show-more pagination', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: /show more events/i })).toBeNull();
+    });
+  });
+
+  it('creates a single IntersectionObserver when infinite scroll starts', async () => {
+    const { MockIntersectionObserver, instances } = installIntersectionObserverMock();
+    setViewportWidth(1200);
+    setOrientation(false);
+    render(() => <PosterGrid events={createEvents(25)} loading={false} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /show more events/i }));
+
+    await waitFor(() => {
+      expect(MockIntersectionObserver).toHaveBeenCalledTimes(1);
+      expect(instances[0]?.observe).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('disconnects the sentinel observer when all events are loaded', async () => {
+    const { instances } = installIntersectionObserverMock();
+    setViewportWidth(1200);
+    setOrientation(false);
+    render(() => <PosterGrid events={createEvents(25)} loading={false} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /show more events/i }));
+
+    await waitFor(() => {
+      expect(instances).toHaveLength(1);
+    });
+
+    const [observer] = instances;
+    observer.callback(
+      [{ isIntersecting: true } as IntersectionObserverEntry],
+      observer as unknown as IntersectionObserver
+    );
+
+    await waitFor(() => {
+      expect(observer.disconnect).toHaveBeenCalled();
+      expect(screen.getAllByTestId(/poster-poster-/i)).toHaveLength(25);
     });
   });
 
