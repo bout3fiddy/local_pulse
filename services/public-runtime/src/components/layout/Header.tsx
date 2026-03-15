@@ -4,6 +4,7 @@ import { useAuth, signOut } from '@/stores/auth';
 import AuthModal from '@/components/AuthModal';
 import AuthPopover from '@/components/AuthPopover';
 import CityPickerModal from '@/components/CityPickerModal';
+import CityPickerPopover from '@/components/CityPickerPopover';
 import OnboardingModal from '@/components/OnboardingModal';
 import ProfileMenu from '@/components/ProfileMenu';
 import { useMobile } from '@/hooks/useMobile';
@@ -128,19 +129,43 @@ function Header(props: HeaderProps) {
           </div>
 
           <div class="header-actions">
-          <Show when={hasCityOptions()}>
-            <button
-              type="button"
-              class="header-city-btn"
-              classList={{ 'header-city-btn--muted': !props.activeCitySlug }}
-              onClick={() => setShowCityModal(true)}
+          <Show when={hasCityOptions() && props.onCityChange}>
+            <Show
+              when={!isMobile()}
+              fallback={(
+                <button
+                  type="button"
+                  class="header-city-btn"
+                  classList={{ 'header-city-btn--muted': !props.activeCitySlug }}
+                  onClick={() => setShowCityModal(true)}
+                >
+                  <svg class="header-city-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
+                    <circle cx="12" cy="10" r="3" />
+                  </svg>
+                  <span>{activeCityLabel()}</span>
+                </button>
+              )}
             >
-              <svg class="header-city-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
-                <circle cx="12" cy="10" r="3" />
-              </svg>
-              <span>{activeCityLabel()}</span>
-            </button>
+              <CityPickerPopover
+                trigger={(
+                  <button
+                    type="button"
+                    class="header-city-btn"
+                    classList={{ 'header-city-btn--muted': !props.activeCitySlug }}
+                  >
+                    <svg class="header-city-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
+                      <circle cx="12" cy="10" r="3" />
+                    </svg>
+                    <span>{activeCityLabel()}</span>
+                  </button>
+                )}
+                options={props.cityOptions!}
+                activeCitySlug={props.activeCitySlug ?? null}
+                onSelectCity={props.onCityChange!}
+              />
+            </Show>
           </Show>
 
           <Show when={isMobile()}>
@@ -305,7 +330,7 @@ function Header(props: HeaderProps) {
       <Show when={user()}>
         <OnboardingModal open={showOnboardingModal()} onOpenChange={setShowOnboardingModal} />
       </Show>
-      <Show when={hasCityOptions() && props.onCityChange}>
+      <Show when={isMobile() && hasCityOptions() && props.onCityChange}>
         <CityPickerModal
           open={showCityModal()}
           onOpenChange={setShowCityModal}

@@ -37,6 +37,7 @@ interface LandingEventsSectionProps {
   skeletonCount: number;
   onEventClick: (event: EventSummary, options?: ExpansionOpenOptions) => void;
   onEventHover?: (event: EventSummary) => void;
+  onCalendarClick?: (event: EventSummary) => void;
   onRetry: () => void;
   isAuthenticated?: boolean;
   activeTab?: FilterTab;
@@ -132,6 +133,7 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
                 skeletonCount={props.skeletonCount}
                 onEventClick={props.onEventClick}
                 onEventHover={props.onEventHover}
+                onCalendarClick={props.onCalendarClick}
                 overlayLoading={search().active && search().loading}
                 animate={search().animating}
                 activePosterId={props.activePosterId}

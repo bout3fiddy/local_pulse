@@ -4,6 +4,7 @@ import type { EventSummary } from '@/types/event';
 import { PAST_EVENTS_TAB, type FilterTab } from '@/components/EventFilterTabs';
 import UploadModal from '@/components/UploadModal';
 import OnboardingModal from '@/components/OnboardingModal';
+import CalendarModal from '@/components/CalendarModal';
 import { Footer, Header } from '@/components/layout';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { clearLikeStates, ensureLikeStates, getLikeState, mergeLikeStates } from '@/stores/likes';
@@ -36,6 +37,7 @@ function Landing() {
   const publishFlow = usePublishFlow(user);
   const onboarding = useOnboardingGate({ user, profile, profileLoaded, initialized, authEvent });
   const [activeTab, setActiveTab] = createSignal<FilterTab>('all');
+  const [calendarEvent, setCalendarEvent] = createSignal<EventSummary | null>(null);
 
   // Session likes (inlined from useSessionLikes)
   const [sessionLikedIds, setSessionLikedIds] = createSignal<Set<string>>(new Set());
@@ -292,7 +294,7 @@ function Landing() {
           search={landingEventsSearchModel()}
           skeletonCount={GRID_SKELETON_COUNT}
           onEventClick={handleTrackedEventClick}
-          // Poster grid/card clicks stage from the clicked card element.
+          onCalendarClick={(event) => setCalendarEvent(event)}
           onRetry={search.searchActive() ? search.handleSearchRetry : refetch}
           isAuthenticated={isAuthenticated()}
           activeTab={activeTab()}
@@ -314,6 +316,13 @@ function Landing() {
         onRequestReviewDraft={publishFlow.openUploadModalForDraft}
         initialDraftId={publishFlow.initialDraftId()}
       />
+      {calendarEvent() && (
+        <CalendarModal
+          open={!!calendarEvent()}
+          onOpenChange={(open) => { if (!open) setCalendarEvent(null); }}
+          event={calendarEvent()!}
+        />
+      )}
     </div>
   );
 }

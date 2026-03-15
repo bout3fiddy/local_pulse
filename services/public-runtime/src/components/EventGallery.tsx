@@ -10,6 +10,7 @@ interface EventGalleryProps {
   skeletonCount?: number;
   onEventClick?: (event: EventSummary, options?: ExpansionOpenOptions) => void;
   onEventHover?: (event: EventSummary) => void;
+  onCalendarClick?: (event: EventSummary) => void;
   errorMessage?: string | null;
   onRetry?: () => void;
   showEmptyState?: boolean;
@@ -52,6 +53,7 @@ const EventGallery: Component<EventGalleryProps> = (props) => {
             skeletonCount={props.skeletonCount}
             onEventClick={props.onEventClick}
             onEventHover={props.onEventHover}
+            onCalendarClick={props.onCalendarClick}
             activePosterId={props.activePosterId}
           />
           <Show when={props.overlayLoading}>

@@ -11,6 +11,7 @@ interface LikeButtonProps {
   posterId: string;
   variant?: 'default' | 'icon-only';
   enableAutoFetch?: boolean;
+  class?: string;
 }
 
 function HeartIcon(props: { filled?: boolean; class?: string }) {
@@ -150,20 +151,25 @@ function LikeButton(props: LikeButtonProps) {
           <HeartIcon filled={isLiked()} class={heartClass()} />
         </Button>
       ) : (
-        <Button
-          variant="ghost"
-          size="sm"
+        <button
+          type="button"
+          class={props.class}
           onClick={handleClick}
           aria-label={buttonLabel()}
           aria-pressed={isLiked()}
           disabled={isSaving()}
         >
           <HeartIcon filled={isLiked()} class={heartClass()} />
-          <span>LIKE</span>
-        </Button>
+          <span>Like</span>
+        </button>
       )}
 
-      <AuthModal open={showAuthModal()} onOpenChange={handleAuthModalChange} variant="full" />
+      <AuthModal
+        open={showAuthModal()}
+        onOpenChange={handleAuthModalChange}
+        variant="full"
+        description="Sign in to save your favorite events"
+      />
     </>
   );
 }

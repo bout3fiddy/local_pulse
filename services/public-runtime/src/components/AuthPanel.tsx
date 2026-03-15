@@ -1,4 +1,4 @@
-import { Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { A } from '@solidjs/router';
 import { Button, ErrorMessage } from '@/components/ui';
 import { signIn, useAuth } from '@/stores/auth';
@@ -9,17 +9,40 @@ interface AuthPanelProps {
   variant?: AuthPanelVariant;
 }
 
+/** Map raw API/server errors to user-friendly messages. */
+function sanitizeError(raw: string | null): string | null {
+  if (!raw) return null;
+  if (/5\d{2}|internal server/i.test(raw)) return 'Something went wrong. Please try again.';
+  if (/network|fetch|timeout/i.test(raw)) return 'Connection issue. Check your network and try again.';
+  if (/401|unauthorized/i.test(raw)) return 'Your session has expired. Please sign in again.';
+  if (/misconfigured/i.test(raw)) return 'Sign-in is temporarily unavailable.';
+  return raw;
+}
+
 function AuthPanel(props: AuthPanelProps) {
   const { loading, error } = useAuth();
   const isCompact = () => props.variant === 'compact';
+  const [attempted, setAttempted] = createSignal(false);
+
+  /** Only show errors after the user has attempted to sign in,
+   *  or if the error appeared after init (non-stale). */
+  const visibleError = () => {
+    const raw = error();
+    if (!raw) return null;
+    // Always show after a user-initiated attempt
+    if (attempted()) return sanitizeError(raw);
+    // Suppress preloaded init errors until the user acts
+    return null;
+  };
 
   const handleSignIn = () => {
+    setAttempted(true);
     signIn({ returnTo: window.location.pathname + window.location.search });
   };
 
   return (
     <div class="auth-panel">
-      <ErrorMessage message={error()} variant="banner" color="magenta" class="mb-4" />
+      <ErrorMessage message={visibleError()} variant="banner" color="magenta" class="mb-4" />
 
       <Show
         when={!isCompact()}
@@ -34,19 +57,13 @@ function AuthPanel(props: AuthPanelProps) {
               {loading() ? 'Signing in...' : 'Sign in'}
             </Button>
 
-            <p class="mt-6 text-center font-mono text-xs text-fg-tertiary">
-              By signing in, you agree to our terms of service.
+            <p class="auth-legal">
+              By signing in, you agree to our{' '}
+              <A href="/terms" class="auth-intro-link">terms</A>.
             </p>
           </>
         }
       >
-        <p class="auth-intro">
-          By continuing, you accept our{' '}
-          <A href="/privacy" class="auth-intro-link">Privacy Policy</A>
-          {' '}and{' '}
-          <A href="/terms" class="auth-intro-link">Terms</A>.
-        </p>
-
         <div class="auth-section">
           <Button
             variant="action"
@@ -58,6 +75,13 @@ function AuthPanel(props: AuthPanelProps) {
             Sign in
           </Button>
         </div>
+
+        <p class="auth-legal">
+          By continuing, you accept our{' '}
+          <A href="/privacy" class="auth-intro-link">privacy policy</A>
+          {' '}and{' '}
+          <A href="/terms" class="auth-intro-link">terms</A>.
+        </p>
       </Show>
     </div>
   );

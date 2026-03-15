@@ -14,6 +14,8 @@ import { Header, Footer } from '@/components/layout';
 import DateBadge from '@/components/ui/DateBadge';
 import PosterMediaGallery from '@/components/PosterMediaGallery';
 import ShareModal from '@/components/ShareModal';
+import CalendarModal from '@/components/CalendarModal';
+import LikeButton from '@/components/LikeButton';
 import PulseEditor from '@/components/PulseEditor';
 import { Spinner } from '@/components/ui';
 import { checkCanEdit } from '@/lib/api';
@@ -253,22 +255,32 @@ function escapeHtml(text: string): string {
 }
 
 /**
- * Render inline markdown: **bold** → colored tag pills, *italic* → colored text.
+ * Render inline markdown:
+ * - [Name](@artist|@venue) → clickable entity reference link
+ * - **bold** → colored tag pill
+ * - *italic* → colored emphasis text
  * Returns sanitized HTML string.
  */
 function renderInlineMarkdown(text: string): string {
   let tagIdx = 0;
   let emIdx = 0;
-  let html = escapeHtml(text);
-  // **bold** → colored tag pill
-  html = html.replace(/\*\*([^*]+)\*\*/g, () => {
-    const color = TAG_COLORS[tagIdx % TAG_COLORS.length];
-    tagIdx++;
-    return `<span class="event-page-inline-tag" style="color:${color}">$1</span>`;
+  // First extract entity refs before escaping (they contain special chars)
+  // Replace [Name](@type) with placeholders, escape, then restore
+  const entityRefs: string[] = [];
+  let processed = text.replace(/\[([^\]]+)\]\(@(\w+)\)/g, (_, name, type) => {
+    const idx = entityRefs.length;
+    entityRefs.push(
+      `<a class="event-page-entity-ref" data-entity-name="${escapeHtml(name)}" data-entity-type="${escapeHtml(type)}">${escapeHtml(name)}</a>`
+    );
+    return `\x00EREF${idx}\x00`;
   });
-  // Rerun to get the captured group since replace callback lost it
-  tagIdx = 0;
-  html = escapeHtml(text);
+
+  let html = escapeHtml(processed);
+
+  // Restore entity refs
+  html = html.replace(/\x00EREF(\d+)\x00/g, (_, idx) => entityRefs[Number(idx)]);
+
+  // **bold** → colored tag
   html = html.replace(/\*\*([^*]+)\*\*/g, (_, content) => {
     const color = TAG_COLORS[tagIdx % TAG_COLORS.length];
     tagIdx++;
@@ -686,6 +698,7 @@ function EventPage() {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
   const [showShareModal, setShowShareModal] = createSignal(false);
+  const [showCalendarModal, setShowCalendarModal] = createSignal(false);
   const [showEditor, setShowEditor] = createSignal(false);
   const [selectedEntity, setSelectedEntity] = createSignal<{ entity: Entity; isVenue: boolean } | null>(null);
   const [fetchError, setFetchError] = createSignal<string | null>(null);
@@ -787,9 +800,28 @@ function EventPage() {
   );
 
   const handleBack = () => {
-    // Always navigate to landing — history.length is unreliable for detecting
-    // in-app navigation vs. external referrers (shared links, search engines).
     navigate('/');
+  };
+
+  /** Delegated click handler for [Name](@artist) entity reference links in prose. */
+  const handleEntityRefClick = (e: MouseEvent) => {
+    const target = (e.target as HTMLElement).closest<HTMLElement>('.event-page-entity-ref');
+    if (!target) return;
+    e.preventDefault();
+    const name = target.dataset.entityName;
+    if (!name) return;
+    const nameLower = name.toLowerCase();
+    // Match against performers
+    const match = performers().find((p) => p.name.toLowerCase() === nameLower);
+    if (match) {
+      setSelectedEntity({ entity: match, isVenue: false });
+      return;
+    }
+    // Match against venue
+    const v = venue();
+    if (v && v.name.toLowerCase() === nameLower) {
+      setSelectedEntity({ entity: v, isVenue: true });
+    }
   };
 
   return (
@@ -820,7 +852,7 @@ function EventPage() {
               {/* Date */}
               <div class="event-page-datetime-group">
                 <div class="event-page-date-badge">
-                  <DateBadge datetime={datetime()} datetimes={datetimes()} showTba={true} />
+                  <DateBadge datetime={datetime()} datetimes={datetimes()} showTba={true} onClick={() => setShowCalendarModal(true)} />
                 </div>
                 <div class="event-page-datetime-text">
                   <Show when={fullDate()}><span class="event-page-datetime-primary">{fullDate()}</span></Show>
@@ -855,7 +887,7 @@ function EventPage() {
 
               {/* Description (desktop only per Paper design) */}
               <Show when={aboutParagraphs().length > 0}>
-                <p class="event-page-description" innerHTML={renderInlineMarkdown(aboutParagraphs()[0])} />
+                <p class="event-page-description" innerHTML={renderInlineMarkdown(aboutParagraphs()[0])} onClick={handleEntityRefClick} />
               </Show>
 
               {/* Actions */}
@@ -867,6 +899,9 @@ function EventPage() {
                     </svg>
                     Score Tickets
                   </a>
+                </Show>
+                <Show when={detail()}>
+                  <LikeButton posterId={detail()!.poster.poster_id} class="event-page-btn-secondary" />
                 </Show>
                 <button type="button" class="event-page-btn-secondary" onClick={() => setShowShareModal(true)}>
                   <ShareIcon /><span>Share</span>
@@ -895,7 +930,7 @@ function EventPage() {
             <Show when={aboutExtraParagraphs().length > 0 || embedUrls().length > 0}>
               <div class="event-page-section">
                 <span class="event-page-section-label">About this event</span>
-                <div class="event-page-section-body event-page-about-prose">
+                <div class="event-page-section-body event-page-about-prose" onClick={handleEntityRefClick}>
                   <For each={aboutExtraParagraphs()}>
                     {(para) => <p innerHTML={renderInlineMarkdown(para)} />}
                   </For>
@@ -963,6 +998,7 @@ function EventPage() {
       {/* Modals */}
       <Show when={eventSummary()}>
         <ShareModal open={showShareModal()} onOpenChange={setShowShareModal} event={eventSummary()!} />
+        <CalendarModal open={showCalendarModal()} onOpenChange={setShowCalendarModal} event={eventSummary()!} detail={detail()} />
       </Show>
       <Show when={showEditor() && detail()}>
         <PulseEditor

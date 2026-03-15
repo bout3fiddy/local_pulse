@@ -15,6 +15,10 @@ function AuthPopover(props: AuthPopoverProps) {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content class="auth-popover-content">
+          <div class="auth-popover-header">
+            <h2 class="modal-section-title">Sign in</h2>
+            <Popover.CloseButton class="close-btn" aria-label="Close" />
+          </div>
           <AuthPanel />
         </Popover.Content>
       </Popover.Portal>

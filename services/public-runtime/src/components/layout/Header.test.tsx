@@ -190,14 +190,20 @@ describe('Header', () => {
 
     render(() => <Header />);
 
-    fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+    // Multiple buttons in mobile view (header actions + mobile menu);
+    // target the primary header buttons by class.
+    const signInButtons = screen.getAllByRole('button', { name: /sign in/i });
+    const headerSignIn = signInButtons.find((btn) => btn.classList.contains('header-cta'))!;
+    fireEvent.click(headerSignIn);
     const authModals = screen.getAllByTestId('auth-modal');
     const signInModal = authModals.find(
       (modal) => modal.getAttribute('data-title-suffix') === ''
     );
     expect(signInModal?.getAttribute('data-open')).toBe('true');
 
-    fireEvent.click(screen.getByRole('button', { name: /publish/i }));
+    const publishButtons = screen.getAllByRole('button', { name: /publish/i });
+    const headerPublish = publishButtons.find((btn) => btn.classList.contains('header-publish-btn'))!;
+    fireEvent.click(headerPublish);
     const publishModal = authModals.find(
       (modal) => modal.getAttribute('data-title-suffix') === 'to publish your event'
     );

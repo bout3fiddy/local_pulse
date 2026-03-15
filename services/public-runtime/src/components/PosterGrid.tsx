@@ -70,6 +70,7 @@ interface PosterGridProps {
   skeletonCount?: number;
   onEventClick?: (event: EventSummary, options?: ExpansionOpenOptions) => void;
   onEventHover?: (event: EventSummary) => void;
+  onCalendarClick?: (event: EventSummary) => void;
   activePosterId?: string | null;
 }
 
@@ -271,6 +272,7 @@ function PosterGrid(props: PosterGridProps) {
                     event={event}
                     onClick={props.onEventClick}
                     onHover={props.onEventHover}
+                    onCalendarClick={props.onCalendarClick}
                     hidden={props.activePosterId === event.poster_id}
                   />
                 </MasonryItem>

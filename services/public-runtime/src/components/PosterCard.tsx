@@ -10,6 +10,7 @@ interface PosterCardProps {
   event: EventSummary;
   onClick?: (event: EventSummary, options?: ExpansionOpenOptions) => void;
   onHover?: (event: EventSummary) => void;
+  onCalendarClick?: (event: EventSummary) => void;
   hidden?: boolean;
 }
 
@@ -124,7 +125,13 @@ function PosterCard(props: PosterCardProps) {
       <div class="poster-card-accent" />
 
       <div class="poster-card-footer">
-        <DateBadge datetime={props.event.event_datetime} datetimes={props.event.event_datetimes} showTba size="sm" />
+        <DateBadge
+          datetime={props.event.event_datetime}
+          datetimes={props.event.event_datetimes}
+          showTba
+          size="sm"
+          onClick={props.onCalendarClick ? () => props.onCalendarClick!(props.event) : undefined}
+        />
         <div class="poster-card-info">
           <h3 class="poster-card-title">
             <a
