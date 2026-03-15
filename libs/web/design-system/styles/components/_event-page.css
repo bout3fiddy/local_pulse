@@ -247,6 +247,16 @@
     margin: 0;
   }
 
+  /* Pricing label */
+  .event-page-pricing {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: #5A524A;
+    line-height: 16px;
+    letter-spacing: 0.02em;
+  }
+
   /* Action buttons row */
   .event-page-actions {
     display: flex;
@@ -323,7 +333,7 @@
     display: flex;
     gap: 64px;
     align-items: flex-start;
-    padding-bottom: 40px;
+    flex: 1;
   }
 
   .event-page-main {
@@ -333,7 +343,6 @@
     min-width: 0;
     gap: 28px;
     padding-top: 32px;
-    padding-bottom: 24px;
     max-width: 720px;
   }
 
@@ -737,7 +746,7 @@
       width: 100%;
       padding-top: 24px;
       padding-left: 0;
-      padding-bottom: 36px;
+      padding-bottom: 16px;
       border-top: 1px solid rgba(31, 24, 20, 0.08);
     }
 

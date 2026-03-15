@@ -6,6 +6,8 @@ import { getAccessToken } from '@/stores/auth';
 import { useAuth } from '@/stores/auth';
 import { createEventSummaryFromDetail, createEventPath, formatEventType } from '@/utils/event';
 import { createCitySlug } from '@/utils/eventSlug';
+import { formatPricingPayload } from '@/utils/pricing';
+import type { PricingPayload } from '@/utils/pricing';
 import {
   formatFullDate as formatFullDateUtil,
   formatShortDate as formatShortDateUtil,
@@ -698,6 +700,15 @@ function EventPage() {
     return buildGoogleMapsSearchUrl(name, city);
   });
   const ticketingUrl = createMemo(() => safeUrl(detail()?.poster?.ticketing_url ?? ''));
+  const pricingLabel = createMemo(() => {
+    const raw = detail()?.event.pricing;
+    if (!raw || typeof raw !== 'object') return null;
+    const formatted = formatPricingPayload(raw as PricingPayload);
+    if (!formatted) return null;
+    if (formatted === 'FREE') return 'Free';
+    if (formatted.includes(' - ')) return formatted;
+    return `From ${formatted}`;
+  });
   const tags = createMemo(() => detail() ? collectEventTags(detail()!) : []);
   const venueName = createMemo(() => detail()?.venue?.name ?? eventSummary()?.venue_name ?? null);
   const venueCity = createMemo(() => {
@@ -838,7 +849,10 @@ function EventPage() {
                 <p class="event-page-description" innerHTML={renderInlineMarkdown(aboutParagraphs()[0])} onClick={handleEntityRefClick} />
               </Show>
 
-              {/* Actions */}
+              {/* Pricing + Actions */}
+              <Show when={pricingLabel()}>
+                <span class="event-page-pricing">{pricingLabel()}</span>
+              </Show>
               <div class="event-page-actions">
                 <Show when={ticketingUrl()}>
                   <a class="event-page-btn-primary" href={ticketingUrl()!} target="_blank" rel="noopener noreferrer">
