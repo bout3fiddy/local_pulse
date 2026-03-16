@@ -105,6 +105,10 @@
   }
 
   @media (max-width: 640px) {
+    .modal-container:has(.modal-content--sheet) {
+      padding: 0;
+    }
+
     .modal-content--sheet {
       width: 100%;
       max-width: 100%;
