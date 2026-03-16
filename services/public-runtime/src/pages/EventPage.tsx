@@ -463,23 +463,18 @@ function EntitySheet(props: {
               <span>{location()}</span>
             </div>
           </Show>
-          <Show when={props.isEditing} fallback={
-            <Show when={description()}>
-              <div class="entity-sheet-description">
+          <Show when={description() || props.isEditing}>
+            <div
+              class="entity-sheet-description"
+              classList={{ 'event-page-editable': !!props.isEditing }}
+              contentEditable={!!props.isEditing}
+              onBlur={(e) => { if (props.isEditing) props.onDescriptionChange?.(props.entity.name, e.currentTarget.innerText ?? ''); }}
+            >
+              <Show when={description()} fallback={props.isEditing ? <p>Add a description...</p> : null}>
                 <For each={description()!.split('\n\n')}>
                   {(para) => <p>{para}</p>}
                 </For>
-              </div>
-            </Show>
-          }>
-            <div class="entity-sheet-description">
-              <textarea
-                class="event-page-inline-edit"
-                value={description() ?? ''}
-                placeholder="Add a description for this entity..."
-                rows={4}
-                onInput={(e) => props.onDescriptionChange?.(props.entity.name, e.currentTarget.value)}
-              />
+              </Show>
             </div>
           </Show>
         </div>
@@ -819,38 +814,30 @@ function EventPage() {
                 </div>
               </div>
 
-              <Show when={editSession.isEditing()} fallback={
-                <h1 class="event-page-title">{title()}</h1>
-              }>
-                <input
-                  class="event-page-title event-page-inline-edit"
-                  value={title()}
-                  onInput={(e) => editSession.updateDraft('title', e.currentTarget.value)}
-                  placeholder="Event title"
-                />
-              </Show>
+              <h1
+                class="event-page-title"
+                contentEditable={editSession.isEditing()}
+                classList={{ 'event-page-editable': editSession.isEditing() }}
+                onBlur={(e) => { if (editSession.isEditing()) editSession.updateDraft('title', e.currentTarget.textContent ?? ''); }}
+              >{title()}</h1>
 
               {/* Venue */}
-              <Show when={venueName() || editSession.isEditing()}>
+              <Show when={venueName()}>
                 <div class="event-page-venue-row">
                   <LocationIcon class="event-page-venue-icon" />
-                  <Show when={editSession.isEditing()} fallback={
-                    <Show when={venueMapsUrl()} fallback={
-                      <><span class="event-page-venue-name">{venueName()}</span>
-                      <Show when={venueCity()}><span class="event-page-venue-city">· {venueCity()}</span></Show></>
-                    }>
-                      <a href={venueMapsUrl()!} target="_blank" rel="noopener noreferrer">
-                        <span class="event-page-venue-name">{venueName()}</span>
-                      </a>
-                      <Show when={venueCity()}><span class="event-page-venue-city">· {venueCity()}</span></Show>
-                    </Show>
+                  <Show when={!editSession.isEditing() && venueMapsUrl()} fallback={
+                    <><span
+                      class="event-page-venue-name"
+                      contentEditable={editSession.isEditing()}
+                      classList={{ 'event-page-editable': editSession.isEditing() }}
+                      onBlur={(e) => { if (editSession.isEditing()) editSession.updateDraft('location', e.currentTarget.textContent ?? ''); }}
+                    >{venueName()}</span>
+                    <Show when={venueCity()}><span class="event-page-venue-city">· {venueCity()}</span></Show></>
                   }>
-                    <input
-                      class="event-page-venue-name event-page-inline-edit"
-                      value={editSession.draft().location ?? detail()?.event.location ?? ''}
-                      onInput={(e) => editSession.updateDraft('location', e.currentTarget.value)}
-                      placeholder="Venue name or address"
-                    />
+                    <a href={venueMapsUrl()!} target="_blank" rel="noopener noreferrer">
+                      <span class="event-page-venue-name">{venueName()}</span>
+                    </a>
+                    <Show when={venueCity()}><span class="event-page-venue-city">· {venueCity()}</span></Show>
                   </Show>
                 </div>
               </Show>
@@ -862,13 +849,16 @@ function EventPage() {
                 </div>
               </Show>
 
-              {/* Description (desktop only per Paper design) — not shown in edit mode since About section handles it */}
-              <Show when={!editSession.isEditing() && aboutParagraphs().length > 0}>
+              {/* Description (desktop only per Paper design) */}
+              <Show when={aboutParagraphs().length > 0}>
                 <p
                   class="event-page-description"
+                  classList={{ 'event-page-editable': editSession.isEditing() }}
+                  contentEditable={editSession.isEditing()}
                   innerHTML={renderInlineMarkdown(aboutParagraphs()[0])}
-                  onClick={handleEntityRefClick}
-                  onKeyDown={handleEntityRefKeyDown}
+                  onClick={editSession.isEditing() ? undefined : handleEntityRefClick}
+                  onKeyDown={editSession.isEditing() ? undefined : handleEntityRefKeyDown}
+                  onBlur={(e) => { if (editSession.isEditing()) editSession.updateDraft('description', e.currentTarget.textContent ?? ''); }}
                 />
               </Show>
 
@@ -925,30 +915,24 @@ function EventPage() {
         <div class="event-page-bound event-page-content-inner">
           <div class="event-page-main">
             {/* About — paragraphs 2+ from header, plus Spotify/SoundCloud embeds */}
-            <Show when={aboutExtraParagraphs().length > 0 || embedUrls().length > 0 || editSession.isEditing()}>
+            <Show when={aboutExtraParagraphs().length > 0 || embedUrls().length > 0}>
               <div class="event-page-section">
                 <span class="event-page-section-label">About this event</span>
-                <Show when={editSession.isEditing()} fallback={
-                  <div
-                    class="event-page-section-body event-page-about-prose"
-                    onClick={handleEntityRefClick}
-                    onKeyDown={handleEntityRefKeyDown}
-                  >
-                    <For each={aboutExtraParagraphs()}>
-                      {(para) => <p innerHTML={renderInlineMarkdown(para)} />}
-                    </For>
-                    <For each={embedUrls()}>
-                      {(url) => <EmbedIframe url={url} />}
-                    </For>
-                  </div>
-                }>
-                  <textarea
-                    class="event-page-inline-edit event-page-about-edit"
-                    value={editSession.draft().description ?? aboutExtraParagraphs().join('\n\n') ?? ''}
-                    onInput={(e) => editSession.updateDraft('description', e.currentTarget.value)}
-                    placeholder="Describe this event..."
-                  />
-                </Show>
+                <div
+                  class="event-page-section-body event-page-about-prose"
+                  classList={{ 'event-page-editable': editSession.isEditing() }}
+                  contentEditable={editSession.isEditing()}
+                  onClick={editSession.isEditing() ? undefined : handleEntityRefClick}
+                  onKeyDown={editSession.isEditing() ? undefined : handleEntityRefKeyDown}
+                  onBlur={(e) => { if (editSession.isEditing()) editSession.updateDraft('description', e.currentTarget.innerText ?? ''); }}
+                >
+                  <For each={aboutExtraParagraphs()}>
+                    {(para) => <p innerHTML={renderInlineMarkdown(para)} />}
+                  </For>
+                  <For each={embedUrls()}>
+                    {(url) => <EmbedIframe url={url} />}
+                  </For>
+                </div>
               </div>
             </Show>
 

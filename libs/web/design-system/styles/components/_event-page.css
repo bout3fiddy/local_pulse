@@ -1094,40 +1094,26 @@
     }
   }
 
-  /* Inline edit mode */
-  .event-page-inline-edit {
-    background: rgba(31, 24, 20, 0.03);
-    border: none;
-    border-bottom: 2px solid rgba(31, 24, 20, 0.15);
-    border-radius: 0;
-    padding: 6px 2px;
-    width: 100%;
-    font: inherit;
-    color: inherit;
-    resize: none;
+  /* Inline edit mode — contentEditable styling */
+  .event-page-editable {
     outline: none;
-    transition: border-color 0.2s ease, background 0.2s ease;
+    border-radius: 4px;
+    transition: box-shadow 0.15s ease;
+    cursor: text;
   }
 
-  .event-page-inline-edit:focus {
-    border-bottom-color: #8B4513;
-    background: rgba(31, 24, 20, 0.05);
+  .event-page-editable:hover {
+    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.12);
   }
 
-  .event-page-inline-edit::placeholder {
+  .event-page-editable:focus {
+    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.3);
+  }
+
+  .event-page-editable[contenteditable="true"]:empty::before {
+    content: attr(data-placeholder);
     color: rgba(31, 24, 20, 0.3);
-  }
-
-  textarea.event-page-inline-edit {
-    min-height: 80px;
-    resize: vertical;
-    line-height: 1.6;
-  }
-
-  .event-page-about-edit {
-    min-height: 120px;
-    font-size: 17px;
-    line-height: 1.65;
+    pointer-events: none;
   }
 
   .event-page-media-edit-overlay {
