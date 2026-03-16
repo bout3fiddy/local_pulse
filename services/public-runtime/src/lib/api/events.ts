@@ -71,6 +71,31 @@ export async function fetchEventDetailsBatch(
   });
 }
 
+/** Structured partial update for a published event. */
+export interface EventPatchPayload {
+  title?: string;
+  description?: string;
+  event_datetime?: string;
+  location?: string;
+  ticketing_url?: string;
+  pricing?: Record<string, unknown>;
+}
+
+/**
+ * Apply a structured patch to a published event.
+ * Returns the refreshed EventDetail after mutation.
+ */
+export async function patchEventDetail(
+  posterId: string,
+  patch: EventPatchPayload,
+  token: string
+): Promise<EventDetail> {
+  return api.patch<EventDetail>(`/events/${posterId}`, patch, {
+    headers: requireAuthHeadersFromToken(token),
+    timeout: 30000,
+  });
+}
+
 export interface CanEditResponse {
   can_edit: boolean;
   reason: string;

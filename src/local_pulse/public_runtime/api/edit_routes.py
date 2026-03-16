@@ -39,6 +39,24 @@ class UpdatePulseScriptRequest(BaseModel):
     compiled_pulse_script: str = Field(max_length=MAX_PULSE_SCRIPT_LENGTH)
 
 
+class PatchEventRequest(BaseModel):
+    """Structured partial update for a published event.
+
+    Each field is optional. Only provided fields are applied.
+    This is the write surface that matches the structured read model
+    rendered by the event page (EventDetail).
+    """
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    title: str | None = Field(None, max_length=500)
+    description: str | None = Field(None, max_length=5000)
+    event_datetime: str | None = Field(None, max_length=40)
+    location: str | None = Field(None, max_length=500)
+    ticketing_url: str | None = Field(None, max_length=2000)
+    pricing: dict[str, Any] | None = None
+
+
 async def require_poster_owner(poster_id: str, user_email: str) -> None:
     """
     Ensure the user owns the poster, otherwise raise 403.
@@ -365,6 +383,137 @@ async def delete_poster(
     except Exception as e:
         logger.error("Error deleting poster %s: %s", poster_id_str, e, exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to delete poster") from e
+
+
+@router.patch("/api/events/{poster_id}")
+async def patch_event(
+    poster_id: str,
+    request: PatchEventRequest,
+    user_email: str = Depends(verify_auth_token),
+) -> JSONResponse:
+    """Structured partial update for a published event.
+
+    Applies provided fields to both the events table and
+    search_blob JSONB on the posters table, then returns
+    the refreshed event detail.
+    """
+    try:
+        await require_poster_owner(poster_id, user_email)
+
+        poster = await db.get_poster_metadata(poster_id)
+        if not poster:
+            raise HTTPException(status_code=404, detail="Poster not found")
+        if poster.get("status") and poster.get("status") not in PUBLISHABLE_STATUSES:
+            raise HTTPException(status_code=409, detail="Poster is not ready for editing")
+
+        # Collect non-None patch fields
+        patch: dict[str, Any] = {}
+        if request.title is not None:
+            patch["title"] = request.title
+        if request.description is not None:
+            patch["description"] = request.description
+        if request.event_datetime is not None:
+            patch["event_datetime"] = request.event_datetime
+        if request.location is not None:
+            patch["location"] = request.location
+        if request.ticketing_url is not None:
+            patch["ticketing_url"] = request.ticketing_url
+        if request.pricing is not None:
+            patch["pricing"] = request.pricing
+
+        if not patch:
+            raise HTTPException(status_code=400, detail="No fields to update")
+
+        async with db.pool.acquire() as conn, conn.transaction():
+            # Update events table
+            event_fields = {
+                k: v
+                for k, v in patch.items()
+                if k in ("title", "description", "event_datetime", "location")
+            }
+            if event_fields:
+                sets = []
+                params: list[Any] = []
+                for idx, (col, val) in enumerate(event_fields.items(), start=1):
+                    sets.append(f"{col} = ${idx}")
+                    params.append(val)
+                params.append(poster_id)
+                await conn.execute(
+                    f"UPDATE events SET {', '.join(sets)} WHERE poster_id = ${len(params)}",  # noqa: S608
+                    *params,
+                )
+
+            # Update search_blob fields
+            blob_mapping: dict[str, str] = {
+                "title": "title",
+                "event_datetime": "event_datetime",
+                "location": "venue_address",
+            }
+            blob_patches = {blob_mapping[k]: v for k, v in patch.items() if k in blob_mapping}
+            if blob_patches:
+                for blob_key, blob_val in blob_patches.items():
+                    await conn.execute(
+                        "UPDATE posters SET search_blob = jsonb_set("
+                        "COALESCE(search_blob, '{}'::jsonb), $1, $2::jsonb"
+                        ") WHERE poster_id = $3",
+                        [blob_key],
+                        f'"{blob_val}"' if isinstance(blob_val, str) else str(blob_val),
+                        poster_id,
+                    )
+
+            # Update ticketing_url on posters table directly
+            if "ticketing_url" in patch:
+                await conn.execute(
+                    "UPDATE posters SET ticketing_url = $1 WHERE poster_id = $2",
+                    patch["ticketing_url"],
+                    poster_id,
+                )
+
+            # Update pricing in search_blob
+            if "pricing" in patch:
+                import json as _json
+
+                await conn.execute(
+                    "UPDATE posters SET search_blob = jsonb_set("
+                    "COALESCE(search_blob, '{}'::jsonb), $1, $2::jsonb"
+                    ") WHERE poster_id = $3",
+                    ["pricing"],
+                    _json.dumps(patch["pricing"]),
+                    poster_id,
+                )
+
+            # Stamp edit metadata
+            await conn.execute(
+                "UPDATE posters SET last_edited_by = $1, last_edited_at = NOW() WHERE poster_id = $2",
+                user_email,
+                poster_id,
+            )
+
+        logger.info(
+            "✅ Structured patch for poster %s by %s: %s",
+            poster_id,
+            user_email,
+            list(patch.keys()),
+        )
+
+        # Return refreshed event detail
+        event_detail = await db.get_event_detail(poster_id, owner_email=user_email)
+        if not event_detail:
+            return JSONResponse(content={"status": "success", "poster_id": poster_id})
+
+        from local_pulse.public_runtime.services.serialization_service import serialize_event_detail
+
+        response_data = serialize_event_detail(
+            event_detail,
+            log_context=f"PATCH /api/events/{poster_id}",
+        )
+        return JSONResponse(content=response_data)
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Error patching event %s: %s", poster_id, e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to update event") from e
 
 
 @router.put("/api/events/{poster_id}/pulse-script")

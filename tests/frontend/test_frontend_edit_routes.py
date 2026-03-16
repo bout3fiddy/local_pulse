@@ -14,11 +14,13 @@ TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
 from local_pulse.public_runtime.api.edit_routes import (
+    PatchEventRequest,
     UpdatePulseScriptRequest,
     can_edit_poster,
     delete_poster,
     get_my_posters,
     get_poster_status,
+    patch_event,
     require_poster_owner,
     update_pulse_script,
 )
@@ -793,3 +795,138 @@ async def test_update_pulse_script_propagates_http_exception() -> None:
         await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
 
     assert exc_info.value.status_code == 403
+
+
+# ---- PATCH /api/events/{poster_id} tests ----
+
+
+@pytest.mark.asyncio
+async def test_patch_event_rejects_non_owner() -> None:
+    request = PatchEventRequest(title="New Title")
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(side_effect=HTTPException(status_code=403, detail="forbidden")),
+        ),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await patch_event(POSTER_ID, request, user_email=USER_EMAIL)
+    assert exc_info.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_patch_event_rejects_empty_patch() -> None:
+    request = PatchEventRequest()
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(),
+        ),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value={"status": STATUS_COMPILED}),
+        ),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await patch_event(POSTER_ID, request, user_email=USER_EMAIL)
+    assert exc_info.value.status_code == 400
+    assert "No fields" in exc_info.value.detail
+
+
+@pytest.mark.asyncio
+async def test_patch_event_applies_title_update() -> None:
+    conn, pool = _build_edit_pool()
+    request = PatchEventRequest(title="Updated Title")
+
+    mock_detail = MagicMock()
+    mock_detail.poster = MagicMock(
+        poster_id=POSTER_ID,
+        compiled_pulse_script=None,
+        status="compiled",
+        poster_text=None,
+        overall_theme=None,
+        visual_style=None,
+        atmosphere=None,
+        atmosphere_tags=None,
+        target_audience=None,
+        audience_tags=None,
+        website_url=None,
+        website_source=None,
+        user_provided_urls=None,
+        ticketing_url=None,
+        vision_status=None,
+        vision_completed_at=None,
+        enriched_at=None,
+        uploaded_by=None,
+    )
+    mock_detail.event = MagicMock(
+        event_id=POSTER_ID,
+        title="Updated Title",
+        description=None,
+        schedule=None,
+        event_datetime=None,
+        event_datetimes=None,
+        location=None,
+        performers=None,
+        pricing=None,
+        event_page_url=None,
+        is_recurring=False,
+        recurrence_pattern=None,
+        is_cancelled=False,
+        is_sold_out=False,
+        is_postponed=False,
+        is_multi_day=False,
+        is_series_instance=False,
+        series_name=None,
+    )
+    mock_detail.performers = []
+    mock_detail.venue = None
+    mock_detail.poster_url = "/test.jpg"
+    mock_detail.poster_media = []
+
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(),
+        ),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value={"status": STATUS_COMPILED}),
+        ),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.pool",
+            pool,
+        ),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.get_event_detail",
+            new=AsyncMock(return_value=mock_detail),
+        ),
+    ):
+        response = await patch_event(POSTER_ID, request, user_email=USER_EMAIL)
+
+    # Verify the events table was updated
+    calls = [str(call) for call in conn.execute.call_args_list]
+    assert any("UPDATE events SET title" in c for c in calls)
+    # Verify search_blob was updated
+    assert any("jsonb_set" in c for c in calls)
+    # Verify edit metadata was stamped
+    assert any("last_edited_by" in c for c in calls)
+    assert response.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_patch_event_returns_404_for_missing_poster() -> None:
+    request = PatchEventRequest(title="Title")
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(),
+        ),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value=None),
+        ),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await patch_event(POSTER_ID, request, user_email=USER_EMAIL)
+    assert exc_info.value.status_code == 404

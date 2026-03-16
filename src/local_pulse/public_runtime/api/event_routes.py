@@ -287,12 +287,21 @@ async def get_spa_event_detail(
 async def get_spa_event_detail_by_slug(
     event_slug: str,
     city_slug: str | None = Query(default=None, max_length=120),
-    _user_email: str | None = Depends(get_optional_user_email),
+    user_email: str | None = Depends(get_optional_user_email),
 ) -> JSONResponse:
-    """Get event detail for SPA deep links using canonical event slug resolution."""
+    """Get event detail for SPA deep links using canonical event slug resolution.
+
+    Owner-aware: when an authenticated owner visits their own event page,
+    the detail response may include owner-only poster states (e.g. enriched
+    but not yet compiled).
+    """
 
     async def _fetch_event_detail_by_slug() -> Any:
-        return await db.get_event_by_slug(city_slug=city_slug, event_slug=event_slug)
+        return await db.get_event_by_slug(
+            city_slug=city_slug,
+            event_slug=event_slug,
+            owner_email=user_email,
+        )
 
     def _to_detail_by_slug_response(event_detail: Any) -> JSONResponse:
         if not event_detail:
