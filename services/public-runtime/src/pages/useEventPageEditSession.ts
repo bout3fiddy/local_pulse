@@ -3,6 +3,7 @@ import type { EventDetail } from '@/types/event';
 import type { EventPatchPayload } from '@/lib/api/events';
 import { patchEventDetail } from '@/lib/api/events';
 import { getAccessToken } from '@/stores/auth';
+import { createEventSummaryFromDetail, createEventPath } from '@/utils/event';
 
 export type EditStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -30,6 +31,7 @@ export function useEventPageEditSession(
   detail: () => EventDetail | null | undefined,
   posterId: () => string | undefined,
   onSaveSuccess: () => void,
+  navigate?: (path: string) => void,
 ): EventPageEditSession {
   const [isEditing, setIsEditing] = createSignal(false);
   const [draft, setDraft] = createSignal<EventDraft>({});
@@ -84,10 +86,20 @@ export function useEventPageEditSession(
     setErrorMessage(null);
 
     try {
-      await patchEventDetail(id, patch, token);
+      const updated = await patchEventDetail(id, patch, token);
       setStatus('saved');
       setDirty(false);
-      onSaveSuccess();
+
+      // If the title changed, the slug changed — navigate to the new canonical URL
+      // instead of refetching by the now-stale slug.
+      if (patch.title && navigate && updated?.event) {
+        const summary = createEventSummaryFromDetail(updated as EventDetail);
+        const newPath = createEventPath(summary);
+        navigate(newPath);
+      } else {
+        onSaveSuccess();
+      }
+
       setTimeout(() => {
         if (status() === 'saved') setStatus('idle');
       }, 2000);

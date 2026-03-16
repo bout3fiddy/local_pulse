@@ -765,6 +765,7 @@ function EventPage() {
     detail,
     () => detail()?.poster.poster_id,
     () => { void refetchDetail(); },
+    navigate,
   );
 
   // Resolved fields from structured EventDetail — no PulseScript
