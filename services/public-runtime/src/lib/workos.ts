@@ -48,6 +48,13 @@ export interface RefreshResult {
   user: AuthUser;
 }
 
+export class SessionExpiredError extends Error {
+  constructor() {
+    super('Session expired');
+    this.name = 'SessionExpiredError';
+  }
+}
+
 export async function refreshAccessToken(): Promise<RefreshResult | null> {
   const response = await fetch('/auth/refresh', {
     method: 'POST',
@@ -56,8 +63,11 @@ export async function refreshAccessToken(): Promise<RefreshResult | null> {
   if (response.status === 204) {
     return null;
   }
+  if (response.status === 401 || response.status === 403) {
+    throw new SessionExpiredError();
+  }
   if (!response.ok) {
-    throw new Error('Session expired');
+    throw new Error(`Token refresh failed (${response.status})`);
   }
   return response.json();
 }

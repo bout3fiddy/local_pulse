@@ -5,8 +5,8 @@
  * Uses WorkOS AuthKit for redirect-based authentication.
  */
 
-import { createSignal } from 'solid-js';
-import { getAuthConfig, getSignInUrl, refreshAccessToken, getLogoutUrl } from '@/lib/workos';
+import { batch, createSignal } from 'solid-js';
+import { getAuthConfig, getSignInUrl, refreshAccessToken, getLogoutUrl, SessionExpiredError } from '@/lib/workos';
 import type { SignInOptions } from '@/lib/workos';
 import { api } from '@/lib/api';
 import { buildAuthHeaders } from '@/lib/api/auth';
@@ -165,24 +165,37 @@ function createAuthService(state: AuthStateStore): AuthService {
     refreshTimer = setTimeout(() => void doRefresh(), refreshAtMs);
   };
 
+  const clearSession = (): void => {
+    batch(() => {
+      state.applySession(null);
+      state.clearProfile();
+      state.setProfileLoaded(true);
+    });
+  };
+
   const doRefresh = async (): Promise<void> => {
     try {
       const result = await refreshAccessToken();
       if (!result) {
-        state.applySession(null);
-        state.clearProfile();
-        state.setProfileLoaded(true);
+        clearSession();
         return;
       }
       const expiresAt = Math.floor(Date.now() / 1000) + result.expires_in;
-      state.applySession({ access_token: result.access_token, expires_at: expiresAt });
-      state.setUser(mergeUserProfile(result.user, state.profile()));
+      batch(() => {
+        state.applySession({ access_token: result.access_token, expires_at: expiresAt });
+        state.setUser(mergeUserProfile(result.user, state.profile()));
+      });
       scheduleRefresh(result.expires_in);
-    } catch {
-      // Session expired, user needs to re-authenticate
-      state.applySession(null);
-      state.clearProfile();
-      state.setProfileLoaded(true);
+    } catch (err) {
+      if (err instanceof SessionExpiredError) {
+        clearSession();
+      } else if (!state.getAccessToken()) {
+        // No token left — nothing to retry with.
+        clearSession();
+      } else {
+        // Transient error (network, 5xx) — retry instead of signing out.
+        scheduleRefresh(TOKEN_REFRESH_BUFFER_MS / 1000);
+      }
     }
   };
 
@@ -229,31 +242,28 @@ function createAuthService(state: AuthStateStore): AuthService {
         try {
           const result = await refreshAccessToken();
           if (!result) {
-            state.applySession(null);
-            state.clearProfile();
-            state.setProfileLoaded(true);
+            clearSession();
           } else {
             const expiresAt = Math.floor(Date.now() / 1000) + result.expires_in;
-            state.applySession({ access_token: result.access_token, expires_at: expiresAt });
+            batch(() => {
+              state.applySession({ access_token: result.access_token, expires_at: expiresAt });
+              state.setUser(mergeUserProfile(result.user, state.profile()));
+              state.setAuthEvent('SIGNED_IN');
+            });
             scheduleRefresh(result.expires_in);
-            state.setUser(mergeUserProfile(result.user, state.profile()));
-
-            state.setAuthEvent('SIGNED_IN');
 
             const userProfile = await fetchProfile();
-            state.setProfile(userProfile);
-            state.setUser(mergeUserProfile(result.user, userProfile));
-            state.setProfileLoaded(true);
+            batch(() => {
+              state.setProfile(userProfile);
+              state.setUser(mergeUserProfile(result.user, userProfile));
+              state.setProfileLoaded(true);
+            });
           }
         } catch {
-          state.applySession(null);
-          state.clearProfile();
-          state.setProfileLoaded(true);
+          clearSession();
         }
       } else {
-        state.applySession(null);
-        state.clearProfile();
-        state.setProfileLoaded(true);
+        clearSession();
       }
 
       state.setInitialized(true);

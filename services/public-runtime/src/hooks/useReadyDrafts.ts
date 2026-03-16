@@ -56,9 +56,9 @@ export function useReadyDrafts(
     return { token: getAccessToken()! };
   };
 
-  const [draftsResource, { refetch }] = createResource(
+  const [draftsResource, { refetch }] = createResource<DraftWithStatus[], { token: string }>(
     sourceKey,
-    async (): Promise<DraftWithStatus[]> => {
+    async (_source, { value }) => {
       try {
         const allDrafts = await fetchDrafts();
         return allDrafts as DraftWithStatus[];
@@ -68,10 +68,12 @@ export function useReadyDrafts(
           setAuthBlocked(true);
           return [];
         }
-        throw error;
+        // Return previous data on transient errors instead of re-throwing,
+        // which would surface as an unhandled rejection from `void refetch()`.
+        return value ?? [];
       }
     },
-    { initialValue: [] as DraftWithStatus[] }
+    { initialValue: [] }
   );
 
   // Set up polling
