@@ -1116,26 +1116,122 @@
     pointer-events: none;
   }
 
-  .event-page-media-edit-overlay {
+  /* Gallery edit controls */
+  .gallery-edit-controls {
     position: absolute;
-    bottom: 12px;
-    right: 12px;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 8px;
+    pointer-events: none;
+  }
+
+  .gallery-edit-thumbs {
+    display: flex;
+    gap: 6px;
+    pointer-events: auto;
+  }
+
+  .gallery-edit-thumb {
+    position: relative;
+    width: 56px;
+    height: 56px;
+    border-radius: 8px;
+    overflow: hidden;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: border-color 0.15s ease;
+    flex-shrink: 0;
+  }
+
+  .gallery-edit-thumb:hover {
+    border-color: rgba(139, 69, 19, 0.3);
+  }
+
+  .gallery-edit-thumb--primary {
+    border-color: rgba(139, 69, 19, 0.6);
+  }
+
+  .gallery-edit-badge {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    padding: 1px 4px;
+    background: rgba(139, 69, 19, 0.88);
+    border-radius: 3px;
+    font-family: 'Geist Mono', monospace;
+    font-size: 7px;
+    font-weight: 700;
+    color: white;
+    letter-spacing: 0.06em;
+  }
+
+  .gallery-edit-thumb-actions {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    background: rgba(0, 0, 0, 0.4);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  .gallery-edit-thumb:hover .gallery-edit-thumb-actions {
+    opacity: 1;
+  }
+
+  .gallery-edit-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.88);
+    border: none;
+    cursor: pointer;
+    color: #1f1814;
+    transition: background 0.1s ease;
+  }
+
+  .gallery-edit-btn:hover {
+    background: white;
+  }
+
+  .gallery-edit-btn--delete {
+    color: #b85450;
+  }
+
+  .gallery-edit-add {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 8px 14px;
-    background: rgba(255, 255, 255, 0.92);
+    padding: 6px 12px;
+    border: 1px solid rgba(139, 69, 19, 0.25);
     border-radius: 8px;
-    font-size: 13px;
-    font-weight: 500;
-    color: #262626;
-    cursor: pointer;
+    background: rgba(255, 255, 255, 0.88);
     backdrop-filter: blur(8px);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    cursor: pointer;
+    pointer-events: auto;
+    align-self: flex-start;
+    font-family: 'Geist Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    color: #8b4513;
+    letter-spacing: 0.02em;
     transition: background 0.15s ease;
   }
 
-  .event-page-media-edit-overlay:hover {
-    background: rgba(255, 255, 255, 1);
+  .gallery-edit-add:hover {
+    background: white;
+  }
+
+  .gallery-edit-counter {
+    font-weight: 400;
+    color: #b8ada3;
   }
 }

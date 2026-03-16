@@ -1,6 +1,6 @@
 import { Show, For, createMemo, createResource, createSignal } from 'solid-js';
 import { useParams, useNavigate, A } from '@solidjs/router';
-import type { EventDetail, EventSummary, Entity } from '@/types/event';
+import type { EventDetail, EventSummary, Entity, PosterMedia } from '@/types/event';
 import { fetchEventDetailBySlug, fetchEvents } from '@/lib/api/events';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { createEventSummaryFromDetail, createEventPath, formatEventType } from '@/utils/event';
@@ -585,6 +585,136 @@ function SimilarEventRow(props: { event: EventSummary }) {
   );
 }
 
+// ---- Gallery Edit Controls ----
+
+const MAX_POSTER_MEDIA = 3;
+
+function GalleryEditControls(props: {
+  posterId: string;
+  media: PosterMedia[];
+  onRefresh: () => void;
+}) {
+  const handleUpload = (file: File) => {
+    const token = getAccessToken();
+    if (!token) return;
+    const mediaType = file.type.startsWith('video/') ? 'video' : 'image';
+    import('@/lib/api/events').then(({ uploadPosterMedia }) => {
+      void uploadPosterMedia(props.posterId, file, {
+        media_type: mediaType as 'image' | 'video',
+        sort_order: props.media.length,
+        is_primary: props.media.length === 0,
+      }, token).then(() => props.onRefresh());
+    });
+  };
+
+  const handleReplace = (mediaId: string, file: File) => {
+    const token = getAccessToken();
+    if (!token) return;
+    // Delete old, upload new at same sort_order
+    const existing = props.media.find((m) => m.id === mediaId);
+    import('@/lib/api/events').then(({ deletePosterMedia, uploadPosterMedia }) => {
+      void deletePosterMedia(props.posterId, mediaId, token).then(() => {
+        const mediaType = file.type.startsWith('video/') ? 'video' : 'image';
+        return uploadPosterMedia(props.posterId, file, {
+          media_type: mediaType as 'image' | 'video',
+          sort_order: existing?.sort_order ?? 0,
+          is_primary: existing?.is_primary ?? false,
+        }, token);
+      }).then(() => props.onRefresh());
+    });
+  };
+
+  const handleDelete = (mediaId: string) => {
+    const token = getAccessToken();
+    if (!token) return;
+    import('@/lib/api/events').then(({ deletePosterMedia }) => {
+      void deletePosterMedia(props.posterId, mediaId, token).then(() => props.onRefresh());
+    });
+  };
+
+  const handleSetPrimary = (mediaId: string) => {
+    const token = getAccessToken();
+    if (!token) return;
+    const updated = props.media.map((m) => ({
+      id: m.id,
+      sort_order: m.sort_order,
+      is_primary: m.id === mediaId,
+    }));
+    import('@/lib/api/events').then(({ syncPosterMedia }) => {
+      void syncPosterMedia(props.posterId, updated, token).then(() => props.onRefresh());
+    });
+  };
+
+  return (
+    <div class="gallery-edit-controls">
+      {/* Per-thumbnail overlays */}
+      <div class="gallery-edit-thumbs">
+        <For each={props.media}>
+          {(item) => (
+            <div
+              class="gallery-edit-thumb"
+              classList={{ 'gallery-edit-thumb--primary': item.is_primary }}
+              onClick={() => { if (!item.is_primary && props.media.length > 1) handleSetPrimary(item.id); }}
+            >
+              <img
+                src={item.media_url || item.preview_url || ''}
+                alt=""
+                loading="lazy"
+                style={{ width: '100%', height: '100%', 'object-fit': 'cover', 'border-radius': '6px' }}
+              />
+              <Show when={item.is_primary && props.media.length > 1}>
+                <span class="gallery-edit-badge">PRIMARY</span>
+              </Show>
+              <div class="gallery-edit-thumb-actions">
+                <label class="gallery-edit-btn" title="Replace">
+                  <input
+                    type="file"
+                    accept="image/*,video/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const file = e.currentTarget.files?.[0];
+                      if (file) handleReplace(item.id, file);
+                      e.currentTarget.value = '';
+                    }}
+                  />
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style={{ width: '15px', height: '15px' }}>
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                </label>
+                <button type="button" class="gallery-edit-btn gallery-edit-btn--delete" title="Delete" onClick={(e) => { e.stopPropagation(); handleDelete(item.id); }}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style={{ width: '15px', height: '15px' }}>
+                    <polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          )}
+        </For>
+      </div>
+      {/* Add media button + counter */}
+      <Show when={props.media.length < MAX_POSTER_MEDIA}>
+        <label class="gallery-edit-add">
+          <input
+            type="file"
+            accept="image/*,video/*"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const file = e.currentTarget.files?.[0];
+              if (file) handleUpload(file);
+              e.currentTarget.value = '';
+            }}
+          />
+          <svg viewBox="0 0 24 24" fill="none" stroke="#8B4513" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style={{ width: '14px', height: '14px' }}>
+            <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          <span>Add media</span>
+          <span class="gallery-edit-counter">{props.media.length} / {MAX_POSTER_MEDIA}</span>
+        </label>
+      </Show>
+    </div>
+  );
+}
+
 // ---- Main EventPage ----
 
 function EventPage() {
@@ -770,33 +900,11 @@ function EventPage() {
                 eagerFirstMedia={true}
               />
               <Show when={editSession.isEditing()}>
-                <label class="event-page-media-edit-overlay">
-                  <input
-                    type="file"
-                    accept="image/*,video/*"
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      const file = e.currentTarget.files?.[0];
-                      if (!file) return;
-                      const token = getAccessToken();
-                      const id = detail()?.poster.poster_id;
-                      if (!token || !id) return;
-                      const mediaType = file.type.startsWith('video/') ? 'video' : 'image';
-                      import('@/lib/api/events').then(({ uploadPosterMedia }) => {
-                        void uploadPosterMedia(id, file, {
-                          media_type: mediaType as 'image' | 'video',
-                          sort_order: posterMedia().length,
-                          is_primary: posterMedia().length === 0,
-                        }, token).then(() => { void refetchDetail(); });
-                      });
-                      e.currentTarget.value = '';
-                    }}
-                  />
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style={{ width: '20px', height: '20px' }}>
-                    <path d="M12 5v14m-7-7h14" />
-                  </svg>
-                  <span>Add media</span>
-                </label>
+                <GalleryEditControls
+                  posterId={detail()!.poster.poster_id}
+                  media={posterMedia()}
+                  onRefresh={() => { void refetchDetail(); }}
+                />
               </Show>
             </Show>
           </div>
