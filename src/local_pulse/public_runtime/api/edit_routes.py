@@ -772,7 +772,18 @@ async def upload_poster_media(
     content_type = file.content_type or "application/octet-stream"
 
     try:
-        await upload_storage_object(POSTER_MEDIA_BUCKET, object_path, content, content_type)
+        if shared_settings.local_mode:
+            import tempfile
+
+            from local_pulse.ingestion.core.storage_registry import get_storage_backend
+
+            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+                tmp.write(content)
+                tmp_path = tmp.name
+            storage_backend = get_storage_backend()
+            object_path = storage_backend.store_file(tmp_path, object_path)
+        else:
+            await upload_storage_object(POSTER_MEDIA_BUCKET, object_path, content, content_type)
     except Exception as exc:
         logger.error("Failed to upload poster media: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to upload media") from exc
@@ -885,7 +896,12 @@ async def delete_poster_media(
     paths = [p for p in [row.get("storage_path"), row.get("preview_path")] if p]
     for path in paths:
         try:
-            await delete_storage_object(POSTER_MEDIA_BUCKET, path)
+            if shared_settings.local_mode:
+                from local_pulse.ingestion.core.storage_registry import get_storage_backend
+
+                get_storage_backend().delete_file(path)
+            else:
+                await delete_storage_object(POSTER_MEDIA_BUCKET, path)
         except Exception:
             logger.warning(
                 "Failed to delete media object %s for poster %s",

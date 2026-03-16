@@ -117,23 +117,21 @@ export async function uploadPosterMedia(
   options: { media_type: 'image' | 'video'; sort_order: number; is_primary: boolean },
   token: string
 ): Promise<PosterMediaResponse> {
+  const contentType = file.type || 'application/octet-stream';
+  const safeFile = new File([file], file.name.replace(/[^a-zA-Z0-9._-]/g, '_'), {
+    type: contentType,
+  });
+
   const formData = new FormData();
-  formData.append('file', file);
+  formData.append('file', safeFile);
   formData.append('media_type', options.media_type);
   formData.append('sort_order', String(options.sort_order));
-  formData.append('is_primary', String(options.is_primary));
+  formData.append('is_primary', options.is_primary ? 'true' : 'false');
 
-  const baseUrl = import.meta.env.VITE_API_BASE_URL || '';
-  const response = await fetch(`${baseUrl}/api/poster/${posterId}/media`, {
-    method: 'POST',
+  return api.upload<PosterMediaResponse>(`/poster/${posterId}/media`, formData, {
     headers: requireAuthHeadersFromToken(token),
-    body: formData,
+    timeout: 60000,
   });
-  if (!response.ok) {
-    const detail = await response.text().catch(() => 'Upload failed');
-    throw new Error(detail);
-  }
-  return response.json();
 }
 
 export interface MediaSyncItem {
