@@ -1096,35 +1096,38 @@
 
   /* Inline edit mode */
   .event-page-inline-edit {
-    background: transparent;
-    border: 1px dashed rgba(0, 0, 0, 0.2);
-    border-radius: 4px;
-    padding: 4px 8px;
+    background: rgba(31, 24, 20, 0.03);
+    border: none;
+    border-bottom: 2px solid rgba(31, 24, 20, 0.15);
+    border-radius: 0;
+    padding: 6px 2px;
     width: 100%;
     font: inherit;
     color: inherit;
-    resize: vertical;
+    resize: none;
     outline: none;
-    transition: border-color 0.15s ease;
+    transition: border-color 0.2s ease, background 0.2s ease;
   }
 
   .event-page-inline-edit:focus {
-    border-color: rgba(0, 0, 0, 0.4);
+    border-bottom-color: #8B4513;
+    background: rgba(31, 24, 20, 0.05);
   }
 
-  input.event-page-inline-edit {
-    resize: none;
+  .event-page-inline-edit::placeholder {
+    color: rgba(31, 24, 20, 0.3);
   }
 
   textarea.event-page-inline-edit {
-    min-height: 60px;
+    min-height: 80px;
+    resize: vertical;
+    line-height: 1.6;
   }
 
-  .entity-sheet-edit-hint {
-    display: block;
-    font-size: 11px;
-    color: rgba(0, 0, 0, 0.35);
-    margin-top: 4px;
+  .event-page-about-edit {
+    min-height: 120px;
+    font-size: 17px;
+    line-height: 1.65;
   }
 
   .event-page-media-edit-overlay {

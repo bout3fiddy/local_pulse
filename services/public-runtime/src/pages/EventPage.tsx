@@ -412,6 +412,7 @@ function EntitySheet(props: {
   isVenue?: boolean;
   isEditing?: boolean;
   onClose: () => void;
+  onDescriptionChange?: (entityName: string, description: string) => void;
   relatedEvents?: EventSummary[];
   pulseScript?: string | null;
 }) {
@@ -475,11 +476,10 @@ function EntitySheet(props: {
               <textarea
                 class="event-page-inline-edit"
                 value={description() ?? ''}
-                placeholder="Entity description"
+                placeholder="Add a description for this entity..."
                 rows={4}
-                readOnly
+                onInput={(e) => props.onDescriptionChange?.(props.entity.name, e.currentTarget.value)}
               />
-              <span class="entity-sheet-edit-hint">Entity descriptions are managed via enrichment</span>
             </div>
           </Show>
         </div>
@@ -862,23 +862,13 @@ function EventPage() {
                 </div>
               </Show>
 
-              {/* Description (desktop only per Paper design) */}
-              <Show when={editSession.isEditing()} fallback={
-                <Show when={aboutParagraphs().length > 0}>
-                  <p
-                    class="event-page-description"
-                    innerHTML={renderInlineMarkdown(aboutParagraphs()[0])}
-                    onClick={handleEntityRefClick}
-                    onKeyDown={handleEntityRefKeyDown}
-                  />
-                </Show>
-              }>
-                <textarea
-                  class="event-page-description event-page-inline-edit"
-                  value={editSession.draft().description ?? detail()?.event.description ?? aboutParagraphs()[0] ?? ''}
-                  onInput={(e) => editSession.updateDraft('description', e.currentTarget.value)}
-                  placeholder="Event description"
-                  rows={3}
+              {/* Description (desktop only per Paper design) — not shown in edit mode since About section handles it */}
+              <Show when={!editSession.isEditing() && aboutParagraphs().length > 0}>
+                <p
+                  class="event-page-description"
+                  innerHTML={renderInlineMarkdown(aboutParagraphs()[0])}
+                  onClick={handleEntityRefClick}
+                  onKeyDown={handleEntityRefKeyDown}
                 />
               </Show>
 
@@ -935,21 +925,30 @@ function EventPage() {
         <div class="event-page-bound event-page-content-inner">
           <div class="event-page-main">
             {/* About — paragraphs 2+ from header, plus Spotify/SoundCloud embeds */}
-            <Show when={aboutExtraParagraphs().length > 0 || embedUrls().length > 0}>
+            <Show when={aboutExtraParagraphs().length > 0 || embedUrls().length > 0 || editSession.isEditing()}>
               <div class="event-page-section">
                 <span class="event-page-section-label">About this event</span>
-                <div
-                  class="event-page-section-body event-page-about-prose"
-                  onClick={handleEntityRefClick}
-                  onKeyDown={handleEntityRefKeyDown}
-                >
-                  <For each={aboutExtraParagraphs()}>
-                    {(para) => <p innerHTML={renderInlineMarkdown(para)} />}
-                  </For>
-                  <For each={embedUrls()}>
-                    {(url) => <EmbedIframe url={url} />}
-                  </For>
-                </div>
+                <Show when={editSession.isEditing()} fallback={
+                  <div
+                    class="event-page-section-body event-page-about-prose"
+                    onClick={handleEntityRefClick}
+                    onKeyDown={handleEntityRefKeyDown}
+                  >
+                    <For each={aboutExtraParagraphs()}>
+                      {(para) => <p innerHTML={renderInlineMarkdown(para)} />}
+                    </For>
+                    <For each={embedUrls()}>
+                      {(url) => <EmbedIframe url={url} />}
+                    </For>
+                  </div>
+                }>
+                  <textarea
+                    class="event-page-inline-edit event-page-about-edit"
+                    value={editSession.draft().description ?? aboutExtraParagraphs().join('\n\n') ?? ''}
+                    onInput={(e) => editSession.updateDraft('description', e.currentTarget.value)}
+                    placeholder="Describe this event..."
+                  />
+                </Show>
               </div>
             </Show>
 
@@ -1018,6 +1017,14 @@ function EventPage() {
           isVenue={selectedEntity()!.isVenue}
           isEditing={editSession.isEditing()}
           onClose={() => setSelectedEntity(null)}
+          onDescriptionChange={(name, desc) => {
+            const token = getAccessToken();
+            const id = detail()?.poster.poster_id;
+            if (!token || !id) return;
+            import('@/lib/api/events').then(({ patchEntityDescription }) => {
+              void patchEntityDescription(id, name, desc, token).then(() => { void refetchDetail(); });
+            });
+          }}
           relatedEvents={similarEvents()}
           pulseScript={detail()?.poster.compiled_pulse_script}
         />

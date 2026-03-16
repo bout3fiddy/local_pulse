@@ -528,6 +528,49 @@ async def patch_event(
         raise HTTPException(status_code=500, detail="Failed to update event") from e
 
 
+class PatchEntityDescriptionRequest(BaseModel):
+    """Update an entity's description on a published poster."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    entity_name: str = Field(..., min_length=1, max_length=300)
+    description: str = Field(..., max_length=5000)
+
+
+@router.patch("/api/poster/{poster_id}/entity-description")
+async def patch_entity_description(
+    poster_id: str,
+    request: PatchEntityDescriptionRequest,
+    user_email: str = Depends(verify_auth_token),
+) -> JSONResponse:
+    """Update an entity's description on a published poster."""
+    await require_poster_owner(poster_id, user_email)
+
+    async with db.pool.acquire() as conn:
+        result = await conn.execute(
+            """
+            UPDATE entities
+            SET description = $1
+            WHERE poster_id = $2
+              AND LOWER(TRIM(name)) = LOWER(TRIM($3))
+            """,
+            request.description,
+            poster_id,
+            request.entity_name,
+        )
+
+    if result == "UPDATE 0":
+        raise HTTPException(status_code=404, detail="Entity not found on this poster")
+
+    logger.info(
+        "Updated entity description for '%s' on poster %s by %s",
+        request.entity_name,
+        poster_id,
+        user_email,
+    )
+    return JSONResponse(content={"status": "success"})
+
+
 @router.put("/api/events/{poster_id}/pulse-script")
 async def update_pulse_script(
     poster_id: str,

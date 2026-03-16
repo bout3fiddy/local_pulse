@@ -162,6 +162,17 @@ export async function deletePosterMedia(
   });
 }
 
+export async function patchEntityDescription(
+  posterId: string,
+  entityName: string,
+  description: string,
+  token: string
+): Promise<void> {
+  await api.patch(`/poster/${posterId}/entity-description`, { entity_name: entityName, description }, {
+    headers: requireAuthHeadersFromToken(token),
+  });
+}
+
 export interface CanEditResponse {
   can_edit: boolean;
   reason: string;
