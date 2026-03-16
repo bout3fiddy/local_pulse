@@ -26,6 +26,11 @@ import {
   stripMarkdownForPlainText,
 } from './eventPageRichText';
 import { formatEventTimeRange } from './eventPageTime';
+import {
+  isRawSocialMetadata,
+  extractEntityDescriptionFromScript,
+  resolveEntityDescription,
+} from './eventPageEntityDescription';
 
 // ---- Date formatting (thin wrappers around utils/date) ----
 
@@ -79,22 +84,10 @@ function getEntityTypeLabel(entity: Entity): string {
   return entity.entity_type.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 }
 
-/** Check if a description is just raw social media handles/metadata, not real content. */
-function isRawSocialMetadata(desc: string): boolean {
-  // If it starts with social platform handles or contains "managed by", it's metadata
-  if (/^(instagram:|spotify:|soundcloud:|twitter:|facebook:|managed by)/i.test(desc.trim())) return true;
-  // If most of the text is @handles and platform names
-  const handleCount = (desc.match(/@\w+/g) || []).length;
-  if (handleCount >= 2 && desc.length < 200) return true;
-  return false;
-}
-
-function getEntitySubtitle(entity: Entity, isVenue: boolean): string | null {
+function getEntitySubtitle(entity: Entity, isVenue: boolean, pulseScript?: string | null): string | null {
   if (isVenue) return getEntityLocation(entity);
-  // Filter out raw social metadata from description
-  if (entity.description && !isRawSocialMetadata(entity.description)) {
-    return entity.description;
-  }
+  const desc = resolveEntityDescription(entity, pulseScript);
+  if (desc) return desc;
   if (entity.event_role) {
     return entity.event_role.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
   }
@@ -148,45 +141,6 @@ function collectEventTags(detail: EventDetail): string[] {
     if (!tags.includes(a)) tags.push(a);
   });
   return tags.slice(0, 4);
-}
-
-// ---- Entity description extraction from pulse script ----
-
-/**
- * Extract description paragraphs for a named entity from the compiled pulse script.
- * Looks for `## Entity: {name}` sections and returns the prose paragraphs within.
- */
-function extractEntityDescriptionFromScript(script: string | null | undefined, entityName: string): string | null {
-  if (!script) return null;
-
-  // Find the "## Entity: {name}" section (case-insensitive match on entity name)
-  const escapedName = entityName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const sectionRe = new RegExp(`^##\\s+Entity:\\s*${escapedName}\\s*$`, 'im');
-  const match = sectionRe.exec(script);
-  if (!match) return null;
-
-  // Extract content between this heading and the next ## heading (or end of script)
-  const startIdx = match.index + match[0].length;
-  const nextSection = script.slice(startIdx).search(/^##\s+/m);
-  const sectionContent = nextSection > 0
-    ? script.slice(startIdx, startIdx + nextSection)
-    : script.slice(startIdx);
-
-  // Collect prose paragraphs — skip metadata lines, links, and short lines
-  const paragraphs: string[] = [];
-  for (const line of sectionContent.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    if (trimmed.startsWith('#')) continue;
-    if (trimmed.startsWith('-') && trimmed.includes('**')) continue;  // metadata bullets
-    if (/^\*\*[^*]+:\*\*/.test(trimmed)) continue;                   // key-value pairs
-    if (/^\[.*\]\(.*\)$/.test(trimmed)) continue;                    // standalone links
-    if (/^https?:\/\/\S+$/.test(trimmed)) continue;                 // bare URLs
-    if (trimmed.length < 20) continue;
-    paragraphs.push(stripMarkdownForPlainText(trimmed));
-  }
-
-  return paragraphs.length > 0 ? paragraphs.join('\n\n') : null;
 }
 
 // ---- About text: extract from pulse script header (before first ##) ----
@@ -410,9 +364,9 @@ function entityAvatarColor(name: string): string {
   return colors[Math.abs(hash) % colors.length];
 }
 
-function EntityRow(props: { entity: Entity; isVenue?: boolean; onClick?: () => void }) {
+function EntityRow(props: { entity: Entity; isVenue?: boolean; pulseScript?: string | null; onClick?: () => void }) {
   const avatarUrl = () => getEntityAvatarUrl(props.entity);
-  const subtitle = () => getEntitySubtitle(props.entity, !!props.isVenue);
+  const subtitle = () => getEntitySubtitle(props.entity, !!props.isVenue, props.pulseScript);
   const typeLabel = () => getEntityTypeLabel(props.entity);
   const links = () => getEntitySocialLinks(props.entity);
   const isRound = () => !props.isVenue;
@@ -464,21 +418,7 @@ function EntitySheet(props: {
   const location = () => getEntityLocation(props.entity);
   const typeLabel = () => getEntityTypeLabel(props.entity);
   const links = () => getEntitySocialLinks(props.entity);
-  const description = () => {
-    // Primary: rich description from pulse script entity section
-    const scriptDesc = extractEntityDescriptionFromScript(props.pulseScript, props.entity.name);
-    if (scriptDesc) return scriptDesc;
-    // Fallback: entity.description from DB (if not raw social metadata)
-    const d = props.entity.description;
-    if (d && !isRawSocialMetadata(d)) return d;
-    // Fallback: SoundCloud description
-    const scDesc = props.entity.soundcloud?.description;
-    if (scDesc && typeof scDesc === 'string' && scDesc.length > 10 && !isRawSocialMetadata(scDesc)) return scDesc;
-    // Fallback: Spotify genres as a short bio line
-    const genres = props.entity.spotify?.genres;
-    if (genres && genres.length > 0) return genres.slice(0, 3).join(', ');
-    return null;
-  };
+  const description = () => resolveEntityDescription(props.entity, props.pulseScript);
   const upcomingLabel = () => `Upcoming at ${props.entity.name}`;
 
   /** Build a Spotify embed URL from the entity's Spotify artist ID. */
@@ -937,8 +877,8 @@ function EventPage() {
               <div class="event-page-section">
                 <span class="event-page-section-label">People & Places</span>
                 <div class="event-page-entities">
-                  <Show when={venue()}><EntityRow entity={venue()!} isVenue={true} onClick={() => setSelectedEntity({ entity: venue()!, isVenue: true })} /></Show>
-                  <For each={performers()}>{(p) => <EntityRow entity={p} onClick={() => setSelectedEntity({ entity: p, isVenue: false })} />}</For>
+                  <Show when={venue()}><EntityRow entity={venue()!} isVenue={true} pulseScript={detail()?.poster.compiled_pulse_script} onClick={() => setSelectedEntity({ entity: venue()!, isVenue: true })} /></Show>
+                  <For each={performers()}>{(p) => <EntityRow entity={p} pulseScript={detail()?.poster.compiled_pulse_script} onClick={() => setSelectedEntity({ entity: p, isVenue: false })} />}</For>
                 </div>
               </div>
             </Show>
