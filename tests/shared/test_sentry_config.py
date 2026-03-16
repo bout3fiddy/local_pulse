@@ -61,8 +61,8 @@ def test_init_sentry_registers_expected_transaction_filter() -> None:
     assert before_send_transaction(other_event, {}) == other_event
 
 
-def test_init_sentry_registers_expected_event_filters() -> None:
-    """Expected Spotify recommendation 404 events should be suppressed."""
+def test_init_sentry_keeps_non_filtered_events() -> None:
+    """before_send should keep ordinary events when no filters match."""
     with (
         patch("local_pulse.shared.sentry_config.get_environment", return_value="production"),
         patch("local_pulse.shared.sentry_config.sentry_sdk.init") as sentry_init,
@@ -70,20 +70,6 @@ def test_init_sentry_registers_expected_event_filters() -> None:
         init_sentry(service_name=SERVICE_NAME, dsn=TEST_DSN)
 
     before_send = sentry_init.call_args.kwargs["before_send"]
-    spotify_404_event = {
-        "logger": "spotipy.client",
-        "message": "spotipy client returned 404 for /v1/recommendations",
-        "tags": {},
-    }
-    assert before_send(spotify_404_event, {}) is None
-
-    tagged_event = {
-        "logger": "app.worker",
-        "message": "non-spotify event",
-        "tags": {"spotify_404_expected": "true"},
-    }
-    assert before_send(tagged_event, {}) is None
-
     keep_event = {
         "logger": "app.worker",
         "message": "unhandled error",

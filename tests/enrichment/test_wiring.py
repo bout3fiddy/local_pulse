@@ -73,8 +73,6 @@ def mock_config() -> MagicMock:
     config.text_model = "google/gemini-2.0-flash-lite"
     config.scraper_model = None
     config.matcher_model = None
-    config.spotify_client_id = None
-    config.spotify_client_secret = None
     config.soundcloud_client_id = None
     config.soundcloud_client_secret = None
     config.google_places_api_key = None
@@ -209,7 +207,6 @@ class TestDeepEnrichmentWiring:
         assert processor._provider_registry is not None
         assert processor._enrichment_runner is not None
         assert processor._entity_store is not None
-        assert processor._context_updater is not None
 
 
 class TestDeepEnrichmentProcessorDIP:

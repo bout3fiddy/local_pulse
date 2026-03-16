@@ -21,10 +21,6 @@ from local_pulse.shared.settings import settings
 logger = logging.getLogger(__name__)
 PRODUCTION_ENVIRONMENT = "production"
 HEALTH_TRANSACTION_PATH = "/health"
-EXPECTED_SPOTIFY_TAG = "spotify_404_expected"
-EXPECTED_SPOTIFY_TAG_VALUE = "true"
-SPOTIFY_CLIENT_LOGGER = "spotipy.client"
-SPOTIFY_RECOMMENDATIONS_PATH = "/v1/recommendations"
 QUOTED_DSN_MIN_LENGTH = 2
 
 SentryEvent = dict[str, Any]
@@ -75,27 +71,7 @@ def _build_integrations(logging_integration: LoggingIntegration) -> list[object]
     ]
 
 
-def _is_spotify_recommendations_404(event: SentryEvent) -> bool:
-    logger_name = event.get("logger")
-    message = str(event.get("message", ""))
-    if logger_name != SPOTIFY_CLIENT_LOGGER:
-        return False
-    if "404" not in message and "returned 404" not in message:
-        return False
-    return SPOTIFY_RECOMMENDATIONS_PATH in message or "recommendations" in message.lower()
-
-
-def _is_expected_spotify_404(event: SentryEvent) -> bool:
-    tags = event.get("tags", {})
-    if not isinstance(tags, dict):
-        return False
-    return tags.get(EXPECTED_SPOTIFY_TAG) == EXPECTED_SPOTIFY_TAG_VALUE
-
-
-EVENT_FILTER_REGISTRY: tuple[SentryFilter, ...] = (
-    _is_spotify_recommendations_404,
-    _is_expected_spotify_404,
-)
+EVENT_FILTER_REGISTRY: tuple[SentryFilter, ...] = ()
 
 
 def _before_send(event: SentryEvent, _hint: SentryHint) -> SentryEvent | None:

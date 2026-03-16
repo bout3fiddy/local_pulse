@@ -4,8 +4,8 @@ Entity Validator Service - Single Responsibility: Entity Validation Rules.
 Handles all validation logic for enriched entities:
 - Content usefulness validation
 - Title matching detection
-- Spotify URL validation
-- Spotify artist name matching
+- Legacy Spotify URL validation helpers
+- Legacy Spotify artist name matching helpers
 """
 
 import re
@@ -61,16 +61,13 @@ class EntityValidator:
         """
         Check if enriched content is useful based on having concrete data.
 
-        Entities with reliable URLs (Spotify, website, social media, venue data)
+        Entities with reliable URLs (SoundCloud, website, social media, venue data)
         are considered useful. This keeps non-music entities in the pipeline.
 
         @param enriched_data: Enriched entity data dictionary
-        @return: True if content has useful Spotify data
+        @return: True if content has useful provider data
         """
-        if any(
-            self._has_provider_url(enriched_data, provider_key)
-            for provider_key in ("spotify", "soundcloud")
-        ):
+        if self._has_provider_url(enriched_data, "soundcloud"):
             return True
 
         social_media = enriched_data.get("social_media", {})

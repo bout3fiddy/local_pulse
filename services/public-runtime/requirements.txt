@@ -36,4 +36,4 @@ sentry-sdk[fastapi]>=1.40.0,<3.0.0
 bleach>=6.0.0,<7.0.0
 tinycss2>=1.5.1,<2.0.0
 
-# Enrichment extractors (frontend uses venue autocomplete + spotify helpers)
+# Enrichment extractors (frontend uses venue autocomplete helpers)

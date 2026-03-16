@@ -72,12 +72,15 @@ def mock_config():
     config.openrouter_api_key = "test_api_key"
     config.multimodal_model = "google/gemini-2.0-flash-lite"
     config.text_model = "google/gemini-2.0-flash-lite"
-    config.spotify_client_id = None
-    config.spotify_client_secret = None
+    config.scraper_model = None
+    config.matcher_model = None
     config.google_cse_api_key = "test_cse_key"
     config.google_cse_id = "test_cse_id"
+    config.soundcloud_client_id = None
+    config.soundcloud_client_secret = None
     config.google_places_api_key = None
     config.batch_size = 10
+    config.soundcloud_timeout_seconds = 15
     return config
 
 

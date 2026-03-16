@@ -98,8 +98,6 @@ Create a `.env` file in the project root (copy from `.env.example`).
 ```bash
 OPENROUTER_API_KEY=your_openrouter_key
 GOOGLE_PLACES_API_KEY=your_google_places_key
-SPOTIFY_CLIENT_ID=your_spotify_client_id
-SPOTIFY_CLIENT_SECRET=your_spotify_client_secret
 SOUNDCLOUD_CLIENT_ID=your_soundcloud_client_id
 SOUNDCLOUD_CLIENT_SECRET=your_soundcloud_client_secret
 
@@ -234,7 +232,6 @@ All sensitive credentials are configured as environment variables in Railway:
 - `WORKOS_API_KEY`, `WORKOS_CLIENT_ID`, `WORKOS_COOKIE_PASSWORD`, `WORKOS_REDIRECT_URI`
 - `OPENROUTER_API_KEY`: OpenRouter API key
 - `GOOGLE_PLACES_API_KEY`: Google Places API key
-- `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET`
 - `SOUNDCLOUD_CLIENT_ID` / `SOUNDCLOUD_CLIENT_SECRET`
 - `SENTRY_DSN`
 

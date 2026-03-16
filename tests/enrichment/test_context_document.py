@@ -9,7 +9,6 @@ from local_pulse.pipeline.enrichment.context.context_document import (
     ContextDocumentBuilder,
     append_google_places_section,
     append_soundcloud_section,
-    append_spotify_section,
     build_context_document,
 )
 from local_pulse.pipeline.enrichment.context.formatters import format_pricing
@@ -434,120 +433,6 @@ class TestContextDocumentBuilder:
             f"Document should start with '## ENTITIES' but got: {updated_doc[:50]!r}"
         )
         assert "New Artist" in updated_doc
-
-
-class TestAppendSpotifySection:
-    """Tests for append_spotify_section function."""
-
-    def test_append_spotify_section_formats_correctly(self) -> None:
-        """Spotify section includes all relevant data."""
-        context_doc = "## EVENT SUMMARY\nTest event"
-
-        spotify_data = {
-            "url": "https://open.spotify.com/artist/abc123",
-            "embed_urls": {"spotify_embed": "https://open.spotify.com/embed/artist/abc123"},
-            "genres": ["electronic", "house"],
-            "followers": 50000,
-            "popularity": 75,
-            "top_tracks": [
-                {
-                    "name": "Track One",
-                    "popularity": 80,
-                    "album": {"name": "Album A"},
-                },
-                {
-                    "name": "Track Two",
-                    "popularity": 70,
-                    "album": {"name": "Album B"},
-                },
-            ],
-        }
-
-        result = append_spotify_section(context_doc, "Test Artist", spotify_data)
-
-        assert "=== SPOTIFY: Test Artist ===" in result
-        assert "Artist URL: https://open.spotify.com/artist/abc123" in result
-        assert "Embed URL: https://open.spotify.com/embed/artist/abc123" in result
-        assert "Genres: electronic, house" in result
-        assert "Followers: 50,000" in result
-        assert "Popularity: 75/100" in result
-        assert "Track One" in result
-        assert "Album A" in result
-
-    def test_append_spotify_section_empty_data_returns_unchanged(self) -> None:
-        """Empty spotify data returns context doc unchanged."""
-        context_doc = "## EVENT SUMMARY\nTest event"
-
-        result = append_spotify_section(context_doc, "Artist", {})
-
-        assert result == context_doc
-
-    def test_append_spotify_section_none_data_returns_unchanged(self) -> None:
-        """None spotify data returns context doc unchanged."""
-        context_doc = "## EVENT SUMMARY\nTest event"
-
-        result = append_spotify_section(context_doc, "Artist", None)  # type: ignore[arg-type]
-
-        assert result == context_doc
-
-    def test_append_spotify_section_constructs_embed_url(self) -> None:
-        """Constructs embed URL from main URL if not provided."""
-        context_doc = "## EVENT SUMMARY\nTest"
-
-        spotify_data = {
-            "url": "https://open.spotify.com/artist/xyz",
-        }
-
-        result = append_spotify_section(context_doc, "Artist", spotify_data)
-
-        assert "Embed URL: https://open.spotify.com/embed/artist/xyz" in result
-
-    def test_append_spotify_section_handles_direct_url_key(self) -> None:
-        """Handles spotify data with direct url key (enriched entity structure)."""
-        context_doc = "## EVENT SUMMARY\nTest"
-
-        spotify_data = {
-            "url": "https://open.spotify.com/artist/direct123",
-            "embed_url": "https://open.spotify.com/embed/artist/direct123",
-            "genres": ["pop"],
-        }
-
-        result = append_spotify_section(context_doc, "Artist", spotify_data)
-
-        assert "Artist URL: https://open.spotify.com/artist/direct123" in result
-        assert "Genres: pop" in result
-
-    def test_append_spotify_section_handles_list_top_tracks(self) -> None:
-        """Handles top_tracks as a list instead of dict."""
-        context_doc = "## EVENT SUMMARY\nTest"
-
-        spotify_data = {
-            "url": "https://open.spotify.com/artist/test",
-            "top_tracks": [
-                {"name": "Song A", "popularity": 90},
-                {"name": "Song B", "popularity": 85},
-            ],
-        }
-
-        result = append_spotify_section(context_doc, "Artist", spotify_data)
-
-        assert "Song A" in result
-        assert "Song B" in result
-
-    def test_append_spotify_section_limits_top_tracks(self) -> None:
-        """Limits top tracks to 5."""
-        context_doc = "## EVENT SUMMARY\nTest"
-
-        spotify_data = {
-            "url": "https://open.spotify.com/artist/test",
-            "top_tracks": [{"name": f"Track {i}", "popularity": 90 - i} for i in range(10)],
-        }
-
-        result = append_spotify_section(context_doc, "Artist", spotify_data)
-
-        assert "Track 0" in result
-        assert "Track 4" in result
-        assert "Track 5" not in result  # Should be cut off
 
 
 class TestAppendSoundCloudSection:

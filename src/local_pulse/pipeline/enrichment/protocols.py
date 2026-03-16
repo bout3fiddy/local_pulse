@@ -199,7 +199,7 @@ class EnrichmentData:
     Result container for entity enrichment from a provider.
 
     @param description: Text description of the entity
-    @param provider_data: Provider-specific data (e.g., Spotify URL, followers, etc.)
+    @param provider_data: Provider-specific data (e.g., SoundCloud URL, followers, etc.)
     @param provider_name: Name of the provider that produced this data
     """
 
@@ -217,9 +217,9 @@ class EnrichmentProviderProtocol(Protocol):
     High-level modules depend on this abstraction, not concrete implementations (DIP).
 
     Example implementations:
-    - SpotifyEnrichmentProvider: Enriches musical entities with Spotify data
+    - SoundCloudEnrichmentProvider: Enriches musical entities with SoundCloud data
     - BandcampEnrichmentProvider: Enriches musical entities with Bandcamp data (future)
-    - SoundCloudEnrichmentProvider: Enriches musical entities with SoundCloud data (future)
+    - WebsiteMetadataEnrichmentProvider: Enriches entities with canonical website metadata
     """
 
     @property
@@ -227,7 +227,7 @@ class EnrichmentProviderProtocol(Protocol):
         """
         Return the unique identifier for this provider.
 
-        @return: Provider name (e.g., "spotify", "bandcamp")
+        @return: Provider name (e.g., "soundcloud", "bandcamp")
         @rtype: str
         """
         ...

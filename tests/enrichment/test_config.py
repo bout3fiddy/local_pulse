@@ -23,34 +23,6 @@ class TestWorkerConfigEnabledProviders:
         )
         assert config.enabled_providers == []
 
-    def test_spotify_enabled_with_both_credentials(self) -> None:
-        """Spotify is enabled when both client ID and secret are set."""
-        config = WorkerConfig(
-            database_url="postgresql://localhost/test",
-            openrouter_api_key="test-key",
-            spotify_client_id="client-id",
-            spotify_client_secret="client-secret",
-        )
-        assert "spotify" in config.enabled_providers
-
-    def test_spotify_not_enabled_with_only_client_id(self) -> None:
-        """Spotify is NOT enabled with only client ID (no secret)."""
-        config = WorkerConfig(
-            database_url="postgresql://localhost/test",
-            openrouter_api_key="test-key",
-            spotify_client_id="client-id",
-        )
-        assert "spotify" not in config.enabled_providers
-
-    def test_spotify_not_enabled_with_only_client_secret(self) -> None:
-        """Spotify is NOT enabled with only client secret (no ID)."""
-        config = WorkerConfig(
-            database_url="postgresql://localhost/test",
-            openrouter_api_key="test-key",
-            spotify_client_secret="client-secret",
-        )
-        assert "spotify" not in config.enabled_providers
-
     def test_google_places_enabled_with_api_key(self) -> None:
         """Google Places is enabled when API key is set."""
         config = WorkerConfig(
@@ -68,17 +40,17 @@ class TestWorkerConfigEnabledProviders:
         )
         assert "google_places" not in config.enabled_providers
 
-    def test_all_providers_enabled(self) -> None:
-        """All providers enabled when all API keys are configured."""
+    def test_supported_providers_enabled(self) -> None:
+        """Supported providers are enabled when all API keys are configured."""
         config = WorkerConfig(
             database_url="postgresql://localhost/test",
             openrouter_api_key="test-key",
-            spotify_client_id="client-id",
-            spotify_client_secret="client-secret",
+            soundcloud_client_id="client-id",
+            soundcloud_client_secret="client-secret",
             google_places_api_key="places-key",
         )
         assert len(config.enabled_providers) == 2
-        assert "spotify" in config.enabled_providers
+        assert "soundcloud" in config.enabled_providers
         assert "google_places" in config.enabled_providers
 
 

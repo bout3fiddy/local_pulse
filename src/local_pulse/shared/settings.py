@@ -50,10 +50,6 @@ DEFAULT_OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
 DEFAULT_OPENROUTER_ANALYTICS_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_OPENROUTER_ANALYTICS_DAYS = 30
 DEFAULT_SENTRY_API_BASE_URL = "https://sentry.io/api/0"
-DEFAULT_SPOTIFY_WEB_BASE_URL = "https://open.spotify.com"
-DEFAULT_SPOTIFY_EMBED_BASE_URL = "https://open.spotify.com/embed"
-DEFAULT_SPOTIFY_API_BASE_URL = "https://api.spotify.com/v1"
-DEFAULT_SPOTIFY_OAUTH_URL = "https://accounts.spotify.com/api/token"
 DEFAULT_SOUNDCLOUD_WEB_BASE_URL = "https://soundcloud.com"
 DEFAULT_SOUNDCLOUD_API_BASE_URL = "https://api.soundcloud.com"
 DEFAULT_SOUNDCLOUD_OAUTH_URL = "https://secure.soundcloud.com/oauth/token"
@@ -106,7 +102,6 @@ DEFAULT_SCRAPER_MODEL = "google/gemini-2.5-flash-lite-preview-09-2025"
 DEFAULT_MATCHER_MODEL = "google/gemini-2.5-flash-lite-preview-09-2025"
 DEFAULT_BATCH_SIZE = 40
 DEFAULT_POLLING_INTERVAL_SECONDS = 60
-DEFAULT_SPOTIFY_TIMEOUT_SECONDS = 30
 DEFAULT_SOUNDCLOUD_TIMEOUT_SECONDS = 15
 DEFAULT_COMPILER_MAX_TOKENS = 3000
 DEFAULT_SCRAPER_MAX_TOKENS = 1200
@@ -427,24 +422,6 @@ class Settings(BaseSettings):
         validation_alias="ECB_FX_RATES_URL",
         description="ECB daily FX rates feed for EUR->USD conversions.",
     )
-    spotify_web_base_url: str = Field(
-        DEFAULT_SPOTIFY_WEB_BASE_URL,
-        description="Spotify web base URL used for link generation.",
-    )
-    spotify_embed_base_url: str = Field(
-        DEFAULT_SPOTIFY_EMBED_BASE_URL,
-        description="Spotify embed base URL used for iframe embeds.",
-    )
-    spotify_api_base_url: str = Field(
-        DEFAULT_SPOTIFY_API_BASE_URL,
-        description="Spotify API base URL for data requests.",
-        validation_alias="SPOTIFY_API_BASE_URL",
-    )
-    spotify_oauth_url: str = Field(
-        DEFAULT_SPOTIFY_OAUTH_URL,
-        description="Spotify OAuth token endpoint URL.",
-        validation_alias="SPOTIFY_OAUTH_URL",
-    )
     soundcloud_web_base_url: str = Field(
         DEFAULT_SOUNDCLOUD_WEB_BASE_URL,
         description="SoundCloud web base URL used for link generation.",
@@ -609,7 +586,7 @@ class Settings(BaseSettings):
         default_factory=lambda: get_secret("MATCHER_MODEL")
         or get_secret("SELECTOR_MODEL")
         or DEFAULT_MATCHER_MODEL,
-        description="Model for context matcher gate (Spotify vs SoundCloud).",
+        description="Optional model for provider candidate selection experiments.",
     )
     multimodal_model: str | None = Field(
         default_factory=lambda: get_secret("MULTIMODAL_MODEL") or DEFAULT_MULTIMODAL_MODEL,
@@ -660,14 +637,6 @@ class Settings(BaseSettings):
         default_factory=lambda: get_secret("GOOGLE_PLACES_API_KEY"),
         description="Google Places API key for venue enrichment.",
     )
-    spotify_client_id: str | None = Field(
-        default_factory=lambda: get_secret("SPOTIFY_CLIENT_ID"),
-        description="Spotify API client ID for artist enrichment.",
-    )
-    spotify_client_secret: str | None = Field(
-        default_factory=lambda: get_secret("SPOTIFY_CLIENT_SECRET"),
-        description="Spotify API client secret for artist enrichment.",
-    )
     soundcloud_client_id: str | None = Field(
         default_factory=lambda: get_secret("SOUNDCLOUD_CLIENT_ID"),
         description="SoundCloud API client ID for artist enrichment.",
@@ -675,11 +644,6 @@ class Settings(BaseSettings):
     soundcloud_client_secret: str | None = Field(
         default_factory=lambda: get_secret("SOUNDCLOUD_CLIENT_SECRET"),
         description="SoundCloud API client secret for artist enrichment.",
-    )
-    spotify_timeout_seconds: int = Field(
-        DEFAULT_SPOTIFY_TIMEOUT_SECONDS,
-        description="Spotify API timeout in seconds (>0).",
-        gt=0,
     )
     soundcloud_timeout_seconds: int = Field(
         DEFAULT_SOUNDCLOUD_TIMEOUT_SECONDS,
@@ -961,10 +925,6 @@ class Settings(BaseSettings):
                 google_places_autocomplete_api_url=self.google_places_autocomplete_api_url,
                 openrouter_api_url=self.openrouter_api_url,
                 ecb_fx_rates_url=self.ecb_fx_rates_url,
-                spotify_web_base_url=self.spotify_web_base_url,
-                spotify_embed_base_url=self.spotify_embed_base_url,
-                spotify_api_base_url=self.spotify_api_base_url,
-                spotify_oauth_url=self.spotify_oauth_url,
                 soundcloud_web_base_url=self.soundcloud_web_base_url,
                 soundcloud_api_base_url=self.soundcloud_api_base_url,
                 soundcloud_oauth_url=self.soundcloud_oauth_url,
@@ -1001,11 +961,8 @@ class Settings(BaseSettings):
                 openrouter_retry_backoff_base_seconds=self.openrouter_retry_backoff_base_seconds,
                 openrouter_retry_backoff_max_seconds=self.openrouter_retry_backoff_max_seconds,
                 google_places_api_key=self.google_places_api_key,
-                spotify_client_id=self.spotify_client_id,
-                spotify_client_secret=self.spotify_client_secret,
                 soundcloud_client_id=self.soundcloud_client_id,
                 soundcloud_client_secret=self.soundcloud_client_secret,
-                spotify_timeout_seconds=self.spotify_timeout_seconds,
                 soundcloud_timeout_seconds=self.soundcloud_timeout_seconds,
                 website_metadata_timeout_seconds=self.website_metadata_timeout_seconds,
                 wikipedia_timeout_seconds=self.wikipedia_timeout_seconds,

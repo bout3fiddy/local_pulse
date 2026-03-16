@@ -8,7 +8,6 @@ import pytest
 
 from local_pulse.pipeline.enrichment.config import WorkerConfig
 from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentProcessor
-from local_pulse.pipeline.enrichment.extractors.spotify_errors import SpotifyResponseError
 from local_pulse.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderRegistry
 from local_pulse.pipeline.enrichment.services.entity_cache import CachedEntity
 from local_pulse.pipeline.enrichment.services.entity_enrichment_runner import (
@@ -76,14 +75,17 @@ class TestEntityEnrichmentRunner:
         entity_cache = MagicMock()
         cached = CachedEntity(
             id="cache-id",
-            data={"description": "cached", "spotify": {"url": "spotify"}},
+            data={"description": "cached", "soundcloud": {"url": "https://soundcloud.com/cached"}},
             last_enriched_at=datetime.now() - timedelta(days=1),
             hit_count=1,
         )
         entity_cache.get = AsyncMock(return_value=cached)
         entity_cache.is_fresh.return_value = True
         entity_cache.increment_hit_count = AsyncMock()
-        entity_cache.parse_cached_data.return_value = {"description": "cached", "spotify": {}}
+        entity_cache.parse_cached_data.return_value = {
+            "description": "cached",
+            "soundcloud": {"url": "https://soundcloud.com/cached"},
+        }
         entity_cache.store = AsyncMock()
 
         validator = MagicMock(spec=EntityValidator)
@@ -122,12 +124,12 @@ class TestEntityEnrichmentRunner:
         validator.has_useful_content.return_value = True
 
         provider = MagicMock()
-        provider.provider_name = "spotify"
+        provider.provider_name = "soundcloud"
         provider.enrich = AsyncMock(
             return_value=EnrichmentData(
                 description="artist bio",
-                provider_data={"url": "spotify"},
-                provider_name="spotify",
+                provider_data={"url": "https://soundcloud.com/example"},
+                provider_name="soundcloud",
             )
         )
 
@@ -150,6 +152,7 @@ class TestEntityEnrichmentRunner:
         assert misses == 1
         assert enriched[0]["from_cache"] is False
         assert enriched[0]["description"] == "artist bio"
+        assert enriched[0]["soundcloud"]["url"] == "https://soundcloud.com/example"
         entity_cache.store.assert_awaited_once()
 
     @pytest.mark.asyncio
@@ -207,7 +210,7 @@ class TestEntityEnrichmentRunner:
         validator.has_useful_content.return_value = True
 
         provider = MagicMock()
-        provider.provider_name = "spotify"
+        provider.provider_name = "soundcloud"
         provider.enrich = AsyncMock(side_effect=RuntimeError("provider failed"))
 
         provider_registry = MagicMock(spec=EnrichmentProviderRegistry)
@@ -273,52 +276,6 @@ class TestEntityEnrichmentRunner:
         assert enriched[0]["social_media"]["soundcloud"] == "https://soundcloud.com/example"
 
     @pytest.mark.asyncio
-    async def test_enrich_entities_keeps_other_providers_on_spotify_schema_error(self) -> None:
-        entity_cache = MagicMock()
-        entity_cache.get = AsyncMock(return_value=None)
-        entity_cache.is_fresh.return_value = False
-        entity_cache.increment_hit_count = AsyncMock()
-        entity_cache.parse_cached_data.return_value = {}
-        entity_cache.store = AsyncMock()
-
-        validator = MagicMock(spec=EntityValidator)
-        validator.has_useful_content.return_value = True
-
-        spotify_provider = MagicMock()
-        spotify_provider.provider_name = "spotify"
-        spotify_provider.enrich = AsyncMock(side_effect=SpotifyResponseError("schema invalid"))
-
-        website_provider = MagicMock()
-        website_provider.provider_name = "website_metadata"
-        website_provider.enrich = AsyncMock(
-            return_value=EnrichmentData(
-                description="Site description",
-                provider_data={"url": "https://example.com"},
-                provider_name="website_metadata",
-            )
-        )
-
-        provider_registry = MagicMock(spec=EnrichmentProviderRegistry)
-        provider_registry.get_providers_for.return_value = [spotify_provider, website_provider]
-
-        runner = EntityEnrichmentRunner(
-            entity_cache=entity_cache,
-            entity_validator=validator,
-            provider_registry=provider_registry,
-        )
-
-        entities = [{"name": "Artist", "entity_type": "musical_performer"}]
-
-        enriched, hits, misses = await runner.enrich_entities(
-            entities, context=EnrichmentContext(region="NL")
-        )
-
-        assert hits == 0
-        assert misses == 1
-        assert enriched[0]["social_media"]["website"] == "https://example.com"
-        assert enriched[0]["description"] == "Site description"
-
-    @pytest.mark.asyncio
     async def test_enrich_entities_merges_known_urls(self) -> None:
         entity_cache = MagicMock()
         entity_cache.get = AsyncMock(return_value=None)
@@ -366,7 +323,7 @@ class DummyProviderRegistry:
 
 class DummyProvider:
     def __init__(self, extractor: object | None = None) -> None:
-        self.provider_name = "spotify"
+        self.provider_name = "soundcloud"
         self.extractor = extractor
 
 
@@ -382,31 +339,30 @@ class TestDeepEnrichmentProcessorInit:
             entity_ranker=MagicMock(),
             enrichment_runner=MagicMock(),
             entity_store=MagicMock(),
-            context_updater=MagicMock(),
         )
 
         assert processor._provider_registry is registry
 
 
 class TestDeepEnrichmentProcessorRegistry:
-    def test_create_default_registry_registers_spotify_provider(
+    def test_create_default_registry_registers_soundcloud_provider(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         created_extractor = object()
 
         class DummyProviderImpl:
-            provider_name = "spotify"
+            provider_name = "soundcloud"
 
-            def __init__(self, spotify_extractor: object, entity_validator: object) -> None:
-                self.extractor = spotify_extractor
+            def __init__(self, soundcloud_extractor: object, entity_validator: object) -> None:
+                self.extractor = soundcloud_extractor
                 self._validator = entity_validator
 
         monkeypatch.setattr(
-            "local_pulse.pipeline.enrichment.deep_enrichment.SpotifyExtractor",
-            lambda client_id, client_secret: created_extractor,
+            "local_pulse.pipeline.enrichment.deep_enrichment.SoundCloudExtractor",
+            lambda client_id, client_secret, timeout: created_extractor,
         )
         monkeypatch.setattr(
-            "local_pulse.pipeline.enrichment.deep_enrichment.SpotifyEnrichmentProvider",
+            "local_pulse.pipeline.enrichment.deep_enrichment.SoundCloudEnrichmentProvider",
             DummyProviderImpl,
         )
 
@@ -415,15 +371,16 @@ class TestDeepEnrichmentProcessorRegistry:
 
         config = WorkerConfig(
             database_url=DEFAULT_DB_URL,
-            spotify_client_id="client-id",
-            spotify_client_secret="client-secret",
+            soundcloud_client_id="client-id",
+            soundcloud_client_secret="client-secret",
+            soundcloud_timeout_seconds=15,
         )
 
         registry = processor._create_default_registry(config)
 
         providers = registry.get_all_providers()
         provider_names = {provider.provider_name for provider in providers}
-        assert "spotify" in provider_names
+        assert "soundcloud" in provider_names
         assert {
             "instagram",
             "event_platform",
@@ -431,17 +388,17 @@ class TestDeepEnrichmentProcessorRegistry:
             "wikipedia",
         }.issubset(provider_names)
 
-        spotify_provider = next(p for p in providers if p.provider_name == "spotify")
-        assert spotify_provider.extractor is created_extractor
+        soundcloud_provider = next(p for p in providers if p.provider_name == "soundcloud")
+        assert soundcloud_provider.extractor is created_extractor
 
-    def test_create_default_registry_handles_spotify_failure(
+    def test_create_default_registry_handles_soundcloud_failure(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         def _raise_error(*args: object, **kwargs: object) -> None:
             raise RuntimeError("boom")
 
         monkeypatch.setattr(
-            "local_pulse.pipeline.enrichment.deep_enrichment.SpotifyExtractor", _raise_error
+            "local_pulse.pipeline.enrichment.deep_enrichment.SoundCloudExtractor", _raise_error
         )
 
         processor = object.__new__(DeepEnrichmentProcessor)
@@ -449,14 +406,15 @@ class TestDeepEnrichmentProcessorRegistry:
 
         config = WorkerConfig(
             database_url=DEFAULT_DB_URL,
-            spotify_client_id="client-id",
-            spotify_client_secret="client-secret",
+            soundcloud_client_id="client-id",
+            soundcloud_client_secret="client-secret",
+            soundcloud_timeout_seconds=15,
         )
 
         registry = processor._create_default_registry(config)
 
         provider_names = {provider.provider_name for provider in registry.get_all_providers()}
-        assert "spotify" not in provider_names
+        assert "soundcloud" not in provider_names
         assert {
             "instagram",
             "event_platform",
@@ -464,15 +422,15 @@ class TestDeepEnrichmentProcessorRegistry:
             "wikipedia",
         }.issubset(provider_names)
 
-    def test_registry_contains_spotify_provider(self) -> None:
+    def test_registry_contains_soundcloud_provider(self) -> None:
         extractor = object()
         provider = DummyProvider(extractor=extractor)
         registry = DummyProviderRegistry([provider])
 
         providers = registry.get_all_providers()
-        spotify_providers = [p for p in providers if p.provider_name == "spotify"]
-        assert len(spotify_providers) == 1
-        assert spotify_providers[0].extractor is extractor
+        soundcloud_providers = [p for p in providers if p.provider_name == "soundcloud"]
+        assert len(soundcloud_providers) == 1
+        assert soundcloud_providers[0].extractor is extractor
 
 
 class TestDeepEnrichmentProcessorHelpers:
@@ -606,7 +564,7 @@ class TestDeepEnrichmentProcessorExecute:
         assert result.entities_enriched == 0
 
     @pytest.mark.asyncio
-    async def test_execute_enriches_entities_and_updates_context(self) -> None:
+    async def test_execute_enriches_entities_and_stores_results(self) -> None:
         processor = object.__new__(DeepEnrichmentProcessor)
         processor._load_vision_data = AsyncMock(
             return_value={
@@ -637,10 +595,6 @@ class TestDeepEnrichmentProcessorExecute:
         )
         processor._entity_store = MagicMock()
         processor._entity_store.store_entities = AsyncMock()
-        processor._context_updater = MagicMock()
-        processor._context_updater.append_spotify_sections = AsyncMock(
-            return_value=("Updated doc", 1)
-        )
 
         result = await processor._execute(POSTER_ID, RUN_ID)
 
@@ -649,41 +603,3 @@ class TestDeepEnrichmentProcessorExecute:
         assert result.cache_hits == 1
         assert result.cache_misses == 0
         processor._entity_store.store_entities.assert_awaited_once()
-        processor._context_updater.append_spotify_sections.assert_awaited_once()
-
-    @pytest.mark.asyncio
-    async def test_execute_handles_no_enrichments_added(self) -> None:
-        processor = object.__new__(DeepEnrichmentProcessor)
-        processor._load_vision_data = AsyncMock(
-            return_value={
-                "entities": [{"name": "Artist", "entity_type": "musical_performer"}],
-                "events": [],
-                "vision_context": {},
-                "context_document": "Base doc",
-            }
-        )
-        processor._load_poster_metadata = AsyncMock(return_value={"location_hint": None})
-        processor._entity_ranker = MagicMock()
-        processor._entity_ranker.rank_entities.return_value = EntityRankingResult(
-            top_entities=[{"name": "Artist", "entity_type": "musical_performer"}],
-            candidate_count=1,
-        )
-        processor._enrichment_runner = MagicMock()
-        processor._enrichment_runner.enrich_entities = AsyncMock(
-            return_value=(
-                [{"name": "Artist", "entity_type": "musical_performer"}],
-                0,
-                1,
-            )
-        )
-        processor._entity_store = MagicMock()
-        processor._entity_store.store_entities = AsyncMock()
-        processor._context_updater = MagicMock()
-        processor._context_updater.append_spotify_sections = AsyncMock(return_value=("Base doc", 0))
-
-        result = await processor._execute(POSTER_ID, RUN_ID)
-
-        assert result.success is True
-        assert result.entities_enriched == 1
-        assert result.cache_hits == 0
-        assert result.cache_misses == 1
