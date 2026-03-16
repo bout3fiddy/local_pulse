@@ -1093,4 +1093,30 @@
       padding-left: 24px;
     }
   }
+
+  /* Inline edit mode */
+  .event-page-inline-edit {
+    background: transparent;
+    border: 1px dashed rgba(0, 0, 0, 0.2);
+    border-radius: 4px;
+    padding: 4px 8px;
+    width: 100%;
+    font: inherit;
+    color: inherit;
+    resize: vertical;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+
+  .event-page-inline-edit:focus {
+    border-color: rgba(0, 0, 0, 0.4);
+  }
+
+  input.event-page-inline-edit {
+    resize: none;
+  }
+
+  textarea.event-page-inline-edit {
+    min-height: 60px;
+  }
 }

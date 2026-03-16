@@ -17,7 +17,6 @@ import PosterMediaGallery from '@/components/PosterMediaGallery';
 import ShareModal from '@/components/ShareModal';
 import CalendarModal from '@/components/CalendarModal';
 import LikeButton from '@/components/LikeButton';
-import PulseEditor from '@/components/PulseEditor';
 import { Spinner } from '@/components/ui';
 import { checkCanEdit } from '@/lib/api';
 import {
@@ -31,6 +30,7 @@ import {
   extractEntityDescriptionFromScript,
   resolveEntityDescription,
 } from './eventPageEntityDescription';
+import { useEventPageEditSession } from './useEventPageEditSession';
 
 // ---- Date formatting (thin wrappers around utils/date) ----
 
@@ -584,7 +584,6 @@ function EventPage() {
   const { isAuthenticated } = useAuth();
   const [showShareModal, setShowShareModal] = createSignal(false);
   const [showCalendarModal, setShowCalendarModal] = createSignal(false);
-  const [showEditor, setShowEditor] = createSignal(false);
   const [selectedEntity, setSelectedEntity] = createSignal<{ entity: Entity; isVenue: boolean } | null>(null);
   const [fetchError, setFetchError] = createSignal<string | null>(null);
 
@@ -622,8 +621,19 @@ function EventPage() {
     { initialValue: false }
   );
 
+  // Inline edit session (replaces PulseEditor overlay)
+  const editSession = useEventPageEditSession(
+    detail,
+    () => detail()?.poster.poster_id,
+    () => { void refetchDetail(); },
+  );
+
   // Resolved fields from structured EventDetail — no PulseScript
-  const title = createMemo(() => detail()?.event.title ?? '');
+  const title = createMemo(() => {
+    const draftTitle = editSession.draft().title;
+    if (editSession.isEditing() && draftTitle !== undefined) return draftTitle;
+    return detail()?.event.title ?? '';
+  });
   const posterUrl = createMemo(() => detail()?.poster_url ?? '');
   const posterMedia = createMemo(() => detail()?.poster_media ?? []);
   const datetime = createMemo(() => detail()?.event.event_datetime ?? null);
@@ -766,7 +776,16 @@ function EventPage() {
                 </div>
               </div>
 
-              <h1 class="event-page-title">{title()}</h1>
+              <Show when={editSession.isEditing()} fallback={
+                <h1 class="event-page-title">{title()}</h1>
+              }>
+                <input
+                  class="event-page-title event-page-inline-edit"
+                  value={title()}
+                  onInput={(e) => editSession.updateDraft('title', e.currentTarget.value)}
+                  placeholder="Event title"
+                />
+              </Show>
 
               {/* Venue */}
               <Show when={venueName()}>
@@ -792,12 +811,22 @@ function EventPage() {
               </Show>
 
               {/* Description (desktop only per Paper design) */}
-              <Show when={aboutParagraphs().length > 0}>
-                <p
-                  class="event-page-description"
-                  innerHTML={renderInlineMarkdown(aboutParagraphs()[0])}
-                  onClick={handleEntityRefClick}
-                  onKeyDown={handleEntityRefKeyDown}
+              <Show when={editSession.isEditing()} fallback={
+                <Show when={aboutParagraphs().length > 0}>
+                  <p
+                    class="event-page-description"
+                    innerHTML={renderInlineMarkdown(aboutParagraphs()[0])}
+                    onClick={handleEntityRefClick}
+                    onKeyDown={handleEntityRefKeyDown}
+                  />
+                </Show>
+              }>
+                <textarea
+                  class="event-page-description event-page-inline-edit"
+                  value={editSession.draft().description ?? detail()?.event.description ?? aboutParagraphs()[0] ?? ''}
+                  onInput={(e) => editSession.updateDraft('description', e.currentTarget.value)}
+                  placeholder="Event description"
+                  rows={3}
                 />
               </Show>
 
@@ -820,13 +849,26 @@ function EventPage() {
                 <button type="button" class="event-page-btn-secondary" onClick={() => setShowShareModal(true)}>
                   <ShareIcon /><span>Share</span>
                 </button>
-                <Show when={canEdit()}>
-                  <button type="button" class="event-page-btn-secondary" onClick={() => setShowEditor(true)}>
+                <Show when={canEdit() && !editSession.isEditing()}>
+                  <button type="button" class="event-page-btn-secondary" onClick={() => editSession.enterEditMode()}>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                       <path d="m16.862 4.487 1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
                       <path d="M19.5 7.125 16.862 4.487" />
                     </svg>
                     <span>Edit</span>
+                  </button>
+                </Show>
+                <Show when={editSession.isEditing()}>
+                  <button
+                    type="button"
+                    class="event-page-btn-primary"
+                    onClick={() => void editSession.save()}
+                    disabled={editSession.status() === 'saving' || !editSession.dirty()}
+                  >
+                    {editSession.status() === 'saving' ? 'Saving...' : 'Save'}
+                  </button>
+                  <button type="button" class="event-page-btn-secondary" onClick={() => editSession.exitEditMode()}>
+                    <span>Cancel</span>
                   </button>
                 </Show>
               </div>
@@ -917,15 +959,6 @@ function EventPage() {
       <Show when={eventSummary()}>
         <ShareModal open={showShareModal()} onOpenChange={setShowShareModal} event={eventSummary()!} />
         <CalendarModal open={showCalendarModal()} onOpenChange={setShowCalendarModal} event={eventSummary()!} detail={detail()} />
-      </Show>
-      <Show when={showEditor() && detail()}>
-        <PulseEditor
-          posterId={detail()!.poster.poster_id}
-          initialContent={detail()!.poster.compiled_pulse_script ?? ''}
-          onClose={() => setShowEditor(false)}
-          onSaveSuccess={() => { void refetchDetail(); }}
-          isPublished={eventSummary()?.published !== false}
-        />
       </Show>
       <Show when={selectedEntity()}>
         <EntitySheet
