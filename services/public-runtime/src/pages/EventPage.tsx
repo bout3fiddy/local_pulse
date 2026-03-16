@@ -410,6 +410,7 @@ function EntityRow(props: { entity: Entity; isVenue?: boolean; pulseScript?: str
 function EntitySheet(props: {
   entity: Entity;
   isVenue?: boolean;
+  isEditing?: boolean;
   onClose: () => void;
   relatedEvents?: EventSummary[];
   pulseScript?: string | null;
@@ -461,11 +462,24 @@ function EntitySheet(props: {
               <span>{location()}</span>
             </div>
           </Show>
-          <Show when={description()}>
+          <Show when={props.isEditing} fallback={
+            <Show when={description()}>
+              <div class="entity-sheet-description">
+                <For each={description()!.split('\n\n')}>
+                  {(para) => <p>{para}</p>}
+                </For>
+              </div>
+            </Show>
+          }>
             <div class="entity-sheet-description">
-              <For each={description()!.split('\n\n')}>
-                {(para) => <p>{para}</p>}
-              </For>
+              <textarea
+                class="event-page-inline-edit"
+                value={description() ?? ''}
+                placeholder="Entity description"
+                rows={4}
+                readOnly
+              />
+              <span class="entity-sheet-edit-hint">Entity descriptions are managed via enrichment</span>
             </div>
           </Show>
         </div>
@@ -788,17 +802,26 @@ function EventPage() {
               </Show>
 
               {/* Venue */}
-              <Show when={venueName()}>
+              <Show when={venueName() || editSession.isEditing()}>
                 <div class="event-page-venue-row">
                   <LocationIcon class="event-page-venue-icon" />
-                  <Show when={venueMapsUrl()} fallback={
-                    <><span class="event-page-venue-name">{venueName()}</span>
-                    <Show when={venueCity()}><span class="event-page-venue-city">· {venueCity()}</span></Show></>
+                  <Show when={editSession.isEditing()} fallback={
+                    <Show when={venueMapsUrl()} fallback={
+                      <><span class="event-page-venue-name">{venueName()}</span>
+                      <Show when={venueCity()}><span class="event-page-venue-city">· {venueCity()}</span></Show></>
+                    }>
+                      <a href={venueMapsUrl()!} target="_blank" rel="noopener noreferrer">
+                        <span class="event-page-venue-name">{venueName()}</span>
+                      </a>
+                      <Show when={venueCity()}><span class="event-page-venue-city">· {venueCity()}</span></Show>
+                    </Show>
                   }>
-                    <a href={venueMapsUrl()!} target="_blank" rel="noopener noreferrer">
-                      <span class="event-page-venue-name">{venueName()}</span>
-                    </a>
-                    <Show when={venueCity()}><span class="event-page-venue-city">· {venueCity()}</span></Show>
+                    <input
+                      class="event-page-venue-name event-page-inline-edit"
+                      value={editSession.draft().location ?? detail()?.event.location ?? ''}
+                      onInput={(e) => editSession.updateDraft('location', e.currentTarget.value)}
+                      placeholder="Venue name or address"
+                    />
                   </Show>
                 </div>
               </Show>
@@ -964,6 +987,7 @@ function EventPage() {
         <EntitySheet
           entity={selectedEntity()!.entity}
           isVenue={selectedEntity()!.isVenue}
+          isEditing={editSession.isEditing()}
           onClose={() => setSelectedEntity(null)}
           relatedEvents={similarEvents()}
           pulseScript={detail()?.poster.compiled_pulse_script}
