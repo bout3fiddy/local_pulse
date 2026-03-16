@@ -221,3 +221,47 @@ def test_wikipedia_provider_skips_musical_entities() -> None:
     )
 
     assert provider.can_enrich("musical_performer") is False
+
+
+def test_wikipedia_not_in_description_priority() -> None:
+    """Wikipedia must not be in the production description priority chain.
+
+    Ambiguous name-only lookups (e.g. "Lesse" → river instead of artist)
+    polluted public entity descriptions. Wikipedia is disabled until
+    stronger matching/corroboration is implemented.
+    """
+    from local_pulse.pipeline.enrichment.services.entity_enrichment_runner import (
+        DESCRIPTION_PROVIDER_PRIORITY,
+    )
+
+    assert "wikipedia" not in DESCRIPTION_PROVIDER_PRIORITY
+
+
+def test_wikipedia_not_registered_in_production_wiring() -> None:
+    """Wikipedia provider must not be registered in production wiring.
+
+    Regression guard: the provider was removed from deep_enrichment_wiring
+    because name-only Wikipedia lookups are too ambiguous for public entity
+    descriptions.
+    """
+    import ast
+    from pathlib import Path
+
+    wiring_path = Path(__file__).resolve().parents[2] / (
+        "src/local_pulse/pipeline/enrichment/wiring/deep_enrichment_wiring.py"
+    )
+    source = wiring_path.read_text()
+    tree = ast.parse(source)
+
+    # Check that WikipediaEnrichmentProvider is not instantiated anywhere
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            func = node.func
+            name = None
+            if isinstance(func, ast.Name):
+                name = func.id
+            elif isinstance(func, ast.Attribute):
+                name = func.attr
+            assert name != "WikipediaEnrichmentProvider", (
+                "WikipediaEnrichmentProvider must not be instantiated in production wiring"
+            )

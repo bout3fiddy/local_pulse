@@ -49,7 +49,6 @@ def build_deep_enrichment_processor(
         EventPlatformEnrichmentProvider,
         InstagramEnrichmentProvider,
         WebsiteMetadataEnrichmentProvider,
-        WikipediaEnrichmentProvider,
     )
     from local_pulse.pipeline.enrichment.services.soundcloud_provider import (
         SoundCloudEnrichmentProvider,
@@ -83,11 +82,13 @@ def build_deep_enrichment_processor(
             logger.warning("   SoundCloud not available: %s", exc)
 
     # Non-music providers (lightweight, URL-based)
+    # Wikipedia is intentionally excluded: name-only lookups are too ambiguous
+    # for public entity descriptions (e.g. "Lesse" → river instead of artist).
+    # Re-enable only after stronger matching/corroboration is implemented.
     for provider in [
         InstagramEnrichmentProvider(),
         EventPlatformEnrichmentProvider(),
         WebsiteMetadataEnrichmentProvider(),
-        WikipediaEnrichmentProvider(),
     ]:
         registry.register(provider)
 

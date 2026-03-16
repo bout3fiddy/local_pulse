@@ -16,7 +16,6 @@ logger = logging.getLogger(__name__)
 DEFAULT_IMPORTANCE_SCORE = 0.5
 DEFAULT_CONFIDENCE = 0.9
 DESCRIPTION_PROVIDER_PRIORITY = (
-    "wikipedia",
     "website_metadata",
     "event_platform",
     "instagram",
