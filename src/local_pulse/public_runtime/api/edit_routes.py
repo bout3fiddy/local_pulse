@@ -66,9 +66,11 @@ async def require_poster_owner(poster_id: str, user_email: str) -> None:
     """
     Ensure the user owns the poster, otherwise raise 403.
 
-    @param poster_id: Poster UUID
-    @param user_email: Authenticated user email
+    In LOCAL_MODE, ownership checks are bypassed so any authenticated
+    user can edit any poster (development super-auth).
     """
+    if shared_settings.local_mode:
+        return
     can_edit = await db.verify_poster_ownership(poster_id, user_email)
     if not can_edit:
         raise HTTPException(status_code=403, detail=OWNERSHIP_ERROR_MESSAGE)
@@ -156,6 +158,11 @@ async def can_edit_poster(
     @return: {can_edit: bool, reason: str}
     """
     try:
+        if shared_settings.local_mode:
+            return JSONResponse(
+                content={"can_edit": True, "reason": "LOCAL_MODE: super-auth enabled"}
+            )
+
         can_edit = await db.verify_poster_ownership(poster_id, user_email)
 
         if can_edit:
