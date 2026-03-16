@@ -343,6 +343,7 @@
     min-width: 0;
     gap: 28px;
     padding-top: 32px;
+    padding-bottom: 64px;
     max-width: 720px;
   }
 
