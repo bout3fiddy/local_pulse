@@ -2,9 +2,9 @@
 
 import logging
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -12,6 +12,7 @@ from local_pulse.pipeline.compiler.search_blob_extractor import extract_search_b
 from local_pulse.public_runtime.api.auth import verify_auth_token
 from local_pulse.public_runtime.database import db
 from local_pulse.public_runtime.services.indexnow_service import notify_path_published
+from local_pulse.public_runtime.services.poster_urls import build_poster_url
 from local_pulse.public_runtime.services.pulse_script_update_service import (
     build_pulse_script_update_plan,
 )
@@ -22,6 +23,10 @@ from local_pulse.public_runtime.services.seo_url_service import (
 from local_pulse.public_runtime.utils.json_object_coercion import coerce_json_object
 from local_pulse.shared.entity_limits import MAX_PULSE_SCRIPT_LENGTH
 from local_pulse.shared.html_sanitizer import sanitize_pulse_script
+from local_pulse.shared.image_validator import ImageValidationError, validate_image_upload
+from local_pulse.shared.r2_client import delete_storage_object, upload_storage_object
+from local_pulse.shared.settings import settings as shared_settings
+from local_pulse.shared.video_validator import VideoValidationError, validate_video_upload
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -624,3 +629,217 @@ async def update_pulse_script(
     except Exception as e:
         logger.error("Error updating Pulse Script: %s", e, exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to update Pulse Script") from e
+
+
+# ---- Published-poster media mutations ----
+
+MAX_POSTER_MEDIA_FILES = shared_settings.max_poster_media_files
+MAX_POSTER_VIDEO_FILES = shared_settings.max_poster_video_files
+POSTER_MEDIA_BUCKET = shared_settings.r2_bucket_name
+
+
+def _validate_media_type(value: str) -> str:
+    if value not in {"image", "video"}:
+        raise HTTPException(status_code=400, detail="Invalid media type")
+    return value
+
+
+class PosterMediaSyncItem(BaseModel):
+    id: UUID
+    sort_order: int = Field(..., ge=0)
+    is_primary: bool
+
+
+class PosterMediaSyncRequest(BaseModel):
+    media: list[PosterMediaSyncItem] = Field(
+        default_factory=list,
+        max_length=MAX_POSTER_MEDIA_FILES,
+    )
+
+
+def _serialize_poster_media_row(row: dict[str, Any]) -> dict[str, Any]:
+    storage_path = row.get("storage_path")
+    preview_path = row.get("preview_path")
+    return {
+        "id": str(row["id"]),
+        "poster_id": str(row["poster_id"]),
+        "media_type": row.get("media_type", "image"),
+        "sort_order": row.get("sort_order", 0),
+        "is_primary": row.get("is_primary", False),
+        "width": row.get("width"),
+        "height": row.get("height"),
+        "duration_seconds": row.get("duration_seconds"),
+        "media_url": build_poster_url(storage_path) if storage_path else None,
+        "preview_url": build_poster_url(preview_path) if preview_path else None,
+    }
+
+
+@router.post("/api/poster/{poster_id}/media")
+async def upload_poster_media(
+    poster_id: str,
+    file: UploadFile = File(...),  # noqa: B008
+    media_type: str = Form(...),
+    sort_order: int = Form(0),
+    *,
+    is_primary: bool = Form(default=False),
+    user_email: str = Depends(verify_auth_token),  # noqa: B008
+) -> JSONResponse:
+    """Upload a media item to a published poster."""
+    media_type = _validate_media_type(media_type)
+    if sort_order < 0:
+        raise HTTPException(status_code=400, detail="Sort order must be >= 0")
+
+    await require_poster_owner(poster_id, user_email)
+
+    async with db.pool.acquire() as conn:
+        counts = await conn.fetchrow(
+            """
+            SELECT COUNT(*) AS total,
+                   COUNT(*) FILTER (WHERE media_type = 'video') AS videos
+            FROM poster_media
+            WHERE poster_id = $1
+            """,
+            poster_id,
+        )
+
+    total_count = int(counts["total"] or 0) if counts else 0
+    video_count = int(counts["videos"] or 0) if counts else 0
+
+    if total_count + 1 > MAX_POSTER_MEDIA_FILES:
+        raise HTTPException(status_code=400, detail="Poster media limit reached")
+    if media_type == "video" and video_count + 1 > MAX_POSTER_VIDEO_FILES:
+        raise HTTPException(status_code=400, detail="Poster video limit reached")
+
+    try:
+        if media_type == "video":
+            suffix, content = await validate_video_upload(file)
+        else:
+            suffix, content = await validate_image_upload(file)
+    except (ImageValidationError, VideoValidationError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    object_path = f"posters/{poster_id}/{uuid4().hex}{suffix}"
+    content_type = file.content_type or "application/octet-stream"
+
+    try:
+        await upload_storage_object(POSTER_MEDIA_BUCKET, object_path, content, content_type)
+    except Exception as exc:
+        logger.error("Failed to upload poster media: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to upload media") from exc
+
+    try:
+        async with db.pool.acquire() as conn, conn.transaction():
+            if is_primary:
+                await conn.execute(
+                    "UPDATE poster_media SET is_primary = FALSE WHERE poster_id = $1",
+                    poster_id,
+                )
+            row = await conn.fetchrow(
+                """
+                INSERT INTO poster_media (
+                    poster_id, media_type, storage_path, sort_order, is_primary
+                ) VALUES ($1, $2, $3, $4, $5)
+                RETURNING id, poster_id, media_type, storage_path, preview_path,
+                          sort_order, is_primary, width, height, duration_seconds
+                """,
+                poster_id,
+                media_type,
+                object_path,
+                sort_order,
+                is_primary,
+            )
+            if not row:
+                raise HTTPException(status_code=500, detail="Failed to create media record")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to insert poster media: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to upload media") from exc
+
+    return JSONResponse(content=_serialize_poster_media_row(dict(row)))
+
+
+@router.put("/api/poster/{poster_id}/media")
+async def sync_poster_media(
+    poster_id: str,
+    request: PosterMediaSyncRequest,
+    user_email: str = Depends(verify_auth_token),
+) -> JSONResponse:
+    """Sync published-poster media ordering and primary selection."""
+    await require_poster_owner(poster_id, user_email)
+
+    if not request.media:
+        return JSONResponse(content={"status": "success"})
+
+    primary_count = sum(1 for item in request.media if item.is_primary)
+    if primary_count != 1:
+        raise HTTPException(status_code=400, detail="Exactly one primary media item required")
+
+    async with db.pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT id FROM poster_media WHERE poster_id = $1",
+            poster_id,
+        )
+        existing_ids = {row["id"] for row in rows}
+        requested_ids = {item.id for item in request.media}
+
+        if not requested_ids.issubset(existing_ids):
+            raise HTTPException(status_code=404, detail="Media item not found")
+
+        async with conn.transaction():
+            await conn.execute(
+                "UPDATE poster_media SET is_primary = FALSE WHERE poster_id = $1",
+                poster_id,
+            )
+            values = [
+                (max(0, item.sort_order), item.is_primary, item.id, poster_id)
+                for item in request.media
+            ]
+            if values:
+                await conn.executemany(
+                    """
+                    UPDATE poster_media
+                    SET sort_order = $1, is_primary = $2
+                    WHERE id = $3 AND poster_id = $4
+                    """,
+                    values,
+                )
+
+    return JSONResponse(content={"status": "success"})
+
+
+@router.delete("/api/poster/{poster_id}/media/{media_id}")
+async def delete_poster_media(
+    poster_id: str,
+    media_id: UUID,
+    user_email: str = Depends(verify_auth_token),
+) -> JSONResponse:
+    """Delete a single media item from a published poster."""
+    await require_poster_owner(poster_id, user_email)
+
+    async with db.pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            DELETE FROM poster_media
+            WHERE id = $1 AND poster_id = $2
+            RETURNING storage_path, preview_path
+            """,
+            media_id,
+            poster_id,
+        )
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Media item not found")
+
+    # Best-effort storage cleanup — don't fail the request on cleanup errors
+    paths = [p for p in [row.get("storage_path"), row.get("preview_path")] if p]
+    for path in paths:
+        try:
+            await delete_storage_object(POSTER_MEDIA_BUCKET, path)
+        except Exception:
+            logger.warning(
+                "Failed to delete media object %s for poster %s",
+                path,
+                poster_id,
+                exc_info=True,
+            )

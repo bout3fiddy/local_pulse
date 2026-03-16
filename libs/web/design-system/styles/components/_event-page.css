@@ -1126,4 +1126,27 @@
     color: rgba(0, 0, 0, 0.35);
     margin-top: 4px;
   }
+
+  .event-page-media-edit-overlay {
+    position: absolute;
+    bottom: 12px;
+    right: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    background: rgba(255, 255, 255, 0.92);
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #262626;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    transition: background 0.15s ease;
+  }
+
+  .event-page-media-edit-overlay:hover {
+    background: rgba(255, 255, 255, 1);
+  }
 }

@@ -762,7 +762,7 @@ function EventPage() {
       <Show when={detail() || detail.loading}>
       <div class="event-page-hero">
         <div class="event-page-bound event-page-hero-inner">
-          <div class="event-page-poster">
+          <div class="event-page-poster" style={{ position: 'relative' }}>
             <Show when={detail()} fallback={
               <div class="flex items-center justify-center w-full h-full"><Spinner size="md" /></div>
             }>
@@ -774,6 +774,35 @@ function EventPage() {
                 surface="detail"
                 eagerFirstMedia={true}
               />
+              <Show when={editSession.isEditing()}>
+                <label class="event-page-media-edit-overlay">
+                  <input
+                    type="file"
+                    accept="image/*,video/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const file = e.currentTarget.files?.[0];
+                      if (!file) return;
+                      const token = getAccessToken();
+                      const id = detail()?.poster.poster_id;
+                      if (!token || !id) return;
+                      const mediaType = file.type.startsWith('video/') ? 'video' : 'image';
+                      import('@/lib/api/events').then(({ uploadPosterMedia }) => {
+                        void uploadPosterMedia(id, file, {
+                          media_type: mediaType as 'image' | 'video',
+                          sort_order: posterMedia().length,
+                          is_primary: posterMedia().length === 0,
+                        }, token).then(() => { void refetchDetail(); });
+                      });
+                      e.currentTarget.value = '';
+                    }}
+                  />
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style={{ width: '20px', height: '20px' }}>
+                    <path d="M12 5v14m-7-7h14" />
+                  </svg>
+                  <span>Add media</span>
+                </label>
+              </Show>
             </Show>
           </div>
 

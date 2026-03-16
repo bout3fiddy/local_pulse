@@ -96,6 +96,72 @@ export async function patchEventDetail(
   });
 }
 
+// ---- Published-poster media mutations ----
+
+export interface PosterMediaResponse {
+  id: string;
+  poster_id: string;
+  media_type: 'image' | 'video';
+  sort_order: number;
+  is_primary: boolean;
+  width: number | null;
+  height: number | null;
+  duration_seconds: number | null;
+  media_url: string | null;
+  preview_url: string | null;
+}
+
+export async function uploadPosterMedia(
+  posterId: string,
+  file: File,
+  options: { media_type: 'image' | 'video'; sort_order: number; is_primary: boolean },
+  token: string
+): Promise<PosterMediaResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('media_type', options.media_type);
+  formData.append('sort_order', String(options.sort_order));
+  formData.append('is_primary', String(options.is_primary));
+
+  const baseUrl = import.meta.env.VITE_API_BASE_URL || '';
+  const response = await fetch(`${baseUrl}/api/poster/${posterId}/media`, {
+    method: 'POST',
+    headers: requireAuthHeadersFromToken(token),
+    body: formData,
+  });
+  if (!response.ok) {
+    const detail = await response.text().catch(() => 'Upload failed');
+    throw new Error(detail);
+  }
+  return response.json();
+}
+
+export interface MediaSyncItem {
+  id: string;
+  sort_order: number;
+  is_primary: boolean;
+}
+
+export async function syncPosterMedia(
+  posterId: string,
+  media: MediaSyncItem[],
+  token: string
+): Promise<void> {
+  await api.put(`/poster/${posterId}/media`, { media }, {
+    headers: requireAuthHeadersFromToken(token),
+  });
+}
+
+export async function deletePosterMedia(
+  posterId: string,
+  mediaId: string,
+  token: string
+): Promise<void> {
+  await api.delete(`/poster/${posterId}/media/${mediaId}`, {
+    headers: requireAuthHeadersFromToken(token),
+  });
+}
+
 export interface CanEditResponse {
   can_edit: boolean;
   reason: string;

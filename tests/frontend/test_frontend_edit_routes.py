@@ -15,13 +15,17 @@ os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
 from local_pulse.public_runtime.api.edit_routes import (
     PatchEventRequest,
+    PosterMediaSyncItem,
+    PosterMediaSyncRequest,
     UpdatePulseScriptRequest,
     can_edit_poster,
     delete_poster,
+    delete_poster_media,
     get_my_posters,
     get_poster_status,
     patch_event,
     require_poster_owner,
+    sync_poster_media,
     update_pulse_script,
 )
 
@@ -929,4 +933,89 @@ async def test_patch_event_returns_404_for_missing_poster() -> None:
         pytest.raises(HTTPException) as exc_info,
     ):
         await patch_event(POSTER_ID, request, user_email=USER_EMAIL)
+    assert exc_info.value.status_code == 404
+
+
+# ---- Published-poster media mutation tests ----
+
+
+@pytest.mark.asyncio
+async def test_sync_poster_media_rejects_non_owner() -> None:
+    request = PosterMediaSyncRequest(media=[])
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(side_effect=HTTPException(status_code=403, detail="forbidden")),
+        ),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await sync_poster_media(POSTER_ID, request, user_email=USER_EMAIL)
+    assert exc_info.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_sync_poster_media_requires_one_primary() -> None:
+    items = [
+        PosterMediaSyncItem(id=UUID(POSTER_ID), sort_order=0, is_primary=False),
+    ]
+    request = PosterMediaSyncRequest(media=items)
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(),
+        ),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await sync_poster_media(POSTER_ID, request, user_email=USER_EMAIL)
+    assert exc_info.value.status_code == 400
+    assert "primary" in exc_info.value.detail.lower()
+
+
+@pytest.mark.asyncio
+async def test_sync_poster_media_empty_is_noop() -> None:
+    request = PosterMediaSyncRequest(media=[])
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(),
+        ),
+    ):
+        response = await sync_poster_media(POSTER_ID, request, user_email=USER_EMAIL)
+    assert response.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_delete_poster_media_rejects_non_owner() -> None:
+    media_id = UUID("00000000-0000-0000-0000-000000000002")
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(side_effect=HTTPException(status_code=403, detail="forbidden")),
+        ),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await delete_poster_media(POSTER_ID, media_id, user_email=USER_EMAIL)
+    assert exc_info.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_delete_poster_media_returns_404_for_missing() -> None:
+    media_id = UUID("00000000-0000-0000-0000-000000000002")
+    conn = MagicMock()
+    conn.fetchrow = AsyncMock(return_value=None)
+    pool = MagicMock()
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
+
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(),
+        ),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await delete_poster_media(POSTER_ID, media_id, user_email=USER_EMAIL)
     assert exc_info.value.status_code == 404
