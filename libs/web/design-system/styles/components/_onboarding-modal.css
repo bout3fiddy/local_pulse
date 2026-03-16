@@ -1,36 +1,122 @@
 @import './_avatar-crop-modal.css';
+@import './_consent-modal.css';
 
 @layer components {
   /* ==========================================
-     ONBOARDING MODAL
-     8px grid system, 24px horizontal padding
+     ONBOARDING MODAL — Redesigned
+     Matches Paper spec exactly:
+     - 28px modal padding, 16px border-radius
+     - 11px Geist Mono 700 terracotta titles
+     - 13px Chivo 400 #857A70 subtitle
+     - 15px Chivo placeholder #B8ADA3
+     - 8px input radius, 999px pill buttons
      ========================================== */
 
-  /* Override shared subtitle to match 24px body padding */
-  .onboarding-subtitle {
-    padding-inline: 1.5rem;
+  /* ── Tab bar ── */
+  .onboarding-tabs {
+    display: flex;
+    gap: 0;
+    padding: 0 28px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .onboarding-tab {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--color-fg-tertiary);
+    background: none;
+    border: none;
+    padding: 14px 16px 12px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    transition: color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .onboarding-tab:hover {
+    color: var(--color-fg-secondary);
+  }
+
+  .onboarding-tab--active {
+    color: var(--color-action-primary);
+    border-bottom-color: var(--color-action-primary);
+  }
+
+  /* ── Header section ── */
+  .onboarding-header {
+    display: flex;
+    flex-direction: column;
+    padding: 0 28px 24px;
+    gap: 6px;
+  }
+
+  .onboarding-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 28px;
+  }
+
+  /* Title: 11px Geist Mono 700 uppercase terracotta */
+  .onboarding-title {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--color-action-primary);
+    line-height: 14px;
+  }
+
+  /* Subtitle: 13px Chivo 400 #857A70 */
+  .onboarding-desc {
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    font-weight: 400;
+    line-height: 1.5;
+    color: #857A70;
+  }
+
+  /* Privacy description: 14px Chivo 400 #5A524A */
+  .onboarding-privacy-desc {
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    font-weight: 400;
+    line-height: 1.6;
+    color: #5A524A;
+    padding-bottom: 24px;
   }
 
   .onboarding-body {
     display: flex;
     flex-direction: column;
-    gap: 32px;
-    padding: 8px 24px 24px;
+    gap: 0;
+    padding: 0 28px 24px;
   }
 
   .onboarding-field {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 6px;
   }
 
+  /* First field gets 20px top spacing, subsequent get 16px */
+  .onboarding-field + .onboarding-field {
+    padding-top: 16px;
+  }
+
+  /* Label: 11px Geist Mono 700 uppercase terracotta */
   .onboarding-label {
     font-family: var(--font-mono);
-    font-size: 0.75rem;
-    font-weight: 600;
+    font-size: 0.6875rem;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.12em;
-    color: var(--color-fg-primary);
+    letter-spacing: 0.1em;
+    color: var(--color-action-primary);
+    line-height: 14px;
   }
 
   .onboarding-required {
@@ -42,33 +128,28 @@
     color: var(--color-fg-tertiary);
   }
 
-  .onboarding-optional {
-    font-weight: 400;
-    color: var(--color-fg-tertiary);
-    text-transform: lowercase;
-  }
-
-  /* Input field */
+  /* Input: 8px radius, 12px/14px padding, Chivo 15px */
   .onboarding-input {
-    height: 48px;
-    padding: 0 16px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-default);
+    height: 44px;
+    padding: 12px 14px;
+    border: 1px solid rgba(31, 24, 20, 0.12);
+    border-radius: 8px;
     background: var(--color-bg-primary);
-    font-family: var(--font-mono);
-    font-size: 0.875rem;
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
     color: var(--color-fg-primary);
+    line-height: 18px;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
   }
 
   .onboarding-input::placeholder {
-    color: var(--color-fg-tertiary);
+    color: #B8ADA3;
   }
 
   .onboarding-input:focus {
     outline: none;
     border-color: var(--color-action-primary);
-    box-shadow: 0 0 0 2px rgba(45, 118, 243, 0.12);
+    box-shadow: 0 0 0 2px rgba(178, 73, 31, 0.1);
   }
 
   .onboarding-input:focus-visible {
@@ -76,38 +157,40 @@
     outline-offset: 2px;
   }
 
-  /* Tags input container */
+  /* Tags input: 8px radius, same padding as input */
   .onboarding-tags-input {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    min-height: 48px;
-    padding: 8px 12px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-default);
+    min-height: 44px;
+    padding: 8px 14px;
+    border: 1px solid rgba(31, 24, 20, 0.12);
+    border-radius: 8px;
     background: var(--color-bg-primary);
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
   }
 
   .onboarding-tags-input:focus-within {
     border-color: var(--color-action-primary);
-    box-shadow: 0 0 0 2px rgba(45, 118, 243, 0.12);
+    box-shadow: 0 0 0 2px rgba(178, 73, 31, 0.1);
   }
 
-  /* Individual tag */
+  /* Tag pill: outlined, 999px radius, Chivo 13px */
   .onboarding-tag {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 32px;
-    padding: 0 10px 0 12px;
-    background: var(--color-action-primary);
-    border-radius: 16px;
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    font-weight: 500;
-    color: white;
+    height: 28px;
+    padding: 5px 12px;
+    background: transparent;
+    border: 1px solid var(--color-action-primary);
+    border-radius: 999px;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--color-action-primary);
+    line-height: 16px;
     max-width: 100%;
     overflow: hidden;
   }
@@ -116,58 +199,49 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 20px;
-    height: 20px;
+    width: 16px;
+    height: 16px;
     padding: 0;
     border: none;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.2);
-    color: white;
-    font-size: 14px;
+    background: transparent;
+    color: var(--color-action-primary);
+    font-size: 13px;
     line-height: 1;
     cursor: pointer;
     flex-shrink: 0;
-    transition: background 0.15s ease;
+    transition: opacity 0.15s ease;
   }
 
   .onboarding-tag-remove:hover {
-    background: rgba(255, 255, 255, 0.35);
+    opacity: 0.6;
   }
 
-  /* Input field within tags container */
+  /* Tags field: Chivo 15px placeholder #B8ADA3 */
   .onboarding-tags-field {
     flex: 1;
     min-width: 120px;
-    height: 32px;
+    height: 28px;
     padding: 0;
     border: none;
     background: transparent;
-    font-family: var(--font-mono);
-    font-size: 0.875rem;
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
     color: var(--color-fg-primary);
     outline: none;
   }
 
   .onboarding-tags-field::placeholder {
-    color: var(--color-fg-tertiary);
+    color: #B8ADA3;
   }
 
-  /* Profile row: avatar on left, fields on right */
-  .onboarding-profile-row {
+  /* Centered avatar container */
+  .onboarding-avatar-center {
     display: flex;
-    gap: 24px;
-    align-items: flex-start;
+    justify-content: center;
   }
 
-  .onboarding-profile-fields {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-    min-width: 0;
-  }
-
-  /* Clickable avatar wrapper (button) */
+  /* Clickable avatar wrapper */
   .onboarding-avatar-clickable {
     position: relative;
     cursor: pointer;
@@ -181,50 +255,47 @@
   .onboarding-avatar-clickable:focus-visible {
     outline: 2px solid var(--color-focus-ring);
     outline-offset: 2px;
-    border-radius: var(--radius-default);
+    border-radius: 50%;
   }
 
+  /* 64px dashed circle */
   .onboarding-avatar-preview {
-    width: 96px;
-    height: 96px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-default);
+    width: 64px;
+    height: 64px;
+    border: 2px dashed rgba(31, 24, 20, 0.2);
+    border-radius: 50%;
     overflow: hidden;
-    background: var(--color-bg-secondary);
+    background: transparent;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: border-color 0.15s ease, background 0.15s ease;
+    transition: border-color 0.15s ease;
+  }
+
+  .onboarding-avatar-preview:has(.onboarding-avatar-image) {
+    border: none;
   }
 
   .onboarding-avatar-clickable:hover .onboarding-avatar-preview {
     border-color: var(--color-action-primary);
-    background: var(--color-bg-tertiary);
   }
 
-  /* User silhouette icon placeholder */
   .onboarding-avatar-placeholder {
     display: flex;
-    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    color: var(--color-fg-tertiary);
+    color: rgba(31, 24, 20, 0.3);
     transition: color 0.15s ease;
   }
 
   .onboarding-avatar-placeholder svg {
-    width: 32px;
-    height: 32px;
-    opacity: 0.6;
+    width: 24px;
+    height: 24px;
+    opacity: 0.8;
   }
 
   .onboarding-avatar-hint {
-    font-family: var(--font-mono);
-    font-size: 0.6rem;
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    display: none;
   }
 
   .onboarding-avatar-clickable:hover .onboarding-avatar-placeholder {
@@ -237,7 +308,6 @@
     object-fit: cover;
   }
 
-  /* Camera overlay on hover when image exists */
   .onboarding-avatar-overlay {
     position: absolute;
     inset: 0;
@@ -247,12 +317,12 @@
     background: rgba(0, 0, 0, 0.4);
     opacity: 0;
     transition: opacity 0.15s ease;
-    border-radius: var(--radius-default);
+    border-radius: 50%;
   }
 
   .onboarding-avatar-overlay svg {
-    width: 24px;
-    height: 24px;
+    width: 20px;
+    height: 20px;
     color: white;
   }
 
@@ -260,19 +330,18 @@
     opacity: 1;
   }
 
-  /* Remove button overlaying avatar */
   .onboarding-avatar-remove {
     position: absolute;
-    top: -8px;
-    right: -8px;
-    width: 24px;
-    height: 24px;
+    top: -2px;
+    right: -2px;
+    width: 20px;
+    height: 20px;
     padding: 0;
     border: 2px solid var(--color-bg-primary);
     border-radius: 50%;
-    background: var(--color-accent-red);
+    background: var(--color-action-primary);
     color: white;
-    font-size: 14px;
+    font-size: 11px;
     line-height: 1;
     cursor: pointer;
     display: flex;
@@ -291,42 +360,85 @@
     outline-offset: 2px;
   }
 
-  /* Footer actions */
+  /* Footer: flex-end, 24px top padding, 10px gap, 999px pill buttons */
   .onboarding-actions {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 12px;
-    padding: 20px 24px;
+    gap: 10px;
+    padding: 24px 28px;
+  }
+
+  /* Force pill radius on all buttons in modal footers
+     Uses doubled class specificity to beat Tailwind utility layer */
+  .onboarding-actions.onboarding-actions button,
+  .consent-actions.consent-actions button {
+    border-radius: 999px;
+  }
+
+  /* Ghost button: subtle border per design (1px #1F181429) */
+  .onboarding-actions.onboarding-actions button[class*="ghost"] {
+    border-color: rgba(31, 24, 20, 0.16);
+    box-shadow: none;
+  }
+
+  /* Button text inside modal: 12px Geist Mono 500, 0.05em tracking */
+  .onboarding-actions.onboarding-actions button,
+  .consent-actions.consent-actions button:not(.consent-delete-btn) {
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+  }
+
+  /* ── Consent overrides for privacy tab (match 28px modal padding) ── */
+  .onboarding-tabs ~ * .consent-body {
+    padding: 0 28px 8px;
+  }
+
+  .onboarding-tabs ~ * .consent-actions {
+    padding: 24px 28px;
+    border-top: none;
+  }
+
+  /* Analytics label: terracotta, not black */
+  .onboarding-tabs ~ * .consent-title {
+    color: var(--color-action-primary);
+    font-weight: 700;
+  }
+
+  /* Analytics description: Chivo */
+  .onboarding-tabs ~ * .consent-description {
+    font-family: var(--font-sans);
+    color: #857A70;
+  }
+
+  /* Toggle row: 12px radius per design */
+  .onboarding-tabs ~ * .consent-row {
+    border-radius: 12px;
   }
 
   /* ==========================================
      RESPONSIVE: MOBILE (< 480px)
-     Stack avatar above fields, full-width inputs
      ========================================== */
   @media (max-width: 480px) {
+    .onboarding-tabs {
+      padding: 0 20px;
+    }
+
+    .onboarding-header {
+      padding: 0 20px 20px;
+    }
+
+    .onboarding-header-row {
+      padding-top: 20px;
+    }
+
     .onboarding-body {
-      padding: 8px 20px 20px;
-      gap: 24px;
-    }
-
-    .onboarding-profile-row {
-      flex-direction: column;
-      align-items: center;
-      gap: 20px;
-    }
-
-    .onboarding-profile-fields {
-      width: 100%;
-      gap: 20px;
-    }
-
-    .onboarding-subtitle {
-      padding-inline: 1.25rem;
+      padding: 0 20px 20px;
     }
 
     .onboarding-actions {
-      padding: 16px 20px;
+      padding: 20px;
     }
   }
 }
