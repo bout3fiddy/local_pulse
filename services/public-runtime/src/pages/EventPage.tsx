@@ -1106,24 +1106,14 @@ function EventPage() {
               <Show when={venueName() || editSession.isEditing()}>
                 <div class="event-page-venue-row">
                   <LocationIcon class="event-page-venue-icon" />
-                  <Show when={!editSession.isEditing() && venueMapsUrl()} fallback={
-                    <><span
-                      class="event-page-venue-name"
-                      contentEditable={editSession.isEditing()}
-                      classList={{ 'event-page-editable': editSession.isEditing() }}
-                      data-placeholder="Venue name"
-                      onBlur={(e) => { if (editSession.isEditing()) editSession.updateDraft('location', e.currentTarget.textContent ?? ''); }}
-                    >{venueName()}</span>
-                    <Show when={venueCity() || editSession.isEditing()}>
-                      <span>·</span>
-                      <span
-                        class="event-page-venue-city"
-                        contentEditable={editSession.isEditing()}
-                        classList={{ 'event-page-editable': editSession.isEditing() }}
-                        data-placeholder="City"
-                        onBlur={(e) => { if (editSession.isEditing()) editSession.updateDraft('venue_city', e.currentTarget.textContent ?? ''); }}
-                      >{venueCity()}</span>
-                    </Show></>
+                  <Show when={venueMapsUrl()} fallback={
+                    <>
+                      <span class="event-page-venue-name">{venueName()}</span>
+                      <Show when={venueCity()}>
+                        <span>·</span>
+                        <span class="event-page-venue-city">{venueCity()}</span>
+                      </Show>
+                    </>
                   }>
                     <a href={venueMapsUrl()!} target="_blank" rel="noopener noreferrer">
                       <span class="event-page-venue-name">{venueName()}</span>
