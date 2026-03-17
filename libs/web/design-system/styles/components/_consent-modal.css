@@ -194,7 +194,6 @@
 
   /* ==========================================
      RESPONSIVE: MOBILE (< 640px)
-     Stack content and buttons vertically
      ========================================== */
   @media (max-width: 640px) {
     .consent-row {
@@ -202,18 +201,10 @@
       padding: 14px;
     }
 
-    /* Footer: Stack buttons vertically */
+    /* Footer: keep horizontal row on mobile, same as desktop */
     .consent-actions {
-      flex-direction: column-reverse;
-      align-items: stretch;
-      gap: 10px;
+      gap: 8px;
       padding: 14px 16px;
-    }
-
-    /* Full-width buttons on mobile */
-    .consent-actions > button {
-      width: 100%;
-      justify-content: center;
     }
 
     .consent-title {
