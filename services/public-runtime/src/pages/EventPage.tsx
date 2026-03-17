@@ -585,135 +585,7 @@ function SimilarEventRow(props: { event: EventSummary }) {
   );
 }
 
-// ---- Gallery Edit Controls ----
-
-const MAX_POSTER_MEDIA = 3;
-
-function GalleryEditControls(props: {
-  posterId: string;
-  media: PosterMedia[];
-  onRefresh: () => void;
-}) {
-  const handleUpload = (file: File) => {
-    const token = getAccessToken();
-    if (!token) return;
-    const mediaType = file.type.startsWith('video/') ? 'video' : 'image';
-    import('@/lib/api/events').then(({ uploadPosterMedia }) => {
-      void uploadPosterMedia(props.posterId, file, {
-        media_type: mediaType as 'image' | 'video',
-        sort_order: props.media.length,
-        is_primary: props.media.length === 0,
-      }, token).then(() => props.onRefresh());
-    });
-  };
-
-  const handleReplace = (mediaId: string, file: File) => {
-    const token = getAccessToken();
-    if (!token) return;
-    // Delete old, upload new at same sort_order
-    const existing = props.media.find((m) => m.id === mediaId);
-    import('@/lib/api/events').then(({ deletePosterMedia, uploadPosterMedia }) => {
-      void deletePosterMedia(props.posterId, mediaId, token).then(() => {
-        const mediaType = file.type.startsWith('video/') ? 'video' : 'image';
-        return uploadPosterMedia(props.posterId, file, {
-          media_type: mediaType as 'image' | 'video',
-          sort_order: existing?.sort_order ?? 0,
-          is_primary: existing?.is_primary ?? false,
-        }, token);
-      }).then(() => props.onRefresh());
-    });
-  };
-
-  const handleDelete = (mediaId: string) => {
-    const token = getAccessToken();
-    if (!token) return;
-    import('@/lib/api/events').then(({ deletePosterMedia }) => {
-      void deletePosterMedia(props.posterId, mediaId, token).then(() => props.onRefresh());
-    });
-  };
-
-  const handleSetPrimary = (mediaId: string) => {
-    const token = getAccessToken();
-    if (!token) return;
-    const updated = props.media.map((m) => ({
-      id: m.id,
-      sort_order: m.sort_order,
-      is_primary: m.id === mediaId,
-    }));
-    import('@/lib/api/events').then(({ syncPosterMedia }) => {
-      void syncPosterMedia(props.posterId, updated, token).then(() => props.onRefresh());
-    });
-  };
-
-  return (
-    <div class="gallery-edit-controls">
-      {/* Per-thumbnail overlays */}
-      <div class="gallery-edit-thumbs">
-        <For each={props.media}>
-          {(item) => (
-            <div
-              class="gallery-edit-thumb"
-              classList={{ 'gallery-edit-thumb--primary': item.is_primary }}
-              onClick={() => { if (!item.is_primary && props.media.length > 1) handleSetPrimary(item.id); }}
-            >
-              <img
-                src={item.media_url || item.preview_url || ''}
-                alt=""
-                loading="lazy"
-                style={{ width: '100%', height: '100%', 'object-fit': 'cover', 'border-radius': '6px' }}
-              />
-              <Show when={item.is_primary && props.media.length > 1}>
-                <span class="gallery-edit-badge">PRIMARY</span>
-              </Show>
-              <div class="gallery-edit-thumb-actions">
-                <label class="gallery-edit-btn" title="Replace">
-                  <input
-                    type="file"
-                    accept="image/*,video/*"
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      const file = e.currentTarget.files?.[0];
-                      if (file) handleReplace(item.id, file);
-                      e.currentTarget.value = '';
-                    }}
-                  />
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style={{ width: '15px', height: '15px' }}>
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" />
-                  </svg>
-                </label>
-                <button type="button" class="gallery-edit-btn gallery-edit-btn--delete" title="Delete" onClick={(e) => { e.stopPropagation(); handleDelete(item.id); }}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style={{ width: '15px', height: '15px' }}>
-                    <polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-          )}
-        </For>
-      </div>
-      {/* Add media button + counter */}
-      <Show when={props.media.length < MAX_POSTER_MEDIA}>
-        <label class="gallery-edit-add">
-          <input
-            type="file"
-            accept="image/*,video/*"
-            style={{ display: 'none' }}
-            onChange={(e) => {
-              const file = e.currentTarget.files?.[0];
-              if (file) handleUpload(file);
-              e.currentTarget.value = '';
-            }}
-          />
-          <svg viewBox="0 0 24 24" fill="none" stroke="#8B4513" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style={{ width: '14px', height: '14px' }}>
-            <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-          <span>Add media</span>
-          <span class="gallery-edit-counter">{props.media.length} / {MAX_POSTER_MEDIA}</span>
-        </label>
-      </Show>
-    </div>
-  );
-}
+import MediaEditModal from '@/components/MediaEditModal/MediaEditModal';
 
 // ---- Main EventPage ----
 
@@ -723,6 +595,8 @@ function EventPage() {
   const { isAuthenticated } = useAuth();
   const [showShareModal, setShowShareModal] = createSignal(false);
   const [showCalendarModal, setShowCalendarModal] = createSignal(false);
+  const [showMediaEditModal, setShowMediaEditModal] = createSignal(false);
+  const [stagedMedia, setStagedMedia] = createSignal<PosterMedia[] | null>(null);
   const [selectedEntity, setSelectedEntity] = createSignal<{ entity: Entity; isVenue: boolean } | null>(null);
   const [fetchError, setFetchError] = createSignal<string | null>(null);
 
@@ -764,7 +638,7 @@ function EventPage() {
   const editSession = useEventPageEditSession(
     detail,
     () => detail()?.poster.poster_id,
-    () => { void refetchDetail(); },
+    () => { setStagedMedia(null); void refetchDetail(); },
     navigate,
   );
 
@@ -775,7 +649,11 @@ function EventPage() {
     return detail()?.event.title ?? '';
   });
   const posterUrl = createMemo(() => detail()?.poster_url ?? '');
-  const posterMedia = createMemo(() => detail()?.poster_media ?? []);
+  const posterMedia = createMemo(() => {
+    const staged = stagedMedia();
+    if (editSession.isEditing() && staged !== null) return staged;
+    return detail()?.poster_media ?? [];
+  });
   const datetime = createMemo(() => detail()?.event.event_datetime ?? null);
   const datetimes = createMemo(() => detail()?.event.event_datetimes ?? null);
   const venueMapsUrl = createMemo(() => {
@@ -900,20 +778,35 @@ function EventPage() {
             <Show when={detail()} fallback={
               <div class="flex items-center justify-center w-full h-full"><Spinner size="md" /></div>
             }>
-              <PosterMediaGallery
-                media={posterMedia()}
-                fallbackUrl={posterUrl()}
-                title={title()}
-                showNavigation={true}
-                surface="detail"
-                eagerFirstMedia={true}
-              />
-              <Show when={editSession.isEditing()}>
-                <GalleryEditControls
-                  posterId={detail()!.poster.poster_id}
+              <Show when={posterMedia().length > 0 || stagedMedia() === null}>
+                <PosterMediaGallery
                   media={posterMedia()}
-                  onRefresh={() => { void refetchDetail(); }}
+                  fallbackUrl={posterUrl()}
+                  title={title()}
+                  showNavigation={true}
+                  surface="detail"
+                  eagerFirstMedia={true}
                 />
+              </Show>
+              <Show when={posterMedia().length === 0 && stagedMedia() !== null}>
+                <div class="event-page-poster-empty">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
+                  <span>No media</span>
+                </div>
+              </Show>
+              <Show when={editSession.isEditing()}>
+                <button class="media-edit-trigger" onClick={() => setShowMediaEditModal(true)}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
+                  Edit media
+                </button>
               </Show>
             </Show>
           </div>
@@ -1016,7 +909,7 @@ function EventPage() {
                   >
                     {editSession.status() === 'saving' ? 'Saving...' : 'Save'}
                   </button>
-                  <button type="button" class="event-page-btn-secondary" onClick={() => editSession.exitEditMode()}>
+                  <button type="button" class="event-page-btn-secondary" onClick={() => { setStagedMedia(null); editSession.exitEditMode(); }}>
                     <span>Cancel</span>
                   </button>
                 </Show>
@@ -1149,6 +1042,19 @@ function EventPage() {
           }}
           relatedEvents={similarEvents()}
           pulseScript={detail()?.poster.compiled_pulse_script}
+        />
+      </Show>
+      <Show when={detail()}>
+        <MediaEditModal
+          open={showMediaEditModal()}
+          onOpenChange={setShowMediaEditModal}
+          posterId={detail()!.poster.poster_id}
+          media={stagedMedia() ?? detail()?.poster_media ?? []}
+          onRefresh={async () => { await refetchDetail(); }}
+          onMediaDirty={() => editSession.markDirty()}
+          registerCommit={(commit) => editSession.registerPreSaveHook(commit)}
+          onStagePreview={setStagedMedia}
+          onClearPreview={() => setStagedMedia(null)}
         />
       </Show>
 

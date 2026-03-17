@@ -25,6 +25,10 @@ export interface EventPageEditSession {
   exitEditMode: () => void;
   updateDraft: <K extends keyof EventDraft>(field: K, value: EventDraft[K]) => void;
   save: () => Promise<void>;
+  /** Mark the session dirty from an external source (e.g. media changes). */
+  markDirty: () => void;
+  /** Register an async hook that runs during save (before text-field patch). */
+  registerPreSaveHook: (hook: () => Promise<void>) => void;
 }
 
 export function useEventPageEditSession(
@@ -38,6 +42,8 @@ export function useEventPageEditSession(
   const [dirty, setDirty] = createSignal(false);
   const [status, setStatus] = createSignal<EditStatus>('idle');
   const [errorMessage, setErrorMessage] = createSignal<string | null>(null);
+
+  const preSaveHooks: Array<() => Promise<void>> = [];
 
   function enterEditMode() {
     setDraft({});
@@ -54,6 +60,7 @@ export function useEventPageEditSession(
     setDirty(false);
     setStatus('idle');
     setErrorMessage(null);
+    preSaveHooks.length = 0;
   }
 
   function updateDraft<K extends keyof EventDraft>(field: K, value: EventDraft[K]) {
@@ -72,37 +79,41 @@ export function useEventPageEditSession(
       return;
     }
 
-    const patch: EventPatchPayload = {};
-    const d = draft();
-    if (d.title !== undefined) patch.title = d.title;
-    if (d.description !== undefined) patch.description = d.description;
-    if (d.event_datetime !== undefined) patch.event_datetime = d.event_datetime;
-    if (d.location !== undefined) patch.location = d.location;
-    if (d.ticketing_url !== undefined) patch.ticketing_url = d.ticketing_url;
-
-    if (Object.keys(patch).length === 0) return;
-
     setStatus('saving');
     setErrorMessage(null);
 
     try {
-      const updated = await patchEventDetail(id, patch, token);
-      setStatus('saved');
-      setDirty(false);
-
-      // If the title changed, the slug changed — navigate to the new canonical URL
-      // instead of refetching by the now-stale slug.
-      if (patch.title && navigate && updated?.event) {
-        const summary = createEventSummaryFromDetail(updated as EventDetail);
-        const newPath = createEventPath(summary);
-        navigate(newPath);
-      } else {
-        onSaveSuccess();
+      // Run pre-save hooks (e.g. media commit)
+      for (const hook of preSaveHooks) {
+        await hook();
       }
 
-      setTimeout(() => {
-        if (status() === 'saved') setStatus('idle');
-      }, 2000);
+      const patch: EventPatchPayload = {};
+      const d = draft();
+      if (d.title !== undefined) patch.title = d.title;
+      if (d.description !== undefined) patch.description = d.description;
+      if (d.event_datetime !== undefined) patch.event_datetime = d.event_datetime;
+      if (d.location !== undefined) patch.location = d.location;
+      if (d.ticketing_url !== undefined) patch.ticketing_url = d.ticketing_url;
+
+      // Only patch text fields if there are changes
+      if (Object.keys(patch).length > 0) {
+        const updated = await patchEventDetail(id, patch, token);
+
+        // If the title changed, the slug changed — navigate to the new canonical URL
+        if (patch.title && navigate && updated?.event) {
+          const summary = createEventSummaryFromDetail(updated as EventDetail);
+          const newPath = createEventPath(summary);
+          setStatus('idle');
+          exitEditMode();
+          navigate(newPath);
+          return;
+        }
+      }
+
+      setStatus('idle');
+      onSaveSuccess();
+      exitEditMode();
     } catch (err) {
       setStatus('error');
       setErrorMessage(err instanceof Error ? err.message : 'Save failed');
@@ -127,6 +138,15 @@ export function useEventPageEditSession(
     onCleanup(() => document.removeEventListener('keydown', handleKeyDown));
   }
 
+  function markDirty() {
+    setDirty(true);
+  }
+
+  function registerPreSaveHook(hook: () => Promise<void>) {
+    preSaveHooks.length = 0;
+    preSaveHooks.push(hook);
+  }
+
   return {
     isEditing,
     draft,
@@ -137,5 +157,7 @@ export function useEventPageEditSession(
     exitEditMode,
     updateDraft,
     save,
+    markDirty,
+    registerPreSaveHook,
   };
 }
