@@ -13,6 +13,13 @@ export interface EventDraft {
   event_datetime?: string;
   location?: string;
   ticketing_url?: string;
+  pricing?: Record<string, unknown>;
+  is_cancelled?: boolean;
+  is_sold_out?: boolean;
+  is_postponed?: boolean;
+  atmosphere_tags?: string[];
+  overall_theme?: string;
+  venue_city?: string;
 }
 
 export interface EventPageEditSession {
@@ -34,7 +41,7 @@ export interface EventPageEditSession {
 export function useEventPageEditSession(
   detail: () => EventDetail | null | undefined,
   posterId: () => string | undefined,
-  onSaveSuccess: () => void,
+  onSaveSuccess: () => void | Promise<void>,
   navigate?: (path: string) => void,
 ): EventPageEditSession {
   const [isEditing, setIsEditing] = createSignal(false);
@@ -88,13 +95,11 @@ export function useEventPageEditSession(
         await hook();
       }
 
-      const patch: EventPatchPayload = {};
+      // Build patch from draft, keeping only fields the user explicitly set
       const d = draft();
-      if (d.title !== undefined) patch.title = d.title;
-      if (d.description !== undefined) patch.description = d.description;
-      if (d.event_datetime !== undefined) patch.event_datetime = d.event_datetime;
-      if (d.location !== undefined) patch.location = d.location;
-      if (d.ticketing_url !== undefined) patch.ticketing_url = d.ticketing_url;
+      const patch = Object.fromEntries(
+        Object.entries(d).filter(([, v]) => v !== undefined)
+      ) as EventPatchPayload;
 
       // Only patch text fields if there are changes
       if (Object.keys(patch).length > 0) {
@@ -112,7 +117,7 @@ export function useEventPageEditSession(
       }
 
       setStatus('idle');
-      onSaveSuccess();
+      await onSaveSuccess();
       exitEditMode();
     } catch (err) {
       setStatus('error');

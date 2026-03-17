@@ -395,9 +395,9 @@ def _build_event_from_search_blob(
         is_multi_day=search_blob.get("is_multi_day", False),
         is_series_instance=False,
         series_name=None,
-        is_cancelled=False,
-        is_sold_out=False,
-        is_postponed=False,
+        is_cancelled=search_blob.get("is_cancelled", False),
+        is_sold_out=search_blob.get("is_sold_out", False),
+        is_postponed=search_blob.get("is_postponed", False),
     )
 
 

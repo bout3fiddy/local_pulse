@@ -60,6 +60,12 @@ class PatchEventRequest(BaseModel):
     location: str | None = Field(None, max_length=500)
     ticketing_url: str | None = Field(None, max_length=2000)
     pricing: dict[str, Any] | None = None
+    is_cancelled: bool | None = None
+    is_sold_out: bool | None = None
+    is_postponed: bool | None = None
+    atmosphere_tags: list[str] | None = None
+    overall_theme: str | None = Field(None, max_length=200)
+    venue_city: str | None = Field(None, max_length=200)
 
 
 async def require_poster_owner(poster_id: str, user_email: str) -> None:
@@ -419,19 +425,7 @@ async def patch_event(
             raise HTTPException(status_code=409, detail="Poster is not ready for editing")
 
         # Collect non-None patch fields
-        patch: dict[str, Any] = {}
-        if request.title is not None:
-            patch["title"] = request.title
-        if request.description is not None:
-            patch["description"] = request.description
-        if request.event_datetime is not None:
-            patch["event_datetime"] = request.event_datetime
-        if request.location is not None:
-            patch["location"] = request.location
-        if request.ticketing_url is not None:
-            patch["ticketing_url"] = request.ticketing_url
-        if request.pricing is not None:
-            patch["pricing"] = request.pricing
+        patch: dict[str, Any] = request.model_dump(exclude_none=True)
 
         if not patch:
             raise HTTPException(status_code=400, detail="No fields to update")
@@ -441,7 +435,17 @@ async def patch_event(
             event_fields = {
                 k: v
                 for k, v in patch.items()
-                if k in ("title", "description", "event_datetime", "location")
+                if k
+                in (
+                    "title",
+                    "description",
+                    "event_datetime",
+                    "location",
+                    "is_cancelled",
+                    "is_sold_out",
+                    "is_postponed",
+                    "overall_theme",
+                )
             }
             if event_fields:
                 sets = []
@@ -455,50 +459,69 @@ async def patch_event(
                     *params,
                 )
 
-            # Update search_blob fields
-            blob_mapping: dict[str, str] = {
+            # Build a single UPDATE for the posters table:
+            # column sets + chained search_blob jsonb_set + edit metadata
+            import json as _json
+
+            poster_sets: list[str] = [
+                "last_edited_by = $1",
+                "last_edited_at = NOW()",
+            ]
+            poster_params: list[Any] = [user_email]
+            pidx = 2  # next parameter index
+
+            # Direct column updates on posters
+            poster_col_mapping: dict[str, str] = {
+                "ticketing_url": "ticketing_url",
+                "atmosphere_tags": "atmosphere_tags",
+                "overall_theme": "overall_theme",
+            }
+            for patch_key, col in poster_col_mapping.items():
+                if patch_key in patch:
+                    poster_sets.append(f"{col} = ${pidx}")
+                    poster_params.append(patch[patch_key])
+                    pidx += 1
+
+            # Chained search_blob updates (string-valued keys)
+            blob_str_mapping: dict[str, str] = {
                 "title": "title",
                 "event_datetime": "event_datetime",
                 "location": "venue_address",
+                "ticketing_url": "ticketing_url",
+                "overall_theme": "overall_theme",
+                "venue_city": "venue_city",
             }
-            blob_patches = {blob_mapping[k]: v for k, v in patch.items() if k in blob_mapping}
-            if blob_patches:
-                for blob_key, blob_val in blob_patches.items():
-                    await conn.execute(
-                        "UPDATE posters SET search_blob = jsonb_set("
-                        "COALESCE(search_blob, '{}'::jsonb), $1, $2::jsonb"
-                        ") WHERE poster_id = $3",
-                        [blob_key],
-                        f'"{blob_val}"' if isinstance(blob_val, str) else str(blob_val),
-                        poster_id,
-                    )
-
-            # Update ticketing_url on posters table directly
-            if "ticketing_url" in patch:
-                await conn.execute(
-                    "UPDATE posters SET ticketing_url = $1 WHERE poster_id = $2",
-                    patch["ticketing_url"],
-                    poster_id,
-                )
-
-            # Update pricing in search_blob
+            # JSON-valued search_blob keys
+            blob_json_keys: dict[str, str] = {}
             if "pricing" in patch:
-                import json as _json
+                blob_json_keys["pricing"] = _json.dumps(patch["pricing"])
+            if "atmosphere_tags" in patch:
+                blob_json_keys["vibe_tags"] = _json.dumps(patch["atmosphere_tags"])
+            for flag in ("is_cancelled", "is_sold_out", "is_postponed"):
+                if flag in patch:
+                    blob_json_keys[flag] = "true" if patch[flag] else "false"
 
-                await conn.execute(
-                    "UPDATE posters SET search_blob = jsonb_set("
-                    "COALESCE(search_blob, '{}'::jsonb), $1, $2::jsonb"
-                    ") WHERE poster_id = $3",
-                    ["pricing"],
-                    _json.dumps(patch["pricing"]),
-                    poster_id,
-                )
+            blob_patches: dict[str, str] = {}
+            for patch_key, blob_key in blob_str_mapping.items():
+                if patch_key in patch:
+                    val = patch[patch_key]
+                    blob_patches[blob_key] = f'"{val}"' if isinstance(val, str) else str(val)
+            blob_patches.update(blob_json_keys)
 
-            # Stamp edit metadata
+            if blob_patches:
+                # Chain jsonb_set calls: jsonb_set(jsonb_set(base, k1, v1), k2, v2)...
+                expr = "COALESCE(search_blob, '{}'::jsonb)"
+                for blob_key, blob_val in blob_patches.items():
+                    expr = f"jsonb_set({expr}, ${pidx}, ${pidx + 1}::jsonb)"
+                    poster_params.append([blob_key])
+                    poster_params.append(blob_val)
+                    pidx += 2
+                poster_sets.append(f"search_blob = {expr}")
+
+            poster_params.append(poster_id)
             await conn.execute(
-                "UPDATE posters SET last_edited_by = $1, last_edited_at = NOW() WHERE poster_id = $2",
-                user_email,
-                poster_id,
+                f"UPDATE posters SET {', '.join(poster_sets)} WHERE poster_id = ${pidx}",  # noqa: S608
+                *poster_params,
             )
 
         logger.info(
@@ -567,6 +590,71 @@ async def patch_entity_description(
         request.entity_name,
         poster_id,
         user_email,
+    )
+    return JSONResponse(content={"status": "success"})
+
+
+class PatchEntityRequest(BaseModel):
+    """Unified entity patch: description, event_role, social_media."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    description: str | None = Field(None, max_length=5000)
+    event_role: str | None = Field(None, max_length=200)
+    social_media: dict[str, str] | None = None
+
+
+@router.patch("/api/poster/{poster_id}/entity/{entity_id}")
+async def patch_entity(
+    poster_id: str,
+    entity_id: int,
+    request: PatchEntityRequest,
+    user_email: str = Depends(verify_auth_token),
+) -> JSONResponse:
+    """Unified entity update by ID: description, event_role, social_media."""
+    await require_poster_owner(poster_id, user_email)
+
+    sets: list[str] = []
+    params: list[Any] = []
+    idx = 1
+
+    if request.description is not None:
+        sets.append(f"description = ${idx}")
+        params.append(request.description)
+        idx += 1
+    if request.event_role is not None:
+        sets.append(f"event_role = ${idx}")
+        params.append(request.event_role)
+        idx += 1
+    if request.social_media is not None:
+        import json as _json
+
+        sets.append(f"social_media = ${idx}::jsonb")
+        params.append(_json.dumps(request.social_media))
+        idx += 1
+
+    if not sets:
+        raise HTTPException(status_code=400, detail="No fields to update")
+
+    params.append(entity_id)
+    params.append(poster_id)
+
+    async with db.pool.acquire() as conn:
+        result = await conn.execute(
+            f"UPDATE entities SET {', '.join(sets)} "  # noqa: S608
+            f"WHERE entity_id = ${idx} AND poster_id = ${idx + 1}",
+            *params,
+        )
+
+    if result == "UPDATE 0":
+        raise HTTPException(status_code=404, detail="Entity not found on this poster")
+
+    logger.info(
+        "Updated entity %s on poster %s by %s: %s",
+        entity_id,
+        poster_id,
+        user_email,
+        list(request.model_dump(exclude_none=True).keys()),
     )
     return JSONResponse(content={"status": "success"})
 

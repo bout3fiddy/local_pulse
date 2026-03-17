@@ -805,21 +805,19 @@
     }
 
     .event-page-info {
-      padding: 24px 0 28px;
+      padding: 24px 0 16px;
       gap: 14px;
     }
+
 
     .event-page-title {
       font-size: 24px;
       line-height: 110%;
     }
 
-    .event-page-description {
-      display: none;
-    }
-
     .event-page-actions {
       gap: 8px;
+      align-self: stretch;
     }
 
     .event-page-btn-primary {
@@ -853,13 +851,13 @@
     }
 
     .event-page-section {
-      padding-top: 24px;
+      padding-top: 20px;
       padding-bottom: 24px;
       border-top: 1px solid rgba(31, 24, 20, 0.08);
     }
 
     .event-page-section:first-child {
-      border-top: none;
+      padding-top: 16px;
     }
 
     .event-page-sidebar {
@@ -1233,6 +1231,275 @@
     content: attr(data-placeholder);
     color: rgba(31, 24, 20, 0.3);
     pointer-events: none;
+  }
+
+  /* ---- Datetime input (edit mode) ---- */
+  .event-page-datetime-input {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 16px;
+    color: #1F1814;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid rgba(139, 69, 19, 0.3);
+    padding: 4px 2px;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+
+  .event-page-datetime-input:focus {
+    border-bottom-color: rgba(139, 69, 19, 0.6);
+  }
+
+  /* ---- Status flags ---- */
+  .event-page-status-flags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .event-page-status-badge {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 4px 10px;
+    border-radius: 9999px;
+  }
+
+  .event-page-status-badge--cancelled {
+    background: #FEE2E2;
+    color: #991B1B;
+  }
+
+  .event-page-status-badge--sold-out {
+    background: #FEF3C7;
+    color: #92400E;
+  }
+
+  .event-page-status-badge--postponed {
+    background: #E0E7FF;
+    color: #3730A3;
+  }
+
+  .event-page-status-toggle {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 4px 10px;
+    border-radius: 9999px;
+    border: none;
+    cursor: pointer;
+    background: #1F18140A;
+    color: #857A70;
+    box-shadow: inset 0 0 0 1px #1F181830;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+
+  .event-page-status-toggle.active {
+    background: #B2491F;
+    color: #FFFFFF;
+    box-shadow: none;
+  }
+
+  /* ---- Tag editing ---- */
+  .event-page-tag--editable {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .event-page-tag-remove {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: #8A7E74;
+    font-size: 14px;
+    line-height: 1;
+    padding: 0 2px;
+    transition: color 0.15s ease;
+  }
+
+  .event-page-tag-remove:hover {
+    color: #991B1B;
+  }
+
+  .event-page-tag--add {
+    cursor: pointer;
+    background: transparent;
+    border: 1px dashed #B8ADA3;
+    color: #8A7E74;
+    transition: border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .event-page-tag--add:hover {
+    border-color: #8A7E74;
+    color: #5A524A;
+  }
+
+  /* ---- Pricing editor (edit mode) ---- */
+  .event-page-pricing-editor {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .event-page-pricing-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: #5A524A;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .event-page-pricing-toggle input[type="checkbox"] {
+    accent-color: #B2491F;
+  }
+
+  .event-page-pricing-fields {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .event-page-pricing-input {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: #1F1814;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid rgba(139, 69, 19, 0.3);
+    padding: 4px 2px;
+    width: 80px;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+
+  .event-page-pricing-input:focus {
+    border-bottom-color: rgba(139, 69, 19, 0.6);
+  }
+
+  .event-page-pricing-currency {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: #5A524A;
+    background: #1F181808;
+    border: 1px solid #1F181824;
+    border-radius: 4px;
+    padding: 3px 6px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  /* ---- Ticketing URL editor (edit mode) ---- */
+  .event-page-ticketing-edit {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 38px;
+    border-radius: 9999px;
+    padding: 0 16px;
+    background: #1F181808;
+    box-shadow: inset 0 0 0 1px #1F181824;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .event-page-ticketing-edit-icon {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+    color: #8A7E74;
+  }
+
+  .event-page-ticketing-input {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: #1F1814;
+    background: transparent;
+    border: none;
+    outline: none;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .event-page-ticketing-input::placeholder {
+    color: rgba(31, 24, 20, 0.3);
+  }
+
+  /* ---- Entity sheet: social links editor ---- */
+  .entity-sheet-links-editor {
+    display: flex;
+    flex-direction: column;
+    padding: 16px 16px 0;
+    gap: 8px;
+  }
+
+  .entity-sheet-links-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    line-height: 12px;
+    color: #B2491F;
+  }
+
+  .entity-sheet-link-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .entity-sheet-link-key {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #8A7E74;
+    width: 80px;
+    flex-shrink: 0;
+  }
+
+  .entity-sheet-link-input {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: #1F1814;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid rgba(139, 69, 19, 0.2);
+    outline: none;
+    flex: 1;
+    min-width: 0;
+    padding: 4px 0;
+    transition: border-color 0.15s ease;
+  }
+
+  .entity-sheet-link-input:focus {
+    border-bottom-color: rgba(139, 69, 19, 0.5);
+  }
+
+  .entity-sheet-link-remove {
+    background: none;
+    border: none;
+    cursor: pointer;
+    color: #B8ADA3;
+    font-size: 16px;
+    padding: 0 4px;
+    transition: color 0.15s ease;
+  }
+
+  .entity-sheet-link-remove:hover {
+    color: #991B1B;
   }
 
   .event-page-poster-empty {

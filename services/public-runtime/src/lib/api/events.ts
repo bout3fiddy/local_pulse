@@ -79,6 +79,12 @@ export interface EventPatchPayload {
   location?: string;
   ticketing_url?: string;
   pricing?: Record<string, unknown>;
+  is_cancelled?: boolean;
+  is_sold_out?: boolean;
+  is_postponed?: boolean;
+  atmosphere_tags?: string[];
+  overall_theme?: string;
+  venue_city?: string;
 }
 
 /**
@@ -167,6 +173,24 @@ export async function patchEntityDescription(
   token: string
 ): Promise<void> {
   await api.patch(`/poster/${posterId}/entity-description`, { entity_name: entityName, description }, {
+    headers: requireAuthHeadersFromToken(token),
+  });
+}
+
+/** Unified entity patch by ID: description, event_role, social_media. */
+export interface EntityPatchPayload {
+  description?: string;
+  event_role?: string;
+  social_media?: Record<string, string>;
+}
+
+export async function patchEntity(
+  posterId: string,
+  entityId: string | number,
+  patch: EntityPatchPayload,
+  token: string
+): Promise<void> {
+  await api.patch(`/poster/${posterId}/entity/${entityId}`, patch, {
     headers: requireAuthHeadersFromToken(token),
   });
 }
