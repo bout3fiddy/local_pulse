@@ -14,6 +14,7 @@ import type { AuthConfig, AuthUser, AuthSession, UserProfile } from '@/types/aut
 
 const NOOP_CLEANUP = (): void => {};
 const TOKEN_REFRESH_BUFFER_MS = 60_000; // Refresh 1 minute before expiry
+const TRANSIENT_REFRESH_RETRY_MS = 5_000;
 
 /** Module-level signal: true when running with auth bypass (local dev mode). */
 const [authBypassed, setAuthBypassed] = createSignal(false);
@@ -159,10 +160,13 @@ function createAuthService(state: AuthStateStore): AuthService {
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let cachedConfig: AuthConfig | null = null;
 
-  const scheduleRefresh = (expiresIn: number): void => {
+  const scheduleRefreshInMs = (delayMs: number): void => {
     if (refreshTimer) clearTimeout(refreshTimer);
-    const refreshAtMs = Math.max(0, expiresIn * 1000 - TOKEN_REFRESH_BUFFER_MS);
-    refreshTimer = setTimeout(() => void doRefresh(), refreshAtMs);
+    refreshTimer = setTimeout(() => void doRefresh(), Math.max(0, delayMs));
+  };
+
+  const scheduleRefresh = (expiresIn: number): void => {
+    scheduleRefreshInMs(expiresIn * 1000 - TOKEN_REFRESH_BUFFER_MS);
   };
 
   const clearSession = (): void => {
@@ -194,7 +198,7 @@ function createAuthService(state: AuthStateStore): AuthService {
         clearSession();
       } else {
         // Transient error (network, 5xx) — retry instead of signing out.
-        scheduleRefresh(TOKEN_REFRESH_BUFFER_MS / 1000);
+        scheduleRefreshInMs(TRANSIENT_REFRESH_RETRY_MS);
       }
     }
   };

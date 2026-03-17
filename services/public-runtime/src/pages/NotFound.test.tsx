@@ -7,16 +7,16 @@ vi.mock('@solidjs/router', () => ({
   A: (props: { href: string; children: JSX.Element }) => (
     <a href={props.href}>{props.children}</a>
   ),
-  useLocation: () => ({ pathname: '/missing-page' }),
 }));
 
 describe('NotFound', () => {
-  it('renders a 404 message with the current path', () => {
+  it('renders the current empty-state copy', () => {
     render(() => <NotFound />);
 
-    expect(screen.getByText('404')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /page not found/i })).toBeInTheDocument();
-    expect(screen.getByText(/path: \/missing-page/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /go home/i })).toHaveAttribute('href', '/');
+    expect(screen.getByText(/page not found/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/doesn't exist or has been moved/i)
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /back to events/i })).toHaveAttribute('href', '/');
   });
 });

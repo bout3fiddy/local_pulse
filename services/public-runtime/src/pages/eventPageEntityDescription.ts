@@ -49,16 +49,16 @@ export function extractEntityDescriptionFromScript(script: string | null | undef
  * entity never shows conflicting copy on the same page.
  *
  * Precedence:
- * 1. Event-scoped copy extracted from the poster's compiled_pulse_script
- * 2. Persisted entity.description (if not raw social metadata)
+ * 1. Persisted entity.description (if not raw social metadata)
+ * 2. Event-scoped copy extracted from the poster's compiled_pulse_script
  * 3. SoundCloud description
  * 4. Spotify genres as a short bio line
  */
 export function resolveEntityDescription(entity: Entity, pulseScript: string | null | undefined): string | null {
-  const scriptDesc = extractEntityDescriptionFromScript(pulseScript, entity.name);
-  if (scriptDesc) return scriptDesc;
   const d = entity.description;
   if (d && !isRawSocialMetadata(d)) return d;
+  const scriptDesc = extractEntityDescriptionFromScript(pulseScript, entity.name);
+  if (scriptDesc) return scriptDesc;
   const scDesc = entity.soundcloud?.description;
   if (scDesc && typeof scDesc === 'string' && scDesc.length > 10 && !isRawSocialMetadata(scDesc)) return scDesc;
   const genres = entity.spotify?.genres;

@@ -25,6 +25,8 @@ export function useMediaEditState(props: {
   const originalServerIds = new Set<string>();
   // Pending file uploads keyed by local temp ID
   const pendingFiles = new Map<string, File>();
+  // When a local preview replaces a server item, keep the target server ID.
+  const replacementTargets = new Map<string, string>();
   // ObjectURLs for cleanup
   const objectUrls = new Map<string, string>();
 
@@ -40,12 +42,43 @@ export function useMediaEditState(props: {
 
   function initFromProps() {
     const media = props.media();
+    const previousPendingFiles = new Map(pendingFiles);
+    const previousReplacementTargets = new Map(replacementTargets);
+    const previousObjectUrls = new Map(objectUrls);
+
     setItems(media.map(toMediaItem));
     setSelectedId(null);
-    revokeAllUrls();
     pendingFiles.clear();
+    replacementTargets.clear();
     originalServerIds.clear();
-    media.forEach((m) => originalServerIds.add(m.id));
+    objectUrls.clear();
+
+    const retainedObjectUrlIds = new Set<string>();
+    media.forEach((m) => {
+      if (m.id.startsWith('local-')) {
+        const pendingFile = previousPendingFiles.get(m.id);
+        const objectUrl = previousObjectUrls.get(m.id);
+        if (pendingFile && objectUrl) {
+          pendingFiles.set(m.id, pendingFile);
+          objectUrls.set(m.id, objectUrl);
+          const replacementTarget = previousReplacementTargets.get(m.id);
+          if (replacementTarget) {
+            replacementTargets.set(m.id, replacementTarget);
+          }
+          retainedObjectUrlIds.add(m.id);
+          return;
+        }
+      }
+      if (!m.id.startsWith('local-')) {
+        originalServerIds.add(m.id);
+      }
+    });
+
+    for (const [id, url] of previousObjectUrls.entries()) {
+      if (!retainedObjectUrlIds.has(id)) {
+        URL.revokeObjectURL(url);
+      }
+    }
     setInitialized(true);
   }
 
@@ -78,6 +111,7 @@ export function useMediaEditState(props: {
     if (selectedId() === id) setSelectedId(null);
     if (pendingFiles.has(id)) {
       pendingFiles.delete(id);
+      replacementTargets.delete(id);
       const url = objectUrls.get(id);
       if (url) {
         URL.revokeObjectURL(url);
@@ -113,10 +147,12 @@ export function useMediaEditState(props: {
 
     const existing = items().find((m) => m.id === id);
     if (!existing) return;
+    const replacementTarget = replacementTargets.get(id) ?? (!id.startsWith('local-') ? id : null);
 
     // Clean up if replacing a pending upload
     if (pendingFiles.has(id)) {
       pendingFiles.delete(id);
+      replacementTargets.delete(id);
       const url = objectUrls.get(id);
       if (url) {
         URL.revokeObjectURL(url);
@@ -128,6 +164,9 @@ export function useMediaEditState(props: {
     const previewUrl = URL.createObjectURL(file);
     objectUrls.set(localId, previewUrl);
     pendingFiles.set(localId, file);
+    if (replacementTarget) {
+      replacementTargets.set(localId, replacementTarget);
+    }
 
     setItems((prev) =>
       prev.map((m) =>
@@ -157,19 +196,37 @@ export function useMediaEditState(props: {
     const snapshotItems = [...items()];
     const snapshotOriginalIds = new Set(originalServerIds);
     const snapshotFiles = new Map(pendingFiles);
+    const snapshotReplacementTargets = new Map(replacementTargets);
     const snapshotPosterId = props.posterId();
 
     return async () => {
       const token = getAccessToken();
       if (!token) throw new Error('Not authenticated');
 
-      const { deletePosterMedia, uploadPosterMedia, syncPosterMedia } =
+      const { deletePosterMedia, replacePosterMedia, uploadPosterMedia, syncPosterMedia } =
         await import('@/lib/api/events');
 
-      // 1. Delete server items that were removed or replaced (skip local-* IDs, ignore 404s)
-      const currentIds = new Set(snapshotItems.map((i) => i.id));
+      const resolvedIds = new Map<string, string>();
+      const currentIds = new Set(snapshotItems.map((item) => item.id));
+      const replacementOriginalIds = new Set(snapshotReplacementTargets.values());
+
+      // 1. Replace existing server items in place so failed uploads do not delete originals.
+      const replacementOps = snapshotItems
+        .filter((item) => snapshotFiles.has(item.id) && snapshotReplacementTargets.has(item.id))
+        .map(async (item) => {
+          const targetId = snapshotReplacementTargets.get(item.id)!;
+          const response = await replacePosterMedia(snapshotPosterId, targetId, snapshotFiles.get(item.id)!, {
+            media_type: item.media_type,
+            sort_order: item.sort_order,
+            is_primary: item.is_primary,
+          }, token);
+          resolvedIds.set(item.id, response.id);
+        });
+      await Promise.all(replacementOps);
+
+      // 2. Delete server items that were explicitly removed (ignore already-missing rows).
       const deleteOps = [...snapshotOriginalIds]
-        .filter((origId) => !origId.startsWith('local-') && !currentIds.has(origId))
+        .filter((origId) => !origId.startsWith('local-') && !currentIds.has(origId) && !replacementOriginalIds.has(origId))
         .map((origId) =>
           deletePosterMedia(snapshotPosterId, origId, token).catch((err: unknown) => {
             if ((err as { status?: number })?.status === 404) return;
@@ -178,42 +235,40 @@ export function useMediaEditState(props: {
         );
       await Promise.all(deleteOps);
 
-      // 2. Upload new files
+      // 3. Upload new additions after deletions have freed capacity.
       const uploadOps = snapshotItems
-        .filter((item) => snapshotFiles.has(item.id))
-        .map((item) =>
-          uploadPosterMedia(snapshotPosterId, snapshotFiles.get(item.id)!, {
+        .filter((item) => snapshotFiles.has(item.id) && !snapshotReplacementTargets.has(item.id))
+        .map(async (item) => {
+          const response = await uploadPosterMedia(snapshotPosterId, snapshotFiles.get(item.id)!, {
             media_type: item.media_type,
             sort_order: item.sort_order,
             is_primary: item.is_primary,
-          }, token),
-        );
+          }, token);
+          resolvedIds.set(item.id, response.id);
+        });
       await Promise.all(uploadOps);
 
-      // 3. Refresh to pick up server-assigned IDs
-      await props.onRefresh();
-
-      // 4. Sync primary for surviving server items if changed
-      const desiredPrimary = snapshotItems.find((i) => i.is_primary);
-      if (desiredPrimary && snapshotOriginalIds.has(desiredPrimary.id)) {
-        const refreshed = props.media();
-        const serverPrimary = refreshed.find((m) => m.is_primary);
-        if (!serverPrimary || serverPrimary.id !== desiredPrimary.id) {
-          const syncList = refreshed.map((m) => ({
-            id: m.id,
-            sort_order: m.sort_order,
-            is_primary: m.id === desiredPrimary.id,
-          }));
-          await syncPosterMedia(snapshotPosterId, syncList, token);
-          await props.onRefresh();
-        }
+      // 4. Sync the final order/primary against the exact desired snapshot.
+      if (snapshotItems.length > 0) {
+        await syncPosterMedia(
+          snapshotPosterId,
+          snapshotItems.map((item) => ({
+            id: resolvedIds.get(item.id) ?? item.id,
+            sort_order: item.sort_order,
+            is_primary: item.is_primary,
+          })),
+          token,
+        );
       }
+
+      await props.onRefresh();
     };
   }
 
   function reset() {
     revokeAllUrls();
     pendingFiles.clear();
+    replacementTargets.clear();
     originalServerIds.clear();
     setItems([]);
     setSelectedId(null);

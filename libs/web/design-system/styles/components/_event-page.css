@@ -263,6 +263,12 @@
     align-items: center;
     gap: 10px;
     padding-top: 6px;
+    flex-wrap: wrap;
+  }
+
+  .event-page-save-error {
+    width: 100%;
+    margin: 0 0 4px;
   }
 
   .event-page-btn-primary {
@@ -1233,6 +1239,26 @@
     pointer-events: none;
   }
 
+  .event-page-description-editor {
+    width: 100%;
+    min-height: 220px;
+    resize: vertical;
+    border: 1px solid rgba(31, 24, 20, 0.12);
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.82);
+    color: #1F1814;
+    font-family: 'Chivo', var(--font-sans);
+    font-size: 15px;
+    line-height: 170%;
+    padding: 16px 18px;
+    outline: none;
+  }
+
+  .event-page-description-editor:focus {
+    border-color: rgba(178, 73, 31, 0.45);
+    box-shadow: 0 0 0 3px rgba(178, 73, 31, 0.12);
+  }
+
   /* ---- Datetime input (edit mode) ---- */
   .event-page-datetime-input {
     font-family: var(--font-mono);
@@ -1457,6 +1483,26 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+
+  .entity-sheet-description-input {
+    width: 100%;
+    min-height: 120px;
+    resize: vertical;
+    border: 1px solid rgba(31, 24, 20, 0.12);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.9);
+    color: #1F1814;
+    font-family: 'Chivo', var(--font-sans);
+    font-size: 14px;
+    line-height: 160%;
+    padding: 12px 14px;
+    outline: none;
+  }
+
+  .entity-sheet-description-input:focus {
+    border-color: rgba(178, 73, 31, 0.45);
+    box-shadow: 0 0 0 3px rgba(178, 73, 31, 0.12);
   }
 
   .entity-sheet-link-key {

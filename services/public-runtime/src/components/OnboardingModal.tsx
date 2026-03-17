@@ -6,7 +6,9 @@ import AvatarPicker from '@/components/onboarding/AvatarPicker';
 import { MAX_CITIES, MIN_CITIES } from '@/constants/onboarding';
 import { useAvatarCrop } from '@/hooks/useAvatarCrop';
 import { useCityInput } from '@/hooks/useCityInput';
+import { LEGAL_CONTACT_EMAIL } from '@/content/legal/constants';
 import { updateUserProfile, uploadUserAvatar } from '@/lib/api/users';
+import { safeGetItem, safeSetItem } from '@/lib/safeStorage';
 import { getAccessToken, useAuth } from '@/stores/auth';
 
 type ModalTab = 'profile' | 'privacy';
@@ -68,6 +70,10 @@ function resolveDisplayAvatarUrl(
   return profileAvatarUrl;
 }
 
+function readAnalyticsConsent(): boolean {
+  return safeGetItem(ANALYTICS_STORAGE_KEY) !== 'false';
+}
+
 function OnboardingModal(props: OnboardingModalProps) {
   const { profile, refreshProfile } = useAuth();
   const [activeTab, setActiveTab] = createSignal<ModalTab>('profile');
@@ -75,9 +81,7 @@ function OnboardingModal(props: OnboardingModalProps) {
   const [saving, setSaving] = createSignal(false);
   const [errorMessage, setErrorMessage] = createSignal<string | null>(null);
   const [avatarRemoved, setAvatarRemoved] = createSignal(false);
-  const [analyticsEnabled, setAnalyticsEnabled] = createSignal(
-    localStorage.getItem(ANALYTICS_STORAGE_KEY) !== 'false'
-  );
+  const [analyticsEnabled, setAnalyticsEnabled] = createSignal(readAnalyticsConsent());
   const cityInput = useCityInput({
     maxCities: MAX_CITIES,
     onFocusInput: () => cityInputRef?.focus(),
@@ -98,7 +102,7 @@ function OnboardingModal(props: OnboardingModalProps) {
     avatarCrop.removeAvatar();
     setAvatarRemoved(false);
     setActiveTab('profile');
-    setAnalyticsEnabled(localStorage.getItem(ANALYTICS_STORAGE_KEY) !== 'false');
+    setAnalyticsEnabled(readAnalyticsConsent());
   };
 
   createEffect(
@@ -164,8 +168,14 @@ function OnboardingModal(props: OnboardingModalProps) {
   };
 
   const handlePrivacySave = () => {
-    localStorage.setItem(ANALYTICS_STORAGE_KEY, analyticsEnabled() ? 'true' : 'false');
+    safeSetItem(ANALYTICS_STORAGE_KEY, analyticsEnabled() ? 'true' : 'false');
     props.onOpenChange(false);
+  };
+
+  const handleDeleteMyData = () => {
+    if (typeof window === 'undefined') return;
+    const subject = encodeURIComponent('Delete my data');
+    window.location.href = `mailto:${LEGAL_CONTACT_EMAIL}?subject=${subject}`;
   };
 
   const handleCropSave = async () => {
@@ -357,7 +367,11 @@ function OnboardingModal(props: OnboardingModalProps) {
 
           <div class="flex-shrink-0">
             <div class="consent-actions">
-              <button type="button" class="consent-delete-btn">
+              <button
+                type="button"
+                class="consent-delete-btn"
+                onClick={handleDeleteMyData}
+              >
                 Delete my data
               </button>
               <div class="consent-actions-right">

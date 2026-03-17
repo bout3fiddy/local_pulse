@@ -81,13 +81,13 @@ describe('resolveEntityDescription', () => {
     'Lesse creates immersive sonic environments that blur genre boundaries.',
   ].join('\n');
 
-  it('prefers event-scoped pulse script description over polluted DB description', () => {
+  it('prefers persisted entity edits over pulse-script fallback copy', () => {
     const entity = makeEntity({
       name: 'Lesse',
-      description: 'The Lesse is a river in Belgium, a tributary of the Meuse.',
+      description: 'Updated artist bio from an explicit edit.',
     });
     const result = resolveEntityDescription(entity, script);
-    expect(result).toBe('Lesse creates immersive sonic environments that blur genre boundaries.');
+    expect(result).toBe('Updated artist bio from an explicit edit.');
   });
 
   it('falls back to entity.description when no script match', () => {
@@ -134,12 +134,12 @@ describe('resolveEntityDescription', () => {
   it('collapsed and expanded views get the same description (the core bug)', () => {
     const entity = makeEntity({
       name: 'Lesse',
-      description: 'The Lesse is a river in Belgium, a tributary of the Meuse.',
+      description: 'Updated artist bio from an explicit edit.',
     });
     // Both should resolve identically through the same function
     const collapsed = resolveEntityDescription(entity, script);
     const expanded = resolveEntityDescription(entity, script);
     expect(collapsed).toBe(expanded);
-    expect(collapsed).toBe('Lesse creates immersive sonic environments that blur genre boundaries.');
+    expect(collapsed).toBe('Updated artist bio from an explicit edit.');
   });
 });

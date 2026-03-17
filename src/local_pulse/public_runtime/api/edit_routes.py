@@ -1,6 +1,8 @@
 """Edit endpoints used by the frontend (ownership + Pulse Script updates)."""
 
+import json
 import logging
+import os
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -54,7 +56,7 @@ class PatchEventRequest(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    title: str | None = Field(None, max_length=500)
+    title: str | None = Field(None, min_length=1, max_length=500)
     description: str | None = Field(None, max_length=5000)
     event_datetime: str | None = Field(None, max_length=40)
     location: str | None = Field(None, max_length=500)
@@ -71,12 +73,7 @@ class PatchEventRequest(BaseModel):
 async def require_poster_owner(poster_id: str, user_email: str) -> None:
     """
     Ensure the user owns the poster, otherwise raise 403.
-
-    In LOCAL_MODE, ownership checks are bypassed so any authenticated
-    user can edit any poster (development super-auth).
     """
-    if shared_settings.local_mode:
-        return
     can_edit = await db.verify_poster_ownership(poster_id, user_email)
     if not can_edit:
         raise HTTPException(status_code=403, detail=OWNERSHIP_ERROR_MESSAGE)
@@ -164,11 +161,6 @@ async def can_edit_poster(
     @return: {can_edit: bool, reason: str}
     """
     try:
-        if shared_settings.local_mode:
-            return JSONResponse(
-                content={"can_edit": True, "reason": "LOCAL_MODE: super-auth enabled"}
-            )
-
         can_edit = await db.verify_poster_ownership(poster_id, user_email)
 
         if can_edit:
@@ -425,7 +417,12 @@ async def patch_event(
             raise HTTPException(status_code=409, detail="Poster is not ready for editing")
 
         # Collect non-None patch fields
-        patch: dict[str, Any] = request.model_dump(exclude_none=True)
+        patch: dict[str, Any] = request.model_dump(exclude_unset=True)
+
+        if "title" in patch and not patch["title"]:
+            raise HTTPException(status_code=400, detail="Title cannot be blank")
+        if patch.get("event_datetime") == "":
+            patch["event_datetime"] = None
 
         if not patch:
             raise HTTPException(status_code=400, detail="No fields to update")
@@ -444,7 +441,6 @@ async def patch_event(
                     "is_cancelled",
                     "is_sold_out",
                     "is_postponed",
-                    "overall_theme",
                 )
             }
             if event_fields:
@@ -461,8 +457,6 @@ async def patch_event(
 
             # Build a single UPDATE for the posters table:
             # column sets + chained search_blob jsonb_set + edit metadata
-            import json as _json
-
             poster_sets: list[str] = [
                 "last_edited_by = $1",
                 "last_edited_at = NOW()",
@@ -494,9 +488,9 @@ async def patch_event(
             # JSON-valued search_blob keys
             blob_json_keys: dict[str, str] = {}
             if "pricing" in patch:
-                blob_json_keys["pricing"] = _json.dumps(patch["pricing"])
+                blob_json_keys["pricing"] = json.dumps(patch["pricing"])
             if "atmosphere_tags" in patch:
-                blob_json_keys["vibe_tags"] = _json.dumps(patch["atmosphere_tags"])
+                blob_json_keys["vibe_tags"] = json.dumps(patch["atmosphere_tags"])
             for flag in ("is_cancelled", "is_sold_out", "is_postponed"):
                 if flag in patch:
                     blob_json_keys[flag] = "true" if patch[flag] else "false"
@@ -504,8 +498,7 @@ async def patch_event(
             blob_patches: dict[str, str] = {}
             for patch_key, blob_key in blob_str_mapping.items():
                 if patch_key in patch:
-                    val = patch[patch_key]
-                    blob_patches[blob_key] = f'"{val}"' if isinstance(val, str) else str(val)
+                    blob_patches[blob_key] = json.dumps(patch[patch_key])
             blob_patches.update(blob_json_keys)
 
             if blob_patches:
@@ -556,6 +549,7 @@ class PatchEntityDescriptionRequest(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
+    entity_id: int | None = None
     entity_name: str = Field(..., min_length=1, max_length=300)
     description: str = Field(..., max_length=5000)
 
@@ -570,16 +564,37 @@ async def patch_entity_description(
     await require_poster_owner(poster_id, user_email)
 
     async with db.pool.acquire() as conn:
+        target_entity_id = request.entity_id
+        if target_entity_id is None:
+            matches = await conn.fetch(
+                """
+                SELECT entity_id
+                FROM entities
+                WHERE poster_id = $1
+                  AND LOWER(TRIM(name)) = LOWER(TRIM($2))
+                """,
+                poster_id,
+                request.entity_name,
+            )
+            if not matches:
+                raise HTTPException(status_code=404, detail="Entity not found on this poster")
+            if len(matches) > 1:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Entity name is ambiguous; retry with entity_id",
+                )
+            target_entity_id = matches[0]["entity_id"]
+
         result = await conn.execute(
             """
             UPDATE entities
             SET description = $1
-            WHERE poster_id = $2
-              AND LOWER(TRIM(name)) = LOWER(TRIM($3))
+            WHERE entity_id = $2
+              AND poster_id = $3
             """,
             request.description,
+            target_entity_id,
             poster_id,
-            request.entity_name,
         )
 
     if result == "UPDATE 0":
@@ -812,6 +827,60 @@ def _serialize_poster_media_row(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+async def _cleanup_uploaded_media_object(object_path: str) -> None:
+    if shared_settings.local_mode:
+        from local_pulse.ingestion.core.storage_registry import get_storage_backend
+
+        get_storage_backend().delete_file(object_path)
+        return
+    await delete_storage_object(POSTER_MEDIA_BUCKET, object_path)
+
+
+async def _store_uploaded_media_object(
+    poster_id: str,
+    file: UploadFile,
+    media_type: str,
+) -> str:
+    try:
+        if media_type == "video":
+            suffix, content = await validate_video_upload(file)
+        else:
+            suffix, content = await validate_image_upload(file)
+    except (ImageValidationError, VideoValidationError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    object_path = f"posters/{poster_id}/{uuid4().hex}{suffix}"
+    content_type = file.content_type or "application/octet-stream"
+
+    temp_path: str | None = None
+    try:
+        if shared_settings.local_mode:
+            import tempfile
+
+            from local_pulse.ingestion.core.storage_registry import get_storage_backend
+
+            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+                tmp.write(content)
+                temp_path = tmp.name
+            storage_backend = get_storage_backend()
+            object_path = storage_backend.store_file(temp_path, object_path)
+        else:
+            await upload_storage_object(POSTER_MEDIA_BUCKET, object_path, content, content_type)
+    except Exception as exc:
+        logger.error("Failed to upload poster media: %s", exc, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to upload media") from exc
+    finally:
+        if temp_path:
+            try:
+                os.unlink(temp_path)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                logger.warning("Failed to delete temp upload file %s", temp_path, exc_info=True)
+
+    return object_path
+
+
 @router.post("/api/poster/{poster_id}/media")
 async def upload_poster_media(
     poster_id: str,
@@ -829,55 +898,31 @@ async def upload_poster_media(
 
     await require_poster_owner(poster_id, user_email)
 
-    async with db.pool.acquire() as conn:
-        counts = await conn.fetchrow(
-            """
-            SELECT COUNT(*) AS total,
-                   COUNT(*) FILTER (WHERE media_type = 'video') AS videos
-            FROM poster_media
-            WHERE poster_id = $1
-            """,
-            poster_id,
-        )
-
-    total_count = int(counts["total"] or 0) if counts else 0
-    video_count = int(counts["videos"] or 0) if counts else 0
-
-    if total_count + 1 > MAX_POSTER_MEDIA_FILES:
-        raise HTTPException(status_code=400, detail="Poster media limit reached")
-    if media_type == "video" and video_count + 1 > MAX_POSTER_VIDEO_FILES:
-        raise HTTPException(status_code=400, detail="Poster video limit reached")
-
-    try:
-        if media_type == "video":
-            suffix, content = await validate_video_upload(file)
-        else:
-            suffix, content = await validate_image_upload(file)
-    except (ImageValidationError, VideoValidationError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    object_path = f"posters/{poster_id}/{uuid4().hex}{suffix}"
-    content_type = file.content_type or "application/octet-stream"
-
-    try:
-        if shared_settings.local_mode:
-            import tempfile
-
-            from local_pulse.ingestion.core.storage_registry import get_storage_backend
-
-            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-                tmp.write(content)
-                tmp_path = tmp.name
-            storage_backend = get_storage_backend()
-            object_path = storage_backend.store_file(tmp_path, object_path)
-        else:
-            await upload_storage_object(POSTER_MEDIA_BUCKET, object_path, content, content_type)
-    except Exception as exc:
-        logger.error("Failed to upload poster media: %s", exc, exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to upload media") from exc
+    object_path = await _store_uploaded_media_object(poster_id, file, media_type)
 
     try:
         async with db.pool.acquire() as conn, conn.transaction():
+            await conn.execute(
+                "SELECT pg_advisory_xact_lock(hashtext($1))",
+                poster_id,
+            )
+            counts = await conn.fetchrow(
+                """
+                SELECT COUNT(*) AS total,
+                       COUNT(*) FILTER (WHERE media_type = 'video') AS videos
+                FROM poster_media
+                WHERE poster_id = $1
+                """,
+                poster_id,
+            )
+            total_count = int(counts["total"] or 0) if counts else 0
+            video_count = int(counts["videos"] or 0) if counts else 0
+
+            if total_count + 1 > MAX_POSTER_MEDIA_FILES:
+                raise HTTPException(status_code=400, detail="Poster media limit reached")
+            if media_type == "video" and video_count + 1 > MAX_POSTER_VIDEO_FILES:
+                raise HTTPException(status_code=400, detail="Poster video limit reached")
+
             if is_primary:
                 await conn.execute(
                     "UPDATE poster_media SET is_primary = FALSE WHERE poster_id = $1",
@@ -900,10 +945,139 @@ async def upload_poster_media(
             if not row:
                 raise HTTPException(status_code=500, detail="Failed to create media record")
     except HTTPException:
+        try:
+            await _cleanup_uploaded_media_object(object_path)
+        except Exception:
+            logger.warning(
+                "Failed to clean up uploaded media object %s after request failure",
+                object_path,
+                exc_info=True,
+            )
         raise
     except Exception as exc:
         logger.error("Failed to insert poster media: %s", exc, exc_info=True)
+        try:
+            await _cleanup_uploaded_media_object(object_path)
+        except Exception:
+            logger.warning(
+                "Failed to clean up uploaded media object %s after DB failure",
+                object_path,
+                exc_info=True,
+            )
         raise HTTPException(status_code=500, detail="Failed to upload media") from exc
+
+    return JSONResponse(content=_serialize_poster_media_row(dict(row)))
+
+
+@router.post("/api/poster/{poster_id}/media/{media_id}/replace")
+async def replace_poster_media(
+    poster_id: str,
+    media_id: UUID,
+    file: UploadFile = File(...),  # noqa: B008
+    media_type: str = Form(...),
+    sort_order: int = Form(0),
+    *,
+    is_primary: bool = Form(default=False),
+    user_email: str = Depends(verify_auth_token),  # noqa: B008
+) -> JSONResponse:
+    """Replace a single published-poster media item without deleting it first."""
+    media_type = _validate_media_type(media_type)
+    if sort_order < 0:
+        raise HTTPException(status_code=400, detail="Sort order must be >= 0")
+
+    await require_poster_owner(poster_id, user_email)
+
+    object_path = await _store_uploaded_media_object(poster_id, file, media_type)
+
+    old_paths: list[str] = []
+    try:
+        async with db.pool.acquire() as conn, conn.transaction():
+            await conn.execute(
+                "SELECT pg_advisory_xact_lock(hashtext($1))",
+                poster_id,
+            )
+            existing_row = await conn.fetchrow(
+                """
+                SELECT storage_path, preview_path
+                FROM poster_media
+                WHERE id = $1 AND poster_id = $2
+                FOR UPDATE
+                """,
+                media_id,
+                poster_id,
+            )
+            if not existing_row:
+                raise HTTPException(status_code=404, detail="Media item not found")
+
+            if is_primary:
+                await conn.execute(
+                    "UPDATE poster_media SET is_primary = FALSE WHERE poster_id = $1",
+                    poster_id,
+                )
+
+            row = await conn.fetchrow(
+                """
+                UPDATE poster_media
+                SET media_type = $1,
+                    storage_path = $2,
+                    preview_path = NULL,
+                    width = NULL,
+                    height = NULL,
+                    duration_seconds = NULL,
+                    sort_order = $3,
+                    is_primary = $4
+                WHERE id = $5 AND poster_id = $6
+                RETURNING id, poster_id, media_type, storage_path, preview_path,
+                          sort_order, is_primary, width, height, duration_seconds
+                """,
+                media_type,
+                object_path,
+                sort_order,
+                is_primary,
+                media_id,
+                poster_id,
+            )
+            if not row:
+                raise HTTPException(status_code=500, detail="Failed to replace media record")
+
+            existing_media = dict(existing_row)
+            old_paths = [
+                path
+                for path in [existing_media.get("storage_path"), existing_media.get("preview_path")]
+                if path and path != object_path
+            ]
+    except HTTPException:
+        try:
+            await _cleanup_uploaded_media_object(object_path)
+        except Exception:
+            logger.warning(
+                "Failed to clean up uploaded replacement object %s after request failure",
+                object_path,
+                exc_info=True,
+            )
+        raise
+    except Exception as exc:
+        logger.error("Failed to replace poster media: %s", exc, exc_info=True)
+        try:
+            await _cleanup_uploaded_media_object(object_path)
+        except Exception:
+            logger.warning(
+                "Failed to clean up uploaded replacement object %s after DB failure",
+                object_path,
+                exc_info=True,
+            )
+        raise HTTPException(status_code=500, detail="Failed to upload media") from exc
+
+    for path in old_paths:
+        try:
+            await _cleanup_uploaded_media_object(path)
+        except Exception:
+            logger.warning(
+                "Failed to delete replaced media object %s for poster %s",
+                path,
+                poster_id,
+                exc_info=True,
+            )
 
     return JSONResponse(content=_serialize_poster_media_row(dict(row)))
 
@@ -934,6 +1108,11 @@ async def sync_poster_media(
 
         if not requested_ids.issubset(existing_ids):
             raise HTTPException(status_code=404, detail="Media item not found")
+        if requested_ids != existing_ids:
+            raise HTTPException(
+                status_code=400,
+                detail="Sync payload must include every media item for the poster",
+            )
 
         async with conn.transaction():
             await conn.execute(
@@ -997,3 +1176,4 @@ async def delete_poster_media(
                 poster_id,
                 exc_info=True,
             )
+    return JSONResponse(content={"status": "success"})

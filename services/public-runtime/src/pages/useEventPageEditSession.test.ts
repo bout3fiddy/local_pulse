@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createRoot } from 'solid-js';
 import { useEventPageEditSession } from './useEventPageEditSession';
+import { patchEventDetail } from '@/lib/api/events';
 
 vi.mock('@/stores/auth', () => ({
   getAccessToken: vi.fn(() => 'test-token'),
@@ -11,6 +12,10 @@ vi.mock('@/lib/api/events', () => ({
 }));
 
 describe('useEventPageEditSession', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   function createSession(detail: () => any = () => null) {
     let session!: ReturnType<typeof useEventPageEditSession>;
     createRoot((dispose) => {
@@ -55,5 +60,25 @@ describe('useEventPageEditSession', () => {
     session.exitEditMode();
     expect(session.draft().title).toBeUndefined();
     expect(session.dirty()).toBe(false);
+  });
+
+  it('does not dispatch concurrent saves while one is already in flight', async () => {
+    let resolveSave!: () => void;
+    const mockedPatchEventDetail = patchEventDetail as ReturnType<typeof vi.fn>;
+    mockedPatchEventDetail.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveSave = () => resolve({} as any); })
+    );
+
+    const session = createSession();
+    session.enterEditMode();
+    session.updateDraft('title', 'New Title');
+
+    const firstSave = session.save();
+    const secondSave = session.save();
+
+    expect(patchEventDetail).toHaveBeenCalledTimes(1);
+
+    resolveSave();
+    await Promise.all([firstSave, secondSave]);
   });
 });

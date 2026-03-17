@@ -95,7 +95,9 @@ describe('OnboardingModal', () => {
     render(() => <OnboardingModal open={true} onOpenChange={vi.fn()} />);
 
     expect(screen.getByText('Tell us about you')).toBeInTheDocument();
-    expect(screen.getByText(/Add your name, cities you're interested in/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Personalize your experience so we can recommend events near you/i)
+    ).toBeInTheDocument();
   });
 
   it('closes when close button is clicked and crop modal is not open', () => {

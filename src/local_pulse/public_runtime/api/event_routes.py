@@ -32,6 +32,7 @@ from local_pulse.shared.auth import get_optional_user
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+PRIVATE_EVENT_DETAIL_CACHE_CONTROL = "private, no-store"
 
 
 class BatchEventsRequest(BaseModel):
@@ -107,6 +108,12 @@ def _events_cache_control() -> str:
         EVENTS_CACHE_MAX_AGE_SECONDS,
         EVENTS_CACHE_SWR_SECONDS,
     )
+
+
+def _event_detail_cache_control(user_email: str | None) -> str:
+    if user_email:
+        return PRIVATE_EVENT_DETAIL_CACHE_CONTROL
+    return _events_cache_control()
 
 
 @router.post("/api/events/batch")
@@ -271,7 +278,10 @@ async def get_spa_event_detail(
             poster_id,
             len(response_data.get("performers", [])),
         )
-        return json_with_cache(response_data, cache_control=_events_cache_control())
+        return json_with_cache(
+            response_data,
+            cache_control=_event_detail_cache_control(user_email),
+        )
 
     return await run_timed_json_route(
         fetch_data=_fetch_event_detail,
@@ -318,7 +328,10 @@ async def get_spa_event_detail_by_slug(
             poster_id,
             len(response_data.get("performers", [])),
         )
-        return json_with_cache(response_data, cache_control=_events_cache_control())
+        return json_with_cache(
+            response_data,
+            cache_control=_event_detail_cache_control(user_email),
+        )
 
     return await run_timed_json_route(
         fetch_data=_fetch_event_detail_by_slug,

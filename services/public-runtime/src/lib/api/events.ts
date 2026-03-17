@@ -75,7 +75,7 @@ export async function fetchEventDetailsBatch(
 export interface EventPatchPayload {
   title?: string;
   description?: string;
-  event_datetime?: string;
+  event_datetime?: string | null;
   location?: string;
   ticketing_url?: string;
   pricing?: Record<string, unknown>;
@@ -135,6 +135,30 @@ export async function uploadPosterMedia(
   formData.append('is_primary', options.is_primary ? 'true' : 'false');
 
   return api.upload<PosterMediaResponse>(`/poster/${posterId}/media`, formData, {
+    headers: requireAuthHeadersFromToken(token),
+    timeout: 60000,
+  });
+}
+
+export async function replacePosterMedia(
+  posterId: string,
+  mediaId: string,
+  file: File,
+  options: { media_type: 'image' | 'video'; sort_order: number; is_primary: boolean },
+  token: string
+): Promise<PosterMediaResponse> {
+  const contentType = file.type || 'application/octet-stream';
+  const safeFile = new File([file], file.name.replace(/[^a-zA-Z0-9._-]/g, '_'), {
+    type: contentType,
+  });
+
+  const formData = new FormData();
+  formData.append('file', safeFile);
+  formData.append('media_type', options.media_type);
+  formData.append('sort_order', String(options.sort_order));
+  formData.append('is_primary', options.is_primary ? 'true' : 'false');
+
+  return api.upload<PosterMediaResponse>(`/poster/${posterId}/media/${mediaId}/replace`, formData, {
     headers: requireAuthHeadersFromToken(token),
     timeout: 60000,
   });

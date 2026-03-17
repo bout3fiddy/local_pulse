@@ -11,9 +11,9 @@ import {
 } from './modalPrimitives';
 
 describe('modalPrimitives', () => {
-  it('uses rounded modal surfaces by default', () => {
-    expect(MODAL_SURFACE_BASE_CLASS).toContain('rounded');
-    expect(MODAL_SURFACE_BASE_CLASS).not.toContain('rounded-lg');
+  it('uses the shared modal surface class by default', () => {
+    expect(MODAL_SURFACE_BASE_CLASS).toContain('modal-content');
+    expect(MODAL_SURFACE_BASE_CLASS).toContain('border');
   });
 
   describe('surface class presets', () => {

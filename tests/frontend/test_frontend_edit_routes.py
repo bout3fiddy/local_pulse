@@ -15,6 +15,7 @@ os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
 from local_pulse.public_runtime.api.edit_routes import (
     PatchEventRequest,
+    PatchEntityDescriptionRequest,
     PosterMediaSyncItem,
     PosterMediaSyncRequest,
     UpdatePulseScriptRequest,
@@ -23,9 +24,12 @@ from local_pulse.public_runtime.api.edit_routes import (
     delete_poster_media,
     get_my_posters,
     get_poster_status,
+    patch_entity_description,
     patch_event,
+    replace_poster_media,
     require_poster_owner,
     sync_poster_media,
+    upload_poster_media,
     update_pulse_script,
 )
 
@@ -936,6 +940,81 @@ async def test_patch_event_returns_404_for_missing_poster() -> None:
     assert exc_info.value.status_code == 404
 
 
+@pytest.mark.asyncio
+async def test_patch_event_rejects_explicit_null_title() -> None:
+    request = PatchEventRequest.model_validate({"title": None})
+
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(),
+        ),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value={"status": STATUS_COMPILED}),
+        ),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await patch_event(POSTER_ID, request, user_email=USER_EMAIL)
+
+    assert exc_info.value.status_code == 400
+    assert exc_info.value.detail == "Title cannot be blank"
+
+
+@pytest.mark.asyncio
+async def test_patch_event_updates_overall_theme_only_on_posters_table() -> None:
+    conn, pool = _build_edit_pool()
+    request = PatchEventRequest(overall_theme="Industrial")
+
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(),
+        ),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value={"status": STATUS_COMPILED}),
+        ),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.get_event_detail",
+            new=AsyncMock(return_value=None),
+        ),
+    ):
+        await patch_event(POSTER_ID, request, user_email=USER_EMAIL)
+
+    executed_queries = [call.args[0] for call in conn.execute.await_args_list]
+    assert not any("UPDATE events SET overall_theme" in query for query in executed_queries)
+    assert any("UPDATE posters SET" in query for query in executed_queries)
+
+
+@pytest.mark.asyncio
+async def test_patch_entity_description_rejects_ambiguous_entity_name() -> None:
+    request = PatchEntityDescriptionRequest(
+        entity_name="Shared Name",
+        description="Updated description",
+    )
+    conn = MagicMock()
+    conn.fetch = AsyncMock(return_value=[{"entity_id": 1}, {"entity_id": 2}])
+    pool = MagicMock()
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
+
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(),
+        ),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await patch_entity_description(POSTER_ID, request, user_email=USER_EMAIL)
+
+    assert exc_info.value.status_code == 409
+
+
 # ---- Published-poster media mutation tests ----
 
 
@@ -985,6 +1064,39 @@ async def test_sync_poster_media_empty_is_noop() -> None:
 
 
 @pytest.mark.asyncio
+async def test_sync_poster_media_rejects_partial_payload() -> None:
+    conn, pool = _build_edit_pool()
+    conn.fetch = AsyncMock(
+        return_value=[
+            {"id": UUID("00000000-0000-0000-0000-000000000010")},
+            {"id": UUID("00000000-0000-0000-0000-000000000011")},
+        ]
+    )
+    request = PosterMediaSyncRequest(
+        media=[
+            PosterMediaSyncItem(
+                id=UUID("00000000-0000-0000-0000-000000000010"),
+                sort_order=0,
+                is_primary=True,
+            )
+        ]
+    )
+
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(),
+        ),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await sync_poster_media(POSTER_ID, request, user_email=USER_EMAIL)
+
+    assert exc_info.value.status_code == 400
+    assert "include every media item" in exc_info.value.detail
+
+
+@pytest.mark.asyncio
 async def test_delete_poster_media_rejects_non_owner() -> None:
     media_id = UUID("00000000-0000-0000-0000-000000000002")
     with (
@@ -1019,3 +1131,234 @@ async def test_delete_poster_media_returns_404_for_missing() -> None:
     ):
         await delete_poster_media(POSTER_ID, media_id, user_email=USER_EMAIL)
     assert exc_info.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_delete_poster_media_returns_success_payload() -> None:
+    media_id = UUID("00000000-0000-0000-0000-000000000012")
+    conn = MagicMock()
+    conn.fetchrow = AsyncMock(
+        return_value={"storage_path": "media/storage.jpg", "preview_path": None}
+    )
+    pool = MagicMock()
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
+
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(),
+        ),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.delete_storage_object",
+            new=AsyncMock(),
+        ),
+    ):
+        response = await delete_poster_media(POSTER_ID, media_id, user_email=USER_EMAIL)
+
+    payload = json.loads(response.body)
+    assert payload == {"status": "success"}
+
+
+@pytest.mark.asyncio
+async def test_upload_poster_media_cleans_up_uploaded_object_after_insert_failure() -> None:
+    conn = MagicMock()
+    conn.execute = AsyncMock()
+    conn.fetchrow = AsyncMock(
+        side_effect=[
+            {"total": 0, "videos": 0},
+            RuntimeError("insert failed"),
+        ]
+    )
+    transaction_context = AsyncMock()
+    transaction_context.__aenter__.return_value = None
+    transaction_context.__aexit__.return_value = None
+    conn.transaction.return_value = transaction_context
+    pool = MagicMock()
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
+    delete_storage_object_mock = AsyncMock()
+
+    file = MagicMock()
+    file.content_type = "image/jpeg"
+
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(),
+        ),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.validate_image_upload",
+            new=AsyncMock(return_value=(".jpg", b"image-bytes")),
+        ),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.upload_storage_object",
+            new=AsyncMock(),
+        ),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.delete_storage_object",
+            delete_storage_object_mock,
+        ),
+        patch.object(
+            __import__("local_pulse.public_runtime.api.edit_routes", fromlist=["shared_settings"]).shared_settings,
+            "local_mode",
+            False,
+        ),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await upload_poster_media(
+            POSTER_ID,
+            file=file,
+            media_type="image",
+            sort_order=0,
+            is_primary=True,
+            user_email=USER_EMAIL,
+        )
+
+    assert exc_info.value.status_code == 500
+    delete_storage_object_mock.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_replace_poster_media_updates_row_without_deleting_first() -> None:
+    media_id = UUID("00000000-0000-0000-0000-000000000012")
+    module = __import__("local_pulse.public_runtime.api.edit_routes", fromlist=["POSTER_MEDIA_BUCKET"])
+    conn = MagicMock()
+    conn.execute = AsyncMock()
+    conn.fetchrow = AsyncMock(
+        side_effect=[
+            {"storage_path": "media/original.jpg", "preview_path": "media/original-preview.jpg"},
+            {
+                "id": media_id,
+                "poster_id": UUID(POSTER_ID),
+                "media_type": "image",
+                "storage_path": "media/replacement.jpg",
+                "preview_path": None,
+                "sort_order": 1,
+                "is_primary": True,
+                "width": None,
+                "height": None,
+                "duration_seconds": None,
+            },
+        ]
+    )
+    transaction_context = AsyncMock()
+    transaction_context.__aenter__.return_value = None
+    transaction_context.__aexit__.return_value = None
+    conn.transaction.return_value = transaction_context
+    pool = MagicMock()
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
+    delete_storage_object_mock = AsyncMock()
+    upload_storage_object_mock = AsyncMock()
+
+    file = MagicMock()
+    file.content_type = "image/jpeg"
+
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(),
+        ),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.validate_image_upload",
+            new=AsyncMock(return_value=(".jpg", b"image-bytes")),
+        ),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.upload_storage_object",
+            upload_storage_object_mock,
+        ),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.delete_storage_object",
+            delete_storage_object_mock,
+        ),
+        patch.object(
+            __import__("local_pulse.public_runtime.api.edit_routes", fromlist=["shared_settings"]).shared_settings,
+            "local_mode",
+            False,
+        ),
+    ):
+        response = await replace_poster_media(
+            POSTER_ID,
+            media_id,
+            file=file,
+            media_type="image",
+            sort_order=1,
+            is_primary=True,
+            user_email=USER_EMAIL,
+        )
+
+    payload = json.loads(response.body)
+    assert payload["id"] == str(media_id)
+    upload_storage_object_mock.assert_awaited_once()
+    delete_storage_object_mock.assert_any_await(module.POSTER_MEDIA_BUCKET, "media/original.jpg")
+    delete_storage_object_mock.assert_any_await(module.POSTER_MEDIA_BUCKET, "media/original-preview.jpg")
+    assert delete_storage_object_mock.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_replace_poster_media_cleans_up_new_upload_when_target_missing() -> None:
+    media_id = UUID("00000000-0000-0000-0000-000000000013")
+    conn = MagicMock()
+    conn.execute = AsyncMock()
+    conn.fetchrow = AsyncMock(return_value=None)
+    transaction_context = AsyncMock()
+    transaction_context.__aenter__.return_value = None
+    transaction_context.__aexit__.return_value = None
+    conn.transaction.return_value = transaction_context
+    pool = MagicMock()
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
+    delete_storage_object_mock = AsyncMock()
+
+    file = MagicMock()
+    file.content_type = "image/jpeg"
+
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(),
+        ),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.validate_image_upload",
+            new=AsyncMock(return_value=(".jpg", b"image-bytes")),
+        ),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.upload_storage_object",
+            new=AsyncMock(),
+        ),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.delete_storage_object",
+            delete_storage_object_mock,
+        ),
+        patch.object(
+            __import__("local_pulse.public_runtime.api.edit_routes", fromlist=["shared_settings"]).shared_settings,
+            "local_mode",
+            False,
+        ),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await replace_poster_media(
+            POSTER_ID,
+            media_id,
+            file=file,
+            media_type="image",
+            sort_order=0,
+            is_primary=False,
+            user_email=USER_EMAIL,
+        )
+
+    assert exc_info.value.status_code == 404
+    delete_storage_object_mock.assert_awaited_once()

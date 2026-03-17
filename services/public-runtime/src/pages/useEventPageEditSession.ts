@@ -10,7 +10,7 @@ export type EditStatus = 'idle' | 'saving' | 'saved' | 'error';
 export interface EventDraft {
   title?: string;
   description?: string;
-  event_datetime?: string;
+  event_datetime?: string | null;
   location?: string;
   ticketing_url?: string;
   pricing?: Record<string, unknown>;
@@ -67,7 +67,6 @@ export function useEventPageEditSession(
     setDirty(false);
     setStatus('idle');
     setErrorMessage(null);
-    preSaveHooks.length = 0;
   }
 
   function updateDraft<K extends keyof EventDraft>(field: K, value: EventDraft[K]) {
@@ -77,13 +76,21 @@ export function useEventPageEditSession(
 
   async function save() {
     const id = posterId();
-    if (!id || !dirty()) return;
+    if (!id || !dirty() || status() === 'saving') return;
 
     const token = getAccessToken();
     if (!token) {
       setStatus('error');
       setErrorMessage('Not authenticated');
       return;
+    }
+
+    if (typeof document !== 'undefined') {
+      const activeElement = document.activeElement;
+      if (activeElement instanceof HTMLElement && activeElement !== document.body) {
+        activeElement.blur();
+        await Promise.resolve();
+      }
     }
 
     setStatus('saving');
@@ -109,6 +116,7 @@ export function useEventPageEditSession(
         if (patch.title && navigate && updated?.event) {
           const summary = createEventSummaryFromDetail(updated as EventDetail);
           const newPath = createEventPath(summary);
+          await onSaveSuccess();
           setStatus('idle');
           exitEditMode();
           navigate(newPath);
