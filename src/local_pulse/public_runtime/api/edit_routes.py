@@ -3,12 +3,13 @@
 import json
 import logging
 import os
+from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from local_pulse.pipeline.compiler.search_blob_extractor import extract_search_blob
 from local_pulse.public_runtime.api.auth import verify_auth_token
@@ -68,6 +69,19 @@ class PatchEventRequest(BaseModel):
     atmosphere_tags: list[str] | None = None
     overall_theme: str | None = Field(None, max_length=200)
     venue_city: str | None = Field(None, max_length=200)
+
+    @field_validator("event_datetime")
+    @classmethod
+    def validate_event_datetime(cls, value: str | None) -> str | None:
+        if value in (None, ""):
+            return value
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("event_datetime must be a valid ISO-8601 datetime") from exc
+        if parsed.tzinfo is None:
+            raise ValueError("event_datetime must include timezone information")
+        return parsed.isoformat()
 
 
 async def require_poster_owner(poster_id: str, user_email: str) -> None:
@@ -998,7 +1012,7 @@ async def replace_poster_media(
             )
             existing_row = await conn.fetchrow(
                 """
-                SELECT storage_path, preview_path
+                SELECT media_type, storage_path, preview_path
                 FROM poster_media
                 WHERE id = $1 AND poster_id = $2
                 FOR UPDATE
@@ -1008,6 +1022,20 @@ async def replace_poster_media(
             )
             if not existing_row:
                 raise HTTPException(status_code=404, detail="Media item not found")
+
+            existing_media = dict(existing_row)
+            if media_type == "video" and existing_media.get("media_type") != "video":
+                counts = await conn.fetchrow(
+                    """
+                    SELECT COUNT(*) FILTER (WHERE media_type = 'video') AS videos
+                    FROM poster_media
+                    WHERE poster_id = $1
+                    """,
+                    poster_id,
+                )
+                video_count = int(counts["videos"] or 0) if counts else 0
+                if video_count + 1 > MAX_POSTER_VIDEO_FILES:
+                    raise HTTPException(status_code=400, detail="Poster video limit reached")
 
             if is_primary:
                 await conn.execute(
@@ -1040,7 +1068,6 @@ async def replace_poster_media(
             if not row:
                 raise HTTPException(status_code=500, detail="Failed to replace media record")
 
-            existing_media = dict(existing_row)
             old_paths = [
                 path
                 for path in [existing_media.get("storage_path"), existing_media.get("preview_path")]

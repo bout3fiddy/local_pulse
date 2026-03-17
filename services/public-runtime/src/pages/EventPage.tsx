@@ -21,6 +21,7 @@ import CalendarModal from '@/components/CalendarModal';
 import LikeButton from '@/components/LikeButton';
 import { ErrorMessage, Spinner } from '@/components/ui';
 import { checkCanEdit } from '@/lib/api';
+import { storeSignalValue } from '@/lib/storeSignalValue';
 import {
   normalizeRichTextParagraph,
   renderInlineMarkdown,
@@ -1381,7 +1382,7 @@ function EventPage() {
           media={stagedMedia() ?? detail()?.poster_media ?? []}
           onRefresh={async () => { await refetchDetail(); }}
           onMediaDirty={() => editSession.markDirty()}
-          registerCommit={setMediaCommit}
+          registerCommit={(commit) => storeSignalValue(setMediaCommit, commit)}
           onStagePreview={setStagedMedia}
           onClearPreview={() => {
             setStagedMedia(null);

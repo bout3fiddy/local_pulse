@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
@@ -961,6 +962,13 @@ async def test_patch_event_rejects_explicit_null_title() -> None:
     assert exc_info.value.detail == "Title cannot be blank"
 
 
+def test_patch_event_request_rejects_invalid_event_datetime() -> None:
+    with pytest.raises(ValidationError) as exc_info:
+        PatchEventRequest(event_datetime="not-a-date")
+
+    assert "event_datetime must be a valid ISO-8601 datetime" in str(exc_info.value)
+
+
 @pytest.mark.asyncio
 async def test_patch_event_updates_overall_theme_only_on_posters_table() -> None:
     conn, pool = _build_edit_pool()
@@ -1233,7 +1241,11 @@ async def test_replace_poster_media_updates_row_without_deleting_first() -> None
     conn.execute = AsyncMock()
     conn.fetchrow = AsyncMock(
         side_effect=[
-            {"storage_path": "media/original.jpg", "preview_path": "media/original-preview.jpg"},
+            {
+                "media_type": "image",
+                "storage_path": "media/original.jpg",
+                "preview_path": "media/original-preview.jpg",
+            },
             {
                 "id": media_id,
                 "poster_id": UUID(POSTER_ID),
@@ -1303,6 +1315,80 @@ async def test_replace_poster_media_updates_row_without_deleting_first() -> None
     delete_storage_object_mock.assert_any_await(module.POSTER_MEDIA_BUCKET, "media/original.jpg")
     delete_storage_object_mock.assert_any_await(module.POSTER_MEDIA_BUCKET, "media/original-preview.jpg")
     assert delete_storage_object_mock.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_replace_poster_media_rejects_video_quota_overflow() -> None:
+    media_id = UUID("00000000-0000-0000-0000-000000000014")
+    conn = MagicMock()
+    conn.execute = AsyncMock()
+    conn.fetchrow = AsyncMock(
+        side_effect=[
+            {
+                "media_type": "image",
+                "storage_path": "media/original.jpg",
+                "preview_path": None,
+            },
+            {"videos": 1},
+        ]
+    )
+    transaction_context = AsyncMock()
+    transaction_context.__aenter__.return_value = None
+    transaction_context.__aexit__.return_value = None
+    conn.transaction.return_value = transaction_context
+    pool = MagicMock()
+    acquire_context = AsyncMock()
+    acquire_context.__aenter__.return_value = conn
+    acquire_context.__aexit__.return_value = None
+    pool.acquire.return_value = acquire_context
+    delete_storage_object_mock = AsyncMock()
+
+    file = MagicMock()
+    file.content_type = "video/mp4"
+
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(),
+        ),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.validate_video_upload",
+            new=AsyncMock(return_value=(".mp4", b"video-bytes")),
+        ),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.upload_storage_object",
+            new=AsyncMock(),
+        ),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.delete_storage_object",
+            delete_storage_object_mock,
+        ),
+        patch.object(
+            __import__("local_pulse.public_runtime.api.edit_routes", fromlist=["shared_settings"]).shared_settings,
+            "local_mode",
+            False,
+        ),
+        patch.object(
+            __import__("local_pulse.public_runtime.api.edit_routes", fromlist=["MAX_POSTER_VIDEO_FILES"]),
+            "MAX_POSTER_VIDEO_FILES",
+            1,
+        ),
+        pytest.raises(HTTPException) as exc_info,
+    ):
+        await replace_poster_media(
+            POSTER_ID,
+            media_id,
+            file=file,
+            media_type="video",
+            sort_order=0,
+            is_primary=False,
+            user_email=USER_EMAIL,
+        )
+
+    assert exc_info.value.status_code == 400
+    assert exc_info.value.detail == "Poster video limit reached"
+    delete_storage_object_mock.assert_awaited_once()
 
 
 @pytest.mark.asyncio
