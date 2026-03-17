@@ -656,10 +656,8 @@ async def patch_entity(
         params.append(request.event_role)
         idx += 1
     if request.social_media is not None:
-        import json as _json
-
         sets.append(f"social_media = ${idx}::jsonb")
-        params.append(_json.dumps(request.social_media))
+        params.append(json.dumps(request.social_media))
         idx += 1
 
     if not sets:
@@ -1125,9 +1123,13 @@ async def sync_poster_media(
     if primary_count != 1:
         raise HTTPException(status_code=400, detail="Exactly one primary media item required")
 
-    async with db.pool.acquire() as conn:
+    async with db.pool.acquire() as conn, conn.transaction():
+        await conn.execute(
+            "SELECT pg_advisory_xact_lock(hashtext($1))",
+            poster_id,
+        )
         rows = await conn.fetch(
-            "SELECT id FROM poster_media WHERE poster_id = $1",
+            "SELECT id FROM poster_media WHERE poster_id = $1 FOR UPDATE",
             poster_id,
         )
         existing_ids = {row["id"] for row in rows}
@@ -1141,24 +1143,20 @@ async def sync_poster_media(
                 detail="Sync payload must include every media item for the poster",
             )
 
-        async with conn.transaction():
-            await conn.execute(
-                "UPDATE poster_media SET is_primary = FALSE WHERE poster_id = $1",
-                poster_id,
-            )
-            values = [
-                (max(0, item.sort_order), item.is_primary, item.id, poster_id)
-                for item in request.media
-            ]
-            if values:
-                await conn.executemany(
-                    """
+        await conn.execute(
+            "UPDATE poster_media SET is_primary = FALSE WHERE poster_id = $1",
+            poster_id,
+        )
+        values = [(item.sort_order, item.is_primary, item.id, poster_id) for item in request.media]
+        if values:
+            await conn.executemany(
+                """
                     UPDATE poster_media
                     SET sort_order = $1, is_primary = $2
                     WHERE id = $3 AND poster_id = $4
                     """,
-                    values,
-                )
+                values,
+            )
 
     return JSONResponse(content={"status": "success"})
 
@@ -1190,12 +1188,7 @@ async def delete_poster_media(
     paths = [p for p in [row.get("storage_path"), row.get("preview_path")] if p]
     for path in paths:
         try:
-            if shared_settings.local_mode:
-                from local_pulse.ingestion.core.storage_registry import get_storage_backend
-
-                get_storage_backend().delete_file(path)
-            else:
-                await delete_storage_object(POSTER_MEDIA_BUCKET, path)
+            await _cleanup_uploaded_media_object(path)
         except Exception:
             logger.warning(
                 "Failed to delete media object %s for poster %s",

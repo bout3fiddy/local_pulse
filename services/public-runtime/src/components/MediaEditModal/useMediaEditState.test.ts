@@ -134,4 +134,66 @@ describe('useMediaEditState', () => {
       dispose();
     });
   });
+
+  it('promotes another item to primary when deleting the current primary', async () => {
+    await createRoot(async (dispose) => {
+      const [media] = createSignal<PosterMedia[]>([
+        {
+          id: 'server-1',
+          poster_id: 'poster-1',
+          media_type: 'image',
+          sort_order: 0,
+          is_primary: true,
+          width: null,
+          height: null,
+          duration_seconds: null,
+          media_url: '/primary.jpg',
+          preview_url: null,
+        },
+        {
+          id: 'server-2',
+          poster_id: 'poster-1',
+          media_type: 'image',
+          sort_order: 1,
+          is_primary: false,
+          width: null,
+          height: null,
+          duration_seconds: null,
+          media_url: '/secondary.jpg',
+          preview_url: null,
+        },
+      ]);
+      const onRefresh = vi.fn().mockResolvedValue(undefined);
+      const state = useMediaEditState({
+        posterId: () => 'poster-1',
+        media,
+        onRefresh,
+      });
+
+      state.initFromProps();
+      state.remove('server-1');
+
+      expect(state.items()).toEqual([
+        {
+          id: 'server-2',
+          src: '/secondary.jpg',
+          media_type: 'image',
+          sort_order: 1,
+          is_primary: true,
+        },
+      ]);
+
+      await state.createCommitFn()();
+
+      expect(deletePosterMediaMock).toHaveBeenCalledWith('poster-1', 'server-1', 'token-123');
+      expect(syncPosterMediaMock).toHaveBeenCalledWith(
+        'poster-1',
+        [{ id: 'server-2', sort_order: 1, is_primary: true }],
+        'token-123',
+      );
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+
+      dispose();
+    });
+  });
 });

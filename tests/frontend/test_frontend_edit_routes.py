@@ -1105,6 +1105,45 @@ async def test_sync_poster_media_rejects_partial_payload() -> None:
 
 
 @pytest.mark.asyncio
+async def test_sync_poster_media_locks_and_validates_within_transaction() -> None:
+    conn, pool = _build_edit_pool()
+    first_id = UUID("00000000-0000-0000-0000-000000000010")
+    second_id = UUID("00000000-0000-0000-0000-000000000011")
+    conn.fetch = AsyncMock(
+        return_value=[
+            {"id": first_id},
+            {"id": second_id},
+        ]
+    )
+    request = PosterMediaSyncRequest(
+        media=[
+            PosterMediaSyncItem(id=first_id, sort_order=1, is_primary=False),
+            PosterMediaSyncItem(id=second_id, sort_order=0, is_primary=True),
+        ]
+    )
+
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
+            new=AsyncMock(),
+        ),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
+    ):
+        response = await sync_poster_media(POSTER_ID, request, user_email=USER_EMAIL)
+
+    assert response.status_code == 200
+    assert conn.execute.await_args_list[0].args == (
+        "SELECT pg_advisory_xact_lock(hashtext($1))",
+        POSTER_ID,
+    )
+    assert "FOR UPDATE" in conn.fetch.await_args.args[0]
+    assert conn.executemany.await_args.args[1] == [
+        (1, False, first_id, POSTER_ID),
+        (0, True, second_id, POSTER_ID),
+    ]
+
+
+@pytest.mark.asyncio
 async def test_delete_poster_media_rejects_non_owner() -> None:
     media_id = UUID("00000000-0000-0000-0000-000000000002")
     with (

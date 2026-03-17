@@ -107,7 +107,17 @@ export function useMediaEditState(props: {
   });
 
   function remove(id: string) {
-    setItems((prev) => prev.filter((m) => m.id !== id));
+    setItems((prev) => {
+      const removed = prev.find((m) => m.id === id);
+      const remaining = prev.filter((m) => m.id !== id);
+      if (!removed || !removed.is_primary || remaining.length === 0) {
+        return remaining;
+      }
+      return remaining.map((item, index) => ({
+        ...item,
+        is_primary: index === 0,
+      }));
+    });
     if (selectedId() === id) setSelectedId(null);
     if (pendingFiles.has(id)) {
       pendingFiles.delete(id);
