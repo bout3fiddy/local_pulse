@@ -40,7 +40,7 @@ export default function MediaThumbnail(props: MediaThumbnailProps) {
       </Show>
 
       {/* Desktop hover toolbar */}
-      <div class="media-thumb-toolbar">
+      <div class="media-thumb-toolbar" onClick={(e) => e.stopPropagation()}>
         <label class="media-thumb-btn" title="Replace">
           <input
             type="file"

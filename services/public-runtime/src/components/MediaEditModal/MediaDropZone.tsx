@@ -1,8 +1,14 @@
 import { createSignal } from 'solid-js';
-import { ACCEPTED_TYPES_STRING, validateMediaFile } from '@/utils/fileValidation';
+import {
+  ACCEPTED_TYPES_STRING,
+  validateMediaFile,
+  validateMediaSelection,
+} from '@/utils/fileValidation';
 import { showError } from '@/lib/toast/runtime';
 
 interface MediaDropZoneProps {
+  existingMediaCount: number;
+  existingVideoCount: number;
   onFiles: (files: File[]) => void;
 }
 
@@ -21,7 +27,17 @@ export default function MediaDropZone(props: MediaDropZoneProps) {
         valid.push(file);
       }
     }
-    if (valid.length > 0) props.onFiles(valid);
+    if (valid.length === 0) return;
+    const selectionError = validateMediaSelection(
+      valid,
+      props.existingMediaCount,
+      props.existingVideoCount,
+    );
+    if (selectionError) {
+      showError(selectionError);
+      return;
+    }
+    props.onFiles(valid);
   };
 
   const handleDrop = (e: DragEvent) => {

@@ -2,7 +2,12 @@ import { Show, For, createEffect, on } from 'solid-js';
 import type { PosterMedia } from '@/types/event';
 import ModalShell from '@/components/ui/ModalShell';
 import { MODAL_SURFACE_MD_SCROLLABLE, ModalHeader } from '@/components/ui/modalPrimitives';
-import { MAX_MEDIA_FILES, ACCEPTED_TYPES_STRING } from '@/utils/fileValidation';
+import {
+  MAX_MEDIA_FILES,
+  ACCEPTED_TYPES_STRING,
+  validateMediaSelection,
+} from '@/utils/fileValidation';
+import { showError } from '@/lib/toast/runtime';
 import { useMediaEditState } from './useMediaEditState';
 import MediaDropZone from './MediaDropZone';
 import MediaThumbnail from './MediaThumbnail';
@@ -52,6 +57,17 @@ export default function MediaEditModal(props: MediaEditModalProps) {
       preview_url: null,
     }));
 
+  const currentVideoCount = () => state.items().filter((item) => item.media_type === 'video').length;
+
+  const handleFiles = (files: File[]) => {
+    const selectionError = validateMediaSelection(files, state.items().length, currentVideoCount());
+    if (selectionError) {
+      showError(selectionError);
+      return;
+    }
+    files.forEach((file) => state.addFile(file));
+  };
+
   const handleDone = () => {
     if (state.dirty()) {
       props.registerCommit(state.createCommitFn());
@@ -89,7 +105,11 @@ export default function MediaEditModal(props: MediaEditModalProps) {
 
         <div class="media-edit-body">
           <Show when={state.items().length > 0} fallback={
-            <MediaDropZone onFiles={(files) => files.forEach((f) => state.addFile(f))} />
+            <MediaDropZone
+              existingMediaCount={state.items().length}
+              existingVideoCount={currentVideoCount()}
+              onFiles={handleFiles}
+            />
           }>
             <div class="media-edit-grid">
               <For each={state.items()}>
@@ -116,7 +136,7 @@ export default function MediaEditModal(props: MediaEditModalProps) {
                   style={{ display: 'none' }}
                   onChange={(e) => {
                     const file = e.currentTarget.files?.[0];
-                    if (file) state.addFile(file);
+                    if (file) handleFiles([file]);
                     e.currentTarget.value = '';
                   }}
                 />
