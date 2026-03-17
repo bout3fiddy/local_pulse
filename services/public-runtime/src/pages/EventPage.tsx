@@ -826,12 +826,20 @@ function EventPage() {
     return createCitySlug(venueCity());
   });
 
+  // Keep a stable poster_id ref that doesn't go null during refetch loading states.
+  // This prevents similarEvents from clearing when detail() briefly becomes null.
+  const [stablePosterId, setStablePosterId] = createSignal<string | null>(null);
+  createMemo(() => {
+    const d = detail();
+    if (d?.poster.poster_id) setStablePosterId(d.poster.poster_id);
+  });
+
   const [similarEvents] = createResource(
     () => {
-      const s = eventSummary();
-      if (!s) return null;
+      const pid = stablePosterId();
+      if (!pid) return null;
       const city = similarCity();
-      return city ? { city, excludeId: s.poster_id } : null;
+      return city ? { city, excludeId: pid } : null;
     },
     async (input) => {
       if (!input) return [];
