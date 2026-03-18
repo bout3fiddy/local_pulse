@@ -395,7 +395,8 @@ def _build_event_from_search_blob(
     return Event(
         event_id=poster_id,
         title=title,
-        description=search_blob.get("description"),
+        description=(row.get("event_description") if row is not None else None)
+        or search_blob.get("description"),
         schedule=None,
         event_datetime=event_datetime,
         event_datetimes=event_datetimes,

@@ -44,6 +44,7 @@ POSTER_DETAIL_SELECT_TEMPLATE = """
     p.uploaded_by,
     p.compiled_pulse_script,
     p.search_blob,
+    ev.description AS event_description,
     ev.description_paragraphs,
     ev.genre_tags,
     ev.vibe_tags,
