@@ -43,7 +43,13 @@ POSTER_DETAIL_SELECT_TEMPLATE = """
     p.enriched_at,
     p.uploaded_by,
     p.compiled_pulse_script,
-    p.search_blob
+    p.search_blob,
+    ev.description_paragraphs,
+    ev.genre_tags,
+    ev.vibe_tags,
+    ev.type_tags,
+    ev.lineup_text,
+    ev.embed_urls AS event_embed_urls
 """
 
 ENTITY_SELECT_COLUMNS = """
@@ -425,6 +431,9 @@ LIMIT $3
 {_build_poster_detail_select_sql(include_atmosphere_tags=False)}
             FROM posters p
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+            LEFT JOIN LATERAL (
+                SELECT * FROM events WHERE events.poster_id = p.poster_id LIMIT 1
+            ) ev ON TRUE
             WHERE p.poster_id = $1
                 AND p.status IN ('enriched', 'compiled')
                 AND p.published = TRUE
@@ -445,6 +454,9 @@ LIMIT $3
 {_build_poster_detail_select_sql(include_atmosphere_tags=False)}
             FROM posters p
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+            LEFT JOIN LATERAL (
+                SELECT * FROM events WHERE events.poster_id = p.poster_id LIMIT 1
+            ) ev ON TRUE
             WHERE p.poster_id = $1
                 AND p.uploaded_by = $2
                 AND p.status IN ('enriched', 'compiled')
@@ -483,6 +495,9 @@ LIMIT $3
 {_build_poster_detail_select_sql(include_atmosphere_tags=True)}
             FROM posters p
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+            LEFT JOIN LATERAL (
+                SELECT * FROM events WHERE events.poster_id = p.poster_id LIMIT 1
+            ) ev ON TRUE
             WHERE p.poster_id = ANY($1)
                 AND p.status IN ('enriched', 'compiled')
                 AND p.published = TRUE

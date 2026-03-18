@@ -119,7 +119,7 @@ def build_event_detail_from_search_blob(
         poster_id=poster_id,
         search_blob=search_blob,
     )
-    event = _build_event_from_search_blob(search_blob, poster_id=poster_id)
+    event = _build_event_from_search_blob(search_blob, poster_id=poster_id, row=poster_row)
 
     return _build_event_detail(
         poster=poster,
@@ -372,6 +372,7 @@ def _build_event_from_search_blob(
     search_blob: dict[str, Any],
     *,
     poster_id: str,
+    row: Any = None,
 ) -> Event:
     event_datetime = parse_event_datetime(search_blob)
     event_datetimes = parse_event_datetimes(search_blob)
@@ -384,6 +385,12 @@ def _build_event_from_search_blob(
 
     raw_title = search_blob.get("title") or "Event"
     title = html.unescape(str(raw_title))
+
+    # Read structured enrichment fields from the joined event row (if available)
+    embed_urls_raw = row.get("event_embed_urls") if row is not None else None
+    embed_urls = parse_json_field(embed_urls_raw) if embed_urls_raw is not None else None
+    if embed_urls is not None and not isinstance(embed_urls, list):
+        embed_urls = None
 
     return Event(
         event_id=poster_id,
@@ -404,6 +411,12 @@ def _build_event_from_search_blob(
         is_cancelled=search_blob.get("is_cancelled", False),
         is_sold_out=search_blob.get("is_sold_out", False),
         is_postponed=search_blob.get("is_postponed", False),
+        description_paragraphs=row.get("description_paragraphs") if row is not None else None,
+        genre_tags=row.get("genre_tags") if row is not None else None,
+        vibe_tags=row.get("vibe_tags") if row is not None else None,
+        type_tags=row.get("type_tags") if row is not None else None,
+        lineup_text=row.get("lineup_text") if row is not None else None,
+        embed_urls=embed_urls,
     )
 
 
