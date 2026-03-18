@@ -497,7 +497,7 @@ function EntitySheet(props: {
       <div class="entity-sheet">
         {/* Header */}
         <div class="entity-sheet-header">
-          <Show when={props.isCreating} fallback={
+          <Show when={!props.isCreating}>
             <span
               class="entity-sheet-type"
               contentEditable={!!props.isEditing}
@@ -524,17 +524,6 @@ function EntitySheet(props: {
                 }
               }}
             >{editableRole()}</span>
-          }>
-            <div class="entity-sheet-type-selector">
-              <For each={ENTITY_TYPES}>{(t) => (
-                <button
-                  type="button"
-                  class="entity-sheet-type-pill"
-                  classList={{ 'entity-sheet-type-pill--active': selectedType() === t }}
-                  onClick={() => setSelectedType(t)}
-                >{t}</button>
-              )}</For>
-            </div>
           </Show>
           <button type="button" class="entity-sheet-close" onClick={props.onClose} aria-label="Close">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -542,6 +531,20 @@ function EntitySheet(props: {
             </svg>
           </button>
         </div>
+
+        {/* Type selector for create mode — own row below header */}
+        <Show when={props.isCreating}>
+          <div class="entity-sheet-type-selector-row">
+            <For each={ENTITY_TYPES}>{(t) => (
+              <button
+                type="button"
+                class="entity-sheet-type-pill"
+                classList={{ 'entity-sheet-type-pill--active': selectedType() === t }}
+                onClick={() => setSelectedType(t)}
+              >{t}</button>
+            )}</For>
+          </div>
+        </Show>
 
         {/* Info */}
         <div class="entity-sheet-info">

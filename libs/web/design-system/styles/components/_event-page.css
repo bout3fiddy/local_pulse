@@ -1146,16 +1146,16 @@
     background: var(--color-action-primary);
   }
 
-  .entity-sheet-type-selector {
+  .entity-sheet-type-selector-row {
     display: flex;
     gap: 6px;
+    padding: 0 16px 8px;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
-    padding-bottom: 2px;
   }
 
-  .entity-sheet-type-selector::-webkit-scrollbar {
+  .entity-sheet-type-selector-row::-webkit-scrollbar {
     display: none;
   }
 
