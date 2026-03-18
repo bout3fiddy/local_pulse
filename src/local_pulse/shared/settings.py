@@ -103,7 +103,7 @@ DEFAULT_MATCHER_MODEL = "google/gemini-2.5-flash-lite-preview-09-2025"
 DEFAULT_BATCH_SIZE = 40
 DEFAULT_POLLING_INTERVAL_SECONDS = 60
 DEFAULT_SOUNDCLOUD_TIMEOUT_SECONDS = 15
-DEFAULT_COMPILER_MAX_TOKENS = 3000
+DEFAULT_COPYWRITER_MAX_TOKENS = 3000
 DEFAULT_SCRAPER_MAX_TOKENS = 1200
 DEFAULT_VISION_MAX_TOKENS = 2500
 DEFAULT_WIKIPEDIA_TIMEOUT_SECONDS = 6.0
@@ -593,11 +593,16 @@ class Settings(BaseSettings):
         description="Vision model for poster analysis.",
         validation_alias=AliasChoices("MULTIMODAL_MODEL", "VISION_MODEL"),
     )
-    compiler_max_tokens: int = Field(
-        DEFAULT_COMPILER_MAX_TOKENS,
-        description="Max output tokens for compiler LLM calls (>=1).",
+    copywriter_max_tokens: int = Field(
+        DEFAULT_COPYWRITER_MAX_TOKENS,
+        description="Max output tokens for copywriter LLM calls (>=1).",
         ge=1,
-        validation_alias=AliasChoices("COMPILER_MAX_TOKENS", "MAX_COMPILER_TOKENS"),
+        # COMPILER_MAX_TOKENS / MAX_COMPILER_TOKENS: legacy aliases, remove after env vars are migrated
+        validation_alias=AliasChoices(
+            "COPYWRITER_MAX_TOKENS",
+            "COMPILER_MAX_TOKENS",
+            "MAX_COMPILER_TOKENS",
+        ),
     )
     scraper_max_tokens: int = Field(
         DEFAULT_SCRAPER_MAX_TOKENS,
@@ -954,7 +959,7 @@ class Settings(BaseSettings):
                 scraper_model=self.scraper_model,
                 matcher_model=self.matcher_model,
                 multimodal_model=self.multimodal_model,
-                compiler_max_tokens=self.compiler_max_tokens,
+                copywriter_max_tokens=self.copywriter_max_tokens,
                 scraper_max_tokens=self.scraper_max_tokens,
                 vision_max_tokens=self.vision_max_tokens,
                 openrouter_max_retries=self.openrouter_max_retries,

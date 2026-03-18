@@ -69,6 +69,13 @@ class PatchEventRequest(BaseModel):
     atmosphere_tags: list[str] | None = None
     overall_theme: str | None = Field(None, max_length=200)
     venue_city: str | None = Field(None, max_length=200)
+    # Structured enrichment fields
+    description_paragraphs: list[str] | None = None
+    genre_tags: list[str] | None = None
+    vibe_tags: list[str] | None = None
+    type_tags: list[str] | None = None
+    lineup_text: str | None = Field(None, max_length=5000)
+    embed_urls: list[dict[str, Any]] | None = None
 
     @field_validator("event_datetime")
     @classmethod
@@ -443,7 +450,7 @@ async def patch_event(
 
         async with db.pool.acquire() as conn, conn.transaction():
             # Update events table
-            event_fields = {
+            event_scalar_fields = {
                 k: v
                 for k, v in patch.items()
                 if k
@@ -455,14 +462,33 @@ async def patch_event(
                     "is_cancelled",
                     "is_sold_out",
                     "is_postponed",
+                    "lineup_text",
                 )
             }
-            if event_fields:
+            # Array/JSONB fields need special handling
+            event_array_fields = {
+                k: v
+                for k, v in patch.items()
+                if k
+                in (
+                    "description_paragraphs",
+                    "genre_tags",
+                    "vibe_tags",
+                    "type_tags",
+                )
+            }
+            event_json_fields = {k: v for k, v in patch.items() if k in ("embed_urls",)}
+            all_event_fields = {**event_scalar_fields, **event_array_fields, **event_json_fields}
+            if all_event_fields:
                 sets = []
                 params: list[Any] = []
-                for idx, (col, val) in enumerate(event_fields.items(), start=1):
-                    sets.append(f"{col} = ${idx}")
-                    params.append(val)
+                for idx, (col, val) in enumerate(all_event_fields.items(), start=1):
+                    if col in event_json_fields:
+                        sets.append(f"{col} = ${idx}::jsonb")
+                        params.append(json.dumps(val))
+                    else:
+                        sets.append(f"{col} = ${idx}")
+                        params.append(val)
                 params.append(poster_id)
                 await conn.execute(
                     f"UPDATE events SET {', '.join(sets)} WHERE poster_id = ${len(params)}",  # noqa: S608
@@ -506,6 +532,12 @@ async def patch_event(
                 blob_json_keys["pricing"] = json.dumps(patch["pricing"])
             if "atmosphere_tags" in patch:
                 blob_json_keys["vibe_tags"] = json.dumps(patch["atmosphere_tags"])
+            if "genre_tags" in patch:
+                blob_json_keys["genre_tags"] = json.dumps(patch["genre_tags"])
+            if "vibe_tags" in patch:
+                blob_json_keys["vibe_tags"] = json.dumps(patch["vibe_tags"])
+            if "type_tags" in patch:
+                blob_json_keys["type_tags"] = json.dumps(patch["type_tags"])
             for flag in ("is_cancelled", "is_sold_out", "is_postponed"):
                 if flag in patch:
                     blob_json_keys[flag] = "true" if patch[flag] else "false"
@@ -684,6 +716,80 @@ async def patch_entity(
         user_email,
         list(request.model_dump(exclude_none=True).keys()),
     )
+    return JSONResponse(content={"status": "success"})
+
+
+class CreateEntityRequest(BaseModel):
+    """Request to add an entity to an event."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(..., min_length=1, max_length=300)
+    entity_type: str = Field(..., min_length=1, max_length=100)
+    description: str | None = Field(None, max_length=5000)
+    urls: list[dict[str, str]] | None = None
+
+
+@router.post("/api/events/{poster_id}/entities")
+async def add_entity(
+    poster_id: str,
+    request: CreateEntityRequest,
+    user_email: str = Depends(verify_auth_token),
+) -> JSONResponse:
+    """Add a new entity to an event."""
+    await require_poster_owner(poster_id, user_email)
+
+    async with db.pool.acquire() as conn, conn.transaction():
+        # Check for duplicate name (within transaction to prevent TOCTOU race)
+        existing = await conn.fetchrow(
+            "SELECT entity_id FROM entities WHERE poster_id = $1 AND LOWER(TRIM(name)) = LOWER(TRIM($2))",
+            poster_id,
+            request.name,
+        )
+        if existing:
+            raise HTTPException(status_code=409, detail="Entity with this name already exists")
+
+        row = await conn.fetchrow(
+            """
+            INSERT INTO entities (poster_id, name, entity_type, description, urls)
+            VALUES ($1, $2, $3, $4, $5::jsonb)
+            RETURNING entity_id
+            """,
+            poster_id,
+            request.name,
+            request.entity_type,
+            request.description,
+            json.dumps(request.urls or []),
+        )
+
+    entity_id = row["entity_id"] if row else None
+    logger.info("Added entity '%s' to poster %s by %s", request.name, poster_id, user_email)
+    return JSONResponse(
+        content={"status": "success", "entity_id": entity_id},
+        status_code=201,
+    )
+
+
+@router.delete("/api/events/{poster_id}/entities/{entity_id}")
+async def remove_entity(
+    poster_id: str,
+    entity_id: int,
+    user_email: str = Depends(verify_auth_token),
+) -> JSONResponse:
+    """Remove an entity from an event."""
+    await require_poster_owner(poster_id, user_email)
+
+    async with db.pool.acquire() as conn:
+        result = await conn.execute(
+            "DELETE FROM entities WHERE entity_id = $1 AND poster_id = $2",
+            entity_id,
+            poster_id,
+        )
+
+    if result == "DELETE 0":
+        raise HTTPException(status_code=404, detail="Entity not found on this poster")
+
+    logger.info("Removed entity %s from poster %s by %s", entity_id, poster_id, user_email)
     return JSONResponse(content={"status": "success"})
 
 

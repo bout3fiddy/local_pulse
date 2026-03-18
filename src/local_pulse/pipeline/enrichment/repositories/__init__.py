@@ -11,7 +11,7 @@ from local_pulse.pipeline.enrichment.repositories.base_repository import (
     BaseRepository,
     StatusUpdater,
 )
-from local_pulse.pipeline.enrichment.repositories.compiler_repository import CompilerRepository
+from local_pulse.pipeline.enrichment.repositories.copywriter_repository import CopywriterRepository
 from local_pulse.pipeline.enrichment.repositories.event_repository import EventRepository
 from local_pulse.pipeline.enrichment.repositories.poster_repository import PosterRepository
 from local_pulse.pipeline.enrichment.repositories.venue_repository import VenueRepository
@@ -19,7 +19,7 @@ from local_pulse.pipeline.enrichment.repositories.venue_repository import VenueR
 __all__ = [
     "BaseRepository",
     "StatusUpdater",
-    "CompilerRepository",
+    "CopywriterRepository",
     "EventRepository",
     "PosterRepository",
     "VenueRepository",

@@ -212,19 +212,19 @@ class TestRepositoryIntegration:
         conn.fetchrow.assert_awaited_once()
 
     @pytest.mark.asyncio
-    async def test_compiler_repository_uses_base_methods(
+    async def test_copywriter_repository_uses_base_methods(
         self, mock_pool: MagicMock
     ) -> None:
-        """CompilerRepository should use BaseRepository methods."""
-        from local_pulse.pipeline.enrichment.repositories.compiler_repository import CompilerRepository
+        """CopywriterRepository should use BaseRepository methods."""
+        from local_pulse.pipeline.enrichment.repositories.copywriter_repository import CopywriterRepository
 
         # Arrange
-        repo = CompilerRepository(mock_pool)
+        repo = CopywriterRepository(mock_pool)
         conn = mock_pool.acquire.return_value.__aenter__.return_value
         conn.execute.return_value = "UPDATE 1"
 
         # Act
-        await repo.store_pulse_script("test-id", "# Pulse Script")
+        await repo.store_output("test-id", "# Event Copy")
 
         # Assert - uses execute from BaseRepository
         conn.execute.assert_awaited_once()

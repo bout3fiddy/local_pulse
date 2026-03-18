@@ -1,11 +1,11 @@
 """
-Tests for composition-root wiring modules and CompilerStageAdapter.
+Tests for composition-root wiring modules and CopywriterStageAdapter.
 
 Covers:
     - ``build_pre_enrichment_processor`` factory assembles all collaborators
     - ``build_deep_enrichment_processor`` factory assembles all collaborators
-    - ``CompilerStageAdapter`` wraps PulseScriptCompiler in the base lifecycle
-    - ``build_compiler_stage_adapter`` factory wires the adapter
+    - ``CopywriterStageAdapter`` wraps CopywriterAgent in the base lifecycle
+    - ``build_copywriter_stage_adapter`` factory wires the adapter
     - Processor constructors accept injected repos (DIP)
 
 Usage:
@@ -16,12 +16,12 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from local_pulse.pipeline.enrichment.compiler.compiler_stage_adapter import (
-    CompilerStageAdapter,
-    CompilerStageResult,
-    build_compiler_stage_adapter,
+from local_pulse.pipeline.enrichment.copywriter.copywriter_stage_adapter import (
+    CopywriterStageAdapter,
+    CopywriterStageResult,
+    build_copywriter_stage_adapter,
 )
-from local_pulse.pipeline.enrichment.compiler.pulse_compiler import CompilationResult
+from local_pulse.pipeline.enrichment.copywriter.copywriter_agent import CopywriterResult
 from local_pulse.pipeline.enrichment.config import WorkerConfig
 from local_pulse.pipeline.enrichment.core.base_processor import BaseEnrichmentProcessor
 from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentProcessor
@@ -80,7 +80,7 @@ def mock_config() -> MagicMock:
     config.batch_size = 10
     config.vision_max_tokens = 4096
     config.scraper_max_tokens = 4096
-    config.compiler_max_tokens = 4096
+    config.copywriter_max_tokens = 4096
     config.soundcloud_timeout_seconds = 15
     return config
 
@@ -240,25 +240,25 @@ class TestDeepEnrichmentProcessorDIP:
 
 
 # ---------------------------------------------------------------------------
-# CompilerStageAdapter
+# CopywriterStageAdapter
 # ---------------------------------------------------------------------------
 
 
-class TestCompilerStageAdapter:
-    """Tests for CompilerStageAdapter lifecycle contract."""
+class TestCopywriterStageAdapter:
+    """Tests for CopywriterStageAdapter lifecycle contract."""
 
     def test_extends_base_processor(self, mock_db_pool: MagicMock, mock_config: MagicMock) -> None:
-        """CompilerStageAdapter should extend BaseEnrichmentProcessor."""
+        """CopywriterStageAdapter should extend BaseEnrichmentProcessor."""
         mock_poster_repo = MagicMock()
         mock_event_repo = MagicMock()
         mock_compiler = MagicMock()
 
-        adapter = CompilerStageAdapter(
+        adapter = CopywriterStageAdapter(
             mock_db_pool,
             mock_config,
             poster_repo=mock_poster_repo,
             event_repo=mock_event_repo,
-            compiler=mock_compiler,
+            copywriter=mock_compiler,
         )
 
         assert isinstance(adapter, BaseEnrichmentProcessor)
@@ -269,12 +269,12 @@ class TestCompilerStageAdapter:
         mock_event_repo = MagicMock()
         mock_compiler = MagicMock()
 
-        adapter = CompilerStageAdapter(
+        adapter = CopywriterStageAdapter(
             mock_db_pool,
             mock_config,
             poster_repo=mock_poster_repo,
             event_repo=mock_event_repo,
-            compiler=mock_compiler,
+            copywriter=mock_compiler,
         )
 
         assert adapter.stage_name == "compile"
@@ -285,62 +285,62 @@ class TestCompilerStageAdapter:
         mock_event_repo = MagicMock()
         mock_compiler = MagicMock()
 
-        adapter = CompilerStageAdapter(
+        adapter = CopywriterStageAdapter(
             mock_db_pool,
             mock_config,
             poster_repo=mock_poster_repo,
             event_repo=mock_event_repo,
-            compiler=mock_compiler,
+            copywriter=mock_compiler,
         )
 
         assert adapter._get_final_status() == "compiled"
 
     def test_create_error_result(self, mock_db_pool: MagicMock, mock_config: MagicMock) -> None:
-        """_create_error_result should produce a CompilerStageResult."""
+        """_create_error_result should produce a CopywriterStageResult."""
         mock_poster_repo = MagicMock()
         mock_event_repo = MagicMock()
         mock_compiler = MagicMock()
 
-        adapter = CompilerStageAdapter(
+        adapter = CopywriterStageAdapter(
             mock_db_pool,
             mock_config,
             poster_repo=mock_poster_repo,
             event_repo=mock_event_repo,
-            compiler=mock_compiler,
+            copywriter=mock_compiler,
         )
 
         result = adapter._create_error_result("poster-1", "boom", 1.5)
 
-        assert isinstance(result, CompilerStageResult)
+        assert isinstance(result, CopywriterStageResult)
         assert result.success is False
         assert result.poster_id == "poster-1"
         assert result.error == "boom"
         assert result.processing_time == 1.5
 
     @pytest.mark.asyncio
-    async def test_process_delegates_to_compiler(
+    async def test_process_delegates_to_copywriter(
         self, mock_db_pool: MagicMock, mock_config: MagicMock
     ) -> None:
-        """process() should delegate to the underlying PulseScriptCompiler.compile()."""
+        """process() should delegate to the underlying CopywriterAgent.write()."""
         mock_poster_repo = MagicMock()
         mock_poster_repo.update_status = AsyncMock()
         mock_event_repo = MagicMock()
 
         mock_compiler = MagicMock()
-        compile_result = CompilationResult(
+        compile_result = CopywriterResult(
             success=True,
             poster_id="poster-1",
             pulse_script="# Hello",
             processing_time=0.5,
         )
-        mock_compiler.compile = AsyncMock(return_value=compile_result)
+        mock_compiler.write = AsyncMock(return_value=compile_result)
 
-        adapter = CompilerStageAdapter(
+        adapter = CopywriterStageAdapter(
             mock_db_pool,
             mock_config,
             poster_repo=mock_poster_repo,
             event_repo=mock_event_repo,
-            compiler=mock_compiler,
+            copywriter=mock_compiler,
         )
 
         result = await adapter.process("poster-1")
@@ -352,29 +352,29 @@ class TestCompilerStageAdapter:
         mock_poster_repo.update_status.assert_called_once_with("poster-1", "compiled")
 
     @pytest.mark.asyncio
-    async def test_process_handles_compile_failure(
+    async def test_process_handles_write_failure(
         self, mock_db_pool: MagicMock, mock_config: MagicMock
     ) -> None:
-        """process() should handle compile failure gracefully."""
+        """process() should handle write failure gracefully."""
         mock_poster_repo = MagicMock()
         mock_poster_repo.update_status = AsyncMock()
         mock_event_repo = MagicMock()
 
         mock_compiler = MagicMock()
-        compile_result = CompilationResult(
+        compile_result = CopywriterResult(
             success=False,
             poster_id="poster-1",
             error="No context document found",
             processing_time=0.1,
         )
-        mock_compiler.compile = AsyncMock(return_value=compile_result)
+        mock_compiler.write = AsyncMock(return_value=compile_result)
 
-        adapter = CompilerStageAdapter(
+        adapter = CopywriterStageAdapter(
             mock_db_pool,
             mock_config,
             poster_repo=mock_poster_repo,
             event_repo=mock_event_repo,
-            compiler=mock_compiler,
+            copywriter=mock_compiler,
         )
 
         result = await adapter.process("poster-1")
@@ -387,19 +387,19 @@ class TestCompilerStageAdapter:
     async def test_process_handles_exception(
         self, mock_db_pool: MagicMock, mock_config: MagicMock
     ) -> None:
-        """process() should catch and wrap exceptions from the compiler."""
+        """process() should catch and wrap exceptions from the copywriter."""
         mock_poster_repo = MagicMock()
         mock_event_repo = MagicMock()
 
         mock_compiler = MagicMock()
-        mock_compiler.compile = AsyncMock(side_effect=RuntimeError("LLM timeout"))
+        mock_compiler.write = AsyncMock(side_effect=RuntimeError("LLM timeout"))
 
-        adapter = CompilerStageAdapter(
+        adapter = CopywriterStageAdapter(
             mock_db_pool,
             mock_config,
             poster_repo=mock_poster_repo,
             event_repo=mock_event_repo,
-            compiler=mock_compiler,
+            copywriter=mock_compiler,
         )
 
         result = await adapter.process("poster-1")
@@ -409,56 +409,56 @@ class TestCompilerStageAdapter:
         assert result.processing_time > 0
 
     @pytest.mark.asyncio
-    async def test_run_id_forwarded_to_compiler(
+    async def test_run_id_forwarded_to_copywriter(
         self, mock_db_pool: MagicMock, mock_config: MagicMock
     ) -> None:
-        """The run_id from process lifecycle should be forwarded to compile()."""
+        """The run_id from process lifecycle should be forwarded to write()."""
         mock_poster_repo = MagicMock()
         mock_poster_repo.update_status = AsyncMock()
         mock_event_repo = MagicMock()
 
         mock_compiler = MagicMock()
-        compile_result = CompilationResult(
+        compile_result = CopywriterResult(
             success=True,
             poster_id="poster-1",
             pulse_script="# test",
             processing_time=0.3,
         )
-        mock_compiler.compile = AsyncMock(return_value=compile_result)
+        mock_compiler.write = AsyncMock(return_value=compile_result)
 
-        adapter = CompilerStageAdapter(
+        adapter = CopywriterStageAdapter(
             mock_db_pool,
             mock_config,
             poster_repo=mock_poster_repo,
             event_repo=mock_event_repo,
-            compiler=mock_compiler,
+            copywriter=mock_compiler,
         )
 
         await adapter.process("poster-1")
 
-        # Verify compile was called with a run_id (UUID string)
-        call_kwargs = mock_compiler.compile.call_args
+        # Verify write was called with a run_id (UUID string)
+        call_kwargs = mock_compiler.write.call_args
         run_id = call_kwargs.kwargs.get("run_id") or call_kwargs[1].get("run_id")
         assert run_id is not None
         assert isinstance(run_id, str)
         assert len(run_id) == 36  # UUID format
 
 
-class TestBuildCompilerStageAdapter:
-    """Tests for build_compiler_stage_adapter factory."""
+class TestBuildCopywriterStageAdapter:
+    """Tests for build_copywriter_stage_adapter factory."""
 
     def test_factory_returns_adapter(self, mock_db_pool: MagicMock, mock_config: MagicMock) -> None:
-        """Factory should return a CompilerStageAdapter instance."""
-        adapter = build_compiler_stage_adapter(mock_db_pool, mock_config)
+        """Factory should return a CopywriterStageAdapter instance."""
+        adapter = build_copywriter_stage_adapter(mock_db_pool, mock_config)
 
-        assert isinstance(adapter, CompilerStageAdapter)
+        assert isinstance(adapter, CopywriterStageAdapter)
         assert isinstance(adapter, BaseEnrichmentProcessor)
 
     def test_factory_injects_repositories(
         self, mock_db_pool: MagicMock, mock_config: MagicMock
     ) -> None:
         """Factory should inject poster_repo and event_repo."""
-        adapter = build_compiler_stage_adapter(mock_db_pool, mock_config)
+        adapter = build_copywriter_stage_adapter(mock_db_pool, mock_config)
 
         assert adapter.poster_repo is not None
         assert adapter.event_repo is not None
@@ -485,11 +485,11 @@ class TestUniformLifecycleContract:
 
         pre = build_pre_enrichment_processor(mock_db_pool, mock_config)
         deep = build_deep_enrichment_processor(mock_db_pool, mock_config)
-        compiler = build_compiler_stage_adapter(mock_db_pool, mock_config)
+        copywriter = build_copywriter_stage_adapter(mock_db_pool, mock_config)
 
         assert isinstance(pre, BaseEnrichmentProcessor)
         assert isinstance(deep, BaseEnrichmentProcessor)
-        assert isinstance(compiler, BaseEnrichmentProcessor)
+        assert isinstance(copywriter, BaseEnrichmentProcessor)
 
     def test_all_stages_have_process_method(
         self, mock_db_pool: MagicMock, mock_config: MagicMock
@@ -502,11 +502,11 @@ class TestUniformLifecycleContract:
 
         pre = build_pre_enrichment_processor(mock_db_pool, mock_config)
         deep = build_deep_enrichment_processor(mock_db_pool, mock_config)
-        compiler = build_compiler_stage_adapter(mock_db_pool, mock_config)
+        copywriter = build_copywriter_stage_adapter(mock_db_pool, mock_config)
 
         assert callable(getattr(pre, "process", None))
         assert callable(getattr(deep, "process", None))
-        assert callable(getattr(compiler, "process", None))
+        assert callable(getattr(copywriter, "process", None))
 
     def test_all_stages_have_stage_name(
         self, mock_db_pool: MagicMock, mock_config: MagicMock
@@ -519,8 +519,8 @@ class TestUniformLifecycleContract:
 
         pre = build_pre_enrichment_processor(mock_db_pool, mock_config)
         deep = build_deep_enrichment_processor(mock_db_pool, mock_config)
-        compiler = build_compiler_stage_adapter(mock_db_pool, mock_config)
+        copywriter = build_copywriter_stage_adapter(mock_db_pool, mock_config)
 
         assert pre.stage_name == "pre_enrichment"
         assert deep.stage_name == "deep_enrichment"
-        assert compiler.stage_name == "compile"
+        assert copywriter.stage_name == "compile"

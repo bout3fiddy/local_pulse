@@ -19,7 +19,8 @@ logger = logging.getLogger(__name__)
 
 # LLM temperature constants
 VISION_TEMPERATURE = 0.1
-COMPILER_TEMPERATURE = 0.3
+COMPILER_TEMPERATURE = 0.3  # legacy alias, remove with compiler/ directory
+COPYWRITER_TEMPERATURE = COMPILER_TEMPERATURE
 SCRAPER_TEMPERATURE = 0.3
 
 # GCS URL constants for image path conversion
@@ -48,7 +49,7 @@ class WorkerConfig:
     @param soundcloud_client_secret: SoundCloud API client secret
     @param scraper_model: Cheap model for scraper consolidation
     @param matcher_model: Optional matcher model for provider-ranking experiments
-    @param compiler_max_tokens: Max tokens for compiler output
+    @param copywriter_max_tokens: Max tokens for copywriter output
     @param scraper_max_tokens: Max tokens for scraper consolidation output
     @param vision_max_tokens: Max tokens for vision output
     @param openrouter_max_retries: Max retries for OpenRouter API calls
@@ -74,7 +75,7 @@ class WorkerConfig:
     soundcloud_client_secret: str | None = None
 
     # LLM output limits
-    compiler_max_tokens: int = settings.compiler_max_tokens
+    copywriter_max_tokens: int = settings.copywriter_max_tokens
     scraper_max_tokens: int = settings.scraper_max_tokens
     vision_max_tokens: int = settings.vision_max_tokens
 
@@ -143,7 +144,7 @@ def load_config() -> WorkerConfig:
         soundcloud_client_secret=settings.soundcloud_client_secret,
         soundcloud_timeout_seconds=settings.soundcloud_timeout_seconds,
         # LLM output limits
-        compiler_max_tokens=settings.compiler_max_tokens,
+        copywriter_max_tokens=settings.copywriter_max_tokens,
         scraper_max_tokens=settings.scraper_max_tokens,
         vision_max_tokens=settings.vision_max_tokens,
         # OpenRouter retry configuration

@@ -1,9 +1,9 @@
-"""Tests ensuring compiler prompt labels stay compatible with search blob extraction."""
+"""Tests ensuring copywriter prompt labels stay compatible with search blob extraction."""
 
 from pathlib import Path
 from unittest.mock import patch
 
-from local_pulse.pipeline.enrichment.compiler.pulse_compiler import PROMPT_PATH, _load_prompt
+from local_pulse.pipeline.enrichment.copywriter.copywriter_agent import PROMPT_PATH, _load_prompt
 
 REQUIRED_LABELS = (
     "Date",
@@ -14,7 +14,7 @@ REQUIRED_LABELS = (
 )
 
 
-def test_compiler_prompt_contains_required_labels() -> None:
+def test_copywriter_prompt_contains_required_labels() -> None:
     prompt_text = PROMPT_PATH.read_text(encoding="utf-8")
     for label in REQUIRED_LABELS:
         assert f"**{label}:**" in prompt_text

@@ -60,7 +60,8 @@ ENTITY_SELECT_COLUMNS = """
     spotify::text AS spotify_text,
     soundcloud::text AS soundcloud_text,
     google_kg::text AS google_kg_text,
-    enriched_at
+    enriched_at,
+    urls
 """
 
 SEARCH_RESULT_FINAL_COLUMNS = """

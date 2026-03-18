@@ -8,4 +8,4 @@ class PipelineStage(Enum):
 
     VISION_ANALYSIS = "vision_analysis"
     ENTITY_ENRICHMENT = "entity_enrichment"
-    COMPILATION = "compilation"
+    COPYWRITING = "copywriting"

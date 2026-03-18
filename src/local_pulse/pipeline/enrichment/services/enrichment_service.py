@@ -12,8 +12,8 @@ Design Principles:
     - OCP: New stages can be added via configuration
 
 All pipeline stages now follow the same lifecycle contract via
-``BaseEnrichmentProcessor``.  The compiler stage uses
-``CompilerStageAdapter`` so ``EnrichmentService`` does not need to
+``BaseEnrichmentProcessor``.  The copywriter stage uses
+``CopywriterStageAdapter`` so ``EnrichmentService`` does not need to
 special-case run-id generation or cost flushing.
 """
 
@@ -86,16 +86,16 @@ class PipelineResult:
             result["enrichment_time"] = enrichment_result.processing_time
             result["entities_enriched"] = enrichment_result.metadata.get("entities_enriched", 0)
 
-        if PipelineStage.COMPILATION in self.stage_results:
-            result["compilation_time"] = self.stage_results[
-                PipelineStage.COMPILATION
+        if PipelineStage.COPYWRITING in self.stage_results:
+            result["copywriting_time"] = self.stage_results[
+                PipelineStage.COPYWRITING
             ].processing_time
 
         if self.final_error:
             result["error"] = self.final_error
             # Determine which stage failed
             for stage in [
-                PipelineStage.COMPILATION,
+                PipelineStage.COPYWRITING,
                 PipelineStage.ENTITY_ENRICHMENT,
                 PipelineStage.VISION_ANALYSIS,
             ]:
@@ -189,17 +189,17 @@ class EnrichmentService:
             )
         return self._processor_cache[PipelineStage.ENTITY_ENRICHMENT]
 
-    def _get_compiler_stage(self) -> Any:
-        """Get or create CompilerStageAdapter via composition-root wiring."""
-        if PipelineStage.COMPILATION not in self._processor_cache:
-            from local_pulse.pipeline.enrichment.compiler.compiler_stage_adapter import (
-                build_compiler_stage_adapter,
+    def _get_copywriter_stage(self) -> Any:
+        """Get or create CopywriterStageAdapter via composition-root wiring."""
+        if PipelineStage.COPYWRITING not in self._processor_cache:
+            from local_pulse.pipeline.enrichment.copywriter.copywriter_stage_adapter import (
+                build_copywriter_stage_adapter,
             )
 
-            self._processor_cache[PipelineStage.COMPILATION] = build_compiler_stage_adapter(
+            self._processor_cache[PipelineStage.COPYWRITING] = build_copywriter_stage_adapter(
                 self.db_pool, self.config
             )
-        return self._processor_cache[PipelineStage.COMPILATION]
+        return self._processor_cache[PipelineStage.COPYWRITING]
 
     async def run_pipeline(self, poster_id: str) -> PipelineResult:
         """
@@ -208,7 +208,7 @@ class EnrichmentService:
         Executes stages in order:
         1. Vision Analysis & Context Building
         2. Entity Enrichment
-        3. PulseScript Compilation
+        3. Copywriting
 
         @param poster_id: UUID of poster to process
         @return: PipelineResult with stage outcomes
@@ -222,8 +222,8 @@ class EnrichmentService:
     async def _run_entity_enrichment_stage(self, poster_id: str) -> Any:
         return await self._get_deep_enrichment_processor().process(poster_id)
 
-    async def _run_compilation_stage(self, poster_id: str) -> Any:
-        return await self._get_compiler_stage().process(poster_id)
+    async def _run_copywriting_stage(self, poster_id: str) -> Any:
+        return await self._get_copywriter_stage().process(poster_id)
 
     @staticmethod
     def _extract_entities_enriched_metadata(result: Any) -> dict[str, Any]:
@@ -241,8 +241,8 @@ class EnrichmentService:
                 metadata_extractor=self._extract_entities_enriched_metadata,
             ),
             PipelineStageConfig(
-                stage=PipelineStage.COMPILATION,
-                runner=self._run_compilation_stage,
+                stage=PipelineStage.COPYWRITING,
+                runner=self._run_copywriting_stage,
             ),
         ]
 
@@ -306,8 +306,8 @@ class EnrichmentService:
                 error=result.error if not result.success else None,
                 metadata=metadata,
             )
-            if not stage_result.success and stage == PipelineStage.COMPILATION:
-                increment_metric("compile_failures")
+            if not stage_result.success and stage == PipelineStage.COPYWRITING:
+                increment_metric("copywriter_failures")
             return stage_result
         except Exception as e:
             logger.error(f"❌ Stage {stage.value} failed for {poster_id}: {e}", exc_info=True)
@@ -334,7 +334,7 @@ class EnrichmentService:
             return
 
         for stage in [
-            PipelineStage.COMPILATION,
+            PipelineStage.COPYWRITING,
             PipelineStage.ENTITY_ENRICHMENT,
             PipelineStage.VISION_ANALYSIS,
         ]:

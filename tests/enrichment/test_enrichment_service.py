@@ -103,8 +103,8 @@ class TestPipelineResult:
             processing_time=2.0,
             metadata={"entities_enriched": 5},
         )
-        result.stage_results[PipelineStage.COMPILATION] = StageResult(
-            stage=PipelineStage.COMPILATION,
+        result.stage_results[PipelineStage.COPYWRITING] = StageResult(
+            stage=PipelineStage.COPYWRITING,
             success=True,
             processing_time=0.5,
         )
@@ -116,7 +116,7 @@ class TestPipelineResult:
         assert d["vision_time"] == 1.5
         assert d["enrichment_time"] == 2.0
         assert d["entities_enriched"] == 5
-        assert d["compilation_time"] == 0.5
+        assert d["copywriting_time"] == 0.5
         assert "error" not in d
 
     def test_to_dict_with_error(self) -> None:
@@ -179,8 +179,8 @@ class TestEnrichmentServicePipeline:
             return_value=MockProcessorResult(success=True, processing_time=2.0, entities_enriched=5)
         )
 
-        mock_compiler_stage = MagicMock()
-        mock_compiler_stage.process = AsyncMock(
+        mock_copywriter_stage = MagicMock()
+        mock_copywriter_stage.process = AsyncMock(
             return_value=MockProcessorResult(success=True, processing_time=0.5)
         )
 
@@ -196,7 +196,7 @@ class TestEnrichmentServicePipeline:
                 return_value=mock_deep_processor,
             ),
             patch.object(
-                enrichment_service, "_get_compiler_stage", return_value=mock_compiler_stage
+                enrichment_service, "_get_copywriter_stage", return_value=mock_copywriter_stage
             ),
         ):
             result = await enrichment_service.run_pipeline("test-poster-123")
@@ -205,7 +205,7 @@ class TestEnrichmentServicePipeline:
         assert len(result.stages_completed) == 3
         assert PipelineStage.VISION_ANALYSIS in result.stages_completed
         assert PipelineStage.ENTITY_ENRICHMENT in result.stages_completed
-        assert PipelineStage.COMPILATION in result.stages_completed
+        assert PipelineStage.COPYWRITING in result.stages_completed
         assert result.final_error is None
 
     @pytest.mark.asyncio
@@ -272,8 +272,8 @@ class TestEnrichmentServicePipeline:
             return_value=MockProcessorResult(success=True, processing_time=2.0)
         )
 
-        mock_compiler_stage = MagicMock()
-        mock_compiler_stage.process = AsyncMock(
+        mock_copywriter_stage = MagicMock()
+        mock_copywriter_stage.process = AsyncMock(
             return_value=MockProcessorResult(success=False, error="Compilation failed")
         )
 
@@ -289,14 +289,14 @@ class TestEnrichmentServicePipeline:
                 return_value=mock_deep_processor,
             ),
             patch.object(
-                enrichment_service, "_get_compiler_stage", return_value=mock_compiler_stage
+                enrichment_service, "_get_copywriter_stage", return_value=mock_copywriter_stage
             ),
         ):
             result = await enrichment_service.run_pipeline("test-poster-123")
 
         assert result.success is False
         assert len(result.stages_completed) == 2
-        assert PipelineStage.COMPILATION not in result.stages_completed
+        assert PipelineStage.COPYWRITING not in result.stages_completed
         assert result.final_error == "Compilation failed"
 
     @pytest.mark.asyncio
@@ -374,7 +374,7 @@ class TestPipelineStageEnum:
         """Stage enum values should match expected strings."""
         assert PipelineStage.VISION_ANALYSIS.value == "vision_analysis"
         assert PipelineStage.ENTITY_ENRICHMENT.value == "entity_enrichment"
-        assert PipelineStage.COMPILATION.value == "compilation"
+        assert PipelineStage.COPYWRITING.value == "copywriting"
 
     def test_stage_count(self) -> None:
         """Should have exactly 3 stages."""
@@ -440,7 +440,7 @@ class TestExecuteStage:
             )
 
         result = await enrichment_service._execute_stage(
-            PipelineStage.COMPILATION,
+            PipelineStage.COPYWRITING,
             "test-poster-123",
             mock_process(),
         )
@@ -496,10 +496,10 @@ class TestExecuteStage:
             return MockProcessorResult(success=True, processing_time=2.0)
 
         result = await enrichment_service._execute_stage(
-            PipelineStage.COMPILATION,
+            PipelineStage.COPYWRITING,
             "test-123",
             mock_compile(),
         )
         assert result.success is True
         assert result.processing_time == 2.0
-        assert result.stage == PipelineStage.COMPILATION
+        assert result.stage == PipelineStage.COPYWRITING

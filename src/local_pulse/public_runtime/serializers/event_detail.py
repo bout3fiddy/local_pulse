@@ -301,6 +301,11 @@ def _build_entity(row: asyncpg.Record) -> Entity:
         is_venue_or_event=is_venue_or_event,
     )
 
+    urls_raw = row.get("urls")
+    urls = parse_json_field(urls_raw) if urls_raw is not None else None
+    if urls is not None and not isinstance(urls, list):
+        urls = None
+
     return Entity(
         entity_id=str(row["entity_id"]),
         name=row["name"],
@@ -315,6 +320,7 @@ def _build_entity(row: asyncpg.Record) -> Entity:
         soundcloud=soundcloud,
         google_kg=google_kg,
         enriched_at=row.get("enriched_at"),
+        urls=urls,
     )
 
 
@@ -411,6 +417,11 @@ def _build_event_from_rows(event_row: asyncpg.Record) -> Event:
         )
         title = html.unescape(str(event_row["title"]))
 
+        embed_urls_raw = event_row.get("embed_urls")
+        embed_urls = parse_json_field(embed_urls_raw) if embed_urls_raw is not None else None
+        if embed_urls is not None and not isinstance(embed_urls, list):
+            embed_urls = None
+
         return Event(
             event_id=str(event_row["event_id"]),
             title=title,
@@ -430,6 +441,12 @@ def _build_event_from_rows(event_row: asyncpg.Record) -> Event:
             is_cancelled=event_row.get("is_cancelled", False),
             is_sold_out=event_row.get("is_sold_out", False),
             is_postponed=event_row.get("is_postponed", False),
+            description_paragraphs=event_row.get("description_paragraphs"),
+            genre_tags=event_row.get("genre_tags"),
+            vibe_tags=event_row.get("vibe_tags"),
+            type_tags=event_row.get("type_tags"),
+            lineup_text=event_row.get("lineup_text"),
+            embed_urls=embed_urls,
         )
 
     return Event(
