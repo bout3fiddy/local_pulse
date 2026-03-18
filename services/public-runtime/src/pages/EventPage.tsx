@@ -787,67 +787,6 @@ function PricingEditor(props: {
   );
 }
 
-// ---- Add Entity Form ----
-
-function AddEntityForm(props: { posterId: string; onAdded: () => Promise<void> }) {
-  const [open, setOpen] = createSignal(false);
-  const [saving, setSaving] = createSignal(false);
-
-  return (
-    <Show when={open()} fallback={
-      <button type="button" class="event-page-add-entity-btn" onClick={() => setOpen(true)}>
-        + Add artist / performer
-      </button>
-    }>
-      <form
-        class="event-page-add-entity-form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const fd = new FormData(e.currentTarget);
-          const name = (fd.get('name') as string)?.trim();
-          const entityType = (fd.get('entity_type') as string)?.trim() || 'Artist';
-          if (!name) return;
-
-          setSaving(true);
-          try {
-            const token = getAccessToken();
-            if (!token) return;
-            await addEntity(props.posterId, { name, entity_type: entityType }, token);
-            setOpen(false);
-            await props.onAdded();
-          } catch (err) {
-            console.error('Failed to add entity:', err);
-          } finally {
-            setSaving(false);
-          }
-        }}
-      >
-        <input
-          name="name"
-          type="text"
-          placeholder="Name"
-          class="event-page-add-entity-input"
-          autofocus
-          required
-        />
-        <select name="entity_type" class="event-page-add-entity-select">
-          <option value="Artist">Artist</option>
-          <option value="DJ">DJ</option>
-          <option value="Band">Band</option>
-          <option value="Speaker">Speaker</option>
-          <option value="Organization">Organization</option>
-        </select>
-        <button type="submit" class="event-page-add-entity-submit" disabled={saving()}>
-          {saving() ? 'Adding...' : 'Add'}
-        </button>
-        <button type="button" class="event-page-add-entity-cancel" onClick={() => setOpen(false)}>
-          Cancel
-        </button>
-      </form>
-    </Show>
-  );
-}
-
 // ---- Main EventPage ----
 
 function EventPage() {
@@ -863,6 +802,7 @@ function EventPage() {
   const [selectedEntity, setSelectedEntity] = createSignal<{ entity: Entity; isVenue: boolean } | null>(null);
   const [fetchError, setFetchError] = createSignal<string | null>(null);
   const [addingTag, setAddingTag] = createSignal(false);
+  const [addingEntity, setAddingEntity] = createSignal(false);
   let originalTitleRef = '';
   let originalDescriptionRef = '';
 
@@ -1522,7 +1462,16 @@ function EventPage() {
             {/* People & Places */}
             <Show when={hasEntities() || editSession.isEditing()}>
               <div class="event-page-section">
-                <span class="event-page-section-label">People & Places</span>
+                <div class="event-page-section-header">
+                  <span class="event-page-section-label">People & Places</span>
+                  <Show when={editSession.isEditing()}>
+                    <button
+                      type="button"
+                      class="event-page-section-add-btn"
+                      onClick={() => setAddingEntity(true)}
+                    >+ Add</button>
+                  </Show>
+                </div>
                 <div class="event-page-entities">
                   <Show when={venue()}><EntityRow entity={venue()!} isVenue={true} onClick={() => setSelectedEntity({ entity: venue()!, isVenue: true })} /></Show>
                   <For each={performers()}>{(p) => (
@@ -1532,7 +1481,7 @@ function EventPage() {
                         <button
                           type="button"
                           class="event-page-entity-remove"
-                          title="Remove entity"
+                          title="Remove"
                           onClick={async (e) => {
                             e.stopPropagation();
                             const token = getAccessToken();
@@ -1541,8 +1490,7 @@ function EventPage() {
                             try {
                               await removeEntity(pid, p.entity_id, token);
                               editSession.markDirty();
-                              // Refresh detail
-                                await refetchDetail();
+                              await refetchDetail();
                             } catch (err) {
                               console.error('Failed to remove entity:', err);
                             }
@@ -1552,11 +1500,51 @@ function EventPage() {
                     </div>
                   )}</For>
                 </div>
-                <Show when={editSession.isEditing()}>
-                  <AddEntityForm posterId={detail()!.poster.poster_id} onAdded={async () => {
-                    editSession.markDirty();
-                    await refetchDetail();
-                  }} />
+                {/* Inline add entity prompt */}
+                <Show when={addingEntity()}>
+                  <form
+                    class="event-page-add-entity-inline"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const fd = new FormData(e.currentTarget);
+                      const name = (fd.get('name') as string)?.trim();
+                      const entityType = (fd.get('entity_type') as string) || 'Artist';
+                      if (!name) return;
+                      const token = getAccessToken();
+                      const pid = detail()?.poster.poster_id;
+                      if (!token || !pid) return;
+                      try {
+                        const result = await addEntity(pid, { name, entity_type: entityType }, token);
+                        setAddingEntity(false);
+                        editSession.markDirty();
+                        await refetchDetail();
+                        // Open the entity sheet for the newly created entity
+                        if (result.entity_id) {
+                          const refreshed = detail();
+                          const newEntity = refreshed?.performers?.find(
+                            (p) => String(p.entity_id) === String(result.entity_id)
+                          );
+                          if (newEntity) {
+                            setSelectedEntity({ entity: newEntity, isVenue: entityType.toLowerCase() === 'venue' });
+                          }
+                        }
+                      } catch (err) {
+                        console.error('Failed to add entity:', err);
+                      }
+                    }}
+                  >
+                    <input name="name" type="text" placeholder="Name" class="event-page-inline-input" autofocus required />
+                    <select name="entity_type" class="event-page-inline-select">
+                      <option value="Artist">Artist</option>
+                      <option value="DJ">DJ</option>
+                      <option value="Band">Band</option>
+                      <option value="Speaker">Speaker</option>
+                      <option value="Organization">Organization</option>
+                      <option value="Venue">Venue</option>
+                    </select>
+                    <button type="submit" class="event-page-inline-submit">Add</button>
+                    <button type="button" class="event-page-inline-cancel" onClick={() => setAddingEntity(false)}>Cancel</button>
+                  </form>
                 </Show>
               </div>
             </Show>
