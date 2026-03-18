@@ -41,10 +41,7 @@ async def get_seo_event_by_slug(
         payload = {
             "canonical_path": metadata["canonical_path"],
             "metadata": metadata,
-            "event_detail": serialize_event_detail(
-                event_detail,
-                log_context=f"GET /api/seo/events/{event_slug}",
-            ),
+            "event_detail": serialize_event_detail(event_detail),
         }
         log_timing_always(logger=logger, label="api.seo.event_by_slug.total", start=total_start)
         return JSONResponse(

@@ -173,9 +173,7 @@ async def get_event_summary_payload(poster_id: str) -> dict[str, Any] | None:
     if detail is None:
         return None
 
-    detail_payload = serialize_event_detail(
-        detail, include_private=False, log_context="public.summary"
-    )
+    detail_payload = serialize_event_detail(detail, include_private=False)
     return {
         "poster_id": poster_id,
         "title": detail.event.title,

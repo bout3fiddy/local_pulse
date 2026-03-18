@@ -132,10 +132,7 @@ async def get_events_batch(request: BatchEventsRequest) -> JSONResponse:
         for poster_id, event_detail in events.items():
             if not event_detail:
                 continue
-            result[poster_id] = serialize_event_detail(
-                event_detail,
-                log_context=f"POST /api/events/batch poster_id={poster_id}",
-            )
+            result[poster_id] = serialize_event_detail(event_detail)
         return result
 
     def _to_batch_response(result: dict[str, dict[str, Any]]) -> JSONResponse:
@@ -268,10 +265,7 @@ async def get_spa_event_detail(
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")
 
-        response_data = serialize_event_detail(
-            event_detail,
-            log_context=f"GET /api/events/{poster_id}",
-        )
+        response_data = serialize_event_detail(event_detail)
 
         logger.info(
             "📡 SPA API: Returning event detail for %s (%s performers)",
@@ -318,10 +312,7 @@ async def get_spa_event_detail_by_slug(
             raise HTTPException(status_code=404, detail="Event not found")
 
         poster_id = event_detail.poster.poster_id
-        response_data = serialize_event_detail(
-            event_detail,
-            log_context=f"GET /api/events/by-slug/{event_slug}",
-        )
+        response_data = serialize_event_detail(event_detail)
 
         logger.info(
             "📡 SPA API: Returning slug-resolved event detail for %s (%s performers)",

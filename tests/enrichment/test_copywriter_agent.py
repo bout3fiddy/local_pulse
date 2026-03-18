@@ -71,7 +71,6 @@ def mock_config() -> MagicMock:
 def mock_repository() -> MagicMock:
     """Mock copywriter repository with default successful responses."""
     repo = MagicMock(spec=CopywriterRepository)
-    repo.get_existing_pulse_script = AsyncMock(return_value=None)
     repo.get_copywriter_state = AsyncMock(return_value=CopywriterState(None, None, None))
     repo.load_context_document = AsyncMock(
         return_value="# Test Context Document\n\nEvent details here."

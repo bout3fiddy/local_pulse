@@ -715,37 +715,43 @@ async def add_entity(
     user_email: str = Depends(verify_auth_token),
 ) -> JSONResponse:
     """Add a new entity to an event."""
-    await require_poster_owner(poster_id, user_email)
+    try:
+        await require_poster_owner(poster_id, user_email)
 
-    async with db.pool.acquire() as conn, conn.transaction():
-        # Check for duplicate name (within transaction to prevent TOCTOU race)
-        existing = await conn.fetchrow(
-            "SELECT entity_id FROM entities WHERE poster_id = $1 AND LOWER(TRIM(name)) = LOWER(TRIM($2))",
-            poster_id,
-            request.name,
+        async with db.pool.acquire() as conn, conn.transaction():
+            # Check for duplicate name (within transaction to prevent TOCTOU race)
+            existing = await conn.fetchrow(
+                "SELECT entity_id FROM entities WHERE poster_id = $1 AND LOWER(TRIM(name)) = LOWER(TRIM($2))",
+                poster_id,
+                request.name,
+            )
+            if existing:
+                raise HTTPException(status_code=409, detail="Entity with this name already exists")
+
+            row = await conn.fetchrow(
+                """
+                INSERT INTO entities (poster_id, name, entity_type, description, urls)
+                VALUES ($1, $2, $3, $4, $5::jsonb)
+                RETURNING entity_id
+                """,
+                poster_id,
+                request.name,
+                request.entity_type,
+                request.description,
+                json.dumps(request.urls or []),
+            )
+
+        entity_id = row["entity_id"] if row else None
+        logger.info("Added entity '%s' to poster %s by %s", request.name, poster_id, user_email)
+        return JSONResponse(
+            content={"status": "success", "entity_id": entity_id},
+            status_code=201,
         )
-        if existing:
-            raise HTTPException(status_code=409, detail="Entity with this name already exists")
-
-        row = await conn.fetchrow(
-            """
-            INSERT INTO entities (poster_id, name, entity_type, description, urls)
-            VALUES ($1, $2, $3, $4, $5::jsonb)
-            RETURNING entity_id
-            """,
-            poster_id,
-            request.name,
-            request.entity_type,
-            request.description,
-            json.dumps(request.urls or []),
-        )
-
-    entity_id = row["entity_id"] if row else None
-    logger.info("Added entity '%s' to poster %s by %s", request.name, poster_id, user_email)
-    return JSONResponse(
-        content={"status": "success", "entity_id": entity_id},
-        status_code=201,
-    )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Error adding entity to poster %s: %s", poster_id, e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to add entity") from e
 
 
 @router.delete("/api/events/{poster_id}/entities/{entity_id}")
@@ -755,20 +761,28 @@ async def remove_entity(
     user_email: str = Depends(verify_auth_token),
 ) -> JSONResponse:
     """Remove an entity from an event."""
-    await require_poster_owner(poster_id, user_email)
+    try:
+        await require_poster_owner(poster_id, user_email)
 
-    async with db.pool.acquire() as conn:
-        result = await conn.execute(
-            "DELETE FROM entities WHERE entity_id = $1 AND poster_id = $2",
-            entity_id,
-            poster_id,
+        async with db.pool.acquire() as conn:
+            result = await conn.execute(
+                "DELETE FROM entities WHERE entity_id = $1 AND poster_id = $2",
+                entity_id,
+                poster_id,
+            )
+
+        if result == "DELETE 0":
+            raise HTTPException(status_code=404, detail="Entity not found on this poster")
+
+        logger.info("Removed entity %s from poster %s by %s", entity_id, poster_id, user_email)
+        return JSONResponse(content={"status": "success"})
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error removing entity %s from poster %s: %s", entity_id, poster_id, e, exc_info=True
         )
-
-    if result == "DELETE 0":
-        raise HTTPException(status_code=404, detail="Entity not found on this poster")
-
-    logger.info("Removed entity %s from poster %s by %s", entity_id, poster_id, user_email)
-    return JSONResponse(content={"status": "success"})
+        raise HTTPException(status_code=500, detail="Failed to remove entity") from e
 
 
 # ---- Published-poster media mutations ----
