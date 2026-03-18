@@ -7,20 +7,8 @@ import { createEventSummaryFromDetail, createEventPath } from '@/utils/event';
 
 export type EditStatus = 'idle' | 'saving' | 'saved' | 'error';
 
-export interface EventDraft {
-  title?: string;
-  description?: string;
-  event_datetime?: string | null;
-  location?: string;
-  ticketing_url?: string;
-  pricing?: Record<string, unknown>;
-  is_cancelled?: boolean;
-  is_sold_out?: boolean;
-  is_postponed?: boolean;
-  atmosphere_tags?: string[];
-  overall_theme?: string;
-  venue_city?: string;
-}
+/** Draft state for an in-progress event edit. Same shape as the patch payload. */
+export type EventDraft = EventPatchPayload;
 
 export interface EventPageEditSession {
   isEditing: () => boolean;
@@ -38,19 +26,25 @@ export interface EventPageEditSession {
   registerPreSaveHook: (hook: () => Promise<void>) => void;
 }
 
+export interface EventPageEditCallbacks {
+  onSaveSuccess: () => void | Promise<void>;
+  navigate?: (path: string) => void;
+  onCancel?: () => void;
+}
+
 export function useEventPageEditSession(
   detail: () => EventDetail | null | undefined,
   posterId: () => string | undefined,
-  onSaveSuccess: () => void | Promise<void>,
-  navigate?: (path: string) => void,
+  callbacks: EventPageEditCallbacks,
 ): EventPageEditSession {
+  const { onSaveSuccess, navigate, onCancel } = callbacks;
   const [isEditing, setIsEditing] = createSignal(false);
   const [draft, setDraft] = createSignal<EventDraft>({});
   const [dirty, setDirty] = createSignal(false);
   const [status, setStatus] = createSignal<EditStatus>('idle');
   const [errorMessage, setErrorMessage] = createSignal<string | null>(null);
 
-  const preSaveHooks: Array<() => Promise<void>> = [];
+  let preSaveHook: (() => Promise<void>) | null = null;
 
   function enterEditMode() {
     setDraft({});
@@ -97,10 +91,8 @@ export function useEventPageEditSession(
     setErrorMessage(null);
 
     try {
-      // Run pre-save hooks (e.g. media commit)
-      for (const hook of preSaveHooks) {
-        await hook();
-      }
+      // Run pre-save hook (e.g. media commit)
+      if (preSaveHook) await preSaveHook();
 
       // Build patch from draft, keeping only fields the user explicitly set
       const d = draft();
@@ -138,6 +130,7 @@ export function useEventPageEditSession(
     if (!isEditing()) return;
     if (e.key === 'Escape') {
       e.preventDefault();
+      onCancel?.();
       exitEditMode();
     }
     if ((e.metaKey || e.ctrlKey) && e.key === 's') {
@@ -156,8 +149,7 @@ export function useEventPageEditSession(
   }
 
   function registerPreSaveHook(hook: () => Promise<void>) {
-    preSaveHooks.length = 0;
-    preSaveHooks.push(hook);
+    preSaveHook = hook;
   }
 
   return {

@@ -288,8 +288,10 @@ function createAuthService(state: AuthStateStore): AuthService {
   const refreshProfile = async (): Promise<void> => {
     const userProfile = await fetchProfile();
     if (userProfile) {
-      state.mergeProfile(userProfile);
-      state.setUser(mergeUserProfile(state.user(), userProfile));
+      batch(() => {
+        state.mergeProfile(userProfile);
+        state.setUser(mergeUserProfile(state.user(), userProfile));
+      });
     }
   };
 

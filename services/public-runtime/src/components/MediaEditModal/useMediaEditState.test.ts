@@ -83,11 +83,9 @@ describe('useMediaEditState', () => {
           preview_url: null,
         },
       ]);
-      const onRefresh = vi.fn().mockResolvedValue(undefined);
       const state = useMediaEditState({
         posterId: () => 'poster-1',
         media,
-        onRefresh,
       });
 
       state.initFromProps();
@@ -129,7 +127,109 @@ describe('useMediaEditState', () => {
         [{ id: 'server-1', sort_order: 0, is_primary: true }],
         'token-123',
       );
-      expect(onRefresh).toHaveBeenCalledTimes(1);
+
+      dispose();
+    });
+  });
+
+  it('promotes new file to primary with sort_order 0 when only a seed item is present', () => {
+    createRoot((dispose) => {
+      const seedItem: PosterMedia = {
+        id: 'poster-seed:original',
+        poster_id: 'poster-1',
+        media_type: 'image',
+        sort_order: 0,
+        is_primary: true,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/image.jpg',
+        preview_url: null,
+      };
+      const [media] = createSignal<PosterMedia[]>([seedItem]);
+      const state = useMediaEditState({ posterId: () => 'poster-1', media });
+      state.initFromProps();
+      state.addFile(new File(['img'], 'img.jpg', { type: 'image/jpeg' }));
+
+      const newItem = state.items().find((i) => i.id.startsWith('local-'));
+      expect(newItem?.is_primary).toBe(true);
+      expect(newItem?.sort_order).toBe(0);
+      const seed = state.items().find((i) => i.id === 'poster-seed:original');
+      expect(seed?.is_primary).toBe(false);
+
+      dispose();
+    });
+  });
+
+  it('uploads new file added alongside a seed with sort_order 0 and is_primary true', async () => {
+    await createRoot(async (dispose) => {
+      const seedItem: PosterMedia = {
+        id: 'poster-seed:original',
+        poster_id: 'poster-1',
+        media_type: 'image',
+        sort_order: 0,
+        is_primary: true,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/image.jpg',
+        preview_url: null,
+      };
+      const [media] = createSignal<PosterMedia[]>([seedItem]);
+      const state = useMediaEditState({ posterId: () => 'poster-1', media });
+      state.initFromProps();
+      state.addFile(new File(['img'], 'img.jpg', { type: 'image/jpeg' }));
+      await state.createCommitFn()();
+
+      expect(uploadPosterMediaMock).toHaveBeenCalledTimes(1);
+      expect(uploadPosterMediaMock).toHaveBeenCalledWith(
+        'poster-1',
+        expect.any(File),
+        { media_type: 'image', sort_order: 0, is_primary: true },
+        'token-123',
+      );
+      expect(deletePosterMediaMock).not.toHaveBeenCalled();
+      expect(syncPosterMediaMock).toHaveBeenCalledWith(
+        'poster-1',
+        [{ id: 'server-2', sort_order: 0, is_primary: true }],
+        'token-123',
+      );
+
+      dispose();
+    });
+  });
+
+  it('dirty() is false when props contain a seed item alongside a real item and nothing has changed', () => {
+    createRoot((dispose) => {
+      const [media] = createSignal<PosterMedia[]>([
+        {
+          id: 'poster-seed:original',
+          poster_id: 'poster-1',
+          media_type: 'image',
+          sort_order: -1,
+          is_primary: false,
+          width: null,
+          height: null,
+          duration_seconds: null,
+          media_url: '/img.jpg',
+          preview_url: null,
+        },
+        {
+          id: 'server-1',
+          poster_id: 'poster-1',
+          media_type: 'image',
+          sort_order: 0,
+          is_primary: true,
+          width: null,
+          height: null,
+          duration_seconds: null,
+          media_url: '/primary.jpg',
+          preview_url: null,
+        },
+      ]);
+      const state = useMediaEditState({ posterId: () => 'poster-1', media });
+      state.initFromProps();
+      expect(state.dirty()).toBe(false);
 
       dispose();
     });
@@ -163,11 +263,9 @@ describe('useMediaEditState', () => {
           preview_url: null,
         },
       ]);
-      const onRefresh = vi.fn().mockResolvedValue(undefined);
       const state = useMediaEditState({
         posterId: () => 'poster-1',
         media,
-        onRefresh,
       });
 
       state.initFromProps();
@@ -191,7 +289,6 @@ describe('useMediaEditState', () => {
         [{ id: 'server-2', sort_order: 1, is_primary: true }],
         'token-123',
       );
-      expect(onRefresh).toHaveBeenCalledTimes(1);
 
       dispose();
     });

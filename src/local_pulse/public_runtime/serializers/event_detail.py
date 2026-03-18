@@ -382,7 +382,7 @@ def _build_event_from_search_blob(
     return Event(
         event_id=poster_id,
         title=title,
-        description=None,
+        description=search_blob.get("description"),
         schedule=None,
         event_datetime=event_datetime,
         event_datetimes=event_datetimes,

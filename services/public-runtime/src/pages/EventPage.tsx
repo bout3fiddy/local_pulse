@@ -10,6 +10,7 @@ import { formatPricingPayload, CURRENCY_SYMBOLS } from '@/utils/pricing';
 import type { PricingPayload } from '@/utils/pricing';
 import {
   formatFullDate as formatFullDateUtil,
+  fromDatetimeLocalValue,
   formatShortDate as formatShortDateUtil,
   toDatetimeLocalValue,
 } from '@/utils/date';
@@ -170,28 +171,30 @@ const SOUNDCLOUD_URL_RE = /https?:\/\/(?:www\.)?soundcloud\.com\/[^\s]+/;
  * Returns all paragraphs — caller picks paragraph[0] for hero, paragraph[1+] for about.
  */
 function extractAboutParagraphs(detail: EventDetail): string[] {
-  // Primary: event.description (single paragraph)
-  if (detail.event.description) return [normalizeRichTextParagraph(detail.event.description)];
-
   const script = detail.poster.compiled_pulse_script;
-  if (!script) return [];
+  const pulseParagraphs: string[] = [];
 
-  // Only look at the header (before first ## section heading)
-  const sectionIdx = script.search(/^##\s+/m);
-  const header = sectionIdx > 0 ? script.slice(0, sectionIdx) : script;
-
-  const paragraphs: string[] = [];
-  for (const line of header.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    if (trimmed.startsWith('#')) continue;                     // title
-    if (trimmed.startsWith('-') && trimmed.includes('**')) continue; // metadata
-    if (/^\*\*[^*]+:\*\*/.test(trimmed)) continue;            // key-value
-    if (trimmed.startsWith('!') || trimmed.startsWith('[')) continue; // images/links
-    if (/^https?:\/\/\S+$/.test(trimmed)) continue;           // bare URLs
-    if (trimmed.length > 25) paragraphs.push(normalizeRichTextParagraph(trimmed));
+  if (script) {
+    // Only look at the header (before first ## section heading)
+    const sectionIdx = script.search(/^##\s+/m);
+    const header = sectionIdx > 0 ? script.slice(0, sectionIdx) : script;
+    for (const line of header.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      if (trimmed.startsWith('#')) continue;                     // title
+      if (trimmed.startsWith('-') && trimmed.includes('**')) continue; // metadata
+      if (/^\*\*[^*]+:\*\*/.test(trimmed)) continue;            // key-value
+      if (trimmed.startsWith('!') || trimmed.startsWith('[')) continue; // images/links
+      if (/^https?:\/\/\S+$/.test(trimmed)) continue;           // bare URLs
+      if (trimmed.length > 25) pulseParagraphs.push(normalizeRichTextParagraph(trimmed));
+    }
   }
-  return paragraphs;
+
+  if (detail.event.description) {
+    // event.description overrides para[0]; keep extra pulse-script paragraphs intact.
+    return [normalizeRichTextParagraph(detail.event.description), ...pulseParagraphs.slice(1)];
+  }
+  return pulseParagraphs;
 }
 
 /**
@@ -445,6 +448,9 @@ function EntitySheet(props: {
   const [editedLinks, setEditedLinks] = createSignal<Record<string, string> | null>(null);
   const currentSocialMedia = () => editedLinks() ?? props.entity.social_media ?? {};
   const editableDescription = () => props.entity.description ?? description() ?? '';
+  const [addingLink, setAddingLink] = createSignal(false);
+  let originalRoleRef = '';
+  let originalEntityDescRef = '';
 
   const saveSocialLinks = (links: Record<string, string>) => {
     if (props.onEntityPatch) {
@@ -480,6 +486,16 @@ function EntitySheet(props: {
             contentEditable={!!props.isEditing}
             classList={{ 'event-page-editable': !!props.isEditing }}
             data-placeholder="Role"
+            onFocus={(e) => { originalRoleRef = e.currentTarget.textContent ?? ''; }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                e.currentTarget.textContent = originalRoleRef;
+                e.currentTarget.blur();
+              }
+            }}
             onBlur={(e) => {
               if (props.isEditing && props.onEntityPatch) {
                 const normalizedRole = normalizeEntityRole(e.currentTarget.textContent ?? '');
@@ -518,13 +534,23 @@ function EntitySheet(props: {
                 </div>
               }
             >
-              <textarea
-                class="entity-sheet-description entity-sheet-description-input"
-                placeholder="Add a description..."
-                value={editableDescription()}
-                onInput={(e) => {
+              <div
+                ref={(el) => { el.innerText = editableDescription(); originalEntityDescRef = el.innerText; }}
+                class="entity-sheet-description entity-sheet-description-editable"
+                contentEditable={true}
+                data-placeholder="Add a description..."
+                onFocus={(e) => { originalEntityDescRef = e.currentTarget.innerText; }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.currentTarget.innerText = originalEntityDescRef;
+                    e.currentTarget.blur();
+                  }
+                }}
+                onBlur={(e) => {
                   props.onEntityPatch?.(props.entity.entity_id, {
-                    description: e.currentTarget.value,
+                    description: e.currentTarget.innerText.trim(),
                   });
                 }}
               />
@@ -573,15 +599,34 @@ function EntitySheet(props: {
                 </div>
               )}
             </For>
-            <button type="button" class="entity-sheet-action-btn" onClick={() => {
-              const key = prompt('Link type (e.g. instagram, website, youtube):');
-              if (!key?.trim()) return;
-              const url = prompt(`URL for ${key.trim()}:`);
-              if (!url?.trim()) return;
-              const updated = { ...currentSocialMedia(), [key.trim().toLowerCase()]: url.trim() };
-              setEditedLinks(updated);
-              saveSocialLinks(updated);
-            }}>+ Add link</button>
+            <Show when={addingLink()} fallback={
+              <button type="button" class="entity-sheet-action-btn" onClick={() => setAddingLink(true)}>+ Add link</button>
+            }>
+              <form
+                class="entity-sheet-add-link-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const data = new FormData(e.currentTarget);
+                  const key = (data.get('key') as string)?.trim().toLowerCase();
+                  const url = (data.get('url') as string)?.trim();
+                  if (key && url) {
+                    const updated = { ...currentSocialMedia(), [key]: url };
+                    setEditedLinks(updated);
+                    saveSocialLinks(updated);
+                  }
+                  setAddingLink(false);
+                }}
+              >
+                <input name="key" type="text" class="entity-sheet-link-input" placeholder="Type (e.g. instagram)" autofocus
+                  onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setAddingLink(false); } }} />
+                <input name="url" type="url" class="entity-sheet-link-input" placeholder="https://…"
+                  onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setAddingLink(false); } }} />
+                <div class="entity-sheet-add-link-buttons">
+                  <button type="submit" class="entity-sheet-action-btn">Add</button>
+                  <button type="button" class="entity-sheet-action-btn" onClick={() => setAddingLink(false)}>Cancel</button>
+                </div>
+              </form>
+            </Show>
           </div>
         </Show>
 
@@ -678,6 +723,7 @@ function SimilarEventRow(props: { event: EventSummary }) {
 }
 
 import MediaEditModal from '@/components/MediaEditModal/MediaEditModal';
+import { POSTER_URL_SEED_PREFIX } from '@/components/MediaEditModal/useMediaEditState';
 
 // ---- Pricing Editor (inline form) ----
 
@@ -747,6 +793,9 @@ function EventPage() {
   const [pendingEntityPatches, setPendingEntityPatches] = createSignal<Record<string, EntityPatchPayload>>({});
   const [selectedEntity, setSelectedEntity] = createSignal<{ entity: Entity; isVenue: boolean } | null>(null);
   const [fetchError, setFetchError] = createSignal<string | null>(null);
+  const [addingTag, setAddingTag] = createSignal(false);
+  let originalTitleRef = '';
+  let originalDescriptionRef = '';
 
   const [skipCache, setSkipCache] = createSignal(false);
   const [detail, { refetch: refetchDetail }] = createResource(
@@ -786,17 +835,25 @@ function EventPage() {
   );
 
   // Inline edit session (replaces PulseEditor overlay)
+  function resetEditState() {
+    setShowMediaEditModal(false);
+    setStagedMedia(null);
+    setMediaCommit(null);
+    setPendingEntityPatches({});
+  }
+
   const editSession = useEventPageEditSession(
     detail,
     () => detail()?.poster.poster_id,
-    async () => {
-      setStagedMedia(null);
-      setMediaCommit(null);
-      setPendingEntityPatches({});
-      setSkipCache(true);
-      await refetchDetail();
+    {
+      onSaveSuccess: async () => {
+        resetEditState();
+        setSkipCache(true);
+        await refetchDetail();
+      },
+      navigate,
+      onCancel: resetEditState,
     },
-    navigate,
   );
 
   editSession.registerPreSaveHook(async () => {
@@ -848,10 +905,41 @@ function EventPage() {
     return detail()?.event.title ?? '';
   });
   const posterUrl = createMemo(() => detail()?.poster_url ?? '');
-  const posterMedia = createMemo(() => {
+
+  /** Build a synthetic seed PosterMedia item from poster_url, or null if unavailable. */
+  function buildSeedItem(media: PosterMedia[]): PosterMedia | null {
+    const url = posterUrl();
+    const pid = detail()?.poster.poster_id;
+    if (!url || !pid) return null;
+    return {
+      id: `${POSTER_URL_SEED_PREFIX}original`,
+      poster_id: pid,
+      media_type: 'image' as const,
+      sort_order: -1,
+      is_primary: !media.some((m) => m.is_primary),
+      width: null,
+      height: null,
+      duration_seconds: null,
+      media_url: url,
+      preview_url: null,
+    };
+  }
+
+  const posterMedia = createMemo<PosterMedia[]>(() => {
     const staged = stagedMedia();
     if (editSession.isEditing() && staged !== null) return staged;
-    return detail()?.poster_media ?? [];
+    const media = detail()?.poster_media ?? [];
+    const seed = buildSeedItem(media);
+    return seed ? [seed, ...media] : media;
+  });
+
+  /** Media list for the edit modal — always includes a seed item for poster_url so the original image is visible alongside any real gallery items. */
+  const mediaForModal = createMemo<PosterMedia[]>(() => {
+    const staged = stagedMedia();
+    if (staged !== null) return staged;
+    const media = detail()?.poster_media ?? [];
+    const seed = buildSeedItem(media);
+    return seed ? [seed, ...media] : media;
   });
   const datetime = createMemo(() => detail()?.event.event_datetime ?? null);
   const datetimes = createMemo(() => detail()?.event.event_datetimes ?? null);
@@ -916,7 +1004,7 @@ function EventPage() {
   const descriptionEditorValue = createMemo(() => {
     const draftDescription = editSession.draft().description;
     if (draftDescription !== undefined) return draftDescription;
-    return detail()?.event.description ?? aboutParagraphs().join('\n\n');
+    return detail()?.event.description ?? aboutParagraphs()[0] ?? '';
   });
 
   // Similar events: same city, exclude self.
@@ -1067,7 +1155,7 @@ function EventPage() {
                     value={toDatetimeLocalValue(editSession.draft().event_datetime ?? datetime())}
                     onInput={(e) => {
                       const val = e.currentTarget.value;
-                      editSession.updateDraft('event_datetime', val ? new Date(val).toISOString() : null);
+                      editSession.updateDraft('event_datetime', fromDatetimeLocalValue(val));
                     }}
                   />
                 </Show>
@@ -1100,6 +1188,16 @@ function EventPage() {
                 class="event-page-title"
                 contentEditable={editSession.isEditing()}
                 classList={{ 'event-page-editable': editSession.isEditing() }}
+                onFocus={(e) => { originalTitleRef = e.currentTarget.textContent ?? ''; }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.currentTarget.textContent = originalTitleRef;
+                    e.currentTarget.blur();
+                  }
+                }}
                 onBlur={(e) => { if (editSession.isEditing()) editSession.updateDraft('title', e.currentTarget.textContent ?? ''); }}
               >{title()}</h1>
 
@@ -1141,23 +1239,60 @@ function EventPage() {
                         </span>
                       )}
                     </For>
-                    <button type="button" class="event-page-tag event-page-tag--add" onClick={() => {
-                      const input = prompt('Add tag:');
-                      if (!input?.trim()) return;
-                      const current = editableTags();
-                      editSession.updateDraft('atmosphere_tags', [...current, input.trim()]);
-                    }}>+ Add tag</button>
+                    <Show when={addingTag()} fallback={
+                      <button type="button" class="event-page-tag event-page-tag--add" onClick={() => setAddingTag(true)}>+ Add tag</button>
+                    }>
+                      <form
+                        class="event-page-tag-form"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const value = (new FormData(e.currentTarget).get('tag') as string)?.trim();
+                          if (value) editSession.updateDraft('atmosphere_tags', [...editableTags(), value]);
+                          setAddingTag(false);
+                        }}
+                      >
+                        <input
+                          name="tag"
+                          type="text"
+                          class="event-page-tag-input"
+                          placeholder="Add tag…"
+                          autofocus
+                          onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setAddingTag(false); } }}
+                          onBlur={() => setAddingTag(false)}
+                        />
+                      </form>
+                    </Show>
                   </Show>
                 </div>
               </Show>
 
-              {/* Description (first paragraph from about text) */}
-              <Show when={!editSession.isEditing() && aboutParagraphs().length > 0}>
-                <p
-                  class="event-page-description"
-                  innerHTML={renderInlineMarkdown(aboutParagraphs()[0])}
-                  onClick={handleEntityRefClick}
-                  onKeyDown={handleEntityRefKeyDown}
+              {/* Description (first paragraph from about text) — editable in-place in edit mode */}
+              <Show when={editSession.isEditing()} fallback={
+                <Show when={aboutParagraphs().length > 0}>
+                  <p
+                    class="event-page-description"
+                    innerHTML={renderInlineMarkdown(aboutParagraphs()[0])}
+                    onClick={handleEntityRefClick}
+                    onKeyDown={handleEntityRefKeyDown}
+                  />
+                </Show>
+              }>
+                <div
+                  ref={(el) => { el.innerText = descriptionEditorValue(); originalDescriptionRef = el.innerText; }}
+                  class="event-page-description event-page-editable"
+                  contentEditable={true}
+                  data-placeholder="Add event description..."
+                  onFocus={(e) => { originalDescriptionRef = e.currentTarget.innerText; }}
+                  onInput={(e) => editSession.updateDraft('description', e.currentTarget.innerText)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      e.currentTarget.innerText = originalDescriptionRef;
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  onBlur={(e) => editSession.updateDraft('description', e.currentTarget.innerText.trim())}
                 />
               </Show>
 
@@ -1174,72 +1309,70 @@ function EventPage() {
                 />
               </Show>
 
+              {/* Ticketing URL — underline input on its own line in edit mode */}
+              <Show when={editSession.isEditing()}>
+                <input
+                  type="url"
+                  class="event-page-ticketing-underline"
+                  placeholder="Ticketing URL (e.g. instagram)"
+                  value={editSession.draft().ticketing_url ?? detail()?.poster.ticketing_url ?? ''}
+                  onInput={(e) => editSession.updateDraft('ticketing_url', e.currentTarget.value)}
+                />
+              </Show>
+
               <div class="event-page-actions">
-                {/* Ticketing URL */}
-                <Show when={editSession.isEditing()} fallback={
-                  <Show when={ticketingUrl()}>
-                    <a class="event-page-btn-primary" href={ticketingUrl()!} target="_blank" rel="noopener noreferrer">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M16.5 6v.75m0 3v.75m0 3v.75m0 3V18m-9-5.25h5.25M7.5 15h3M3.375 5.25c-.621 0-1.125.504-1.125 1.125v3.026a2.999 2.999 0 010 5.198v3.026c0 .621.504 1.125 1.125 1.125h17.25c.621 0 1.125-.504 1.125-1.125v-3.026a2.999 2.999 0 010-5.198V6.375c0-.621-.504-1.125-1.125-1.125H3.375z" />
-                      </svg>
-                      Score Tickets
-                    </a>
-                  </Show>
-                }>
-                  <div class="event-page-ticketing-edit">
-                    <svg class="event-page-ticketing-edit-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                {/* Ticketing URL — pill button in view mode */}
+                <Show when={!editSession.isEditing() && ticketingUrl()}>
+                  <a class="event-page-btn-primary" href={ticketingUrl()!} target="_blank" rel="noopener noreferrer">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M16.5 6v.75m0 3v.75m0 3v.75m0 3V18m-9-5.25h5.25M7.5 15h3M3.375 5.25c-.621 0-1.125.504-1.125 1.125v3.026a2.999 2.999 0 010 5.198v3.026c0 .621.504 1.125 1.125 1.125h17.25c.621 0 1.125-.504 1.125-1.125v-3.026a2.999 2.999 0 010-5.198V6.375c0-.621-.504-1.125-1.125-1.125H3.375z" />
                     </svg>
-                    <input
-                      type="url"
-                      class="event-page-ticketing-input"
-                      placeholder="Ticketing URL"
-                      value={editSession.draft().ticketing_url ?? detail()?.poster.ticketing_url ?? ''}
-                      onInput={(e) => editSession.updateDraft('ticketing_url', e.currentTarget.value)}
-                    />
-                  </div>
+                    Score Tickets
+                  </a>
                 </Show>
-                <Show when={detail()}>
-                  <LikeButton posterId={detail()!.poster.poster_id} class="event-page-btn-secondary" />
-                </Show>
-                <button type="button" class="event-page-btn-secondary" onClick={() => setShowShareModal(true)}>
-                  <ShareIcon /><span>Share</span>
-                </button>
-                <Show when={canEdit() && !editSession.isEditing()}>
-                  <button type="button" class="event-page-btn-secondary" onClick={() => editSession.enterEditMode()}>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="m16.862 4.487 1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
-                      <path d="M19.5 7.125 16.862 4.487" />
-                    </svg>
-                    <span>Edit</span>
+                <Show when={!editSession.isEditing()}>
+                  <Show when={detail()}>
+                    <LikeButton posterId={detail()!.poster.poster_id} class="event-page-btn-secondary" />
+                  </Show>
+                  <button type="button" class="event-page-btn-secondary" onClick={() => setShowShareModal(true)}>
+                    <ShareIcon /><span>Share</span>
                   </button>
+                  <Show when={canEdit()}>
+                    <button type="button" class="event-page-btn-secondary" onClick={() => editSession.enterEditMode()}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m16.862 4.487 1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
+                        <path d="M19.5 7.125 16.862 4.487" />
+                      </svg>
+                      <span>Edit</span>
+                    </button>
+                  </Show>
                 </Show>
                 <Show when={editSession.isEditing()}>
-                  <ErrorMessage
-                    message={editSession.errorMessage()}
-                    variant="banner"
-                    class="event-page-save-error"
-                  />
-                  <button
-                    type="button"
-                    class="event-page-btn-primary"
-                    onClick={() => void editSession.save()}
-                    disabled={editSession.status() === 'saving' || !editSession.dirty()}
-                  >
-                    {editSession.status() === 'saving' ? 'Saving...' : 'Save'}
-                  </button>
-                  <button
-                    type="button"
-                    class="event-page-btn-secondary"
-                    onClick={() => {
-                      setStagedMedia(null);
-                      setMediaCommit(null);
-                      setPendingEntityPatches({});
-                      editSession.exitEditMode();
-                    }}
-                  >
-                    <span>Cancel</span>
-                  </button>
+                  <div class="event-page-edit-actions">
+                    <ErrorMessage
+                      message={editSession.errorMessage()}
+                      variant="banner"
+                      class="event-page-save-error"
+                    />
+                    <button
+                      type="button"
+                      class="event-page-btn-primary"
+                      onClick={() => void editSession.save()}
+                      disabled={editSession.status() === 'saving' || !editSession.dirty()}
+                    >
+                      {editSession.status() === 'saving' ? 'Saving...' : 'Save'}
+                    </button>
+                    <button
+                      type="button"
+                      class="event-page-btn-secondary"
+                      onClick={() => {
+                        resetEditState();
+                        editSession.exitEditMode();
+                      }}
+                    >
+                      <span>Cancel</span>
+                    </button>
+                  </div>
                 </Show>
               </div>
             </Show>
@@ -1253,33 +1386,21 @@ function EventPage() {
         <div class="event-page-bound event-page-content-inner">
           <div class="event-page-main">
             {/* About — paragraphs 2+ from header, plus Spotify/SoundCloud embeds */}
-            <Show when={editSession.isEditing() || aboutExtraParagraphs().length > 0 || embedUrls().length > 0}>
+            <Show when={aboutExtraParagraphs().length > 0 || embedUrls().length > 0}>
               <div class="event-page-section">
                 <span class="event-page-section-label">About this event</span>
-                <Show
-                  when={editSession.isEditing()}
-                  fallback={
-                    <div
-                      class="event-page-section-body event-page-about-prose"
-                      onClick={handleEntityRefClick}
-                      onKeyDown={handleEntityRefKeyDown}
-                    >
-                      <For each={aboutExtraParagraphs()}>
-                        {(para) => <p innerHTML={renderInlineMarkdown(para)} />}
-                      </For>
-                      <For each={embedUrls()}>
-                        {(url) => <EmbedIframe url={url} />}
-                      </For>
-                    </div>
-                  }
+                <div
+                  class="event-page-section-body event-page-about-prose"
+                  onClick={handleEntityRefClick}
+                  onKeyDown={handleEntityRefKeyDown}
                 >
-                  <textarea
-                    class="event-page-description-editor"
-                    value={descriptionEditorValue()}
-                    placeholder="Add event description..."
-                    onInput={(e) => editSession.updateDraft('description', e.currentTarget.value)}
-                  />
-                </Show>
+                  <For each={aboutExtraParagraphs()}>
+                    {(para) => <p innerHTML={renderInlineMarkdown(para)} />}
+                  </For>
+                  <For each={embedUrls()}>
+                    {(url) => <EmbedIframe url={url} />}
+                  </For>
+                </div>
               </div>
             </Show>
 
@@ -1379,8 +1500,7 @@ function EventPage() {
           open={showMediaEditModal()}
           onOpenChange={setShowMediaEditModal}
           posterId={detail()!.poster.poster_id}
-          media={stagedMedia() ?? detail()?.poster_media ?? []}
-          onRefresh={async () => { await refetchDetail(); }}
+          media={mediaForModal()}
           onMediaDirty={() => editSession.markDirty()}
           registerCommit={(commit) => storeSignalValue(setMediaCommit, commit)}
           onStagePreview={setStagedMedia}

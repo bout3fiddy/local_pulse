@@ -8,7 +8,7 @@ import {
   validateMediaSelection,
 } from '@/utils/fileValidation';
 import { showError } from '@/lib/toast/runtime';
-import { useMediaEditState } from './useMediaEditState';
+import { useMediaEditState, isSeedId } from './useMediaEditState';
 import MediaDropZone from './MediaDropZone';
 import MediaThumbnail from './MediaThumbnail';
 
@@ -17,7 +17,6 @@ interface MediaEditModalProps {
   onOpenChange: (open: boolean) => void;
   posterId: string;
   media: PosterMedia[];
-  onRefresh: () => void | Promise<void>;
   onMediaDirty: () => void;
   registerCommit: (commit: () => Promise<void>) => void;
   onStagePreview: (items: PosterMedia[]) => void;
@@ -28,7 +27,6 @@ export default function MediaEditModal(props: MediaEditModalProps) {
   const state = useMediaEditState({
     posterId: () => props.posterId,
     media: () => props.media,
-    onRefresh: () => props.onRefresh(),
   });
 
   // Track whether we closed via Done (preserve state) vs Cancel (reset state)
@@ -45,17 +43,17 @@ export default function MediaEditModal(props: MediaEditModalProps) {
   /** Convert local MediaItems to PosterMedia-compatible objects for the gallery preview. */
   const itemsAsPreview = (): PosterMedia[] =>
     state.items().map((item) => ({
-      id: item.id,
-      poster_id: props.posterId,
-      media_type: item.media_type,
-      sort_order: item.sort_order,
-      is_primary: item.is_primary,
-      width: null,
-      height: null,
-      duration_seconds: null,
-      media_url: item.src,
-      preview_url: null,
-    }));
+        id: item.id,
+        poster_id: props.posterId,
+        media_type: item.media_type,
+        sort_order: item.sort_order,
+        is_primary: item.is_primary,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: item.src,
+        preview_url: null,
+      }));
 
   const currentVideoCount = () => state.items().filter((item) => item.media_type === 'video').length;
 
@@ -118,6 +116,7 @@ export default function MediaEditModal(props: MediaEditModalProps) {
                     item={item}
                     isSelected={state.selectedId() === item.id}
                     multipleItems={state.items().length > 1}
+                    isSeed={isSeedId(item.id)}
                     onSetPrimary={() => state.setPrimary(item.id)}
                     onReplace={(file) => state.replaceItem(item.id, file)}
                     onDelete={() => state.remove(item.id)}
@@ -150,8 +149,8 @@ export default function MediaEditModal(props: MediaEditModalProps) {
             </Show>
           </Show>
 
-          {/* Mobile persistent toolbar */}
-          <Show when={state.selectedId()}>
+          {/* Mobile persistent toolbar — hidden when a seed item is selected */}
+          <Show when={state.selectedId() && !isSeedId(state.selectedId()!)}>
             <div class="media-edit-mobile-toolbar">
               <label class="media-edit-mobile-btn">
                 <input

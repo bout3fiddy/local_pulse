@@ -22,7 +22,7 @@ describe('useEventPageEditSession', () => {
       session = useEventPageEditSession(
         detail,
         () => 'test-poster-id',
-        () => {},
+        { onSaveSuccess: () => {} },
       );
       dispose();
     });
@@ -80,5 +80,28 @@ describe('useEventPageEditSession', () => {
 
     resolveSave();
     await Promise.all([firstSave, secondSave]);
+  });
+
+  it('runs the cancel callback before leaving edit mode on Escape', () => {
+    const onCancel = vi.fn();
+    let session!: ReturnType<typeof useEventPageEditSession>;
+    let dispose!: () => void;
+
+    createRoot((rootDispose) => {
+      dispose = rootDispose;
+      session = useEventPageEditSession(
+        () => null,
+        () => 'test-poster-id',
+        { onSaveSuccess: () => {}, onCancel },
+      );
+    });
+
+    session.enterEditMode();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(session.isEditing()).toBe(false);
+
+    dispose();
   });
 });

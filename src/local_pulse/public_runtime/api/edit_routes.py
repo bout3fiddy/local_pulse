@@ -493,6 +493,7 @@ async def patch_event(
             # Chained search_blob updates (string-valued keys)
             blob_str_mapping: dict[str, str] = {
                 "title": "title",
+                "description": "description",
                 "event_datetime": "event_datetime",
                 "location": "venue_address",
                 "ticketing_url": "ticketing_url",

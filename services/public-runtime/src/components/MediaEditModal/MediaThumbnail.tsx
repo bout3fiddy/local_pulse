@@ -6,6 +6,7 @@ interface MediaThumbnailProps {
   item: MediaItem;
   isSelected: boolean;
   multipleItems: boolean;
+  isSeed?: boolean;
   onSetPrimary: () => void;
   onReplace: (file: File) => void;
   onDelete: () => void;
@@ -23,7 +24,7 @@ export default function MediaThumbnail(props: MediaThumbnailProps) {
         'media-thumb--selected': props.isSelected,
       }}
       onClick={() => {
-        if (!props.item.is_primary && props.multipleItems) {
+        if (!props.isSeed && !props.item.is_primary && props.multipleItems) {
           props.onSetPrimary();
         }
         props.onSelect();
@@ -39,7 +40,8 @@ export default function MediaThumbnail(props: MediaThumbnailProps) {
         <span class="media-thumb-badge">PRIMARY</span>
       </Show>
 
-      {/* Desktop hover toolbar */}
+      {/* Desktop hover toolbar — hidden for seed items */}
+      <Show when={!props.isSeed}>
       <div class="media-thumb-toolbar" onClick={(e) => e.stopPropagation()}>
         <label class="media-thumb-btn" title="Replace">
           <input
@@ -53,11 +55,12 @@ export default function MediaThumbnail(props: MediaThumbnailProps) {
               e.currentTarget.value = '';
             }}
           />
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style={{ width: '16px', height: '16px' }}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style={{ width: '14px', height: '14px' }}>
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
             <polyline points="17 8 12 3 7 8" />
             <line x1="12" y1="3" x2="12" y2="15" />
           </svg>
+          Replace
         </label>
         <button
           type="button"
@@ -65,12 +68,14 @@ export default function MediaThumbnail(props: MediaThumbnailProps) {
           title="Delete"
           onClick={(e) => { e.stopPropagation(); props.onDelete(); }}
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style={{ width: '16px', height: '16px' }}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style={{ width: '14px', height: '14px' }}>
             <polyline points="3 6 5 6 21 6" />
             <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
           </svg>
+          Delete
         </button>
       </div>
+      </Show>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { EventsResponse, EventsQuery, EventDetail } from '@/types/event';
 import { api } from './client';
+import { sanitizeFilename } from './draftNormalization';
 import {
   optionalAuthHeadersFromToken,
   requireAuthHeadersFromToken,
@@ -117,24 +118,28 @@ export interface PosterMediaResponse {
   preview_url: string | null;
 }
 
+function buildMediaFormData(
+  file: File,
+  options: { media_type: 'image' | 'video'; sort_order: number; is_primary: boolean },
+): FormData {
+  const safeFile = new File([file], sanitizeFilename(file.name), {
+    type: file.type || 'application/octet-stream',
+  });
+  const formData = new FormData();
+  formData.append('file', safeFile);
+  formData.append('media_type', options.media_type);
+  formData.append('sort_order', String(options.sort_order));
+  formData.append('is_primary', options.is_primary ? 'true' : 'false');
+  return formData;
+}
+
 export async function uploadPosterMedia(
   posterId: string,
   file: File,
   options: { media_type: 'image' | 'video'; sort_order: number; is_primary: boolean },
   token: string
 ): Promise<PosterMediaResponse> {
-  const contentType = file.type || 'application/octet-stream';
-  const safeFile = new File([file], file.name.replace(/[^a-zA-Z0-9._-]/g, '_'), {
-    type: contentType,
-  });
-
-  const formData = new FormData();
-  formData.append('file', safeFile);
-  formData.append('media_type', options.media_type);
-  formData.append('sort_order', String(options.sort_order));
-  formData.append('is_primary', options.is_primary ? 'true' : 'false');
-
-  return api.upload<PosterMediaResponse>(`/poster/${posterId}/media`, formData, {
+  return api.upload<PosterMediaResponse>(`/poster/${posterId}/media`, buildMediaFormData(file, options), {
     headers: requireAuthHeadersFromToken(token),
     timeout: 60000,
   });
@@ -147,18 +152,7 @@ export async function replacePosterMedia(
   options: { media_type: 'image' | 'video'; sort_order: number; is_primary: boolean },
   token: string
 ): Promise<PosterMediaResponse> {
-  const contentType = file.type || 'application/octet-stream';
-  const safeFile = new File([file], file.name.replace(/[^a-zA-Z0-9._-]/g, '_'), {
-    type: contentType,
-  });
-
-  const formData = new FormData();
-  formData.append('file', safeFile);
-  formData.append('media_type', options.media_type);
-  formData.append('sort_order', String(options.sort_order));
-  formData.append('is_primary', options.is_primary ? 'true' : 'false');
-
-  return api.upload<PosterMediaResponse>(`/poster/${posterId}/media/${mediaId}/replace`, formData, {
+  return api.upload<PosterMediaResponse>(`/poster/${posterId}/media/${mediaId}/replace`, buildMediaFormData(file, options), {
     headers: requireAuthHeadersFromToken(token),
     timeout: 60000,
   });
@@ -186,17 +180,6 @@ export async function deletePosterMedia(
   token: string
 ): Promise<void> {
   await api.delete(`/poster/${posterId}/media/${mediaId}`, {
-    headers: requireAuthHeadersFromToken(token),
-  });
-}
-
-export async function patchEntityDescription(
-  posterId: string,
-  entityName: string,
-  description: string,
-  token: string
-): Promise<void> {
-  await api.patch(`/poster/${posterId}/entity-description`, { entity_name: entityName, description }, {
     headers: requireAuthHeadersFromToken(token),
   });
 }

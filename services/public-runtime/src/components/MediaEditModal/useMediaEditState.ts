@@ -5,6 +5,17 @@ import { getMediaType } from '@/utils/fileValidation';
 
 let nextLocalId = 0;
 
+/**
+ * Prefix for synthetic "poster URL seed" items representing the original poster_url.
+ * These are display-only and excluded from server delete/sync operations.
+ */
+export const POSTER_URL_SEED_PREFIX = 'poster-seed:';
+
+/** Check whether a media ID belongs to a synthetic poster-url seed item. */
+export function isSeedId(id: string): boolean {
+  return id.startsWith(POSTER_URL_SEED_PREFIX);
+}
+
 export interface MediaItem {
   id: string;
   src: string;
@@ -16,7 +27,6 @@ export interface MediaItem {
 export function useMediaEditState(props: {
   posterId: () => string;
   media: () => PosterMedia[];
-  onRefresh: () => void | Promise<void>;
 }) {
   const [items, setItems] = createSignal<MediaItem[]>([]);
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
@@ -69,7 +79,7 @@ export function useMediaEditState(props: {
           return;
         }
       }
-      if (!m.id.startsWith('local-')) {
+      if (!m.id.startsWith('local-') && !isSeedId(m.id)) {
         originalServerIds.add(m.id);
       }
     });
@@ -92,8 +102,8 @@ export function useMediaEditState(props: {
 
   const dirty = createMemo(() => {
     if (!initialized()) return false;
-    const current = items();
-    const orig = props.media();
+    const current = items().filter((c) => !isSeedId(c.id));
+    const orig = props.media().filter((m) => !isSeedId(m.id));
     if (current.length !== orig.length) return true;
     for (const m of orig) {
       if (!current.some((c) => c.id === m.id)) return true;
@@ -139,16 +149,18 @@ export function useMediaEditState(props: {
     objectUrls.set(localId, previewUrl);
     pendingFiles.set(localId, file);
 
-    setItems((prev) => [
-      ...prev,
-      {
+    setItems((prev) => {
+      const prevReal = prev.filter((m) => !isSeedId(m.id));
+      const isPrimary = prevReal.length === 0;
+      const updated = isPrimary ? prev.map((m) => ({ ...m, is_primary: false })) : prev;
+      return [...updated, {
         id: localId,
         src: previewUrl,
         media_type: mediaType,
-        sort_order: prev.length,
-        is_primary: prev.length === 0,
-      },
-    ]);
+        sort_order: prevReal.length,
+        is_primary: isPrimary,
+      }];
+    });
   }
 
   function replaceItem(id: string, file: File) {
@@ -157,7 +169,8 @@ export function useMediaEditState(props: {
 
     const existing = items().find((m) => m.id === id);
     if (!existing) return;
-    const replacementTarget = replacementTargets.get(id) ?? (!id.startsWith('local-') ? id : null);
+    const isSeed = isSeedId(id);
+    const replacementTarget = replacementTargets.get(id) ?? (!id.startsWith('local-') && !isSeed ? id : null);
 
     // Clean up if replacing a pending upload
     if (pendingFiles.has(id)) {
@@ -235,8 +248,9 @@ export function useMediaEditState(props: {
       await Promise.all(replacementOps);
 
       // 2. Delete server items that were explicitly removed (ignore already-missing rows).
+      // Seed IDs (poster-seed:*) are never real DB rows — skip them entirely.
       const deleteOps = [...snapshotOriginalIds]
-        .filter((origId) => !origId.startsWith('local-') && !currentIds.has(origId) && !replacementOriginalIds.has(origId))
+        .filter((origId) => !origId.startsWith('local-') && !isSeedId(origId) && !currentIds.has(origId) && !replacementOriginalIds.has(origId))
         .map((origId) =>
           deletePosterMedia(snapshotPosterId, origId, token).catch((err: unknown) => {
             if ((err as { status?: number })?.status === 404) return;
@@ -259,19 +273,22 @@ export function useMediaEditState(props: {
       await Promise.all(uploadOps);
 
       // 4. Sync the final order/primary against the exact desired snapshot.
-      if (snapshotItems.length > 0) {
-        await syncPosterMedia(
-          snapshotPosterId,
-          snapshotItems.map((item) => ({
-            id: resolvedIds.get(item.id) ?? item.id,
-            sort_order: item.sort_order,
-            is_primary: item.is_primary,
-          })),
-          token,
-        );
+      // Exclude seed items — they are not real poster_media rows.
+      const syncItems = snapshotItems
+        .map((item) => ({
+          id: resolvedIds.get(item.id) ?? item.id,
+          sort_order: item.sort_order,
+          is_primary: item.is_primary,
+        }))
+        .filter((item) => !isSeedId(item.id));
+      // If the seed was the only primary and got filtered out, promote the first real item.
+      if (syncItems.length > 0 && !syncItems.some((item) => item.is_primary)) {
+        syncItems[0].is_primary = true;
+      }
+      if (syncItems.length > 0) {
+        await syncPosterMedia(snapshotPosterId, syncItems, token);
       }
 
-      await props.onRefresh();
     };
   }
 
