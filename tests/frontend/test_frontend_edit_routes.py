@@ -651,6 +651,99 @@ async def test_patch_event_applies_title_update() -> None:
 
 
 @pytest.mark.asyncio
+async def test_patch_event_datetime_uses_timestamptz_cast() -> None:
+    """Regression: event_datetime must be cast to timestamptz in the SQL query.
+
+    Without the cast, asyncpg raises UndefinedFunctionError because it cannot
+    implicitly convert a text parameter to timestamptz.
+    """
+    conn, pool = _build_edit_pool()
+    request = PatchEventRequest(event_datetime="2026-08-30T14:00:00+02:00")
+
+    mock_detail = MagicMock()
+    mock_detail.poster = MagicMock(
+        poster_id=POSTER_ID, compiled_pulse_script=None, status="compiled",
+        poster_text=None, overall_theme=None, visual_style=None, atmosphere=None,
+        atmosphere_tags=None, target_audience=None, audience_tags=None,
+        website_url=None, website_source=None, user_provided_urls=None,
+        ticketing_url=None, vision_status=None, vision_completed_at=None,
+        enriched_at=None, uploaded_by=None,
+    )
+    mock_detail.event = MagicMock(
+        event_id=POSTER_ID, title="Test", description=None, schedule=None,
+        event_datetime=datetime(2026, 8, 30, 12, 0), event_datetimes=None,
+        location=None, performers=None, pricing=None, event_page_url=None,
+        is_recurring=False, recurrence_pattern=None, is_cancelled=False,
+        is_sold_out=False, is_postponed=False, is_multi_day=False,
+        is_series_instance=False, series_name=None, description_paragraphs=None,
+        genre_tags=None, vibe_tags=None, type_tags=None, lineup_text=None,
+        embed_urls=None,
+    )
+    mock_detail.performers = []
+    mock_detail.venue = None
+    mock_detail.poster_url = "/test.jpg"
+    mock_detail.poster_media = []
+
+    with (
+        patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
+        patch("local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata", new=AsyncMock(return_value={"status": STATUS_COMPILED})),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
+        patch("local_pulse.public_runtime.api.edit_routes.db.get_event_detail", new=AsyncMock(return_value=mock_detail)),
+    ):
+        response = await patch_event(POSTER_ID, request, user_email=USER_EMAIL)
+
+    calls = [str(call) for call in conn.execute.call_args_list]
+    # The SQL must cast event_datetime to timestamptz
+    assert any("::timestamptz" in c for c in calls), (
+        f"event_datetime UPDATE must use ::timestamptz cast. SQL calls: {calls}"
+    )
+    assert response.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_patch_event_description_paragraphs() -> None:
+    """Regression: description_paragraphs must be patchable as an array field."""
+    conn, pool = _build_edit_pool()
+    request = PatchEventRequest(description_paragraphs=["Para 1", "Para 2"])
+
+    mock_detail = MagicMock()
+    mock_detail.poster = MagicMock(
+        poster_id=POSTER_ID, compiled_pulse_script=None, status="compiled",
+        poster_text=None, overall_theme=None, visual_style=None, atmosphere=None,
+        atmosphere_tags=None, target_audience=None, audience_tags=None,
+        website_url=None, website_source=None, user_provided_urls=None,
+        ticketing_url=None, vision_status=None, vision_completed_at=None,
+        enriched_at=None, uploaded_by=None,
+    )
+    mock_detail.event = MagicMock(
+        event_id=POSTER_ID, title="Test", description=None, schedule=None,
+        event_datetime=None, event_datetimes=None, location=None, performers=None,
+        pricing=None, event_page_url=None, is_recurring=False, recurrence_pattern=None,
+        is_cancelled=False, is_sold_out=False, is_postponed=False, is_multi_day=False,
+        is_series_instance=False, series_name=None,
+        description_paragraphs=["Para 1", "Para 2"],
+        genre_tags=None, vibe_tags=None, type_tags=None, lineup_text=None,
+        embed_urls=None,
+    )
+    mock_detail.performers = []
+    mock_detail.venue = None
+    mock_detail.poster_url = "/test.jpg"
+    mock_detail.poster_media = []
+
+    with (
+        patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
+        patch("local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata", new=AsyncMock(return_value={"status": STATUS_COMPILED})),
+        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
+        patch("local_pulse.public_runtime.api.edit_routes.db.get_event_detail", new=AsyncMock(return_value=mock_detail)),
+    ):
+        response = await patch_event(POSTER_ID, request, user_email=USER_EMAIL)
+
+    calls = [str(call) for call in conn.execute.call_args_list]
+    assert any("description_paragraphs" in c for c in calls)
+    assert response.status_code == 200
+
+
+@pytest.mark.asyncio
 async def test_patch_event_returns_404_for_missing_poster() -> None:
     request = PatchEventRequest(title="Title")
     with (

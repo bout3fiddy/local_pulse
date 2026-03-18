@@ -459,6 +459,9 @@ async def patch_event(
                 )
             }
             event_json_fields = {k: v for k, v in patch.items() if k in ("embed_urls",)}
+            # Fields that need SQL type casts
+            event_cast_fields = {"event_datetime": "::timestamptz"}
+
             all_event_fields = {**event_scalar_fields, **event_array_fields, **event_json_fields}
             if all_event_fields:
                 sets = []
@@ -467,6 +470,9 @@ async def patch_event(
                     if col in event_json_fields:
                         sets.append(f"{col} = ${idx}::jsonb")
                         params.append(json.dumps(val))
+                    elif col in event_cast_fields:
+                        sets.append(f"{col} = ${idx}{event_cast_fields[col]}")
+                        params.append(val)
                     else:
                         sets.append(f"{col} = ${idx}")
                         params.append(val)
