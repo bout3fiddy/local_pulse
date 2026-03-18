@@ -108,6 +108,39 @@ export async function patchEventDetail(
   });
 }
 
+// ---- Entity CRUD ----
+
+export interface AddEntityPayload {
+  name: string;
+  entity_type: string;
+  description?: string;
+}
+
+export interface AddEntityResponse {
+  status: string;
+  entity_id: number | null;
+}
+
+export async function addEntity(
+  posterId: string,
+  payload: AddEntityPayload,
+  token: string
+): Promise<AddEntityResponse> {
+  return api.post<AddEntityResponse>(`/events/${posterId}/entities`, payload, {
+    headers: requireAuthHeadersFromToken(token),
+  });
+}
+
+export async function removeEntity(
+  posterId: string,
+  entityId: number | string,
+  token: string
+): Promise<{ status: string }> {
+  return api.delete<{ status: string }>(`/events/${posterId}/entities/${entityId}`, {
+    headers: requireAuthHeadersFromToken(token),
+  });
+}
+
 // ---- Published-poster media mutations ----
 
 export interface PosterMediaResponse {

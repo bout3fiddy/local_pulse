@@ -1,7 +1,7 @@
 import { Show, For, createEffect, createMemo, createResource, createSignal } from 'solid-js';
 import { useParams, useNavigate, A } from '@solidjs/router';
 import type { EventDetail, EventSummary, Entity, PosterMedia } from '@/types/event';
-import { fetchEventDetailBySlug, fetchEvents, patchEntity } from '@/lib/api/events';
+import { fetchEventDetailBySlug, fetchEvents, patchEntity, addEntity, removeEntity } from '@/lib/api/events';
 import type { EntityPatchPayload } from '@/lib/api/events';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { createEventSummaryFromDetail, createEventPath, formatEventType } from '@/utils/event';
@@ -787,6 +787,67 @@ function PricingEditor(props: {
   );
 }
 
+// ---- Add Entity Form ----
+
+function AddEntityForm(props: { posterId: string; onAdded: () => Promise<void> }) {
+  const [open, setOpen] = createSignal(false);
+  const [saving, setSaving] = createSignal(false);
+
+  return (
+    <Show when={open()} fallback={
+      <button type="button" class="event-page-add-entity-btn" onClick={() => setOpen(true)}>
+        + Add artist / performer
+      </button>
+    }>
+      <form
+        class="event-page-add-entity-form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.currentTarget);
+          const name = (fd.get('name') as string)?.trim();
+          const entityType = (fd.get('entity_type') as string)?.trim() || 'Artist';
+          if (!name) return;
+
+          setSaving(true);
+          try {
+            const token = getAccessToken();
+            if (!token) return;
+            await addEntity(props.posterId, { name, entity_type: entityType }, token);
+            setOpen(false);
+            await props.onAdded();
+          } catch (err) {
+            console.error('Failed to add entity:', err);
+          } finally {
+            setSaving(false);
+          }
+        }}
+      >
+        <input
+          name="name"
+          type="text"
+          placeholder="Name"
+          class="event-page-add-entity-input"
+          autofocus
+          required
+        />
+        <select name="entity_type" class="event-page-add-entity-select">
+          <option value="Artist">Artist</option>
+          <option value="DJ">DJ</option>
+          <option value="Band">Band</option>
+          <option value="Speaker">Speaker</option>
+          <option value="Organization">Organization</option>
+        </select>
+        <button type="submit" class="event-page-add-entity-submit" disabled={saving()}>
+          {saving() ? 'Adding...' : 'Add'}
+        </button>
+        <button type="button" class="event-page-add-entity-cancel" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      </form>
+    </Show>
+  );
+}
+
 // ---- Main EventPage ----
 
 function EventPage() {
@@ -1459,13 +1520,44 @@ function EventPage() {
             </Show>
 
             {/* People & Places */}
-            <Show when={hasEntities()}>
+            <Show when={hasEntities() || editSession.isEditing()}>
               <div class="event-page-section">
                 <span class="event-page-section-label">People & Places</span>
                 <div class="event-page-entities">
                   <Show when={venue()}><EntityRow entity={venue()!} isVenue={true} onClick={() => setSelectedEntity({ entity: venue()!, isVenue: true })} /></Show>
-                  <For each={performers()}>{(p) => <EntityRow entity={p} onClick={() => setSelectedEntity({ entity: p, isVenue: false })} />}</For>
+                  <For each={performers()}>{(p) => (
+                    <div class="event-page-entity-row-wrapper">
+                      <EntityRow entity={p} onClick={() => setSelectedEntity({ entity: p, isVenue: false })} />
+                      <Show when={editSession.isEditing()}>
+                        <button
+                          type="button"
+                          class="event-page-entity-remove"
+                          title="Remove entity"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            const token = getAccessToken();
+                            const pid = detail()?.poster.poster_id;
+                            if (!token || !pid) return;
+                            try {
+                              await removeEntity(pid, p.entity_id, token);
+                              editSession.markDirty();
+                              // Refresh detail
+                                await refetchDetail();
+                            } catch (err) {
+                              console.error('Failed to remove entity:', err);
+                            }
+                          }}
+                        >&times;</button>
+                      </Show>
+                    </div>
+                  )}</For>
                 </div>
+                <Show when={editSession.isEditing()}>
+                  <AddEntityForm posterId={detail()!.poster.poster_id} onAdded={async () => {
+                    editSession.markDirty();
+                    await refetchDetail();
+                  }} />
+                </Show>
               </div>
             </Show>
           </div>
