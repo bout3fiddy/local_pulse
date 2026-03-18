@@ -152,66 +152,75 @@ function getEntitySocialLinks(entity: Entity): Array<{ type: string; url: string
 
 function collectEventTags(detail: EventDetail): string[] {
   const tags: string[] = [];
-  const t = detail.event.overall_theme ?? detail.poster.overall_theme;
-  if (t) tags.push(t);
-  detail.event.genres?.forEach((g) => { if (!tags.includes(g)) tags.push(g); });
-  detail.poster.atmosphere_tags?.slice(0, 4 - tags.length).forEach((a) => {
-    if (!tags.includes(a)) tags.push(a);
-  });
-  return tags.slice(0, 4);
+
+  // Prefer structured genre_tags, fall back to legacy genres
+  const genreTags = detail.event.genre_tags ?? detail.event.genres ?? [];
+  for (const g of genreTags) {
+    if (g && !tags.includes(g)) tags.push(g);
+  }
+
+  // Add vibe_tags
+  const vibeTags = detail.event.vibe_tags ?? [];
+  for (const v of vibeTags) {
+    if (v && !tags.includes(v) && tags.length < 6) tags.push(v);
+  }
+
+  return tags.slice(0, 6);
 }
 
-// ---- About text: extract from pulse script header (before first ##) ----
+// ---- About text: extract from structured enrichment fields ----
 
 const SPOTIFY_URL_RE = /https?:\/\/(?:open\.)?spotify\.com\/(?:embed\/)?(?:artist|track|album|playlist)\/[a-zA-Z0-9]+/;
 const SOUNDCLOUD_URL_RE = /https?:\/\/(?:www\.)?soundcloud\.com\/[^\s]+/;
 
 /**
- * Extract plain-text paragraphs from the pulse script header (before first ## section).
+ * Extract description paragraphs from structured event data.
  * Returns all paragraphs — caller picks paragraph[0] for hero, paragraph[1+] for about.
  */
 function extractAboutParagraphs(detail: EventDetail): string[] {
-  const script = detail.poster.compiled_pulse_script;
-  const pulseParagraphs: string[] = [];
+  const paragraphs: string[] = [];
 
-  if (script) {
-    // Only look at the header (before first ## section heading)
-    const sectionIdx = script.search(/^##\s+/m);
-    const header = sectionIdx > 0 ? script.slice(0, sectionIdx) : script;
-    for (const line of header.split('\n')) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      if (trimmed.startsWith('#')) continue;                     // title
-      if (trimmed.startsWith('-') && trimmed.includes('**')) continue; // metadata
-      if (/^\*\*[^*]+:\*\*/.test(trimmed)) continue;            // key-value
-      if (trimmed.startsWith('!') || trimmed.startsWith('[')) continue; // images/links
-      if (/^https?:\/\/\S+$/.test(trimmed)) continue;           // bare URLs
-      if (trimmed.length > 25) pulseParagraphs.push(normalizeRichTextParagraph(trimmed));
+  // Hero description from structured event data
+  if (detail.event.description) {
+    paragraphs.push(normalizeRichTextParagraph(detail.event.description));
+  }
+
+  // Additional paragraphs from structured data
+  if (detail.event.description_paragraphs) {
+    for (const p of detail.event.description_paragraphs) {
+      if (p && p.trim()) paragraphs.push(normalizeRichTextParagraph(p));
     }
   }
 
-  if (detail.event.description) {
-    // event.description overrides para[0]; keep extra pulse-script paragraphs intact.
-    return [normalizeRichTextParagraph(detail.event.description), ...pulseParagraphs.slice(1)];
-  }
-  return pulseParagraphs;
+  return paragraphs;
 }
 
 /**
- * Extract Spotify/SoundCloud embed URLs from anywhere in the pulse script.
+ * Extract embed URLs from structured event and entity data.
  * These get rendered as embeds in the about section.
  */
 function extractEmbedUrls(detail: EventDetail): string[] {
-  const script = detail.poster.compiled_pulse_script;
-  if (!script) return [];
-  const urls = new Set<string>();
-  for (const line of script.split('\n')) {
-    const spotifyMatch = SPOTIFY_URL_RE.exec(line);
-    if (spotifyMatch) urls.add(spotifyMatch[0]);
-    const scMatch = SOUNDCLOUD_URL_RE.exec(line);
-    if (scMatch) urls.add(scMatch[0]);
+  const urls: string[] = [];
+
+  // Event-level embeds from structured data
+  if (detail.event.embed_urls) {
+    for (const embed of detail.event.embed_urls) {
+      if (embed.url) urls.push(embed.url);
+    }
   }
-  return [...urls];
+
+  // Entity-level embeds (from entity descriptions/social data)
+  for (const performer of detail.performers ?? []) {
+    const spotify = performer.spotify;
+    if (spotify && typeof spotify === 'object' && 'external_url' in spotify) {
+      const spotifyUrl = (spotify as Record<string, unknown>).external_url;
+      if (typeof spotifyUrl === 'string' && !urls.includes(spotifyUrl)) {
+        urls.push(spotifyUrl);
+      }
+    }
+  }
+
+  return urls;
 }
 
 /** Build Spotify embed URL from an open.spotify.com URL. */
@@ -1408,10 +1417,10 @@ function EventPage() {
               <div class="event-page-section">
                 <span class="event-page-section-label">Program</span>
                 <div class="event-page-section-body">
-                  <p>
-                    Featuring {performers().map((p) => p.name).join(', ')}
-                    {venueName() ? ` at ${venueName()}.` : '.'}
-                  </p>
+                  <p innerHTML={renderInlineMarkdown(
+                    detail()?.event.lineup_text
+                      ?? `Featuring ${performers().map((p) => p.name).join(', ')}${venueName() ? ` at ${venueName()}.` : '.'}`
+                  )} />
                 </div>
               </div>
             </Show>
