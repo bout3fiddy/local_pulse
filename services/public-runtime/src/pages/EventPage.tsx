@@ -995,7 +995,11 @@ function EventPage() {
   const timeRange = createMemo(() => formatTimeRange(datetime()));
   const aboutParagraphs = createMemo(() => detail() ? extractAboutParagraphs(detail()!) : []);
   const embedUrls = createMemo(() => detail() ? extractEmbedUrls(detail()!) : []);
-  const aboutExtraParagraphs = createMemo(() => aboutParagraphs().slice(1));
+  const aboutExtraParagraphs = createMemo(() => {
+    const draftParagraphs = editSession.draft().description_paragraphs;
+    if (draftParagraphs !== undefined) return draftParagraphs;
+    return aboutParagraphs().slice(1);
+  });
   const rawVenue = createMemo(() => detail()?.venue ?? null);
   const rawPerformers = createMemo(() => detail()?.performers ?? []);
   const venue = createMemo(() => {
@@ -1397,21 +1401,47 @@ function EventPage() {
         <div class="event-page-bound event-page-content-inner">
           <div class="event-page-main">
             {/* About — paragraphs 2+ from header, plus Spotify/SoundCloud embeds */}
-            <Show when={aboutExtraParagraphs().length > 0 || embedUrls().length > 0}>
+            <Show when={aboutExtraParagraphs().length > 0 || embedUrls().length > 0 || editSession.isEditing()}>
               <div class="event-page-section">
                 <span class="event-page-section-label">About this event</span>
-                <div
-                  class="event-page-section-body event-page-about-prose"
-                  onClick={handleEntityRefClick}
-                  onKeyDown={handleEntityRefKeyDown}
-                >
-                  <For each={aboutExtraParagraphs()}>
-                    {(para) => <p innerHTML={renderInlineMarkdown(para)} />}
-                  </For>
-                  <For each={embedUrls()}>
-                    {(url) => <EmbedIframe url={url} />}
-                  </For>
-                </div>
+                <Show when={editSession.isEditing()} fallback={
+                  <div
+                    class="event-page-section-body event-page-about-prose"
+                    onClick={handleEntityRefClick}
+                    onKeyDown={handleEntityRefKeyDown}
+                  >
+                    <For each={aboutExtraParagraphs()}>
+                      {(para) => <p innerHTML={renderInlineMarkdown(para)} />}
+                    </For>
+                    <For each={embedUrls()}>
+                      {(url) => <EmbedIframe url={url} />}
+                    </For>
+                  </div>
+                }>
+                  <div class="event-page-section-body event-page-about-prose">
+                    <div
+                      ref={(el) => {
+                        el.innerText = aboutExtraParagraphs().join('\n\n');
+                      }}
+                      class="event-page-about-editor event-page-editable"
+                      contentEditable={true}
+                      data-placeholder="Add more details about this event..."
+                      onInput={(e) => {
+                        const text = e.currentTarget.innerText.trim();
+                        const paragraphs = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+                        editSession.updateDraft('description_paragraphs', paragraphs);
+                      }}
+                      onBlur={(e) => {
+                        const text = e.currentTarget.innerText.trim();
+                        const paragraphs = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+                        editSession.updateDraft('description_paragraphs', paragraphs);
+                      }}
+                    />
+                    <For each={embedUrls()}>
+                      {(url) => <EmbedIframe url={url} />}
+                    </For>
+                  </div>
+                </Show>
               </div>
             </Show>
 

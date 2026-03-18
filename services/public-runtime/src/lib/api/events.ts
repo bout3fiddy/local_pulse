@@ -76,6 +76,7 @@ export async function fetchEventDetailsBatch(
 export interface EventPatchPayload {
   title?: string;
   description?: string;
+  description_paragraphs?: string[];
   event_datetime?: string | null;
   location?: string;
   ticketing_url?: string;
@@ -86,6 +87,10 @@ export interface EventPatchPayload {
   atmosphere_tags?: string[];
   overall_theme?: string;
   venue_city?: string;
+  genre_tags?: string[];
+  vibe_tags?: string[];
+  type_tags?: string[];
+  lineup_text?: string;
 }
 
 /**
