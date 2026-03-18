@@ -937,17 +937,20 @@ function EventPage() {
     const staged = stagedMedia();
     if (editSession.isEditing() && staged !== null) return staged;
     const media = detail()?.poster_media ?? [];
+    // Only inject seed if no real media rows exist (legacy posters without poster_media)
+    if (media.length > 0) return media;
     const seed = buildSeedItem(media);
-    return seed ? [seed, ...media] : media;
+    return seed ? [seed] : [];
   });
 
-  /** Media list for the edit modal — always includes a seed item for poster_url so the original image is visible alongside any real gallery items. */
+  /** Media list for the edit modal — includes seed only when no real media exists. */
   const mediaForModal = createMemo<PosterMedia[]>(() => {
     const staged = stagedMedia();
     if (staged !== null) return staged;
     const media = detail()?.poster_media ?? [];
+    if (media.length > 0) return media;
     const seed = buildSeedItem(media);
-    return seed ? [seed, ...media] : media;
+    return seed ? [seed] : [];
   });
   const datetime = createMemo(() => detail()?.event.event_datetime ?? null);
   const datetimes = createMemo(() => detail()?.event.event_datetimes ?? null);
