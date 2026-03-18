@@ -1007,29 +1007,29 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 16px 16px 0;
+    padding: 16px 16px 12px;
     flex-shrink: 0;
   }
 
   .entity-sheet-type {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.12em;
-    line-height: 12px;
+    letter-spacing: 0.1em;
+    line-height: 14px;
     color: #B2491F;
   }
 
   .entity-sheet-close {
-    width: 28px;
-    height: 28px;
+    width: 36px;
+    height: 36px;
     border-radius: 999px;
     display: flex;
     align-items: center;
     justify-content: center;
     background: transparent;
-    box-shadow: inset 0 0 0 1px #1F18141A;
+    box-shadow: inset 0 0 0 1px #1F181430;
     border: none;
     cursor: pointer;
     color: #8A7E74;
@@ -1043,8 +1043,8 @@
   }
 
   .entity-sheet-close svg {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
   }
 
   .entity-sheet-info {
@@ -1056,9 +1056,9 @@
 
   .entity-sheet-name {
     font-family: 'Chivo', var(--font-sans);
-    font-size: 22px;
-    font-weight: 700;
-    line-height: 26px;
+    font-size: 28px;
+    font-weight: 900;
+    line-height: 36px;
     color: #262626;
     margin: 0;
   }
@@ -1081,10 +1081,10 @@
   }
 
   .entity-sheet-description {
-    font-family: var(--font-mono);
-    font-size: 13px;
+    font-family: 'Chivo', var(--font-sans);
+    font-size: 15px;
     font-weight: 400;
-    line-height: 20px;
+    line-height: 24px;
     color: #5A524A;
     display: flex;
     flex-direction: column;
@@ -1108,11 +1108,10 @@
   .entity-sheet-action-btn {
     display: inline-flex;
     align-items: center;
-    height: 32px;
-    padding: 0 12px;
+    padding: 10px 20px;
     border-radius: 999px;
     gap: 6px;
-    box-shadow: inset 0 0 0 1px #1F18141A;
+    box-shadow: inset 0 0 0 1px #1F181430;
     background: transparent;
     border: none;
     cursor: pointer;
@@ -1147,10 +1146,68 @@
     background: var(--color-action-primary);
   }
 
+  .entity-sheet-type-selector {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .entity-sheet-type-selector::-webkit-scrollbar {
+    display: none;
+  }
+
+  .entity-sheet-type-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 28px;
+    padding: 0 14px;
+    border-radius: 999px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    border: none;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    line-height: 1;
+    color: var(--color-fg-secondary);
+    background: transparent;
+    box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.1);
+    transition: all var(--duration-fast) ease;
+  }
+
+  .entity-sheet-type-pill:hover {
+    box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.25);
+  }
+
+  .entity-sheet-type-pill--active {
+    background: var(--color-action-primary);
+    color: var(--color-bg-primary);
+    box-shadow: none;
+  }
+
   .entity-sheet-create-actions {
     display: flex;
     gap: 8px;
     padding: 16px;
+  }
+
+  @keyframes entity-name-shake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-4px); }
+    40% { transform: translateX(4px); }
+    60% { transform: translateX(-2px); }
+    80% { transform: translateX(2px); }
+  }
+
+  .entity-sheet-name--error {
+    animation: entity-name-shake 0.4s ease;
+    box-shadow: 0 0 0 2px rgba(200, 60, 60, 0.3);
   }
 
   /* Embed player (Spotify / SoundCloud) */
@@ -1554,7 +1611,7 @@
   .entity-sheet-links-editor {
     display: flex;
     flex-direction: column;
-    padding: 16px 16px 0;
+    padding: 24px 16px 0;
     gap: 8px;
   }
 
@@ -1564,11 +1621,11 @@
 
   .entity-sheet-links-label {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.12em;
-    line-height: 12px;
+    letter-spacing: 0.1em;
+    line-height: 14px;
     color: #B2491F;
   }
 

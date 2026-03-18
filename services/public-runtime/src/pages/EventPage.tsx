@@ -454,6 +454,12 @@ function EntitySheet(props: {
   const editableRole = () => props.entity.event_role ? humanizeEntityRole(props.entity.event_role) : typeLabel();
   const upcomingLabel = () => `Upcoming at ${props.entity.name}`;
 
+  // Create mode state
+  const ENTITY_TYPES = ['Artist', 'DJ', 'Band', 'Venue', 'Speaker', 'Organization'] as const;
+  const [selectedType, setSelectedType] = createSignal(props.entity.entity_type || 'Artist');
+  const [creating, setCreating] = createSignal(false);
+  let nameRef: HTMLElement | undefined;
+
   // Local edit state for social links
   const [editedLinks, setEditedLinks] = createSignal<Record<string, string> | null>(null);
   const currentSocialMedia = () => editedLinks() ?? props.entity.social_media ?? {};
@@ -491,32 +497,45 @@ function EntitySheet(props: {
       <div class="entity-sheet">
         {/* Header */}
         <div class="entity-sheet-header">
-          <span
-            class="entity-sheet-type"
-            contentEditable={!!props.isEditing}
-            classList={{ 'event-page-editable': !!props.isEditing }}
-            data-placeholder="Role"
-            onFocus={(e) => { originalRoleRef = e.currentTarget.textContent ?? ''; }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
-              if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                e.currentTarget.textContent = originalRoleRef;
-                e.currentTarget.blur();
-              }
-            }}
-            onBlur={(e) => {
-              if (props.isEditing && props.onEntityPatch) {
-                const normalizedRole = normalizeEntityRole(e.currentTarget.textContent ?? '');
-                const currentRole = props.entity.event_role ?? '';
-                const defaultRole = normalizeEntityRole(typeLabel());
-                if (!normalizedRole || normalizedRole === currentRole) return;
-                if (!currentRole && normalizedRole === defaultRole) return;
-                props.onEntityPatch(props.entity.entity_id, { event_role: normalizedRole });
-              }
-            }}
-          >{editableRole()}</span>
+          <Show when={props.isCreating} fallback={
+            <span
+              class="entity-sheet-type"
+              contentEditable={!!props.isEditing}
+              classList={{ 'event-page-editable': !!props.isEditing }}
+              data-placeholder="Role"
+              onFocus={(e) => { originalRoleRef = e.currentTarget.textContent ?? ''; }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.currentTarget.textContent = originalRoleRef;
+                  e.currentTarget.blur();
+                }
+              }}
+              onBlur={(e) => {
+                if (props.isEditing && props.onEntityPatch) {
+                  const normalizedRole = normalizeEntityRole(e.currentTarget.textContent ?? '');
+                  const currentRole = props.entity.event_role ?? '';
+                  const defaultRole = normalizeEntityRole(typeLabel());
+                  if (!normalizedRole || normalizedRole === currentRole) return;
+                  if (!currentRole && normalizedRole === defaultRole) return;
+                  props.onEntityPatch(props.entity.entity_id, { event_role: normalizedRole });
+                }
+              }}
+            >{editableRole()}</span>
+          }>
+            <div class="entity-sheet-type-selector">
+              <For each={ENTITY_TYPES}>{(t) => (
+                <button
+                  type="button"
+                  class="entity-sheet-type-pill"
+                  classList={{ 'entity-sheet-type-pill--active': selectedType() === t }}
+                  onClick={() => setSelectedType(t)}
+                >{t}</button>
+              )}</For>
+            </div>
+          </Show>
           <button type="button" class="entity-sheet-close" onClick={props.onClose} aria-label="Close">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
@@ -530,7 +549,7 @@ function EntitySheet(props: {
             <h2 class="entity-sheet-name">{props.entity.name}</h2>
           }>
             <h2
-              ref={(el) => { el.textContent = ''; setTimeout(() => el.focus(), 50); }}
+              ref={(el) => { nameRef = el; el.textContent = ''; setTimeout(() => el.focus(), 50); }}
               class="entity-sheet-name event-page-editable"
               contentEditable={true}
               data-placeholder="Entity name"
@@ -708,15 +727,23 @@ function EntitySheet(props: {
             <button
               type="button"
               class="entity-sheet-action-btn entity-sheet-action-btn--primary"
+              disabled={creating()}
               onClick={async () => {
-                const nameEl = document.querySelector<HTMLElement>('.entity-sheet-name[contenteditable]');
-                const name = nameEl?.textContent?.trim();
-                if (!name) { nameEl?.focus(); return; }
-                const roleEl = document.querySelector<HTMLElement>('.entity-sheet-type[contenteditable]');
-                const entityType = roleEl?.textContent?.trim() || 'Artist';
-                if (props.onCreate) await props.onCreate(name, entityType);
+                const name = nameRef?.textContent?.trim();
+                if (!name) {
+                  nameRef?.focus();
+                  nameRef?.classList.add('entity-sheet-name--error');
+                  setTimeout(() => nameRef?.classList.remove('entity-sheet-name--error'), 600);
+                  return;
+                }
+                setCreating(true);
+                try {
+                  if (props.onCreate) await props.onCreate(name, selectedType());
+                } finally {
+                  setCreating(false);
+                }
               }}
-            >Create</button>
+            >{creating() ? 'Creating...' : 'Create'}</button>
             <button type="button" class="entity-sheet-action-btn" onClick={props.onClose}>Cancel</button>
           </div>
         </Show>
