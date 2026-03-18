@@ -3,25 +3,22 @@ Copywriter Agent - Stage 4 of the Enrichment Pipeline
 
 Purpose:
     Transforms enriched context documents into structured event copy
-    that populates frontend fields directly. This is the final stage that
-    produces human-readable, beautifully formatted event pages.
+    stored in typed database columns. This is the final stage that
+    produces human-readable event pages from enriched context documents.
 
 Architecture:
-    1. Load context_document from vision_analysis (already enriched with Spotify data)
-    2. Send to LLM with copywriter prompt
-    3. Store compiled output to posters.compiled_pulse_script (transition period)
-    4. Update poster status to "compiled"
-
-Design Decisions:
-    - Uses Gemini 3 Flash for best quality/cost balance
-    - Prompt is carefully tuned to prevent hallucination and marketing fluff
-    - Output is raw Markdown that the frontend interpreter renders
+    1. Load context_document from vision_analysis (already enriched)
+    2. Send to LLM with structured JSON prompt
+    3. Parse JSON response into CopywriterOutput models
+    4. Store structured data to events + entities tables
+    5. Build search_blob from upstream vision data
+    6. Update poster status to "compiled"
 """
 
+import json
 import logging
 import time
 from dataclasses import dataclass
-from html import unescape
 from pathlib import Path
 from typing import Any
 
@@ -33,8 +30,8 @@ from local_pulse.pipeline.compiler.search_blob_extractor import (
     build_search_blob_from_payload,
 )
 from local_pulse.pipeline.enrichment.config import COPYWRITER_TEMPERATURE, WorkerConfig
-from local_pulse.pipeline.enrichment.copywriter.spotify_dedupe import (
-    SpotifyEmbedManager,
+from local_pulse.pipeline.enrichment.copywriter.copywriter_output_models import (
+    CopywriterOutput,
 )
 from local_pulse.pipeline.enrichment.repositories.copywriter_repository import CopywriterRepository
 from local_pulse.pipeline.enrichment.utils.metrics import increment_metric
@@ -42,8 +39,8 @@ from local_pulse.shared.entity_types import PosterResultBase
 
 logger = logging.getLogger(__name__)
 
-# Default prompt path
-PROMPT_PATH = Path(__file__).parent / "prompts" / "copywriter_agent_prompt.md"
+# Default prompt path — structured JSON output
+PROMPT_PATH = Path(__file__).parent / "prompts" / "copywriter_structured_prompt.md"
 
 
 def _load_prompt(prompt_path: Path = PROMPT_PATH) -> str:
@@ -60,7 +57,7 @@ def _clean_llm_output(output: str) -> str:
     """Clean LLM output by removing code fences and extra whitespace.
 
     Only removes code fences if BOTH opening and closing fences are present.
-    This prevents corrupting valid markdown that legitimately ends with a code block.
+    This prevents corrupting valid JSON that legitimately contains backticks.
     """
     output = output.strip()
 
@@ -68,10 +65,27 @@ def _clean_llm_output(output: str) -> str:
     if output.startswith("```") and output.endswith("```"):
         first_newline = output.find("\n")
         # Remove opening fence (including language tag) and closing fence if newline found
-        # Otherwise: LLM returned only fences (e.g., "```markdown```") - return empty string
+        # Otherwise: LLM returned only fences (e.g., "```json```") - return empty string
         output = output[first_newline + 1 : -3] if first_newline > 0 else ""
 
     return output.strip()
+
+
+def _parse_structured_output(raw: str) -> CopywriterOutput:
+    """Parse LLM JSON response into CopywriterOutput.
+
+    @raises ValueError: If JSON is invalid or doesn't match schema
+    """
+    cleaned = _clean_llm_output(raw)
+    if not cleaned:
+        raise ValueError("LLM returned empty response")
+
+    try:
+        data = json.loads(cleaned)
+    except json.JSONDecodeError as e:
+        raise ValueError(f"LLM returned invalid JSON: {e}") from e
+
+    return CopywriterOutput.model_validate(data)
 
 
 @dataclass
@@ -81,7 +95,7 @@ class CopywriterResult(PosterResultBase):
 
     @param success: Whether copywriting succeeded
     @param poster_id: UUID of processed poster
-    @param pulse_script: Generated output markdown (if successful)
+    @param pulse_script: Generated output (kept for backward compat in result type)
     @param processing_time: Total processing time in seconds
     @param error: Error message if failed
     """
@@ -95,14 +109,6 @@ class CopywriterResult(PosterResultBase):
         pulse_script: str,
         processing_time: float,
     ) -> "CopywriterResult":
-        """
-        Factory method for successful copywriter result.
-
-        @param poster_id: UUID of processed poster
-        @param pulse_script: Generated output markdown
-        @param processing_time: Total processing time in seconds
-        @return: CopywriterResult with success=True
-        """
         return cls(
             success=True,
             poster_id=poster_id,
@@ -117,14 +123,6 @@ class CopywriterResult(PosterResultBase):
         error: str,
         processing_time: float,
     ) -> "CopywriterResult":
-        """
-        Factory method for failed copywriter result.
-
-        @param poster_id: UUID of processed poster
-        @param error: Error message describing the failure
-        @param processing_time: Total processing time in seconds
-        @return: CopywriterResult with success=False
-        """
         return cls(
             success=False,
             poster_id=poster_id,
@@ -135,12 +133,10 @@ class CopywriterResult(PosterResultBase):
 
 class CopywriterAgent:
     """
-    Writes event copy from enriched context documents.
+    Writes structured event copy from enriched context documents.
 
-    This is Stage 4 of the enrichment pipeline, producing the final
-    human-readable event pages from enriched context documents.
-
-    Orchestrates: prompt loading, output cleaning, LLM client, and repository.
+    This is Stage 4 of the enrichment pipeline. Outputs structured JSON
+    that is parsed into typed database columns.
     """
 
     def __init__(
@@ -151,55 +147,19 @@ class CopywriterAgent:
         repository: CopywriterRepository | None = None,
         llm_client: OpenRouterClient | None = None,
         prompt_path: Path = PROMPT_PATH,
-        spotify_embed_manager: SpotifyEmbedManager | None = None,
     ) -> None:
-        """
-        Initialize copywriter agent.
-
-        @param db_pool: Database connection pool
-        @type db_pool: asyncpg.Pool
-        @param config: Worker configuration
-        @type config: WorkerConfig
-        @param repository: Optional copywriter repository (injected for testing)
-        @type repository: CopywriterRepository | None
-        @param llm_client: Optional LLM client (injected for testing)
-        @type llm_client: OpenRouterClient | None
-        @param prompt_path: Path to copywriter prompt file
-        @type prompt_path: Path
-        @param spotify_embed_manager: Optional Spotify embed manager (injected for testing)
-        @type spotify_embed_manager: SpotifyEmbedManager | None
-        """
         self.db_pool = db_pool
         self.config = config
-
-        # Use injected dependencies or create defaults
         self.repository = repository or CopywriterRepository(db_pool)
         self.openrouter_client = llm_client or OpenRouterClient(
             api_key=config.openrouter_api_key,
             model=config.text_model,
         )
-        self._spotify_embed_manager = spotify_embed_manager or SpotifyEmbedManager()
-
-        # Load copywriter prompt
         self.system_prompt = _load_prompt(prompt_path)
 
         logger.info("Copywriter Agent initialized")
         logger.info(f"   Model: {config.text_model}")
         logger.info(f"   Prompt: {len(self.system_prompt)} chars")
-
-    def _extract_headliner_spotify_url(self, context_doc: str) -> str | None:
-        """Extract headliner Spotify URL from context document."""
-        return self._spotify_embed_manager.extract_headliner_spotify_url(context_doc)
-
-    def _dedupe_headliner_spotify(self, pulse_script: str, headliner_url: str | None) -> str:
-        """Remove duplicate headliner Spotify URLs, preserving main event usage."""
-        dedupe_result = self._spotify_embed_manager.dedupe_headliner_spotify(
-            pulse_script=pulse_script,
-            headliner_url=headliner_url,
-        )
-        if dedupe_result.duplicate_count > 0:
-            increment_metric("duplicate_spotify_embed", dedupe_result.duplicate_count)
-        return dedupe_result.pulse_script
 
     async def _maybe_use_cached_output(
         self,
@@ -240,44 +200,15 @@ class CopywriterAgent:
             stage="compile",
         )
 
-    def _finalize_output(
+    async def _build_search_blob(
         self,
-        pulse_script: str,
-        headliner_url: str | None,
-    ) -> str:
-        # Clean output (remove code fences) before empty check.
-        cleaned = _clean_llm_output(pulse_script) if pulse_script else ""
-        normalized = self._normalize_html_entities(cleaned)
-        return self._dedupe_headliner_spotify(normalized, headliner_url)
-
-    def _normalize_html_entities(self, pulse_script: str) -> str:
-        """Decode HTML entities once so output stays human-readable."""
-        if not pulse_script:
-            return pulse_script
-
-        try:
-            return unescape(pulse_script)
-        except Exception:
-            logger.warning(
-                "Failed to normalize HTML entities in copywriter output",
-                exc_info=True,
-            )
-            return pulse_script
-
-    async def _store_output(
-        self,
-        *,
         poster_id: str,
-        pulse_script: str,
-        region: str | None,  # noqa: ARG002 -- kept for API compatibility
-    ) -> None:
-        # Load structured upstream data for direct indexing
-        events, entities, vision_context = await self.repository.load_vision_data(
-            poster_id,
-        )
+        structured_output: CopywriterOutput,
+    ) -> dict[str, Any]:
+        """Build search_blob from upstream vision data + structured output."""
+        events, entities, vision_context = await self.repository.load_vision_data(poster_id)
         venue_data = await self.repository.load_venue_data(poster_id)
 
-        # Build vision_result dict from stored components
         vision_result: dict[str, Any] = {}
         if events is not None:
             vision_result["events"] = events if isinstance(events, list) else []
@@ -292,14 +223,12 @@ class CopywriterAgent:
             vision_result=vision_result,
             venue_data=venue_data if isinstance(venue_data, dict) else None,
         )
-        search_blob = build_search_blob_from_payload(payload, pulse_script=pulse_script)
 
-        await self.repository.store_copywriter_result(
-            poster_id,
-            pulse_script,
-            search_blob,
-            status="compiled",
-        )
+        # Build search_blob — pass description as pulse_script for full_text extraction
+        description_text = structured_output.event.description
+        if structured_output.event.description_paragraphs:
+            description_text += "\n\n" + "\n\n".join(structured_output.event.description_paragraphs)
+        return build_search_blob_from_payload(payload, pulse_script=description_text)
 
     async def write(
         self,
@@ -310,18 +239,13 @@ class CopywriterAgent:
         run_id: str | None = None,
     ) -> CopywriterResult:
         """
-        Write event copy from a poster's context document.
+        Write structured event copy from a poster's context document.
 
         @param poster_id: UUID of poster to process
-        @type poster_id: str
         @param force: If True, rewrite even if already written
-        @type force: bool
-        @param poster_id_for_tracking: Poster ID for cost tracking (defaults to poster_id)
-        @type poster_id_for_tracking: Optional[str]
+        @param poster_id_for_tracking: Poster ID for cost tracking
         @param run_id: Run ID for cost tracking
-        @type run_id: Optional[str]
-        @return: CopywriterResult with status and output
-        @rtype: CopywriterResult
+        @return: CopywriterResult with status
         """
         start_time = time.time()
         tracking_poster_id = poster_id_for_tracking or poster_id
@@ -349,38 +273,51 @@ class CopywriterAgent:
 
             logger.info(f"   Context document: {len(context_doc)} chars")
 
-            # Load region for date parsing
-            region = await self.repository.load_poster_region(poster_id)
-
-            # Build the full prompt
+            # Build the full prompt and call LLM
             full_prompt = self._build_prompt(context_doc)
-            headliner_spotify_url = self._extract_headliner_spotify_url(context_doc)
-
-            # Call LLM
-            pulse_script = await self._call_copywriter_llm(
+            raw_output = await self._call_copywriter_llm(
                 full_prompt,
                 poster_id=tracking_poster_id,
                 run_id=run_id,
             )
-            pulse_script = self._finalize_output(
-                pulse_script,
-                headliner_spotify_url,
-            )
 
-            if not pulse_script or not pulse_script.strip():
+            if not raw_output or not raw_output.strip():
                 return CopywriterResult.create_failure(
                     poster_id=poster_id,
-                    error="LLM returned empty response (or only code fences)",
+                    error="LLM returned empty response",
                     processing_time=time.time() - start_time,
                 )
 
-            logger.info(f"   Generated output: {len(pulse_script)} chars")
+            # Parse structured JSON output
+            try:
+                structured_output = _parse_structured_output(raw_output)
+            except ValueError as e:
+                logger.warning("Structured parse failed: %s", e)
+                increment_metric("copywriter_parse_failures")
+                return CopywriterResult.create_failure(
+                    poster_id=poster_id,
+                    error=f"Failed to parse structured output: {e}",
+                    processing_time=time.time() - start_time,
+                )
 
-            # Extract and store search blob + output atomically
-            await self._store_output(
-                poster_id=poster_id,
-                pulse_script=pulse_script,
-                region=region,
+            logger.info(
+                "   Parsed structured output: %d entities, %d genre_tags",
+                len(structured_output.entities),
+                len(structured_output.event.genre_tags),
+            )
+
+            # Build search_blob from upstream data
+            search_blob = await self._build_search_blob(poster_id, structured_output)
+
+            # Store structured data to events + entities + posters
+            event_data = structured_output.event.model_dump(mode="python")
+            entities_data = [e.model_dump(mode="python") for e in structured_output.entities]
+
+            await self.repository.store_structured_output(
+                poster_id,
+                event_data=event_data,
+                entities_data=entities_data,
+                search_blob=search_blob,
             )
 
             processing_time = time.time() - start_time
@@ -388,7 +325,7 @@ class CopywriterAgent:
 
             return CopywriterResult.create_success(
                 poster_id=poster_id,
-                pulse_script=pulse_script,
+                pulse_script=raw_output,
                 processing_time=processing_time,
             )
 
@@ -408,19 +345,6 @@ async def write_event_copy(
     *,
     force: bool = False,
 ) -> CopywriterResult:
-    """
-    Convenience function to write event copy for a single poster.
-
-    @param db_pool: Database connection pool
-    @type db_pool: asyncpg.Pool
-    @param config: Worker configuration
-    @type config: WorkerConfig
-    @param poster_id: UUID of poster to process
-    @type poster_id: str
-    @param force: If True, rewrite even if already written
-    @type force: bool
-    @return: CopywriterResult with status and output
-    @rtype: CopywriterResult
-    """
+    """Convenience function to write event copy for a single poster."""
     agent = CopywriterAgent(db_pool, config)
     return await agent.write(poster_id, force=force)

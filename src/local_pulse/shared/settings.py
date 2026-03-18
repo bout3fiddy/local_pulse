@@ -96,10 +96,10 @@ DEFAULT_DEDUP_MAX_CANDIDATES = 25
 DEFAULT_DEDUP_DATE_WINDOW_HOURS = 48
 
 # Enrichment defaults.
-DEFAULT_TEXT_MODEL = "google/gemini-2.5-flash-preview-05-20"
-DEFAULT_MULTIMODAL_MODEL = "google/gemini-2.5-flash-lite-preview-09-2025"
-DEFAULT_SCRAPER_MODEL = "google/gemini-2.5-flash-lite-preview-09-2025"
-DEFAULT_MATCHER_MODEL = "google/gemini-2.5-flash-lite-preview-09-2025"
+DEFAULT_TEXT_MODEL = "google/gemini-3.1-flash-lite-preview"
+DEFAULT_MULTIMODAL_MODEL = "google/gemini-3.1-flash-lite-preview"
+DEFAULT_SCRAPER_MODEL = "google/gemini-3.1-flash-lite-preview"
+DEFAULT_MATCHER_MODEL = "google/gemini-3.1-flash-lite-preview"
 DEFAULT_BATCH_SIZE = 40
 DEFAULT_POLLING_INTERVAL_SECONDS = 60
 DEFAULT_SOUNDCLOUD_TIMEOUT_SECONDS = 15

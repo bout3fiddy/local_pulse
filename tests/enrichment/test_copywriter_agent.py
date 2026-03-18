@@ -1,14 +1,15 @@
 """
 Test Suite for CopywriterAgent.
 
-Tests the Copywriter Agent (Stage 3 of the enrichment pipeline) that
-transforms context documents into structured Pulse Script markdown.
+Tests the Copywriter Agent (Stage 4 of the enrichment pipeline) that
+transforms context documents into structured JSON event copy.
 
 Focus on:
 - Compilation happy path and skip logic
 - Force recompilation behavior
 - Missing context document handling
 - Empty LLM response handling
+- JSON parse failure handling
 - _clean_llm_output code fence removal
 - _load_prompt file not found error
 
@@ -16,6 +17,7 @@ Example Usage:
     uv run pytest tests/test_copywriter_agent.py -v
 """
 
+import json
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -84,15 +86,40 @@ def mock_repository() -> MagicMock:
         )
     )
     repo.load_venue_data = AsyncMock(return_value=None)
-    repo.store_copywriter_result = AsyncMock()
+    repo.store_structured_output = AsyncMock()
     return repo
+
+
+VALID_JSON_OUTPUT = json.dumps({
+    "event": {
+        "title": "Test Event",
+        "description": "A test event description.",
+        "description_paragraphs": ["Additional details about the event."],
+        "genre_tags": ["electronic"],
+        "vibe_tags": ["energetic"],
+        "type_tags": ["club night"],
+        "lineup_text": "Featuring Artist 1.",
+        "embed_urls": [],
+    },
+    "entities": [
+        {
+            "name": "Artist 1",
+            "entity_type": "Artist",
+            "description": "A talented performer.",
+            "genre_tags": ["electronic"],
+            "origin": "Amsterdam, Netherlands",
+            "urls": [],
+            "embed_urls": [],
+        }
+    ],
+})
 
 
 @pytest.fixture
 def mock_llm_client() -> MagicMock:
-    """Mock LLM client that returns valid Pulse Script."""
+    """Mock LLM client that returns valid JSON matching CopywriterOutput."""
     client = MagicMock()
-    client.generate_text_async = AsyncMock(side_effect=["# Event Title\n\nCompiled event content."])
+    client.generate_text_async = AsyncMock(side_effect=[VALID_JSON_OUTPUT])
     return client
 
 
@@ -262,7 +289,7 @@ class TestCopywriterAgentWrite:
         assert result.poster_id == "test-poster-123"
         assert result.pulse_script is not None
         assert result.error is None
-        mock_repository.store_copywriter_result.assert_called_once()
+        mock_repository.store_structured_output.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_write_skips_already_compiled(
@@ -286,7 +313,7 @@ class TestCopywriterAgentWrite:
         # LLM should not be called
         mock_llm_client.generate_text_async.assert_not_called()
         # Storage should not be called again
-        mock_repository.store_copywriter_result.assert_not_called()
+        mock_repository.store_structured_output.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_write_with_force_recompiles(
@@ -302,15 +329,15 @@ class TestCopywriterAgentWrite:
             compiled_at=datetime.now(),
             context_updated_at=datetime.now() - timedelta(minutes=5),
         )
-        mock_llm_client.generate_text_async.side_effect = ["# Newly Compiled Script"]
+        mock_llm_client.generate_text_async.side_effect = [VALID_JSON_OUTPUT]
 
         result = await copywriter.write("test-poster-123", force=True)
 
         assert result.success is True
         # LLM should be called for recompilation
         assert mock_llm_client.generate_text_async.call_count == 1
-        # Storage should be called with new script
-        mock_repository.store_copywriter_result.assert_called_once()
+        # Storage should be called with structured output
+        mock_repository.store_structured_output.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_write_no_context_doc_returns_failure(
@@ -359,23 +386,27 @@ class TestCopywriterAgentWrite:
         assert "LLM API error" in str(result.error)
 
     @pytest.mark.asyncio
-    async def test_write_stores_search_blob(
+    async def test_write_stores_structured_output(
         self,
         copywriter: CopywriterAgent,
         mock_repository: MagicMock,
         mock_llm_client: MagicMock,
     ) -> None:
-        """Write should store compilation output after successful compilation."""
-        mock_llm_client.generate_text_async.side_effect = [
-            "# Test Event\n\nEvent content.",
-            '{"credits": []}',
-        ]
+        """Write should store structured output with event_data and entities_data."""
+        mock_llm_client.generate_text_async.side_effect = [VALID_JSON_OUTPUT]
 
         result = await copywriter.write("test-poster-123")
 
         assert result.success is True
-        mock_repository.store_copywriter_result.assert_called_once()
-        # Verify the search blob was built from structured data (not markdown reparse)
+        mock_repository.store_structured_output.assert_called_once()
+        call_kwargs = mock_repository.store_structured_output.call_args
+        # Verify event_data and entities_data were passed
+        assert "event_data" in call_kwargs.kwargs
+        assert "entities_data" in call_kwargs.kwargs
+        assert call_kwargs.kwargs["event_data"]["title"] == "Test Event"
+        assert len(call_kwargs.kwargs["entities_data"]) == 1
+        assert call_kwargs.kwargs["entities_data"][0]["name"] == "Artist 1"
+        # Verify the search blob was built from upstream vision data
         mock_repository.load_vision_data.assert_called_once_with("test-poster-123")
         mock_repository.load_venue_data.assert_called_once_with("test-poster-123")
 
@@ -405,35 +436,17 @@ class TestCopywriterAgentWrite:
         self,
         copywriter: CopywriterAgent,
         mock_llm_client: MagicMock,
+        mock_repository: MagicMock,
     ) -> None:
-        """Write should clean code fences from LLM response."""
-        raw_output = "```markdown\n# Clean Me\n```"
+        """Write should parse JSON inside code fences successfully."""
+        raw_output = f"```json\n{VALID_JSON_OUTPUT}\n```"
         mock_llm_client.generate_text_async.side_effect = [raw_output]
 
         result = await copywriter.write("test-poster-123")
 
         assert result.success is True
         assert result.pulse_script is not None
-        assert "```" not in result.pulse_script
-
-    @pytest.mark.asyncio
-    async def test_write_normalizes_html_entities_before_store(
-        self,
-        copywriter: CopywriterAgent,
-        mock_llm_client: MagicMock,
-        mock_repository: MagicMock,
-    ) -> None:
-        """Write should decode HTML entities before persistence."""
-        encoded_output = "# M&gt;O&gt;S\n\nAT&amp;T &#39;Live&#39; &quot;Tonight&quot;"
-        mock_llm_client.generate_text_async.side_effect = [encoded_output]
-
-        result = await copywriter.write("test-poster-123")
-
-        assert result.success is True
-        assert result.pulse_script == "# M>O>S\n\nAT&T 'Live' \"Tonight\""
-        store_call = mock_repository.store_copywriter_result.call_args
-        assert store_call is not None
-        assert store_call.args[1] == "# M>O>S\n\nAT&T 'Live' \"Tonight\""
+        mock_repository.store_structured_output.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_write_whitespace_only_returns_failure(
@@ -448,115 +461,17 @@ class TestCopywriterAgentWrite:
 
         assert result.success is False
 
-
-class TestCopywriterAgentHeadlinerDedupe:
-    """Tests for headliner Spotify deduplication helpers."""
-
-    def test_extract_headliner_spotify_url(self, copywriter: CopywriterAgent) -> None:
-        context_doc = """
-        ## ENTITIES
-        - Artist (musical_performer)
-
-        === HEADLINER ===
-        Name: Artist
-        Spotify URL: https://open.spotify.com/artist/abc123
-        """
-
-        result = copywriter._extract_headliner_spotify_url(context_doc)
-
-        assert result == "https://open.spotify.com/artist/abc123"
-
-    def test_dedupe_removes_headliner_url_from_entities(
-        self, copywriter: CopywriterAgent
-    ) -> None:
-        url = "https://open.spotify.com/artist/abc123"
-        pulse_script = f"# Event Title\n\n{url}\n\n## Entity: Artist\n\n{url}\n"
-
-        result = copywriter._dedupe_headliner_spotify(pulse_script, url)
-
-        assert result.count(url) == 1
-
-    def test_dedupe_keeps_first_when_only_in_entities(self, copywriter: CopywriterAgent) -> None:
-        url = "https://open.spotify.com/artist/abc123"
-        pulse_script = f"# Event Title\n\n## Entity: Artist\n\n{url}\n{url}\n"
-
-        result = copywriter._dedupe_headliner_spotify(pulse_script, url)
-
-        assert result.count(url) == 1
-        assert result.split("## Entity:")[0].count(url) == 1
-        assert "## Entity:" in result
-
-    def test_dedupe_removes_embed_variant_from_entities(
-        self, copywriter: CopywriterAgent
-    ) -> None:
-        url = "https://open.spotify.com/artist/abc123"
-        embed_url = "https://open.spotify.com/embed/artist/abc123?utm_source=generator"
-        pulse_script = f"# Event Title\n\n{url}\n\n## Entity: Artist\n\n{embed_url}\n"
-
-        result = copywriter._dedupe_headliner_spotify(pulse_script, url)
-
-        assert url in result
-        assert embed_url not in result
-
-    def test_dedupe_tracks_duplicate_spotify_embeds(
+    @pytest.mark.asyncio
+    async def test_write_invalid_json_returns_failure(
         self,
         copywriter: CopywriterAgent,
-        monkeypatch: pytest.MonkeyPatch,
+        mock_llm_client: MagicMock,
     ) -> None:
-        url = "https://open.spotify.com/artist/abc123"
-        pulse_script = f"# Event Title\n\n{url}\n{url}\n"
+        """Write should return failure when LLM returns non-JSON content."""
+        mock_llm_client.generate_text_async.side_effect = ["not json"]
 
-        calls: list[tuple[str, int]] = []
+        result = await copywriter.write("test-poster-123")
 
-        def _fake_increment(name: str, value: int = 1) -> None:
-            calls.append((name, value))
-
-        monkeypatch.setattr(
-            "local_pulse.pipeline.enrichment.copywriter.copywriter_agent.increment_metric",
-            _fake_increment,
-        )
-
-        copywriter._dedupe_headliner_spotify(pulse_script, url)
-
-        assert ("duplicate_spotify_embed", 1) in calls
-
-    def test_dedupe_strips_non_headliner_spotify_in_main(
-        self, copywriter: CopywriterAgent
-    ) -> None:
-        headliner_url = "https://open.spotify.com/artist/abc123"
-        other_url = "https://open.spotify.com/artist/xyz999"
-        pulse_script = f"# Event Title\n\n{other_url}\n\n## Entity: Artist\n\n{headliner_url}\n"
-
-        result = copywriter._dedupe_headliner_spotify(pulse_script, headliner_url)
-
-        main_content = result.split("## Entity:")[0]
-        assert other_url not in main_content
-        assert headliner_url in result
-
-
-class TestCopywriterAgentEntityNormalization:
-    """Tests for copywriter-level HTML entity normalization."""
-
-    def test_finalize_normalizes_html_entities(self, copywriter: CopywriterAgent) -> None:
-        pulse_script = "M&gt;O&gt;S &amp; Friends &#39;Night&#39; &quot;Live&quot;"
-
-        result = copywriter._finalize_output(pulse_script, None)
-
-        assert result == "M>O>S & Friends 'Night' \"Live\""
-
-    def test_finalize_preserves_cleaned_output_when_unescape_fails(
-        self,
-        copywriter: CopywriterAgent,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        def _raise_unescape_failure(_: str) -> str:
-            raise ValueError("boom")
-
-        monkeypatch.setattr(
-            "local_pulse.pipeline.enrichment.copywriter.copywriter_agent.unescape",
-            _raise_unescape_failure,
-        )
-
-        result = copywriter._finalize_output("M&gt;O&gt;S", None)
-
-        assert result == "M&gt;O&gt;S"
+        assert result.success is False
+        assert result.error is not None
+        assert "parse" in result.error.lower() or "json" in result.error.lower()
