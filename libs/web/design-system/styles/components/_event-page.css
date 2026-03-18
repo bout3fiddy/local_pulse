@@ -1136,6 +1136,23 @@
     height: 14px;
   }
 
+  .entity-sheet-action-btn--primary {
+    background: var(--color-action-primary);
+    color: var(--color-bg-primary);
+    box-shadow: none;
+  }
+
+  .entity-sheet-action-btn--primary:hover {
+    opacity: 0.9;
+    background: var(--color-action-primary);
+  }
+
+  .entity-sheet-create-actions {
+    display: flex;
+    gap: 8px;
+    padding: 16px;
+  }
+
   /* Embed player (Spotify / SoundCloud) */
   .entity-sheet-embed {
     padding: 16px 16px 0;

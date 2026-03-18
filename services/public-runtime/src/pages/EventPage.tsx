@@ -440,8 +440,10 @@ function EntitySheet(props: {
   entity: Entity;
   isVenue?: boolean;
   isEditing?: boolean;
+  isCreating?: boolean;
   onClose: () => void;
   onEntityPatch?: (entityId: string | number, patch: { description?: string; event_role?: string; social_media?: Record<string, string> }) => void;
+  onCreate?: (name: string, entityType: string) => Promise<void>;
   relatedEvents?: EventSummary[];
 }) {
   const avatarUrl = () => getEntityAvatarUrl(props.entity);
@@ -524,7 +526,19 @@ function EntitySheet(props: {
 
         {/* Info */}
         <div class="entity-sheet-info">
-          <h2 class="entity-sheet-name">{props.entity.name}</h2>
+          <Show when={props.isCreating} fallback={
+            <h2 class="entity-sheet-name">{props.entity.name}</h2>
+          }>
+            <h2
+              ref={(el) => { el.textContent = ''; setTimeout(() => el.focus(), 50); }}
+              class="entity-sheet-name event-page-editable"
+              contentEditable={true}
+              data-placeholder="Entity name"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+              }}
+            />
+          </Show>
           <Show when={location()}>
             <div class="entity-sheet-location">
               <LocationIcon />
@@ -688,6 +702,25 @@ function EntitySheet(props: {
           </div>
         </Show>
 
+        {/* Create button for new entity mode */}
+        <Show when={props.isCreating}>
+          <div class="entity-sheet-create-actions">
+            <button
+              type="button"
+              class="entity-sheet-action-btn entity-sheet-action-btn--primary"
+              onClick={async () => {
+                const nameEl = document.querySelector<HTMLElement>('.entity-sheet-name[contenteditable]');
+                const name = nameEl?.textContent?.trim();
+                if (!name) { nameEl?.focus(); return; }
+                const roleEl = document.querySelector<HTMLElement>('.entity-sheet-type[contenteditable]');
+                const entityType = roleEl?.textContent?.trim() || 'Artist';
+                if (props.onCreate) await props.onCreate(name, entityType);
+              }}
+            >Create</button>
+            <button type="button" class="entity-sheet-action-btn" onClick={props.onClose}>Cancel</button>
+          </div>
+        </Show>
+
         <div class="entity-sheet-spacer" />
       </div>
     </div>
@@ -800,6 +833,7 @@ function EventPage() {
   const [mediaCommit, setMediaCommit] = createSignal<(() => Promise<void>) | null>(null);
   const [pendingEntityPatches, setPendingEntityPatches] = createSignal<Record<string, EntityPatchPayload>>({});
   const [selectedEntity, setSelectedEntity] = createSignal<{ entity: Entity; isVenue: boolean } | null>(null);
+  const [creatingEntity, setCreatingEntity] = createSignal(false);
   const [fetchError, setFetchError] = createSignal<string | null>(null);
   const [addingTag, setAddingTag] = createSignal(false);
   let originalTitleRef = '';
@@ -1467,27 +1501,7 @@ function EventPage() {
                     <button
                       type="button"
                       class="entity-sheet-action-btn"
-                      onClick={async () => {
-                        const name = window.prompt('Entity name:');
-                        if (!name?.trim()) return;
-                        const token = getAccessToken();
-                        const pid = detail()?.poster.poster_id;
-                        if (!token || !pid) return;
-                        try {
-                          const result = await addEntity(pid, { name: name.trim(), entity_type: 'Artist' }, token);
-                          editSession.markDirty();
-                          await refetchDetail();
-                          if (result.entity_id) {
-                            const refreshed = detail();
-                            const match = refreshed?.performers?.find(
-                              (p) => String(p.entity_id) === String(result.entity_id)
-                            ) ?? (refreshed?.venue && String(refreshed.venue.entity_id) === String(result.entity_id) ? refreshed.venue : null);
-                            if (match) setSelectedEntity({ entity: match, isVenue: false });
-                          }
-                        } catch (err) {
-                          console.error('Failed to add entity:', err);
-                        }
-                      }}
+                      onClick={() => setCreatingEntity(true)}
                     >+ Add</button>
                   </Show>
                 </div>
@@ -1586,6 +1600,37 @@ function EventPage() {
           onClose={() => setSelectedEntity(null)}
           onEntityPatch={stageEntityPatch}
           relatedEvents={similarEvents()}
+        />
+      </Show>
+      <Show when={creatingEntity()}>
+        <EntitySheet
+          entity={{
+            entity_id: 'new',
+            name: '',
+            entity_type: 'Artist',
+            confidence: null,
+            is_musical: true,
+            description: null,
+            event_role: null,
+            social_media: null,
+            google_places: null,
+            spotify: null,
+            soundcloud: null,
+            google_kg: null,
+            enriched_at: null,
+          }}
+          isEditing={true}
+          isCreating={true}
+          onClose={() => setCreatingEntity(false)}
+          onCreate={async (name, entityType) => {
+            const token = getAccessToken();
+            const pid = detail()?.poster.poster_id;
+            if (!token || !pid) return;
+            await addEntity(pid, { name, entity_type: entityType }, token);
+            setCreatingEntity(false);
+            editSession.markDirty();
+            await refetchDetail();
+          }}
         />
       </Show>
       <Show when={detail()}>
