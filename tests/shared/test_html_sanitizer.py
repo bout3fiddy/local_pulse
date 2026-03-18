@@ -2,7 +2,7 @@
 Security Tests for HTML Sanitizer.
 
 Tests that XSS payloads are properly sanitized to prevent stored XSS attacks
-in compiled_pulse_script and other user-generated content.
+in user-generated content.
 
 @summary: Security tests for XSS prevention in HTML sanitization
 """
@@ -10,9 +10,23 @@ in compiled_pulse_script and other user-generated content.
 import pytest
 
 from local_pulse.shared.html_sanitizer import (
+    DEFAULT_SANITIZER_POLICY,
+    _coerce_content,
+    _postprocess_sanitized_content,
+    _sanitize_with_policy,
     is_content_suspicious,
-    sanitize_pulse_script,
 )
+
+
+def _sanitize_content(content: str | None) -> str | None:
+    """Test helper that replicates the removed _sanitize_content pipeline."""
+    normalized = _coerce_content(content)
+    if normalized is None:
+        return None
+    if not normalized.strip():
+        return normalized
+    sanitized = _sanitize_with_policy(normalized, DEFAULT_SANITIZER_POLICY)
+    return _postprocess_sanitized_content(sanitized, policy=DEFAULT_SANITIZER_POLICY)
 
 
 class TestXSSPrevention:
@@ -68,7 +82,7 @@ class TestXSSPrevention:
     )
     def test_xss_payload_sanitized(self, payload: str, description: str):
         """Test that XSS payloads are sanitized."""
-        result = sanitize_pulse_script(payload)
+        result = _sanitize_content(payload)
 
         # Verify no dangerous patterns remain
         dangerous_patterns = [
@@ -145,7 +159,7 @@ class TestSafeContentPreserved:
     )
     def test_safe_content_preserved(self, content: str):
         """Test that safe Markdown content is preserved or minimally altered."""
-        result = sanitize_pulse_script(content)
+        result = _sanitize_content(content)
         # For safe content, the result should contain the essential text
         # (formatting may change but text content should remain)
         assert result is not None
@@ -157,32 +171,32 @@ class TestEdgeCases:
 
     def test_none_input(self):
         """Test that None input returns None."""
-        assert sanitize_pulse_script(None) is None
+        assert _sanitize_content(None) is None
 
     @pytest.mark.parametrize("payload", [123, ["x"], {"content": "x"}])
     def test_non_string_input_returns_none(self, payload: object):
         """Test that non-string inputs degrade safely to None."""
-        assert sanitize_pulse_script(payload) is None  # type: ignore[arg-type]
+        assert _sanitize_content(payload) is None  # type: ignore[arg-type]
 
     def test_empty_string(self):
         """Test that empty string returns empty string."""
-        assert sanitize_pulse_script("") == ""
+        assert _sanitize_content("") == ""
 
     def test_whitespace_only(self):
         """Test that whitespace-only input is preserved."""
-        assert sanitize_pulse_script("   ") == "   "
+        assert _sanitize_content("   ") == "   "
 
     def test_very_long_content(self):
         """Test that very long content is handled."""
         long_content = "# Heading\n\n" + ("Lorem ipsum. " * 10000)
-        result = sanitize_pulse_script(long_content)
+        result = _sanitize_content(long_content)
         assert result is not None
         assert len(result) > 0
 
     def test_mixed_safe_and_dangerous(self):
         """Test content with both safe and dangerous elements."""
         mixed = "# Event Title\n\n<script>alert(1)</script>\n\nSafe paragraph."
-        result = sanitize_pulse_script(mixed)
+        result = _sanitize_content(mixed)
 
         # Safe content should be preserved
         assert "Event Title" in result or "Heading" in result or result.strip()
@@ -211,7 +225,7 @@ class TestURLSchemes:
     def test_url_schemes_in_links(self, url: str, should_preserve: bool):
         """Test that only safe URL schemes are preserved in links."""
         html = f'<a href="{url}">Link</a>'
-        result = sanitize_pulse_script(html)
+        result = _sanitize_content(html)
 
         if should_preserve:
             # Safe URLs should be preserved

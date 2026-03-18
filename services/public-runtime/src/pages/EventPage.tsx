@@ -93,9 +93,9 @@ function normalizeEntityRole(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, '_');
 }
 
-function getEntitySubtitle(entity: Entity, isVenue: boolean, pulseScript?: string | null): string | null {
+function getEntitySubtitle(entity: Entity, isVenue: boolean): string | null {
   if (isVenue) return getEntityLocation(entity);
-  const desc = resolveEntityDescription(entity, pulseScript);
+  const desc = resolveEntityDescription(entity);
   if (desc) return desc;
   if (entity.event_role) {
     return humanizeEntityRole(entity.event_role);
@@ -384,9 +384,9 @@ function entityAvatarColor(name: string): string {
   return colors[Math.abs(hash) % colors.length];
 }
 
-function EntityRow(props: { entity: Entity; isVenue?: boolean; pulseScript?: string | null; onClick?: () => void }) {
+function EntityRow(props: { entity: Entity; isVenue?: boolean; onClick?: () => void }) {
   const avatarUrl = () => getEntityAvatarUrl(props.entity);
-  const subtitle = () => getEntitySubtitle(props.entity, !!props.isVenue, props.pulseScript);
+  const subtitle = () => getEntitySubtitle(props.entity, !!props.isVenue);
   const typeLabel = () => getEntityTypeLabel(props.entity);
   const links = () => getEntitySocialLinks(props.entity);
   const isRound = () => !props.isVenue;
@@ -434,13 +434,12 @@ function EntitySheet(props: {
   onClose: () => void;
   onEntityPatch?: (entityId: string | number, patch: { description?: string; event_role?: string; social_media?: Record<string, string> }) => void;
   relatedEvents?: EventSummary[];
-  pulseScript?: string | null;
 }) {
   const avatarUrl = () => getEntityAvatarUrl(props.entity);
   const location = () => getEntityLocation(props.entity);
   const typeLabel = () => getEntityTypeLabel(props.entity);
   const links = () => getEntitySocialLinks(props.entity);
-  const description = () => resolveEntityDescription(props.entity, props.pulseScript);
+  const description = () => resolveEntityDescription(props.entity);
   const editableRole = () => props.entity.event_role ? humanizeEntityRole(props.entity.event_role) : typeLabel();
   const upcomingLabel = () => `Upcoming at ${props.entity.name}`;
 
@@ -1422,8 +1421,8 @@ function EventPage() {
               <div class="event-page-section">
                 <span class="event-page-section-label">People & Places</span>
                 <div class="event-page-entities">
-                  <Show when={venue()}><EntityRow entity={venue()!} isVenue={true} pulseScript={detail()?.poster.compiled_pulse_script} onClick={() => setSelectedEntity({ entity: venue()!, isVenue: true })} /></Show>
-                  <For each={performers()}>{(p) => <EntityRow entity={p} pulseScript={detail()?.poster.compiled_pulse_script} onClick={() => setSelectedEntity({ entity: p, isVenue: false })} />}</For>
+                  <Show when={venue()}><EntityRow entity={venue()!} isVenue={true} onClick={() => setSelectedEntity({ entity: venue()!, isVenue: true })} /></Show>
+                  <For each={performers()}>{(p) => <EntityRow entity={p} onClick={() => setSelectedEntity({ entity: p, isVenue: false })} />}</For>
                 </div>
               </div>
             </Show>
@@ -1492,7 +1491,6 @@ function EventPage() {
           onClose={() => setSelectedEntity(null)}
           onEntityPatch={stageEntityPatch}
           relatedEvents={similarEvents()}
-          pulseScript={detail()?.poster.compiled_pulse_script}
         />
       </Show>
       <Show when={detail()}>

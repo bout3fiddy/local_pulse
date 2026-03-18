@@ -11,7 +11,6 @@ from typing import Any
 
 from local_pulse.public_runtime.models import EventDetail, EventSummary, PosterMedia
 from local_pulse.shared.entity_types import EntityType
-from local_pulse.shared.html_sanitizer import sanitize_pulse_script
 
 __all__ = [
     "entity_to_dict",
@@ -66,6 +65,7 @@ def entity_to_dict(entity: Any) -> dict[str, Any]:
         "soundcloud": entity.soundcloud if isinstance(entity.soundcloud, dict) else None,
         "google_kg": entity.google_kg if isinstance(entity.google_kg, dict) else None,
         "enriched_at": _isoformat_or_none(entity.enriched_at),
+        "urls": entity.urls if isinstance(entity.urls, list) else None,
     }
 
 
@@ -147,20 +147,13 @@ def serialize_event_detail(
     event_detail: EventDetail,
     *,
     include_private: bool = False,
-    log_context: str = "",
 ) -> dict[str, Any]:
     """
     Serialize EventDetail to a JSON-ready dictionary.
 
     @param event_detail: EventDetail domain object
     @param include_private: Include sensitive fields like uploaded_by
-    @param log_context: Log context for pulse script sanitization
     """
-    sanitized_pulse_script = sanitize_pulse_script(
-        event_detail.poster.compiled_pulse_script,
-        log_context=log_context,
-    )
-
     poster_payload = {
         "poster_id": str(event_detail.poster.poster_id),
         "status": event_detail.poster.status,
@@ -178,7 +171,6 @@ def serialize_event_detail(
         "vision_status": event_detail.poster.vision_status,
         "vision_completed_at": _isoformat_or_none(event_detail.poster.vision_completed_at),
         "enriched_at": _isoformat_or_none(event_detail.poster.enriched_at),
-        "compiled_pulse_script": sanitized_pulse_script,
     }
 
     if include_private:
@@ -203,6 +195,12 @@ def serialize_event_detail(
         "is_multi_day": event_detail.event.is_multi_day,
         "is_series_instance": event_detail.event.is_series_instance,
         "series_name": event_detail.event.series_name,
+        "description_paragraphs": event_detail.event.description_paragraphs,
+        "genre_tags": event_detail.event.genre_tags,
+        "vibe_tags": event_detail.event.vibe_tags,
+        "type_tags": event_detail.event.type_tags,
+        "lineup_text": event_detail.event.lineup_text,
+        "embed_urls": event_detail.event.embed_urls,
     }
 
     performers = _serialize_performer_entities(event_detail.performers)

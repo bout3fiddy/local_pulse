@@ -207,11 +207,6 @@ export interface CanEditResponse {
   reason: string;
 }
 
-export interface SavePulseScriptResponse {
-  status: 'success' | 'error';
-  poster_id: string;
-}
-
 export async function checkCanEdit(posterId: string, token: string): Promise<CanEditResponse> {
   return api.get<CanEditResponse>(`/poster/${posterId}/can-edit`, {
     headers: requireAuthHeadersFromToken(token),
@@ -234,21 +229,6 @@ export async function fetchPosterStatus(posterId: string, token: string): Promis
   return api.get<PosterStatus>(`/poster/${posterId}/status`, {
     headers: requireAuthHeadersFromToken(token),
   });
-}
-
-export async function savePulseScript(
-  posterId: string,
-  content: string,
-  token: string
-): Promise<SavePulseScriptResponse> {
-  return api.put<SavePulseScriptResponse>(
-    `/events/${posterId}/pulse-script`,
-    { compiled_pulse_script: content },
-    {
-      headers: requireAuthHeadersFromToken(token),
-      timeout: 60000,
-    }
-  );
 }
 
 export interface UserPoster {

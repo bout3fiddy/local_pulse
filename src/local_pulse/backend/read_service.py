@@ -204,7 +204,7 @@ async def get_event_detail_payload(
     if detail is None:
         return None
 
-    serialized = serialize_event_detail(detail, include_private=False, log_context="public.detail")
+    serialized = serialize_event_detail(detail, include_private=False)
     frontend_url = build_event_frontend_url_from_detail(detail)
     sections_view = EventDetailSectionsView.from_serialized(serialized)
     section_payload: dict[str, Any] = {}

@@ -6,7 +6,6 @@ import {
   fetchEventDetailBySlug,
   fetchEventDetailsBatch,
   checkCanEdit,
-  savePulseScript,
   fetchUserPosters,
   deleteUserPoster,
 } from './events';
@@ -76,13 +75,6 @@ describe('events api', () => {
       headers: { Authorization: 'Bearer token-2' },
     });
 
-    await savePulseScript('poster-3', 'content', 'token-3');
-    expect(apiMock.put).toHaveBeenCalledWith(
-      '/events/poster-3/pulse-script',
-      { compiled_pulse_script: 'content' },
-      { headers: { Authorization: 'Bearer token-3' }, timeout: 60000 }
-    );
-
     await fetchUserPosters('token-4');
     expect(apiMock.get).toHaveBeenCalledWith('/my-posters', {
       headers: { Authorization: 'Bearer token-4' },
@@ -93,7 +85,6 @@ describe('events api', () => {
       headers: { Authorization: 'Bearer token-5' },
     });
     expect(requireAuthHeadersFromTokenMock).toHaveBeenCalledWith('token-2');
-    expect(requireAuthHeadersFromTokenMock).toHaveBeenCalledWith('token-3');
     expect(requireAuthHeadersFromTokenMock).toHaveBeenCalledWith('token-4');
     expect(requireAuthHeadersFromTokenMock).toHaveBeenCalledWith('token-5');
     expect(optionalAuthHeadersFromTokenMock).toHaveBeenCalledWith('token-1');

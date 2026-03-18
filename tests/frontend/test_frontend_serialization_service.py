@@ -70,16 +70,6 @@ def test_event_detail_serializer_excludes_uploaded_by() -> None:
     assert result["poster_media"] == []
 
 
-def test_event_detail_serializer_sanitizes_pulse_script() -> None:
-    detail = _build_event_detail()
-
-    result = serialize_event_detail(detail)
-
-    compiled = result["poster"].get("compiled_pulse_script")
-    assert compiled is not None
-    assert "<script" not in compiled
-
-
 def test_event_summary_serializer_uses_shared_datetime_helpers() -> None:
     summary = EventSummary(
         poster_id="poster-1",

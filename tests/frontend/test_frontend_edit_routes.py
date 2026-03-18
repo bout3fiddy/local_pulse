@@ -3,7 +3,6 @@
 import json
 import os
 from datetime import datetime
-from types import SimpleNamespace
 from uuid import UUID
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -19,7 +18,6 @@ from local_pulse.public_runtime.api.edit_routes import (
     PatchEntityDescriptionRequest,
     PosterMediaSyncItem,
     PosterMediaSyncRequest,
-    UpdatePulseScriptRequest,
     can_edit_poster,
     delete_poster,
     delete_poster_media,
@@ -31,14 +29,12 @@ from local_pulse.public_runtime.api.edit_routes import (
     require_poster_owner,
     sync_poster_media,
     upload_poster_media,
-    update_pulse_script,
 )
 
 USER_EMAIL = "user@example.com"
 POSTER_ID = "00000000-0000-0000-0000-000000000001"
 OTHER_EMAIL = "other@example.com"
 VALID_TITLE = "Event"
-PULSE_SCRIPT = "## Title\nEvent"
 CREATED_AT = datetime(2026, 1, 1, 0, 0)
 FILE_PATH = "posters/1.jpg"
 STATUS_COMPILED = "compiled"
@@ -271,32 +267,6 @@ async def test_delete_poster_returns_generic_error_on_failure() -> None:
 
     assert exc_info.value.status_code == 500
     assert exc_info.value.detail == "Failed to delete poster"
-
-
-@pytest.mark.asyncio
-async def test_update_pulse_script_returns_generic_error_on_failure() -> None:
-    request = UpdatePulseScriptRequest(compiled_pulse_script="new content")
-
-    with (
-        patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.sanitize_pulse_script",
-            return_value="new content",
-        ),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.extract_search_blob",
-            side_effect=RuntimeError("boom"),
-        ),
-    ):
-        with pytest.raises(HTTPException) as exc_info:
-            await update_pulse_script(
-                "poster-6",
-                request,
-                user_email="user@example.com",
-            )
-
-    assert exc_info.value.status_code == 500
-    assert exc_info.value.detail == "Failed to update Pulse Script"
 
 
 @pytest.mark.asyncio
@@ -557,255 +527,6 @@ async def test_delete_poster_raises_when_delete_fails() -> None:
     storage_backend.delete_file.assert_not_called()
 
 
-@pytest.mark.asyncio
-async def test_update_pulse_script_updates_search_blob_when_valid() -> None:
-    request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
-
-    _conn, pool = _build_edit_pool()
-    metadata = {"status": STATUS_COMPILED, "uploaded_by": USER_EMAIL}
-
-    with (
-        patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.sanitize_pulse_script",
-            return_value=PULSE_SCRIPT,
-        ),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.extract_search_blob",
-            return_value={"title": VALID_TITLE},
-        ),
-        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
-            new=AsyncMock(return_value=metadata),
-        ),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.db.get_event_detail",
-            new=AsyncMock(return_value=None),
-        ),
-    ):
-        response = await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
-
-    payload = json.loads(response.body)
-    assert payload["status"] == "success"
-
-
-@pytest.mark.asyncio
-async def test_update_pulse_script_preserves_search_blob_when_invalid() -> None:
-    request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
-
-    conn, pool = _build_edit_pool()
-    metadata = {"status": STATUS_COMPILED, "uploaded_by": USER_EMAIL}
-
-    with (
-        patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.sanitize_pulse_script",
-            return_value=PULSE_SCRIPT,
-        ),
-        patch("local_pulse.public_runtime.api.edit_routes.extract_search_blob", return_value={}),
-        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
-            new=AsyncMock(return_value=metadata),
-        ),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.db.get_event_detail",
-            new=AsyncMock(return_value=None),
-        ),
-    ):
-        response = await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
-
-    payload = json.loads(response.body)
-    assert payload["status"] == "success"
-
-
-@pytest.mark.asyncio
-async def test_update_pulse_script_sets_published_true() -> None:
-    request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
-
-    conn, pool = _build_edit_pool()
-    metadata = {"status": STATUS_COMPILED, "uploaded_by": USER_EMAIL}
-
-    with (
-        patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.sanitize_pulse_script",
-            return_value=PULSE_SCRIPT,
-        ),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.extract_search_blob",
-            return_value={"title": VALID_TITLE},
-        ),
-        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
-            new=AsyncMock(return_value=metadata),
-        ),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.db.get_event_detail",
-            new=AsyncMock(return_value=None),
-        ),
-    ):
-        await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
-
-    execute_calls = [call_args[0][0] for call_args in conn.execute.call_args_list]
-    assert any("published = TRUE" in query for query in execute_calls)
-
-
-@pytest.mark.asyncio
-async def test_update_pulse_script_notifies_publish() -> None:
-    request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
-
-    conn, pool = _build_edit_pool()
-    metadata = {"status": STATUS_COMPILED, "uploaded_by": USER_EMAIL}
-    publish_path_notifier = MagicMock()
-    event_detail = SimpleNamespace()
-    canonical_path = f"/events/the-hague/e/event--{POSTER_ID}/"
-
-    with (
-        patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.sanitize_pulse_script",
-            return_value=PULSE_SCRIPT,
-        ),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.extract_search_blob",
-            return_value={"title": VALID_TITLE, "venue_city": "Amsterdam"},
-        ),
-        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
-            new=AsyncMock(return_value=metadata),
-        ),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.db.get_event_detail",
-            new=AsyncMock(return_value=event_detail),
-        ) as get_event_detail_mock,
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.build_event_path_from_detail",
-            return_value=canonical_path,
-        ),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.notify_path_published",
-            publish_path_notifier,
-        ),
-    ):
-        await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
-
-    publish_path_notifier.assert_called_once_with(canonical_path)
-    get_event_detail_mock.assert_awaited_once_with(POSTER_ID, owner_email=USER_EMAIL)
-
-
-@pytest.mark.asyncio
-async def test_update_pulse_script_succeeds_when_indexnow_lookup_fails() -> None:
-    request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
-
-    conn, pool = _build_edit_pool()
-    metadata = {"status": STATUS_COMPILED, "uploaded_by": USER_EMAIL}
-    publish_path_notifier = MagicMock()
-
-    with (
-        patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.sanitize_pulse_script",
-            return_value=PULSE_SCRIPT,
-        ),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.extract_search_blob",
-            return_value={"title": VALID_TITLE, "venue_city": "Amsterdam"},
-        ),
-        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
-            new=AsyncMock(return_value=metadata),
-        ),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.db.get_event_detail",
-            new=AsyncMock(side_effect=RuntimeError("detail lookup failed")),
-        ),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.notify_path_published",
-            publish_path_notifier,
-        ),
-    ):
-        response = await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
-
-    payload = json.loads(response.body)
-    assert payload["status"] == "success"
-    assert payload["poster_id"] == POSTER_ID
-    conn.execute.assert_awaited()
-    publish_path_notifier.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def test_update_pulse_script_passes_venue_google_places_to_fallback_path_builder() -> None:
-    request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
-
-    conn, pool = _build_edit_pool()
-    metadata = {
-        "status": STATUS_COMPILED,
-        "uploaded_by": USER_EMAIL,
-        "venue_google_places_text": json.dumps({"city": "Utrecht"}),
-    }
-    publish_path_notifier = MagicMock()
-    canonical_path = f"/events/utrecht/e/event--{POSTER_ID}/"
-    extracted_search_blob = {"title": VALID_TITLE, "venue_city": "Amsterdam"}
-
-    with (
-        patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.sanitize_pulse_script",
-            return_value=PULSE_SCRIPT,
-        ),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.extract_search_blob",
-            return_value=extracted_search_blob,
-        ),
-        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
-            new=AsyncMock(return_value=metadata),
-        ),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.db.get_event_detail",
-            new=AsyncMock(return_value=None),
-        ),
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.build_event_path_from_search_blob",
-            return_value=canonical_path,
-        ) as build_path_mock,
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.notify_path_published",
-            publish_path_notifier,
-        ),
-    ):
-        await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
-
-    build_path_mock.assert_called_once_with(
-        poster_id=POSTER_ID,
-        search_blob=extracted_search_blob,
-        venue_google_places={"city": "Utrecht"},
-    )
-    publish_path_notifier.assert_called_once_with(canonical_path)
-
-
-@pytest.mark.asyncio
-async def test_update_pulse_script_propagates_http_exception() -> None:
-    request = UpdatePulseScriptRequest(compiled_pulse_script=PULSE_SCRIPT)
-
-    with (
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
-            new=AsyncMock(side_effect=HTTPException(status_code=403, detail="forbidden")),
-        ),
-        pytest.raises(HTTPException) as exc_info,
-    ):
-        await update_pulse_script(POSTER_ID, request, user_email=USER_EMAIL)
-
-    assert exc_info.value.status_code == 403
-
-
 # ---- PATCH /api/events/{poster_id} tests ----
 
 
@@ -887,6 +608,12 @@ async def test_patch_event_applies_title_update() -> None:
         is_multi_day=False,
         is_series_instance=False,
         series_name=None,
+        description_paragraphs=None,
+        genre_tags=None,
+        vibe_tags=None,
+        type_tags=None,
+        lineup_text=None,
+        embed_urls=None,
     )
     mock_detail.performers = []
     mock_detail.venue = None

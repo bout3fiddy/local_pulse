@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   isRawSocialMetadata,
-  extractEntityDescriptionFromScript,
   resolveEntityDescription,
 } from './eventPageEntityDescription';
 import type { Entity } from '@/types/event';
@@ -41,61 +40,22 @@ describe('isRawSocialMetadata', () => {
   });
 });
 
-describe('extractEntityDescriptionFromScript', () => {
-  const script = [
-    '# Event Title',
-    'Some header paragraph about the event.',
-    '',
-    '## Entity: Lesse',
-    '- **Role:** Performer',
-    'Lesse is an experimental electronic artist exploring the intersection of ambient and club music.',
-    'https://soundcloud.com/lesse',
-    '',
-    '## Entity: Venue X',
-    'Venue X is a cultural space in Utrecht.',
-  ].join('\n');
-
-  it('extracts prose from matching entity section', () => {
-    const desc = extractEntityDescriptionFromScript(script, 'Lesse');
-    expect(desc).toBe('Lesse is an experimental electronic artist exploring the intersection of ambient and club music.');
-  });
-
-  it('returns null for missing entity', () => {
-    expect(extractEntityDescriptionFromScript(script, 'Unknown Artist')).toBeNull();
-  });
-
-  it('returns null for null/undefined script', () => {
-    expect(extractEntityDescriptionFromScript(null, 'Lesse')).toBeNull();
-    expect(extractEntityDescriptionFromScript(undefined, 'Lesse')).toBeNull();
-  });
-
-  it('extracts from last entity section (no next heading)', () => {
-    const desc = extractEntityDescriptionFromScript(script, 'Venue X');
-    expect(desc).toBe('Venue X is a cultural space in Utrecht.');
-  });
-});
-
 describe('resolveEntityDescription', () => {
-  const script = [
-    '## Entity: Lesse',
-    'Lesse creates immersive sonic environments that blur genre boundaries.',
-  ].join('\n');
-
-  it('prefers persisted entity edits over pulse-script fallback copy', () => {
+  it('returns persisted entity description', () => {
     const entity = makeEntity({
       name: 'Lesse',
       description: 'Updated artist bio from an explicit edit.',
     });
-    const result = resolveEntityDescription(entity, script);
+    const result = resolveEntityDescription(entity);
     expect(result).toBe('Updated artist bio from an explicit edit.');
   });
 
-  it('falls back to entity.description when no script match', () => {
+  it('returns entity.description for non-matching entity', () => {
     const entity = makeEntity({
       name: 'Other Artist',
       description: 'A talented musician from Amsterdam.',
     });
-    const result = resolveEntityDescription(entity, script);
+    const result = resolveEntityDescription(entity);
     expect(result).toBe('A talented musician from Amsterdam.');
   });
 
@@ -104,7 +64,7 @@ describe('resolveEntityDescription', () => {
       name: 'Other Artist',
       description: 'instagram: @otherartist @mgmt bookings',
     });
-    const result = resolveEntityDescription(entity, null);
+    const result = resolveEntityDescription(entity);
     expect(result).toBeNull();
   });
 
@@ -113,7 +73,7 @@ describe('resolveEntityDescription', () => {
       name: 'SCArtist',
       soundcloud: { description: 'Electronic producer from Rotterdam.' } as Entity['soundcloud'],
     });
-    const result = resolveEntityDescription(entity, null);
+    const result = resolveEntityDescription(entity);
     expect(result).toBe('Electronic producer from Rotterdam.');
   });
 
@@ -122,13 +82,13 @@ describe('resolveEntityDescription', () => {
       name: 'SpotifyArtist',
       spotify: { genres: ['ambient', 'electronica', 'drone'] } as Entity['spotify'],
     });
-    const result = resolveEntityDescription(entity, null);
+    const result = resolveEntityDescription(entity);
     expect(result).toBe('ambient, electronica, drone');
   });
 
   it('returns null when no description source is available', () => {
     const entity = makeEntity({ name: 'NoInfo' });
-    expect(resolveEntityDescription(entity, null)).toBeNull();
+    expect(resolveEntityDescription(entity)).toBeNull();
   });
 
   it('collapsed and expanded views get the same description (the core bug)', () => {
@@ -137,8 +97,8 @@ describe('resolveEntityDescription', () => {
       description: 'Updated artist bio from an explicit edit.',
     });
     // Both should resolve identically through the same function
-    const collapsed = resolveEntityDescription(entity, script);
-    const expanded = resolveEntityDescription(entity, script);
+    const collapsed = resolveEntityDescription(entity);
+    const expanded = resolveEntityDescription(entity);
     expect(collapsed).toBe(expanded);
     expect(collapsed).toBe('Updated artist bio from an explicit edit.');
   });

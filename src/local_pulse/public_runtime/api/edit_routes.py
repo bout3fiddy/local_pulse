@@ -1,4 +1,4 @@
-"""Edit endpoints used by the frontend (ownership + Pulse Script updates)."""
+"""Edit endpoints used by the frontend (ownership + structured event updates)."""
 
 import json
 import logging
@@ -11,21 +11,10 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from local_pulse.pipeline.compiler.search_blob_extractor import extract_search_blob
 from local_pulse.public_runtime.api.auth import verify_auth_token
 from local_pulse.public_runtime.database import db
-from local_pulse.public_runtime.services.indexnow_service import notify_path_published
 from local_pulse.public_runtime.services.poster_urls import build_poster_url
-from local_pulse.public_runtime.services.pulse_script_update_service import (
-    build_pulse_script_update_plan,
-)
-from local_pulse.public_runtime.services.seo_url_service import (
-    build_event_path_from_detail,
-    build_event_path_from_search_blob,
-)
 from local_pulse.public_runtime.utils.json_object_coercion import coerce_json_object
-from local_pulse.shared.entity_limits import MAX_PULSE_SCRIPT_LENGTH
-from local_pulse.shared.html_sanitizer import sanitize_pulse_script
 from local_pulse.shared.image_validator import ImageValidationError, validate_image_upload
 from local_pulse.shared.r2_client import delete_storage_object, upload_storage_object
 from local_pulse.shared.settings import settings as shared_settings
@@ -37,14 +26,6 @@ PUBLISHED_POSTER_STATUSES = ("compiled",)
 PUBLISHABLE_STATUSES = ("enriched", "compiled")
 USER_POSTERS_LIMIT = 50
 OWNERSHIP_ERROR_MESSAGE = "You do not have permission to edit this poster"
-
-
-class UpdatePulseScriptRequest(BaseModel):
-    """Request model for updating Pulse Script."""
-
-    model_config = ConfigDict(str_strip_whitespace=True)
-
-    compiled_pulse_script: str = Field(max_length=MAX_PULSE_SCRIPT_LENGTH)
 
 
 class PatchEventRequest(BaseModel):
@@ -578,10 +559,7 @@ async def patch_event(
 
         from local_pulse.public_runtime.services.serialization_service import serialize_event_detail
 
-        response_data = serialize_event_detail(
-            event_detail,
-            log_context=f"PATCH /api/events/{poster_id}",
-        )
+        response_data = serialize_event_detail(event_detail)
         return JSONResponse(content=response_data)
 
     except HTTPException:
@@ -791,116 +769,6 @@ async def remove_entity(
 
     logger.info("Removed entity %s from poster %s by %s", entity_id, poster_id, user_email)
     return JSONResponse(content={"status": "success"})
-
-
-@router.put("/api/events/{poster_id}/pulse-script")
-async def update_pulse_script(
-    poster_id: str,
-    request: UpdatePulseScriptRequest,
-    user_email: str = Depends(verify_auth_token),
-) -> JSONResponse:
-    """
-    Update the Pulse Script for a poster.
-
-    Sanitizes input to prevent stored XSS attacks.
-    Re-extracts search_blob from the updated Pulse Script for efficient querying.
-
-    @type poster_id: str
-    @param poster_id: UUID of the poster
-
-    @type request: UpdatePulseScriptRequest
-    @param request: Request containing new Pulse Script
-
-    @type user_email: str
-    @param user_email: User email from auth token
-
-    @rtype: JSONResponse
-    @return: Success status
-    """
-    try:
-        await require_poster_owner(poster_id, user_email)
-
-        # Ensure poster exists and is in a publishable state; tolerate missing fields in older schemas
-        poster = await db.get_poster_metadata(poster_id)
-        if not poster:
-            raise HTTPException(status_code=404, detail="Poster not found")
-        if poster.get("status") and poster.get("status") not in PUBLISHABLE_STATUSES:
-            raise HTTPException(status_code=409, detail="Poster is not ready to publish")
-
-        # Sanitize input to prevent stored XSS (CWE-79)
-        sanitized_script = sanitize_pulse_script(
-            request.compiled_pulse_script,
-            log_context=f"poster_id={poster_id}, user={user_email}",
-        )
-
-        # Re-extract search_blob from the updated Pulse Script
-        # Only update search_blob if extraction produced a valid title
-        # This prevents overwriting valid search data with null values when
-        # the edited content can't be parsed (matching pulse_compiler.py behavior)
-        search_blob = extract_search_blob(sanitized_script)
-
-        update_plan = build_pulse_script_update_plan(
-            sanitized_script=sanitized_script,
-            poster_id=poster_id,
-            user_email=user_email,
-            search_blob=search_blob,
-        )
-
-        async with db.pool.acquire() as conn, conn.transaction():
-            await conn.execute(update_plan.query, *update_plan.params)
-
-        if update_plan.updates_search_blob:
-            logger.info(
-                "✅ Updated Pulse Script + search_blob for poster %s by %s",
-                poster_id,
-                user_email,
-            )
-        else:
-            logger.warning(
-                "⚠️  Updated Pulse Script for poster %s by %s, "
-                "but preserved existing search_blob (extraction failed to find title)",
-                poster_id,
-                user_email,
-            )
-
-        # IndexNow notification must not fail the request after the write is committed.
-        try:
-            previous_search_blob = _parse_search_blob(
-                poster.get("search_blob"), poster_id=poster_id
-            )
-            effective_search_blob = (
-                search_blob if update_plan.updates_search_blob else previous_search_blob
-            )
-            venue_google_places = _parse_json_object(
-                poster.get("venue_google_places_text"),
-                poster_id=poster_id,
-                field_name="venue_google_places",
-            )
-            event_detail = await db.get_event_detail(poster_id, owner_email=user_email)
-            if event_detail:
-                canonical_path = build_event_path_from_detail(event_detail)
-            else:
-                canonical_path = build_event_path_from_search_blob(
-                    poster_id=poster_id,
-                    search_blob=effective_search_blob,
-                    venue_google_places=venue_google_places,
-                )
-            notify_path_published(canonical_path)
-        except Exception as indexnow_error:
-            logger.warning(
-                "IndexNow notify skipped for poster %s after successful update: %s",
-                poster_id,
-                indexnow_error,
-                exc_info=True,
-            )
-
-        return JSONResponse(content={"status": "success", "poster_id": poster_id})
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Error updating Pulse Script: %s", e, exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to update Pulse Script") from e
 
 
 # ---- Published-poster media mutations ----
