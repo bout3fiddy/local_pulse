@@ -307,9 +307,10 @@ class CopywriterRepository:
         )
 
         # 2. Update entities with description and urls (match by name, case-insensitive).
-        # No entity_type filter: the copywriter outputs display labels ("Artist")
-        # that don't map 1:1 to canonical DB values ("musical_performer" vs "visual_artist"),
-        # and name uniqueness within a poster is sufficient.
+        # Use ctid single-row guard: the copywriter outputs display labels ("Artist")
+        # that don't map 1:1 to canonical DB values ("musical_performer" vs
+        # "visual_artist"), so we can't filter on entity_type. The ctid subquery
+        # ensures at most one row is updated if a same-name collision exists.
         for entity in entities_data:
             entity_name = entity.get("name")
             if not entity_name:
@@ -320,8 +321,12 @@ class CopywriterRepository:
                 UPDATE entities
                 SET description = COALESCE($3, description),
                     urls = COALESCE($4::jsonb, urls)
-                WHERE poster_id = $1
-                  AND LOWER(name) = LOWER($2)
+                WHERE ctid = (
+                    SELECT ctid FROM entities
+                    WHERE poster_id = $1
+                      AND LOWER(name) = LOWER($2)
+                    LIMIT 1
+                )
                 """,
                 poster_id,
                 entity_name,
