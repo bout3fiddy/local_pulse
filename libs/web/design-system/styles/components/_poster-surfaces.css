@@ -444,7 +444,7 @@
   }
 
   .poster-carousel-card .poster-card:hover .poster-card-img,
-  .poster-carousel-card .poster-card:hover .poster-media-item-image {
+  .poster-carousel-card .poster-card:hover .poster-media-item:first-child .poster-media-item-image {
     transform: none;
     filter: none;
   }
