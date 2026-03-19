@@ -500,6 +500,14 @@ async def patch_event(
             # Fields that need SQL type casts
             event_cast_fields = {"event_datetime": "::timestamptz"}
 
+            # asyncpg requires native datetime objects, not ISO strings
+            if "event_datetime" in event_scalar_fields:
+                raw_dt = event_scalar_fields["event_datetime"]
+                if isinstance(raw_dt, str):
+                    from datetime import datetime as _dt
+
+                    event_scalar_fields["event_datetime"] = _dt.fromisoformat(raw_dt)
+
             all_event_fields = {**event_scalar_fields, **event_array_fields, **event_json_fields}
             if all_event_fields:
                 sets = []
