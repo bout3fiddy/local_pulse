@@ -135,8 +135,9 @@ export function useEventPageEditSession(
       }
 
       setStatus('idle');
-      await onSaveSuccess();
       exitEditMode();
+      // Refetch after exiting edit mode — if this fails the save already succeeded
+      try { await onSaveSuccess(); } catch { /* data is saved, refetch is best-effort */ }
     } catch (err) {
       setStatus('error');
       setErrorMessage(err instanceof Error ? err.message : 'Save failed');
