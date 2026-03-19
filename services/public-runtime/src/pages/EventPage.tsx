@@ -748,7 +748,7 @@ function EntitySheet(props: {
                   setCreating(false);
                 }
               }}
-            >{creating() ? 'Creating...' : 'Create'}</button>
+            >{creating() ? 'Adding...' : 'Add'}</button>
             <button type="button" class="entity-sheet-action-btn" onClick={props.onClose}>Cancel</button>
           </div>
         </Show>
@@ -1631,7 +1631,13 @@ function EventPage() {
           isEditing={editSession.isEditing()}
           onClose={() => setSelectedEntity(null)}
           onEntityPatch={stageEntityPatch}
-          relatedEvents={similarEvents()}
+          relatedEvents={
+            selectedEntityModel()!.isVenue
+              ? similarEvents().filter((e) =>
+                  e.venue_name?.toLowerCase() === selectedEntityModel()!.entity.name.toLowerCase()
+                )
+              : similarEvents()
+          }
         />
       </Show>
       <Show when={creatingEntity()}>
