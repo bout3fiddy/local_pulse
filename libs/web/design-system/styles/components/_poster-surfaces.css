@@ -25,7 +25,7 @@
 
   .poster-card:hover {
     transform: translateY(-3px);
-    box-shadow: 0 4px 12px rgba(31, 24, 20, 0.08), 0 8px 24px rgba(31, 24, 20, 0.06);
+    box-shadow: 0 4px 12px rgba(140, 70, 30, 0.08), 0 8px 24px rgba(140, 70, 30, 0.06);
   }
 
   .poster-card:active {
@@ -60,6 +60,20 @@
   .poster-image-frame {
     @apply relative w-full h-full overflow-hidden;
     /* No border-radius here - let parent card's overflow:hidden handle clipping */
+  }
+
+  .poster-image-frame::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    box-shadow: var(--skeuo-frame-inner);
+    pointer-events: none;
+    z-index: 1;
+    transition: box-shadow var(--transition-normal);
+  }
+
+  .poster-card:hover .poster-image-frame::after {
+    box-shadow: var(--skeuo-frame-inner-hover);
   }
 
   .poster-media-gallery {

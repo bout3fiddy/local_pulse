@@ -36,6 +36,7 @@
     z-index: 0;
     opacity: 0;
     min-height: var(--event-filter-chip-height);
+    box-shadow: 0 1px 3px rgba(178, 73, 31, 0.2);
   }
 
   .event-filter-indicator--ready {

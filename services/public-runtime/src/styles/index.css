@@ -1091,10 +1091,11 @@
 
   /* Composite shadows for buttons */
   --btn-shadow-rest: 0 1px 2px rgba(0, 0, 0, 0.05), 0 2px 4px rgba(0, 0, 0, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    inset 0 1px 0 rgba(255, 255, 255, 0.25), inset 0 -1px 1px rgba(0, 0, 0, 0.06);
   --btn-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.06), 0 4px 8px rgba(0, 0, 0, 0.08),
     0 8px 16px rgba(0, 0, 0, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.4);
-  --btn-shadow-active: 0 1px 2px rgba(0, 0, 0, 0.08), inset 0 1px 2px rgba(0, 0, 0, 0.08);
+  --btn-shadow-active: 0 1px 2px rgba(0, 0, 0, 0.08),
+    inset 0 1px 2px rgba(0, 0, 0, 0.10), inset 0 2px 4px rgba(0, 0, 0, 0.06);
 
   /* Input shadows (recessed) */
   --input-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.04), inset 0 1px 2px rgba(0, 0, 0, 0.06),
@@ -1109,6 +1110,13 @@
   /* Modal shadows */
   --modal-shadow: 0 0 0 1px rgba(0, 0, 0, 0.03), 0 2px 4px rgba(0, 0, 0, 0.04),
     0 8px 16px rgba(0, 0, 0, 0.06), 0 24px 48px rgba(0, 0, 0, 0.08), 0 48px 96px rgba(0, 0, 0, 0.06);
+
+  /* Skeuomorphic materiality tokens — print-shop editorial */
+  --skeuo-frame-inner: inset 0 1px 2px rgba(31, 24, 20, 0.06);
+  --skeuo-frame-inner-hover: inset 0 2px 4px rgba(31, 24, 20, 0.10);
+  --skeuo-text-emboss: 0 1px 0 rgba(255, 255, 255, 0.5);
+  --skeuo-convex-surface: linear-gradient(to bottom, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 40%, rgba(31, 24, 20, 0.03) 100%);
+  --skeuo-modal-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.4);
 
   /* Modal/Overlay */
   --color-modal-backdrop: rgba(255, 248, 240, 0.6);
@@ -1390,17 +1398,15 @@
    ============================================ */
 html {
   scroll-behavior: smooth;
-  overflow-x: hidden;
-  overscroll-behavior-x: none;
-  overscroll-behavior-y: auto;
+  overflow-x: clip;
+  overscroll-behavior: none;
   scrollbar-gutter: stable;
 }
 
 body {
-  @apply bg-bg-primary text-fg-primary font-mono antialiased min-h-screen;
-  overflow-x: hidden;
-  overscroll-behavior-x: none;
-  overscroll-behavior-y: auto;
+  @apply bg-bg-primary text-fg-primary font-mono antialiased;
+  min-height: 100svh;
+  overflow-x: clip;
 }
 
 /* MCP docs sidebar uses sticky positioning; allow horizontal overflow on this route scope. */

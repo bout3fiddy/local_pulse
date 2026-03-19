@@ -66,6 +66,10 @@
     width: 100%;
     max-height: 90vh;
     border-radius: var(--radius-lg);
+    box-shadow: var(--modal-shadow), var(--skeuo-modal-bevel);
+  }
+
+  .modal-content--sheet {
     box-shadow: var(--modal-shadow);
   }
 

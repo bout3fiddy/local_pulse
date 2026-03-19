@@ -34,14 +34,11 @@
   .close-btn {
     @apply flex items-center justify-center cursor-pointer flex-shrink-0;
     position: relative;
-    background: var(--color-bg-secondary);
-    border: 1px solid var(--color-border);
+    background: transparent;
+    border: none;
     border-radius: var(--radius-default);
     width: 36px;
     height: 36px;
-    transition:
-      border-color 0.2s ease,
-      background 0.2s ease;
   }
 
   .close-btn::before,
@@ -62,13 +59,9 @@
     transform: rotate(-45deg);
   }
 
-  .close-btn:hover {
-    border-color: var(--color-accent-red);
-  }
-
   .close-btn:hover::before,
   .close-btn:hover::after {
-    background: var(--color-accent-red);
+    background: var(--color-fg-primary);
   }
 
   .close-btn:focus-visible {
