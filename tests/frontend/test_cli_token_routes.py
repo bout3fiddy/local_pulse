@@ -101,7 +101,7 @@ async def test_resolve_auth_user_id_uses_claim_user_id_when_present(
 
     assert user_id == expected
     assert len(conn.calls) == 1
-    assert "FROM auth.users" in conn.calls[0][0]
+    assert "FROM user_profiles" in conn.calls[0][0]
 
 
 @pytest.mark.asyncio
@@ -146,7 +146,7 @@ async def test_resolve_auth_user_id_rejects_missing_bypass_user(
         )
 
     assert exc_info.value.status_code == 401
-    assert "Auth bypass user is not present in auth.users" in str(exc_info.value.detail)
+    assert "User profile not found" in str(exc_info.value.detail)
 
 
 @pytest.mark.asyncio
