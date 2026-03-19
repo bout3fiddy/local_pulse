@@ -261,8 +261,6 @@ async def _render_event_detail_response(
     event_detail = await _load_event_detail(city_slug, event_slug)
     if event_detail is None:
         return HTMLResponse(content=_EVENT_NOT_FOUND_HTML, status_code=404)
-    if _is_event_expired(event_detail):
-        return HTMLResponse(content=_EVENT_GONE_HTML, status_code=410)
     metadata = build_event_page_metadata(event_detail)
 
     canonical_path = str(metadata["canonical_path"])
