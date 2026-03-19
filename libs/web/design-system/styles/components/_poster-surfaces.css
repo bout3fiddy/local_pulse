@@ -86,12 +86,19 @@
     width: 100%;
     height: 100%;
     overflow-x: auto;
+    overflow-y: hidden;
     scroll-snap-type: x mandatory;
     scroll-behavior: smooth;
+    scrollbar-width: none;
   }
 
   .poster-media-track::-webkit-scrollbar {
     display: none;
+  }
+
+  /* Card surface: disable user scrolling, keep programmatic auto-scroll */
+  .poster-card .poster-media-track {
+    overflow-x: hidden;
   }
 
   .poster-media-item {
