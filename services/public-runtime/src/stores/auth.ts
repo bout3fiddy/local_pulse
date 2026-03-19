@@ -235,7 +235,15 @@ function createAuthService(state: AuthStateStore): AuthService {
         setAuthBypassed(true);
         state.applySession({ access_token: bypass.token, expires_at: Infinity });
         state.setUser(bypass.user);
-        state.clearProfile();
+
+        try {
+          const userProfile = await fetchProfile();
+          state.setProfile(userProfile);
+          state.setUser(mergeUserProfile(bypass.user, userProfile));
+        } catch {
+          state.clearProfile();
+        }
+
         state.setProfileLoaded(true);
         state.setInitialized(true);
         state.setLoading(false);
