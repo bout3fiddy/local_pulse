@@ -79,7 +79,6 @@
 
   .poster-media-gallery {
     @apply relative w-full h-full;
-    touch-action: pan-y;
   }
 
   .poster-media-track {
