@@ -104,6 +104,7 @@ def _rebuild_full_text(blob: dict[str, Any]) -> str:
     for key in (
         "title",
         "description",
+        "lineup_text",
         "venue_name",
         "venue_city",
         "event_type",
@@ -114,6 +115,7 @@ def _rebuild_full_text(blob: dict[str, Any]) -> str:
             parts.append(val.strip())
     # List-of-string fields
     for key in (
+        "description_paragraphs",
         "artists",
         "participants",
         "tags",
@@ -662,6 +664,7 @@ async def _refresh_search_blob_after_entity_mutation(
 
     all_names: list[str] = []
     artist_names: list[str] = []
+    venue_name: str | None = None
     for row in rows:
         name = row["name"]
         et = row["entity_type"]
@@ -670,11 +673,15 @@ async def _refresh_search_blob_after_entity_mutation(
             normalized = EntityType.normalize(et)
             if normalized.is_performer:
                 artist_names.append(name)
+            if normalized.is_venue and venue_name is None:
+                venue_name = name
         except Exception:
             pass
 
     blob["participants"] = all_names
     blob["artists"] = artist_names or all_names
+    if venue_name is not None:
+        blob["venue_name"] = venue_name
     blob["full_text"] = _rebuild_full_text(blob)
 
     await conn.execute(
