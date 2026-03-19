@@ -85,7 +85,7 @@ class EnrichmentJobQueue:
         pool: asyncpg.Pool,
         runner: LocalEnrichmentRunner,
         *,
-        max_concurrent: int = 2,
+        max_concurrent: int = 8,
         poll_interval: float = 2.0,
     ) -> None:
         self._pool = pool
