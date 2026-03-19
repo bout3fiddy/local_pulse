@@ -645,6 +645,7 @@ function EntitySheet(props: {
                 }}
                 onBlur={(e) => {
                   const text = e.currentTarget.innerText.trim();
+                  if (text === originalEntityDescRef.trim()) return;
                   if (props.isCreating) {
                     setCreateDescription(text);
                   } else {
