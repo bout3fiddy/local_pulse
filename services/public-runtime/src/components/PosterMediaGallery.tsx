@@ -260,12 +260,15 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
     trackRef?.removeEventListener('scroll', handleScroll);
   });
 
+  const [hasHovered, setHasHovered] = createSignal(false);
+
   return (
     <div
       ref={containerRef}
       class="poster-media-gallery"
-      onPointerEnter={() => setIsPaused(true)}
-      onPointerLeave={() => setIsPaused(false)}
+      classList={{ 'poster-media-gallery--intro': !hasHovered() }}
+      onPointerEnter={() => { setIsPaused(true); setHasHovered(true); }}
+      onPointerLeave={() => { setIsPaused(false); setHasHovered(false); }}
       onFocusIn={() => setIsPaused(true)}
       onFocusOut={() => setIsPaused(false)}
     >
