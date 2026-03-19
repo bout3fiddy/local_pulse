@@ -96,9 +96,12 @@
     display: none;
   }
 
-  /* Card surface: disable user scrolling, keep programmatic auto-scroll */
+  /* Card surface: disable scroll-snap scrolling, keep programmatic auto-scroll.
+     touch-action: pan-y allows vertical gestures (pull-to-refresh) to pass
+     through to the browser; horizontal swipes are handled by JS. */
   .poster-card .poster-media-track {
     overflow-x: hidden;
+    touch-action: pan-y;
   }
 
   .poster-media-item {
