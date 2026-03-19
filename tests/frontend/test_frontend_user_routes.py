@@ -276,9 +276,15 @@ def test_extract_cities_returns_empty_for_empty_list() -> None:
     assert _extract_cities({"cities": []}) == []
 
 
-def test_extract_cities_returns_empty_for_non_list_value() -> None:
-    """Guard against unexpected column types (e.g. string from json column)."""
+def test_extract_cities_parses_json_string() -> None:
+    """asyncpg returns jsonb as strings; _extract_cities must parse them."""
+    assert _extract_cities({"cities": '["Amsterdam", "Utrecht"]'}) == ["Amsterdam", "Utrecht"]
     assert _extract_cities({"cities": "[]"}) == []
+
+
+def test_extract_cities_returns_empty_for_non_json_string() -> None:
+    """Non-JSON strings should not crash, just return empty."""
+    assert _extract_cities({"cities": "not-json"}) == []
 
 
 def test_extract_cities_returns_empty_for_none_value() -> None:
@@ -286,10 +292,10 @@ def test_extract_cities_returns_empty_for_none_value() -> None:
 
 
 @pytest.mark.asyncio
-async def test_get_current_user_profile_returns_empty_cities_for_non_list(
+async def test_get_current_user_profile_parses_jsonb_string_cities(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Profile endpoint should return [] when DB cities value is not a list."""
+    """Profile endpoint should parse JSON-string cities from asyncpg."""
     profile = {"display_name": "Tester", "avatar_url": None, "cities": '["Amsterdam"]'}
     monkeypatch.setattr(user_routes.db, "get_user_profile", AsyncMock(return_value=profile))
     monkeypatch.setattr(user_routes.db, "get_user_likes", AsyncMock(return_value=[]))
@@ -297,4 +303,4 @@ async def test_get_current_user_profile_returns_empty_cities_for_non_list(
     user = {"id": "user-1", "email": "test@example.com", "user_metadata": {}}
     result = await user_routes.get_current_user_profile(user=user)
 
-    assert result["cities"] == []
+    assert result["cities"] == ["Amsterdam"]

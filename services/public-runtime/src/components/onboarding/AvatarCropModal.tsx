@@ -71,7 +71,7 @@ function AvatarCropModal(props: AvatarCropModalProps) {
         </button>
         <button
           type="button"
-          class="avatar-crop-btn avatar-crop-btn--primary"
+          class="avatar-crop-btn skeuo-btn-primary"
           onClick={props.onSaveCrop}
           disabled={!props.avatarCrop.cropperReady()}
         >

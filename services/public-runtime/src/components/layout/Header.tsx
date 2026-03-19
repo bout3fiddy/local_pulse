@@ -286,7 +286,16 @@ function Header(props: HeaderProps) {
               <div class="header-mobile-menu">
                 {/* Profile section (signed-in only) */}
                 <Show when={user()}>
-                  <div class="header-mobile-profile">
+                  <button
+                    type="button"
+                    class="header-mobile-profile"
+                    onClick={(e) => {
+                      (e.currentTarget as HTMLElement).blur();
+                      setShowMobileMenu(false);
+                      setShowOnboardingModal(true);
+                    }}
+                    aria-label="Edit profile"
+                  >
                     <div class="header-mobile-avatar">
                       <Show when={avatarUrl()} fallback={<span>{getInitials(displayName())}</span>}>
                         {(url) => <img src={url()} alt="" />}
@@ -296,7 +305,7 @@ function Header(props: HeaderProps) {
                       <span class="header-mobile-profile-name">{displayName()}</span>
                       <span class="header-mobile-profile-email">{userEmail()}</span>
                     </div>
-                  </div>
+                  </button>
                   <div class="header-mobile-divider" />
                 </Show>
 
@@ -318,7 +327,7 @@ function Header(props: HeaderProps) {
                 <div class="header-mobile-actions">
                   <button
                     type="button"
-                    class="header-mobile-publish"
+                    class="header-mobile-publish skeuo-btn-primary"
                     onClick={() => {
                       setShowMobileMenu(false);
                       handlePublishClick();

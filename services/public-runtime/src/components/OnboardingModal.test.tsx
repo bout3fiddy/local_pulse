@@ -13,6 +13,7 @@ const mockCancelCrop = vi.fn();
 const mockInitCropper = vi.fn();
 
 let cropModalOpen = false;
+let croppedAvatarFileValue: File | null = null;
 let accessToken: string | null = 'test-token';
 let profileValue: { display_name: string; cities: string[]; avatar_url: string | null } | null = {
   display_name: '',
@@ -47,8 +48,9 @@ vi.mock('@/components/onboarding/AvatarCropModal', () => ({
 }));
 
 vi.mock('@/hooks/useAvatarCrop', () => ({
+  prefetchCropper: vi.fn(),
   useAvatarCrop: () => ({
-    croppedAvatarFile: () => null,
+    croppedAvatarFile: () => croppedAvatarFileValue,
     croppedAvatarUrl: () => null,
     cropModalOpen: () => cropModalOpen,
     removeAvatar: mockRemoveAvatar,
@@ -70,6 +72,12 @@ vi.mock('@/stores/auth', () => ({
   isAuthBypassed: () => false,
 }));
 
+const mockShowError = vi.fn();
+
+vi.mock('@/lib/toast/runtime', () => ({
+  showError: (...args: unknown[]) => mockShowError(...args),
+}));
+
 vi.mock('@/lib/api/users', () => ({
   updateUserProfile: (...args: unknown[]) => mockUpdateUserProfile(...args),
   uploadUserAvatar: (...args: unknown[]) => mockUploadUserAvatar(...args),
@@ -79,6 +87,7 @@ describe('OnboardingModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     cropModalOpen = false;
+    croppedAvatarFileValue = null;
     accessToken = 'test-token';
     profileValue = {
       display_name: '',
@@ -89,6 +98,7 @@ describe('OnboardingModal', () => {
     mockUpdateUserProfile.mockResolvedValue(undefined);
     mockUploadUserAvatar.mockResolvedValue({ avatar_path: '/avatar.png' });
     mockSaveCrop.mockResolvedValue(undefined);
+    mockShowError.mockReturnValue('toast-id');
   });
 
   it('renders onboarding copy when open', () => {
@@ -146,5 +156,27 @@ describe('OnboardingModal', () => {
     });
     expect(mockRefreshProfile).toHaveBeenCalledTimes(1);
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('still saves profile when avatar upload fails (shows toast instead)', async () => {
+    mockUploadUserAvatar.mockRejectedValue(new Error('Upload failed'));
+    croppedAvatarFileValue = new File(['img'], 'avatar.jpg', { type: 'image/jpeg' });
+
+    const onOpenChange = vi.fn();
+    render(() => <OnboardingModal open={true} onOpenChange={onOpenChange} />);
+
+    fireEvent.input(screen.getByLabelText(/Display name/i), {
+      target: { value: 'Ada Lovelace' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+
+    await waitFor(() => {
+      expect(mockUpdateUserProfile).toHaveBeenCalledWith(
+        { display_name: 'Ada Lovelace' },
+        'test-token'
+      );
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(mockShowError).toHaveBeenCalledWith('Upload failed');
   });
 });

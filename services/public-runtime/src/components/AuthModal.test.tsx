@@ -17,10 +17,10 @@ vi.mock('@/components/ui/ModalShell', () => ({
 }));
 
 describe('AuthModal', () => {
-  it('uses AuthPanel and forwards variant', () => {
-    render(() => <AuthModal open={true} onOpenChange={() => undefined} variant="compact" />);
+  it('uses AuthPanel', () => {
+    render(() => <AuthModal open={true} onOpenChange={() => undefined} />);
 
     expect(screen.getByTestId('auth-panel')).toBeInTheDocument();
-    expect(authPanelMock).toHaveBeenCalledWith(expect.objectContaining({ variant: 'compact' }));
+    expect(authPanelMock).toHaveBeenCalled();
   });
 });

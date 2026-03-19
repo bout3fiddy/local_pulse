@@ -82,43 +82,33 @@ async def _resolve_auth_user_id_for_cli(
     user: dict[str, Any],
 ) -> UUID:
     user_id = _require_user_id(user)
-    resolved_user_id = await conn.fetchval(
+
+    # Resolve user by ID only (profiles then identity map).
+    # Email fallback was removed: if the UUID from the JWT doesn't match
+    # either table, the user hasn't completed sign-in properly. An email
+    # fallback could resolve to a different user's account.
+    resolved = await conn.fetchval(
         """
-        SELECT id
-        FROM auth.users
-        WHERE id = $1
+        SELECT user_id FROM (
+            SELECT id AS user_id, 1 AS priority
+            FROM user_profiles WHERE id = $1
+            UNION ALL
+            SELECT legacy_user_id, 2
+            FROM user_identity_map WHERE legacy_user_id = $1
+        ) AS candidates
+        ORDER BY priority
         LIMIT 1
         """,
         user_id,
     )
-    if resolved_user_id:
-        return UUID(str(resolved_user_id))
 
-    user_metadata = user.get("user_metadata")
-    is_auth_bypass = bool(isinstance(user_metadata, dict) and user_metadata.get("auth_bypass"))
-    user_email = user.get("email")
-    if is_auth_bypass and isinstance(user_email, str) and user_email.strip():
-        bypass_user_id = await conn.fetchval(
-            """
-            SELECT id
-            FROM auth.users
-            WHERE lower(email) = lower($1)
-            LIMIT 1
-            """,
-            user_email.strip(),
-        )
-        if bypass_user_id:
-            return UUID(str(bypass_user_id))
+    if resolved:
+        return UUID(str(resolved))
 
-        raise HTTPException(
-            status_code=401,
-            detail=(
-                "Auth bypass user is not present in auth.users. "
-                "Sign in once locally or set AUTH_BYPASS_USER_ID to an existing auth user id."
-            ),
-        )
-
-    raise HTTPException(status_code=401, detail="Token user id not found in auth.users")
+    raise HTTPException(
+        status_code=401,
+        detail="User not found. Sign in first.",
+    )
 
 
 async def _lock_cli_token_quota_row(conn: Any, *, user_id: UUID) -> None:

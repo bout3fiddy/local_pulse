@@ -260,6 +260,29 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
     trackRef?.removeEventListener('scroll', handleScroll);
   });
 
+  // Touch swipe support (works even with overflow-x: hidden on card surfaces).
+  // Horizontal swipes > 50px that are dominant over vertical navigate the gallery.
+  // Pull-to-refresh works via touch-action: pan-y on the gallery container.
+  // Browser back/forward edge gestures are handled natively by the OS.
+  const SWIPE_THRESHOLD = 50;
+  let touchStartX = 0;
+  let touchStartY = 0;
+
+  const handleTouchStart = (e: TouchEvent) => {
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+  };
+
+  const handleTouchEnd = (e: TouchEvent) => {
+    if (props.surface !== 'card') return;
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    const dy = e.changedTouches[0].clientY - touchStartY;
+    if (Math.abs(dx) > SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      setHasUserInteracted(true);
+      moveBy(dx < 0 ? 1 : -1);
+    }
+  };
+
   return (
     <div
       ref={containerRef}
@@ -268,6 +291,8 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
       onPointerLeave={() => setIsPaused(false)}
       onFocusIn={() => setIsPaused(true)}
       onFocusOut={() => setIsPaused(false)}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
     >
       <Show
         when={orderedMedia().length > 0}

@@ -296,28 +296,39 @@
     border-radius: 999px;
     padding: 8px 16px;
     gap: 6px;
-    background: transparent;
+    background: rgba(255, 255, 255, 0.5);
     border: none;
-    box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    box-shadow:
+      inset 0 0 0 1px rgba(31, 24, 20, 0.10),
+      inset 0 1px 0 rgba(255, 255, 255, 0.6),
+      inset 0 -1px 0 rgba(31, 24, 20, 0.06),
+      0 1px 2px rgba(31, 24, 20, 0.04);
     cursor: pointer;
     font-family: var(--font-mono);
-    font-size: 12px;
-    font-weight: 500;
+    font-size: 0.6875rem;
+    font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.05em;
     color: var(--color-fg-primary);
     transition: background 150ms ease, box-shadow 150ms ease, transform 100ms ease;
     flex-shrink: 0;
   }
 
   .header-city-btn:hover {
-    background: rgba(31, 24, 20, 0.04);
-    box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    background: rgba(255, 255, 255, 0.7);
+    box-shadow:
+      inset 0 0 0 1px rgba(31, 24, 20, 0.14),
+      inset 0 1px 0 rgba(255, 255, 255, 0.7),
+      inset 0 -1px 0 rgba(31, 24, 20, 0.06),
+      0 1px 3px rgba(31, 24, 20, 0.06);
   }
 
   .header-city-btn:active {
     transform: scale(0.98);
-    box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.16), inset 0 2px 4px rgba(31, 24, 20, 0.08);
+    box-shadow:
+      inset 0 0 0 1px rgba(31, 24, 20, 0.14),
+      inset 0 2px 3px rgba(31, 24, 20, 0.08),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.3);
   }
 
   .header-city-btn:focus-visible {
@@ -505,12 +516,28 @@
     overflow-y: auto;
   }
 
-  /* ── Mobile profile section ── */
+  /* ── Mobile profile section (clickable) ── */
   .header-mobile-profile {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 4px 0 12px;
+    padding: 8px 12px;
+    margin: 0 -12px 4px;
+    width: calc(100% + 24px);
+    border: none;
+    border-radius: var(--radius-default);
+    background: transparent;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+    text-align: left;
+  }
+
+  .header-mobile-profile:hover {
+    background: rgba(31, 24, 20, 0.05);
+  }
+
+  .header-mobile-profile:active {
+    background: rgba(31, 24, 20, 0.08);
   }
 
   .header-mobile-avatar {
@@ -590,36 +617,26 @@
     padding-bottom: 4px;
   }
 
-  /* Publish CTA – skeuomorphic gradient pill */
+  /* Publish CTA – extends shared .skeuo-btn-primary */
   .header-mobile-publish {
     @apply font-mono uppercase font-semibold;
     display: flex;
     align-items: center;
     justify-content: center;
     flex: 1;
-    height: 44px;
-    border: none;
+    height: 36px;
     border-radius: 999px;
-    background: var(--skeuo-dome-highlight), linear-gradient(135deg, hsl(16, 76%, 42%) 0%, hsl(16, 76%, 33%) 100%);
-    color: white;
-    font-size: 11px;
+    font-size: 10px;
     letter-spacing: 0.05em;
     cursor: pointer;
-    box-shadow: var(--btn-shadow-rest), inset 0 1px 0 rgba(255, 255, 255, 0.15), inset 0 -1px 2px rgba(0, 0, 0, 0.12);
     transition:
       background 150ms ease,
       box-shadow 150ms ease,
       transform 100ms ease;
   }
 
-  .header-mobile-publish:hover {
-    background: var(--skeuo-dome-highlight), linear-gradient(135deg, hsl(16, 76%, 47%) 0%, hsl(16, 76%, 37%) 100%);
-    box-shadow: var(--btn-shadow-hover);
-  }
-
   .header-mobile-publish:active {
     transform: scale(0.98);
-    box-shadow: var(--btn-shadow-active), inset 0 2px 4px rgba(0, 0, 0, 0.20);
   }
 
   /* Sign in / Sign out – ghost outline pill */
@@ -629,13 +646,13 @@
     align-items: center;
     justify-content: center;
     flex: 1;
-    height: 44px;
+    height: 36px;
     border: none;
     border-radius: 999px;
     background: transparent;
     box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.19), inset 0 1px 0 rgba(255, 255, 255, 0.4);
     color: #5A524A;
-    font-size: 11px;
+    font-size: 10px;
     letter-spacing: 0.05em;
     cursor: pointer;
     transition:

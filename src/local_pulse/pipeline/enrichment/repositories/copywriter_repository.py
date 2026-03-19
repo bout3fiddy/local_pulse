@@ -22,7 +22,6 @@ from zoneinfo import ZoneInfo
 import asyncpg
 
 from local_pulse.pipeline.enrichment.repositories.base_repository import StatusUpdater
-from local_pulse.shared.entity_types import EntityType
 from local_pulse.shared.maps_url_builder import build_google_maps_url
 from local_pulse.shared.settings import settings
 
@@ -307,30 +306,40 @@ class CopywriterRepository:
             json.dumps(event_data.get("embed_urls", [])),
         )
 
-        # 2. Update entities with description and urls (match by name + type, case-insensitive)
+        # 2. Update entities with description and urls (match by name, case-insensitive).
+        # The copywriter outputs display labels ("Artist") that don't map 1:1 to
+        # canonical DB values ("musical_performer" vs "visual_artist"), so we match
+        # by name only. Track updated ids to avoid overwriting the same row when
+        # entities_data has duplicate names with different roles.
+        updated_ids: list[int] = []
         for entity in entities_data:
             entity_name = entity.get("name")
             if not entity_name:
                 continue
             entity_urls = entity.get("urls")
-            # Normalize copywriter labels ("Artist") to canonical DB values ("musical_performer")
-            raw_type = entity.get("entity_type", "unknown")
-            canonical_type = EntityType.normalize(raw_type).value
-            await conn.execute(
+            result_id = await conn.fetchval(
                 """
                 UPDATE entities
                 SET description = COALESCE($3, description),
                     urls = COALESCE($4::jsonb, urls)
-                WHERE poster_id = $1
-                  AND LOWER(name) = LOWER($2)
-                  AND entity_type = $5
+                WHERE entity_id = (
+                    SELECT entity_id FROM entities
+                    WHERE poster_id = $1
+                      AND LOWER(name) = LOWER($2)
+                      AND entity_id != ALL($5::int[])
+                    ORDER BY entity_id
+                    LIMIT 1
+                )
+                RETURNING entity_id
                 """,
                 poster_id,
                 entity_name,
                 entity.get("description"),
                 json.dumps(entity_urls) if entity_urls else None,
-                canonical_type,
+                updated_ids,
             )
+            if result_id is not None:
+                updated_ids.append(int(result_id))
 
         # 3. Store search_blob and update status
         await self._store_copywriter_result_with_conn(

@@ -349,22 +349,6 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
 
 // --- Event filters (inlined from useLandingEventFilters) ---
 
-const MASS_NOUNS = new Set(['music', 'art', 'comedy', 'poetry']);
-const VOWELS = new Set(['a', 'e', 'i', 'o', 'u']);
-
-function pluralizeTabLabel(label: string): string {
-  const lower = label.toLowerCase();
-  if (lower.endsWith('s')) return label;
-  const lastWord = lower.split(' ').pop() ?? lower;
-  if (MASS_NOUNS.has(lastWord)) return label;
-  if (lastWord.endsWith('y') && lastWord.length > 1) {
-    const charBeforeY = lastWord[lastWord.length - 2];
-    if (VOWELS.has(charBeforeY)) return label + 's'; // "day" → "days"
-    return label.slice(0, -1) + 'ies'; // "community" → "communities"
-  }
-  return label + 's';
-}
-
 function buildEventTypeTabs(events: EventSummary[], limit: number): EventTypeTab[] {
   const counts = new Map<string, number>();
   for (const event of events) {
@@ -378,7 +362,7 @@ function buildEventTypeTabs(events: EventSummary[], limit: number): EventTypeTab
     .slice(0, limit)
     .map(([type]) => ({
       type,
-      label: pluralizeTabLabel(formatEventType(type) ?? type),
+      label: formatEventType(type) ?? type,
     }));
 }
 

@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '../../../../libs/web/design-system/styles/components/_skeuo-btn.css';
 @import '../../../../libs/web/design-system/styles/components/_auth.css';
 @import '../../../../libs/web/design-system/styles/components/_autocomplete.css';
 @import '../../../../libs/web/design-system/styles/components/_modal-shell.css';

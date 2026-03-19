@@ -221,6 +221,13 @@ function extractEmbedUrls(detail: EventDetail): string[] {
         urls.push(spotifyUrl);
       }
     }
+    const sc = performer.soundcloud;
+    if (sc && typeof sc === 'object' && 'url' in sc) {
+      const scUrl = (sc as Record<string, unknown>).url;
+      if (typeof scUrl === 'string' && !urls.includes(scUrl)) {
+        urls.push(scUrl);
+      }
+    }
   }
 
   return urls;
@@ -461,6 +468,8 @@ function EntitySheet(props: {
   onEntityPatch?: (entityId: string | number, patch: { description?: string; event_role?: string; social_media?: Record<string, string> }) => void;
   onCreate?: (name: string, entityType: string, opts?: { description?: string }) => Promise<void>;
   relatedEvents?: EventSummary[];
+  onEntityRefClick?: (e: MouseEvent) => void;
+  onEntityRefKeyDown?: (e: KeyboardEvent) => void;
 }) {
   const avatarUrl = () => getEntityAvatarUrl(props.entity);
   const location = () => getEntityLocation(props.entity);
@@ -622,9 +631,13 @@ function EntitySheet(props: {
             <Show
               when={props.isEditing}
               fallback={
-                <div class="entity-sheet-description">
+                <div
+                  class="entity-sheet-description"
+                  onClick={props.onEntityRefClick}
+                  onKeyDown={props.onEntityRefKeyDown}
+                >
                   <For each={description()!.split('\n\n')}>
-                    {(para) => <p>{para}</p>}
+                    {(para) => <p innerHTML={renderInlineMarkdown(para)} />}
                   </For>
                 </div>
               }
@@ -1146,7 +1159,10 @@ function EventPage() {
     if (!formatted) return null;
     if (formatted === 'FREE') return 'Free';
     if (formatted.includes(' - ')) return formatted;
-    return `From ${formatted}`;
+    // Prepend "From" only for values that start with a price (symbol or
+    // ISO code like "CHF 15"), not prose like "U-pas tickets: €5".
+    if (/^[\d€$£¥]|^[A-Z]{3}\s*\d/.test(formatted)) return `From ${formatted}`;
+    return formatted;
   });
   const tags = createMemo(() => detail() ? collectEventTags(detail()!) : []);
   const editableTags = createMemo(() => editSession.draft().atmosphere_tags ?? detail()?.poster.atmosphere_tags ?? []);
@@ -1719,6 +1735,8 @@ function EventPage() {
           isEditing={editSession.isEditing()}
           onClose={() => setSelectedEntity(null)}
           onEntityPatch={stageEntityPatch}
+          onEntityRefClick={handleEntityRefClick}
+          onEntityRefKeyDown={handleEntityRefKeyDown}
           relatedEvents={
             selectedEntityModel()!.isVenue
               ? similarEvents().filter((e) =>

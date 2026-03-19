@@ -337,6 +337,48 @@ function buildMockSearchState(overrides: Partial<LandingSearchState> = {}): Land
 }
 
 describe('useLandingEventFilters', () => {
+  it('uses unpluralized formatEventType output as tab labels', () => {
+    createRoot((dispose) => {
+      const networking = {
+        ...buildLandingEvent('n-1', 'Networking Night', '2099-01-01T20:00:00Z'),
+        event_type: 'networking',
+      };
+      const gathering = {
+        ...buildLandingEvent('g-1', 'Community Gathering', '2099-01-01T20:00:00Z'),
+        event_type: 'gathering',
+      };
+      const liveMusic = {
+        ...buildLandingEvent('m-1', 'Jazz Night', '2099-01-01T20:00:00Z'),
+        event_type: 'live_music',
+      };
+
+      const [baselineEvents] = createSignal([networking, gathering, liveMusic]);
+      const [activeTab] = createSignal<FilterTab>('all');
+      const [likedPosterIds] = createSignal(new Set<string>());
+
+      const search = buildMockSearchState();
+
+      const filters = useLandingEventFilters(search, {
+        baselineEvents,
+        cityContextSlug: () => null,
+        activeTab,
+        likedPosterIds,
+        maxEventTypeTabs: 4,
+      });
+
+      const labels = filters.topEventTypeTabs().map((tab) => tab.label);
+      expect(labels).toContain('Networking');
+      expect(labels).toContain('Gathering');
+      expect(labels).toContain('Live Music');
+      // Must NOT contain pluralized forms
+      expect(labels).not.toContain('Networkings');
+      expect(labels).not.toContain('Gatherings');
+      expect(labels).not.toContain('Live Musics');
+
+      dispose();
+    });
+  });
+
   it('uses search results as source events and applies likes filtering', () => {
     createRoot((dispose) => {
       const searchMusic = {

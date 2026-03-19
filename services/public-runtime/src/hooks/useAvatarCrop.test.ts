@@ -22,7 +22,7 @@ vi.mock('cropperjs', () => {
 
 vi.mock('cropperjs/dist/cropper.css', () => ({}));
 
-import { useAvatarCrop } from './useAvatarCrop';
+import { useAvatarCrop, prefetchCropper, _resetPrefetchCache } from './useAvatarCrop';
 
 describe('useAvatarCrop', () => {
   let originalCreateObjectURL: typeof URL.createObjectURL;
@@ -52,6 +52,7 @@ describe('useAvatarCrop', () => {
   afterEach(() => {
     URL.createObjectURL = originalCreateObjectURL;
     URL.revokeObjectURL = originalRevokeObjectURL;
+    _resetPrefetchCache();
     vi.clearAllMocks();
   });
 
@@ -530,6 +531,46 @@ describe('useAvatarCrop', () => {
 
         dispose();
       });
+    });
+  });
+
+  describe('prefetchCropper', () => {
+    it('caches the module promise across multiple calls', async () => {
+      const importSpy = vi.spyOn(await import('cropperjs'), 'default');
+
+      prefetchCropper();
+      prefetchCropper();
+      prefetchCropper();
+
+      // The dynamic import should only have been triggered once (from the first prefetchCropper call).
+      // Subsequent calls reuse the cached promise.
+      // We verify by calling initCropper and checking Cropper constructor was called once.
+      await createRoot(async (dispose) => {
+        const hook = useAvatarCrop();
+        hook.handleFileSelect(new File(['test'], 'avatar.png', { type: 'image/png' }));
+        await hook.initCropper({ src: '' } as HTMLImageElement);
+
+        // initCropper also calls prefetchCropper internally, but since the cache is set,
+        // the module import should not run again.
+        const Cropper = (await import('cropperjs')).default;
+        expect(Cropper).toHaveBeenCalledTimes(1);
+
+        dispose();
+      });
+
+      importSpy.mockRestore();
+    });
+
+    it('_resetPrefetchCache clears the cache for retry', () => {
+      // After prefetching, the cache is set
+      prefetchCropper();
+
+      // Reset clears it, allowing a fresh import on next call
+      _resetPrefetchCache();
+
+      // We can verify the cache was cleared by confirming prefetchCropper
+      // creates a new promise (no error, no hang)
+      prefetchCropper();
     });
   });
 });

@@ -2,7 +2,7 @@
   .event-filter-tabs {
     --event-filter-chip-height: 32px;
     --event-filter-chip-radius: 9999px;
-    --event-filter-chip-padding-inline: 16px;
+    --event-filter-chip-padding-inline: 20px;
     --event-filter-indicator-motion-duration: 280ms;
     --event-filter-indicator-motion-easing: var(--ease-spring);
     --event-filter-active-fallback-bg: var(--color-action-primary);
@@ -155,7 +155,7 @@
   @media (max-width: 640px) {
     .event-filter-tabs {
       --event-filter-chip-height: 30px;
-      --event-filter-chip-padding-inline: 14px;
+      --event-filter-chip-padding-inline: 18px;
       gap: 6px;
       margin-bottom: 20px;
     }

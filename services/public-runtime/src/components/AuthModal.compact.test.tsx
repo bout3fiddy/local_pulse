@@ -26,12 +26,11 @@ describe('AuthModal (compact)', () => {
     signInMock.mockReset();
   });
 
-  it('triggers sign in from compact modal', () => {
+  it('triggers sign in from modal', () => {
     render(() => (
       <AuthModal
         open={true}
         onOpenChange={() => undefined}
-        variant="compact"
         title="Sign In"
         description="Sign in to save your favorite events and upload posters."
       />
@@ -50,13 +49,12 @@ describe('AuthModal (compact)', () => {
       <AuthModal
         open={true}
         onOpenChange={() => undefined}
-        variant="compact"
         title="Sign In"
         description="Sign in to save your favorite events and upload posters."
       />
     ));
 
-    const button = screen.getByRole('button', { name: /signing in/i });
+    const button = screen.getByRole('button', { name: /sign in/i });
     expect(button).toBeDisabled();
   });
 });

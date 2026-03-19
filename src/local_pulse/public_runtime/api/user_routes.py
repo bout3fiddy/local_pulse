@@ -19,6 +19,7 @@ from local_pulse.public_runtime.api.route_constants import (
 )
 from local_pulse.public_runtime.database import db
 from local_pulse.public_runtime.services.avatar_service import process_avatar_upload
+from local_pulse.public_runtime.utils.json_utils import parse_json_field
 from local_pulse.public_runtime.utils.perf_logging import log_timing, log_timing_always, start_timer
 from local_pulse.shared.constants import (
     AVATAR_SIGNED_URL_TTL_SECONDS,
@@ -137,9 +138,14 @@ def _resolve_avatar_update(request: UpdateProfileRequest, user_id: str) -> tuple
 
 
 def _extract_cities(profile: dict[str, Any] | None) -> list[str]:
-    """Extract cities list from profile dict, with a type guard for safety."""
+    """Extract cities list from profile dict, with a type guard for safety.
+
+    asyncpg returns jsonb as a string by default (no codec registered),
+    so we handle both parsed lists and JSON strings.
+    """
     raw = (profile or {}).get("cities") or []
-    return raw if isinstance(raw, list) else []
+    parsed = parse_json_field(raw)
+    return parsed if isinstance(parsed, list) else []
 
 
 def _build_profile_response(

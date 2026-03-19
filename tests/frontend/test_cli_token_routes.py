@@ -14,10 +14,10 @@ from fastapi import HTTPException
 class _FakeConn:
     def __init__(self, *, responses: list[object | None]) -> None:
         self._responses = responses
-        self.calls: list[tuple[str, object]] = []
+        self.calls: list[tuple[str, tuple[object, ...]]] = []
 
-    async def fetchval(self, query: str, value: object) -> object | None:
-        self.calls.append((" ".join(query.split()), value))
+    async def fetchval(self, query: str, *args: object) -> object | None:
+        self.calls.append((" ".join(query.split()), args))
         if not self._responses:
             return None
         return self._responses.pop(0)
@@ -100,32 +100,53 @@ async def test_resolve_auth_user_id_uses_claim_user_id_when_present(
     )
 
     assert user_id == expected
+    # Single UNION ALL query covering profiles + identity lookups
     assert len(conn.calls) == 1
-    assert "FROM auth.users" in conn.calls[0][0]
+    query = conn.calls[0][0]
+    assert "UNION ALL" in query
+    assert "user_profiles" in query
+    assert "user_identity_map" in query
 
 
 @pytest.mark.asyncio
-async def test_resolve_auth_user_id_falls_back_to_bypass_email_lookup(
+async def test_resolve_auth_user_id_resolves_identity_map_user(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """WorkOS users without a user_profiles row but with an identity_map entry should resolve."""
     cli_token_routes = _import_cli_token_routes(monkeypatch)
     claimed = UUID("00000000-0000-0000-0000-000000000000")
-    resolved = UUID("22222222-2222-2222-2222-222222222222")
-    conn = _FakeConn(responses=[None, resolved])
+    conn = _FakeConn(responses=[claimed])
 
     user_id = await cli_token_routes._resolve_auth_user_id_for_cli(
         conn,
-        user={
-            "id": str(claimed),
-            "email": "BypassUser@example.com",
-            "user_metadata": {"auth_bypass": True},
-        },
+        user={"id": str(claimed), "email": "new-workos-user@example.com"},
     )
 
-    assert user_id == resolved
-    assert len(conn.calls) == 2
-    assert "WHERE lower(email) = lower($1)" in conn.calls[1][0]
-    assert conn.calls[1][1] == "BypassUser@example.com"
+    assert user_id == claimed
+    assert len(conn.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_resolve_auth_user_id_does_not_use_email_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Email fallback was removed to prevent cross-user resolution."""
+    cli_token_routes = _import_cli_token_routes(monkeypatch)
+    conn = _FakeConn(responses=[None])
+
+    with pytest.raises(HTTPException) as exc_info:
+        await cli_token_routes._resolve_auth_user_id_for_cli(
+            conn,
+            user={
+                "id": "00000000-0000-0000-0000-000000000000",
+                "email": "existing-user@example.com",
+            },
+        )
+
+    assert exc_info.value.status_code == 401
+    # The query should only use ID, not email
+    query = conn.calls[0][0]
+    assert "lower(email)" not in query
 
 
 @pytest.mark.asyncio
@@ -133,7 +154,7 @@ async def test_resolve_auth_user_id_rejects_missing_bypass_user(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cli_token_routes = _import_cli_token_routes(monkeypatch)
-    conn = _FakeConn(responses=[None, None])
+    conn = _FakeConn(responses=[None])
 
     with pytest.raises(HTTPException) as exc_info:
         await cli_token_routes._resolve_auth_user_id_for_cli(
@@ -146,7 +167,7 @@ async def test_resolve_auth_user_id_rejects_missing_bypass_user(
         )
 
     assert exc_info.value.status_code == 401
-    assert "Auth bypass user is not present in auth.users" in str(exc_info.value.detail)
+    assert "User not found" in str(exc_info.value.detail)
 
 
 @pytest.mark.asyncio
@@ -160,11 +181,11 @@ async def test_lock_cli_token_quota_row_uses_64_bit_advisory_lock_key(
     await cli_token_routes._lock_cli_token_quota_row(conn, user_id=user_id)
 
     assert len(conn.calls) == 1
-    query, value = conn.calls[0]
+    query, args = conn.calls[0]
     assert "pg_advisory_xact_lock" in query
     assert "md5" in query
     assert "bit(64)" in query
-    assert value == user_id
+    assert args == (user_id,)
 
 
 def test_serialize_cli_token_row_serializes_datetime_fields(
