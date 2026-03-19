@@ -137,9 +137,23 @@ def _resolve_avatar_update(request: UpdateProfileRequest, user_id: str) -> tuple
 
 
 def _extract_cities(profile: dict[str, Any] | None) -> list[str]:
-    """Extract cities list from profile dict, with a type guard for safety."""
+    """Extract cities list from profile dict, with a type guard for safety.
+
+    asyncpg returns jsonb as a string by default (no codec registered),
+    so we handle both parsed lists and JSON strings.
+    """
+    import json
+
     raw = (profile or {}).get("cities") or []
-    return raw if isinstance(raw, list) else []
+    if isinstance(raw, list):
+        return raw
+    if isinstance(raw, str):
+        try:
+            parsed = json.loads(raw)
+            return parsed if isinstance(parsed, list) else []
+        except (json.JSONDecodeError, TypeError):
+            return []
+    return []
 
 
 def _build_profile_response(

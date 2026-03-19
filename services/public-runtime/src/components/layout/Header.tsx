@@ -289,7 +289,8 @@ function Header(props: HeaderProps) {
                   <button
                     type="button"
                     class="header-mobile-profile"
-                    onClick={() => {
+                    onClick={(e) => {
+                      (e.currentTarget as HTMLElement).blur();
                       setShowMobileMenu(false);
                       setShowOnboardingModal(true);
                     }}
