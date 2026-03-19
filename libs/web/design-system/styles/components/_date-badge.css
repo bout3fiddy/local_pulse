@@ -91,9 +91,9 @@
   }
 
   .date-badge--same-month .date-badge-day-range {
-    @apply flex items-center;
-    gap: 4px;
-    padding: 6px 12px 10px 12px;
+    @apply flex items-center justify-center;
+    gap: 2px;
+    padding: 6px 8px 10px 8px;
     color: var(--color-fg-primary);
     background: var(--color-bg-primary);
   }
@@ -108,12 +108,13 @@
 
   .date-badge--same-month .date-badge-day {
     padding: 0;
-    font-size: 1.4em;
+    font-size: 1.15em;
   }
 
   .date-badge--same-month .date-badge-separator {
     background: transparent;
-    padding: 0 3px;
+    padding: 0 1px;
+    font-size: 0.9em;
   }
 
   /* Smaller date badge for poster card footers (in-flow, not overlaid) */
@@ -187,7 +188,7 @@
   }
 
   .date-badge--sm.date-badge--same-month .date-badge-day {
-    font-size: 11px;
+    font-size: 10px;
     height: auto;
     background: transparent;
   }
