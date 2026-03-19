@@ -1152,10 +1152,10 @@ function EventPage() {
     if (!formatted) return null;
     if (formatted === 'FREE') return 'Free';
     if (formatted.includes(' - ')) return formatted;
-    // Guard: only prepend "From" when the label doesn't already start with a
-    // currency symbol or digit (ISO-code prefixes like "EUR " are included).
-    const currencyChars = Object.values(CURRENCY_SYMBOLS).join('');
-    if (new RegExp(`^[\\d${currencyChars}]`).test(formatted)) return `From ${formatted}`;
+    // Prepend "From" for numeric prices (covers both symbol and ISO-code
+    // prefixes like "$15" or "CHF 15"), but not free-text details like
+    // "Donation based" which contain no digits.
+    if (/\d/.test(formatted)) return `From ${formatted}`;
     return formatted;
   });
   const tags = createMemo(() => detail() ? collectEventTags(detail()!) : []);
