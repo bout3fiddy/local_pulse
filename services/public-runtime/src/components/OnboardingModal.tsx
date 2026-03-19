@@ -4,11 +4,12 @@ import { buildModalSurfaceClass } from '@/components/ui/modalPrimitives';
 import AvatarCropModal from '@/components/onboarding/AvatarCropModal';
 import AvatarPicker from '@/components/onboarding/AvatarPicker';
 import { MAX_CITIES, MIN_CITIES } from '@/constants/onboarding';
-import { useAvatarCrop } from '@/hooks/useAvatarCrop';
+import { prefetchCropper, useAvatarCrop } from '@/hooks/useAvatarCrop';
 import { useCityInput } from '@/hooks/useCityInput';
 import { LEGAL_CONTACT_EMAIL } from '@/content/legal/constants';
 import { updateUserProfile, uploadUserAvatar } from '@/lib/api/users';
 import { safeGetItem, safeSetItem } from '@/lib/safeStorage';
+import { showError } from '@/lib/toast/runtime';
 import { getAccessToken, useAuth } from '@/stores/auth';
 
 type ModalTab = 'profile' | 'privacy';
@@ -110,6 +111,7 @@ function OnboardingModal(props: OnboardingModalProps) {
       () => props.open,
       (open) => {
         if (!open) return;
+        prefetchCropper();
         resetFormState();
       }
     )
@@ -151,7 +153,15 @@ function OnboardingModal(props: OnboardingModalProps) {
         throw new Error('Not authenticated');
       }
 
-      const avatarPath = await resolveAvatarUpdate(avatarCrop, avatarRemoved(), token);
+      let avatarPath: AvatarUpdate;
+      let avatarError: string | null = null;
+      try {
+        avatarPath = await resolveAvatarUpdate(avatarCrop, avatarRemoved(), token);
+      } catch (err) {
+        avatarPath = undefined;
+        avatarError = err instanceof Error ? err.message : 'Failed to upload avatar';
+      }
+
       await updateUserProfile(
         buildProfileUpdatePayload(displayName(), cityInput.cities(), avatarPath),
         token
@@ -159,6 +169,10 @@ function OnboardingModal(props: OnboardingModalProps) {
 
       await refreshProfile();
       props.onOpenChange(false);
+
+      if (avatarError) {
+        showError(avatarError);
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to save profile';
       setErrorMessage(message);
@@ -246,8 +260,6 @@ function OnboardingModal(props: OnboardingModalProps) {
 
           <div class="flex-1 overflow-y-auto">
             <div class="onboarding-body">
-              <ErrorMessage message={errorMessage()} variant="banner" color="magenta" />
-
               <div class="onboarding-avatar-center">
                 <AvatarPicker
                   avatarUrl={displayedAvatarUrl}
@@ -305,6 +317,8 @@ function OnboardingModal(props: OnboardingModalProps) {
                   </Show>
                 </div>
               </div>
+
+              <ErrorMessage message={errorMessage()} variant="banner" color="magenta" />
             </div>
           </div>
 

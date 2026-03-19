@@ -15,7 +15,6 @@
     align-items: center;
     justify-content: space-between;
     padding: 16px 20px;
-    border-bottom: 1px solid var(--color-border);
   }
 
   .avatar-crop-title {
@@ -34,17 +33,16 @@
     width: 32px;
     height: 32px;
     padding: 0;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-default);
-    background: var(--color-bg-secondary);
+    border: none;
+    border-radius: 0;
+    background: transparent;
     color: var(--color-fg-tertiary);
     font-size: 18px;
     cursor: pointer;
-    transition: border-color 0.15s ease, color 0.15s ease;
+    transition: color 0.15s ease;
   }
 
   .avatar-crop-close:hover {
-    border-color: var(--color-accent-red);
     color: var(--color-accent-red);
   }
 
@@ -121,7 +119,6 @@
     justify-content: flex-end;
     gap: 12px;
     padding: 16px 20px;
-    border-top: 1px solid var(--color-border);
   }
 
   .avatar-crop-btn {
@@ -130,7 +127,7 @@
     justify-content: center;
     height: 40px;
     padding: 0 20px;
-    border-radius: var(--radius-default);
+    border-radius: 999px;
     font-family: var(--font-mono);
     font-size: 0.75rem;
     font-weight: 600;
@@ -141,9 +138,10 @@
   }
 
   .avatar-crop-btn--ghost {
-    border: 1px solid var(--color-border);
+    border: 1px solid rgba(31, 24, 20, 0.16);
     background: transparent;
     color: var(--color-fg-secondary);
+    box-shadow: none;
   }
 
   .avatar-crop-btn--ghost:hover {
@@ -153,12 +151,18 @@
 
   .avatar-crop-btn--primary {
     border: none;
-    background: var(--color-action-primary);
+    background: var(--skeuo-dome-highlight), linear-gradient(135deg, hsl(16, 76%, 42%) 0%, hsl(16, 76%, 33%) 100%);
     color: white;
+    box-shadow: var(--btn-shadow-rest), inset 0 1px 0 rgba(255, 255, 255, 0.15), inset 0 -1px 2px rgba(0, 0, 0, 0.12);
   }
 
   .avatar-crop-btn--primary:hover {
-    background: var(--color-action-primary-hover);
+    background: var(--skeuo-dome-highlight), linear-gradient(135deg, hsl(16, 76%, 47%) 0%, hsl(16, 76%, 37%) 100%);
+    box-shadow: var(--btn-shadow-hover);
+  }
+
+  .avatar-crop-btn--primary:active {
+    box-shadow: var(--btn-shadow-active), inset 0 2px 4px rgba(0, 0, 0, 0.20);
   }
 
   .avatar-crop-btn:focus-visible {

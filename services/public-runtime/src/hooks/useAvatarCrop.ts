@@ -33,6 +33,22 @@ export interface UseAvatarCropReturn {
 const DEFAULT_OUTPUT_SIZE = 512;
 const DEFAULT_QUALITY = 0.92;
 
+let cropperModulePromise: Promise<[{ default: typeof import('cropperjs').default }, unknown]> | null = null;
+
+export function prefetchCropper(): void {
+  if (!cropperModulePromise) {
+    cropperModulePromise = Promise.all([
+      import('cropperjs'),
+      import('cropperjs/dist/cropper.css'),
+    ]);
+  }
+}
+
+/** @internal Test-only: reset the cached module promise */
+export function _resetPrefetchCache(): void {
+  cropperModulePromise = null;
+}
+
 interface AvatarFilePickerAdapter {
   openFilePicker: () => void;
   onFileInputChange: (event: Event) => void;
@@ -118,10 +134,8 @@ function createAvatarCropperController(): AvatarCropperController {
   const initCropper = async (imageElement: HTMLImageElement): Promise<void> => {
     if (cropper) return;
 
-    const [{ default: Cropper }] = await Promise.all([
-      import('cropperjs'),
-      import('cropperjs/dist/cropper.css'),
-    ]);
+    prefetchCropper();
+    const [{ default: Cropper }] = await cropperModulePromise!;
 
     await new Promise<void>((resolve) => {
       cropper = new Cropper(imageElement, {
@@ -129,7 +143,7 @@ function createAvatarCropperController(): AvatarCropperController {
         viewMode: 1,
         autoCropArea: 0.8,
         responsive: true,
-        guides: true,
+        guides: false,
         center: true,
         background: true,
         dragMode: 'move',
