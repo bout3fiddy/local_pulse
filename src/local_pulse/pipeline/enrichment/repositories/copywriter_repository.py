@@ -22,7 +22,6 @@ from zoneinfo import ZoneInfo
 import asyncpg
 
 from local_pulse.pipeline.enrichment.repositories.base_repository import StatusUpdater
-from local_pulse.shared.entity_types import EntityType
 from local_pulse.shared.maps_url_builder import build_google_maps_url
 from local_pulse.shared.settings import settings
 
@@ -307,15 +306,15 @@ class CopywriterRepository:
             json.dumps(event_data.get("embed_urls", [])),
         )
 
-        # 2. Update entities with description and urls (match by name + type, case-insensitive)
+        # 2. Update entities with description and urls (match by name, case-insensitive).
+        # No entity_type filter: the copywriter outputs display labels ("Artist")
+        # that don't map 1:1 to canonical DB values ("musical_performer" vs "visual_artist"),
+        # and name uniqueness within a poster is sufficient.
         for entity in entities_data:
             entity_name = entity.get("name")
             if not entity_name:
                 continue
             entity_urls = entity.get("urls")
-            # Normalize copywriter labels ("Artist") to canonical DB values ("musical_performer")
-            raw_type = entity.get("entity_type", "unknown")
-            canonical_type = EntityType.normalize(raw_type).value
             await conn.execute(
                 """
                 UPDATE entities
@@ -323,13 +322,11 @@ class CopywriterRepository:
                     urls = COALESCE($4::jsonb, urls)
                 WHERE poster_id = $1
                   AND LOWER(name) = LOWER($2)
-                  AND entity_type = $5
                 """,
                 poster_id,
                 entity_name,
                 entity.get("description"),
                 json.dumps(entity_urls) if entity_urls else None,
-                canonical_type,
             )
 
         # 3. Store search_blob and update status
