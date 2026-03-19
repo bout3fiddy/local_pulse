@@ -2,7 +2,7 @@
 HTML/Markdown Sanitization Utilities.
 
 Provides server-side sanitization to prevent XSS attacks when storing
-and serving user-generated content like compiled_pulse_script.
+and serving user-generated content.
 
 Uses bleach for HTML sanitization with a strict allowlist approach.
 

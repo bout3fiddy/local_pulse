@@ -5,6 +5,7 @@ import { MODAL_SURFACE_MD_SCROLLABLE, ModalHeader } from '@/components/ui/modalP
 import {
   MAX_MEDIA_FILES,
   ACCEPTED_TYPES_STRING,
+  validateMediaFile,
   validateMediaSelection,
 } from '@/utils/fileValidation';
 import { showError } from '@/lib/toast/runtime';
@@ -55,15 +56,26 @@ export default function MediaEditModal(props: MediaEditModalProps) {
         preview_url: null,
       }));
 
-  const currentVideoCount = () => state.items().filter((item) => item.media_type === 'video').length;
+  const nonSeedItems = () => state.items().filter((m) => !isSeedId(m.id));
+  const currentVideoCount = () => nonSeedItems().filter((item) => item.media_type === 'video').length;
 
   const handleFiles = (files: File[]) => {
-    const selectionError = validateMediaSelection(files, state.items().length, currentVideoCount());
+    const valid: File[] = [];
+    for (const file of files) {
+      const err = validateMediaFile(file);
+      if (err) {
+        showError(err);
+      } else {
+        valid.push(file);
+      }
+    }
+    if (valid.length === 0) return;
+    const selectionError = validateMediaSelection(valid, nonSeedItems().length, currentVideoCount());
     if (selectionError) {
       showError(selectionError);
       return;
     }
-    files.forEach((file) => state.addFile(file));
+    valid.forEach((file) => state.addFile(file));
   };
 
   const handleDone = () => {
@@ -127,7 +139,7 @@ export default function MediaEditModal(props: MediaEditModalProps) {
             </div>
 
             {/* Add media button */}
-            <Show when={state.items().length < MAX_MEDIA_FILES}>
+            <Show when={nonSeedItems().length < MAX_MEDIA_FILES}>
               <label class="media-edit-add">
                 <input
                   type="file"
@@ -144,7 +156,7 @@ export default function MediaEditModal(props: MediaEditModalProps) {
                   <line x1="5" y1="12" x2="19" y2="12" />
                 </svg>
                 <span>Add media</span>
-                <span class="media-edit-counter">{state.items().length} / {MAX_MEDIA_FILES}</span>
+                <span class="media-edit-counter">{nonSeedItems().length} / {MAX_MEDIA_FILES}</span>
               </label>
             </Show>
           </Show>

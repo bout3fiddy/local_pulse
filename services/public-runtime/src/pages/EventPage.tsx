@@ -15,12 +15,15 @@ import {
   toDatetimeLocalValue,
 } from '@/utils/date';
 import { Header, Footer } from '@/components/layout';
+import CompassIcon from '@/components/ui/CompassIcon';
 import DateBadge from '@/components/ui/DateBadge';
 import PosterMediaGallery from '@/components/PosterMediaGallery';
 import ShareModal from '@/components/ShareModal';
 import CalendarModal from '@/components/CalendarModal';
 import LikeButton from '@/components/LikeButton';
 import { ErrorMessage, Spinner } from '@/components/ui';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { showError } from '@/lib/toast/runtime';
 import { checkCanEdit } from '@/lib/api';
 import { storeSignalValue } from '@/lib/storeSignalValue';
 import {
@@ -456,7 +459,7 @@ function EntitySheet(props: {
   isCreating?: boolean;
   onClose: () => void;
   onEntityPatch?: (entityId: string | number, patch: { description?: string; event_role?: string; social_media?: Record<string, string> }) => void;
-  onCreate?: (name: string, entityType: string) => Promise<void>;
+  onCreate?: (name: string, entityType: string, opts?: { description?: string }) => Promise<void>;
   relatedEvents?: EventSummary[];
 }) {
   const avatarUrl = () => getEntityAvatarUrl(props.entity);
@@ -491,6 +494,7 @@ function EntitySheet(props: {
   });
 
   const [creating, setCreating] = createSignal(false);
+  const [createDescription, setCreateDescription] = createSignal('');
   const [createLinks, setCreateLinks] = createSignal<Array<{ platform: string; url: string }>>([]);
   const [showLinkInput, setShowLinkInput] = createSignal(false);
   let nameRef: HTMLElement | undefined;
@@ -640,9 +644,12 @@ function EntitySheet(props: {
                   }
                 }}
                 onBlur={(e) => {
-                  props.onEntityPatch?.(props.entity.entity_id, {
-                    description: e.currentTarget.innerText.trim(),
-                  });
+                  const text = e.currentTarget.innerText.trim();
+                  if (props.isCreating) {
+                    setCreateDescription(text);
+                  } else {
+                    props.onEntityPatch?.(props.entity.entity_id, { description: text });
+                  }
                 }}
               />
             </Show>
@@ -845,7 +852,8 @@ function EntitySheet(props: {
                 setCreating(true);
                 try {
                   const resolvedType = ENTITY_TYPE_MAP[selectedType()] ?? selectedType();
-                  if (props.onCreate) await props.onCreate(name, resolvedType);
+                  const desc = createDescription() || undefined;
+                  if (props.onCreate) await props.onCreate(name, resolvedType, { description: desc });
                 } finally {
                   setCreating(false);
                 }
@@ -968,6 +976,7 @@ function EventPage() {
   const [pendingEntityPatches, setPendingEntityPatches] = createSignal<Record<string, EntityPatchPayload>>({});
   const [selectedEntity, setSelectedEntity] = createSignal<{ entity: Entity; isVenue: boolean } | null>(null);
   const [creatingEntity, setCreatingEntity] = createSignal(false);
+  const [confirmRemoveEntity, setConfirmRemoveEntity] = createSignal<Entity | null>(null);
   const [fetchError, setFetchError] = createSignal<string | null>(null);
   const [addingTag, setAddingTag] = createSignal(false);
   let originalTitleRef = '';
@@ -1497,7 +1506,7 @@ function EventPage() {
                 <input
                   type="url"
                   class="event-page-ticketing-underline"
-                  placeholder="Ticketing URL (e.g. instagram)"
+                  placeholder="Ticketing URL (e.g. eventbrite.com)"
                   value={editSession.draft().ticketing_url ?? detail()?.poster.ticketing_url ?? ''}
                   onInput={(e) => editSession.updateDraft('ticketing_url', e.currentTarget.value)}
                 />
@@ -1649,18 +1658,9 @@ function EventPage() {
                           type="button"
                           class="event-page-entity-remove"
                           title="Remove"
-                          onClick={async (e) => {
+                          onClick={(e) => {
                             e.stopPropagation();
-                            const token = getAccessToken();
-                            const pid = detail()?.poster.poster_id;
-                            if (!token || !pid) return;
-                            try {
-                              await removeEntity(pid, p.entity_id, token);
-                              editSession.markDirty();
-                              await refetchDetail();
-                            } catch (err) {
-                              console.error('Failed to remove entity:', err);
-                            }
+                            setConfirmRemoveEntity(p);
                           }}
                         >&times;</button>
                       </Show>
@@ -1688,36 +1688,21 @@ function EventPage() {
       <Show when={!detail() && !detail.loading}>
         <div class="event-page-empty">
           <div class="event-page-empty-icon">
-            <svg viewBox="0 0 64 64" fill="none">
-              {/* Outer ring */}
-              <circle cx="32" cy="32" r="30" fill="#EDE6DD" stroke="#C9BFB3" stroke-width="2" />
-              {/* Inner face */}
-              <circle cx="32" cy="32" r="25" fill="#F7F2ED" />
-              {/* Cardinal ticks */}
-              <line x1="32" y1="9" x2="32" y2="14" stroke="#B8ADA3" stroke-width="1.5" stroke-linecap="round" />
-              <line x1="32" y1="50" x2="32" y2="55" stroke="#B8ADA3" stroke-width="1.5" stroke-linecap="round" />
-              <line x1="9" y1="32" x2="14" y2="32" stroke="#B8ADA3" stroke-width="1.5" stroke-linecap="round" />
-              <line x1="50" y1="32" x2="55" y2="32" stroke="#B8ADA3" stroke-width="1.5" stroke-linecap="round" />
-              {/* Minor ticks */}
-              <line x1="16.2" y1="16.2" x2="19.7" y2="19.7" stroke="#D1C9C0" stroke-width="1" stroke-linecap="round" />
-              <line x1="44.3" y1="44.3" x2="47.8" y2="47.8" stroke="#D1C9C0" stroke-width="1" stroke-linecap="round" />
-              <line x1="47.8" y1="16.2" x2="44.3" y2="19.7" stroke="#D1C9C0" stroke-width="1" stroke-linecap="round" />
-              <line x1="16.2" y1="47.8" x2="19.7" y2="44.3" stroke="#D1C9C0" stroke-width="1" stroke-linecap="round" />
-              {/* Needle — north half (terracotta) */}
-              <polygon points="32,14 35.5,32 28.5,32" fill="hsl(16,76%,42%)" />
-              {/* Needle — south half (cream) */}
-              <polygon points="32,50 35.5,32 28.5,32" fill="#D1C9C0" />
-              {/* Center pin */}
-              <circle cx="32" cy="32" r="3" fill="#1F1814" />
-              <circle cx="32" cy="32" r="1.5" fill="#F7F2ED" />
-            </svg>
+            <CompassIcon />
           </div>
           <span class="event-page-empty-heading">{fetchError() ? 'Something went wrong' : 'Event not found'}</span>
-          <span class="event-page-empty-body">{fetchError() ? "We couldn't load this event. Please try again." : 'This event may have been removed, renamed, or the link you followed might be outdated.'}</span>
-          <button type="button" class="event-page-empty-cta" onClick={handleBack}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
-            Back to events
-          </button>
+          <span class="event-page-empty-body">{fetchError() ? "We couldn't load this event." : 'This event may have been removed, renamed, or the link you followed might be outdated.'}</span>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center;">
+            <Show when={fetchError()}>
+              <button type="button" class="event-page-empty-cta" onClick={() => refetchDetail()}>
+                Retry
+              </button>
+            </Show>
+            <button type="button" class="event-page-empty-cta" onClick={handleBack}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+              Back to events
+            </button>
+          </div>
         </div>
       </Show>
 
@@ -1762,14 +1747,19 @@ function EventPage() {
           isEditing={true}
           isCreating={true}
           onClose={() => setCreatingEntity(false)}
-          onCreate={async (name, entityType) => {
+          onCreate={async (name, entityType, opts) => {
             const token = getAccessToken();
             const pid = detail()?.poster.poster_id;
             if (!token || !pid) return;
-            await addEntity(pid, { name, entity_type: entityType }, token);
-            setCreatingEntity(false);
-            editSession.markDirty();
-            await refetchDetail();
+            try {
+              await addEntity(pid, { name, entity_type: entityType, description: opts?.description }, token);
+              setCreatingEntity(false);
+              editSession.markDirty();
+              await refetchDetail();
+            } catch (err) {
+              setCreatingEntity(false);
+              showError(err instanceof Error ? err.message : 'Failed to add entity');
+            }
           }}
         />
       </Show>
@@ -1788,6 +1778,31 @@ function EventPage() {
           }}
         />
       </Show>
+
+      <ConfirmDialog
+        open={!!confirmRemoveEntity()}
+        onOpenChange={(open) => { if (!open) setConfirmRemoveEntity(null); }}
+        title="Remove entity"
+        description={`Remove "${confirmRemoveEntity()?.name ?? ''}" from this event?`}
+        confirmText="Remove"
+        variant="danger"
+        onConfirm={() => {
+          const entity = confirmRemoveEntity();
+          const token = getAccessToken();
+          const pid = detail()?.poster.poster_id;
+          if (!entity || !token || !pid) return;
+          void (async () => {
+            try {
+              await removeEntity(pid, entity.entity_id, token);
+              setConfirmRemoveEntity(null);
+              editSession.markDirty();
+              await refetchDetail();
+            } catch (err) {
+              showError(err instanceof Error ? err.message : 'Failed to remove entity');
+            }
+          })();
+        }}
+      />
 
       <Footer />
     </div>

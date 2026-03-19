@@ -1,6 +1,7 @@
 import { createSignal } from 'solid-js';
 import {
   ACCEPTED_TYPES_STRING,
+  MAX_MEDIA_FILES,
   validateMediaFile,
   validateMediaSelection,
 } from '@/utils/fileValidation';
@@ -81,7 +82,7 @@ export default function MediaDropZone(props: MediaDropZoneProps) {
         <polyline points="21 15 16 10 5 21" />
       </svg>
       <span class="media-dropzone-label">Drop images here or click to add</span>
-      <span class="media-dropzone-hint">JPG, PNG, WebP, or MP4 &middot; max 3 files</span>
+      <span class="media-dropzone-hint">JPG, PNG, WebP, or MP4 &middot; max {MAX_MEDIA_FILES} files</span>
     </label>
   );
 }

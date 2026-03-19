@@ -263,8 +263,13 @@ function createAuthService(state: AuthStateStore): AuthService {
               state.setProfileLoaded(true);
             });
           }
-        } catch {
-          clearSession();
+        } catch (err) {
+          if (err instanceof SessionExpiredError) {
+            clearSession();
+          } else {
+            // Transient error during bootstrap — retry instead of signing out.
+            scheduleRefreshInMs(TRANSIENT_REFRESH_RETRY_MS);
+          }
         }
       } else {
         clearSession();

@@ -20,7 +20,7 @@ export function isRawSocialMetadata(desc: string): boolean {
  */
 export function resolveEntityDescription(entity: Entity): string | null {
   const d = entity.description;
-  if (d && !isRawSocialMetadata(d)) return d;
+  if (typeof d === 'string' && d.length > 0 && !isRawSocialMetadata(d)) return d;
   const scDesc = entity.soundcloud?.description;
   if (scDesc && typeof scDesc === 'string' && scDesc.length > 10 && !isRawSocialMetadata(scDesc)) return scDesc;
   const genres = entity.spotify?.genres;

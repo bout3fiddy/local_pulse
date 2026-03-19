@@ -19,8 +19,8 @@ Orchestrates the multi-stage poster enrichment pipeline:
         - Entity description generation
         - Context document enrichment
 
-    Stage 4: PulseScript Compilation
-        - Transforms enriched context document into PulseScript markdown
+    Stage 4: Copywriting
+        - Transforms enriched context document into structured event copy
         - Produces frontend-ready structured content
         - Final status: 'compiled'
 
@@ -62,7 +62,7 @@ logger = logging.getLogger(__name__)
 
 app = create_app(
     title="Enrichment Pipeline API",
-    description="Multi-stage pipeline for poster enrichment: vision analysis, entity enrichment, and PulseScript compilation",
+    description="Multi-stage pipeline for poster enrichment: vision analysis, entity enrichment, and copywriting",
     version="3.0.0",
     service_name="enrichment-worker",
 )
@@ -165,8 +165,8 @@ async def root() -> dict[str, object]:
                 "description": "Spotify data, Google Places data, entity descriptions",
             },
             "stage_4": {
-                "name": "PulseScript Compilation",
-                "description": "Transform context document into frontend-ready PulseScript markdown",
+                "name": "Copywriting",
+                "description": "Transform context document into structured event copy",
                 "output_status": "compiled",
             },
         },

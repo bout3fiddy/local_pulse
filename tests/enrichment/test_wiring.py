@@ -330,7 +330,6 @@ class TestCopywriterStageAdapter:
         compile_result = CopywriterResult(
             success=True,
             poster_id="poster-1",
-            pulse_script="# Hello",
             processing_time=0.5,
         )
         mock_compiler.write = AsyncMock(return_value=compile_result)
@@ -347,7 +346,6 @@ class TestCopywriterStageAdapter:
 
         assert result.success is True
         assert result.poster_id == "poster-1"
-        assert result.pulse_script == "# Hello"
         # The base class should have called update_status on success
         mock_poster_repo.update_status.assert_called_once_with("poster-1", "compiled")
 
@@ -421,7 +419,6 @@ class TestCopywriterStageAdapter:
         compile_result = CopywriterResult(
             success=True,
             poster_id="poster-1",
-            pulse_script="# test",
             processing_time=0.3,
         )
         mock_compiler.write = AsyncMock(return_value=compile_result)

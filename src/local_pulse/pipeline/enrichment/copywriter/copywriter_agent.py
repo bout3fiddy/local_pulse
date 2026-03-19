@@ -18,7 +18,7 @@ Architecture:
 import json
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -95,24 +95,19 @@ class CopywriterResult(PosterResultBase):
 
     @param success: Whether copywriting succeeded
     @param poster_id: UUID of processed poster
-    @param pulse_script: Generated output (kept for backward compat in result type)
     @param processing_time: Total processing time in seconds
     @param error: Error message if failed
     """
-
-    pulse_script: str | None = None
 
     @classmethod
     def create_success(
         cls,
         poster_id: str,
-        pulse_script: str,
         processing_time: float,
     ) -> "CopywriterResult":
         return cls(
             success=True,
             poster_id=poster_id,
-            pulse_script=pulse_script,
             processing_time=processing_time,
         )
 
@@ -175,7 +170,6 @@ class CopywriterAgent:
             logger.info("   Output is current, skipping (use force=True to rewrite)")
             return CopywriterResult.create_success(
                 poster_id=poster_id,
-                pulse_script=state.compiled_pulse_script or "",
                 processing_time=time.time() - start_time,
             )
         return None
@@ -222,6 +216,17 @@ class CopywriterAgent:
         payload = build_indexing_payload(
             vision_result=vision_result,
             venue_data=venue_data if isinstance(venue_data, dict) else None,
+        )
+
+        # Merge copywriter-refined data into the payload so search_blob
+        # reflects the final copy, not just pre-enrichment vision data.
+        refined = structured_output.event
+        payload = replace(
+            payload,
+            title=refined.title or payload.title,
+            genre_tags=refined.genre_tags or payload.genre_tags,
+            vibe_tags=refined.vibe_tags or payload.vibe_tags,
+            type_tags=refined.type_tags or payload.type_tags,
         )
 
         # Build search_blob — pass description as pulse_script for full_text extraction
@@ -325,7 +330,6 @@ class CopywriterAgent:
 
             return CopywriterResult.create_success(
                 poster_id=poster_id,
-                pulse_script=raw_output,
                 processing_time=processing_time,
             )
 

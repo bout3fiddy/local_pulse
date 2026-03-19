@@ -153,11 +153,14 @@ export function useMediaEditState(props: {
       const prevReal = prev.filter((m) => !isSeedId(m.id));
       const isPrimary = prevReal.length === 0;
       const updated = isPrimary ? prev.map((m) => ({ ...m, is_primary: false })) : prev;
+      const nextOrder = prevReal.length > 0
+        ? Math.max(...prevReal.map((m) => m.sort_order)) + 1
+        : 0;
       return [...updated, {
         id: localId,
         src: previewUrl,
         media_type: mediaType,
-        sort_order: prevReal.length,
+        sort_order: nextOrder,
         is_primary: isPrimary,
       }];
     });
@@ -204,6 +207,7 @@ export function useMediaEditState(props: {
           : m,
       ),
     );
+    if (selectedId() === id) setSelectedId(localId);
   }
 
   function setPrimary(id: string) {

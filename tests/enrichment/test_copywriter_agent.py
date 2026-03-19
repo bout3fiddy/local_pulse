@@ -159,13 +159,11 @@ class TestCopywriterResult:
         """create_success should return CopywriterResult with success=True."""
         result = CopywriterResult.create_success(
             poster_id="test-123",
-            pulse_script="# Test Script",
             processing_time=2.5,
         )
 
         assert result.success is True
         assert result.poster_id == "test-123"
-        assert result.pulse_script == "# Test Script"
         assert result.processing_time == 2.5
         assert result.error is None
 
@@ -179,7 +177,6 @@ class TestCopywriterResult:
 
         assert result.success is False
         assert result.poster_id == "test-456"
-        assert result.pulse_script is None
         assert result.processing_time == 1.0
         assert result.error == "Something went wrong"
 
@@ -287,7 +284,6 @@ class TestCopywriterAgentWrite:
 
         assert result.success is True
         assert result.poster_id == "test-poster-123"
-        assert result.pulse_script is not None
         assert result.error is None
         mock_repository.store_structured_output.assert_called_once()
 
@@ -309,7 +305,6 @@ class TestCopywriterAgentWrite:
         result = await copywriter.write("test-poster-123", force=False)
 
         assert result.success is True
-        assert result.pulse_script == existing_script
         # LLM should not be called
         mock_llm_client.generate_text_async.assert_not_called()
         # Storage should not be called again
@@ -445,7 +440,6 @@ class TestCopywriterAgentWrite:
         result = await copywriter.write("test-poster-123")
 
         assert result.success is True
-        assert result.pulse_script is not None
         mock_repository.store_structured_output.assert_called_once()
 
     @pytest.mark.asyncio

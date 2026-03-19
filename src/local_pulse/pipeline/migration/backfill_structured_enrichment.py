@@ -119,15 +119,20 @@ async def run_backfill(
             total_failed = 0 if ok else 1
         else:
             # Batch mode
+            # In normal mode, successfully processed rows get copywriter_version
+            # set and drop out of the query, so offset stays at 0.
+            # In dry-run mode, rows don't change so we must advance offset.
             offset = 0
+            batch_num = 0
             while True:
                 batch = await _fetch_batch(pool, batch_size, offset)
                 if not batch:
                     break
 
+                batch_num += 1
                 logger.info(
                     "Batch %d: processing %d posters (offset=%d)",
-                    (offset // batch_size) + 1,
+                    batch_num,
                     len(batch),
                     offset,
                 )
@@ -147,7 +152,8 @@ async def run_backfill(
                 if limit is not None and total_processed >= limit:
                     break
 
-                offset += batch_size
+                if dry_run:
+                    offset += batch_size
 
     finally:
         await pool.close()

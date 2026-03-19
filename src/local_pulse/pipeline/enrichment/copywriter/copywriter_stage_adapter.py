@@ -118,7 +118,6 @@ class CopywriterStageAdapter(BaseEnrichmentProcessor["CopywriterStageResult"]):
         return CopywriterStageResult(
             success=result.success,
             poster_id=result.poster_id,
-            pulse_script=result.pulse_script,
             processing_time=result.processing_time,
             error=result.error,
         )

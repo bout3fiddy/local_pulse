@@ -19,8 +19,7 @@ logger = logging.getLogger(__name__)
 
 # LLM temperature constants
 VISION_TEMPERATURE = 0.1
-COMPILER_TEMPERATURE = 0.3  # legacy alias, remove with compiler/ directory
-COPYWRITER_TEMPERATURE = COMPILER_TEMPERATURE
+COPYWRITER_TEMPERATURE = 0.3
 SCRAPER_TEMPERATURE = 0.3
 
 # GCS URL constants for image path conversion
@@ -98,7 +97,7 @@ class WorkerConfig:
             logger.warning("OPENROUTER_API_KEY not set - enrichment will fail")
 
         if not self.text_model:
-            logger.warning("TEXT_MODEL not set - text synthesis and compilation will fail")
+            logger.warning("TEXT_MODEL not set - text synthesis and copywriting will fail")
 
         if not self.multimodal_model:
             logger.warning("MULTIMODAL_MODEL not set - vision analysis will fail")

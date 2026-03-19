@@ -94,6 +94,42 @@ def _parse_search_blob(raw_value: Any, *, poster_id: str) -> dict[str, Any] | No
     return _parse_json_object(raw_value, poster_id=poster_id, field_name="search_blob")
 
 
+def _rebuild_full_text(blob: dict[str, Any]) -> str:
+    """Concatenate all text-bearing search_blob fields into a single string.
+
+    This drives the GENERATED ``search_tsv`` column used for full-text search.
+    """
+    parts: list[str] = []
+    # Scalar text fields
+    for key in (
+        "title",
+        "description",
+        "venue_name",
+        "venue_city",
+        "event_type",
+        "ticketing_url",
+    ):
+        val = blob.get(key)
+        if isinstance(val, str) and val.strip():
+            parts.append(val.strip())
+    # List-of-string fields
+    for key in (
+        "artists",
+        "participants",
+        "tags",
+        "genre_tags",
+        "vibe_tags",
+        "atmosphere_tags",
+        "style_tags",
+        "mood_tags",
+        "type_tags",
+    ):
+        val = blob.get(key)
+        if isinstance(val, list):
+            parts.extend(s.strip() for s in val if isinstance(s, str) and s.strip())
+    return " ".join(parts)
+
+
 def _extract_event_date(search_blob: dict[str, Any] | None) -> str | None:
     if not search_blob:
         return None
@@ -458,7 +494,7 @@ async def patch_event(
                     "type_tags",
                 )
             }
-            event_json_fields = {k: v for k, v in patch.items() if k in ("embed_urls",)}
+            event_json_fields = {k: v for k, v in patch.items() if k in ("embed_urls", "pricing")}
             # Fields that need SQL type casts
             event_cast_fields = {"event_datetime": "::timestamptz"}
 
@@ -518,13 +554,17 @@ async def patch_event(
             if "pricing" in patch:
                 blob_json_keys["pricing"] = json.dumps(patch["pricing"])
             if "atmosphere_tags" in patch:
-                blob_json_keys["vibe_tags"] = json.dumps(patch["atmosphere_tags"])
+                blob_json_keys["atmosphere_tags"] = json.dumps(patch["atmosphere_tags"])
             if "genre_tags" in patch:
                 blob_json_keys["genre_tags"] = json.dumps(patch["genre_tags"])
             if "vibe_tags" in patch:
                 blob_json_keys["vibe_tags"] = json.dumps(patch["vibe_tags"])
             if "type_tags" in patch:
                 blob_json_keys["type_tags"] = json.dumps(patch["type_tags"])
+            # Keep event_datetimes in sync when event_datetime changes
+            if "event_datetime" in patch:
+                dt_val = patch["event_datetime"]
+                blob_json_keys["event_datetimes"] = json.dumps([dt_val] if dt_val else [])
             for flag in ("is_cancelled", "is_sold_out", "is_postponed"):
                 if flag in patch:
                     blob_json_keys[flag] = "true" if patch[flag] else "false"
@@ -534,6 +574,27 @@ async def patch_event(
                 if patch_key in patch:
                     blob_patches[blob_key] = json.dumps(patch[patch_key])
             blob_patches.update(blob_json_keys)
+
+            # Recompute full_text so search_tsv stays in sync
+            if blob_patches:
+                current_blob_row = await conn.fetchrow(
+                    "SELECT search_blob FROM posters WHERE poster_id = $1",
+                    poster_id,
+                )
+                current_blob = (
+                    _parse_search_blob(
+                        current_blob_row["search_blob"] if current_blob_row else None,
+                        poster_id=poster_id,
+                    )
+                    or {}
+                )
+                # Merge patch values into current blob (parse JSON strings back)
+                for bk, bv in blob_patches.items():
+                    try:
+                        current_blob[bk] = json.loads(bv)
+                    except (json.JSONDecodeError, TypeError):
+                        current_blob[bk] = bv
+                blob_patches["full_text"] = json.dumps(_rebuild_full_text(current_blob))
 
             if blob_patches:
                 # Chain jsonb_set calls: jsonb_set(jsonb_set(base, k1, v1), k2, v2)...
@@ -575,6 +636,61 @@ async def patch_event(
         raise HTTPException(status_code=500, detail="Failed to update event") from e
 
 
+async def _refresh_search_blob_after_entity_mutation(
+    conn: Any,
+    poster_id: str,
+    user_email: str,
+) -> None:
+    """Rebuild participants/artists and full_text in search_blob after entity add/remove/patch."""
+    rows = await conn.fetch(
+        "SELECT name, entity_type FROM entities WHERE poster_id = $1",
+        poster_id,
+    )
+    blob_row = await conn.fetchrow(
+        "SELECT search_blob FROM posters WHERE poster_id = $1",
+        poster_id,
+    )
+    blob = (
+        _parse_search_blob(
+            blob_row["search_blob"] if blob_row else None,
+            poster_id=poster_id,
+        )
+        or {}
+    )
+
+    from local_pulse.shared.entity_types import EntityType
+
+    all_names: list[str] = []
+    artist_names: list[str] = []
+    for row in rows:
+        name = row["name"]
+        et = row["entity_type"]
+        all_names.append(name)
+        try:
+            normalized = EntityType.normalize(et)
+            if normalized.is_performer:
+                artist_names.append(name)
+        except Exception:
+            pass
+
+    blob["participants"] = all_names
+    blob["artists"] = artist_names or all_names
+    blob["full_text"] = _rebuild_full_text(blob)
+
+    await conn.execute(
+        """
+        UPDATE posters
+        SET search_blob = $1::jsonb,
+            last_edited_by = $2,
+            last_edited_at = NOW()
+        WHERE poster_id = $3
+        """,
+        json.dumps(blob),
+        user_email,
+        poster_id,
+    )
+
+
 class PatchEntityDescriptionRequest(BaseModel):
     """Update an entity's description on a published poster."""
 
@@ -594,7 +710,7 @@ async def patch_entity_description(
     """Update an entity's description on a published poster."""
     await require_poster_owner(poster_id, user_email)
 
-    async with db.pool.acquire() as conn:
+    async with db.pool.acquire() as conn, conn.transaction():
         target_entity_id = request.entity_id
         if target_entity_id is None:
             matches = await conn.fetch(
@@ -627,9 +743,10 @@ async def patch_entity_description(
             target_entity_id,
             poster_id,
         )
+        if result == "UPDATE 0":
+            raise HTTPException(status_code=404, detail="Entity not found on this poster")
 
-    if result == "UPDATE 0":
-        raise HTTPException(status_code=404, detail="Entity not found on this poster")
+        await _refresh_search_blob_after_entity_mutation(conn, poster_id, user_email)
 
     logger.info(
         "Updated entity description for '%s' on poster %s by %s",
@@ -683,15 +800,16 @@ async def patch_entity(
     params.append(entity_id)
     params.append(poster_id)
 
-    async with db.pool.acquire() as conn:
+    async with db.pool.acquire() as conn, conn.transaction():
         result = await conn.execute(
             f"UPDATE entities SET {', '.join(sets)} "  # noqa: S608
             f"WHERE entity_id = ${idx} AND poster_id = ${idx + 1}",
             *params,
         )
+        if result == "UPDATE 0":
+            raise HTTPException(status_code=404, detail="Entity not found on this poster")
 
-    if result == "UPDATE 0":
-        raise HTTPException(status_code=404, detail="Entity not found on this poster")
+        await _refresh_search_blob_after_entity_mutation(conn, poster_id, user_email)
 
     logger.info(
         "Updated entity %s on poster %s by %s: %s",
@@ -725,11 +843,12 @@ async def add_entity(
         await require_poster_owner(poster_id, user_email)
 
         async with db.pool.acquire() as conn, conn.transaction():
-            # Check for duplicate name (within transaction to prevent TOCTOU race)
+            # Check for duplicate (name + type) within transaction to prevent TOCTOU race
             existing = await conn.fetchrow(
-                "SELECT entity_id FROM entities WHERE poster_id = $1 AND LOWER(TRIM(name)) = LOWER(TRIM($2))",
+                "SELECT entity_id FROM entities WHERE poster_id = $1 AND LOWER(TRIM(name)) = LOWER(TRIM($2)) AND entity_type = $3",
                 poster_id,
                 request.name,
+                request.entity_type,
             )
             if existing:
                 raise HTTPException(status_code=409, detail="Entity with this name already exists")
@@ -746,6 +865,8 @@ async def add_entity(
                 request.description,
                 json.dumps(request.urls or []),
             )
+
+            await _refresh_search_blob_after_entity_mutation(conn, poster_id, user_email)
 
         entity_id = row["entity_id"] if row else None
         logger.info("Added entity '%s' to poster %s by %s", request.name, poster_id, user_email)
@@ -770,15 +891,16 @@ async def remove_entity(
     try:
         await require_poster_owner(poster_id, user_email)
 
-        async with db.pool.acquire() as conn:
+        async with db.pool.acquire() as conn, conn.transaction():
             result = await conn.execute(
                 "DELETE FROM entities WHERE entity_id = $1 AND poster_id = $2",
                 entity_id,
                 poster_id,
             )
+            if result == "DELETE 0":
+                raise HTTPException(status_code=404, detail="Entity not found on this poster")
 
-        if result == "DELETE 0":
-            raise HTTPException(status_code=404, detail="Entity not found on this poster")
+            await _refresh_search_blob_after_entity_mutation(conn, poster_id, user_email)
 
         logger.info("Removed entity %s from poster %s by %s", entity_id, poster_id, user_email)
         return JSONResponse(content={"status": "success"})

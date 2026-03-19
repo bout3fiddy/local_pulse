@@ -1,6 +1,7 @@
 import type { JSX } from 'solid-js';
 import { SearchIcon, XIcon } from '@/components/icons';
-import { SEARCH_PLACEHOLDER } from '@/pages/landing/searchConstants';
+import { useMobile } from '@/hooks/useMobile';
+import { SEARCH_PLACEHOLDER, SEARCH_PLACEHOLDER_MOBILE } from '@/pages/landing/searchConstants';
 import SearchInputField from '@/components/ui/SearchInputField';
 
 interface SearchResultsSearchBarProps {
@@ -13,6 +14,9 @@ interface SearchResultsSearchBarProps {
 }
 
 function SearchResultsSearchBar(props: SearchResultsSearchBarProps): JSX.Element {
+  const isMobile = useMobile();
+  const placeholder = () => isMobile() ? SEARCH_PLACEHOLDER_MOBILE : SEARCH_PLACEHOLDER;
+
   const handleSubmit = (event: Event) => {
     event.preventDefault();
     if (props.submitDisabled) return;
@@ -25,7 +29,7 @@ function SearchResultsSearchBar(props: SearchResultsSearchBarProps): JSX.Element
         <SearchInputField
           context="results"
           class="search-results-search-input"
-          placeholder={SEARCH_PLACEHOLDER}
+          placeholder={placeholder()}
           value={props.query}
           onInput={props.onInput}
           onSubmit={props.onSubmit}

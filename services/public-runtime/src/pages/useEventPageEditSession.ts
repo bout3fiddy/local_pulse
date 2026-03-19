@@ -92,7 +92,11 @@ export function useEventPageEditSession(
 
     try {
       // Run pre-save hook (e.g. media commit)
-      if (preSaveHook) await preSaveHook();
+      let preSaveCompleted = false;
+      if (preSaveHook) {
+        await preSaveHook();
+        preSaveCompleted = true;
+      }
 
       // Build patch from draft, keeping only fields the user explicitly set
       const d = draft();
@@ -100,20 +104,29 @@ export function useEventPageEditSession(
         Object.entries(d).filter(([, v]) => v !== undefined)
       ) as EventPatchPayload;
 
-      // Only patch text fields if there are changes
-      if (Object.keys(patch).length > 0) {
-        const updated = await patchEventDetail(id, patch, token);
+      try {
+        // Only patch text fields if there are changes
+        if (Object.keys(patch).length > 0) {
+          const updated = await patchEventDetail(id, patch, token);
 
-        // If the title changed, the slug changed — navigate to the new canonical URL
-        if (patch.title && navigate && updated?.event) {
-          const summary = createEventSummaryFromDetail(updated as EventDetail);
-          const newPath = createEventPath(summary);
-          await onSaveSuccess();
-          setStatus('idle');
-          exitEditMode();
-          navigate(newPath);
-          return;
+          // If the title changed, the slug changed — navigate to the new canonical URL.
+          // Skip onSaveSuccess (refetch) since the old slug is stale; the route
+          // change triggers a fresh fetch with the new slug.
+          if (patch.title && navigate && updated?.event) {
+            const summary = createEventSummaryFromDetail(updated as EventDetail);
+            const newPath = createEventPath(summary);
+            setStatus('idle');
+            exitEditMode();
+            navigate(newPath);
+            return;
+          }
         }
+      } catch (patchErr) {
+        const base = patchErr instanceof Error ? patchErr.message : 'Save failed';
+        const suffix = preSaveCompleted
+          ? ' Some changes (media/entities) may have already been saved.'
+          : '';
+        throw new Error(base + suffix);
       }
 
       setStatus('idle');
