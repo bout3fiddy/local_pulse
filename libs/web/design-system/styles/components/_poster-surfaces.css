@@ -38,13 +38,8 @@
     outline-offset: 2px;
   }
 
-  .poster-card:hover .poster-card-img {
-    transform: scale(1.02);
-    filter: saturate(1.05) contrast(1.03);
-  }
-
-  /* Gallery primary image: scale once on first hover, then stop */
-  .poster-card:hover .poster-media-gallery--intro .poster-media-item:first-child .poster-media-item-image {
+  .poster-card:hover .poster-card-img,
+  .poster-card:hover .poster-media-item:first-child .poster-media-item-image {
     transform: scale(1.02);
     filter: saturate(1.05) contrast(1.03);
   }
