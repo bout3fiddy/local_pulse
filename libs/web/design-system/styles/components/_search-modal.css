@@ -31,7 +31,7 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-default);
     padding: 1.5rem;
-    box-shadow: var(--modal-shadow);
+    box-shadow: var(--modal-shadow), var(--skeuo-panel-rim);
   }
 
   .search-modal-content[data-expanded] {

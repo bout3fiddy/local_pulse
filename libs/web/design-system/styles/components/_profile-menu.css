@@ -10,9 +10,11 @@
     padding: 0;
     color: var(--color-fg-primary);
     background: var(--color-bg-secondary);
+    box-shadow: 0 1px 3px rgba(31, 24, 20, 0.10), inset 0 1px 1px rgba(255, 255, 255, 0.5);
     transition: border-color var(--duration-fast) var(--ease-smooth),
       background var(--duration-fast) var(--ease-smooth),
-      transform var(--duration-fast) var(--ease-smooth);
+      transform var(--duration-fast) var(--ease-smooth),
+      box-shadow var(--duration-fast) var(--ease-smooth);
     cursor: pointer;
     overflow: hidden;
   }
@@ -20,7 +22,13 @@
   .profile-trigger:hover {
     border-color: var(--color-control-accent);
     background: var(--color-bg-tertiary);
-    transform: scale(1.05);
+    box-shadow: 0 2px 6px rgba(31, 24, 20, 0.14), inset 0 1px 1px rgba(255, 255, 255, 0.5);
+    transform: translateY(-1px);
+  }
+
+  .profile-trigger:active {
+    transform: translateY(0);
+    box-shadow: 0 1px 2px rgba(31, 24, 20, 0.08), inset 0 2px 3px rgba(31, 24, 20, 0.12);
   }
 
   .profile-trigger:focus-visible {
@@ -46,7 +54,7 @@
     border-radius: var(--radius-lg);
     padding: 0;
     min-width: 220px;
-    box-shadow: var(--shadow-soft-md);
+    box-shadow: var(--shadow-soft-md), var(--skeuo-panel-rim);
     z-index: var(--z-dropdown);
     animation: profile-menu-enter var(--duration-fast) var(--ease-smooth);
     transform-origin: top right;
