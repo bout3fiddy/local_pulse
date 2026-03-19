@@ -505,12 +505,28 @@
     overflow-y: auto;
   }
 
-  /* ── Mobile profile section ── */
+  /* ── Mobile profile section (clickable) ── */
   .header-mobile-profile {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 4px 0 12px;
+    padding: 8px 12px;
+    margin: 0 -12px 4px;
+    width: calc(100% + 24px);
+    border: none;
+    border-radius: var(--radius-default);
+    background: transparent;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+    text-align: left;
+  }
+
+  .header-mobile-profile:hover {
+    background: rgba(31, 24, 20, 0.05);
+  }
+
+  .header-mobile-profile:active {
+    background: rgba(31, 24, 20, 0.08);
   }
 
   .header-mobile-avatar {

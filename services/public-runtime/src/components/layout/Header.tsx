@@ -286,7 +286,15 @@ function Header(props: HeaderProps) {
               <div class="header-mobile-menu">
                 {/* Profile section (signed-in only) */}
                 <Show when={user()}>
-                  <div class="header-mobile-profile">
+                  <button
+                    type="button"
+                    class="header-mobile-profile"
+                    onClick={() => {
+                      setShowMobileMenu(false);
+                      setShowOnboardingModal(true);
+                    }}
+                    aria-label="Edit profile"
+                  >
                     <div class="header-mobile-avatar">
                       <Show when={avatarUrl()} fallback={<span>{getInitials(displayName())}</span>}>
                         {(url) => <img src={url()} alt="" />}
@@ -296,7 +304,7 @@ function Header(props: HeaderProps) {
                       <span class="header-mobile-profile-name">{displayName()}</span>
                       <span class="header-mobile-profile-email">{userEmail()}</span>
                     </div>
-                  </div>
+                  </button>
                   <div class="header-mobile-divider" />
                 </Show>
 
