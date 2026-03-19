@@ -71,7 +71,7 @@
     border: none;
     border-radius: 9999px;
     overflow: hidden;
-    padding: 0 6px 0 20px;
+    padding: 0 8px 0 20px;
     gap: 12px;
     box-shadow:
       0 2px 8px rgba(31, 24, 20, 0.10),
@@ -109,6 +109,7 @@
     font-size: 0.875rem;
     color: var(--color-fg-primary);
     padding-right: 0.5rem;
+    min-width: 0;
   }
 
   .hero-search-input::placeholder {
@@ -265,6 +266,10 @@
 
   /* Mobile stacking for search row */
   @media (max-width: 640px) {
+    .hero-search-clear {
+      display: none;
+    }
+
     .hero-search-pill {
       width: calc(100% / 0.88);
       height: auto;
