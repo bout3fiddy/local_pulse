@@ -842,13 +842,17 @@ async def add_entity(
     try:
         await require_poster_owner(poster_id, user_email)
 
+        from local_pulse.shared.entity_types import EntityType
+
+        canonical_type = EntityType.normalize(request.entity_type).value
+
         async with db.pool.acquire() as conn, conn.transaction():
             # Check for duplicate (name + type) within transaction to prevent TOCTOU race
             existing = await conn.fetchrow(
                 "SELECT entity_id FROM entities WHERE poster_id = $1 AND LOWER(TRIM(name)) = LOWER(TRIM($2)) AND entity_type = $3",
                 poster_id,
                 request.name,
-                request.entity_type,
+                canonical_type,
             )
             if existing:
                 raise HTTPException(status_code=409, detail="Entity with this name already exists")
@@ -861,7 +865,7 @@ async def add_entity(
                 """,
                 poster_id,
                 request.name,
-                request.entity_type,
+                canonical_type,
                 request.description,
                 json.dumps(request.urls or []),
             )

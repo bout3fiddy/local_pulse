@@ -70,21 +70,26 @@ export function useEventPageEditSession(
 
   async function save() {
     const id = posterId();
-    if (!id || !dirty() || status() === 'saving') return;
+    if (!id || status() === 'saving') return;
 
-    const token = getAccessToken();
-    if (!token) {
-      setStatus('error');
-      setErrorMessage('Not authenticated');
-      return;
-    }
-
+    // Blur first so contentEditable onBlur handlers flush draft updates
+    // before we check dirty(). Without this, title-only edits with focus
+    // would appear unsavable because dirty() is still false.
     if (typeof document !== 'undefined') {
       const activeElement = document.activeElement;
       if (activeElement instanceof HTMLElement && activeElement !== document.body) {
         activeElement.blur();
         await Promise.resolve();
       }
+    }
+
+    if (!dirty()) return;
+
+    const token = getAccessToken();
+    if (!token) {
+      setStatus('error');
+      setErrorMessage('Not authenticated');
+      return;
     }
 
     setStatus('saving');
