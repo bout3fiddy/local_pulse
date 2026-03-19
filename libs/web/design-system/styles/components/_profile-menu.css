@@ -36,7 +36,7 @@
 
   .profile-avatar-fallback {
     font-family: var(--font-mono);
-    font-size: 1rem;
+    font-size: 0.8rem;
     font-weight: 700;
   }
 
@@ -44,12 +44,13 @@
     background: var(--color-bg-primary);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
-    padding: 0.5rem;
-    min-width: 160px;
+    padding: 0;
+    min-width: 220px;
     box-shadow: var(--shadow-soft-md);
     z-index: var(--z-dropdown);
     animation: profile-menu-enter var(--duration-fast) var(--ease-smooth);
     transform-origin: top right;
+    overflow: hidden;
   }
 
   @keyframes profile-menu-enter {
@@ -61,6 +62,71 @@
       opacity: 1;
       transform: scale(1) translateY(0);
     }
+  }
+
+  /* ── Profile dropdown header ── */
+  .profile-menu-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 16px;
+  }
+
+  .profile-menu-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    background: var(--color-action-primary);
+    color: #F7F2ED;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-heading);
+    font-size: 13px;
+    font-weight: 700;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  .profile-menu-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .profile-menu-info {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .profile-menu-name {
+    font-family: var(--font-heading);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--color-fg-primary);
+    line-height: 1.3;
+  }
+
+  .profile-menu-email {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--color-fg-tertiary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.3;
+  }
+
+  .profile-menu-divider {
+    height: 1px;
+    background: rgba(31, 24, 20, 0.08);
+  }
+
+  /* ── Menu items ── */
+  .profile-menu-items {
+    padding: 4px 0 0;
   }
 
   .profile-menu-item {
@@ -77,8 +143,11 @@
   }
 
   .profile-menu-item {
-    padding: 0.45rem 0.6rem;
-    border-radius: var(--radius-default);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0.5rem 1rem;
+    border-radius: 0;
     cursor: pointer;
   }
 
@@ -86,6 +155,17 @@
   .profile-menu-item:focus-visible {
     color: var(--color-fg-primary);
     background: var(--color-action-primary-10);
+  }
+
+  .profile-menu-item-icon {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    opacity: 0.7;
+  }
+
+  .profile-menu-item:hover .profile-menu-item-icon {
+    opacity: 1;
   }
 
   .profile-menu-link {

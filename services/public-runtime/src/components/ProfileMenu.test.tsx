@@ -47,7 +47,9 @@ describe('ProfileMenu', () => {
       />
     ));
 
-    expect(screen.getByText('?')).toBeInTheDocument();
+    const fallback = document.querySelector('.profile-avatar-fallback');
+    expect(fallback).not.toBeNull();
+    expect(fallback!.textContent).toBe('JD');
   });
 
   it('renders avatar image when provided', () => {
