@@ -178,7 +178,6 @@ services/public-runtime/.tmp/
 apps/frontend/.tmp/
 apps/frontend/coverage/
 apps/frontend/dist/
-apps/seo_site/
 debug_*.py
 
 # Root-level temporary scripts only
