@@ -1,9 +1,10 @@
 import { batch, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { Button } from '@/components/ui';
 import { toggleLike } from '@/lib/api/likes';
-import { getAccessToken, signIn, useAuth } from '@/stores/auth';
-import { setLikeIntent } from '@/utils/authIntent';
+import { getAccessToken, useAuth } from '@/stores/auth';
+import { setLikeIntent, clearLikeIntent } from '@/utils/authIntent';
 import { dispatchPosterLiked, dispatchPosterUnliked } from '@/utils/posterEvents';
+import AuthModal from '@/components/AuthModal';
 import { ensureLikeState, getLikeState, setLikeState } from '@/stores/likes';
 
 interface LikeButtonProps {
@@ -35,6 +36,7 @@ function HeartIcon(props: { filled?: boolean; class?: string }) {
 function LikeButton(props: LikeButtonProps) {
   const { isAuthenticated, user } = useAuth();
   const [isSaving, setIsSaving] = createSignal(false);
+  const [showAuthModal, setShowAuthModal] = createSignal(false);
   const [lastFetchToken, setLastFetchToken] = createSignal<string | null | undefined>(undefined);
   const [isAnimating, setIsAnimating] = createSignal(false);
   let animationTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -101,11 +103,18 @@ function LikeButton(props: LikeButtonProps) {
 
     if (!isAuthenticated()) {
       setLikeIntent(props.posterId);
-      signIn();
+      setShowAuthModal(true);
       return;
     }
 
     await performLike();
+  };
+
+  const handleAuthModalChange = (open: boolean) => {
+    setShowAuthModal(open);
+    if (!open && !isAuthenticated()) {
+      clearLikeIntent();
+    }
   };
 
   const isIconOnly = () => props.variant === 'icon-only';
@@ -155,6 +164,10 @@ function LikeButton(props: LikeButtonProps) {
         </button>
       )}
 
+      <AuthModal
+        open={showAuthModal()}
+        onOpenChange={handleAuthModalChange}
+      />
     </>
   );
 }
