@@ -58,7 +58,6 @@ async def test_events_get_detail_handler_builds_expected_sections() -> None:
         "poster": {
             "poster_id": "p-12345678",
             "status": "processing",
-            "compiled_pulse_script": "1234567890ABCDEFGHIJ",
         },
         "performers": [{"name": "DJ Test"}],
         "venue": {"name": "Venue"},
@@ -69,7 +68,7 @@ async def test_events_get_detail_handler_builds_expected_sections() -> None:
     try:
         args = EventDetailArgs(
             poster_id="p-12345678",
-            sections=["poster", "links", "pulse_script", "poster"],
+            sections=["poster", "links", "poster"],
         )
         context = ToolContext()
 
@@ -87,10 +86,6 @@ async def test_events_get_detail_handler_builds_expected_sections() -> None:
         "frontend_url": "https://localpulse.nl/events/p-12345678",
         "event_page_url": "https://tickets.example/event",
     }
-    assert result["sections"]["pulse_script"] == {
-        "text": "1234567890",
-        "truncated": True,
-    }
 
 
 @pytest.mark.asyncio
@@ -107,7 +102,7 @@ async def test_events_get_detail_handler_tolerates_invalid_serialized_shapes() -
     try:
         args = EventDetailArgs(
             poster_id="p-12345678",
-            sections=["event", "poster", "performers", "venue", "media", "links", "pulse_script"],
+            sections=["event", "poster", "performers", "venue", "media", "links"],
         )
         context = ToolContext()
 
@@ -128,4 +123,3 @@ async def test_events_get_detail_handler_tolerates_invalid_serialized_shapes() -
         "frontend_url": "https://localpulse.nl/events/p-12345678",
         "event_page_url": None,
     }
-    assert result["sections"]["pulse_script"] == {"text": None, "truncated": False}

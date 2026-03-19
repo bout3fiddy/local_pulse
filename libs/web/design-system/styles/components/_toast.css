@@ -32,7 +32,7 @@
     border: 1px solid var(--toast-border);
     border-radius: var(--radius-default);
     background: var(--toast-background);
-    box-shadow: var(--shadow-soft-md);
+    box-shadow: var(--shadow-soft-md), var(--skeuo-panel-rim);
     color: var(--color-fg-primary);
     backdrop-filter: blur(10px);
   }

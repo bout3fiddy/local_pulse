@@ -740,8 +740,18 @@ class Database(AsyncDatabaseFacade):
         self._ensure_repositories()
         return await self._poster_repo.delete_poster(poster_id)  # type: ignore[union-attr]
 
-    async def get_event_by_slug(self, city_slug: str | None, event_slug: str) -> EventDetail | None:
-        """Get event detail by city and event slug."""
+    async def get_event_by_slug(
+        self,
+        city_slug: str | None,
+        event_slug: str,
+        *,
+        owner_email: str | None = None,
+    ) -> EventDetail | None:
+        """Get event detail by city and event slug.
+
+        When *owner_email* is provided, owner-specific poster states
+        (e.g. enriched but not yet compiled) can be resolved.
+        """
         self._ensure_repositories()
 
         base_event_slug, poster_suffix = parse_event_slug(event_slug)
@@ -754,7 +764,7 @@ class Database(AsyncDatabaseFacade):
             # Poster-id slugs are globally unique; city segment differences are handled
             # by canonical redirect at the route layer after detail resolution.
             if row and row_matches_slug(row, "", base_event_slug):
-                return await self.get_event_detail(str(row["poster_id"]))
+                return await self.get_event_detail(str(row["poster_id"]), owner_email=owner_email)
 
         title_hint = None
         if base_event_slug:
@@ -771,7 +781,7 @@ class Database(AsyncDatabaseFacade):
 
         for row in candidates:
             if row_matches_slug(row, normalized_city_slug, base_event_slug):
-                return await self.get_event_detail(str(row["poster_id"]))
+                return await self.get_event_detail(str(row["poster_id"]), owner_email=owner_email)
 
         return None
 

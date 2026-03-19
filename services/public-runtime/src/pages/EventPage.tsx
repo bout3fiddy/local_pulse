@@ -1,31 +1,40 @@
-import { Show, For, createMemo, createResource, createSignal } from 'solid-js';
+import { Show, For, createEffect, createMemo, createResource, createSignal, onCleanup } from 'solid-js';
 import { useParams, useNavigate, A } from '@solidjs/router';
-import type { EventDetail, EventSummary, Entity } from '@/types/event';
-import { fetchEventDetailBySlug, fetchEvents } from '@/lib/api/events';
+import type { EventDetail, EventSummary, Entity, PosterMedia } from '@/types/event';
+import { fetchEventDetailBySlug, fetchEvents, patchEntity, addEntity, removeEntity } from '@/lib/api/events';
+import type { EntityPatchPayload } from '@/lib/api/events';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { createEventSummaryFromDetail, createEventPath, formatEventType } from '@/utils/event';
 import { createCitySlug } from '@/utils/eventSlug';
-import { formatPricingPayload } from '@/utils/pricing';
+import { formatPricingPayload, CURRENCY_SYMBOLS } from '@/utils/pricing';
 import type { PricingPayload } from '@/utils/pricing';
 import {
   formatFullDate as formatFullDateUtil,
+  fromDatetimeLocalValue,
   formatShortDate as formatShortDateUtil,
+  toDatetimeLocalValue,
 } from '@/utils/date';
 import { Header, Footer } from '@/components/layout';
+import CompassIcon from '@/components/ui/CompassIcon';
 import DateBadge from '@/components/ui/DateBadge';
 import PosterMediaGallery from '@/components/PosterMediaGallery';
 import ShareModal from '@/components/ShareModal';
 import CalendarModal from '@/components/CalendarModal';
 import LikeButton from '@/components/LikeButton';
-import PulseEditor from '@/components/PulseEditor';
-import { Spinner } from '@/components/ui';
+import { ErrorMessage, Spinner } from '@/components/ui';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { showError } from '@/lib/toast/runtime';
 import { checkCanEdit } from '@/lib/api';
+import { storeSignalValue } from '@/lib/storeSignalValue';
 import {
   normalizeRichTextParagraph,
   renderInlineMarkdown,
-  stripMarkdownForPlainText,
 } from './eventPageRichText';
 import { formatEventTimeRange } from './eventPageTime';
+import {
+  resolveEntityDescription,
+} from './eventPageEntityDescription';
+import { useEventPageEditSession } from './useEventPageEditSession';
 
 // ---- Date formatting (thin wrappers around utils/date) ----
 
@@ -79,26 +88,31 @@ function getEntityTypeLabel(entity: Entity): string {
   return entity.entity_type.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 }
 
-/** Check if a description is just raw social media handles/metadata, not real content. */
-function isRawSocialMetadata(desc: string): boolean {
-  // If it starts with social platform handles or contains "managed by", it's metadata
-  if (/^(instagram:|spotify:|soundcloud:|twitter:|facebook:|managed by)/i.test(desc.trim())) return true;
-  // If most of the text is @handles and platform names
-  const handleCount = (desc.match(/@\w+/g) || []).length;
-  if (handleCount >= 2 && desc.length < 200) return true;
-  return false;
+function humanizeEntityRole(role: string): string {
+  return role.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+}
+
+function normalizeEntityRole(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, '_');
 }
 
 function getEntitySubtitle(entity: Entity, isVenue: boolean): string | null {
   if (isVenue) return getEntityLocation(entity);
-  // Filter out raw social metadata from description
-  if (entity.description && !isRawSocialMetadata(entity.description)) {
-    return entity.description;
-  }
+  const desc = resolveEntityDescription(entity);
+  if (desc) return desc;
   if (entity.event_role) {
-    return entity.event_role.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+    return humanizeEntityRole(entity.event_role);
   }
   return null;
+}
+
+function applyEntityPatch(entity: Entity, patch: EntityPatchPayload | undefined): Entity {
+  if (!patch) return entity;
+  return {
+    ...entity,
+    ...patch,
+    social_media: patch.social_media ?? entity.social_media,
+  };
 }
 
 const DANGEROUS_SCHEMES = ['javascript:', 'data:', 'vbscript:'];
@@ -141,103 +155,75 @@ function getEntitySocialLinks(entity: Entity): Array<{ type: string; url: string
 
 function collectEventTags(detail: EventDetail): string[] {
   const tags: string[] = [];
-  const t = detail.event.overall_theme ?? detail.poster.overall_theme;
-  if (t) tags.push(t);
-  detail.event.genres?.forEach((g) => { if (!tags.includes(g)) tags.push(g); });
-  detail.poster.atmosphere_tags?.slice(0, 4 - tags.length).forEach((a) => {
-    if (!tags.includes(a)) tags.push(a);
-  });
-  return tags.slice(0, 4);
-}
 
-// ---- Entity description extraction from pulse script ----
-
-/**
- * Extract description paragraphs for a named entity from the compiled pulse script.
- * Looks for `## Entity: {name}` sections and returns the prose paragraphs within.
- */
-function extractEntityDescriptionFromScript(script: string | null | undefined, entityName: string): string | null {
-  if (!script) return null;
-
-  // Find the "## Entity: {name}" section (case-insensitive match on entity name)
-  const escapedName = entityName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const sectionRe = new RegExp(`^##\\s+Entity:\\s*${escapedName}\\s*$`, 'im');
-  const match = sectionRe.exec(script);
-  if (!match) return null;
-
-  // Extract content between this heading and the next ## heading (or end of script)
-  const startIdx = match.index + match[0].length;
-  const nextSection = script.slice(startIdx).search(/^##\s+/m);
-  const sectionContent = nextSection > 0
-    ? script.slice(startIdx, startIdx + nextSection)
-    : script.slice(startIdx);
-
-  // Collect prose paragraphs — skip metadata lines, links, and short lines
-  const paragraphs: string[] = [];
-  for (const line of sectionContent.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    if (trimmed.startsWith('#')) continue;
-    if (trimmed.startsWith('-') && trimmed.includes('**')) continue;  // metadata bullets
-    if (/^\*\*[^*]+:\*\*/.test(trimmed)) continue;                   // key-value pairs
-    if (/^\[.*\]\(.*\)$/.test(trimmed)) continue;                    // standalone links
-    if (/^https?:\/\/\S+$/.test(trimmed)) continue;                 // bare URLs
-    if (trimmed.length < 20) continue;
-    paragraphs.push(stripMarkdownForPlainText(trimmed));
+  // Prefer structured genre_tags, fall back to legacy genres
+  const genreTags = detail.event.genre_tags ?? detail.event.genres ?? [];
+  for (const g of genreTags) {
+    if (g && !tags.includes(g)) tags.push(g);
   }
 
-  return paragraphs.length > 0 ? paragraphs.join('\n\n') : null;
+  // Add vibe_tags
+  const vibeTags = detail.event.vibe_tags ?? [];
+  for (const v of vibeTags) {
+    if (v && !tags.includes(v) && tags.length < 6) tags.push(v);
+  }
+
+  return tags.slice(0, 6);
 }
 
-// ---- About text: extract from pulse script header (before first ##) ----
+// ---- About text: extract from structured enrichment fields ----
 
 const SPOTIFY_URL_RE = /https?:\/\/(?:open\.)?spotify\.com\/(?:embed\/)?(?:artist|track|album|playlist)\/[a-zA-Z0-9]+/;
 const SOUNDCLOUD_URL_RE = /https?:\/\/(?:www\.)?soundcloud\.com\/[^\s]+/;
 
 /**
- * Extract plain-text paragraphs from the pulse script header (before first ## section).
+ * Extract description paragraphs from structured event data.
  * Returns all paragraphs — caller picks paragraph[0] for hero, paragraph[1+] for about.
  */
 function extractAboutParagraphs(detail: EventDetail): string[] {
-  // Primary: event.description (single paragraph)
-  if (detail.event.description) return [normalizeRichTextParagraph(detail.event.description)];
-
-  const script = detail.poster.compiled_pulse_script;
-  if (!script) return [];
-
-  // Only look at the header (before first ## section heading)
-  const sectionIdx = script.search(/^##\s+/m);
-  const header = sectionIdx > 0 ? script.slice(0, sectionIdx) : script;
-
   const paragraphs: string[] = [];
-  for (const line of header.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    if (trimmed.startsWith('#')) continue;                     // title
-    if (trimmed.startsWith('-') && trimmed.includes('**')) continue; // metadata
-    if (/^\*\*[^*]+:\*\*/.test(trimmed)) continue;            // key-value
-    if (trimmed.startsWith('!') || trimmed.startsWith('[')) continue; // images/links
-    if (/^https?:\/\/\S+$/.test(trimmed)) continue;           // bare URLs
-    if (trimmed.length > 25) paragraphs.push(normalizeRichTextParagraph(trimmed));
+
+  // Hero description from structured event data
+  if (detail.event.description) {
+    paragraphs.push(normalizeRichTextParagraph(detail.event.description));
   }
+
+  // Additional paragraphs from structured data
+  if (detail.event.description_paragraphs) {
+    for (const p of detail.event.description_paragraphs) {
+      if (p && p.trim()) paragraphs.push(normalizeRichTextParagraph(p));
+    }
+  }
+
   return paragraphs;
 }
 
 /**
- * Extract Spotify/SoundCloud embed URLs from anywhere in the pulse script.
+ * Extract embed URLs from structured event and entity data.
  * These get rendered as embeds in the about section.
  */
 function extractEmbedUrls(detail: EventDetail): string[] {
-  const script = detail.poster.compiled_pulse_script;
-  if (!script) return [];
-  const urls = new Set<string>();
-  for (const line of script.split('\n')) {
-    const spotifyMatch = SPOTIFY_URL_RE.exec(line);
-    if (spotifyMatch) urls.add(spotifyMatch[0]);
-    const scMatch = SOUNDCLOUD_URL_RE.exec(line);
-    if (scMatch) urls.add(scMatch[0]);
+  const urls: string[] = [];
+
+  // Event-level embeds from structured data
+  if (detail.event.embed_urls) {
+    for (const embed of detail.event.embed_urls) {
+      if (embed.url) urls.push(embed.url);
+    }
   }
-  return [...urls];
+
+  // Entity-level embeds (from entity descriptions/social data)
+  for (const performer of detail.performers ?? []) {
+    const spotify = performer.spotify;
+    if (spotify && typeof spotify === 'object' && 'external_url' in spotify) {
+      const spotifyUrl = (spotify as Record<string, unknown>).external_url;
+      if (typeof spotifyUrl === 'string' && !urls.includes(spotifyUrl)) {
+        urls.push(spotifyUrl);
+      }
+    }
+  }
+
+  return urls;
 }
 
 /** Build Spotify embed URL from an open.spotify.com URL. */
@@ -388,6 +374,19 @@ function entityLinkIcon(type: string) {
   }
 }
 
+function detectPlatformFromUrl(url: string): string {
+  const domain = url.toLowerCase();
+  if (domain.includes('instagram.com')) return 'instagram';
+  if (domain.includes('spotify.com')) return 'spotify';
+  if (domain.includes('soundcloud.com')) return 'soundcloud';
+  if (domain.includes('youtube.com') || domain.includes('youtu.be')) return 'youtube';
+  if (domain.includes('bandcamp.com')) return 'bandcamp';
+  if (domain.includes('facebook.com')) return 'facebook';
+  if (domain.includes('tiktok.com')) return 'tiktok';
+  if (domain.includes('twitter.com') || domain.includes('x.com')) return 'twitter';
+  return 'website';
+}
+
 function entityLinkLabel(type: string): string {
   switch (type) {
     case 'instagram': return 'Instagram';
@@ -456,30 +455,63 @@ function EntityRow(props: { entity: Entity; isVenue?: boolean; onClick?: () => v
 function EntitySheet(props: {
   entity: Entity;
   isVenue?: boolean;
+  isEditing?: boolean;
+  isCreating?: boolean;
   onClose: () => void;
+  onEntityPatch?: (entityId: string | number, patch: { description?: string; event_role?: string; social_media?: Record<string, string> }) => void;
+  onCreate?: (name: string, entityType: string, opts?: { description?: string }) => Promise<void>;
   relatedEvents?: EventSummary[];
-  pulseScript?: string | null;
 }) {
   const avatarUrl = () => getEntityAvatarUrl(props.entity);
   const location = () => getEntityLocation(props.entity);
   const typeLabel = () => getEntityTypeLabel(props.entity);
   const links = () => getEntitySocialLinks(props.entity);
-  const description = () => {
-    // Primary: rich description from pulse script entity section
-    const scriptDesc = extractEntityDescriptionFromScript(props.pulseScript, props.entity.name);
-    if (scriptDesc) return scriptDesc;
-    // Fallback: entity.description from DB (if not raw social metadata)
-    const d = props.entity.description;
-    if (d && !isRawSocialMetadata(d)) return d;
-    // Fallback: SoundCloud description
-    const scDesc = props.entity.soundcloud?.description;
-    if (scDesc && typeof scDesc === 'string' && scDesc.length > 10 && !isRawSocialMetadata(scDesc)) return scDesc;
-    // Fallback: Spotify genres as a short bio line
-    const genres = props.entity.spotify?.genres;
-    if (genres && genres.length > 0) return genres.slice(0, 3).join(', ');
-    return null;
-  };
+  const description = () => resolveEntityDescription(props.entity);
+  const editableRole = () => props.entity.event_role ? humanizeEntityRole(props.entity.event_role) : typeLabel();
   const upcomingLabel = () => `Upcoming at ${props.entity.name}`;
+
+  // Create mode state
+  const ENTITY_TYPES = ['Artist', 'DJ', 'Band', 'Venue', 'Speaker', 'Org'] as const;
+  const ENTITY_TYPE_MAP: Record<string, string> = { Org: 'Organization' };
+  const NAME_PLACEHOLDER_MAP: Record<string, string> = {
+    Artist: 'Artist name', DJ: 'DJ name', Band: 'Band name',
+    Venue: 'Venue name', Speaker: 'Speaker name', Org: 'Organization name',
+  };
+  const [selectedType, setSelectedType] = createSignal(props.entity.entity_type || 'Artist');
+  const [typeDropdownOpen, setTypeDropdownOpen] = createSignal(false);
+  let dropdownRef: HTMLDivElement | undefined;
+
+  // Close dropdown on outside click
+  createEffect(() => {
+    if (!typeDropdownOpen()) return;
+    const handleClick = (e: MouseEvent) => {
+      if (dropdownRef && !dropdownRef.contains(e.target as Node)) {
+        setTypeDropdownOpen(false);
+      }
+    };
+    document.addEventListener('click', handleClick, true);
+    onCleanup(() => document.removeEventListener('click', handleClick, true));
+  });
+
+  const [creating, setCreating] = createSignal(false);
+  const [createDescription, setCreateDescription] = createSignal('');
+  const [createLinks, setCreateLinks] = createSignal<Array<{ platform: string; url: string }>>([]);
+  const [showLinkInput, setShowLinkInput] = createSignal(false);
+  let nameRef: HTMLElement | undefined;
+
+  // Local edit state for social links
+  const [editedLinks, setEditedLinks] = createSignal<Record<string, string> | null>(null);
+  const currentSocialMedia = () => editedLinks() ?? props.entity.social_media ?? {};
+  const editableDescription = () => props.entity.description ?? description() ?? '';
+  const [addingLink, setAddingLink] = createSignal(false);
+  let originalRoleRef = '';
+  let originalEntityDescRef = '';
+
+  const saveSocialLinks = (links: Record<string, string>) => {
+    if (props.onEntityPatch) {
+      props.onEntityPatch(props.entity.entity_id, { social_media: links });
+    }
+  };
 
   /** Build a Spotify embed URL from the entity's Spotify artist ID. */
   const spotifyEmbedUrl = () => {
@@ -504,7 +536,60 @@ function EntitySheet(props: {
       <div class="entity-sheet">
         {/* Header */}
         <div class="entity-sheet-header">
-          <span class="entity-sheet-type">{typeLabel()}</span>
+          <Show when={!props.isCreating} fallback={
+            <div class="entity-sheet-type-dropdown-wrap" ref={dropdownRef}>
+              <button
+                type="button"
+                class="entity-sheet-type-trigger entity-sheet-type"
+                aria-expanded={typeDropdownOpen()}
+                onClick={() => setTypeDropdownOpen((v) => !v)}
+              >
+                {ENTITY_TYPE_MAP[selectedType()] ?? selectedType()}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <Show when={typeDropdownOpen()}>
+                <div class="entity-sheet-type-dropdown">
+                  <For each={ENTITY_TYPES}>{(t) => (
+                    <button
+                      type="button"
+                      class="entity-sheet-type-option"
+                      classList={{ 'entity-sheet-type-option--active': selectedType() === t }}
+                      onClick={() => { setSelectedType(t); setTypeDropdownOpen(false); }}
+                    >{ENTITY_TYPE_MAP[t] ?? t}</button>
+                  )}</For>
+                </div>
+              </Show>
+            </div>
+          }>
+            <span
+              class="entity-sheet-type"
+              contentEditable={!!props.isEditing}
+              classList={{ 'event-page-editable': !!props.isEditing }}
+              data-placeholder="Role"
+              onFocus={(e) => { originalRoleRef = e.currentTarget.textContent ?? ''; }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  e.currentTarget.textContent = originalRoleRef;
+                  e.currentTarget.blur();
+                }
+              }}
+              onBlur={(e) => {
+                if (props.isEditing && props.onEntityPatch) {
+                  const normalizedRole = normalizeEntityRole(e.currentTarget.textContent ?? '');
+                  const currentRole = props.entity.event_role ?? '';
+                  const defaultRole = normalizeEntityRole(typeLabel());
+                  if (!normalizedRole || normalizedRole === currentRole) return;
+                  if (!currentRole && normalizedRole === defaultRole) return;
+                  props.onEntityPatch(props.entity.entity_id, { event_role: normalizedRole });
+                }
+              }}
+            >{editableRole()}</span>
+          </Show>
           <button type="button" class="entity-sheet-close" onClick={props.onClose} aria-label="Close">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
@@ -514,33 +599,189 @@ function EntitySheet(props: {
 
         {/* Info */}
         <div class="entity-sheet-info">
-          <h2 class="entity-sheet-name">{props.entity.name}</h2>
+          <Show when={props.isCreating} fallback={
+            <h2 class="entity-sheet-name">{props.entity.name}</h2>
+          }>
+            <h2
+              ref={(el) => { nameRef = el; el.textContent = ''; setTimeout(() => el.focus(), 50); }}
+              class="entity-sheet-name entity-sheet-name--create"
+              contentEditable={true}
+              data-placeholder={NAME_PLACEHOLDER_MAP[selectedType()] ?? `${selectedType()} name`}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+              }}
+            />
+          </Show>
           <Show when={location()}>
             <div class="entity-sheet-location">
               <LocationIcon />
               <span>{location()}</span>
             </div>
           </Show>
-          <Show when={description()}>
-            <div class="entity-sheet-description">
-              <For each={description()!.split('\n\n')}>
-                {(para) => <p>{para}</p>}
-              </For>
-            </div>
+          <Show when={description() || props.isEditing || props.isCreating}>
+            <Show
+              when={props.isEditing}
+              fallback={
+                <div class="entity-sheet-description">
+                  <For each={description()!.split('\n\n')}>
+                    {(para) => <p>{para}</p>}
+                  </For>
+                </div>
+              }
+            >
+              <div
+                ref={(el) => { el.innerText = editableDescription(); originalEntityDescRef = el.innerText; }}
+                class="entity-sheet-description entity-sheet-description-editable"
+                contentEditable={true}
+                data-placeholder="Add a description..."
+                onFocus={(e) => { originalEntityDescRef = e.currentTarget.innerText; }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.currentTarget.innerText = originalEntityDescRef;
+                    e.currentTarget.blur();
+                  }
+                }}
+                onBlur={(e) => {
+                  const text = e.currentTarget.innerText.trim();
+                  if (text === originalEntityDescRef.trim()) return;
+                  if (props.isCreating) {
+                    setCreateDescription(text);
+                  } else {
+                    props.onEntityPatch?.(props.entity.entity_id, { description: text });
+                  }
+                }}
+              />
+            </Show>
           </Show>
         </div>
 
-        {/* Social action buttons */}
-        <Show when={links().length > 0}>
-          <div class="entity-sheet-actions">
-            <For each={links()}>
+        {/* Social action buttons / editable links */}
+        <Show when={props.isCreating} fallback={
+          <Show when={props.isEditing} fallback={
+            <Show when={links().length > 0}>
+              <div class="entity-sheet-actions">
+                <For each={links()}>
+                  {(link) => (
+                    <a class="entity-sheet-action-btn" href={link.url} target="_blank" rel="noopener noreferrer">
+                      {entityLinkIcon(link.type)}
+                      <span>{entityLinkLabel(link.type)}</span>
+                    </a>
+                  )}
+                </For>
+              </div>
+            </Show>
+          }>
+            <div class="entity-sheet-links-editor">
+              <span class="entity-sheet-links-label">Social Links</span>
+              <For each={Object.entries(currentSocialMedia())}>
+                {([key, url]) => (
+                  <div class="entity-sheet-link-row">
+                    <span class="entity-sheet-link-key">{key}</span>
+                    <input
+                      type="url"
+                      class="entity-sheet-link-input"
+                      value={url}
+                      onBlur={(e) => {
+                        const updated = { ...currentSocialMedia(), [key]: e.currentTarget.value };
+                        if (!e.currentTarget.value) delete updated[key];
+                        setEditedLinks(updated);
+                        saveSocialLinks(updated);
+                      }}
+                    />
+                    <button type="button" class="entity-sheet-link-remove" onClick={() => {
+                      const updated = { ...currentSocialMedia() };
+                      delete updated[key];
+                      setEditedLinks(updated);
+                      saveSocialLinks(updated);
+                    }}>&times;</button>
+                  </div>
+                )}
+              </For>
+              <Show when={addingLink()} fallback={
+                <button type="button" class="entity-sheet-action-btn" onClick={() => setAddingLink(true)}>+ Add link</button>
+              }>
+                <form
+                  class="entity-sheet-add-link-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const data = new FormData(e.currentTarget);
+                    const key = (data.get('key') as string)?.trim().toLowerCase();
+                    const url = (data.get('url') as string)?.trim();
+                    if (key && url) {
+                      const updated = { ...currentSocialMedia(), [key]: url };
+                      setEditedLinks(updated);
+                      saveSocialLinks(updated);
+                    }
+                    setAddingLink(false);
+                  }}
+                >
+                  <input name="key" type="text" class="entity-sheet-link-input" placeholder="Type (e.g. instagram)" autofocus
+                    onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setAddingLink(false); } }} />
+                  <input name="url" type="url" class="entity-sheet-link-input" placeholder="https://…"
+                    onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setAddingLink(false); } }} />
+                  <div class="entity-sheet-add-link-buttons">
+                    <button type="submit" class="entity-sheet-action-btn">Add</button>
+                    <button type="button" class="entity-sheet-action-btn" onClick={() => setAddingLink(false)}>Cancel</button>
+                  </div>
+                </form>
+              </Show>
+            </div>
+          </Show>
+        }>
+          {/* Create mode: simplified URL-only link input */}
+          <div class="entity-sheet-links-editor">
+            <span class="entity-sheet-links-label">Links</span>
+            <For each={createLinks()}>
               {(link) => (
-                <a class="entity-sheet-action-btn" href={link.url} target="_blank" rel="noopener noreferrer">
-                  {entityLinkIcon(link.type)}
-                  <span>{entityLinkLabel(link.type)}</span>
-                </a>
+                <div class="entity-sheet-link-row">
+                  {entityLinkIcon(link.platform)}
+                  <span class="entity-sheet-link-key">{entityLinkLabel(link.platform)}</span>
+                </div>
               )}
             </For>
+            <Show when={showLinkInput()} fallback={
+              <button
+                type="button"
+                class="entity-sheet-action-btn"
+                style="border-bottom: 1px solid rgba(31,24,20,0.08); border-radius: 0; box-shadow: none; padding-left: 0;"
+                onClick={() => setShowLinkInput(true)}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+                <span>Add a link</span>
+              </button>
+            }>
+              <input
+                type="url"
+                class="entity-sheet-link-input"
+                placeholder="Paste a link..."
+                autofocus
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const url = e.currentTarget.value.trim();
+                    if (url) {
+                      const platform = detectPlatformFromUrl(url);
+                      setCreateLinks((prev) => [...prev, { platform, url }]);
+                      e.currentTarget.value = '';
+                    }
+                  }
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setShowLinkInput(false);
+                  }
+                }}
+                onBlur={(e) => {
+                  const url = e.currentTarget.value.trim();
+                  if (url) {
+                    const platform = detectPlatformFromUrl(url);
+                    setCreateLinks((prev) => [...prev, { platform, url }]);
+                  }
+                  setShowLinkInput(false);
+                }}
+              />
+            </Show>
           </div>
         </Show>
 
@@ -594,6 +835,35 @@ function EntitySheet(props: {
           </div>
         </Show>
 
+        {/* Create button for new entity mode */}
+        <Show when={props.isCreating}>
+          <div class="entity-sheet-create-actions">
+            <button
+              type="button"
+              class="entity-sheet-action-btn entity-sheet-action-btn--primary"
+              disabled={creating()}
+              onClick={async () => {
+                const name = nameRef?.textContent?.trim();
+                if (!name) {
+                  nameRef?.focus();
+                  nameRef?.classList.add('entity-sheet-name--error');
+                  setTimeout(() => nameRef?.classList.remove('entity-sheet-name--error'), 600);
+                  return;
+                }
+                setCreating(true);
+                try {
+                  const resolvedType = ENTITY_TYPE_MAP[selectedType()] ?? selectedType();
+                  const desc = createDescription() || undefined;
+                  if (props.onCreate) await props.onCreate(name, resolvedType, { description: desc });
+                } finally {
+                  setCreating(false);
+                }
+              }}
+            >{creating() ? 'Adding...' : 'Add'}</button>
+            <button type="button" class="entity-sheet-action-btn" onClick={props.onClose}>Cancel</button>
+          </div>
+        </Show>
+
         <div class="entity-sheet-spacer" />
       </div>
     </div>
@@ -636,6 +906,63 @@ function SimilarEventRow(props: { event: EventSummary }) {
   );
 }
 
+import MediaEditModal from '@/components/MediaEditModal/MediaEditModal';
+import { POSTER_URL_SEED_PREFIX } from '@/components/MediaEditModal/useMediaEditState';
+
+// ---- Pricing Editor (inline form) ----
+
+function PricingEditor(props: {
+  pricing: PricingPayload | null;
+  draft: PricingPayload | undefined;
+  onUpdate: (p: PricingPayload) => void;
+}) {
+  const current = (): PricingPayload => props.draft ?? (props.pricing as PricingPayload) ?? {};
+  const isFree = () => current().free === true;
+
+  return (
+    <div class="event-page-pricing-editor">
+      <label class="event-page-pricing-toggle">
+        <input
+          type="checkbox"
+          checked={isFree()}
+          onChange={(e) => {
+            if (e.currentTarget.checked) {
+              props.onUpdate({ free: true });
+            } else {
+              props.onUpdate({ ...current(), free: false });
+            }
+          }}
+        />
+        <span>Free event</span>
+      </label>
+      <Show when={!isFree()}>
+        <div class="event-page-pricing-fields">
+          <input
+            type="number"
+            class="event-page-pricing-input"
+            placeholder="Price"
+            min="0"
+            step="0.01"
+            value={current().amount !== undefined ? String(current().amount) : ''}
+            onInput={(e) => {
+              const val = e.currentTarget.value;
+              const amount = val ? Number(val) : undefined;
+              props.onUpdate({ ...current(), amount, free: false });
+            }}
+          />
+          <select
+            class="event-page-pricing-currency"
+            value={current().currency ?? 'EUR'}
+            onChange={(e) => props.onUpdate({ ...current(), currency: e.currentTarget.value })}
+          >
+            <For each={Object.keys(CURRENCY_SYMBOLS)}>{(code) => <option value={code}>{code}</option>}</For>
+          </select>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
 // ---- Main EventPage ----
 
 function EventPage() {
@@ -644,17 +971,28 @@ function EventPage() {
   const { isAuthenticated } = useAuth();
   const [showShareModal, setShowShareModal] = createSignal(false);
   const [showCalendarModal, setShowCalendarModal] = createSignal(false);
-  const [showEditor, setShowEditor] = createSignal(false);
+  const [showMediaEditModal, setShowMediaEditModal] = createSignal(false);
+  const [stagedMedia, setStagedMedia] = createSignal<PosterMedia[] | null>(null);
+  const [mediaCommit, setMediaCommit] = createSignal<(() => Promise<void>) | null>(null);
+  const [pendingEntityPatches, setPendingEntityPatches] = createSignal<Record<string, EntityPatchPayload>>({});
   const [selectedEntity, setSelectedEntity] = createSignal<{ entity: Entity; isVenue: boolean } | null>(null);
+  const [creatingEntity, setCreatingEntity] = createSignal(false);
+  const [confirmRemoveEntity, setConfirmRemoveEntity] = createSignal<Entity | null>(null);
   const [fetchError, setFetchError] = createSignal<string | null>(null);
+  const [addingTag, setAddingTag] = createSignal(false);
+  let originalTitleRef = '';
+  let originalDescriptionRef = '';
 
+  const [skipCache, setSkipCache] = createSignal(false);
   const [detail, { refetch: refetchDetail }] = createResource(
     () => ({ slug: params.eventSlug, citySlug: params.citySlug ?? null, token: getAccessToken() || undefined }),
     async (input) => {
       if (!input.slug) return null;
       setFetchError(null);
       try {
-        return await fetchEventDetailBySlug(input.slug, { citySlug: input.citySlug, token: input.token });
+        const cache = skipCache() ? 'no-store' as const : undefined;
+        setSkipCache(false);
+        return await fetchEventDetailBySlug(input.slug, { citySlug: input.citySlug, token: input.token, cache });
       } catch (err) {
         setFetchError(err instanceof Error ? err.message : 'Failed to load event');
         return null;
@@ -682,10 +1020,116 @@ function EventPage() {
     { initialValue: false }
   );
 
+  // Inline edit session (replaces PulseEditor overlay)
+  function resetEditState() {
+    setShowMediaEditModal(false);
+    setStagedMedia(null);
+    setMediaCommit(null);
+    setPendingEntityPatches({});
+  }
+
+  const editSession = useEventPageEditSession(
+    detail,
+    () => detail()?.poster.poster_id,
+    {
+      onSaveSuccess: async () => {
+        resetEditState();
+        setSkipCache(true);
+        await refetchDetail();
+      },
+      navigate,
+      onCancel: resetEditState,
+    },
+  );
+
+  editSession.registerPreSaveHook(async () => {
+    const pendingMediaCommit = mediaCommit();
+    if (pendingMediaCommit) {
+      await pendingMediaCommit();
+      setMediaCommit(null);
+    }
+
+    const entityPatches = Object.entries(pendingEntityPatches());
+    if (entityPatches.length === 0) return;
+
+    const token = getAccessToken();
+    const posterId = detail()?.poster.poster_id;
+    if (!token || !posterId) {
+      throw new Error('Not authenticated');
+    }
+
+    await Promise.all(
+      entityPatches.map(([entityId, patch]) => patchEntity(posterId, entityId, patch, token))
+    );
+  });
+
+  createEffect(() => {
+    if (editSession.isEditing()) return;
+    setPendingEntityPatches({});
+    setMediaCommit(null);
+    if (!showMediaEditModal()) {
+      setStagedMedia(null);
+    }
+  });
+
+  function stageEntityPatch(entityId: string | number, patch: EntityPatchPayload) {
+    const key = String(entityId);
+    setPendingEntityPatches((previous) => ({
+      ...previous,
+      [key]: {
+        ...previous[key],
+        ...patch,
+      },
+    }));
+    editSession.markDirty();
+  }
+
   // Resolved fields from structured EventDetail — no PulseScript
-  const title = createMemo(() => detail()?.event.title ?? '');
+  const title = createMemo(() => {
+    const draftTitle = editSession.draft().title;
+    if (editSession.isEditing() && draftTitle !== undefined) return draftTitle;
+    return detail()?.event.title ?? '';
+  });
   const posterUrl = createMemo(() => detail()?.poster_url ?? '');
-  const posterMedia = createMemo(() => detail()?.poster_media ?? []);
+
+  /** Build a synthetic seed PosterMedia item from poster_url, or null if unavailable. */
+  function buildSeedItem(media: PosterMedia[]): PosterMedia | null {
+    const url = posterUrl();
+    const pid = detail()?.poster.poster_id;
+    if (!url || !pid) return null;
+    return {
+      id: `${POSTER_URL_SEED_PREFIX}original`,
+      poster_id: pid,
+      media_type: 'image' as const,
+      sort_order: -1,
+      is_primary: !media.some((m) => m.is_primary),
+      width: null,
+      height: null,
+      duration_seconds: null,
+      media_url: url,
+      preview_url: null,
+    };
+  }
+
+  const posterMedia = createMemo<PosterMedia[]>(() => {
+    const staged = stagedMedia();
+    if (editSession.isEditing() && staged !== null) return staged;
+    const media = detail()?.poster_media ?? [];
+    // Only inject seed if no real media rows exist (legacy posters without poster_media)
+    if (media.length > 0) return media;
+    const seed = buildSeedItem(media);
+    return seed ? [seed] : [];
+  });
+
+  /** Media list for the edit modal — includes seed only when no real media exists. */
+  const mediaForModal = createMemo<PosterMedia[]>(() => {
+    const staged = stagedMedia();
+    if (staged !== null) return staged;
+    const media = detail()?.poster_media ?? [];
+    if (media.length > 0) return media;
+    const seed = buildSeedItem(media);
+    return seed ? [seed] : [];
+  });
   const datetime = createMemo(() => detail()?.event.event_datetime ?? null);
   const datetimes = createMemo(() => detail()?.event.event_datetimes ?? null);
   const venueMapsUrl = createMemo(() => {
@@ -705,6 +1149,11 @@ function EventPage() {
     return `From ${formatted}`;
   });
   const tags = createMemo(() => detail() ? collectEventTags(detail()!) : []);
+  const editableTags = createMemo(() => editSession.draft().atmosphere_tags ?? detail()?.poster.atmosphere_tags ?? []);
+  const hasStatusFlags = createMemo(() => {
+    const d = detail();
+    return editSession.isEditing() || !!(d?.event.is_cancelled) || !!(d?.event.is_sold_out) || !!(d?.event.is_postponed);
+  });
   const venueName = createMemo(() => detail()?.venue?.name ?? eventSummary()?.venue_name ?? null);
   const venueCity = createMemo(() => {
     const d = detail();
@@ -724,10 +1173,32 @@ function EventPage() {
   const timeRange = createMemo(() => formatTimeRange(datetime()));
   const aboutParagraphs = createMemo(() => detail() ? extractAboutParagraphs(detail()!) : []);
   const embedUrls = createMemo(() => detail() ? extractEmbedUrls(detail()!) : []);
-  const aboutExtraParagraphs = createMemo(() => aboutParagraphs().slice(1));
-  const venue = createMemo(() => detail()?.venue ?? null);
-  const performers = createMemo(() => detail()?.performers ?? []);
+  const aboutExtraParagraphs = createMemo(() => {
+    const draftParagraphs = editSession.draft().description_paragraphs;
+    if (draftParagraphs !== undefined) return draftParagraphs;
+    return aboutParagraphs().slice(1);
+  });
+  const rawVenue = createMemo(() => detail()?.venue ?? null);
+  const rawPerformers = createMemo(() => detail()?.performers ?? []);
+  const venue = createMemo(() => {
+    const currentVenue = rawVenue();
+    if (!currentVenue) return null;
+    return applyEntityPatch(
+      currentVenue,
+      pendingEntityPatches()[String(currentVenue.entity_id)],
+    );
+  });
+  const performers = createMemo(() =>
+    rawPerformers().map((entity) =>
+      applyEntityPatch(entity, pendingEntityPatches()[String(entity.entity_id)])
+    )
+  );
   const hasEntities = createMemo(() => !!venue() || performers().length > 0);
+  const descriptionEditorValue = createMemo(() => {
+    const draftDescription = editSession.draft().description;
+    if (draftDescription !== undefined) return draftDescription;
+    return detail()?.event.description ?? aboutParagraphs()[0] ?? '';
+  });
 
   // Similar events: same city, exclude self.
   // Use citySlug from URL as primary source since venue.google_places.city is often null.
@@ -736,12 +1207,30 @@ function EventPage() {
     return createCitySlug(venueCity());
   });
 
+  // Keep a stable poster_id ref that doesn't go null during refetch loading states.
+  // This prevents similarEvents from clearing when detail() briefly becomes null.
+  const [stablePosterId, setStablePosterId] = createSignal<string | null>(null);
+  createEffect(() => {
+    const d = detail();
+    if (d?.poster.poster_id) setStablePosterId(d.poster.poster_id);
+  });
+
+  const selectedEntityModel = createMemo(() => {
+    const selected = selectedEntity();
+    if (!selected) return null;
+    const entityId = String(selected.entity.entity_id);
+    const entity = selected.isVenue
+      ? venue()
+      : performers().find((performer) => String(performer.entity_id) === entityId) ?? selected.entity;
+    return entity ? { entity, isVenue: selected.isVenue } : null;
+  });
+
   const [similarEvents] = createResource(
     () => {
-      const s = eventSummary();
-      if (!s) return null;
+      const pid = stablePosterId();
+      if (!pid) return null;
       const city = similarCity();
-      return city ? { city, excludeId: s.poster_id } : null;
+      return city ? { city, excludeId: pid } : null;
     },
     async (input) => {
       if (!input) return [];
@@ -798,18 +1287,40 @@ function EventPage() {
       <Show when={detail() || detail.loading}>
       <div class="event-page-hero">
         <div class="event-page-bound event-page-hero-inner">
-          <div class="event-page-poster">
+          <div class="event-page-poster" style={{ position: 'relative' }}>
             <Show when={detail()} fallback={
               <div class="flex items-center justify-center w-full h-full"><Spinner size="md" /></div>
             }>
-              <PosterMediaGallery
-                media={posterMedia()}
-                fallbackUrl={posterUrl()}
-                title={title()}
-                showNavigation={true}
-                surface="detail"
-                eagerFirstMedia={true}
-              />
+              <Show when={posterMedia().length > 0 || stagedMedia() === null}>
+                <PosterMediaGallery
+                  media={posterMedia()}
+                  fallbackUrl={posterUrl()}
+                  title={title()}
+                  showNavigation={true}
+                  surface="detail"
+                  eagerFirstMedia={true}
+                />
+              </Show>
+              <Show when={posterMedia().length === 0 && stagedMedia() !== null}>
+                <div class="event-page-poster-empty">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
+                  <span>No media</span>
+                </div>
+              </Show>
+              <Show when={editSession.isEditing()}>
+                <button class="media-edit-trigger" onClick={() => setShowMediaEditModal(true)}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
+                  Edit media
+                </button>
+              </Show>
             </Show>
           </div>
 
@@ -817,24 +1328,84 @@ function EventPage() {
             <Show when={detail()} fallback={<InfoSkeleton />}>
               {/* Date */}
               <div class="event-page-datetime-group">
-                <div class="event-page-date-badge">
-                  <DateBadge datetime={datetime()} datetimes={datetimes()} showTba={true} onClick={() => setShowCalendarModal(true)} />
-                </div>
-                <div class="event-page-datetime-text">
-                  <Show when={fullDate()}><span class="event-page-datetime-primary">{fullDate()}</span></Show>
-                  <Show when={timeRange()}><span class="event-page-datetime-secondary">{timeRange()}</span></Show>
-                </div>
+                <Show when={editSession.isEditing()} fallback={
+                  <>
+                    <div class="event-page-date-badge">
+                      <DateBadge datetime={datetime()} datetimes={datetimes()} showTba={true} onClick={() => setShowCalendarModal(true)} />
+                    </div>
+                    <div class="event-page-datetime-text">
+                      <Show when={fullDate()}><span class="event-page-datetime-primary">{fullDate()}</span></Show>
+                      <Show when={timeRange()}><span class="event-page-datetime-secondary">{timeRange()}</span></Show>
+                    </div>
+                  </>
+                }>
+                  <div class="event-page-date-badge">
+                    <DateBadge datetime={datetime()} datetimes={datetimes()} showTba={true} />
+                  </div>
+                  <input
+                    type="datetime-local"
+                    class="event-page-datetime-input"
+                    value={toDatetimeLocalValue(editSession.draft().event_datetime ?? datetime())}
+                    onInput={(e) => {
+                      const val = e.currentTarget.value;
+                      editSession.updateDraft('event_datetime', fromDatetimeLocalValue(val));
+                    }}
+                  />
+                </Show>
               </div>
 
-              <h1 class="event-page-title">{title()}</h1>
+              {/* Status flags */}
+              <Show when={hasStatusFlags()}>
+                <div class="event-page-status-flags">
+                  <Show when={editSession.isEditing()}>
+                    {(() => {
+                      const cancelled = () => editSession.draft().is_cancelled ?? detail()?.event.is_cancelled ?? false;
+                      const soldOut = () => editSession.draft().is_sold_out ?? detail()?.event.is_sold_out ?? false;
+                      const postponed = () => editSession.draft().is_postponed ?? detail()?.event.is_postponed ?? false;
+                      return <>
+                        <button type="button" class="event-page-status-toggle" classList={{ active: cancelled() }} onClick={() => editSession.updateDraft('is_cancelled', !cancelled())}>Cancelled</button>
+                        <button type="button" class="event-page-status-toggle" classList={{ active: soldOut() }} onClick={() => editSession.updateDraft('is_sold_out', !soldOut())}>Sold Out</button>
+                        <button type="button" class="event-page-status-toggle" classList={{ active: postponed() }} onClick={() => editSession.updateDraft('is_postponed', !postponed())}>Postponed</button>
+                      </>;
+                    })()}
+                  </Show>
+                  <Show when={!editSession.isEditing()}>
+                    <Show when={detail()?.event.is_cancelled}><span class="event-page-status-badge event-page-status-badge--cancelled">Cancelled</span></Show>
+                    <Show when={detail()?.event.is_sold_out}><span class="event-page-status-badge event-page-status-badge--sold-out">Sold Out</span></Show>
+                    <Show when={detail()?.event.is_postponed}><span class="event-page-status-badge event-page-status-badge--postponed">Postponed</span></Show>
+                  </Show>
+                </div>
+              </Show>
+
+              <h1
+                class="event-page-title"
+                contentEditable={editSession.isEditing()}
+                classList={{ 'event-page-editable': editSession.isEditing() }}
+                onFocus={(e) => { originalTitleRef = e.currentTarget.textContent ?? ''; }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.currentTarget.textContent = originalTitleRef;
+                    e.currentTarget.blur();
+                  }
+                }}
+                onBlur={(e) => { if (editSession.isEditing()) editSession.updateDraft('title', e.currentTarget.textContent ?? ''); }}
+              >{title()}</h1>
 
               {/* Venue */}
-              <Show when={venueName()}>
+              <Show when={venueName() || editSession.isEditing()}>
                 <div class="event-page-venue-row">
                   <LocationIcon class="event-page-venue-icon" />
                   <Show when={venueMapsUrl()} fallback={
-                    <><span class="event-page-venue-name">{venueName()}</span>
-                    <Show when={venueCity()}><span class="event-page-venue-city">· {venueCity()}</span></Show></>
+                    <>
+                      <span class="event-page-venue-name">{venueName()}</span>
+                      <Show when={venueCity()}>
+                        <span>·</span>
+                        <span class="event-page-venue-city">{venueCity()}</span>
+                      </Show>
+                    </>
                   }>
                     <a href={venueMapsUrl()!} target="_blank" rel="noopener noreferrer">
                       <span class="event-page-venue-name">{venueName()}</span>
@@ -845,28 +1416,106 @@ function EventPage() {
               </Show>
 
               {/* Tags */}
-              <Show when={tags().length > 0}>
+              <Show when={tags().length > 0 || editSession.isEditing()}>
                 <div class="event-page-tags">
-                  <For each={tags()}>{(tag) => <span class="event-page-tag">{tag}</span>}</For>
+                  <Show when={editSession.isEditing()} fallback={
+                    <For each={tags()}>{(tag) => <span class="event-page-tag">{tag}</span>}</For>
+                  }>
+                    <For each={editableTags()}>
+                      {(tag) => (
+                        <span class="event-page-tag event-page-tag--editable">
+                          {tag}
+                          <button type="button" class="event-page-tag-remove" onClick={() => {
+                            const current = editableTags();
+                            editSession.updateDraft('atmosphere_tags', current.filter((t) => t !== tag));
+                          }}>&times;</button>
+                        </span>
+                      )}
+                    </For>
+                    <Show when={addingTag()} fallback={
+                      <button type="button" class="event-page-tag event-page-tag--add" onClick={() => setAddingTag(true)}>+ Add tag</button>
+                    }>
+                      <form
+                        class="event-page-tag-form"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const value = (new FormData(e.currentTarget).get('tag') as string)?.trim();
+                          if (value) editSession.updateDraft('atmosphere_tags', [...editableTags(), value]);
+                          setAddingTag(false);
+                        }}
+                      >
+                        <input
+                          name="tag"
+                          type="text"
+                          class="event-page-tag-input"
+                          placeholder="Add tag…"
+                          autofocus
+                          onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setAddingTag(false); } }}
+                          onBlur={() => setAddingTag(false)}
+                        />
+                      </form>
+                    </Show>
+                  </Show>
                 </div>
               </Show>
 
-              {/* Description (desktop only per Paper design) */}
-              <Show when={aboutParagraphs().length > 0}>
-                <p
-                  class="event-page-description"
-                  innerHTML={renderInlineMarkdown(aboutParagraphs()[0])}
-                  onClick={handleEntityRefClick}
-                  onKeyDown={handleEntityRefKeyDown}
+              {/* Description (first paragraph from about text) — editable in-place in edit mode */}
+              <Show when={editSession.isEditing()} fallback={
+                <Show when={aboutParagraphs().length > 0}>
+                  <p
+                    class="event-page-description"
+                    innerHTML={renderInlineMarkdown(aboutParagraphs()[0])}
+                    onClick={handleEntityRefClick}
+                    onKeyDown={handleEntityRefKeyDown}
+                  />
+                </Show>
+              }>
+                <div
+                  ref={(el) => { el.innerText = descriptionEditorValue(); originalDescriptionRef = el.innerText; }}
+                  class="event-page-description event-page-editable"
+                  contentEditable={true}
+                  data-placeholder="Add event description..."
+                  onFocus={(e) => { originalDescriptionRef = e.currentTarget.innerText; }}
+                  onInput={(e) => editSession.updateDraft('description', e.currentTarget.innerText)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      e.currentTarget.innerText = originalDescriptionRef;
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  onBlur={(e) => editSession.updateDraft('description', e.currentTarget.innerText.trim())}
                 />
               </Show>
 
-              {/* Pricing + Actions */}
-              <Show when={pricingLabel()}>
-                <span class="event-page-pricing">{pricingLabel()}</span>
+              {/* Pricing */}
+              <Show when={editSession.isEditing()} fallback={
+                <Show when={pricingLabel()}>
+                  <span class="event-page-pricing">{pricingLabel()}</span>
+                </Show>
+              }>
+                <PricingEditor
+                  pricing={detail()?.event.pricing as PricingPayload | null}
+                  draft={editSession.draft().pricing as PricingPayload | undefined}
+                  onUpdate={(p) => editSession.updateDraft('pricing', p as Record<string, unknown>)}
+                />
               </Show>
+
+              {/* Ticketing URL — underline input on its own line in edit mode */}
+              <Show when={editSession.isEditing()}>
+                <input
+                  type="url"
+                  class="event-page-ticketing-underline"
+                  placeholder="Ticketing URL (e.g. eventbrite.com)"
+                  value={editSession.draft().ticketing_url ?? detail()?.poster.ticketing_url ?? ''}
+                  onInput={(e) => editSession.updateDraft('ticketing_url', e.currentTarget.value)}
+                />
+              </Show>
+
               <div class="event-page-actions">
-                <Show when={ticketingUrl()}>
+                {/* Ticketing URL — pill button in view mode */}
+                <Show when={!editSession.isEditing() && ticketingUrl()}>
                   <a class="event-page-btn-primary" href={ticketingUrl()!} target="_blank" rel="noopener noreferrer">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M16.5 6v.75m0 3v.75m0 3v.75m0 3V18m-9-5.25h5.25M7.5 15h3M3.375 5.25c-.621 0-1.125.504-1.125 1.125v3.026a2.999 2.999 0 010 5.198v3.026c0 .621.504 1.125 1.125 1.125h17.25c.621 0 1.125-.504 1.125-1.125v-3.026a2.999 2.999 0 010-5.198V6.375c0-.621-.504-1.125-1.125-1.125H3.375z" />
@@ -874,20 +1523,49 @@ function EventPage() {
                     Score Tickets
                   </a>
                 </Show>
-                <Show when={detail()}>
-                  <LikeButton posterId={detail()!.poster.poster_id} class="event-page-btn-secondary" />
-                </Show>
-                <button type="button" class="event-page-btn-secondary" onClick={() => setShowShareModal(true)}>
-                  <ShareIcon /><span>Share</span>
-                </button>
-                <Show when={canEdit()}>
-                  <button type="button" class="event-page-btn-secondary" onClick={() => setShowEditor(true)}>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="m16.862 4.487 1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
-                      <path d="M19.5 7.125 16.862 4.487" />
-                    </svg>
-                    <span>Edit</span>
+                <Show when={!editSession.isEditing()}>
+                  <Show when={detail()}>
+                    <LikeButton posterId={detail()!.poster.poster_id} class="event-page-btn-secondary" />
+                  </Show>
+                  <button type="button" class="event-page-btn-secondary" onClick={() => setShowShareModal(true)}>
+                    <ShareIcon /><span>Share</span>
                   </button>
+                  <Show when={canEdit()}>
+                    <button type="button" class="event-page-btn-secondary" onClick={() => editSession.enterEditMode()}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="m16.862 4.487 1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" />
+                        <path d="M19.5 7.125 16.862 4.487" />
+                      </svg>
+                      <span>Edit</span>
+                    </button>
+                  </Show>
+                </Show>
+                <Show when={editSession.isEditing()}>
+                  <div class="event-page-edit-actions">
+                    <ErrorMessage
+                      message={editSession.errorMessage()}
+                      variant="banner"
+                      class="event-page-save-error"
+                    />
+                    <button
+                      type="button"
+                      class="event-page-btn-primary"
+                      onClick={() => void editSession.save()}
+                      disabled={editSession.status() === 'saving' || !editSession.dirty()}
+                    >
+                      {editSession.status() === 'saving' ? 'Saving...' : 'Save'}
+                    </button>
+                    <button
+                      type="button"
+                      class="event-page-btn-secondary"
+                      onClick={() => {
+                        resetEditState();
+                        editSession.exitEditMode();
+                      }}
+                    >
+                      <span>Cancel</span>
+                    </button>
+                  </div>
                 </Show>
               </div>
             </Show>
@@ -901,21 +1579,47 @@ function EventPage() {
         <div class="event-page-bound event-page-content-inner">
           <div class="event-page-main">
             {/* About — paragraphs 2+ from header, plus Spotify/SoundCloud embeds */}
-            <Show when={aboutExtraParagraphs().length > 0 || embedUrls().length > 0}>
+            <Show when={aboutExtraParagraphs().length > 0 || embedUrls().length > 0 || editSession.isEditing()}>
               <div class="event-page-section">
                 <span class="event-page-section-label">About this event</span>
-                <div
-                  class="event-page-section-body event-page-about-prose"
-                  onClick={handleEntityRefClick}
-                  onKeyDown={handleEntityRefKeyDown}
-                >
-                  <For each={aboutExtraParagraphs()}>
-                    {(para) => <p innerHTML={renderInlineMarkdown(para)} />}
-                  </For>
-                  <For each={embedUrls()}>
-                    {(url) => <EmbedIframe url={url} />}
-                  </For>
-                </div>
+                <Show when={editSession.isEditing()} fallback={
+                  <div
+                    class="event-page-section-body event-page-about-prose"
+                    onClick={handleEntityRefClick}
+                    onKeyDown={handleEntityRefKeyDown}
+                  >
+                    <For each={aboutExtraParagraphs()}>
+                      {(para) => <p innerHTML={renderInlineMarkdown(para)} />}
+                    </For>
+                    <For each={embedUrls()}>
+                      {(url) => <EmbedIframe url={url} />}
+                    </For>
+                  </div>
+                }>
+                  <div class="event-page-section-body event-page-about-prose">
+                    <div
+                      ref={(el) => {
+                        el.innerText = aboutExtraParagraphs().join('\n\n');
+                      }}
+                      class="event-page-about-editor event-page-editable"
+                      contentEditable={true}
+                      data-placeholder="Add more details about this event..."
+                      onInput={(e) => {
+                        const text = e.currentTarget.innerText.trim();
+                        const paragraphs = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+                        editSession.updateDraft('description_paragraphs', paragraphs);
+                      }}
+                      onBlur={(e) => {
+                        const text = e.currentTarget.innerText.trim();
+                        const paragraphs = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+                        editSession.updateDraft('description_paragraphs', paragraphs);
+                      }}
+                    />
+                    <For each={embedUrls()}>
+                      {(url) => <EmbedIframe url={url} />}
+                    </For>
+                  </div>
+                </Show>
               </div>
             </Show>
 
@@ -924,21 +1628,45 @@ function EventPage() {
               <div class="event-page-section">
                 <span class="event-page-section-label">Program</span>
                 <div class="event-page-section-body">
-                  <p>
-                    Featuring {performers().map((p) => p.name).join(', ')}
-                    {venueName() ? ` at ${venueName()}.` : '.'}
-                  </p>
+                  <p innerHTML={renderInlineMarkdown(
+                    detail()?.event.lineup_text
+                      ?? `Featuring ${performers().map((p) => p.name).join(', ')}${venueName() ? ` at ${venueName()}.` : '.'}`
+                  )} />
                 </div>
               </div>
             </Show>
 
             {/* People & Places */}
-            <Show when={hasEntities()}>
+            <Show when={hasEntities() || editSession.isEditing()}>
               <div class="event-page-section">
-                <span class="event-page-section-label">People & Places</span>
+                <div class="event-page-section-header-row">
+                  <span class="event-page-section-label">People & Places</span>
+                  <Show when={editSession.isEditing()}>
+                    <button
+                      type="button"
+                      class="entity-sheet-action-btn"
+                      onClick={() => setCreatingEntity(true)}
+                    >+ Add</button>
+                  </Show>
+                </div>
                 <div class="event-page-entities">
                   <Show when={venue()}><EntityRow entity={venue()!} isVenue={true} onClick={() => setSelectedEntity({ entity: venue()!, isVenue: true })} /></Show>
-                  <For each={performers()}>{(p) => <EntityRow entity={p} onClick={() => setSelectedEntity({ entity: p, isVenue: false })} />}</For>
+                  <For each={performers()}>{(p) => (
+                    <div class="event-page-entity-row-wrapper">
+                      <EntityRow entity={p} onClick={() => setSelectedEntity({ entity: p, isVenue: false })} />
+                      <Show when={editSession.isEditing()}>
+                        <button
+                          type="button"
+                          class="event-page-entity-remove"
+                          title="Remove"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setConfirmRemoveEntity(p);
+                          }}
+                        >&times;</button>
+                      </Show>
+                    </div>
+                  )}</For>
                 </div>
               </div>
             </Show>
@@ -959,17 +1687,23 @@ function EventPage() {
 
       {/* Error or not found — clean centered state */}
       <Show when={!detail() && !detail.loading}>
-        <div class="flex flex-col items-center justify-center flex-1 py-24 gap-5" style="min-height: 50vh">
-          <Show when={fetchError()} fallback={
-            <span class="font-mono text-xs tracking-widest uppercase" style="color: #B8ADA3; letter-spacing: 0.12em">Event not found</span>
-          }>
-            <span class="font-mono text-xs tracking-widest uppercase" style="color: #B8ADA3; letter-spacing: 0.12em">Something went wrong</span>
-            <button type="button" class="event-page-btn-secondary" onClick={() => void refetchDetail()}>Retry</button>
-          </Show>
-          <button type="button" class="event-page-back-btn" onClick={handleBack}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
-            Back to events
-          </button>
+        <div class="event-page-empty">
+          <div class="event-page-empty-icon">
+            <CompassIcon />
+          </div>
+          <span class="event-page-empty-heading">{fetchError() ? 'Something went wrong' : 'Event not found'}</span>
+          <span class="event-page-empty-body">{fetchError() ? "We couldn't load this event." : 'This event may have been removed, renamed, or the link you followed might be outdated.'}</span>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center;">
+            <Show when={fetchError()}>
+              <button type="button" class="event-page-empty-cta" onClick={() => refetchDetail()}>
+                Retry
+              </button>
+            </Show>
+            <button type="button" class="event-page-empty-cta" onClick={handleBack}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
+              Back to events
+            </button>
+          </div>
         </div>
       </Show>
 
@@ -978,24 +1712,98 @@ function EventPage() {
         <ShareModal open={showShareModal()} onOpenChange={setShowShareModal} event={eventSummary()!} />
         <CalendarModal open={showCalendarModal()} onOpenChange={setShowCalendarModal} event={eventSummary()!} detail={detail()} />
       </Show>
-      <Show when={showEditor() && detail()}>
-        <PulseEditor
-          posterId={detail()!.poster.poster_id}
-          initialContent={detail()!.poster.compiled_pulse_script ?? ''}
-          onClose={() => setShowEditor(false)}
-          onSaveSuccess={() => { void refetchDetail(); }}
-          isPublished={eventSummary()?.published !== false}
-        />
-      </Show>
-      <Show when={selectedEntity()}>
+      <Show when={selectedEntityModel()}>
         <EntitySheet
-          entity={selectedEntity()!.entity}
-          isVenue={selectedEntity()!.isVenue}
+          entity={selectedEntityModel()!.entity}
+          isVenue={selectedEntityModel()!.isVenue}
+          isEditing={editSession.isEditing()}
           onClose={() => setSelectedEntity(null)}
-          relatedEvents={similarEvents()}
-          pulseScript={detail()?.poster.compiled_pulse_script}
+          onEntityPatch={stageEntityPatch}
+          relatedEvents={
+            selectedEntityModel()!.isVenue
+              ? similarEvents().filter((e) =>
+                  e.venue_name?.toLowerCase() === selectedEntityModel()!.entity.name.toLowerCase()
+                )
+              : similarEvents()
+          }
         />
       </Show>
+      <Show when={creatingEntity()}>
+        <EntitySheet
+          entity={{
+            entity_id: 'new',
+            name: '',
+            entity_type: 'Artist',
+            confidence: null,
+            is_musical: true,
+            description: null,
+            event_role: null,
+            social_media: null,
+            google_places: null,
+            spotify: null,
+            soundcloud: null,
+            google_kg: null,
+            enriched_at: null,
+          }}
+          isEditing={true}
+          isCreating={true}
+          onClose={() => setCreatingEntity(false)}
+          onCreate={async (name, entityType, opts) => {
+            const token = getAccessToken();
+            const pid = detail()?.poster.poster_id;
+            if (!token || !pid) return;
+            try {
+              await addEntity(pid, { name, entity_type: entityType, description: opts?.description }, token);
+              setCreatingEntity(false);
+              editSession.markDirty();
+              await refetchDetail();
+            } catch (err) {
+              setCreatingEntity(false);
+              showError(err instanceof Error ? err.message : 'Failed to add entity');
+            }
+          }}
+        />
+      </Show>
+      <Show when={detail()}>
+        <MediaEditModal
+          open={showMediaEditModal()}
+          onOpenChange={setShowMediaEditModal}
+          posterId={detail()!.poster.poster_id}
+          media={mediaForModal()}
+          onMediaDirty={() => editSession.markDirty()}
+          registerCommit={(commit) => storeSignalValue(setMediaCommit, commit)}
+          onStagePreview={setStagedMedia}
+          onClearPreview={() => {
+            setStagedMedia(null);
+            setMediaCommit(null);
+          }}
+        />
+      </Show>
+
+      <ConfirmDialog
+        open={!!confirmRemoveEntity()}
+        onOpenChange={(open) => { if (!open) setConfirmRemoveEntity(null); }}
+        title="Remove entity"
+        description={`Remove "${confirmRemoveEntity()?.name ?? ''}" from this event?`}
+        confirmText="Remove"
+        variant="danger"
+        onConfirm={() => {
+          const entity = confirmRemoveEntity();
+          const token = getAccessToken();
+          const pid = detail()?.poster.poster_id;
+          if (!entity || !token || !pid) return;
+          void (async () => {
+            try {
+              await removeEntity(pid, entity.entity_id, token);
+              setConfirmRemoveEntity(null);
+              editSession.markDirty();
+              await refetchDetail();
+            } catch (err) {
+              showError(err instanceof Error ? err.message : 'Failed to remove entity');
+            }
+          })();
+        }}
+      />
 
       <Footer />
     </div>

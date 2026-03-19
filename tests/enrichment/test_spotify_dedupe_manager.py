@@ -1,6 +1,6 @@
 """Tests for spotify dedupe manager primitives."""
 
-from local_pulse.pipeline.enrichment.compiler.spotify_dedupe import SpotifyEmbedManager
+from local_pulse.pipeline.enrichment.copywriter.spotify_dedupe import SpotifyEmbedManager
 
 
 class TestSpotifyEmbedManager:

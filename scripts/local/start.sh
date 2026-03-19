@@ -29,21 +29,7 @@ clear_port() {
 }
 
 resolve_local_postgres_port() {
-    if [ -n "${LOCAL_POSTGRES_PORT:-}" ]; then
-        return 0
-    fi
-
-    local candidate
-    for candidate in 55432 55433 55434; do
-        if ! port_listening "${candidate}"; then
-            export LOCAL_POSTGRES_PORT="${candidate}"
-            return 0
-        fi
-    done
-
-    echo -e "${RED}No free local Postgres port found in 55432-55434.${NC}"
-    echo "  Set LOCAL_POSTGRES_PORT explicitly and retry."
-    exit 1
+    export LOCAL_POSTGRES_PORT="${LOCAL_POSTGRES_PORT:-55432}"
 }
 
 port_listening() {

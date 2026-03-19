@@ -70,6 +70,7 @@ class Entity(FrontendBaseModel):
     soundcloud: Any | None = None  # JSONB can come as dict or string
     google_kg: Any | None = None  # JSONB can come as dict or string
     enriched_at: datetime | None = None
+    urls: list[dict[str, Any]] | None = None  # Curated display links
 
 
 class Event(FrontendBaseModel):
@@ -149,6 +150,13 @@ class Event(FrontendBaseModel):
     is_multi_day: bool = False
     is_series_instance: bool = False
     series_name: str | None = None
+    # Structured enrichment fields (from copywriter)
+    description_paragraphs: list[str] | None = None
+    genre_tags: list[str] | None = None
+    vibe_tags: list[str] | None = None
+    type_tags: list[str] | None = None
+    lineup_text: str | None = None
+    embed_urls: list[dict[str, Any]] | None = None
 
 
 class PosterMedia(FrontendBaseModel):
@@ -235,7 +243,6 @@ class Poster(FrontendBaseModel):
     vision_completed_at: datetime | None = None
     enriched_at: datetime | None = None
     uploaded_by: str | None = None
-    compiled_pulse_script: str | None = None
 
 
 class EventDetail(FrontendBaseModel):

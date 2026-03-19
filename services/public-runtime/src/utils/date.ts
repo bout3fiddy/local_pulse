@@ -138,3 +138,32 @@ export function formatShortDate(dateStr: string | null): string {
   const date = toUtcDateForDisplay(dateStr);
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
+
+/** Convert an ISO datetime string to the YYYY-MM-DDTHH:mm format expected by <input type="datetime-local">. */
+export function toDatetimeLocalValue(iso: string | null | undefined): string {
+  if (!iso) return '';
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+  } catch { return ''; }
+}
+
+/** Interpret a datetime-local value as UTC and return an ISO-8601 string. */
+export function fromDatetimeLocalValue(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(value);
+  if (!match) return null;
+
+  const [, year, month, day, hour, minute] = match;
+  return new Date(
+    Date.UTC(
+      Number(year),
+      Number(month) - 1,
+      Number(day),
+      Number(hour),
+      Number(minute),
+    ),
+  ).toISOString();
+}

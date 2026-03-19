@@ -14,7 +14,8 @@ logger = logging.getLogger(__name__)
 
 METRIC_KEYS: Final[set[str]] = {
     "invalid_json",
-    "compile_failures",
+    "copywriter_failures",
+    "copywriter_parse_failures",
     "duplicate_pubsub",
     "duplicate_spotify_embed",
 }

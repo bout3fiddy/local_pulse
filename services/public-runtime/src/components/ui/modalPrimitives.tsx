@@ -10,7 +10,7 @@ export const MODAL_SIZE_CLASS: Record<ModalSize, string> = {
 };
 
 export const MODAL_SURFACE_BASE_CLASS =
-  'modal-content w-full border border-border bg-bg-primary rounded';
+  'modal-content w-full border border-border bg-bg-primary';
 
 export function buildModalSurfaceClass(options: {
   size: ModalSize;

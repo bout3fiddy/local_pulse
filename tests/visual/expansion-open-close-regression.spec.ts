@@ -17,8 +17,8 @@ async function findEventWithSpotifyEmbed(
 
     const detailRes = await request.get(`${baseURL}/api/events/${posterId}`);
     if (!detailRes.ok()) continue;
-    const detail = (await detailRes.json()) as { poster?: { compiled_pulse_script?: string | null } };
-    const script = detail.poster?.compiled_pulse_script ?? "";
+    const detail = (await detailRes.json()) as { poster?: { poster_text?: string | null } };
+    const script = detail.poster?.poster_text ?? "";
     if (/spotify\.com/i.test(script)) {
       return { posterId };
     }

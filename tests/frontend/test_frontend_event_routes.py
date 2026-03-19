@@ -138,7 +138,7 @@ async def test_get_spa_event_detail_by_slug_returns_404(monkeypatch: pytest.Monk
     monkeypatch.setattr(event_routes.db, "get_event_by_slug", AsyncMock(return_value=None))
 
     with pytest.raises(HTTPException) as exc:
-        await event_routes.get_spa_event_detail_by_slug("event-slug", city_slug="amsterdam", _user_email=None)
+        await event_routes.get_spa_event_detail_by_slug("event-slug", city_slug="amsterdam", user_email=None)
 
     assert exc.value.status_code == 404
 
@@ -153,10 +153,14 @@ async def test_get_spa_event_detail_by_slug_serializes_response(monkeypatch: pyt
     response = await event_routes.get_spa_event_detail_by_slug(
         "event-slug",
         city_slug="amsterdam",
-        _user_email=None,
+        user_email=None,
     )
 
-    get_event_by_slug_mock.assert_awaited_once_with(city_slug="amsterdam", event_slug="event-slug")
+    get_event_by_slug_mock.assert_awaited_once_with(
+        city_slug="amsterdam",
+        event_slug="event-slug",
+        owner_email=None,
+    )
     assert response.status_code == 200
     assert b'"pid":"p1"' in response.body
     assert response.headers.get("Cache-Control") == route_constants.build_cache_control(
@@ -170,10 +174,35 @@ async def test_get_spa_event_detail_by_slug_handles_errors(monkeypatch: pytest.M
     monkeypatch.setattr(event_routes.db, "get_event_by_slug", AsyncMock(side_effect=RuntimeError("boom")))
 
     with pytest.raises(HTTPException) as exc_info:
-        await event_routes.get_spa_event_detail_by_slug("event-slug", city_slug=None, _user_email=None)
+        await event_routes.get_spa_event_detail_by_slug("event-slug", city_slug=None, user_email=None)
 
     assert exc_info.value.status_code == 500
     assert exc_info.value.detail == "Failed to load event"
+
+
+@pytest.mark.asyncio
+async def test_get_spa_event_detail_by_slug_disables_shared_cache_for_owner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    event_detail = SimpleNamespace(poster=SimpleNamespace(poster_id="p1"))
+    monkeypatch.setattr(
+        event_routes.db,
+        "get_event_by_slug",
+        AsyncMock(return_value=event_detail),
+    )
+    monkeypatch.setattr(
+        event_routes,
+        "serialize_event_detail",
+        lambda detail, log_context=None: {"pid": "p1"},
+    )
+
+    response = await event_routes.get_spa_event_detail_by_slug(
+        "event-slug",
+        city_slug="amsterdam",
+        user_email="owner@example.com",
+    )
+
+    assert response.headers.get("Cache-Control") == event_routes.PRIVATE_EVENT_DETAIL_CACHE_CONTROL
 
 
 @pytest.mark.asyncio

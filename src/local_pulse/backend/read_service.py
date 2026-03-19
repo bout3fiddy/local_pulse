@@ -17,7 +17,6 @@ AVAILABLE_DETAIL_SECTIONS = [
     "performers",
     "venue",
     "media",
-    "pulse_script",
     "links",
 ]
 
@@ -126,15 +125,6 @@ class EventDetailSectionsView:
             "event_page_url": event_page_url if isinstance(event_page_url, str) else None,
         }
 
-    def pulse_script_section(self, *, max_chars: int) -> dict[str, Any]:
-        pulse_script = self.poster.get("compiled_pulse_script")
-        script_text = pulse_script if isinstance(pulse_script, str) else None
-        truncated_text, truncated = truncate_text(script_text, max_chars=max_chars)
-        return {
-            "text": truncated_text,
-            "truncated": truncated,
-        }
-
 
 async def search_event_cards(
     *,
@@ -173,9 +163,7 @@ async def get_event_summary_payload(poster_id: str) -> dict[str, Any] | None:
     if detail is None:
         return None
 
-    detail_payload = serialize_event_detail(
-        detail, include_private=False, log_context="public.summary"
-    )
+    detail_payload = serialize_event_detail(detail, include_private=False)
     return {
         "poster_id": poster_id,
         "title": detail.event.title,
@@ -194,7 +182,7 @@ async def get_event_detail_payload(
     poster_id: str,
     sections: list[str],
     max_detail_sections: int,
-    max_detail_text_chars: int,
+    max_detail_text_chars: int,  # noqa: ARG001
 ) -> dict[str, Any] | None:
     """Fetch sectioned event detail with bounded text payloads."""
     if len(sections) > max_detail_sections:
@@ -204,7 +192,7 @@ async def get_event_detail_payload(
     if detail is None:
         return None
 
-    serialized = serialize_event_detail(detail, include_private=False, log_context="public.detail")
+    serialized = serialize_event_detail(detail, include_private=False)
     frontend_url = build_event_frontend_url_from_detail(detail)
     sections_view = EventDetailSectionsView.from_serialized(serialized)
     section_payload: dict[str, Any] = {}
@@ -222,10 +210,6 @@ async def get_event_detail_payload(
             section_payload["media"] = sections_view.media
         elif section == "links":
             section_payload["links"] = sections_view.links_section(frontend_url=frontend_url)
-        elif section == "pulse_script":
-            section_payload["pulse_script"] = sections_view.pulse_script_section(
-                max_chars=max_detail_text_chars
-            )
 
     return {
         "poster_id": poster_id,

@@ -33,6 +33,3 @@ MAX_PLACE_ID_LENGTH = 255
 
 # Performer entity limits
 MAX_PERFORMER_NAME_LENGTH = 200
-
-# Compilation output
-MAX_PULSE_SCRIPT_LENGTH = 100_000

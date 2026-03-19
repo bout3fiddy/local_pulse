@@ -6,8 +6,14 @@ import AvatarPicker from '@/components/onboarding/AvatarPicker';
 import { MAX_CITIES, MIN_CITIES } from '@/constants/onboarding';
 import { useAvatarCrop } from '@/hooks/useAvatarCrop';
 import { useCityInput } from '@/hooks/useCityInput';
+import { LEGAL_CONTACT_EMAIL } from '@/content/legal/constants';
 import { updateUserProfile, uploadUserAvatar } from '@/lib/api/users';
+import { safeGetItem, safeSetItem } from '@/lib/safeStorage';
 import { getAccessToken, useAuth } from '@/stores/auth';
+
+type ModalTab = 'profile' | 'privacy';
+
+const ANALYTICS_STORAGE_KEY = 'lp_analytics_consent';
 
 interface OnboardingModalProps {
   open: boolean;
@@ -64,12 +70,18 @@ function resolveDisplayAvatarUrl(
   return profileAvatarUrl;
 }
 
+function readAnalyticsConsent(): boolean {
+  return safeGetItem(ANALYTICS_STORAGE_KEY) !== 'false';
+}
+
 function OnboardingModal(props: OnboardingModalProps) {
   const { profile, refreshProfile } = useAuth();
+  const [activeTab, setActiveTab] = createSignal<ModalTab>('profile');
   const [displayName, setDisplayName] = createSignal('');
   const [saving, setSaving] = createSignal(false);
   const [errorMessage, setErrorMessage] = createSignal<string | null>(null);
   const [avatarRemoved, setAvatarRemoved] = createSignal(false);
+  const [analyticsEnabled, setAnalyticsEnabled] = createSignal(readAnalyticsConsent());
   const cityInput = useCityInput({
     maxCities: MAX_CITIES,
     onFocusInput: () => cityInputRef?.focus(),
@@ -89,6 +101,8 @@ function OnboardingModal(props: OnboardingModalProps) {
     setErrorMessage(null);
     avatarCrop.removeAvatar();
     setAvatarRemoved(false);
+    setActiveTab('profile');
+    setAnalyticsEnabled(readAnalyticsConsent());
   };
 
   createEffect(
@@ -153,6 +167,17 @@ function OnboardingModal(props: OnboardingModalProps) {
     }
   };
 
+  const handlePrivacySave = () => {
+    safeSetItem(ANALYTICS_STORAGE_KEY, analyticsEnabled() ? 'true' : 'false');
+    props.onOpenChange(false);
+  };
+
+  const handleDeleteMyData = () => {
+    if (typeof window === 'undefined') return;
+    const subject = encodeURIComponent('Delete my data');
+    window.location.href = `mailto:${LEGAL_CONTACT_EMAIL}?subject=${subject}`;
+  };
+
   const handleCropSave = async () => {
     try {
       await avatarCrop.saveCrop();
@@ -182,102 +207,184 @@ function OnboardingModal(props: OnboardingModalProps) {
         onOpenChange={handleModalOpenChange}
         contentClass={contentClass()}
       >
-        <div class="flex items-center justify-between px-6 py-4">
-          <h2 class="modal-section-title">
-            Tell us about you
-          </h2>
+        {/* Tab bar */}
+        <div class="onboarding-tabs">
           <button
             type="button"
-            onClick={() => handleModalOpenChange(false)}
-            class="close-btn"
-            aria-label="Close"
-          />
+            class="onboarding-tab"
+            classList={{ 'onboarding-tab--active': activeTab() === 'profile' }}
+            onClick={() => setActiveTab('profile')}
+          >
+            Profile
+          </button>
+          <button
+            type="button"
+            class="onboarding-tab"
+            classList={{ 'onboarding-tab--active': activeTab() === 'privacy' }}
+            onClick={() => setActiveTab('privacy')}
+          >
+            Privacy
+          </button>
         </div>
-        <p class="modal-subtitle onboarding-subtitle">
-          Add your name, cities you're interested in, and an optional avatar.
-        </p>
 
-        <div class="flex-1 overflow-y-auto">
-          <div class="onboarding-body">
-            <ErrorMessage message={errorMessage()} variant="banner" color="magenta" />
-
-            <div class="onboarding-profile-row">
-              <AvatarPicker
-                avatarUrl={displayedAvatarUrl}
-                onOpenFilePicker={avatarCrop.openFilePicker}
-                onRemoveAvatar={handleRemoveAvatar}
+        {/* ── Profile tab ── */}
+        <Show when={activeTab() === 'profile'}>
+          <div class="onboarding-header">
+            <div class="onboarding-header-row">
+              <h2 class="onboarding-title">Tell us about you</h2>
+              <button
+                type="button"
+                onClick={() => handleModalOpenChange(false)}
+                class="close-btn"
+                aria-label="Close"
               />
+            </div>
+            <p class="onboarding-desc">
+              Personalize your experience so we can recommend events near you.
+            </p>
+          </div>
 
-              <div class="onboarding-profile-fields">
-                <div class="onboarding-field">
-                  <label class="onboarding-label" for="display-name">
-                    Display name <span class="onboarding-required">*</span>
-                  </label>
-                  <input
-                    id="display-name"
-                    type="text"
-                    class="onboarding-input"
-                    value={displayName()}
-                    placeholder="Your name"
-                    onInput={(e) => setDisplayName(e.currentTarget.value)}
-                  />
-                </div>
+          <div class="flex-1 overflow-y-auto">
+            <div class="onboarding-body">
+              <ErrorMessage message={errorMessage()} variant="banner" color="magenta" />
 
-                <div class="onboarding-field">
-                  <label class="onboarding-label">
-                    Cities <span class="onboarding-hint">({cityInput.cities().length}/{MAX_CITIES})</span>
-                  </label>
-                  <div class="onboarding-tags-input">
-                    <For each={cityInput.cities()}>
-                      {(city) => (
-                        <span class="onboarding-tag">
-                          {city}
-                          <button
-                            type="button"
-                            class="onboarding-tag-remove"
-                            onClick={() => cityInput.removeCity(city)}
-                            aria-label={`Remove ${city}`}
-                          >
-                            ×
-                          </button>
-                        </span>
-                      )}
-                    </For>
-                    <Show when={cityInput.cities().length < MAX_CITIES}>
-                      <input
-                        ref={cityInputRef}
-                        type="text"
-                        class="onboarding-tags-field"
-                        value={cityInput.cityInput()}
-                        placeholder={
-                          cityInput.cities().length === 0 ? 'Type a city and press Enter' : 'Add another...'
-                        }
-                        onInput={(e) => cityInput.setCityInput(e.currentTarget.value)}
-                        onKeyDown={handleCityFieldKeyDown}
-                      />
-                    </Show>
-                  </div>
+              <div class="onboarding-avatar-center">
+                <AvatarPicker
+                  avatarUrl={displayedAvatarUrl}
+                  onOpenFilePicker={avatarCrop.openFilePicker}
+                  onRemoveAvatar={handleRemoveAvatar}
+                />
+              </div>
+
+              <div class="onboarding-field" style={{ "padding-top": "20px" }}>
+                <label class="onboarding-label" for="display-name">
+                  Display name <span class="onboarding-required">*</span>
+                </label>
+                <input
+                  id="display-name"
+                  type="text"
+                  class="onboarding-input"
+                  value={displayName()}
+                  placeholder="Your name"
+                  onInput={(e) => setDisplayName(e.currentTarget.value)}
+                />
+              </div>
+
+              <div class="onboarding-field">
+                <label class="onboarding-label">
+                  Cities <span class="onboarding-hint">({cityInput.cities().length}/{MAX_CITIES})</span>
+                </label>
+                <div class="onboarding-tags-input">
+                  <For each={cityInput.cities()}>
+                    {(city) => (
+                      <span class="onboarding-tag">
+                        {city}
+                        <button
+                          type="button"
+                          class="onboarding-tag-remove"
+                          onClick={() => cityInput.removeCity(city)}
+                          aria-label={`Remove ${city}`}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    )}
+                  </For>
+                  <Show when={cityInput.cities().length < MAX_CITIES}>
+                    <input
+                      ref={cityInputRef}
+                      type="text"
+                      class="onboarding-tags-field"
+                      value={cityInput.cityInput()}
+                      placeholder={
+                        cityInput.cities().length === 0 ? 'Type a city and press Enter' : 'Add another...'
+                      }
+                      onInput={(e) => cityInput.setCityInput(e.currentTarget.value)}
+                      onKeyDown={handleCityFieldKeyDown}
+                    />
+                  </Show>
                 </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <div class="flex-shrink-0">
-          <div class="onboarding-actions">
-            <Button variant="ghost" onClick={() => handleModalOpenChange(false)} disabled={saving()}>
-              Not now
-            </Button>
-            <Button
-              variant="action"
-              onClick={handleSave}
-              loading={saving()}
-              disabled={!canSave() || saving()}
-            >
-              Save profile
-            </Button>
+          <div class="flex-shrink-0">
+            <div class="onboarding-actions">
+              <Button variant="ghost" onClick={() => handleModalOpenChange(false)} disabled={saving()}>
+                Not now
+              </Button>
+              <Button
+                variant="action"
+                onClick={handleSave}
+                loading={saving()}
+                disabled={!canSave() || saving()}
+              >
+                Save profile
+              </Button>
+            </div>
           </div>
-        </div>
+        </Show>
+
+        {/* ── Privacy tab ── */}
+        <Show when={activeTab() === 'privacy'}>
+          <div class="onboarding-header">
+            <div class="onboarding-header-row">
+              <h2 class="onboarding-title">Privacy settings</h2>
+              <button
+                type="button"
+                onClick={() => handleModalOpenChange(false)}
+                class="close-btn"
+                aria-label="Close"
+              />
+            </div>
+            <p class="onboarding-privacy-desc">
+              We never share your data with third parties. Your data stays anonymous and you can delete it anytime.
+            </p>
+          </div>
+
+          <div class="flex-1 overflow-y-auto">
+            <div class="consent-body">
+              <div class="consent-row">
+                <div class="consent-row-content">
+                  <div class="consent-title">Analytics</div>
+                  <div class="consent-description">
+                    Help us improve with anonymous usage data.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class={`consent-toggle ${analyticsEnabled() ? 'consent-toggle--on' : ''}`}
+                  onClick={() => setAnalyticsEnabled(!analyticsEnabled())}
+                  role="switch"
+                  aria-checked={analyticsEnabled()}
+                  aria-label="Analytics consent"
+                >
+                  <span class="consent-toggle-thumb" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex-shrink-0">
+            <div class="consent-actions">
+              <button
+                type="button"
+                class="consent-delete-btn"
+                onClick={handleDeleteMyData}
+              >
+                Delete my data
+              </button>
+              <div class="consent-actions-right">
+                <Button variant="ghost" onClick={() => handleModalOpenChange(false)}>
+                  Cancel
+                </Button>
+                <Button variant="action" onClick={handlePrivacySave}>
+                  Save
+                </Button>
+              </div>
+            </div>
+          </div>
+        </Show>
       </ModalShell>
 
       <AvatarCropModal avatarCrop={avatarCrop} onSaveCrop={() => void handleCropSave()} />

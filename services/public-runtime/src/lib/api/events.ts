@@ -1,5 +1,6 @@
 import type { EventsResponse, EventsQuery, EventDetail } from '@/types/event';
 import { api } from './client';
+import { sanitizeFilename } from './draftNormalization';
 import {
   optionalAuthHeadersFromToken,
   requireAuthHeadersFromToken,
@@ -71,14 +72,177 @@ export async function fetchEventDetailsBatch(
   });
 }
 
+/** Structured partial update for a published event. */
+export interface EventPatchPayload {
+  title?: string;
+  description?: string;
+  description_paragraphs?: string[];
+  event_datetime?: string | null;
+  location?: string;
+  ticketing_url?: string;
+  pricing?: Record<string, unknown>;
+  is_cancelled?: boolean;
+  is_sold_out?: boolean;
+  is_postponed?: boolean;
+  atmosphere_tags?: string[];
+  overall_theme?: string;
+  venue_city?: string;
+  genre_tags?: string[];
+  vibe_tags?: string[];
+  type_tags?: string[];
+  lineup_text?: string;
+}
+
+/**
+ * Apply a structured patch to a published event.
+ * Returns the refreshed EventDetail after mutation.
+ */
+export async function patchEventDetail(
+  posterId: string,
+  patch: EventPatchPayload,
+  token: string
+): Promise<EventDetail> {
+  return api.patch<EventDetail>(`/events/${posterId}`, patch, {
+    headers: requireAuthHeadersFromToken(token),
+    timeout: 30000,
+  });
+}
+
+// ---- Entity CRUD ----
+
+export interface AddEntityPayload {
+  name: string;
+  entity_type: string;
+  description?: string;
+}
+
+export interface AddEntityResponse {
+  status: string;
+  entity_id: number | null;
+}
+
+export async function addEntity(
+  posterId: string,
+  payload: AddEntityPayload,
+  token: string
+): Promise<AddEntityResponse> {
+  return api.post<AddEntityResponse>(`/events/${posterId}/entities`, payload, {
+    headers: requireAuthHeadersFromToken(token),
+  });
+}
+
+export async function removeEntity(
+  posterId: string,
+  entityId: number | string,
+  token: string
+): Promise<{ status: string }> {
+  return api.delete<{ status: string }>(`/events/${posterId}/entities/${entityId}`, {
+    headers: requireAuthHeadersFromToken(token),
+  });
+}
+
+// ---- Published-poster media mutations ----
+
+export interface PosterMediaResponse {
+  id: string;
+  poster_id: string;
+  media_type: 'image' | 'video';
+  sort_order: number;
+  is_primary: boolean;
+  width: number | null;
+  height: number | null;
+  duration_seconds: number | null;
+  media_url: string | null;
+  preview_url: string | null;
+}
+
+function buildMediaFormData(
+  file: File,
+  options: { media_type: 'image' | 'video'; sort_order: number; is_primary: boolean },
+): FormData {
+  const safeFile = new File([file], sanitizeFilename(file.name), {
+    type: file.type || 'application/octet-stream',
+  });
+  const formData = new FormData();
+  formData.append('file', safeFile);
+  formData.append('media_type', options.media_type);
+  formData.append('sort_order', String(options.sort_order));
+  formData.append('is_primary', options.is_primary ? 'true' : 'false');
+  return formData;
+}
+
+export async function uploadPosterMedia(
+  posterId: string,
+  file: File,
+  options: { media_type: 'image' | 'video'; sort_order: number; is_primary: boolean },
+  token: string
+): Promise<PosterMediaResponse> {
+  return api.upload<PosterMediaResponse>(`/poster/${posterId}/media`, buildMediaFormData(file, options), {
+    headers: requireAuthHeadersFromToken(token),
+    timeout: 60000,
+  });
+}
+
+export async function replacePosterMedia(
+  posterId: string,
+  mediaId: string,
+  file: File,
+  options: { media_type: 'image' | 'video'; sort_order: number; is_primary: boolean },
+  token: string
+): Promise<PosterMediaResponse> {
+  return api.upload<PosterMediaResponse>(`/poster/${posterId}/media/${mediaId}/replace`, buildMediaFormData(file, options), {
+    headers: requireAuthHeadersFromToken(token),
+    timeout: 60000,
+  });
+}
+
+export interface MediaSyncItem {
+  id: string;
+  sort_order: number;
+  is_primary: boolean;
+}
+
+export async function syncPosterMedia(
+  posterId: string,
+  media: MediaSyncItem[],
+  token: string
+): Promise<void> {
+  await api.put(`/poster/${posterId}/media`, { media }, {
+    headers: requireAuthHeadersFromToken(token),
+  });
+}
+
+export async function deletePosterMedia(
+  posterId: string,
+  mediaId: string,
+  token: string
+): Promise<void> {
+  await api.delete(`/poster/${posterId}/media/${mediaId}`, {
+    headers: requireAuthHeadersFromToken(token),
+  });
+}
+
+/** Unified entity patch by ID: description, event_role, social_media. */
+export interface EntityPatchPayload {
+  description?: string;
+  event_role?: string;
+  social_media?: Record<string, string>;
+}
+
+export async function patchEntity(
+  posterId: string,
+  entityId: string | number,
+  patch: EntityPatchPayload,
+  token: string
+): Promise<void> {
+  await api.patch(`/poster/${posterId}/entity/${entityId}`, patch, {
+    headers: requireAuthHeadersFromToken(token),
+  });
+}
+
 export interface CanEditResponse {
   can_edit: boolean;
   reason: string;
-}
-
-export interface SavePulseScriptResponse {
-  status: 'success' | 'error';
-  poster_id: string;
 }
 
 export async function checkCanEdit(posterId: string, token: string): Promise<CanEditResponse> {
@@ -103,21 +267,6 @@ export async function fetchPosterStatus(posterId: string, token: string): Promis
   return api.get<PosterStatus>(`/poster/${posterId}/status`, {
     headers: requireAuthHeadersFromToken(token),
   });
-}
-
-export async function savePulseScript(
-  posterId: string,
-  content: string,
-  token: string
-): Promise<SavePulseScriptResponse> {
-  return api.put<SavePulseScriptResponse>(
-    `/events/${posterId}/pulse-script`,
-    { compiled_pulse_script: content },
-    {
-      headers: requireAuthHeadersFromToken(token),
-      timeout: 60000,
-    }
-  );
 }
 
 export interface UserPoster {

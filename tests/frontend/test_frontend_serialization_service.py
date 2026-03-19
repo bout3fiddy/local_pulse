@@ -29,7 +29,6 @@ def _build_event_detail() -> EventDetail:
         vision_completed_at=None,
         enriched_at=None,
         uploaded_by="user@example.com",
-        compiled_pulse_script="<script>alert(1)</script><p>OK</p>",
     )
 
     event = Event(
@@ -68,16 +67,6 @@ def test_event_detail_serializer_excludes_uploaded_by() -> None:
 
     assert "uploaded_by" not in result["poster"]
     assert result["poster_media"] == []
-
-
-def test_event_detail_serializer_sanitizes_pulse_script() -> None:
-    detail = _build_event_detail()
-
-    result = serialize_event_detail(detail)
-
-    compiled = result["poster"].get("compiled_pulse_script")
-    assert compiled is not None
-    assert "<script" not in compiled
 
 
 def test_event_summary_serializer_uses_shared_datetime_helpers() -> None:

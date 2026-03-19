@@ -12,6 +12,7 @@
     flex-wrap: nowrap;
     align-items: center;
     justify-content: center;
+    justify-content: safe center;
     gap: 8px;
     margin-top: 0;
     margin-bottom: 2rem;
@@ -36,6 +37,7 @@
     z-index: 0;
     opacity: 0;
     min-height: var(--event-filter-chip-height);
+    box-shadow: 0 1px 3px rgba(178, 73, 31, 0.2);
   }
 
   .event-filter-indicator--ready {

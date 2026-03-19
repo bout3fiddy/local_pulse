@@ -11,7 +11,6 @@
 ## Critical guardrails
 
 - Keep this root file concise; put deep domain guidance in scoped `AGENTS.md` files and `.agents/repo-context/*`.
-- MAK-236 namespace cutover is complete: use `local_pulse.*` imports only; `apps.*` is deprecated and must not be reintroduced.
 - Do not hardcode location/language/event-specific business logic; keep behavior general-purpose and model-driven where needed.
 - Dedupe is metadata-first in ingestion (`StructuredDedupeService`); do not reintroduce model-service or embedding-runtime dependencies.
 - Runtime topology is two app containers (`frontend` unified public runtime + `enrichment-worker`); do not reintroduce dedicated ingestion/mcp services.

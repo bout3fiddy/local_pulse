@@ -39,7 +39,6 @@ from local_pulse.shared.entity_limits import (  # noqa: F401
     MAX_LOCATION_HINT_LENGTH,
     MAX_PERFORMER_NAME_LENGTH,
     MAX_PLACE_ID_LENGTH,
-    MAX_PULSE_SCRIPT_LENGTH,
     MAX_TAG_LENGTH,
     MAX_URL_LENGTH,
     MAX_VENUE_ADDRESS_LENGTH,

@@ -7,9 +7,7 @@ export {
   fetchEventDetail,
   checkCanEdit,
   fetchPosterStatus,
-  savePulseScript,
   type CanEditResponse,
   type PosterStatus,
-  type SavePulseScriptResponse,
 } from './events';
 export { uploadIngestionMedia, fetchMediaBlob, type IngestionUploadResponse } from './uploads';

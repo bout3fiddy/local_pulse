@@ -2,7 +2,7 @@
 HTML/Markdown Sanitization Utilities.
 
 Provides server-side sanitization to prevent XSS attacks when storing
-and serving user-generated content like compiled_pulse_script.
+and serving user-generated content.
 
 Uses bleach for HTML sanitization with a strict allowlist approach.
 
@@ -194,34 +194,3 @@ def _log_content_modification(original: str, sanitized: str, *, log_context: str
         len(original),
         len(sanitized),
     )
-
-
-def sanitize_pulse_script(content: str | None, log_context: str = "") -> str | None:
-    """
-    Sanitize compiled Pulse Script content to prevent XSS.
-
-    Uses bleach with a strict allowlist to remove any HTML/JS that could
-    be used for XSS attacks. The Pulse Script is Markdown that may contain
-    some safe HTML for formatting.
-
-    @type content: Optional[str]
-    @param content: Raw Pulse Script content (Markdown with optional HTML)
-
-    @type log_context: str
-    @param log_context: Context string for logging (e.g., poster_id)
-
-    @rtype: Optional[str]
-    @return: Sanitized content safe for storage and rendering
-    """
-    normalized_content = _coerce_content(content)
-    if normalized_content is None:
-        return None
-    if not normalized_content.strip():
-        return normalized_content
-
-    policy = DEFAULT_SANITIZER_POLICY
-    _log_suspicious_content(normalized_content, log_context=log_context, policy=policy)
-    sanitized = _sanitize_with_policy(normalized_content, policy)
-    postprocessed = _postprocess_sanitized_content(sanitized, policy=policy)
-    _log_content_modification(normalized_content, postprocessed, log_context=log_context)
-    return postprocessed

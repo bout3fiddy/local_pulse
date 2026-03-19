@@ -109,7 +109,6 @@ describe('createEventSummaryFromDetail', () => {
         vision_status: null,
         vision_completed_at: null,
         enriched_at: null,
-        compiled_pulse_script: null,
       },
       event: {
         event_id: 'event-9',

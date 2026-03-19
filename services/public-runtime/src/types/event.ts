@@ -22,6 +22,7 @@ export interface Entity {
   soundcloud: SoundCloudData | null;
   google_kg: Record<string, unknown> | null;
   enriched_at: string | null;
+  urls?: Array<{ type: string; url: string }> | null;
 }
 
 /**
@@ -140,6 +141,12 @@ export interface Event {
   overall_theme?: string | null;
   genres?: string[] | null;
   moods?: string[] | null;
+  description_paragraphs?: string[] | null;
+  genre_tags?: string[] | null;
+  vibe_tags?: string[] | null;
+  type_tags?: string[] | null;
+  lineup_text?: string | null;
+  embed_urls?: Array<{ url: string; platform: string; context?: string }> | null;
 }
 
 export interface PricingSummary {
@@ -172,7 +179,6 @@ export interface Poster {
   vision_completed_at: string | null;
   enriched_at: string | null;
   uploaded_by?: string | null;
-  compiled_pulse_script: string | null;
 }
 
 export interface PosterMedia {

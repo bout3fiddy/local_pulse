@@ -1,7 +1,8 @@
 import { Show, type Component } from 'solid-js';
 import { SearchIcon } from '@/components/icons';
 import SearchInputField from '@/components/ui/SearchInputField';
-import { SEARCH_PLACEHOLDER } from './searchConstants';
+import { useMobile } from '@/hooks/useMobile';
+import { SEARCH_PLACEHOLDER, SEARCH_PLACEHOLDER_MOBILE } from './searchConstants';
 
 interface LandingHeroProps {
   query: string;
@@ -13,6 +14,9 @@ interface LandingHeroProps {
 }
 
 const LandingHero: Component<LandingHeroProps> = (props) => {
+  const isMobile = useMobile();
+  const placeholder = () => isMobile() ? SEARCH_PLACEHOLDER_MOBILE : SEARCH_PLACEHOLDER;
+
   const handleSubmit = (e: Event) => {
     e.preventDefault();
     props.onSearchSubmit();
@@ -35,7 +39,7 @@ const LandingHero: Component<LandingHeroProps> = (props) => {
               context="hero"
               value={props.query}
               class="hero-search-input"
-              placeholder={SEARCH_PLACEHOLDER}
+              placeholder={placeholder()}
               onInput={props.onSearchInput}
               onSubmit={props.onSearchSubmit}
             />

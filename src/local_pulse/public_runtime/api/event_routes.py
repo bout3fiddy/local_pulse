@@ -32,6 +32,7 @@ from local_pulse.shared.auth import get_optional_user
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+PRIVATE_EVENT_DETAIL_CACHE_CONTROL = "private, no-store"
 
 
 class BatchEventsRequest(BaseModel):
@@ -109,6 +110,12 @@ def _events_cache_control() -> str:
     )
 
 
+def _event_detail_cache_control(user_email: str | None) -> str:
+    if user_email:
+        return PRIVATE_EVENT_DETAIL_CACHE_CONTROL
+    return _events_cache_control()
+
+
 @router.post("/api/events/batch")
 async def get_events_batch(request: BatchEventsRequest) -> JSONResponse:
     """
@@ -125,10 +132,7 @@ async def get_events_batch(request: BatchEventsRequest) -> JSONResponse:
         for poster_id, event_detail in events.items():
             if not event_detail:
                 continue
-            result[poster_id] = serialize_event_detail(
-                event_detail,
-                log_context=f"POST /api/events/batch poster_id={poster_id}",
-            )
+            result[poster_id] = serialize_event_detail(event_detail)
         return result
 
     def _to_batch_response(result: dict[str, dict[str, Any]]) -> JSONResponse:
@@ -261,17 +265,17 @@ async def get_spa_event_detail(
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")
 
-        response_data = serialize_event_detail(
-            event_detail,
-            log_context=f"GET /api/events/{poster_id}",
-        )
+        response_data = serialize_event_detail(event_detail)
 
         logger.info(
             "📡 SPA API: Returning event detail for %s (%s performers)",
             poster_id,
             len(response_data.get("performers", [])),
         )
-        return json_with_cache(response_data, cache_control=_events_cache_control())
+        return json_with_cache(
+            response_data,
+            cache_control=_event_detail_cache_control(user_email),
+        )
 
     return await run_timed_json_route(
         fetch_data=_fetch_event_detail,
@@ -287,29 +291,38 @@ async def get_spa_event_detail(
 async def get_spa_event_detail_by_slug(
     event_slug: str,
     city_slug: str | None = Query(default=None, max_length=120),
-    _user_email: str | None = Depends(get_optional_user_email),
+    user_email: str | None = Depends(get_optional_user_email),
 ) -> JSONResponse:
-    """Get event detail for SPA deep links using canonical event slug resolution."""
+    """Get event detail for SPA deep links using canonical event slug resolution.
+
+    Owner-aware: when an authenticated owner visits their own event page,
+    the detail response may include owner-only poster states (e.g. enriched
+    but not yet compiled).
+    """
 
     async def _fetch_event_detail_by_slug() -> Any:
-        return await db.get_event_by_slug(city_slug=city_slug, event_slug=event_slug)
+        return await db.get_event_by_slug(
+            city_slug=city_slug,
+            event_slug=event_slug,
+            owner_email=user_email,
+        )
 
     def _to_detail_by_slug_response(event_detail: Any) -> JSONResponse:
         if not event_detail:
             raise HTTPException(status_code=404, detail="Event not found")
 
         poster_id = event_detail.poster.poster_id
-        response_data = serialize_event_detail(
-            event_detail,
-            log_context=f"GET /api/events/by-slug/{event_slug}",
-        )
+        response_data = serialize_event_detail(event_detail)
 
         logger.info(
             "📡 SPA API: Returning slug-resolved event detail for %s (%s performers)",
             poster_id,
             len(response_data.get("performers", [])),
         )
-        return json_with_cache(response_data, cache_control=_events_cache_control())
+        return json_with_cache(
+            response_data,
+            cache_control=_event_detail_cache_control(user_email),
+        )
 
     return await run_timed_json_route(
         fetch_data=_fetch_event_detail_by_slug,

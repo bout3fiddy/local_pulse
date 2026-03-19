@@ -85,11 +85,11 @@ USER UPLOADS POSTER IMAGE
          │
          ▼
 ┌─────────────────────────────────────────────────────────────┐
-│ 4. COMPILATION                                              │
-│    - Pulse Script generated (markdown summary)              │
-│    - `posters.compiled_pulse_script` updated                │
+│ 4. COPYWRITING                                              │
+│    - Event copy generated (structured + markdown)           │
+│    - `posters.compiled_pulse_script` updated (archive)      │
 │    - `posters.search_blob` updated for search               │
-│    - Written by: services/enrichment-worker/compiler/pulse_compiler.py │
+│    - Written by: src/local_pulse/pipeline/enrichment/copywriter/copywriter_agent.py │
 └─────────────────────────────────────────────────────────────┘
          │
          ▼
@@ -151,7 +151,7 @@ user_profiles (id)
 - `apps/ingestion/core/combined_processor.py` - Creates initial record
 - `services/enrichment-worker/pre_enrichment.py` - Updates vision status
 - `services/enrichment-worker/deep_enrichment.py` - Updates enrichment status
-- `services/enrichment-worker/compiler/pulse_compiler.py` - Writes compiled_pulse_script, search_blob
+- `src/local_pulse/pipeline/enrichment/copywriter/copywriter_agent.py` - Writes compiled_pulse_script, search_blob
 
 **Read by:**
 - `services/public-runtime/database.py` - Main queries for display
@@ -168,7 +168,8 @@ user_profiles (id)
 | `status` | TEXT | `pending_enrichment` → `enriched` → `compiled` |
 | `vision_status` | TEXT | `pending_vision` → `completed` |
 | `extracted_text` | TEXT | OCR text from poster |
-| `compiled_pulse_script` | TEXT | Final markdown summary |
+| `compiled_pulse_script` | TEXT | Final markdown summary (archive, see copywriter_version) |
+| `copywriter_version` | TEXT | `NULL` = legacy markdown, `structured_v1` = new structured output |
 | `search_blob` | JSONB | Searchable metadata for landing page |
 | `search_tsv` | TSVECTOR | Generated full-text search vector for `search_blob.full_text` |
 | `search_tsv_simple` | TSVECTOR | Generated language-agnostic full-text search vector for `search_blob.full_text` (`simple` config) |
@@ -179,12 +180,12 @@ user_profiles (id)
 | `compiled_at` | TIMESTAMP | When compilation completed |
 
 **Notes:**
-- Summary HTML is not stored in the database; the UI derives summaries from `compiled_pulse_script`.
+- Summary HTML is not stored in the database; the UI derives summaries from structured event fields.
 
 **Status Values:**
 - `pending_enrichment` - Just uploaded, waiting for processing
 - `enriched` - AI processing complete
-- `compiled` - Pulse script generated, ready to display
+- `compiled` - Copywriter output generated, ready to display
 - `failed` - Processing failed (see `failed_reason`)
 
 ---
@@ -216,6 +217,12 @@ user_profiles (id)
 | `pricing` | JSONB | Ticket prices |
 | `is_recurring` | BOOLEAN | Has multiple dates? |
 | `is_multi_day` | BOOLEAN | Festival/multi-day event? |
+| `description_paragraphs` | TEXT[] | Additional about-section paragraphs after the hook |
+| `genre_tags` | TEXT[] | Genre tags (e.g., `techno`, `house`) |
+| `vibe_tags` | TEXT[] | Vibe/mood tags (e.g., `underground`, `intimate`) |
+| `type_tags` | TEXT[] | Event type tags (e.g., `club night`, `festival`) |
+| `lineup_text` | TEXT | Formatted lineup text |
+| `embed_urls` | JSONB | Embed URLs with platform and context metadata |
 
 ---
 
@@ -246,6 +253,7 @@ user_profiles (id)
 | `google_places` | JSONB | Venue data (address, coords, etc.) |
 | `social_media` | JSONB | Social links |
 | `confidence` | NUMERIC | AI confidence score (0-1) |
+| `urls` | JSONB | Curated display links (bandcamp, website, etc.) |
 
 **Entity Types:**
 - `performer` - Musical artist, DJ, band
@@ -266,7 +274,7 @@ user_profiles (id)
 - `services/enrichment-worker/pre_enrichment.py`
 
 **Read by:**
-- `services/enrichment-worker/compiler/pulse_compiler.py`
+- `src/local_pulse/pipeline/enrichment/copywriter/copywriter_agent.py`
 - `services/public-runtime/api/edit_routes.py`
 
 **Columns:**

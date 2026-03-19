@@ -89,7 +89,7 @@ class EnrichmentDomain(BaseModel):
     scraper_model: str | None
     matcher_model: str | None
     multimodal_model: str | None
-    compiler_max_tokens: int
+    copywriter_max_tokens: int
     scraper_max_tokens: int
     vision_max_tokens: int
     openrouter_max_retries: int

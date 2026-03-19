@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  fromDatetimeLocalValue,
   formatSingleDate,
   getDateBadgeData,
   formatShortDate,
@@ -7,6 +8,7 @@ import {
   formatCompactDate,
   formatTime,
   formatTime2Digit,
+  toDatetimeLocalValue,
 } from './date';
 
 describe('date utils', () => {
@@ -104,6 +106,20 @@ describe('date utils', () => {
 
       expect(time).toMatch(/\d{1,2}:\d{2}/);
       expect(time2).toMatch(/\d{2}:\d{2}/);
+    });
+  });
+
+  describe('datetime-local helpers', () => {
+    it('formats UTC datetimes without applying the local timezone offset', () => {
+      expect(toDatetimeLocalValue('2025-06-15T12:34:00Z')).toBe('2025-06-15T12:34');
+      expect(toDatetimeLocalValue('2025-06-15T12:34:00+02:00')).toBe('2025-06-15T10:34');
+    });
+
+    it('parses datetime-local values back to UTC ISO strings', () => {
+      expect(fromDatetimeLocalValue('2025-06-15T12:34')).toBe('2025-06-15T12:34:00.000Z');
+      expect(fromDatetimeLocalValue('2025-06-15T12:34:00')).toBe('2025-06-15T12:34:00.000Z');
+      expect(fromDatetimeLocalValue('2025-06-15T12:34:00.000')).toBe('2025-06-15T12:34:00.000Z');
+      expect(fromDatetimeLocalValue('')).toBeNull();
     });
   });
 });

@@ -80,7 +80,7 @@ vi.mock('@/components/OnboardingModal', () => ({
 }));
 
 vi.mock('@/components/ProfileMenu', () => ({
-  default: (props: { displayName: string }) => (
+  default: (props: { displayName: string; email?: string }) => (
     <div data-testid="profile-menu">{props.displayName}</div>
   ),
 }));

@@ -59,7 +59,6 @@ def _build_mock_poster(poster_id: str, now: datetime) -> Poster:
         ticketing_url=None,
         enriched_at=now,
         uploaded_by=None,
-        compiled_pulse_script=None,
     )
 
 
@@ -119,7 +118,7 @@ def build_event_detail_from_search_blob(
         poster_id=poster_id,
         search_blob=search_blob,
     )
-    event = _build_event_from_search_blob(search_blob, poster_id=poster_id)
+    event = _build_event_from_search_blob(search_blob, poster_id=poster_id, row=poster_row)
 
     return _build_event_detail(
         poster=poster,
@@ -301,6 +300,11 @@ def _build_entity(row: asyncpg.Record) -> Entity:
         is_venue_or_event=is_venue_or_event,
     )
 
+    urls_raw = row.get("urls")
+    urls = parse_json_field(urls_raw) if urls_raw is not None else None
+    if urls is not None and not isinstance(urls, list):
+        urls = None
+
     return Entity(
         entity_id=str(row["entity_id"]),
         name=row["name"],
@@ -315,6 +319,7 @@ def _build_entity(row: asyncpg.Record) -> Entity:
         soundcloud=soundcloud,
         google_kg=google_kg,
         enriched_at=row.get("enriched_at"),
+        urls=urls,
     )
 
 
@@ -358,7 +363,6 @@ def _build_poster_from_row(
         ticketing_url=ticketing_url,
         enriched_at=row.get("enriched_at"),
         uploaded_by=row.get("uploaded_by"),
-        compiled_pulse_script=row.get("compiled_pulse_script"),
     )
 
 
@@ -366,6 +370,7 @@ def _build_event_from_search_blob(
     search_blob: dict[str, Any],
     *,
     poster_id: str,
+    row: Any = None,
 ) -> Event:
     event_datetime = parse_event_datetime(search_blob)
     event_datetimes = parse_event_datetimes(search_blob)
@@ -379,10 +384,17 @@ def _build_event_from_search_blob(
     raw_title = search_blob.get("title") or "Event"
     title = html.unescape(str(raw_title))
 
+    # Read structured enrichment fields from the joined event row (if available)
+    embed_urls_raw = row.get("event_embed_urls") if row is not None else None
+    embed_urls = parse_json_field(embed_urls_raw) if embed_urls_raw is not None else None
+    if embed_urls is not None and not isinstance(embed_urls, list):
+        embed_urls = None
+
     return Event(
         event_id=poster_id,
         title=title,
-        description=None,
+        description=(row.get("event_description") if row is not None else None)
+        or search_blob.get("description"),
         schedule=None,
         event_datetime=event_datetime,
         event_datetimes=event_datetimes,
@@ -395,9 +407,15 @@ def _build_event_from_search_blob(
         is_multi_day=search_blob.get("is_multi_day", False),
         is_series_instance=False,
         series_name=None,
-        is_cancelled=False,
-        is_sold_out=False,
-        is_postponed=False,
+        is_cancelled=search_blob.get("is_cancelled", False),
+        is_sold_out=search_blob.get("is_sold_out", False),
+        is_postponed=search_blob.get("is_postponed", False),
+        description_paragraphs=row.get("description_paragraphs") if row is not None else None,
+        genre_tags=row.get("genre_tags") if row is not None else None,
+        vibe_tags=row.get("vibe_tags") if row is not None else None,
+        type_tags=row.get("type_tags") if row is not None else None,
+        lineup_text=row.get("lineup_text") if row is not None else None,
+        embed_urls=embed_urls,
     )
 
 
@@ -410,6 +428,11 @@ def _build_event_from_rows(event_row: asyncpg.Record) -> Event:
             event_row.get("all_event_datetimes") or event_row.get("event_datetimes")
         )
         title = html.unescape(str(event_row["title"]))
+
+        embed_urls_raw = event_row.get("embed_urls")
+        embed_urls = parse_json_field(embed_urls_raw) if embed_urls_raw is not None else None
+        if embed_urls is not None and not isinstance(embed_urls, list):
+            embed_urls = None
 
         return Event(
             event_id=str(event_row["event_id"]),
@@ -430,6 +453,12 @@ def _build_event_from_rows(event_row: asyncpg.Record) -> Event:
             is_cancelled=event_row.get("is_cancelled", False),
             is_sold_out=event_row.get("is_sold_out", False),
             is_postponed=event_row.get("is_postponed", False),
+            description_paragraphs=event_row.get("description_paragraphs"),
+            genre_tags=event_row.get("genre_tags"),
+            vibe_tags=event_row.get("vibe_tags"),
+            type_tags=event_row.get("type_tags"),
+            lineup_text=event_row.get("lineup_text"),
+            embed_urls=embed_urls,
         )
 
     return Event(
