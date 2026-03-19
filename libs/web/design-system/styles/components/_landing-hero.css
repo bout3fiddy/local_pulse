@@ -13,6 +13,7 @@
     color: var(--color-fg-secondary);
     line-height: 1.1;
     text-align: center;
+    text-shadow: var(--skeuo-text-emboss);
   }
 
   @media (max-width: 640px) {
@@ -196,7 +197,8 @@
      LANDING PAGE LAYOUT
      ------------------------------------------ */
   .landing-page {
-    @apply relative min-h-screen;
+    @apply relative;
+    min-height: 100svh;
     background: var(--color-bg-secondary);
   }
 
@@ -245,21 +247,18 @@
   /* Mobile stacking for search row */
   @media (max-width: 640px) {
     .hero-search-pill {
-      width: 100%;
+      width: calc(100% / 0.88);
       height: auto;
       padding: 6px 6px 6px 16px;
       gap: 8px;
+      transform: scale(0.88);
+      transform-origin: center top;
+      margin-bottom: -6px;
     }
 
-    /* Prevent iOS focus zoom/viewport drift on search fields. */
+    /* Keep >= 16px to prevent iOS auto-zoom on focus. */
     .hero-search-input {
       font-size: 16px;
-    }
-
-    .hero-btn-explore {
-      height: 34px;
-      padding: 0 16px;
-      font-size: 11px;
     }
   }
 
