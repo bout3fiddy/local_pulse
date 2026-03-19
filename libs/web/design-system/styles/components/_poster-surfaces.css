@@ -79,6 +79,7 @@
 
   .poster-media-gallery {
     @apply relative w-full h-full;
+    touch-action: pan-y;
   }
 
   .poster-media-track {
@@ -97,11 +98,9 @@
   }
 
   /* Card surface: disable scroll-snap scrolling, keep programmatic auto-scroll.
-     touch-action: pan-y allows vertical gestures (pull-to-refresh) to pass
-     through to the browser; horizontal swipes are handled by JS. */
+     Horizontal swipes are handled by JS touch handlers on the gallery. */
   .poster-card .poster-media-track {
     overflow-x: hidden;
-    touch-action: pan-y;
   }
 
   .poster-media-item {

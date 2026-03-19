@@ -261,11 +261,10 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   });
 
   // Touch swipe support (works even with overflow-x: hidden on card surfaces).
-  // Short horizontal swipes (50-150px) navigate the gallery.
-  // Longer swipes (>150px) are ignored so the browser can handle
-  // back/forward navigation gestures.
-  const SWIPE_MIN = 50;
-  const SWIPE_MAX = 150;
+  // Horizontal swipes > 50px that are dominant over vertical navigate the gallery.
+  // Pull-to-refresh works via touch-action: pan-y on the gallery container.
+  // Browser back/forward edge gestures are handled natively by the OS.
+  const SWIPE_THRESHOLD = 50;
   let touchStartX = 0;
   let touchStartY = 0;
 
@@ -277,11 +276,7 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   const handleTouchEnd = (e: TouchEvent) => {
     const dx = e.changedTouches[0].clientX - touchStartX;
     const dy = e.changedTouches[0].clientY - touchStartY;
-    const absDx = Math.abs(dx);
-    const absDy = Math.abs(dy);
-    // Short horizontal swipe: gallery navigation
-    // Long swipe or vertical-dominant: let browser handle (back/forward, pull-to-refresh)
-    if (absDx >= SWIPE_MIN && absDx <= SWIPE_MAX && absDx > absDy * 1.5) {
+    if (Math.abs(dx) > SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy) * 1.5) {
       moveBy(dx < 0 ? 1 : -1);
     }
   };
