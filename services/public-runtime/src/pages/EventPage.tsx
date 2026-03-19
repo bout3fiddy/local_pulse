@@ -1146,7 +1146,8 @@ function EventPage() {
     if (!formatted) return null;
     if (formatted === 'FREE') return 'Free';
     if (formatted.includes(' - ')) return formatted;
-    return `From ${formatted}`;
+    if (/^[\d€$£¥₹]/.test(formatted)) return `From ${formatted}`;
+    return formatted;
   });
   const tags = createMemo(() => detail() ? collectEventTags(detail()!) : []);
   const editableTags = createMemo(() => editSession.draft().atmosphere_tags ?? detail()?.poster.atmosphere_tags ?? []);
