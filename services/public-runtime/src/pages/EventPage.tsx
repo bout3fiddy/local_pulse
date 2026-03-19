@@ -1,4 +1,4 @@
-import { Show, For, createEffect, createMemo, createResource, createSignal } from 'solid-js';
+import { Show, For, createEffect, createMemo, createResource, createSignal, onCleanup } from 'solid-js';
 import { useParams, useNavigate, A } from '@solidjs/router';
 import type { EventDetail, EventSummary, Entity, PosterMedia } from '@/types/event';
 import { fetchEventDetailBySlug, fetchEvents, patchEntity, addEntity, removeEntity } from '@/lib/api/events';
@@ -476,6 +476,20 @@ function EntitySheet(props: {
   };
   const [selectedType, setSelectedType] = createSignal(props.entity.entity_type || 'Artist');
   const [typeDropdownOpen, setTypeDropdownOpen] = createSignal(false);
+  let dropdownRef: HTMLDivElement | undefined;
+
+  // Close dropdown on outside click
+  createEffect(() => {
+    if (!typeDropdownOpen()) return;
+    const handleClick = (e: MouseEvent) => {
+      if (dropdownRef && !dropdownRef.contains(e.target as Node)) {
+        setTypeDropdownOpen(false);
+      }
+    };
+    document.addEventListener('click', handleClick, true);
+    onCleanup(() => document.removeEventListener('click', handleClick, true));
+  });
+
   const [creating, setCreating] = createSignal(false);
   const [createLinks, setCreateLinks] = createSignal<Array<{ platform: string; url: string }>>([]);
   const [showLinkInput, setShowLinkInput] = createSignal(false);
@@ -519,7 +533,7 @@ function EntitySheet(props: {
         {/* Header */}
         <div class="entity-sheet-header">
           <Show when={!props.isCreating} fallback={
-            <div class="entity-sheet-type-dropdown-wrap">
+            <div class="entity-sheet-type-dropdown-wrap" ref={dropdownRef}>
               <button
                 type="button"
                 class="entity-sheet-type-trigger entity-sheet-type"
