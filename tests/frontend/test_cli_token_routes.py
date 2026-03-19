@@ -185,7 +185,7 @@ async def test_lock_cli_token_quota_row_uses_64_bit_advisory_lock_key(
     assert "pg_advisory_xact_lock" in query
     assert "md5" in query
     assert "bit(64)" in query
-    assert args == (user_id,)
+    assert args == (str(user_id),)
 
 
 def test_serialize_cli_token_row_serializes_datetime_fields(

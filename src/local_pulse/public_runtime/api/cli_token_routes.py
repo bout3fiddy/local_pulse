@@ -119,7 +119,7 @@ async def _lock_cli_token_quota_row(conn: Any, *, user_id: UUID) -> None:
             ('x' || substring(md5($1::text), 1, 16))::bit(64)::bigint
         )
         """,
-        user_id,
+        str(user_id),
     )
 
 
