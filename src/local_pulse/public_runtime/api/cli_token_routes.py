@@ -109,9 +109,11 @@ async def _resolve_auth_user_id_for_cli(
     if identity_user_id:
         return UUID(str(identity_user_id))
 
-    # Fallback: look up by email (auth bypass or first-time user)
+    # Fallback: look up by email in user_profiles or user_identity_map
+    # (covers auth-bypass users and edge cases where UUID doesn't match)
     user_email = user.get("email")
     if isinstance(user_email, str) and user_email.strip():
+        stripped_email = user_email.strip()
         email_user_id = await conn.fetchval(
             """
             SELECT id
@@ -119,10 +121,22 @@ async def _resolve_auth_user_id_for_cli(
             WHERE lower(email) = lower($1)
             LIMIT 1
             """,
-            user_email.strip(),
+            stripped_email,
         )
         if email_user_id:
             return UUID(str(email_user_id))
+
+        identity_email_id = await conn.fetchval(
+            """
+            SELECT legacy_user_id
+            FROM user_identity_map
+            WHERE lower(email) = lower($1)
+            LIMIT 1
+            """,
+            stripped_email,
+        )
+        if identity_email_id:
+            return UUID(str(identity_email_id))
 
     raise HTTPException(
         status_code=401,

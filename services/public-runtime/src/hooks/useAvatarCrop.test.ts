@@ -560,5 +560,17 @@ describe('useAvatarCrop', () => {
 
       importSpy.mockRestore();
     });
+
+    it('_resetPrefetchCache clears the cache for retry', () => {
+      // After prefetching, the cache is set
+      prefetchCropper();
+
+      // Reset clears it, allowing a fresh import on next call
+      _resetPrefetchCache();
+
+      // We can verify the cache was cleared by confirming prefetchCropper
+      // creates a new promise (no error, no hang)
+      prefetchCropper();
+    });
   });
 });

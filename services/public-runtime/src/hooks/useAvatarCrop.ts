@@ -41,6 +41,10 @@ export function prefetchCropper(): void {
       import('cropperjs'),
       import('cropperjs/dist/cropper.css'),
     ]);
+    // Reset cache on failure so a subsequent attempt can retry the import
+    cropperModulePromise.catch(() => {
+      cropperModulePromise = null;
+    });
   }
 }
 
