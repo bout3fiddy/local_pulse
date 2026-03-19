@@ -221,6 +221,13 @@ function extractEmbedUrls(detail: EventDetail): string[] {
         urls.push(spotifyUrl);
       }
     }
+    const sc = performer.soundcloud;
+    if (sc && typeof sc === 'object' && 'url' in sc) {
+      const scUrl = (sc as Record<string, unknown>).url;
+      if (typeof scUrl === 'string' && !urls.includes(scUrl)) {
+        urls.push(scUrl);
+      }
+    }
   }
 
   return urls;
@@ -1152,10 +1159,9 @@ function EventPage() {
     if (!formatted) return null;
     if (formatted === 'FREE') return 'Free';
     if (formatted.includes(' - ')) return formatted;
-    // Prepend "From" for numeric prices (covers both symbol and ISO-code
-    // prefixes like "$15" or "CHF 15"), but not free-text details like
-    // "Donation based" which contain no digits.
-    if (/\d/.test(formatted)) return `From ${formatted}`;
+    // Prepend "From" only for values that start with a price (symbol or
+    // ISO code like "CHF 15"), not prose like "U-pas tickets: €5".
+    if (/^[\d€$£¥]|^[A-Z]{3}\s*\d/.test(formatted)) return `From ${formatted}`;
     return formatted;
   });
   const tags = createMemo(() => detail() ? collectEventTags(detail()!) : []);

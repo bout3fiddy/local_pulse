@@ -127,48 +127,26 @@ async def test_resolve_auth_user_id_resolves_identity_map_user(
 
 
 @pytest.mark.asyncio
-async def test_resolve_auth_user_id_passes_email_parameter(
+async def test_resolve_auth_user_id_does_not_use_email_fallback(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    """Email fallback was removed to prevent cross-user resolution."""
     cli_token_routes = _import_cli_token_routes(monkeypatch)
-    claimed = UUID("00000000-0000-0000-0000-000000000000")
-    resolved = UUID("22222222-2222-2222-2222-222222222222")
-    conn = _FakeConn(responses=[resolved])
+    conn = _FakeConn(responses=[None])
 
-    user_id = await cli_token_routes._resolve_auth_user_id_for_cli(
-        conn,
-        user={
-            "id": str(claimed),
-            "email": "BypassUser@example.com",
-            "user_metadata": {"auth_bypass": True},
-        },
-    )
+    with pytest.raises(HTTPException) as exc_info:
+        await cli_token_routes._resolve_auth_user_id_for_cli(
+            conn,
+            user={
+                "id": "00000000-0000-0000-0000-000000000000",
+                "email": "existing-user@example.com",
+            },
+        )
 
-    assert user_id == resolved
-    assert len(conn.calls) == 1
-    query, args = conn.calls[0]
-    assert "lower(email)" in query
-    # Both user_id and email are passed as parameters
-    assert args == (claimed, "BypassUser@example.com")
-
-
-@pytest.mark.asyncio
-async def test_resolve_auth_user_id_handles_none_email(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """When email is absent, the email parameter is None and email sub-queries are skipped via guard."""
-    cli_token_routes = _import_cli_token_routes(monkeypatch)
-    expected = UUID("11111111-1111-1111-1111-111111111111")
-    conn = _FakeConn(responses=[expected])
-
-    user_id = await cli_token_routes._resolve_auth_user_id_for_cli(
-        conn,
-        user={"id": str(expected)},
-    )
-
-    assert user_id == expected
-    _, args = conn.calls[0]
-    assert args[1] is None
+    assert exc_info.value.status_code == 401
+    # The query should only use ID, not email
+    query = conn.calls[0][0]
+    assert "lower(email)" not in query
 
 
 @pytest.mark.asyncio

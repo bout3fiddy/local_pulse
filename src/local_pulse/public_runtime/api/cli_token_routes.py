@@ -83,13 +83,10 @@ async def _resolve_auth_user_id_for_cli(
 ) -> UUID:
     user_id = _require_user_id(user)
 
-    # Resolve user across profiles and identity tables in priority order:
-    # 1. user_profiles by id  2. user_identity_map by id
-    # 3. user_profiles by email  4. user_identity_map by email
-    # Single round-trip via UNION ALL with priority ordering.
-    user_email = user.get("email")
-    stripped_email = user_email.strip() if isinstance(user_email, str) else None
-
+    # Resolve user by ID only (profiles then identity map).
+    # Email fallback was removed: if the UUID from the JWT doesn't match
+    # either table, the user hasn't completed sign-in properly. An email
+    # fallback could resolve to a different user's account.
     resolved = await conn.fetchval(
         """
         SELECT user_id FROM (
@@ -98,18 +95,11 @@ async def _resolve_auth_user_id_for_cli(
             UNION ALL
             SELECT legacy_user_id, 2
             FROM user_identity_map WHERE legacy_user_id = $1
-            UNION ALL
-            SELECT id, 3
-            FROM user_profiles WHERE $2 IS NOT NULL AND lower(email) = lower($2)
-            UNION ALL
-            SELECT legacy_user_id, 4
-            FROM user_identity_map WHERE $2 IS NOT NULL AND lower(email) = lower($2)
         ) AS candidates
         ORDER BY priority
         LIMIT 1
         """,
         user_id,
-        stripped_email,
     )
 
     if resolved:

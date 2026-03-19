@@ -274,9 +274,11 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   };
 
   const handleTouchEnd = (e: TouchEvent) => {
+    if (props.surface !== 'card') return;
     const dx = e.changedTouches[0].clientX - touchStartX;
     const dy = e.changedTouches[0].clientY - touchStartY;
     if (Math.abs(dx) > SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      setHasUserInteracted(true);
       moveBy(dx < 0 ? 1 : -1);
     }
   };
