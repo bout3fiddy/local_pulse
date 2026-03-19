@@ -243,7 +243,6 @@ class Poster(FrontendBaseModel):
     vision_completed_at: datetime | None = None
     enriched_at: datetime | None = None
     uploaded_by: str | None = None
-    compiled_pulse_script: str | None = None
 
 
 class EventDetail(FrontendBaseModel):

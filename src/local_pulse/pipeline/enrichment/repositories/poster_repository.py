@@ -24,11 +24,10 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class PosterProcessingState:
     status: str | None
-    compiled_pulse_script: str | None
     compiled_at: datetime | None
 
     def is_compiled(self) -> bool:
-        return bool(self.compiled_pulse_script)
+        return self.status == "compiled"
 
 
 class PosterRepository(BaseRepository):
@@ -130,7 +129,7 @@ class PosterRepository(BaseRepository):
         @rtype: PosterProcessingState
         """
         query = """
-            SELECT status, compiled_pulse_script, compiled_at
+            SELECT status, compiled_at
             FROM posters
             WHERE poster_id = $1
             LIMIT 1
@@ -138,11 +137,10 @@ class PosterRepository(BaseRepository):
 
         row = await self.fetch_one(query, poster_id)
         if not row:
-            return PosterProcessingState(status=None, compiled_pulse_script=None, compiled_at=None)
+            return PosterProcessingState(status=None, compiled_at=None)
 
         return PosterProcessingState(
             status=row.get("status"),
-            compiled_pulse_script=row.get("compiled_pulse_script"),
             compiled_at=row.get("compiled_at"),
         )
 

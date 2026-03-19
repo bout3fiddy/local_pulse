@@ -71,7 +71,6 @@ def test_build_event_detail_from_search_blob_fields() -> None:
         "ticketing_url": None,
         "enriched_at": None,
         "uploaded_by": None,
-        "compiled_pulse_script": None,
         "search_blob": {
             "title": EVENT_TITLE,
             "venue_address": VENUE_ADDRESS,
@@ -113,7 +112,6 @@ def test_build_event_detail_unescapes_title_from_search_blob() -> None:
         "ticketing_url": None,
         "enriched_at": None,
         "uploaded_by": None,
-        "compiled_pulse_script": None,
         "search_blob": {
             "title": ENCODED_TITLE,
             "venue_address": VENUE_ADDRESS,
@@ -150,7 +148,6 @@ def test_build_event_detail_from_search_blob_participants_fallback() -> None:
         "ticketing_url": None,
         "enriched_at": None,
         "uploaded_by": None,
-        "compiled_pulse_script": None,
         "search_blob": {
             "title": "Talk Night",
             "venue_address": "Main Street 2",
@@ -206,7 +203,6 @@ def test_build_event_detail_from_rows_fields() -> None:
         "ticketing_url": None,
         "enriched_at": None,
         "uploaded_by": None,
-        "compiled_pulse_script": None,
     }
 
     detail = build_event_detail_from_rows(
@@ -257,7 +253,6 @@ def test_build_event_detail_unescapes_title_from_rows() -> None:
         "ticketing_url": None,
         "enriched_at": None,
         "uploaded_by": None,
-        "compiled_pulse_script": None,
     }
 
     detail = build_event_detail_from_rows(
@@ -304,7 +299,6 @@ def test_build_event_detail_assigns_venue_and_performers() -> None:
         "ticketing_url": None,
         "enriched_at": None,
         "uploaded_by": None,
-        "compiled_pulse_script": None,
     }
 
     entity_rows = [
@@ -392,7 +386,6 @@ def test_build_event_detail_from_rows_normalizes_naive_datetime() -> None:
         "ticketing_url": None,
         "enriched_at": None,
         "uploaded_by": None,
-        "compiled_pulse_script": None,
     }
 
     detail = build_event_detail_from_rows(event_row, [], poster_url=POSTER_URL)
@@ -424,7 +417,6 @@ def test_build_event_detail_from_rows_returns_placeholder_when_missing_fields() 
         "ticketing_url": None,
         "enriched_at": None,
         "uploaded_by": None,
-        "compiled_pulse_script": None,
     }
 
     detail = build_event_detail_from_rows(event_row, [], poster_url=POSTER_URL)
@@ -467,7 +459,6 @@ def test_build_event_detail_filters_spotify_for_venues_and_dedupes() -> None:
         "ticketing_url": None,
         "enriched_at": None,
         "uploaded_by": None,
-        "compiled_pulse_script": None,
     }
 
     entity_rows = [

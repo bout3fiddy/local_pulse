@@ -50,18 +50,15 @@ def _normalize_datetime(value: datetime, *, target_tz: tzinfo | None) -> datetim
 class CopywriterState:
     """State of copywriter output vs. context freshness."""
 
-    compiled_pulse_script: str | None
     compiled_at: datetime | None
     context_updated_at: datetime | None
 
     def is_current(self) -> bool:
         """Return True when output exists and is at least as fresh as context."""
-        if not self.compiled_pulse_script:
+        if self.compiled_at is None:
             return False
         if self.context_updated_at is None:
             return True
-        if self.compiled_at is None:
-            return False
         if self.compiled_at.tzinfo is None and self.context_updated_at.tzinfo is None:
             return self.compiled_at >= self.context_updated_at
         target_tz = self.context_updated_at.tzinfo or self.compiled_at.tzinfo
@@ -114,26 +111,6 @@ class CopywriterRepository:
         async with self.db_pool.acquire() as conn:
             return await conn.fetchrow(query, *args)
 
-    async def get_existing_output(self, poster_id: str) -> str | None:
-        """
-        Check if poster already has copywriter output.
-
-        @param poster_id: UUID of poster
-        @type poster_id: str
-        @return: Existing output or None
-        @rtype: Optional[str]
-        """
-        query = """
-            SELECT compiled_pulse_script
-            FROM posters
-            WHERE poster_id = $1 AND compiled_pulse_script IS NOT NULL
-            LIMIT 1
-        """
-
-        row = await self._fetch_one(query, poster_id)
-
-        return row["compiled_pulse_script"] if row else None
-
     async def get_copywriter_state(self, poster_id: str) -> CopywriterState:
         """
         Fetch copywriter metadata for deciding whether to rewrite.
@@ -145,7 +122,6 @@ class CopywriterRepository:
         """
         query = """
             SELECT
-                p.compiled_pulse_script,
                 p.compiled_at,
                 v.updated_at AS context_updated_at
             FROM posters p
@@ -156,10 +132,9 @@ class CopywriterRepository:
 
         row = await self._fetch_one(query, poster_id)
         if not row:
-            return CopywriterState(None, None, None)
+            return CopywriterState(None, None)
 
         return CopywriterState(
-            compiled_pulse_script=row.get("compiled_pulse_script"),
             compiled_at=row.get("compiled_at"),
             context_updated_at=row.get("context_updated_at"),
         )
@@ -272,20 +247,6 @@ class CopywriterRepository:
         """
         return await self._load_venue_data(poster_id)
 
-    async def store_output(self, poster_id: str, pulse_script: str) -> None:
-        """
-        Store copywriter output to posters table.
-
-        @param poster_id: UUID of poster
-        @type poster_id: str
-        @param pulse_script: Generated output markdown
-        @type pulse_script: str
-        """
-        async with self.db_pool.acquire() as conn:
-            await self._update_compiled_script(conn, poster_id, pulse_script)
-
-        logger.debug(f"Stored copywriter output for poster_id={poster_id}")
-
     async def store_structured_output(
         self,
         poster_id: str,
@@ -373,7 +334,7 @@ class CopywriterRepository:
 
         # 3. Store search_blob and update status
         await self._store_copywriter_result_with_conn(
-            conn, poster_id, None, search_blob, status="compiled"
+            conn, poster_id, search_blob, status="compiled"
         )
 
         # 4. Set copywriter version marker
@@ -404,30 +365,23 @@ class CopywriterRepository:
     async def store_copywriter_result(
         self,
         poster_id: str,
-        pulse_script: str,
         search_blob: dict[str, Any],
         *,
         status: str = "compiled",
         conn: asyncpg.Connection | None = None,
     ) -> None:
         """
-        Store output, search blob, and status in a single transaction.
+        Store search blob and status in a single transaction.
 
         @param poster_id: UUID of poster
-        @type poster_id: str
-        @param pulse_script: Generated output markdown
-        @type pulse_script: str
         @param search_blob: Extracted search data (title, venue_city, etc.)
-        @type search_blob: dict[str, Any]
         @param status: Poster status to set after copywriting
-        @type status: str
         """
         if conn is None:
             async with self.db_pool.acquire() as conn_ctx, conn_ctx.transaction():
                 await self._store_copywriter_result_with_conn(
                     conn_ctx,
                     poster_id,
-                    pulse_script,
                     search_blob,
                     status=status,
                 )
@@ -436,7 +390,6 @@ class CopywriterRepository:
         await self._store_copywriter_result_with_conn(
             conn,
             poster_id,
-            pulse_script,
             search_blob,
             status=status,
         )
@@ -445,14 +398,10 @@ class CopywriterRepository:
         self,
         conn: asyncpg.Connection,
         poster_id: str,
-        pulse_script: str | None,
         search_blob: dict[str, Any],
         *,
         status: str,
     ) -> None:
-        if pulse_script is not None:
-            await self._update_compiled_script(conn, poster_id, pulse_script)
-
         await self._guard_and_store_search_blob(
             poster_id=poster_id,
             search_blob=search_blob,
@@ -535,24 +484,6 @@ class CopywriterRepository:
             "   Stored search_blob: title='%s', city='%s'",
             prepared.get("title"),
             prepared.get("venue_city"),
-        )
-
-    async def _update_compiled_script(
-        self,
-        conn: asyncpg.Connection,
-        poster_id: str,
-        pulse_script: str,
-    ) -> None:
-        await conn.execute(
-            """
-            UPDATE posters
-            SET compiled_pulse_script = $1,
-                compiled_at = NOW(),
-                updated_at = NOW()
-            WHERE poster_id = $2
-            """,
-            pulse_script,
-            poster_id,
         )
 
     async def _update_status(

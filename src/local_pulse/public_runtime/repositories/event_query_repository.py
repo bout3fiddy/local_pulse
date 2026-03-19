@@ -42,7 +42,6 @@ POSTER_DETAIL_SELECT_TEMPLATE = """
     p.ticketing_url,
     p.enriched_at,
     p.uploaded_by,
-    p.compiled_pulse_script,
     p.search_blob,
     ev.description AS event_description,
     ev.description_paragraphs,

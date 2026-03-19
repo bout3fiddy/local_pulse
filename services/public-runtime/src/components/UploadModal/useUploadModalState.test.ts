@@ -82,7 +82,6 @@ const baseEventDetail: EventDetail = {
     vision_completed_at: null,
     enriched_at: null,
     uploaded_by: null,
-    compiled_pulse_script: 'script',
   },
   event: {
     event_id: 'event-1',
@@ -411,7 +410,7 @@ describe('useUploadModalState', () => {
     });
 
     fetchEventDetailCachedMock.mockResolvedValue({
-      poster: { poster_id: 'poster-123', compiled_pulse_script: 'script' },
+      poster: { poster_id: 'poster-123' },
       event: { title: 'Title' },
       performers: [],
       venue: null,
@@ -494,7 +493,7 @@ describe('useUploadModalState', () => {
     });
 
     fetchEventDetailCachedMock.mockResolvedValue({
-      poster: { poster_id: 'poster-123', compiled_pulse_script: 'script' },
+      poster: { poster_id: 'poster-123' },
       event: { title: 'Title' },
       performers: [],
       venue: null,
@@ -558,7 +557,7 @@ describe('useUploadModalState', () => {
 
     fetchEventDetailCachedMock.mockResolvedValue(
       buildEventDetail({
-        poster: { poster_id: 'poster-123', compiled_pulse_script: 'script' },
+        poster: { poster_id: 'poster-123' },
         event: { title: 'Title' },
         poster_url: 'https://example.com/poster.jpg',
         poster_media: [],
@@ -1001,7 +1000,7 @@ describe('useUploadModalState', () => {
 
     fetchEventDetailCachedMock.mockResolvedValue(
       buildEventDetail({
-        poster: { poster_id: 'poster-123', compiled_pulse_script: 'script' },
+        poster: { poster_id: 'poster-123' },
         event: { title: 'Title' },
         poster_url: 'https://example.com/poster.jpg',
         poster_media: [],
@@ -1063,7 +1062,7 @@ describe('useUploadModalState', () => {
     fetchDraftsMock.mockResolvedValueOnce([]).mockResolvedValueOnce([readyDraft, nextReadyDraft]);
     fetchEventDetailCachedMock.mockResolvedValue(
       buildEventDetail({
-        poster: { poster_id: 'poster-123', compiled_pulse_script: 'script' },
+        poster: { poster_id: 'poster-123' },
         event: { title: 'Title' },
         poster_url: 'https://example.com/poster.jpg',
         poster_media: [],
@@ -1136,7 +1135,7 @@ describe('useUploadModalState', () => {
     fetchDraftsMock.mockResolvedValueOnce([]).mockResolvedValueOnce([nonReviewableDraft]);
     fetchEventDetailCachedMock.mockResolvedValue(
       buildEventDetail({
-        poster: { poster_id: 'poster-123', compiled_pulse_script: 'script' },
+        poster: { poster_id: 'poster-123' },
         event: { title: 'Title' },
         poster_url: 'https://example.com/poster.jpg',
         poster_media: [],
@@ -1207,7 +1206,7 @@ describe('useUploadModalState', () => {
       .mockRejectedValueOnce(new Error('draft fetch failed'));
     fetchEventDetailCachedMock.mockResolvedValue(
       buildEventDetail({
-        poster: { poster_id: 'poster-123', compiled_pulse_script: 'script' },
+        poster: { poster_id: 'poster-123' },
         event: { title: 'Title' },
         poster_url: 'https://example.com/poster.jpg',
         poster_media: [],

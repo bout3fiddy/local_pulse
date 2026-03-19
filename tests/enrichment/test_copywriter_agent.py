@@ -73,7 +73,7 @@ def mock_config() -> MagicMock:
 def mock_repository() -> MagicMock:
     """Mock copywriter repository with default successful responses."""
     repo = MagicMock(spec=CopywriterRepository)
-    repo.get_copywriter_state = AsyncMock(return_value=CopywriterState(None, None, None))
+    repo.get_copywriter_state = AsyncMock(return_value=CopywriterState(None, None))
     repo.load_context_document = AsyncMock(
         return_value="# Test Context Document\n\nEvent details here."
     )
@@ -295,9 +295,7 @@ class TestCopywriterAgentWrite:
         mock_llm_client: MagicMock,
     ) -> None:
         """Write should skip if already compiled and force=False."""
-        existing_script = "# Already Compiled Script"
         mock_repository.get_copywriter_state.return_value = CopywriterState(
-            compiled_pulse_script=existing_script,
             compiled_at=datetime.now(),
             context_updated_at=datetime.now() - timedelta(minutes=5),
         )
@@ -318,9 +316,7 @@ class TestCopywriterAgentWrite:
         mock_llm_client: MagicMock,
     ) -> None:
         """Write should recompile when force=True even if already compiled."""
-        existing_script = "# Already Compiled Script"
         mock_repository.get_copywriter_state.return_value = CopywriterState(
-            compiled_pulse_script=existing_script,
             compiled_at=datetime.now(),
             context_updated_at=datetime.now() - timedelta(minutes=5),
         )

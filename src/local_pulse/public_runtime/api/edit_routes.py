@@ -682,6 +682,8 @@ async def _refresh_search_blob_after_entity_mutation(
     blob["artists"] = artist_names
     if venue_name is not None:
         blob["venue_name"] = venue_name
+    elif "venue_name" in blob:
+        del blob["venue_name"]
     blob["full_text"] = _rebuild_full_text(blob)
 
     await conn.execute(

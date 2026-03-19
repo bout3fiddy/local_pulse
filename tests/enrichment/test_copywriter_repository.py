@@ -2,10 +2,9 @@
 Tests for CopywriterRepository database operations.
 
 Tests verify the repository correctly handles:
-- Loading existing Pulse Scripts
 - Loading context documents
-- Storing compiled Pulse Scripts
 - Storing search blobs with validation
+- Storing copywriter results (search_blob + status)
 """
 
 import json
@@ -46,48 +45,6 @@ class TestCopywriterRepository:
     def repository(self, mock_pool: MagicMock) -> CopywriterRepository:
         """Create a CopywriterRepository instance with mock pool."""
         return CopywriterRepository(mock_pool)
-
-    # --- Tests for get_existing_output ---
-
-    @pytest.mark.asyncio
-    async def test_get_existing_output_found(
-        self, repository: CopywriterRepository, mock_pool: MagicMock
-    ) -> None:
-        """Returns existing Pulse Script when found in database."""
-        # Arrange
-        poster_id = "test-poster-id"
-        expected_script = "# Pulse Script\n## Events\n- Concert"
-        conn = mock_pool.acquire.return_value.__aenter__.return_value
-        conn.fetchrow.return_value = {"compiled_pulse_script": expected_script}
-
-        # Act
-        result = await repository.get_existing_output(poster_id)
-
-        # Assert
-        assert result == expected_script
-        conn.fetchrow.assert_awaited_once()
-        query = conn.fetchrow.call_args[0][0]
-        assert "SELECT compiled_pulse_script" in query
-        assert "FROM posters" in query
-        assert "WHERE poster_id = $1" in query
-        assert conn.fetchrow.call_args[0][1] == poster_id
-
-    @pytest.mark.asyncio
-    async def test_get_existing_output_not_found(
-        self, repository: CopywriterRepository, mock_pool: MagicMock
-    ) -> None:
-        """Returns None when no Pulse Script exists for poster."""
-        # Arrange
-        poster_id = "nonexistent-poster-id"
-        conn = mock_pool.acquire.return_value.__aenter__.return_value
-        conn.fetchrow.return_value = None
-
-        # Act
-        result = await repository.get_existing_output(poster_id)
-
-        # Assert
-        assert result is None
-        conn.fetchrow.assert_awaited_once()
 
     # --- Tests for load_context_document ---
 
@@ -143,7 +100,6 @@ class TestCopywriterRepository:
         context_updated_at = object()
         conn = mock_pool.acquire.return_value.__aenter__.return_value
         conn.fetchrow.return_value = {
-            "compiled_pulse_script": "# Script",
             "compiled_at": compiled_at,
             "context_updated_at": context_updated_at,
         }
@@ -151,7 +107,6 @@ class TestCopywriterRepository:
         result = await repository.get_copywriter_state(poster_id)
 
         assert isinstance(result, CopywriterState)
-        assert result.compiled_pulse_script == "# Script"
         assert result.compiled_at is compiled_at
         assert result.context_updated_at is context_updated_at
 
@@ -167,7 +122,6 @@ class TestCopywriterRepository:
         result = await repository.get_copywriter_state(poster_id)
 
         assert isinstance(result, CopywriterState)
-        assert result.compiled_pulse_script is None
         assert result.compiled_at is None
         assert result.context_updated_at is None
 
@@ -217,40 +171,12 @@ class TestCopywriterRepository:
         assert result == "US"
 
 
-    # --- Tests for store_output ---
-
-    @pytest.mark.asyncio
-    async def test_store_output_updates_posters(
-        self, repository: CopywriterRepository, mock_pool: MagicMock
-    ) -> None:
-        """Stores Pulse Script with correct UPDATE query."""
-        # Arrange
-        poster_id = "test-poster-id"
-        pulse_script = "# Pulse Script\n## Events\n- Concert at Paradiso"
-        conn = mock_pool.acquire.return_value.__aenter__.return_value
-        conn.execute.return_value = "UPDATE 1"
-
-        # Act
-        await repository.store_output(poster_id, pulse_script)
-
-        # Assert
-        conn.execute.assert_awaited_once()
-        query = conn.execute.call_args[0][0]
-        assert "UPDATE posters" in query
-        assert "SET compiled_pulse_script = $1" in query
-        assert "compiled_at = NOW()" in query
-        assert "updated_at = NOW()" in query
-        assert "WHERE poster_id = $2" in query
-        assert conn.execute.call_args[0][1] == pulse_script
-        assert conn.execute.call_args[0][2] == poster_id
-
     @pytest.mark.asyncio
     async def test_store_copywriter_result_updates_all_fields(
         self, repository: CopywriterRepository, mock_pool: MagicMock
     ) -> None:
-        """store_copywriter_result should update script, search_blob, and status atomically."""
+        """store_copywriter_result should update search_blob and status atomically."""
         poster_id = "test-poster-id"
-        pulse_script = "# Pulse Script"
         search_blob = {"title": "Concert", "venue_city": "Amsterdam"}
         conn = mock_pool.acquire.return_value.__aenter__.return_value
         conn.fetchrow.return_value = {"venue_data": None}
@@ -258,15 +184,12 @@ class TestCopywriterRepository:
 
         await repository.store_copywriter_result(
             poster_id,
-            pulse_script,
             search_blob,
             status="compiled",
         )
 
         assert conn.transaction.called
-        assert conn.execute.await_count == 4
         executed_queries = [call_args[0][0] for call_args in conn.execute.call_args_list]
-        assert any("compiled_pulse_script" in query for query in executed_queries)
         assert any("search_blob" in query for query in executed_queries)
         assert any("SET status" in query for query in executed_queries)
         assert any("UPDATE poster_drafts" in query for query in executed_queries)
@@ -277,7 +200,6 @@ class TestCopywriterRepository:
     ) -> None:
         """Compilation should delegate status updates to StatusUpdater."""
         poster_id = "test-poster-id"
-        pulse_script = "# Pulse Script"
         search_blob = {"title": "Concert", "venue_city": "Amsterdam"}
         conn = mock_pool.acquire.return_value.__aenter__.return_value
         conn.fetchrow.return_value = {"venue_data": None}
@@ -288,7 +210,6 @@ class TestCopywriterRepository:
 
         await repository.store_copywriter_result(
             poster_id,
-            pulse_script,
             search_blob,
             status="compiled",
         )
@@ -501,14 +422,14 @@ class TestCopywriterState:
     def test_is_current_handles_naive_compiled_vs_aware_context(self) -> None:
         compiled_at = datetime(2026, 1, 7, 12, 0, 0)
         context_updated_at = datetime(2026, 1, 7, 11, 0, 0, tzinfo=timezone.utc)
-        state = CopywriterState("# Script", compiled_at, context_updated_at)
+        state = CopywriterState(compiled_at, context_updated_at)
 
         assert state.is_current() is True
 
     def test_is_current_handles_aware_compiled_vs_naive_context(self) -> None:
         compiled_at = datetime(2026, 1, 7, 10, 0, 0, tzinfo=timezone.utc)
         context_updated_at = datetime(2026, 1, 7, 11, 0, 0)
-        state = CopywriterState("# Script", compiled_at, context_updated_at)
+        state = CopywriterState(compiled_at, context_updated_at)
 
         assert state.is_current() is False
 
@@ -526,6 +447,6 @@ class TestCopywriterState:
         context_updated_at = compiled_at_local.astimezone(target_tz)
         compiled_at = compiled_at_local.replace(tzinfo=None)
 
-        state = CopywriterState("# Script", compiled_at, context_updated_at)
+        state = CopywriterState(compiled_at, context_updated_at)
 
         assert state.is_current() is True

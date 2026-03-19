@@ -573,7 +573,6 @@ async def test_patch_event_applies_title_update() -> None:
     mock_detail = MagicMock()
     mock_detail.poster = MagicMock(
         poster_id=POSTER_ID,
-        compiled_pulse_script=None,
         status="compiled",
         poster_text=None,
         overall_theme=None,
@@ -664,7 +663,7 @@ async def test_patch_event_datetime_uses_timestamptz_cast() -> None:
 
     mock_detail = MagicMock()
     mock_detail.poster = MagicMock(
-        poster_id=POSTER_ID, compiled_pulse_script=None, status="compiled",
+        poster_id=POSTER_ID, status="compiled",
         poster_text=None, overall_theme=None, visual_style=None, atmosphere=None,
         atmosphere_tags=None, target_audience=None, audience_tags=None,
         website_url=None, website_source=None, user_provided_urls=None,
@@ -710,7 +709,7 @@ async def test_patch_event_description_paragraphs() -> None:
 
     mock_detail = MagicMock()
     mock_detail.poster = MagicMock(
-        poster_id=POSTER_ID, compiled_pulse_script=None, status="compiled",
+        poster_id=POSTER_ID, status="compiled",
         poster_text=None, overall_theme=None, visual_style=None, atmosphere=None,
         atmosphere_tags=None, target_audience=None, audience_tags=None,
         website_url=None, website_source=None, user_provided_urls=None,

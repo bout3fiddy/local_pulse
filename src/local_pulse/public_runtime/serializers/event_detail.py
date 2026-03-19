@@ -59,7 +59,6 @@ def _build_mock_poster(poster_id: str, now: datetime) -> Poster:
         ticketing_url=None,
         enriched_at=now,
         uploaded_by=None,
-        compiled_pulse_script=None,
     )
 
 
@@ -364,7 +363,6 @@ def _build_poster_from_row(
         ticketing_url=ticketing_url,
         enriched_at=row.get("enriched_at"),
         uploaded_by=row.get("uploaded_by"),
-        compiled_pulse_script=row.get("compiled_pulse_script"),
     )
 
 

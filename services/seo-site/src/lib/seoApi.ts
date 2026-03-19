@@ -27,7 +27,6 @@ export interface SeoEntity {
 export interface SeoEventDetail {
   poster: {
     poster_id: string;
-    compiled_pulse_script: string | null;
     poster_text: string | null;
     ticketing_url: string | null;
   };

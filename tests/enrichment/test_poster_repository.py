@@ -190,7 +190,6 @@ class TestPosterRepositoryProcessingState:
 
         mock_db_pool._mock_conn.fetchrow.return_value = {
             "status": "compiled",
-            "compiled_pulse_script": "# Event",
             "compiled_at": None,
         }
 

@@ -1,7 +1,6 @@
 import { Link, Meta, Title } from "@solidjs/meta";
 import { For, Show, createMemo } from "solid-js";
 import { DEFAULT_EVENT_DESCRIPTION, DEFAULT_IMAGE_ALT, SITE_NAME } from "~/lib/constants";
-import { renderCompiledPulseScript } from "~/lib/pulseScript";
 import type { SeoEntity, SeoEventPayload } from "~/lib/seoApi";
 
 interface EventSeoPageProps {
@@ -78,9 +77,11 @@ export default function EventSeoPage(props: EventSeoPageProps) {
     }
     return "";
   });
-  const pulseHtml = createMemo(() =>
-    renderCompiledPulseScript(poster().compiled_pulse_script, eventDetail()),
-  );
+  const descriptionHtml = createMemo(() => {
+    const desc = event().description;
+    if (!desc) return "";
+    return `<p>${desc}</p>`;
+  });
   const performers = createMemo(() => (metadata().performers || event().performers || []).filter(Boolean));
   const eventDateTime = createMemo(() => metadata().event_datetime_display || "");
   const venueAddressLine = createMemo(() => resolveVenueAddressLine(venueAddress(), venueName()));
@@ -188,13 +189,13 @@ export default function EventSeoPage(props: EventSeoPageProps) {
               </section>
             </Show>
 
-            <Show when={pulseHtml()}>
+            <Show when={descriptionHtml()}>
               {(value) => (
-                <section class="pulse-script-rendered" innerHTML={value()} />
+                <section class="event-description" innerHTML={value()} />
               )}
             </Show>
 
-            <Show when={!pulseHtml() && poster().poster_text}>
+            <Show when={!descriptionHtml() && poster().poster_text}>
               {(value) => <pre class="seo-poster-text">{value()}</pre>}
             </Show>
           </section>

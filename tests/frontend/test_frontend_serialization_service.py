@@ -29,7 +29,6 @@ def _build_event_detail() -> EventDetail:
         vision_completed_at=None,
         enriched_at=None,
         uploaded_by="user@example.com",
-        compiled_pulse_script="<script>alert(1)</script><p>OK</p>",
     )
 
     event = Event(

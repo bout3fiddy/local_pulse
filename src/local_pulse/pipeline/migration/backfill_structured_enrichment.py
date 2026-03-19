@@ -122,11 +122,22 @@ async def run_backfill(
             # In normal mode, successfully processed rows get copywriter_version
             # set and drop out of the query, so offset stays at 0.
             # In dry-run mode, rows don't change so we must advance offset.
+            # Failed posters are tracked to avoid infinite loops when they
+            # remain in the query results without being updated.
             offset = 0
             batch_num = 0
+            failed_ids: set[str] = set()
             while True:
                 batch = await _fetch_batch(pool, batch_size, offset)
                 if not batch:
+                    break
+
+                # If all fetched IDs are known failures, we're stuck — stop.
+                if not dry_run and all(pid in failed_ids for pid in batch):
+                    logger.info(
+                        "All %d remaining posters are permanent failures, stopping",
+                        len(batch),
+                    )
                     break
 
                 batch_num += 1
@@ -142,12 +153,16 @@ async def run_backfill(
                         logger.info("Reached limit of %d posters", limit)
                         break
 
+                    if pid in failed_ids:
+                        continue
+
                     ok = await _backfill_poster(agent, pid, dry_run=dry_run)
                     total_processed += 1
                     if ok:
                         total_success += 1
                     else:
                         total_failed += 1
+                        failed_ids.add(pid)
 
                 if limit is not None and total_processed >= limit:
                     break

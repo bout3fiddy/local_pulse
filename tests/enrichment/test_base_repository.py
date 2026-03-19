@@ -221,16 +221,14 @@ class TestRepositoryIntegration:
         # Arrange
         repo = CopywriterRepository(mock_pool)
         conn = mock_pool.acquire.return_value.__aenter__.return_value
-        conn.execute.return_value = "UPDATE 1"
+        conn.fetchrow.return_value = {"context_document": "Event context"}
 
         # Act
-        await repo.store_output("test-id", "# Event Copy")
+        result = await repo.load_context_document("test-id")
 
-        # Assert - uses execute from BaseRepository
-        conn.execute.assert_awaited_once()
-        call_args = conn.execute.call_args
-        assert "UPDATE posters" in call_args[0][0]
-        assert "compiled_pulse_script" in call_args[0][0]
+        # Assert - uses _fetch_one (composition equivalent of BaseRepository.fetch_one)
+        assert result == "Event context"
+        conn.fetchrow.assert_awaited_once()
 
 
 class TestStatusUpdater:

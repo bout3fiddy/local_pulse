@@ -39,7 +39,6 @@ function buildPayload(eventSlug: string) {
     event_detail: {
       poster: {
         poster_id: eventSlug,
-        compiled_pulse_script: null,
         poster_text: null,
         ticketing_url: null,
       },

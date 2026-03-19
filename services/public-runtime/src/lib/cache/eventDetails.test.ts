@@ -57,7 +57,6 @@ function createDetail(
       vision_completed_at: null,
       enriched_at: null,
       uploaded_by: null,
-      compiled_pulse_script: null,
     },
     event: {
       event_id: EVENT_ID,

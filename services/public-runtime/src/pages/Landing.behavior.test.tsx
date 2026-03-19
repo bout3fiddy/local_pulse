@@ -22,7 +22,7 @@ vi.mock('@/lib/api/likes', () => ({
 
 vi.mock('@/lib/cache/eventDetails', () => {
   const mockEventDetail = {
-    poster: { poster_id: '1', compiled_pulse_script: '# Test Event' },
+    poster: { poster_id: '1' },
     event: { poster_id: '1', title: 'Event One', event_datetime: null },
     performers: [],
     venue: null,
