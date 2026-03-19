@@ -322,14 +322,15 @@ class CopywriterRepository:
                 UPDATE entities
                 SET description = COALESCE($3, description),
                     urls = COALESCE($4::jsonb, urls)
-                WHERE id = (
-                    SELECT id FROM entities
+                WHERE entity_id = (
+                    SELECT entity_id FROM entities
                     WHERE poster_id = $1
                       AND LOWER(name) = LOWER($2)
-                      AND id != ALL($5::int[])
+                      AND entity_id != ALL($5::int[])
+                    ORDER BY entity_id
                     LIMIT 1
                 )
-                RETURNING id
+                RETURNING entity_id
                 """,
                 poster_id,
                 entity_name,
