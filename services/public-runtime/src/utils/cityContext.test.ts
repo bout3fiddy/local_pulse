@@ -43,12 +43,16 @@ function buildEvent(
 }
 
 describe('cityContext', () => {
-  it('extracts a city slug from city routes', () => {
+  it('extracts a city slug from city routes only', () => {
     expect(getCitySlugFromPath('/cities/amsterdam/')).toBe('amsterdam');
     expect(getCitySlugFromPath('/cities/berlin')).toBe('berlin');
-    expect(getCitySlugFromPath('/events/utrecht/e/night-market--poster-1/')).toBe('utrecht');
     expect(getCitySlugFromPath('/cities/%E0%A4%A/')).toBeNull();
     expect(getCitySlugFromPath('/')).toBeNull();
+  });
+
+  it('does not extract city from event paths (prevents back-navigation bug)', () => {
+    expect(getCitySlugFromPath('/events/utrecht/e/night-market--poster-1/')).toBeNull();
+    expect(getCitySlugFromPath('/events/amsterdam/e/cool-event--abc123/')).toBeNull();
   });
 
   it('builds city paths', () => {

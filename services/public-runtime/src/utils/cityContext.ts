@@ -3,7 +3,6 @@ import { createSlug } from '@/utils/eventSlug';
 import { isEventPast } from '@/utils/event';
 
 const CITY_PATH_REGEX = /^\/cities\/([^/]+)\/?$/;
-const EVENT_PATH_WITH_CITY_REGEX = /^\/events\/([^/]+)\/e\/[^/]+\/?$/;
 
 export interface CityContextOption {
   city: string;
@@ -20,7 +19,7 @@ function safeDecodeURIComponent(value: string): string {
 }
 
 export function getCitySlugFromPath(pathname: string): string | null {
-  const match = CITY_PATH_REGEX.exec(pathname) ?? EVENT_PATH_WITH_CITY_REGEX.exec(pathname);
+  const match = CITY_PATH_REGEX.exec(pathname);
   if (!match?.[1]) return null;
   const decoded = safeDecodeURIComponent(match[1]);
   const slug = createSlug(decoded);
