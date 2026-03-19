@@ -371,6 +371,19 @@ function entityLinkIcon(type: string) {
   }
 }
 
+function detectPlatformFromUrl(url: string): string {
+  const domain = url.toLowerCase();
+  if (domain.includes('instagram.com')) return 'instagram';
+  if (domain.includes('spotify.com')) return 'spotify';
+  if (domain.includes('soundcloud.com')) return 'soundcloud';
+  if (domain.includes('youtube.com') || domain.includes('youtu.be')) return 'youtube';
+  if (domain.includes('bandcamp.com')) return 'bandcamp';
+  if (domain.includes('facebook.com')) return 'facebook';
+  if (domain.includes('tiktok.com')) return 'tiktok';
+  if (domain.includes('twitter.com') || domain.includes('x.com')) return 'twitter';
+  return 'website';
+}
+
 function entityLinkLabel(type: string): string {
   switch (type) {
     case 'instagram': return 'Instagram';
@@ -457,8 +470,15 @@ function EntitySheet(props: {
   // Create mode state
   const ENTITY_TYPES = ['Artist', 'DJ', 'Band', 'Venue', 'Speaker', 'Org'] as const;
   const ENTITY_TYPE_MAP: Record<string, string> = { Org: 'Organization' };
+  const NAME_PLACEHOLDER_MAP: Record<string, string> = {
+    Artist: 'Artist name', DJ: 'DJ name', Band: 'Band name',
+    Venue: 'Venue name', Speaker: 'Speaker name', Org: 'Organization name',
+  };
   const [selectedType, setSelectedType] = createSignal(props.entity.entity_type || 'Artist');
+  const [typeDropdownOpen, setTypeDropdownOpen] = createSignal(false);
   const [creating, setCreating] = createSignal(false);
+  const [createLinks, setCreateLinks] = createSignal<Array<{ platform: string; url: string }>>([]);
+  const [showLinkInput, setShowLinkInput] = createSignal(false);
   let nameRef: HTMLElement | undefined;
 
   // Local edit state for social links
@@ -498,7 +518,33 @@ function EntitySheet(props: {
       <div class="entity-sheet">
         {/* Header */}
         <div class="entity-sheet-header">
-          <Show when={!props.isCreating} fallback={<span />}>
+          <Show when={!props.isCreating} fallback={
+            <div class="entity-sheet-type-dropdown-wrap">
+              <button
+                type="button"
+                class="entity-sheet-type-trigger entity-sheet-type"
+                aria-expanded={typeDropdownOpen()}
+                onClick={() => setTypeDropdownOpen((v) => !v)}
+              >
+                {ENTITY_TYPE_MAP[selectedType()] ?? selectedType()}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <Show when={typeDropdownOpen()}>
+                <div class="entity-sheet-type-dropdown">
+                  <For each={ENTITY_TYPES}>{(t) => (
+                    <button
+                      type="button"
+                      class="entity-sheet-type-option"
+                      classList={{ 'entity-sheet-type-option--active': selectedType() === t }}
+                      onClick={() => { setSelectedType(t); setTypeDropdownOpen(false); }}
+                    >{ENTITY_TYPE_MAP[t] ?? t}</button>
+                  )}</For>
+                </div>
+              </Show>
+            </div>
+          }>
             <span
               class="entity-sheet-type"
               contentEditable={!!props.isEditing}
@@ -533,20 +579,6 @@ function EntitySheet(props: {
           </button>
         </div>
 
-        {/* Type selector for create mode — own row below header */}
-        <Show when={props.isCreating}>
-          <div class="entity-sheet-type-selector-row">
-            <For each={ENTITY_TYPES}>{(t) => (
-              <button
-                type="button"
-                class="entity-sheet-type-pill"
-                classList={{ 'entity-sheet-type-pill--active': selectedType() === t }}
-                onClick={() => setSelectedType(t)}
-              >{t}</button>
-            )}</For>
-          </div>
-        </Show>
-
         {/* Info */}
         <div class="entity-sheet-info">
           <Show when={props.isCreating} fallback={
@@ -556,7 +588,7 @@ function EntitySheet(props: {
               ref={(el) => { nameRef = el; el.textContent = ''; setTimeout(() => el.focus(), 50); }}
               class="entity-sheet-name entity-sheet-name--create"
               contentEditable={true}
-              data-placeholder={`${selectedType() === 'Org' ? 'Organization' : selectedType()} name`}
+              data-placeholder={NAME_PLACEHOLDER_MAP[selectedType()] ?? `${selectedType()} name`}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
               }}
@@ -568,7 +600,7 @@ function EntitySheet(props: {
               <span>{location()}</span>
             </div>
           </Show>
-          <Show when={(description() || props.isEditing) && !props.isCreating}>
+          <Show when={description() || props.isEditing || props.isCreating}>
             <Show
               when={props.isEditing}
               fallback={
@@ -603,74 +635,130 @@ function EntitySheet(props: {
           </Show>
         </div>
 
-        {/* Social action buttons / editable links — hidden in create mode */}
-        <Show when={props.isEditing && !props.isCreating} fallback={
-          <Show when={links().length > 0}>
-            <div class="entity-sheet-actions">
-              <For each={links()}>
-                {(link) => (
-                  <a class="entity-sheet-action-btn" href={link.url} target="_blank" rel="noopener noreferrer">
-                    {entityLinkIcon(link.type)}
-                    <span>{entityLinkLabel(link.type)}</span>
-                  </a>
+        {/* Social action buttons / editable links */}
+        <Show when={props.isCreating} fallback={
+          <Show when={props.isEditing} fallback={
+            <Show when={links().length > 0}>
+              <div class="entity-sheet-actions">
+                <For each={links()}>
+                  {(link) => (
+                    <a class="entity-sheet-action-btn" href={link.url} target="_blank" rel="noopener noreferrer">
+                      {entityLinkIcon(link.type)}
+                      <span>{entityLinkLabel(link.type)}</span>
+                    </a>
+                  )}
+                </For>
+              </div>
+            </Show>
+          }>
+            <div class="entity-sheet-links-editor">
+              <span class="entity-sheet-links-label">Social Links</span>
+              <For each={Object.entries(currentSocialMedia())}>
+                {([key, url]) => (
+                  <div class="entity-sheet-link-row">
+                    <span class="entity-sheet-link-key">{key}</span>
+                    <input
+                      type="url"
+                      class="entity-sheet-link-input"
+                      value={url}
+                      onBlur={(e) => {
+                        const updated = { ...currentSocialMedia(), [key]: e.currentTarget.value };
+                        if (!e.currentTarget.value) delete updated[key];
+                        setEditedLinks(updated);
+                        saveSocialLinks(updated);
+                      }}
+                    />
+                    <button type="button" class="entity-sheet-link-remove" onClick={() => {
+                      const updated = { ...currentSocialMedia() };
+                      delete updated[key];
+                      setEditedLinks(updated);
+                      saveSocialLinks(updated);
+                    }}>&times;</button>
+                  </div>
                 )}
               </For>
+              <Show when={addingLink()} fallback={
+                <button type="button" class="entity-sheet-action-btn" onClick={() => setAddingLink(true)}>+ Add link</button>
+              }>
+                <form
+                  class="entity-sheet-add-link-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const data = new FormData(e.currentTarget);
+                    const key = (data.get('key') as string)?.trim().toLowerCase();
+                    const url = (data.get('url') as string)?.trim();
+                    if (key && url) {
+                      const updated = { ...currentSocialMedia(), [key]: url };
+                      setEditedLinks(updated);
+                      saveSocialLinks(updated);
+                    }
+                    setAddingLink(false);
+                  }}
+                >
+                  <input name="key" type="text" class="entity-sheet-link-input" placeholder="Type (e.g. instagram)" autofocus
+                    onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setAddingLink(false); } }} />
+                  <input name="url" type="url" class="entity-sheet-link-input" placeholder="https://…"
+                    onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setAddingLink(false); } }} />
+                  <div class="entity-sheet-add-link-buttons">
+                    <button type="submit" class="entity-sheet-action-btn">Add</button>
+                    <button type="button" class="entity-sheet-action-btn" onClick={() => setAddingLink(false)}>Cancel</button>
+                  </div>
+                </form>
+              </Show>
             </div>
           </Show>
         }>
+          {/* Create mode: simplified URL-only link input */}
           <div class="entity-sheet-links-editor">
-            <span class="entity-sheet-links-label">Social Links</span>
-            <For each={Object.entries(currentSocialMedia())}>
-              {([key, url]) => (
+            <span class="entity-sheet-links-label">Links</span>
+            <For each={createLinks()}>
+              {(link) => (
                 <div class="entity-sheet-link-row">
-                  <span class="entity-sheet-link-key">{key}</span>
-                  <input
-                    type="url"
-                    class="entity-sheet-link-input"
-                    value={url}
-                    onBlur={(e) => {
-                      const updated = { ...currentSocialMedia(), [key]: e.currentTarget.value };
-                      if (!e.currentTarget.value) delete updated[key];
-                      setEditedLinks(updated);
-                      saveSocialLinks(updated);
-                    }}
-                  />
-                  <button type="button" class="entity-sheet-link-remove" onClick={() => {
-                    const updated = { ...currentSocialMedia() };
-                    delete updated[key];
-                    setEditedLinks(updated);
-                    saveSocialLinks(updated);
-                  }}>&times;</button>
+                  {entityLinkIcon(link.platform)}
+                  <span class="entity-sheet-link-key">{entityLinkLabel(link.platform)}</span>
                 </div>
               )}
             </For>
-            <Show when={addingLink()} fallback={
-              <button type="button" class="entity-sheet-action-btn" onClick={() => setAddingLink(true)}>+ Add link</button>
-            }>
-              <form
-                class="entity-sheet-add-link-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const data = new FormData(e.currentTarget);
-                  const key = (data.get('key') as string)?.trim().toLowerCase();
-                  const url = (data.get('url') as string)?.trim();
-                  if (key && url) {
-                    const updated = { ...currentSocialMedia(), [key]: url };
-                    setEditedLinks(updated);
-                    saveSocialLinks(updated);
-                  }
-                  setAddingLink(false);
-                }}
+            <Show when={showLinkInput()} fallback={
+              <button
+                type="button"
+                class="entity-sheet-action-btn"
+                style="border-bottom: 1px solid rgba(31,24,20,0.08); border-radius: 0; box-shadow: none; padding-left: 0;"
+                onClick={() => setShowLinkInput(true)}
               >
-                <input name="key" type="text" class="entity-sheet-link-input" placeholder="Type (e.g. instagram)" autofocus
-                  onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setAddingLink(false); } }} />
-                <input name="url" type="url" class="entity-sheet-link-input" placeholder="https://…"
-                  onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setAddingLink(false); } }} />
-                <div class="entity-sheet-add-link-buttons">
-                  <button type="submit" class="entity-sheet-action-btn">Add</button>
-                  <button type="button" class="entity-sheet-action-btn" onClick={() => setAddingLink(false)}>Cancel</button>
-                </div>
-              </form>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+                <span>Add a link</span>
+              </button>
+            }>
+              <input
+                type="url"
+                class="entity-sheet-link-input"
+                placeholder="Paste a link..."
+                autofocus
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const url = e.currentTarget.value.trim();
+                    if (url) {
+                      const platform = detectPlatformFromUrl(url);
+                      setCreateLinks((prev) => [...prev, { platform, url }]);
+                      e.currentTarget.value = '';
+                    }
+                  }
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setShowLinkInput(false);
+                  }
+                }}
+                onBlur={(e) => {
+                  const url = e.currentTarget.value.trim();
+                  if (url) {
+                    const platform = detectPlatformFromUrl(url);
+                    setCreateLinks((prev) => [...prev, { platform, url }]);
+                  }
+                  setShowLinkInput(false);
+                }}
+              />
             </Show>
           </div>
         </Show>
