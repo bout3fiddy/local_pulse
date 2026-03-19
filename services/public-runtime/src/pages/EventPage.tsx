@@ -624,7 +624,7 @@ function EntitySheet(props: {
               fallback={
                 <div class="entity-sheet-description">
                   <For each={description()!.split('\n\n')}>
-                    {(para) => <p>{para}</p>}
+                    {(para) => <p innerHTML={renderInlineMarkdown(para)} />}
                   </For>
                 </div>
               }
