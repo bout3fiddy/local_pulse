@@ -6,7 +6,6 @@ import { buildModalSurfaceClass } from '@/components/ui/modalPrimitives';
 interface AuthModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  variant?: 'full' | 'compact';
   title?: string;
   titleSuffix?: string;
   description?: string;
@@ -43,7 +42,7 @@ function AuthModal(props: AuthModalProps) {
           {props.description}
         </p>
       </Show>
-      <AuthPanel variant={props.variant} />
+      <AuthPanel />
     </ModalShell>
   );
 }

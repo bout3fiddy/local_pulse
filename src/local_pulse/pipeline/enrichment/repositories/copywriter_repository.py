@@ -309,36 +309,36 @@ class CopywriterRepository:
         # 2. Update entities with description and urls (match by name, case-insensitive).
         # The copywriter outputs display labels ("Artist") that don't map 1:1 to
         # canonical DB values ("musical_performer" vs "visual_artist"), so we match
-        # by name only. Track updated ctids to avoid overwriting the same row when
+        # by name only. Track updated ids to avoid overwriting the same row when
         # entities_data has duplicate names with different roles.
-        updated_ctids: list[str] = []
+        updated_ids: list[int] = []
         for entity in entities_data:
             entity_name = entity.get("name")
             if not entity_name:
                 continue
             entity_urls = entity.get("urls")
-            result_ctid = await conn.fetchval(
+            result_id = await conn.fetchval(
                 """
                 UPDATE entities
                 SET description = COALESCE($3, description),
                     urls = COALESCE($4::jsonb, urls)
-                WHERE ctid = (
-                    SELECT ctid FROM entities
+                WHERE id = (
+                    SELECT id FROM entities
                     WHERE poster_id = $1
                       AND LOWER(name) = LOWER($2)
-                      AND ctid != ALL($5::tid[])
+                      AND id != ALL($5::int[])
                     LIMIT 1
                 )
-                RETURNING ctid
+                RETURNING id
                 """,
                 poster_id,
                 entity_name,
                 entity.get("description"),
                 json.dumps(entity_urls) if entity_urls else None,
-                updated_ctids,
+                updated_ids,
             )
-            if result_ctid is not None:
-                updated_ctids.append(str(result_ctid))
+            if result_id is not None:
+                updated_ids.append(int(result_id))
 
         # 3. Store search_blob and update status
         await self._store_copywriter_result_with_conn(

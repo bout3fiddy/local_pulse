@@ -153,6 +153,9 @@ function OnboardingModal(props: OnboardingModalProps) {
         throw new Error('Not authenticated');
       }
 
+      // Dual error channels: avatar upload failures are non-fatal (toast),
+      // while profile-save failures are blocking (inline error message).
+      // This lets users complete onboarding even if the avatar CDN is down.
       let avatarPath: AvatarUpdate;
       let avatarError: string | null = null;
       try {

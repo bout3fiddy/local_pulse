@@ -83,60 +83,37 @@ async def _resolve_auth_user_id_for_cli(
 ) -> UUID:
     user_id = _require_user_id(user)
 
-    # Check user_profiles first (onboarded users)
-    resolved_user_id = await conn.fetchval(
-        """
-        SELECT id
-        FROM user_profiles
-        WHERE id = $1
-        LIMIT 1
-        """,
-        user_id,
-    )
-    if resolved_user_id:
-        return UUID(str(resolved_user_id))
-
-    # Check user_identity_map (WorkOS users who signed in but haven't onboarded)
-    identity_user_id = await conn.fetchval(
-        """
-        SELECT legacy_user_id
-        FROM user_identity_map
-        WHERE legacy_user_id = $1
-        LIMIT 1
-        """,
-        user_id,
-    )
-    if identity_user_id:
-        return UUID(str(identity_user_id))
-
-    # Fallback: look up by email in user_profiles or user_identity_map
-    # (covers auth-bypass users and edge cases where UUID doesn't match)
+    # Resolve user across profiles and identity tables in priority order:
+    # 1. user_profiles by id  2. user_identity_map by id
+    # 3. user_profiles by email  4. user_identity_map by email
+    # Single round-trip via UNION ALL with priority ordering.
     user_email = user.get("email")
-    if isinstance(user_email, str) and user_email.strip():
-        stripped_email = user_email.strip()
-        email_user_id = await conn.fetchval(
-            """
-            SELECT id
-            FROM user_profiles
-            WHERE lower(email) = lower($1)
-            LIMIT 1
-            """,
-            stripped_email,
-        )
-        if email_user_id:
-            return UUID(str(email_user_id))
+    stripped_email = user_email.strip() if isinstance(user_email, str) else None
 
-        identity_email_id = await conn.fetchval(
-            """
-            SELECT legacy_user_id
-            FROM user_identity_map
-            WHERE lower(email) = lower($1)
-            LIMIT 1
-            """,
-            stripped_email,
-        )
-        if identity_email_id:
-            return UUID(str(identity_email_id))
+    resolved = await conn.fetchval(
+        """
+        SELECT user_id FROM (
+            SELECT id AS user_id, 1 AS priority
+            FROM user_profiles WHERE id = $1
+            UNION ALL
+            SELECT legacy_user_id, 2
+            FROM user_identity_map WHERE legacy_user_id = $1
+            UNION ALL
+            SELECT id, 3
+            FROM user_profiles WHERE $2 IS NOT NULL AND lower(email) = lower($2)
+            UNION ALL
+            SELECT legacy_user_id, 4
+            FROM user_identity_map WHERE $2 IS NOT NULL AND lower(email) = lower($2)
+        ) AS candidates
+        ORDER BY priority
+        LIMIT 1
+        """,
+        user_id,
+        stripped_email,
+    )
+
+    if resolved:
+        return UUID(str(resolved))
 
     raise HTTPException(
         status_code=401,

@@ -327,7 +327,7 @@ function Header(props: HeaderProps) {
                 <div class="header-mobile-actions">
                   <button
                     type="button"
-                    class="header-mobile-publish"
+                    class="header-mobile-publish skeuo-btn-primary"
                     onClick={() => {
                       setShowMobileMenu(false);
                       handlePublishClick();

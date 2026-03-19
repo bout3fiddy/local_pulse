@@ -14,10 +14,10 @@ from fastapi import HTTPException
 class _FakeConn:
     def __init__(self, *, responses: list[object | None]) -> None:
         self._responses = responses
-        self.calls: list[tuple[str, object]] = []
+        self.calls: list[tuple[str, tuple[object, ...]]] = []
 
-    async def fetchval(self, query: str, value: object) -> object | None:
-        self.calls.append((" ".join(query.split()), value))
+    async def fetchval(self, query: str, *args: object) -> object | None:
+        self.calls.append((" ".join(query.split()), args))
         if not self._responses:
             return None
         return self._responses.pop(0)
@@ -100,19 +100,22 @@ async def test_resolve_auth_user_id_uses_claim_user_id_when_present(
     )
 
     assert user_id == expected
+    # Single UNION ALL query covering profiles + identity lookups
     assert len(conn.calls) == 1
-    assert "FROM user_profiles" in conn.calls[0][0]
+    query = conn.calls[0][0]
+    assert "UNION ALL" in query
+    assert "user_profiles" in query
+    assert "user_identity_map" in query
 
 
 @pytest.mark.asyncio
-async def test_resolve_auth_user_id_falls_back_to_identity_map(
+async def test_resolve_auth_user_id_resolves_identity_map_user(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """WorkOS users without a user_profiles row but with an identity_map entry should resolve."""
     cli_token_routes = _import_cli_token_routes(monkeypatch)
     claimed = UUID("00000000-0000-0000-0000-000000000000")
-    # user_profiles returns None, identity_map returns the UUID
-    conn = _FakeConn(responses=[None, claimed])
+    conn = _FakeConn(responses=[claimed])
 
     user_id = await cli_token_routes._resolve_auth_user_id_for_cli(
         conn,
@@ -120,20 +123,17 @@ async def test_resolve_auth_user_id_falls_back_to_identity_map(
     )
 
     assert user_id == claimed
-    assert len(conn.calls) == 2
-    assert "FROM user_profiles" in conn.calls[0][0]
-    assert "FROM user_identity_map" in conn.calls[1][0]
+    assert len(conn.calls) == 1
 
 
 @pytest.mark.asyncio
-async def test_resolve_auth_user_id_falls_back_to_profile_email_lookup(
+async def test_resolve_auth_user_id_passes_email_parameter(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cli_token_routes = _import_cli_token_routes(monkeypatch)
     claimed = UUID("00000000-0000-0000-0000-000000000000")
     resolved = UUID("22222222-2222-2222-2222-222222222222")
-    # user_profiles(id) None, identity_map(id) None, user_profiles(email) resolved
-    conn = _FakeConn(responses=[None, None, resolved])
+    conn = _FakeConn(responses=[resolved])
 
     user_id = await cli_token_routes._resolve_auth_user_id_for_cli(
         conn,
@@ -145,36 +145,30 @@ async def test_resolve_auth_user_id_falls_back_to_profile_email_lookup(
     )
 
     assert user_id == resolved
-    assert len(conn.calls) == 3
-    assert "FROM user_profiles" in conn.calls[2][0]
-    assert "WHERE lower(email) = lower($1)" in conn.calls[2][0]
-    assert conn.calls[2][1] == "BypassUser@example.com"
+    assert len(conn.calls) == 1
+    query, args = conn.calls[0]
+    assert "lower(email)" in query
+    # Both user_id and email are passed as parameters
+    assert args == (claimed, "BypassUser@example.com")
 
 
 @pytest.mark.asyncio
-async def test_resolve_auth_user_id_falls_back_to_identity_map_email_lookup(
+async def test_resolve_auth_user_id_handles_none_email(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Auth-bypass users without a user_profiles row resolve via identity_map email."""
+    """When email is absent, the email parameter is None and email sub-queries are skipped via guard."""
     cli_token_routes = _import_cli_token_routes(monkeypatch)
-    claimed = UUID("00000000-0000-0000-0000-000000000000")
-    resolved = UUID("33333333-3333-3333-3333-333333333333")
-    # user_profiles(id) None, identity_map(id) None, user_profiles(email) None,
-    # identity_map(email) resolved
-    conn = _FakeConn(responses=[None, None, None, resolved])
+    expected = UUID("11111111-1111-1111-1111-111111111111")
+    conn = _FakeConn(responses=[expected])
 
     user_id = await cli_token_routes._resolve_auth_user_id_for_cli(
         conn,
-        user={
-            "id": str(claimed),
-            "email": "bypass@example.com",
-        },
+        user={"id": str(expected)},
     )
 
-    assert user_id == resolved
-    assert len(conn.calls) == 4
-    assert "FROM user_identity_map" in conn.calls[3][0]
-    assert "WHERE lower(email) = lower($1)" in conn.calls[3][0]
+    assert user_id == expected
+    _, args = conn.calls[0]
+    assert args[1] is None
 
 
 @pytest.mark.asyncio
@@ -182,9 +176,7 @@ async def test_resolve_auth_user_id_rejects_missing_bypass_user(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cli_token_routes = _import_cli_token_routes(monkeypatch)
-    # user_profiles(id) None, identity_map(id) None,
-    # user_profiles(email) None, identity_map(email) None
-    conn = _FakeConn(responses=[None, None, None, None])
+    conn = _FakeConn(responses=[None])
 
     with pytest.raises(HTTPException) as exc_info:
         await cli_token_routes._resolve_auth_user_id_for_cli(
@@ -211,11 +203,11 @@ async def test_lock_cli_token_quota_row_uses_64_bit_advisory_lock_key(
     await cli_token_routes._lock_cli_token_quota_row(conn, user_id=user_id)
 
     assert len(conn.calls) == 1
-    query, value = conn.calls[0]
+    query, args = conn.calls[0]
     assert "pg_advisory_xact_lock" in query
     assert "md5" in query
     assert "bit(64)" in query
-    assert value == user_id
+    assert args == (user_id,)
 
 
 def test_serialize_cli_token_row_serializes_datetime_fields(

@@ -1146,7 +1146,11 @@ function EventPage() {
     if (!formatted) return null;
     if (formatted === 'FREE') return 'Free';
     if (formatted.includes(' - ')) return formatted;
-    return `From ${formatted}`;
+    // Guard: only prepend "From" when the label doesn't already start with a
+    // currency symbol or digit (ISO-code prefixes like "EUR " are included).
+    const currencyChars = Object.values(CURRENCY_SYMBOLS).join('');
+    if (new RegExp(`^[\\d${currencyChars}]`).test(formatted)) return `From ${formatted}`;
+    return formatted;
   });
   const tags = createMemo(() => detail() ? collectEventTags(detail()!) : []);
   const editableTags = createMemo(() => editSession.draft().atmosphere_tags ?? detail()?.poster.atmosphere_tags ?? []);

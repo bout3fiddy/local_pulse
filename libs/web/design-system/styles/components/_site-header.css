@@ -606,7 +606,7 @@
     padding-bottom: 4px;
   }
 
-  /* Publish CTA – skeuomorphic gradient pill */
+  /* Publish CTA – extends shared .skeuo-btn-primary */
   .header-mobile-publish {
     @apply font-mono uppercase font-semibold;
     display: flex;
@@ -614,28 +614,18 @@
     justify-content: center;
     flex: 1;
     height: 44px;
-    border: none;
     border-radius: 999px;
-    background: var(--skeuo-dome-highlight), linear-gradient(135deg, hsl(16, 76%, 42%) 0%, hsl(16, 76%, 33%) 100%);
-    color: white;
     font-size: 11px;
     letter-spacing: 0.05em;
     cursor: pointer;
-    box-shadow: var(--btn-shadow-rest), inset 0 1px 0 rgba(255, 255, 255, 0.15), inset 0 -1px 2px rgba(0, 0, 0, 0.12);
     transition:
       background 150ms ease,
       box-shadow 150ms ease,
       transform 100ms ease;
   }
 
-  .header-mobile-publish:hover {
-    background: var(--skeuo-dome-highlight), linear-gradient(135deg, hsl(16, 76%, 47%) 0%, hsl(16, 76%, 37%) 100%);
-    box-shadow: var(--btn-shadow-hover);
-  }
-
   .header-mobile-publish:active {
     transform: scale(0.98);
-    box-shadow: var(--btn-shadow-active), inset 0 2px 4px rgba(0, 0, 0, 0.20);
   }
 
   /* Sign in / Sign out – ghost outline pill */
