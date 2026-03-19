@@ -679,7 +679,7 @@ async def _refresh_search_blob_after_entity_mutation(
             pass
 
     blob["participants"] = all_names
-    blob["artists"] = artist_names or all_names
+    blob["artists"] = artist_names
     if venue_name is not None:
         blob["venue_name"] = venue_name
     blob["full_text"] = _rebuild_full_text(blob)
