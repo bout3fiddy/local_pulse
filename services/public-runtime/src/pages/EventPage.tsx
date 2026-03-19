@@ -455,7 +455,8 @@ function EntitySheet(props: {
   const upcomingLabel = () => `Upcoming at ${props.entity.name}`;
 
   // Create mode state
-  const ENTITY_TYPES = ['Artist', 'DJ', 'Band', 'Venue', 'Speaker', 'Organization'] as const;
+  const ENTITY_TYPES = ['Artist', 'DJ', 'Band', 'Venue', 'Speaker', 'Org'] as const;
+  const ENTITY_TYPE_MAP: Record<string, string> = { Org: 'Organization' };
   const [selectedType, setSelectedType] = createSignal(props.entity.entity_type || 'Artist');
   const [creating, setCreating] = createSignal(false);
   let nameRef: HTMLElement | undefined;
@@ -497,7 +498,7 @@ function EntitySheet(props: {
       <div class="entity-sheet">
         {/* Header */}
         <div class="entity-sheet-header">
-          <Show when={!props.isCreating}>
+          <Show when={!props.isCreating} fallback={<span />}>
             <span
               class="entity-sheet-type"
               contentEditable={!!props.isEditing}
@@ -553,9 +554,9 @@ function EntitySheet(props: {
           }>
             <h2
               ref={(el) => { nameRef = el; el.textContent = ''; setTimeout(() => el.focus(), 50); }}
-              class="entity-sheet-name event-page-editable"
+              class="entity-sheet-name entity-sheet-name--create"
               contentEditable={true}
-              data-placeholder="Entity name"
+              data-placeholder={`${selectedType() === 'Org' ? 'Organization' : selectedType()} name`}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
               }}
@@ -567,7 +568,7 @@ function EntitySheet(props: {
               <span>{location()}</span>
             </div>
           </Show>
-          <Show when={description() || props.isEditing}>
+          <Show when={(description() || props.isEditing) && !props.isCreating}>
             <Show
               when={props.isEditing}
               fallback={
@@ -602,8 +603,8 @@ function EntitySheet(props: {
           </Show>
         </div>
 
-        {/* Social action buttons / editable links */}
-        <Show when={props.isEditing} fallback={
+        {/* Social action buttons / editable links — hidden in create mode */}
+        <Show when={props.isEditing && !props.isCreating} fallback={
           <Show when={links().length > 0}>
             <div class="entity-sheet-actions">
               <For each={links()}>
@@ -741,7 +742,8 @@ function EntitySheet(props: {
                 }
                 setCreating(true);
                 try {
-                  if (props.onCreate) await props.onCreate(name, selectedType());
+                  const resolvedType = ENTITY_TYPE_MAP[selectedType()] ?? selectedType();
+                  if (props.onCreate) await props.onCreate(name, resolvedType);
                 } finally {
                   setCreating(false);
                 }

@@ -1130,6 +1130,10 @@
     background: rgba(31, 24, 20, 0.05);
   }
 
+  .entity-sheet-action-btn:active {
+    transform: scale(0.97);
+  }
+
   .entity-sheet-action-btn svg {
     width: 14px;
     height: 14px;
@@ -1139,10 +1143,12 @@
     background: var(--color-action-primary);
     color: var(--color-bg-primary);
     box-shadow: none;
+    font-weight: 700;
+    padding: 12px 28px;
   }
 
   .entity-sheet-action-btn--primary:hover {
-    opacity: 0.9;
+    opacity: 0.92;
     background: var(--color-action-primary);
   }
 
@@ -1178,11 +1184,15 @@
     color: var(--color-fg-secondary);
     background: transparent;
     box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.1);
-    transition: all var(--duration-fast) ease;
+    transition: background var(--duration-fast) ease-out, color var(--duration-fast) ease-out, box-shadow var(--duration-fast) ease-out, transform 120ms ease-out;
   }
 
   .entity-sheet-type-pill:hover {
     box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.25);
+  }
+
+  .entity-sheet-type-pill:active {
+    transform: scale(0.96);
   }
 
   .entity-sheet-type-pill--active {
@@ -1203,6 +1213,25 @@
     40% { transform: translateX(4px); }
     60% { transform: translateX(-2px); }
     80% { transform: translateX(2px); }
+  }
+
+  .entity-sheet-name--create {
+    outline: none;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    margin: 0;
+    caret-color: var(--color-action-primary);
+  }
+
+  .entity-sheet-name--create:empty::before {
+    content: attr(data-placeholder);
+    color: #9C8F83;
+    pointer-events: none;
+  }
+
+  .entity-sheet-name--create:focus {
+    box-shadow: none;
   }
 
   .entity-sheet-name--error {
