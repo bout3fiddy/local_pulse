@@ -82,6 +82,8 @@ async def _resolve_auth_user_id_for_cli(
     user: dict[str, Any],
 ) -> UUID:
     user_id = _require_user_id(user)
+
+    # Check user_profiles first (onboarded users)
     resolved_user_id = await conn.fetchval(
         """
         SELECT id
@@ -93,6 +95,19 @@ async def _resolve_auth_user_id_for_cli(
     )
     if resolved_user_id:
         return UUID(str(resolved_user_id))
+
+    # Check user_identity_map (WorkOS users who signed in but haven't onboarded)
+    identity_user_id = await conn.fetchval(
+        """
+        SELECT legacy_user_id
+        FROM user_identity_map
+        WHERE legacy_user_id = $1
+        LIMIT 1
+        """,
+        user_id,
+    )
+    if identity_user_id:
+        return UUID(str(identity_user_id))
 
     # Fallback: look up by email (auth bypass or first-time user)
     user_email = user.get("email")
@@ -111,7 +126,7 @@ async def _resolve_auth_user_id_for_cli(
 
     raise HTTPException(
         status_code=401,
-        detail="User profile not found. Sign in first to create your profile.",
+        detail="User not found. Sign in first.",
     )
 
 

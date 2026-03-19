@@ -105,13 +105,35 @@ async def test_resolve_auth_user_id_uses_claim_user_id_when_present(
 
 
 @pytest.mark.asyncio
+async def test_resolve_auth_user_id_falls_back_to_identity_map(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WorkOS users without a user_profiles row but with an identity_map entry should resolve."""
+    cli_token_routes = _import_cli_token_routes(monkeypatch)
+    claimed = UUID("00000000-0000-0000-0000-000000000000")
+    # user_profiles returns None, identity_map returns the UUID
+    conn = _FakeConn(responses=[None, claimed])
+
+    user_id = await cli_token_routes._resolve_auth_user_id_for_cli(
+        conn,
+        user={"id": str(claimed), "email": "new-workos-user@example.com"},
+    )
+
+    assert user_id == claimed
+    assert len(conn.calls) == 2
+    assert "FROM user_profiles" in conn.calls[0][0]
+    assert "FROM user_identity_map" in conn.calls[1][0]
+
+
+@pytest.mark.asyncio
 async def test_resolve_auth_user_id_falls_back_to_bypass_email_lookup(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cli_token_routes = _import_cli_token_routes(monkeypatch)
     claimed = UUID("00000000-0000-0000-0000-000000000000")
     resolved = UUID("22222222-2222-2222-2222-222222222222")
-    conn = _FakeConn(responses=[None, resolved])
+    # user_profiles returns None, identity_map returns None, email lookup returns resolved
+    conn = _FakeConn(responses=[None, None, resolved])
 
     user_id = await cli_token_routes._resolve_auth_user_id_for_cli(
         conn,
@@ -123,9 +145,9 @@ async def test_resolve_auth_user_id_falls_back_to_bypass_email_lookup(
     )
 
     assert user_id == resolved
-    assert len(conn.calls) == 2
-    assert "WHERE lower(email) = lower($1)" in conn.calls[1][0]
-    assert conn.calls[1][1] == "BypassUser@example.com"
+    assert len(conn.calls) == 3
+    assert "WHERE lower(email) = lower($1)" in conn.calls[2][0]
+    assert conn.calls[2][1] == "BypassUser@example.com"
 
 
 @pytest.mark.asyncio
@@ -133,7 +155,8 @@ async def test_resolve_auth_user_id_rejects_missing_bypass_user(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cli_token_routes = _import_cli_token_routes(monkeypatch)
-    conn = _FakeConn(responses=[None, None])
+    # user_profiles None, identity_map None, email lookup None
+    conn = _FakeConn(responses=[None, None, None])
 
     with pytest.raises(HTTPException) as exc_info:
         await cli_token_routes._resolve_auth_user_id_for_cli(
@@ -146,7 +169,7 @@ async def test_resolve_auth_user_id_rejects_missing_bypass_user(
         )
 
     assert exc_info.value.status_code == 401
-    assert "User profile not found" in str(exc_info.value.detail)
+    assert "User not found" in str(exc_info.value.detail)
 
 
 @pytest.mark.asyncio
