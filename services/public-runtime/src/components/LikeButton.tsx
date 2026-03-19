@@ -167,8 +167,6 @@ function LikeButton(props: LikeButtonProps) {
       <AuthModal
         open={showAuthModal()}
         onOpenChange={handleAuthModalChange}
-        title="Sign in"
-        description="Sign in to save your favorite events"
       />
     </>
   );
