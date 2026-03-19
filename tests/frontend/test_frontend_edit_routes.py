@@ -81,6 +81,8 @@ def _build_edit_pool() -> tuple[MagicMock, MagicMock]:
     conn = MagicMock()
     conn.execute = AsyncMock()
     conn.executemany = AsyncMock()
+    conn.fetchrow = AsyncMock(return_value={"search_blob": "{}"})
+    conn.fetch = AsyncMock(return_value=[])
     transaction_context = AsyncMock()
     transaction_context.__aenter__.return_value = None
     transaction_context.__aexit__.return_value = None
