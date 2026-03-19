@@ -260,6 +260,24 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
     trackRef?.removeEventListener('scroll', handleScroll);
   });
 
+  // Touch swipe support (works even with overflow-x: hidden on card surfaces)
+  let touchStartX = 0;
+  let touchStartY = 0;
+
+  const handleTouchStart = (e: TouchEvent) => {
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+  };
+
+  const handleTouchEnd = (e: TouchEvent) => {
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    const dy = e.changedTouches[0].clientY - touchStartY;
+    // Only trigger if horizontal swipe is dominant and exceeds threshold
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      moveBy(dx < 0 ? 1 : -1);
+    }
+  };
+
   return (
     <div
       ref={containerRef}
@@ -268,6 +286,8 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
       onPointerLeave={() => setIsPaused(false)}
       onFocusIn={() => setIsPaused(true)}
       onFocusOut={() => setIsPaused(false)}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
     >
       <Show
         when={orderedMedia().length > 0}
