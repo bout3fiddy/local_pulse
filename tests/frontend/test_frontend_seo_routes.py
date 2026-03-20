@@ -14,8 +14,8 @@ TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
 from local_pulse.public_runtime.api.route_constants import SEO_CACHE_CONTROL
+from local_pulse.public_runtime.utils.event_expiration import EXPIRED_EVENT_GRACE_DAYS
 from local_pulse.public_runtime.api.seo_routes import (
-    EXPIRED_EVENT_GRACE_DAYS,
     _is_event_expired,
     _render_event_detail_response,
     _render_event_page_html,
@@ -231,7 +231,7 @@ async def test_render_event_detail_response_renders_html_for_canonical_path() ->
             event_slug="test-event--1234",
         )
 
-    render_page_mock.assert_called_once_with({"canonical_path": "/events/netherlands/e/test-event--1234/"})
+    render_page_mock.assert_called_once_with({"canonical_path": "/events/netherlands/e/test-event--1234/"}, noindex=False)
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == SEO_CACHE_CONTROL
     assert response.body.decode("utf-8") == expected_html
@@ -288,14 +288,26 @@ def test_is_event_expired_uses_event_datetimes_when_primary_datetime_missing() -
 
 
 @pytest.mark.asyncio
-async def test_render_event_detail_response_returns_410_for_expired_event() -> None:
+async def test_render_event_detail_response_adds_noindex_for_expired_event() -> None:
+    """Expired events remain viewable (200) but get noindex to prevent stale SEO indexing."""
     request = _build_request("/events/amsterdam/e/old-event--1234/")
     expired_dt = datetime.now(timezone.utc) - timedelta(days=EXPIRED_EVENT_GRACE_DAYS + 1)
     fake_detail = _fake_event_detail(event_datetime=expired_dt)
+    expected_html = "<html><head></head><body>ok</body></html>"
 
-    with patch(
-        "local_pulse.public_runtime.api.seo_routes._load_event_detail",
-        new=AsyncMock(return_value=fake_detail),
+    with (
+        patch(
+            "local_pulse.public_runtime.api.seo_routes._load_event_detail",
+            new=AsyncMock(return_value=fake_detail),
+        ),
+        patch(
+            "local_pulse.public_runtime.api.seo_routes.build_event_page_metadata",
+            return_value={"canonical_path": "/events/amsterdam/e/old-event--1234/"},
+        ),
+        patch(
+            "local_pulse.public_runtime.api.seo_routes._render_event_page_html",
+            return_value=expected_html,
+        ) as render_page_mock,
     ):
         response = await _render_event_detail_response(
             request,
@@ -303,5 +315,8 @@ async def test_render_event_detail_response_returns_410_for_expired_event() -> N
             event_slug="old-event--1234",
         )
 
-    assert response.status_code == 410
-    assert "Event Expired" in response.body.decode("utf-8")
+    render_page_mock.assert_called_once_with(
+        {"canonical_path": "/events/amsterdam/e/old-event--1234/"},
+        noindex=True,
+    )
+    assert response.status_code == 200

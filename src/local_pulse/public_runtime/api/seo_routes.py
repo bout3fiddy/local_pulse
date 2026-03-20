@@ -41,7 +41,6 @@ SITEMAP_MEDIA_TYPE = "application/xml"
 INDEXNOW_KEY_ROUTE_PATH = get_indexnow_key_path()
 FRONTEND_INDEX_FILENAME = "index.html"
 SITE_NAME = "Local Pulse"
-EXPIRED_EVENT_GRACE_DAYS = event_expiration.EXPIRED_EVENT_GRACE_DAYS
 TITLE_TAG_REGEX = re.compile(r"<title>.*?</title>", re.IGNORECASE | re.DOTALL)
 META_DESCRIPTION_TAG_REGEX = re.compile(
     r"""<meta\s+name=["']description["']\s+content=["'][^"']*["']\s*/?>""",
@@ -169,7 +168,7 @@ def _replace_or_insert_tag(document: str, pattern: re.Pattern[str], replacement:
     return _insert_before_head_close(document, replacement)
 
 
-def _render_event_page_html(metadata: dict[str, object]) -> str:
+def _render_event_page_html(metadata: dict[str, object], *, noindex: bool = False) -> str:
     title = str(metadata["title"])
     description = str(metadata["description"])
     canonical_url = str(metadata["canonical_url"])
@@ -194,16 +193,21 @@ def _render_event_page_html(metadata: dict[str, object]) -> str:
     image_url_escaped = html.escape(str(image_url), quote=True) if image_url else None
     image_alt_escaped = html.escape(image_alt, quote=True)
 
-    head_tags = [
-        f'<link rel="canonical" href="{canonical_url_escaped}" />',
-        '<meta property="og:type" content="event" />',
-        f'<meta property="og:title" content="{html.escape(title, quote=True)}" />',
-        f'<meta property="og:description" content="{html.escape(description, quote=True)}" />',
-        f'<meta property="og:url" content="{canonical_url_escaped}" />',
-        f'<meta property="og:site_name" content="{html.escape(SITE_NAME, quote=True)}" />',
-        f'<meta name="twitter:title" content="{html.escape(title, quote=True)}" />',
-        f'<meta name="twitter:description" content="{html.escape(description, quote=True)}" />',
-    ]
+    head_tags: list[str] = []
+    if noindex:
+        head_tags.append('<meta name="robots" content="noindex, nofollow" />')
+    head_tags.extend(
+        [
+            f'<link rel="canonical" href="{canonical_url_escaped}" />',
+            '<meta property="og:type" content="event" />',
+            f'<meta property="og:title" content="{html.escape(title, quote=True)}" />',
+            f'<meta property="og:description" content="{html.escape(description, quote=True)}" />',
+            f'<meta property="og:url" content="{canonical_url_escaped}" />',
+            f'<meta property="og:site_name" content="{html.escape(SITE_NAME, quote=True)}" />',
+            f'<meta name="twitter:title" content="{html.escape(title, quote=True)}" />',
+            f'<meta name="twitter:description" content="{html.escape(description, quote=True)}" />',
+        ]
+    )
     if image_url_escaped:
         head_tags.extend(
             [
@@ -236,13 +240,6 @@ _EVENT_NOT_FOUND_HTML = (
     "<a href='/'>Back to homepage</a></body></html>"
 )
 
-_EVENT_GONE_HTML = (
-    "<!DOCTYPE html><html><head><title>Event Expired</title></head>"
-    "<body><h1>410 - Event Expired</h1>"
-    "<p>This event has ended and is no longer available.</p>"
-    "<a href='/'>Discover upcoming events</a></body></html>"
-)
-
 
 def _is_event_expired(event_detail: EventDetail) -> bool:
     """Check if an event is past its expiration grace period."""
@@ -267,7 +264,8 @@ async def _render_event_detail_response(
     if _normalize_request_path(request.url.path) != _normalize_request_path(canonical_path):
         return RedirectResponse(url=canonical_path, status_code=308)
 
-    html_doc = _render_event_page_html(metadata)
+    expired = _is_event_expired(event_detail)
+    html_doc = _render_event_page_html(metadata, noindex=expired)
     response = HTMLResponse(content=html_doc)
     response.headers["Cache-Control"] = SEO_CACHE_CONTROL
     return response
