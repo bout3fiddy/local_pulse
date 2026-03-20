@@ -41,7 +41,6 @@ SITEMAP_MEDIA_TYPE = "application/xml"
 INDEXNOW_KEY_ROUTE_PATH = get_indexnow_key_path()
 FRONTEND_INDEX_FILENAME = "index.html"
 SITE_NAME = "Local Pulse"
-EXPIRED_EVENT_GRACE_DAYS = event_expiration.EXPIRED_EVENT_GRACE_DAYS
 TITLE_TAG_REGEX = re.compile(r"<title>.*?</title>", re.IGNORECASE | re.DOTALL)
 META_DESCRIPTION_TAG_REGEX = re.compile(
     r"""<meta\s+name=["']description["']\s+content=["'][^"']*["']\s*/?>""",
@@ -239,13 +238,6 @@ _EVENT_NOT_FOUND_HTML = (
     "<body><h1>404 - Event Not Found</h1>"
     "<p>The event you're looking for doesn't exist or has been removed.</p>"
     "<a href='/'>Back to homepage</a></body></html>"
-)
-
-_EVENT_GONE_HTML = (
-    "<!DOCTYPE html><html><head><title>Event Expired</title></head>"
-    "<body><h1>410 - Event Expired</h1>"
-    "<p>This event has ended and is no longer available.</p>"
-    "<a href='/'>Discover upcoming events</a></body></html>"
 )
 
 

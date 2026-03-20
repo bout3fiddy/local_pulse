@@ -14,8 +14,8 @@ TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
 from local_pulse.public_runtime.api.route_constants import SEO_CACHE_CONTROL
+from local_pulse.public_runtime.utils.event_expiration import EXPIRED_EVENT_GRACE_DAYS
 from local_pulse.public_runtime.api.seo_routes import (
-    EXPIRED_EVENT_GRACE_DAYS,
     _is_event_expired,
     _render_event_detail_response,
     _render_event_page_html,
