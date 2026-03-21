@@ -93,7 +93,7 @@ export function isRecoverableDeployFailure(
   const signal = `${message}\n${source}\n${getErrorSource(error)}`;
 
   if (message && RECOVERABLE_DEPLOY_FAILURE_PATTERNS.some((pattern) => pattern.test(message))) {
-    return true;
+    return hasHashedAssetSignal(signal);
   }
 
   if (message && GENERIC_DYNAMIC_IMPORT_FAILURE_PATTERNS.some((pattern) => pattern.test(message))) {

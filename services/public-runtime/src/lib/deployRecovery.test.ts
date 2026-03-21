@@ -27,7 +27,11 @@ describe('deployRecovery', () => {
   });
 
   it('detects stale deploy chunk-load failures', () => {
-    expect(isRecoverableDeployFailure(new Error('ChunkLoadError: Loading chunk 42 failed.'))).toBe(true);
+    expect(
+      isRecoverableDeployFailure(new Error('ChunkLoadError: Loading chunk 42 failed.'), {
+        source: 'https://localpulse.nl/assets/chunk-REFQX4J5.js',
+      }),
+    ).toBe(true);
     expect(
       isRecoverableDeployFailure(
         new TypeError('Failed to fetch dynamically imported module: https://localpulse.nl/assets/app.abcdef12.js'),
@@ -38,6 +42,7 @@ describe('deployRecovery', () => {
         new TypeError('Failed to fetch dynamically imported module: https://localpulse.nl/assets/chunk-REFQX4J5.js'),
       ),
     ).toBe(true);
+    expect(isRecoverableDeployFailure(new Error('ChunkLoadError: Loading chunk 42 failed.'))).toBe(false);
     expect(isRecoverableDeployFailure(new Error('Failed to fetch dynamically imported module'))).toBe(false);
     expect(isRecoverableDeployFailure(new Error('Network request failed'))).toBe(false);
   });
