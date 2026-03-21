@@ -7,7 +7,7 @@ export { default as DateBadge } from './DateBadge';
 export { default as ErrorMessage } from './ErrorMessage';
 export { default as Input } from './Input';
 export { default as ModalShell } from './ModalShell';
-export { MODAL_SURFACE_MD, ModalHeader } from './modalPrimitives';
+export { MODAL_SURFACE_MD, MODAL_SURFACE_MD_WARM, ModalHeader } from './modalPrimitives';
 export { default as Skeleton } from './Skeleton';
 export { default as Spinner } from './Spinner';
 export { default as SearchInputField } from './SearchInputField';

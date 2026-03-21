@@ -19,6 +19,7 @@
 - Ignore unrelated working tree changes outside the current task.
 - Observability execution routing lives in `.agents/skills/observability-cli/SKILL.md`; concise install/policy/fallback docs live under `.agents/observability/`. Do not add new observability docs under `.agents/repo-context/`.
 - Broad production status asks such as "full infra report", "how is prod", "give me a production update", or "what changed in production" route to `.agents/skills/observability-cli/SKILL.md` first. Do not require the user to spell out the workflow.
+- The repo-local `lp-obs` production workflow currently depends on local `sentry-cli` availability and Railway CLI command compatibility; missing `sentry-cli` or newer Railway CLI syntax can make `report infra`, `railway deploys`, and `railway logs` return partial/unavailable results.
 - For production observability, do not trust an ambient `DATABASE_URL` by default. Anchor Postgres access to the Railway production database first, then use a direct `DATABASE_URL` only after it is validated against the Local Pulse app tables.
 - Use `uv` for Python workflows and `bun` for JS/TS workflows when the repo supports them.
 - Use `prek` (not `pre-commit`) for hooks: `uv run prek ...`.

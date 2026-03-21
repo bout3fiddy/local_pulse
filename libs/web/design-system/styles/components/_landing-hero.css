@@ -271,13 +271,11 @@
     }
 
     .hero-search-pill {
-      width: calc(100% / 0.88);
+      width: 100%;
       height: auto;
       padding: 6px 6px 6px 16px;
       gap: 8px;
-      transform: scale(0.88);
-      transform-origin: center top;
-      margin-bottom: -6px;
+      min-width: 0;
     }
 
     /* Keep >= 16px to prevent iOS auto-zoom on focus. */

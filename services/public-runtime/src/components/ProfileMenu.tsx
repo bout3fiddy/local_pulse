@@ -46,7 +46,6 @@ function ProfileMenu(props: ProfileMenuProps): JSX.Element {
               </Show>
             </div>
           </div>
-          <div class="profile-menu-divider" />
           <div class="profile-menu-items">
             <DropdownMenu.Item class="profile-menu-item" onSelect={props.onProfile}>
               <svg class="profile-menu-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
