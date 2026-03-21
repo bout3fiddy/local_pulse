@@ -54,7 +54,7 @@ describe('AuthModal (compact)', () => {
       />
     ));
 
-    const button = screen.getByRole('button', { name: /sign in/i });
+    const button = screen.getByRole('button', { name: /signing in/i });
     expect(button).toBeDisabled();
   });
 });

@@ -31,7 +31,7 @@ describe('AuthPanel', () => {
   it('renders compact variant with sign-in button', () => {
     render(() => <AuthPanel variant="compact" />);
 
-    expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^sign in$/i })).toBeInTheDocument();
   });
 
   it('renders full variant with sign-in button and privacy/terms links', () => {
@@ -65,7 +65,8 @@ describe('AuthPanel', () => {
 
     render(() => <AuthPanel variant="compact" />);
 
-    expect(screen.getByRole('button', { name: /signing in/i })).toBeInTheDocument();
+    const button = screen.getByRole('button', { name: /signing in/i });
+    expect(button).toBeInTheDocument();
   });
 
   it('disables button while loading', () => {
