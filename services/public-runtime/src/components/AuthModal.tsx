@@ -1,5 +1,6 @@
 import { Show } from 'solid-js';
 import AuthPanel from '@/components/AuthPanel';
+import { useMobile } from '@/hooks/useMobile';
 import ModalShell from '@/components/ui/ModalShell';
 import { buildModalSurfaceClass } from '@/components/ui/modalPrimitives';
 
@@ -12,6 +13,7 @@ interface AuthModalProps {
 }
 
 function AuthModal(props: AuthModalProps) {
+  const isMobile = useMobile();
   const contentClass = () =>
     buildModalSurfaceClass({
       size: 'md',
@@ -24,12 +26,14 @@ function AuthModal(props: AuthModalProps) {
     <ModalShell open={props.open} onOpenChange={props.onOpenChange} contentClass={contentClass()}>
       <div class="modal-sheet-handle" aria-hidden="true" />
       <div class="flex items-center justify-between px-5 py-4">
-        <h2 class="modal-section-title">
-          {title()}
-          <Show when={props.titleSuffix}>
-            <span class="ml-2 font-normal normal-case text-fg-secondary">{props.titleSuffix}</span>
-          </Show>
-        </h2>
+        <Show when={!isMobile()} fallback={<div aria-hidden="true" />}>
+          <h2 class="modal-section-title">
+            {title()}
+            <Show when={props.titleSuffix}>
+              <span class="ml-2 font-normal normal-case text-fg-secondary">{props.titleSuffix}</span>
+            </Show>
+          </h2>
+        </Show>
         <button
           type="button"
           onClick={() => props.onOpenChange(false)}

@@ -75,7 +75,7 @@ function AuthPanel(props: AuthPanelProps) {
             loading={loading()}
             aria-label={loading() ? 'Signing in...' : 'Sign in'}
           >
-            <></>
+            {loading() ? 'Signing in...' : 'Sign in'}
           </Button>
         </div>
 
