@@ -1,9 +1,11 @@
 /* @refresh reload */
 import { render } from 'solid-js/web';
 import App from './App';
+import { clearDeployRecoveryFlag, installDeployRecoveryHandlers } from './lib/deployRecovery';
+import { buildServiceWorkerPath } from './lib/serviceWorkerPath';
 import './styles/index.css';
 
-const SERVICE_WORKER_PATH = '/sw.js';
+const SERVICE_WORKER_PATH = buildServiceWorkerPath(__LP_BUILD_ID__);
 const AUTH_HASH_KEYS = ['access_token=', 'refresh_token=', 'error='];
 
 const root = document.getElementById('root');
@@ -27,7 +29,13 @@ const captureBootstrapHash = () => {
 
 captureBootstrapHash();
 
+const cleanupDeployRecovery = installDeployRecoveryHandlers();
+
 render(() => <App />, root);
+
+window.addEventListener('load', () => {
+  clearDeployRecoveryFlag(window.sessionStorage);
+}, { once: true });
 
 // In dev, stale service workers/caches can make the app appear "stuck" on old code.
 // Only register in production builds; best-effort unregister in dev.
@@ -58,3 +66,5 @@ if ('serviceWorker' in navigator) {
     });
   }
 }
+
+window.addEventListener('beforeunload', cleanupDeployRecovery, { once: true });

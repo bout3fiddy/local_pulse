@@ -1,6 +1,7 @@
 """Authentication configuration and OAuth callback routes."""
 
 import logging
+import re
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
@@ -19,6 +20,18 @@ router = APIRouter()
 _SESSION_COOKIE_NAME = "wos-session"
 _SESSION_COOKIE_MAX_AGE = 60 * 60 * 24 * 7  # 7 days
 _workos_client: WorkOSClient | None = None
+_ALLOWED_POST_AUTH_EXACT_PATHS = {
+    "/",
+    "/about",
+    "/mcp-api",
+    "/privacy",
+    "/terms",
+}
+_ALLOWED_POST_AUTH_PATTERNS = (
+    re.compile(r"^/cities/[^/?#]+/?$"),
+    re.compile(r"^/events/e/[^/?#]+/?$"),
+    re.compile(r"^/events/[^/?#]+/e/[^/?#]+/?$"),
+)
 
 
 class SessionRefreshServerError(RuntimeError):
@@ -50,6 +63,21 @@ def _get_workos_client() -> WorkOSClient:
             client_id=settings.workos_client_id,
         )
     return _workos_client
+
+
+def _sanitize_post_auth_redirect(redirect_url: str | None) -> str:
+    """Allow only routable public frontend paths after login."""
+    if not redirect_url:
+        return "/"
+    if not redirect_url.startswith("/") or redirect_url.startswith("//"):
+        return "/"
+
+    path_only = redirect_url.split("?", 1)[0].split("#", 1)[0] or "/"
+    if path_only in _ALLOWED_POST_AUTH_EXACT_PATHS:
+        return redirect_url
+    if any(pattern.fullmatch(path_only) for pattern in _ALLOWED_POST_AUTH_PATTERNS):
+        return redirect_url
+    return "/"
 
 
 def _set_session_cookie(response: Response, sealed_session: str) -> None:
@@ -205,10 +233,7 @@ async def auth_callback(
                 "cookie_password": settings.workos_cookie_password,
             },
         )
-        # Validate redirect to prevent open-redirect attacks
-        redirect_url = state or "/"
-        if not redirect_url.startswith("/") or redirect_url.startswith("//"):
-            redirect_url = "/"
+        redirect_url = _sanitize_post_auth_redirect(state)
         response = RedirectResponse(url=redirect_url, status_code=302)
         _set_session_cookie(response, auth_response.sealed_session)
         return response
@@ -234,8 +259,8 @@ async def auth_logout(
             redirect_url = session.get_logout_url(
                 return_to=settings.site_url,
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Auth logout fallback to local redirect: %s", exc, exc_info=True)
     response = RedirectResponse(url=redirect_url, status_code=302)
     _clear_session_cookie(response)
     return response

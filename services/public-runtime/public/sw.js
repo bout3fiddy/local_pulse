@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = new URL(self.location.href).searchParams.get('build') ?? 'v1';
 const STATIC_CACHE = `localpulse-static-${CACHE_VERSION}`;
 const STATIC_PATH_PREFIXES = ['/assets/', '/static/'];
 
