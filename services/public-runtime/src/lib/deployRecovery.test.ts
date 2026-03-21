@@ -68,6 +68,15 @@ describe('deployRecovery', () => {
     ).toBe(false);
   });
 
+  it('does not treat importer stacks as deploy evidence for generic module fetch errors', () => {
+    const error = new TypeError('Failed to fetch dynamically imported module');
+    Object.assign(error, {
+      stack: 'TypeError: Failed to fetch dynamically imported module\n    at https://localpulse.nl/assets/app.abcdef12.js:1:1',
+    });
+
+    expect(isRecoverableDeployFailure(error)).toBe(false);
+  });
+
   it('reloads only once per failing URL', () => {
     const reload = vi.fn();
 
@@ -85,6 +94,35 @@ describe('deployRecovery', () => {
 
     expect(storage.getItem('localpulse.deploy-recovery-url')).toBe(
       '{"build-a:/events/e/show":true}',
+    );
+  });
+
+  it('does not include hashes in recovery keys', () => {
+    const listeners = new Map<string, { listener: EventListener; capture?: boolean }>();
+    const reload = vi.fn();
+    const fakeWindow = {
+      location: { pathname: '/auth/callback', search: '?state=%2Fprivacy', hash: '#access_token=secret', reload },
+      sessionStorage: storage,
+      addEventListener: (type: string, listener: EventListener, capture?: boolean) => {
+        listeners.set(type, { listener, capture });
+      },
+      removeEventListener: (type: string) => {
+        listeners.delete(type);
+      },
+    } as unknown as Window;
+
+    installDeployRecoveryHandlers('build-a', fakeWindow);
+    const errorRegistration = listeners.get('error');
+
+    errorRegistration?.listener(
+      new ErrorEvent('error', {
+        error: new TypeError('Failed to fetch dynamically imported module'),
+        filename: 'https://localpulse.nl/assets/route.abcdef12.js',
+      }),
+    );
+
+    expect(storage.getItem('localpulse.deploy-recovery-url')).toBe(
+      '{"build-a:/auth/callback?state=%2Fprivacy":true}',
     );
   });
 

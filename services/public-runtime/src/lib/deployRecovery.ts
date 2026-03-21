@@ -39,7 +39,7 @@ function getErrorSource(error: unknown): string {
   }
 
   const errorRecord = error as Record<string, unknown>;
-  const sourceFields = ['url', 'request', 'src', 'filename', 'stack'] as const;
+  const sourceFields = ['url', 'request', 'src', 'filename'] as const;
   for (const field of sourceFields) {
     const value = errorRecord[field];
     if (typeof value === 'string' && value) {
@@ -130,7 +130,7 @@ export function installDeployRecoveryHandlers(
       return;
     }
 
-    const currentUrl = `${win.location.pathname}${win.location.search}${win.location.hash}`;
+    const currentUrl = `${win.location.pathname}${win.location.search}`;
     attemptDeployRecovery(buildId, currentUrl, win.sessionStorage, () => win.location.reload());
   };
 

@@ -328,10 +328,6 @@ trgm AS (
             similarity(
                 public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_name'), '')),
                 params.q_unaccent
-            ),
-            similarity(
-                public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'full_text'), '')),
-                params.q_unaccent
             )
         ) AS trgm_rank,
         FALSE AS is_fts
@@ -363,8 +359,6 @@ trgm AS (
             OR public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_city'), ''))
                 % params.q_unaccent
             OR public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_name'), ''))
-                % params.q_unaccent
-            OR public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'full_text'), ''))
                 % params.q_unaccent
         )
     ORDER BY trgm_rank DESC
