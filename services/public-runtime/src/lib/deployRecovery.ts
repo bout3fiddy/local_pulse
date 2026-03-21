@@ -9,7 +9,7 @@ const GENERIC_DYNAMIC_IMPORT_FAILURE_PATTERNS = [
   /Failed to fetch dynamically imported module/i,
   /Importing a module script failed/i,
 ];
-const HASHED_ASSET_PATH_PATTERN = /\/assets\/[^"')\s]+[.-][a-z0-9]{6,}\.(?:js|css)(?:[?#][^"')\s]*)?/iu;
+const HASHED_ASSET_PATH_PATTERN = /\/assets\/[^"')\s]+[.-][a-z0-9_-]{6,}\.(?:js|css)(?:[?#][^"')\s]*)?/iu;
 
 interface StorageLike {
   getItem: (key: string) => string | null;

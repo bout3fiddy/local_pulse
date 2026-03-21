@@ -33,6 +33,11 @@ describe('deployRecovery', () => {
         new TypeError('Failed to fetch dynamically imported module: https://localpulse.nl/assets/app.abcdef12.js'),
       ),
     ).toBe(true);
+    expect(
+      isRecoverableDeployFailure(
+        new TypeError('Failed to fetch dynamically imported module: https://localpulse.nl/assets/chunk-REFQX4J5.js'),
+      ),
+    ).toBe(true);
     expect(isRecoverableDeployFailure(new Error('Failed to fetch dynamically imported module'))).toBe(false);
     expect(isRecoverableDeployFailure(new Error('Network request failed'))).toBe(false);
   });
@@ -41,6 +46,11 @@ describe('deployRecovery', () => {
     expect(
       isRecoverableDeployFailure(undefined, {
         source: 'https://localpulse.nl/assets/route.abcdef12.js',
+      }),
+    ).toBe(true);
+    expect(
+      isRecoverableDeployFailure(undefined, {
+        source: 'https://localpulse.nl/assets/chunk-A_B-C123.js',
       }),
     ).toBe(true);
   });
