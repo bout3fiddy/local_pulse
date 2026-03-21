@@ -37,6 +37,14 @@ describe('deployRecovery', () => {
     expect(isRecoverableDeployFailure(new Error('Network request failed'))).toBe(false);
   });
 
+  it('treats source-only hashed asset failures as recoverable deploy drift', () => {
+    expect(
+      isRecoverableDeployFailure(undefined, {
+        source: 'https://localpulse.nl/assets/route.abcdef12.js',
+      }),
+    ).toBe(true);
+  });
+
   it('reloads only once per failing URL', () => {
     const reload = vi.fn();
 

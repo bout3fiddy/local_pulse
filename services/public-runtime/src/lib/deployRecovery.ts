@@ -89,19 +89,16 @@ export function isRecoverableDeployFailure(
   context?: DeployFailureContext,
 ): boolean {
   const message = getErrorMessage(error);
-  if (!message) {
-    return false;
-  }
+  const signal = `${message}\n${context?.source ?? ''}\n${getErrorSource(error)}`;
 
-  if (RECOVERABLE_DEPLOY_FAILURE_PATTERNS.some((pattern) => pattern.test(message))) {
+  if (message && RECOVERABLE_DEPLOY_FAILURE_PATTERNS.some((pattern) => pattern.test(message))) {
     return true;
   }
 
-  if (!GENERIC_DYNAMIC_IMPORT_FAILURE_PATTERNS.some((pattern) => pattern.test(message))) {
-    return false;
+  if (message && GENERIC_DYNAMIC_IMPORT_FAILURE_PATTERNS.some((pattern) => pattern.test(message))) {
+    return hasHashedAssetSignal(signal);
   }
 
-  const signal = `${message}\n${context?.source ?? ''}\n${getErrorSource(error)}`;
   return hasHashedAssetSignal(signal);
 }
 
