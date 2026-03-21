@@ -1,5 +1,5 @@
 import { Show, type Component } from 'solid-js';
-import { SearchIcon } from '@/components/icons';
+import { SearchIcon, XIcon } from '@/components/icons';
 import SearchInputField from '@/components/ui/SearchInputField';
 import { useMobile } from '@/hooks/useMobile';
 import { SEARCH_PLACEHOLDER, SEARCH_PLACEHOLDER_MOBILE } from './searchConstants';
@@ -32,9 +32,26 @@ const LandingHero: Component<LandingHeroProps> = (props) => {
         </p>
         <form class="hero-search-row" onSubmit={handleSubmit}>
           <div class="hero-search-pill">
-            <span class="hero-search-icon" aria-hidden="true">
-              <SearchIcon />
-            </span>
+            <Show
+              when={props.query.length > 0}
+              fallback={
+                <span class="hero-search-icon" aria-hidden="true">
+                  <SearchIcon />
+                </span>
+              }
+            >
+              <button
+                type="button"
+                class="hero-search-icon"
+                onClick={(event) => {
+                  event.preventDefault();
+                  props.onSearchClear();
+                }}
+                aria-label="Clear search"
+              >
+                <XIcon />
+              </button>
+            </Show>
             <SearchInputField
               context="hero"
               value={props.query}
@@ -43,19 +60,6 @@ const LandingHero: Component<LandingHeroProps> = (props) => {
               onInput={props.onSearchInput}
               onSubmit={props.onSearchSubmit}
             />
-            <Show when={props.query.length > 0}>
-              <button
-                type="button"
-                class="hero-search-clear"
-                onClick={(event) => {
-                  event.preventDefault();
-                  props.onSearchClear();
-                }}
-                aria-label="Clear search"
-              >
-                Clear
-              </button>
-            </Show>
             <button
               type="submit"
               class="hero-btn-explore"

@@ -12,12 +12,20 @@ FROM oven/bun:1.1.38 AS ui_builder
 
 WORKDIR /app/services/public-runtime
 
+ARG FRONTEND_BUILD_ID
 COPY services/public-runtime/package.json services/public-runtime/bun.lock ./
 RUN bun install --frozen-lockfile
 
 COPY services/public-runtime/ ./
 COPY libs/web/design-system/ ../../libs/web/design-system/
-RUN bun run build
+RUN if [ -z "${FRONTEND_BUILD_ID}" ]; then \
+      FRONTEND_BUILD_ID="$({ \
+        find src public -type f -print0; \
+        find ../../libs/web/design-system -type f -print0; \
+        printf '%s\0' index.html package.json bun.lock vite.config.ts tsconfig.json postcss.config.js tailwind.config.ts designSystemRoot.ts; \
+      } | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"; \
+    fi \
+    && FRONTEND_BUILD_ID="${FRONTEND_BUILD_ID}" bun run build
 
 # ====================================================================================
 # STAGE 2: Runtime (Python)

@@ -1,6 +1,6 @@
 import { For, type JSX } from 'solid-js';
 import {
-  MODAL_SURFACE_MD,
+  MODAL_SURFACE_MD_WARM,
   ModalHeader,
   ModalShell,
 } from '@/components/ui';
@@ -75,7 +75,7 @@ function CalendarModal(props: CalendarModalProps) {
   };
 
   return (
-    <ModalShell open={props.open} onOpenChange={props.onOpenChange} contentClass={MODAL_SURFACE_MD}>
+    <ModalShell open={props.open} onOpenChange={props.onOpenChange} contentClass={MODAL_SURFACE_MD_WARM}>
       <div class="modal-sheet-handle" aria-hidden="true" />
       <ModalHeader
         title={CALENDAR_MODAL_COPY.title}

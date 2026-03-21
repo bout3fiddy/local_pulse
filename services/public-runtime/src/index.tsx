@@ -1,9 +1,11 @@
 /* @refresh reload */
 import { render } from 'solid-js/web';
 import App from './App';
+import { installDeployRecoveryHandlers } from './lib/deployRecovery';
+import { buildServiceWorkerPath } from './lib/serviceWorkerPath';
 import './styles/index.css';
 
-const SERVICE_WORKER_PATH = '/sw.js';
+const SERVICE_WORKER_PATH = buildServiceWorkerPath(__LP_BUILD_ID__);
 const AUTH_HASH_KEYS = ['access_token=', 'refresh_token=', 'error='];
 
 const root = document.getElementById('root');
@@ -26,6 +28,8 @@ const captureBootstrapHash = () => {
 };
 
 captureBootstrapHash();
+
+const cleanupDeployRecovery = installDeployRecoveryHandlers(__LP_BUILD_ID__);
 
 render(() => <App />, root);
 
@@ -58,3 +62,5 @@ if ('serviceWorker' in navigator) {
     });
   }
 }
+
+window.addEventListener('beforeunload', cleanupDeployRecovery, { once: true });

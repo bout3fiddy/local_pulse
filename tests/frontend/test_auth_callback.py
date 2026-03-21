@@ -59,10 +59,42 @@ async def test_auth_callback_preserves_state_redirect(monkeypatch: pytest.Monkey
     monkeypatch.setattr(auth_routes, "_get_workos_client", lambda: mock_client)
     monkeypatch.setattr(auth_routes.settings, "workos_cookie_password", "test-password-32chars-minimum!!")
 
-    response = await auth_routes.auth_callback(code="test-code", state="/events/amsterdam")
+    response = await auth_routes.auth_callback(
+        code="test-code",
+        state="/events/amsterdam/e/show--poster-1",
+    )
 
     assert response.status_code == 302
-    assert response.headers["location"] == "/events/amsterdam"
+    assert response.headers["location"] == "/events/amsterdam/e/show--poster-1"
+
+
+@pytest.mark.asyncio
+async def test_auth_callback_preserves_trailing_slash_legal_redirect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Trailing-slash legal routes remain routable after callback sanitization."""
+    mock_client = _mock_workos_client()
+    monkeypatch.setattr(auth_routes, "_get_workos_client", lambda: mock_client)
+    monkeypatch.setattr(auth_routes.settings, "workos_cookie_password", "test-password-32chars-minimum!!")
+
+    response = await auth_routes.auth_callback(code="test-code", state="/privacy/?from=header")
+
+    assert response.status_code == 302
+    assert response.headers["location"] == "/privacy/?from=header"
+
+
+@pytest.mark.asyncio
+async def test_auth_callback_rejects_non_routable_internal_redirect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Internal paths outside the public app router fall back to /."""
+    mock_client = _mock_workos_client()
+    monkeypatch.setattr(auth_routes, "_get_workos_client", lambda: mock_client)
+    monkeypatch.setattr(auth_routes.settings, "workos_cookie_password", "test-password-32chars-minimum!!")
+
+    response = await auth_routes.auth_callback(code="test-code", state="/api/drafts")
+
+    assert response.headers["location"] == "/"
 
 
 @pytest.mark.asyncio

@@ -278,7 +278,6 @@ WITH params AS (
         LOWER(TRIM($2::text)) AS q,
         public.immutable_unaccent(LOWER(TRIM($2::text))) AS q_unaccent,
         LENGTH(TRIM($2::text)) AS q_len,
-        array_length(regexp_split_to_array(TRIM($2::text), E'\\\\s+'), 1) AS q_words,
         websearch_to_tsquery($1::regconfig, public.immutable_unaccent($2)) AS tsq
 ),
 fts AS (
@@ -354,7 +353,6 @@ trgm AS (
             )
         }
         AND params.q_len >= 3
-        AND params.q_words = 1
         AND (
             public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'title'), ''))
                 % params.q_unaccent

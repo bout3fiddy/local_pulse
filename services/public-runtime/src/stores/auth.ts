@@ -6,6 +6,7 @@
  */
 
 import { batch, createSignal } from 'solid-js';
+import { normalizeAuthReturnPath } from '@/lib/authReturnPath';
 import { getAuthConfig, getSignInUrl, refreshAccessToken, getLogoutUrl, SessionExpiredError } from '@/lib/workos';
 import type { SignInOptions } from '@/lib/workos';
 import { api } from '@/lib/api';
@@ -312,9 +313,10 @@ function createAuthService(state: AuthStateStore): AuthService {
       state.setError('Authentication is misconfigured');
       return;
     }
-    const returnTo = options?.returnTo ?? (typeof window !== 'undefined'
+    const requestedReturnTo = options?.returnTo ?? (typeof window !== 'undefined'
       ? `${window.location.pathname}${window.location.search}`
       : '/');
+    const returnTo = normalizeAuthReturnPath(requestedReturnTo);
     const signInOptions: SignInOptions = { returnTo };
     if (typeof window !== 'undefined') {
       window.location.href = getSignInUrl(workosClientId, redirectUri, signInOptions);

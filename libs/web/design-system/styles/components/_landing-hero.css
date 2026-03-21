@@ -98,6 +98,24 @@
     color: var(--color-fg-tertiary);
   }
 
+  button.hero-search-icon {
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    transition: color 0.15s ease;
+  }
+
+  button.hero-search-icon:hover {
+    color: var(--color-fg-primary);
+  }
+
+  button.hero-search-icon:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
+    border-radius: 999px;
+  }
+
   .hero-search-icon svg {
     width: 18px;
     height: 18px;
@@ -196,23 +214,6 @@
     outline-offset: 2px;
   }
 
-  .hero-search-clear {
-    @apply font-mono uppercase font-semibold;
-    font-size: 0.65rem;
-    letter-spacing: 0.08em;
-    color: var(--color-fg-tertiary);
-    background: none;
-    border: none;
-    padding: 0 1rem;
-    cursor: pointer;
-    flex-shrink: 0;
-    transition: color 0.15s ease;
-  }
-
-  .hero-search-clear:hover {
-    color: var(--color-fg-primary);
-  }
-
   /* ------------------------------------------
      LANDING PAGE LAYOUT
      ------------------------------------------ */
@@ -266,18 +267,12 @@
 
   /* Mobile stacking for search row */
   @media (max-width: 640px) {
-    .hero-search-clear {
-      display: none;
-    }
-
     .hero-search-pill {
-      width: calc(100% / 0.88);
+      width: 100%;
       height: auto;
       padding: 6px 6px 6px 16px;
       gap: 8px;
-      transform: scale(0.88);
-      transform-origin: center top;
-      margin-bottom: -6px;
+      min-width: 0;
     }
 
     /* Keep >= 16px to prevent iOS auto-zoom on focus. */

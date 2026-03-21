@@ -3,6 +3,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import AuthModal from './AuthModal';
 
 let loadingValue = false;
+let isMobileValue = false;
 const signInMock = vi.fn();
 
 vi.mock('@/stores/auth', () => ({
@@ -20,9 +21,14 @@ vi.mock('@solidjs/router', () => ({
   ),
 }));
 
+vi.mock('@/hooks/useMobile', () => ({
+  useMobile: () => () => isMobileValue,
+}));
+
 describe('AuthModal (compact)', () => {
   beforeEach(() => {
     loadingValue = false;
+    isMobileValue = false;
     signInMock.mockReset();
   });
 
@@ -54,7 +60,38 @@ describe('AuthModal (compact)', () => {
       />
     ));
 
-    const button = screen.getByRole('button', { name: /sign in/i });
+    const button = screen.getByRole('button', { name: /signing in/i });
     expect(button).toBeDisabled();
+  });
+
+  it('hides the heading on mobile while keeping the CTA label', () => {
+    isMobileValue = true;
+
+    render(() => (
+      <AuthModal
+        open={true}
+        onOpenChange={() => undefined}
+        title="Sign In"
+      />
+    ));
+
+    expect(screen.queryByRole('heading', { name: /sign in/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^sign in$/i })).toHaveTextContent('Sign in');
+  });
+
+  it('keeps contextual title suffix visible on mobile without restoring the generic heading', () => {
+    isMobileValue = true;
+
+    render(() => (
+      <AuthModal
+        open={true}
+        onOpenChange={() => undefined}
+        titleSuffix="to publish your event"
+      />
+    ));
+
+    expect(screen.queryByRole('heading', { name: /sign in/i })).not.toBeInTheDocument();
+    expect(screen.getByText('to publish your event')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^sign in$/i })).toHaveTextContent('Sign in');
   });
 });

@@ -48,6 +48,12 @@ export const MODAL_SURFACE_MD_SCROLLABLE_NO_SHEET = buildModalSurfaceClass({
   scrollable: true,
 });
 
+/** Shared warm modal surface used for elevated utility sheets like calendar actions. */
+export const MODAL_SURFACE_WARM_CLASS = 'modal-surface--warm';
+
+/** Standard md modal with mobile sheet plus the shared warm surface treatment. */
+export const MODAL_SURFACE_MD_WARM = `${MODAL_SURFACE_MD} ${MODAL_SURFACE_WARM_CLASS}`;
+
 /* ── Leaf primitives ───────────────────────────────────────────────── */
 
 const HEADER_TITLE_CLASS =

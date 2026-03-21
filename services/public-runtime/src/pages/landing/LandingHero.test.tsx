@@ -56,9 +56,10 @@ describe('LandingHero', () => {
     expect(screen.getByRole('button', { name: /explore/i })).toBeInTheDocument();
   });
 
-  it('shows clear button when query is present', () => {
+  it('swaps the leading search icon for a clear button when query is present', () => {
     render(() => <LandingHero {...defaultProps} query="techno" />);
     expect(screen.getByRole('button', { name: /clear search/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /explore/i })).toBeInTheDocument();
   });
 
   it('calls onSearchClear when clear button is clicked', () => {

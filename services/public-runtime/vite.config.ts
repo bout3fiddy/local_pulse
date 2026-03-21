@@ -5,8 +5,16 @@ import { resolve } from 'path';
 import { designSystemRoot } from './designSystemRoot';
 
 export const FRONTEND_BUILD_TARGET = 'es2022';
+const FRONTEND_BUILD_ID =
+  process.env.FRONTEND_BUILD_ID ??
+  process.env.RAILWAY_DEPLOYMENT_ID ??
+  process.env.GITHUB_SHA ??
+  new Date().toISOString();
 
 export default defineConfig({
+  define: {
+    __LP_BUILD_ID__: JSON.stringify(FRONTEND_BUILD_ID),
+  },
   plugins: [
     solidPlugin(),
     tailwindcss(),
