@@ -1,7 +1,7 @@
 /* @refresh reload */
 import { render } from 'solid-js/web';
 import App from './App';
-import { clearDeployRecoveryFlag, installDeployRecoveryHandlers } from './lib/deployRecovery';
+import { installDeployRecoveryHandlers } from './lib/deployRecovery';
 import { buildServiceWorkerPath } from './lib/serviceWorkerPath';
 import './styles/index.css';
 
@@ -29,13 +29,9 @@ const captureBootstrapHash = () => {
 
 captureBootstrapHash();
 
-const cleanupDeployRecovery = installDeployRecoveryHandlers();
+const cleanupDeployRecovery = installDeployRecoveryHandlers(__LP_BUILD_ID__);
 
 render(() => <App />, root);
-
-window.addEventListener('load', () => {
-  clearDeployRecoveryFlag(window.sessionStorage);
-}, { once: true });
 
 // In dev, stale service workers/caches can make the app appear "stuck" on old code.
 // Only register in production builds; best-effort unregister in dev.

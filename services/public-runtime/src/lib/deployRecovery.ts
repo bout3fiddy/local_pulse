@@ -1,17 +1,24 @@
 const DEPLOY_RECOVERY_STORAGE_KEY = 'localpulse.deploy-recovery-url';
 
 const RECOVERABLE_DEPLOY_FAILURE_PATTERNS = [
-  /Failed to fetch dynamically imported module/i,
-  /Importing a module script failed/i,
   /error loading dynamically imported module/i,
   /ChunkLoadError/i,
   /Loading CSS chunk .* failed/i,
 ];
+const GENERIC_DYNAMIC_IMPORT_FAILURE_PATTERNS = [
+  /Failed to fetch dynamically imported module/i,
+  /Importing a module script failed/i,
+];
+const HASHED_ASSET_PATH_PATTERN = /\/assets\/[^"')\s]+[.-][a-z0-9]{6,}\.(?:js|css)(?:[?#][^"')\s]*)?/iu;
 
 interface StorageLike {
   getItem: (key: string) => string | null;
   setItem: (key: string, value: string) => void;
   removeItem: (key: string) => void;
+}
+
+interface DeployFailureContext {
+  source?: string | null;
 }
 
 function getErrorMessage(error: unknown): string {
@@ -24,46 +31,92 @@ function getErrorMessage(error: unknown): string {
   return '';
 }
 
-export function isRecoverableDeployFailure(error: unknown): boolean {
+function getErrorSource(error: unknown): string {
+  if (!error || typeof error !== 'object') {
+    return '';
+  }
+
+  const errorRecord = error as Record<string, unknown>;
+  const sourceFields = ['url', 'request', 'src', 'filename', 'stack'] as const;
+  for (const field of sourceFields) {
+    const value = errorRecord[field];
+    if (typeof value === 'string' && value) {
+      return value;
+    }
+  }
+
+  return '';
+}
+
+function hasHashedAssetSignal(value: string): boolean {
+  if (!value) {
+    return false;
+  }
+
+  return HASHED_ASSET_PATH_PATTERN.test(value);
+}
+
+function buildRecoveryKey(buildId: string, currentUrl: string): string {
+  return `${buildId}:${currentUrl}`;
+}
+
+export function isRecoverableDeployFailure(
+  error: unknown,
+  context?: DeployFailureContext,
+): boolean {
   const message = getErrorMessage(error);
   if (!message) {
     return false;
   }
 
-  return RECOVERABLE_DEPLOY_FAILURE_PATTERNS.some((pattern) => pattern.test(message));
+  if (RECOVERABLE_DEPLOY_FAILURE_PATTERNS.some((pattern) => pattern.test(message))) {
+    return true;
+  }
+
+  if (!GENERIC_DYNAMIC_IMPORT_FAILURE_PATTERNS.some((pattern) => pattern.test(message))) {
+    return false;
+  }
+
+  const signal = `${message}\n${context?.source ?? ''}\n${getErrorSource(error)}`;
+  return hasHashedAssetSignal(signal);
 }
 
 export function attemptDeployRecovery(
+  buildId: string,
   currentUrl: string,
   storage: StorageLike,
   reload: () => void,
 ): boolean {
+  const recoveryKey = buildRecoveryKey(buildId, currentUrl);
   const lastRecoveredUrl = storage.getItem(DEPLOY_RECOVERY_STORAGE_KEY);
-  if (lastRecoveredUrl === currentUrl) {
+  if (lastRecoveredUrl === recoveryKey) {
     return false;
   }
 
-  storage.setItem(DEPLOY_RECOVERY_STORAGE_KEY, currentUrl);
+  storage.setItem(DEPLOY_RECOVERY_STORAGE_KEY, recoveryKey);
   reload();
   return true;
 }
 
-export function clearDeployRecoveryFlag(storage: StorageLike): void {
-  storage.removeItem(DEPLOY_RECOVERY_STORAGE_KEY);
-}
-
-export function installDeployRecoveryHandlers(win: Window = window): () => void {
-  const reloadOnce = (error: unknown) => {
-    if (!isRecoverableDeployFailure(error)) {
+export function installDeployRecoveryHandlers(
+  buildId: string,
+  win: Window = window,
+): () => void {
+  const reloadOnce = (error: unknown, source?: string | null) => {
+    if (!isRecoverableDeployFailure(error, { source })) {
       return;
     }
 
     const currentUrl = `${win.location.pathname}${win.location.search}${win.location.hash}`;
-    attemptDeployRecovery(currentUrl, win.sessionStorage, () => win.location.reload());
+    attemptDeployRecovery(buildId, currentUrl, win.sessionStorage, () => win.location.reload());
   };
 
   const onError = (event: ErrorEvent) => {
-    reloadOnce(event.error ?? event.message);
+    const source =
+      event.filename
+      || (event.target instanceof HTMLScriptElement ? event.target.src : '')
+      || (event.target instanceof HTMLLinkElement ? event.target.href : '');
+    reloadOnce(event.error ?? event.message, source);
   };
 
   const onUnhandledRejection = (event: PromiseRejectionEvent) => {

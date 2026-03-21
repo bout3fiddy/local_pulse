@@ -73,7 +73,8 @@ def _sanitize_post_auth_redirect(redirect_url: str | None) -> str:
         return "/"
 
     path_only = redirect_url.split("?", 1)[0].split("#", 1)[0] or "/"
-    if path_only in _ALLOWED_POST_AUTH_EXACT_PATHS:
+    normalized_path = path_only[:-1] if path_only != "/" and path_only.endswith("/") else path_only
+    if normalized_path in _ALLOWED_POST_AUTH_EXACT_PATHS:
         return redirect_url
     if any(pattern.fullmatch(path_only) for pattern in _ALLOWED_POST_AUTH_PATTERNS):
         return redirect_url

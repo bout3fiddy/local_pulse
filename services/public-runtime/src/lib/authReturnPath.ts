@@ -14,8 +14,16 @@ const ROUTE_PATTERNS = [
   /^\/events\/[^/?#]+\/e\/[^/?#]+\/?$/u,
 ];
 
+function normalizeExactPathname(pathname: string): string {
+  if (pathname.length > 1 && pathname.endsWith('/')) {
+    return pathname.slice(0, -1);
+  }
+
+  return pathname;
+}
+
 function isAllowedPathname(pathname: string): boolean {
-  if (EXACT_ALLOWED_PATHS.has(pathname)) {
+  if (EXACT_ALLOWED_PATHS.has(normalizeExactPathname(pathname))) {
     return true;
   }
 

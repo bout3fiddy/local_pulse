@@ -7,6 +7,8 @@ describe('normalizeAuthReturnPath', () => {
       '/events/amsterdam/e/show--poster-1?tab=details',
     );
     expect(normalizeAuthReturnPath('/cities/amsterdam/')).toBe('/cities/amsterdam/');
+    expect(normalizeAuthReturnPath('/privacy/')).toBe('/privacy/');
+    expect(normalizeAuthReturnPath('/terms/?from=footer')).toBe('/terms/?from=footer');
     expect(normalizeAuthReturnPath('/?upload=1')).toBe('/?upload=1');
   });
 
