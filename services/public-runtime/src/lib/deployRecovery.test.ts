@@ -45,6 +45,14 @@ describe('deployRecovery', () => {
     ).toBe(true);
   });
 
+  it('does not treat ordinary runtime errors from hashed bundles as deploy drift', () => {
+    expect(
+      isRecoverableDeployFailure(new TypeError('Cannot read properties of undefined'), {
+        source: 'https://localpulse.nl/assets/app.abcdef12.js',
+      }),
+    ).toBe(false);
+  });
+
   it('reloads only once per failing URL', () => {
     const reload = vi.fn();
 

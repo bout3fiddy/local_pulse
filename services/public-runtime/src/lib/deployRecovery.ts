@@ -89,7 +89,8 @@ export function isRecoverableDeployFailure(
   context?: DeployFailureContext,
 ): boolean {
   const message = getErrorMessage(error);
-  const signal = `${message}\n${context?.source ?? ''}\n${getErrorSource(error)}`;
+  const source = context?.source ?? '';
+  const signal = `${message}\n${source}\n${getErrorSource(error)}`;
 
   if (message && RECOVERABLE_DEPLOY_FAILURE_PATTERNS.some((pattern) => pattern.test(message))) {
     return true;
@@ -99,7 +100,7 @@ export function isRecoverableDeployFailure(
     return hasHashedAssetSignal(signal);
   }
 
-  return hasHashedAssetSignal(signal);
+  return !message && hasHashedAssetSignal(source);
 }
 
 export function attemptDeployRecovery(
