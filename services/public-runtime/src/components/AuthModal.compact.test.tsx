@@ -78,4 +78,20 @@ describe('AuthModal (compact)', () => {
     expect(screen.queryByRole('heading', { name: /sign in/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^sign in$/i })).toHaveTextContent('Sign in');
   });
+
+  it('keeps contextual title suffix visible on mobile without restoring the generic heading', () => {
+    isMobileValue = true;
+
+    render(() => (
+      <AuthModal
+        open={true}
+        onOpenChange={() => undefined}
+        titleSuffix="to publish your event"
+      />
+    ));
+
+    expect(screen.queryByRole('heading', { name: /sign in/i })).not.toBeInTheDocument();
+    expect(screen.getByText('to publish your event')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^sign in$/i })).toHaveTextContent('Sign in');
+  });
 });

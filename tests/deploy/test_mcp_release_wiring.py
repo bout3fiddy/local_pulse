@@ -134,6 +134,18 @@ def test_frontend_image_includes_ingestion_and_mcp_packages() -> None:
     assert "COPY src/local_pulse/ ./src/local_pulse/" in dockerfile
 
 
+def test_frontend_image_derives_stable_build_id_from_frontend_inputs() -> None:
+    dockerfile = Path("platform/infra/deploy/dockerfiles/Dockerfile.frontend").read_text()
+    vite_config = Path("services/public-runtime/vite.config.ts").read_text()
+
+    assert "ARG FRONTEND_BUILD_ID" in dockerfile
+    assert 'find src public -type f -print0' in dockerfile
+    assert 'find ../../libs/web/design-system -type f -print0' in dockerfile
+    assert 'sha256sum | sha256sum' in dockerfile
+    assert 'FRONTEND_BUILD_ID="${FRONTEND_BUILD_ID}" bun run build' in dockerfile
+    assert "process.env.FRONTEND_BUILD_ID ??" in vite_config
+
+
 def test_enrichment_image_includes_local_pulse_source_tree() -> None:
     enrichment_dockerfile = Path("platform/infra/deploy/dockerfiles/Dockerfile.enrichment").read_text()
 
