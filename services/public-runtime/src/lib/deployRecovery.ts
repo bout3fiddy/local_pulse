@@ -21,6 +21,8 @@ interface DeployFailureContext {
   source?: string | null;
 }
 
+type RecoveryKeyStore = Record<string, true>;
+
 function getErrorMessage(error: unknown): string {
   if (typeof error === 'string') {
     return error;
@@ -60,6 +62,28 @@ function buildRecoveryKey(buildId: string, currentUrl: string): string {
   return `${buildId}:${currentUrl}`;
 }
 
+function readRecoveryKeyStore(storage: StorageLike): RecoveryKeyStore {
+  const rawValue = storage.getItem(DEPLOY_RECOVERY_STORAGE_KEY);
+  if (!rawValue) {
+    return {};
+  }
+
+  try {
+    const parsed = JSON.parse(rawValue) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+
+    return Object.fromEntries(
+      Object.entries(parsed).filter(
+        ([key, value]) => typeof key === 'string' && value === true,
+      ),
+    );
+  } catch {
+    return { [rawValue]: true };
+  }
+}
+
 export function isRecoverableDeployFailure(
   error: unknown,
   context?: DeployFailureContext,
@@ -88,12 +112,13 @@ export function attemptDeployRecovery(
   reload: () => void,
 ): boolean {
   const recoveryKey = buildRecoveryKey(buildId, currentUrl);
-  const lastRecoveredUrl = storage.getItem(DEPLOY_RECOVERY_STORAGE_KEY);
-  if (lastRecoveredUrl === recoveryKey) {
+  const recoveryKeys = readRecoveryKeyStore(storage);
+  if (recoveryKeys[recoveryKey]) {
     return false;
   }
 
-  storage.setItem(DEPLOY_RECOVERY_STORAGE_KEY, recoveryKey);
+  recoveryKeys[recoveryKey] = true;
+  storage.setItem(DEPLOY_RECOVERY_STORAGE_KEY, JSON.stringify(recoveryKeys));
   reload();
   return true;
 }
@@ -123,11 +148,11 @@ export function installDeployRecoveryHandlers(
     reloadOnce(event.reason);
   };
 
-  win.addEventListener('error', onError);
+  win.addEventListener('error', onError, true);
   win.addEventListener('unhandledrejection', onUnhandledRejection);
 
   return () => {
-    win.removeEventListener('error', onError);
+    win.removeEventListener('error', onError, true);
     win.removeEventListener('unhandledrejection', onUnhandledRejection);
   };
 }

@@ -52,17 +52,28 @@ describe('deployRecovery', () => {
     const reload = vi.fn();
     attemptDeployRecovery('build-a', '/events/e/show', storage, reload);
 
-    expect(storage.getItem('localpulse.deploy-recovery-url')).toBe('build-a:/events/e/show');
+    expect(storage.getItem('localpulse.deploy-recovery-url')).toBe(
+      '{"build-a:/events/e/show":true}',
+    );
+  });
+
+  it('does not evict earlier recovery keys when another route fails later', () => {
+    const reload = vi.fn();
+
+    expect(attemptDeployRecovery('build-a', '/events/e/show', storage, reload)).toBe(true);
+    expect(attemptDeployRecovery('build-a', '/cities/amsterdam/', storage, reload)).toBe(true);
+    expect(attemptDeployRecovery('build-a', '/events/e/show', storage, reload)).toBe(false);
+    expect(reload).toHaveBeenCalledTimes(2);
   });
 
   it('installs listeners that trigger one-time reload recovery for hashed asset failures', () => {
-    const listeners = new Map<string, EventListener>();
+    const listeners = new Map<string, { listener: EventListener; capture?: boolean }>();
     const reload = vi.fn();
     const fakeWindow = {
       location: { pathname: '/events/e/show', search: '', hash: '', reload },
       sessionStorage: storage,
-      addEventListener: (type: string, listener: EventListener) => {
-        listeners.set(type, listener);
+      addEventListener: (type: string, listener: EventListener, capture?: boolean) => {
+        listeners.set(type, { listener, capture });
       },
       removeEventListener: (type: string) => {
         listeners.delete(type);
@@ -70,11 +81,12 @@ describe('deployRecovery', () => {
     } as unknown as Window;
 
     const cleanup = installDeployRecoveryHandlers('build-a', fakeWindow);
-    const errorListener = listeners.get('error');
+    const errorRegistration = listeners.get('error');
 
-    expect(errorListener).toBeTypeOf('function');
+    expect(errorRegistration?.listener).toBeTypeOf('function');
+    expect(errorRegistration?.capture).toBe(true);
 
-    errorListener?.(
+    errorRegistration?.listener(
       new ErrorEvent('error', {
         error: new TypeError('Failed to fetch dynamically imported module'),
         filename: 'https://localpulse.nl/assets/route.abcdef12.js',
@@ -88,13 +100,13 @@ describe('deployRecovery', () => {
   });
 
   it('ignores generic module fetch errors without deploy-specific asset evidence', () => {
-    const listeners = new Map<string, EventListener>();
+    const listeners = new Map<string, { listener: EventListener; capture?: boolean }>();
     const reload = vi.fn();
     const fakeWindow = {
       location: { pathname: '/events/e/show', search: '', hash: '', reload },
       sessionStorage: storage,
-      addEventListener: (type: string, listener: EventListener) => {
-        listeners.set(type, listener);
+      addEventListener: (type: string, listener: EventListener, capture?: boolean) => {
+        listeners.set(type, { listener, capture });
       },
       removeEventListener: (type: string) => {
         listeners.delete(type);
@@ -104,7 +116,7 @@ describe('deployRecovery', () => {
     installDeployRecoveryHandlers('build-a', fakeWindow);
     const rejectionListener = listeners.get('unhandledrejection');
 
-    rejectionListener?.(
+    rejectionListener?.listener(
       {
         reason: new TypeError('Failed to fetch dynamically imported module'),
       } as PromiseRejectionEvent,
