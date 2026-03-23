@@ -44,7 +44,7 @@ import { copyMcpText } from "@/pages/mcp/copyMcpText";
 import { useCliTokenManager } from "@/pages/mcp/useMcpTokenManager";
 import { useAdvancedSettings } from "@/pages/mcp/useAdvancedSettings";
 import { McpDocSections, CliDocSections, TokenSetupContent } from "@/pages/mcp/McpSections";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@design-system/components/solidui/tabs";
+import { Tabs, TabsList, TabsTrigger, TabsContent, TabsIndicator } from "@design-system/components/solidui/tabs";
 import type { McpDeploymentInfo } from "@/pages/mcp/mcpDeploymentTypes";
 
 export { resolveActiveNavSection } from "@/pages/mcp/useMcpScrollSpy";
@@ -314,8 +314,8 @@ export LP_API_URL="${cliApiUrl()}"
   return (
     <>
       <Header />
-      <div class="mcp-flat mx-auto max-w-[92rem] px-4 py-8 md:px-6">
-        <div class="mb-4">
+      <div class="mcp-flat mx-auto max-w-7xl px-4 py-8">
+        <div class="mb-6">
           <Breadcrumb>
             <BreadcrumbList>
               <BreadcrumbItem>
@@ -329,18 +329,18 @@ export LP_API_URL="${cliApiUrl()}"
           </Breadcrumb>
         </div>
 
-        <header class="mb-8 space-y-4 border-b pb-6">
-          <div class="space-y-2">
+        <header class="mb-6 space-y-4">
+          <div class="space-y-3">
             <h1 class="mcp-title font-semibold tracking-tight">
               Developer Reference
             </h1>
-            <p class="mcp-body text-muted-foreground">
+            <p class="mcp-body text-muted-foreground max-w-[40rem]">
               Connect MCP clients for read-only event discovery, or use the
-              `lp` CLI to ingest and manage event posters.
+              <code>lp</code> CLI to ingest and manage event posters.
             </p>
           </div>
 
-          <div class="flex flex-wrap gap-2">
+          <div class="flex flex-wrap gap-3">
             <Button
               class="mcp-token-cta"
               onClick={() =>
@@ -352,7 +352,7 @@ export LP_API_URL="${cliApiUrl()}"
                 : "Sign In Then Open CLI Token Setup"}
             </Button>
             <Button
-              class="mcp-token-cta"
+              class="mcp-token-cta-secondary"
               title="Copy instructions for your LLM agent to familiarize it with the MCP server and its features."
               onClick={() =>
                 runWithoutScrollJump(() => {
@@ -418,14 +418,22 @@ export LP_API_URL="${cliApiUrl()}"
           </div>
         </ModalShell>
 
-        <Tabs defaultValue="mcp" class="mcp-shell">
+        <Tabs
+          defaultValue="mcp"
+          class="mcp-shell"
+          onChange={(value: string) => {
+            setActiveSection(value === "cli" ? "cli-install" : "overview");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+        >
           <TabsList class="mb-6 w-full justify-start rounded-none border-b bg-transparent p-0">
-            <TabsTrigger value="mcp" class="rounded-none border-b-2 border-transparent px-4 py-2 data-[selected]:border-foreground data-[selected]:bg-transparent data-[selected]:shadow-none">
+            <TabsTrigger value="mcp" class="rounded-none border-b-2 border-transparent px-4 py-2.5 text-sm font-medium data-[selected]:font-semibold data-[selected]:border-transparent data-[selected]:bg-transparent data-[selected]:shadow-none transition-colors duration-200">
               MCP API
             </TabsTrigger>
-            <TabsTrigger value="cli" class="rounded-none border-b-2 border-transparent px-4 py-2 data-[selected]:border-foreground data-[selected]:bg-transparent data-[selected]:shadow-none">
+            <TabsTrigger value="cli" class="rounded-none border-b-2 border-transparent px-4 py-2.5 text-sm font-medium data-[selected]:font-semibold data-[selected]:border-transparent data-[selected]:bg-transparent data-[selected]:shadow-none transition-colors duration-200">
               CLI
             </TabsTrigger>
+            <TabsIndicator class="bg-[var(--color-action-primary)]" />
           </TabsList>
 
           <TabsContent value="mcp">

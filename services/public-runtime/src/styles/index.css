@@ -84,7 +84,8 @@
     overflow: visible;
   }
 
-  .mcp-flat-page .mcp-flat :is(*, *::before, *::after) {
+  /* Code blocks and tables keep sharp corners; interactive elements use design-system radius */
+  .mcp-flat-page .mcp-flat :is(.mcp-code, .mcp-code-content, .mcp-table-wrap, .mcp-connected-accordion) {
     border-radius: 0;
   }
 
@@ -102,15 +103,12 @@
     /* 20 */
     --mcp-fs-h2: 1.5rem;
     /* 24 */
-    --mcp-fs-h1: 2.25rem;
-    /* 36 */
+    --mcp-fs-h1: 1.75rem;
+    /* 28 */
     --mcp-lh-copy: 1.55;
     --mcp-lh-heading: 1.2;
     --mcp-section-space: 1.875rem;
-    --mcp-token-cta-bg: 144 37% 83%;
-    --mcp-token-cta-bg-hover: 144 39% 77%;
-    --mcp-token-cta-border: 145 30% 32%;
-    --mcp-token-cta-text: 145 47% 16%;
+    /* CTA tokens now use the canonical LP action palette */
     --mcp-callout-soft-bg: 40 64% 90%;
     --mcp-callout-soft-border: 34 54% 34%;
     --mcp-callout-warn-bg: 35 78% 82%;
@@ -121,22 +119,17 @@
     font-family: 'Chivo', var(--font-sans), sans-serif;
   }
 
-  .mcp-flat :is(*, *::before, *::after) {
-    box-shadow: none;
-  }
-
-  .mcp-flat :is(.shadow-sm, .shadow, .shadow-md, .shadow-lg, .shadow-xl, .shadow-2xl) {
-    box-shadow: none;
-  }
-
-  .mcp-flat [class*='shadow-'] {
+  /* Shadows use the LP soft shadow system; only strip from doc surfaces */
+  .mcp-flat .mcp-doc-section,
+  .mcp-flat .mcp-section-surface {
     box-shadow: none;
   }
 
   .mcp-flat .mcp-title {
     font-size: var(--mcp-fs-h1);
-    line-height: 1.1;
-    font-family: var(--font-mono), monospace;
+    line-height: 1.15;
+    font-family: var(--font-sans), sans-serif;
+    font-weight: 700;
   }
 
   .mcp-flat .mcp-section-title {
@@ -307,24 +300,58 @@
 
 
   .mcp-flat .mcp-token-cta {
-    border: 1px solid hsl(var(--mcp-token-cta-border));
-    background: hsl(var(--mcp-token-cta-bg));
-    color: hsl(var(--mcp-token-cta-text));
+    background: linear-gradient(180deg, var(--color-action-primary) 0%, var(--color-action-primary-hover) 100%);
+    color: #ffffff;
+    border: none;
+    border-radius: 9999px;
+    font-family: var(--font-mono), monospace;
+    font-size: 0.6875rem;
     font-weight: 600;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06);
-    transition: transform 0.1s, box-shadow 0.1s;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    height: 38px;
+    padding: 0 1.25rem;
+    box-shadow: var(--shadow-soft-sm);
+    transition: filter 200ms ease, box-shadow 200ms ease;
   }
 
   .mcp-flat .mcp-token-cta:hover {
-    background: hsl(var(--mcp-token-cta-bg-hover));
-    color: hsl(var(--mcp-token-cta-text));
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06);
-    transform: translateY(-1px);
+    filter: brightness(1.08);
+    box-shadow: var(--shadow-soft-md);
+  }
+
+  .mcp-flat .mcp-token-cta:active {
+    transform: scale(0.97);
   }
 
   .mcp-flat .mcp-token-cta:focus-visible {
-    outline: none;
-    box-shadow: inset 0 0 0 1px hsl(var(--mcp-token-cta-border)), 0 0 0 2px hsl(var(--ring));
+    outline: 2px solid var(--color-action-primary);
+    outline-offset: 2px;
+  }
+
+  .mcp-flat .mcp-token-cta-secondary {
+    background: rgba(31, 24, 20, 0.03);
+    color: #1F1814;
+    border: none;
+    border-radius: 9999px;
+    font-family: var(--font-mono), monospace;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    height: 38px;
+    padding: 0 1.25rem;
+    box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.14);
+    transition: background-color 200ms ease;
+  }
+
+  .mcp-flat .mcp-token-cta-secondary:hover {
+    background: rgba(31, 24, 20, 0.07);
+  }
+
+  .mcp-flat .mcp-token-cta-secondary:focus-visible {
+    outline: 2px solid var(--color-action-primary);
+    outline-offset: 2px;
   }
 
   .mcp-flat-page .mcp-token-dialog-header {
@@ -436,21 +463,19 @@
   }
 
   .mcp-flat-page .mcp-token-create-button {
-    border: 1px solid hsl(145 30% 32%);
-    background: hsl(144 37% 83%);
-    color: hsl(145 47% 16%);
+    border: none;
+    background: linear-gradient(180deg, var(--color-action-primary) 0%, var(--color-action-primary-hover) 100%);
+    color: #ffffff;
     font-weight: 600;
+    border-radius: 9999px;
   }
 
   .mcp-flat-page .mcp-token-create-button:hover:not(:disabled) {
-    background: hsl(144 39% 77%);
-    color: hsl(145 47% 16%);
+    filter: brightness(1.08);
   }
 
   .mcp-flat-page .mcp-token-create-button:disabled {
-    border-color: hsl(145 30% 32% / 0.45);
-    background: hsl(144 37% 83% / 0.65);
-    color: hsl(145 47% 16% / 0.7);
+    opacity: 0.5;
   }
 
   .mcp-flat-page .mcp-token-surface {
@@ -676,6 +701,7 @@
     border: 1px solid transparent;
     color: hsl(var(--sidebar-foreground));
     background: transparent;
+    transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
   }
 
   .mcp-flat .mcp-sidebar-link:hover {
@@ -685,12 +711,12 @@
 
   .mcp-flat .mcp-sidebar-link-active,
   .mcp-flat .mcp-doc-left a[aria-current='location'] {
-    border: 1px solid hsl(var(--mcp-token-cta-border) / 0.72);
-    border-left-width: 3px;
+    border: 1px solid transparent;
+    border-left: 3px solid var(--color-action-primary);
     padding-left: calc(0.5rem - 2px);
-    background: hsl(var(--mcp-token-cta-bg));
-    color: hsl(var(--mcp-token-cta-text));
-    font-weight: 700;
+    background: rgba(178, 73, 31, 0.06);
+    color: var(--color-action-primary);
+    font-weight: 600;
   }
 
   .mcp-flat .mcp-doc-main .border-info-foreground.bg-info,
