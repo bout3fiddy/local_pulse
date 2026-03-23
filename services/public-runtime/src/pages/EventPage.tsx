@@ -17,6 +17,8 @@ import {
 import { Header, Footer } from '@/components/layout';
 import CompassIcon from '@/components/ui/CompassIcon';
 import DateBadge from '@/components/ui/DateBadge';
+import TodayBadge from '@/components/ui/TodayBadge';
+import { createTodayStatus } from '@/hooks/createTodayStatus';
 import PosterMediaGallery from '@/components/PosterMediaGallery';
 import ShareModal from '@/components/ShareModal';
 import CalendarModal from '@/components/CalendarModal';
@@ -1015,6 +1017,8 @@ function EventPage() {
     return d ? createEventSummaryFromDetail(d) : null;
   });
 
+  const isToday = createTodayStatus(() => eventSummary());
+
   const [canEdit] = createResource(
     () => {
       const d = detail();
@@ -1474,13 +1478,17 @@ function EventPage() {
 
               {/* Description (first paragraph from about text) — editable in-place in edit mode */}
               <Show when={editSession.isEditing()} fallback={
-                <Show when={aboutParagraphs().length > 0}>
+                <Show when={aboutParagraphs().length > 0 || isToday()}>
                   <p
                     class="event-page-description"
-                    innerHTML={renderInlineMarkdown(aboutParagraphs()[0])}
                     onClick={handleEntityRefClick}
                     onKeyDown={handleEntityRefKeyDown}
-                  />
+                  >
+                    <Show when={isToday()}><TodayBadge /></Show>
+                    <Show when={aboutParagraphs().length > 0}>
+                      <span innerHTML={renderInlineMarkdown(aboutParagraphs()[0])} />
+                    </Show>
+                  </p>
                 </Show>
               }>
                 <div

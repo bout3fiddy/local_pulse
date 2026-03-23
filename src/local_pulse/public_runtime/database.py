@@ -313,12 +313,42 @@ class Database(AsyncDatabaseFacade):
         logger.info("Database connection pool closed")
 
     def _get_mock_events(self) -> list[EventSummary]:
-        """
-        Return mock events for visual testing.
-
-        Returns an empty list to avoid mock data in visual tests.
-        """
-        return []
+        """Return mock events for visual testing."""
+        now = datetime.now(datetime_timezone.utc)
+        tomorrow = now + timedelta(days=1)
+        next_week = now + timedelta(days=7)
+        return [
+            EventSummary(
+                poster_id="mock-today-001",
+                title="Mock Event Happening Today",
+                event_datetime=now,
+                location="Test Venue, Amsterdam",
+                venue_name="Paradiso",
+                venue_city="Amsterdam",
+                event_type="music",
+                poster_url="/api/posters/mock-poster.jpg",
+            ),
+            EventSummary(
+                poster_id="mock-tomorrow-002",
+                title="Mock Event Tomorrow",
+                event_datetime=tomorrow,
+                location="Test Venue, Utrecht",
+                venue_name="TivoliVredenburg",
+                venue_city="Utrecht",
+                event_type="music",
+                poster_url="/api/posters/mock-poster.jpg",
+            ),
+            EventSummary(
+                poster_id="mock-next-week-003",
+                title="Mock Event Next Week",
+                event_datetime=next_week,
+                location="Test Venue, Amsterdam",
+                venue_name="Melkweg",
+                venue_city="Amsterdam",
+                event_type="food_and_social_gathering",
+                poster_url="/api/posters/mock-poster.jpg",
+            ),
+        ]
 
     def get_poster_url(self, file_path: str) -> str:
         """

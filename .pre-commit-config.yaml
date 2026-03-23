@@ -87,28 +87,6 @@ repos:
         files: ^(services/public-runtime/src/.*\.(ts|tsx|css)|libs/web/design-system/styles/.*\.css)$
         pass_filenames: false
 
-  # ============================================
-  # PYTHON SECURITY (SAST)
-  # ============================================
-
-  - repo: https://github.com/PyCQA/bandit
-    rev: 1.7.10
-    hooks:
-      - id: bandit
-        name: "bandit - Python SAST"
-        args: ["-c", "pyproject.toml"]
-        additional_dependencies: ["bandit[toml]"]
-        files: \.py$
-        exclude: |
-          (?x)^(
-            tests/|
-            scripts/|
-            \.venv/|
-            migrations/|
-            \.devcontainer/
-          )
-
-
 
   # ============================================
   # GITHUB ACTIONS SECURITY

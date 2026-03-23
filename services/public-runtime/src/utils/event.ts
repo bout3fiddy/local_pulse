@@ -5,7 +5,7 @@ const UNTITLED_EVENT_TITLE = 'Untitled';
 const EMPTY_POSTER_URL = '';
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const HTML_ENTITY_PATTERN = /&[a-zA-Z0-9#]+;/;
-const MS_IN_DAY = 24 * 60 * 60 * 1000;
+export const MS_IN_DAY = 24 * 60 * 60 * 1000;
 let htmlParser: DOMParser | null = null;
 
 const DEFAULT_EVENT_SUMMARY_FIELDS = {
@@ -184,7 +184,7 @@ export function getAccentColor(eventType: string | null): string {
   return ACCENT_PALETTE[index];
 }
 
-interface EventDatePoint {
+export interface EventDatePoint {
   isDateOnly: boolean;
   startMs: number;
   endExclusiveMs: number;
@@ -230,7 +230,7 @@ function parseEventDatePoint(value: string): EventDatePoint | null {
   };
 }
 
-function collectEventDatePoints(event: EventSummary): EventDatePoint[] {
+export function collectEventDatePoints(event: EventSummary): EventDatePoint[] {
   const dates: EventDatePoint[] = [];
   if (event.event_datetime) {
     const parsed = parseEventDatePoint(event.event_datetime);
@@ -250,7 +250,8 @@ function isDatePointUpcoming(point: EventDatePoint, referenceMs: number): boolea
     return referenceMs < point.endExclusiveMs;
   }
 
-  return point.startMs >= referenceMs;
+  // Keep "today" events visible in the upcoming list.
+  return referenceMs < getEndOfUtcDay(point.startMs);
 }
 
 function isDatePointPast(point: EventDatePoint, referenceMs: number): boolean {
@@ -258,7 +259,7 @@ function isDatePointPast(point: EventDatePoint, referenceMs: number): boolean {
     return referenceMs >= point.endExclusiveMs;
   }
 
-  return point.startMs < referenceMs;
+  return referenceMs >= getEndOfUtcDay(point.startMs);
 }
 
 export function isEventUpcoming(
@@ -279,6 +280,50 @@ export function isEventPast(
   const dates = collectEventDatePoints(event);
   if (dates.length === 0) return false;
   return dates.every((date) => isDatePointPast(date, referenceMs));
+}
+
+function getEndOfUtcDay(ms: number): number {
+  const d = new Date(ms);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+}
+
+function isDatePointToday(point: EventDatePoint, referenceMs: number): boolean {
+  if (point.isDateOnly) {
+    return referenceMs >= point.startMs && referenceMs < point.endExclusiveMs;
+  }
+  // Timed event: live from start until end of that UTC day (midnight)
+  return referenceMs >= point.startMs && referenceMs < getEndOfUtcDay(point.startMs);
+}
+
+export function isEventToday(
+  event: EventSummary,
+  referenceDate: Date = new Date()
+): boolean {
+  const referenceMs = referenceDate.getTime();
+  const dates = collectEventDatePoints(event);
+  if (dates.length === 0) return false;
+  return dates.some((date) => isDatePointToday(date, referenceMs));
+}
+
+export function getNextTodayTransitionMs(
+  event: EventSummary,
+  referenceDate: Date = new Date()
+): number | null {
+  const referenceMs = referenceDate.getTime();
+  const dates = collectEventDatePoints(event);
+  if (dates.length === 0) return null;
+
+  let nearest: number | null = null;
+  for (const point of dates) {
+    const endMs = point.isDateOnly ? point.endExclusiveMs : getEndOfUtcDay(point.startMs);
+    const candidates = [point.startMs, endMs];
+    for (const t of candidates) {
+      if (t > referenceMs && (nearest === null || t < nearest)) {
+        nearest = t;
+      }
+    }
+  }
+  return nearest;
 }
 
 export function filterUpcomingEvents(

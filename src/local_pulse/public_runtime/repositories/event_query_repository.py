@@ -93,8 +93,8 @@ def _build_event_dates_lateral_sql(
     return f"""
 LEFT JOIN LATERAL (
     SELECT
-        MIN(dt) FILTER (WHERE dt >= NOW()) AS next_event_datetime,
-        MAX(dt) FILTER (WHERE dt < NOW()) AS last_event_datetime,
+        MIN(dt) FILTER (WHERE dt >= DATE_TRUNC('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') AS next_event_datetime,
+        MAX(dt) FILTER (WHERE dt < DATE_TRUNC('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') AS last_event_datetime,
         BOOL_OR(
             (${window_start_param}::timestamptz IS NULL OR dt >= ${window_start_param}::timestamptz)
             AND (${window_end_param}::timestamptz IS NULL OR dt < ${window_end_param}::timestamptz)

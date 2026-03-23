@@ -9,7 +9,9 @@ import {
   findEventBySlug,
   getEarliestEventDate,
   getEventLocationLine,
+  getNextTodayTransitionMs,
   isEventPast,
+  isEventToday,
   isEventUpcoming,
   isEventWeekend,
   pickRandomEvents,
@@ -186,20 +188,25 @@ describe('isEventUpcoming', () => {
     expect(isEventUpcoming(event, referenceDate)).toBe(false);
   });
 
-  it('treats elapsed same-day timed events as not upcoming', () => {
-    const reference = new Date('2026-02-22T12:00:00.000Z');
+  it('treats same-day timed events as upcoming through end of UTC day', () => {
     const elapsed = { ...BASE_EVENT, event_datetime: '2026-02-22T10:00:00.000Z' };
-    const later = { ...BASE_EVENT, event_datetime: '2026-02-22T15:00:00.000Z' };
 
-    expect(isEventUpcoming(elapsed, reference)).toBe(false);
-    expect(isEventUpcoming(later, reference)).toBe(true);
+    // Still upcoming later the same UTC day
+    expect(isEventUpcoming(elapsed, new Date('2026-02-22T12:00:00.000Z'))).toBe(true);
+    expect(isEventUpcoming(elapsed, new Date('2026-02-22T23:59:59.999Z'))).toBe(true);
+    // No longer upcoming after midnight
+    expect(isEventUpcoming(elapsed, new Date('2026-02-23T00:00:00.000Z'))).toBe(false);
   });
 
-  it('handles offset datetimes by exact instant instead of local day truncation', () => {
+  it('handles offset datetimes using UTC day of the resolved instant', () => {
+    // 2026-02-22T00:30:00+14:00 resolves to 2026-02-21T10:30:00Z
     const event = { ...BASE_EVENT, event_datetime: '2026-02-22T00:30:00+14:00' };
 
     expect(isEventUpcoming(event, new Date('2026-02-21T09:00:00.000Z'))).toBe(true);
-    expect(isEventUpcoming(event, new Date('2026-02-21T12:00:00.000Z'))).toBe(false);
+    // Still upcoming same UTC day (Feb 21)
+    expect(isEventUpcoming(event, new Date('2026-02-21T12:00:00.000Z'))).toBe(true);
+    // Past after midnight UTC Feb 22
+    expect(isEventUpcoming(event, new Date('2026-02-22T00:00:00.000Z'))).toBe(false);
   });
 
   it('keeps date-only events upcoming through the end of their UTC day', () => {
@@ -235,20 +242,117 @@ describe('isEventPast', () => {
     expect(isEventPast(BASE_EVENT, referenceDate)).toBe(false);
   });
 
-  it('treats elapsed same-day timed events as past', () => {
-    const reference = new Date('2026-02-22T12:00:00.000Z');
+  it('treats same-day timed events as not past until end of UTC day', () => {
     const elapsed = { ...BASE_EVENT, event_datetime: '2026-02-22T10:00:00.000Z' };
-    const later = { ...BASE_EVENT, event_datetime: '2026-02-22T15:00:00.000Z' };
 
-    expect(isEventPast(elapsed, reference)).toBe(true);
-    expect(isEventPast(later, reference)).toBe(false);
+    // Not past later the same UTC day
+    expect(isEventPast(elapsed, new Date('2026-02-22T12:00:00.000Z'))).toBe(false);
+    expect(isEventPast(elapsed, new Date('2026-02-22T23:59:59.999Z'))).toBe(false);
+    // Past after midnight
+    expect(isEventPast(elapsed, new Date('2026-02-23T00:00:00.000Z'))).toBe(true);
   });
 
-  it('marks offset datetimes as past immediately after their exact instant', () => {
+  it('marks offset datetimes as past after their resolved UTC day ends', () => {
+    // 2026-02-22T00:30:00+14:00 resolves to 2026-02-21T10:30:00Z (UTC day Feb 21)
     const event = { ...BASE_EVENT, event_datetime: '2026-02-22T00:30:00+14:00' };
 
     expect(isEventPast(event, new Date('2026-02-21T09:00:00.000Z'))).toBe(false);
-    expect(isEventPast(event, new Date('2026-02-21T12:00:00.000Z'))).toBe(true);
+    // Still not past same UTC day
+    expect(isEventPast(event, new Date('2026-02-21T12:00:00.000Z'))).toBe(false);
+    // Past after midnight UTC Feb 22
+    expect(isEventPast(event, new Date('2026-02-22T00:00:00.000Z'))).toBe(true);
+  });
+});
+
+describe('isEventToday', () => {
+  it('returns false when no dates are available', () => {
+    expect(isEventToday(BASE_EVENT, new Date('2026-03-15T12:00:00Z'))).toBe(false);
+  });
+
+  it('returns true for a date-only event during its UTC day', () => {
+    const event = { ...BASE_EVENT, event_datetime: '2026-03-15' };
+    expect(isEventToday(event, new Date('2026-03-15T10:00:00Z'))).toBe(true);
+  });
+
+  it('returns false for a date-only event after its UTC day', () => {
+    const event = { ...BASE_EVENT, event_datetime: '2026-03-15' };
+    expect(isEventToday(event, new Date('2026-03-16T00:00:00Z'))).toBe(false);
+  });
+
+  it('returns true for a timed event after start, same UTC day', () => {
+    const event = { ...BASE_EVENT, event_datetime: '2026-03-15T14:00:00Z' };
+    expect(isEventToday(event, new Date('2026-03-15T18:00:00Z'))).toBe(true);
+  });
+
+  it('returns false for a timed event before its start', () => {
+    const event = { ...BASE_EVENT, event_datetime: '2026-03-15T14:00:00Z' };
+    expect(isEventToday(event, new Date('2026-03-15T13:00:00Z'))).toBe(false);
+  });
+
+  it('returns false for a timed event after midnight UTC', () => {
+    const event = { ...BASE_EVENT, event_datetime: '2026-03-15T22:00:00Z' };
+    expect(isEventToday(event, new Date('2026-03-16T00:00:01Z'))).toBe(false);
+  });
+
+  it('returns true at exact start time (inclusive)', () => {
+    const event = { ...BASE_EVENT, event_datetime: '2026-03-15T14:00:00Z' };
+    expect(isEventToday(event, new Date('2026-03-15T14:00:00Z'))).toBe(true);
+  });
+
+  it('returns false at exact midnight end (exclusive)', () => {
+    const event = { ...BASE_EVENT, event_datetime: '2026-03-15T14:00:00Z' };
+    expect(isEventToday(event, new Date('2026-03-16T00:00:00Z'))).toBe(false);
+  });
+
+  it('returns true for multi-day events when any date is today', () => {
+    const event = {
+      ...BASE_EVENT,
+      event_datetimes: ['2026-03-14', '2026-03-16'],
+    };
+    // Reference is on 2026-03-16 — second date is today
+    expect(isEventToday(event, new Date('2026-03-16T12:00:00Z'))).toBe(true);
+  });
+
+  it('returns false for multi-day events when no date is today', () => {
+    const event = {
+      ...BASE_EVENT,
+      event_datetimes: ['2026-03-14', '2026-03-16'],
+    };
+    // Reference is 2026-03-15 — between dates, neither matches
+    expect(isEventToday(event, new Date('2026-03-15T12:00:00Z'))).toBe(false);
+  });
+});
+
+describe('getNextTodayTransitionMs', () => {
+  it('returns null for events without dates', () => {
+    expect(getNextTodayTransitionMs(BASE_EVENT)).toBe(null);
+  });
+
+  it('returns the start time for a future event', () => {
+    const event = { ...BASE_EVENT, event_datetime: '2026-03-15T14:00:00Z' };
+    const result = getNextTodayTransitionMs(event, new Date('2026-03-15T10:00:00Z'));
+    expect(result).toBe(new Date('2026-03-15T14:00:00Z').getTime());
+  });
+
+  it('returns midnight for a currently-today timed event', () => {
+    const event = { ...BASE_EVENT, event_datetime: '2026-03-15T14:00:00Z' };
+    const result = getNextTodayTransitionMs(event, new Date('2026-03-15T18:00:00Z'));
+    expect(result).toBe(Date.UTC(2026, 2, 16)); // midnight 2026-03-16
+  });
+
+  it('returns the nearest future transition for multi-date events', () => {
+    const event = {
+      ...BASE_EVENT,
+      event_datetimes: ['2026-03-14', '2026-03-20'],
+    };
+    // During first date, next transition is end of first date (midnight 2026-03-15)
+    const result = getNextTodayTransitionMs(event, new Date('2026-03-14T12:00:00Z'));
+    expect(result).toBe(Date.UTC(2026, 2, 15));
+  });
+
+  it('returns null when all transitions are in the past', () => {
+    const event = { ...BASE_EVENT, event_datetime: '2026-03-10' };
+    expect(getNextTodayTransitionMs(event, new Date('2026-03-12T00:00:00Z'))).toBe(null);
   });
 });
 

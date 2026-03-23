@@ -1,0 +1,69 @@
+@layer components {
+  /* ---- TODAY Badge (FT-style) ---- */
+  .today-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px 3px 6px;
+    margin-right: 6px;
+    background: var(--color-accent-red);
+    border-radius: 3px;
+    white-space: nowrap;
+    line-height: 1;
+    vertical-align: middle;
+  }
+
+  .today-badge-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #ffffff;
+    animation: today-badge-pulse 1.5s ease-in-out infinite;
+    flex-shrink: 0;
+  }
+
+  .today-badge-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #ffffff;
+  }
+
+  @keyframes today-badge-pulse {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.3;
+    }
+  }
+
+  /* Compact variant for poster card venue line */
+  .poster-card-venue .today-badge {
+    padding: 1px 5px 1px 4px;
+    gap: 3px;
+    margin-right: 3px;
+    vertical-align: baseline;
+    position: relative;
+    top: -1px;
+  }
+
+  .poster-card-venue .today-badge-dot {
+    width: 4px;
+    height: 4px;
+  }
+
+  .poster-card-venue .today-badge-label {
+    font-size: 8px;
+    letter-spacing: 0.06em;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .today-badge-dot {
+      animation: none;
+    }
+  }
+}
