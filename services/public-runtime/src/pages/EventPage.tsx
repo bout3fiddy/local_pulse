@@ -34,6 +34,14 @@ import { formatEventTimeRange } from './eventPageTime';
 import {
   resolveEntityDescription,
 } from './eventPageEntityDescription';
+import {
+  SPOTIFY_URL_RE,
+  SOUNDCLOUD_URL_RE,
+  YOUTUBE_URL_RE,
+  buildSpotifyEmbedUrl,
+  buildSoundCloudEmbedUrl,
+  buildYouTubeEmbedUrl,
+} from './eventPageEmbeds';
 import { useEventPageEditSession } from './useEventPageEditSession';
 
 // ---- Date formatting (thin wrappers around utils/date) ----
@@ -173,9 +181,6 @@ function collectEventTags(detail: EventDetail): string[] {
 
 // ---- About text: extract from structured enrichment fields ----
 
-const SPOTIFY_URL_RE = /https?:\/\/(?:open\.)?spotify\.com\/(?:embed\/)?(?:artist|track|album|playlist)\/[a-zA-Z0-9]+/;
-const SOUNDCLOUD_URL_RE = /https?:\/\/(?:www\.)?soundcloud\.com\/[^\s]+/;
-
 /**
  * Extract description paragraphs from structured event data.
  * Returns all paragraphs — caller picks paragraph[0] for hero, paragraph[1+] for about.
@@ -234,45 +239,38 @@ function extractEmbedUrls(detail: EventDetail): string[] {
   return urls;
 }
 
-/** Build Spotify embed URL from an open.spotify.com URL. */
-function buildSpotifyEmbedUrl(url: string): string | null {
-  const match = url.match(/spotify\.com\/(?:embed\/)?(artist|track|album|playlist)\/([a-zA-Z0-9]+)/);
-  if (!match) return null;
-  return `https://open.spotify.com/embed/${match[1]}/${match[2]}?utm_source=generator&theme=0`;
-}
-
-/** Build SoundCloud embed URL. */
-function buildSoundCloudEmbedUrl(url: string): string | null {
-  // Already an embed URL
-  const embedMatch = url.match(/w\.soundcloud\.com\/player\/\?url=([^&]+)/);
-  if (embedMatch) return url;
-  // Regular soundcloud URL
-  const scMatch = url.match(/soundcloud\.com\/([a-zA-Z0-9_-]+(?:\/(?:sets\/)?[a-zA-Z0-9_-]+)?)/);
-  if (!scMatch) return null;
-  return `https://w.soundcloud.com/player/?url=${encodeURIComponent(`https://soundcloud.com/${scMatch[1]}`)}&color=%23704214&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false`;
-}
-
-/** Lightweight embed iframe for Spotify/SoundCloud URLs. */
+/** Lightweight embed iframe for Spotify/SoundCloud/YouTube URLs. */
 function EmbedIframe(props: { url: string }) {
-  const embedSrc = () => {
-    if (SPOTIFY_URL_RE.test(props.url)) return buildSpotifyEmbedUrl(props.url);
-    if (SOUNDCLOUD_URL_RE.test(props.url)) return buildSoundCloudEmbedUrl(props.url);
+  const embed = () => {
+    if (SPOTIFY_URL_RE.test(props.url)) {
+      const src = buildSpotifyEmbedUrl(props.url);
+      return src ? { src, height: '352' } : null;
+    }
+    if (SOUNDCLOUD_URL_RE.test(props.url)) {
+      const src = buildSoundCloudEmbedUrl(props.url);
+      return src ? { src, height: '166' } : null;
+    }
+    if (YOUTUBE_URL_RE.test(props.url)) {
+      const src = buildYouTubeEmbedUrl(props.url);
+      return src ? { src, height: '315' } : null;
+    }
     return null;
   };
-  const isSpotify = () => SPOTIFY_URL_RE.test(props.url);
 
   return (
-    <Show when={embedSrc()}>
-      <div class="event-page-embed">
-        <iframe
-          src={embedSrc()!}
-          width="100%"
-          height={isSpotify() ? '352' : '166'}
-          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-          loading="lazy"
-          style="border-radius: 12px; border: 0;"
-        />
-      </div>
+    <Show when={embed()} keyed>
+      {(e) => (
+        <div class="event-page-embed">
+          <iframe
+            src={e.src}
+            width="100%"
+            height={e.height}
+            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+            loading="lazy"
+            style="border-radius: 12px; border: 0;"
+          />
+        </div>
+      )}
     </Show>
   );
 }
@@ -523,18 +521,16 @@ function EntitySheet(props: {
     }
   };
 
-  /** Build a Spotify embed URL from the entity's Spotify artist ID. */
   const spotifyEmbedUrl = () => {
     const sid = props.entity.spotify?.spotify_id;
     if (!sid) return null;
-    return `https://open.spotify.com/embed/artist/${sid}?utm_source=generator&theme=0`;
+    return buildSpotifyEmbedUrl(`https://open.spotify.com/artist/${sid}`);
   };
 
-  /** Build a SoundCloud embed URL from the entity's SoundCloud data. */
   const soundcloudEmbedUrl = () => {
     const sc = props.entity.soundcloud;
     if (!sc?.url) return null;
-    return `https://w.soundcloud.com/player/?url=${encodeURIComponent(sc.url)}&color=%23704214&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false`;
+    return buildSoundCloudEmbedUrl(sc.url);
   };
 
   const handleOverlayClick = (e: MouseEvent) => {
