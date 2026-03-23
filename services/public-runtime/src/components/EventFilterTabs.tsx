@@ -1,10 +1,10 @@
 import { createMemo } from 'solid-js';
 import type { Component } from 'solid-js';
 import FilterChipTrack, { type FilterChipTrackItem } from './FilterChipTrack';
-import type { SearchTimeIntent } from './SearchIntentChips';
 
 export const PAST_EVENTS_TAB = 'past';
-export type FilterTab = 'all' | 'likes' | typeof PAST_EVENTS_TAB | string;
+export const WEEKEND_TAB = 'weekend';
+export type FilterTab = 'all' | 'likes' | typeof PAST_EVENTS_TAB | typeof WEEKEND_TAB | string;
 
 export interface EventTypeTab {
   type: string;
@@ -16,9 +16,6 @@ interface EventFilterTabsProps {
   onTabChange: (tab: FilterTab) => void;
   eventTypeTabs?: EventTypeTab[];
   showLikesTab?: boolean;
-  showTimeIntentTabs?: boolean;
-  searchTimeIntent?: SearchTimeIntent | null;
-  onSearchTimeIntentChange?: (intent: SearchTimeIntent | null) => void;
   searchCount?: number;
 }
 
@@ -42,21 +39,11 @@ function HeartIcon() {
 }
 
 const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
-  const canToggleTimeIntent = () => props.showTimeIntentTabs && !!props.onSearchTimeIntentChange;
   const isActive = (tab: FilterTab) => props.activeTab === tab;
-  const isAllActive = () =>
-    isActive('all') && (!canToggleTimeIntent() || !props.searchTimeIntent);
-  const toggleTimeIntent = (intent: SearchTimeIntent) => {
-    const onSearchTimeIntentChange = props.onSearchTimeIntentChange;
-    if (!onSearchTimeIntentChange) return;
-    onSearchTimeIntentChange(props.searchTimeIntent === intent ? null : intent);
-  };
   const layoutDependency = createMemo(() => {
     const eventTypes = (props.eventTypeTabs ?? []).map((tab) => tab.type).join('|');
     return [
       props.showLikesTab ? 'likes' : 'no-likes',
-      props.showTimeIntentTabs ? 'time-intents' : 'no-time-intents',
-      props.searchTimeIntent ?? 'time:none',
       eventTypes,
     ].join(':');
   });
@@ -66,13 +53,10 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
       {
         key: 'all',
         label: 'All',
-        active: isAllActive(),
+        active: isActive('all'),
         role: 'tab',
-        ariaSelected: isAllActive(),
-        onClick: () => {
-          props.onTabChange('all');
-          props.onSearchTimeIntentChange?.(null);
-        },
+        ariaSelected: isActive('all'),
+        onClick: () => props.onTabChange('all'),
       },
     ];
 
@@ -97,22 +81,17 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
         ariaSelected: isActive(PAST_EVENTS_TAB),
         class: 'event-filter-tab--muted',
         onClick: () => props.onTabChange(PAST_EVENTS_TAB),
+      },
+      {
+        key: WEEKEND_TAB,
+        label: 'Weekends',
+        active: isActive(WEEKEND_TAB),
+        role: 'tab',
+        ariaSelected: isActive(WEEKEND_TAB),
+        class: 'event-filter-tab--muted',
+        onClick: () => props.onTabChange(WEEKEND_TAB),
       }
     );
-
-    if (canToggleTimeIntent()) {
-      next.push(
-        {
-          key: 'weekend',
-          label: 'Weekends',
-          active: props.searchTimeIntent === 'weekend',
-          role: 'tab',
-          ariaSelected: props.searchTimeIntent === 'weekend',
-          class: 'event-filter-tab--muted',
-          onClick: () => toggleTimeIntent('weekend'),
-        }
-      );
-    }
 
     if (props.showLikesTab) {
       next.push({

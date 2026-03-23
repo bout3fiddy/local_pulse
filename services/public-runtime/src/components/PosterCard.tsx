@@ -2,8 +2,9 @@ import { Show, createMemo } from 'solid-js';
 import type { EventSummary } from '@/types/event';
 import { createEventPath, createEventSlug, getEventAccentColor, formatEventType } from '@/utils/event';
 import { isActivationKey, isInteractiveElement } from '@/utils/keyboard';
+import { createTodayStatus } from '@/hooks/createTodayStatus';
 import PosterImage from '@/components/PosterImage';
-import { DateBadge } from '@/components/ui';
+import { DateBadge, TodayBadge } from '@/components/ui';
 import type { ExpansionOpenOptions } from '@/types/expansion';
 
 interface PosterCardProps {
@@ -64,6 +65,7 @@ function stripTrailingVenueFromTitle(title: string, venueName: string | null | u
 function PosterCard(props: PosterCardProps) {
   let articleRef: HTMLElement | undefined;
 
+  const isToday = createTodayStatus(() => props.event);
   const accentColor = createMemo(() => getEventAccentColor(props.event));
   const venueName = createMemo(() => props.event.venue_name?.trim() || null);
   const displayTitle = createMemo(() => {
@@ -143,8 +145,11 @@ function PosterCard(props: PosterCardProps) {
               {displayTitle()}
             </a>
           </h3>
-          <Show when={venueName()}>
-            <p class="poster-card-venue">{venueName()}</p>
+          <Show when={venueName() || isToday()}>
+            <p class="poster-card-venue">
+              <Show when={isToday()}><TodayBadge /></Show>
+              {venueName()}
+            </p>
           </Show>
           <Show when={eventTypeLabel()}>
             <p class="poster-card-type">{eventTypeLabel()}</p>

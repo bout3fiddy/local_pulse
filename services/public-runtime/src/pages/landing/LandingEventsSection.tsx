@@ -68,9 +68,6 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
         onTabChange={props.onTabChange!}
         eventTypeTabs={props.eventTypeTabs}
         showLikesTab={props.isAuthenticated}
-        showTimeIntentTabs={!!search().onTimeIntentChange}
-        searchTimeIntent={search().timeIntent ?? null}
-        onSearchTimeIntentChange={search().onTimeIntentChange}
         searchCount={props.gridLoading ? undefined : props.events.length}
       />
     </Show>

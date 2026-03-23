@@ -17,6 +17,8 @@ import {
 import { Header, Footer } from '@/components/layout';
 import CompassIcon from '@/components/ui/CompassIcon';
 import DateBadge from '@/components/ui/DateBadge';
+import TodayBadge from '@/components/ui/TodayBadge';
+import { createTodayStatus } from '@/hooks/createTodayStatus';
 import PosterMediaGallery from '@/components/PosterMediaGallery';
 import ShareModal from '@/components/ShareModal';
 import CalendarModal from '@/components/CalendarModal';
@@ -34,6 +36,14 @@ import { formatEventTimeRange } from './eventPageTime';
 import {
   resolveEntityDescription,
 } from './eventPageEntityDescription';
+import {
+  SPOTIFY_URL_RE,
+  SOUNDCLOUD_URL_RE,
+  YOUTUBE_URL_RE,
+  buildSpotifyEmbedUrl,
+  buildSoundCloudEmbedUrl,
+  buildYouTubeEmbedUrl,
+} from './eventPageEmbeds';
 import { useEventPageEditSession } from './useEventPageEditSession';
 
 // ---- Date formatting (thin wrappers around utils/date) ----
@@ -173,9 +183,6 @@ function collectEventTags(detail: EventDetail): string[] {
 
 // ---- About text: extract from structured enrichment fields ----
 
-const SPOTIFY_URL_RE = /https?:\/\/(?:open\.)?spotify\.com\/(?:embed\/)?(?:artist|track|album|playlist)\/[a-zA-Z0-9]+/;
-const SOUNDCLOUD_URL_RE = /https?:\/\/(?:www\.)?soundcloud\.com\/[^\s]+/;
-
 /**
  * Extract description paragraphs from structured event data.
  * Returns all paragraphs — caller picks paragraph[0] for hero, paragraph[1+] for about.
@@ -215,63 +222,57 @@ function extractEmbedUrls(detail: EventDetail): string[] {
   // Entity-level embeds (from entity descriptions/social data)
   for (const performer of detail.performers ?? []) {
     const spotify = performer.spotify;
-    if (spotify && typeof spotify === 'object' && 'external_url' in spotify) {
-      const spotifyUrl = (spotify as Record<string, unknown>).external_url;
-      if (typeof spotifyUrl === 'string' && !urls.includes(spotifyUrl)) {
+    if (spotify) {
+      const spotifyUrl =
+        spotify.url ??
+        (spotify.spotify_id
+          ? `https://open.spotify.com/artist/${spotify.spotify_id}`
+          : null);
+      if (spotifyUrl && !urls.includes(spotifyUrl)) {
         urls.push(spotifyUrl);
       }
     }
     const sc = performer.soundcloud;
-    if (sc && typeof sc === 'object' && 'url' in sc) {
-      const scUrl = (sc as Record<string, unknown>).url;
-      if (typeof scUrl === 'string' && !urls.includes(scUrl)) {
-        urls.push(scUrl);
-      }
+    if (sc?.url && !urls.includes(sc.url)) {
+      urls.push(sc.url);
     }
   }
 
   return urls;
 }
 
-/** Build Spotify embed URL from an open.spotify.com URL. */
-function buildSpotifyEmbedUrl(url: string): string | null {
-  const match = url.match(/spotify\.com\/(?:embed\/)?(artist|track|album|playlist)\/([a-zA-Z0-9]+)/);
-  if (!match) return null;
-  return `https://open.spotify.com/embed/${match[1]}/${match[2]}?utm_source=generator&theme=0`;
-}
-
-/** Build SoundCloud embed URL. */
-function buildSoundCloudEmbedUrl(url: string): string | null {
-  // Already an embed URL
-  const embedMatch = url.match(/w\.soundcloud\.com\/player\/\?url=([^&]+)/);
-  if (embedMatch) return url;
-  // Regular soundcloud URL
-  const scMatch = url.match(/soundcloud\.com\/([a-zA-Z0-9_-]+(?:\/(?:sets\/)?[a-zA-Z0-9_-]+)?)/);
-  if (!scMatch) return null;
-  return `https://w.soundcloud.com/player/?url=${encodeURIComponent(`https://soundcloud.com/${scMatch[1]}`)}&color=%23704214&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false`;
-}
-
-/** Lightweight embed iframe for Spotify/SoundCloud URLs. */
+/** Lightweight embed iframe for Spotify/SoundCloud/YouTube URLs. */
 function EmbedIframe(props: { url: string }) {
-  const embedSrc = () => {
-    if (SPOTIFY_URL_RE.test(props.url)) return buildSpotifyEmbedUrl(props.url);
-    if (SOUNDCLOUD_URL_RE.test(props.url)) return buildSoundCloudEmbedUrl(props.url);
+  const embed = () => {
+    if (SPOTIFY_URL_RE.test(props.url)) {
+      const src = buildSpotifyEmbedUrl(props.url);
+      return src ? { src, height: '352' } : null;
+    }
+    if (SOUNDCLOUD_URL_RE.test(props.url)) {
+      const src = buildSoundCloudEmbedUrl(props.url);
+      return src ? { src, height: '166' } : null;
+    }
+    if (YOUTUBE_URL_RE.test(props.url)) {
+      const src = buildYouTubeEmbedUrl(props.url);
+      return src ? { src, height: '315' } : null;
+    }
     return null;
   };
-  const isSpotify = () => SPOTIFY_URL_RE.test(props.url);
 
   return (
-    <Show when={embedSrc()}>
-      <div class="event-page-embed">
-        <iframe
-          src={embedSrc()!}
-          width="100%"
-          height={isSpotify() ? '352' : '166'}
-          allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-          loading="lazy"
-          style="border-radius: 12px; border: 0;"
-        />
-      </div>
+    <Show when={embed()} keyed>
+      {(e) => (
+        <div class="event-page-embed">
+          <iframe
+            src={e.src}
+            width="100%"
+            height={e.height}
+            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+            loading="lazy"
+            style="border-radius: 12px; border: 0;"
+          />
+        </div>
+      )}
     </Show>
   );
 }
@@ -522,18 +523,16 @@ function EntitySheet(props: {
     }
   };
 
-  /** Build a Spotify embed URL from the entity's Spotify artist ID. */
   const spotifyEmbedUrl = () => {
     const sid = props.entity.spotify?.spotify_id;
     if (!sid) return null;
-    return `https://open.spotify.com/embed/artist/${sid}?utm_source=generator&theme=0`;
+    return buildSpotifyEmbedUrl(`https://open.spotify.com/artist/${sid}`);
   };
 
-  /** Build a SoundCloud embed URL from the entity's SoundCloud data. */
   const soundcloudEmbedUrl = () => {
     const sc = props.entity.soundcloud;
     if (!sc?.url) return null;
-    return `https://w.soundcloud.com/player/?url=${encodeURIComponent(sc.url)}&color=%23704214&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false`;
+    return buildSoundCloudEmbedUrl(sc.url);
   };
 
   const handleOverlayClick = (e: MouseEvent) => {
@@ -1018,6 +1017,8 @@ function EventPage() {
     return d ? createEventSummaryFromDetail(d) : null;
   });
 
+  const isToday = createTodayStatus(() => eventSummary());
+
   const [canEdit] = createResource(
     () => {
       const d = detail();
@@ -1477,13 +1478,17 @@ function EventPage() {
 
               {/* Description (first paragraph from about text) — editable in-place in edit mode */}
               <Show when={editSession.isEditing()} fallback={
-                <Show when={aboutParagraphs().length > 0}>
+                <Show when={aboutParagraphs().length > 0 || isToday()}>
                   <p
                     class="event-page-description"
-                    innerHTML={renderInlineMarkdown(aboutParagraphs()[0])}
                     onClick={handleEntityRefClick}
                     onKeyDown={handleEntityRefKeyDown}
-                  />
+                  >
+                    <Show when={isToday()}><TodayBadge /></Show>
+                    <Show when={aboutParagraphs().length > 0}>
+                      <span innerHTML={renderInlineMarkdown(aboutParagraphs()[0])} />
+                    </Show>
+                  </p>
                 </Show>
               }>
                 <div

@@ -1,0 +1,124 @@
+import type { Draft } from '@/lib/api/drafts';
+import type { UserPoster } from '@/lib/api/events';
+
+export type PublishFilter = 'all' | 'drafts' | 'processing' | 'published' | 'failed';
+
+export type PublishItemStatus = 'draft' | 'processing' | 'failed' | 'published';
+
+export interface PublishItemDraft {
+  kind: 'draft';
+  id: string;
+  status: PublishItemStatus;
+  title: string | null;
+  statusText: string | null;
+  timeText: string;
+  posterUrl: string | null;
+  draft: Draft;
+}
+
+export interface PublishItemPublished {
+  kind: 'published';
+  id: string;
+  status: 'published';
+  title: string | null;
+  statusText: string | null;
+  timeText: string;
+  posterUrl: string | null;
+  poster: UserPoster;
+}
+
+export type PublishItem = PublishItemDraft | PublishItemPublished;
+
+export function draftToStatus(draft: Draft): PublishItemStatus {
+  switch (draft.status) {
+    case 'uploading':
+    case 'processing':
+      return 'processing';
+    case 'failed':
+      return 'failed';
+    case 'ready':
+      return 'draft';
+    default:
+      return 'draft';
+  }
+}
+
+function formatRelativeTime(dateStr: string): string {
+  const now = Date.now();
+  const date = new Date(dateStr).getTime();
+  const diffMs = now - date;
+  const diffMin = Math.floor(diffMs / 60_000);
+
+  if (diffMin < 1) return 'just now';
+  if (diffMin < 60) return `${diffMin} min ago`;
+
+  const diffHrs = Math.floor(diffMin / 60);
+  if (diffHrs < 24) return `${diffHrs} hour${diffHrs === 1 ? '' : 's'} ago`;
+
+  const diffDays = Math.floor(diffHrs / 24);
+  if (diffDays === 1) return 'yesterday';
+  if (diffDays < 7) return `${diffDays} days ago`;
+
+  return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+const PROCESSING_MESSAGES = [
+  'Scanning snapshots...',
+  'Mining metadata...',
+  'Parsing posters...',
+  'Extracting events...',
+  'Validating venues...',
+];
+
+function draftStatusText(draft: Draft): string | null {
+  if (draft.status === 'failed') return draft.error_message ?? 'Enrichment failed';
+  if (draft.status === 'processing' || draft.status === 'uploading') {
+    // Pick a deterministic message based on draft id to avoid all cards showing the same text
+    const hash = draft.id.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0);
+    return PROCESSING_MESSAGES[hash % PROCESSING_MESSAGES.length];
+  }
+  return null;
+}
+
+function draftTimeText(draft: Draft): string {
+  const status = draftToStatus(draft);
+  const prefix = status === 'processing' ? 'Uploaded' : 'Saved';
+  return `${prefix} ${formatRelativeTime(draft.updated_at)}`;
+}
+
+export function draftToPublishItem(draft: Draft): PublishItemDraft {
+  const metadata = draft.metadata as Record<string, unknown> | null | undefined;
+  const title = (metadata?.title as string) ?? null;
+  const posterUrl = (metadata?.poster_url as string) ?? null;
+
+  return {
+    kind: 'draft',
+    id: draft.id,
+    status: draftToStatus(draft),
+    title,
+    statusText: draftStatusText(draft),
+    timeText: draftTimeText(draft),
+    posterUrl,
+    draft,
+  };
+}
+
+export function posterToPublishItem(poster: UserPoster): PublishItemPublished {
+  const parts: string[] = [];
+  if (poster.venue_name) parts.push(poster.venue_name);
+  if (poster.event_date) {
+    const d = new Date(poster.event_date);
+    parts.push(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+  }
+
+  return {
+    kind: 'published',
+    id: poster.poster_id,
+    status: 'published',
+    title: poster.title,
+    statusText: parts.length > 0 ? parts.join(' \u00b7 ') : null,
+    timeText: '',
+    posterUrl: poster.poster_url,
+    poster,
+  };
+}

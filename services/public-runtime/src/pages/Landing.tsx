@@ -1,8 +1,7 @@
 import { batch, createMemo, createEffect, createSignal } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import type { EventSummary } from '@/types/event';
-import { PAST_EVENTS_TAB, type FilterTab } from '@/components/EventFilterTabs';
-import UploadModal from '@/components/UploadModal';
+import type { FilterTab } from '@/components/EventFilterTabs';
 import OnboardingModal from '@/components/OnboardingModal';
 import CalendarModal from '@/components/CalendarModal';
 import { Footer, Header } from '@/components/layout';
@@ -15,7 +14,6 @@ import LandingHero from './landing/LandingHero';
 import { useLandingSearch, useLandingEventFilters } from './landing/useLandingSearch';
 import { SEARCH_EMPTY_MESSAGE } from './landing/searchConstants';
 import { useOnboardingGate } from './landing/useOnboardingGate';
-import { usePublishFlow } from './landing/usePublishFlow';
 import { useLandingEventsData } from './landing/useLandingEventsData';
 import { useLandingCityContext } from './landing/useLandingCityContext';
 import { useLandingPosterEventBridge } from './landing/useLandingPosterEventBridge';
@@ -24,7 +22,7 @@ import {
   getCityLabel,
 } from '@/utils/cityContext';
 import { createEventPath } from '@/utils/event';
-import type { SearchTimeIntent } from '@/components/SearchIntentChips';
+import { consumeAuthIntent } from '@/utils/authIntent';
 
 const LIKE_STATUS_BATCH_LIMIT = 50;
 const GRID_SKELETON_COUNT = 12;
@@ -34,7 +32,6 @@ const CITY_CONTEXT_CHIP_LIMIT = 8;
 function Landing() {
   const navigate = useNavigate();
   const { user, profile, profileLoaded, initialized, authEvent } = useAuth();
-  const publishFlow = usePublishFlow(user);
   const onboarding = useOnboardingGate({ user, profile, profileLoaded, initialized, authEvent });
   const [activeTab, setActiveTab] = createSignal<FilterTab>('all');
   const [calendarEvent, setCalendarEvent] = createSignal<EventSummary | null>(null);
@@ -84,7 +81,7 @@ function Landing() {
 
   const isAuthenticated = createMemo(() => !!user());
   const userId = createMemo(() => user()?.id ?? null);
-  const readyDrafts = useReadyDrafts(isAuthenticated, () => !publishFlow.showUploadModal());
+  const readyDrafts = useReadyDrafts(isAuthenticated, () => true);
 
   const isBrowser = typeof window !== 'undefined';
   const { cityContextSlug, handleCityContextChange } = useLandingCityContext(isBrowser);
@@ -121,7 +118,7 @@ function Landing() {
     mergeLikeStates(next);
   });
   useLandingPosterEventBridge({
-    showUploadModal: publishFlow.showUploadModal,
+    showUploadModal: () => false,
     refetch,
     onPosterLike: applySessionLike,
     onPosterUnlike: applySessionUnlike,
@@ -135,7 +132,36 @@ function Landing() {
     }
   });
 
-  const handlePublishClick = publishFlow.handlePublishClick;
+  // After auth redirect: consume upload intent and resume publish flow
+  createEffect(() => {
+    if (!user()) return;
+    const intent = consumeAuthIntent();
+    if (intent === 'upload') {
+      void navigate('/publish/new', { replace: true });
+    }
+  });
+
+  const handlePublishClick = () => void navigate('/publish');
+
+  // Deep-link redirect: ?upload=1 → /publish/new, ?draftId=X → /publish/edit/X
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    const uploadIntent = params.get('upload');
+    const draftId = params.get('draftId');
+    if (uploadIntent === '1' || draftId) {
+      params.delete('upload');
+      params.delete('draftId');
+      const nextQuery = params.toString();
+      const cleanUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`;
+      window.history.replaceState({}, '', cleanUrl);
+
+      if (draftId) {
+        void navigate(`/publish/edit/${draftId}`, { replace: true });
+      } else {
+        void navigate('/publish/new', { replace: true });
+      }
+    }
+  }
 
   const handleLogoClick = () => {
     batch(() => {
@@ -170,24 +196,8 @@ function Landing() {
     navigate(createEventPath(event));
   };
 
-  const handleSearchTimeIntentTabChange = (intent: SearchTimeIntent | null) => {
-    if (activeTab() !== 'all') {
-      setActiveTab('all');
-    }
-    if (intent && !search.searchActive()) {
-      // Entering search mode via time-intent pill in browse view.
-      search.handleSearchTimeIntentChange(intent);
-      search.handleSearchSubmit();
-    } else {
-      search.handleSearchTimeIntentChange(intent);
-    }
-  };
-
   const handleTabChange = (tab: FilterTab) => {
     setActiveTab(tab);
-    if (search.searchActive() && search.searchTimeIntent() && (tab === 'all' || tab === PAST_EVENTS_TAB)) {
-      search.handleSearchTimeIntentChange(null);
-    }
   };
 
   const likeBatchPosterIds = createMemo(() =>
@@ -260,7 +270,7 @@ function Landing() {
     onSubmit: search.handleSearchSubmit,
     onClear: search.handleSearchClear,
     timeIntent: search.searchTimeIntent(),
-    onTimeIntentChange: handleSearchTimeIntentTabChange,
+    onTimeIntentChange: search.handleSearchTimeIntentChange,
     city: search.searchCity(),
     cityOptions: search.searchCityOptions(),
     onCityChange: search.handleSearchCityChange,
@@ -315,12 +325,6 @@ function Landing() {
       <OnboardingModal
         open={onboarding.showOnboardingModal()}
         onOpenChange={onboarding.handleOnboardingOpenChange}
-      />
-      <UploadModal
-        open={publishFlow.showUploadModal()}
-        onOpenChange={publishFlow.setShowUploadModal}
-        onRequestReviewDraft={publishFlow.openUploadModalForDraft}
-        initialDraftId={publishFlow.initialDraftId()}
       />
       {calendarEvent() && (
         <CalendarModal

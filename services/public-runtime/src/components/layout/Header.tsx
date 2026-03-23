@@ -26,7 +26,7 @@ interface HeaderProps {
   onBack?: () => void;
 }
 
-const PUBLISH_FALLBACK_URL = '/?upload=1';
+const PUBLISH_URL = '/publish';
 
 function Header(props: HeaderProps) {
   const navigate = useNavigate();
@@ -79,7 +79,7 @@ function Header(props: HeaderProps) {
         props.onPublish();
         return;
       }
-      void navigate(PUBLISH_FALLBACK_URL);
+      void navigate(PUBLISH_URL);
       return;
     }
     if (isMobile()) {

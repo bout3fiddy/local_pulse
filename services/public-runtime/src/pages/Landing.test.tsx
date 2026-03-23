@@ -1,6 +1,7 @@
 import { screen, fireEvent, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { PAST_EVENTS_TAB, WEEKEND_TAB } from '@/components/EventFilterTabs';
 import type { EventSummary, EventsResponse } from '@/types/event';
 import { buildLandingEvent, buildLandingEventsResponse, renderLandingView } from '@/test-utils/landing';
 import Landing from './Landing';
@@ -134,14 +135,14 @@ vi.mock('./landing/LandingEventsSection', () => ({
       <button
         type="button"
         data-testid="show-past-events"
-        onClick={() => props.onTabChange?.('past')}
+        onClick={() => props.onTabChange?.(PAST_EVENTS_TAB)}
       >
         Show past events
       </button>
       <button
         type="button"
         data-testid="show-weekend-events"
-        onClick={() => props.search?.onTimeIntentChange?.('weekend')}
+        onClick={() => props.onTabChange?.(WEEKEND_TAB)}
       >
         Show weekend events
       </button>
@@ -328,58 +329,41 @@ describe('Landing', () => {
     });
   });
 
-  it('restores query results when returning to All after weekend filter is applied', async () => {
+  it('filters events client-side when weekend tab is selected', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 2, 20)); // Friday 2026-03-20
+
     const response: EventsResponse = buildLandingEventsResponse([
-      buildLandingEvent('1', 'Event One'),
+      buildLandingEvent('1', 'Saturday Gig', '2026-03-21'),   // Saturday
+      buildLandingEvent('2', 'Monday Meeting', '2026-03-23'), // Monday
+      buildLandingEvent('3', 'Sunday Brunch', '2026-03-22'),  // Sunday
     ]);
     mockFetchEvents.mockResolvedValue(response);
-    mockSearchEvents
-      .mockResolvedValueOnce(
-        buildLandingEventsResponse([
-          buildLandingEvent('3', 'Amsterdam Weekend'),
-          buildLandingEvent('4', 'Amsterdam Weekday'),
-        ])
-      )
-      .mockResolvedValueOnce(buildLandingEventsResponse([buildLandingEvent('3', 'Amsterdam Weekend')]))
-      .mockResolvedValueOnce(
-        buildLandingEventsResponse([
-          buildLandingEvent('3', 'Amsterdam Weekend'),
-          buildLandingEvent('4', 'Amsterdam Weekday'),
-        ])
-      );
 
     renderLandingView(() => <Landing />);
 
-    await screen.findByText('Event One');
-
-    fireEvent.input(screen.getByLabelText('Search events'), { target: { value: 'amst' } });
-    fireEvent.click(screen.getByRole('button', { name: /explore/i }));
-
-    await waitFor(() => {
-      expect(mockSearchEvents).toHaveBeenCalledTimes(1);
-    });
-    expect(await screen.findByText('Amsterdam Weekday')).toBeInTheDocument();
+    expect(await screen.findByText('Saturday Gig')).toBeInTheDocument();
+    expect(screen.getByText('Monday Meeting')).toBeInTheDocument();
+    expect(screen.getByText('Sunday Brunch')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('show-weekend-events'));
 
     await waitFor(() => {
-      expect(mockSearchEvents).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('Saturday Gig')).toBeInTheDocument();
+      expect(screen.getByText('Sunday Brunch')).toBeInTheDocument();
+      expect(screen.queryByText('Monday Meeting')).not.toBeInTheDocument();
     });
-    expect(mockSearchEvents.mock.calls[1]?.[0]).toEqual(
-      expect.objectContaining({ query: 'amst', time_intent: 'weekend' })
-    );
 
+    // No search API call — filtering is client-side
+    expect(mockSearchEvents).not.toHaveBeenCalled();
+
+    // Switching back to All restores all events
     fireEvent.click(screen.getByTestId('show-all-events'));
 
     await waitFor(() => {
-      expect(mockSearchEvents).toHaveBeenCalledTimes(3);
+      expect(screen.getByText('Monday Meeting')).toBeInTheDocument();
+      expect(screen.getByText('Saturday Gig')).toBeInTheDocument();
     });
-
-    const latestRequest = mockSearchEvents.mock.calls[2]?.[0] as
-      | { query?: string; time_intent?: 'today' | 'weekend' }
-      | undefined;
-    expect(latestRequest?.query).toBe('amst');
-    expect(latestRequest?.time_intent).toBeUndefined();
   });
 
   it('hides past events by default and shows them when Past Events is selected', async () => {

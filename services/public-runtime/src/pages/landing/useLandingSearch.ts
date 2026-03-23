@@ -3,8 +3,8 @@ import type { Accessor } from 'solid-js';
 import { searchEvents } from '@/lib/api';
 import type { EventSummary } from '@/types/event';
 import type { SearchTimeIntent } from '@/components/SearchIntentChips';
-import { PAST_EVENTS_TAB, type EventTypeTab, type FilterTab } from '@/components/EventFilterTabs';
-import { filterPastEvents, formatEventType, isEventPast } from '@/utils/event';
+import { PAST_EVENTS_TAB, WEEKEND_TAB, type EventTypeTab, type FilterTab } from '@/components/EventFilterTabs';
+import { filterPastEvents, formatEventType, isEventPast, isEventWeekend } from '@/utils/event';
 import {
   SEARCH_ERROR_MESSAGE,
   SEARCH_QUERY_MIN_LENGTH,
@@ -396,6 +396,8 @@ export function useLandingEventFilters(
 
     if (tab === PAST_EVENTS_TAB) {
       nextVisibleEvents = pastEvents();
+    } else if (tab === WEEKEND_TAB) {
+      nextVisibleEvents = nonPastEvents().filter((event) => isEventWeekend(event));
     } else if (tab === 'likes') {
       const likedIds = options.likedPosterIds();
       nextVisibleEvents = nonPastEvents().filter((event) => likedIds.has(event.poster_id));

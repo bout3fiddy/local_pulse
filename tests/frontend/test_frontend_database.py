@@ -781,13 +781,16 @@ def test_extract_city_from_row_uses_google_places_components(db: Database) -> No
 
 
 @pytest.mark.asyncio
-async def test_get_all_events_returns_empty_in_visual_mode() -> None:
+async def test_get_all_events_returns_mock_events_in_visual_mode() -> None:
     database = Database()
     database._visual_test_mode = True
 
     events = await database.get_all_events()
 
-    assert events == []
+    assert len(events) == 3
+    assert events[0].poster_id == "mock-today-001"
+    assert events[1].poster_id == "mock-tomorrow-002"
+    assert events[2].poster_id == "mock-next-week-003"
 
 
 def test_ensure_repositories_requires_pool() -> None:

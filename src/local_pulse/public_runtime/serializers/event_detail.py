@@ -1,7 +1,7 @@
 """Event detail serializers for frontend responses."""
 
 import html
-from datetime import datetime, timedelta
+from datetime import datetime
 from functools import lru_cache
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -68,7 +68,7 @@ def _build_mock_event(poster_id: str, now: datetime) -> Event:
         title="Visual Test Event",
         description="This is a mock event for visual testing.",
         schedule=None,
-        event_datetime=now + timedelta(days=1),
+        event_datetime=now,
         event_datetimes=None,
         location="Test Venue, Amsterdam",
         performers=["Test Artist 1", "Test Artist 2"],

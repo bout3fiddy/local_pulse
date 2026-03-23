@@ -1,6 +1,6 @@
 import { render, screen, fireEvent } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
-import EventFilterTabs, { PAST_EVENTS_TAB, type EventTypeTab } from './EventFilterTabs';
+import EventFilterTabs, { PAST_EVENTS_TAB, WEEKEND_TAB, type EventTypeTab } from './EventFilterTabs';
 
 describe('EventFilterTabs', () => {
   it('renders All tab by default', () => {
@@ -35,17 +35,10 @@ describe('EventFilterTabs', () => {
     expect(screen.getByRole('tab', { name: /my likes/i })).toBeInTheDocument();
   });
 
-  it('renders Weekends tab when search time-intent tabs are enabled', () => {
+  it('renders Weekends tab by default', () => {
     const onTabChange = vi.fn();
-    const onSearchTimeIntentChange = vi.fn();
     render(() => (
-      <EventFilterTabs
-        activeTab="all"
-        onTabChange={onTabChange}
-        showTimeIntentTabs
-        searchTimeIntent={null}
-        onSearchTimeIntentChange={onSearchTimeIntentChange}
-      />
+      <EventFilterTabs activeTab="all" onTabChange={onTabChange} />
     ));
 
     expect(screen.getByRole('tab', { name: /weekends/i })).toBeInTheDocument();
@@ -69,24 +62,18 @@ describe('EventFilterTabs', () => {
     expect(likesTab.className).not.toContain('event-filter-tab--active');
   });
 
-  it('marks "All" tab inactive when a search time intent is active', () => {
+  it('marks Weekends tab as active when activeTab is weekend', () => {
     const onTabChange = vi.fn();
-    const onSearchTimeIntentChange = vi.fn();
     render(() => (
-      <EventFilterTabs
-        activeTab="all"
-        onTabChange={onTabChange}
-        showTimeIntentTabs
-        searchTimeIntent="weekend"
-        onSearchTimeIntentChange={onSearchTimeIntentChange}
-      />
+      <EventFilterTabs activeTab={WEEKEND_TAB} onTabChange={onTabChange} />
     ));
 
     const allTab = screen.getByRole('tab', { name: /all/i });
-    const weekendTab = screen.getByRole('tab', { name: /weekend/i });
+    const weekendTab = screen.getByRole('tab', { name: /weekends/i });
 
     expect(allTab).toHaveAttribute('aria-selected', 'false');
     expect(weekendTab).toHaveAttribute('aria-selected', 'true');
+    expect(weekendTab.className).toContain('event-filter-tab--active');
   });
 
   it('marks "My Likes" tab as active when activeTab is "likes"', () => {
@@ -120,23 +107,15 @@ describe('EventFilterTabs', () => {
     expect(onTabChange).toHaveBeenCalledWith('all');
   });
 
-  it('clears active time intent when clicking All tab', () => {
+  it('calls onTabChange with "all" when clicking All tab from weekend', () => {
     const onTabChange = vi.fn();
-    const onSearchTimeIntentChange = vi.fn();
     render(() => (
-      <EventFilterTabs
-        activeTab="all"
-        onTabChange={onTabChange}
-        showTimeIntentTabs
-        searchTimeIntent="today"
-        onSearchTimeIntentChange={onSearchTimeIntentChange}
-      />
+      <EventFilterTabs activeTab={WEEKEND_TAB} onTabChange={onTabChange} />
     ));
 
     fireEvent.click(screen.getByRole('tab', { name: /all/i }));
 
     expect(onTabChange).toHaveBeenCalledWith('all');
-    expect(onSearchTimeIntentChange).toHaveBeenCalledWith(null);
   });
 
   it('calls onTabChange with "past" when clicking Past Events tab', () => {
@@ -152,37 +131,15 @@ describe('EventFilterTabs', () => {
     expect(onTabChange).toHaveBeenCalledWith(PAST_EVENTS_TAB);
   });
 
-  it('calls onSearchTimeIntentChange when clicking Weekend tab', () => {
-    const onTabChange = vi.fn();
-    const onSearchTimeIntentChange = vi.fn();
-    render(() => (
-      <EventFilterTabs
-        activeTab="all"
-        onTabChange={onTabChange}
-        showTimeIntentTabs
-        searchTimeIntent={null}
-        onSearchTimeIntentChange={onSearchTimeIntentChange}
-      />
-    ));
-
-    fireEvent.click(screen.getByRole('tab', { name: /weekend/i }));
-    expect(onSearchTimeIntentChange).toHaveBeenCalledTimes(1);
-    expect(onSearchTimeIntentChange).toHaveBeenCalledWith('weekend');
-  });
-
-  it('hides time-intent tabs when no onSearchTimeIntentChange handler is provided', () => {
+  it('calls onTabChange with weekend when clicking Weekends tab', () => {
     const onTabChange = vi.fn();
     render(() => (
-      <EventFilterTabs
-        activeTab="all"
-        onTabChange={onTabChange}
-        showTimeIntentTabs
-        searchTimeIntent={null}
-      />
+      <EventFilterTabs activeTab="all" onTabChange={onTabChange} />
     ));
 
-    expect(screen.queryByRole('tab', { name: /today/i })).toBeNull();
-    expect(screen.queryByRole('tab', { name: /weekend/i })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /weekends/i }));
+    expect(onTabChange).toHaveBeenCalledTimes(1);
+    expect(onTabChange).toHaveBeenCalledWith(WEEKEND_TAB);
   });
 
   it('calls onTabChange with "likes" when clicking My Likes tab', () => {
@@ -320,7 +277,7 @@ describe('EventFilterTabs', () => {
     ));
 
     const tabs = screen.getAllByRole('tab');
-    expect(tabs).toHaveLength(2); // "All" + "Past Events"
+    expect(tabs).toHaveLength(3); // "All" + "Past Events" + "Weekends"
   });
   });
 

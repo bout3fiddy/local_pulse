@@ -1,0 +1,32 @@
+export const SPOTIFY_URL_RE = /https?:\/\/(?:open\.)?spotify\.com\/(?:embed\/)?(?:artist|track|album|playlist)\/[a-zA-Z0-9]+/;
+export const SOUNDCLOUD_URL_RE = /https?:\/\/(?:www\.)?soundcloud\.com\/[^\s]+/;
+export const YOUTUBE_URL_RE = /https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch|embed\/)|youtu\.be\/)/;
+
+/** Build Spotify embed URL from an open.spotify.com URL. */
+export function buildSpotifyEmbedUrl(url: string): string | null {
+  const match = url.match(/spotify\.com\/(?:embed\/)?(artist|track|album|playlist)\/([a-zA-Z0-9]+)/);
+  if (!match) return null;
+  return `https://open.spotify.com/embed/${match[1]}/${match[2]}?utm_source=generator&theme=0`;
+}
+
+/** Build SoundCloud embed URL. */
+export function buildSoundCloudEmbedUrl(url: string): string | null {
+  // Already an embed URL
+  const embedMatch = url.match(/w\.soundcloud\.com\/player\/\?url=([^&]+)/);
+  if (embedMatch) return url;
+  // Regular soundcloud URL
+  const scMatch = url.match(/soundcloud\.com\/([a-zA-Z0-9_-]+(?:\/(?:sets\/)?[a-zA-Z0-9_-]+)?)/);
+  if (!scMatch) return null;
+  return `https://w.soundcloud.com/player/?url=${encodeURIComponent(`https://soundcloud.com/${scMatch[1]}`)}&color=%23704214&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false`;
+}
+
+/** Build YouTube embed URL from a youtube.com or youtu.be URL. */
+export function buildYouTubeEmbedUrl(url: string): string | null {
+  const watchMatch = url.match(/youtube\.com\/watch\?(?:[^&]*&)*v=([a-zA-Z0-9_-]{11})/);
+  if (watchMatch) return `https://www.youtube.com/embed/${watchMatch[1]}`;
+  const shortMatch = url.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/);
+  if (shortMatch) return `https://www.youtube.com/embed/${shortMatch[1]}`;
+  const embedMatch = url.match(/youtube\.com\/embed\/([a-zA-Z0-9_-]{11})/);
+  if (embedMatch) return `https://www.youtube.com/embed/${embedMatch[1]}`;
+  return null;
+}

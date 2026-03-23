@@ -121,7 +121,7 @@ def _frontend_security_headers(_request: Request) -> dict[str, str]:
             "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com; "
             f"img-src {img_src}; "
             f"media-src {media_src}; "
-            "frame-src https://open.spotify.com https://w.soundcloud.com https://soundcloud.com "
+            "frame-src https://open.spotify.com https://w.soundcloud.com https://soundcloud.com https://www.youtube.com "
             "https://accounts.google.com https://authkit.workos.com; "
             f"connect-src {connect_src} https://cdnjs.cloudflare.com https://maps.googleapis.com https://cdn.jsdelivr.net; "
             "font-src 'self' https://fonts.gstatic.com;"
