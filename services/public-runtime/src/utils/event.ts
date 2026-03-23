@@ -295,6 +295,20 @@ export function filterPastEvents(
   return events.filter((event) => isEventPast(event, referenceDate));
 }
 
+function isDatePointWeekend(point: EventDatePoint): boolean {
+  const d = new Date(point.startMs);
+  // Date-only events are stored as UTC midnight; use getUTCDay to avoid
+  // timezone shift moving a Friday into Saturday or vice-versa.
+  const day = point.isDateOnly ? d.getUTCDay() : d.getDay();
+  return day === 0 || day === 6;
+}
+
+export function isEventWeekend(event: EventSummary): boolean {
+  const dates = collectEventDatePoints(event);
+  if (dates.length === 0) return false;
+  return dates.some((point) => isDatePointWeekend(point));
+}
+
 export function pickRandomEvents(
   events: EventSummary[],
   count: number,

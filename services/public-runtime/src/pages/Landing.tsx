@@ -1,7 +1,7 @@
 import { batch, createMemo, createEffect, createSignal } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import type { EventSummary } from '@/types/event';
-import { PAST_EVENTS_TAB, type FilterTab } from '@/components/EventFilterTabs';
+import type { FilterTab } from '@/components/EventFilterTabs';
 import OnboardingModal from '@/components/OnboardingModal';
 import CalendarModal from '@/components/CalendarModal';
 import { Footer, Header } from '@/components/layout';
@@ -22,7 +22,6 @@ import {
   getCityLabel,
 } from '@/utils/cityContext';
 import { createEventPath } from '@/utils/event';
-import type { SearchTimeIntent } from '@/components/SearchIntentChips';
 
 const LIKE_STATUS_BATCH_LIMIT = 50;
 const GRID_SKELETON_COUNT = 12;
@@ -187,24 +186,8 @@ function Landing() {
     navigate(createEventPath(event));
   };
 
-  const handleSearchTimeIntentTabChange = (intent: SearchTimeIntent | null) => {
-    if (activeTab() !== 'all') {
-      setActiveTab('all');
-    }
-    if (intent && !search.searchActive()) {
-      // Entering search mode via time-intent pill in browse view.
-      search.handleSearchTimeIntentChange(intent);
-      search.handleSearchSubmit();
-    } else {
-      search.handleSearchTimeIntentChange(intent);
-    }
-  };
-
   const handleTabChange = (tab: FilterTab) => {
     setActiveTab(tab);
-    if (search.searchActive() && search.searchTimeIntent() && (tab === 'all' || tab === PAST_EVENTS_TAB)) {
-      search.handleSearchTimeIntentChange(null);
-    }
   };
 
   const likeBatchPosterIds = createMemo(() =>
@@ -277,7 +260,7 @@ function Landing() {
     onSubmit: search.handleSearchSubmit,
     onClear: search.handleSearchClear,
     timeIntent: search.searchTimeIntent(),
-    onTimeIntentChange: handleSearchTimeIntentTabChange,
+    onTimeIntentChange: search.handleSearchTimeIntentChange,
     city: search.searchCity(),
     cityOptions: search.searchCityOptions(),
     onCityChange: search.handleSearchCityChange,

@@ -11,6 +11,7 @@ import {
   getEventLocationLine,
   isEventPast,
   isEventUpcoming,
+  isEventWeekend,
   pickRandomEvents,
   sortEventsByDate,
 } from './event';
@@ -248,6 +249,51 @@ describe('isEventPast', () => {
 
     expect(isEventPast(event, new Date('2026-02-21T09:00:00.000Z'))).toBe(false);
     expect(isEventPast(event, new Date('2026-02-21T12:00:00.000Z'))).toBe(true);
+  });
+});
+
+describe('isEventWeekend', () => {
+  it('returns true for a Saturday date-only event', () => {
+    // 2026-03-28 is a Saturday
+    const event = { ...BASE_EVENT, event_datetime: '2026-03-28' };
+    expect(isEventWeekend(event)).toBe(true);
+  });
+
+  it('returns true for a Sunday date-only event', () => {
+    // 2026-03-29 is a Sunday
+    const event = { ...BASE_EVENT, event_datetime: '2026-03-29' };
+    expect(isEventWeekend(event)).toBe(true);
+  });
+
+  it('returns false for a weekday date-only event', () => {
+    // 2026-03-30 is a Monday
+    const event = { ...BASE_EVENT, event_datetime: '2026-03-30' };
+    expect(isEventWeekend(event)).toBe(false);
+  });
+
+  it('returns true for a timed Saturday event', () => {
+    const event = { ...BASE_EVENT, event_datetime: '2026-03-28T20:00:00Z' };
+    expect(isEventWeekend(event)).toBe(true);
+  });
+
+  it('returns false for an undated event', () => {
+    expect(isEventWeekend(BASE_EVENT)).toBe(false);
+  });
+
+  it('returns true if any date in event_datetimes is a weekend', () => {
+    const event = {
+      ...BASE_EVENT,
+      event_datetimes: ['2026-03-27', '2026-03-28'], // Friday + Saturday
+    };
+    expect(isEventWeekend(event)).toBe(true);
+  });
+
+  it('returns false when all event_datetimes are weekdays', () => {
+    const event = {
+      ...BASE_EVENT,
+      event_datetimes: ['2026-03-23', '2026-03-24'], // Monday + Tuesday
+    };
+    expect(isEventWeekend(event)).toBe(false);
   });
 });
 
