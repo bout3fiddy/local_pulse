@@ -33,6 +33,10 @@ function UploadFlowPage() {
     flow.updateField('croppedBlob', blob);
     const id = cropMediaId();
     if (id) {
+      const oldItem = flow.mediaState().media.find((m) => m.id === id);
+      if (oldItem?.previewUrl?.startsWith('blob:')) {
+        URL.revokeObjectURL(oldItem.previewUrl);
+      }
       const croppedUrl = URL.createObjectURL(blob);
       const updated = flow.mediaState().media.map((m) =>
         m.id === id ? { ...m, previewUrl: croppedUrl } : m
