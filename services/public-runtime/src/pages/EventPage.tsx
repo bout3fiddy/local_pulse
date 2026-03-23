@@ -215,18 +215,19 @@ function extractEmbedUrls(detail: EventDetail): string[] {
   // Entity-level embeds (from entity descriptions/social data)
   for (const performer of detail.performers ?? []) {
     const spotify = performer.spotify;
-    if (spotify && typeof spotify === 'object' && 'external_url' in spotify) {
-      const spotifyUrl = (spotify as Record<string, unknown>).external_url;
-      if (typeof spotifyUrl === 'string' && !urls.includes(spotifyUrl)) {
+    if (spotify) {
+      const spotifyUrl =
+        spotify.url ??
+        (spotify.spotify_id
+          ? `https://open.spotify.com/artist/${spotify.spotify_id}`
+          : null);
+      if (spotifyUrl && !urls.includes(spotifyUrl)) {
         urls.push(spotifyUrl);
       }
     }
     const sc = performer.soundcloud;
-    if (sc && typeof sc === 'object' && 'url' in sc) {
-      const scUrl = (sc as Record<string, unknown>).url;
-      if (typeof scUrl === 'string' && !urls.includes(scUrl)) {
-        urls.push(scUrl);
-      }
+    if (sc?.url && !urls.includes(sc.url)) {
+      urls.push(sc.url);
     }
   }
 
