@@ -23,6 +23,8 @@ export type IngestUploadOptions = {
   venue?: string;
   extraMedia?: string[];
   dryRun?: boolean;
+  /** When true, bypass drafts and upload directly to the ingestion pipeline. */
+  force?: boolean;
 };
 
 export type UploadDryRunResult = {
@@ -244,6 +246,96 @@ function isNumber(value: unknown): value is number {
 
 function isNullableNumber(value: unknown): value is number | null {
   return typeof value === "number" || value === null;
+}
+
+// --- Draft flow ---
+
+export type DraftResult = {
+  id: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DraftMediaResult = {
+  id: string;
+  draft_id: string;
+  media_type: string;
+  storage_path: string;
+  sort_order: number;
+  is_primary: boolean;
+};
+
+export type DraftCreateOptions = Pick<IngestUploadOptions, "urls" | "city" | "venuePlaceId" | "context" | "ticketUrl" | "title" | "datetime" | "venue">;
+
+export async function createDraft(
+  apiUrl: string,
+  token: string,
+  options: DraftCreateOptions,
+): Promise<DraftResult> {
+  const body: Record<string, unknown> = {};
+  if (options.urls?.length) body.urls = options.urls;
+  if (options.ticketUrl) body.ticket_url = options.ticketUrl;
+  if (options.city) body.location_hint = options.city;
+  if (options.context) body.extra_context = options.context;
+  if (options.title || options.datetime || options.venue) {
+    body.metadata = {
+      ...(options.title ? { event_title: options.title } : {}),
+      ...(options.datetime ? { event_datetime: options.datetime } : {}),
+      ...(options.venue ? { venue_name: options.venue } : {}),
+    };
+  }
+
+  const response = await fetch(buildApiUrl(apiUrl, "/api/drafts"), {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+      accept: "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+
+  const payload = await parseApiJsonBody(response);
+  if (!response.ok) {
+    throw new CliApiError(extractApiErrorMessage(payload, `Draft creation failed (${response.status})`), {
+      httpStatus: response.status,
+      body: payload,
+    });
+  }
+  return payload as DraftResult;
+}
+
+export async function uploadDraftMedia(
+  apiUrl: string,
+  token: string,
+  draftId: string,
+  filePath: string,
+  options: { mediaType: "image" | "video"; sortOrder: number; isPrimary: boolean },
+): Promise<DraftMediaResult> {
+  const form = new FormData();
+  form.set("file", await fileToUpload(filePath));
+  form.set("media_type", options.mediaType);
+  form.set("sort_order", String(options.sortOrder));
+  form.set("is_primary", options.isPrimary ? "true" : "false");
+
+  const response = await fetch(buildApiUrl(apiUrl, `/api/drafts/${draftId}/media`), {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: "application/json",
+    },
+    body: form,
+  });
+
+  const payload = await parseApiJsonBody(response);
+  if (!response.ok) {
+    throw new CliApiError(extractApiErrorMessage(payload, `Draft media upload failed (${response.status})`), {
+      httpStatus: response.status,
+      body: payload,
+    });
+  }
+  return payload as DraftMediaResult;
 }
 
 const VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".m4v", ".webm"]);

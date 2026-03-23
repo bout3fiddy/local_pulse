@@ -22,7 +22,10 @@ import {
 import { isLikelyCliToken } from "./lib/token";
 import {
   type UploadPosterResult,
+  type DraftResult,
   uploadPoster,
+  createDraft,
+  uploadDraftMedia,
 } from "./lib/upload-client";
 
 const VERSION = "0.1.0";
@@ -136,9 +139,10 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
 
   const apiUrl = await resolveApiUrl();
   const dryRun = hasOption(parsed, "dry-run");
+  const force = hasOption(parsed, "force");
   const token = dryRun ? "" : await requireToken();
 
-  const result = await uploadPoster(apiUrl, token, {
+  const uploadOptions = {
     file,
     urls: readStringArrayOption(parsed, "urls") ?? mapped.urls,
     city: readStringOption(parsed, "city") ?? mapped.city,
@@ -150,14 +154,65 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
     venue: readStringOption(parsed, "venue") ?? mapped.venue,
     extraMedia: readStringArrayOption(parsed, "extra-media"),
     dryRun,
-  });
+    force,
+  };
 
-  if ("dry_run" in result) {
-    stdout.write(`Dry run passed: ${result.file} (${result.extra_media_count} extra media)\n`);
+  if (dryRun) {
+    const result = await uploadPoster(apiUrl, token, uploadOptions);
+    if ("dry_run" in result) {
+      stdout.write(`Dry run passed: ${result.file} (${result.extra_media_count} extra media)\n`);
+    }
     return;
   }
 
-  printIngestResult(result);
+  if (force) {
+    const result = await uploadPoster(apiUrl, token, uploadOptions);
+    if (!("dry_run" in result)) {
+      printIngestResult(result);
+    }
+    return;
+  }
+
+  // Default: draft flow
+  const draft = await runDraftIngest(apiUrl, token, file, uploadOptions);
+  printDraftResult(draft);
+}
+
+async function runDraftIngest(
+  apiUrl: string,
+  token: string,
+  primaryFile: string,
+  options: Pick<import("./lib/upload-client").IngestUploadOptions, "extraMedia" | "urls" | "city" | "venuePlaceId" | "context" | "ticketUrl" | "title" | "datetime" | "venue">,
+): Promise<DraftResult> {
+  stdout.write("Creating draft...\n");
+  const draft = await createDraft(apiUrl, token, options);
+
+  stdout.write(`Draft created: ${draft.id}\n`);
+  stdout.write("Uploading primary media...\n");
+  await uploadDraftMedia(apiUrl, token, draft.id, primaryFile, {
+    mediaType: "image",
+    sortOrder: 0,
+    isPrimary: true,
+  });
+
+  if (options.extraMedia?.length) {
+    for (const [index, path] of options.extraMedia.entries()) {
+      stdout.write(`Uploading extra media ${index + 1}...\n`);
+      await uploadDraftMedia(apiUrl, token, draft.id, path, {
+        mediaType: "image",
+        sortOrder: index + 1,
+        isPrimary: false,
+      });
+    }
+  }
+
+  return draft;
+}
+
+function printDraftResult(draft: DraftResult): void {
+  stdout.write(`\nDraft saved: ${draft.id}\n`);
+  stdout.write("Open the publish dashboard to review and submit:\n");
+  stdout.write(`  https://localpulse.nl/publish/edit/${draft.id}\n`);
 }
 
 function printIngestResult(result: UploadPosterResult): void {
@@ -303,8 +358,9 @@ Without --token, prompts interactively (visit https://localpulse.nl/mcp-api to c
 function ingestHelp(): string {
   return `Usage: lp ingest <file> --research <payload.json> [options]
 
-Ingest an event poster into Local Pulse. Requires a structured research
-payload that captures entities, their attributes, and relationships.
+Ingest an event poster into Local Pulse. By default, creates a draft that
+can be reviewed on the publish dashboard before processing. Use --force
+to bypass drafts and submit directly to the ingestion pipeline.
 
 Arguments:
   file                    Path to primary poster image (JPEG, PNG, WebP)
@@ -359,9 +415,12 @@ Override fields (take precedence over research values):
   --ticket-url <url>      Override ticketing URL
   --context <text>        Append extra context to research payload
 
+Modes:
+  --force                 Bypass draft and submit directly to ingestion
+  --dry-run               Check that all inputs are valid without uploading
+
 Extra:
   --extra-media <file>... Up to 2 additional poster or flyer images
-  --dry-run               Check that all inputs are valid without uploading
 
 Options:
   --help                  Show this help
