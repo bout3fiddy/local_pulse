@@ -3,7 +3,8 @@ import { useNavigate, useParams } from '@solidjs/router';
 import { showError, showSuccess } from '@/lib/toast/runtime';
 import { showErrorWithFallback } from '@/lib/toast/showErrorWithFallback';
 import { validateMediaFile, validateMediaSelection } from '@/utils/fileValidation';
-import { deleteDraftMedia } from '@/lib/api/drafts';
+import { deleteDraftMedia, uploadDraftMedia, syncDraftMedia, fetchDraft } from '@/lib/api/drafts';
+import { loadDraftMedia, extractDraftUrls } from '@/components/UploadModal/uploadStateUtils';
 import type { UploadMediaItem, UploadState } from '@/components/UploadModal/types';
 import {
   buildMediaItem,
@@ -89,6 +90,36 @@ export function useUploadFlowState() {
     mediaState().media.forEach(revokeMediaPreview);
   });
 
+  // Hydrate state when editing an existing draft
+  if (params.draftId) {
+    void (async () => {
+      try {
+        const [draft, media] = await Promise.all([
+          fetchDraft(params.draftId!),
+          loadDraftMedia(params.draftId!),
+        ]);
+        const primaryMedia = media.find((m) => m.isPrimary) ?? media[0] ?? null;
+        setMediaState({ media, primaryMediaId: primaryMedia?.id ?? null, croppedBlob: null });
+        setFormState({
+          locationHint: draft.location_hint ?? '',
+          venuePlaceId: null,
+          extraContext: draft.extra_context ?? '',
+          urls: extractDraftUrls(draft.urls),
+          ticketUrl: draft.ticket_url ?? '',
+        });
+        setFlowState((prev) => ({
+          ...prev,
+          draftStatus: draft.status ?? null,
+          draftError: draft.error_message ?? null,
+          draftMetadata: draft.metadata ?? null,
+        }));
+      } catch (err) {
+        console.warn('Failed to hydrate draft:', err);
+        showError('Failed to load draft');
+      }
+    })();
+  }
+
   const draftState = useUploadMetadataDraftState({
     state,
     draftId: () => flowState().draftId,
@@ -120,7 +151,37 @@ export function useUploadFlowState() {
       if (hasFlow) setFlowState((prev) => ({ ...prev, ...flowUpdates }));
     },
     onDraftSaved: () => {},
-    onPersistMedia: async () => {},
+    onPersistMedia: async (draftId: string) => {
+      const current = mediaState();
+      const updatedMedia = [...current.media];
+
+      for (let i = 0; i < updatedMedia.length; i += 1) {
+        const item = updatedMedia[i];
+        if (item.draftMediaId || !item.file) continue;
+
+        const uploaded = await uploadDraftMedia(draftId, item.file, {
+          media_type: item.mediaType,
+          sort_order: item.sortOrder,
+          is_primary: item.isPrimary,
+        });
+
+        updatedMedia[i] = { ...item, draftMediaId: uploaded.id, storagePath: uploaded.storage_path };
+      }
+
+      setMediaState((prev) => ({ ...prev, media: updatedMedia }));
+
+      const syncPayload = updatedMedia
+        .filter((item) => item.draftMediaId)
+        .map((item) => ({
+          id: item.draftMediaId as string,
+          sort_order: item.sortOrder,
+          is_primary: item.isPrimary,
+        }));
+
+      if (syncPayload.length > 0) {
+        await syncDraftMedia(draftId, syncPayload);
+      }
+    },
   });
 
   const syncMediaState = (media: UploadMediaItem[], primaryMediaId: string | null) => {

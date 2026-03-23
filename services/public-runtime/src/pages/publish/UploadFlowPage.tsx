@@ -31,6 +31,14 @@ function UploadFlowPage() {
 
   const handleCropApplied = (blob: Blob) => {
     flow.updateField('croppedBlob', blob);
+    const id = cropMediaId();
+    if (id) {
+      const croppedUrl = URL.createObjectURL(blob);
+      const updated = flow.mediaState().media.map((m) =>
+        m.id === id ? { ...m, previewUrl: croppedUrl } : m
+      );
+      flow.updateField('media', updated);
+    }
   };
 
   return (

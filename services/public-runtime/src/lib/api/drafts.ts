@@ -51,6 +51,13 @@ export async function fetchDrafts(): Promise<Draft[]> {
   return drafts.map(normalizeDraft);
 }
 
+export async function fetchDraft(id: string): Promise<Draft> {
+  const draft = await api.get<Draft>(`/drafts/${id}`, {
+    headers: requireAuthHeaders(),
+  });
+  return normalizeDraft(draft);
+}
+
 export async function createDraft(input: DraftInput): Promise<Draft> {
   const draft = await api.post<Draft>('/drafts', input, {
     headers: requireAuthHeaders(),

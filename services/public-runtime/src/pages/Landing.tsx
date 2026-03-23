@@ -22,6 +22,7 @@ import {
   getCityLabel,
 } from '@/utils/cityContext';
 import { createEventPath } from '@/utils/event';
+import { consumeAuthIntent } from '@/utils/authIntent';
 
 const LIKE_STATUS_BATCH_LIMIT = 50;
 const GRID_SKELETON_COUNT = 12;
@@ -128,6 +129,15 @@ function Landing() {
     if (!user()) {
       setActiveTab('all');
       resetSessionLikes();
+    }
+  });
+
+  // After auth redirect: consume upload intent and resume publish flow
+  createEffect(() => {
+    if (!user()) return;
+    const intent = consumeAuthIntent();
+    if (intent === 'upload') {
+      void navigate('/publish/new', { replace: true });
     }
   });
 

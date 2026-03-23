@@ -2,6 +2,7 @@ import { Show, Switch, Match } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import { Button } from '@/components/ui';
 import type { PublishItem, PublishItemStatus } from '@/pages/publish/publishTypes';
+import { createSlug, createCitySlug } from '@/utils/eventSlug';
 
 interface PublishCardProps {
   item: PublishItem;
@@ -62,7 +63,12 @@ function PublishCard(props: PublishCardProps) {
         void navigate(`/publish/edit/${props.item.id}`);
       }
     } else {
-      void navigate(`/events/e/${props.item.poster.poster_id}/`);
+      const { poster } = props.item;
+      const titleSlug = createSlug(poster.title ?? '');
+      const eventSlug = titleSlug ? `${titleSlug}--${poster.poster_id}` : poster.poster_id;
+      const citySlug = createCitySlug(poster.venue_city);
+      const path = citySlug ? `/events/${citySlug}/e/${eventSlug}/` : `/events/e/${eventSlug}/`;
+      void navigate(path);
     }
   };
 

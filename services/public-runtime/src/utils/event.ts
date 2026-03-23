@@ -342,9 +342,9 @@ export function filterPastEvents(
 
 function isDatePointWeekend(point: EventDatePoint): boolean {
   const d = new Date(point.startMs);
-  // Date-only events are stored as UTC midnight; use getUTCDay to avoid
-  // timezone shift moving a Friday into Saturday or vice-versa.
-  const day = point.isDateOnly ? d.getUTCDay() : d.getDay();
+  // All date functions in this module use UTC methods exclusively;
+  // use getUTCDay for both date-only and timed events for consistency.
+  const day = d.getUTCDay();
   return day === 0 || day === 6;
 }
 
