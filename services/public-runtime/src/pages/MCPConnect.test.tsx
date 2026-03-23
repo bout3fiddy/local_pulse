@@ -97,7 +97,7 @@ describe("MCPConnect", () => {
     renderMcpConnect();
 
     expect(
-      screen.getByRole("heading", { name: /local pulse mcp api reference/i }),
+      screen.getByRole("heading", { name: /developer reference/i }),
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole("button", {
@@ -108,7 +108,7 @@ describe("MCPConnect", () => {
       screen.getByRole("heading", { name: /tool reference/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("navigation", { name: /page contents/i }),
+      screen.getByRole("navigation", { name: /mcp contents/i }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /contents/i }),

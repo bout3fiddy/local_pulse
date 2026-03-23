@@ -3,6 +3,7 @@ import {
   createMemo,
   createSignal,
   For,
+  Show,
   onCleanup,
 } from "solid-js";
 import { useAuth } from "@/stores/auth";
@@ -36,12 +37,14 @@ import {
   TOOL_DOCS,
   TRANSPORT_POINTS,
   WORKFLOW_SNIPPETS,
+  CLI_NAV_ITEMS,
 } from "@/content/mcp/referenceContent";
 import { useMcpScrollSpy } from "@/pages/mcp/useMcpScrollSpy";
 import { copyMcpText } from "@/pages/mcp/copyMcpText";
 import { useCliTokenManager } from "@/pages/mcp/useMcpTokenManager";
 import { useAdvancedSettings } from "@/pages/mcp/useAdvancedSettings";
-import { McpDocSections, TokenSetupContent } from "@/pages/mcp/McpSections";
+import { McpDocSections, CliDocSections, TokenSetupContent } from "@/pages/mcp/McpSections";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@design-system/components/solidui/tabs";
 import type { McpDeploymentInfo } from "@/pages/mcp/mcpDeploymentTypes";
 
 export { resolveActiveNavSection } from "@/pages/mcp/useMcpScrollSpy";
@@ -264,6 +267,37 @@ export LP_API_URL="${cliApiUrl()}"
       append(item.answer, "");
     });
 
+    append("---", "");
+    append("## CLI Reference", "");
+    append(
+      "The `lp` CLI is a Bun-powered tool for ingesting event posters and searching events from the terminal.",
+      "",
+    );
+
+    append("### Install", "");
+    append("Requires Bun v1.3+. Clone the repo, then:", "");
+    appendCodeBlock("bash", "cd packages/lp-cli && bun link");
+
+    append("### Authentication", "");
+    append("Create a CLI token on the developer page, then:", "");
+    appendCodeBlock("bash", "lp auth login --token <your-token>");
+
+    append("### Ingest", "");
+    append(
+      "Default: creates a draft for review on the publish dashboard. Use `--force` for direct submission.",
+      "",
+    );
+    appendCodeBlock(
+      "bash",
+      "# Draft (default)\nlp ingest ./poster.jpg --research research.json\n\n# Direct submission\nlp ingest ./poster.jpg --research research.json --force",
+    );
+
+    append("### Search", "");
+    appendCodeBlock(
+      "bash",
+      'lp search "techno amsterdam" --city Amsterdam --date weekend --tz Europe/Amsterdam',
+    );
+
     return lines.join("\n").trim();
   });
 
@@ -289,7 +323,7 @@ export LP_API_URL="${cliApiUrl()}"
               </BreadcrumbItem>
               <BreadcrumbSeparator />
               <BreadcrumbItem>
-                <BreadcrumbLink current>MCP API</BreadcrumbLink>
+                <BreadcrumbLink current>Developers</BreadcrumbLink>
               </BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
@@ -298,12 +332,11 @@ export LP_API_URL="${cliApiUrl()}"
         <header class="mb-8 space-y-4 border-b pb-6">
           <div class="space-y-2">
             <h1 class="mcp-title font-semibold tracking-tight">
-              Local Pulse MCP API Reference
+              Developer Reference
             </h1>
             <p class="mcp-body text-muted-foreground">
-              A documentation-first setup page for connecting read-only MCP
-              clients to Local Pulse event discovery and pairing them with the
-              `lp` CLI submission flow.
+              Connect MCP clients for read-only event discovery, or use the
+              `lp` CLI to ingest and manage event posters.
             </p>
           </div>
 
@@ -385,60 +418,111 @@ export LP_API_URL="${cliApiUrl()}"
           </div>
         </ModalShell>
 
-        <div class="mcp-shell">
-          <div class="grid grid-cols-1 items-start gap-6 md:grid-cols-[13rem_minmax(0,1fr)] lg:grid-cols-[14rem_minmax(0,1fr)]">
-            <aside class="mcp-doc-left hidden border border-border p-4 sm:p-5 md:block">
-              <div class="space-y-3">
-                <p class="text-xs font-semibold tracking-wide uppercase">
-                  Contents
-                </p>
-              </div>
-              <nav aria-label="Page contents" class="mt-4">
-                <ul class="space-y-1">
-                  <For each={NAV_ITEMS}>
-                    {(item) => (
-                      <li>
-                        <a
-                          href={`#${item.id}`}
-                          class={`mcp-sidebar-link block px-2 py-1.5 text-sm ${
-                            activeSection() === item.id
-                              ? "mcp-sidebar-link-active"
-                              : ""
-                          }`}
-                          aria-current={
-                            activeSection() === item.id ? "location" : undefined
-                          }
-                          onClick={() => setActiveSection(item.id)}
-                        >
-                          {item.label}
-                        </a>
-                      </li>
-                    )}
-                  </For>
-                </ul>
-              </nav>
-            </aside>
+        <Tabs defaultValue="mcp" class="mcp-shell">
+          <TabsList class="mb-6 w-full justify-start rounded-none border-b bg-transparent p-0">
+            <TabsTrigger value="mcp" class="rounded-none border-b-2 border-transparent px-4 py-2 data-[selected]:border-foreground data-[selected]:bg-transparent data-[selected]:shadow-none">
+              MCP API
+            </TabsTrigger>
+            <TabsTrigger value="cli" class="rounded-none border-b-2 border-transparent px-4 py-2 data-[selected]:border-foreground data-[selected]:bg-transparent data-[selected]:shadow-none">
+              CLI
+            </TabsTrigger>
+          </TabsList>
 
-            <main class="mcp-doc-main min-w-0 p-4 sm:p-5 md:p-0">
-              <McpDocSections
-                activeSection={activeSection}
-                setActiveSection={setActiveSection}
-                activeSnippet={activeSnippet}
-                setActiveSnippet={setActiveSnippet}
-                deployment={deployment}
-                serverUrl={serverUrl}
-                envExample={envExample}
-                mobileContentsOpen={mobileContentsOpen}
-                setMobileContentsOpen={setMobileContentsOpen}
-                transportEnvelopeOpen={transportEnvelopeOpen}
-                setTransportEnvelopeOpen={setTransportEnvelopeOpen}
-                startupChecklistOpen={startupChecklistOpen}
-                setStartupChecklistOpen={setStartupChecklistOpen}
-                runWithoutScrollJump={runWithoutScrollJump}
-              />
-            </main>
-          </div>
-        </div>
+          <TabsContent value="mcp">
+            <div class="grid grid-cols-1 items-start gap-6 md:grid-cols-[13rem_minmax(0,1fr)] lg:grid-cols-[14rem_minmax(0,1fr)]">
+              <aside class="mcp-doc-left hidden border border-border p-4 sm:p-5 md:block">
+                <div class="space-y-3">
+                  <p class="text-xs font-semibold tracking-wide uppercase">
+                    Contents
+                  </p>
+                </div>
+                <nav aria-label="MCP contents" class="mt-4">
+                  <ul class="space-y-1">
+                    <For each={NAV_ITEMS}>
+                      {(item) => (
+                        <li>
+                          <a
+                            href={`#${item.id}`}
+                            class={`mcp-sidebar-link block px-2 py-1.5 text-sm ${
+                              activeSection() === item.id
+                                ? "mcp-sidebar-link-active"
+                                : ""
+                            }`}
+                            aria-current={
+                              activeSection() === item.id ? "location" : undefined
+                            }
+                            onClick={() => setActiveSection(item.id)}
+                          >
+                            {item.label}
+                          </a>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </nav>
+              </aside>
+
+              <main class="mcp-doc-main min-w-0 p-4 sm:p-5 md:p-0">
+                <McpDocSections
+                  activeSection={activeSection}
+                  setActiveSection={setActiveSection}
+                  activeSnippet={activeSnippet}
+                  setActiveSnippet={setActiveSnippet}
+                  deployment={deployment}
+                  serverUrl={serverUrl}
+                  envExample={envExample}
+                  mobileContentsOpen={mobileContentsOpen}
+                  setMobileContentsOpen={setMobileContentsOpen}
+                  transportEnvelopeOpen={transportEnvelopeOpen}
+                  setTransportEnvelopeOpen={setTransportEnvelopeOpen}
+                  startupChecklistOpen={startupChecklistOpen}
+                  setStartupChecklistOpen={setStartupChecklistOpen}
+                  runWithoutScrollJump={runWithoutScrollJump}
+                />
+              </main>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="cli">
+            <div class="grid grid-cols-1 items-start gap-6 md:grid-cols-[13rem_minmax(0,1fr)] lg:grid-cols-[14rem_minmax(0,1fr)]">
+              <aside class="mcp-doc-left hidden border border-border p-4 sm:p-5 md:block">
+                <div class="space-y-3">
+                  <p class="text-xs font-semibold tracking-wide uppercase">
+                    Contents
+                  </p>
+                </div>
+                <nav aria-label="CLI contents" class="mt-4">
+                  <ul class="space-y-1">
+                    <For each={CLI_NAV_ITEMS}>
+                      {(item) => (
+                        <li>
+                          <a
+                            href={`#${item.id}`}
+                            class={`mcp-sidebar-link block px-2 py-1.5 text-sm ${
+                              activeSection() === item.id
+                                ? "mcp-sidebar-link-active"
+                                : ""
+                            }`}
+                            aria-current={
+                              activeSection() === item.id ? "location" : undefined
+                            }
+                            onClick={() => setActiveSection(item.id)}
+                          >
+                            {item.label}
+                          </a>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </nav>
+              </aside>
+
+              <main class="mcp-doc-main min-w-0 p-4 sm:p-5 md:p-0">
+                <CliDocSections runWithoutScrollJump={runWithoutScrollJump} />
+              </main>
+            </div>
+          </TabsContent>
+        </Tabs>
       </div>
       <Footer />
     </>

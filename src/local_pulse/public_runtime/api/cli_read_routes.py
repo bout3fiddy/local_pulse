@@ -73,7 +73,7 @@ async def get_cli_info() -> dict[str, object]:
         "surface": "rest",
         "ingest_directives_version": INGEST_DIRECTIVES_VERSION,
         "links": {
-            "onboarding_url": to_absolute_url("/mcp-api"),
+            "onboarding_url": to_absolute_url("/dev"),
             "website_url": to_absolute_url("/"),
         },
     }

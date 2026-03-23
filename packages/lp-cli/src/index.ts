@@ -284,11 +284,11 @@ async function resolveLoginToken(explicitToken?: string): Promise<string> {
 
   if (!stdin.isTTY || !stdout.isTTY) {
     throw new Error(
-      `No token provided. Visit https://localpulse.nl/mcp-api and rerun with --token, or set LP_TOKEN. Credentials path: ${getCredentialsPath()}`,
+      `No token provided. Visit https://localpulse.nl/dev and rerun with --token, or set LP_TOKEN. Credentials path: ${getCredentialsPath()}`,
     );
   }
 
-  stdout.write("Create or copy a token from https://localpulse.nl/mcp-api\n");
+  stdout.write("Create or copy a token from https://localpulse.nl/dev\n");
   const readline = createInterface({ input: stdin, output: stdout });
   try {
     const token = await readline.question("Paste token: ");
@@ -351,7 +351,7 @@ Options:
   --api-url <url>        Override API base URL
   --help                 Show this help
 
-Without --token, prompts interactively (visit https://localpulse.nl/mcp-api to create a token).
+Without --token, prompts interactively (visit https://localpulse.nl/dev to create a token).
 `;
 }
 

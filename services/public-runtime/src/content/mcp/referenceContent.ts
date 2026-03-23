@@ -11,7 +11,14 @@ export const NAV_ITEMS = [
   { id: "faq", label: "FAQ" },
 ] as const;
 
-export type NavSectionId = (typeof NAV_ITEMS)[number]["id"];
+export const CLI_NAV_ITEMS = [
+  { id: "cli-install", label: "Install" },
+  { id: "cli-auth", label: "Authentication" },
+  { id: "cli-ingest", label: "Ingest" },
+  { id: "cli-search", label: "Search" },
+] as const;
+
+export type NavSectionId = (typeof NAV_ITEMS)[number]["id"] | (typeof CLI_NAV_ITEMS)[number]["id"];
 export type SnippetKey = "initialize" | "tools-list" | "search";
 export type CodeLang = "bash" | "json" | "text" | "yaml";
 
@@ -315,3 +322,132 @@ export const FAQ_ACCORDION_ITEMS = [
       "A `403` means the run belongs to a different authenticated principal. A `404` means the run id is unknown or no longer available.",
   },
 ] as const;
+
+// ---------------------------------------------------------------------------
+// CLI documentation content
+// ---------------------------------------------------------------------------
+
+export const CLI_INSTALL_POINTS = [
+  "The `lp` CLI requires [Bun](https://bun.sh) (v1.3+). Install Bun first if you haven't already.",
+  "Clone the repo and link the CLI: `cd packages/lp-cli && bun link`.",
+  "Or run directly without linking: `bun run packages/lp-cli/src/index.ts`.",
+  "Two environment variables are available: `LP_TOKEN` (override stored auth token) and `LP_API_URL` (override API base URL, default `https://localpulse.nl`).",
+] as const;
+
+export const CLI_AUTH_POINTS = [
+  "Create a CLI token on this page using the token setup button above.",
+  "Run `lp auth login --token <token>` to store it. Without `--token`, the CLI prompts interactively.",
+  "Tokens follow the format `lp_cli_<uuid>_<secret>` and are stored at `~/.config/lp/credentials.json`.",
+  "Set `LP_TOKEN` as an environment variable to skip stored credentials (useful in CI).",
+  "Run `lp auth logout` to remove stored credentials.",
+] as const;
+
+export type CliIngestMode = {
+  flag: string;
+  label: string;
+  description: string;
+};
+
+export const CLI_INGEST_MODES: CliIngestMode[] = [
+  {
+    flag: "(default)",
+    label: "Draft",
+    description:
+      "Creates a draft and uploads media. Review on the publish dashboard before processing.",
+  },
+  {
+    flag: "--force",
+    label: "Direct",
+    description:
+      "Bypasses drafts and submits directly to the ingestion pipeline. Use for automated workflows.",
+  },
+  {
+    flag: "--dry-run",
+    label: "Validate",
+    description:
+      "Checks that all inputs are valid without uploading anything.",
+  },
+];
+
+export type CliResearchSection = {
+  name: string;
+  fields: string[];
+};
+
+export const CLI_INGEST_RESEARCH_SECTIONS: CliResearchSection[] = [
+  {
+    name: "performers[]",
+    fields: [
+      ".name — full name (required per performer)",
+      ".type — what they are: DJ, band, speaker, visual artist",
+      ".genre — style or genre: techno, jazz, stand-up comedy",
+      ".socials[] — profile URLs: Instagram, RA, Bandcamp",
+      ".context — bio, residencies, notable releases",
+    ],
+  },
+  {
+    name: "organizer",
+    fields: [
+      ".name — collective, promoter, or brand name (required)",
+      ".socials[] — profile URLs",
+      ".context — history, reputation, previous events",
+    ],
+  },
+  {
+    name: "venue",
+    fields: [
+      ".name — venue name",
+      ".city — city name",
+      ".google_place_id — Google Places ID (skips venue matching)",
+      ".context — capacity, room layout, vibe, accessibility",
+    ],
+  },
+  {
+    name: "event",
+    fields: [
+      ".title — event name",
+      '.date — ISO 8601 datetime (e.g. "2026-03-14T22:00:00+01:00")',
+      ".type — club night, festival, exhibition, workshop, concert",
+      '.price — ticket price info: "€15-25", "Free", "Sold out"',
+      ".urls[] — source pages: RA, venue site, Facebook event",
+      ".ticket_url — direct ticketing / purchase URL",
+      ".context — schedule, door policy, age restrictions",
+    ],
+  },
+  {
+    name: "context",
+    fields: [
+      "Free-form text for anything that doesn't fit above: scene background, cross-references, corrections.",
+    ],
+  },
+];
+
+export const CLI_INGEST_FLAGS = [
+  { flag: "--title <text>", description: "Override event title" },
+  { flag: "--date <iso8601>", description: "Override event date/time" },
+  { flag: "--city <text>", description: "Override city" },
+  { flag: "--venue <text>", description: "Override venue name" },
+  { flag: "--google-place-id <id>", description: "Override Google Places ID" },
+  { flag: "--urls <url>...", description: "Override source URLs" },
+  { flag: "--ticket-url <url>", description: "Override ticketing URL" },
+  { flag: "--context <text>", description: "Append extra context" },
+  { flag: "--extra-media <file>...", description: "Up to 2 additional poster images" },
+] as const;
+
+export const CLI_INGEST_EXAMPLES = {
+  skeleton: `lp ingest --generate-skeleton > research.json`,
+  draft: `lp ingest ./poster.jpg --research research.json`,
+  force: `lp ingest ./poster.jpg --research research.json --force`,
+  dryRun: `lp ingest ./poster.jpg --research research.json --dry-run`,
+} as const;
+
+export const CLI_SEARCH_POINTS = [
+  "Usage: `lp search <query>` — free-text search across all events.",
+  "`--city <text>` — filter results by city.",
+  "`--date today|weekend` — filter by time intent.",
+  "`--tz <timezone>` — IANA timezone, required when using `--date`.",
+  "`--limit <n>` — results per page (1-25, default 10).",
+  "`--cursor <n>` — pagination offset for additional pages.",
+] as const;
+
+export const CLI_SEARCH_EXAMPLE = `lp search "techno amsterdam" --city Amsterdam --date weekend --tz Europe/Amsterdam`;

@@ -5,7 +5,7 @@ const FOOTER_LINKS = [
   { label: 'About', href: '/about' },
   { label: 'Privacy', href: '/privacy' },
   { label: 'Terms', href: '/terms' },
-  { label: 'MCP', href: '/mcp-api' },
+  { label: 'Developers', href: '/dev' },
   { label: 'Instagram', href: 'https://www.instagram.com/nanda.swadhin/', external: true },
   { label: 'X', href: 'https://x.com/fiddyresearch', external: true },
 ] as const;

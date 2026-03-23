@@ -23,6 +23,7 @@ _workos_client: WorkOSClient | None = None
 _ALLOWED_POST_AUTH_EXACT_PATHS = {
     "/",
     "/about",
+    "/dev",
     "/mcp-api",
     "/privacy",
     "/terms",

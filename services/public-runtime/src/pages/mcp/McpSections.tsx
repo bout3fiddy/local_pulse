@@ -59,6 +59,14 @@ import {
   TOOL_DOCS,
   TRANSPORT_POINTS,
   WORKFLOW_SNIPPETS,
+  CLI_INSTALL_POINTS,
+  CLI_AUTH_POINTS,
+  CLI_INGEST_MODES,
+  CLI_INGEST_RESEARCH_SECTIONS,
+  CLI_INGEST_FLAGS,
+  CLI_INGEST_EXAMPLES,
+  CLI_SEARCH_POINTS,
+  CLI_SEARCH_EXAMPLE,
 } from "@/content/mcp/referenceContent";
 import type { CliTokenRecord } from "@/lib/api/mcp";
 import { copyMcpText } from "./copyMcpText";
@@ -831,6 +839,163 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
             )}
           </For>
         </Accordion>
+      </div>
+    </section>
+  </>
+);
+
+// ---------------------------------------------------------------------------
+// CLI Documentation Sections
+// ---------------------------------------------------------------------------
+
+type CliDocSectionsProps = {
+  runWithoutScrollJump: (action: () => void) => void;
+};
+
+export const CliDocSections = (props: CliDocSectionsProps) => (
+  <>
+    {/* Install */}
+    <section id="cli-install">
+      <h2 class="mcp-section-title">Install</h2>
+      <div class="mcp-section-surface space-y-4">
+        <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
+          <For each={CLI_INSTALL_POINTS}>
+            {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+          </For>
+        </ul>
+        <CodeSnippet
+          lang="bash"
+          code={"# Install Bun (if needed)\ncurl -fsSL https://bun.sh/install | bash\n\n# Clone and link the CLI\ngit clone https://github.com/bout3fiddy/local_pulse.git\ncd local_pulse/packages/lp-cli && bun link"}
+          runWithoutScrollJump={props.runWithoutScrollJump}
+        />
+      </div>
+    </section>
+
+    {/* Authentication */}
+    <section id="cli-auth">
+      <h2 class="mcp-section-title">Authentication</h2>
+      <div class="mcp-section-surface space-y-4">
+        <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
+          <For each={CLI_AUTH_POINTS}>
+            {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+          </For>
+        </ul>
+        <CodeSnippet
+          lang="bash"
+          code={"# Login with a token\nlp auth login --token lp_cli_<uuid>_<secret>\n\n# Or login interactively\nlp auth login\n\n# Logout\nlp auth logout"}
+          runWithoutScrollJump={props.runWithoutScrollJump}
+        />
+      </div>
+    </section>
+
+    {/* Ingest */}
+    <section id="cli-ingest">
+      <h2 class="mcp-section-title">Ingest</h2>
+      <div class="mcp-section-surface space-y-6">
+        <p class="mcp-body text-muted-foreground">
+          {inlineCodeFromTicks("`lp ingest` submits event posters with a structured research payload. By default it creates a draft for review; use `--force` to submit directly.")}
+        </p>
+
+        {/* Modes table */}
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Flag</TableHead>
+              <TableHead>Mode</TableHead>
+              <TableHead>Description</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <For each={CLI_INGEST_MODES}>
+              {(mode) => (
+                <TableRow>
+                  <TableCell class="font-mono text-xs">{mode.flag}</TableCell>
+                  <TableCell class="font-medium">{mode.label}</TableCell>
+                  <TableCell class="text-muted-foreground">{mode.description}</TableCell>
+                </TableRow>
+              )}
+            </For>
+          </TableBody>
+        </Table>
+
+        {/* Examples */}
+        <div class="space-y-3">
+          <h3 class="mcp-subsection-title">Examples</h3>
+          <CodeSnippet
+            lang="bash"
+            code={`# Generate a research payload template\n${CLI_INGEST_EXAMPLES.skeleton}\n\n# Submit as draft (default — review on dashboard)\n${CLI_INGEST_EXAMPLES.draft}\n\n# Submit directly to ingestion pipeline\n${CLI_INGEST_EXAMPLES.force}\n\n# Validate inputs without uploading\n${CLI_INGEST_EXAMPLES.dryRun}`}
+            runWithoutScrollJump={props.runWithoutScrollJump}
+          />
+        </div>
+
+        {/* Research payload schema */}
+        <div class="space-y-3">
+          <h3 class="mcp-subsection-title">Research Payload Schema</h3>
+          <p class="mcp-body text-muted-foreground">
+            {inlineCodeFromTicks("The `--research` flag accepts a JSON file with five optional sections. Run `lp ingest --generate-skeleton` for a complete template.")}
+          </p>
+          <Accordion multiple={false} collapsible class="mcp-connected-group">
+            <For each={CLI_INGEST_RESEARCH_SECTIONS}>
+              {(section) => (
+                <AccordionItem value={section.name} class="mcp-connected-item overflow-hidden">
+                  <AccordionTrigger class="mcp-connected-trigger px-4 py-3 hover:no-underline font-mono text-sm">
+                    {section.name}
+                  </AccordionTrigger>
+                  <AccordionContent class="mcp-connected-content px-4 pb-4">
+                    <ul class="mcp-body list-disc space-y-1 pl-5 text-muted-foreground">
+                      <For each={section.fields}>
+                        {(field) => <li>{inlineCodeFromTicks(field)}</li>}
+                      </For>
+                    </ul>
+                  </AccordionContent>
+                </AccordionItem>
+              )}
+            </For>
+          </Accordion>
+        </div>
+
+        {/* Override flags */}
+        <div class="space-y-3">
+          <h3 class="mcp-subsection-title">Override Flags</h3>
+          <p class="mcp-body text-muted-foreground">
+            CLI flags take precedence over research payload values.
+          </p>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Flag</TableHead>
+                <TableHead>Description</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <For each={CLI_INGEST_FLAGS}>
+                {(row) => (
+                  <TableRow>
+                    <TableCell class="font-mono text-xs">{row.flag}</TableCell>
+                    <TableCell class="text-muted-foreground">{row.description}</TableCell>
+                  </TableRow>
+                )}
+              </For>
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+    </section>
+
+    {/* Search */}
+    <section id="cli-search">
+      <h2 class="mcp-section-title">Search</h2>
+      <div class="mcp-section-surface space-y-4">
+        <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
+          <For each={CLI_SEARCH_POINTS}>
+            {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+          </For>
+        </ul>
+        <CodeSnippet
+          lang="bash"
+          code={CLI_SEARCH_EXAMPLE}
+          runWithoutScrollJump={props.runWithoutScrollJump}
+        />
       </div>
     </section>
   </>
