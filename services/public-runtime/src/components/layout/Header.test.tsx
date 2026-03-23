@@ -129,7 +129,7 @@ describe('Header', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /publish/i }));
 
-    expect(navigateMock).toHaveBeenCalledWith('/?upload=1');
+    expect(navigateMock).toHaveBeenCalledWith('/publish');
   });
 
   it('shows review drafts CTA when ready drafts exist', () => {

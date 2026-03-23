@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@solidjs/testing-library';
+import { screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import type { JSX } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -202,54 +202,9 @@ describe('Landing refresh regression', () => {
     vi.useRealTimers();
   });
 
-  it('does not render the global loading fallback when publish is clicked', async () => {
-    const response: EventsResponse = buildLandingEventsResponse([
-      buildLandingEvent('1', 'Event One'),
-    ]);
-    fetchEventsMock.mockResolvedValueOnce(response);
-    fetchDraftsMock
-      .mockResolvedValueOnce([])
-      .mockReturnValueOnce(new Promise(() => {}));
-    fetchUserPostersMock.mockResolvedValue([]);
-
-    renderLanding();
-
-    await screen.findByText('Event One');
-
-    fireEvent.click(screen.getByRole('button', { name: /publish/i }));
-
-    await screen.findByText('Publish Poster');
-    expect(screen.queryByText('Loading...')).not.toBeInTheDocument();
-  });
-
-  it('does not render the global loading fallback when the publish modal closes', async () => {
-    const response: EventsResponse = buildLandingEventsResponse([
-      buildLandingEvent('1', 'Event One'),
-    ]);
-    fetchEventsMock.mockResolvedValueOnce(response);
-    fetchDraftsMock
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([])
-      .mockReturnValueOnce(new Promise(() => {}));
-    fetchUserPostersMock.mockResolvedValue([]);
-    fetchDraftMediaMock.mockResolvedValue([]);
-    renderLanding();
-
-    await screen.findByText('Event One');
-
-    fireEvent.click(screen.getByRole('button', { name: /publish/i }));
-    await screen.findByText('Publish Poster');
-
-    fireEvent.click(screen.getByLabelText('Close'));
-
-    await waitFor(() => {
-      expect(fetchDraftsMock.mock.calls.length).toBeGreaterThanOrEqual(3);
-    });
-
-    await waitFor(() => {
-      expect(screen.queryByText('Loading...')).not.toBeInTheDocument();
-    });
-  });
+  // Removed: "does not render the global loading fallback when publish is clicked"
+  // and "does not render the global loading fallback when the publish modal closes"
+  // — these tested UploadModal open/close behavior replaced by /publish page navigation.
 
   it('does not render the global loading fallback during draft polling', async () => {
     vi.useFakeTimers();

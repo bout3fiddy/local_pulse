@@ -10,6 +10,8 @@ const MCPConnect = lazy(() => import('@/pages/MCPConnect'));
 const Privacy = lazy(() => import('@/pages/Privacy'));
 const Terms = lazy(() => import('@/pages/Terms'));
 const NotFound = lazy(() => import('@/pages/NotFound'));
+const PublishDashboard = lazy(() => import('@/pages/publish/PublishDashboard'));
+const UploadFlowPage = lazy(() => import('@/pages/publish/UploadFlowPage'));
 
 const ROUTE_PREFETCH_FALLBACK_DELAY_MS = 0;
 const ROUTE_PREFETCH_IDLE_TIMEOUT_MS = 2000;
@@ -36,6 +38,9 @@ function App() {
       <Route path="/cities/:citySlug" component={Landing} />
       <Route path="/events/e/:eventSlug" component={EventPage} />
       <Route path="/events/:citySlug/e/:eventSlug" component={EventPage} />
+      <Route path="/publish" component={PublishDashboard} />
+      <Route path="/publish/new" component={UploadFlowPage} />
+      <Route path="/publish/edit/:draftId" component={UploadFlowPage} />
       <Route path="/about" component={About} />
       <Route path="/mcp-api" component={MCPConnect} />
       <Route path="/privacy" component={Privacy} />
