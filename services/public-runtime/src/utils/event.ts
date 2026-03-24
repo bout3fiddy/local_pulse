@@ -288,11 +288,9 @@ function getEndOfUtcDay(ms: number): number {
 }
 
 function isDatePointToday(point: EventDatePoint, referenceMs: number): boolean {
-  if (point.isDateOnly) {
-    return referenceMs >= point.startMs && referenceMs < point.endExclusiveMs;
-  }
-  // Timed event: live from start until end of that UTC day (midnight)
-  return referenceMs >= point.startMs && referenceMs < getEndOfUtcDay(point.startMs);
+  const dayStart = point.isDateOnly ? point.startMs : point.startMs - (point.startMs % MS_IN_DAY);
+  const dayEnd = point.isDateOnly ? point.endExclusiveMs : getEndOfUtcDay(point.startMs);
+  return referenceMs >= dayStart && referenceMs < dayEnd;
 }
 
 export function isEventToday(
