@@ -11,7 +11,7 @@
 ## Auth Model
 
 - All MCP tools are public and read-only.
-- Event submission and authenticated polling live in the `lp` CLI, not the MCP transport.
+- Event submission and authenticated polling live in the `localpulse` CLI, not the MCP transport.
 
 ## Tooling
 
