@@ -109,15 +109,10 @@
     --mcp-lh-copy: 1.55;
     --mcp-lh-heading: 1.2;
     --mcp-section-space: 1.875rem;
-    /* CTA tokens now use the canonical LP action palette */
-    --mcp-callout-soft-bg: 40 64% 90%;
-    --mcp-callout-soft-border: 34 54% 34%;
-    --mcp-callout-warn-bg: 35 78% 82%;
-    --mcp-callout-warn-border: 29 66% 30%;
     font-size: var(--mcp-fs-base);
     line-height: var(--mcp-lh-copy);
     color: hsl(var(--foreground));
-    font-family: 'Chivo', var(--font-sans), sans-serif;
+    font-family: var(--font-sans), sans-serif;
   }
 
   /* Shadows use the LP soft shadow system; only strip from doc surfaces */
@@ -136,7 +131,8 @@
   .mcp-flat .mcp-section-title {
     font-size: var(--mcp-fs-h2);
     line-height: var(--mcp-lh-heading);
-    font-family: var(--font-mono), monospace;
+    font-family: var(--font-sans), sans-serif;
+    font-weight: 700;
     text-wrap: balance;
   }
 
@@ -144,7 +140,7 @@
     font-size: var(--mcp-fs-h3);
     font-weight: 600;
     line-height: 1.25;
-    font-family: var(--font-mono), monospace;
+    font-family: var(--font-sans), sans-serif;
     text-wrap: balance;
   }
 
@@ -659,7 +655,13 @@
   }
 
   .mcp-flat .mcp-quickstart-tabs {
-    background: hsl(var(--muted) / 0.3);
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    height: auto;
+    display: inline-flex;
+    gap: 6px;
+    padding: 0;
   }
 
   .mcp-flat .mcp-quickstart-list {
@@ -694,27 +696,32 @@
   }
 
   .mcp-flat .mcp-quickstart-tab {
-    border-color: transparent;
-    background: transparent;
-    color: hsl(var(--foreground) / 0.85);
-  }
-
-  .mcp-flat .mcp-quickstart-tab:hover {
-    background: hsl(var(--muted));
-    color: hsl(var(--foreground));
-  }
-
-  .mcp-flat .mcp-quickstart-tab[aria-selected='true'] {
-    border-color: hsl(var(--foreground) / 0.4);
-    background: hsl(var(--foreground) / 0.08);
-    color: hsl(var(--foreground));
+    border: none;
+    border-radius: 9999px;
+    background: var(--color-bg-primary);
+    box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.12);
+    color: #1F1814;
+    font-family: var(--font-mono), monospace;
+    font-size: 11px;
     font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    height: 30px;
+    padding: 0 16px;
+    cursor: pointer;
+    transition: background 180ms ease, color 180ms ease, box-shadow 180ms ease;
   }
 
+  .mcp-flat .mcp-quickstart-tab:hover:not([data-selected]) {
+    box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.24);
+    color: var(--color-action-primary);
+  }
+
+  .mcp-flat .mcp-quickstart-tab[aria-selected='true'],
   .mcp-flat .mcp-quickstart-tab[data-selected] {
-    border-color: hsl(var(--foreground) / 0.4);
-    background: hsl(var(--foreground) / 0.08);
-    color: hsl(var(--foreground));
+    background: var(--color-action-primary);
+    box-shadow: 0 1px 3px rgba(178, 73, 31, 0.2);
+    color: #FFFAF5;
     font-weight: 600;
   }
 
@@ -857,28 +864,6 @@
     background: rgba(178, 73, 31, 0.06);
     color: var(--color-action-primary);
     font-weight: 600;
-  }
-
-  .mcp-flat .mcp-doc-main .border-info-foreground.bg-info,
-  .mcp-flat .mcp-doc-main .border-warning-foreground.bg-warning,
-  .mcp-flat .mcp-doc-main .border-success-foreground.bg-success,
-  .mcp-flat .mcp-doc-main .border-error-foreground.bg-error {
-    background-image: none;
-    box-shadow: none;
-  }
-
-  .mcp-flat .mcp-doc-main .border-info-foreground.bg-info {
-    background: hsl(var(--mcp-callout-soft-bg));
-    border: 1px solid hsl(var(--mcp-callout-soft-border));
-    border-left-width: 4px;
-    color: hsl(var(--foreground));
-  }
-
-  .mcp-flat .mcp-doc-main .border-warning-foreground.bg-warning {
-    background: hsl(var(--mcp-callout-warn-bg));
-    border: 1px solid hsl(var(--mcp-callout-warn-border));
-    border-left-width: 4px;
-    color: hsl(var(--foreground));
   }
 
   .mcp-flat .mcp-callout-title {

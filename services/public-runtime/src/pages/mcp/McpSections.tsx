@@ -425,50 +425,61 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
         </p>
         <div class="space-y-4">
           <h3 class="mcp-subsection-title">Usage examples</h3>
-          <For each={OVERVIEW_USAGE_EXAMPLES}>
-            {(example) => (
-              <Callout variant="default">
-                <CalloutTitle class="mcp-callout-title">
-                  {example.heading}
-                </CalloutTitle>
-                <CalloutContent class="mcp-callout-content">
-                  <div class="space-y-3">
+          <Tabs defaultValue={OVERVIEW_USAGE_EXAMPLES[0]?.heading ?? "search"}>
+            <TabsList class="mcp-quickstart-tabs h-auto w-full flex-wrap justify-start gap-0 p-0">
+              <For each={OVERVIEW_USAGE_EXAMPLES}>
+                {(example) => (
+                  <TabsTrigger
+                    value={example.heading}
+                    class="mcp-quickstart-tab"
+                  >
+                    {example.heading}
+                  </TabsTrigger>
+                )}
+              </For>
+            </TabsList>
+            <For each={OVERVIEW_USAGE_EXAMPLES}>
+              {(example) => (
+                <TabsContent value={example.heading}>
+                  <div class="space-y-3 pt-3">
                     <p class="mcp-body">{example.purpose}</p>
-                    <p class="mcp-body">Prompt to paste into your AI Agent:</p>
+                    <p class="mcp-body text-muted-foreground text-sm">Prompt to paste into your AI Agent:</p>
                     <CodeSnippet
                       code={example.prompt}
                       label={`${example.heading} prompt`}
                       lang="text"
                       runWithoutScrollJump={props.runWithoutScrollJump}
                     />
-                    <p class="mcp-body">Typical agent flow:</p>
+                    <p class="mcp-body text-sm font-medium">Typical agent flow:</p>
                     <ol class="list-decimal space-y-2 pl-5 mcp-body text-muted-foreground">
                       <For each={example.agentActions}>
                         {(step) => <li>{inlineCodeFromTicks(step)}</li>}
                       </For>
                     </ol>
-                    <p class="mcp-body">{example.aftermath}</p>
+                    <p class="mcp-body text-muted-foreground text-sm">{example.aftermath}</p>
                   </div>
-                </CalloutContent>
-              </Callout>
-            )}
-          </For>
+                </TabsContent>
+              )}
+            </For>
+          </Tabs>
         </div>
-        <Callout variant="default">
-          <CalloutTitle class="mcp-callout-title">
-            Advanced use cases
-          </CalloutTitle>
-          <CalloutContent class="mcp-callout-content">
-            <div class="space-y-3">
-              <p class="mcp-body">{ADVANCED_USE_CASE_SUMMARY}</p>
-              <ol class="list-decimal space-y-2 pl-5 mcp-body text-muted-foreground">
-                <For each={ADVANCED_USE_CASE_POINTS}>
-                  {(point) => <li>{inlineCodeFromTicks(point)}</li>}
-                </For>
-              </ol>
-            </div>
-          </CalloutContent>
-        </Callout>
+        <Collapsible>
+          <CollapsibleTrigger
+            as={Button}
+            variant="outline"
+            class="mcp-toggle-button"
+          >
+            Show advanced use cases
+          </CollapsibleTrigger>
+          <CollapsibleContent class="space-y-3 pt-3">
+            <p class="mcp-body">{ADVANCED_USE_CASE_SUMMARY}</p>
+            <ol class="list-decimal space-y-2 pl-5 mcp-body text-muted-foreground">
+              <For each={ADVANCED_USE_CASE_POINTS}>
+                {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+              </For>
+            </ol>
+          </CollapsibleContent>
+        </Collapsible>
       </div>
     </section>
 
