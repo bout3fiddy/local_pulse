@@ -11,24 +11,12 @@ import { Button } from "@design-system/components/solidui/button";
 import ModalShell from "@/components/ui/ModalShell";
 import { Header, Footer } from "@/components/layout";
 import {
-  ADVANCED_USE_CASE_POINTS,
-  ADVANCED_USE_CASE_SUMMARY,
-  AUTHENTICATION_POINTS,
   type CodeLang,
-  ERROR_POINTS,
-  FAQ_DOC_POINTS,
-  LIMIT_ROWS,
-  MESSAGE_ENVELOPE_EXAMPLE,
+  FAQ_ACCORDION_ITEMS,
   NAV_ITEMS,
-  OVERVIEW_AT_A_GLANCE,
-  OVERVIEW_USAGE_EXAMPLES,
-  QUICKSTART_SETUP_POINTS,
   QUICKSTART_SNIPPETS,
-  SECURITY_POINTS,
   type SnippetKey,
-  STARTUP_CHECKLIST_POINTS,
   TOOL_DOCS,
-  TRANSPORT_POINTS,
   WORKFLOW_SNIPPETS,
   CLI_NAV_ITEMS,
   type NavSectionId,
@@ -175,70 +163,34 @@ export LP_API_URL="${cliApiUrl()}"
       append(`\`\`\`${lang}`, code, "```", "");
     };
 
-    append("# Local Pulse MCP API Reference", "");
+    append("# Local Pulse Developer Reference", "");
     append(
-      "Instructions for your AI Agent to understand Local Pulse MCP capabilities, limits, and recommended workflows.",
+      "MCP API + CLI reference for AI agents and developers.",
       "",
     );
 
     append("## Overview", "");
     append(
-      "Local Pulse MCP exposes read-only event discovery and ingestion directives through JSON-RPC on Streamable HTTP. Authenticated event submission happens through the `lp` CLI.",
-      "",
-    );
-    append("### At a glance", "");
-    OVERVIEW_AT_A_GLANCE.forEach((row, index) => {
-      append(`${index + 1}. **${row.topic}**: ${row.detail}`);
-    });
-    append("");
-    append(
-      "MCP calls are public and read-only. Use `LP_TOKEN` with the `lp` CLI for authenticated submission and run-status polling.",
+      "Local Pulse MCP exposes read-only event discovery through JSON-RPC on Streamable HTTP. Public, no auth required. Event submission uses the `localpulse` CLI.",
       "",
     );
 
-    append("### Usage examples", "");
-    OVERVIEW_USAGE_EXAMPLES.forEach((example) => {
-      append(`#### ${example.heading}`, "");
-      append(example.purpose, "");
-      append("Prompt to paste into your AI Agent:", "");
-      appendCodeBlock("text", example.prompt);
-      append("Typical agent flow:", "");
-      appendNumbered(example.agentActions);
-      append(`Aftermath: ${example.aftermath}`, "");
-    });
-
-    append("### Advanced use cases", "");
-    append(ADVANCED_USE_CASE_SUMMARY, "");
-    appendNumbered(ADVANCED_USE_CASE_POINTS);
-
-    append("## Quickstart", "");
-    appendNumbered(QUICKSTART_SETUP_POINTS(deployment().label, serverUrl()));
-    appendCodeBlock("bash", envExample());
-    append("### Quickstart command examples", "");
-    QUICKSTART_SNIPPETS.forEach((snippet) => {
-      append(`#### ${snippet.label}`, "");
-      appendCodeBlock("bash", snippet.code);
-    });
-
-    append("## Authentication", "");
-    appendNumbered(AUTHENTICATION_POINTS);
-
-    append("## Transport Protocol", "");
-    appendNumbered(TRANSPORT_POINTS(deployment().label, serverUrl()));
-    append("Message envelope example:", "");
-    appendCodeBlock("json", MESSAGE_ENVELOPE_EXAMPLE);
-
-    append("## Tool Reference", "");
+    append("## Tools", "");
     TOOL_DOCS.forEach((tool) => {
       append(`### \`${tool.name}\``, "");
-      appendNumbered([
-        "Auth: none (public read-only MCP)",
-        `Purpose: ${tool.purpose}`,
-      ]);
+      append(`${tool.purpose}`, "");
       append("Arguments:", "");
       appendNumbered(tool.arguments);
       append("Notes:", "");
       appendNumbered(tool.notes);
+    });
+
+    append("## Quickstart", "");
+    append(`Endpoint: ${serverUrl()}`, "");
+    appendCodeBlock("bash", envExample());
+    QUICKSTART_SNIPPETS.forEach((snippet) => {
+      append(`### ${snippet.label}`, "");
+      appendCodeBlock("bash", snippet.code);
     });
 
     append("## Workflow Recipes", "");
@@ -247,32 +199,16 @@ export LP_API_URL="${cliApiUrl()}"
       appendCodeBlock("bash", workflow.code);
     });
 
-    append("## Limits & Constraints", "");
-    append("| Parameter | Bound | Notes |");
-    append("| --- | --- | --- |");
-    LIMIT_ROWS.forEach((row) => {
-      append(`| \`${row.parameter}\` | ${row.bound} | ${row.notes} |`);
-    });
-    append("");
-
-    append("## Errors & Troubleshooting", "");
-    appendNumbered(ERROR_POINTS);
-    append("Startup checklist:", "");
-    appendNumbered(STARTUP_CHECKLIST_POINTS);
-
-    append("## Security Model", "");
-    appendNumbered(SECURITY_POINTS);
-
     append("## FAQ", "");
-    FAQ_DOC_POINTS.forEach((item) => {
-      append(`### ${item.heading}`, "");
+    FAQ_ACCORDION_ITEMS.forEach((item) => {
+      append(`### ${item.question}`, "");
       append(item.answer, "");
     });
 
     append("---", "");
     append("## CLI Reference", "");
     append(
-      "The `lp` CLI is a Bun-powered tool for ingesting event posters and searching events from the terminal.",
+      "The `localpulse` CLI handles event poster ingestion and search from the terminal.",
       "",
     );
 
@@ -282,22 +218,22 @@ export LP_API_URL="${cliApiUrl()}"
 
     append("### Authentication", "");
     append("Create a CLI token on the developer page, then:", "");
-    appendCodeBlock("bash", "lp auth login --token <your-token>");
+    appendCodeBlock("bash", "localpulse auth login --token <your-token>");
 
     append("### Ingest", "");
     append(
-      "Default: creates a draft for review on the publish dashboard. Use `--force` for direct submission.",
+      "Default: creates a draft for review. Use `--force` for direct submission.",
       "",
     );
     appendCodeBlock(
       "bash",
-      "# Draft (default)\nlp ingest ./poster.jpg --research research.json\n\n# Direct submission\nlp ingest ./poster.jpg --research research.json --force",
+      "# Draft (default)\nlocalpulse ingest ./poster.jpg --research research.json\n\n# Direct submission\nlocalpulse ingest ./poster.jpg --research research.json --force",
     );
 
     append("### Search", "");
     appendCodeBlock(
       "bash",
-      'lp search "techno amsterdam" --city Amsterdam --date weekend --tz Europe/Amsterdam',
+      'localpulse search "techno amsterdam" --city Amsterdam --date weekend --tz Europe/Amsterdam',
     );
 
     return lines.join("\n").trim();
@@ -328,7 +264,7 @@ export LP_API_URL="${cliApiUrl()}"
           <div class="flex flex-wrap items-start justify-between gap-4">
             <p class="mcp-body text-muted-foreground max-w-[32rem]">
               Connect MCP clients for read-only event discovery, or use the
-              <code>lp</code> CLI to ingest and manage event posters.
+              <code>localpulse</code> CLI to ingest and manage event posters.
             </p>
             <div class="flex flex-wrap gap-2 flex-shrink-0">
               <Button
@@ -373,8 +309,8 @@ export LP_API_URL="${cliApiUrl()}"
                   CLI Token Setup
                 </h2>
                 <p class="mcp-body mcp-token-dialog-description">
-                  Create, copy, and review CLI token metadata for `lp ingest`
-                  and `lp status` without leaving this page.
+                  Create, copy, and review CLI token metadata for `localpulse ingest`
+                  and `localpulse status` without leaving this page.
                 </p>
               </div>
               <Button

@@ -20,6 +20,9 @@
     "test:visual:ui": "bunx playwright test --ui",
     "test:visual:update": "bunx playwright test --update-snapshots"
   },
+  "overrides": {
+    "flatted": "^3.4.2"
+  },
   "devDependencies": {
     "@playwright/test": "^1.40.0"
   }

@@ -55,8 +55,8 @@ repos:
 
   - repo: local
     hooks:
-      - id: eslint
-        name: "eslint - Frontend lint"
+      - id: oxlint
+        name: "oxlint - Frontend lint"
         entry: bash -c 'cd services/public-runtime && bun run lint'
         language: system
         files: ^services/public-runtime/src/.*\.(ts|tsx)$

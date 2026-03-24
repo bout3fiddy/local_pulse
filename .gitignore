@@ -132,6 +132,7 @@ logs/
 !package.json
 !package-lock.json
 !.eslintrc.json
+!**/oxlintrc.json
 !**/tsconfig.json
 !scripts/devcontainer/*.json
 !src/local_pulse/shared/data/locale_data.v1.json

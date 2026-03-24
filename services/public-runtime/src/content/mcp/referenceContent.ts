@@ -50,18 +50,18 @@ export const OVERVIEW_AT_A_GLANCE = [
   {
     topic: "Submission path",
     detail:
-      "Authenticated event submission moved to the `lp` CLI and the website ingestion API.",
+      "Authenticated event submission moved to the `localpulse` CLI and the website ingestion API.",
   },
   {
     topic: "CLI auth",
     detail:
-      "Create a CLI token on this page, then run `lp auth login` to store it for `lp ingest`.",
+      "Create a CLI token on this page, then run `localpulse auth login` to store it for `localpulse ingest`.",
   },
 ] as const;
 
 export const TOOL_DOCS: ToolDoc[] = [
   {
-    name: "lp.search.events",
+    name: "localpulse.search.events",
     purpose: "Searches public events with compact cards and frontend URLs.",
     arguments: [
       "query: string (max 200)",
@@ -74,13 +74,13 @@ export const TOOL_DOCS: ToolDoc[] = [
     notes: ["If cursor >= max window, results are empty by design."],
   },
   {
-    name: "lp.events.get_summary",
+    name: "localpulse.events.get_summary",
     purpose: "Returns a compact event summary by poster id.",
     arguments: ["poster_id: required string"],
     notes: ["Returns 404 if the event is not publicly visible."],
   },
   {
-    name: "lp.events.get_detail",
+    name: "localpulse.events.get_detail",
     purpose: "Returns bounded event detail sections by poster id.",
     arguments: [
       "poster_id: required string",
@@ -116,7 +116,7 @@ export const QUICKSTART_SNIPPETS: {
     label: "Search (read)",
     code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
   -H 'content-type: application/json' \\
-  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lp.search.events","arguments":{"query":"music","city":"Amsterdam","limit":5}}}'`,
+  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"localpulse.search.events","arguments":{"query":"music","city":"Amsterdam","limit":5}}}'`,
   },
 ];
 
@@ -125,24 +125,24 @@ export const WORKFLOW_SNIPPETS = [
     heading: "Read-only event search",
     code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
   -H 'content-type: application/json' \\
-  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lp.search.events","arguments":{"query":"music","city":"Amsterdam","limit":5}}}'`,
+  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"localpulse.search.events","arguments":{"query":"music","city":"Amsterdam","limit":5}}}'`,
   },
   {
     heading: "Inspect one event in more detail",
     code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
   -H 'content-type: application/json' \\
-  -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"lp.events.get_detail","arguments":{"poster_id":"<poster_id>","sections":["event","venue","links"]}}}'`,
+  -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"localpulse.events.get_detail","arguments":{"poster_id":"<poster_id>","sections":["event","venue","links"]}}}'`,
   },
   {
     heading: "Submit an event via the CLI",
     code: `# 1) Authenticate the CLI once
-lp auth login --token "$LP_TOKEN"
+localpulse auth login --token "$LP_TOKEN"
 
 # 2) Generate a research template and fill it in
-lp ingest --generate-skeleton > research.json
+localpulse ingest --generate-skeleton > research.json
 
 # 3) Submit a poster with the research payload
-lp ingest ./poster.jpg --research research.json`,
+localpulse ingest ./poster.jpg --research research.json`,
   },
 ] as const;
 
@@ -154,15 +154,15 @@ export const OVERVIEW_USAGE_EXAMPLES: OverviewUsageExample[] = [
 Return a shortlist with title, date/time, venue, and Local Pulse URL.
 Then fetch one deeper detail view per shortlisted event and summarize each in one line.`,
     agentActions: [
-      "Calls `lp.search.events` with `time_intent` + `timezone` to get compact event cards.",
-      "Uses `poster_id` values to call `lp.events.get_summary` or `lp.events.get_detail` for richer context.",
+      "Calls `localpulse.search.events` with `time_intent` + `timezone` to get compact event cards.",
+      "Uses `poster_id` values to call `localpulse.events.get_summary` or `localpulse.events.get_detail` for richer context.",
       "Returns only the top candidates with clear links for user follow-up.",
     ],
     aftermath:
-      "You get compact event cards and frontend URLs. The agent can then call `lp.events.get_summary` or `lp.events.get_detail` for any `poster_id` to enrich the shortlist.",
+      "You get compact event cards and frontend URLs. The agent can then call `localpulse.events.get_summary` or `localpulse.events.get_detail` for any `poster_id` to enrich the shortlist.",
   },
   {
-    heading: "Research first, then submit with the CLI",
+    heading: "Research + submit",
     purpose:
       "Ask an AI Agent to use read-only MCP for context gathering, then produce a structured research payload for CLI submission.",
     prompt: `Prepare a Local Pulse submission for https://example.com/event.
@@ -174,12 +174,12 @@ Run web search to collect entity context:
 
 Then produce:
 - a \`--research\` JSON payload with performers, organizer, venue, event, and context sections
-- a \`lp ingest\` command referencing the research file
+- a \`localpulse ingest\` command referencing the research file
 - a short rationale for every supplied field`,
     agentActions: [
-      "Uses `lp.search.events` and `lp.events.get_detail` to gather adjacent event context and compare naming, venue, and date patterns.",
+      "Uses `localpulse.search.events` and `localpulse.events.get_detail` to gather adjacent event context and compare naming, venue, and date patterns.",
       "Builds a structured research payload with performers, organizer, venue, and event metadata.",
-      "Returns a ready-to-run `lp ingest ... --research research.json` command instead of attempting any MCP write.",
+      "Returns a ready-to-run `localpulse ingest ... --research research.json` command instead of attempting any MCP write.",
     ],
     aftermath:
       "Submission happens through the CLI with a structured research payload. MCP stays read-only, while the CLI talks to the production upload pipeline.",
@@ -191,28 +191,28 @@ export const ADVANCED_USE_CASE_SUMMARY =
 
 export const ADVANCED_USE_CASE_POINTS = [
   "User-specific preference memory can remain local to the agent (favorite genres, recurring venues, artists, and timing preferences).",
-  "The agent can proactively run `lp.search.events` and `lp.events.get_detail` on a schedule, then produce short curated digests for the user.",
+  "The agent can proactively run `localpulse.search.events` and `localpulse.events.get_detail` on a schedule, then produce short curated digests for the user.",
   "The user controls what profile context is used, while Local Pulse focuses on high-quality public event data plus a separate authenticated CLI ingestion flow.",
 ] as const;
 
 export const LIMIT_ROWS = [
   {
-    parameter: "lp.search.events.limit",
+    parameter: "localpulse.search.events.limit",
     bound: "1-25",
     notes: "Maximum result count per request.",
   },
   {
-    parameter: "lp.search.events.cursor",
+    parameter: "localpulse.search.events.cursor",
     bound: "0-200",
     notes: "Requests beyond 200 return an empty page.",
   },
   {
-    parameter: "lp.events.get_detail.sections",
+    parameter: "localpulse.events.get_detail.sections",
     bound: "1-6",
     notes: "Use section filters to keep payloads bounded.",
   },
   {
-    parameter: "lp.search.events.timezone",
+    parameter: "localpulse.search.events.timezone",
     bound: "Required when time_intent is set",
     notes: "Use an IANA timezone (for example Europe/Amsterdam).",
   },
@@ -223,7 +223,7 @@ export const MESSAGE_ENVELOPE_EXAMPLE = `{
   "id": 123,
   "method": "tools/call",
   "params": {
-    "name": "lp.search.events",
+    "name": "localpulse.search.events",
     "arguments": {"query": "music"}
   }
 }`;
@@ -255,9 +255,9 @@ export const QUICKSTART_SETUP_POINTS = (
 ): string[] => [
   `Deployment detected: ${deploymentLabel}. Set the MCP endpoint to \`${serverUrl}\`.`,
   "Export environment variables for the read-only MCP endpoint and, if needed, for the CLI API base URL.",
-  "The `lp` CLI uses `/api/cli/*` for reads and `/api/v1/*` for writes; it does not proxy through `/mcp`.",
+  "The `localpulse` CLI uses `/api/cli/*` for reads and `/api/v1/*` for writes; it does not proxy through `/mcp`.",
   "Call `initialize` and `tools/list` before invoking tool methods.",
-  "Read calls are public. Use `lp ingest` and `lp status` for authenticated submission and polling.",
+  "Read calls are public. Use `localpulse ingest` and `localpulse status` for authenticated submission and polling.",
 ];
 
 export const ERROR_POINTS = [
@@ -270,7 +270,7 @@ export const ERROR_POINTS = [
 ] as const;
 
 export const STARTUP_CHECKLIST_POINTS = [
-  "Missing CLI token: run `lp auth login --token ...` or set `LP_TOKEN` before calling `lp ingest`.",
+  "Missing CLI token: run `localpulse auth login --token ...` or set `LP_TOKEN` before calling `localpulse ingest`.",
   "Endpoint mismatch: ensure client `url` points to `https://localpulse.nl/mcp`.",
   "If `initialize` returns `text/html`, your client is pointed at a webpage or retired host; use the production endpoint `https://localpulse.nl/mcp`.",
   "Service unavailable: verify the website runtime is reachable from your client network.",
@@ -288,15 +288,15 @@ export const FAQ_DOC_POINTS = [
   {
     heading: "Can MCP submit events?",
     answer:
-      "No. The MCP surface is read-only. Use the `lp` CLI for authenticated event submission and run-status polling.",
+      "No. The MCP surface is read-only. Use the `localpulse` CLI for authenticated event submission and run-status polling.",
   },
   {
     heading: "Can I use this server from Codex config?",
     answer:
-      "Yes. Configure the read-only MCP endpoint with `url` in your MCP client config, then use the `lp` CLI separately when you need authenticated submission.",
+      "Yes. Configure the read-only MCP endpoint with `url` in your MCP client config, then use the `localpulse` CLI separately when you need authenticated submission.",
   },
   {
-    heading: "Why does `lp status` return forbidden or not found?",
+    heading: "Why does `localpulse status` return forbidden or not found?",
     answer:
       "A `403` means the run belongs to a different authenticated principal. A `404` means the run id is unknown or no longer available.",
   },
@@ -307,17 +307,17 @@ export const FAQ_ACCORDION_ITEMS = [
     id: "faq-submit",
     question: "Can MCP submit events?",
     answer:
-      "No. The MCP surface is read-only. Use the `lp` CLI for authenticated event submission and run-status polling.",
+      "No. The MCP surface is read-only. Use the `localpulse` CLI for authenticated event submission and run-status polling.",
   },
   {
     id: "faq-config",
     question: "Can I use this server from Codex config?",
     answer:
-      "Yes. Configure the read-only MCP endpoint with `url` in your MCP client config, then use the `lp` CLI separately when you need authenticated submission.",
+      "Yes. Configure the read-only MCP endpoint with `url` in your MCP client config, then use the `localpulse` CLI separately when you need authenticated submission.",
   },
   {
     id: "faq-status",
-    question: "Why does `lp status` return forbidden or not found?",
+    question: "Why does `localpulse status` return forbidden or not found?",
     answer:
       "A `403` means the run belongs to a different authenticated principal. A `404` means the run id is unknown or no longer available.",
   },
@@ -328,7 +328,7 @@ export const FAQ_ACCORDION_ITEMS = [
 // ---------------------------------------------------------------------------
 
 export const CLI_INSTALL_POINTS = [
-  "The `lp` CLI requires [Bun](https://bun.sh) (v1.3+). Install Bun first if you haven't already.",
+  "The `localpulse` CLI requires [Bun](https://bun.sh) (v1.3+). Install Bun first if you haven't already.",
   "Clone the repo and link the CLI: `cd packages/lp-cli && bun link`.",
   "Or run directly without linking: `bun run packages/lp-cli/src/index.ts`.",
   "Two environment variables are available: `LP_TOKEN` (override stored auth token) and `LP_API_URL` (override API base URL, default `https://localpulse.nl`).",
@@ -336,10 +336,10 @@ export const CLI_INSTALL_POINTS = [
 
 export const CLI_AUTH_POINTS = [
   "Create a CLI token on this page using the token setup button above.",
-  "Run `lp auth login --token <token>` to store it. Without `--token`, the CLI prompts interactively.",
-  "Tokens follow the format `lp_cli_<uuid>_<secret>` and are stored at `~/.config/lp/credentials.json`.",
+  "Run `localpulse auth login --token <token>` to store it. Without `--token`, the CLI prompts interactively.",
+  "Tokens follow the format `lp_cli_<uuid>_<secret>` and are stored at `~/.config/localpulse/credentials.json`.",
   "Set `LP_TOKEN` as an environment variable to skip stored credentials (useful in CI).",
-  "Run `lp auth logout` to remove stored credentials.",
+  "Run `localpulse auth logout` to remove stored credentials.",
 ] as const;
 
 export type CliIngestMode = {
@@ -435,14 +435,14 @@ export const CLI_INGEST_FLAGS = [
 ] as const;
 
 export const CLI_INGEST_EXAMPLES = {
-  skeleton: `lp ingest --generate-skeleton > research.json`,
-  draft: `lp ingest ./poster.jpg --research research.json`,
-  force: `lp ingest ./poster.jpg --research research.json --force`,
-  dryRun: `lp ingest ./poster.jpg --research research.json --dry-run`,
+  skeleton: `localpulse ingest --generate-skeleton > research.json`,
+  draft: `localpulse ingest ./poster.jpg --research research.json`,
+  force: `localpulse ingest ./poster.jpg --research research.json --force`,
+  dryRun: `localpulse ingest ./poster.jpg --research research.json --dry-run`,
 } as const;
 
 export const CLI_SEARCH_POINTS = [
-  "Usage: `lp search <query>` — free-text search across all events.",
+  "Usage: `localpulse search <query>` — free-text search across all events.",
   "`--city <text>` — filter results by city.",
   "`--date today|weekend` — filter by time intent.",
   "`--tz <timezone>` — IANA timezone, required when using `--date`.",
@@ -450,4 +450,4 @@ export const CLI_SEARCH_POINTS = [
   "`--cursor <n>` — pagination offset for additional pages.",
 ] as const;
 
-export const CLI_SEARCH_EXAMPLE = `lp search "techno amsterdam" --city Amsterdam --date weekend --tz Europe/Amsterdam`;
+export const CLI_SEARCH_EXAMPLE = `localpulse search "techno amsterdam" --city Amsterdam --date weekend --tz Europe/Amsterdam`;
