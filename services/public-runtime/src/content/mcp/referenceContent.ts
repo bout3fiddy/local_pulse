@@ -1,13 +1,8 @@
 export const NAV_ITEMS = [
   { id: "overview", label: "Overview" },
   { id: "quickstart", label: "Quickstart" },
-  { id: "auth", label: "Authentication" },
-  { id: "transport", label: "Transport Protocol" },
-  { id: "tools", label: "Tool Reference" },
-  { id: "workflows", label: "Workflow Recipes" },
-  { id: "limits", label: "Limits & Constraints" },
-  { id: "errors", label: "Errors & Troubleshooting" },
-  { id: "security", label: "Security Model" },
+  { id: "tools", label: "Tools" },
+  { id: "workflows", label: "Recipes" },
   { id: "faq", label: "FAQ" },
 ] as const;
 

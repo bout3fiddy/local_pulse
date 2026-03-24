@@ -167,7 +167,7 @@ describe("MCPConnect", () => {
 
     try {
       // Navigate to Tools section via sidebar nav
-      fireEvent.click(screen.getByRole("link", { name: /tool reference/i }));
+      fireEvent.click(screen.getByRole("link", { name: /^tools$/i }));
 
       fireEvent.click(
         screen.getByRole("button", { name: /localpulse\.search\.events/i }),
