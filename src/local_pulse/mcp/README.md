@@ -17,11 +17,11 @@
 
 Implemented tools:
 
-- `lp.capabilities.get`
-- `lp.search.events`
-- `lp.events.get_summary`
-- `lp.events.get_detail`
-- `lp.ingest.get_directives`
-- `lp.links.open`
+- `localpulse.capabilities.get`
+- `localpulse.search.events`
+- `localpulse.events.get_summary`
+- `localpulse.events.get_detail`
+- `localpulse.ingest.get_directives`
+- `localpulse.links.open`
 
-`lp.ingest.get_directives` remains available so callers can explain Local Pulse submission quality requirements, but MCP no longer exposes any write ceremony.
+`localpulse.ingest.get_directives` remains available so callers can explain Local Pulse submission quality requirements, but MCP no longer exposes any write ceremony.

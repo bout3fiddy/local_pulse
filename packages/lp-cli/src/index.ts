@@ -58,7 +58,7 @@ async function main(argv: string[]): Promise<void> {
         await runSearch(parsed);
         break;
       default:
-        throw new Error(`Unknown command: ${command}. Run \`lp --help\` for usage.`);
+        throw new Error(`Unknown command: ${command}. Run \`localpulse --help\` for usage.`);
     }
   } catch (error) {
     printError(error);
@@ -74,7 +74,7 @@ async function runAuth(parsed: ReturnType<typeof parseArgv>): Promise<void> {
 
   const subcommand = parsed.positionals[0];
   if (!subcommand || (subcommand !== "login" && subcommand !== "logout")) {
-    throw new Error("Usage: lp auth <login|logout>. Run `lp auth --help` for details.");
+    throw new Error("Usage: localpulse auth <login|logout>. Run `localpulse auth --help` for details.");
   }
 
   if (subcommand === "login") {
@@ -93,7 +93,7 @@ async function runAuthLogin(parsed: ReturnType<typeof parseArgv>): Promise<void>
   const apiUrl = readStringOption(parsed, "api-url")?.trim() || getDefaultApiUrl();
   const token = await resolveLoginToken(readStringOption(parsed, "token"));
   if (!isLikelyCliToken(token)) {
-    throw new Error("Invalid token format. Expected lp_cli_<uuid>_<secret>.");
+    throw new Error("Invalid token format. Expected lp_cli_<uuid>_<secret> or lp_mcp_<uuid>_<secret>.");
   }
 
   const result = await loginWithToken(apiUrl, token);
@@ -121,14 +121,14 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   }
 
   if (parsed.positionals.length !== 1) {
-    throw new Error("Usage: lp ingest <file> --research <payload.json>. Run `lp ingest --help` for details.");
+    throw new Error("Usage: localpulse ingest <file> --research <payload.json>. Run `localpulse ingest --help` for details.");
   }
 
   const file = parsed.positionals[0];
   const researchPath = readStringOption(parsed, "research");
 
   if (!researchPath) {
-    throw new Error("--research <file|-> is required. Run `lp ingest --generate-skeleton` for the expected format.");
+    throw new Error("--research <file|-> is required. Run `localpulse ingest --generate-skeleton` for the expected format.");
   }
 
   const payload = await readResearchPayload(researchPath);
@@ -236,7 +236,7 @@ async function runSearch(parsed: ReturnType<typeof parseArgv>): Promise<void> {
 
   const query = parsed.positionals.join(" ").trim();
   if (!query) {
-    throw new Error("Search query is required. Run `lp search --help` for usage.");
+    throw new Error("Search query is required. Run `localpulse search --help` for usage.");
   }
 
   const apiUrl = await resolveApiUrl();
@@ -259,7 +259,7 @@ async function runSearch(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   }
 
   if (result.next_cursor !== null) {
-    stdout.write(`\n(more results: lp search "${query}" --cursor ${result.next_cursor})\n`);
+    stdout.write(`\n(more results: localpulse search "${query}" --cursor ${result.next_cursor})\n`);
   }
 }
 
@@ -315,7 +315,7 @@ function readDateFilterOption(
 }
 
 function rootHelp(): string {
-  return `Usage: lp <command> [options]
+  return `Usage: localpulse <command> [options]
 
 Commands:
   ingest   Ingest an event poster into Local Pulse
@@ -333,18 +333,18 @@ Environment:
 }
 
 function authHelp(): string {
-  return `Usage: lp auth <command>
+  return `Usage: localpulse auth <command>
 
 Commands:
   login    Authenticate with a Local Pulse CLI token
   logout   Remove stored credentials
 
-Run \`lp auth login --help\` for login options.
+Run \`localpulse auth login --help\` for login options.
 `;
 }
 
 function authLoginHelp(): string {
-  return `Usage: lp auth login [--token <token>]
+  return `Usage: localpulse auth login [--token <token>]
 
 Options:
   --token <token>        Local Pulse CLI token
@@ -356,7 +356,7 @@ Without --token, prompts interactively (visit https://localpulse.nl/dev to creat
 }
 
 function ingestHelp(): string {
-  return `Usage: lp ingest <file> --research <payload.json> [options]
+  return `Usage: localpulse ingest <file> --research <payload.json> [options]
 
 Ingest an event poster into Local Pulse. By default, creates a draft that
 can be reviewed on the publish dashboard before processing. Use --force
@@ -403,7 +403,7 @@ Research payload:
   context                 Anything that doesn't fit above: background on the
                           scene, cross-references to other events, corrections
 
-  Run \`lp ingest --generate-skeleton\` for a complete example.
+  Run \`localpulse ingest --generate-skeleton\` for a complete example.
 
 Override fields (take precedence over research values):
   --title <text>          Override event title
@@ -426,14 +426,14 @@ Options:
   --help                  Show this help
 
 Example:
-  lp ingest --generate-skeleton > research.json
+  localpulse ingest --generate-skeleton > research.json
   # research and fill in the payload
-  lp ingest ./poster.jpg --research research.json
+  localpulse ingest ./poster.jpg --research research.json
 `;
 }
 
 function searchHelp(): string {
-  return `Usage: lp search <query> [options]
+  return `Usage: localpulse search <query> [options]
 
 Search existing events on Local Pulse.
 

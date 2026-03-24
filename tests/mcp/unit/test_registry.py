@@ -11,9 +11,9 @@ def test_registry_contains_exactly_the_public_tools(monkeypatch) -> None:
     _seed_required_env(monkeypatch)
     registry = build_tool_registry()
     expected = {
-        "lp.search.events",
-        "lp.events.get_summary",
-        "lp.events.get_detail",
+        "localpulse.search.events",
+        "localpulse.events.get_summary",
+        "localpulse.events.get_detail",
     }
     assert set(registry.keys()) == expected
 

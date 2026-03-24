@@ -23,7 +23,7 @@ function runCli(...args: string[]): { exitCode: number; stdout: string; stderr: 
   };
 }
 
-describe("lp", () => {
+describe("localpulse", () => {
   it("shows root help with expected commands", () => {
     const { exitCode, stdout } = runCli("--help");
     expect(exitCode).toBe(0);

@@ -53,21 +53,21 @@ class ToolDefinitionSpec:
 
 TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
     ToolDefinitionSpec(
-        name="lp.search.events",
+        name="localpulse.search.events",
         description="Search public events and return compact cards with frontend URLs.",
         args_model=SearchEventsArgs,
         handler_module="local_pulse.mcp.services.tool_handlers_events",
         handler_name="search_events_handler",
     ),
     ToolDefinitionSpec(
-        name="lp.events.get_summary",
+        name="localpulse.events.get_summary",
         description="Fetch a compact summary for a single event by poster id.",
         args_model=EventSummaryArgs,
         handler_module="local_pulse.mcp.services.tool_handlers_events",
         handler_name="events_get_summary_handler",
     ),
     ToolDefinitionSpec(
-        name="lp.events.get_detail",
+        name="localpulse.events.get_detail",
         description="Fetch sectioned event detail with bounded payloads.",
         args_model=EventDetailArgs,
         handler_module="local_pulse.mcp.services.tool_handlers_events",

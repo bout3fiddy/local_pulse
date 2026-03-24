@@ -14,7 +14,7 @@ export function getDefaultApiUrl(): string {
 }
 
 export function getCredentialsPath(): string {
-  return join(process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config"), "lp", "credentials.json");
+  return join(process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config"), "localpulse", "credentials.json");
 }
 
 export async function loadStoredCredentials(): Promise<StoredCredentials | null> {

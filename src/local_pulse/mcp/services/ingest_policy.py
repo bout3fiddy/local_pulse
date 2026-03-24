@@ -9,7 +9,7 @@ from local_pulse.mcp.tools.schemas import RESEARCH_PAYLOAD_SCHEMA_VERSION
 
 INGEST_DIRECTIVES_VERSION = "2026-02-19.1"
 INGEST_DIRECTIVES_UPDATED_AT = "2026-02-19T00:00:00Z"
-INGEST_DIRECTIVES_FIRST_CALL = "lp.ingest.get_directives"
+INGEST_DIRECTIVES_FIRST_CALL = "localpulse.ingest.get_directives"
 
 
 def _prompt_hash(value: str) -> str:
