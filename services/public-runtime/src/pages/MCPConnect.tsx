@@ -38,6 +38,7 @@ import {
   TRANSPORT_POINTS,
   WORKFLOW_SNIPPETS,
   CLI_NAV_ITEMS,
+  type NavSectionId,
 } from "@/content/mcp/referenceContent";
 import { useMcpScrollSpy } from "@/pages/mcp/useMcpScrollSpy";
 import { copyMcpText } from "@/pages/mcp/copyMcpText";
@@ -104,6 +105,7 @@ function MCPConnect() {
   const [activeSnippet, setActiveSnippet] =
     createSignal<SnippetKey>("initialize");
   const [tokenDialogOpen, setTokenDialogOpen] = createSignal(false);
+  const [activeTab, setActiveTab] = createSignal<"mcp" | "cli">("mcp");
 
   const {
     mobileContentsOpen,
@@ -115,8 +117,15 @@ function MCPConnect() {
     runWithoutScrollJump,
   } = useAdvancedSettings();
 
+  const currentSectionIds = createMemo(() =>
+    activeTab() === "cli"
+      ? CLI_NAV_ITEMS.map((item) => item.id) as NavSectionId[]
+      : NAV_ITEMS.map((item) => item.id) as NavSectionId[]
+  );
+
   const { activeSection, setActiveSection } = useMcpScrollSpy({
     onHashSectionChange: () => setMobileContentsOpen(false),
+    sectionIds: currentSectionIds,
   });
 
   const deployment = createMemo<McpDeploymentInfo>(() => {
@@ -422,18 +431,19 @@ export LP_API_URL="${cliApiUrl()}"
           defaultValue="mcp"
           class="mcp-shell"
           onChange={(value: string) => {
+            setActiveTab(value as "mcp" | "cli");
             setActiveSection(value === "cli" ? "cli-install" : "overview");
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
         >
-          <TabsList class="mb-6 w-full justify-start rounded-none border-b bg-transparent p-0">
-            <TabsTrigger value="mcp" class="rounded-none border-b-2 border-transparent px-4 py-2.5 text-sm font-medium data-[selected]:font-semibold data-[selected]:border-transparent data-[selected]:bg-transparent data-[selected]:shadow-none transition-colors duration-200">
+          <TabsList class="mcp-dev-tabs">
+            <TabsTrigger value="mcp" class="mcp-dev-tab">
               MCP API
             </TabsTrigger>
-            <TabsTrigger value="cli" class="rounded-none border-b-2 border-transparent px-4 py-2.5 text-sm font-medium data-[selected]:font-semibold data-[selected]:border-transparent data-[selected]:bg-transparent data-[selected]:shadow-none transition-colors duration-200">
+            <TabsTrigger value="cli" class="mcp-dev-tab">
               CLI
             </TabsTrigger>
-            <TabsIndicator class="bg-[var(--color-action-primary)]" />
+            <TabsIndicator class="mcp-dev-tab-indicator" />
           </TabsList>
 
           <TabsContent value="mcp">

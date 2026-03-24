@@ -84,9 +84,10 @@
     overflow: visible;
   }
 
-  /* Code blocks and tables keep sharp corners; interactive elements use design-system radius */
-  .mcp-flat-page .mcp-flat :is(.mcp-code, .mcp-code-content, .mcp-table-wrap, .mcp-connected-accordion) {
-    border-radius: 0;
+  /* Doc surfaces use a subtle radius matching LP --radius-sm */
+  .mcp-flat-page .mcp-flat :is(.mcp-code, .mcp-table-wrap, .mcp-connected-accordion, .mcp-connected-group) {
+    border-radius: 6px;
+    overflow: hidden;
   }
 
   .mcp-flat {
@@ -191,6 +192,83 @@
     min-width: 0;
   }
 
+  .mcp-flat .mcp-doc-main {
+    max-width: 52rem;
+  }
+
+  /* Dev page pill-chip tabs — matches landing page filter chip pattern */
+  .mcp-flat .mcp-dev-tabs {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    margin-bottom: 1.5rem;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    height: auto;
+  }
+
+  .mcp-flat .mcp-dev-tab {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    padding: 0 20px;
+    border-radius: 9999px;
+    border: none;
+    background: var(--color-bg-primary);
+    box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.12);
+    color: #1F1814;
+    font-family: var(--font-mono), monospace;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      transform var(--transition-spring),
+      background 180ms ease,
+      color 180ms ease,
+      box-shadow 180ms ease;
+  }
+
+  .mcp-flat .mcp-dev-tab:hover:not([data-selected]) {
+    box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.24);
+    color: var(--color-action-primary);
+  }
+
+  .mcp-flat .mcp-dev-tab:active {
+    transform: scale(0.97);
+  }
+
+  .mcp-flat .mcp-dev-tab[data-selected] {
+    background: transparent;
+    box-shadow: none;
+    color: #FFFAF5;
+    font-weight: 600;
+  }
+
+  .mcp-flat .mcp-dev-tab-indicator {
+    position: absolute;
+    bottom: auto;
+    top: 0;
+    left: 0;
+    height: 100%;
+    background: var(--color-action-primary);
+    border-radius: 9999px;
+    pointer-events: none;
+    z-index: 0;
+    box-shadow: 0 1px 3px rgba(178, 73, 31, 0.2);
+    transition:
+      transform 280ms var(--ease-spring),
+      width 280ms var(--ease-spring);
+  }
+
   @media (min-width: 768px) {
     .mcp-flat .mcp-doc-left {
       position: sticky;
@@ -270,7 +348,7 @@
 
   .mcp-flat .mcp-table-wrap {
     background: hsl(var(--card));
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+    box-shadow: var(--shadow-soft-sm);
   }
 
   .mcp-flat .mcp-doc-main table th {
@@ -279,7 +357,7 @@
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    background: hsl(var(--mcp-callout-soft-bg));
+    background: var(--color-bg-secondary);
     color: hsl(var(--foreground));
   }
 
@@ -651,7 +729,7 @@
   .mcp-flat .mcp-code {
     border: 1px solid hsl(var(--border) / 0.8);
     background: hsl(var(--card));
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
+    box-shadow: var(--shadow-soft-sm);
   }
 
   .mcp-flat .grid>* {

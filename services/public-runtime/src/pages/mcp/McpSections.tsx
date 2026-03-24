@@ -855,7 +855,7 @@ type CliDocSectionsProps = {
 export const CliDocSections = (props: CliDocSectionsProps) => (
   <>
     {/* Install */}
-    <section id="cli-install">
+    <section id="cli-install" class="mcp-doc-section">
       <h2 class="mcp-section-title">Install</h2>
       <div class="mcp-section-surface space-y-4">
         <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
@@ -872,7 +872,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
     </section>
 
     {/* Authentication */}
-    <section id="cli-auth">
+    <section id="cli-auth" class="mcp-doc-section">
       <h2 class="mcp-section-title">Authentication</h2>
       <div class="mcp-section-surface space-y-4">
         <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
@@ -889,7 +889,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
     </section>
 
     {/* Ingest */}
-    <section id="cli-ingest">
+    <section id="cli-ingest" class="mcp-doc-section">
       <h2 class="mcp-section-title">Ingest</h2>
       <div class="mcp-section-surface space-y-6">
         <p class="mcp-body text-muted-foreground">
@@ -897,26 +897,28 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
         </p>
 
         {/* Modes table */}
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Flag</TableHead>
-              <TableHead>Mode</TableHead>
-              <TableHead>Description</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <For each={CLI_INGEST_MODES}>
-              {(mode) => (
-                <TableRow>
-                  <TableCell class="font-mono text-xs">{mode.flag}</TableCell>
-                  <TableCell class="font-medium">{mode.label}</TableCell>
-                  <TableCell class="text-muted-foreground">{mode.description}</TableCell>
-                </TableRow>
-              )}
-            </For>
-          </TableBody>
-        </Table>
+        <div class="mcp-table-wrap">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Flag</TableHead>
+                <TableHead>Mode</TableHead>
+                <TableHead>Description</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <For each={CLI_INGEST_MODES}>
+                {(mode) => (
+                  <TableRow>
+                    <TableCell class="font-mono text-xs">{mode.flag}</TableCell>
+                    <TableCell class="font-medium">{mode.label}</TableCell>
+                    <TableCell class="text-muted-foreground">{mode.description}</TableCell>
+                  </TableRow>
+                )}
+              </For>
+            </TableBody>
+          </Table>
+        </div>
 
         {/* Examples */}
         <div class="space-y-3">
@@ -934,7 +936,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
           <p class="mcp-body text-muted-foreground">
             {inlineCodeFromTicks("The `--research` flag accepts a JSON file with five optional sections. Run `lp ingest --generate-skeleton` for a complete template.")}
           </p>
-          <Accordion multiple={false} collapsible class="mcp-connected-group">
+          <Accordion multiple={false} collapsible class="mcp-connected-accordion">
             <For each={CLI_INGEST_RESEARCH_SECTIONS}>
               {(section) => (
                 <AccordionItem value={section.name} class="mcp-connected-item overflow-hidden">
@@ -960,30 +962,32 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
           <p class="mcp-body text-muted-foreground">
             CLI flags take precedence over research payload values.
           </p>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Flag</TableHead>
-                <TableHead>Description</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <For each={CLI_INGEST_FLAGS}>
-                {(row) => (
-                  <TableRow>
-                    <TableCell class="font-mono text-xs">{row.flag}</TableCell>
-                    <TableCell class="text-muted-foreground">{row.description}</TableCell>
-                  </TableRow>
-                )}
-              </For>
-            </TableBody>
-          </Table>
+          <div class="mcp-table-wrap">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Flag</TableHead>
+                  <TableHead>Description</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <For each={CLI_INGEST_FLAGS}>
+                  {(row) => (
+                    <TableRow>
+                      <TableCell class="font-mono text-xs">{row.flag}</TableCell>
+                      <TableCell class="text-muted-foreground">{row.description}</TableCell>
+                    </TableRow>
+                  )}
+                </For>
+              </TableBody>
+            </Table>
+          </div>
         </div>
       </div>
     </section>
 
     {/* Search */}
-    <section id="cli-search">
+    <section id="cli-search" class="mcp-doc-section">
       <h2 class="mcp-section-title">Search</h2>
       <div class="mcp-section-surface space-y-4">
         <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
