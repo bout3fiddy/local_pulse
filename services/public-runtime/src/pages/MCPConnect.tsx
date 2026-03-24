@@ -7,13 +7,6 @@ import {
   onCleanup,
 } from "solid-js";
 import { useAuth } from "@/stores/auth";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbSeparator,
-} from "@design-system/components/solidui/breadcrumb";
 import { Button } from "@design-system/components/solidui/button";
 import ModalShell from "@/components/ui/ModalShell";
 import { Header, Footer } from "@/components/layout";
@@ -324,19 +317,6 @@ export LP_API_URL="${cliApiUrl()}"
     <>
       <Header />
       <div class="mcp-flat mx-auto max-w-7xl px-4 md:px-12 py-8">
-        <div class="mb-6">
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbLink href="/">Local Pulse</BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator />
-              <BreadcrumbItem>
-                <BreadcrumbLink current>Developers</BreadcrumbLink>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
-        </div>
 
         <header class="mb-4">
           <h1 class="mcp-title font-semibold tracking-tight mb-3">
