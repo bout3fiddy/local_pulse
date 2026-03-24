@@ -11,6 +11,10 @@ beforeAll(() => {
       disconnect() {}
     } as unknown as typeof ResizeObserver;
   }
+  // Router calls el.scrollIntoView() on hash navigation; JSDOM lacks it.
+  if (!HTMLElement.prototype.scrollIntoView) {
+    HTMLElement.prototype.scrollIntoView = () => {};
+  }
 });
 import MCPConnect, {
   resolveActiveNavSection,
@@ -70,23 +74,23 @@ describe("resolveMcpDeployment", () => {
 
 describe("resolveActiveNavSection", () => {
   it("keeps hash target active at bottom when that target is visible", () => {
-    const sectionIds = ["overview", "errors", "faq"] as const;
+    const sectionIds = ["overview", "workflows", "faq"] as const;
     const sections = [
       { id: "overview", offsetTop: 254, isVisible: false },
-      { id: "errors", offsetTop: 4955, isVisible: true },
+      { id: "workflows", offsetTop: 4955, isVisible: true },
       { id: "faq", offsetTop: 5555, isVisible: true },
     ] as const;
 
     expect(
-      resolveActiveNavSection(sectionIds, sections, 4907, 900, 5807, "#errors"),
-    ).toBe("errors");
+      resolveActiveNavSection(sectionIds, sections, 4907, 900, 5807, "#workflows"),
+    ).toBe("workflows");
   });
 
   it("falls back to last section at bottom when hash target is not visible", () => {
-    const sectionIds = ["overview", "errors", "faq"] as const;
+    const sectionIds = ["overview", "workflows", "faq"] as const;
     const sections = [
       { id: "overview", offsetTop: 254, isVisible: false },
-      { id: "errors", offsetTop: 4955, isVisible: true },
+      { id: "workflows", offsetTop: 4955, isVisible: true },
       { id: "faq", offsetTop: 5555, isVisible: true },
     ] as const;
 
@@ -104,39 +108,23 @@ describe("resolveActiveNavSection", () => {
 });
 
 describe("MCPConnect", () => {
-  it("renders documentation-first layout and unauthenticated fallback", () => {
+  it("renders documentation-first layout with sidebar switcher", () => {
     renderMcpConnect();
 
     expect(
       screen.getByRole("heading", { name: /developer reference/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getAllByRole("button", {
-        name: /sign in for token/i,
-      }).length,
-    ).toBeGreaterThan(0);
-    expect(
-      screen.getByRole("heading", { name: /tool reference/i }),
+      screen.getByRole("heading", { name: /^overview$/i }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("navigation", { name: /mcp contents/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /contents/i }),
-    ).toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getAllByRole("button", {
-        name: /sign in for token/i,
-      })[0],
-    );
-    expect(
-      screen.getByRole("heading", { name: /cli token setup/i }),
+      screen.getByRole("button", { name: /^mcp api$/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(
-        /sign in from the website header, then open this dialog and click the button/i,
-      ),
+      screen.getByRole("button", { name: /^cli$/i }),
     ).toBeInTheDocument();
   });
 
@@ -146,54 +134,6 @@ describe("MCPConnect", () => {
     expect(snippets.length).toBeGreaterThan(0);
     for (const snippet of snippets) {
       expect(snippet.className).toContain("w-full");
-    }
-  });
-
-  it("restores scroll position after toggling message envelope details", () => {
-    renderMcpConnect();
-
-    vi.useFakeTimers();
-
-    const originalScrollYDescriptor = Object.getOwnPropertyDescriptor(
-      window,
-      "scrollY",
-    );
-    let mockedScrollY = 720;
-
-    Object.defineProperty(window, "scrollY", {
-      configurable: true,
-      get: () => mockedScrollY,
-    });
-
-    const scrollToSpy = vi
-      .spyOn(window, "scrollTo")
-      .mockImplementation((options: ScrollToOptions | number, y?: number) => {
-        if (typeof options === "object" && options !== null) {
-          mockedScrollY = Number(options.top ?? mockedScrollY);
-          return;
-        }
-        if (typeof y === "number") {
-          mockedScrollY = y;
-        }
-      });
-
-    try {
-      fireEvent.click(
-        screen.getByRole("button", { name: /show message envelope example/i }),
-      );
-      mockedScrollY = 0;
-
-      vi.advanceTimersByTime(400);
-
-      expect(scrollToSpy).toHaveBeenCalledWith({
-        top: 720,
-        left: 0,
-        behavior: "auto",
-      });
-    } finally {
-      if (originalScrollYDescriptor) {
-        Object.defineProperty(window, "scrollY", originalScrollYDescriptor);
-      }
     }
   });
 
@@ -226,11 +166,17 @@ describe("MCPConnect", () => {
       });
 
     try {
+      // Navigate to Tools section via sidebar nav
+      fireEvent.click(screen.getByRole("link", { name: /tool reference/i }));
+
       fireEvent.click(
-        screen.getByRole("button", { name: /lp\.search\.events/i }),
+        screen.getByRole("button", { name: /localpulse\.search\.events/i }),
       );
       mockedScrollY = 0;
       vi.advanceTimersByTime(400);
+
+      // Navigate to FAQ section via sidebar nav
+      fireEvent.click(screen.getByRole("link", { name: /faq/i }));
 
       fireEvent.click(
         screen.getByRole("button", { name: /can mcp submit events\?/i }),

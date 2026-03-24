@@ -84,6 +84,15 @@
     overflow: visible;
   }
 
+  html.mcp-flat-page {
+    background-color: #F7F2ED;
+  }
+
+  body.mcp-flat-page {
+    background-color: #F7F2ED;
+    background: #F7F2ED;
+  }
+
   /* Doc surfaces use a subtle radius matching LP --radius-sm */
   .mcp-flat-page .mcp-flat :is(.mcp-code, .mcp-table-wrap, .mcp-connected-accordion, .mcp-connected-group) {
     border-radius: 6px;
@@ -843,11 +852,44 @@
     line-height: 1.4;
   }
 
+  /* Sidebar tab switcher (MCP API / CLI) */
+  .mcp-flat .mcp-sidebar-switcher {
+    display: flex;
+    gap: 16px;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid hsl(var(--border));
+  }
+
+  .mcp-flat .mcp-sidebar-switcher-tab {
+    font-family: var(--font-mono), monospace;
+    font-size: 11px;
+    font-weight: 500;
+    color: #8A7E74;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    transition: color 150ms ease-out;
+  }
+
+  .mcp-flat .mcp-sidebar-switcher-tab:hover {
+    color: hsl(var(--foreground));
+  }
+
+  .mcp-flat .mcp-sidebar-switcher-tab[data-active="true"] {
+    font-weight: 600;
+    color: var(--color-action-primary);
+  }
+
   .mcp-flat .mcp-sidebar-link {
-    border: 1px solid transparent;
+    border: none;
     color: hsl(var(--sidebar-foreground));
     background: transparent;
-    border-radius: 6px;
+    border-radius: 8px;
+    padding: 6px 10px;
     transition: background-color 150ms ease-out, color 150ms ease-out;
   }
 
@@ -858,9 +900,9 @@
 
   .mcp-flat .mcp-sidebar-link-active,
   .mcp-flat .mcp-doc-left a[aria-current='location'] {
-    border: 1px solid transparent;
-    border-left: 3px solid var(--color-action-primary);
-    padding-left: calc(0.5rem - 2px);
+    border: none;
+    padding: 6px 10px;
+    border-radius: 8px;
     background: rgba(178, 73, 31, 0.06);
     color: var(--color-action-primary);
     font-weight: 600;

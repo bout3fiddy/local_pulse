@@ -22,11 +22,6 @@ import {
 } from "@design-system/components/solidui/callout";
 import { Card, CardContent } from "@design-system/components/solidui/card";
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@design-system/components/solidui/collapsible";
-import {
   Table,
   TableBody,
   TableCell,
@@ -45,7 +40,6 @@ import {
   ERROR_POINTS,
   FAQ_ACCORDION_ITEMS,
   LIMIT_ROWS,
-  NAV_ITEMS,
   OVERVIEW_USAGE_EXAMPLES,
   QUICKSTART_SNIPPETS,
   type SnippetKey,
@@ -323,8 +317,6 @@ export type McpDocSectionsProps = {
   deployment: Accessor<McpDeploymentInfo>;
   serverUrl: Accessor<string>;
   envExample: Accessor<string>;
-  mobileContentsOpen: Accessor<boolean>;
-  setMobileContentsOpen: (value: boolean) => void;
   transportEnvelopeOpen: Accessor<boolean>;
   setTransportEnvelopeOpen: (
     value: boolean | ((prev: boolean) => boolean),
@@ -350,52 +342,8 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
 
   return (
     <>
-      <div class="mb-5 md:hidden">
-        <Collapsible
-          open={props.mobileContentsOpen()}
-          onOpenChange={props.setMobileContentsOpen}
-        >
-          <CollapsibleTrigger class="inline-flex h-10 w-full items-center justify-between gap-2 border border-input px-4 py-2 text-sm font-medium text-foreground ring-offset-background transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-            Contents
-            <span class="text-xs text-muted-foreground">
-              {props.mobileContentsOpen() ? "Hide" : "Show"}
-            </span>
-          </CollapsibleTrigger>
-          <CollapsibleContent class="mt-2 border border-border bg-background p-3">
-            <nav aria-label="Mobile page contents">
-              <ul class="space-y-1">
-                <For each={NAV_ITEMS}>
-                  {(item) => (
-                    <li>
-                      <a
-                        href={`#${item.id}`}
-                        class={`mcp-sidebar-link block px-2 py-1.5 text-sm ${
-                          props.activeSection() === item.id
-                            ? "mcp-sidebar-link-active"
-                            : ""
-                        }`}
-                        aria-current={
-                          props.activeSection() === item.id
-                            ? "location"
-                            : undefined
-                        }
-                        onClick={() => {
-                          props.setActiveSection(item.id);
-                          props.setMobileContentsOpen(false);
-                        }}
-                      >
-                        {item.label}
-                      </a>
-                    </li>
-                  )}
-                </For>
-              </ul>
-            </nav>
-          </CollapsibleContent>
-        </Collapsible>
-      </div>
-
-      <section id="overview" class="mcp-doc-section">
+      <Show when={props.activeSection() === "overview"}>
+      <section id="overview">
         <h2 class="mcp-section-title">Overview</h2>
         <p class="mcp-body">
           Local Pulse MCP exposes read-only event discovery
@@ -464,8 +412,10 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
           </p>
         </div>
       </section>
+      </Show>
 
-      <section id="quickstart" class="mcp-doc-section">
+      <Show when={props.activeSection() === "quickstart"}>
+      <section id="quickstart">
         <h2 class="mcp-section-title">Quickstart</h2>
         <p class="mcp-body">Use this order for first-time setup.</p>
         <div class="mcp-section-surface space-y-5">
@@ -559,8 +509,10 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
           </div>
         </div>
       </section>
+      </Show>
 
-      <section id="tools" class="mcp-doc-section">
+      <Show when={props.activeSection() === "tools"}>
+      <section id="tools">
         <h2 class="mcp-section-title">Tools</h2>
         <p class="mcp-body">
           Complete MCP v1 tool catalog. Expand each tool for arguments, notes, and limits.
@@ -633,8 +585,10 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
           </Accordion>
         </div>
       </section>
+      </Show>
 
-      <section id="workflows" class="mcp-doc-section">
+      <Show when={props.activeSection() === "workflows"}>
+      <section id="workflows">
         <h2 class="mcp-section-title">Workflow Recipes</h2>
         <div class="mcp-section-surface space-y-4">
           <div class="grid gap-5">
@@ -673,8 +627,10 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
           </ul>
         </div>
       </section>
+      </Show>
 
-      <section id="faq" class="mcp-doc-section">
+      <Show when={props.activeSection() === "faq"}>
+      <section id="faq">
         <h2 class="mcp-section-title">FAQ</h2>
         <div class="mcp-section-surface">
           <Accordion collapsible class="mcp-connected-accordion w-full">
@@ -726,6 +682,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
           </Accordion>
         </div>
       </section>
+      </Show>
     </>
   );
 };
@@ -735,6 +692,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
 // ---------------------------------------------------------------------------
 
 type CliDocSectionsProps = {
+  activeSection: Accessor<string>;
   runWithoutScrollJump: (action: () => void) => void;
 };
 
@@ -746,7 +704,8 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
     </p>
 
     {/* Install */}
-    <section id="cli-install" class="mcp-doc-section">
+    <Show when={props.activeSection() === "cli-install"}>
+    <section id="cli-install">
       <h2 class="mcp-section-title">Install</h2>
       <div class="mcp-section-surface space-y-4">
         <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
@@ -761,9 +720,11 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
         />
       </div>
     </section>
+    </Show>
 
     {/* Authentication */}
-    <section id="cli-auth" class="mcp-doc-section">
+    <Show when={props.activeSection() === "cli-auth"}>
+    <section id="cli-auth">
       <h2 class="mcp-section-title">Authentication</h2>
       <div class="mcp-section-surface space-y-4">
         <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
@@ -778,9 +739,11 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
         />
       </div>
     </section>
+    </Show>
 
     {/* Ingest */}
-    <section id="cli-ingest" class="mcp-doc-section">
+    <Show when={props.activeSection() === "cli-ingest"}>
+    <section id="cli-ingest">
       <h2 class="mcp-section-title">Ingest</h2>
       <div class="mcp-section-surface space-y-6">
         <p class="mcp-body text-muted-foreground">
@@ -876,9 +839,11 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
         </div>
       </div>
     </section>
+    </Show>
 
     {/* Search */}
-    <section id="cli-search" class="mcp-doc-section">
+    <Show when={props.activeSection() === "cli-search"}>
+    <section id="cli-search">
       <h2 class="mcp-section-title">Search</h2>
       <div class="mcp-section-surface space-y-4">
         <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
@@ -893,5 +858,6 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
         />
       </div>
     </section>
+    </Show>
   </>
 );

@@ -97,7 +97,7 @@ describe('CodeSnippet', () => {
 });
 
 describe('McpDocSections', () => {
-  const createTestProps = () => {
+  const createTestProps = (sectionId = 'overview') => {
     const [activeSnippet, setActiveSnippet] = createSignal<SnippetKey>('initialize');
     const deployment: McpDeploymentInfo = {
       environment: 'local',
@@ -106,15 +106,13 @@ describe('McpDocSections', () => {
     };
 
     return {
-      activeSection: () => 'overview',
+      activeSection: () => sectionId,
       setActiveSection: vi.fn(),
       activeSnippet,
       setActiveSnippet,
       deployment: () => deployment,
       serverUrl: () => 'http://localhost:3000/mcp',
       envExample: () => 'export LOCAL_PULSE_MCP_URL="http://localhost:3000/mcp"',
-      mobileContentsOpen: () => false,
-      setMobileContentsOpen: vi.fn(),
       transportEnvelopeOpen: () => false,
       setTransportEnvelopeOpen: vi.fn(),
       startupChecklistOpen: () => false,
@@ -123,61 +121,29 @@ describe('McpDocSections', () => {
     };
   };
 
-  it('renders all documentation sections', () => {
-    render(() => <McpDocSections {...createTestProps()} />);
-
+  it('renders active documentation section', () => {
+    render(() => <McpDocSections {...createTestProps('overview')} />);
     expect(screen.getByRole('heading', { name: /^overview$/i })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /^quickstart$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /^tools$/i })).not.toBeInTheDocument();
+  });
+
+  it('renders quickstart section when active', () => {
+    render(() => <McpDocSections {...createTestProps('quickstart')} />);
     expect(screen.getByRole('heading', { name: /^quickstart$/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /^authentication$/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /^transport protocol$/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /^tool reference$/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /^workflow recipes$/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /limits/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /errors/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /^security model$/i })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /^faq$/i })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /^overview$/i })).not.toBeInTheDocument();
   });
 
-  it('renders section elements with correct ids for scroll spy', () => {
-    const { container } = render(() => <McpDocSections {...createTestProps()} />);
-
-    const expectedIds = [
-      'overview',
-      'quickstart',
-      'auth',
-      'transport',
-      'tools',
-      'workflows',
-      'limits',
-      'errors',
-      'security',
-      'faq',
-    ];
-
-    for (const id of expectedIds) {
-      expect(container.querySelector(`#${id}`)).toBeTruthy();
-    }
+  it('renders tools section when active', () => {
+    render(() => <McpDocSections {...createTestProps('tools')} />);
+    expect(screen.getByRole('heading', { name: /^tools$/i })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /^overview$/i })).not.toBeInTheDocument();
   });
 
-  it('renders mobile contents navigation', () => {
-    render(() => <McpDocSections {...createTestProps()} />);
-
-    expect(screen.getByRole('button', { name: /contents/i })).toBeInTheDocument();
-  });
-
-  it('renders transport toggle button', () => {
-    render(() => <McpDocSections {...createTestProps()} />);
-
-    expect(
-      screen.getByRole('button', { name: /show message envelope example/i }),
-    ).toBeInTheDocument();
-  });
-
-  it('renders startup checklist toggle button', () => {
-    render(() => <McpDocSections {...createTestProps()} />);
-
-    expect(
-      screen.getByRole('button', { name: /show common startup issues/i }),
-    ).toBeInTheDocument();
+  it('renders active section element with correct id', () => {
+    const { container } = render(() => <McpDocSections {...createTestProps('overview')} />);
+    expect(container.querySelector('#overview')).toBeTruthy();
+    expect(container.querySelector('#quickstart')).toBeFalsy();
+    expect(container.querySelector('#tools')).toBeFalsy();
   });
 });
