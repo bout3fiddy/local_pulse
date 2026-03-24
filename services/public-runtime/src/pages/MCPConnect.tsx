@@ -323,7 +323,7 @@ export LP_API_URL="${cliApiUrl()}"
   return (
     <>
       <Header />
-      <div class="mcp-flat mx-auto max-w-7xl px-4 py-8">
+      <div class="mcp-flat mx-auto max-w-7xl px-4 md:px-12 py-8">
         <div class="mb-6">
           <Breadcrumb>
             <BreadcrumbList>
