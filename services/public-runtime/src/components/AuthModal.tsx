@@ -7,11 +7,14 @@ import { buildModalSurfaceClass } from '@/components/ui/modalPrimitives';
 interface AuthModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  title?: string;
+  /** Optional mobile-only context line (e.g. "to publish your event"). */
   titleSuffix?: string;
-  description?: string;
 }
 
+/**
+ * Auth modal intentionally has no title — the SIGN IN button inside
+ * AuthPanel is self-explanatory and a heading would be redundant.
+ */
 function AuthModal(props: AuthModalProps) {
   const isMobile = useMobile();
   const contentClass = () =>
@@ -20,7 +23,6 @@ function AuthModal(props: AuthModalProps) {
       mobileSheet: true,
       scrollable: false,
     });
-  const title = () => props.title ?? 'Sign in';
   const mobileContext = () => (isMobile() ? props.titleSuffix : undefined);
 
   return (
@@ -28,26 +30,12 @@ function AuthModal(props: AuthModalProps) {
       <div class="modal-sheet-handle" aria-hidden="true" />
       <div class="flex items-center justify-between px-5 py-4">
         <div class="min-w-0 flex-1 pr-4">
-          <Show
-            when={!isMobile()}
-            fallback={(
-              <Show when={mobileContext()}>
-                {(context) => (
-                  <p class="m-0 font-mono text-[0.8125rem] leading-6 text-fg-tertiary">
-                    {context()}
-                  </p>
-                )}
-              </Show>
+          <Show when={mobileContext()}>
+            {(context) => (
+              <p class="m-0 font-mono text-[0.8125rem] leading-6 text-fg-tertiary">
+                {context()}
+              </p>
             )}
-          >
-            <h2 class="modal-section-title">
-              {title()}
-              <Show when={props.titleSuffix}>
-                <span class="ml-2 font-normal normal-case text-fg-secondary">
-                  {props.titleSuffix}
-                </span>
-              </Show>
-            </h2>
           </Show>
         </div>
         <button
@@ -57,11 +45,6 @@ function AuthModal(props: AuthModalProps) {
           aria-label="Close"
         />
       </div>
-      <Show when={props.description}>
-        <p class="modal-subtitle">
-          {props.description}
-        </p>
-      </Show>
       <AuthPanel />
     </ModalShell>
   );
