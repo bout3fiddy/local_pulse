@@ -1,6 +1,7 @@
 import {
   createMemo,
   createResource,
+  createSignal,
   For,
   Show,
   Suspense,
@@ -104,6 +105,7 @@ export const CodeSnippet = (props: {
 }) => {
   const lang = createMemo<CodeLang>(() => props.lang ?? "bash");
   const copyable = createMemo(() => props.copyable ?? true);
+  const [copied, setCopied] = createSignal(false);
   const [html] = createResource(
     () => ({ code: props.code, lang: lang() }),
     async ({ code, lang }) => {
@@ -114,6 +116,14 @@ export const CodeSnippet = (props: {
       });
     },
   );
+
+  const handleCopy = () => {
+    props.runWithoutScrollJump(() => {
+      void copyMcpText(props.code, `${props.label ?? "Snippet"} copied.`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    });
+  };
 
   return (
     <div
@@ -126,13 +136,9 @@ export const CodeSnippet = (props: {
           variant="secondary"
           class="mcp-code-copy-button"
           aria-label={`Copy ${props.label ?? "snippet"}`}
-          onClick={() =>
-            props.runWithoutScrollJump(() => {
-              void copyMcpText(props.code, `${props.label ?? "Snippet"} copied.`);
-            })
-          }
+          onClick={handleCopy}
         >
-          Copy
+          {copied() ? "Copied!" : "Copy"}
         </Button>
       </Show>
       <Suspense
@@ -854,6 +860,11 @@ type CliDocSectionsProps = {
 
 export const CliDocSections = (props: CliDocSectionsProps) => (
   <>
+    {/* Intro */}
+    <p class="mcp-body text-muted-foreground mb-4">
+      {inlineCodeFromTicks("The `lp` CLI handles event poster ingestion and search from your terminal. It talks to the same production API as the website.")}
+    </p>
+
     {/* Install */}
     <section id="cli-install" class="mcp-doc-section">
       <h2 class="mcp-section-title">Install</h2>

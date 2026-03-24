@@ -315,8 +315,11 @@ export LP_API_URL="${cliApiUrl()}"
 
   return (
     <>
+      <a href="#main-content" class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:bg-background focus:text-foreground focus:rounded focus:shadow-lg">
+        Skip to content
+      </a>
       <Header />
-      <div class="mcp-flat mx-auto max-w-7xl px-4 md:px-12 py-8">
+      <div class="mcp-flat mx-auto max-w-7xl px-4 md:px-12 py-8" id="main-content">
 
         <header class="mb-4">
           <h1 class="mcp-title font-semibold tracking-tight mb-3">
@@ -427,7 +430,7 @@ export LP_API_URL="${cliApiUrl()}"
 
           <TabsContent value="mcp">
             <div class="grid grid-cols-1 items-start gap-6 md:grid-cols-[13rem_minmax(0,1fr)] lg:grid-cols-[14rem_minmax(0,1fr)]">
-              <aside class="mcp-doc-left hidden border border-border p-4 sm:p-5 md:block">
+              <aside class="mcp-doc-left hidden p-4 sm:p-5 md:block">
                 <div class="space-y-3">
                   <p class="text-xs font-semibold tracking-wide uppercase">
                     Contents
@@ -482,7 +485,7 @@ export LP_API_URL="${cliApiUrl()}"
 
           <TabsContent value="cli">
             <div class="grid grid-cols-1 items-start gap-6 md:grid-cols-[13rem_minmax(0,1fr)] lg:grid-cols-[14rem_minmax(0,1fr)]">
-              <aside class="mcp-doc-left hidden border border-border p-4 sm:p-5 md:block">
+              <aside class="mcp-doc-left hidden p-4 sm:p-5 md:block">
                 <div class="space-y-3">
                   <p class="text-xs font-semibold tracking-wide uppercase">
                     Contents

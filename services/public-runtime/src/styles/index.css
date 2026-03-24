@@ -198,6 +198,11 @@
     max-width: 52rem;
   }
 
+  /* Prose elements get tighter line-length; tables and code blocks keep full width */
+  .mcp-flat .mcp-doc-main :is(p, li, .mcp-body) {
+    max-width: 44rem;
+  }
+
   /* Dev page pill-chip tabs — matches landing page filter chip pattern */
   .mcp-flat .mcp-dev-tabs {
     position: relative;
@@ -271,6 +276,28 @@
       width 280ms var(--ease-spring);
   }
 
+  /* Tab content entrance animation */
+  @keyframes mcp-tab-enter {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .mcp-flat .mcp-shell [role='tabpanel'] > * {
+    animation: mcp-tab-enter 150ms ease-out;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mcp-flat .mcp-shell [role='tabpanel'] > * {
+      animation: none;
+    }
+  }
+
   @media (min-width: 768px) {
     .mcp-flat .mcp-doc-left {
       position: sticky;
@@ -288,7 +315,14 @@
     padding-top: var(--mcp-section-space);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 0.75rem;
+    gap: 1rem;
+  }
+
+  /* Tighter coupling between headings and their intro text */
+  .mcp-flat .mcp-section-title + p,
+  .mcp-flat .mcp-section-title + .mcp-body,
+  .mcp-flat .mcp-subsection-title + p {
+    margin-top: -0.5rem;
   }
 
   .mcp-flat .mcp-doc-section:first-child {
@@ -371,6 +405,14 @@
 
   .mcp-flat .mcp-doc-main table td.font-semibold {
     font-weight: 600;
+  }
+
+  .mcp-flat .mcp-doc-main table tbody tr {
+    transition: background 100ms ease;
+  }
+
+  .mcp-flat .mcp-doc-main table tbody tr:hover {
+    background: rgba(31, 24, 20, 0.02);
   }
 
   .mcp-flat .mcp-doc-main :is(button, [role='button'], [role='tab']) {
@@ -763,12 +805,29 @@
     line-height: 1;
     border-radius: var(--radius);
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    opacity: 0;
+    transition: opacity 150ms ease-out, background 150ms ease-out;
+  }
+
+  /* Show on hover (desktop), always visible on touch devices */
+  .mcp-flat .mcp-code:hover .mcp-code-copy-button,
+  .mcp-flat .mcp-code-copy-button:focus-visible {
+    opacity: 1;
+  }
+
+  @media (hover: none) {
+    .mcp-flat .mcp-code-copy-button {
+      opacity: 1;
+    }
   }
 
   .mcp-flat .mcp-code-copy-button:hover {
     background: hsl(var(--muted));
     color: hsl(var(--foreground));
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  }
+
+  .mcp-flat .mcp-code-copy-button:active {
+    transform: scale(0.97);
   }
 
   .mcp-flat .mcp-doc-left a,
@@ -781,12 +840,13 @@
     border: 1px solid transparent;
     color: hsl(var(--sidebar-foreground));
     background: transparent;
-    transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
+    border-radius: 6px;
+    transition: background-color 150ms ease-out, color 150ms ease-out;
   }
 
   .mcp-flat .mcp-sidebar-link:hover {
     color: hsl(var(--foreground));
-    background: transparent;
+    background: rgba(31, 24, 20, 0.03);
   }
 
   .mcp-flat .mcp-sidebar-link-active,
@@ -860,6 +920,11 @@
     font-size: var(--mcp-fs-sm);
     font-weight: 600;
     line-height: 1.4;
+    transition: background 150ms ease-out;
+  }
+
+  .mcp-flat .mcp-doc-main .mcp-connected-trigger[data-expanded] {
+    background: rgba(31, 24, 20, 0.02);
   }
 
   .mcp-flat .mcp-doc-main .mcp-faq-trigger {
