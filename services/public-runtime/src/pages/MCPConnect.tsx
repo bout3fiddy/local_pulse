@@ -323,7 +323,7 @@ export LP_API_URL="${cliApiUrl()}"
   return (
     <>
       <Header />
-      <div class="mcp-flat mx-auto max-w-5xl px-4 py-8">
+      <div class="mcp-flat mx-auto max-w-7xl px-4 py-8">
         <div class="mb-6">
           <Breadcrumb>
             <BreadcrumbList>
@@ -338,42 +338,41 @@ export LP_API_URL="${cliApiUrl()}"
           </Breadcrumb>
         </div>
 
-        <header class="mb-6 space-y-4">
-          <div class="space-y-3">
-            <h1 class="mcp-title font-semibold tracking-tight">
-              Developer Reference
-            </h1>
-            <p class="mcp-body text-muted-foreground max-w-[40rem]">
+        <header class="mb-4">
+          <h1 class="mcp-title font-semibold tracking-tight mb-3">
+            Developer Reference
+          </h1>
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <p class="mcp-body text-muted-foreground max-w-[32rem]">
               Connect MCP clients for read-only event discovery, or use the
               <code>lp</code> CLI to ingest and manage event posters.
             </p>
-          </div>
-
-          <div class="flex flex-wrap gap-3">
-            <Button
-              class="mcp-token-cta"
-              onClick={() =>
-                runWithoutScrollJump(() => setTokenDialogOpen(true))
-              }
-            >
-              {isAuthenticated()
-                ? "Open CLI Token Setup"
-                : "Sign In Then Open CLI Token Setup"}
-            </Button>
-            <Button
-              class="mcp-token-cta-secondary"
-              title="Copy instructions for your LLM agent to familiarize it with the MCP server and its features."
-              onClick={() =>
-                runWithoutScrollJump(() => {
-                  void copyMcpText(
-                    llmInstructionsMarkdown(),
-                    "LLM instructions copied.",
-                  );
-                })
-              }
-            >
-              Copy LLM Instructions
-            </Button>
+            <div class="flex flex-wrap gap-2 flex-shrink-0">
+              <Button
+                class="mcp-token-cta"
+                onClick={() =>
+                  runWithoutScrollJump(() => setTokenDialogOpen(true))
+                }
+              >
+                {isAuthenticated()
+                  ? "CLI Token Setup"
+                  : "Sign In for Token"}
+              </Button>
+              <Button
+                class="mcp-token-cta-secondary"
+                title="Copy instructions for your LLM agent to familiarize it with the MCP server and its features."
+                onClick={() =>
+                  runWithoutScrollJump(() => {
+                    void copyMcpText(
+                      llmInstructionsMarkdown(),
+                      "LLM instructions copied.",
+                    );
+                  })
+                }
+              >
+                Copy LLM Instructions
+              </Button>
+            </div>
           </div>
         </header>
 

@@ -112,7 +112,7 @@ describe("MCPConnect", () => {
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole("button", {
-        name: /sign in then open cli token setup/i,
+        name: /sign in for token/i,
       }).length,
     ).toBeGreaterThan(0);
     expect(
@@ -127,7 +127,7 @@ describe("MCPConnect", () => {
 
     fireEvent.click(
       screen.getAllByRole("button", {
-        name: /sign in then open cli token setup/i,
+        name: /sign in for token/i,
       })[0],
     );
     expect(
