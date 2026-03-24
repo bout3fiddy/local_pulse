@@ -167,7 +167,7 @@ function StepCrop(props: StepCropProps) {
               src={props.state.previewUrl!}
               alt="Crop preview"
               class="max-h-full max-w-full object-contain"
-              style={{ display: cropperActive() ? 'block' : 'block' }}
+              style={{ display: 'block' }}
             />
           </div>
         </Show>

@@ -1,4 +1,4 @@
-import { createSignal, createEffect, onCleanup } from 'solid-js';
+import { createSignal, onMount, onCleanup } from 'solid-js';
 
 const MESSAGES = [
   'parsing posters',
@@ -26,7 +26,7 @@ function EnrichmentProgress() {
   const [dots, setDots] = createSignal('');
   const [isExiting, setIsExiting] = createSignal(false);
 
-  createEffect(() => {
+  onMount(() => {
     const dotInterval = setInterval(() => {
       setDots((prev) => (prev.length >= 3 ? '' : prev + '.'));
     }, DOT_ANIMATION_MS);

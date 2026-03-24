@@ -271,7 +271,7 @@ function OnboardingModal(props: OnboardingModalProps) {
                 />
               </div>
 
-              <div class="onboarding-field" style={{ "padding-top": "20px" }}>
+              <div class="onboarding-field pt-5">
                 <label class="onboarding-label" for="display-name">
                   Display name <span class="onboarding-required">*</span>
                 </label>

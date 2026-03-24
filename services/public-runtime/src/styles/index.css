@@ -137,6 +137,7 @@
     font-size: var(--mcp-fs-h2);
     line-height: var(--mcp-lh-heading);
     font-family: var(--font-mono), monospace;
+    text-wrap: balance;
   }
 
   .mcp-flat .mcp-subsection-title {
@@ -144,6 +145,7 @@
     font-weight: 600;
     line-height: 1.25;
     font-family: var(--font-mono), monospace;
+    text-wrap: balance;
   }
 
   .mcp-flat .mcp-body {
