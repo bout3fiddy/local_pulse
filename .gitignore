@@ -163,6 +163,9 @@ fonts/
 !libs/web/design-system/assets/fonts/Chivo-SemiBold.woff2
 !libs/web/design-system/assets/fonts/GeistMono-Regular.woff2
 !libs/web/design-system/assets/fonts/GeistMono-Bold.woff2
+!services/public-runtime/public/images/
+!services/public-runtime/public/images/about/
+!services/public-runtime/public/images/about/*
 
 # =============================================================================
 # Jupyter
