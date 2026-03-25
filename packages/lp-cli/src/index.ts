@@ -1,3 +1,4 @@
+#!/usr/bin/env bun
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 
@@ -26,9 +27,11 @@ import {
   uploadPoster,
   createDraft,
   uploadDraftMedia,
+  detectMediaType,
 } from "./lib/upload-client";
+import packageJson from "../package.json";
 
-const VERSION = "0.1.0";
+const VERSION = packageJson.version;
 
 void main(process.argv.slice(2));
 
@@ -175,7 +178,19 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
 
   // Default: draft flow
   const draft = await runDraftIngest(apiUrl, token, file, uploadOptions);
-  printDraftResult(draft);
+  printDraftResult(draft, apiUrl);
+}
+
+async function validateFilePaths(primaryFile: string, extraMedia?: string[]): Promise<void> {
+  const { existsSync } = await import("node:fs");
+  const missing: string[] = [];
+  if (!existsSync(primaryFile)) missing.push(primaryFile);
+  for (const p of extraMedia ?? []) {
+    if (!existsSync(p)) missing.push(p);
+  }
+  if (missing.length) {
+    throw new Error(`File(s) not found: ${missing.join(", ")}`);
+  }
 }
 
 async function runDraftIngest(
@@ -184,13 +199,15 @@ async function runDraftIngest(
   primaryFile: string,
   options: Pick<import("./lib/upload-client").IngestUploadOptions, "extraMedia" | "urls" | "city" | "venuePlaceId" | "context" | "ticketUrl" | "title" | "datetime" | "venue">,
 ): Promise<DraftResult> {
+  await validateFilePaths(primaryFile, options.extraMedia);
+
   stdout.write("Creating draft...\n");
   const draft = await createDraft(apiUrl, token, options);
 
   stdout.write(`Draft created: ${draft.id}\n`);
   stdout.write("Uploading primary media...\n");
   await uploadDraftMedia(apiUrl, token, draft.id, primaryFile, {
-    mediaType: "image",
+    mediaType: detectMediaType(primaryFile),
     sortOrder: 0,
     isPrimary: true,
   });
@@ -199,7 +216,7 @@ async function runDraftIngest(
     for (const [index, path] of options.extraMedia.entries()) {
       stdout.write(`Uploading extra media ${index + 1}...\n`);
       await uploadDraftMedia(apiUrl, token, draft.id, path, {
-        mediaType: "image",
+        mediaType: detectMediaType(path),
         sortOrder: index + 1,
         isPrimary: false,
       });
@@ -209,10 +226,11 @@ async function runDraftIngest(
   return draft;
 }
 
-function printDraftResult(draft: DraftResult): void {
+function printDraftResult(draft: DraftResult, apiUrl: string): void {
+  const baseUrl = apiUrl.replace(/\/api\/?$/, "").replace(/\/$/, "");
   stdout.write(`\nDraft saved: ${draft.id}\n`);
   stdout.write("Open the publish dashboard to review and submit:\n");
-  stdout.write(`  https://localpulse.nl/publish/edit/${draft.id}\n`);
+  stdout.write(`  ${baseUrl}/publish/edit/${draft.id}\n`);
 }
 
 function printIngestResult(result: UploadPosterResult): void {

@@ -181,7 +181,7 @@ function setOptionalField(form: FormData, key: string, value: string | undefined
   }
 }
 
-function detectMediaType(path: string): "image" | "video" {
+export function detectMediaType(path: string): "image" | "video" {
   const extension = extname(path).toLowerCase();
   return VIDEO_EXTENSIONS.has(extension) ? "video" : "image";
 }
@@ -278,6 +278,7 @@ export async function createDraft(
   if (options.ticketUrl) body.ticket_url = options.ticketUrl;
   if (options.city) body.location_hint = options.city;
   if (options.context) body.extra_context = options.context;
+  if (options.venuePlaceId) body.venue_place_id = options.venuePlaceId;
   if (options.title || options.datetime || options.venue) {
     body.metadata = {
       ...(options.title ? { event_title: options.title } : {}),

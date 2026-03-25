@@ -25,7 +25,6 @@ interface UseSlidingIndicatorOptions<T extends string> {
 interface UseSlidingIndicatorResult<T extends string> {
   indicatorPos: Accessor<IndicatorPosition>;
   isReady: Accessor<boolean>;
-  shouldAnimate: Accessor<boolean>;
   coveredKeys: Accessor<ReadonlySet<T>>;
   setContainerRef: (el: HTMLElement) => void;
   setIndicatorRef: (el: HTMLElement) => void;
@@ -158,7 +157,6 @@ export function useSlidingIndicator<T extends string>(
 
   const [indicatorPos, setIndicatorPos] = createSignal<IndicatorPosition>({ left: 0, width: 0 });
   const [isReady, setIsReady] = createSignal(false);
-  const [shouldAnimate, setShouldAnimate] = createSignal(false);
   const [coveredKeys, setCoveredKeys] = createSignal<ReadonlySet<T>>(new Set<T>());
 
   const updateIndicator = () => {
@@ -220,8 +218,6 @@ export function useSlidingIndicator<T extends string>(
     const key = options.activeKey();
 
     if (prevKey !== undefined && prevKey !== key && isReady()) {
-      setShouldAnimate(true);
-
       const keys = options.orderedKeys();
       const fromIdx = keys.indexOf(prevKey);
       const toIdx = keys.indexOf(key);
@@ -313,7 +309,6 @@ export function useSlidingIndicator<T extends string>(
   return {
     indicatorPos,
     isReady,
-    shouldAnimate,
     coveredKeys,
     setContainerRef,
     setIndicatorRef: setIndicatorRefFn,

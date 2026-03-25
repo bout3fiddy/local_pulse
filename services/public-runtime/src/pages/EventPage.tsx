@@ -1,4 +1,4 @@
-import { Show, For, Switch, Match, createEffect, createMemo, createResource, createSignal, onCleanup } from 'solid-js';
+import { Show, For, createEffect, createMemo, createResource, createSignal, onCleanup } from 'solid-js';
 import { useParams, useNavigate, A } from '@solidjs/router';
 import type { EventDetail, EventSummary, Entity, PosterMedia } from '@/types/event';
 import { fetchEventDetailBySlug, fetchEvents, patchEntity, addEntity, removeEntity } from '@/lib/api/events';
@@ -1403,11 +1403,9 @@ function EventPage() {
                     })()}
                   </Show>
                   <Show when={!editSession.isEditing()}>
-                    <Switch>
-                      <Match when={detail()?.event.is_cancelled}><span class="event-page-status-badge event-page-status-badge--cancelled">Cancelled</span></Match>
-                      <Match when={detail()?.event.is_sold_out}><span class="event-page-status-badge event-page-status-badge--sold-out">Sold Out</span></Match>
-                      <Match when={detail()?.event.is_postponed}><span class="event-page-status-badge event-page-status-badge--postponed">Postponed</span></Match>
-                    </Switch>
+                    <Show when={detail()?.event.is_cancelled}><span class="event-page-status-badge event-page-status-badge--cancelled">Cancelled</span></Show>
+                    <Show when={detail()?.event.is_sold_out}><span class="event-page-status-badge event-page-status-badge--sold-out">Sold Out</span></Show>
+                    <Show when={detail()?.event.is_postponed}><span class="event-page-status-badge event-page-status-badge--postponed">Postponed</span></Show>
                   </Show>
                 </div>
               </Show>
