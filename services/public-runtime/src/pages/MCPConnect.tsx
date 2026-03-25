@@ -230,29 +230,26 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
           onOpenChange={setTokenDialogOpen}
           lockScroll={false}
           restoreFocusOnClose={false}
-          contentClass="modal-content mcp-token-dialog w-[min(96vw,52rem)] max-h-[88vh] overflow-y-auto border border-border bg-background p-0"
+          contentClass="modal-content mcp-token-dialog w-[min(96vw,32.5rem)] max-h-[88vh] overflow-y-auto p-0"
         >
-          <div class="mcp-token-dialog-header border-b">
+          <div class="mcp-token-dialog-header">
             <div class="mcp-token-dialog-header-row">
               <div class="mcp-token-dialog-copy">
                 <h2 class="mcp-subsection-title mcp-token-dialog-title">
                   CLI Token Setup
                 </h2>
-                <p class="mcp-body mcp-token-dialog-description">
-                  Create, copy, and review CLI token metadata for `localpulse ingest`
-                  and `localpulse status` without leaving this page.
+                <p class="mcp-token-dialog-description">
+                  Create and manage CLI tokens for localpulse ingest and localpulse status.
                 </p>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
+              <button
+                type="button"
                 class="mcp-token-dialog-close"
                 onClick={() => setTokenDialogOpen(false)}
                 aria-label="Close dialog"
-                style="width: 32px; height: 32px; padding: 0; border-radius: 9999px; border: none; background: transparent; font-size: 18px;"
               >
                 ✕
-              </Button>
+              </button>
             </div>
           </div>
           <div class="mcp-token-dialog-body">

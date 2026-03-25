@@ -426,7 +426,7 @@
   }
 
 
-  .mcp-flat .mcp-token-cta {
+  .mcp-token-cta {
     background: linear-gradient(180deg, var(--color-action-primary) 0%, var(--color-action-primary-hover) 100%);
     color: #ffffff;
     border: none;
@@ -442,21 +442,21 @@
     transition: filter 200ms ease, box-shadow 200ms ease;
   }
 
-  .mcp-flat .mcp-token-cta:hover {
+  .mcp-token-cta:hover {
     filter: brightness(1.08);
     box-shadow: var(--shadow-soft-md);
   }
 
-  .mcp-flat .mcp-token-cta:active {
+  .mcp-token-cta:active {
     transform: scale(0.97);
   }
 
-  .mcp-flat .mcp-token-cta:focus-visible {
+  .mcp-token-cta:focus-visible {
     outline: 2px solid var(--color-action-primary);
     outline-offset: 2px;
   }
 
-  .mcp-flat .mcp-token-cta-secondary {
+  .mcp-token-cta-secondary {
     background: rgba(31, 24, 20, 0.03);
     color: #1F1814;
     border: none;
@@ -472,193 +472,231 @@
     transition: background-color 200ms ease;
   }
 
-  .mcp-flat .mcp-token-cta-secondary:hover {
+  .mcp-token-cta-secondary:hover {
     background: rgba(31, 24, 20, 0.07);
   }
 
-  .mcp-flat .mcp-token-cta-secondary:focus-visible {
+  .mcp-token-cta-secondary:focus-visible {
     outline: 2px solid var(--color-action-primary);
     outline-offset: 2px;
   }
 
-  .mcp-flat .mcp-token-dialog-header {
+  .mcp-token-dialog-header {
     padding: 1.25rem 1.5rem 1rem;
-    background: hsl(40 64% 90%);
+    background: #F7F2ED;
+    border-bottom: 1px solid #E8E0D6;
   }
 
-  .mcp-flat .mcp-token-dialog-header-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+  .mcp-token-dialog-header-row {
+    display: flex;
     align-items: flex-start;
-    gap: 1rem;
+    justify-content: space-between;
+    gap: 0.75rem;
   }
 
-  .mcp-flat .mcp-token-dialog-copy {
-    display: grid;
-    gap: 0.5rem;
+  .mcp-token-dialog-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
     min-width: 0;
-    max-width: 43ch;
+    max-width: 320px;
   }
 
-  .mcp-flat .mcp-token-dialog-title {
-    font-size: 1.125rem;
+  .mcp-token-dialog-title {
+    font-family: var(--font-sans), sans-serif;
+    font-size: 17px;
+    font-weight: 700;
     line-height: 1.25;
+    color: #1F1814;
   }
 
-  .mcp-flat .mcp-token-dialog-description {
-    color: hsl(var(--muted-foreground));
-    font-size: 0.875rem;
+  .mcp-token-dialog-description {
+    font-family: var(--font-sans), sans-serif;
+    font-size: 13px;
     line-height: 1.45;
+    color: #5A524A;
   }
 
-  .mcp-flat .mcp-token-dialog-close {
-    border: 1px solid hsl(var(--border));
-    background: hsl(var(--background));
-    color: hsl(var(--foreground));
-    min-width: 4.75rem;
+  .mcp-token-dialog-close {
+    width: 32px;
+    height: 32px;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    border-radius: 9999px;
+    background: transparent;
+    color: #1F1814;
+    font-family: var(--font-sans), sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
   }
 
-  .mcp-flat .mcp-token-dialog-close:hover {
-    background: hsl(var(--muted) / 0.65);
-    color: hsl(var(--foreground));
+  .mcp-token-dialog-close:hover {
+    background: rgba(31, 24, 20, 0.06);
   }
 
-  .mcp-flat .mcp-token-dialog-body {
+  .mcp-token-dialog-body {
     padding: 1.25rem 1.5rem 1.5rem;
     min-width: 0;
   }
 
-  .mcp-flat .mcp-token-dialog .mcp-code,
-  .mcp-flat .mcp-token-dialog .mcp-code-content,
-  .mcp-flat .mcp-token-dialog .mcp-code-content pre {
+  .mcp-token-dialog .mcp-code,
+  .mcp-token-dialog .mcp-code-content,
+  .mcp-token-dialog .mcp-code-content pre {
     width: 100%;
     max-width: 100%;
     min-width: 0;
   }
 
-  .mcp-flat .mcp-token-dialog .mcp-code-content {
+  .mcp-token-dialog .mcp-code-content {
     overflow-x: auto;
   }
 
-  .mcp-flat .mcp-token-dialog .mcp-code-content .shiki {
+  .mcp-token-dialog .mcp-code-content .shiki {
     margin: 0;
-    padding: 1rem;
+    padding: 0.625rem 0.875rem;
     width: 100%;
     max-width: 100%;
-    background: hsl(var(--card));
+    background: #F0EBE4;
   }
 
-  .mcp-flat .mcp-token-dialog .mcp-code-content .shiki,
-  .mcp-flat .mcp-token-dialog .mcp-code-content .shiki code {
+  .mcp-token-dialog .mcp-code-content .shiki,
+  .mcp-token-dialog .mcp-code-content .shiki code {
     font-family: var(--font-mono), monospace;
-    font-size: var(--mcp-fs-sm);
+    font-size: 13px;
     line-height: 1.55;
+    color: #3D3730;
   }
 
-  .mcp-flat .mcp-token-dialog .mcp-code-copy-button {
+  .mcp-token-dialog .mcp-code {
+    border: 1px solid rgba(31, 24, 20, 0.08);
+    border-radius: 6px;
+    background: #F0EBE4;
+  }
+
+  .mcp-token-dialog .mcp-code-copy-button {
     position: absolute;
     top: 0.625rem;
     right: 0.625rem;
     z-index: 1;
-    min-height: 2rem;
-    padding: 0 0.75rem;
-    border: 1px solid hsl(var(--border));
-    background: hsl(var(--background) / 0.94);
-    color: hsl(var(--foreground));
-    font-size: var(--mcp-fs-sm);
-    font-weight: 600;
-    line-height: 1;
-    border-radius: var(--radius);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    padding: 4px 10px;
+    min-height: 0;
+    border: 1px solid #D8CFC2;
+    background: rgba(255, 250, 245, 0.94);
+    color: #5A524A;
+    font-family: var(--font-sans), sans-serif;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 14px;
+    border-radius: 6px;
+    box-shadow: none;
   }
 
-  .mcp-flat .mcp-token-dialog .mcp-code-copy-button:hover {
-    background: hsl(var(--muted));
-    color: hsl(var(--foreground));
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  .mcp-token-dialog .mcp-code-copy-button:hover {
+    background: #FFFAF5;
+    border-color: #8A7E74;
   }
 
-  .mcp-flat .mcp-token-stack {
+  .mcp-token-stack {
     display: grid;
     gap: 1rem;
     min-width: 0;
   }
 
-  .mcp-flat .mcp-token-action-row {
+  .mcp-token-action-row {
     display: grid;
     gap: 0.25rem;
   }
 
-  .mcp-flat .mcp-token-create-button {
+  .mcp-token-create-button {
     border: none;
     background: linear-gradient(180deg, var(--color-action-primary) 0%, var(--color-action-primary-hover) 100%);
     color: #ffffff;
+    font-family: var(--font-mono), monospace;
+    font-size: 11px;
     font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
     border-radius: 9999px;
+    padding: 10px 20px;
+    align-self: flex-start;
   }
 
-  .mcp-flat .mcp-token-create-button:hover:not(:disabled) {
+  .mcp-token-create-button:hover:not(:disabled) {
     filter: brightness(1.08);
   }
 
-  .mcp-flat .mcp-token-create-button:disabled {
+  .mcp-token-create-button:disabled {
     opacity: 0.5;
   }
 
-  .mcp-flat .mcp-token-surface {
-    border: 1px solid hsl(var(--border));
-    background: hsl(var(--background));
+  .mcp-token-surface {
+    border: 1px solid #E8E0D6;
+    background: #FFFAF5;
+    border-radius: 10px;
     padding: 0.875rem;
     min-width: 0;
     overflow: hidden;
   }
 
-  .mcp-flat .mcp-token-dialog .mcp-code-content .shiki code,
-  .mcp-flat .mcp-token-dialog .mcp-code>pre code {
+  .mcp-token-dialog .mcp-code-content .shiki code,
+  .mcp-token-dialog .mcp-code>pre code {
     display: block;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     word-break: break-word;
   }
 
-  .mcp-flat .mcp-token-meta-card {
-    border: 1px solid hsl(var(--border));
-    background: hsl(var(--background));
+  .mcp-token-meta-card {
+    border: 1px solid #E8E0D6;
+    background: #FFFAF5;
+    border-radius: 10px;
   }
 
-  .mcp-flat .mcp-token-meta-content {
-    display: grid;
-    gap: 0.75rem;
-    padding: 1rem;
-  }
-
-  .mcp-flat .mcp-token-meta-name {
-    font-size: 1rem;
-    line-height: 1.35;
-    font-weight: 600;
-  }
-
-  .mcp-flat .mcp-token-meta-list {
-    display: grid;
+  .mcp-token-meta-content {
+    display: flex;
+    flex-direction: column;
     gap: 0.5rem;
+    padding: 0.875rem;
   }
 
-  .mcp-flat .mcp-token-meta-row {
-    display: grid;
-    gap: 0.125rem;
+  .mcp-token-meta-name {
+    font-family: var(--font-sans), sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    color: #1F1814;
   }
 
-  .mcp-flat .mcp-token-meta-row dt {
-    color: hsl(var(--muted-foreground));
-    font-size: 0.875rem;
-    line-height: 1.4;
+  .mcp-token-meta-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
 
-  .mcp-flat .mcp-token-meta-row dd {
+  .mcp-token-meta-row {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .mcp-token-meta-row dt {
+    font-family: var(--font-sans), sans-serif;
+    font-size: 12px;
+    line-height: 1;
+    color: #5A524A;
+  }
+
+  .mcp-token-meta-row dd {
     margin: 0;
-    color: hsl(var(--foreground));
-    font-size: 1rem;
-    line-height: 1.45;
+    font-family: var(--font-sans), sans-serif;
+    font-size: 12px;
+    line-height: 1;
+    color: #5A524A;
     overflow-wrap: anywhere;
     word-break: break-word;
   }
@@ -1083,9 +1121,15 @@
     z-index: var(--z-toast);
   }
 
-  .mcp-flat .mcp-token-dialog,
-  .mcp-flat .mcp-token-dialog :is(*, *::before, *::after) {
-    border-radius: 0;
+  .mcp-token-dialog {
+    border-radius: 14px;
+    background: #FFFAF5;
+    border: none;
+    box-shadow: rgba(31, 24, 20, 0.16) 0px 16px 48px, rgba(31, 24, 20, 0.08) 0px 4px 12px;
+    overflow: hidden;
+  }
+
+  .mcp-token-dialog :is(*, *::before, *::after) {
     box-shadow: none;
   }
 
@@ -1130,11 +1174,11 @@
       padding: 0;
     }
 
-    .mcp-flat .mcp-token-dialog-header {
+    .mcp-token-dialog-header {
       padding: 1rem 1rem 0.875rem;
     }
 
-    .mcp-flat .mcp-token-dialog-body {
+    .mcp-token-dialog-body {
       padding: 1rem 1rem 1.25rem;
     }
 

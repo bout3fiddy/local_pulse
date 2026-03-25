@@ -20,7 +20,6 @@ import {
   Callout,
   CalloutContent,
 } from "@design-system/components/solidui/callout";
-import { Card, CardContent } from "@design-system/components/solidui/card";
 import {
   Table,
   TableBody,
@@ -199,25 +198,23 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
       </section>
 
       <section class="mcp-token-surface space-y-3">
-        <p class="mcp-body">
-          Copy these CLI environment variables directly. Token secrets are only
-          available at creation time in this browser session.
+        <p style="font-family: var(--font-sans); font-size: 13px; line-height: 1.5; color: #5A524A;">
+          Token secrets are only shown at creation time. Copy immediately.
         </p>
         <div class="flex items-center justify-between gap-2">
-          <h4 class="text-sm font-medium text-foreground">Your CLI token</h4>
-          <Button
+          <h4 style="font-family: var(--font-sans); font-size: 12px; font-weight: 500; color: #5A524A;">Your CLI token</h4>
+          <button
             type="button"
-            variant="outline"
-            size="sm"
             disabled={!props.canRevealFullSecret()}
             onClick={() =>
               props.runWithoutScrollJump(() =>
                 props.setShowSecretToken((current) => !current),
               )
             }
+            style="font-family: var(--font-sans); font-size: 11px; font-weight: 500; color: #5A524A; border: 1px solid #D8CFC2; border-radius: 6px; padding: 4px 10px; background: transparent; cursor: pointer;"
           >
             {props.showSecretToken() ? "Hide" : "Show"}
-          </Button>
+          </button>
         </div>
         <CodeSnippet
           code={props.visibleTokenValue()}
@@ -232,24 +229,28 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
             copy it.
           </p>
         </Show>
+      </section>
+
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <span style="font-family: var(--font-sans); font-size: 12px; font-weight: 500; color: #5A524A;">Environment variables</span>
         <CodeSnippet
           code={props.tokenEnvExample()}
           label="Export CLI environment variables"
           lang="bash"
           runWithoutScrollJump={props.runWithoutScrollJump}
         />
-        <Show when={props.newToken()}>
-          <p class="text-sm text-muted-foreground">
-            New token generated. Save it now; plaintext is only shown once.
-          </p>
-        </Show>
+      </div>
+
+      <Show when={props.newToken()}>
+        <p style="font-family: var(--font-sans); font-size: 13px; color: #5A524A;">
+          New token generated. Save it now; plaintext is only shown once.
+        </p>
+      </Show>
         <Show when={!props.newToken() && props.tokens().length > 0}>
-          <p class="text-sm text-muted-foreground">
-            Active token metadata is listed below. Secrets are never returned
-            again from metadata endpoints.
+          <p style="font-family: var(--font-sans); font-size: 13px; color: #5A524A;">
+            Active token metadata is listed below.
           </p>
         </Show>
-      </section>
 
       <Show when={props.tokens().length > 0}>
         <section class="space-y-3">
@@ -257,41 +258,42 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
           <div class="grid gap-3">
             <For each={props.tokens()}>
               {(token) => (
-                <Card class="mcp-token-meta-card">
-                  <CardContent class="mcp-token-meta-content">
-                    <div class="flex items-center justify-between gap-3">
-                      <p class="mcp-token-meta-name">{token.name}</p>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={
-                          props.revokingTokenId() === token.id ||
-                          props.loading()
-                        }
-                        onClick={() =>
-                          props.runWithoutScrollJump(() => {
-                            void props.revokeToken(token);
-                          })
-                        }
-                      >
-                        {props.revokingTokenId() === token.id
-                          ? "Revoking\u2026"
-                          : "Revoke"}
-                      </Button>
-                    </div>
+                <div class="mcp-token-meta-card">
+                  <div class="mcp-token-meta-content">
+                    <p class="mcp-token-meta-name">Token metadata</p>
                     <dl class="mcp-token-meta-list">
                       <div class="mcp-token-meta-row">
-                        <dt>Prefix</dt>
-                        <dd class="font-mono text-sm">{token.token_prefix}</dd>
+                        <dt>Created</dt>
+                        <dd>{token.token_prefix}</dd>
                       </div>
                       <div class="mcp-token-meta-row">
                         <dt>Expires</dt>
                         <dd>{props.formatTokenExpiry(token.expires_at)}</dd>
                       </div>
+                      <div class="mcp-token-meta-row">
+                        <dt>Status</dt>
+                        <dd style="color: #337B35; font-weight: 500;">Active</dd>
+                      </div>
                     </dl>
-                  </CardContent>
-                </Card>
+                    <button
+                      type="button"
+                      disabled={
+                        props.revokingTokenId() === token.id ||
+                        props.loading()
+                      }
+                      onClick={() =>
+                        props.runWithoutScrollJump(() => {
+                          void props.revokeToken(token);
+                        })
+                      }
+                      style="align-self: flex-start; margin-top: 4px; font-family: var(--font-sans); font-size: 12px; font-weight: 500; color: #C2182B; border: 1px solid #C2182B; border-radius: 6px; padding: 6px 14px; background: transparent; cursor: pointer;"
+                    >
+                      {props.revokingTokenId() === token.id
+                        ? "Revoking\u2026"
+                        : "Revoke Token"}
+                    </button>
+                  </div>
+                </div>
               )}
             </For>
           </div>
