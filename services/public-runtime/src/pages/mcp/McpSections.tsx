@@ -385,22 +385,26 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
               <For each={OVERVIEW_USAGE_EXAMPLES}>
                 {(example) => (
                   <TabsContent value={example.heading}>
-                    <div class="space-y-3 pt-3">
-                      <p class="mcp-body">{example.purpose}</p>
-                      <p class="mcp-body text-muted-foreground text-sm">Prompt to paste into your AI Agent:</p>
-                      <CodeSnippet
-                        code={example.prompt}
-                        label={`${example.heading} prompt`}
-                        lang="text"
-                        runWithoutScrollJump={props.runWithoutScrollJump}
-                      />
-                      <p class="mcp-body text-sm font-medium">Typical agent flow:</p>
-                      <ol class="list-decimal space-y-2 pl-5 mcp-body text-muted-foreground">
-                        <For each={example.agentActions}>
-                          {(step) => <li>{inlineCodeFromTicks(step)}</li>}
-                        </For>
-                      </ol>
-                      <p class="mcp-body text-muted-foreground text-sm">{example.aftermath}</p>
+                    <div style="display: flex; flex-direction: column; gap: 12px; padding-top: 12px; max-width: 640px;">
+                      <p style="font-size: 14px; color: #5A524A; line-height: 1.5;">{example.purpose}</p>
+                      <div style="display: flex; flex-direction: column; gap: 6px;">
+                        <span style="font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: #8A7E74; letter-spacing: 0.04em; text-transform: uppercase;">Prompt to paste into your AI Agent:</span>
+                        <CodeSnippet
+                          code={example.prompt}
+                          label={`${example.heading} prompt`}
+                          lang="text"
+                          runWithoutScrollJump={props.runWithoutScrollJump}
+                        />
+                      </div>
+                      <div style="display: flex; flex-direction: column; gap: 6px;">
+                        <span style="font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: #8A7E74; letter-spacing: 0.04em; text-transform: uppercase;">Typical agent flow:</span>
+                        <ol style="list-style: decimal; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #5A524A; line-height: 1.5;">
+                          <For each={example.agentActions}>
+                            {(step) => <li>{inlineCodeFromTicks(step)}</li>}
+                          </For>
+                        </ol>
+                      </div>
+                      <p style="font-size: 12px; color: #8A7E74; line-height: 1.5;">{example.aftermath}</p>
                     </div>
                   </TabsContent>
                 )}

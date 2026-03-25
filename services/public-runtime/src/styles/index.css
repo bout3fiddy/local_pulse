@@ -362,10 +362,7 @@
     margin: 0;
   }
 
-  .mcp-flat main :is(p, li) {
-    font-size: var(--mcp-fs-base);
-    line-height: var(--mcp-lh-copy);
-  }
+  /* Let individual elements control their own sizing — do not force uniform */
 
   .mcp-flat .mcp-doc-main :not(pre)>code {
     overflow-wrap: anywhere;
