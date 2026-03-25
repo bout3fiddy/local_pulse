@@ -89,9 +89,9 @@
     --color-bg-primary: #F7F2ED;
   }
 
-  /* Doc surfaces use a subtle radius matching LP --radius-sm */
+  /* Doc surfaces — Paper design radius */
   .mcp-flat-page .mcp-flat :is(.mcp-code, .mcp-table-wrap, .mcp-connected-accordion, .mcp-connected-group) {
-    border-radius: 6px;
+    border-radius: 8px;
     overflow: hidden;
   }
 
@@ -319,11 +319,18 @@
     gap: 1rem;
   }
 
-  /* Tighter coupling between headings and their intro text */
-  .mcp-flat .mcp-section-title + p,
-  .mcp-flat .mcp-section-title + .mcp-body,
-  .mcp-flat .mcp-subsection-title + p {
-    margin-top: -0.5rem;
+  /* Section content spacing */
+  .mcp-flat .mcp-doc-main section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .mcp-flat .mcp-doc-main section .mcp-section-surface {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    margin-top: 4px;
   }
 
   .mcp-flat .mcp-doc-section:first-child {
@@ -784,9 +791,22 @@
   }
 
   .mcp-flat .mcp-code {
-    border: 1px solid hsl(var(--border) / 0.8);
-    background: hsl(var(--card));
-    box-shadow: var(--shadow-soft-sm);
+    border: 1px solid rgba(31, 24, 20, 0.08);
+    background: #F0EBE4;
+    box-shadow: none;
+    border-radius: 8px;
+  }
+
+  .mcp-flat .mcp-code-content .shiki {
+    background: #F0EBE4;
+  }
+
+  /* Override SolidUI callout default turquoise */
+  .mcp-flat .rounded-md.border-l-4 {
+    border-left-color: var(--color-action-primary);
+    background: #F0EBE4;
+    color: #5A524A;
+    border-radius: 8px;
   }
 
   .mcp-flat .grid>* {

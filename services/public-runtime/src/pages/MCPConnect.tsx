@@ -158,10 +158,35 @@ export LP_API_URL="${cliApiUrl()}"
           <h1 class="mcp-title font-semibold tracking-tight mb-3">
             Developer Reference
           </h1>
-          <p class="mcp-body text-muted-foreground max-w-[32rem]">
-            Connect MCP clients for read-only event discovery, or use the
-            <code>localpulse</code> CLI to ingest and manage event posters.
-          </p>
+          <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 24px;">
+            <p class="mcp-body text-muted-foreground max-w-[32rem]">
+              Connect MCP clients for read-only event discovery, or use the
+              <code>localpulse</code> CLI to ingest and manage event posters.
+            </p>
+            <div style="display: flex; gap: 8px; flex-shrink: 0;">
+              <Button
+                class="mcp-token-cta"
+                onClick={() =>
+                  runWithoutScrollJump(() => setTokenDialogOpen(true))
+                }
+              >
+                {isAuthenticated()
+                  ? "CLI Token Setup"
+                  : "Sign In for Token"}
+              </Button>
+              <Button
+                class="mcp-token-cta-secondary"
+                onClick={() =>
+                  runWithoutScrollJump(() => {
+                    const text = `Local Pulse Developer Reference\n\nMCP endpoint: ${serverUrl()}\nTools: localpulse.search.events, localpulse.events.get_summary, localpulse.events.get_detail\nCLI: localpulse auth login, localpulse ingest, localpulse search`;
+                    void navigator.clipboard.writeText(text);
+                  })
+                }
+              >
+                Copy LLM Instructions
+              </Button>
+            </div>
+          </div>
         </header>
 
         <ModalShell

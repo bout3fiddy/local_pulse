@@ -367,10 +367,10 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
               )}
             </li>
           </ul>
-          <div class="space-y-4">
-            <h3 class="mcp-subsection-title">Usage examples</h3>
+          <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 8px;">
+            <h3 class="mcp-subsection-title" style="margin-bottom: 0;">Usage examples</h3>
             <Tabs defaultValue={OVERVIEW_USAGE_EXAMPLES[0]?.heading ?? "search"}>
-              <TabsList class="mcp-quickstart-tabs h-auto w-full flex-wrap justify-start gap-0 p-0">
+              <TabsList class="mcp-quickstart-tabs">
                 <For each={OVERVIEW_USAGE_EXAMPLES}>
                   {(example) => (
                     <TabsTrigger
@@ -515,74 +515,36 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
       <section id="tools">
         <h2 class="mcp-section-title">Tools</h2>
         <p class="mcp-body">
-          Complete MCP v1 tool catalog. Expand each tool for arguments, notes, and limits.
+          Complete MCP v1 tool catalog.
         </p>
-        <div class="mcp-section-surface space-y-5">
-          <Accordion multiple collapsible class="mcp-connected-accordion w-full">
-            <For each={TOOL_DOCS}>
-              {(tool) => (
-                <AccordionItem
-                  value={tool.name}
-                  class="mcp-connected-item overflow-hidden"
-                >
-                  <AccordionTrigger
-                    class="mcp-connected-trigger px-4 py-3 text-left hover:no-underline"
-                    onPointerDown={(e) => e.preventDefault()}
-                  >
-                    <div class="mcp-tool-trigger-row flex flex-wrap items-center gap-3">
-                      <code class="mcp-tool-name mcp-tool-trigger-name font-semibold">
-                        {tool.name}
-                      </code>
-                      <span class="text-sm text-muted-foreground">
-                        {tool.purpose}
-                      </span>
-                    </div>
-                  </AccordionTrigger>
-                  <AccordionContent class="mcp-connected-content px-4 pb-4 mcp-body">
-                    <div class="space-y-4 border-t border-border pt-3">
-                      <div class="space-y-3">
-                        <h4 class="mcp-subsection-title">Arguments</h4>
-                        <CodeSnippet
-                          code={asYamlList(tool.arguments)}
-                          label="Arguments"
-                          lang="yaml"
-                          class="mcp-tool-detail-block"
-                          copyable={false}
-                          runWithoutScrollJump={props.runWithoutScrollJump}
-                        />
-                      </div>
-                      <div class="space-y-3">
-                        <h4 class="mcp-subsection-title">Notes</h4>
-                        <CodeSnippet
-                          code={asYamlList(tool.notes)}
-                          label="Notes"
-                          lang="yaml"
-                          class="mcp-tool-detail-block"
-                          copyable={false}
-                          runWithoutScrollJump={props.runWithoutScrollJump}
-                        />
-                      </div>
-                      <Show when={toolLimits().get(tool.name)}>
-                        {(limits) => (
-                          <div class="space-y-3">
-                            <h4 class="mcp-subsection-title">Limits</h4>
-                            <CodeSnippet
-                              code={asYamlList(limits())}
-                              label="Limits"
-                              lang="yaml"
-                              class="mcp-tool-detail-block"
-                              copyable={false}
-                              runWithoutScrollJump={props.runWithoutScrollJump}
-                            />
-                          </div>
-                        )}
-                      </Show>
-                    </div>
-                  </AccordionContent>
-                </AccordionItem>
-              )}
-            </For>
-          </Accordion>
+        <div style="display: flex; flex-direction: column; gap: 24px;">
+          <For each={TOOL_DOCS}>
+            {(tool) => (
+              <div style="display: flex; flex-direction: column; gap: 8px; padding: 16px; background: #F0EBE4; border-radius: 8px; border: 1px solid rgba(31,24,20,0.06);">
+                <div style="display: flex; align-items: baseline; gap: 8px;">
+                  <code style="font-weight: 600; font-size: 14px;">{tool.name}</code>
+                  <span class="text-muted-foreground" style="font-size: 13px;">— {tool.purpose}</span>
+                </div>
+                <CodeSnippet
+                  code={asYamlList([...tool.arguments, '', ...tool.notes.map(n => `# ${n}`)])}
+                  label={tool.name}
+                  lang="yaml"
+                  class="mcp-tool-detail-block"
+                  copyable={false}
+                  runWithoutScrollJump={props.runWithoutScrollJump}
+                />
+                <Show when={toolLimits().get(tool.name)}>
+                  {(limits) => (
+                    <ul class="mcp-body list-disc pl-5 text-muted-foreground" style="font-size: 13px;">
+                      <For each={limits()}>
+                        {(limit) => <li>{limit}</li>}
+                      </For>
+                    </ul>
+                  )}
+                </Show>
+              </div>
+            )}
+          </For>
         </div>
       </section>
       </Show>
@@ -632,54 +594,31 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
       <Show when={props.activeSection() === "faq"}>
       <section id="faq">
         <h2 class="mcp-section-title">FAQ</h2>
-        <div class="mcp-section-surface">
-          <Accordion collapsible class="mcp-connected-accordion w-full">
-            <For each={FAQ_ACCORDION_ITEMS}>
-              {(item) => (
-                <AccordionItem
-                  value={item.id}
-                  class="mcp-connected-item overflow-hidden"
-                >
-                  <AccordionTrigger class="mcp-connected-trigger mcp-faq-trigger px-4 py-3 hover:no-underline">
-                    {item.question}
-                  </AccordionTrigger>
-                  <AccordionContent class="mcp-connected-content mcp-body px-4 pb-4 text-muted-foreground">
-                    {item.answer}
-                  </AccordionContent>
-                </AccordionItem>
-              )}
-            </For>
-            <AccordionItem
-              value="faq-error-codes"
-              class="mcp-connected-item overflow-hidden"
-            >
-              <AccordionTrigger class="mcp-connected-trigger mcp-faq-trigger px-4 py-3 hover:no-underline">
-                What do the error codes mean?
-              </AccordionTrigger>
-              <AccordionContent class="mcp-connected-content mcp-body px-4 pb-4 text-muted-foreground">
-                <ul class="list-disc space-y-2 pl-5">
-                  <For each={ERROR_POINTS}>
-                    {(point) => <li>{inlineCodeFromTicks(point)}</li>}
-                  </For>
-                </ul>
-              </AccordionContent>
-            </AccordionItem>
-            <AccordionItem
-              value="faq-startup-issues"
-              class="mcp-connected-item overflow-hidden"
-            >
-              <AccordionTrigger class="mcp-connected-trigger mcp-faq-trigger px-4 py-3 hover:no-underline">
-                Common startup issues
-              </AccordionTrigger>
-              <AccordionContent class="mcp-connected-content mcp-body px-4 pb-4 text-muted-foreground">
-                <ul class="list-disc space-y-2 pl-5">
-                  <For each={STARTUP_CHECKLIST_POINTS}>
-                    {(point) => <li>{inlineCodeFromTicks(point)}</li>}
-                  </For>
-                </ul>
-              </AccordionContent>
-            </AccordionItem>
-          </Accordion>
+        <div style="display: flex; flex-direction: column; gap: 20px;">
+          <For each={FAQ_ACCORDION_ITEMS}>
+            {(item) => (
+              <div style="display: flex; flex-direction: column; gap: 4px;">
+                <h3 style="font-family: var(--font-sans); font-size: 14px; font-weight: 600; color: #1F1814;">{item.question}</h3>
+                <p class="mcp-body text-muted-foreground">{item.answer}</p>
+              </div>
+            )}
+          </For>
+          <div style="display: flex; flex-direction: column; gap: 4px;">
+            <h3 style="font-family: var(--font-sans); font-size: 14px; font-weight: 600; color: #1F1814;">What do the error codes mean?</h3>
+            <ul class="mcp-body list-disc space-y-1 pl-5 text-muted-foreground">
+              <For each={ERROR_POINTS}>
+                {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+              </For>
+            </ul>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 4px;">
+            <h3 style="font-family: var(--font-sans); font-size: 14px; font-weight: 600; color: #1F1814;">Common startup issues</h3>
+            <ul class="mcp-body list-disc space-y-1 pl-5 text-muted-foreground">
+              <For each={STARTUP_CHECKLIST_POINTS}>
+                {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+              </For>
+            </ul>
+          </div>
         </div>
       </section>
       </Show>
@@ -698,11 +637,6 @@ type CliDocSectionsProps = {
 
 export const CliDocSections = (props: CliDocSectionsProps) => (
   <>
-    {/* Intro */}
-    <p class="mcp-body text-muted-foreground mb-4">
-      {inlineCodeFromTicks("The `localpulse` CLI handles event poster ingestion and search from your terminal. It talks to the same production API as the website.")}
-    </p>
-
     {/* Install */}
     <Show when={props.activeSection() === "cli-install"}>
     <section id="cli-install">
@@ -790,24 +724,20 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
           <p class="mcp-body text-muted-foreground">
             {inlineCodeFromTicks("The `--research` flag accepts a JSON file with five optional sections. Run `localpulse ingest --generate-skeleton` for a complete template.")}
           </p>
-          <Accordion multiple={false} collapsible class="mcp-connected-accordion">
+          <div style="display: flex; flex-direction: column; gap: 12px;">
             <For each={CLI_INGEST_RESEARCH_SECTIONS}>
               {(section) => (
-                <AccordionItem value={section.name} class="mcp-connected-item overflow-hidden">
-                  <AccordionTrigger class="mcp-connected-trigger px-4 py-3 hover:no-underline font-mono text-sm">
-                    {section.name}
-                  </AccordionTrigger>
-                  <AccordionContent class="mcp-connected-content px-4 pb-4">
-                    <ul class="mcp-body list-disc space-y-1 pl-5 text-muted-foreground">
-                      <For each={section.fields}>
-                        {(field) => <li>{inlineCodeFromTicks(field)}</li>}
-                      </For>
-                    </ul>
-                  </AccordionContent>
-                </AccordionItem>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                  <code style="font-size: 13px; font-weight: 600; color: #1F1814;">{section.name}</code>
+                  <ul class="mcp-body list-disc space-y-1 pl-5 text-muted-foreground" style="font-size: 13px;">
+                    <For each={section.fields}>
+                      {(field) => <li>{inlineCodeFromTicks(field)}</li>}
+                    </For>
+                  </ul>
+                </div>
               )}
             </For>
-          </Accordion>
+          </div>
         </div>
 
         {/* Override flags */}
