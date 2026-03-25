@@ -1637,7 +1637,8 @@ body {
   gap: 8px;
   position: sticky;
   bottom: 0;
-  padding: 12px 0 16px;
+  padding-top: 16px;
+  padding-bottom: 16px;
   margin-top: 24px;
   border-top: 1px solid hsl(var(--border));
   background: var(--color-bg-secondary);
@@ -1718,8 +1719,8 @@ body {
   flex-direction: column;
   gap: 12px;
   margin-top: 24px;
-  border-top: 1px solid hsl(var(--border));
   padding-top: 16px;
+  border-top: 1px solid hsl(var(--border));
 }
 
 .mcp-flat .mcp-prev-next {
