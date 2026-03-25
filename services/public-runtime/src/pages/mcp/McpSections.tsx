@@ -565,8 +565,8 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
             <For each={WORKFLOW_SNIPPETS}>
               {(workflow, index) => (
                 <div
-                  class={`space-y-3 ${index() === 0 ? "" : "border-t border-border pt-6"}`}
-                  style="display: flex; flex-direction: column;"
+                  class={index() === 0 ? "" : "border-t border-border pt-6"}
+                  style="display: flex; flex-direction: column; gap: 10px;"
                 >
                   <h3 class="mcp-subsection-title">{workflow.heading}</h3>
                   <CodeSnippet
@@ -718,7 +718,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
         </div>
 
         {/* Examples */}
-        <div class="space-y-3">
+        <div style="display: flex; flex-direction: column; gap: 10px;">
           <h3 class="mcp-subsection-title">Examples</h3>
           <CodeSnippet
             lang="bash"
@@ -728,12 +728,12 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
         </div>
 
         {/* Research payload schema */}
-        <div class="space-y-3">
+        <div style="display: flex; flex-direction: column; gap: 10px;">
           <h3 class="mcp-subsection-title">Research Payload Schema</h3>
           <p class="mcp-body text-muted-foreground">
             {inlineCodeFromTicks("The `--research` flag accepts a JSON file with five optional sections. Run `localpulse ingest --generate-skeleton` for a complete template.")}
           </p>
-          <div style="display: flex; flex-direction: column; gap: 16px; margin-top: 8px;">
+          <div style="display: flex; flex-direction: column; gap: 16px;">
             <For each={CLI_INGEST_RESEARCH_SECTIONS}>
               {(section) => (
                 <div style="display: flex; flex-direction: column; gap: 6px;">
@@ -750,7 +750,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
         </div>
 
         {/* Override flags */}
-        <div class="space-y-3">
+        <div style="display: flex; flex-direction: column; gap: 10px;">
           <h3 class="mcp-subsection-title">Override Flags</h3>
           <p class="mcp-body text-muted-foreground">
             CLI flags take precedence over research payload values.

@@ -275,7 +275,7 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
 
         <div class="mcp-shell">
           <div class="grid grid-cols-1 items-stretch gap-6 md:grid-cols-[13rem_minmax(0,1fr)] lg:grid-cols-[14rem_minmax(0,1fr)]">
-            <aside class="mcp-doc-left hidden p-4 sm:p-5">
+            <aside class="mcp-doc-left hidden pt-4 pr-4 sm:pt-5 sm:pr-5">
               <div class="mcp-sidebar-nav-sticky">
               <div class="mcp-sidebar-switcher">
                 <button
