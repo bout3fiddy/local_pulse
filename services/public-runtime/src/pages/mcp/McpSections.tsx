@@ -526,7 +526,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
         <div style="display: flex; flex-direction: column; gap: 24px;">
           <For each={TOOL_DOCS}>
             {(tool) => (
-              <div style="display: flex; flex-direction: column; gap: 8px; padding: 16px; background: #F0EBE4; border-radius: 8px; border: 1px solid rgba(31,24,20,0.06);">
+              <div style="display: flex; flex-direction: column; gap: 8px; padding: 16px; background: #FFFAF5; border-radius: 8px; border: 1px solid rgba(31,24,20,0.06);">
                 <div style="display: flex; align-items: baseline; gap: 8px;">
                   <code style="font-weight: 600; font-size: 14px;">{tool.name}</code>
                   <span class="text-muted-foreground" style="font-size: 13px;">— {tool.purpose}</span>

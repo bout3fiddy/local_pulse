@@ -187,9 +187,8 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
             Developer Reference
           </h1>
           <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 24px;">
-            <p class="mcp-body text-muted-foreground max-w-[32rem]">
-              Connect MCP clients for read-only event discovery, or use the
-              <code>localpulse</code> CLI to ingest and manage event posters.
+            <p class="mcp-body text-muted-foreground" style="flex: 1; min-width: 0;">
+              Connect MCP clients for read-only event discovery, or use the <code>localpulse</code> CLI to ingest and manage event posters.
             </p>
             <div style="display: flex; gap: 8px; flex-shrink: 0;">
               <Button
