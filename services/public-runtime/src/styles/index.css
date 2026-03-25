@@ -1623,7 +1623,151 @@ body {
   overflow-x: clip;
 }
 
-/* Removed: mcp-flat-page overflow override — page uses standard site overflow */
+/* ---- Mobile doc navigation ---- */
+
+.mcp-flat .mcp-header-top {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mcp-flat .mcp-header-text {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Desktop: show header actions inline. Mobile: hidden */
+.mcp-flat .mcp-header-actions {
+  display: none;
+  gap: 8px;
+}
+
+/* Mobile: show action buttons below content */
+.mcp-flat .mcp-mobile-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* Mobile doc type selector + section chips */
+.mcp-flat .mcp-mobile-doc-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.mcp-flat .mcp-mobile-doc-tabs {
+  display: flex;
+  gap: 16px;
+}
+
+.mcp-flat .mcp-mobile-doc-tab {
+  font-family: var(--font-mono), monospace;
+  font-size: 11px;
+  font-weight: 500;
+  color: #8A7E74;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.mcp-flat .mcp-mobile-doc-tab[data-active="true"] {
+  font-weight: 600;
+  color: var(--color-action-primary);
+}
+
+.mcp-flat .mcp-mobile-section-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mcp-flat .mcp-mobile-section-chip {
+  font-family: var(--font-mono), monospace;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #8A7E74;
+  background: transparent;
+  border: 1px solid hsl(var(--border));
+  border-radius: 9999px;
+  padding: 4px 12px;
+  height: 28px;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.mcp-flat .mcp-mobile-section-chip:hover {
+  border-color: #8A7E74;
+}
+
+.mcp-flat .mcp-mobile-section-chip[data-active="true"] {
+  background: var(--color-action-primary);
+  border-color: var(--color-action-primary);
+  color: #FFFAF5;
+  font-weight: 600;
+}
+
+/* Prev / Next buttons */
+.mcp-flat .mcp-prev-next {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 0;
+  margin-top: 24px;
+  border-top: 1px solid hsl(var(--border));
+}
+
+.mcp-flat .mcp-prev-next-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-sans), sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-action-primary);
+  background: none;
+  border: none;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+
+.mcp-flat .mcp-prev-next-btn:hover {
+  background: rgba(178, 73, 31, 0.06);
+}
+
+/* Desktop: stack header horizontally, hide mobile elements */
+@media (min-width: 768px) {
+  .mcp-flat .mcp-header-top {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+  }
+
+  .mcp-flat .mcp-header-actions {
+    display: flex;
+    flex-shrink: 0;
+  }
+
+  .mcp-flat .mcp-mobile-actions {
+    display: none;
+  }
+
+  .mcp-flat .mcp-mobile-doc-selector {
+    display: none;
+  }
+}
 
 /* View Transitions: avoid crossfading the whole page; keep focus on named poster transitions.
    Important: don't just disable the animation, because the UA fade-in sets `::view-transition-new(root)`

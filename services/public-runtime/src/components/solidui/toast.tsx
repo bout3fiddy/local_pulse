@@ -95,7 +95,7 @@ const ToastClose = <T extends ValidComponent = "button">(
   return (
     <ToastPrimitive.CloseButton
       class={cn(
-        "absolute right-2 top-2 p-1 rounded-none shadow-none text-foreground/50 opacity-0 transition-opacity focus:opacity-100 focus:outline-none focus:ring-2 group-hover:opacity-100",
+        "absolute right-2 top-2 p-1 rounded-none shadow-none text-foreground/50 opacity-100 sm:opacity-0 transition-opacity focus:opacity-100 focus:outline-none focus:ring-2 group-hover:opacity-100",
         local.class
       )}
       {...others}
