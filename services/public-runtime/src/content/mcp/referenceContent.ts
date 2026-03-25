@@ -323,7 +323,7 @@ export const FAQ_ACCORDION_ITEMS = [
 // ---------------------------------------------------------------------------
 
 export const CLI_INSTALL_POINTS = [
-  "The `localpulse` CLI requires [Bun](https://bun.sh) (v1.3+). Install Bun first if you haven't already.",
+  "The `localpulse` CLI requires Bun (bun.sh) v1.3+. Install Bun first if you haven't already.",
   "Clone the repo and link the CLI: `cd packages/lp-cli && bun link`.",
   "Or run directly without linking: `bun run packages/lp-cli/src/index.ts`.",
   "Two environment variables are available: `LP_TOKEN` (override stored auth token) and `LP_API_URL` (override API base URL, default `https://localpulse.nl`).",

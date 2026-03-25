@@ -668,7 +668,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
         </ul>
         <CodeSnippet
           lang="bash"
-          code={"# Login with a token\nlp auth login --token lp_cli_<uuid>_<secret>\n\n# Or login interactively\nlp auth login\n\n# Logout\nlp auth logout"}
+          code={"# Login with a token\nlocalpulse auth login --token lp_cli_<uuid>_<secret>\n\n# Or login interactively\nlocalpulse auth login\n\n# Logout\nlocalpulse auth logout"}
           runWithoutScrollJump={props.runWithoutScrollJump}
         />
       </div>
