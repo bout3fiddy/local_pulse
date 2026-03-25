@@ -8,6 +8,7 @@ import { useAuth } from "@/stores/auth";
 import { Button } from "@design-system/components/solidui/button";
 import ModalShell from "@/components/ui/ModalShell";
 import { Header, Footer } from "@/components/layout";
+import FilterChipTrack from "@/components/FilterChipTrack";
 import {
   NAV_ITEMS,
   type SnippetKey,
@@ -239,19 +240,15 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
                 CLI
               </button>
             </div>
-            <div class="mcp-mobile-section-chips">
-              <For each={currentNavItems()}>
-                {(item) => (
-                  <button
-                    class="mcp-mobile-section-chip"
-                    data-active={activeSection() === item.id}
-                    onClick={() => setActiveSection(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                )}
-              </For>
-            </div>
+            <FilterChipTrack
+              variant="event-filter"
+              items={currentNavItems().map(item => ({
+                key: item.id,
+                label: item.label,
+                active: activeSection() === item.id,
+                onClick: () => setActiveSection(item.id),
+              }))}
+            />
           </div>
         </header>
 
@@ -351,7 +348,7 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
               </nav>
             </aside>
 
-            <main class="mcp-doc-main min-w-0 p-4 sm:p-5 md:p-0">
+            <main class="mcp-doc-main min-w-0 md:p-0">
               <Show when={activeTab() === "mcp"}>
                 <McpDocSections
                   activeSection={activeSection}

@@ -1683,38 +1683,7 @@ body {
   color: var(--color-action-primary);
 }
 
-.mcp-flat .mcp-mobile-section-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.mcp-flat .mcp-mobile-section-chip {
-  font-family: var(--font-mono), monospace;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: #8A7E74;
-  background: transparent;
-  border: 1px solid hsl(var(--border));
-  border-radius: 9999px;
-  padding: 4px 12px;
-  height: 28px;
-  cursor: pointer;
-  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
-}
-
-.mcp-flat .mcp-mobile-section-chip:hover {
-  border-color: #8A7E74;
-}
-
-.mcp-flat .mcp-mobile-section-chip[data-active="true"] {
-  background: var(--color-action-primary);
-  border-color: var(--color-action-primary);
-  color: #FFFAF5;
-  font-weight: 600;
-}
+/* Custom chip CSS removed — using FilterChipTrack component */
 
 /* Prev / Next buttons */
 .mcp-flat .mcp-prev-next {
