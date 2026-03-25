@@ -219,7 +219,7 @@
      ------------------------------------------ */
   .landing-page {
     @apply relative;
-    min-height: 100svh;
+    min-height: 100dvh;
     background: var(--color-bg-secondary);
   }
 
