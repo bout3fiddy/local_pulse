@@ -182,14 +182,19 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
 }
 
 async function validateFilePaths(primaryFile: string, extraMedia?: string[]): Promise<void> {
-  const { existsSync } = await import("node:fs");
-  const missing: string[] = [];
-  if (!existsSync(primaryFile)) missing.push(primaryFile);
-  for (const p of extraMedia ?? []) {
-    if (!existsSync(p)) missing.push(p);
+  const { access } = await import("node:fs/promises");
+
+  if (extraMedia && extraMedia.length > 2) {
+    throw new Error("`--extra-media` supports at most 2 files.");
   }
-  if (missing.length) {
-    throw new Error(`File(s) not found: ${missing.join(", ")}`);
+
+  const checkFile = async (path: string, label: string) => {
+    try { await access(path); } catch { throw new Error(`File not found: ${path} (${label})`); }
+  };
+
+  await checkFile(primaryFile, "file");
+  for (const [i, p] of (extraMedia ?? []).entries()) {
+    await checkFile(p, `extra-media[${i}]`);
   }
 }
 
