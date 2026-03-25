@@ -323,7 +323,7 @@
   .mcp-flat .mcp-doc-main section {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
 
   .mcp-flat .mcp-doc-main section .mcp-section-surface {
@@ -1765,14 +1765,24 @@ body {
   flex-direction: column;
   gap: 8px;
   margin-top: 12px;
-  padding-bottom: 4px;
+  padding-bottom: 10px;
   border-bottom: 1px solid hsl(var(--border));
 }
 
 .mcp-flat .mcp-mobile-doc-selector .event-filter-tab {
   height: 28px;
-  font-size: 10px;
-  padding: 0 14px;
+  min-height: 28px;
+  font-size: 9px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.mcp-flat .mcp-mobile-doc-selector .filter-chip-track {
+  overflow: visible;
+  margin-bottom: 0;
 }
 
 .mcp-flat .mcp-mobile-doc-tabs {
