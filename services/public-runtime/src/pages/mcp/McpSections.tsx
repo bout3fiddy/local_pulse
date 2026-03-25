@@ -565,7 +565,8 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
             <For each={WORKFLOW_SNIPPETS}>
               {(workflow, index) => (
                 <div
-                  class={`space-y-4 ${index() === 0 ? "" : "border-t border-border pt-6"}`}
+                  class={`space-y-3 ${index() === 0 ? "" : "border-t border-border pt-6"}`}
+                  style="display: flex; flex-direction: column;"
                 >
                   <h3 class="mcp-subsection-title">{workflow.heading}</h3>
                   <CodeSnippet
@@ -732,10 +733,10 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
           <p class="mcp-body text-muted-foreground">
             {inlineCodeFromTicks("The `--research` flag accepts a JSON file with five optional sections. Run `localpulse ingest --generate-skeleton` for a complete template.")}
           </p>
-          <div style="display: flex; flex-direction: column; gap: 12px;">
+          <div style="display: flex; flex-direction: column; gap: 16px; margin-top: 8px;">
             <For each={CLI_INGEST_RESEARCH_SECTIONS}>
               {(section) => (
-                <div style="display: flex; flex-direction: column; gap: 4px;">
+                <div style="display: flex; flex-direction: column; gap: 6px;">
                   <code style="font-size: 13px; font-weight: 600; color: #1F1814;">{section.name}</code>
                   <ul class="mcp-body list-disc space-y-1 pl-5 text-muted-foreground" style="font-size: 13px;">
                     <For each={section.fields}>

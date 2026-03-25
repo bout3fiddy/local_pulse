@@ -323,7 +323,16 @@
   .mcp-flat .mcp-doc-main section {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 12px;
+  }
+
+  /* More breathing room between headings and code blocks */
+  .mcp-flat .mcp-doc-main .mcp-subsection-title {
+    margin-top: 8px;
+  }
+
+  .mcp-flat .mcp-doc-main .space-y-4 {
+    gap: 16px;
   }
 
   .mcp-flat .mcp-doc-main section .mcp-section-surface {
@@ -836,12 +845,13 @@
     background: #FFFAF5;
   }
 
-  /* Override SolidUI callout default turquoise */
+  /* Override SolidUI callout — no left accent, warm bg */
   .mcp-flat .rounded-md.border-l-4 {
-    border-left-color: var(--color-action-primary);
+    border-left: none;
     background: #FFFAF5;
     color: #5A524A;
     border-radius: 8px;
+    border: 1px solid rgba(31, 24, 20, 0.08);
   }
 
   .mcp-flat .grid>* {
