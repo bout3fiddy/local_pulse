@@ -111,7 +111,7 @@
     --mcp-section-space: 1.5rem;
     font-size: var(--mcp-fs-base);
     line-height: var(--mcp-lh-copy);
-    color: #5A524A;
+    color: hsl(var(--foreground));
     font-family: var(--font-sans), sans-serif;
   }
 
