@@ -15,6 +15,7 @@ import {
   type SnippetKey,
   CLI_NAV_ITEMS,
   type NavSectionId,
+  TOOL_DOCS,
 } from "@/content/mcp/referenceContent";
 import { useCliTokenManager } from "@/pages/mcp/useMcpTokenManager";
 import { useAdvancedSettings } from "@/pages/mcp/useAdvancedSettings";
@@ -82,8 +83,6 @@ function MCPConnect() {
   const [activeSection, setActiveSection] = createSignal<NavSectionId>("overview");
 
   const {
-    mobileContentsOpen,
-    setMobileContentsOpen,
     transportEnvelopeOpen,
     setTransportEnvelopeOpen,
     startupChecklistOpen,
@@ -146,11 +145,40 @@ export LP_API_URL="${cliApiUrl()}"
     activeTab() === "cli" ? CLI_NAV_ITEMS : NAV_ITEMS,
   );
 
+  const agentReference = createMemo(() => {
+    const toolLines = TOOL_DOCS.map(t =>
+      `${t.name}\n  ${t.purpose}\n  Arguments: ${t.arguments.join(", ")}\n  ${t.notes.join(". ")}`
+    ).join("\n\n");
+
+    return `Local Pulse Developer Reference
+
+MCP Endpoint: ${serverUrl()}
+Transport: JSON-RPC over Streamable HTTP
+Auth: Public read-only (no token needed for MCP)
+
+Tools:
+${toolLines}
+
+CLI: localpulse
+  localpulse auth login --token <token>  Authenticate
+  localpulse ingest <file> --research <payload.json>  Submit event poster (draft by default, --force for direct)
+  localpulse search <query>  Search events
+
+Token format: lp_cli_<uuid>_<secret>
+Token TTL: 30 days, max 1 active per user
+Credentials: ~/.config/localpulse/credentials.json
+Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
+  });
+
   return (
     <>
       <a href="#main-content" class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:bg-background focus:text-foreground focus:rounded focus:shadow-lg">
         Skip to content
       </a>
+      {/* Agent-readable reference — hidden from visual users, available in DOM for scrapers/agents */}
+      <div class="sr-only" aria-hidden="true" data-agent-reference>
+        <pre>{agentReference()}</pre>
+      </div>
       <Header />
       <div class="mcp-flat mx-auto max-w-7xl px-4 md:px-12 py-8" id="main-content">
 
@@ -178,8 +206,7 @@ export LP_API_URL="${cliApiUrl()}"
                 class="mcp-token-cta-secondary"
                 onClick={() =>
                   runWithoutScrollJump(() => {
-                    const text = `Local Pulse Developer Reference\n\nMCP endpoint: ${serverUrl()}\nTools: localpulse.search.events, localpulse.events.get_summary, localpulse.events.get_detail\nCLI: localpulse auth login, localpulse ingest, localpulse search`;
-                    void navigator.clipboard.writeText(text);
+                    void navigator.clipboard.writeText(agentReference());
                   })
                 }
               >
