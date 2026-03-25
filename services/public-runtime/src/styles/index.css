@@ -1646,13 +1646,16 @@ body {
 /* Mobile: show action buttons below content */
 .mcp-flat .mcp-mobile-actions {
   display: flex;
+  flex-direction: column;
   gap: 8px;
   width: 100%;
 }
 
 .mcp-flat .mcp-mobile-actions > * {
-  flex: 1;
+  width: 100%;
+  height: 40px;
   min-width: 0;
+  box-sizing: border-box;
 }
 
 /* Mobile doc type selector + section chips */
