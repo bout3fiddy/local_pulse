@@ -188,39 +188,12 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
 
         <header class="mb-4">
           <div class="mcp-header-top">
-            <div class="mcp-header-text">
-              <h1 class="mcp-title font-semibold tracking-tight">
-                Developer Reference
-              </h1>
-              <p class="mcp-body text-muted-foreground">
-                Connect MCP clients for read-only event discovery, or use the <code>localpulse</code> CLI to ingest and manage event posters.
-              </p>
-            </div>
-            <div class="mcp-header-actions">
-              <Button
-                class="mcp-token-cta"
-                onClick={() =>
-                  runWithoutScrollJump(() => setTokenDialogOpen(true))
-                }
-              >
-                {isAuthenticated()
-                  ? "CLI Token Setup"
-                  : "Sign In for Token"}
-              </Button>
-              <Button
-                class="mcp-token-cta-secondary"
-                title="Copy developer reference to clipboard"
-                aria-label="Copy developer reference to clipboard"
-                onClick={() =>
-                  runWithoutScrollJump(() => {
-                    void navigator.clipboard.writeText(agentReference());
-                  })
-                }
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" width="14" height="14" style="margin-right: 4px;"><path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0 0 13.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 0 1-.75.75H9a.75.75 0 0 1-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 0 1-2.25 2.25H6.75A2.25 2.25 0 0 1 4.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 0 1 1.927-.184" /></svg>
-                Copy Reference
-              </Button>
-            </div>
+            <h1 class="mcp-title font-semibold tracking-tight">
+              Developer Reference
+            </h1>
+            <p class="mcp-body text-muted-foreground">
+              Connect MCP clients for read-only event discovery, or use the <code>localpulse</code> CLI to ingest and manage event posters.
+            </p>
           </div>
           {/* Mobile doc type + section selector — hidden on desktop */}
           <div class="mcp-mobile-doc-selector">
@@ -346,6 +319,33 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
                   </For>
                 </ul>
               </nav>
+              <div class="mcp-sidebar-actions">
+                <Button
+                  class="mcp-token-cta"
+                  style="width: 100%;"
+                  onClick={() =>
+                    runWithoutScrollJump(() => setTokenDialogOpen(true))
+                  }
+                >
+                  {isAuthenticated()
+                    ? "CLI Token Setup"
+                    : "Sign In for Token"}
+                </Button>
+                <Button
+                  class="mcp-token-cta-secondary"
+                  style="width: 100%;"
+                  title="Copy developer reference to clipboard"
+                  aria-label="Copy developer reference to clipboard"
+                  onClick={() =>
+                    runWithoutScrollJump(() => {
+                      void navigator.clipboard.writeText(agentReference());
+                    })
+                  }
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" width="14" height="14" style="margin-right: 4px;"><path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0 0 13.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 0 1-.75.75H9a.75.75 0 0 1-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 0 1-2.25 2.25H6.75A2.25 2.25 0 0 1 4.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 0 1 1.927-.184" /></svg>
+                  Copy Reference
+                </Button>
+              </div>
             </aside>
 
             <main class="mcp-doc-main min-w-0 md:p-0">
