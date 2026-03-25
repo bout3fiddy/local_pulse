@@ -8,7 +8,6 @@ import { useAuth } from "@/stores/auth";
 import { Button } from "@design-system/components/solidui/button";
 import ModalShell from "@/components/ui/ModalShell";
 import { Header, Footer } from "@/components/layout";
-import FilterChipTrack from "@/components/FilterChipTrack";
 import {
   NAV_ITEMS,
   type SnippetKey,
@@ -213,15 +212,19 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
                 CLI
               </button>
             </div>
-            <FilterChipTrack
-              variant="event-filter"
-              items={currentNavItems().map(item => ({
-                key: item.id,
-                label: item.label,
-                active: activeSection() === item.id,
-                onClick: () => setActiveSection(item.id),
-              }))}
-            />
+            <div class="mcp-mobile-section-tabs">
+              <For each={currentNavItems()}>
+                {(item) => (
+                  <button
+                    class="mcp-mobile-section-tab"
+                    data-active={activeSection() === item.id}
+                    onClick={() => setActiveSection(item.id)}
+                  >
+                    {item.label}
+                  </button>
+                )}
+              </For>
+            </div>
           </div>
         </header>
 
@@ -344,8 +347,9 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
             </main>
           </div>
 
-          {/* Bottom bar — hline then actions in same two-column grid */}
+          {/* Bottom bar */}
           <nav class="mcp-bottom-bar" aria-label="Section navigation">
+            {/* Desktop: two-column — left=buttons, right=prev/next */}
             <div class="mcp-bottom-bar-left">
               <Button
                 class="mcp-token-cta"
@@ -373,29 +377,59 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
                 Copy Reference
               </Button>
             </div>
+            {/* Mobile: single column — prev/next then buttons side-by-side */}
             <div class="mcp-bottom-bar-right">
-              <Show when={prevSection()} fallback={<span />}>
-                {(prev) => (
-                  <button
-                    class="mcp-prev-next-btn"
-                    onClick={() => setActiveSection(prev().id)}
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" width="14" height="14"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                    {prev().label}
-                  </button>
-                )}
-              </Show>
-              <Show when={nextSection()}>
-                {(next) => (
-                  <button
-                    class="mcp-prev-next-btn"
-                    onClick={() => setActiveSection(next().id)}
-                  >
-                    {next().label}
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" width="14" height="14"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
-                  </button>
-                )}
-              </Show>
+              <div class="mcp-prev-next">
+                <Show when={prevSection()} fallback={<span />}>
+                  {(prev) => (
+                    <button
+                      class="mcp-prev-next-btn"
+                      onClick={() => setActiveSection(prev().id)}
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" width="14" height="14"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
+                      {prev().label}
+                    </button>
+                  )}
+                </Show>
+                <Show when={nextSection()}>
+                  {(next) => (
+                    <button
+                      class="mcp-prev-next-btn"
+                      onClick={() => setActiveSection(next().id)}
+                    >
+                      {next().label}
+                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" width="14" height="14"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
+                    </button>
+                  )}
+                </Show>
+              </div>
+              <div class="mcp-bottom-bar-actions">
+                <Button
+                  class="mcp-token-cta"
+                  style="flex: 1;"
+                  onClick={() =>
+                    runWithoutScrollJump(() => setTokenDialogOpen(true))
+                  }
+                >
+                  {isAuthenticated()
+                    ? "CLI Token Setup"
+                    : "Sign In for Token"}
+                </Button>
+                <Button
+                  class="mcp-token-cta-secondary"
+                  style="flex: 1;"
+                  title="Copy developer reference to clipboard"
+                  aria-label="Copy developer reference to clipboard"
+                  onClick={() =>
+                    runWithoutScrollJump(() => {
+                      void navigator.clipboard.writeText(agentReference());
+                    })
+                  }
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" width="14" height="14" style="margin-right: 4px;"><path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0 0 13.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 0 1-.75.75H9a.75.75 0 0 1-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 0 1-2.25 2.25H6.75A2.25 2.25 0 0 1 4.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 0 1 1.927-.184" /></svg>
+                  Copy Reference
+                </Button>
+              </div>
             </div>
           </nav>
         </div>
