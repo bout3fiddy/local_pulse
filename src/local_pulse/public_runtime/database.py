@@ -149,6 +149,8 @@ def _derive_time_filters(
     time_intent: TimeIntent | None,
     timezone: str | None,
 ) -> tuple[datetime | None, datetime | None, bool, str | None]:
+    if time_intent == "upcoming":
+        return datetime.now(datetime_timezone.utc), None, False, None
     if time_intent == "weekend":
         return datetime.now(datetime_timezone.utc), None, True, resolve_timezone_name(timezone)
     if time_intent:

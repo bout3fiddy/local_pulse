@@ -75,8 +75,7 @@ def cached_ingest_directives_payload() -> dict[str, Any]:
         "required_first_call": INGEST_DIRECTIVES_FIRST_CALL,
         "submission": {
             "mode": "cli",
-            "command": "localpulse ingest <file> [--url <url>...] [--city <hint>] [--ticket-url <url>]",
-            "status_command": "localpulse status <run_id>",
+            "command": "localpulse ingest <file> --research <payload.json> [--force] [--city <hint>] [--ticket-url <url>]",
             "note": (
                 "MCP is read-only. The `localpulse` CLI uses `/api/cli/*` for reads and "
                 "`/api/v1/*` for authenticated submission."

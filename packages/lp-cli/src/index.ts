@@ -83,7 +83,7 @@ async function runAuth(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   if (subcommand === "login") {
     await runAuthLogin(parsed);
   } else {
-    await runAuthLogout();
+    await runAuthLogout(parsed);
   }
 }
 
@@ -93,6 +93,7 @@ async function runAuthLogin(parsed: ReturnType<typeof parseArgv>): Promise<void>
     return;
   }
 
+  const jsonOutput = hasOption(parsed, "json");
   const apiUrl = readStringOption(parsed, "api-url")?.trim() || getDefaultApiUrl();
   const token = await resolveLoginToken(readStringOption(parsed, "token"));
   if (!isLikelyCliToken(token)) {
@@ -100,12 +101,19 @@ async function runAuthLogin(parsed: ReturnType<typeof parseArgv>): Promise<void>
   }
 
   const result = await loginWithToken(apiUrl, token);
-  stdout.write(`Authenticated. Credentials saved to ${result.credentials_path}\n`);
+  if (jsonOutput) {
+    stdout.write(`${JSON.stringify({ authenticated: true, credentials_path: result.credentials_path })}\n`);
+  } else {
+    stdout.write(`Authenticated. Credentials saved to ${result.credentials_path}\n`);
+  }
 }
 
-async function runAuthLogout(): Promise<void> {
+async function runAuthLogout(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+  const jsonOutput = hasOption(parsed, "json");
   const deleted = await deleteCredentials();
-  if (deleted) {
+  if (jsonOutput) {
+    stdout.write(`${JSON.stringify({ logged_out: deleted })}\n`);
+  } else if (deleted) {
     stdout.write("Logged out. Credentials removed.\n");
   } else {
     stdout.write("No credentials found.\n");
@@ -143,6 +151,7 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   const apiUrl = await resolveApiUrl();
   const dryRun = hasOption(parsed, "dry-run");
   const force = hasOption(parsed, "force");
+  const jsonOutput = hasOption(parsed, "json");
   const token = dryRun ? "" : await requireToken();
 
   const uploadOptions = {
@@ -157,13 +166,16 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
     venue: readStringOption(parsed, "venue") ?? mapped.venue,
     extraMedia: readStringArrayOption(parsed, "extra-media"),
     dryRun,
-    force,
   };
 
   if (dryRun) {
     const result = await uploadPoster(apiUrl, token, uploadOptions);
     if ("dry_run" in result) {
-      stdout.write(`Dry run passed: ${result.file} (${result.extra_media_count} extra media)\n`);
+      if (jsonOutput) {
+        stdout.write(`${JSON.stringify(result)}\n`);
+      } else {
+        stdout.write(`Dry run passed: ${result.file} (${result.extra_media_count} extra media)\n`);
+      }
     }
     return;
   }
@@ -171,14 +183,23 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   if (force) {
     const result = await uploadPoster(apiUrl, token, uploadOptions);
     if (!("dry_run" in result)) {
-      printIngestResult(result);
+      if (jsonOutput) {
+        stdout.write(`${JSON.stringify(result)}\n`);
+      } else {
+        printIngestResult(result);
+      }
     }
     return;
   }
 
   // Default: draft flow
   const draft = await runDraftIngest(apiUrl, token, file, uploadOptions);
-  printDraftResult(draft, apiUrl);
+  if (jsonOutput) {
+    const baseUrl = apiUrl.replace(/\/api\/?$/, "").replace(/\/$/, "");
+    stdout.write(`${JSON.stringify({ draft_id: draft.id, status: draft.status, edit_url: `${baseUrl}/publish/edit/${draft.id}` })}\n`);
+  } else {
+    printDraftResult(draft, apiUrl);
+  }
 }
 
 async function validateFilePaths(primaryFile: string, extraMedia?: string[]): Promise<void> {
@@ -259,18 +280,28 @@ async function runSearch(parsed: ReturnType<typeof parseArgv>): Promise<void> {
 
   const query = parsed.positionals.join(" ").trim();
   if (!query) {
-    throw new Error("Search query is required. Run `localpulse search --help` for usage.");
+    throw new Error("Search query is required.\n  localpulse search \"amsterdam\"\n  localpulse search --help");
   }
+
+  const jsonOutput = hasOption(parsed, "json");
+  const allEvents = hasOption(parsed, "all");
+  const dateFilter = readDateFilterOption(parsed);
+  const time_intent = allEvents ? undefined : (dateFilter ?? "upcoming");
 
   const apiUrl = await resolveApiUrl();
   const result = await searchCliEvents(apiUrl, {
     query,
     city: readStringOption(parsed, "city"),
-    time_intent: readDateFilterOption(parsed),
+    time_intent,
     timezone: readStringOption(parsed, "tz"),
     limit: readNumberOption(parsed, "limit") ?? 10,
     cursor: readNumberOption(parsed, "cursor") ?? 0,
   });
+
+  if (jsonOutput) {
+    stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    return;
+  }
 
   if (result.results.length === 0) {
     stdout.write("No events found.\n");
@@ -326,15 +357,15 @@ async function resolveLoginToken(explicitToken?: string): Promise<string> {
 
 function readDateFilterOption(
   parsed: ReturnType<typeof parseArgv>,
-): "today" | "weekend" | undefined {
+): "today" | "weekend" | "upcoming" | undefined {
   const value = readStringOption(parsed, "date");
   if (!value) {
     return undefined;
   }
-  if (value === "today" || value === "weekend") {
+  if (value === "today" || value === "weekend" || value === "upcoming") {
     return value;
   }
-  throw new Error("`--date` must be `today` or `weekend`.");
+  throw new Error("`--date` must be `today`, `weekend`, or `upcoming`.\n  localpulse search \"amsterdam\" --date today --tz Europe/Amsterdam");
 }
 
 function rootHelp(): string {
@@ -342,16 +373,22 @@ function rootHelp(): string {
 
 Commands:
   ingest   Ingest an event poster into Local Pulse
-  search   Search existing events
+  search   Search upcoming events
   auth     Login and logout
 
 Options:
   --help     Show help
   --version  Show version
+  --json     Output structured JSON (supported by all commands)
 
 Environment:
   LP_TOKEN    Override stored auth token
   LP_API_URL  Override API base URL (default: https://localpulse.nl)
+
+Quick start:
+  localpulse auth login --token <token>
+  localpulse search "amsterdam"
+  localpulse ingest poster.jpg --research data.json
 `;
 }
 
@@ -362,7 +399,10 @@ Commands:
   login    Authenticate with a Local Pulse CLI token
   logout   Remove stored credentials
 
-Run \`localpulse auth login --help\` for login options.
+Examples:
+  localpulse auth login --token lp_cli_...
+  LP_TOKEN=lp_cli_... localpulse auth login
+  localpulse auth logout
 `;
 }
 
@@ -372,9 +412,15 @@ function authLoginHelp(): string {
 Options:
   --token <token>        Local Pulse CLI token
   --api-url <url>        Override API base URL
+  --json                 Output structured JSON
   --help                 Show this help
 
 Without --token, prompts interactively (visit https://localpulse.nl/dev to create a token).
+
+Examples:
+  localpulse auth login --token lp_cli_...
+  localpulse auth login --token lp_cli_... --json
+  LP_TOKEN=lp_cli_... localpulse auth login
 `;
 }
 
@@ -446,29 +492,42 @@ Extra:
   --extra-media <file>... Up to 2 additional poster or flyer images
 
 Options:
+  --json                  Output structured JSON
   --help                  Show this help
 
-Example:
+Examples:
   localpulse ingest --generate-skeleton > research.json
-  # research and fill in the payload
-  localpulse ingest ./poster.jpg --research research.json
+  localpulse ingest poster.jpg --research research.json
+  localpulse ingest poster.jpg --research research.json --force
+  localpulse ingest poster.jpg --research research.json --json
+  cat research.json | localpulse ingest poster.jpg --research -
 `;
 }
 
 function searchHelp(): string {
   return `Usage: localpulse search <query> [options]
 
-Search existing events on Local Pulse.
+Search events on Local Pulse. Returns upcoming events by default.
 
 Arguments:
   query                 Free-text search query
 
 Options:
   --city <text>         Filter by city
-  --date <today|weekend> Time intent filter
+  --date <today|weekend|upcoming>  Time intent filter (default: upcoming)
   --tz <timezone>       IANA timezone (requires --date)
+  --all                 Include past events
+  --json                Output structured JSON
   --limit <n>           Results per page (1-25, default 10)
   --cursor <n>          Pagination offset
   --help                Show this help
+
+Examples:
+  localpulse search "amsterdam"
+  localpulse search "techno" --city Amsterdam
+  localpulse search "festival" --date weekend --tz Europe/Amsterdam
+  localpulse search "amsterdam" --all
+  localpulse search "berlin" --json
+  localpulse search "amsterdam" --json | jq '.results[].frontend_url'
 `;
 }

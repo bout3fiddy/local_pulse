@@ -23,8 +23,6 @@ export type IngestUploadOptions = {
   venue?: string;
   extraMedia?: string[];
   dryRun?: boolean;
-  /** When true, bypass drafts and upload directly to the ingestion pipeline. */
-  force?: boolean;
 };
 
 export type UploadDryRunResult = {

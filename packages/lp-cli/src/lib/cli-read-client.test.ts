@@ -70,6 +70,27 @@ describe("cli-read-client", () => {
     });
   });
 
+  it("encodes upcoming time_intent in query params", async () => {
+    globalThis.fetch = mock(async (input) => {
+      expect(String(input)).toBe(
+        "https://localpulse.nl/api/cli/events/search?query=berlin&limit=10&cursor=0&time_intent=upcoming",
+      );
+      return new Response(
+        JSON.stringify({ results: [], cursor: 0, next_cursor: null }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    expect(
+      await searchCliEvents("https://localpulse.nl", {
+        query: "berlin",
+        time_intent: "upcoming",
+        limit: 10,
+        cursor: 0,
+      }),
+    ).toEqual({ results: [], cursor: 0, next_cursor: null });
+  });
+
   it("surfaces REST error responses", async () => {
     globalThis.fetch = mock(async () => {
       return new Response(

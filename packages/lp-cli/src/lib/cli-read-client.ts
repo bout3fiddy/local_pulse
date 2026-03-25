@@ -20,7 +20,7 @@ export async function searchCliEvents(
   args: {
     query: string;
     city?: string;
-    time_intent?: "today" | "weekend";
+    time_intent?: "today" | "weekend" | "upcoming";
     timezone?: string;
     limit: number;
     cursor: number;

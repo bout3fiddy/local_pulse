@@ -49,7 +49,7 @@ class CliSearchRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     query: str = Field(..., min_length=1, max_length=200)
-    time_intent: Literal["today", "weekend"] | None = None
+    time_intent: Literal["today", "weekend", "upcoming"] | None = None
     city: str | None = Field(default=None, min_length=1, max_length=120)
     timezone: str | None = Field(default=None, max_length=64)
     limit: int = Field(default=CLI_SEARCH_LIMIT_DEFAULT, ge=1, le=CLI_SEARCH_LIMIT_MAX)
@@ -91,7 +91,7 @@ async def get_cli_directives() -> object:
 @router.get("/api/cli/events/search")
 async def search_cli_events(
     query: str = Query(..., min_length=1, max_length=200),
-    time_intent: Literal["today", "weekend"] | None = Query(default=None),
+    time_intent: Literal["today", "weekend", "upcoming"] | None = Query(default=None),
     city: str | None = Query(default=None, min_length=1, max_length=120),
     timezone: str | None = Query(default=None, max_length=64),
     limit: int = Query(default=CLI_SEARCH_LIMIT_DEFAULT, ge=1, le=CLI_SEARCH_LIMIT_MAX),

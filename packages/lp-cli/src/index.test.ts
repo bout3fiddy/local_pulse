@@ -24,12 +24,14 @@ function runCli(...args: string[]): { exitCode: number; stdout: string; stderr: 
 }
 
 describe("localpulse", () => {
-  it("shows root help with expected commands", () => {
+  it("shows root help with expected commands and quick start", () => {
     const { exitCode, stdout } = runCli("--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("ingest");
     expect(stdout).toContain("search");
     expect(stdout).toContain("auth");
+    expect(stdout).toContain("--json");
+    expect(stdout).toContain("Quick start:");
     expect(stdout).not.toMatch(/^\s+directives\s/m);
     expect(stdout).not.toMatch(/^\s+event\s/m);
     expect(stdout).not.toMatch(/^\s+status\s/m);
@@ -43,12 +45,14 @@ describe("localpulse", () => {
     expect(stdout.trim()).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  it("shows ingest help with research as primary input", () => {
+  it("shows ingest help with research, --json, and examples", () => {
     const { exitCode, stdout } = runCli("ingest", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("--research");
     expect(stdout).toContain("--generate-skeleton");
     expect(stdout).toContain("--dry-run");
+    expect(stdout).toContain("--json");
+    expect(stdout).toContain("Examples:");
     expect(stdout).not.toContain("--performers");
     expect(stdout).not.toContain("--genre");
     expect(stdout).not.toContain("--socials");
@@ -57,26 +61,33 @@ describe("localpulse", () => {
     expect(stdout).not.toContain("--batch");
   });
 
-  it("shows search help with --date instead of --time", () => {
+  it("shows search help with --date, --all, --json, and examples", () => {
     const { exitCode, stdout } = runCli("search", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("--date");
     expect(stdout).toContain("--city");
+    expect(stdout).toContain("--all");
+    expect(stdout).toContain("--json");
+    expect(stdout).toContain("upcoming");
+    expect(stdout).toContain("Examples:");
     expect(stdout).not.toContain("--time");
   });
 
-  it("shows auth help", () => {
+  it("shows auth help with examples", () => {
     const { exitCode, stdout } = runCli("auth", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("login");
     expect(stdout).toContain("logout");
+    expect(stdout).toContain("Examples:");
   });
 
-  it("shows auth login help", () => {
+  it("shows auth login help with examples", () => {
     const { exitCode, stdout } = runCli("auth", "login", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("--token");
     expect(stdout).toContain("--api-url");
+    expect(stdout).toContain("--json");
+    expect(stdout).toContain("Examples:");
   });
 
   it("rejects unknown commands", () => {

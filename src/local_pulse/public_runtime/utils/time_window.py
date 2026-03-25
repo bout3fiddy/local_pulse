@@ -9,7 +9,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-TimeIntent = Literal["today", "weekend"]
+TimeIntent = Literal["today", "weekend", "upcoming"]
 
 # datetime.weekday(): Monday=0 .. Sunday=6
 _WEEKDAY_FRIDAY = 4
