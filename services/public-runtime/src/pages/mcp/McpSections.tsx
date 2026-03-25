@@ -9,12 +9,6 @@ import {
   type JSX,
 } from "solid-js";
 import { codeToHtml } from "shiki";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@design-system/components/solidui/accordion";
 import { Button } from "@design-system/components/solidui/button";
 import {
   Callout,
@@ -198,11 +192,11 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
       </section>
 
       <section class="mcp-token-surface space-y-3">
-        <p style="font-family: var(--font-sans); font-size: 13px; line-height: 1.5; color: #5A524A;">
+        <p class="mcp-token-body-text">
           Token secrets are only shown at creation time. Copy immediately.
         </p>
         <div class="flex items-center justify-between gap-2">
-          <h4 style="font-family: var(--font-sans); font-size: 12px; font-weight: 500; color: #5A524A;">Your CLI token</h4>
+          <h4 class="mcp-token-label">Your CLI token</h4>
           <button
             type="button"
             disabled={!props.canRevealFullSecret()}
@@ -211,7 +205,7 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
                 props.setShowSecretToken((current) => !current),
               )
             }
-            style="font-family: var(--font-sans); font-size: 11px; font-weight: 500; color: #5A524A; border: 1px solid #D8CFC2; border-radius: 6px; padding: 4px 10px; background: transparent; cursor: pointer;"
+            class="mcp-token-small-btn"
           >
             {props.showSecretToken() ? "Hide" : "Show"}
           </button>
@@ -231,8 +225,8 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
         </Show>
       </section>
 
-      <div style="display: flex; flex-direction: column; gap: 8px;">
-        <span style="font-family: var(--font-sans); font-size: 12px; font-weight: 500; color: #5A524A;">Environment variables</span>
+      <div class="mcp-stack" style="gap: 8px;">
+        <span class="mcp-token-label">Environment variables</span>
         <CodeSnippet
           code={props.tokenEnvExample()}
           label="Export CLI environment variables"
@@ -242,12 +236,12 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
       </div>
 
       <Show when={props.newToken()}>
-        <p style="font-family: var(--font-sans); font-size: 13px; color: #5A524A;">
+        <p class="mcp-token-body-text">
           New token generated. Save it now; plaintext is only shown once.
         </p>
       </Show>
         <Show when={!props.newToken() && props.tokens().length > 0}>
-          <p style="font-family: var(--font-sans); font-size: 13px; color: #5A524A;">
+          <p class="mcp-token-body-text">
             Active token metadata is listed below.
           </p>
         </Show>
@@ -272,7 +266,7 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
                       </div>
                       <div class="mcp-token-meta-row">
                         <dt>Status</dt>
-                        <dd style="color: #337B35; font-weight: 500;">Active</dd>
+                        <dd class="mcp-token-status-active">Active</dd>
                       </div>
                     </dl>
                     <button
@@ -286,7 +280,7 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
                           void props.revokeToken(token);
                         })
                       }
-                      style="align-self: flex-start; margin-top: 4px; font-family: var(--font-sans); font-size: 12px; font-weight: 500; color: #C2182B; border: 1px solid #C2182B; border-radius: 6px; padding: 6px 14px; background: transparent; cursor: pointer;"
+                      class="mcp-token-revoke-btn"
                     >
                       {props.revokingTokenId() === token.id
                         ? "Revoking\u2026"
@@ -319,14 +313,6 @@ export type McpDocSectionsProps = {
   deployment: Accessor<McpDeploymentInfo>;
   serverUrl: Accessor<string>;
   envExample: Accessor<string>;
-  transportEnvelopeOpen: Accessor<boolean>;
-  setTransportEnvelopeOpen: (
-    value: boolean | ((prev: boolean) => boolean),
-  ) => boolean;
-  startupChecklistOpen: Accessor<boolean>;
-  setStartupChecklistOpen: (
-    value: boolean | ((prev: boolean) => boolean),
-  ) => boolean;
   runWithoutScrollJump: (action: () => void) => void;
 };
 
@@ -369,7 +355,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
               )}
             </li>
           </ul>
-          <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 8px;">
+          <div class="mcp-stack" style="gap: 12px; margin-top: 8px;">
             <h3 class="mcp-subsection-title" style="margin-bottom: 0;">Usage examples</h3>
             <Tabs defaultValue={OVERVIEW_USAGE_EXAMPLES[0]?.heading ?? "search"}>
               <TabsList class="mcp-quickstart-tabs">
@@ -387,9 +373,9 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
               <For each={OVERVIEW_USAGE_EXAMPLES}>
                 {(example) => (
                   <TabsContent value={example.heading}>
-                    <div style="display: flex; flex-direction: column; gap: 12px; padding-top: 12px; max-width: 640px;">
+                    <div class="mcp-stack" style="gap: 12px; padding-top: 12px; max-width: 640px;">
                       <p style="font-size: 14px; color: #5A524A; line-height: 1.5;">{example.purpose}</p>
-                      <div style="display: flex; flex-direction: column; gap: 6px;">
+                      <div class="mcp-stack" style="gap: 6px;">
                         <span style="font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: #8A7E74; letter-spacing: 0.04em; text-transform: uppercase;">Prompt to paste into your AI Agent:</span>
                         <CodeSnippet
                           code={example.prompt}
@@ -398,7 +384,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
                           runWithoutScrollJump={props.runWithoutScrollJump}
                         />
                       </div>
-                      <div style="display: flex; flex-direction: column; gap: 6px;">
+                      <div class="mcp-stack" style="gap: 6px;">
                         <span style="font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: #8A7E74; letter-spacing: 0.04em; text-transform: uppercase;">Typical agent flow:</span>
                         <ol style="list-style: decimal; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #5A524A; line-height: 1.5;">
                           <For each={example.agentActions}>
@@ -525,10 +511,10 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
         <p class="mcp-body">
           Complete MCP v1 tool catalog.
         </p>
-        <div style="display: flex; flex-direction: column; gap: 24px;">
+        <div class="mcp-stack" style="gap: 24px;">
           <For each={TOOL_DOCS}>
             {(tool) => (
-              <div style="display: flex; flex-direction: column; gap: 8px; padding: 16px; background: #FFFAF5; border-radius: 8px; border: 1px solid rgba(31,24,20,0.06);">
+              <div class="mcp-stack" style="gap: 8px; padding: 16px; background: #FFFAF5; border-radius: 8px; border: 1px solid rgba(31,24,20,0.06);">
                 <div style="display: flex; align-items: baseline; gap: 8px;">
                   <code style="font-weight: 600; font-size: 14px;">{tool.name}</code>
                   <span class="text-muted-foreground" style="font-size: 13px;">— {tool.purpose}</span>
@@ -565,8 +551,8 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
             <For each={WORKFLOW_SNIPPETS}>
               {(workflow, index) => (
                 <div
-                  class={index() === 0 ? "" : "border-t border-border pt-6"}
-                  style="display: flex; flex-direction: column; gap: 10px;"
+                  class={`mcp-stack ${index() === 0 ? "" : "border-t border-border pt-6"}`}
+                  style="gap: 10px;"
                 >
                   <h3 class="mcp-subsection-title">{workflow.heading}</h3>
                   <CodeSnippet
@@ -603,25 +589,25 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
       <Show when={props.activeSection() === "faq"}>
       <section id="faq">
         <h2 class="mcp-section-title">FAQ</h2>
-        <div style="display: flex; flex-direction: column; gap: 20px;">
+        <div class="mcp-stack" style="gap: 20px;">
           <For each={FAQ_ACCORDION_ITEMS}>
             {(item) => (
-              <div style="display: flex; flex-direction: column; gap: 4px;">
-                <h3 style="font-family: var(--font-sans); font-size: 14px; font-weight: 600; color: #1F1814;">{item.question}</h3>
+              <div class="mcp-stack" style="gap: 4px;">
+                <h3 class="mcp-faq-heading">{item.question}</h3>
                 <p class="mcp-body text-muted-foreground">{item.answer}</p>
               </div>
             )}
           </For>
-          <div style="display: flex; flex-direction: column; gap: 4px;">
-            <h3 style="font-family: var(--font-sans); font-size: 14px; font-weight: 600; color: #1F1814;">What do the error codes mean?</h3>
+          <div class="mcp-stack" style="gap: 4px;">
+            <h3 class="mcp-faq-heading">What do the error codes mean?</h3>
             <ul class="mcp-body list-disc space-y-1 pl-5 text-muted-foreground">
               <For each={ERROR_POINTS}>
                 {(point) => <li>{inlineCodeFromTicks(point)}</li>}
               </For>
             </ul>
           </div>
-          <div style="display: flex; flex-direction: column; gap: 4px;">
-            <h3 style="font-family: var(--font-sans); font-size: 14px; font-weight: 600; color: #1F1814;">Common startup issues</h3>
+          <div class="mcp-stack" style="gap: 4px;">
+            <h3 class="mcp-faq-heading">Common startup issues</h3>
             <ul class="mcp-body list-disc space-y-1 pl-5 text-muted-foreground">
               <For each={STARTUP_CHECKLIST_POINTS}>
                 {(point) => <li>{inlineCodeFromTicks(point)}</li>}
@@ -718,7 +704,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
         </div>
 
         {/* Examples */}
-        <div style="display: flex; flex-direction: column; gap: 10px;">
+        <div class="mcp-stack" style="gap: 10px;">
           <h3 class="mcp-subsection-title">Examples</h3>
           <CodeSnippet
             lang="bash"
@@ -728,17 +714,17 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
         </div>
 
         {/* Research payload schema */}
-        <div style="display: flex; flex-direction: column; gap: 10px;">
+        <div class="mcp-stack" style="gap: 10px;">
           <h3 class="mcp-subsection-title">Research Payload Schema</h3>
           <p class="mcp-body text-muted-foreground">
             {inlineCodeFromTicks("The `--research` flag accepts a JSON file with five optional sections. Run `localpulse ingest --generate-skeleton` for a complete template.")}
           </p>
-          <div style="display: flex; flex-direction: column; gap: 16px;">
+          <div class="mcp-stack" style="gap: 16px;">
             <For each={CLI_INGEST_RESEARCH_SECTIONS}>
               {(section) => (
-                <div style="display: flex; flex-direction: column; gap: 6px;">
-                  <code style="font-size: 13px; font-weight: 600; color: #1F1814;">{section.name}</code>
-                  <ul class="mcp-body list-disc space-y-1 pl-5 text-muted-foreground" style="font-size: 13px;">
+                <div class="mcp-stack" style="gap: 6px;">
+                  <code class="mcp-schema-name">{section.name}</code>
+                  <ul class="mcp-body mcp-schema-fields list-disc space-y-1 pl-5 text-muted-foreground">
                     <For each={section.fields}>
                       {(field) => <li>{inlineCodeFromTicks(field)}</li>}
                     </For>
@@ -750,7 +736,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
         </div>
 
         {/* Override flags */}
-        <div style="display: flex; flex-direction: column; gap: 10px;">
+        <div class="mcp-stack" style="gap: 10px;">
           <h3 class="mcp-subsection-title">Override Flags</h3>
           <p class="mcp-body text-muted-foreground">
             CLI flags take precedence over research payload values.

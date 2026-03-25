@@ -8,57 +8,6 @@ afterEach(() => {
 });
 
 describe('useAdvancedSettings', () => {
-  it('initializes all toggle signals as false', () => {
-    createRoot((dispose) => {
-      const settings = useAdvancedSettings();
-
-      expect(settings.mobileContentsOpen()).toBe(false);
-      expect(settings.transportEnvelopeOpen()).toBe(false);
-      expect(settings.startupChecklistOpen()).toBe(false);
-
-      dispose();
-    });
-  });
-
-  it('toggles mobileContentsOpen', () => {
-    createRoot((dispose) => {
-      const settings = useAdvancedSettings();
-
-      settings.setMobileContentsOpen(true);
-      expect(settings.mobileContentsOpen()).toBe(true);
-
-      settings.setMobileContentsOpen(false);
-      expect(settings.mobileContentsOpen()).toBe(false);
-
-      dispose();
-    });
-  });
-
-  it('toggles transportEnvelopeOpen via setter function', () => {
-    createRoot((dispose) => {
-      const settings = useAdvancedSettings();
-
-      settings.setTransportEnvelopeOpen((prev) => !prev);
-      expect(settings.transportEnvelopeOpen()).toBe(true);
-
-      settings.setTransportEnvelopeOpen((prev) => !prev);
-      expect(settings.transportEnvelopeOpen()).toBe(false);
-
-      dispose();
-    });
-  });
-
-  it('toggles startupChecklistOpen', () => {
-    createRoot((dispose) => {
-      const settings = useAdvancedSettings();
-
-      settings.setStartupChecklistOpen(true);
-      expect(settings.startupChecklistOpen()).toBe(true);
-
-      dispose();
-    });
-  });
-
   it('runWithoutScrollJump executes the action', () => {
     createRoot((dispose) => {
       const settings = useAdvancedSettings();

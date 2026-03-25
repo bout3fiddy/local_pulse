@@ -25,7 +25,7 @@ function LegalPage(props: LegalPageProps) {
   return (
     <>
       <Header />
-      <div style="background-color: var(--color-bg-secondary); min-height: calc(100vh - 64px);">
+      <div class="page-content-shell">
         <main class="mx-auto max-w-[56rem] px-4 py-8 md:px-6">
           <div class="legal-container">
             <header class="legal-header">

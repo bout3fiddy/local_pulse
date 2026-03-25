@@ -1,12 +1,4 @@
-import { createSignal, type Accessor } from 'solid-js';
-
 type UseAdvancedSettingsResult = {
-  mobileContentsOpen: Accessor<boolean>;
-  setMobileContentsOpen: (value: boolean) => void;
-  startupChecklistOpen: Accessor<boolean>;
-  setStartupChecklistOpen: (value: boolean | ((prev: boolean) => boolean)) => boolean;
-  transportEnvelopeOpen: Accessor<boolean>;
-  setTransportEnvelopeOpen: (value: boolean | ((prev: boolean) => boolean)) => boolean;
   runWithoutScrollJump: (action: () => void) => void;
 };
 
@@ -47,10 +39,6 @@ const scheduleScrollRestore = (capturedScrollY: number) => {
 };
 
 export const useAdvancedSettings = (): UseAdvancedSettingsResult => {
-  const [mobileContentsOpen, setMobileContentsOpen] = createSignal(false);
-  const [transportEnvelopeOpen, setTransportEnvelopeOpen] = createSignal(false);
-  const [startupChecklistOpen, setStartupChecklistOpen] = createSignal(false);
-
   const runWithoutScrollJump = (action: () => void) => {
     if (typeof window === 'undefined') {
       action();
@@ -63,12 +51,6 @@ export const useAdvancedSettings = (): UseAdvancedSettingsResult => {
   };
 
   return {
-    mobileContentsOpen,
-    setMobileContentsOpen,
-    startupChecklistOpen,
-    setStartupChecklistOpen,
-    transportEnvelopeOpen,
-    setTransportEnvelopeOpen,
     runWithoutScrollJump,
   };
 };

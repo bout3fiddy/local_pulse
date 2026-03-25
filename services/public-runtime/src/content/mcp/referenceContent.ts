@@ -32,28 +32,6 @@ export type OverviewUsageExample = {
   aftermath: string;
 };
 
-export const OVERVIEW_AT_A_GLANCE = [
-  {
-    topic: "Transport",
-    detail: "JSON-RPC over Streamable HTTP at /mcp.",
-  },
-  {
-    topic: "MCP mode",
-    detail:
-      "Public read-only tools for event search and detail lookup.",
-  },
-  {
-    topic: "Submission path",
-    detail:
-      "Authenticated event submission moved to the `localpulse` CLI and the website ingestion API.",
-  },
-  {
-    topic: "CLI auth",
-    detail:
-      "Create a CLI token on this page, then run `localpulse auth login` to store it for `localpulse ingest`.",
-  },
-] as const;
-
 export const TOOL_DOCS: ToolDoc[] = [
   {
     name: "localpulse.search.events",
@@ -180,15 +158,6 @@ Then produce:
   },
 ];
 
-export const ADVANCED_USE_CASE_SUMMARY =
-  "If users connect Local Pulse MCP to personal AI agents, those agents can continuously discover events that match the user's interests and profile. Personalization can stay inside the user's own agent workflow instead of requiring Local Pulse to build centralized user-tracking recommender systems.";
-
-export const ADVANCED_USE_CASE_POINTS = [
-  "User-specific preference memory can remain local to the agent (favorite genres, recurring venues, artists, and timing preferences).",
-  "The agent can proactively run `localpulse.search.events` and `localpulse.events.get_detail` on a schedule, then produce short curated digests for the user.",
-  "The user controls what profile context is used, while Local Pulse focuses on high-quality public event data plus a separate authenticated CLI ingestion flow.",
-] as const;
-
 export const LIMIT_ROWS = [
   {
     parameter: "localpulse.search.events.limit",
@@ -212,48 +181,6 @@ export const LIMIT_ROWS = [
   },
 ] as const;
 
-export const MESSAGE_ENVELOPE_EXAMPLE = `{
-  "jsonrpc": "2.0",
-  "id": 123,
-  "method": "tools/call",
-  "params": {
-    "name": "localpulse.search.events",
-    "arguments": {"query": "music"}
-  }
-}`;
-
-export const AUTHENTICATION_POINTS = [
-  "MCP read tools are public. `/mcp` does not require bearer-token authentication.",
-  "Authenticated submission uses CLI tokens formatted as `lp_cli_<token_id>_<secret>`.",
-  "Store CLI credentials in `LP_TOKEN` and optionally `LP_API_URL`.",
-  "Token TTL is 30 days.",
-  "Max active tokens per user is 1.",
-  "Token metadata can be listed, but plaintext token values are shown only at creation time.",
-] as const;
-
-export const TRANSPORT_POINTS = (
-  deploymentLabel: string,
-  serverUrl: string,
-): string[] => [
-  `Deployment: \`${deploymentLabel}\``,
-  `Endpoint: \`${serverUrl}\``,
-  "JSON-RPC version: `2.0`",
-  "Request methods: `initialize`, `tools/list`, `tools/call`",
-  "Notification methods like `notifications/initialized` are accepted.",
-  "`ping` returns an empty result object.",
-];
-
-export const QUICKSTART_SETUP_POINTS = (
-  deploymentLabel: string,
-  serverUrl: string,
-): string[] => [
-  `Deployment detected: ${deploymentLabel}. Set the MCP endpoint to \`${serverUrl}\`.`,
-  "Export environment variables for the read-only MCP endpoint and, if needed, for the CLI API base URL.",
-  "The `localpulse` CLI uses `/api/cli/*` for reads and `/api/v1/*` for writes; it does not proxy through `/mcp`.",
-  "Call `initialize` and `tools/list` before invoking tool methods.",
-  "Read calls are public. Use `localpulse ingest` and `localpulse status` for authenticated submission and polling.",
-];
-
 export const ERROR_POINTS = [
   "`-32601`: unknown method or unknown tool.",
   "`-32602`: invalid params or safe-URL validation failure.",
@@ -268,32 +195,6 @@ export const STARTUP_CHECKLIST_POINTS = [
   "Endpoint mismatch: ensure client `url` points to `https://localpulse.nl/mcp`.",
   "If `initialize` returns `text/html`, your client is pointed at a webpage or retired host; use the production endpoint `https://localpulse.nl/mcp`.",
   "Service unavailable: verify the website runtime is reachable from your client network.",
-] as const;
-
-export const SECURITY_POINTS = [
-  "MCP is intentionally unauthenticated and read-only for discovery flows.",
-  "CLI tokens are required for `/api/v1/upload` and `/api/v1/runs/<run_id>/status`.",
-  "Token secret is hashed server-side; only the hash is stored.",
-  "Uploads and run-status polling are ownership-scoped to the authenticated principal.",
-  "The MCP surface cannot mutate drafts, media, or publish content.",
-] as const;
-
-export const FAQ_DOC_POINTS = [
-  {
-    heading: "Can MCP submit events?",
-    answer:
-      "No. The MCP surface is read-only. Use the `localpulse` CLI for authenticated event submission and run-status polling.",
-  },
-  {
-    heading: "Can I use this server from Codex config?",
-    answer:
-      "Yes. Configure the read-only MCP endpoint with `url` in your MCP client config, then use the `localpulse` CLI separately when you need authenticated submission.",
-  },
-  {
-    heading: "Why does `localpulse status` return forbidden or not found?",
-    answer:
-      "A `403` means the run belongs to a different authenticated principal. A `404` means the run id is unknown or no longer available.",
-  },
 ] as const;
 
 export const FAQ_ACCORDION_ITEMS = [

@@ -17,6 +17,7 @@ import {
 } from "@/content/mcp/referenceContent";
 import { useCliTokenManager } from "@/pages/mcp/useMcpTokenManager";
 import { useAdvancedSettings } from "@/pages/mcp/useAdvancedSettings";
+import { copyMcpText } from "@/pages/mcp/copyMcpText";
 import { McpDocSections, CliDocSections, TokenSetupContent } from "@/pages/mcp/McpSections";
 import type { McpDeploymentInfo } from "@/pages/mcp/mcpDeploymentTypes";
 
@@ -81,10 +82,6 @@ function MCPConnect() {
   const [activeSection, setActiveSection] = createSignal<NavSectionId>("overview");
 
   const {
-    transportEnvelopeOpen,
-    setTransportEnvelopeOpen,
-    startupChecklistOpen,
-    setStartupChecklistOpen,
     runWithoutScrollJump,
   } = useAdvancedSettings();
 
@@ -130,6 +127,21 @@ export LP_API_URL="${cliApiUrl()}"
   );
 
   // No mcp-flat-page class injection — page uses standard site styles
+
+  const copyIcon = (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" width="14" height="14" style="margin-right: 4px;"><path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0 0 13.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 0 1-.75.75H9a.75.75 0 0 1-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 0 1-2.25 2.25H6.75A2.25 2.25 0 0 1 4.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 0 1 1.927-.184" /></svg>
+  );
+
+  const tokenButtonLabel = () =>
+    isAuthenticated() ? "CLI Token Setup" : "Sign In for Token";
+
+  const handleTokenClick = () =>
+    runWithoutScrollJump(() => setTokenDialogOpen(true));
+
+  const handleCopyReference = () =>
+    runWithoutScrollJump(() => {
+      void copyMcpText(agentReference(), "Developer reference copied");
+    });
 
   const currentNavItems = createMemo(() =>
     activeTab() === "cli" ? CLI_NAV_ITEMS : NAV_ITEMS,
@@ -178,11 +190,9 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
         Skip to content
       </a>
       {/* Agent-readable reference — hidden from visual users, available in DOM for scrapers/agents */}
-      <div class="sr-only" aria-hidden="true" data-agent-reference>
-        <pre>{agentReference()}</pre>
-      </div>
+      <pre class="sr-only" aria-hidden="true" data-agent-reference>{agentReference()}</pre>
       <Header />
-      <div style="background-color: var(--color-bg-secondary); min-height: calc(100vh - 64px);">
+      <div class="page-content-shell">
       <div class="mcp-flat mx-auto max-w-7xl px-4 md:px-12 py-8" id="main-content">
 
         <header class="mb-4">
@@ -333,10 +343,6 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
                   deployment={deployment}
                   serverUrl={serverUrl}
                   envExample={envExample}
-                  transportEnvelopeOpen={transportEnvelopeOpen}
-                  setTransportEnvelopeOpen={setTransportEnvelopeOpen}
-                  startupChecklistOpen={startupChecklistOpen}
-                  setStartupChecklistOpen={setStartupChecklistOpen}
                   runWithoutScrollJump={runWithoutScrollJump}
                 />
               </Show>
@@ -354,26 +360,18 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
               <Button
                 class="mcp-token-cta"
                 style="width: 100%;"
-                onClick={() =>
-                  runWithoutScrollJump(() => setTokenDialogOpen(true))
-                }
+                onClick={handleTokenClick}
               >
-                {isAuthenticated()
-                  ? "CLI Token Setup"
-                  : "Sign In for Token"}
+                {tokenButtonLabel()}
               </Button>
               <Button
                 class="mcp-token-cta-secondary"
                 style="width: 100%;"
                 title="Copy developer reference to clipboard"
                 aria-label="Copy developer reference to clipboard"
-                onClick={() =>
-                  runWithoutScrollJump(() => {
-                    void navigator.clipboard.writeText(agentReference());
-                  })
-                }
+                onClick={handleCopyReference}
               >
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" width="14" height="14" style="margin-right: 4px;"><path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0 0 13.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 0 1-.75.75H9a.75.75 0 0 1-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 0 1-2.25 2.25H6.75A2.25 2.25 0 0 1 4.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 0 1 1.927-.184" /></svg>
+                {copyIcon}
                 Copy Reference
               </Button>
             </div>
@@ -407,26 +405,18 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
                 <Button
                   class="mcp-token-cta"
                   style="flex: 1;"
-                  onClick={() =>
-                    runWithoutScrollJump(() => setTokenDialogOpen(true))
-                  }
+                  onClick={handleTokenClick}
                 >
-                  {isAuthenticated()
-                    ? "CLI Token Setup"
-                    : "Sign In for Token"}
+                  {tokenButtonLabel()}
                 </Button>
                 <Button
                   class="mcp-token-cta-secondary"
                   style="flex: 1;"
                   title="Copy developer reference to clipboard"
                   aria-label="Copy developer reference to clipboard"
-                  onClick={() =>
-                    runWithoutScrollJump(() => {
-                      void navigator.clipboard.writeText(agentReference());
-                    })
-                  }
+                  onClick={handleCopyReference}
                 >
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" width="14" height="14" style="margin-right: 4px;"><path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0 0 13.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 0 1-.75.75H9a.75.75 0 0 1-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 0 1-2.25 2.25H6.75A2.25 2.25 0 0 1 4.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 0 1 1.927-.184" /></svg>
+                  {copyIcon}
                   Copy Reference
                 </Button>
               </div>
