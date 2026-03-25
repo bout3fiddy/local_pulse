@@ -1622,11 +1622,7 @@ body {
   overflow-x: clip;
 }
 
-/* MCP docs sidebar uses sticky positioning; allow horizontal overflow on this route scope. */
-html.mcp-flat,
-body.mcp-flat {
-  overflow-x: visible;
-}
+/* Removed: mcp-flat-page overflow override — page uses standard site overflow */
 
 /* View Transitions: avoid crossfading the whole page; keep focus on named poster transitions.
    Important: don't just disable the animation, because the UA fade-in sets `::view-transition-new(root)`
