@@ -323,23 +323,13 @@
   .mcp-flat .mcp-doc-main section {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-  }
-
-  /* More breathing room between headings and code blocks */
-  .mcp-flat .mcp-doc-main .mcp-subsection-title {
-    margin-top: 8px;
-  }
-
-  .mcp-flat .mcp-doc-main .space-y-4 {
-    gap: 16px;
+    gap: 10px;
   }
 
   .mcp-flat .mcp-doc-main section .mcp-section-surface {
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    margin-top: 4px;
+    gap: 12px;
   }
 
   .mcp-flat .mcp-doc-section:first-child {
