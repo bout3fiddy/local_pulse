@@ -65,8 +65,10 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
   const resolvedLayoutDependency = createMemo<() => unknown>(() =>
     props.layoutDependency ?? fallbackLayoutDependency
   );
-  const { indicatorPos, isReady, shouldAnimate, setContainerRef, setItemRef } = useSlidingIndicator<string>({
+  const orderedKeys = createMemo(() => props.items.map(i => i.key));
+  const { indicatorPos, isReady, coveredKeys, setContainerRef, setIndicatorRef, setItemRef } = useSlidingIndicator<string>({
     activeKey,
+    orderedKeys,
     layoutDependency: () => resolvedLayoutDependency()(),
   });
 
@@ -98,10 +100,10 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
     >
       <Show when={showIndicator() && props.items.length > 0}>
         <div
+          ref={setIndicatorRef}
           class="event-filter-indicator"
           classList={{
             'event-filter-indicator--ready': isReady(),
-            'event-filter-indicator--animate': shouldAnimate(),
           }}
           style={{
             transform: `translateX(${indicatorPos().left}px)`,
@@ -122,7 +124,8 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
               href={item.href}
               class={cn(
                 VARIANT_CHIP_CLASS[props.variant],
-                item.class
+                item.class,
+                !item.active && coveredKeys().has(item.key) && 'event-filter-tab--covered',
               )}
               active={item.active}
               activeClass={cn(activeClass(), item.activeClass)}
@@ -139,7 +142,8 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
               type="button"
               class={cn(
                 VARIANT_CHIP_CLASS[props.variant],
-                item.class
+                item.class,
+                !item.active && coveredKeys().has(item.key) && 'event-filter-tab--covered',
               )}
               active={item.active}
               activeClass={cn(activeClass(), item.activeClass)}
