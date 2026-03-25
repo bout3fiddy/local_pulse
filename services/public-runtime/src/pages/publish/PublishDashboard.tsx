@@ -27,6 +27,7 @@ function PublishDashboard() {
         backLabel="Back to events"
         onBack={() => void navigate('/')}
       />
+      <div style="background-color: var(--color-bg-secondary); min-height: calc(100vh - 64px);">
       <main class="max-w-7xl mx-auto w-full px-12 max-md:px-4">
         <div class="flex items-center justify-start pt-8 pb-2">
           <h1 class="text-[36px] font-extrabold tracking-[-0.02em] text-[#1F1814] font-sans">
@@ -63,6 +64,7 @@ function PublishDashboard() {
         </div>
       </main>
       <Footer />
+      </div>
     </AuthGuard>
   );
 }
