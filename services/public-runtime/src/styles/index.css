@@ -1773,10 +1773,16 @@ body {
 .mcp-flat .mcp-mobile-doc-selector {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   margin-top: 12px;
-  padding-bottom: 6px;
+  padding-bottom: 4px;
   border-bottom: 1px solid hsl(var(--border));
+}
+
+.mcp-flat .mcp-mobile-doc-selector .event-filter-tab {
+  height: 28px;
+  font-size: 10px;
+  padding: 0 14px;
 }
 
 .mcp-flat .mcp-mobile-doc-tabs {
