@@ -20,6 +20,7 @@
 @import '../../../../libs/web/design-system/styles/components/_today-badge.css';
 @import '../../../../libs/web/design-system/styles/components/_event-page.css';
 @import '../../../../libs/web/design-system/styles/components/_media-edit-modal.css';
+@import '../../../../libs/web/design-system/styles/components/_image-lightbox.css';
 @import '../../../../libs/web/design-system/styles/views/_legal.css';
 @import '../../../../libs/web/design-system/styles/views/_about.css';
 @layer base {
@@ -171,7 +172,7 @@
   }
 
   .mcp-flat .mcp-shell>.grid {
-    align-items: start;
+    align-items: stretch;
   }
 
   .mcp-flat .mcp-doc-left,
@@ -184,6 +185,13 @@
   .mcp-flat .mcp-doc-main,
   .mcp-flat .mcp-doc-right {
     min-width: 0;
+  }
+
+  @media (min-width: 768px) {
+    .mcp-flat .mcp-doc-left {
+      display: flex;
+      flex-direction: column;
+    }
   }
 
   .mcp-flat .mcp-doc-main {
@@ -292,12 +300,13 @@
 
   @media (min-width: 768px) {
     .mcp-flat .mcp-doc-left {
+      align-self: stretch;
+      z-index: 5;
+    }
+
+    .mcp-flat .mcp-sidebar-nav-sticky {
       position: sticky;
       top: 1rem;
-      max-height: calc(100vh - 2rem);
-      overflow-y: auto;
-      align-self: start;
-      z-index: 5;
     }
   }
 
@@ -1631,17 +1640,45 @@ body {
   gap: 8px;
 }
 
-.mcp-flat .mcp-sidebar-actions {
+/* Bottom bar — disjointed hlines, two-column actions below */
+.mcp-flat .mcp-bottom-bar {
+  margin-top: 24px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px 24px;
+}
+
+.mcp-flat .mcp-bottom-bar-left {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  position: sticky;
-  bottom: 0;
-  padding-top: 16px;
-  padding-bottom: 16px;
-  margin-top: 24px;
+  gap: 6px;
   border-top: 1px solid hsl(var(--border));
-  background: var(--color-bg-secondary);
+  padding-top: 12px;
+}
+
+.mcp-flat .mcp-bottom-bar-left > * {
+  height: 32px;
+  font-size: 10px;
+}
+
+.mcp-flat .mcp-bottom-bar-right {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid hsl(var(--border));
+  padding-top: 12px;
+}
+
+@media (min-width: 768px) {
+  .mcp-flat .mcp-bottom-bar {
+    grid-template-columns: 13rem minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .mcp-flat .mcp-bottom-bar {
+    grid-template-columns: 14rem minmax(0, 1fr);
+  }
 }
 
 .mcp-flat .mcp-header-text {
@@ -1714,20 +1751,7 @@ body {
 /* Custom chip CSS removed — using FilterChipTrack component */
 
 /* Prev / Next buttons */
-.mcp-flat .mcp-bottom-nav {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: 24px;
-  padding-top: 16px;
-  border-top: 1px solid hsl(var(--border));
-}
-
-.mcp-flat .mcp-prev-next {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
+/* Removed: mcp-bottom-nav and mcp-prev-next — replaced by mcp-bottom-bar */
 
 .mcp-flat .mcp-prev-next-btn {
   display: inline-flex;
