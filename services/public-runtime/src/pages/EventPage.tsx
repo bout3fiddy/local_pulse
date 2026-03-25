@@ -992,6 +992,8 @@ function EventPage() {
   const [confirmRemoveEntity, setConfirmRemoveEntity] = createSignal<Entity | null>(null);
   const [fetchError, setFetchError] = createSignal<string | null>(null);
   const [addingTag, setAddingTag] = createSignal(false);
+  const [lightboxSrc, setLightboxSrc] = createSignal<string | null>(null);
+  const [lightboxClosing, setLightboxClosing] = createSignal(false);
   let originalTitleRef = '';
   let originalDescriptionRef = '';
 
@@ -1033,6 +1035,19 @@ function EventPage() {
     },
     { initialValue: false }
   );
+
+  const openLightbox = (src: string) => setLightboxSrc(src);
+  const closeLightbox = () => {
+    setLightboxClosing(true);
+    setTimeout(() => { setLightboxClosing(false); setLightboxSrc(null); }, 250);
+  };
+
+  createEffect(() => {
+    if (!lightboxSrc()) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeLightbox(); };
+    document.addEventListener('keydown', onKey);
+    onCleanup(() => document.removeEventListener('keydown', onKey));
+  });
 
   // Inline edit session (replaces PulseEditor overlay)
   function resetEditState() {
@@ -1316,6 +1331,7 @@ function EventPage() {
                   showNavigation={true}
                   surface="detail"
                   eagerFirstMedia={true}
+                  onImageClick={editSession.isEditing() ? undefined : openLightbox}
                 />
               </Show>
               <Show when={posterMedia().length === 0 && stagedMedia() !== null}>
@@ -1831,6 +1847,18 @@ function EventPage() {
       />
 
       <Footer />
+
+      <Show when={lightboxSrc()}>
+        {(src) => (
+          <div class={`image-lightbox${lightboxClosing() ? ' image-lightbox--closing' : ''}`} onClick={closeLightbox}>
+            <img
+              src={src()}
+              alt={title()}
+              class={`image-lightbox-img${lightboxClosing() ? ' image-lightbox-img--closing' : ''}`}
+            />
+          </div>
+        )}
+      </Show>
     </div>
   );
 }

@@ -50,6 +50,7 @@ function About() {
         backLabel="Back to events"
         onBack={() => void navigate('/')}
       />
+      <div style="background-color: var(--color-bg-secondary); min-height: calc(100vh - 64px);">
       <main class="about-page">
         <div class="about-container">
           <div>
@@ -128,14 +129,16 @@ function About() {
           </div>
         </div>
       </main>
+      <Footer />
+      </div>
 
       <Show when={lightbox()}>
         {(img) => (
-          <div class={`about-lightbox${closing() ? ' about-lightbox--closing' : ''}`} onClick={closeLightbox}>
+          <div class={`image-lightbox${closing() ? ' image-lightbox--closing' : ''}`} onClick={closeLightbox}>
             <img
               src={img().src}
               alt={img().alt}
-              class={`about-lightbox-img${closing() ? ' about-lightbox-img--closing' : ''}`}
+              class={`image-lightbox-img${closing() ? ' image-lightbox-img--closing' : ''}`}
             />
           </div>
         )}
@@ -143,11 +146,11 @@ function About() {
 
       <Show when={showCreator()}>
         <div
-          class={`about-lightbox${creatorClosing() ? ' about-lightbox--closing' : ''}`}
+          class={`image-lightbox${creatorClosing() ? ' image-lightbox--closing' : ''}`}
           onClick={closeCreator}
         >
           <aside
-            class={`about-creator${creatorClosing() ? ' about-lightbox-img--closing' : ''}`}
+            class={`about-creator${creatorClosing() ? ' image-lightbox-img--closing' : ''}`}
             onClick={(e) => e.stopPropagation()}
           >
             <img
@@ -172,8 +175,6 @@ function About() {
           </aside>
         </div>
       </Show>
-
-      <Footer />
     </>
   );
 }
