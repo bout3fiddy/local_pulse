@@ -404,7 +404,9 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
                           </For>
                         </ol>
                       </div>
-                      <p style="font-size: 12px; color: #8A7E74; line-height: 1.5;">{example.aftermath}</p>
+                      <Show when={example.aftermath}>
+                        <p style="font-size: 12px; color: #8A7E74; line-height: 1.5;">{example.aftermath}</p>
+                      </Show>
                     </div>
                   </TabsContent>
                 )}

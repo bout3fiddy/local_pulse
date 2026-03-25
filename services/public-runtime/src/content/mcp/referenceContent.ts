@@ -149,12 +149,11 @@ export const OVERVIEW_USAGE_EXAMPLES: OverviewUsageExample[] = [
 Return a shortlist with title, date/time, venue, and Local Pulse URL.
 Then fetch one deeper detail view per shortlisted event and summarize each in one line.`,
     agentActions: [
-      "Calls `localpulse.search.events` with `time_intent` + `timezone` to get compact event cards.",
-      "Uses `poster_id` values to call `localpulse.events.get_summary` or `localpulse.events.get_detail` for richer context.",
-      "Returns only the top candidates with clear links for user follow-up.",
+      "Calls `localpulse.search.events` with `time_intent` + `timezone` to get matching events.",
+      "Uses `poster_id` from results to call `localpulse.events.get_summary` or `localpulse.events.get_detail` for richer context.",
+      "Returns the top candidates with Local Pulse URLs for user follow-up.",
     ],
-    aftermath:
-      "You get compact event cards and frontend URLs. The agent can then call `localpulse.events.get_summary` or `localpulse.events.get_detail` for any `poster_id` to enrich the shortlist.",
+    aftermath: "",
   },
   {
     heading: "Research + submit",
@@ -177,7 +176,7 @@ Then produce:
       "Returns a ready-to-run `localpulse ingest ... --research research.json` command instead of attempting any MCP write.",
     ],
     aftermath:
-      "Submission happens through the CLI with a structured research payload. MCP stays read-only, while the CLI talks to the production upload pipeline.",
+      "MCP stays read-only. Submission goes through the CLI.",
   },
 ];
 
