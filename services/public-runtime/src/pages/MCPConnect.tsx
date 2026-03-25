@@ -170,6 +170,7 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
         <pre>{agentReference()}</pre>
       </div>
       <Header />
+      <div style="background-color: var(--color-bg-secondary); min-height: calc(100vh - 64px);">
       <div class="mcp-flat mx-auto max-w-7xl px-4 md:px-12 py-8" id="main-content">
 
         <header class="mb-4">
@@ -328,7 +329,8 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
           </div>
         </div>
       </div>
-      <Footer />
+        <Footer />
+      </div>
     </>
   );
 }

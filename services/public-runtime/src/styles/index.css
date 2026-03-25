@@ -21,6 +21,7 @@
 @import '../../../../libs/web/design-system/styles/components/_event-page.css';
 @import '../../../../libs/web/design-system/styles/components/_media-edit-modal.css';
 @import '../../../../libs/web/design-system/styles/views/_legal.css';
+@import '../../../../libs/web/design-system/styles/views/_about.css';
 @layer base {
   :root {
     --background: 30 100% 98%;
