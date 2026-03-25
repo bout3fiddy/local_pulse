@@ -1,10 +1,8 @@
 import {
-  createEffect,
   createMemo,
   createSignal,
   For,
   Show,
-  onCleanup,
 } from "solid-js";
 import { useAuth } from "@/stores/auth";
 import { Button } from "@design-system/components/solidui/button";
@@ -131,15 +129,7 @@ export LP_API_URL="${cliApiUrl()}"
 # Set LP_TOKEN after creating a CLI token if you plan to submit uploads.`,
   );
 
-  createEffect(() => {
-    if (typeof document === "undefined") return;
-    document.documentElement.classList.add("mcp-flat-page");
-    document.body.classList.add("mcp-flat-page");
-    onCleanup(() => {
-      document.documentElement.classList.remove("mcp-flat-page");
-      document.body.classList.remove("mcp-flat-page");
-    });
-  });
+  // No mcp-flat-page class injection — page uses standard site styles
 
   const currentNavItems = createMemo(() =>
     activeTab() === "cli" ? CLI_NAV_ITEMS : NAV_ITEMS,
