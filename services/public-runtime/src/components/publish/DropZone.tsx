@@ -95,7 +95,7 @@ function DropZone(props: DropZoneProps) {
           </p>
 
           <Button
-            variant="primary"
+            variant="action"
             size="sm"
             onClick={(e) => {
               e.stopPropagation();

@@ -39,7 +39,7 @@ function ConfirmDialog(props: ConfirmDialogProps) {
       case 'danger':
         return 'text-accent-red';
       case 'warning':
-        return 'text-accent-blue';
+        return 'text-action-primary';
       default:
         return 'text-accent-cyan';
     }
@@ -50,7 +50,7 @@ function ConfirmDialog(props: ConfirmDialogProps) {
       case 'danger':
         return 'border-accent-red';
       case 'warning':
-        return 'border-accent-blue';
+        return 'border-action-primary';
       default:
         return 'border-border';
     }
