@@ -252,7 +252,7 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
                   CLI Token Setup
                 </h2>
                 <p class="mcp-token-dialog-description">
-                  Create and manage CLI tokens for localpulse ingest and localpulse status.
+                  Create and manage CLI tokens for localpulse ingest and localpulse search.
                 </p>
               </div>
               <button

@@ -39,7 +39,7 @@ export const TOOL_DOCS: ToolDoc[] = [
     arguments: [
       "query: string (max 200)",
       "city: optional string",
-      "time_intent: optional today|weekend",
+      "time_intent: optional today|weekend|upcoming",
       "timezone: optional IANA timezone (required when time_intent is used)",
       "limit: 1-25",
       "cursor: 0-200",
@@ -185,9 +185,8 @@ export const ERROR_POINTS = [
   "`-32601`: unknown method or unknown tool.",
   "`-32602`: invalid params or safe-URL validation failure.",
   "`-32603`: internal server/tool execution failure.",
-  "`401` from CLI upload/status routes: missing or invalid CLI token.",
-  "`403` from `/api/v1/runs/<run_id>/status`: the run belongs to a different authenticated principal.",
-  "`404` from `/api/v1/runs/<run_id>/status`: the run id is unknown.",
+  "`401` from CLI upload routes: missing or invalid CLI token.",
+  "`403` from CLI routes: the resource belongs to a different authenticated principal.",
 ] as const;
 
 export const STARTUP_CHECKLIST_POINTS = [
@@ -202,7 +201,7 @@ export const FAQ_ACCORDION_ITEMS = [
     id: "faq-submit",
     question: "Can MCP submit events?",
     answer:
-      "No. The MCP surface is read-only. Use the `localpulse` CLI for authenticated event submission and run-status polling.",
+      "No. The MCP surface is read-only. Use the `localpulse` CLI for authenticated event submission.",
   },
   {
     id: "faq-config",
@@ -211,10 +210,10 @@ export const FAQ_ACCORDION_ITEMS = [
       "Yes. Configure the read-only MCP endpoint with `url` in your MCP client config, then use the `localpulse` CLI separately when you need authenticated submission.",
   },
   {
-    id: "faq-status",
-    question: "Why does `localpulse status` return forbidden or not found?",
+    id: "faq-json",
+    question: "Can I get structured output from the CLI?",
     answer:
-      "A `403` means the run belongs to a different authenticated principal. A `404` means the run id is unknown or no longer available.",
+      "Yes. Pass `--json` to any command (`search`, `ingest`, `auth login`, `auth logout`) for machine-parseable JSON output.",
   },
 ] as const;
 
@@ -223,9 +222,9 @@ export const FAQ_ACCORDION_ITEMS = [
 // ---------------------------------------------------------------------------
 
 export const CLI_INSTALL_POINTS = [
-  "The `localpulse` CLI requires Bun (bun.sh) v1.3+. Install Bun first if you haven't already.",
-  "Clone the repo and link the CLI: `cd packages/lp-cli && bun link`.",
-  "Or run directly without linking: `bun run packages/lp-cli/src/index.ts`.",
+  "Install via bunx (zero-install): `bunx @localpulse/cli --help`.",
+  "Or install globally: `bun add -g @localpulse/cli` — then use `localpulse` directly.",
+  "Standalone binaries are available on the releases page for macOS and Linux.",
   "Two environment variables are available: `LP_TOKEN` (override stored auth token) and `LP_API_URL` (override API base URL, default `https://localpulse.nl`).",
 ] as const;
 
@@ -334,13 +333,17 @@ export const CLI_INGEST_EXAMPLES = {
   draft: `localpulse ingest ./poster.jpg --research research.json`,
   force: `localpulse ingest ./poster.jpg --research research.json --force`,
   dryRun: `localpulse ingest ./poster.jpg --research research.json --dry-run`,
+  json: `localpulse ingest ./poster.jpg --research research.json --json`,
+  pipe: `cat research.json | localpulse ingest ./poster.jpg --research -`,
 } as const;
 
 export const CLI_SEARCH_POINTS = [
-  "Usage: `localpulse search <query>` — free-text search across all events.",
+  "Usage: `localpulse search <query>` — returns upcoming events by default.",
   "`--city <text>` — filter results by city.",
-  "`--date today|weekend` — filter by time intent.",
+  "`--date today|weekend|upcoming` — filter by time intent (default: upcoming).",
   "`--tz <timezone>` — IANA timezone, required when using `--date`.",
+  "`--all` — include past events (overrides the default upcoming filter).",
+  "`--json` — output structured JSON for programmatic use.",
   "`--limit <n>` — results per page (1-25, default 10).",
   "`--cursor <n>` — pagination offset for additional pages.",
 ] as const;

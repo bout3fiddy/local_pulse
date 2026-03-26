@@ -459,8 +459,8 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
                 4.
               </span>
               <div class="mcp-quickstart-step-content">
-                Read calls are public. Use <code>localpulse ingest</code> and{" "}
-                <code>localpulse status</code> for authenticated submission and polling.
+                Read calls are public. Use <code>localpulse ingest</code> for authenticated submission. Pass{" "}
+                <code>--json</code> for structured output.
               </div>
             </li>
           </ol>
@@ -578,7 +578,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
             </li>
             <li>
               {inlineCodeFromTicks(
-                "Poll ownership-scoped status with `localpulse status <run_id>` after a successful upload.",
+                "Use `localpulse ingest --json` to get structured output with draft IDs and URLs after submission.",
               )}
             </li>
           </ul>

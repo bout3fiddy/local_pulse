@@ -25,8 +25,17 @@ chmod +x localpulse
 # Authenticate
 localpulse auth login --token lp_cli_...
 
-# Search events
-localpulse search "techno amsterdam" --date weekend --tz Europe/Amsterdam
+# Search upcoming events
+localpulse search "techno amsterdam"
+
+# Search with filters
+localpulse search "festival" --date weekend --tz Europe/Amsterdam
+
+# Include past events
+localpulse search "amsterdam" --all
+
+# Structured JSON output
+localpulse search "berlin" --json
 
 # Ingest a poster (creates a draft for review)
 localpulse ingest poster.jpg --research metadata.json
@@ -47,11 +56,13 @@ Remove stored credentials.
 
 ### `ingest <file> --research <payload.json>`
 
-Upload an event poster with research metadata. By default creates a draft for review at `localpulse.nl/publish/edit/<id>`. Use `--force` to submit directly. Use `--generate-skeleton` to see the research JSON format.
+Upload an event poster with research metadata. By default creates a draft for review at `localpulse.nl/publish/edit/<id>`. Use `--force` to submit directly. Use `--generate-skeleton` to see the research JSON format. Pass `--json` for structured output.
 
 ### `search <query>`
 
-Search events by text. Supports `--city`, `--date today|weekend`, `--tz`, `--limit`, `--cursor`.
+Search upcoming events by default. Supports `--city`, `--date today|weekend|upcoming`, `--tz`, `--all` (include past), `--json`, `--limit`, `--cursor`.
+
+All commands support `--json` for structured, machine-parseable output.
 
 ## Environment variables
 
