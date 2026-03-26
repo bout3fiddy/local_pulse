@@ -78,7 +78,7 @@ function PublishCard(props: PublishCardProps) {
   const secondaryActionLabel = () =>
     props.item.kind === 'published' ? 'Remove' : 'Delete';
 
-  const showActions = () => props.item.status !== 'processing';
+  const showPrimaryAction = () => props.item.status !== 'processing';
 
   const statusTextColor = () => {
     switch (props.item.status) {
@@ -133,8 +133,8 @@ function PublishCard(props: PublishCardProps) {
           </p>
         </Show>
 
-        <Show when={showActions()}>
-          <div class="flex items-center gap-3">
+        <div class="flex items-center gap-3">
+          <Show when={showPrimaryAction()}>
             <Button
               variant="text"
               size="sm"
@@ -145,16 +145,16 @@ function PublishCard(props: PublishCardProps) {
             >
               {primaryActionLabel()}
             </Button>
-            <Button
-              variant="text"
-              size="sm"
-              class={`${ACTION_CLASS} !text-[#857A70] hover:!text-[#5A524A]`}
-              onClick={handleSecondaryAction}
-            >
-              {secondaryActionLabel()}
-            </Button>
-          </div>
-        </Show>
+          </Show>
+          <Button
+            variant="text"
+            size="sm"
+            class={`${ACTION_CLASS} !text-[#857A70] hover:!text-[#5A524A]`}
+            onClick={handleSecondaryAction}
+          >
+            {secondaryActionLabel()}
+          </Button>
+        </div>
       </div>
     </div>
   );

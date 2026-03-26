@@ -1,4 +1,4 @@
-import { createSignal, onCleanup } from 'solid-js';
+import { createEffect, createSignal, onCleanup } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
 import { showError, showSuccess } from '@/lib/toast/runtime';
 import { showErrorWithFallback } from '@/lib/toast/showErrorWithFallback';
@@ -14,7 +14,7 @@ import {
 } from '@/components/UploadModal/uploadStateUtils';
 import { buildUploadFormData, resolveUploadMedia } from '@/components/UploadModal/uploadHelpers';
 import { uploadIngestionMedia } from '@/lib/api/uploads';
-import { getAccessToken } from '@/stores/auth';
+import { getAccessToken, useAuth } from '@/stores/auth';
 import { useUploadMetadataDraftState } from '@/components/UploadModal/useUploadDrafts';
 
 interface MediaState {
@@ -90,13 +90,20 @@ export function useUploadFlowState() {
     mediaState().media.forEach(revokeMediaPreview);
   });
 
-  // Hydrate state when editing an existing draft
-  if (params.draftId) {
+  // Hydrate state when editing an existing draft (gated on auth initialization)
+  const auth = useAuth();
+  let hydrated = false;
+  createEffect(() => {
+    if (!auth.initialized() || !auth.session()) return;
+    const draftId = params.draftId;
+    if (!draftId || hydrated) return;
+    hydrated = true;
+
     void (async () => {
       try {
         const [draft, media] = await Promise.all([
-          fetchDraft(params.draftId!),
-          loadDraftMedia(params.draftId!),
+          fetchDraft(draftId),
+          loadDraftMedia(draftId),
         ]);
         const primaryMedia = media.find((m) => m.isPrimary) ?? media[0] ?? null;
         setMediaState({ media, primaryMediaId: primaryMedia?.id ?? null, croppedBlob: null });
@@ -118,7 +125,7 @@ export function useUploadFlowState() {
         showError('Failed to load draft');
       }
     })();
-  }
+  });
 
   const draftState = useUploadMetadataDraftState({
     state,

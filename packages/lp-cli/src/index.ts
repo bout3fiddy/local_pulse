@@ -197,13 +197,20 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
     return;
   }
 
-  // Default: draft flow
+  // Default: draft flow — create draft, upload media, then submit to ingestion pipeline
   const draft = await runDraftIngest(apiUrl, token, file, uploadOptions);
+  process.stderr.write("Submitting to ingestion pipeline...\n");
+  const result = await uploadPoster(apiUrl, token, { ...uploadOptions, draftId: draft.id });
   if (jsonOutput) {
-    const baseUrl = toFrontendBaseUrl(apiUrl);
-    stdout.write(`${JSON.stringify({ draft_id: draft.id, status: draft.status, edit_url: `${baseUrl}/publish/edit/${draft.id}` })}\n`);
+    if (!("dry_run" in result)) {
+      stdout.write(`${JSON.stringify({ draft_id: draft.id, ...result })}\n`);
+    }
   } else {
-    printDraftResult(draft, apiUrl);
+    if (!("dry_run" in result)) {
+      printIngestResult(result);
+    }
+    const baseUrl = toFrontendBaseUrl(apiUrl);
+    stdout.write(`Draft: ${baseUrl}/publish/edit/${draft.id}\n`);
   }
 }
 
@@ -255,13 +262,6 @@ async function runDraftIngest(
   }
 
   return draft;
-}
-
-function printDraftResult(draft: DraftResult, apiUrl: string): void {
-  const baseUrl = toFrontendBaseUrl(apiUrl);
-  stdout.write(`\nDraft saved: ${draft.id}\n`);
-  stdout.write("Open the publish dashboard to review and submit:\n");
-  stdout.write(`  ${baseUrl}/publish/edit/${draft.id}\n`);
 }
 
 function printIngestResult(result: UploadPosterResult): void {

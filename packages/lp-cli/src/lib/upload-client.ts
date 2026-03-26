@@ -23,6 +23,7 @@ export type IngestUploadOptions = {
   venue?: string;
   extraMedia?: string[];
   dryRun?: boolean;
+  draftId?: string;
 };
 
 export type UploadDryRunResult = {
@@ -88,6 +89,7 @@ export async function uploadPoster(
   if (options.city) {
     setOptionalField(form, "venue_city", options.city);
   }
+  setOptionalField(form, "draft_id", options.draftId);
 
   if (options.extraMedia?.length) {
     const mediaTypes: string[] = [];
