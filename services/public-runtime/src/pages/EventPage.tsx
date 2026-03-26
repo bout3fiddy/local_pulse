@@ -1277,8 +1277,10 @@ function EventPage() {
     { initialValue: [] }
   );
 
+  const isPreviewMode = () => !!params.posterId;
+
   const handleBack = () => {
-    navigate('/');
+    navigate(isPreviewMode() ? '/publish' : '/');
   };
 
   const activateEntityRef = (target: HTMLElement) => {
@@ -1316,7 +1318,7 @@ function EventPage() {
 
   return (
     <div class="event-page">
-      <Header backLabel="Back to events" onBack={handleBack} />
+      <Header backLabel={isPreviewMode() ? "Back to drafts" : "Back to events"} onBack={handleBack} />
 
       {/* Hero — only render when loading or data exists */}
       <Show when={detail() || detail.loading}>
@@ -1859,6 +1861,42 @@ function EventPage() {
             />
           </div>
         )}
+      </Show>
+
+      <Show when={isPreviewMode()}>
+        <div class="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-[#1F181414] px-6 py-3 flex items-center justify-between">
+          <button
+            type="button"
+            class="font-mono text-[13px] font-semibold uppercase tracking-[0.04em] text-[#857A70] hover:text-[#5A524A]"
+            onClick={handleBack}
+          >
+            Back to drafts
+          </button>
+          <button
+            type="button"
+            class="font-mono text-[13px] font-semibold uppercase tracking-[0.04em] px-5 py-2 rounded bg-[var(--color-action-primary)] text-white hover:bg-[var(--color-action-primary-hover)]"
+            onClick={async () => {
+              try {
+                const token = getAccessToken();
+                if (!token) return;
+                const res = await fetch('/api/drafts', { headers: { authorization: `Bearer ${token}` } });
+                const drafts = await res.json() as { id: string; metadata?: { poster_id?: string } }[];
+                const draft = drafts.find((d) => d.metadata?.poster_id === params.posterId);
+                if (draft) {
+                  await fetch(`/api/drafts/${draft.id}/publish`, {
+                    method: 'POST',
+                    headers: { authorization: `Bearer ${token}` },
+                  });
+                }
+                navigate('/publish');
+              } catch (err) {
+                console.error('Failed to publish:', err);
+              }
+            }}
+          >
+            Publish
+          </button>
+        </div>
       </Show>
     </div>
   );

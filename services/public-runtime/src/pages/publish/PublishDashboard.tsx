@@ -29,24 +29,13 @@ function PublishDashboard() {
       />
       <div class="page-content-shell">
       <main class="max-w-7xl mx-auto w-full px-12 max-md:px-4">
-        <div class="flex items-center justify-start pt-8 pb-2">
+        <div class="flex items-center justify-between pt-8 pb-2">
           <h1 class="text-[36px] font-extrabold tracking-[-0.02em] text-[#1F1814] font-sans">
             Publish
           </h1>
-        </div>
-
-        <div class="flex items-center gap-2 pt-4 [&_.event-filter-tabs]:justify-start [&_.event-filter-tabs]:mb-0">
-          <div class="flex-1 min-w-0 overflow-hidden">
-            <PublishFilterTabs
-              activeFilter={dashboard.activeFilter()}
-              counts={dashboard.counts()}
-              onFilterChange={dashboard.setActiveFilter}
-            />
-          </div>
           <Button
             variant="primary"
             size="sm"
-            class="flex-shrink-0"
             onClick={() => void navigate('/publish/new')}
           >
             <svg class="size-[13px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -54,6 +43,14 @@ function PublishDashboard() {
             </svg>
             {isMobile() ? 'Upload' : 'Upload Posters'}
           </Button>
+        </div>
+
+        <div class="pt-4 [&_.event-filter-tabs]:justify-start [&_.event-filter-tabs]:mb-0">
+          <PublishFilterTabs
+            activeFilter={dashboard.activeFilter()}
+            counts={dashboard.counts()}
+            onFilterChange={dashboard.setActiveFilter}
+          />
         </div>
 
         <div class="pt-6 pb-8">

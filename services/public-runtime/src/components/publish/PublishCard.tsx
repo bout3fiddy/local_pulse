@@ -94,7 +94,11 @@ function PublishCard(props: PublishCardProps) {
 
   return (
     <div class="flex flex-col rounded-[10px] overflow-clip bg-white border border-[#1F181414] min-w-[260px]">
-      <div class="relative aspect-[319/280] bg-[var(--color-bg-secondary)] overflow-hidden">
+      <div
+        class="relative aspect-[319/280] bg-[var(--color-bg-secondary)] overflow-hidden"
+        classList={{ 'cursor-pointer': showPrimaryAction() }}
+        onClick={() => showPrimaryAction() && handlePrimaryAction()}
+      >
         <Show when={props.item.posterUrl}>
           {(url) => (
             <img

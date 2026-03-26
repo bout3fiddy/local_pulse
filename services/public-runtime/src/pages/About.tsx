@@ -154,7 +154,7 @@ function About() {
                   doesn't make nearly enough money to be worth the time.
                 </p>
 
-                <p class="about-text">
+                <p class="about-text--emphasis">
                   Thus, there is no central repository of local context.
                 </p>
 
@@ -171,11 +171,11 @@ function About() {
 
                 <p class="about-text">
                   LocalPulse is the compass for a culture that thrives and is yet
-                  overlooked, banished to the graveyard of a search engine's page two.
+                  overlooked, banished to the graveyard of a search engine's second page.
                 </p>
 
                 <p class="about-text about-text--emphasis">
-                  LocalPulse makes the physical layer of a city discoverable.
+                  LocalPulse is a piece of craft, chiseled bit by bit to make your weekend better.
                 </p>
               </div>
 
