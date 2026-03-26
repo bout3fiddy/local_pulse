@@ -351,14 +351,11 @@ async def publish_draft(
             raise HTTPException(status_code=409, detail="Draft has no linked poster")
 
         poster_id = metadata["poster_id"]
-        updated = await conn.execute(
-            "UPDATE posters SET published = TRUE WHERE poster_id = $1 AND uploaded_by = $2 AND published = FALSE",
+        await conn.execute(
+            "UPDATE posters SET published = TRUE WHERE poster_id = $1 AND uploaded_by = $2",
             poster_id,
             user_email,
         )
-        if updated == "UPDATE 0":
-            raise HTTPException(status_code=409, detail="Poster not found or already published")
-
         await conn.execute("DELETE FROM poster_drafts WHERE id = $1", draft_id)
 
     return {"status": "published", "poster_id": poster_id}

@@ -25,7 +25,7 @@ import CalendarModal from '@/components/CalendarModal';
 import LikeButton from '@/components/LikeButton';
 import { ErrorMessage, Spinner } from '@/components/ui';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
-import { showError } from '@/lib/toast/runtime';
+import { showError, showSuccess } from '@/lib/toast/runtime';
 import { checkCanEdit } from '@/lib/api';
 import { storeSignalValue } from '@/lib/storeSignalValue';
 import {
@@ -1878,19 +1878,24 @@ function EventPage() {
             onClick={async () => {
               try {
                 const token = getAccessToken();
-                if (!token) return;
+                if (!token) { showError('Please sign in to publish'); return; }
                 const res = await fetch('/api/drafts', { headers: { authorization: `Bearer ${token}` } });
                 const drafts = await res.json() as { id: string; metadata?: { poster_id?: string } }[];
                 const draft = drafts.find((d) => d.metadata?.poster_id === params.posterId);
-                if (draft) {
-                  await fetch(`/api/drafts/${draft.id}/publish`, {
-                    method: 'POST',
-                    headers: { authorization: `Bearer ${token}` },
-                  });
+                if (!draft) { showError('Draft not found'); return; }
+                const pubRes = await fetch(`/api/drafts/${draft.id}/publish`, {
+                  method: 'POST',
+                  headers: { authorization: `Bearer ${token}` },
+                });
+                if (!pubRes.ok) {
+                  const body = await pubRes.json().catch(() => ({})) as { detail?: string };
+                  showError(body.detail ?? 'Failed to publish');
+                  return;
                 }
+                showSuccess('Published!');
                 navigate('/publish');
               } catch (err) {
-                console.error('Failed to publish:', err);
+                showError(err instanceof Error ? err.message : 'Failed to publish');
               }
             }}
           >

@@ -116,7 +116,7 @@ function About() {
 
               <div class="about-columns">
                 <p class="about-text">
-                  Local culture has no index. It is hidden away, inaccessible on cafe
+                  Local culture has no index. It is hidden away, plastered onto cafe
                   walls, relegated to underpasses, untrodden alleyways, invisible
                   city corners.
                 </p>
