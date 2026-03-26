@@ -1487,6 +1487,51 @@
     border-bottom-color: rgba(139, 69, 19, 0.6);
   }
 
+  .event-page-datetime-edit-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .event-page-datetime-edit-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .event-page-datetime-add-end {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: rgba(139, 69, 19, 0.5);
+    background: none;
+    border: none;
+    padding: 2px 0;
+    cursor: pointer;
+    transition: color 0.15s ease;
+  }
+
+  .event-page-datetime-add-end:hover {
+    color: rgba(139, 69, 19, 0.8);
+  }
+
+  .event-page-datetime-remove-end {
+    font-size: 16px;
+    line-height: 1;
+    color: rgba(139, 69, 19, 0.4);
+    background: none;
+    border: none;
+    padding: 2px 4px;
+    cursor: pointer;
+    transition: color 0.15s ease;
+  }
+
+  .event-page-datetime-remove-end:hover {
+    color: rgba(139, 69, 19, 0.8);
+  }
+
   /* ---- Status flags ---- */
   .event-page-status-flags {
     display: flex;
