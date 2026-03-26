@@ -240,21 +240,14 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
           New token generated. Save it now; plaintext is only shown once.
         </p>
       </Show>
-        <Show when={!props.newToken() && props.tokens().length > 0}>
-          <p class="mcp-token-body-text">
-            Active token metadata is listed below.
-          </p>
-        </Show>
 
       <Show when={props.tokens().length > 0}>
         <section class="space-y-3">
-          <h4 class="mcp-subsection-title">Active CLI token metadata</h4>
           <div class="grid gap-3">
             <For each={props.tokens()}>
               {(token) => (
                 <div class="mcp-token-meta-card">
                   <div class="mcp-token-meta-content">
-                    <p class="mcp-token-meta-name">Token metadata</p>
                     <dl class="mcp-token-meta-list">
                       <div class="mcp-token-meta-row">
                         <dt>Created</dt>
