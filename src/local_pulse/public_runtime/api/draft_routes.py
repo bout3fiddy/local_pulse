@@ -346,7 +346,14 @@ async def publish_draft(
         if row["status"] != "ready":
             raise HTTPException(status_code=409, detail="Draft is not ready for publishing")
 
-        metadata = row["metadata"]
+        import json as _json
+
+        raw_metadata = row["metadata"]
+        metadata = (
+            raw_metadata
+            if isinstance(raw_metadata, dict)
+            else (_json.loads(raw_metadata) if isinstance(raw_metadata, str) else None)
+        )
         if not isinstance(metadata, dict) or not metadata.get("poster_id"):
             raise HTTPException(status_code=409, detail="Draft has no linked poster")
 
