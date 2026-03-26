@@ -13,6 +13,7 @@ export interface PublishItemDraft {
   statusText: string | null;
   timeText: string;
   posterUrl: string | null;
+  posterId: string | null;
   draft: Draft;
 }
 
@@ -88,8 +89,9 @@ function draftTimeText(draft: Draft): string {
 
 export function draftToPublishItem(draft: Draft): PublishItemDraft {
   const metadata = draft.metadata as Record<string, unknown> | null | undefined;
-  const title = (metadata?.title as string) ?? null;
+  const title = (metadata?.title as string) ?? (metadata?.event_title as string) ?? null;
   const posterUrl = (metadata?.poster_url as string) ?? null;
+  const posterId = (metadata?.poster_id as string) ?? null;
 
   return {
     kind: 'draft',
@@ -99,6 +101,7 @@ export function draftToPublishItem(draft: Draft): PublishItemDraft {
     statusText: draftStatusText(draft),
     timeText: draftTimeText(draft),
     posterUrl,
+    posterId,
     draft,
   };
 }

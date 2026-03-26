@@ -59,6 +59,8 @@ function PublishCard(props: PublishCardProps) {
     if (props.item.kind === 'draft') {
       if (props.item.status === 'failed') {
         props.onRetry(props.item.id);
+      } else if (props.item.posterId) {
+        void navigate(`/event/${props.item.posterId}`);
       } else {
         void navigate(`/publish/edit/${props.item.id}`);
       }
@@ -70,10 +72,12 @@ function PublishCard(props: PublishCardProps) {
 
   const handleSecondaryAction = () => props.onDelete(props.item.id);
 
-  const primaryActionLabel = () =>
-    props.item.kind === 'draft'
-      ? props.item.status === 'failed' ? 'Retry' : 'Continue'
-      : 'View';
+  const primaryActionLabel = () => {
+    if (props.item.kind === 'published') return 'View';
+    if (props.item.status === 'failed') return 'Retry';
+    if (props.item.kind === 'draft' && props.item.posterId) return 'Review';
+    return 'Continue';
+  };
 
   const secondaryActionLabel = () =>
     props.item.kind === 'published' ? 'Remove' : 'Delete';

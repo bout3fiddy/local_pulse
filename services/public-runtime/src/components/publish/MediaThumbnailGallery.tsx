@@ -62,7 +62,12 @@ function MediaThumbnailGallery(props: MediaThumbnailGalleryProps) {
           onChange={handleReplaceInputChange}
         />
 
-        <div class="flex gap-3" role="listbox" aria-label="Uploaded media">
+        <div
+          class="grid gap-3"
+          style={`grid-template-columns: repeat(${Math.min(props.media.length + (props.media.length < MAX_MEDIA_FILES ? 1 : 0), MAX_MEDIA_FILES)}, 1fr);`}
+          role="listbox"
+          aria-label="Uploaded media"
+        >
           <For each={props.media}>
             {(media) => (
               <div
@@ -70,7 +75,7 @@ function MediaThumbnailGallery(props: MediaThumbnailGalleryProps) {
                 tabIndex={0}
                 aria-selected={media.isPrimary}
                 aria-label={`${media.isPrimary ? 'Primary ' : ''}media ${media.file?.name ?? 'file'}`}
-                class="relative w-[120px] h-[160px] rounded-lg overflow-hidden border-2 border-[#1F181414] cursor-pointer group focus-visible:outline-2 focus-visible:outline-[var(--color-focus-ring)] focus-visible:outline-offset-2"
+                class="relative aspect-[3/4] rounded-lg overflow-hidden border-2 border-[#1F181414] cursor-pointer group focus-visible:outline-2 focus-visible:outline-[var(--color-focus-ring)] focus-visible:outline-offset-2"
                 classList={{
                   'border-[var(--color-action-primary)]': media.isPrimary && showPrimaryBadge(),
                 }}
@@ -179,7 +184,7 @@ function MediaThumbnailGallery(props: MediaThumbnailGalleryProps) {
           <Show when={canAddMore()}>
             <Button
               variant="ghost"
-              class="!w-[120px] !h-[160px] !rounded-lg !border-2 !border-dashed !border-[#1F181429] !flex !flex-col !items-center !justify-center !gap-1 !text-[#857A70] hover:!border-[#1F181452]"
+              class="!aspect-[3/4] !w-full !rounded-lg !border-2 !border-dashed !border-[#1F181429] !flex !flex-col !items-center !justify-center !gap-1 !text-[#857A70] hover:!border-[#1F181452]"
               onClick={() => addInputRef?.click()}
               aria-label="Add more media"
             >

@@ -94,7 +94,7 @@ export function useUploadFlowState() {
   const auth = useAuth();
   let hydrated = false;
   createEffect(() => {
-    if (!auth.initialized() || !auth.session()) return;
+    if (!auth.initialized() || !auth.isAuthenticated()) return;
     const draftId = params.draftId;
     if (!draftId || hydrated) return;
     hydrated = true;

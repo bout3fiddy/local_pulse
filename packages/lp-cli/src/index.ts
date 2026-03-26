@@ -28,8 +28,6 @@ import {
   type DraftResult,
   uploadPoster,
   createDraft,
-  uploadDraftMedia,
-  detectMediaType,
 } from "./lib/upload-client";
 import packageJson from "../package.json";
 
@@ -197,18 +195,14 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
     return;
   }
 
-  // Default: draft flow — create draft, upload media, then submit to ingestion pipeline
+  // Default: draft flow — create draft then submit to ingestion pipeline
   const draft = await runDraftIngest(apiUrl, token, file, uploadOptions);
   process.stderr.write("Submitting to ingestion pipeline...\n");
-  const result = await uploadPoster(apiUrl, token, { ...uploadOptions, draftId: draft.id });
+  const result = await uploadPoster(apiUrl, token, { ...uploadOptions, draftId: draft.id }) as UploadPosterResult;
   if (jsonOutput) {
-    if (!("dry_run" in result)) {
-      stdout.write(`${JSON.stringify({ draft_id: draft.id, ...result })}\n`);
-    }
+    stdout.write(`${JSON.stringify({ draft_id: draft.id, ...result })}\n`);
   } else {
-    if (!("dry_run" in result)) {
-      printIngestResult(result);
-    }
+    printIngestResult(result);
     const baseUrl = toFrontendBaseUrl(apiUrl);
     stdout.write(`Draft: ${baseUrl}/publish/edit/${draft.id}\n`);
   }
@@ -241,25 +235,7 @@ async function runDraftIngest(
 
   process.stderr.write("Creating draft...\n");
   const draft = await createDraft(apiUrl, token, options);
-
   process.stderr.write(`Draft created: ${draft.id}\n`);
-  process.stderr.write("Uploading primary media...\n");
-  await uploadDraftMedia(apiUrl, token, draft.id, primaryFile, {
-    mediaType: detectMediaType(primaryFile),
-    sortOrder: 0,
-    isPrimary: true,
-  });
-
-  if (options.extraMedia?.length) {
-    for (const [index, path] of options.extraMedia.entries()) {
-      process.stderr.write(`Uploading extra media ${index + 1}...\n`);
-      await uploadDraftMedia(apiUrl, token, draft.id, path, {
-        mediaType: detectMediaType(path),
-        sortOrder: index + 1,
-        isPrimary: false,
-      });
-    }
-  }
 
   return draft;
 }
