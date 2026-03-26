@@ -122,10 +122,14 @@ function About() {
                 </p>
 
                 <p class="about-text">
-                  A regular cafe-goer, I couldn't help but notice walls plastered
+                  As a regular cafe-goer, I couldn't help but notice walls plastered
                   with local culture: a gathering of like-minded activists, a clandestine
-                  album launch, a storytelling evening: events that summarize a
-                  locale's culture. But to many, these walls are inaccessible, too far off
+                  album launch, a storytelling evening. Serendipity in abundance, waiting to
+                  be harvested.
+                </p>
+
+                <p class="about-text">
+                  But to many, these walls are inaccessible, too far off
                   their beaten paths, a great distance away from familiarity.
                 </p>
 
@@ -138,7 +142,7 @@ function About() {
 
               <div class="about-columns">
                 <p class="about-text">
-                  The platforms that claim to solve this don't care about local
+                  Platforms that claim to solve this don't care about local
                   culture: they care about scale. Meetup sells organizers back to
                   themselves. Eventbrite is a ticketing machine that happens to have a
                   search bar. Instagram could surface your neighborhood's best events,
@@ -146,10 +150,14 @@ function About() {
                 </p>
 
                 <p class="about-text">
-                  Truth is, the capitalist's internet doesn't value local culture. It
-                  doesn't make nearly enough money to be worth their time. There
-                  is no central repository of local context.
+                  Truth is, the capitalist's internet doesn't value local culture: it
+                  doesn't make nearly enough money to be worth the time.
                 </p>
+
+                <p class="about-text">
+                  Thus, there is no central repository of local context.
+                </p>
+
               </div>
 
               <hr class="about-divider" />

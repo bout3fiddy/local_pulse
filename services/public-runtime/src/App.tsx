@@ -38,6 +38,7 @@ function App() {
       <Route path="/cities/:citySlug" component={Landing} />
       <Route path="/events/e/:eventSlug" component={EventPage} />
       <Route path="/events/:citySlug/e/:eventSlug" component={EventPage} />
+      <Route path="/publish/preview/:posterId" component={EventPage} />
       <Route path="/publish" component={PublishDashboard} />
       <Route path="/publish/new" component={UploadFlowPage} />
       <Route path="/publish/edit/:draftId" component={UploadFlowPage} />

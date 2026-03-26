@@ -60,7 +60,7 @@ function PublishCard(props: PublishCardProps) {
       if (props.item.status === 'failed') {
         props.onRetry(props.item.id);
       } else if (props.item.posterId) {
-        void navigate(`/event/${props.item.posterId}`);
+        void navigate(`/publish/preview/${props.item.posterId}`);
       } else {
         void navigate(`/publish/edit/${props.item.id}`);
       }

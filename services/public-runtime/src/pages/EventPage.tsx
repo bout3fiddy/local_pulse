@@ -1,7 +1,7 @@
 import { Show, For, createEffect, createMemo, createResource, createSignal, onCleanup } from 'solid-js';
 import { useParams, useNavigate, A } from '@solidjs/router';
 import type { EventDetail, EventSummary, Entity, PosterMedia } from '@/types/event';
-import { fetchEventDetailBySlug, fetchEvents, patchEntity, addEntity, removeEntity } from '@/lib/api/events';
+import { fetchEventDetail, fetchEventDetailBySlug, fetchEvents, patchEntity, addEntity, removeEntity } from '@/lib/api/events';
 import type { EntityPatchPayload } from '@/lib/api/events';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { createEventSummaryFromDetail, createEventPath, formatEventType } from '@/utils/event';
@@ -978,7 +978,7 @@ function PricingEditor(props: {
 // ---- Main EventPage ----
 
 function EventPage() {
-  const params = useParams<{ eventSlug: string; citySlug?: string }>();
+  const params = useParams<{ eventSlug: string; citySlug?: string; posterId?: string }>();
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
   const [showShareModal, setShowShareModal] = createSignal(false);
@@ -999,13 +999,16 @@ function EventPage() {
 
   const [skipCache, setSkipCache] = createSignal(false);
   const [detail, { refetch: refetchDetail }] = createResource(
-    () => ({ slug: params.eventSlug, citySlug: params.citySlug ?? null, token: getAccessToken() || undefined }),
+    () => ({ slug: params.eventSlug, citySlug: params.citySlug ?? null, posterId: params.posterId ?? null, token: getAccessToken() || undefined }),
     async (input) => {
-      if (!input.slug) return null;
+      if (!input.slug && !input.posterId) return null;
       setFetchError(null);
       try {
         const cache = skipCache() ? 'no-store' as const : undefined;
         setSkipCache(false);
+        if (input.posterId) {
+          return await fetchEventDetail(input.posterId, input.token, cache ? { cache } : undefined);
+        }
         return await fetchEventDetailBySlug(input.slug, { citySlug: input.citySlug, token: input.token, cache });
       } catch (err) {
         setFetchError(err instanceof Error ? err.message : 'Failed to load event');

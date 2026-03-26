@@ -35,16 +35,18 @@ function PublishDashboard() {
           </h1>
         </div>
 
-        <div class="flex items-center gap-2 pt-4 flex-wrap [&_.event-filter-tabs]:justify-start [&_.event-filter-tabs]:mb-0 [&_.event-filter-tabs]:flex-wrap">
-          <PublishFilterTabs
-            activeFilter={dashboard.activeFilter()}
-            counts={dashboard.counts()}
-            onFilterChange={dashboard.setActiveFilter}
-          />
+        <div class="flex items-center gap-2 pt-4 [&_.event-filter-tabs]:justify-start [&_.event-filter-tabs]:mb-0">
+          <div class="flex-1 min-w-0 overflow-hidden">
+            <PublishFilterTabs
+              activeFilter={dashboard.activeFilter()}
+              counts={dashboard.counts()}
+              onFilterChange={dashboard.setActiveFilter}
+            />
+          </div>
           <Button
             variant="primary"
             size="sm"
-            class="ml-auto"
+            class="flex-shrink-0"
             onClick={() => void navigate('/publish/new')}
           >
             <svg class="size-[13px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
