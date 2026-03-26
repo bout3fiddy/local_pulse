@@ -20,8 +20,8 @@ describe('About', () => {
     expect(screen.getByTestId('header')).toBeInTheDocument();
     expect(screen.getByTestId('footer')).toBeInTheDocument();
     expect(screen.getByText(/About/)).toBeInTheDocument();
-    expect(screen.getByText(/LocalPulse is a personal project/)).toBeInTheDocument();
-    expect(screen.getByAltText(/event posters on a community wall/i)).toBeInTheDocument();
+    expect(screen.getByText(/LocalPulse is the compass/)).toBeInTheDocument();
+    expect(screen.getByAltText(/Swadhin Nanda/i)).toBeInTheDocument();
   });
 
   it('shows author badge that opens creator card on click', () => {

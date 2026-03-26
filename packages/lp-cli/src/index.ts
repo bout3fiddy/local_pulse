@@ -232,11 +232,11 @@ async function runDraftIngest(
 ): Promise<DraftResult> {
   await validateFilePaths(primaryFile, options.extraMedia);
 
-  stdout.write("Creating draft...\n");
+  process.stderr.write("Creating draft...\n");
   const draft = await createDraft(apiUrl, token, options);
 
-  stdout.write(`Draft created: ${draft.id}\n`);
-  stdout.write("Uploading primary media...\n");
+  process.stderr.write(`Draft created: ${draft.id}\n`);
+  process.stderr.write("Uploading primary media...\n");
   await uploadDraftMedia(apiUrl, token, draft.id, primaryFile, {
     mediaType: detectMediaType(primaryFile),
     sortOrder: 0,
@@ -245,7 +245,7 @@ async function runDraftIngest(
 
   if (options.extraMedia?.length) {
     for (const [index, path] of options.extraMedia.entries()) {
-      stdout.write(`Uploading extra media ${index + 1}...\n`);
+      process.stderr.write(`Uploading extra media ${index + 1}...\n`);
       await uploadDraftMedia(apiUrl, token, draft.id, path, {
         mediaType: detectMediaType(path),
         sortOrder: index + 1,
