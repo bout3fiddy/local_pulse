@@ -77,7 +77,7 @@ function About() {
                     class="about-quote-card-author"
                   >
                     <img
-                      src="https://images.gr-assets.com/authors/1677395115p5/54828.webp"
+                      src="/images/about/james-carse.webp"
                       alt="James P. Carse"
                       class="about-quote-card-photo"
                     />
