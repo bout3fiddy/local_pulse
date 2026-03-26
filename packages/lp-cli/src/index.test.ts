@@ -81,6 +81,14 @@ describe("localpulse", () => {
     expect(stdout).toContain("Examples:");
   });
 
+  it("shows drafts help with --status, --json, and examples", () => {
+    const { exitCode, stdout } = runCli("drafts", "--help");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("--status");
+    expect(stdout).toContain("--json");
+    expect(stdout).toContain("Examples:");
+  });
+
   it("shows auth login help with examples", () => {
     const { exitCode, stdout } = runCli("auth", "login", "--help");
     expect(exitCode).toBe(0);

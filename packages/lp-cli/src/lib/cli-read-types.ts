@@ -25,3 +25,15 @@ export type SearchEventsResult = {
   cursor: number;
   next_cursor: number | null;
 };
+
+export const DRAFT_STATUSES = ["uploading", "processing", "ready", "failed"] as const;
+export type DraftStatus = (typeof DRAFT_STATUSES)[number];
+
+export type DraftListItem = {
+  id: string;
+  status: DraftStatus;
+  error_message: string | null;
+  metadata: { event_title?: string; venue_name?: string; poster_id?: string } | null;
+  created_at: string;
+  updated_at: string;
+};

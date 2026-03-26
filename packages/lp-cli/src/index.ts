@@ -4,8 +4,10 @@ import { stdin, stdout } from "node:process";
 
 import { hasOption, parseArgv, readNumberOption, readStringArrayOption, readStringOption } from "./lib/argv";
 import { requireToken } from "./lib/auth";
-import { searchCliEvents } from "./lib/cli-read-client";
-import type { SearchEventCard } from "./lib/cli-read-types";
+import { toFrontendBaseUrl } from "./lib/api-url";
+import { fetchDrafts, searchCliEvents } from "./lib/cli-read-client";
+import { DRAFT_STATUSES } from "./lib/cli-read-types";
+import type { DraftListItem, DraftStatus, SearchEventCard } from "./lib/cli-read-types";
 import {
   deleteCredentials,
   getCredentialsPath,
@@ -59,6 +61,9 @@ async function main(argv: string[]): Promise<void> {
         break;
       case "search":
         await runSearch(parsed);
+        break;
+      case "drafts":
+        await runDrafts(parsed);
         break;
       default:
         throw new Error(`Unknown command: ${command}. Run \`localpulse --help\` for usage.`);
@@ -195,7 +200,7 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   // Default: draft flow
   const draft = await runDraftIngest(apiUrl, token, file, uploadOptions);
   if (jsonOutput) {
-    const baseUrl = apiUrl.replace(/\/api\/?$/, "").replace(/\/$/, "");
+    const baseUrl = toFrontendBaseUrl(apiUrl);
     stdout.write(`${JSON.stringify({ draft_id: draft.id, status: draft.status, edit_url: `${baseUrl}/publish/edit/${draft.id}` })}\n`);
   } else {
     printDraftResult(draft, apiUrl);
@@ -253,7 +258,7 @@ async function runDraftIngest(
 }
 
 function printDraftResult(draft: DraftResult, apiUrl: string): void {
-  const baseUrl = apiUrl.replace(/\/api\/?$/, "").replace(/\/$/, "");
+  const baseUrl = toFrontendBaseUrl(apiUrl);
   stdout.write(`\nDraft saved: ${draft.id}\n`);
   stdout.write("Open the publish dashboard to review and submit:\n");
   stdout.write(`  ${baseUrl}/publish/edit/${draft.id}\n`);
@@ -331,6 +336,63 @@ function printSearchCard(card: SearchEventCard): void {
   stdout.write(`  ${card.frontend_url}\n`);
 }
 
+const VALID_DRAFT_STATUSES: ReadonlySet<string> = new Set<DraftStatus>(DRAFT_STATUSES);
+
+function countByStatus(drafts: DraftListItem[]): Record<DraftStatus, number> {
+  const counts: Record<DraftStatus, number> = { uploading: 0, processing: 0, ready: 0, failed: 0 };
+  for (const d of drafts) counts[d.status]++;
+  return counts;
+}
+
+async function runDrafts(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+  if (hasOption(parsed, "help")) {
+    stdout.write(draftsHelp());
+    return;
+  }
+
+  const jsonOutput = hasOption(parsed, "json");
+  const statusFilter = readStringOption(parsed, "status");
+
+  if (statusFilter && !VALID_DRAFT_STATUSES.has(statusFilter)) {
+    throw new Error(
+      `\`--status\` must be \`uploading\`, \`processing\`, \`ready\`, or \`failed\`.\n  localpulse drafts --status failed`,
+    );
+  }
+
+  const apiUrl = await resolveApiUrl();
+  const token = await requireToken();
+  const drafts = await fetchDrafts(apiUrl, token, statusFilter as DraftStatus | undefined);
+  const counts = countByStatus(drafts);
+
+  if (jsonOutput) {
+    stdout.write(`${JSON.stringify({ total: drafts.length, counts, drafts }, null, 2)}\n`);
+    return;
+  }
+
+  if (drafts.length === 0) {
+    stdout.write("No drafts.\n");
+    return;
+  }
+
+  const summary = Object.entries(counts).filter(([, n]) => n > 0).map(([s, n]) => `${n} ${s}`).join(", ");
+  stdout.write(`Drafts: ${drafts.length} total (${summary})\n\n`);
+
+  const baseUrl = toFrontendBaseUrl(apiUrl);
+  for (const draft of drafts) {
+    printDraftListItem(draft, baseUrl);
+  }
+}
+
+function printDraftListItem(draft: DraftListItem, baseUrl: string): void {
+  const title = draft.metadata?.event_title ? `"${draft.metadata.event_title}"` : "";
+  const status = draft.status.padEnd(10);
+  stdout.write(`${draft.id}  ${status}  ${draft.updated_at}  ${title}\n`);
+  if (draft.status === "failed" && draft.error_message) {
+    stdout.write(`  Error: ${draft.error_message}\n`);
+  }
+  stdout.write(`  ${baseUrl}/publish/edit/${draft.id}\n`);
+}
+
 async function resolveLoginToken(explicitToken?: string): Promise<string> {
   if (explicitToken?.trim()) {
     return explicitToken.trim();
@@ -374,6 +436,7 @@ function rootHelp(): string {
 Commands:
   ingest   Ingest an event poster into Local Pulse
   search   Search upcoming events
+  drafts   List your submission drafts
   auth     Login and logout
 
 Options:
@@ -529,5 +592,23 @@ Examples:
   localpulse search "amsterdam" --all
   localpulse search "berlin" --json
   localpulse search "amsterdam" --json | jq '.results[].frontend_url'
+`;
+}
+
+function draftsHelp(): string {
+  return `Usage: localpulse drafts [options]
+
+List your event submission drafts and their status.
+
+Options:
+  --status <uploading|processing|ready|failed>  Filter by status
+  --json                Output structured JSON
+  --help                Show this help
+
+Examples:
+  localpulse drafts
+  localpulse drafts --status failed
+  localpulse drafts --json
+  localpulse drafts --json | jq '.counts'
 `;
 }
