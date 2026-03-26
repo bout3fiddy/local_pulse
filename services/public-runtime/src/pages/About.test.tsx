@@ -21,7 +21,7 @@ describe('About', () => {
     expect(screen.getByTestId('footer')).toBeInTheDocument();
     expect(screen.getByText(/About/)).toBeInTheDocument();
     expect(screen.getByText(/LocalPulse is the compass/)).toBeInTheDocument();
-    expect(screen.getByAltText(/Swadhin Nanda/i)).toBeInTheDocument();
+    expect(screen.getByAltText("Swadhin Nanda's signature")).toBeInTheDocument();
   });
 
   it('shows author badge that opens creator card on click', () => {
