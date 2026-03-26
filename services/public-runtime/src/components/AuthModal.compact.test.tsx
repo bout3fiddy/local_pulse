@@ -37,8 +37,6 @@ describe('AuthModal (compact)', () => {
       <AuthModal
         open={true}
         onOpenChange={() => undefined}
-        title="Sign In"
-        description="Sign in to save your favorite events and upload posters."
       />
     ));
 
@@ -55,8 +53,6 @@ describe('AuthModal (compact)', () => {
       <AuthModal
         open={true}
         onOpenChange={() => undefined}
-        title="Sign In"
-        description="Sign in to save your favorite events and upload posters."
       />
     ));
 
@@ -64,14 +60,11 @@ describe('AuthModal (compact)', () => {
     expect(button).toBeDisabled();
   });
 
-  it('hides the heading on mobile while keeping the CTA label', () => {
-    isMobileValue = true;
-
+  it('has no heading — SIGN IN button is self-explanatory', () => {
     render(() => (
       <AuthModal
         open={true}
         onOpenChange={() => undefined}
-        title="Sign In"
       />
     ));
 

@@ -1,10 +1,13 @@
+#!/usr/bin/env bun
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 
 import { hasOption, parseArgv, readNumberOption, readStringArrayOption, readStringOption } from "./lib/argv";
 import { requireToken } from "./lib/auth";
-import { searchCliEvents } from "./lib/cli-read-client";
-import type { SearchEventCard } from "./lib/cli-read-types";
+import { toFrontendBaseUrl } from "./lib/api-url";
+import { fetchDrafts, searchCliEvents } from "./lib/cli-read-client";
+import { DRAFT_STATUSES } from "./lib/cli-read-types";
+import type { DraftListItem, DraftStatus, SearchEventCard } from "./lib/cli-read-types";
 import {
   deleteCredentials,
   getCredentialsPath,
@@ -22,10 +25,13 @@ import {
 import { isLikelyCliToken } from "./lib/token";
 import {
   type UploadPosterResult,
+  type DraftResult,
   uploadPoster,
+  createDraft,
 } from "./lib/upload-client";
+import packageJson from "../package.json";
 
-const VERSION = "0.1.0";
+const VERSION = packageJson.version;
 
 void main(process.argv.slice(2));
 
@@ -54,8 +60,11 @@ async function main(argv: string[]): Promise<void> {
       case "search":
         await runSearch(parsed);
         break;
+      case "drafts":
+        await runDrafts(parsed);
+        break;
       default:
-        throw new Error(`Unknown command: ${command}. Run \`lp --help\` for usage.`);
+        throw new Error(`Unknown command: ${command}. Run \`localpulse --help\` for usage.`);
     }
   } catch (error) {
     printError(error);
@@ -71,13 +80,13 @@ async function runAuth(parsed: ReturnType<typeof parseArgv>): Promise<void> {
 
   const subcommand = parsed.positionals[0];
   if (!subcommand || (subcommand !== "login" && subcommand !== "logout")) {
-    throw new Error("Usage: lp auth <login|logout>. Run `lp auth --help` for details.");
+    throw new Error("Usage: localpulse auth <login|logout>. Run `localpulse auth --help` for details.");
   }
 
   if (subcommand === "login") {
     await runAuthLogin(parsed);
   } else {
-    await runAuthLogout();
+    await runAuthLogout(parsed);
   }
 }
 
@@ -87,19 +96,27 @@ async function runAuthLogin(parsed: ReturnType<typeof parseArgv>): Promise<void>
     return;
   }
 
+  const jsonOutput = hasOption(parsed, "json");
   const apiUrl = readStringOption(parsed, "api-url")?.trim() || getDefaultApiUrl();
   const token = await resolveLoginToken(readStringOption(parsed, "token"));
   if (!isLikelyCliToken(token)) {
-    throw new Error("Invalid token format. Expected lp_cli_<uuid>_<secret>.");
+    throw new Error("Invalid token format. Expected lp_cli_<uuid>_<secret> or lp_mcp_<uuid>_<secret>.");
   }
 
   const result = await loginWithToken(apiUrl, token);
-  stdout.write(`Authenticated. Credentials saved to ${result.credentials_path}\n`);
+  if (jsonOutput) {
+    stdout.write(`${JSON.stringify({ authenticated: true, credentials_path: result.credentials_path })}\n`);
+  } else {
+    stdout.write(`Authenticated. Credentials saved to ${result.credentials_path}\n`);
+  }
 }
 
-async function runAuthLogout(): Promise<void> {
+async function runAuthLogout(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+  const jsonOutput = hasOption(parsed, "json");
   const deleted = await deleteCredentials();
-  if (deleted) {
+  if (jsonOutput) {
+    stdout.write(`${JSON.stringify({ logged_out: deleted })}\n`);
+  } else if (deleted) {
     stdout.write("Logged out. Credentials removed.\n");
   } else {
     stdout.write("No credentials found.\n");
@@ -118,14 +135,14 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   }
 
   if (parsed.positionals.length !== 1) {
-    throw new Error("Usage: lp ingest <file> --research <payload.json>. Run `lp ingest --help` for details.");
+    throw new Error("Usage: localpulse ingest <file> --research <payload.json>. Run `localpulse ingest --help` for details.");
   }
 
   const file = parsed.positionals[0];
   const researchPath = readStringOption(parsed, "research");
 
   if (!researchPath) {
-    throw new Error("--research <file|-> is required. Run `lp ingest --generate-skeleton` for the expected format.");
+    throw new Error("--research <file|-> is required. Run `localpulse ingest --generate-skeleton` for the expected format.");
   }
 
   const payload = await readResearchPayload(researchPath);
@@ -136,9 +153,11 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
 
   const apiUrl = await resolveApiUrl();
   const dryRun = hasOption(parsed, "dry-run");
+  const force = hasOption(parsed, "force");
+  const jsonOutput = hasOption(parsed, "json");
   const token = dryRun ? "" : await requireToken();
 
-  const result = await uploadPoster(apiUrl, token, {
+  const uploadOptions = {
     file,
     urls: readStringArrayOption(parsed, "urls") ?? mapped.urls,
     city: readStringOption(parsed, "city") ?? mapped.city,
@@ -150,14 +169,75 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
     venue: readStringOption(parsed, "venue") ?? mapped.venue,
     extraMedia: readStringArrayOption(parsed, "extra-media"),
     dryRun,
-  });
+  };
 
-  if ("dry_run" in result) {
-    stdout.write(`Dry run passed: ${result.file} (${result.extra_media_count} extra media)\n`);
+  if (dryRun) {
+    const result = await uploadPoster(apiUrl, token, uploadOptions);
+    if ("dry_run" in result) {
+      if (jsonOutput) {
+        stdout.write(`${JSON.stringify(result)}\n`);
+      } else {
+        stdout.write(`Dry run passed: ${result.file} (${result.extra_media_count} extra media)\n`);
+      }
+    }
     return;
   }
 
-  printIngestResult(result);
+  if (force) {
+    const result = await uploadPoster(apiUrl, token, uploadOptions);
+    if (!("dry_run" in result)) {
+      if (jsonOutput) {
+        stdout.write(`${JSON.stringify(result)}\n`);
+      } else {
+        printIngestResult(result);
+      }
+    }
+    return;
+  }
+
+  // Default: draft flow — create draft then submit to ingestion pipeline
+  const draft = await runDraftIngest(apiUrl, token, file, uploadOptions);
+  process.stderr.write("Submitting to ingestion pipeline...\n");
+  const result = await uploadPoster(apiUrl, token, { ...uploadOptions, draftId: draft.id }) as UploadPosterResult;
+  if (jsonOutput) {
+    stdout.write(`${JSON.stringify({ draft_id: draft.id, ...result })}\n`);
+  } else {
+    printIngestResult(result);
+    const baseUrl = toFrontendBaseUrl(apiUrl);
+    stdout.write(`Draft: ${baseUrl}/publish/edit/${draft.id}\n`);
+  }
+}
+
+async function validateFilePaths(primaryFile: string, extraMedia?: string[]): Promise<void> {
+  const { access } = await import("node:fs/promises");
+
+  if (extraMedia && extraMedia.length > 2) {
+    throw new Error("`--extra-media` supports at most 2 files.");
+  }
+
+  const checkFile = async (path: string, label: string) => {
+    try { await access(path); } catch { throw new Error(`File not found: ${path} (${label})`); }
+  };
+
+  await checkFile(primaryFile, "file");
+  for (const [i, p] of (extraMedia ?? []).entries()) {
+    await checkFile(p, `extra-media[${i}]`);
+  }
+}
+
+async function runDraftIngest(
+  apiUrl: string,
+  token: string,
+  primaryFile: string,
+  options: Pick<import("./lib/upload-client").IngestUploadOptions, "extraMedia" | "urls" | "city" | "venuePlaceId" | "context" | "ticketUrl" | "title" | "datetime" | "venue">,
+): Promise<DraftResult> {
+  await validateFilePaths(primaryFile, options.extraMedia);
+
+  process.stderr.write("Creating draft...\n");
+  const draft = await createDraft(apiUrl, token, options);
+  process.stderr.write(`Draft created: ${draft.id}\n`);
+
+  return draft;
 }
 
 function printIngestResult(result: UploadPosterResult): void {
@@ -181,18 +261,28 @@ async function runSearch(parsed: ReturnType<typeof parseArgv>): Promise<void> {
 
   const query = parsed.positionals.join(" ").trim();
   if (!query) {
-    throw new Error("Search query is required. Run `lp search --help` for usage.");
+    throw new Error("Search query is required.\n  localpulse search \"amsterdam\"\n  localpulse search --help");
   }
+
+  const jsonOutput = hasOption(parsed, "json");
+  const allEvents = hasOption(parsed, "all");
+  const dateFilter = readDateFilterOption(parsed);
+  const time_intent = allEvents ? undefined : (dateFilter ?? "upcoming");
 
   const apiUrl = await resolveApiUrl();
   const result = await searchCliEvents(apiUrl, {
     query,
     city: readStringOption(parsed, "city"),
-    time_intent: readDateFilterOption(parsed),
+    time_intent,
     timezone: readStringOption(parsed, "tz"),
     limit: readNumberOption(parsed, "limit") ?? 10,
     cursor: readNumberOption(parsed, "cursor") ?? 0,
   });
+
+  if (jsonOutput) {
+    stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    return;
+  }
 
   if (result.results.length === 0) {
     stdout.write("No events found.\n");
@@ -204,7 +294,7 @@ async function runSearch(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   }
 
   if (result.next_cursor !== null) {
-    stdout.write(`\n(more results: lp search "${query}" --cursor ${result.next_cursor})\n`);
+    stdout.write(`\n(more results: localpulse search "${query}" --cursor ${result.next_cursor})\n`);
   }
 }
 
@@ -222,6 +312,63 @@ function printSearchCard(card: SearchEventCard): void {
   stdout.write(`  ${card.frontend_url}\n`);
 }
 
+const VALID_DRAFT_STATUSES: ReadonlySet<string> = new Set<DraftStatus>(DRAFT_STATUSES);
+
+function countByStatus(drafts: DraftListItem[]): Record<DraftStatus, number> {
+  const counts: Record<DraftStatus, number> = { uploading: 0, processing: 0, ready: 0, failed: 0 };
+  for (const d of drafts) counts[d.status]++;
+  return counts;
+}
+
+async function runDrafts(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+  if (hasOption(parsed, "help")) {
+    stdout.write(draftsHelp());
+    return;
+  }
+
+  const jsonOutput = hasOption(parsed, "json");
+  const statusFilter = readStringOption(parsed, "status");
+
+  if (statusFilter && !VALID_DRAFT_STATUSES.has(statusFilter)) {
+    throw new Error(
+      `\`--status\` must be \`uploading\`, \`processing\`, \`ready\`, or \`failed\`.\n  localpulse drafts --status failed`,
+    );
+  }
+
+  const apiUrl = await resolveApiUrl();
+  const token = await requireToken();
+  const drafts = await fetchDrafts(apiUrl, token, statusFilter as DraftStatus | undefined);
+  const counts = countByStatus(drafts);
+
+  if (jsonOutput) {
+    stdout.write(`${JSON.stringify({ total: drafts.length, counts, drafts }, null, 2)}\n`);
+    return;
+  }
+
+  if (drafts.length === 0) {
+    stdout.write("No drafts.\n");
+    return;
+  }
+
+  const summary = Object.entries(counts).filter(([, n]) => n > 0).map(([s, n]) => `${n} ${s}`).join(", ");
+  stdout.write(`Drafts: ${drafts.length} total (${summary})\n\n`);
+
+  const baseUrl = toFrontendBaseUrl(apiUrl);
+  for (const draft of drafts) {
+    printDraftListItem(draft, baseUrl);
+  }
+}
+
+function printDraftListItem(draft: DraftListItem, baseUrl: string): void {
+  const title = draft.metadata?.event_title ? `"${draft.metadata.event_title}"` : "";
+  const status = draft.status.padEnd(10);
+  stdout.write(`${draft.id}  ${status}  ${draft.updated_at}  ${title}\n`);
+  if (draft.status === "failed" && draft.error_message) {
+    stdout.write(`  Error: ${draft.error_message}\n`);
+  }
+  stdout.write(`  ${baseUrl}/publish/edit/${draft.id}\n`);
+}
+
 async function resolveLoginToken(explicitToken?: string): Promise<string> {
   if (explicitToken?.trim()) {
     return explicitToken.trim();
@@ -229,11 +376,11 @@ async function resolveLoginToken(explicitToken?: string): Promise<string> {
 
   if (!stdin.isTTY || !stdout.isTTY) {
     throw new Error(
-      `No token provided. Visit https://localpulse.nl/mcp-api and rerun with --token, or set LP_TOKEN. Credentials path: ${getCredentialsPath()}`,
+      `No token provided. Visit https://localpulse.nl/dev and rerun with --token, or set LP_TOKEN. Credentials path: ${getCredentialsPath()}`,
     );
   }
 
-  stdout.write("Create or copy a token from https://localpulse.nl/mcp-api\n");
+  stdout.write("Create or copy a token from https://localpulse.nl/dev\n");
   const readline = createInterface({ input: stdin, output: stdout });
   try {
     const token = await readline.question("Paste token: ");
@@ -248,63 +395,80 @@ async function resolveLoginToken(explicitToken?: string): Promise<string> {
 
 function readDateFilterOption(
   parsed: ReturnType<typeof parseArgv>,
-): "today" | "weekend" | undefined {
+): "today" | "weekend" | "upcoming" | undefined {
   const value = readStringOption(parsed, "date");
   if (!value) {
     return undefined;
   }
-  if (value === "today" || value === "weekend") {
+  if (value === "today" || value === "weekend" || value === "upcoming") {
     return value;
   }
-  throw new Error("`--date` must be `today` or `weekend`.");
+  throw new Error("`--date` must be `today`, `weekend`, or `upcoming`.\n  localpulse search \"amsterdam\" --date today --tz Europe/Amsterdam");
 }
 
 function rootHelp(): string {
-  return `Usage: lp <command> [options]
+  return `Usage: localpulse <command> [options]
 
 Commands:
   ingest   Ingest an event poster into Local Pulse
-  search   Search existing events
+  search   Search upcoming events
+  drafts   List your submission drafts
   auth     Login and logout
 
 Options:
   --help     Show help
   --version  Show version
+  --json     Output structured JSON (supported by all commands)
 
 Environment:
   LP_TOKEN    Override stored auth token
   LP_API_URL  Override API base URL (default: https://localpulse.nl)
+
+Quick start:
+  localpulse auth login --token <token>
+  localpulse search "amsterdam"
+  localpulse ingest poster.jpg --research data.json
 `;
 }
 
 function authHelp(): string {
-  return `Usage: lp auth <command>
+  return `Usage: localpulse auth <command>
 
 Commands:
   login    Authenticate with a Local Pulse CLI token
   logout   Remove stored credentials
 
-Run \`lp auth login --help\` for login options.
+Examples:
+  localpulse auth login --token lp_cli_...
+  LP_TOKEN=lp_cli_... localpulse auth login
+  localpulse auth logout
 `;
 }
 
 function authLoginHelp(): string {
-  return `Usage: lp auth login [--token <token>]
+  return `Usage: localpulse auth login [--token <token>]
 
 Options:
   --token <token>        Local Pulse CLI token
   --api-url <url>        Override API base URL
+  --json                 Output structured JSON
   --help                 Show this help
 
-Without --token, prompts interactively (visit https://localpulse.nl/mcp-api to create a token).
+Without --token, prompts interactively (visit https://localpulse.nl/dev to create a token).
+
+Examples:
+  localpulse auth login --token lp_cli_...
+  localpulse auth login --token lp_cli_... --json
+  LP_TOKEN=lp_cli_... localpulse auth login
 `;
 }
 
 function ingestHelp(): string {
-  return `Usage: lp ingest <file> --research <payload.json> [options]
+  return `Usage: localpulse ingest <file> --research <payload.json> [options]
 
-Ingest an event poster into Local Pulse. Requires a structured research
-payload that captures entities, their attributes, and relationships.
+Ingest an event poster into Local Pulse. By default, creates a draft that
+can be reviewed on the publish dashboard before processing. Use --force
+to bypass drafts and submit directly to the ingestion pipeline.
 
 Arguments:
   file                    Path to primary poster image (JPEG, PNG, WebP)
@@ -347,7 +511,7 @@ Research payload:
   context                 Anything that doesn't fit above: background on the
                           scene, cross-references to other events, corrections
 
-  Run \`lp ingest --generate-skeleton\` for a complete example.
+  Run \`localpulse ingest --generate-skeleton\` for a complete example.
 
 Override fields (take precedence over research values):
   --title <text>          Override event title
@@ -359,34 +523,68 @@ Override fields (take precedence over research values):
   --ticket-url <url>      Override ticketing URL
   --context <text>        Append extra context to research payload
 
-Extra:
-  --extra-media <file>... Up to 2 additional poster or flyer images
+Modes:
+  --force                 Bypass draft and submit directly to ingestion
   --dry-run               Check that all inputs are valid without uploading
 
+Extra:
+  --extra-media <file>... Up to 2 additional poster or flyer images
+
 Options:
+  --json                  Output structured JSON
   --help                  Show this help
 
-Example:
-  lp ingest --generate-skeleton > research.json
-  # research and fill in the payload
-  lp ingest ./poster.jpg --research research.json
+Examples:
+  localpulse ingest --generate-skeleton > research.json
+  localpulse ingest poster.jpg --research research.json
+  localpulse ingest poster.jpg --research research.json --force
+  localpulse ingest poster.jpg --research research.json --json
+  cat research.json | localpulse ingest poster.jpg --research -
 `;
 }
 
 function searchHelp(): string {
-  return `Usage: lp search <query> [options]
+  return `Usage: localpulse search <query> [options]
 
-Search existing events on Local Pulse.
+Search events on Local Pulse. Returns upcoming events by default.
 
 Arguments:
   query                 Free-text search query
 
 Options:
   --city <text>         Filter by city
-  --date <today|weekend> Time intent filter
+  --date <today|weekend|upcoming>  Time intent filter (default: upcoming)
   --tz <timezone>       IANA timezone (requires --date)
+  --all                 Include past events
+  --json                Output structured JSON
   --limit <n>           Results per page (1-25, default 10)
   --cursor <n>          Pagination offset
   --help                Show this help
+
+Examples:
+  localpulse search "amsterdam"
+  localpulse search "techno" --city Amsterdam
+  localpulse search "festival" --date weekend --tz Europe/Amsterdam
+  localpulse search "amsterdam" --all
+  localpulse search "berlin" --json
+  localpulse search "amsterdam" --json | jq '.results[].frontend_url'
+`;
+}
+
+function draftsHelp(): string {
+  return `Usage: localpulse drafts [options]
+
+List your event submission drafts and their status.
+
+Options:
+  --status <uploading|processing|ready|failed>  Filter by status
+  --json                Output structured JSON
+  --help                Show this help
+
+Examples:
+  localpulse drafts
+  localpulse drafts --status failed
+  localpulse drafts --json
+  localpulse drafts --json | jq '.counts'
 `;
 }

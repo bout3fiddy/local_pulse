@@ -1,5 +1,5 @@
-import { createEffect, createSignal, onCleanup } from 'solid-js';
-import { NAV_ITEMS, type NavSectionId } from '@/content/mcp/referenceContent';
+import { type Accessor, createEffect, createSignal, onCleanup } from 'solid-js';
+import { NAV_ITEMS, CLI_NAV_ITEMS, type NavSectionId } from '@/content/mcp/referenceContent';
 
 type NavSectionSnapshot = {
   id: NavSectionId;
@@ -9,12 +9,19 @@ type NavSectionSnapshot = {
 
 type UseMcpScrollSpyOptions = {
   onHashSectionChange?: () => void;
+  /** Reactive accessor for the current set of section IDs to track. */
+  sectionIds?: Accessor<readonly NavSectionId[]>;
 };
 
 const NAV_SCROLL_OFFSET = 176;
 
+const ALL_NAV_IDS = new Set<string>([
+  ...NAV_ITEMS.map((item) => item.id),
+  ...CLI_NAV_ITEMS.map((item) => item.id),
+]);
+
 const isNavSectionId = (value: string): value is NavSectionId =>
-  NAV_ITEMS.some((item) => item.id === value);
+  ALL_NAV_IDS.has(value);
 
 export const resolveActiveNavSection = (
   sectionIds: readonly NavSectionId[],
@@ -50,12 +57,13 @@ export const resolveActiveNavSection = (
 };
 
 export const useMcpScrollSpy = (options: UseMcpScrollSpyOptions = {}) => {
+  const defaultSectionIds = () => NAV_ITEMS.map((item) => item.id) as NavSectionId[];
   const [activeSection, setActiveSection] = createSignal<NavSectionId>(NAV_ITEMS[0].id);
 
   createEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const sectionIds: NavSectionId[] = NAV_ITEMS.map((item) => item.id);
+    const sectionIds: readonly NavSectionId[] = options.sectionIds?.() ?? defaultSectionIds();
     const sections = sectionIds
       .map((id) => document.getElementById(id))
       .filter((section): section is HTMLElement => section instanceof HTMLElement);

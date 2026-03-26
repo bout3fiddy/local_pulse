@@ -306,7 +306,27 @@ function createAuthService(state: AuthStateStore): AuthService {
   };
 
   const signIn = (options?: { returnTo?: string }): void => {
-    if (authBypassEnabled) return;
+    if (authBypassEnabled) {
+      // Local mode: restore bypass user without touching WorkOS.
+      if (!cachedConfig) return;
+      const bypass = resolveAuthBypass(cachedConfig);
+      if (!bypass) return;
+      batch(() => {
+        state.applySession({ access_token: bypass.token, expires_at: Infinity });
+        state.setUser(bypass.user);
+        state.setAuthEvent('SIGNED_IN');
+      });
+      void fetchProfile().then((p) => {
+        if (p) {
+          batch(() => {
+            state.setProfile(p);
+            state.setUser(mergeUserProfile(bypass.user, p));
+            state.setProfileLoaded(true);
+          });
+        }
+      });
+      return;
+    }
     if (!cachedConfig) return;
     const { redirect_uri: redirectUri, workos_client_id: workosClientId } = cachedConfig;
     if (!workosClientId || !redirectUri) {
@@ -324,7 +344,16 @@ function createAuthService(state: AuthStateStore): AuthService {
   };
 
   const signOut = (): void => {
-    if (authBypassEnabled) return;
+    if (authBypassEnabled) {
+      // Local mode: clear auth state in-memory without touching WorkOS.
+      batch(() => {
+        state.applySession(null);
+        state.clearProfile();
+        state.setProfileLoaded(true);
+        state.setAuthEvent('SIGNED_OUT');
+      });
+      return;
+    }
     state.applySession(null);
     state.clearProfile();
     state.setAuthEvent('SIGNED_OUT');

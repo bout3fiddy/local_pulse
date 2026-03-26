@@ -14,27 +14,43 @@ export function getDefaultApiUrl(): string {
 }
 
 export function getCredentialsPath(): string {
-  return join(process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config"), "lp", "credentials.json");
+  return join(process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config"), "localpulse", "credentials.json");
 }
 
 export async function loadStoredCredentials(): Promise<StoredCredentials | null> {
   const path = getCredentialsPath();
+  let raw: string;
   try {
-    const raw = await readFile(path, "utf8");
-    const parsed = JSON.parse(raw) as Partial<StoredCredentials>;
-    if (!parsed.api_url || typeof parsed.api_url !== "string") {
-      return null;
-    }
-    return {
-      api_url: normalizeApiUrl(parsed.api_url),
-      token: typeof parsed.token === "string" ? parsed.token.trim() || undefined : undefined,
-    };
+    raw = await readFile(path, "utf8");
   } catch (error) {
     if (isMissingFileError(error)) {
       return null;
     }
     throw error;
   }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    process.stderr.write(
+      `Warning: credentials file is corrupted (${path}). Run \`localpulse auth login\` to re-authenticate.\n`,
+    );
+    return null;
+  }
+
+  const creds = parsed as Partial<StoredCredentials>;
+  if (!creds.api_url || typeof creds.api_url !== "string") {
+    process.stderr.write(
+      `Warning: credentials file is missing api_url (${path}). Run \`localpulse auth login\` to re-authenticate.\n`,
+    );
+    return null;
+  }
+
+  return {
+    api_url: normalizeApiUrl(creds.api_url),
+    token: typeof creds.token === "string" ? creds.token.trim() || undefined : undefined,
+  };
 }
 
 export async function saveCredentials(credentials: StoredCredentials): Promise<string> {

@@ -52,6 +52,7 @@ function UploadFlowPage() {
         onBack={() => void navigate('/publish')}
       />
 
+      <div class="page-content-shell" style="display: flex; flex-direction: column;">
       <main class="flex-1 flex flex-col max-w-7xl mx-auto w-full">
         <div class="flex flex-col gap-1 px-12 max-md:px-4 pt-6 pb-1">
           <h1 class="text-[28px] font-extrabold tracking-[-0.02em] text-[#1F1814] font-sans">
@@ -123,6 +124,7 @@ function UploadFlowPage() {
       />
 
       <Footer />
+      </div>
     </AuthGuard>
   );
 }

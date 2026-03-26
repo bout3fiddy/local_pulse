@@ -15,7 +15,7 @@ class _DraftArgs(BaseModel):
 
 def _build_definition(handler: AsyncMock) -> ToolDefinition:
     return ToolDefinition(
-        name="lp.test.tool",
+        name="localpulse.test.tool",
         description="test tool",
         args_model=_DraftArgs,
         handler=handler,
@@ -36,7 +36,7 @@ async def test_execute_public_tool_returns_handler_payload(
     monkeypatch.setattr(executor, "get_tool", lambda _name: definition)
 
     result = await executor.execute(
-        tool_name="lp.test.tool",
+        tool_name="localpulse.test.tool",
         arguments={"draft_id": "draft-1"},
     )
 
@@ -59,7 +59,7 @@ async def test_execute_wraps_unhandled_errors(
 
     with pytest.raises(MCPError) as error:
         await executor.execute(
-            tool_name="lp.test.tool",
+            tool_name="localpulse.test.tool",
             arguments={"draft_id": "draft-3"},
         )
 
@@ -82,13 +82,13 @@ async def test_execute_returns_structured_validation_errors(
 
     with pytest.raises(MCPError) as error:
         await executor.execute(
-            tool_name="lp.test.tool",
+            tool_name="localpulse.test.tool",
             arguments={},
         )
 
     assert error.value.code == -32602
     assert error.value.data is not None
-    assert error.value.data["tool_name"] == "lp.test.tool"
+    assert error.value.data["tool_name"] == "localpulse.test.tool"
     validation_errors = error.value.data["validation_errors"]
     assert isinstance(validation_errors, list)
     assert validation_errors[0]["field"] == "draft_id"

@@ -4,7 +4,7 @@ Use this file for work in `services/public-runtime`.
 
 ## Focus areas
 
-- SPA UX/search flows, FastAPI frontend API routes, SEO/canonical rendering, and `/mcp-api` onboarding UX.
+- SPA UX/search flows, FastAPI frontend API routes, SEO/canonical rendering, and `/dev` onboarding UX.
 
 ## Guardrails
 
@@ -12,8 +12,8 @@ Use this file for work in `services/public-runtime`.
 - Preserve JSON-LD escaping behavior in SEO HTML generation.
 - Keep `services/public-runtime/scripts/*` aligned with toolchain wiring: `check-color-tokens.ts` and `check-ui-guardrails.ts` back `prek` frontend hooks and must cover shared design-system CSS under `libs/web/design-system/styles/*`.
 - Reuse existing SolidUI/Kobalte wrapper components (for example `ModalShell`) instead of introducing direct raw dialog primitives in feature components.
-- For `/mcp-api`, keep flat visual overrides and interaction behavior scoped to existing page-specific style selectors.
-- Use `runWithoutScrollJump` patterns for click-driven state transitions on `/mcp-api` where browser scroll resets are known.
+- For `/dev`, keep flat visual overrides and interaction behavior scoped to existing page-specific style selectors.
+- Use `runWithoutScrollJump` patterns for click-driven state transitions on `/dev` where browser scroll resets are known.
 - Keep the global stylesheet entrypoint at `services/public-runtime/src/styles/index.css`; do not reintroduce root-level `services/public-runtime/src/styles.css`.
 - Keep SolidUI bridge tokens and MCP flat-page utility rules in `services/public-runtime/src/styles/index.css`; do not reintroduce `services/public-runtime/src/styles-solidui.css`.
 - Keep shared component/view CSS in `libs/web/design-system/styles/*` and import shared files from that location in `frontend`.

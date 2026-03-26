@@ -59,6 +59,8 @@ function PublishCard(props: PublishCardProps) {
     if (props.item.kind === 'draft') {
       if (props.item.status === 'failed') {
         props.onRetry(props.item.id);
+      } else if (props.item.posterId) {
+        void navigate(`/publish/preview/${props.item.posterId}`);
       } else {
         void navigate(`/publish/edit/${props.item.id}`);
       }
@@ -70,15 +72,17 @@ function PublishCard(props: PublishCardProps) {
 
   const handleSecondaryAction = () => props.onDelete(props.item.id);
 
-  const primaryActionLabel = () =>
-    props.item.kind === 'draft'
-      ? props.item.status === 'failed' ? 'Retry' : 'Continue'
-      : 'View';
+  const primaryActionLabel = () => {
+    if (props.item.kind === 'published') return 'View';
+    if (props.item.status === 'failed') return 'Retry';
+    if (props.item.kind === 'draft' && props.item.posterId) return 'Review';
+    return 'Continue';
+  };
 
   const secondaryActionLabel = () =>
     props.item.kind === 'published' ? 'Remove' : 'Delete';
 
-  const showActions = () => props.item.status !== 'processing';
+  const showPrimaryAction = () => props.item.status !== 'processing';
 
   const statusTextColor = () => {
     switch (props.item.status) {
@@ -90,7 +94,11 @@ function PublishCard(props: PublishCardProps) {
 
   return (
     <div class="flex flex-col rounded-[10px] overflow-clip bg-white border border-[#1F181414] min-w-[260px]">
-      <div class="relative aspect-[319/280] bg-[var(--color-bg-secondary)] overflow-hidden">
+      <div
+        class="relative aspect-[319/280] bg-[var(--color-bg-secondary)] overflow-hidden"
+        classList={{ 'cursor-pointer': showPrimaryAction() }}
+        onClick={() => showPrimaryAction() && handlePrimaryAction()}
+      >
         <Show when={props.item.posterUrl}>
           {(url) => (
             <img
@@ -133,8 +141,8 @@ function PublishCard(props: PublishCardProps) {
           </p>
         </Show>
 
-        <Show when={showActions()}>
-          <div class="flex items-center gap-3">
+        <div class="flex items-center gap-3">
+          <Show when={showPrimaryAction()}>
             <Button
               variant="text"
               size="sm"
@@ -145,16 +153,16 @@ function PublishCard(props: PublishCardProps) {
             >
               {primaryActionLabel()}
             </Button>
-            <Button
-              variant="text"
-              size="sm"
-              class={`${ACTION_CLASS} !text-[#857A70] hover:!text-[#5A524A]`}
-              onClick={handleSecondaryAction}
-            >
-              {secondaryActionLabel()}
-            </Button>
-          </div>
-        </Show>
+          </Show>
+          <Button
+            variant="text"
+            size="sm"
+            class={`${ACTION_CLASS} !text-[#857A70] hover:!text-[#5A524A]`}
+            onClick={handleSecondaryAction}
+          >
+            {secondaryActionLabel()}
+          </Button>
+        </div>
       </div>
     </div>
   );

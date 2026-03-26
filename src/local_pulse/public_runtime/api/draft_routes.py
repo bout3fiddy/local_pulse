@@ -323,6 +323,51 @@ async def retry_draft(
     return dict(row)
 
 
+@router.post("/api/drafts/{draft_id}/publish")
+async def publish_draft(
+    draft_id: UUID,
+    user: dict = Depends(get_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """
+    Publish a ready draft: mark its linked poster as published, then delete the draft.
+    """
+    user_email = require_user_email(user)
+
+    require_db_pool()
+
+    async with db.pool.acquire() as conn:
+        row = await conn.fetchrow(
+            "SELECT id, status, metadata FROM poster_drafts WHERE id = $1 AND user_email = $2",
+            draft_id,
+            user_email,
+        )
+        if not row:
+            raise HTTPException(status_code=404, detail="Draft not found")
+        if row["status"] != "ready":
+            raise HTTPException(status_code=409, detail="Draft is not ready for publishing")
+
+        import json as _json
+
+        raw_metadata = row["metadata"]
+        metadata = (
+            raw_metadata
+            if isinstance(raw_metadata, dict)
+            else (_json.loads(raw_metadata) if isinstance(raw_metadata, str) else None)
+        )
+        if not isinstance(metadata, dict) or not metadata.get("poster_id"):
+            raise HTTPException(status_code=409, detail="Draft has no linked poster")
+
+        poster_id = metadata["poster_id"]
+        await conn.execute(
+            "UPDATE posters SET published = TRUE WHERE poster_id = $1 AND uploaded_by = $2",
+            poster_id,
+            user_email,
+        )
+        await conn.execute("DELETE FROM poster_drafts WHERE id = $1", draft_id)
+
+    return {"status": "published", "poster_id": poster_id}
+
+
 @router.post("/api/drafts/image")
 async def upload_draft_image(
     file: UploadFile = File(...),  # noqa: B008

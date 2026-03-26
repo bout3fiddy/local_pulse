@@ -215,10 +215,12 @@ else:
 
 
 def _frontend_file_response(file_path: Path) -> FileResponse:
-    """Serve a frontend asset file."""
+    """Serve a frontend asset file with long-lived cache headers."""
     if not file_path.is_file():
         raise HTTPException(status_code=404, detail="Frontend asset not found")
-    return FileResponse(file_path)
+    response = FileResponse(file_path)
+    response.headers["Cache-Control"] = STATIC_CACHE_CONTROL
+    return response
 
 
 def _frontend_html_response(file_path: Path) -> Response:

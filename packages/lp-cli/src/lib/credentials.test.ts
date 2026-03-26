@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { stat } from "node:fs/promises";
+import { mkdir, stat, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 
 import {
   deleteCredentials,
@@ -68,5 +69,47 @@ describe("credentials", () => {
 
   it("returns false when deleting non-existent credentials", async () => {
     expect(await deleteCredentials()).toBe(false);
+  });
+
+  it("warns and returns null for corrupted JSON in credentials file", async () => {
+    const path = getCredentialsPath();
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, "not-valid-json{{{", "utf8");
+
+    const chunks: string[] = [];
+    const original = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((chunk: unknown) => {
+      chunks.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write;
+
+    try {
+      const result = await loadStoredCredentials();
+      expect(result).toBeNull();
+      expect(chunks.join("")).toContain("corrupted");
+    } finally {
+      process.stderr.write = original;
+    }
+  });
+
+  it("warns and returns null for missing api_url in credentials file", async () => {
+    const path = getCredentialsPath();
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, JSON.stringify({ token: "some-token" }), "utf8");
+
+    const chunks: string[] = [];
+    const original = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((chunk: unknown) => {
+      chunks.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write;
+
+    try {
+      const result = await loadStoredCredentials();
+      expect(result).toBeNull();
+      expect(chunks.join("")).toContain("missing api_url");
+    } finally {
+      process.stderr.write = original;
+    }
   });
 });

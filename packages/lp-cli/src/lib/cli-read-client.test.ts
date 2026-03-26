@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, mock } from "bun:test";
 import { CliApiError } from "./api-response";
 import {
   fetchCliInfo,
+  fetchDrafts,
   searchCliEvents,
 } from "./cli-read-client";
 
@@ -24,7 +25,7 @@ describe("cli-read-client", () => {
           surface: "rest",
           ingest_directives_version: "2026-03-11",
           links: {
-            onboarding_url: "https://localpulse.nl/mcp-api",
+            onboarding_url: "https://localpulse.nl/dev",
             website_url: "https://localpulse.nl/",
           },
         }),
@@ -68,6 +69,53 @@ describe("cli-read-client", () => {
       cursor: 2,
       next_cursor: null,
     });
+  });
+
+  it("encodes upcoming time_intent in query params", async () => {
+    globalThis.fetch = mock(async (input) => {
+      expect(String(input)).toBe(
+        "https://localpulse.nl/api/cli/events/search?query=berlin&limit=10&cursor=0&time_intent=upcoming",
+      );
+      return new Response(
+        JSON.stringify({ results: [], cursor: 0, next_cursor: null }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    expect(
+      await searchCliEvents("https://localpulse.nl", {
+        query: "berlin",
+        time_intent: "upcoming",
+        limit: 10,
+        cursor: 0,
+      }),
+    ).toEqual({ results: [], cursor: 0, next_cursor: null });
+  });
+
+  it("fetches drafts with auth header", async () => {
+    globalThis.fetch = mock(async (input, init) => {
+      expect(String(input)).toBe("https://localpulse.nl/api/drafts");
+      expect(init?.headers).toMatchObject({ authorization: "Bearer test-token" });
+      return new Response(
+        JSON.stringify([
+          { id: "abc", status: "uploading", error_message: null, metadata: null, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" },
+        ]),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    const result = await fetchDrafts("https://localpulse.nl", "test-token");
+    expect(result).toHaveLength(1);
+    expect(result[0].status).toBe("uploading");
+  });
+
+  it("passes status filter to drafts endpoint", async () => {
+    globalThis.fetch = mock(async (input) => {
+      expect(String(input)).toBe("https://localpulse.nl/api/drafts?status=failed");
+      return new Response(JSON.stringify([]), { status: 200, headers: { "Content-Type": "application/json" } });
+    }) as typeof fetch;
+
+    expect(await fetchDrafts("https://localpulse.nl", "test-token", "failed")).toEqual([]);
   });
 
   it("surfaces REST error responses", async () => {

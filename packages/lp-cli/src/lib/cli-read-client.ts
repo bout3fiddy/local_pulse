@@ -7,6 +7,8 @@ import {
 import { buildApiUrl } from "./api-url";
 import type {
   CliInfoResult,
+  DraftListItem,
+  DraftStatus,
   SearchEventsResult,
 } from "./cli-read-types";
 
@@ -20,7 +22,7 @@ export async function searchCliEvents(
   args: {
     query: string;
     city?: string;
-    time_intent?: "today" | "weekend";
+    time_intent?: "today" | "weekend" | "upcoming";
     timezone?: string;
     limit: number;
     cursor: number;
@@ -82,6 +84,42 @@ function parseCliInfoResult(payload: ApiResponseBody): CliInfoResult {
     throw new Error("Invalid API response: expected CLI info payload.");
   }
   return result as CliInfoResult;
+}
+
+export async function fetchDrafts(
+  apiUrl: string,
+  token: string,
+  status?: DraftStatus,
+): Promise<DraftListItem[]> {
+  const path = status ? `/api/drafts?status=${encodeURIComponent(status)}` : "/api/drafts";
+  const response = await fetch(buildApiUrl(apiUrl, path), {
+    method: "GET",
+    headers: {
+      accept: "application/json",
+      authorization: `Bearer ${token}`,
+    },
+  });
+
+  const text = await response.text();
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new CliApiError("Drafts fetch returned non-JSON response", { httpStatus: response.status });
+  }
+
+  if (!response.ok) {
+    const body = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? parsed as ApiResponseBody : undefined;
+    throw new CliApiError(extractApiErrorMessage(body ?? {}, `Drafts fetch failed (${response.status})`), {
+      httpStatus: response.status,
+      body,
+    });
+  }
+
+  if (!Array.isArray(parsed)) {
+    throw new Error("Invalid API response: expected drafts array.");
+  }
+  return parsed as DraftListItem[];
 }
 
 function parseSearchEventsResult(payload: ApiResponseBody): SearchEventsResult {

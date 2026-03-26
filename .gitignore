@@ -132,6 +132,7 @@ logs/
 !package.json
 !package-lock.json
 !.eslintrc.json
+!**/oxlintrc.json
 !**/tsconfig.json
 !scripts/devcontainer/*.json
 !src/local_pulse/shared/data/locale_data.v1.json
@@ -162,6 +163,9 @@ fonts/
 !libs/web/design-system/assets/fonts/Chivo-SemiBold.woff2
 !libs/web/design-system/assets/fonts/GeistMono-Regular.woff2
 !libs/web/design-system/assets/fonts/GeistMono-Bold.woff2
+!services/public-runtime/public/images/
+!services/public-runtime/public/images/about/
+!services/public-runtime/public/images/about/*
 
 # =============================================================================
 # Jupyter

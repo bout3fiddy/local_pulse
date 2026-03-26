@@ -41,6 +41,7 @@ class PatchEventRequest(BaseModel):
     title: str | None = Field(None, min_length=1, max_length=500)
     description: str | None = Field(None, max_length=5000)
     event_datetime: str | None = Field(None, max_length=40)
+    event_datetimes: list[str] | None = None
     location: str | None = Field(None, max_length=500)
     ticketing_url: str | None = Field(None, max_length=2000)
     pricing: dict[str, Any] | None = None
@@ -70,6 +71,24 @@ class PatchEventRequest(BaseModel):
         if parsed.tzinfo is None:
             raise ValueError("event_datetime must include timezone information")
         return parsed.isoformat()
+
+    @field_validator("event_datetimes")
+    @classmethod
+    def validate_event_datetimes(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return value
+        result: list[str] = []
+        for i, item in enumerate(value):
+            if not item:
+                continue
+            try:
+                parsed = datetime.fromisoformat(item.replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise ValueError(f"event_datetimes[{i}] must be a valid ISO-8601 datetime") from exc
+            if parsed.tzinfo is None:
+                raise ValueError(f"event_datetimes[{i}] must include timezone information")
+            result.append(parsed.isoformat())
+        return result
 
 
 async def require_poster_owner(poster_id: str, user_email: str) -> None:
@@ -464,6 +483,11 @@ async def patch_event(
         if patch.get("event_datetime") == "":
             patch["event_datetime"] = None
 
+        # event_datetimes takes precedence — derive event_datetime from it
+        if "event_datetimes" in patch:
+            dts = patch["event_datetimes"] or []
+            patch["event_datetime"] = dts[0] if dts else None
+
         if not patch:
             raise HTTPException(status_code=400, detail="No fields to update")
 
@@ -477,6 +501,7 @@ async def patch_event(
                     "title",
                     "description",
                     "event_datetime",
+                    "event_datetimes",
                     "location",
                     "is_cancelled",
                     "is_sold_out",
@@ -498,7 +523,10 @@ async def patch_event(
             }
             event_json_fields = {k: v for k, v in patch.items() if k in ("embed_urls", "pricing")}
             # Fields that need SQL type casts
-            event_cast_fields = {"event_datetime": "::timestamptz"}
+            event_cast_fields = {
+                "event_datetime": "::timestamptz",
+                "event_datetimes": "::timestamptz[]",
+            }
 
             # asyncpg requires native datetime objects, not ISO strings
             if "event_datetime" in event_scalar_fields:
@@ -507,6 +535,14 @@ async def patch_event(
                     from datetime import datetime as _dt
 
                     event_scalar_fields["event_datetime"] = _dt.fromisoformat(raw_dt)
+
+            if "event_datetimes" in event_scalar_fields:
+                from datetime import datetime as _dt
+
+                raw_dts = event_scalar_fields["event_datetimes"] or []
+                event_scalar_fields["event_datetimes"] = [
+                    _dt.fromisoformat(d) if isinstance(d, str) else d for d in raw_dts
+                ]
 
             all_event_fields = {**event_scalar_fields, **event_array_fields, **event_json_fields}
             if all_event_fields:
@@ -571,10 +607,20 @@ async def patch_event(
                 blob_json_keys["vibe_tags"] = json.dumps(patch["vibe_tags"])
             if "type_tags" in patch:
                 blob_json_keys["type_tags"] = json.dumps(patch["type_tags"])
-            # Keep event_datetimes in sync when event_datetime changes
-            if "event_datetime" in patch:
+            # Keep event_datetime / event_datetimes in sync in search_blob
+            if "event_datetimes" in patch:
+                dts = patch["event_datetimes"] or []
+                # Serialize original ISO strings for the blob (not native datetime objects)
+                blob_dts = [d.isoformat() if hasattr(d, "isoformat") else d for d in dts]
+                blob_json_keys["event_datetimes"] = json.dumps(blob_dts)
+                first = blob_dts[0] if blob_dts else None
+                blob_json_keys["event_datetime"] = json.dumps(first)
+            elif "event_datetime" in patch:
                 dt_val = patch["event_datetime"]
+                if hasattr(dt_val, "isoformat"):
+                    dt_val = dt_val.isoformat()
                 blob_json_keys["event_datetimes"] = json.dumps([dt_val] if dt_val else [])
+                blob_json_keys["event_datetime"] = json.dumps(dt_val)
             for flag in ("is_cancelled", "is_sold_out", "is_postponed"):
                 if flag in patch:
                     blob_json_keys[flag] = "true" if patch[flag] else "false"

@@ -1,6 +1,21 @@
 import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { Route, Router } from "@solidjs/router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+// TabsIndicator uses ResizeObserver internally (via @kobalte/core)
+beforeAll(() => {
+  if (!globalThis.ResizeObserver) {
+    globalThis.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+  }
+  // Router calls el.scrollIntoView() on hash navigation; JSDOM lacks it.
+  if (!HTMLElement.prototype.scrollIntoView) {
+    HTMLElement.prototype.scrollIntoView = () => {};
+  }
+});
 import MCPConnect, {
   resolveActiveNavSection,
   resolveMcpDeployment,
@@ -59,23 +74,23 @@ describe("resolveMcpDeployment", () => {
 
 describe("resolveActiveNavSection", () => {
   it("keeps hash target active at bottom when that target is visible", () => {
-    const sectionIds = ["overview", "errors", "faq"] as const;
+    const sectionIds = ["overview", "workflows", "faq"] as const;
     const sections = [
       { id: "overview", offsetTop: 254, isVisible: false },
-      { id: "errors", offsetTop: 4955, isVisible: true },
+      { id: "workflows", offsetTop: 4955, isVisible: true },
       { id: "faq", offsetTop: 5555, isVisible: true },
     ] as const;
 
     expect(
-      resolveActiveNavSection(sectionIds, sections, 4907, 900, 5807, "#errors"),
-    ).toBe("errors");
+      resolveActiveNavSection(sectionIds, sections, 4907, 900, 5807, "#workflows"),
+    ).toBe("workflows");
   });
 
   it("falls back to last section at bottom when hash target is not visible", () => {
-    const sectionIds = ["overview", "errors", "faq"] as const;
+    const sectionIds = ["overview", "workflows", "faq"] as const;
     const sections = [
       { id: "overview", offsetTop: 254, isVisible: false },
-      { id: "errors", offsetTop: 4955, isVisible: true },
+      { id: "workflows", offsetTop: 4955, isVisible: true },
       { id: "faq", offsetTop: 5555, isVisible: true },
     ] as const;
 
@@ -93,40 +108,24 @@ describe("resolveActiveNavSection", () => {
 });
 
 describe("MCPConnect", () => {
-  it("renders documentation-first layout and unauthenticated fallback", () => {
+  it("renders documentation-first layout with sidebar switcher", () => {
     renderMcpConnect();
 
     expect(
-      screen.getByRole("heading", { name: /local pulse mcp api reference/i }),
+      screen.getByRole("heading", { name: /developer reference/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getAllByRole("button", {
-        name: /sign in then open cli token setup/i,
-      }).length,
+      screen.getByRole("heading", { name: /^overview$/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("navigation", { name: /mcp contents/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: /^mcp api$/i }).length,
     ).toBeGreaterThan(0);
     expect(
-      screen.getByRole("heading", { name: /tool reference/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("navigation", { name: /page contents/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: /contents/i }),
-    ).toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getAllByRole("button", {
-        name: /sign in then open cli token setup/i,
-      })[0],
-    );
-    expect(
-      screen.getByRole("heading", { name: /cli token setup/i }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        /sign in from the website header, then open this dialog and click the button/i,
-      ),
-    ).toBeInTheDocument();
+      screen.getAllByRole("button", { name: /^cli$/i }).length,
+    ).toBeGreaterThan(0);
   });
 
   it("keeps code snippet containers constrained to section width", () => {
@@ -138,100 +137,19 @@ describe("MCPConnect", () => {
     }
   });
 
-  it("restores scroll position after toggling message envelope details", () => {
+  it("navigates between sections via sidebar links", () => {
     renderMcpConnect();
 
-    vi.useFakeTimers();
+    // Navigate to Tools section via sidebar nav
+    fireEvent.click(screen.getByRole("link", { name: /^tools$/i }));
+    expect(
+      screen.getByRole("heading", { name: /^tools$/i }),
+    ).toBeInTheDocument();
 
-    const originalScrollYDescriptor = Object.getOwnPropertyDescriptor(
-      window,
-      "scrollY",
-    );
-    let mockedScrollY = 720;
-
-    Object.defineProperty(window, "scrollY", {
-      configurable: true,
-      get: () => mockedScrollY,
-    });
-
-    const scrollToSpy = vi
-      .spyOn(window, "scrollTo")
-      .mockImplementation((options: ScrollToOptions | number, y?: number) => {
-        if (typeof options === "object" && options !== null) {
-          mockedScrollY = Number(options.top ?? mockedScrollY);
-          return;
-        }
-        if (typeof y === "number") {
-          mockedScrollY = y;
-        }
-      });
-
-    try {
-      fireEvent.click(
-        screen.getByRole("button", { name: /show message envelope example/i }),
-      );
-      mockedScrollY = 0;
-
-      vi.advanceTimersByTime(400);
-
-      expect(scrollToSpy).toHaveBeenCalledWith({
-        top: 720,
-        left: 0,
-        behavior: "auto",
-      });
-    } finally {
-      if (originalScrollYDescriptor) {
-        Object.defineProperty(window, "scrollY", originalScrollYDescriptor);
-      }
-    }
-  });
-
-  it("does not force scroll restoration for tool and faq accordion toggles", () => {
-    renderMcpConnect();
-
-    vi.useFakeTimers();
-
-    const originalScrollYDescriptor = Object.getOwnPropertyDescriptor(
-      window,
-      "scrollY",
-    );
-    let mockedScrollY = 910;
-
-    Object.defineProperty(window, "scrollY", {
-      configurable: true,
-      get: () => mockedScrollY,
-    });
-
-    const scrollToSpy = vi
-      .spyOn(window, "scrollTo")
-      .mockImplementation((options: ScrollToOptions | number, y?: number) => {
-        if (typeof options === "object" && options !== null) {
-          mockedScrollY = Number(options.top ?? mockedScrollY);
-          return;
-        }
-        if (typeof y === "number") {
-          mockedScrollY = y;
-        }
-      });
-
-    try {
-      fireEvent.click(
-        screen.getByRole("button", { name: /lp\.search\.events/i }),
-      );
-      mockedScrollY = 0;
-      vi.advanceTimersByTime(400);
-
-      fireEvent.click(
-        screen.getByRole("button", { name: /can mcp submit events\?/i }),
-      );
-      mockedScrollY = 0;
-      vi.advanceTimersByTime(400);
-
-      expect(scrollToSpy).not.toHaveBeenCalled();
-    } finally {
-      if (originalScrollYDescriptor) {
-        Object.defineProperty(window, "scrollY", originalScrollYDescriptor);
-      }
-    }
+    // Navigate to FAQ section
+    fireEvent.click(screen.getByRole("link", { name: /faq/i }));
+    expect(
+      screen.getByRole("heading", { name: /^faq$/i }),
+    ).toBeInTheDocument();
   });
 });

@@ -16,6 +16,7 @@ interface PosterMediaGalleryProps {
   showNavigation?: boolean;
   surface?: 'card' | 'detail';
   eagerFirstMedia?: boolean;
+  onImageClick?: (src: string) => void;
 }
 
 const PREFETCH_ROOT_MARGIN = '240px';
@@ -301,9 +302,11 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
             src={props.fallbackUrl}
             alt={props.title}
             class="poster-media-item-image"
+            style={props.onImageClick ? { cursor: 'zoom-in' } : undefined}
             loading={props.eagerFirstMedia ? 'eager' : 'lazy'}
             decoding={props.eagerFirstMedia ? 'sync' : 'async'}
             fetchpriority={props.eagerFirstMedia ? 'high' : undefined}
+            onClick={() => props.onImageClick?.(props.fallbackUrl)}
           />
         }
       >
@@ -358,9 +361,11 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
                     sizes={sources.sizes}
                     alt={props.title}
                     class="poster-media-item-image"
+                    style={props.onImageClick ? { cursor: 'zoom-in' } : undefined}
                     loading={firstMediaLoadingAttrs(index()).loading}
                     decoding={firstMediaLoadingAttrs(index()).decoding}
                     fetchpriority={firstMediaLoadingAttrs(index()).fetchpriority}
+                    onClick={() => props.onImageClick?.(sourceUrl)}
                   />
                 </div>
               );

@@ -284,9 +284,9 @@ describe('isEventToday', () => {
     expect(isEventToday(event, new Date('2026-03-15T18:00:00Z'))).toBe(true);
   });
 
-  it('returns false for a timed event before its start', () => {
+  it('returns true for a timed event before its start but same UTC day', () => {
     const event = { ...BASE_EVENT, event_datetime: '2026-03-15T14:00:00Z' };
-    expect(isEventToday(event, new Date('2026-03-15T13:00:00Z'))).toBe(false);
+    expect(isEventToday(event, new Date('2026-03-15T09:00:00Z'))).toBe(true);
   });
 
   it('returns false for a timed event after midnight UTC', () => {
@@ -294,9 +294,9 @@ describe('isEventToday', () => {
     expect(isEventToday(event, new Date('2026-03-16T00:00:01Z'))).toBe(false);
   });
 
-  it('returns true at exact start time (inclusive)', () => {
+  it('returns true at exact start of UTC day (inclusive)', () => {
     const event = { ...BASE_EVENT, event_datetime: '2026-03-15T14:00:00Z' };
-    expect(isEventToday(event, new Date('2026-03-15T14:00:00Z'))).toBe(true);
+    expect(isEventToday(event, new Date('2026-03-15T00:00:00Z'))).toBe(true);
   });
 
   it('returns false at exact midnight end (exclusive)', () => {

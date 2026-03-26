@@ -28,24 +28,11 @@ vi.mock('@/components/AuthPanel', () => ({
 }));
 
 describe('AuthModal — semantic class composition', () => {
-  it('renders modal-section-title on the heading', async () => {
+  it('has no heading — the SIGN IN button is self-explanatory', async () => {
     const AuthModal = (await import('./AuthModal')).default;
     render(() => <AuthModal open={true} onOpenChange={() => undefined} />);
 
-    const heading = screen.getByText('Sign in');
-    expect(heading.className).toContain('modal-section-title');
-    expect(heading.className).not.toContain('font-mono');
-  });
-
-  it('renders modal-subtitle on description paragraph', async () => {
-    const AuthModal = (await import('./AuthModal')).default;
-    render(() => (
-      <AuthModal open={true} onOpenChange={() => undefined} description="Welcome back" />
-    ));
-
-    const subtitle = screen.getByText('Welcome back');
-    expect(subtitle.className).toContain('modal-subtitle');
-    expect(subtitle.className).not.toContain('px-5');
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
   });
 });
 

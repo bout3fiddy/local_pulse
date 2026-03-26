@@ -13,3 +13,7 @@ export function buildApiUrl(apiUrl: string, path: string): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   return `${normalizeApiUrl(apiUrl)}${normalizedPath}`;
 }
+
+export function toFrontendBaseUrl(apiUrl: string): string {
+  return apiUrl.replace(/\/api\/?$/, "").replace(/\/$/, "");
+}

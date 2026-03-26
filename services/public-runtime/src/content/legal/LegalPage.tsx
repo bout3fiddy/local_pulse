@@ -25,18 +25,20 @@ function LegalPage(props: LegalPageProps) {
   return (
     <>
       <Header />
-      <main class="mcp-flat mx-auto max-w-[56rem] px-4 py-8 md:px-6">
-        <div class="legal-container">
-          <header class="legal-header">
-            <h1 class="legal-title">{props.title}</h1>
-            <p class="legal-meta">Effective date: {LEGAL_EFFECTIVE_DATE}</p>
-          </header>
+      <div class="page-content-shell">
+        <main class="mx-auto max-w-[56rem] px-4 py-8 md:px-6">
+          <div class="legal-container">
+            <header class="legal-header">
+              <h1 class="legal-title">{props.title}</h1>
+              <p class="legal-meta">Effective date: {LEGAL_EFFECTIVE_DATE}</p>
+            </header>
 
-          {/* eslint-disable-next-line solid/no-innerhtml -- trusted first-party legal copy */}
-          <article class="legal-body" innerHTML={html()} />
-        </div>
-      </main>
-      <Footer />
+            {/* eslint-disable-next-line solid/no-innerhtml -- trusted first-party legal copy */}
+            <article class="legal-body" innerHTML={html()} />
+          </div>
+        </main>
+        <Footer />
+      </div>
     </>
   );
 }

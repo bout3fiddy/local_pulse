@@ -9,7 +9,7 @@ from local_pulse.mcp.tools.schemas import RESEARCH_PAYLOAD_SCHEMA_VERSION
 
 INGEST_DIRECTIVES_VERSION = "2026-02-19.1"
 INGEST_DIRECTIVES_UPDATED_AT = "2026-02-19T00:00:00Z"
-INGEST_DIRECTIVES_FIRST_CALL = "lp.ingest.get_directives"
+INGEST_DIRECTIVES_FIRST_CALL = "localpulse.ingest.get_directives"
 
 
 def _prompt_hash(value: str) -> str:
@@ -75,10 +75,9 @@ def cached_ingest_directives_payload() -> dict[str, Any]:
         "required_first_call": INGEST_DIRECTIVES_FIRST_CALL,
         "submission": {
             "mode": "cli",
-            "command": "lp ingest <file> [--url <url>...] [--city <hint>] [--ticket-url <url>]",
-            "status_command": "lp status <run_id>",
+            "command": "localpulse ingest <file> --research <payload.json> [--force] [--city <hint>] [--ticket-url <url>]",
             "note": (
-                "MCP is read-only. The `lp` CLI uses `/api/cli/*` for reads and "
+                "MCP is read-only. The `localpulse` CLI uses `/api/cli/*` for reads and "
                 "`/api/v1/*` for authenticated submission."
             ),
         },

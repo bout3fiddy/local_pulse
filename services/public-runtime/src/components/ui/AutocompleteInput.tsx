@@ -1,11 +1,14 @@
 import {
-  createEffect,
   createMemo,
   createResource,
   createSignal,
   For,
+  mergeProps,
   onCleanup,
+  onMount,
   Show,
+  Switch,
+  Match,
   type JSX,
 } from 'solid-js';
 import Input from './Input';
@@ -38,20 +41,18 @@ interface AutocompleteInputProps {
   onKeyDown?: (e: KeyboardEvent) => void;
 }
 
-function AutocompleteInput(props: AutocompleteInputProps): JSX.Element {
+function AutocompleteInput(rawProps: AutocompleteInputProps): JSX.Element {
+  const props = mergeProps({ minQueryLength: DEFAULT_MIN_QUERY_LENGTH, debounceMs: DEFAULT_DEBOUNCE_MS }, rawProps);
   const [open, setOpen] = createSignal(false);
   const [debouncedQuery, setDebouncedQuery] = createSignal('');
   const [focused, setFocused] = createSignal(false);
   let debounceTimeout: number | undefined;
   let containerRef: HTMLDivElement | undefined;
 
-  const minQueryLength = () => props.minQueryLength ?? DEFAULT_MIN_QUERY_LENGTH;
-  const debounceMs = () => props.debounceMs ?? DEFAULT_DEBOUNCE_MS;
-
   const [suggestions] = createResource(
     debouncedQuery,
     async (query) => {
-      if (!query || query.length < minQueryLength()) {
+      if (!query || query.length < props.minQueryLength) {
         return [];
       }
       return props.fetchSuggestions(query);
@@ -60,7 +61,7 @@ function AutocompleteInput(props: AutocompleteInputProps): JSX.Element {
   );
 
   const showEmptyState = () =>
-    !suggestions.loading && debouncedQuery().length >= minQueryLength() && suggestions().length === 0;
+    !suggestions.loading && debouncedQuery().length >= props.minQueryLength && suggestions().length === 0;
 
   const shouldShowMenu = createMemo(() => {
     if (!open() || !focused() || props.disabled) {
@@ -78,7 +79,7 @@ function AutocompleteInput(props: AutocompleteInputProps): JSX.Element {
     }
 
     const trimmed = value.trim();
-    if (trimmed.length < minQueryLength()) {
+    if (trimmed.length < props.minQueryLength) {
       setDebouncedQuery('');
       setOpen(false);
       return;
@@ -87,7 +88,7 @@ function AutocompleteInput(props: AutocompleteInputProps): JSX.Element {
     debounceTimeout = window.setTimeout(() => {
       setDebouncedQuery(trimmed);
       setOpen(true);
-    }, debounceMs());
+    }, props.debounceMs);
   };
 
   const handleInput = (e: InputEvent) => {
@@ -127,11 +128,11 @@ function AutocompleteInput(props: AutocompleteInputProps): JSX.Element {
     }
   };
 
-  createEffect(() => {
+  onMount(() => {
     document.addEventListener('mousedown', handleDocumentClick);
-    onCleanup(() => {
-      document.removeEventListener('mousedown', handleDocumentClick);
-    });
+  });
+  onCleanup(() => {
+    document.removeEventListener('mousedown', handleDocumentClick);
   });
 
   onCleanup(() => {
@@ -155,7 +156,7 @@ function AutocompleteInput(props: AutocompleteInputProps): JSX.Element {
         onKeyDown={handleKeyDown}
         onFocus={() => {
           setFocused(true);
-          if (props.value.trim().length >= minQueryLength()) {
+          if (props.value.trim().length >= props.minQueryLength) {
             scheduleQuery(props.value);
           }
         }}
@@ -164,29 +165,31 @@ function AutocompleteInput(props: AutocompleteInputProps): JSX.Element {
 
       <Show when={shouldShowMenu()}>
         <div class="autocomplete-menu" role="listbox">
-          <Show when={suggestions.loading}>
-            <div class="autocomplete-empty">Searching...</div>
-          </Show>
-          <Show when={!suggestions.loading && suggestions().length > 0}>
-            <For each={suggestions()}>
-              {(suggestion) => (
-                <button
-                  type="button"
-                  class="autocomplete-item"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => handleSelect(suggestion)}
-                >
-                  <span class="autocomplete-title">{suggestion.title}</span>
-                  <Show when={suggestion.subtitle}>
-                    <span class="autocomplete-subtitle">{suggestion.subtitle}</span>
-                  </Show>
-                </button>
-              )}
-            </For>
-          </Show>
-          <Show when={showEmptyState()}>
-            <div class="autocomplete-empty">No matches found</div>
-          </Show>
+          <Switch>
+            <Match when={suggestions.loading}>
+              <div class="autocomplete-empty">Searching...</div>
+            </Match>
+            <Match when={suggestions().length > 0}>
+              <For each={suggestions()}>
+                {(suggestion) => (
+                  <button
+                    type="button"
+                    class="autocomplete-item"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => handleSelect(suggestion)}
+                  >
+                    <span class="autocomplete-title">{suggestion.title}</span>
+                    <Show when={suggestion.subtitle}>
+                      <span class="autocomplete-subtitle">{suggestion.subtitle}</span>
+                    </Show>
+                  </button>
+                )}
+              </For>
+            </Match>
+            <Match when={showEmptyState()}>
+              <div class="autocomplete-empty">No matches found</div>
+            </Match>
+          </Switch>
         </div>
       </Show>
     </div>

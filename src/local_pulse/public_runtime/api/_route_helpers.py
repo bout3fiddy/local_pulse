@@ -23,6 +23,12 @@ from local_pulse.shared.auth import (
     require_email_claim,
     resolve_user_from_access_token,
 )
+from local_pulse.shared.cli.token_settings import get_cli_token_settings
+from local_pulse.shared.cli.tokens import (
+    CLITokenAuthError,
+    authenticate_cli_bearer_token,
+    is_cli_plaintext_token,
+)
 from local_pulse.shared.error_messages import AuthErrorMessages
 from local_pulse.shared.workos_auth import (
     WorkOSAuthInfrastructureError,
@@ -66,6 +72,9 @@ def require_user_id(user: dict) -> str:
 
 
 async def _resolve_runtime_user_from_token(token: str) -> dict[str, Any]:
+    if is_cli_plaintext_token(token):
+        return await _resolve_cli_token_user(token)
+
     try:
         user = await resolve_user_from_access_token(token)
         email = require_email_claim(
@@ -85,6 +94,23 @@ async def _resolve_runtime_user_from_token(token: str) -> dict[str, Any]:
             raise HTTPException(status_code=500, detail="Authentication unavailable") from exc
         logger.error("Auth infrastructure error: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail="Database unavailable") from exc
+
+
+async def _resolve_cli_token_user(token: str) -> dict[str, Any]:
+    """Authenticate a CLI token and return a user dict compatible with runtime routes."""
+    pool = db.pool
+    if not pool:
+        raise HTTPException(status_code=500, detail="Database unavailable")
+    token_settings = get_cli_token_settings()
+    try:
+        principal = await authenticate_cli_bearer_token(
+            pool=pool,
+            authorization=f"Bearer {token}",
+            required_scope=token_settings.write_scope,
+        )
+    except CLITokenAuthError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    return {"id": principal.user_id, "email": principal.user_email}
 
 
 async def get_current_runtime_user(

@@ -26,19 +26,19 @@ def test_tools_list_includes_exactly_the_public_tools(mcp_client: TestClient) ->
     tools = response.json()["result"]["tools"]
     names = {tool["name"] for tool in tools}
     assert names == {
-        "lp.search.events",
-        "lp.events.get_summary",
-        "lp.events.get_detail",
+        "localpulse.search.events",
+        "localpulse.events.get_summary",
+        "localpulse.events.get_detail",
     }
 
 
 @pytest.mark.parametrize(
     "tool_name",
     [
-        "lp.capabilities.get",
-        "lp.ingest.get_directives",
-        "lp.ingest.get_run_status",
-        "lp.links.open",
+        "localpulse.capabilities.get",
+        "localpulse.ingest.get_directives",
+        "localpulse.ingest.get_run_status",
+        "localpulse.links.open",
     ],
 )
 def test_removed_tools_return_unknown_tool(mcp_client: TestClient, tool_name: str) -> None:
@@ -64,7 +64,7 @@ def test_invalid_tool_arguments_return_structured_validation_errors(
         json=_rpc_payload(
             "tools/call",
             {
-                "name": "lp.events.get_detail",
+                "name": "localpulse.events.get_detail",
                 "arguments": {},
             },
         ),
@@ -74,7 +74,7 @@ def test_invalid_tool_arguments_return_structured_validation_errors(
     assert body["error"]["code"] == -32602
     error_data = body["error"]["data"]
     assert error_data["error_code"] == "invalid_tool_arguments"
-    assert error_data["tool_name"] == "lp.events.get_detail"
+    assert error_data["tool_name"] == "localpulse.events.get_detail"
     assert error_data["validation_errors"]
     assert error_data["validation_errors"][0]["code"] == "missing_required_field"
     assert error_data["validation_errors"][0]["field"] == "poster_id"
@@ -111,7 +111,7 @@ def test_unhandled_transport_errors_are_not_masked(
         json=_rpc_payload(
             "tools/call",
             {
-                "name": "lp.search.events",
+                "name": "localpulse.search.events",
                 "arguments": {"query": "test"},
             },
         ),

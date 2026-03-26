@@ -15,8 +15,7 @@ function PosterCardSkeleton() {
 
             <div class="absolute bottom-4 left-4 z-[2] opacity-50">
               <span
-                class="venue-badge-city w-16 h-4 block animate-pulse"
-                style={{ background: 'var(--color-bg-tertiary)' }}
+                class="venue-badge-city w-16 h-4 block animate-pulse bg-bg-tertiary"
               />
             </div>
           </div>

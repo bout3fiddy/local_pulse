@@ -44,11 +44,9 @@
     opacity: 1;
   }
 
+  /* WAAPI drives the droplet-merge animation; CSS transitions removed. */
   .event-filter-indicator--animate {
-    transition:
-      transform var(--event-filter-indicator-motion-duration) var(--event-filter-indicator-motion-easing),
-      width var(--event-filter-indicator-motion-duration) var(--event-filter-indicator-motion-easing),
-      opacity 120ms ease-out;
+    transition: opacity 120ms ease-out;
   }
 
   .event-filter-tab {
@@ -83,7 +81,7 @@
       opacity 180ms var(--ease-in-out-smooth);
   }
 
-  .event-filter-tab:hover:not(:disabled):not(.event-filter-tab--active):not(.city-context-chip--active):not(.search-intent-chip--active) {
+  .event-filter-tab:hover:not(:disabled):not(.event-filter-tab--active):not(.event-filter-tab--covered):not(.city-context-chip--active):not(.search-intent-chip--active) {
     box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.24);
     color: var(--color-action-primary);
   }
@@ -131,6 +129,25 @@
     box-shadow: none;
     background: var(--event-filter-active-fallback-bg);
     color: var(--event-filter-active-fallback-fg);
+  }
+
+  /* Transient coverage state during droplet-merge animation.
+     Must be instant (no transition) so the pill becomes transparent
+     before the indicator (z-index: 0) passes behind it. */
+  .event-filter-tab--covered,
+  .event-filter-tab--covered:hover {
+    border: none;
+    box-shadow: none;
+    background: transparent;
+    color: #FFFAF5;
+    font-weight: 600;
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .event-filter-indicator {
+      transition: none;
+    }
   }
 
   /* Muted text for time-intent and past-event chips when inactive */

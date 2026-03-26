@@ -35,26 +35,26 @@ type ButtonAsAnchorProps = ButtonBaseProps &
 type ButtonProps = ButtonAsButtonProps | ButtonAsAnchorProps;
 
 const variantClasses: Record<ButtonVariant, string> = {
-  // Primary: Emphasized outline, fills on hover (default for important actions)
+  // Primary: Warm brown outline pill, fills on hover (default for important actions)
   primary:
-    'border border-accent-blue text-accent-blue rounded shadow-soft-sm hover:shadow-soft-md hover:bg-accent-blue hover:text-bg-primary disabled:hover:bg-transparent disabled:hover:text-accent-blue',
-  // Secondary: Neutral outline, highlights on hover (for secondary actions)
+    'border border-action-primary text-action-primary rounded-full shadow-soft-sm hover:shadow-soft-md hover:bg-action-primary hover:text-bg-primary disabled:hover:bg-transparent disabled:hover:text-action-primary',
+  // Secondary: Neutral outline pill, highlights on hover (for secondary actions)
   secondary:
-    'border border-border text-fg-secondary rounded shadow-soft-sm hover:shadow-soft-md hover:border-accent-blue hover:text-accent-blue',
-  // Ghost: Gray outline, darkens on hover (for cancel/dismiss)
+    'border border-border text-fg-secondary rounded-full shadow-soft-sm hover:shadow-soft-md hover:border-action-primary hover:text-action-primary',
+  // Ghost: Gray outline pill, darkens on hover (for cancel/dismiss)
   ghost:
-    'border border-border text-fg-secondary rounded shadow-soft-sm hover:shadow-soft-md hover:border-fg-primary hover:text-fg-primary hover:bg-bg-secondary',
+    'border border-border text-fg-secondary rounded-full shadow-soft-sm hover:shadow-soft-md hover:border-fg-primary hover:text-fg-primary hover:bg-bg-secondary',
   // Text: No border, just text (for tertiary/skip actions)
   text: 'text-fg-tertiary hover:text-fg-primary hover:underline underline-offset-2',
-  // Danger: Red outline, fills red on hover (for destructive actions)
+  // Danger: Red outline pill, fills red on hover (for destructive actions)
   danger:
-    'border border-accent-red text-accent-red rounded shadow-soft-sm hover:shadow-soft-md hover:bg-accent-red hover:text-bg-primary',
-  // Warning: Uses primary action styling (semantic warning)
+    'border border-accent-red text-accent-red rounded-full shadow-soft-sm hover:shadow-soft-md hover:bg-accent-red hover:text-bg-primary',
+  // Warning: Warm brown outline pill (semantic warning actions)
   warning:
-    'border border-accent-blue text-accent-blue rounded shadow-soft-sm hover:shadow-soft-md hover:bg-accent-blue hover:text-bg-primary',
-  // Action: Solid blue fill (for hero CTAs like "Publish", "Sign In")
+    'border border-action-primary text-action-primary rounded-full shadow-soft-sm hover:shadow-soft-md hover:bg-action-primary hover:text-bg-primary',
+  // Action: Skeuomorphic warm brown pill (for hero CTAs like "Publish", "Upload")
   action:
-    'bg-[var(--color-action-primary)] text-white border-none rounded shadow-soft-sm hover:shadow-soft-md hover:bg-[var(--color-action-primary-hover)] disabled:hover:bg-[var(--color-action-primary)]',
+    'skeuo-btn-primary rounded-full hover:-translate-y-px active:translate-y-px',
   // Icon: Circular icon button (used for like/overlay actions)
   icon: FLOATING_ICON_BUTTON_CLASS,
 };

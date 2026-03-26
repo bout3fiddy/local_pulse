@@ -57,7 +57,7 @@ describe('layout components', () => {
       { name: /^about$/i, href: '/about' },
       { name: /^privacy$/i, href: '/privacy' },
       { name: /^terms$/i, href: '/terms' },
-      { name: /^mcp$/i, href: '/mcp-api' },
+      { name: /^developers$/i, href: '/dev' },
       { name: /^instagram$/i, href: 'https://www.instagram.com/nanda.swadhin/' },
       { name: /^x$/i, href: 'https://x.com/fiddyresearch' },
     ];

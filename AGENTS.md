@@ -6,7 +6,7 @@
 - Core domains: unified public runtime (`services/public-runtime`), MCP ingest tooling (`src/local_pulse/mcp`), ingestion runtime (`src/local_pulse/ingestion`), shared Python domains (`src/local_pulse/*`), and infrastructure (`platform/infra`).
 - Shared cross-app UI styles and SolidUI import entrypoints live under `libs/web/design-system` (consumed by `services/public-runtime`).
 - Canonical shared font assets live under `libs/web/design-system/assets/fonts`; runtime styles should reference that source of truth.
-- MCP is read-only; event submission goes through the `lp` CLI (`lp ingest`) which posts to `POST /api/v1/upload`.
+- MCP is read-only; event submission goes through the `localpulse` CLI (`localpulse ingest`) which posts to `POST /api/v1/upload`.
 
 ## Critical guardrails
 

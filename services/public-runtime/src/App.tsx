@@ -1,5 +1,5 @@
 import { lazy, onMount, onCleanup } from 'solid-js';
-import { Router, Route } from '@solidjs/router';
+import { Router, Route, Navigate } from '@solidjs/router';
 import Layout from '@/components/layout/Layout';
 import { initAuth } from '@/stores/auth';
 
@@ -38,11 +38,13 @@ function App() {
       <Route path="/cities/:citySlug" component={Landing} />
       <Route path="/events/e/:eventSlug" component={EventPage} />
       <Route path="/events/:citySlug/e/:eventSlug" component={EventPage} />
+      <Route path="/publish/preview/:posterId" component={EventPage} />
       <Route path="/publish" component={PublishDashboard} />
       <Route path="/publish/new" component={UploadFlowPage} />
       <Route path="/publish/edit/:draftId" component={UploadFlowPage} />
       <Route path="/about" component={About} />
-      <Route path="/mcp-api" component={MCPConnect} />
+      <Route path="/dev" component={MCPConnect} />
+      <Route path="/mcp-api" component={() => <Navigate href="/dev" />} />
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />
       <Route path="*404" component={NotFound} />

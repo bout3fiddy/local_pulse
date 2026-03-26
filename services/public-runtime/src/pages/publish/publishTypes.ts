@@ -1,5 +1,6 @@
 import type { Draft } from '@/lib/api/drafts';
 import type { UserPoster } from '@/lib/api/events';
+import { formatShortDate } from '@/utils/date';
 
 export type PublishFilter = 'all' | 'drafts' | 'processing' | 'published' | 'failed';
 
@@ -13,6 +14,7 @@ export interface PublishItemDraft {
   statusText: string | null;
   timeText: string;
   posterUrl: string | null;
+  posterId: string | null;
   draft: Draft;
 }
 
@@ -88,8 +90,9 @@ function draftTimeText(draft: Draft): string {
 
 export function draftToPublishItem(draft: Draft): PublishItemDraft {
   const metadata = draft.metadata as Record<string, unknown> | null | undefined;
-  const title = (metadata?.title as string) ?? null;
+  const title = (metadata?.title as string) ?? (metadata?.event_title as string) ?? null;
   const posterUrl = (metadata?.poster_url as string) ?? null;
+  const posterId = (metadata?.poster_id as string) ?? null;
 
   return {
     kind: 'draft',
@@ -99,6 +102,7 @@ export function draftToPublishItem(draft: Draft): PublishItemDraft {
     statusText: draftStatusText(draft),
     timeText: draftTimeText(draft),
     posterUrl,
+    posterId,
     draft,
   };
 }
@@ -107,8 +111,8 @@ export function posterToPublishItem(poster: UserPoster): PublishItemPublished {
   const parts: string[] = [];
   if (poster.venue_name) parts.push(poster.venue_name);
   if (poster.event_date) {
-    const d = new Date(poster.event_date);
-    parts.push(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+    const formatted = formatShortDate(poster.event_date);
+    if (formatted) parts.push(formatted);
   }
 
   return {

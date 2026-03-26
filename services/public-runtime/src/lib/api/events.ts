@@ -1,13 +1,15 @@
-import type { EventsResponse, EventsQuery, EventDetail } from '@/types/event';
-import { api } from './client';
-import { sanitizeFilename } from './draftNormalization';
+import type { EventsResponse, EventsQuery, EventDetail } from "@/types/event";
+import { api } from "./client";
+import { sanitizeFilename } from "./draftNormalization";
 import {
   optionalAuthHeadersFromToken,
   requireAuthHeadersFromToken,
-} from './session';
-import { objectToQueryString, type ParamRecord } from '@/utils/url';
+} from "./session";
+import { objectToQueryString, type ParamRecord } from "@/utils/url";
 
-export async function fetchEvents(query: EventsQuery = {}): Promise<EventsResponse> {
+export async function fetchEvents(
+  query: EventsQuery = {},
+): Promise<EventsResponse> {
   const queryString = objectToQueryString(query as unknown as ParamRecord);
   return api.get<EventsResponse>(`/events${queryString}`);
 }
@@ -15,22 +17,27 @@ export async function fetchEvents(query: EventsQuery = {}): Promise<EventsRespon
 export interface SearchEventsRequest {
   query: string;
   limit?: number;
-  time_intent?: 'today' | 'weekend';
+  time_intent?: "today" | "weekend";
   city?: string;
   timezone?: string;
 }
 
-export async function searchEvents(request: SearchEventsRequest): Promise<EventsResponse> {
-  return api.post<EventsResponse>('/events/search', request);
+export async function searchEvents(
+  request: SearchEventsRequest,
+): Promise<EventsResponse> {
+  return api.post<EventsResponse>("/events/search", request);
 }
 
 export async function fetchEventDetail(
   posterId: string,
   token?: string,
-  options?: { cache?: RequestCache }
+  options?: { cache?: RequestCache },
 ): Promise<EventDetail | null> {
   const headers = optionalAuthHeadersFromToken(token);
-  const requestOptions: { headers?: Record<string, string>; cache?: RequestCache } = { headers };
+  const requestOptions: {
+    headers?: Record<string, string>;
+    cache?: RequestCache;
+  } = { headers };
   if (options?.cache) {
     requestOptions.cache = options.cache;
   }
@@ -43,10 +50,13 @@ export async function fetchEventDetailBySlug(
     citySlug?: string | null;
     token?: string;
     cache?: RequestCache;
-  }
+  },
 ): Promise<EventDetail | null> {
   const headers = optionalAuthHeadersFromToken(options?.token);
-  const requestOptions: { headers?: Record<string, string>; cache?: RequestCache } = { headers };
+  const requestOptions: {
+    headers?: Record<string, string>;
+    cache?: RequestCache;
+  } = { headers };
   if (options?.cache) {
     requestOptions.cache = options.cache;
   }
@@ -54,20 +64,20 @@ export async function fetchEventDetailBySlug(
   const citySlug = options?.citySlug?.trim();
   const queryString = citySlug
     ? `?city_slug=${encodeURIComponent(citySlug)}`
-    : '';
+    : "";
 
   return api.get<EventDetail>(
     `/events/by-slug/${encodeURIComponent(eventSlug)}${queryString}`,
-    requestOptions
+    requestOptions,
   );
 }
 
 export type BatchEventDetailResponse = Record<string, EventDetail>;
 
 export async function fetchEventDetailsBatch(
-  posterIds: string[]
+  posterIds: string[],
 ): Promise<BatchEventDetailResponse> {
-  return api.post<BatchEventDetailResponse>('/events/batch', {
+  return api.post<BatchEventDetailResponse>("/events/batch", {
     poster_ids: posterIds,
   });
 }
@@ -78,6 +88,7 @@ export interface EventPatchPayload {
   description?: string;
   description_paragraphs?: string[];
   event_datetime?: string | null;
+  event_datetimes?: string[] | null;
   location?: string;
   ticketing_url?: string;
   pricing?: Record<string, unknown>;
@@ -100,7 +111,7 @@ export interface EventPatchPayload {
 export async function patchEventDetail(
   posterId: string,
   patch: EventPatchPayload,
-  token: string
+  token: string,
 ): Promise<EventDetail> {
   return api.patch<EventDetail>(`/events/${posterId}`, patch, {
     headers: requireAuthHeadersFromToken(token),
@@ -124,7 +135,7 @@ export interface AddEntityResponse {
 export async function addEntity(
   posterId: string,
   payload: AddEntityPayload,
-  token: string
+  token: string,
 ): Promise<AddEntityResponse> {
   return api.post<AddEntityResponse>(`/events/${posterId}/entities`, payload, {
     headers: requireAuthHeadersFromToken(token),
@@ -134,11 +145,14 @@ export async function addEntity(
 export async function removeEntity(
   posterId: string,
   entityId: number | string,
-  token: string
+  token: string,
 ): Promise<{ status: string }> {
-  return api.delete<{ status: string }>(`/events/${posterId}/entities/${entityId}`, {
-    headers: requireAuthHeadersFromToken(token),
-  });
+  return api.delete<{ status: string }>(
+    `/events/${posterId}/entities/${entityId}`,
+    {
+      headers: requireAuthHeadersFromToken(token),
+    },
+  );
 }
 
 // ---- Published-poster media mutations ----
@@ -146,7 +160,7 @@ export async function removeEntity(
 export interface PosterMediaResponse {
   id: string;
   poster_id: string;
-  media_type: 'image' | 'video';
+  media_type: "image" | "video";
   sort_order: number;
   is_primary: boolean;
   width: number | null;
@@ -158,42 +172,62 @@ export interface PosterMediaResponse {
 
 function buildMediaFormData(
   file: File,
-  options: { media_type: 'image' | 'video'; sort_order: number; is_primary: boolean },
+  options: {
+    media_type: "image" | "video";
+    sort_order: number;
+    is_primary: boolean;
+  },
 ): FormData {
   const safeFile = new File([file], sanitizeFilename(file.name), {
-    type: file.type || 'application/octet-stream',
+    type: file.type || "application/octet-stream",
   });
   const formData = new FormData();
-  formData.append('file', safeFile);
-  formData.append('media_type', options.media_type);
-  formData.append('sort_order', String(options.sort_order));
-  formData.append('is_primary', options.is_primary ? 'true' : 'false');
+  formData.append("file", safeFile);
+  formData.append("media_type", options.media_type);
+  formData.append("sort_order", String(options.sort_order));
+  formData.append("is_primary", options.is_primary ? "true" : "false");
   return formData;
 }
 
 export async function uploadPosterMedia(
   posterId: string,
   file: File,
-  options: { media_type: 'image' | 'video'; sort_order: number; is_primary: boolean },
-  token: string
+  options: {
+    media_type: "image" | "video";
+    sort_order: number;
+    is_primary: boolean;
+  },
+  token: string,
 ): Promise<PosterMediaResponse> {
-  return api.upload<PosterMediaResponse>(`/poster/${posterId}/media`, buildMediaFormData(file, options), {
-    headers: requireAuthHeadersFromToken(token),
-    timeout: 60000,
-  });
+  return api.upload<PosterMediaResponse>(
+    `/poster/${posterId}/media`,
+    buildMediaFormData(file, options),
+    {
+      headers: requireAuthHeadersFromToken(token),
+      timeout: 60000,
+    },
+  );
 }
 
 export async function replacePosterMedia(
   posterId: string,
   mediaId: string,
   file: File,
-  options: { media_type: 'image' | 'video'; sort_order: number; is_primary: boolean },
-  token: string
+  options: {
+    media_type: "image" | "video";
+    sort_order: number;
+    is_primary: boolean;
+  },
+  token: string,
 ): Promise<PosterMediaResponse> {
-  return api.upload<PosterMediaResponse>(`/poster/${posterId}/media/${mediaId}/replace`, buildMediaFormData(file, options), {
-    headers: requireAuthHeadersFromToken(token),
-    timeout: 60000,
-  });
+  return api.upload<PosterMediaResponse>(
+    `/poster/${posterId}/media/${mediaId}/replace`,
+    buildMediaFormData(file, options),
+    {
+      headers: requireAuthHeadersFromToken(token),
+      timeout: 60000,
+    },
+  );
 }
 
 export interface MediaSyncItem {
@@ -205,17 +239,21 @@ export interface MediaSyncItem {
 export async function syncPosterMedia(
   posterId: string,
   media: MediaSyncItem[],
-  token: string
+  token: string,
 ): Promise<void> {
-  await api.put(`/poster/${posterId}/media`, { media }, {
-    headers: requireAuthHeadersFromToken(token),
-  });
+  await api.put(
+    `/poster/${posterId}/media`,
+    { media },
+    {
+      headers: requireAuthHeadersFromToken(token),
+    },
+  );
 }
 
 export async function deletePosterMedia(
   posterId: string,
   mediaId: string,
-  token: string
+  token: string,
 ): Promise<void> {
   await api.delete(`/poster/${posterId}/media/${mediaId}`, {
     headers: requireAuthHeadersFromToken(token),
@@ -233,7 +271,7 @@ export async function patchEntity(
   posterId: string,
   entityId: string | number,
   patch: EntityPatchPayload,
-  token: string
+  token: string,
 ): Promise<void> {
   await api.patch(`/poster/${posterId}/entity/${entityId}`, patch, {
     headers: requireAuthHeadersFromToken(token),
@@ -245,7 +283,10 @@ export interface CanEditResponse {
   reason: string;
 }
 
-export async function checkCanEdit(posterId: string, token: string): Promise<CanEditResponse> {
+export async function checkCanEdit(
+  posterId: string,
+  token: string,
+): Promise<CanEditResponse> {
   return api.get<CanEditResponse>(`/poster/${posterId}/can-edit`, {
     headers: requireAuthHeadersFromToken(token),
   });
@@ -263,7 +304,10 @@ export interface PosterStatus {
   title: string | null;
 }
 
-export async function fetchPosterStatus(posterId: string, token: string): Promise<PosterStatus> {
+export async function fetchPosterStatus(
+  posterId: string,
+  token: string,
+): Promise<PosterStatus> {
   return api.get<PosterStatus>(`/poster/${posterId}/status`, {
     headers: requireAuthHeadersFromToken(token),
   });
@@ -282,19 +326,19 @@ export interface UserPoster {
 }
 
 export async function fetchUserPosters(token: string): Promise<UserPoster[]> {
-  return api.get<UserPoster[]>('/my-posters', {
+  return api.get<UserPoster[]>("/my-posters", {
     headers: requireAuthHeadersFromToken(token),
   });
 }
 
 export interface DeletePosterResponse {
-  status: 'success';
+  status: "success";
   poster_id: string;
 }
 
 export async function deleteUserPoster(
   posterId: string,
-  token: string
+  token: string,
 ): Promise<DeletePosterResponse> {
   return api.delete<DeletePosterResponse>(`/poster/${posterId}`, {
     headers: requireAuthHeadersFromToken(token),

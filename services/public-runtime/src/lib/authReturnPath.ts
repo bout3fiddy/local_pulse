@@ -3,6 +3,7 @@ const FALLBACK_AUTH_RETURN_PATH = '/';
 const EXACT_ALLOWED_PATHS = new Set([
   '/',
   '/about',
+  '/dev',
   '/mcp-api',
   '/privacy',
   '/terms',

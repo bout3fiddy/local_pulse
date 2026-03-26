@@ -1,7 +1,6 @@
 import { For, type JSX } from 'solid-js';
 import {
   MODAL_SURFACE_MD_WARM,
-  ModalHeader,
   ModalShell,
 } from '@/components/ui';
 import {
@@ -77,10 +76,16 @@ function CalendarModal(props: CalendarModalProps) {
   return (
     <ModalShell open={props.open} onOpenChange={props.onOpenChange} contentClass={MODAL_SURFACE_MD_WARM}>
       <div class="modal-sheet-handle" aria-hidden="true" />
-      <ModalHeader
-        title={CALENDAR_MODAL_COPY.title}
-        onClose={() => props.onOpenChange(false)}
-      />
+      <div class="flex items-center justify-between mb-4">
+        <div />
+        <button
+          type="button"
+          onClick={() => props.onOpenChange(false)}
+          class="close-btn"
+          aria-label="Close"
+        />
+      </div>
+      <h2 class="font-mono text-sm font-bold uppercase tracking-wider text-action-primary text-center mb-4">{CALENDAR_MODAL_COPY.title}</h2>
       <div class="flex flex-wrap justify-center gap-x-5 gap-y-5 py-2">
         <For each={CALENDAR_OPTIONS}>
           {(option) => (
