@@ -9,10 +9,10 @@ const CREATOR_LINKS = [
 ] as const;
 
 const POSTER_IMAGES = [
-  { src: '/images/about/poster-wall.jpg', alt: 'Event posters on a community wall in Utrecht' },
-  { src: '/images/about/poster-wall-2.jpg', alt: 'Poster wall at a music venue in Utrecht' },
-  { src: '/images/about/poster-wall-3.jpg', alt: 'Theater and concert posters in Utrecht' },
-  { src: '/images/about/poster-wall-4.jpg', alt: 'Festival and cultural event posters in Utrecht' },
+  { src: '/images/about/poster-wall.webp', alt: 'Event posters on a community wall in Utrecht' },
+  { src: '/images/about/poster-wall-2.webp', alt: 'Poster wall at a music venue in Utrecht' },
+  { src: '/images/about/poster-wall-3.webp', alt: 'Theater and concert posters in Utrecht' },
+  { src: '/images/about/poster-wall-4.webp', alt: 'Festival and cultural event posters in Utrecht' },
 ] as const;
 
 function About() {
@@ -77,7 +77,7 @@ function About() {
                     class="about-quote-card-author"
                   >
                     <img
-                      src="https://images.gr-assets.com/authors/1677395115p5/54828.jpg"
+                      src="https://images.gr-assets.com/authors/1677395115p5/54828.webp"
                       alt="James P. Carse"
                       class="about-quote-card-photo"
                     />
@@ -103,7 +103,7 @@ function About() {
                   onClick={() => setShowCreator(true)}
                 >
                   <img
-                    src="/images/about/profile.jpg"
+                    src="/images/about/profile.webp"
                     alt="Swadhin Nanda"
                     class="about-author-badge-photo"
                   />
@@ -232,7 +232,7 @@ function About() {
             onClick={(e) => e.stopPropagation()}
           >
             <img
-              src="/images/about/profile.jpg"
+              src="/images/about/profile.webp"
               alt="Swadhin Nanda"
               class="about-creator-photo"
             />
