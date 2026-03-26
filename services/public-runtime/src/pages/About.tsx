@@ -116,15 +116,15 @@ function About() {
 
               <div class="about-columns">
                 <p class="about-text">
-                  A local culture has no index. It is hidden away, inaccessible on cafe
-                  walls, or relegated next to underpasses, untrodden alleyways, and
-                  invisible city corners.
+                  Local culture has no index. It is hidden away, inaccessible on cafe
+                  walls, relegated to underpasses, untrodden alleyways, invisible
+                  city corners.
                 </p>
 
                 <p class="about-text">
-                  As a regular cafe-goer, I couldn't help but notice the walls plastered
-                  with local culture: a gathering of like minded activists, a clandestine
-                  album launch, a storytelling evening&hellip; events that summarise a
+                  A regular cafe-goer, I couldn't help but notice walls plastered
+                  with local culture: a gathering of like-minded activists, a clandestine
+                  album launch, a storytelling evening: events that summarize a
                   locale's culture. But to many, these walls are inaccessible, too far off
                   their beaten paths, a great distance away from familiarity.
                 </p>
@@ -139,15 +139,15 @@ function About() {
               <div class="about-columns">
                 <p class="about-text">
                   The platforms that claim to solve this don't care about local
-                  culture &mdash; they care about scale. Meetup sells organisers back to
+                  culture: they care about scale. Meetup sells organizers back to
                   themselves. Eventbrite is a ticketing machine that happens to have a
-                  search bar. Instagram could surface your neighbourhood's best events,
+                  search bar. Instagram could surface your neighborhood's best events,
                   but it would rather you kept scrolling.
                 </p>
 
                 <p class="about-text">
-                  The truth is, a capitalist's internet doesn't value local culture. It
-                  doesn't make nearly enough money for it to be worth their time. There
+                  Truth is, the capitalist's internet doesn't value local culture. It
+                  doesn't make nearly enough money to be worth their time. There
                   is no central repository of local context.
                 </p>
               </div>
@@ -157,13 +157,13 @@ function About() {
               <div class="about-columns">
                 <p class="about-text">
                   I started LocalPulse because I kept finding myself alone in a crowd, and
-                  yet so close to my people &mdash; just one poster away, plastered across
+                  yet so close to my people: just one poster away, plastered across
                   a wall I hadn't walked past yet, or hadn't paid enough attention to.
                 </p>
 
                 <p class="about-text">
                   LocalPulse is the compass for a culture that thrives and is yet
-                  overlooked, banished to the graveyard of a search engine's page 2.
+                  overlooked, banished to the graveyard of a search engine's page two.
                 </p>
 
                 <p class="about-text about-text--emphasis">
