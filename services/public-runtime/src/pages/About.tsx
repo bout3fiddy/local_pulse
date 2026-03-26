@@ -53,79 +53,96 @@ function About() {
       <div style="background-color: var(--color-bg-secondary); min-height: calc(100vh - 64px);">
       <main class="about-page">
         <div class="about-container">
-          <div>
-            <h1 class="about-title">
-              About{' '}
-              <span class="about-title-logo">local</span>
-              <span class="about-title-logo-accent">Pulse</span>
-            </h1>
-            <button
-              type="button"
-              class="about-author-badge"
-              onClick={() => setShowCreator(true)}
-            >
-              <img
-                src="/images/about/profile.jpg"
-                alt="Swadhin Nanda"
-                class="about-author-badge-photo"
-              />
-              <span class="about-author-badge-text">
-                <span class="about-author-badge-name">Swadhin Nanda</span>
-                <span class="about-author-badge-date">25 Mar 2026</span>
-              </span>
-            </button>
-          </div>
+          <div class="about-layout">
+            <div class="about-content">
+              <div>
+                <h1 class="about-title">
+                  About{' '}
+                  <span class="about-title-logo">local</span>
+                  <span class="about-title-logo-accent">Pulse</span>
+                </h1>
+                <button
+                  type="button"
+                  class="about-author-badge"
+                  onClick={() => setShowCreator(true)}
+                >
+                  <img
+                    src="/images/about/profile.jpg"
+                    alt="Swadhin Nanda"
+                    class="about-author-badge-photo"
+                  />
+                  <span class="about-author-badge-text">
+                    <span class="about-author-badge-name">Swadhin Nanda</span>
+                    <span class="about-author-badge-date">25 Mar 2026</span>
+                  </span>
+                </button>
+              </div>
 
-          <div class="about-poster-wall-row">
-            <For each={POSTER_IMAGES}>
-              {(img) => (
+              <hr class="about-divider" />
+
+              <div class="about-columns">
+                <p class="about-text">
+                  The most compelling events in a city — jazz nights, art exhibitions, poetry
+                  readings, community gatherings — are physically visible on cafe walls and
+                  community boards. Yet they're impossible to discover digitally.
+                </p>
+
+                <p class="about-text">
+                  I watched people stop and study these posters, captivated by what they
+                  found. I asked them a simple question: how would you find this event again
+                  unless you happened to walk past it? The answer was always the same —
+                  they wouldn't.
+                </p>
+
+                <p class="about-text">
+                  There was no centralised repository of local context. The richest layer
+                  of a city's cultural life existed only on paper, in passing.
+                </p>
+              </div>
+
+              <hr class="about-divider" />
+
+              <div class="about-columns">
+                <p class="about-text">
+                  LocalPulse indexes and enriches local events so they become discoverable
+                  online. We scrape agenda pages, ingest poster uploads, and structure
+                  everything into searchable events with dates, venues, and details.
+                </p>
+
+                <p class="about-text">
+                  The platform is agent-native by design. One day, modern agents will
+                  capture posters straight off the wall. When everyone has a personal agent
+                  that can use tools responsibly, LocalPulse will be ready.
+                </p>
+              </div>
+
+              <hr class="about-divider" />
+
+              <div class="about-signatory">
                 <img
-                  src={img.src}
-                  alt={img.alt}
-                  class="about-poster-wall-img"
-                  loading="eager"
-                  onClick={() => setLightbox(img)}
+                  src="/images/about/signature.svg"
+                  alt="Swadhin Nanda's signature"
+                  class="about-signatory-svg"
                 />
-              )}
-            </For>
-          </div>
+                <div class="about-signatory-line" />
+                <p class="about-signatory-name">Swadhin Nanda</p>
+                <p class="about-signatory-role">CREATOR</p>
+              </div>
+            </div>
 
-          <div class="about-columns">
-            <p class="about-text">
-              LocalPulse is a personal project born from a problem I experienced firsthand:
-              discovering local events in cities. I noticed something fascinating. The most
-              compelling events (jazz nights, art exhibitions, poetry readings, community
-              gatherings) were physically visible on cafe walls and community boards
-              throughout the city, yet impossible to discover digitally.
-            </p>
-
-            <p class="about-text">
-              I watched people stop and study these posters, captivated by what they found.
-              So I asked them a simple question: how would you find this poster again unless
-              you happened to walk past it? The answer was always the same: they wouldn't.
-              There was no centralised repository of local context.
-            </p>
-
-            <p class="about-text">
-              That's why I built LocalPulse, a platform that indexes and enriches local events
-              so they become discoverable online. We scrape agenda pages, ingest poster uploads,
-              and structure everything into searchable events with dates, venues, and details.
-              One day, with modern agents, we'll capture posters straight off the wall and do
-              even more with them. The platform is agent-native by design: when the inevitable
-              arrives and everyone has a personal agent that can use tools responsibly, LocalPulse
-              will be ready for it.
-            </p>
-          </div>
-
-          <div class="about-signatory">
-            <img
-              src="/images/about/signature.svg"
-              alt="Swadhin Nanda's signature"
-              class="about-signatory-svg"
-            />
-            <div class="about-signatory-line" />
-            <p class="about-signatory-name">Swadhin Nanda</p>
-            <p class="about-signatory-role">CREATOR</p>
+            <aside class="about-aside">
+              <For each={POSTER_IMAGES}>
+                {(img) => (
+                  <img
+                    src={img.src}
+                    alt={img.alt}
+                    class="about-poster-wall-img"
+                    loading="eager"
+                    onClick={() => setLightbox(img)}
+                  />
+                )}
+              </For>
+            </aside>
           </div>
         </div>
       </main>

@@ -1,60 +1,77 @@
 @layer components {
   /* ------------------------------------------
-     ABOUT PAGE — multi-column narrative
+     ABOUT PAGE — text left, images right
      ------------------------------------------ */
   .about-page {
     background: var(--color-bg-secondary);
     min-height: calc(100vh - 160px);
-    padding: 3rem 0 4rem;
+    padding: 6rem 0 8rem;
   }
 
   .about-container {
     max-width: 80rem;
     margin: 0 auto;
-    padding: 0 3rem;
+    padding: 0 2.5rem;
+  }
+
+  /* Two-column layout: text + image aside */
+  .about-layout {
+    display: grid;
+    grid-template-columns: 1fr 26rem;
+    gap: 4.5rem;
+    align-items: start;
+  }
+
+  /* Left column — text flow */
+  .about-content {
     display: flex;
     flex-direction: column;
-    gap: 2rem;
+    gap: 0;
   }
 
-  /* Title with logotype */
-  .about-title {
-    font-family: var(--font-sans);
-    font-size: 1.75rem;
-    font-weight: 700;
-    color: var(--color-fg-primary);
-    margin: 0;
-    letter-spacing: -0.01em;
-  }
-
-  .about-title-logo {
-    font-family: var(--font-mono), monospace;
-    font-size: 1.5rem;
-    font-weight: 400;
-    color: var(--color-action-primary);
-    margin-left: 0.35em;
-  }
-
-  .about-title-logo-accent {
-    font-family: var(--font-logo), sans-serif;
-    font-size: 1.625rem;
-    font-weight: 700;
-    color: var(--color-fg-primary);
-  }
-
-  /* Poster wall image row */
-  .about-poster-wall-row {
+  /* Right column — stacked images, sticky */
+  .about-aside {
+    position: sticky;
+    top: 6rem;
     display: flex;
+    flex-direction: column;
     gap: 0.75rem;
   }
 
+  /* Title — large mono, editorial weight */
+  .about-title {
+    font-family: var(--font-mono);
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: var(--color-fg-primary);
+    margin: 0;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+  }
+
+  .about-title-logo {
+    font-family: var(--font-mono);
+    font-size: inherit;
+    font-weight: 400;
+    color: var(--color-action-primary);
+    margin-left: 0;
+  }
+
+  .about-title-logo-accent {
+    font-family: var(--font-mono);
+    font-size: inherit;
+    font-weight: 700;
+    color: var(--color-fg-primary);
+  }
+
+  /* Poster images — stacked in aside */
   .about-poster-wall-img {
-    flex: 1 1 0;
-    min-width: 0;
+    width: 100%;
     height: 20rem;
     object-fit: cover;
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-soft-sm);
+    cursor: zoom-in;
     transition:
       transform 0.3s var(--ease-smooth),
       box-shadow 0.3s var(--ease-smooth),
@@ -62,25 +79,33 @@
   }
 
   .about-poster-wall-img:hover {
-    transform: translateY(-3px) scale(1.02);
+    transform: translateY(-2px) scale(1.02);
     box-shadow: var(--shadow-soft-md);
     filter: saturate(1.05) contrast(1.03);
   }
 
-  /* Narrative text in multi-column */
+  /* Horizontal dividers */
+  .about-divider {
+    border: none;
+    height: 1px;
+    background: var(--color-border);
+    margin: 2.5rem 0;
+  }
+
+  /* Narrative — single column, left-aligned */
   .about-columns {
-    column-count: 2;
-    column-gap: 2.5rem;
+    display: flex;
+    flex-direction: column;
   }
 
   .about-text {
-    font-family: var(--font-sans);
-    font-size: 15px;
+    font-family: var(--font-mono);
+    font-size: 17px;
     font-weight: 400;
-    line-height: 170%;
+    line-height: 185%;
     color: var(--color-fg-secondary);
-    text-align: justify;
-    margin: 0 0 0.75rem;
+    text-align: left;
+    margin: 0 0 1.75rem;
   }
 
   .about-text:last-child {
@@ -92,7 +117,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    margin-top: 0.875rem;
+    margin-top: 1rem;
     padding: 0;
     background: none;
     border: none;
@@ -101,7 +126,7 @@
   }
 
   .about-author-badge:hover {
-    opacity: 0.75;
+    opacity: 0.7;
   }
 
   .about-author-badge-photo {
@@ -119,9 +144,9 @@
   }
 
   .about-author-badge-name {
-    font-family: var(--font-sans);
+    font-family: var(--font-mono);
     font-size: 0.8125rem;
-    font-weight: 600;
+    font-weight: 700;
     color: var(--color-fg-primary);
   }
 
@@ -156,8 +181,8 @@
   }
 
   .about-creator-name {
-    font-family: var(--font-sans);
-    font-size: 1.25rem;
+    font-family: var(--font-mono);
+    font-size: 1.125rem;
     font-weight: 700;
     color: var(--color-fg-primary);
     margin: 0;
@@ -192,24 +217,23 @@
     color: var(--color-action-primary-hover);
   }
 
-  /* Signatory */
+  /* Signatory — generous breathing room */
   .about-signatory {
-    margin-top: 1rem;
+    padding-top: 2.5rem;
   }
 
   .about-signatory-svg {
-    width: 8rem;
+    width: 9rem;
     height: auto;
     display: block;
     color: var(--color-fg-primary);
-    transform: translate(24px, -16px);
   }
 
   .about-signatory-line {
     width: 12rem;
     height: 1px;
     background: var(--color-border);
-    margin: 0.25rem 0 0.5rem;
+    margin: 0.5rem 0 0.625rem;
   }
 
   .about-signatory-name {
@@ -222,61 +246,67 @@
   .about-signatory-role {
     font-family: var(--font-mono);
     font-size: 0.75rem;
-    font-weight: 500;
+    font-weight: 700;
     color: var(--color-fg-tertiary);
     letter-spacing: 0.1em;
     margin: 0.125rem 0 0;
   }
 
-  /* Cursor hint on images */
-  .about-poster-wall-img {
-    cursor: zoom-in;
-  }
-
-  /* Mobile — single column */
+  /* Mobile — stack to single column */
   @media (max-width: 768px) {
     .about-page {
-      padding: 2rem 0 3rem;
+      padding: 3rem 0 5rem;
     }
 
     .about-container {
-      padding: 0 1rem;
-      gap: 1.5rem;
+      padding: 0 1.25rem;
     }
 
-    .about-title {
-      font-size: 1.5rem;
+    .about-layout {
+      grid-template-columns: 1fr;
+      gap: 2.5rem;
     }
 
-    .about-columns {
-      column-count: 1;
-    }
-
-    .about-text {
-      font-size: 14px;
-    }
-
-    .about-poster-wall-row {
+    .about-aside {
+      position: static;
+      flex-direction: row;
       overflow-x: auto;
       scroll-snap-type: x mandatory;
       -webkit-overflow-scrolling: touch;
       scrollbar-width: none;
+      margin: 0 -1.25rem;
+      padding: 0 1.25rem;
     }
 
-    .about-poster-wall-row::-webkit-scrollbar {
+    .about-aside::-webkit-scrollbar {
       display: none;
     }
 
+    .about-title {
+      font-size: 2rem;
+    }
+
+    .about-text {
+      font-size: 15px;
+      line-height: 180%;
+    }
+
+    .about-divider {
+      margin: 2rem 0;
+    }
+
     .about-poster-wall-img {
-      height: 16rem;
-      min-width: calc(100vw - 2rem);
       flex: none;
+      width: 75%;
+      height: 14rem;
       scroll-snap-align: center;
       scroll-snap-stop: always;
     }
 
     .about-creator {
       padding: 1.5rem;
+      width: auto;
+      max-width: 100%;
     }
   }
 }
