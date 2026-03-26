@@ -53,12 +53,8 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
   const activeKey = createMemo(
     () => props.items.find((item) => item.active)?.key ?? props.items[0]?.key ?? '__none__'
   );
-  const activeFillStrategy = createMemo(
-    () => props.activeFillStrategy ?? 'indicator'
-  );
-  const showIndicator = createMemo(
-    () => activeFillStrategy() === 'indicator' && (props.showIndicator ?? true)
-  );
+  const activeFillStrategy = () => props.activeFillStrategy ?? 'indicator';
+  const showIndicator = () => activeFillStrategy() === 'indicator' && (props.showIndicator ?? true);
   const fallbackLayoutDependency = createMemo(() =>
     props.items.map((item) => `${item.key}:${item.active ? '1' : '0'}`).join('|')
   );

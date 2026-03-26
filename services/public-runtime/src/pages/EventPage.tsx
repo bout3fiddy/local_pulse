@@ -29,6 +29,7 @@ import {
   createEventPath,
   formatEventType,
 } from "@/utils/event";
+import { getInitials } from "@/utils/text";
 import { createCitySlug } from "@/utils/eventSlug";
 import { formatPricingPayload, CURRENCY_SYMBOLS } from "@/utils/pricing";
 import type { PricingPayload } from "@/utils/pricing";
@@ -92,13 +93,7 @@ function formatShortDate(datetime: string | null): string | null {
 // ---- Entity helpers ----
 
 function getEntityInitials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => w[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
+  return getInitials(name);
 }
 
 function getEntityAvatarUrl(entity: Entity): string | null {

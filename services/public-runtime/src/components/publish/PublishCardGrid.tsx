@@ -20,10 +20,17 @@ function PublishCardGrid(props: PublishCardGridProps) {
   let sentinelRef: HTMLDivElement | undefined;
   let sentinelObserver: IntersectionObserver | null = null;
 
-  const handleResize = () => setResizeTick((v) => v + 1);
+  let resizeRaf = 0;
+  const handleResize = () => {
+    cancelAnimationFrame(resizeRaf);
+    resizeRaf = requestAnimationFrame(() => setResizeTick((v) => v + 1));
+  };
   if (typeof window !== 'undefined') {
     window.addEventListener('resize', handleResize);
-    onCleanup(() => window.removeEventListener('resize', handleResize));
+    onCleanup(() => {
+      window.removeEventListener('resize', handleResize);
+      cancelAnimationFrame(resizeRaf);
+    });
   }
 
   const itemsPerPage = createMemo(() => {

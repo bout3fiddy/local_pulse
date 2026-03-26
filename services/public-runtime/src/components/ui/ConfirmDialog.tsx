@@ -1,5 +1,5 @@
 import { Dialog } from '@kobalte/core/dialog';
-import { Show } from 'solid-js';
+import { Show, Switch, Match } from 'solid-js';
 import Button from './Button';
 import ModalShell from './ModalShell';
 import { MODAL_SIZE_CLASS, MODAL_SURFACE_BASE_CLASS } from './modalPrimitives';
@@ -65,30 +65,22 @@ function ConfirmDialog(props: ConfirmDialogProps) {
     >
       <div class="modal-sheet-handle" aria-hidden="true" />
       <div class="flex items-start gap-4">
-        <Show when={variant() === 'danger'}>
-          <div class={`flex-shrink-0 size-10 flex items-center justify-center border ${borderColor()} ${iconColor()}`}>
-            <svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-              />
-            </svg>
-          </div>
-        </Show>
-        <Show when={variant() === 'warning'}>
-          <div class={`flex-shrink-0 size-10 flex items-center justify-center border ${borderColor()} ${iconColor()}`}>
-            <svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-          </div>
-        </Show>
+        <Switch>
+          <Match when={variant() === 'danger'}>
+            <div class={`flex-shrink-0 size-10 flex items-center justify-center border ${borderColor()} ${iconColor()}`}>
+              <svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
+            </div>
+          </Match>
+          <Match when={variant() === 'warning'}>
+            <div class={`flex-shrink-0 size-10 flex items-center justify-center border ${borderColor()} ${iconColor()}`}>
+              <svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+          </Match>
+        </Switch>
 
         <div class="flex-1">
           <Dialog.Title class={`font-mono text-base font-bold uppercase tracking-wider ${iconColor()}`}>
@@ -116,13 +108,8 @@ function ConfirmDialog(props: ConfirmDialogProps) {
           size="sm"
           onClick={handleConfirm}
           disabled={props.loading}
+          loading={props.loading}
         >
-          <Show when={props.loading}>
-            <svg class="animate-spin -ml-1 mr-2 size-4" fill="none" viewBox="0 0 24 24">
-              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-            </svg>
-          </Show>
           {confirmText()}
         </Button>
       </div>

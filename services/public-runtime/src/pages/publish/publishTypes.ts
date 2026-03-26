@@ -1,5 +1,6 @@
 import type { Draft } from '@/lib/api/drafts';
 import type { UserPoster } from '@/lib/api/events';
+import { formatShortDate } from '@/utils/date';
 
 export type PublishFilter = 'all' | 'drafts' | 'processing' | 'published' | 'failed';
 
@@ -110,8 +111,8 @@ export function posterToPublishItem(poster: UserPoster): PublishItemPublished {
   const parts: string[] = [];
   if (poster.venue_name) parts.push(poster.venue_name);
   if (poster.event_date) {
-    const d = new Date(poster.event_date);
-    parts.push(d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
+    const formatted = formatShortDate(poster.event_date);
+    if (formatted) parts.push(formatted);
   }
 
   return {

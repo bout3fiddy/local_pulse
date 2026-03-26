@@ -1,6 +1,7 @@
-import { createEffect, createSignal, onCleanup } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { useNavigate, useParams } from '@solidjs/router';
 import { showError, showSuccess } from '@/lib/toast/runtime';
+import { requireTokenOrToast } from '@/lib/api/session';
 import { showErrorWithFallback } from '@/lib/toast/showErrorWithFallback';
 import { validateMediaFile, validateMediaSelection } from '@/utils/fileValidation';
 import { deleteDraftMedia, uploadDraftMedia, syncDraftMedia, fetchDraft } from '@/lib/api/drafts';
@@ -14,7 +15,7 @@ import {
 } from '@/components/UploadModal/uploadStateUtils';
 import { buildUploadFormData, resolveUploadMedia } from '@/components/UploadModal/uploadHelpers';
 import { uploadIngestionMedia } from '@/lib/api/uploads';
-import { getAccessToken, useAuth } from '@/stores/auth';
+import { useAuth } from '@/stores/auth';
 import { useUploadMetadataDraftState } from '@/components/UploadModal/useUploadDrafts';
 
 interface MediaState {
@@ -42,6 +43,9 @@ interface FlowState {
   draftError: string | null;
   draftMetadata: Record<string, unknown> | null;
 }
+
+const MEDIA_KEYS: (keyof MediaState)[] = ['media', 'primaryMediaId', 'croppedBlob'];
+const FORM_KEYS: (keyof FormState)[] = ['locationHint', 'venuePlaceId', 'extraContext', 'urls', 'ticketUrl'];
 
 function toUploadState(media: MediaState, form: FormState, flow: FlowState): UploadState {
   return {
@@ -83,8 +87,8 @@ export function useUploadFlowState() {
     draftMetadata: null,
   });
 
-  // Composite accessor for APIs that need the full UploadState
-  const state = () => toUploadState(mediaState(), formState(), flowState());
+  // Composite accessor for APIs that need the full UploadState (memoized to avoid cascading re-evaluations)
+  const state = createMemo(() => toUploadState(mediaState(), formState(), flowState()));
 
   onCleanup(() => {
     mediaState().media.forEach(revokeMediaPreview);
@@ -131,9 +135,6 @@ export function useUploadFlowState() {
     state,
     draftId: () => flowState().draftId,
     onUpdate: (updates) => {
-      // Route updates to the right sub-signal
-      const mediaKeys: (keyof MediaState)[] = ['media', 'primaryMediaId', 'croppedBlob'];
-      const formKeys: (keyof FormState)[] = ['locationHint', 'venuePlaceId', 'extraContext', 'urls', 'ticketUrl'];
 
       const mediaUpdates: Partial<MediaState> = {};
       const formUpdates: Partial<FormState> = {};
@@ -141,10 +142,10 @@ export function useUploadFlowState() {
       let hasMedia = false, hasForm = false, hasFlow = false;
 
       for (const [key, value] of Object.entries(updates)) {
-        if (mediaKeys.includes(key as keyof MediaState)) {
+        if (MEDIA_KEYS.includes(key as keyof MediaState)) {
           (mediaUpdates as Record<string, unknown>)[key] = value;
           hasMedia = true;
-        } else if (formKeys.includes(key as keyof FormState)) {
+        } else if (FORM_KEYS.includes(key as keyof FormState)) {
           (formUpdates as Record<string, unknown>)[key] = value;
           hasForm = true;
         } else {
@@ -160,20 +161,31 @@ export function useUploadFlowState() {
     onDraftSaved: () => {},
     onPersistMedia: async (draftId: string) => {
       const current = mediaState();
+      const pendingIndices = current.media
+        .map((item, i) => (!item.draftMediaId && item.file ? i : -1))
+        .filter((i) => i >= 0);
+
+      if (pendingIndices.length === 0) return;
+
+      const results = await Promise.all(
+        pendingIndices.map((i) => {
+          const item = current.media[i];
+          return uploadDraftMedia(draftId, item.file!, {
+            media_type: item.mediaType,
+            sort_order: item.sortOrder,
+            is_primary: item.isPrimary,
+          });
+        }),
+      );
+
       const updatedMedia = [...current.media];
-
-      for (let i = 0; i < updatedMedia.length; i += 1) {
-        const item = updatedMedia[i];
-        if (item.draftMediaId || !item.file) continue;
-
-        const uploaded = await uploadDraftMedia(draftId, item.file, {
-          media_type: item.mediaType,
-          sort_order: item.sortOrder,
-          is_primary: item.isPrimary,
-        });
-
-        updatedMedia[i] = { ...item, draftMediaId: uploaded.id, storagePath: uploaded.storage_path };
-      }
+      pendingIndices.forEach((i, ri) => {
+        updatedMedia[i] = {
+          ...updatedMedia[i],
+          draftMediaId: results[ri].id,
+          storagePath: results[ri].storage_path,
+        };
+      });
 
       setMediaState((prev) => ({ ...prev, media: updatedMedia }));
 
@@ -280,12 +292,9 @@ export function useUploadFlowState() {
   };
 
   const updateField = <K extends keyof UploadState>(key: K, value: UploadState[K]) => {
-    const mediaKeys = ['media', 'primaryMediaId', 'croppedBlob'];
-    const formKeys = ['locationHint', 'venuePlaceId', 'extraContext', 'urls', 'ticketUrl'];
-
-    if (mediaKeys.includes(key)) {
+    if ((MEDIA_KEYS as string[]).includes(key)) {
       setMediaState((prev) => ({ ...prev, [key]: value }));
-    } else if (formKeys.includes(key)) {
+    } else if ((FORM_KEYS as string[]).includes(key)) {
       setFormState((prev) => ({ ...prev, [key]: value } as FormState));
     } else {
       setFlowState((prev) => ({ ...prev, [key]: value } as FlowState));
@@ -314,9 +323,8 @@ export function useUploadFlowState() {
     setFlowState((prev) => ({ ...prev, uploading: true, error: null }));
 
     try {
-      const token = getAccessToken();
+      const token = requireTokenOrToast('upload');
       if (!token) {
-        showError('Please sign in to upload');
         setFlowState((prev) => ({ ...prev, uploading: false }));
         return;
       }
