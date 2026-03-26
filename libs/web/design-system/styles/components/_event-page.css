@@ -70,6 +70,13 @@
     overflow: clip;
     box-shadow: #1F181826 0px 2px 10px;
     background: var(--color-bg-tertiary);
+    cursor: pointer;
+    transition: box-shadow 0.2s var(--ease-smooth), transform 0.2s var(--ease-smooth);
+  }
+
+  .event-page-poster:hover {
+    box-shadow: #1F181840 0px 4px 20px;
+    transform: translateY(-2px);
   }
 
   .event-page-poster img,
