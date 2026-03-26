@@ -84,12 +84,100 @@
     filter: saturate(1.05) contrast(1.03);
   }
 
+  /* Quote card — Carse epigraph */
+  .about-quote-card {
+    background: var(--color-bg-primary);
+    border-radius: var(--radius-lg);
+    padding: 2rem 2.25rem;
+    box-shadow: var(--shadow-soft-sm);
+    margin-bottom: 3.5rem;
+  }
+
+  .about-quote-card-body {
+    margin: 0;
+    padding: 0;
+    border: none;
+  }
+
+  .about-quote-card-body p {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-style: normal;
+    line-height: 180%;
+    color: var(--color-fg-secondary);
+    margin: 0 0 1rem;
+  }
+
+  .about-quote-card-body p:last-child {
+    margin-bottom: 0;
+  }
+
+  .about-quote-card-author {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    margin-top: 1.5rem;
+    text-decoration: none;
+    transition: opacity 0.2s var(--ease-smooth);
+  }
+
+  .about-quote-card-author:hover {
+    opacity: 0.7;
+  }
+
+  .about-quote-card-photo {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-full);
+    object-fit: cover;
+  }
+
+  .about-quote-card-meta {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.3;
+  }
+
+  .about-quote-card-name {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: var(--color-fg-primary);
+  }
+
+  .about-quote-card-desc {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    color: var(--color-fg-tertiary);
+  }
+
+  .about-quote-card-footer {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    margin-top: 0.75rem;
+  }
+
+  /* Terracotta highlighter */
+  .about-highlight {
+    background: var(--color-action-primary);
+    color: var(--color-action-primary-inverse);
+    padding: 0.05em 0.2em;
+    border-radius: 2px;
+  }
+
   /* Horizontal dividers */
   .about-divider {
     border: none;
     height: 1px;
     background: var(--color-border);
-    margin: 2.5rem 0;
+    margin: 3rem 0;
+  }
+
+  /* Emphasis text — standalone declarations */
+  .about-text--emphasis {
+    font-weight: 700;
+    color: var(--color-fg-primary);
   }
 
   /* Narrative — single column, left-aligned */
@@ -105,7 +193,7 @@
     line-height: 185%;
     color: var(--color-fg-secondary);
     text-align: left;
-    margin: 0 0 1.75rem;
+    margin: 0 0 2rem;
   }
 
   .about-text:last-child {
@@ -117,7 +205,8 @@
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    margin-top: 1rem;
+    margin-top: 1.25rem;
+    margin-bottom: 2.5rem;
     padding: 0;
     background: none;
     border: none;
@@ -280,6 +369,11 @@
 
     .about-aside::-webkit-scrollbar {
       display: none;
+    }
+
+    .about-quote-card {
+      padding: 1.5rem;
+      margin-bottom: 2.5rem;
     }
 
     .about-title {

@@ -55,6 +55,42 @@ function About() {
         <div class="about-container">
           <div class="about-layout">
             <div class="about-content">
+              <div class="about-quote-card">
+                <blockquote class="about-quote-card-body">
+                  <p>
+                    If society is all that a people feels it must do,{' '}
+                    <mark class="about-highlight">culture</mark> is the realm
+                    of the variably free, not necessarily universal, of all
+                    that cannot lay claim to compulsive authority.
+                  </p>
+                  <p>
+                    A society is defined by its boundaries, a{' '}
+                    <mark class="about-highlight">culture</mark> is defined
+                    by its horizon.
+                  </p>
+                </blockquote>
+                <div class="about-quote-card-footer">
+                  <a
+                    href="https://www.goodreads.com/author/show/54828.James_P_Carse"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="about-quote-card-author"
+                  >
+                    <img
+                      src="https://images.gr-assets.com/authors/1677395115p5/54828.jpg"
+                      alt="James P. Carse"
+                      class="about-quote-card-photo"
+                    />
+                    <span class="about-quote-card-meta">
+                      <span class="about-quote-card-desc">Finite and Infinite Games</span>
+                      <span class="about-quote-card-name">
+                        <mark class="about-highlight">James P. Carse</mark>
+                      </span>
+                    </span>
+                  </a>
+                </div>
+              </div>
+
               <div>
                 <h1 class="about-title">
                   About{' '}
@@ -78,25 +114,23 @@ function About() {
                 </button>
               </div>
 
-              <hr class="about-divider" />
-
               <div class="about-columns">
                 <p class="about-text">
-                  The most compelling events in a city — jazz nights, art exhibitions, poetry
-                  readings, community gatherings — are physically visible on cafe walls and
-                  community boards. Yet they're impossible to discover digitally.
+                  A local culture has no index. It is hidden away, inaccessible on cafe
+                  walls, or relegated next to underpasses, untrodden alleyways, and
+                  invisible city corners.
                 </p>
 
                 <p class="about-text">
-                  I watched people stop and study these posters, captivated by what they
-                  found. I asked them a simple question: how would you find this event again
-                  unless you happened to walk past it? The answer was always the same —
-                  they wouldn't.
+                  As a regular cafe-goer, I couldn't help but notice the walls plastered
+                  with local culture: a gathering of like minded activists, a clandestine
+                  album launch, a storytelling evening&hellip; events that summarise a
+                  locale's culture. But to many, these walls are inaccessible, too far off
+                  their beaten paths, a great distance away from familiarity.
                 </p>
 
-                <p class="about-text">
-                  There was no centralised repository of local context. The richest layer
-                  of a city's cultural life existed only on paper, in passing.
+                <p class="about-text about-text--emphasis">
+                  To many, a city's best events are hidden.
                 </p>
               </div>
 
@@ -104,19 +138,38 @@ function About() {
 
               <div class="about-columns">
                 <p class="about-text">
-                  LocalPulse indexes and enriches local events so they become discoverable
-                  online. We scrape agenda pages, ingest poster uploads, and structure
-                  everything into searchable events with dates, venues, and details.
+                  The platforms that claim to solve this don't care about local
+                  culture &mdash; they care about scale. Meetup sells organisers back to
+                  themselves. Eventbrite is a ticketing machine that happens to have a
+                  search bar. Instagram could surface your neighbourhood's best events,
+                  but it would rather you kept scrolling.
                 </p>
 
                 <p class="about-text">
-                  The platform is agent-native by design. One day, modern agents will
-                  capture posters straight off the wall. When everyone has a personal agent
-                  that can use tools responsibly, LocalPulse will be ready.
+                  The truth is, a capitalist's internet doesn't value local culture. It
+                  doesn't make nearly enough money for it to be worth their time. There
+                  is no central repository of local context.
                 </p>
               </div>
 
               <hr class="about-divider" />
+
+              <div class="about-columns">
+                <p class="about-text">
+                  I started LocalPulse because I kept finding myself alone in a crowd, and
+                  yet so close to my people &mdash; just one poster away, plastered across
+                  a wall I hadn't walked past yet, or hadn't paid enough attention to.
+                </p>
+
+                <p class="about-text">
+                  LocalPulse is the compass for a culture that thrives and is yet
+                  overlooked, banished to the graveyard of a search engine's page 2.
+                </p>
+
+                <p class="about-text about-text--emphasis">
+                  LocalPulse makes the physical layer of a city discoverable.
+                </p>
+              </div>
 
               <div class="about-signatory">
                 <img
