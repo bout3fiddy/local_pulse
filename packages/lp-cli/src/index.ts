@@ -13,6 +13,7 @@ import {
   getCredentialsPath,
   getDefaultApiUrl,
   resolveApiUrl,
+  resolveToken,
 } from "./lib/credentials";
 import { loginWithToken } from "./lib/login";
 import { exitCodeForError, printError } from "./lib/output";
@@ -28,6 +29,7 @@ import {
   type DraftResult,
   uploadPoster,
   createDraft,
+  verifyCliToken,
 } from "./lib/upload-client";
 import packageJson from "../package.json";
 
@@ -79,12 +81,14 @@ async function runAuth(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   }
 
   const subcommand = parsed.positionals[0];
-  if (!subcommand || (subcommand !== "login" && subcommand !== "logout")) {
-    throw new Error("Usage: localpulse auth <login|logout>. Run `localpulse auth --help` for details.");
+  if (!subcommand || !["login", "logout", "status"].includes(subcommand)) {
+    throw new Error("Usage: localpulse auth <login|logout|status>. Run `localpulse auth --help` for details.");
   }
 
   if (subcommand === "login") {
     await runAuthLogin(parsed);
+  } else if (subcommand === "status") {
+    await runAuthStatus(parsed);
   } else {
     await runAuthLogout(parsed);
   }
@@ -120,6 +124,45 @@ async function runAuthLogout(parsed: ReturnType<typeof parseArgv>): Promise<void
     stdout.write("Logged out. Credentials removed.\n");
   } else {
     stdout.write("No credentials found.\n");
+  }
+}
+
+async function runAuthStatus(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+  const jsonOutput = hasOption(parsed, "json");
+  const token = await resolveToken();
+  const apiUrl = await resolveApiUrl();
+  const credentialsPath = getCredentialsPath();
+  const source = process.env.LP_TOKEN?.trim() ? "LP_TOKEN" : credentialsPath;
+
+  if (!token) {
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify({ authenticated: false, source: null, reason: "no_token" })}\n`);
+    } else {
+      stdout.write("Not authenticated. Run `localpulse auth login` or set LP_TOKEN.\n");
+    }
+    process.exitCode = 1;
+    return;
+  }
+
+  try {
+    const result = await verifyCliToken(apiUrl, token);
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify({ authenticated: true, email: result.email, api_url: apiUrl, source })}\n`);
+    } else {
+      stdout.write(`Authenticated as ${result.email}\n`);
+      stdout.write(`  API:         ${apiUrl}\n`);
+      stdout.write(`  Credentials: ${source}\n`);
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Token verification failed";
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify({ authenticated: false, api_url: apiUrl, source, error: message })}\n`);
+    } else {
+      stdout.write(`Authentication failed: ${message}\n`);
+      stdout.write(`  API:         ${apiUrl}\n`);
+      stdout.write(`  Credentials: ${source}\n`);
+    }
+    process.exitCode = 1;
   }
 }
 
@@ -437,10 +480,12 @@ function authHelp(): string {
 Commands:
   login    Authenticate with a Local Pulse CLI token
   logout   Remove stored credentials
+  status   Check authentication status and verify token
 
 Examples:
   localpulse auth login --token lp_cli_...
-  LP_TOKEN=lp_cli_... localpulse auth login
+  localpulse auth status
+  localpulse auth status --json
   localpulse auth logout
 `;
 }
