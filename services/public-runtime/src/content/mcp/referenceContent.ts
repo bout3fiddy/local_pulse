@@ -11,6 +11,7 @@ export const CLI_NAV_ITEMS = [
   { id: "cli-auth", label: "Authentication" },
   { id: "cli-ingest", label: "Ingest" },
   { id: "cli-search", label: "Search" },
+  { id: "cli-drafts", label: "Drafts" },
 ] as const;
 
 export type NavSectionId = (typeof NAV_ITEMS)[number]["id"] | (typeof CLI_NAV_ITEMS)[number]["id"];
@@ -213,7 +214,7 @@ export const FAQ_ACCORDION_ITEMS = [
     id: "faq-json",
     question: "Can I get structured output from the CLI?",
     answer:
-      "Yes. Pass `--json` to any command (`search`, `ingest`, `auth login`, `auth logout`) for machine-parseable JSON output.",
+      "Yes. Pass `--json` to any command (`search`, `ingest`, `drafts`, `auth login`, `auth status`, `auth logout`) for machine-parseable JSON output.",
   },
 ] as const;
 
@@ -233,6 +234,7 @@ export const CLI_AUTH_POINTS = [
   "Run `localpulse auth login --token <token>` to store it. Without `--token`, the CLI prompts interactively.",
   "Tokens follow the format `lp_cli_<uuid>_<secret>` and are stored at `~/.config/localpulse/credentials.json`.",
   "Set `LP_TOKEN` as an environment variable to skip stored credentials (useful in CI).",
+  "Run `localpulse auth status` to verify your token is valid and see which account is authenticated.",
   "Run `localpulse auth logout` to remove stored credentials.",
 ] as const;
 
@@ -275,16 +277,16 @@ export const CLI_INGEST_RESEARCH_SECTIONS: CliResearchSection[] = [
       ".name — full name (required per performer)",
       ".type — what they are: DJ, band, speaker, visual artist",
       ".genre — style or genre: techno, jazz, stand-up comedy",
-      ".socials[] — profile URLs: Instagram, RA, Bandcamp",
-      ".context — bio, residencies, notable releases",
+      ".socials[] — profile URLs: Instagram, Spotify, Bandcamp, SoundCloud, RA, YouTube, personal site",
+      ".context — bio, residencies, notable releases, labels, recent albums",
     ],
   },
   {
     name: "organizer",
     fields: [
       ".name — collective, promoter, or brand name (required)",
-      ".socials[] — profile URLs",
-      ".context — history, reputation, previous events",
+      ".socials[] — profile URLs: Instagram, website, RA promoter page",
+      ".context — history, reputation, previous events, affiliation",
     ],
   },
   {
@@ -293,7 +295,7 @@ export const CLI_INGEST_RESEARCH_SECTIONS: CliResearchSection[] = [
       ".name — venue name",
       ".city — city name",
       ".google_place_id — Google Places ID (skips venue matching)",
-      ".context — capacity, room layout, vibe, accessibility",
+      ".context — capacity, room layout, vibe, sound system, accessibility",
     ],
   },
   {
@@ -301,11 +303,11 @@ export const CLI_INGEST_RESEARCH_SECTIONS: CliResearchSection[] = [
     fields: [
       ".title — event name",
       '.date — ISO 8601 datetime (e.g. "2026-03-14T22:00:00+01:00")',
-      ".type — club night, festival, exhibition, workshop, concert",
+      ".type — club night, festival, exhibition, workshop, concert, open air",
       '.price — ticket price info: "€15-25", "Free", "Sold out"',
-      ".urls[] — source pages: RA, venue site, Facebook event",
+      ".urls[] — source pages: RA, venue site, Facebook event, artist page",
       ".ticket_url — direct ticketing / purchase URL",
-      ".context — schedule, door policy, age restrictions",
+      ".context — schedule, door policy, age restrictions, Spotify/YouTube embed URLs",
     ],
   },
   {
@@ -315,6 +317,15 @@ export const CLI_INGEST_RESEARCH_SECTIONS: CliResearchSection[] = [
     ],
   },
 ];
+
+export const CLI_INGEST_QUALITY_TIPS = [
+  "Include all performers as separate entries, including support acts.",
+  "Add as many social/music profiles as you can find per performer: Instagram, Spotify, Bandcamp, SoundCloud, RA, YouTube.",
+  "Include Spotify album/track links or YouTube video URLs in the event context for richer listings.",
+  "Look up the venue's Google Place ID (Google Maps → share → extract place ID) for accurate venue matching.",
+  "Provide multiple event.urls from different sources (venue page, RA, Facebook event) for better cross-referencing.",
+  "Add performer context with recent releases, labels, and tour info — not just a one-line bio.",
+] as const;
 
 export const CLI_INGEST_FLAGS = [
   { flag: "--title <text>", description: "Override event title" },
@@ -349,3 +360,17 @@ export const CLI_SEARCH_POINTS = [
 ] as const;
 
 export const CLI_SEARCH_EXAMPLE = `localpulse search "techno amsterdam" --city Amsterdam --date weekend --tz Europe/Amsterdam`;
+
+// ---------------------------------------------------------------------------
+// CLI Drafts documentation content
+// ---------------------------------------------------------------------------
+
+export const CLI_DRAFTS_POINTS = [
+  "Usage: `localpulse drafts` — list your event submission drafts and their status.",
+  "`--status <uploading|processing|ready|failed>` — filter drafts by status.",
+  "`--json` — output structured JSON with draft details and status counts.",
+  "Each draft shows its ID, status, last updated time, event title (if set), and a link to the publish dashboard.",
+  "Failed drafts include an error message to help diagnose submission issues.",
+] as const;
+
+export const CLI_DRAFTS_EXAMPLE = `localpulse drafts --status ready --json`;

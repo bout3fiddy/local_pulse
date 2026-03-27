@@ -43,10 +43,13 @@ import {
   CLI_AUTH_POINTS,
   CLI_INGEST_MODES,
   CLI_INGEST_RESEARCH_SECTIONS,
+  CLI_INGEST_QUALITY_TIPS,
   CLI_INGEST_FLAGS,
   CLI_INGEST_EXAMPLES,
   CLI_SEARCH_POINTS,
   CLI_SEARCH_EXAMPLE,
+  CLI_DRAFTS_POINTS,
+  CLI_DRAFTS_EXAMPLE,
 } from "@/content/mcp/referenceContent";
 import type { CliTokenRecord } from "@/lib/api/mcp";
 import { copyMcpText } from "./copyMcpText";
@@ -656,7 +659,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
         </ul>
         <CodeSnippet
           lang="bash"
-          code={"# Login with a token\nlocalpulse auth login --token lp_cli_<uuid>_<secret>\n\n# Or login interactively\nlocalpulse auth login\n\n# Logout\nlocalpulse auth logout"}
+          code={"# Login with a token\nlocalpulse auth login --token lp_cli_<uuid>_<secret>\n\n# Or login interactively\nlocalpulse auth login\n\n# Check authentication status\nlocalpulse auth status\n\n# Logout\nlocalpulse auth logout"}
           runWithoutScrollJump={props.runWithoutScrollJump}
         />
       </div>
@@ -728,6 +731,19 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
           </div>
         </div>
 
+        {/* Quality tips */}
+        <div class="mcp-stack" style="gap: 10px;">
+          <h3 class="mcp-subsection-title">Research Quality Tips</h3>
+          <p class="mcp-body text-muted-foreground">
+            Richer research produces much better event listings. Aim to fill as many of these as possible:
+          </p>
+          <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
+            <For each={CLI_INGEST_QUALITY_TIPS}>
+              {(tip) => <li>{tip}</li>}
+            </For>
+          </ul>
+        </div>
+
         {/* Override flags */}
         <div class="mcp-stack" style="gap: 10px;">
           <h3 class="mcp-subsection-title">Override Flags</h3>
@@ -772,6 +788,25 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
         <CodeSnippet
           lang="bash"
           code={CLI_SEARCH_EXAMPLE}
+          runWithoutScrollJump={props.runWithoutScrollJump}
+        />
+      </div>
+    </section>
+    </Show>
+
+    {/* Drafts */}
+    <Show when={props.activeSection() === "cli-drafts"}>
+    <section id="cli-drafts">
+      <h2 class="mcp-section-title">Drafts</h2>
+      <div class="mcp-section-surface space-y-4">
+        <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
+          <For each={CLI_DRAFTS_POINTS}>
+            {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+          </For>
+        </ul>
+        <CodeSnippet
+          lang="bash"
+          code={`# List all drafts\nlocalpulse drafts\n\n# Filter by status\nlocalpulse drafts --status failed\n\n# Structured JSON output with counts\n${CLI_DRAFTS_EXAMPLE}`}
           runWithoutScrollJump={props.runWithoutScrollJump}
         />
       </div>
