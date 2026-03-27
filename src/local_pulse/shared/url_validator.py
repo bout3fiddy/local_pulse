@@ -254,7 +254,7 @@ class RedirectTraversalEngine:
 
     @staticmethod
     def _is_redirect_response(response: requests.Response | httpx.Response) -> bool:
-        return bool(response.is_redirect or response.is_permanent_redirect)
+        return bool(response.is_redirect)
 
     @staticmethod
     def _maybe_advance_redirect(

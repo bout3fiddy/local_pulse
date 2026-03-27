@@ -86,11 +86,13 @@ class EntityRanker:
         filtered = [
             e
             for e in entities
-            if not self._validator.is_title_match(e.get("name", ""), event_title)
+            if EntityType.normalize(e.get("entity_type", "")).is_musical
+            or not self._validator.is_title_match(e.get("name", ""), event_title)
         ]
         if len(filtered) < len(entities):
             logger.info(
-                "Filtered out %s entities matching event title", len(entities) - len(filtered)
+                "Filtered out %s non-musical entities matching event title",
+                len(entities) - len(filtered),
             )
         return filtered
 
