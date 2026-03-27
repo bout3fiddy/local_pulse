@@ -478,7 +478,16 @@ Research payload:
   --generate-skeleton     Print an example research template and exit
 
   The payload is JSON with five top-level sections. All are optional,
-  but the more you provide, the better the enrichment.
+  but richer research produces much better event listings.
+
+  Quality checklist (aim to fill as many as possible):
+  ✓ Performer socials: Instagram, Spotify, Bandcamp, SoundCloud, RA, website
+  ✓ Organizer socials: Instagram, website, RA promoter page
+  ✓ Venue google_place_id (search Google Maps → share → extract place ID)
+  ✓ Multiple event.urls: venue page, RA, Facebook event, artist page
+  ✓ Embed URLs in context: Spotify album/track links, YouTube videos
+  ✓ Performer context: recent releases, labels, residencies, tour info
+  ✓ All support acts as separate performer entries
 
   performers[]            Who is performing or presenting
     .name                 Full name (required per performer)

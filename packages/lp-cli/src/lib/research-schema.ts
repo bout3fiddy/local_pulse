@@ -60,29 +60,54 @@ export function generateResearchSkeleton(): ResearchPayload {
         name: "DJ Nobu",
         type: "DJ",
         genre: "techno",
-        socials: ["https://instagram.com/djnobu", "https://ra.co/dj/djnobu"],
-        context: "Berlin-based Japanese DJ, known for long hypnotic sets",
+        socials: [
+          "https://instagram.com/djnobu",
+          "https://ra.co/dj/djnobu",
+          "https://soundcloud.com/djnobu",
+          "https://djnobu.bandcamp.com",
+          "https://open.spotify.com/artist/0abc123",
+        ],
+        context:
+          "Berlin-based Japanese DJ, known for long hypnotic sets. Resident at Future Terror (Tokyo). Recent release: 'Prism' on Bitta (2025).",
+      },
+      {
+        name: "Nene H",
+        type: "DJ",
+        genre: "experimental electronic",
+        socials: [
+          "https://instagram.com/nenehmusic",
+          "https://ra.co/dj/neneh",
+        ],
+        context: "Support. Tehran-born, Berlin-based. Known for deconstructed club music.",
       },
     ],
     organizer: {
       name: "Dekmantel",
-      socials: ["https://instagram.com/daboratorium"],
-      context: "Amsterdam-based collective, running events since 2007",
+      socials: [
+        "https://instagram.com/daboratorium",
+        "https://www.dekmantel.com",
+        "https://ra.co/promoters/16478",
+      ],
+      context: "Amsterdam-based collective, running events since 2007. Annual festival + club nights.",
     },
     venue: {
       name: "Shelter Amsterdam",
       city: "Amsterdam",
-      google_place_id: "",
-      context: "Underground club beneath A'DAM Tower, 350 capacity, one room",
+      google_place_id: "ChIJx8Sm123abc",
+      context: "Underground club beneath A'DAM Tower, 350 capacity, one room, Funktion-One sound.",
     },
     event: {
       title: "Shelter Presents: DJ Nobu",
       date: "2026-03-14T22:00:00+01:00",
       type: "club night",
       price: "€15-25",
-      urls: ["https://ra.co/events/1234567"],
+      urls: [
+        "https://ra.co/events/1234567",
+        "https://www.dekmantel.com/events/shelter-nobu",
+      ],
       ticket_url: "https://tickets.example.com/shelter-nobu",
-      context: "Part of ADE week. Doors at 22:00. Cash only at door.",
+      context:
+        "Part of ADE week. Doors at 22:00. Cash only at door. DJ Nobu plays an extended 4-hour set.",
     },
     context: "",
   };
