@@ -93,7 +93,7 @@ export function generateResearchSkeleton(): ResearchPayload {
     venue: {
       name: "Shelter Amsterdam",
       city: "Amsterdam",
-      google_place_id: "ChIJx8Sm123abc",
+      google_place_id: "",
       context: "Underground club beneath A'DAM Tower, 350 capacity, one room, Funktion-One sound.",
     },
     event: {
