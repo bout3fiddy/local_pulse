@@ -105,14 +105,6 @@ vi.mock('./landing/LandingEventsSection', () => ({
   ),
 }));
 
-vi.mock('@/components/ConsentModal', () => ({
-  default: () => <div data-testid="consent-modal" />,
-}));
-
-vi.mock('@/components/ConsentBanner', () => ({
-  default: () => <div data-testid="consent-banner" />,
-}));
-
 vi.mock('@/components/OnboardingModal', () => ({
   default: () => <div data-testid="onboarding-modal" />,
 }));
