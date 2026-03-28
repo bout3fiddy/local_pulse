@@ -20,15 +20,8 @@ CREATE INDEX IF NOT EXISTS idx_enrichment_step_attempts_artifact
     ON public.enrichment_step_attempts (artifact_id)
     WHERE artifact_id IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_enrichment_artifacts_reuse
-    ON public.enrichment_artifacts (
-        subject_type,
-        subject_key,
-        step_key,
-        step_revision_hash,
-        dependency_fingerprint,
-        quality_state
-    );
+-- idx_enrichment_artifacts_reuse omitted: uq_enrichment_artifacts_materialization
+-- already creates an implicit B-tree index on the same columns.
 
 CREATE INDEX IF NOT EXISTS idx_enrichment_artifacts_lineage
     ON public.enrichment_artifacts (producer_lineage_id, created_at DESC);

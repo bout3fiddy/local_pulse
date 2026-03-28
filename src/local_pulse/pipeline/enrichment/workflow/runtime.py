@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from local_pulse.pipeline.enrichment.graph.models import LineageStatus
 from local_pulse.pipeline.enrichment.workflow import TargetSpec
 from local_pulse.pipeline.enrichment.workflow.planner import WorkflowPlanner
 from local_pulse.pipeline.enrichment.workflow.runner import WorkflowRunner, WorkflowRunResult
@@ -79,11 +80,12 @@ class WorkflowRuntime:
             idempotency_key=plan.spawn_idempotency_key,
         )
         task_id = str(spawn["task_id"])
-        await self._runner.repository.update_lineage_status(
-            plan.lineage.lineage_id,
-            status=plan.lineage.status,
-            absurd_task_id=task_id,
-        )
+        if plan.lineage.status not in (LineageStatus.SUCCEEDED, LineageStatus.FAILED):
+            await self._runner.repository.update_lineage_status(
+                plan.lineage.lineage_id,
+                status=plan.lineage.status,
+                absurd_task_id=task_id,
+            )
         return {
             "task_id": task_id,
             "lineage_id": plan.lineage.lineage_id,

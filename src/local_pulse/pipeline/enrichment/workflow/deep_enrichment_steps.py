@@ -12,7 +12,6 @@ from local_pulse.pipeline.enrichment.services.entity_enrichment_runner import En
 from local_pulse.pipeline.enrichment.wiring import build_deep_enrichment_processor
 from local_pulse.pipeline.enrichment.workflow import (
     ArtifactQuality,
-    ArtifactSourceKind,
     MilestoneKey,
     SelectionRole,
     StepKey,
@@ -92,6 +91,9 @@ class DeepEnrichmentWorkflow:
         provider_artifacts_by_entity: dict[str, list[EnrichmentArtifact]] = {
             str(entity["workflow_subject_key"]): [] for entity in candidates
         }
+        provider_reused_by_entity: dict[str, list[bool]] = {
+            str(entity["workflow_subject_key"]): [] for entity in candidates
+        }
 
         # Pre-computed context shared across all candidates (avoids per-candidate re-extraction)
         shared_context = self._build_shared_context(
@@ -129,18 +131,23 @@ class DeepEnrichmentWorkflow:
                 except Exception:
                     continue
                 provider_artifacts_by_entity[entity_subject_key].append(provider_result.artifact)
+                provider_reused_by_entity[entity_subject_key].append(provider_result.reused)
 
         merged_artifacts: list[EnrichmentArtifact] = []
         for candidate in candidates:
             entity_subject_key = str(candidate["workflow_subject_key"])
             dependencies = provider_artifacts_by_entity.get(entity_subject_key, [])
+            reused_flags = provider_reused_by_entity.get(entity_subject_key, [])
             merged = await self._executor.execute_artifact_step(
                 step_key=StepKey.MERGE_RESOLVED_ENTITY,
                 subject_key=entity_subject_key,
                 dependency_artifacts=dependencies,
-                computer=lambda candidate=candidate, dependencies=dependencies: self._merge_entity(
+                computer=lambda candidate=candidate,
+                dependencies=dependencies,
+                reused_flags=reused_flags: self._merge_entity(
                     candidate,
                     dependencies,
+                    reused_flags=reused_flags,
                 ),
             )
             if merged.artifact.payload_json.get("has_usable_entity", False):
@@ -272,6 +279,8 @@ class DeepEnrichmentWorkflow:
         self,
         candidate: dict[str, Any],
         provider_artifacts: list[EnrichmentArtifact],
+        *,
+        reused_flags: list[bool] | None = None,
     ) -> ArtifactComputation:
         enriched_state, descriptions = (
             self._processor._enrichment_runner._initialize_enriched_state(  # noqa: SLF001
@@ -296,9 +305,8 @@ class DeepEnrichmentWorkflow:
         enriched_state["description"] = self._processor._enrichment_runner._select_description(  # noqa: SLF001
             descriptions
         )
-        enriched_state["from_cache"] = bool(provider_artifacts) and all(
-            artifact.source_kind == ArtifactSourceKind.REUSED_ARTIFACT
-            for artifact in provider_artifacts
+        enriched_state["from_cache"] = (
+            bool(provider_artifacts) and bool(reused_flags) and all(reused_flags)
         )
         has_useful_content = self._processor.entity_validator.has_useful_content(enriched_state)
         entity_payload = self._processor._enrichment_runner._build_enriched_entity_payload(  # noqa: SLF001
