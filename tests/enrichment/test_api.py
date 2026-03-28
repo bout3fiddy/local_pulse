@@ -92,10 +92,14 @@ async def test_shutdown_calls_worker_shutdown() -> None:
 
     dummy_worker = MagicMock()
     dummy_worker.shutdown = AsyncMock()
+    dummy_runner = MagicMock()
+    dummy_runner.runtime.close = AsyncMock()
 
     enrichment_api._worker = dummy_worker
+    enrichment_api._runner = dummy_runner
     await enrichment_api.shutdown()
 
+    dummy_runner.runtime.close.assert_awaited_once()
     dummy_worker.shutdown.assert_awaited_once()
 
 
