@@ -34,7 +34,7 @@
     background: var(--color-action-primary);
     border-radius: var(--event-filter-chip-radius);
     pointer-events: none;
-    z-index: 0;
+    z-index: 1;
     opacity: 0;
     min-height: var(--event-filter-chip-height);
     box-shadow: 0 1px 3px rgba(178, 73, 31, 0.2);
@@ -49,9 +49,11 @@
     transition: opacity 120ms ease-out;
   }
 
+  /* Pill: no stacking context (z-index: auto) so layers separate:
+     ::before (bg, z:-1) < indicator (z:1) < .pill-text (z:2).
+     This lets the indicator slide OVER pill backgrounds. */
   .event-filter-tab {
     position: relative;
-    z-index: 1;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -59,10 +61,8 @@
     gap: 0.375rem;
     height: var(--event-filter-chip-height);
     padding: 0 var(--event-filter-chip-padding-inline);
-    border-radius: var(--event-filter-chip-radius);
     border: none;
-    background: #FFFAF5;
-    box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.12);
+    background: none;
     color: #1F1814;
     font-family: var(--font-mono);
     font-size: 11px;
@@ -73,16 +73,36 @@
     white-space: nowrap;
     cursor: pointer;
     transform: scale(1);
+    transition: transform var(--transition-spring);
+  }
+
+  /* Pill background as pseudo-element below the indicator */
+  .event-filter-tab::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: var(--event-filter-chip-radius);
+    background: #FFFAF5;
+    box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.12);
     transition:
-      transform var(--transition-spring),
       background 180ms var(--ease-in-out-smooth),
-      color 180ms var(--ease-in-out-smooth),
       box-shadow 180ms var(--ease-in-out-smooth),
       opacity 180ms var(--ease-in-out-smooth);
   }
 
-  .event-filter-tab:hover:not(:disabled):not(.event-filter-tab--active):not(.event-filter-tab--covered):not(.city-context-chip--active):not(.search-intent-chip--active) {
+  /* Pill text above the indicator */
+  .event-filter-tab .pill-text {
+    position: relative;
+    z-index: 2;
+    transition: color 180ms var(--ease-in-out-smooth);
+  }
+
+  .event-filter-tab:hover:not(:disabled):not(.event-filter-tab--active):not(.event-filter-tab--covered):not(.city-context-chip--active):not(.search-intent-chip--active)::before {
     box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.24);
+  }
+
+  .event-filter-tab:hover:not(:disabled):not(.event-filter-tab--active):not(.event-filter-tab--covered):not(.city-context-chip--active):not(.search-intent-chip--active) .pill-text {
     color: var(--color-action-primary);
   }
 
@@ -100,45 +120,47 @@
     cursor: not-allowed;
   }
 
-  /* Active tab - text only, background from indicator */
-  .event-filter-tab--active {
-    border: none;
-    box-shadow: none;
+  /* Active tab - background transparent so indicator shows, text white */
+  .event-filter-tab--active::before,
+  .event-filter-tab--active:hover::before {
     background: transparent;
+    box-shadow: none;
+  }
+
+  .event-filter-tab--active .pill-text {
     color: #FFFAF5;
     font-weight: 600;
   }
 
-  .event-filter-tab--active:hover {
-    border: none;
+  /* Before the shared indicator is measured, apply a temporary filled fallback. */
+  .filter-chip-track--indicator-pending .event-filter-tab--active::before {
+    background: var(--event-filter-active-fallback-bg);
     box-shadow: none;
-    background: transparent;
-    color: #FFFAF5;
   }
 
-  /* Before the shared indicator is measured, apply a temporary filled fallback. */
-  .filter-chip-track--indicator-pending .event-filter-tab--active {
-    border: none;
-    box-shadow: none;
-    background: var(--event-filter-active-fallback-bg);
+  .filter-chip-track--indicator-pending .event-filter-tab--active .pill-text {
     color: var(--event-filter-active-fallback-fg);
   }
 
-  .filter-chip-track--fill-static .event-filter-tab--active {
-    border: none;
-    box-shadow: none;
+  .filter-chip-track--fill-static .event-filter-tab--active::before {
     background: var(--event-filter-active-fallback-bg);
+    box-shadow: none;
+  }
+
+  .filter-chip-track--fill-static .event-filter-tab--active .pill-text {
     color: var(--event-filter-active-fallback-fg);
   }
 
   /* Transient coverage state during droplet-merge animation.
-     Must be instant (no transition) so the pill becomes transparent
-     before the indicator (z-index: 0) passes behind it. */
-  .event-filter-tab--covered,
-  .event-filter-tab--covered:hover {
-    border: none;
-    box-shadow: none;
+     Instant (no transition) so the pill clears before the indicator passes. */
+  .event-filter-tab--covered::before,
+  .event-filter-tab--covered:hover::before {
     background: transparent;
+    box-shadow: none;
+    transition: none;
+  }
+
+  .event-filter-tab--covered .pill-text {
     color: #FFFAF5;
     font-weight: 600;
     transition: none;
@@ -151,7 +173,7 @@
   }
 
   /* Muted text for time-intent and past-event chips when inactive */
-  .event-filter-tab--muted:not(.event-filter-tab--active) {
+  .event-filter-tab--muted:not(.event-filter-tab--active) .pill-text {
     color: #8A7E74;
     font-weight: 500;
   }
