@@ -19,6 +19,7 @@
     overflow-x: auto;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
+    isolation: isolate;
   }
 
   .event-filter-tabs::-webkit-scrollbar {
@@ -72,7 +73,6 @@
     text-decoration: none;
     white-space: nowrap;
     cursor: pointer;
-    transform: scale(1);
     transition: transform var(--transition-spring);
   }
 
@@ -95,6 +95,10 @@
   .event-filter-tab .pill-text {
     position: relative;
     z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: inherit;
+    white-space: nowrap;
     transition: color 180ms var(--ease-in-out-smooth);
   }
 
