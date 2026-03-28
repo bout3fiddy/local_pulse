@@ -140,6 +140,20 @@ class EnrichmentWorker:
         self._workflow_runtime = runtime
         await self._workflow_runtime.initialize()
         self._workflow_runtime_task = asyncio.create_task(self._workflow_runtime.start_worker())
+        self._workflow_runtime_task.add_done_callback(self._on_runtime_task_done)
+
+    @staticmethod
+    def _on_runtime_task_done(task: asyncio.Task[None]) -> None:
+        """Surface unhandled exceptions from the workflow runtime polling loop."""
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            logger.critical(
+                "Workflow runtime task crashed — worker is no longer consuming tasks: %s",
+                exc,
+                exc_info=exc,
+            )
 
     async def run_startup_migrations(self) -> tuple[str, ...]:
         """Apply repo migrations before the dedicated queue worker begins polling."""

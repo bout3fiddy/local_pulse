@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from typing import Any
 
 from local_pulse.pipeline.enrichment.graph import EnrichmentArtifact, EnrichmentGraphRepository
@@ -87,7 +88,7 @@ class CompilePublisher:
                     entity.get("description"),
                     json.dumps(entity.get("urls", [])),
                 )
-                if result.endswith("0"):
+                if result == "UPDATE 0":
                     raise ValueError(
                         f"Missing entity projection row for workflow_subject_key={subject_key}"
                     )
@@ -162,6 +163,12 @@ class CompilePublisher:
 
         last_edited_at = edit_row["last_edited_at"] if edit_row else None
         last_promoted_at = promoted_row["created_at"] if promoted_row else None
+        if (
+            last_edited_at
+            and isinstance(last_edited_at, datetime)
+            and last_edited_at.tzinfo is None
+        ):
+            last_edited_at = last_edited_at.replace(tzinfo=timezone.utc)
         if last_edited_at and (last_promoted_at is None or last_edited_at > last_promoted_at):
             return (SelectionRole.CURRENT,)
         return (SelectionRole.CURRENT, SelectionRole.PROMOTED)
