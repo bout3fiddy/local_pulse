@@ -299,16 +299,14 @@ async def _resolve_internal_user_id(
     # Wrap the multi-step migration in a transaction to prevent race conditions
     # and unique constraint violations from concurrent first-login requests.
     async with pool.acquire() as conn, conn.transaction():
-        # Issue both lookups concurrently — they're independent reads
-        email_row, legacy_row = await asyncio.gather(
-            conn.fetchrow(
-                "SELECT provider_user_id, legacy_user_id FROM user_identity_map WHERE email = $1",
-                normalized_email,
-            ),
-            conn.fetchrow(
-                "SELECT id FROM user_profiles WHERE email = $1",
-                normalized_email,
-            ),
+        # Sequential queries — asyncpg doesn't support concurrent ops on one connection.
+        email_row = await conn.fetchrow(
+            "SELECT provider_user_id, legacy_user_id FROM user_identity_map WHERE email = $1",
+            normalized_email,
+        )
+        legacy_row = await conn.fetchrow(
+            "SELECT id FROM user_profiles WHERE email = $1",
+            normalized_email,
         )
 
         if email_row:
