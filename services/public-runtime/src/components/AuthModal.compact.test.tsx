@@ -2,14 +2,12 @@ import { render, screen, fireEvent } from '@solidjs/testing-library';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import AuthModal from './AuthModal';
 
-let loadingValue = false;
 let isMobileValue = false;
-const signInMock = vi.fn();
 
 vi.mock('@/stores/auth', () => ({
-  signIn: (...args: unknown[]) => signInMock(...args),
+  signIn: vi.fn(),
   useAuth: () => ({
-    loading: () => loadingValue,
+    loading: () => false,
     error: () => null,
   }),
   isAuthBypassed: () => false,
@@ -27,12 +25,10 @@ vi.mock('@/hooks/useMobile', () => ({
 
 describe('AuthModal (compact)', () => {
   beforeEach(() => {
-    loadingValue = false;
     isMobileValue = false;
-    signInMock.mockReset();
   });
 
-  it('triggers sign in from modal', () => {
+  it('renders hanko-auth web component', () => {
     render(() => (
       <AuthModal
         open={true}
@@ -40,15 +36,11 @@ describe('AuthModal (compact)', () => {
       />
     ));
 
-    const button = screen.getByRole('button', { name: /sign in/i });
-    fireEvent.click(button);
-
-    expect(signInMock).toHaveBeenCalled();
+    const hankoAuth = document.querySelector('hanko-auth');
+    expect(hankoAuth).toBeInTheDocument();
   });
 
-  it('disables while loading', () => {
-    loadingValue = true;
-
+  it('renders close button', () => {
     render(() => (
       <AuthModal
         open={true}
@@ -56,11 +48,11 @@ describe('AuthModal (compact)', () => {
       />
     ));
 
-    const button = screen.getByRole('button', { name: /signing in/i });
-    expect(button).toBeDisabled();
+    const closeBtn = screen.getByRole('button', { name: /close/i });
+    expect(closeBtn).toBeInTheDocument();
   });
 
-  it('has no heading — SIGN IN button is self-explanatory', () => {
+  it('has no heading — hanko-auth component is self-explanatory', () => {
     render(() => (
       <AuthModal
         open={true}
@@ -69,10 +61,9 @@ describe('AuthModal (compact)', () => {
     ));
 
     expect(screen.queryByRole('heading', { name: /sign in/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^sign in$/i })).toHaveTextContent('Sign in');
   });
 
-  it('keeps contextual title suffix visible on mobile without restoring the generic heading', () => {
+  it('keeps contextual title suffix visible on mobile', () => {
     isMobileValue = true;
 
     render(() => (
@@ -85,6 +76,21 @@ describe('AuthModal (compact)', () => {
 
     expect(screen.queryByRole('heading', { name: /sign in/i })).not.toBeInTheDocument();
     expect(screen.getByText('to publish your event')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^sign in$/i })).toHaveTextContent('Sign in');
+  });
+
+  it('calls onOpenChange when close button is clicked', () => {
+    const onOpenChange = vi.fn();
+
+    render(() => (
+      <AuthModal
+        open={true}
+        onOpenChange={onOpenChange}
+      />
+    ));
+
+    const closeBtn = screen.getByRole('button', { name: /close/i });
+    fireEvent.click(closeBtn);
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });

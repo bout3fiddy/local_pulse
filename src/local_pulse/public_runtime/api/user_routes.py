@@ -28,14 +28,12 @@ from local_pulse.shared.constants import (
     MAX_CITY_NAME_LENGTH,
     MIN_CITY_NAME_LENGTH,
 )
-from local_pulse.shared.r2_client import (
-    create_signed_storage_url,
-    upload_storage_object,
-)
+from local_pulse.shared.object_storage_client import get_object_storage_client
 from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+_storage = get_object_storage_client()
 
 
 class UpdateProfileRequest(BaseModel):
@@ -181,7 +179,7 @@ async def _sign_avatar_url(
 
     timer_start = start_timer() if log_label else None
     try:
-        avatar_url = await create_signed_storage_url(
+        avatar_url = await _storage.create_signed_url(
             settings.avatar_bucket_name,
             avatar_path,
             AVATAR_SIGNED_URL_TTL_SECONDS,
@@ -313,14 +311,14 @@ async def upload_user_avatar(
             f"{settings.avatar_storage_prefix}/{user['id']}/{uuid4().hex}{AVATAR_FILE_EXTENSION}"
         )
 
-        await upload_storage_object(
+        await _storage.upload_object(
             settings.avatar_bucket_name,
             avatar_key,
             processed.content,
             "image/jpeg",
         )
 
-        avatar_url = await create_signed_storage_url(
+        avatar_url = await _storage.create_signed_url(
             settings.avatar_bucket_name,
             avatar_key,
             AVATAR_SIGNED_URL_TTL_SECONDS,

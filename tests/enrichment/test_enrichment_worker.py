@@ -76,7 +76,7 @@ class TestEnrichmentWorkerInitialize:
 
         with (
             patch("local_pulse.enrichment_worker.worker.DatabasePool", return_value=mock_db_pool),
-            patch("local_pulse.enrichment_worker.worker._ensure_sentry_initialized") as mock_sentry,
+            patch("local_pulse.enrichment_worker.worker._ensure_observability_initialized") as mock_obs,
         ):
             worker = EnrichmentWorker(config=mock_config)
 
@@ -84,7 +84,7 @@ class TestEnrichmentWorkerInitialize:
             await worker.initialize()
 
             # Assert
-            mock_sentry.assert_called_once_with(SENTRY_SERVICE_NAME)
+            mock_obs.assert_called_once_with(SENTRY_SERVICE_NAME)
 
     @pytest.mark.asyncio
     async def test_initialize_sets_db_pool_manager(self) -> None:

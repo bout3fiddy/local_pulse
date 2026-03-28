@@ -121,16 +121,10 @@ DEFAULT_INGESTION_PATH_PREFIX = "/ingestion"
 # Other defaults.
 DEFAULT_TIMEZONE = "UTC"
 DEFAULT_CURRENCY = "USD"
-DEFAULT_GCP_PROJECT_ID = "local-dev-project"
 DEFAULT_ANALYTICS_TIMEZONE = "Europe/Amsterdam"
 DEFAULT_SENTRY_ORG_SLUG = "sentry-org-placeholder"
 DEFAULT_SENTRY_PROJECT_SLUG = "sentry-project-placeholder"
 DEFAULT_SENTRY_API_TOKEN = "sentry-token-placeholder"  # nosec B105
-DEFAULT_GCP_BILLING_PROJECT_ID = "gcp-billing-project-placeholder"
-DEFAULT_GCP_BILLING_DATASET = "gcp_billing_dataset_placeholder"
-DEFAULT_GCP_BILLING_TABLE = "gcp_billing_table_placeholder"
-DEFAULT_GCP_BILLING_ACCOUNT_ID = "gcp_billing_account_placeholder"
-DEFAULT_GCP_BILLING_ACCESS_TOKEN = "gcp-billing-access-token-placeholder"  # nosec B105
 DEFAULT_FIXED_COST_OPENAI_CODEX_MONTHLY_EUR = 229.0
 DEFAULT_FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD = 60.0
 SECONDS_PER_MINUTE = 60
@@ -375,32 +369,6 @@ class Settings(BaseSettings):
             "SENTRY_TOP_ISSUES_LIMIT",
         ),
     )
-    gcp_billing_project_id: str = Field(
-        DEFAULT_GCP_BILLING_PROJECT_ID,
-        description="GCP project ID for BigQuery billing export.",
-        validation_alias=AliasChoices("GCP_BILLING_PROJECT_ID", "BQ_BILLING_PROJECT_ID"),
-    )
-    gcp_billing_dataset: str = Field(
-        DEFAULT_GCP_BILLING_DATASET,
-        description="BigQuery dataset for billing export.",
-        validation_alias=AliasChoices("GCP_BILLING_DATASET", "BQ_BILLING_DATASET"),
-    )
-    gcp_billing_table: str = Field(
-        DEFAULT_GCP_BILLING_TABLE,
-        description="BigQuery table for billing export.",
-        validation_alias=AliasChoices("GCP_BILLING_TABLE", "BQ_BILLING_TABLE"),
-    )
-    gcp_billing_account_id: str = Field(
-        DEFAULT_GCP_BILLING_ACCOUNT_ID,
-        description="GCP billing account id for export filtering.",
-        validation_alias=AliasChoices("GCP_BILLING_ACCOUNT_ID", "BILLING_ACCOUNT_ID"),
-    )
-    gcp_billing_access_token: str | None = Field(
-        DEFAULT_GCP_BILLING_ACCESS_TOKEN,
-        description="Access token for BigQuery API (placeholder until configured).",
-        validation_alias=AliasChoices("GCP_BILLING_ACCESS_TOKEN"),
-    )
-
     # ---------------------------------------------------------------------
     # External API endpoints
     # ---------------------------------------------------------------------
@@ -523,19 +491,9 @@ class Settings(BaseSettings):
         description="PostgreSQL connection string.",
     )
     # ---------------------------------------------------------------------
-    # GCP / Enrichment configuration
+    # Enrichment configuration
     # ---------------------------------------------------------------------
 
-    gcp_project_id_raw: str | None = Field(
-        default=None,
-        validation_alias=AliasChoices(
-            "GCP_PROJECT_ID",
-            "GCP_PROJECT",
-            "GCLOUD_PROJECT",
-            "GOOGLE_CLOUD_PROJECT",
-        ),
-        description="GCP project ID (required in Cloud Run).",
-    )
     enrichment_poll_interval_seconds: float = Field(
         DEFAULT_ENRICHMENT_POLL_INTERVAL_SECONDS,
         description="Enrichment poll interval in seconds (>0).",
@@ -789,12 +747,42 @@ class Settings(BaseSettings):
         return _strip_wrapping_quotes(value)
 
     # ---------------------------------------------------------------------
+    # LLM provider configuration
+    # ---------------------------------------------------------------------
+
+    llm_provider: str = Field(
+        default="openrouter",
+        validation_alias="LLM_PROVIDER",
+        description="LLM provider identifier (e.g. 'openrouter').",
+    )
+
+    # ---------------------------------------------------------------------
+    # Observability provider configuration
+    # ---------------------------------------------------------------------
+
+    observability_provider: str = Field(
+        default="sentry",
+        validation_alias="OBSERVABILITY_PROVIDER",
+        description="Observability provider identifier (e.g. 'sentry', 'noop').",
+    )
+
+    # ---------------------------------------------------------------------
+    # Geocoding provider configuration
+    # ---------------------------------------------------------------------
+
+    geocoding_provider: str = Field(
+        default="google_places",
+        validation_alias="GEOCODING_PROVIDER",
+        description="Geocoding provider identifier (e.g. 'google_places').",
+    )
+
+    # ---------------------------------------------------------------------
     # Media buckets
     # ---------------------------------------------------------------------
 
     avatar_bucket_name: str = Field(
         DEFAULT_AVATAR_BUCKET_NAME,
-        description="Supabase bucket name for user avatars.",
+        description="Storage bucket name for user avatars.",
     )
     avatar_storage_prefix: str = Field(
         DEFAULT_AVATAR_STORAGE_PREFIX,
@@ -802,7 +790,7 @@ class Settings(BaseSettings):
     )
     drafts_bucket_name: str = Field(
         DEFAULT_DRAFTS_BUCKET_NAME,
-        description="Supabase bucket name for draft posters.",
+        description="Storage bucket name for draft posters.",
     )
     max_poster_media_files: int = Field(
         DEFAULT_MAX_POSTER_MEDIA_FILES,
@@ -901,11 +889,6 @@ class Settings(BaseSettings):
                 sentry_project_slug=self.sentry_project_slug,
                 sentry_api_token=self.sentry_api_token,
                 analytics_sentry_top_issues_limit=self.analytics_sentry_top_issues_limit,
-                gcp_billing_project_id=self.gcp_billing_project_id,
-                gcp_billing_dataset=self.gcp_billing_dataset,
-                gcp_billing_table=self.gcp_billing_table,
-                gcp_billing_account_id=self.gcp_billing_account_id,
-                gcp_billing_access_token=self.gcp_billing_access_token,
             ),
             external_apis=ExternalApiDomain(
                 google_places_api_url=self.google_places_api_url,
@@ -1000,11 +983,6 @@ class Settings(BaseSettings):
     def is_test_env(self) -> bool:
         """True when running under pytest."""
         return "pytest" in sys.modules
-
-    @property
-    def gcp_project_id(self) -> str:
-        """Resolve the GCP project ID."""
-        return self.gcp_project_id_raw or DEFAULT_GCP_PROJECT_ID
 
     def resolve_host(self, default: str) -> str:
         """Return HOST override when set, otherwise the provided default."""

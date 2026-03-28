@@ -3,7 +3,7 @@ Tests for Ingestion Service Authentication and Authorization
 
 Purpose:
     Tests for ingestion/api/auth.py covering:
-    - authenticate_token: JWT token verification via WorkOS
+    - authenticate_token: JWT token verification
     - authorize_upload / verify_upload_token: authenticated email allowlist enforcement
 
 @summary: Authentication and authorization tests for ingestion service
@@ -104,7 +104,7 @@ async def test_authenticate_token_invalid_format_extra_parts() -> None:
 
 @pytest.mark.asyncio
 async def test_authenticate_token_malformed_non_jwt_token() -> None:
-    """Non-JWT bearer tokens (not 3 segments) are rejected without calling WorkOS."""
+    """Non-JWT bearer tokens (not 3 segments) are rejected without calling the auth provider."""
     with patch(
         "local_pulse.ingestion.api.auth.authenticate_user_email",
         new_callable=AsyncMock,
@@ -167,8 +167,8 @@ async def test_authenticate_token_empty_email() -> None:
 
 
 @pytest.mark.asyncio
-async def test_authenticate_token_workos_error() -> None:
-    """WorkOS verification error raises 401."""
+async def test_authenticate_token_auth_provider_error() -> None:
+    """Auth provider verification error raises 401."""
     with patch(
         "local_pulse.ingestion.api.auth.authenticate_user_email",
         new_callable=AsyncMock,

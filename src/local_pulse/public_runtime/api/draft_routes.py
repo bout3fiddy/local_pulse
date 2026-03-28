@@ -31,17 +31,14 @@ from local_pulse.shared.constants import (
     MAX_URL_LENGTH,
 )
 from local_pulse.shared.image_validator import ImageValidationError, validate_image_upload
-from local_pulse.shared.r2_client import (
-    create_signed_storage_url,
-    delete_storage_object,
-    upload_storage_object,
-)
+from local_pulse.shared.object_storage_client import get_object_storage_client
 from local_pulse.shared.settings import settings
 from local_pulse.shared.video_validator import VideoValidationError, validate_video_upload
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 _draft_service = DraftService()
+_storage = get_object_storage_client()
 
 
 class DraftRequest(BaseModel):
@@ -114,7 +111,7 @@ async def _build_signed_media_url(path: str | None) -> str | None:
     if not path:
         return None
     try:
-        return await create_signed_storage_url(settings.drafts_bucket_name, path)
+        return await _storage.create_signed_url(settings.drafts_bucket_name, path)
     except Exception as exc:
         raise_internal_error(
             logger=logger,
@@ -275,7 +272,7 @@ async def delete_draft(
     if media_paths:
         try:
             await asyncio.gather(
-                *[delete_storage_object(settings.drafts_bucket_name, path) for path in media_paths]
+                *[_storage.delete_object(settings.drafts_bucket_name, path) for path in media_paths]
             )
         except Exception as exc:
             raise_internal_error(
@@ -385,7 +382,7 @@ async def upload_draft_image(
     content_type = file.content_type or "application/octet-stream"
 
     try:
-        await upload_storage_object(
+        await _storage.upload_object(
             settings.drafts_bucket_name,
             object_path,
             content,
@@ -510,7 +507,7 @@ async def upload_draft_media(
     content_type = file.content_type or "application/octet-stream"
 
     try:
-        await upload_storage_object(
+        await _storage.upload_object(
             settings.drafts_bucket_name,
             object_path,
             content,
@@ -526,7 +523,7 @@ async def upload_draft_media(
 
     async def _cleanup_orphaned_object() -> None:
         try:
-            await delete_storage_object(settings.drafts_bucket_name, object_path)
+            await _storage.delete_object(settings.drafts_bucket_name, object_path)
         except Exception as exc:
             logger.error(
                 "Failed to delete orphaned draft media object %s: %s",
@@ -740,7 +737,7 @@ async def delete_draft_media(
     if deletions:
         try:
             await asyncio.gather(
-                *[delete_storage_object(settings.drafts_bucket_name, path) for path in deletions]
+                *[_storage.delete_object(settings.drafts_bucket_name, path) for path in deletions]
             )
         except Exception as exc:
             raise_internal_error(
@@ -791,7 +788,7 @@ async def get_draft_image_url(
         raise HTTPException(status_code=404, detail="Draft image not found")
 
     try:
-        signed_url = await create_signed_storage_url(
+        signed_url = await _storage.create_signed_url(
             settings.drafts_bucket_name,
             row["image_storage_path"],
         )

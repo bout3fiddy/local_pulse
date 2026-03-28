@@ -46,11 +46,6 @@ class AnalyticsDomain(BaseModel):
     sentry_project_slug: str
     sentry_api_token: str | None
     analytics_sentry_top_issues_limit: int
-    gcp_billing_project_id: str
-    gcp_billing_dataset: str
-    gcp_billing_table: str
-    gcp_billing_account_id: str
-    gcp_billing_access_token: str | None
 
 
 class ExternalApiDomain(BaseModel):

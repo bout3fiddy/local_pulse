@@ -37,31 +37,6 @@ class TestEnvironment:
         assert isinstance(result, str)
         assert len(result) > 0
 
-    def test_get_gcp_project_id_returns_env_var_when_set(self) -> None:
-        env = os.environ.copy()
-        # Remove all GCP project ID aliases first
-        for key in ["GCP_PROJECT_ID", "GCP_PROJECT", "GCLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT"]:
-            env.pop(key, None)
-        # Then set only the one we want to test
-        env["GCP_PROJECT"] = "my-project"
-        with patch.dict(os.environ, env, clear=True):
-            from local_pulse.shared.environment import get_gcp_project_id
-
-            get_gcp_project_id.cache_clear()
-            assert get_gcp_project_id() == "my-project"
-
-    def test_get_gcp_project_id_falls_back_to_default(self) -> None:
-        env = os.environ.copy()
-        # Remove ALL GCP project ID aliases (including GCP_PROJECT_ID from CI)
-        for key in ["GCP_PROJECT_ID", "GCP_PROJECT", "GCLOUD_PROJECT", "GOOGLE_CLOUD_PROJECT"]:
-            env.pop(key, None)
-        with patch.dict(os.environ, env, clear=True):
-            from local_pulse.shared.environment import get_gcp_project_id
-
-            get_gcp_project_id.cache_clear()
-            assert get_gcp_project_id() == "local-dev-project"
-
-
 class TestSecrets:
     """Tests for local_pulse.shared.secrets module (secret resolution)."""
 

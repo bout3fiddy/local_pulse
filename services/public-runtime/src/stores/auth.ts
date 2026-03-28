@@ -192,9 +192,9 @@ function createAuthService(state: AuthStateStore): AuthService {
       batch(() => {
         state.mergeProfile(profile);
         state.setUser(mergeUserProfile(state.user(), profile));
-        state.setProfileLoaded(true);
       });
     }
+    state.setProfileLoaded(true);
   };
 
   const fetchProfile = async (): Promise<UserProfile | null> => {
@@ -262,7 +262,14 @@ function createAuthService(state: AuthStateStore): AuthService {
       unsubCreated = adapter.onSessionCreated((token) => {
         void (async () => {
           const session = await adapter!.validateSession();
-          if (!session) return;
+          if (!session) {
+            // Hanko emitted sessionCreated with a valid token but
+            // validateSession() returned null (transient failure).
+            // Apply the session with minimal info from the token itself
+            // rather than silently dropping the sign-in.
+            await applyAuthenticatedSession(token, {});
+            return;
+          }
           await applyAuthenticatedSession(token, session);
         })();
       });

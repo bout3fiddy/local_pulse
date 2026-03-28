@@ -16,12 +16,13 @@ from local_pulse.public_runtime.database import db
 from local_pulse.public_runtime.services.poster_urls import build_poster_url
 from local_pulse.public_runtime.utils.json_object_coercion import coerce_json_object
 from local_pulse.shared.image_validator import ImageValidationError, validate_image_upload
-from local_pulse.shared.r2_client import delete_storage_object, upload_storage_object
+from local_pulse.shared.object_storage_client import get_object_storage_client
 from local_pulse.shared.settings import settings as shared_settings
 from local_pulse.shared.video_validator import VideoValidationError, validate_video_upload
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+_storage = get_object_storage_client()
 PUBLISHED_POSTER_STATUSES = ("compiled",)
 PUBLISHABLE_STATUSES = ("enriched", "compiled")
 USER_POSTERS_LIMIT = 50
@@ -1029,7 +1030,7 @@ async def _cleanup_uploaded_media_object(object_path: str) -> None:
 
         get_storage_backend().delete_file(object_path)
         return
-    await delete_storage_object(POSTER_MEDIA_BUCKET, object_path)
+    await _storage.delete_object(POSTER_MEDIA_BUCKET, object_path)
 
 
 async def _store_uploaded_media_object(
@@ -1061,7 +1062,7 @@ async def _store_uploaded_media_object(
             storage_backend = get_storage_backend()
             object_path = storage_backend.store_file(temp_path, object_path)
         else:
-            await upload_storage_object(POSTER_MEDIA_BUCKET, object_path, content, content_type)
+            await _storage.upload_object(POSTER_MEDIA_BUCKET, object_path, content, content_type)
     except Exception as exc:
         logger.error("Failed to upload poster media: %s", exc, exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to upload media") from exc

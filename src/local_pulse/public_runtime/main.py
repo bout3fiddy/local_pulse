@@ -43,6 +43,7 @@ from local_pulse.public_runtime.config import get_settings
 from local_pulse.public_runtime.database import db
 from local_pulse.shared.db_utils import mask_database_url
 from local_pulse.shared.fastapi_app import configure_logging
+from local_pulse.shared.observability import get_observability_provider
 from local_pulse.shared.public_runtime import (
     CanonicalHostMiddleware,
     SecurityHeadersMiddleware,
@@ -50,14 +51,13 @@ from local_pulse.shared.public_runtime import (
 )
 from local_pulse.shared.route_prefix import normalize_route_prefix
 from local_pulse.shared.schema_migrations import verify_schema_current
-from local_pulse.shared.sentry_config import init_sentry
 
 # Configure logging with standardized format
 configure_logging()
 logger = logging.getLogger(__name__)
 
-# Initialize Sentry for error tracking and performance monitoring
-init_sentry(service_name="frontend")
+# Initialize observability (error tracking, APM)
+get_observability_provider().init(service_name="frontend")
 
 settings = get_settings()
 dist_dir = Path(settings.frontend_dist_dir)
@@ -87,10 +87,11 @@ def _origin_from_url(url: str | None) -> str | None:
 
 def _frontend_security_headers(_request: Request) -> dict[str, str]:
     """Return security headers for frontend runtime responses."""
-    auth_connect = settings.hanko_api_url or ""
-    connect_src = (
-        f"'self' blob: https://*.googleapis.com https://apis.google.com {auth_connect}".strip()
-    )
+    auth_connect = (settings.hanko_api_url or "").strip()
+    connect_src_parts = ["'self'", "blob:", "https://*.googleapis.com", "https://apis.google.com"]
+    if auth_connect:
+        connect_src_parts.append(auth_connect)
+    connect_src = " ".join(connect_src_parts)
     extra_connect_origins = list(
         dict.fromkeys(
             filter(

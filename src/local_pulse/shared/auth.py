@@ -286,7 +286,7 @@ async def _resolve_internal_user_id(
     Handles provider migration: if an existing row has the same email but a
     different provider_user_id (e.g. old WorkOS ID), update it to the new ID.
     """
-    # Fast path: exact provider_user_id match
+    # Fast path: exact provider_user_id match (no transaction needed)
     row = await pool.fetchrow(
         "SELECT legacy_user_id FROM user_identity_map WHERE provider_user_id = $1",
         provider_user_id,
@@ -296,62 +296,65 @@ async def _resolve_internal_user_id(
 
     normalized_email = normalize_email_claim(email) or email.lower().strip()
 
-    # Issue both lookups concurrently — they're independent reads
-    email_row, legacy_row = await asyncio.gather(
-        pool.fetchrow(
-            "SELECT provider_user_id, legacy_user_id FROM user_identity_map WHERE email = $1",
-            normalized_email,
-        ),
-        pool.fetchrow(
-            "SELECT id FROM user_profiles WHERE email = $1",
-            normalized_email,
-        ),
-    )
-
-    if email_row:
-        # Provider migration: update the row to the new provider's user ID
-        legacy_id = email_row["legacy_user_id"]
-        await pool.execute(
-            "UPDATE user_identity_map SET provider_user_id = $1 WHERE email = $2",
-            provider_user_id,
-            normalized_email,
+    # Wrap the multi-step migration in a transaction to prevent race conditions
+    # and unique constraint violations from concurrent first-login requests.
+    async with pool.acquire() as conn, conn.transaction():
+        # Issue both lookups concurrently — they're independent reads
+        email_row, legacy_row = await asyncio.gather(
+            conn.fetchrow(
+                "SELECT provider_user_id, legacy_user_id FROM user_identity_map WHERE email = $1",
+                normalized_email,
+            ),
+            conn.fetchrow(
+                "SELECT id FROM user_profiles WHERE email = $1",
+                normalized_email,
+            ),
         )
-        if legacy_id:
-            return str(legacy_id)
 
-    legacy_id = legacy_row["id"] if legacy_row else None
+        if email_row:
+            # Provider migration: update the row to the new provider's user ID
+            legacy_id = email_row["legacy_user_id"]
+            await conn.execute(
+                "UPDATE user_identity_map SET provider_user_id = $1 WHERE email = $2",
+                provider_user_id,
+                normalized_email,
+            )
+            if legacy_id:
+                return str(legacy_id)
 
-    if not legacy_id:
-        legacy_id = uuid.uuid4()
+        legacy_id = legacy_row["id"] if legacy_row else None
 
-    if email_row:
-        # Row exists (just updated provider_user_id above), set legacy_user_id
-        await pool.execute(
-            "UPDATE user_identity_map SET legacy_user_id = $1 WHERE provider_user_id = $2",
-            legacy_id,
-            provider_user_id,
-        )
-    elif row:
-        # Row exists by provider_user_id but had no legacy_user_id
-        await pool.execute(
-            "UPDATE user_identity_map SET legacy_user_id = $1, email = $2 WHERE provider_user_id = $3",
-            legacy_id,
-            normalized_email,
-            provider_user_id,
-        )
-    else:
-        # New user, no existing mapping
-        await pool.execute(
-            """
-            INSERT INTO user_identity_map (provider_user_id, legacy_user_id, email)
-            VALUES ($1, $2, $3)
-            ON CONFLICT (provider_user_id) DO UPDATE
-            SET legacy_user_id = EXCLUDED.legacy_user_id, email = EXCLUDED.email
-            """,
-            provider_user_id,
-            legacy_id,
-            normalized_email,
-        )
+        if not legacy_id:
+            legacy_id = uuid.uuid4()
+
+        if email_row:
+            # Row exists (just updated provider_user_id above), set legacy_user_id
+            await conn.execute(
+                "UPDATE user_identity_map SET legacy_user_id = $1 WHERE provider_user_id = $2",
+                legacy_id,
+                provider_user_id,
+            )
+        elif row:
+            # Row exists by provider_user_id but had no legacy_user_id
+            await conn.execute(
+                "UPDATE user_identity_map SET legacy_user_id = $1, email = $2 WHERE provider_user_id = $3",
+                legacy_id,
+                normalized_email,
+                provider_user_id,
+            )
+        else:
+            # New user, no existing mapping
+            await conn.execute(
+                """
+                    INSERT INTO user_identity_map (provider_user_id, legacy_user_id, email)
+                    VALUES ($1, $2, $3)
+                    ON CONFLICT (provider_user_id) DO UPDATE
+                    SET legacy_user_id = EXCLUDED.legacy_user_id, email = EXCLUDED.email
+                    """,
+                provider_user_id,
+                legacy_id,
+                normalized_email,
+            )
 
     return str(legacy_id)
 

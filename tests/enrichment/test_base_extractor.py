@@ -396,7 +396,7 @@ class TestCalculateDurationMs:
     def test_calculate_duration_ms_known_interval(self) -> None:
         """Duration calculation with mocked time for precision testing."""
         extractor = ConcreteTestExtractor(
-            provider=APIProvider.FIRECRAWL,
+            provider=APIProvider.OPENROUTER,
             timeout=30.0,
         )
 

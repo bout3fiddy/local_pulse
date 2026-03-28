@@ -17,15 +17,14 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 import asyncpg
-import sentry_sdk
 
 from local_pulse.pipeline.enrichment.repositories.poster_repository import PosterRepository
 from local_pulse.shared.database import DatabasePool
+from local_pulse.shared.observability import get_observability_provider
 from local_pulse.shared.schema_migrations import (
     run_startup_migrations,
     verify_schema_current,
 )
-from local_pulse.shared.sentry_config import init_sentry
 
 if TYPE_CHECKING:
     from local_pulse.pipeline.enrichment.config import WorkerConfig
@@ -42,11 +41,12 @@ DB_APPLICATION_NAME = "local_pulse_enrichment"
 SENTRY_SERVICE_NAME = "enrichment-worker"
 
 
-def _ensure_sentry_initialized(service_name: str) -> None:
-    """Initialize Sentry once for standalone worker usage."""
-    if sentry_sdk.Hub.current.client is not None:
+def _ensure_observability_initialized(service_name: str) -> None:
+    """Initialize observability once for standalone worker usage."""
+    obs = get_observability_provider()
+    if obs.is_initialized():
         return
-    init_sentry(service_name=service_name)
+    obs.init(service_name=service_name)
 
 
 class EnrichmentWorker:
@@ -106,7 +106,7 @@ class EnrichmentWorker:
 
     async def initialize(self) -> None:
         """Initialize database connection pool."""
-        _ensure_sentry_initialized(SENTRY_SERVICE_NAME)
+        _ensure_observability_initialized(SENTRY_SERVICE_NAME)
         logger.info("Connecting to database...")
         self._db_pool_manager = DatabasePool(
             database_url=self.config.database_url,

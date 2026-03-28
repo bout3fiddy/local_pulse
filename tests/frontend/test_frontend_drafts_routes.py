@@ -189,7 +189,7 @@ async def test_delete_draft_removes_storage_object() -> None:
 
     with (
         patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
-        patch("local_pulse.public_runtime.api.draft_routes.delete_storage_object", new=AsyncMock()) as mock_delete,
+        patch("local_pulse.public_runtime.api.draft_routes._storage.delete_object", new=AsyncMock()) as mock_delete,
     ):
         result = await delete_draft(
             draft_id=draft_id,
@@ -213,7 +213,7 @@ async def test_delete_draft_deletes_unpublished_poster() -> None:
 
     with (
         patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
-        patch("local_pulse.public_runtime.api.draft_routes.delete_storage_object", new=AsyncMock()),
+        patch("local_pulse.public_runtime.api.draft_routes._storage.delete_object", new=AsyncMock()),
     ):
         result = await delete_draft(
             draft_id=draft_id,
@@ -241,7 +241,7 @@ async def test_delete_draft_keeps_published_poster() -> None:
 
     with (
         patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
-        patch("local_pulse.public_runtime.api.draft_routes.delete_storage_object", new=AsyncMock()),
+        patch("local_pulse.public_runtime.api.draft_routes._storage.delete_object", new=AsyncMock()),
     ):
         result = await delete_draft(
             draft_id=draft_id,
@@ -265,7 +265,7 @@ async def test_delete_draft_skips_unowned_poster() -> None:
 
     with (
         patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
-        patch("local_pulse.public_runtime.api.draft_routes.delete_storage_object", new=AsyncMock()),
+        patch("local_pulse.public_runtime.api.draft_routes._storage.delete_object", new=AsyncMock()),
     ):
         result = await delete_draft(
             draft_id=draft_id,
@@ -285,7 +285,7 @@ async def test_upload_draft_image_uploads_and_returns_path() -> None:
             "local_pulse.public_runtime.api.draft_routes.validate_image_upload",
             new=AsyncMock(return_value=(".png", b"data")),
         ),
-        patch("local_pulse.public_runtime.api.draft_routes.upload_storage_object", new=AsyncMock()) as mock_upload,
+        patch("local_pulse.public_runtime.api.draft_routes._storage.upload_object", new=AsyncMock()) as mock_upload,
     ):
         result = await upload_draft_image(
             file=file,
@@ -317,7 +317,7 @@ async def test_list_draft_media_returns_signed_urls() -> None:
     with (
         patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
         patch(
-            "local_pulse.public_runtime.api.draft_routes.create_signed_storage_url",
+            "local_pulse.public_runtime.api.draft_routes._storage.create_signed_url",
             new=AsyncMock(return_value=SIGNED_URL),
         ),
     ):
@@ -375,9 +375,9 @@ async def test_upload_draft_media_uploads_and_returns_payload() -> None:
             "local_pulse.public_runtime.api.draft_routes.validate_image_upload",
             new=AsyncMock(return_value=(".png", b"data")),
         ),
-        patch("local_pulse.public_runtime.api.draft_routes.upload_storage_object", new=AsyncMock()),
+        patch("local_pulse.public_runtime.api.draft_routes._storage.upload_object", new=AsyncMock()),
         patch(
-            "local_pulse.public_runtime.api.draft_routes.create_signed_storage_url",
+            "local_pulse.public_runtime.api.draft_routes._storage.create_signed_url",
             new=AsyncMock(return_value=SIGNED_URL),
         ),
     ):
@@ -468,7 +468,7 @@ async def test_delete_draft_media_removes_storage_object() -> None:
 
     with (
         patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
-        patch("local_pulse.public_runtime.api.draft_routes.delete_storage_object", new=AsyncMock()) as mock_delete,
+        patch("local_pulse.public_runtime.api.draft_routes._storage.delete_object", new=AsyncMock()) as mock_delete,
     ):
         result = await delete_draft_media(
             draft_id=draft_id,
@@ -635,7 +635,7 @@ async def test_delete_draft_skips_storage_delete_when_no_path() -> None:
     with (
         patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
         patch(
-            "local_pulse.public_runtime.api.draft_routes.delete_storage_object",
+            "local_pulse.public_runtime.api.draft_routes._storage.delete_object",
             new=AsyncMock(),
         ) as mock_delete,
     ):
@@ -657,7 +657,7 @@ async def test_delete_draft_handles_storage_delete_error() -> None:
     with (
         patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
         patch(
-            "local_pulse.public_runtime.api.draft_routes.delete_storage_object",
+            "local_pulse.public_runtime.api.draft_routes._storage.delete_object",
             new=AsyncMock(side_effect=RuntimeError(ERROR_MESSAGE)),
         ),
         pytest.raises(HTTPException) as exc_info,
@@ -693,7 +693,7 @@ async def test_upload_draft_image_handles_upload_error() -> None:
             new=AsyncMock(return_value=(".png", b"data")),
         ),
         patch(
-            "local_pulse.public_runtime.api.draft_routes.upload_storage_object",
+            "local_pulse.public_runtime.api.draft_routes._storage.upload_object",
             new=AsyncMock(side_effect=RuntimeError(ERROR_MESSAGE)),
         ),
         pytest.raises(HTTPException) as exc_info,
@@ -740,7 +740,7 @@ async def test_get_draft_image_url_returns_signed_url() -> None:
     with (
         patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
         patch(
-            "local_pulse.public_runtime.api.draft_routes.create_signed_storage_url",
+            "local_pulse.public_runtime.api.draft_routes._storage.create_signed_url",
             new=AsyncMock(return_value=SIGNED_URL),
         ),
     ):
@@ -761,7 +761,7 @@ async def test_get_draft_image_url_handles_signing_error() -> None:
     with (
         patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
         patch(
-            "local_pulse.public_runtime.api.draft_routes.create_signed_storage_url",
+            "local_pulse.public_runtime.api.draft_routes._storage.create_signed_url",
             new=AsyncMock(side_effect=RuntimeError(ERROR_MESSAGE)),
         ),
         pytest.raises(HTTPException) as exc_info,

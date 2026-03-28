@@ -47,12 +47,19 @@ class HankoProvider:
 
     @staticmethod
     def _extract_email(raw_claims: dict[str, Any]) -> str | None:
-        """Extract email from Hanko's nested email claim structure."""
+        """Extract email from Hanko's nested email claim structure.
+
+        Only returns the email when ``is_verified`` is true to prevent
+        identity-takeover via unverified email addresses during provider
+        migration (identity mapping links accounts by email).
+        """
         email_claim = raw_claims.get("email")
         if email_claim is None:
             return None
         # Hanko nests email as {"address": "...", "is_primary": bool, "is_verified": bool}
         if isinstance(email_claim, dict):
+            if not email_claim.get("is_verified"):
+                return None
             address = email_claim.get("address")
             return str(address).lower().strip() if address else None
         # Fall back to plain string if the format changes

@@ -27,7 +27,7 @@ from typing import Any, TypeVar
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from local_pulse.shared.sentry_config import init_sentry
+from local_pulse.shared.observability import get_observability_provider
 from local_pulse.shared.settings import settings
 
 # Standard log format used across all services
@@ -81,8 +81,8 @@ def create_app(
 
     @return: Configured FastAPI application instance
     """
-    # Initialize Sentry for error tracking
-    init_sentry(service_name=service_name)
+    # Initialize observability (error tracking, APM)
+    get_observability_provider().init(service_name=service_name)
 
     # Create FastAPI app — disable OpenAPI/Swagger docs in production
     docs_urls: dict[str, str | None] = {}

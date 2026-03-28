@@ -12,6 +12,7 @@ vi.mock('@/stores/auth', () => ({
   useAuth: () => ({
     error: () => null,
   }),
+  isAuthBypassed: () => false,
 }));
 
 describe('AuthPanel', () => {

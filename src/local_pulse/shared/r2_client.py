@@ -1,9 +1,4 @@
-"""
-Cloudflare R2 storage client for draft and avatar operations.
-
-Replaces Supabase Storage client functions (signed URLs, uploads, deletes)
-with R2 S3-compatible presigned URL equivalents.
-"""
+"""Cloudflare R2 storage client for draft and avatar operations."""
 
 import asyncio
 import logging

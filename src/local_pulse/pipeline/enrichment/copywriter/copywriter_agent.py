@@ -24,7 +24,6 @@ from typing import Any
 
 import asyncpg
 
-from local_pulse.integrations.openrouter.client import OpenRouterClient
 from local_pulse.pipeline.compiler.indexing_payload import build_indexing_payload
 from local_pulse.pipeline.compiler.search_blob_extractor import (
     build_search_blob_from_payload,
@@ -36,6 +35,8 @@ from local_pulse.pipeline.enrichment.copywriter.copywriter_output_models import 
 from local_pulse.pipeline.enrichment.repositories.copywriter_repository import CopywriterRepository
 from local_pulse.pipeline.enrichment.utils.metrics import increment_metric
 from local_pulse.shared.entity_types import PosterResultBase
+from local_pulse.shared.llm_client import LLMClient
+from local_pulse.shared.llm_factory import create_llm_client
 
 logger = logging.getLogger(__name__)
 
@@ -140,13 +141,13 @@ class CopywriterAgent:
         config: WorkerConfig,
         *,
         repository: CopywriterRepository | None = None,
-        llm_client: OpenRouterClient | None = None,
+        llm_client: LLMClient | None = None,
         prompt_path: Path = PROMPT_PATH,
     ) -> None:
         self.db_pool = db_pool
         self.config = config
         self.repository = repository or CopywriterRepository(db_pool)
-        self.openrouter_client = llm_client or OpenRouterClient(
+        self.openrouter_client = llm_client or create_llm_client(
             api_key=config.openrouter_api_key,
             model=config.text_model,
         )

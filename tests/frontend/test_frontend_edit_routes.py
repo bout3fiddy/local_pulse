@@ -1021,7 +1021,7 @@ async def test_delete_poster_media_returns_success_payload() -> None:
         ),
         patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
         patch(
-            "local_pulse.public_runtime.api.edit_routes.delete_storage_object",
+            "local_pulse.public_runtime.api.edit_routes._storage.delete_object",
             new=AsyncMock(),
         ),
     ):
@@ -1066,11 +1066,11 @@ async def test_upload_poster_media_cleans_up_uploaded_object_after_insert_failur
             new=AsyncMock(return_value=(".jpg", b"image-bytes")),
         ),
         patch(
-            "local_pulse.public_runtime.api.edit_routes.upload_storage_object",
+            "local_pulse.public_runtime.api.edit_routes._storage.upload_object",
             new=AsyncMock(),
         ),
         patch(
-            "local_pulse.public_runtime.api.edit_routes.delete_storage_object",
+            "local_pulse.public_runtime.api.edit_routes._storage.delete_object",
             delete_storage_object_mock,
         ),
         patch.object(
@@ -1146,11 +1146,11 @@ async def test_replace_poster_media_updates_row_without_deleting_first() -> None
             new=AsyncMock(return_value=(".jpg", b"image-bytes")),
         ),
         patch(
-            "local_pulse.public_runtime.api.edit_routes.upload_storage_object",
+            "local_pulse.public_runtime.api.edit_routes._storage.upload_object",
             upload_storage_object_mock,
         ),
         patch(
-            "local_pulse.public_runtime.api.edit_routes.delete_storage_object",
+            "local_pulse.public_runtime.api.edit_routes._storage.delete_object",
             delete_storage_object_mock,
         ),
         patch.object(
@@ -1217,11 +1217,11 @@ async def test_replace_poster_media_rejects_video_quota_overflow() -> None:
             new=AsyncMock(return_value=(".mp4", b"video-bytes")),
         ),
         patch(
-            "local_pulse.public_runtime.api.edit_routes.upload_storage_object",
+            "local_pulse.public_runtime.api.edit_routes._storage.upload_object",
             new=AsyncMock(),
         ),
         patch(
-            "local_pulse.public_runtime.api.edit_routes.delete_storage_object",
+            "local_pulse.public_runtime.api.edit_routes._storage.delete_object",
             delete_storage_object_mock,
         ),
         patch.object(
@@ -1282,11 +1282,11 @@ async def test_replace_poster_media_cleans_up_new_upload_when_target_missing() -
             new=AsyncMock(return_value=(".jpg", b"image-bytes")),
         ),
         patch(
-            "local_pulse.public_runtime.api.edit_routes.upload_storage_object",
+            "local_pulse.public_runtime.api.edit_routes._storage.upload_object",
             new=AsyncMock(),
         ),
         patch(
-            "local_pulse.public_runtime.api.edit_routes.delete_storage_object",
+            "local_pulse.public_runtime.api.edit_routes._storage.delete_object",
             delete_storage_object_mock,
         ),
         patch.object(
