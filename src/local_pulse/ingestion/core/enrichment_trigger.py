@@ -48,7 +48,10 @@ class EnrichmentTrigger:
 
         try:
             runner = build_default_runner(self.db_pool)
-            result = await runner.run(poster_id)
+            try:
+                result = await runner.run(poster_id)
+            finally:
+                await runner.runtime.close()
             if not result.success:
                 logger.error("Enrichment pipeline failed: %s", result.final_error)
                 return False

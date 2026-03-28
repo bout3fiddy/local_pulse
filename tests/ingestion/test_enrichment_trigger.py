@@ -84,6 +84,7 @@ async def test_run_sync_enrichment_returns_false_on_failure() -> None:
     failure_result = SimpleNamespace(success=False, final_error=ERROR_MESSAGE)
     runner = MagicMock()
     runner.run = AsyncMock(return_value=failure_result)
+    runner.runtime.close = AsyncMock()
 
     with patch(
         "local_pulse.pipeline.enrichment.local_runner.build_default_runner",
@@ -127,6 +128,7 @@ async def test_run_sync_enrichment_returns_true_on_success() -> None:
     success_result = SimpleNamespace(success=True, final_error=None)
     runner = MagicMock()
     runner.run = AsyncMock(return_value=success_result)
+    runner.runtime.close = AsyncMock()
 
     with patch(
         "local_pulse.pipeline.enrichment.local_runner.build_default_runner",
