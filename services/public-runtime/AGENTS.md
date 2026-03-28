@@ -21,7 +21,7 @@ Use this file for work in `services/public-runtime`.
 - Do not reintroduce app-local copies for shared styles (`_auth`, `_autocomplete`, `_profile-menu`); keep those canonical in `libs/web/design-system/styles/components/`.
 - Keep toast styling canonical in `libs/web/design-system/styles/components/_toast.css`; do not reintroduce app-local `src/styles/design-system/components/_toast.css`.
 - Keep shared search-results base primitives canonical in `libs/web/design-system/styles/components/_search-results-base.css`; keep frontend search input/shimmer overrides in `libs/web/design-system/styles/components/_search-results.css`.
-- Keep modal-shell/search-modal primitives canonical in `libs/web/design-system/styles/components/_modal-shell.css` and `libs/web/design-system/styles/components/_search-modal.css`; do not reintroduce app-local `_modal-shell.css`/`_search-modal.css` copies.
+- Keep modal-shell primitives canonical in `libs/web/design-system/styles/components/_modal-shell.css`; do not reintroduce app-local `_modal-shell.css` copies.
 - Keep onboarding/avatar-crop primitives canonical in `libs/web/design-system/styles/components/_onboarding-modal.css` and `libs/web/design-system/styles/components/_avatar-crop-modal.css`; do not reintroduce app-local `_onboarding-modal.css` or `_avatar-crop-modal.css` copies.
 - Keep legal long-form view styling canonical in `libs/web/design-system/styles/views/_legal.css`; do not reintroduce app-local `src/styles/design-system/views/_legal.css`.
 - Keep toast renderer mounting app-level via `services/public-runtime/src/components/ui/AppToaster.tsx` in `services/public-runtime/src/components/layout/Layout.tsx`; avoid page-local `<Toaster>` mounts.
@@ -48,17 +48,12 @@ Use this file for work in `services/public-runtime`.
 - Keep event-detail cache state/batch-fetch/invalidation primitives consolidated in `services/public-runtime/src/lib/cache/eventDetailCache.ts`; keep `eventDetails.ts` as the public facade. Do not reintroduce separate `eventDetailCacheState.ts`, `eventDetailBatchFetcher.ts`, or `eventDetailInvalidationBus.ts` files.
 - Keep ShareModal styling colocated in `services/public-runtime/src/components/ShareModal.tsx`; do not reintroduce detached `_share-modal.css` selectors.
 - Keep ShareModal platform metadata and static copy in `services/public-runtime/src/content/share/shareModalContent.ts`; keep `ShareModal.tsx` focused on interaction handlers.
-- Keep `EventExpansion` domain/state logic in `services/public-runtime/src/components/EventExpansion.hooks.ts`; keep `EventExpansion.tsx` focused on view composition.
-- Keep EventExpansion clip/secondary-UI animation helpers in `services/public-runtime/src/components/eventExpansionAnimationUtils.ts`; keep `EventExpansion.tsx` focused on animation orchestration and rendering.
-- Keep EventExpansion animation runtime on `animateCssProperties` in `services/public-runtime/src/components/eventExpansionAnimationUtils.ts`; do not reintroduce `animejs` as a parallel animation engine.
-- Keep landing/event-expansion orchestration free of no-op chunk-loader plumbing; only add `loadExpansionChunk` paths when an actual lazy boundary exists.
 - Keep landing event-list state single-sourced in `useLandingEventsData` (`services/public-runtime/src/pages/landing/useLandingEventsData.ts`) via `createResource`; do not reintroduce parallel `createStore` mirrors for the same payload.
 - Keep landing city-context state/navigation in `services/public-runtime/src/pages/landing/useLandingCityContext.ts`; keep `Landing.tsx` focused on orchestration.
 - Keep landing poster-event bridge (publish/delete refetch deferral, like/unlike forwarding) in `services/public-runtime/src/pages/landing/useLandingPosterEventBridge.ts`; keep `Landing.tsx` focused on orchestration.
 - Keep landing session-like reconciliation (`profile` likes + optimistic session likes/unlikes) inline in `Landing.tsx`; do not reintroduce a separate `useSessionLikes` hook for this simple signal/effect pattern.
 - Keep landing source/non-past/past/event-type-tab derivation and active-tab filtering in `useLandingEventFilters` colocated with `useLandingSearch` in `services/public-runtime/src/pages/landing/useLandingSearch.ts`; do not reintroduce a separate `useLandingEventFilters.ts` file.
 - Featured events are not excluded from the poster grid; `useLandingEventFilters` returns tab-filtered events directly without featured dedupe.
-- Keep event-detail prefetch scheduling colocated with expansion state in `useEventExpansion` via the `prefetch` option in `services/public-runtime/src/pages/landing/useEventExpansion.ts`; do not reintroduce a separate `useEventPrefetch` hook.
 - Keep the `isProfileComplete` pure utility function exported from `services/public-runtime/src/pages/landing/useOnboardingGate.ts`; keep the hook focused on gate logic and modal state.
 - Keep Landing-to-events-section search state/actions grouped in the `search` model prop on `services/public-runtime/src/pages/landing/LandingEventsSection.tsx`; avoid reintroducing long top-level prop avalanches for search controls.
 - Keep landing-page test fixtures/render setup in `services/public-runtime/src/test-utils/landing.ts` to avoid duplicate test builders.
@@ -72,19 +67,14 @@ Use this file for work in `services/public-runtime`.
 - Keep MCP doc-section rendering (overview, quickstart, auth, transport, tools, workflows, limits, errors, security, FAQ), `CodeSnippet`, `TokenSetupContent`, and inline-code/YAML-list utilities in `services/public-runtime/src/pages/mcp/McpSections.tsx`; keep `src/pages/MCPConnect.tsx` as a thin orchestrator.
 - Keep MCP deployment-environment types in `services/public-runtime/src/pages/mcp/mcpDeploymentTypes.ts`; re-export from `MCPConnect.tsx` for backward compatibility.
 - Keep UploadModal success-step static copy in `services/public-runtime/src/content/upload/successContent.ts`; keep `StepSuccess.tsx` focused on presentation/actions.
-- Keep PulseScriptRenderer sanitizer/embed static config in `services/public-runtime/src/content/pulse-script/rendererConfig.ts`; keep `PulseScriptRenderer.tsx` focused on rendering and interaction wiring.
-- Keep PulseScript markdown renderer parser-adapter wrappers in `services/public-runtime/src/lib/pulse-script/rendererParserAdapters.ts`; keep `renderer.ts` focused on rendering rules/output formatting.
 - Keep PosterMediaGallery timer/index calculations in `services/public-runtime/src/components/posterMediaGalleryUtils.ts`; keep `PosterMediaGallery.tsx` focused on media rendering and event wiring.
 - Keep PosterGrid pagination/masonry utility primitives in `services/public-runtime/src/components/posterGridUtils.ts`; keep `PosterGrid.tsx` focused on rendering and interaction wiring.
 - Centralize shared modal/filter-chip/search-control CSS primitives and token usage in design-system styles; avoid component-specific duplication/hardcoded brand/focus values when touching related styles.
 - Keep date-badge styling in `libs/web/design-system/styles/components/_date-badge.css`; avoid re-embedding date-badge selectors in `services/public-runtime/src/styles/index.css`.
-- Keep featured-carousel component styling in `libs/web/design-system/styles/components/_featured-carousel.css`; avoid re-embedding featured-carousel selectors in `services/public-runtime/src/styles/index.css`.
 - Keep footer component styling in `libs/web/design-system/styles/components/_footer.css`; avoid re-embedding footer selectors in `services/public-runtime/src/styles/index.css`.
 - Keep site-header component styling in `libs/web/design-system/styles/components/_site-header.css`; avoid re-embedding header selectors in `services/public-runtime/src/styles/index.css`.
-- Keep event-expansion shell/action/close-button styling in `libs/web/design-system/styles/components/_event-expansion.css`; avoid re-embedding expansion selectors in `services/public-runtime/src/styles/index.css`.
 - Keep landing hero/layout styling in `libs/web/design-system/styles/components/_landing-hero.css`; avoid re-embedding hero/landing selectors in `services/public-runtime/src/styles/index.css`.
 - Keep poster card/grid/carousel/venue/type-badge styling in `libs/web/design-system/styles/components/_poster-surfaces.css`; avoid re-embedding poster-surface selectors in `services/public-runtime/src/styles/index.css`.
-- Keep PulseScript-rendered markdown styling in `libs/web/design-system/styles/components/_pulse-script-rendered.css`; avoid re-embedding pulse-script selectors in `services/public-runtime/src/styles/index.css`.
 - In Python frontend modules, only keep `from __future__ import annotations` when runtime-safe typing depends on postponed evaluation (for example unquoted forward references or `TYPE_CHECKING`-only type imports).
 
 ## Commands
