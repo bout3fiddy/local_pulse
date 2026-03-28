@@ -1,5 +1,5 @@
--- User identity mapping table for Supabase -> WorkOS migration.
--- Maps WorkOS user IDs to legacy Supabase UUIDs so existing
+-- User identity mapping table for provider-agnostic auth.
+-- Maps auth provider user IDs to legacy UUIDs so existing
 -- user_profiles and user_likes rows remain accessible.
 
 CREATE TABLE IF NOT EXISTS public.user_identity_map (

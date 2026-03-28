@@ -50,7 +50,6 @@ dependencies = [
     "duckdb>=1.0.0",
     "pyarrow>=14.0.0",
     # Auth
-    "workos>=5.40",
     "joserfc>=1.0",
     # Monitoring
     "sentry-sdk[fastapi]>=2.48.0",

@@ -3,14 +3,12 @@
 import logging
 from typing import Any
 
-from local_pulse.integrations.google_places.autocomplete import (
-    GooglePlacesAutocompleteExtractor,
-)
 from local_pulse.pipeline.venues.venue_data_builder import (
     build_venue_suggestion_label,
     normalize_place_to_venue_summary,
 )
 from local_pulse.public_runtime.config import get_google_places_api_key
+from local_pulse.shared.geocoding_client import create_geocoding_provider
 from local_pulse.shared.maps_url_builder import build_google_maps_url
 from local_pulse.shared.venue_constants import VENUE_AUTOCOMPLETE_MAX_RESULTS
 
@@ -71,10 +69,10 @@ async def fetch_venue_suggestions(
     """
     api_key = get_google_places_api_key(warn_if_missing=True)
     if not api_key:
-        logger.error("Google Places API key missing; venue autocomplete unavailable")
-        raise RuntimeError("Venue autocomplete is unavailable: Google Places API key missing")
+        logger.error("Geocoding API key missing; venue autocomplete unavailable")
+        raise RuntimeError("Venue autocomplete is unavailable: geocoding API key missing")
 
-    extractor = GooglePlacesAutocompleteExtractor(api_key=api_key)
-    places = await extractor.autocomplete(query=query, max_results=max_results)
+    provider = create_geocoding_provider(api_key=api_key)
+    places = await provider.autocomplete(query=query, max_results=max_results)
 
     return build_venue_suggestions(places, "google_places")

@@ -3,16 +3,16 @@
 import logging
 from dataclasses import dataclass
 
-from local_pulse.integrations.openrouter.client import OpenRouterClient
+from local_pulse.shared.llm_client import LLMClient
 
 logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
 class ImageExtractor:
-    """Extract text from base64-encoded images using OpenRouter."""
+    """Extract text from base64-encoded images via an LLM provider."""
 
-    client: OpenRouterClient
+    client: LLMClient
 
     def extract_text(
         self,
@@ -25,7 +25,7 @@ class ImageExtractor:
         run_id: str | None = None,
         stage: str | None = None,
     ) -> str:
-        """Invoke the OpenRouter multimodal API for text extraction."""
+        """Invoke the multimodal LLM API for text extraction."""
         logger.info("Extracting text using multimodal model: %s", self.client.model)
         return self.client.generate_multimodal(
             prompt=prompt,

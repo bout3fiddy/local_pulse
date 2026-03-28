@@ -6,7 +6,7 @@ import { batch, createEffect, createSignal, onCleanup, onMount, type Accessor, t
  * The indicator hops through each intermediate pill:
  *   EXPAND to cover current + next → CONTRACT to settle on next
  * ───────────────────────────────────────────────────────── */
-const DROPLET_HOP_MS = 100;
+const DROPLET_HOP_MS = 60;
 const DROPLET_EXPAND_RATIO = 0.50;
 const DROPLET_HOP_EASING = 'linear';
 const DROPLET_TEMPO_EASING = 'cubic-bezier(0.7, 0, 0.84, 0)';

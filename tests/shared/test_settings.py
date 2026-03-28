@@ -79,7 +79,6 @@ def test_settings_do_not_eagerly_fetch_optional_analytics_tokens() -> None:
     assert settings.openrouter_analytics_api_key is None
     assert "SENTRY_API_TOKEN" not in requested
     assert "OPENROUTER_PROVISIONING_KEY" not in requested
-    assert "GCP_BILLING_ACCESS_TOKEN" not in requested
     assert "GA4_ACCESS_TOKEN" not in requested
 
 
@@ -154,18 +153,18 @@ def test_r2_settings_strip_wrapping_quotes_from_environment() -> None:
     assert settings.poster_cdn_public_url == "https://cdn.example.com/posters"
 
 
-def test_workos_settings_strip_wrapping_quotes_from_environment() -> None:
+def test_auth_provider_settings_strip_wrapping_quotes_from_environment() -> None:
     with patch.dict(
         os.environ,
         {
-            "WORKOS_CLIENT_ID": '"client_quoted123"',
-            "WORKOS_REDIRECT_URI": '"https://localpulse.nl/auth/callback"',
+            "AUTH_PROVIDER": '"hanko"',
+            "HANKO_API_URL": '"https://test-uuid.hanko.io"',
         },
         clear=True,
     ):
         settings = get_settings()
 
-    assert settings.workos_client_id == "client_quoted123"
-    assert settings.workos_redirect_uri == "https://localpulse.nl/auth/callback"
-    assert settings.domains.auth.workos_client_id == "client_quoted123"
-    assert settings.domains.auth.workos_redirect_uri == "https://localpulse.nl/auth/callback"
+    assert settings.auth_provider == "hanko"
+    assert settings.hanko_api_url == "https://test-uuid.hanko.io"
+    assert settings.domains.auth.auth_provider == "hanko"
+    assert settings.domains.auth.hanko_api_url == "https://test-uuid.hanko.io"

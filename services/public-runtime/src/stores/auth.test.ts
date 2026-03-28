@@ -1,28 +1,35 @@
 import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { UserProfile } from '@/types/auth';
 
 // Mock dependencies before importing auth store
-const mockGetAuthConfig = vi.fn();
-const mockRefreshAccessToken = vi.fn();
-const mockGetSignInUrl = vi.fn(
-  (_clientId: string, _redirectUri: string, _options?: unknown) =>
-    'https://api.workos.com/user_management/authorize?test=1',
-);
-const mockGetLogoutUrl = vi.fn(() => '/auth/logout');
+const mockApiGet = vi.fn();
+const mockSignIn = vi.fn();
+const mockSignOut = vi.fn(() => Promise.resolve());
+const mockValidateSession = vi.fn(() => Promise.resolve(null));
+const mockGetSessionToken = vi.fn(() => null);
+const mockOnSessionCreated = vi.fn(() => () => {});
+const mockOnSessionExpired = vi.fn(() => () => {});
 
-vi.mock('@/lib/workos', () => ({
-  getAuthConfig: () => mockGetAuthConfig(),
-  refreshAccessToken: () => mockRefreshAccessToken(),
-  getSignInUrl: (clientId: string, redirectUri: string, options?: unknown) =>
-    mockGetSignInUrl(clientId, redirectUri, options),
-  getLogoutUrl: () => mockGetLogoutUrl(),
+vi.mock('@/lib/auth', () => ({
+  createAdapter: () => ({
+    init: () => () => {},
+    getSessionToken: () => mockGetSessionToken(),
+    validateSession: () => mockValidateSession(),
+    signIn: () => mockSignIn(),
+    signOut: () => mockSignOut(),
+    onSessionCreated: (_cb: (token: string) => void) => { mockOnSessionCreated(); return () => {}; },
+    onSessionExpired: (_cb: () => void) => { mockOnSessionExpired(); return () => {}; },
+  }),
 }));
 
 vi.mock('@/lib/api', () => ({
   api: {
-    get: vi.fn(),
+    get: (...args: unknown[]) => mockApiGet(...args),
   },
+}));
+
+vi.mock('@/lib/api/auth', () => ({
+  buildAuthHeaders: (token: string) => ({ Authorization: `Bearer ${token}` }),
 }));
 
 // Import after mocks are set up
@@ -35,64 +42,23 @@ import {
   getAccessToken,
   triggerTokenRefresh,
 } from './auth';
-import { api } from '@/lib/api';
-
-// Helper to create a mock JWT with sub and email claims
-function createMockJwt(claims: Record<string, unknown>): string {
-  const header = btoa(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-  const payload = btoa(JSON.stringify(claims));
-  return `${header}.${payload}.mock-signature`;
-}
-
-// Helper to create mock profile
-function createMockProfile(overrides: Partial<UserProfile> = {}): UserProfile {
-  return {
-    id: 'user-123',
-    email: 'test@example.com',
-    display_name: 'Test User',
-    avatar_url: 'https://example.com/avatar.jpg',
-    cities: ['San Francisco'],
-    likes_count: 5,
-    likes: [
-      {
-        poster_id: 'event-1',
-        title: 'Event 1',
-        event_datetime: '2024-01-01T00:00:00Z',
-        location: 'San Francisco',
-        liked_at: '2024-01-02T00:00:00Z',
-      },
-      {
-        poster_id: 'event-2',
-        title: 'Event 2',
-        event_datetime: '2024-01-03T00:00:00Z',
-        location: 'Oakland',
-        liked_at: '2024-01-04T00:00:00Z',
-      },
-    ],
-    ...overrides,
-  };
-}
 
 describe('auth store', () => {
-  const originalLocation = window.location;
-
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetAuthConfig.mockResolvedValue({
-      provider: 'workos',
-      workos_client_id: 'client_test123',
-      redirect_uri: 'https://localpulse.nl/auth/callback',
+    mockApiGet.mockImplementation((url: string) => {
+      if (url === '/auth/config') {
+        return Promise.resolve({
+          provider: 'hanko',
+          provider_config: { api_url: 'https://hanko.example.com' },
+        });
+      }
+      return Promise.resolve(null);
     });
-    mockRefreshAccessToken.mockRejectedValue(new Error('No session'));
   });
 
   afterEach(() => {
     vi.clearAllMocks();
-    Object.defineProperty(window, 'location', {
-      value: originalLocation,
-      writable: true,
-      configurable: true,
-    });
   });
 
   describe('useAuth', () => {
@@ -162,22 +128,15 @@ describe('auth store', () => {
   });
 
   describe('signIn behavior', () => {
-    it('fails fast when redirect_uri is missing', async () => {
-      mockGetAuthConfig.mockResolvedValueOnce({
-        provider: 'workos',
-        workos_client_id: 'client_test123',
-        redirect_uri: null,
-      });
-
-      Object.defineProperty(window, 'location', {
-        value: {
-          ...originalLocation,
-          pathname: '/events',
-          search: '?city=ams',
-          href: 'https://localpulse.nl/events?city=ams',
-        },
-        writable: true,
-        configurable: true,
+    it('sets error when provider_config api_url is missing', async () => {
+      mockApiGet.mockImplementation((url: string) => {
+        if (url === '/auth/config') {
+          return Promise.resolve({
+            provider: 'hanko',
+            provider_config: {},
+          });
+        }
+        return Promise.resolve(null);
       });
 
       await initAuth();
@@ -185,14 +144,10 @@ describe('auth store', () => {
       createRoot((dispose) => {
         const auth = useAuth();
 
-        signIn();
-
-        expect(mockGetSignInUrl).not.toHaveBeenCalled();
         expect(auth.error()).toBe('Authentication is misconfigured');
 
         dispose();
       });
     });
   });
-
 });

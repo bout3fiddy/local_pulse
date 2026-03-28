@@ -144,7 +144,7 @@ class TestImageIngestorNoPrivateAccess:
 class TestImageIngestorInitialization:
     """Tests for ImageIngestor initialization."""
 
-    def test_creates_openrouter_client(self) -> None:
+    def test_creates_llm_client(self) -> None:
         """ImageIngestor should create an OpenRouterClient instance."""
         with patch.dict(
             "os.environ",
@@ -152,8 +152,8 @@ class TestImageIngestorInitialization:
         ):
             ingestor = ImageIngestor()
 
-        assert hasattr(ingestor, "openrouter_client")
-        assert isinstance(ingestor.openrouter_client, OpenRouterClient)
+        assert hasattr(ingestor, "llm_client")
+        assert isinstance(ingestor.llm_client, OpenRouterClient)
 
     def test_uses_multimodal_model_env_var(self) -> None:
         """ImageIngestor should use MULTIMODAL_MODEL environment variable."""
@@ -163,7 +163,7 @@ class TestImageIngestorInitialization:
         ):
             ingestor = ImageIngestor()
 
-        assert ingestor.openrouter_client.model == "custom-vision-model"
+        assert ingestor.llm_client.model == "custom-vision-model"
 
 
 class TestImageIngestorErrorHandling:

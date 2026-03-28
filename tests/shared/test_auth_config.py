@@ -8,58 +8,55 @@ from local_pulse.shared.auth_config import (
     build_auth_config_payload,
 )
 
-WORKOS_CLIENT_ID = "client_test123"
+HANKO_API_URL = "https://test-uuid.hanko.io"
 
 
-def test_auth_config_values_from_settings_reads_workos_client_id() -> None:
+def test_auth_config_values_from_settings_reads_hanko_url() -> None:
     settings_obj = SimpleNamespace(
-        workos_client_id=WORKOS_CLIENT_ID,
-        workos_redirect_uri="https://app.example.com/callback",
+        auth_provider="hanko",
+        hanko_api_url=HANKO_API_URL,
     )
 
     values = auth_config_values_from_settings(settings_obj)  # type: ignore[arg-type]
 
     assert values == AuthConfigValues(
-        workos_client_id=WORKOS_CLIENT_ID,
-        redirect_uri="https://app.example.com/callback",
+        provider="hanko",
+        provider_config={"api_url": HANKO_API_URL},
     )
 
 
-def test_auth_config_values_from_settings_requires_redirect_uri_for_workos() -> None:
+def test_auth_config_values_from_settings_empty_when_no_url() -> None:
     settings_obj = SimpleNamespace(
-        workos_client_id=WORKOS_CLIENT_ID,
-        workos_redirect_uri=None,
-        site_url="http://localhost:8000",
+        auth_provider="hanko",
+        hanko_api_url=None,
     )
 
     values = auth_config_values_from_settings(settings_obj)  # type: ignore[arg-type]
 
     assert values == AuthConfigValues(
-        workos_client_id=WORKOS_CLIENT_ID,
-        redirect_uri="http://localhost:8000/auth/callback",
+        provider="hanko",
+        provider_config={},
     )
 
 
 def test_build_auth_config_payload_without_bypass() -> None:
     values = AuthConfigValues(
-        workos_client_id=WORKOS_CLIENT_ID,
-        redirect_uri="https://app.example.com/callback",
+        provider="hanko",
+        provider_config={"api_url": HANKO_API_URL},
     )
 
     payload = build_auth_config_payload(values=values, bypass_user=None, bypass_token=None)
 
     assert payload == {
-        "provider": "workos",
-        "workos_client_id": WORKOS_CLIENT_ID,
-        "redirect_uri": "https://app.example.com/callback",
-        "session_cookie_present": False,
+        "provider": "hanko",
+        "provider_config": {"api_url": HANKO_API_URL},
     }
 
 
 def test_build_auth_config_payload_with_bypass() -> None:
     values = AuthConfigValues(
-        workos_client_id=WORKOS_CLIENT_ID,
-        redirect_uri="https://app.example.com/callback",
+        provider="hanko",
+        provider_config={"api_url": HANKO_API_URL},
     )
 
     payload = build_auth_config_payload(

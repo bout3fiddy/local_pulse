@@ -14,7 +14,7 @@ function joinClassNames(...classNames: Array<string | undefined | false>): strin
 }
 
 export function FilterChipButton(props: FilterChipButtonProps): JSX.Element {
-  const [local, rest] = splitProps(props, ['active', 'activeClass', 'class']);
+  const [local, rest] = splitProps(props, ['active', 'activeClass', 'class', 'children']);
 
   return (
     <button
@@ -24,12 +24,14 @@ export function FilterChipButton(props: FilterChipButtonProps): JSX.Element {
         local.class,
         local.active && local.activeClass
       )}
-    />
+    >
+      <span class="pill-text">{local.children}</span>
+    </button>
   );
 }
 
 export function FilterChipLink(props: FilterChipLinkProps): JSX.Element {
-  const [local, rest] = splitProps(props, ['active', 'activeClass', 'class']);
+  const [local, rest] = splitProps(props, ['active', 'activeClass', 'class', 'children']);
 
   return (
     <a
@@ -39,6 +41,8 @@ export function FilterChipLink(props: FilterChipLinkProps): JSX.Element {
         local.class,
         local.active && local.activeClass
       )}
-    />
+    >
+      <span class="pill-text">{local.children}</span>
+    </a>
   );
 }

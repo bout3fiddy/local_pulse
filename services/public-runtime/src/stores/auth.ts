@@ -2,20 +2,20 @@
  * Authentication store using SolidJS reactive primitives.
  *
  * Provides reactive auth state and actions for sign-in/sign-out.
- * Uses WorkOS AuthKit for redirect-based authentication.
+ * Uses a provider-agnostic adapter layer for authentication.
  */
 
 import { batch, createSignal } from 'solid-js';
-import { normalizeAuthReturnPath } from '@/lib/authReturnPath';
-import { getAuthConfig, getSignInUrl, refreshAccessToken, getLogoutUrl, SessionExpiredError } from '@/lib/workos';
-import type { SignInOptions } from '@/lib/workos';
+import { createAdapter } from '@/lib/auth';
+import type { AuthProviderAdapter } from '@/lib/auth';
 import { api } from '@/lib/api';
 import { buildAuthHeaders } from '@/lib/api/auth';
 import type { AuthConfig, AuthUser, AuthSession, UserProfile } from '@/types/auth';
 
 const NOOP_CLEANUP = (): void => {};
-const TOKEN_REFRESH_BUFFER_MS = 60_000; // Refresh 1 minute before expiry
-const TRANSIENT_REFRESH_RETRY_MS = 5_000;
+
+/** Default session TTL fallback (12 hours) when expiry is not provided. */
+const DEFAULT_SESSION_TTL_SECONDS = 43200;
 
 /** Module-level signal: true when running with auth bypass (local dev mode). */
 const [authBypassed, setAuthBypassed] = createSignal(false);
@@ -24,7 +24,6 @@ type AuthSignal<T> = () => T;
 
 /**
  * Auth events emitted by the store.
- * Replaces the Supabase AuthChangeEvent type with app-owned events.
  */
 export type AuthEvent = 'SIGNED_IN' | 'SIGNED_OUT' | null;
 
@@ -57,6 +56,10 @@ interface AuthService {
   signIn: (options?: { returnTo?: string }) => void;
   signOut: () => void;
   triggerTokenRefresh: () => Promise<void>;
+}
+
+async function getAuthConfig(): Promise<AuthConfig> {
+  return api.get<AuthConfig>('/auth/config');
 }
 
 function resolveAuthBypass(
@@ -158,54 +161,44 @@ function createAuthStateStore(): AuthStateStore {
 
 function createAuthService(state: AuthStateStore): AuthService {
   let authBypassEnabled = false;
-  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
   let cachedConfig: AuthConfig | null = null;
+  let adapter: AuthProviderAdapter | null = null;
+  let cleanupAdapter: (() => void) | null = null;
+  let unsubCreated: (() => void) | null = null;
+  let unsubExpired: (() => void) | null = null;
+  let initInFlight: Promise<() => void> | null = null;
 
-  const scheduleRefreshInMs = (delayMs: number): void => {
-    if (refreshTimer) clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(() => void doRefresh(), Math.max(0, delayMs));
-  };
-
-  const scheduleRefresh = (expiresIn: number): void => {
-    scheduleRefreshInMs(expiresIn * 1000 - TOKEN_REFRESH_BUFFER_MS);
-  };
-
-  const clearSession = (): void => {
+  const clearSession = (signedOut = false): void => {
     batch(() => {
       state.applySession(null);
       state.clearProfile();
       state.setProfileLoaded(true);
+      if (signedOut) state.setAuthEvent('SIGNED_OUT');
     });
   };
 
-  const doRefresh = async (): Promise<void> => {
-    try {
-      const result = await refreshAccessToken();
-      if (!result) {
-        clearSession();
-        return;
-      }
-      const expiresAt = Math.floor(Date.now() / 1000) + result.expires_in;
+  /** Apply a validated session token + fetch profile. Shared by init and onSessionCreated. */
+  const applyAuthenticatedSession = async (
+    token: string,
+    session: { userId?: string; email?: string; expiresAt?: number },
+  ): Promise<void> => {
+    batch(() => {
+      applySessionFromToken(token, session.expiresAt);
+      state.setUser({ id: session.userId ?? '', email: session.email ?? '' });
+      state.setAuthEvent('SIGNED_IN');
+    });
+    const profile = await fetchProfile();
+    if (profile) {
       batch(() => {
-        state.applySession({ access_token: result.access_token, expires_at: expiresAt });
-        state.setUser(mergeUserProfile(result.user, state.profile()));
+        state.mergeProfile(profile);
+        state.setUser(mergeUserProfile(state.user(), profile));
       });
-      scheduleRefresh(result.expires_in);
-    } catch (err) {
-      if (err instanceof SessionExpiredError) {
-        clearSession();
-      } else if (!state.getAccessToken()) {
-        // No token left — nothing to retry with.
-        clearSession();
-      } else {
-        // Transient error (network, 5xx) — retry instead of signing out.
-        scheduleRefreshInMs(TRANSIENT_REFRESH_RETRY_MS);
-      }
     }
+    state.setProfileLoaded(true);
   };
 
   const fetchProfile = async (): Promise<UserProfile | null> => {
-    const token = state.getAccessToken();
+    const token = adapter?.getSessionToken() ?? state.getAccessToken();
     if (!token) return null;
 
     try {
@@ -213,16 +206,26 @@ function createAuthService(state: AuthStateStore): AuthService {
         headers: buildAuthHeaders(token),
       });
     } catch {
-      // Safe fallback: profile data is optional for core navigation.
       return null;
     }
   };
 
-  const init = async (): Promise<() => void> => {
-    if (state.initialized()) {
-      return NOOP_CLEANUP;
-    }
+  const applySessionFromToken = (token: string, expiresAt?: number): void => {
+    const current = state.session();
+    const expiry = expiresAt ?? Math.floor(Date.now() / 1000) + DEFAULT_SESSION_TTL_SECONDS;
+    if (current?.access_token === token && current?.expires_at === expiry) return;
+    state.applySession({ access_token: token, expires_at: expiry });
+  };
 
+  const init = (): Promise<() => void> => {
+    if (state.initialized()) return Promise.resolve(NOOP_CLEANUP);
+    if (initInFlight) return initInFlight;
+
+    initInFlight = doInit().finally(() => { initInFlight = null; });
+    return initInFlight;
+  };
+
+  const doInit = async (): Promise<() => void> => {
     state.setLoading(true);
     state.clearError();
     state.setProfileLoaded(false);
@@ -234,47 +237,51 @@ function createAuthService(state: AuthStateStore): AuthService {
       if (bypass) {
         authBypassEnabled = true;
         setAuthBypassed(true);
-        state.applySession({ access_token: bypass.token, expires_at: Infinity });
-        state.setUser(bypass.user);
 
-        const userProfile = await fetchProfile();
-        state.setProfile(userProfile);
-        state.setUser(mergeUserProfile(bypass.user, userProfile));
-
+        // Don't auto-sign-in — let MockHankoAuth render the mock UI flow.
+        // signIn() will apply the bypass session after the user completes the mock flow.
         state.setProfileLoaded(true);
         state.setInitialized(true);
         state.setLoading(false);
         return NOOP_CLEANUP;
       }
 
-      if (config.session_cookie_present) {
-        try {
-          const result = await refreshAccessToken();
-          if (!result) {
-            clearSession();
-          } else {
-            const expiresAt = Math.floor(Date.now() / 1000) + result.expires_in;
-            batch(() => {
-              state.applySession({ access_token: result.access_token, expires_at: expiresAt });
-              state.setUser(mergeUserProfile(result.user, state.profile()));
-              state.setAuthEvent('SIGNED_IN');
-            });
-            scheduleRefresh(result.expires_in);
+      // Create + init provider adapter
+      const apiUrl = config.provider_config?.api_url as string | undefined;
+      if (!apiUrl) {
+        state.setError('Authentication is misconfigured');
+        state.setLoading(false);
+        state.setInitialized(true);
+        return NOOP_CLEANUP;
+      }
 
-            const userProfile = await fetchProfile();
-            batch(() => {
-              state.setProfile(userProfile);
-              state.setUser(mergeUserProfile(result.user, userProfile));
-              state.setProfileLoaded(true);
-            });
+      adapter = createAdapter(config.provider);
+      cleanupAdapter = adapter.init(apiUrl);
+
+      // Wire adapter events → signal updates
+      unsubCreated = adapter.onSessionCreated((token) => {
+        void (async () => {
+          const session = await adapter!.validateSession();
+          if (!session) {
+            // Hanko emitted sessionCreated with a valid token but
+            // validateSession() returned null (transient failure).
+            // Apply the session with minimal info from the token itself
+            // rather than silently dropping the sign-in.
+            await applyAuthenticatedSession(token, {});
+            return;
           }
-        } catch (err) {
-          if (err instanceof SessionExpiredError) {
-            clearSession();
-          } else {
-            // Transient error during bootstrap — retry instead of signing out.
-            scheduleRefreshInMs(TRANSIENT_REFRESH_RETRY_MS);
-          }
+          await applyAuthenticatedSession(token, session);
+        })();
+      });
+
+      unsubExpired = adapter.onSessionExpired(() => clearSession(true));
+
+      // Check existing session on init
+      const existing = await adapter.validateSession();
+      if (existing?.valid) {
+        const token = adapter.getSessionToken();
+        if (token) {
+          await applyAuthenticatedSession(token, existing);
         }
       } else {
         clearSession();
@@ -284,7 +291,9 @@ function createAuthService(state: AuthStateStore): AuthService {
       state.setLoading(false);
 
       return () => {
-        if (refreshTimer) clearTimeout(refreshTimer);
+        unsubCreated?.();
+        unsubExpired?.();
+        cleanupAdapter?.();
       };
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to initialize auth';
@@ -307,7 +316,6 @@ function createAuthService(state: AuthStateStore): AuthService {
 
   const signIn = (options?: { returnTo?: string }): void => {
     if (authBypassEnabled) {
-      // Local mode: restore bypass user without touching WorkOS.
       if (!cachedConfig) return;
       const bypass = resolveAuthBypass(cachedConfig);
       if (!bypass) return;
@@ -327,39 +335,13 @@ function createAuthService(state: AuthStateStore): AuthService {
       });
       return;
     }
-    if (!cachedConfig) return;
-    const { redirect_uri: redirectUri, workos_client_id: workosClientId } = cachedConfig;
-    if (!workosClientId || !redirectUri) {
-      state.setError('Authentication is misconfigured');
-      return;
-    }
-    const requestedReturnTo = options?.returnTo ?? (typeof window !== 'undefined'
-      ? `${window.location.pathname}${window.location.search}`
-      : '/');
-    const returnTo = normalizeAuthReturnPath(requestedReturnTo);
-    const signInOptions: SignInOptions = { returnTo };
-    if (typeof window !== 'undefined') {
-      window.location.href = getSignInUrl(workosClientId, redirectUri, signInOptions);
-    }
+    adapter?.signIn(options);
   };
 
   const signOut = (): void => {
-    if (authBypassEnabled) {
-      // Local mode: clear auth state in-memory without touching WorkOS.
-      batch(() => {
-        state.applySession(null);
-        state.clearProfile();
-        state.setProfileLoaded(true);
-        state.setAuthEvent('SIGNED_OUT');
-      });
-      return;
-    }
-    state.applySession(null);
-    state.clearProfile();
-    state.setAuthEvent('SIGNED_OUT');
-    if (refreshTimer) clearTimeout(refreshTimer);
-    if (typeof window !== 'undefined') {
-      window.location.href = getLogoutUrl();
+    clearSession(true);
+    if (!authBypassEnabled) {
+      void adapter?.signOut();
     }
   };
 
@@ -368,7 +350,18 @@ function createAuthService(state: AuthStateStore): AuthService {
     refreshProfile,
     signIn,
     signOut,
-    triggerTokenRefresh: doRefresh,
+    triggerTokenRefresh: async () => {
+      // Hanko SDK manages session lifecycle — no manual refresh needed.
+      // Re-validate session to update state if needed.
+      if (!adapter) return;
+      const session = await adapter.validateSession();
+      if (session?.valid) {
+        const token = adapter.getSessionToken();
+        if (token) {
+          applySessionFromToken(token, session.expiresAt);
+        }
+      }
+    },
   };
 }
 
@@ -377,7 +370,7 @@ const authService = createAuthService(authState);
 
 /**
  * Initialize authentication.
- * Fetches auth config and restores session from cookie if present.
+ * Fetches auth config and restores session if present.
  *
  * @returns Cleanup function
  */
@@ -390,7 +383,7 @@ export async function refreshProfile(): Promise<void> {
 }
 
 /**
- * Sign in by redirecting to WorkOS AuthKit hosted page.
+ * Sign in. For Hanko, the <hanko-auth /> component handles the UI.
  */
 export function signIn(options?: { returnTo?: string }): void {
   authService.signIn(options);
@@ -398,7 +391,6 @@ export function signIn(options?: { returnTo?: string }): void {
 
 /**
  * Sign out the current user.
- * Clears session and redirects to backend logout endpoint.
  */
 export function signOut(): void {
   authService.signOut();

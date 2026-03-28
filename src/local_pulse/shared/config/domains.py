@@ -46,11 +46,6 @@ class AnalyticsDomain(BaseModel):
     sentry_project_slug: str
     sentry_api_token: str | None
     analytics_sentry_top_issues_limit: int
-    gcp_billing_project_id: str
-    gcp_billing_dataset: str
-    gcp_billing_table: str
-    gcp_billing_account_id: str
-    gcp_billing_access_token: str | None
 
 
 class ExternalApiDomain(BaseModel):
@@ -125,11 +120,8 @@ class AuthDomain(BaseModel):
     auth_bypass_user_email: str
     auth_bypass_user_id: str
     auth_bypass_token: str
-    workos_api_key: str | None
-    workos_client_id: str | None
-    workos_cookie_password: str | None
-    workos_redirect_uri: str | None
-    workos_token_issuer: str | None
+    auth_provider: str
+    hanko_api_url: str | None
 
 
 class MediaDomain(BaseModel):

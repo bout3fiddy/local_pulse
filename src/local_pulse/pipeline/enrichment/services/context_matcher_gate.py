@@ -9,7 +9,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from local_pulse.integrations.openrouter.client import OpenRouterClient
+from local_pulse.shared.llm_client import LLMClient
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ ProviderSummarizer = Callable[[dict[str, Any]], CandidateSummary]
 class ContextMatcherGate:
     """Use an LLM to decide which candidates match the context."""
 
-    client: OpenRouterClient
+    client: LLMClient
 
     def _dedupe_candidates(
         self, candidates: list[dict[str, Any]]

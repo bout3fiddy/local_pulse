@@ -23,6 +23,7 @@ from local_pulse.shared.auth import (
     require_email_claim,
     resolve_user_from_access_token,
 )
+from local_pulse.shared.auth_provider import AuthInfrastructureError
 from local_pulse.shared.cli.token_settings import get_cli_token_settings
 from local_pulse.shared.cli.tokens import (
     CLITokenAuthError,
@@ -30,10 +31,7 @@ from local_pulse.shared.cli.tokens import (
     is_cli_plaintext_token,
 )
 from local_pulse.shared.error_messages import AuthErrorMessages
-from local_pulse.shared.workos_auth import (
-    WorkOSAuthInfrastructureError,
-    is_workos_token_validation_error,
-)
+from local_pulse.shared.token_verifier import is_token_validation_error
 
 logger = logging.getLogger(__name__)
 T = TypeVar("T")
@@ -86,10 +84,10 @@ async def _resolve_runtime_user_from_token(token: str) -> dict[str, Any]:
     except HTTPException:
         raise
     except Exception as exc:
-        if is_workos_token_validation_error(exc):
+        if is_token_validation_error(exc):
             logger.warning("Auth verification failed: %s", exc, exc_info=True)
             raise HTTPException(status_code=401, detail="Authentication failed") from exc
-        if isinstance(exc, WorkOSAuthInfrastructureError):
+        if isinstance(exc, AuthInfrastructureError):
             logger.error("Auth infrastructure error: %s", exc, exc_info=True)
             raise HTTPException(status_code=500, detail="Authentication unavailable") from exc
         logger.error("Auth infrastructure error: %s", exc, exc_info=True)

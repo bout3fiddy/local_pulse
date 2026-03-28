@@ -36,16 +36,6 @@ class SpotifyTierPricing(TypedDict, total=False):
     quota_threshold: int
 
 
-class FirecrawlOperationPricing(TypedDict, total=False):
-    """Pricing structure for Firecrawl operations."""
-
-    base_cost: float
-    pdf_page_cost: float
-    stealth_multiplier: float
-    base_cost_per_token: float
-    output_multiplier: float
-
-
 GooglePlacesCostPer1000 = TypedDict(
     "GooglePlacesCostPer1000",
     {
@@ -203,34 +193,6 @@ def build_spotify_pricing_registry(
     }
 
 
-def _build_firecrawl_operation_pricing(
-    *,
-    base_cost: float | None = None,
-    pdf_page_cost: float | None = None,
-    stealth_multiplier: float | None = None,
-    base_cost_per_token: float | None = None,
-    output_multiplier: float | None = None,
-) -> FirecrawlOperationPricing:
-    pricing: FirecrawlOperationPricing = {}
-    if base_cost is not None:
-        pricing["base_cost"] = _require_non_negative(base_cost, field_name="base_cost")
-    if pdf_page_cost is not None:
-        pricing["pdf_page_cost"] = _require_non_negative(pdf_page_cost, field_name="pdf_page_cost")
-    if stealth_multiplier is not None:
-        pricing["stealth_multiplier"] = _require_non_negative(
-            stealth_multiplier, field_name="stealth_multiplier"
-        )
-    if base_cost_per_token is not None:
-        pricing["base_cost_per_token"] = _require_non_negative(
-            base_cost_per_token, field_name="base_cost_per_token"
-        )
-    if output_multiplier is not None:
-        pricing["output_multiplier"] = _require_non_negative(
-            output_multiplier, field_name="output_multiplier"
-        )
-    return pricing
-
-
 # =============================================================================
 # OpenRouter Pricing (per million tokens)
 # =============================================================================
@@ -357,27 +319,6 @@ SPOTIFY_PRICING: SpotifyPricingRegistry = build_spotify_pricing_registry(
     extended_quota_threshold=10_000,
     default_cost_per_request=0.0,
 )
-
-
-# =============================================================================
-# Firecrawl Pricing
-# =============================================================================
-
-FIRECRAWL_PRICING: dict[str, FirecrawlOperationPricing] = {
-    "scrape": _build_firecrawl_operation_pricing(
-        base_cost=0.005,
-        pdf_page_cost=0.001,
-        stealth_multiplier=4.0,
-    ),
-    "extract": _build_firecrawl_operation_pricing(
-        base_cost_per_token=0.000002,
-        output_multiplier=1.5,
-    ),
-    "search": _build_firecrawl_operation_pricing(
-        base_cost=0.001,
-        stealth_multiplier=4.0,
-    ),
-}
 
 
 # =============================================================================

@@ -58,7 +58,7 @@ async def test_synthesize_batch_with_llm_builds_openrouter_client_when_needed(
         async def generate_text_async(self, *args, **kwargs):  # type: ignore[no-untyped-def]
             return await fake_client.generate_text_async(*args, **kwargs)
 
-    monkeypatch.setattr(website_scraper_llm, "OpenRouterClient", _FakeOpenRouterClient)
+    monkeypatch.setattr(website_scraper_llm, "create_llm_client", lambda **kwargs: _FakeOpenRouterClient(api_key=kwargs.get("api_key", ""), model=kwargs.get("model", "")))
 
     result = await website_scraper_llm._synthesize_batch_with_llm(
         scraped_contents=["facts"],

@@ -1,8 +1,8 @@
 """LLM synthesis helper for website scraping."""
 
-from local_pulse.integrations.openrouter.client import OpenRouterClient
 from local_pulse.pipeline.enrichment.config import SCRAPER_TEMPERATURE
 from local_pulse.shared.llm_client import TextGenerationClient
+from local_pulse.shared.llm_factory import create_llm_client
 
 
 async def _synthesize_batch_with_llm(
@@ -32,7 +32,7 @@ async def _synthesize_batch_with_llm(
     if text_client is None:
         if not api_key or not model:
             raise ValueError("api_key and model are required for LLM synthesis")
-        text_client = OpenRouterClient(api_key=api_key, model=model)
+        text_client = create_llm_client(api_key=api_key, model=model)
 
     combined_content = "\n\n".join(scraped_contents)
 

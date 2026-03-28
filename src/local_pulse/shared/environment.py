@@ -20,14 +20,3 @@ def get_environment() -> str:
     @rtype: str
     """
     return settings.environment
-
-
-@lru_cache(maxsize=1)
-def get_gcp_project_id() -> str:
-    """
-    Get GCP project ID from environment.
-
-    @return: GCP project ID
-    @rtype: str
-    """
-    return settings.gcp_project_id

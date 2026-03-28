@@ -9,7 +9,6 @@ from typing import Any, TypeVar
 from dotenv import load_dotenv
 from PIL import Image
 
-from local_pulse.integrations.openrouter.client import OpenRouterClient
 from local_pulse.shared.cli.rich_utils import (
     format_file_size,
     print_error,
@@ -27,6 +26,7 @@ from local_pulse.shared.image_transformer import (
     DEFAULT_RESIZE_MAX_DIMENSION,
     ImageTransformer,
 )
+from local_pulse.shared.llm_factory import create_llm_client
 from local_pulse.shared.settings import settings
 
 # Load environment variables
@@ -83,7 +83,7 @@ class ImageIngestor:
         image_extractor: ImageExtractor | None = None,
     ) -> None:
         effective_model = model or settings.multimodal_model
-        openrouter_client = OpenRouterClient(
+        llm_client = create_llm_client(
             api_key=api_key,
             model=effective_model,
             timeout=timeout,
@@ -94,11 +94,11 @@ class ImageIngestor:
             max_image_size=max_image_size,
             resize_max_dimension=resize_max_dimension,
         )
-        self.image_extractor = image_extractor or ImageExtractor(client=openrouter_client)
-        self.openrouter_client = openrouter_client
+        self.image_extractor = image_extractor or ImageExtractor(client=llm_client)
+        self.llm_client = llm_client
         self.timeout = timeout
 
-        logger.info("Image ingestor initialized with model: %s", self.openrouter_client.model)
+        logger.info("Image ingestor initialized with model: %s", self.llm_client.model)
 
     def ingest(self, request: ImageIngestionRequest, *, display_progress: bool = False) -> str:
         """Ingest an image and extract text using multimodal OCR."""

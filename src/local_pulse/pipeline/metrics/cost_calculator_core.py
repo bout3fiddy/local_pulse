@@ -5,7 +5,6 @@ Holds provider enums, calculators, and pricing tier helpers.
 """
 
 import logging
-from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
@@ -18,7 +17,6 @@ from local_pulse.pipeline.enrichment.constants import (
     GOOGLE_PLACES_TIER_500K,
 )
 from local_pulse.pipeline.enrichment.pricing import (
-    FIRECRAWL_PRICING,
     SPOTIFY_PRICING,
     get_model_pricing,
     get_places_operation_pricing,
@@ -40,90 +38,6 @@ GOOGLE_PLACES_DEFAULT_TIER_KEY = "5m_plus"
 
 
 # =============================================================================
-# Firecrawl Operation Cost Calculators (OCP - Strategy Pattern)
-# =============================================================================
-
-
-class FirecrawlOperationCalculator(ABC):
-    """Abstract base class for Firecrawl operation cost calculators."""
-
-    @abstractmethod
-    def calculate(
-        self,
-        pricing: dict[str, Any],
-        pages: int,
-        *,
-        has_pdf: bool = False,
-        pdf_pages: int = 0,
-        stealth_mode: bool = False,
-    ) -> float:
-        """Calculate cost for this operation type."""
-        ...
-
-
-class ScrapeCostCalculator(FirecrawlOperationCalculator):
-    """Cost calculator for Firecrawl scrape operations."""
-
-    def calculate(
-        self,
-        pricing: dict[str, Any],
-        pages: int,
-        *,
-        has_pdf: bool = False,
-        pdf_pages: int = 0,
-        stealth_mode: bool = False,
-    ) -> float:
-        cost = pricing["base_cost"] * pages
-        if has_pdf:
-            cost += pricing["pdf_page_cost"] * pdf_pages
-        if stealth_mode:
-            cost *= pricing["stealth_multiplier"]
-        return cost
-
-
-class ExtractCostCalculator(FirecrawlOperationCalculator):
-    """Cost calculator for Firecrawl extract operations."""
-
-    def calculate(
-        self,
-        pricing: dict[str, Any],
-        pages: int,  # noqa: ARG002
-        *,
-        has_pdf: bool = False,  # noqa: ARG002
-        pdf_pages: int = 0,  # noqa: ARG002
-        stealth_mode: bool = False,  # noqa: ARG002
-    ) -> float:
-        return pricing["base_cost_per_token"] * 1000
-
-
-class SearchCostCalculator(FirecrawlOperationCalculator):
-    """Cost calculator for Firecrawl search operations."""
-
-    def calculate(
-        self,
-        pricing: dict[str, Any],
-        pages: int,
-        *,
-        has_pdf: bool = False,  # noqa: ARG002
-        pdf_pages: int = 0,  # noqa: ARG002
-        stealth_mode: bool = False,
-    ) -> float:
-        cost = pricing["base_cost"] * pages
-        if stealth_mode:
-            cost *= pricing["stealth_multiplier"]
-        return cost
-
-
-FIRECRAWL_OPERATION_CALCULATORS: dict[str, FirecrawlOperationCalculator] = {
-    "scrape": ScrapeCostCalculator(),
-    "extract": ExtractCostCalculator(),
-    "search": SearchCostCalculator(),
-}
-
-FIRECRAWL_DEFAULT_COST = 0.005
-
-
-# =============================================================================
 # API Provider Enum
 # =============================================================================
 
@@ -132,13 +46,10 @@ class APIProvider(Enum):
     """Supported API providers with their identifiers."""
 
     OPENROUTER = "openrouter"
-    TAVILY = "tavily"
     GOOGLE_PLACES = "google_places"
     WIKIPEDIA = "wikipedia"
     SPOTIFY = "spotify"
     SOUNDCLOUD = "soundcloud"
-    FIRECRAWL = "firecrawl"
-    EXA = "exa"
 
 
 # =============================================================================
@@ -315,39 +226,3 @@ class CostCalculator:
         SoundCloud API usage is currently free for our integration.
         """
         return 0.0
-
-    @staticmethod
-    def calculate_firecrawl_cost(
-        operation_type: str = "scrape",
-        pages: int = 1,
-        *,
-        has_pdf: bool = False,
-        pdf_pages: int = 0,
-        stealth_mode: bool = False,
-    ) -> float:
-        """
-        Calculate Firecrawl API cost.
-        """
-        try:
-            pricing = FIRECRAWL_PRICING.get(operation_type)
-            if pricing is None:
-                raise CostCalculationError(f"Unknown Firecrawl operation type: {operation_type}")
-
-            calculator = FIRECRAWL_OPERATION_CALCULATORS.get(operation_type)
-            if calculator is None:
-                raise CostCalculationError(
-                    f"No Firecrawl calculator registered for operation type: {operation_type}"
-                )
-
-            cost = calculator.calculate(
-                pricing,
-                pages,
-                has_pdf=has_pdf,
-                pdf_pages=pdf_pages,
-                stealth_mode=stealth_mode,
-            )
-            return round(cost, 6)
-        except CostCalculationError:
-            raise
-        except Exception as e:
-            raise CostCalculationError(f"Failed to calculate Firecrawl cost: {e}") from e

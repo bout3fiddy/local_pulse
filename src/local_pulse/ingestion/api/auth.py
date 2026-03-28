@@ -2,7 +2,7 @@
 Authentication and Authorization
 
 Purpose:
-    JWT token verification via WorkOS and upload authorization.
+    JWT token verification and upload authorization.
 
 @summary: Authentication and authorization dependencies
 """
@@ -53,7 +53,7 @@ async def authenticate_token(
     db_pool: Pool | None = Depends(get_db_pool),  # noqa: B008
 ) -> str:
     """
-    Authenticate WorkOS JWT token and return verified email.
+    Authenticate JWT token and return verified email.
 
     This only performs authentication (who are you?), not authorization (what can you do?).
 

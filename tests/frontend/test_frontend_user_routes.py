@@ -73,7 +73,7 @@ async def test_get_current_user_profile_builds_signed_url(monkeypatch: pytest.Mo
     monkeypatch.setattr(user_routes.db, "get_user_profile", AsyncMock(return_value=profile))
     monkeypatch.setattr(user_routes.db, "get_user_likes", AsyncMock(return_value=likes))
     monkeypatch.setattr(
-        user_routes, "create_signed_storage_url", AsyncMock(return_value="https://signed-url")
+        user_routes._storage, "create_signed_url", AsyncMock(return_value="https://signed-url")
     )
 
     user = {"id": "user-1", "email": "test@example.com", "user_metadata": {}}
@@ -93,7 +93,7 @@ async def test_get_current_user_profile_handles_signed_url_failure(
     monkeypatch.setattr(user_routes.db, "get_user_profile", AsyncMock(return_value=profile))
     monkeypatch.setattr(user_routes.db, "get_user_likes", AsyncMock(return_value=[]))
     monkeypatch.setattr(
-        user_routes, "create_signed_storage_url", AsyncMock(side_effect=RuntimeError("boom"))
+        user_routes._storage, "create_signed_url", AsyncMock(side_effect=RuntimeError("boom"))
     )
 
     user = {"id": "user-1", "email": "test@example.com", "user_metadata": {}}
@@ -125,8 +125,8 @@ async def test_update_user_profile_uses_avatar(monkeypatch: pytest.MonkeyPatch) 
     )
     monkeypatch.setattr(user_routes.db, "update_user_cities", AsyncMock())
     monkeypatch.setattr(
-        user_routes,
-        "create_signed_storage_url",
+        user_routes._storage,
+        "create_signed_url",
         AsyncMock(return_value="https://signed-avatar"),
     )
 
@@ -212,8 +212,8 @@ async def test_update_user_profile_omits_cities_update(monkeypatch: pytest.Monke
 async def test_upload_user_avatar_success(monkeypatch: pytest.MonkeyPatch) -> None:
     processed = SimpleNamespace(content=b"processed")
     monkeypatch.setattr(user_routes, "process_avatar_upload", lambda data: processed)
-    monkeypatch.setattr(user_routes, "upload_storage_object", AsyncMock())
-    monkeypatch.setattr(user_routes, "create_signed_storage_url", AsyncMock(return_value="signed"))
+    monkeypatch.setattr(user_routes._storage, "upload_object", AsyncMock())
+    monkeypatch.setattr(user_routes._storage, "create_signed_url", AsyncMock(return_value="signed"))
 
     file_obj = SimpleNamespace(read=AsyncMock(return_value=b"rawbytes"))
     result = await user_routes.upload_user_avatar(file=file_obj, user={"id": "user-9"})
@@ -242,9 +242,9 @@ async def test_upload_user_avatar_handles_internal_error(
     processed = SimpleNamespace(content=b"processed")
     monkeypatch.setattr(user_routes, "process_avatar_upload", lambda data: processed)
     monkeypatch.setattr(
-        user_routes, "upload_storage_object", AsyncMock(side_effect=RuntimeError("boom"))
+        user_routes._storage, "upload_object", AsyncMock(side_effect=RuntimeError("boom"))
     )
-    monkeypatch.setattr(user_routes, "create_signed_storage_url", AsyncMock(return_value="signed"))
+    monkeypatch.setattr(user_routes._storage, "create_signed_url", AsyncMock(return_value="signed"))
 
     file_obj = SimpleNamespace(read=AsyncMock(return_value=b"rawbytes"))
 

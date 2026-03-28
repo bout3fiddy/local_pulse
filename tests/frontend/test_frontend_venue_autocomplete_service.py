@@ -30,8 +30,8 @@ def test_build_venue_suggestions_builds_label_and_dedupes() -> None:
 
 @pytest.mark.asyncio
 async def test_fetch_venue_suggestions_returns_normalized_results() -> None:
-    extractor = MagicMock()
-    extractor.autocomplete = AsyncMock(
+    provider = MagicMock()
+    provider.autocomplete = AsyncMock(
         return_value=[{"displayName": {"text": "Venue"}, "formattedAddress": "Street 9"}]
     )
 
@@ -39,12 +39,12 @@ async def test_fetch_venue_suggestions_returns_normalized_results() -> None:
         "local_pulse.public_runtime.services.venue_autocomplete_service.get_google_places_api_key",
         return_value="key",
     ), patch(
-        "local_pulse.public_runtime.services.venue_autocomplete_service.GooglePlacesAutocompleteExtractor",
-        return_value=extractor,
+        "local_pulse.public_runtime.services.venue_autocomplete_service.create_geocoding_provider",
+        return_value=provider,
     ):
         suggestions = await fetch_venue_suggestions(query="Venue", max_results=3)
 
-    extractor.autocomplete.assert_awaited_once_with(query="Venue", max_results=3)
+    provider.autocomplete.assert_awaited_once_with(query="Venue", max_results=3)
     assert suggestions == [
         {
             "name": "Venue",
@@ -59,15 +59,15 @@ async def test_fetch_venue_suggestions_returns_normalized_results() -> None:
 
 @pytest.mark.asyncio
 async def test_fetch_venue_suggestions_raises_on_search_error() -> None:
-    extractor = MagicMock()
-    extractor.autocomplete = AsyncMock(side_effect=RuntimeError("boom"))
+    provider = MagicMock()
+    provider.autocomplete = AsyncMock(side_effect=RuntimeError("boom"))
 
     with patch(
         "local_pulse.public_runtime.services.venue_autocomplete_service.get_google_places_api_key",
         return_value="key",
     ), patch(
-        "local_pulse.public_runtime.services.venue_autocomplete_service.GooglePlacesAutocompleteExtractor",
-        return_value=extractor,
+        "local_pulse.public_runtime.services.venue_autocomplete_service.create_geocoding_provider",
+        return_value=provider,
     ):
         with pytest.raises(RuntimeError, match="boom"):
             await fetch_venue_suggestions(query="Venue", max_results=3)

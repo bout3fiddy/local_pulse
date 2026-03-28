@@ -64,19 +64,6 @@ class CostTracker:
     ) -> float:
         return CostCalculator.calculate_soundcloud_cost(operation, requests)
 
-    def calculate_firecrawl_cost(
-        self,
-        operation_type: str = "scrape",
-        pages: int = 1,
-        *,
-        has_pdf: bool = False,
-        pdf_pages: int = 0,
-        stealth_mode: bool = False,
-    ) -> float:
-        return CostCalculator.calculate_firecrawl_cost(
-            operation_type, pages, has_pdf=has_pdf, pdf_pages=pdf_pages, stealth_mode=stealth_mode
-        )
-
     def track_api_call(
         self,
         provider: APIProvider,
