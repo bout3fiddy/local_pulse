@@ -51,6 +51,7 @@ class ArtifactQuality(str, Enum):
     EMPTY = "empty"
     LOW_QUALITY = "low_quality"
     FAILED = "failed"
+    REJECTED = "rejected"
 
 
 class ArtifactSourceKind(str, Enum):

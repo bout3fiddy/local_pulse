@@ -91,6 +91,8 @@ async def startup() -> None:
 async def shutdown() -> None:
     """Cleanup on shutdown."""
     global _worker, _runner
+    if _runner:
+        await _runner.runtime.close()
     if _worker:
         await _worker.shutdown()
     _worker = None
