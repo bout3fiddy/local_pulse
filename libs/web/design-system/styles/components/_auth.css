@@ -204,24 +204,14 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* Hanko Elements – match Local Pulse design language                  */
-  /* shadow: false in register() exposes the light DOM for full control  */
-  /*                                                                     */
-  /* Hanko internal class names (CSS-modules hashed):                    */
-  /*   .hanko_input, .hanko_button, .hanko_primary, .hanko_secondary,   */
-  /*   .hanko_passcodeInputWrapper, .hanko_passcodeDigitWrapper,         */
-  /*   .hanko_divider, .hanko_line, .hanko_text, .hanko_headline,       */
-  /*   .hanko_link, .hanko_linkWrapper, .hanko_footer, .hanko_paragraph */
+  /* Hanko Elements – Local Pulse design system                          */
+  /* shadow: false in register() gives full light-DOM CSS control        */
   /* ------------------------------------------------------------------ */
 
   hanko-auth,
   hanko-profile {
-    /* Use the panel background so the divider "or" text can mask the line
-       behind it (Hanko uses background-color on the divider text span). */
     --background-color: var(--color-bg-primary);
     --color: var(--color-fg-secondary);
-    /* color-shade-1 drives secondary button borders, divider line color,
-       and muted text. Map to the warm border token, not fg-secondary. */
     --color-shade-1: var(--color-border);
     --brand-color: var(--color-action-primary);
     --brand-color-shade-1: var(--color-action-primary-hover);
@@ -235,7 +225,7 @@
     --container-padding: 0;
     --container-max-width: 100%;
     --input-min-width: 100%;
-    --headline1-font-size: 1.25rem;
+    --headline1-font-size: 1.375rem;
     --headline1-font-weight: 600;
     --headline2-font-size: 1rem;
     --headline2-font-weight: 600;
@@ -247,12 +237,10 @@
     --border-style: solid;
     --divider-padding: 1rem 0;
     --button-min-width: 100%;
-    --line-height: 1.5rem;
+    --line-height: 1.5;
   }
 
-  /* ------------------------------------------------------------------
-     Primary CTA button – warm editorial gradient
-     ------------------------------------------------------------------ */
+  /* Primary CTA – warm editorial gradient */
   hanko-auth button[type="submit"],
   hanko-auth button.primary,
   hanko-auth .hanko_button.hanko_primary {
@@ -260,13 +248,14 @@
     border: none;
     color: #ffffff;
     font-family: var(--font-mono);
-    font-weight: 700;
-    font-size: 0.875rem;
+    font-weight: 600;
+    font-size: 0.75rem;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     border-radius: var(--radius-default);
     box-shadow: var(--btn-shadow-rest);
-    transition: background 150ms ease, box-shadow 150ms ease;
+    transition: background var(--duration-fast) var(--ease-smooth),
+      box-shadow var(--duration-fast) var(--ease-smooth);
   }
 
   hanko-auth button[type="submit"]:hover,
@@ -282,24 +271,23 @@
     box-shadow: var(--btn-shadow-active), inset 0 2px 4px rgba(0, 0, 0, 0.2);
   }
 
-  /* ------------------------------------------------------------------
-     Secondary / outline buttons (passkey, create-account)
-     Target both generic selectors and Hanko's internal class names to
-     ensure we override the library's own border-color/background rules.
-     ------------------------------------------------------------------ */
+  /* Secondary buttons (passkey, create-account) */
   hanko-auth button:not([type="submit"]):not(.primary),
   hanko-auth .hanko_button.hanko_secondary {
     border: 1px solid var(--color-border);
     background: var(--color-bg-secondary);
     font-family: var(--font-mono);
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     font-weight: 600;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
     color: var(--color-fg-secondary);
     border-radius: var(--radius-default);
     box-shadow: var(--shadow-soft-sm);
-    transition: border-color 150ms ease, background 150ms ease,
-      color 150ms ease, box-shadow 150ms ease;
+    transition: border-color var(--duration-fast) var(--ease-smooth),
+      background var(--duration-fast) var(--ease-smooth),
+      color var(--duration-fast) var(--ease-smooth),
+      box-shadow var(--duration-fast) var(--ease-smooth);
   }
 
   hanko-auth button:not([type="submit"]):not(.primary):hover,
@@ -310,15 +298,13 @@
     box-shadow: var(--shadow-soft-md);
   }
 
-  hanko-auth button:not([type="submit"]):not(.primary):focus,
-  hanko-auth .hanko_button.hanko_secondary:focus {
-    border-color: var(--color-input-border-focus);
-    outline: none;
+  hanko-auth button:not([type="submit"]):not(.primary):focus-visible,
+  hanko-auth .hanko_button.hanko_secondary:focus-visible {
+    outline: 2px solid var(--color-focus-ring);
+    outline-offset: 2px;
   }
 
-  /* ------------------------------------------------------------------
-     Text inputs (email, password, text)
-     ------------------------------------------------------------------ */
+  /* Text inputs */
   hanko-auth input[type="text"],
   hanko-auth input[type="email"],
   hanko-auth input[type="password"],
@@ -330,7 +316,8 @@
     font-size: 0.9375rem;
     color: var(--color-fg-primary);
     box-shadow: var(--skeuo-field-well);
-    transition: border-color 150ms ease, box-shadow 150ms ease;
+    transition: border-color var(--duration-fast) var(--ease-smooth),
+      box-shadow var(--duration-fast) var(--ease-smooth);
   }
 
   hanko-auth input[type="text"]:focus,
@@ -342,26 +329,22 @@
     outline: none;
   }
 
-  /* ------------------------------------------------------------------
-     Passcode digit inputs
-     The key fix: use a small, square-ish radius (4px) so the individual
-     digit cells read as rounded rectangles, not oval pills. The Hanko
-     default border-radius (10px) on ~40px-wide inputs creates capsules.
-     ------------------------------------------------------------------ */
+  /* Passcode digit inputs */
   hanko-auth input[maxlength="1"],
   hanko-auth .hanko_passcodeDigitWrapper .hanko_input {
     border: 1px solid var(--color-input-border);
     background: var(--color-input-bg);
-    border-radius: 4px;
+    border-radius: var(--radius-default);
     font-family: var(--font-mono);
     font-size: 1.25rem;
     font-weight: 600;
     color: var(--color-fg-primary);
     box-shadow: var(--skeuo-field-well);
-    /* Override the Hanko default aspect so digits are clearly rectangular */
     min-width: 0;
     width: 100%;
     aspect-ratio: 1 / 1.15;
+    transition: border-color var(--duration-fast) var(--ease-smooth),
+      box-shadow var(--duration-fast) var(--ease-smooth);
   }
 
   hanko-auth input[maxlength="1"]:focus,
@@ -371,27 +354,27 @@
     outline: none;
   }
 
-  /* Passcode wrapper: constrain so the submit button doesn't get squished.
-     Hanko sets min-width: var(--input-min-width) on the wrapper, which at
-     100% leaves no room for the adjacent submit button. */
+  /* Passcode wrapper layout */
   hanko-auth .hanko_passcodeInputWrapper {
     min-width: 0;
     flex: 1 1 auto;
   }
 
-  /* Ensure the passcode row (wrapper + submit) has proper flex layout */
-  hanko-auth .hanko_form .hanko_ul {
-    flex-wrap: wrap;
+  /* Error state: red borders on passcode digits */
+  hanko-auth .hanko_passcodeDigitWrapper .hanko_input[class*="error"],
+  hanko-auth input[maxlength="1"]:invalid {
+    border-color: var(--color-input-border-error, #c2182b);
   }
 
-  /* Give the submit button beside the passcode inputs breathing room */
-  hanko-auth .hanko_form .hanko_li:has(.hanko_passcodeInputWrapper) ~ .hanko_li {
-    flex-shrink: 0;
+  /* Error banner */
+  hanko-auth [class*="error"]:not(input) {
+    color: var(--color-input-border-error, #c2182b);
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    line-height: 1.4;
   }
 
-  /* ------------------------------------------------------------------
-     Headlines – soften from stark black to warm dark
-     ------------------------------------------------------------------ */
+  /* Headlines */
   hanko-auth h1,
   hanko-auth .hanko_headline {
     font-family: var(--font-sans);
@@ -399,25 +382,13 @@
     color: var(--color-fg-secondary);
   }
 
-  /* ------------------------------------------------------------------
-     Paragraph text ("Don't have an account?") – reduce heaviness
-     ------------------------------------------------------------------ */
+  /* Secondary text ("Don't have an account?") */
   hanko-auth .hanko_paragraph {
-    color: var(--color-fg-tertiary);
-    font-size: 0.875rem;
-  }
-
-  /* ------------------------------------------------------------------
-     Divider ("or") – warm line and text
-     Hanko's .hanko_line inherits border-color from the divider's color,
-     which we now drive via --color-shade-1 mapped to --color-border.
-     The .hanko_text span uses --background-color to mask the line.
-     ------------------------------------------------------------------ */
-  hanko-auth .hanko_divider {
     color: var(--color-fg-tertiary);
     font-size: 0.8125rem;
   }
 
+  /* Divider ("or") */
   hanko-auth .hanko_divider .hanko_line {
     border-bottom-color: var(--color-border);
   }
@@ -426,29 +397,19 @@
     background: var(--color-bg-primary);
     color: var(--color-fg-tertiary);
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: 0.625rem;
     text-transform: uppercase;
-    letter-spacing: 0.1em;
+    letter-spacing: 0.2em;
   }
 
-  /* ------------------------------------------------------------------
-     Error messages
-     ------------------------------------------------------------------ */
-  hanko-auth [class*="error"] {
-    color: var(--color-input-border-error, #c2182b);
-    font-family: var(--font-sans);
-    font-size: 0.8125rem;
-  }
-
-  /* ------------------------------------------------------------------
-     Links – warm brown, not default blue
-     ------------------------------------------------------------------ */
+  /* Links */
   hanko-auth a,
   hanko-auth .hanko_link {
     color: var(--color-link-primary);
     text-decoration: underline;
     text-underline-offset: 2px;
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
+    transition: color var(--duration-fast) var(--ease-smooth);
   }
 
   hanko-auth a:hover,
@@ -456,24 +417,20 @@
     color: var(--color-link-primary-hover);
   }
 
-  /* ------------------------------------------------------------------
-     Footer area (Back / Send new code links) – softer layout
-     ------------------------------------------------------------------ */
+  /* Footer links (Back / Send new code) */
   hanko-auth .hanko_footer {
-    padding-top: 0.25rem;
+    padding-top: 1.5rem;
   }
 
   hanko-auth .hanko_footer .hanko_link {
     font-family: var(--font-mono);
-    font-size: 0.8125rem;
+    font-size: 0.75rem;
     letter-spacing: 0.02em;
-    color: var(--color-fg-tertiary);
-    text-decoration: underline;
-    text-underline-offset: 2px;
+    color: var(--color-link-primary);
   }
 
   hanko-auth .hanko_footer .hanko_link:hover {
-    color: var(--color-link-primary);
+    color: var(--color-link-primary-hover);
   }
 
   .auth-legal {
@@ -482,7 +439,7 @@
     letter-spacing: 0.02em;
     color: var(--color-fg-tertiary);
     text-align: center;
-    margin-top: 1rem;
+    margin-top: 2rem;
   }
 
   .auth-intro-link {
