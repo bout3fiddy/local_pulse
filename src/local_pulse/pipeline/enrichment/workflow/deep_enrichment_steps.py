@@ -146,13 +146,14 @@ class DeepEnrichmentWorkflow:
             if merged.artifact.payload_json.get("has_usable_entity", False):
                 merged_artifacts.append(merged.artifact)
 
+        frozen_merged = list(merged_artifacts)
         entity_set = await self._executor.execute_artifact_step(
             step_key=StepKey.ASSEMBLE_ENTITY_SET,
             subject_key=poster_subject_key(poster_id),
-            dependency_artifacts=merged_artifacts,
-            computer=lambda: ArtifactComputation(
+            dependency_artifacts=frozen_merged,
+            computer=lambda _merged=frozen_merged: ArtifactComputation(
                 payload_json={
-                    "entities": [artifact.payload_json["entity"] for artifact in merged_artifacts],
+                    "entities": [artifact.payload_json["entity"] for artifact in _merged],
                 }
             ),
         )
