@@ -5,7 +5,7 @@ import type { ResolvedProfile, SslMode } from "../core/profile";
 import { diagnostic, freshness, makeSection, type Diagnostic } from "../core/result";
 import { bunCommandRunner, type CommandRunner } from "../core/runner";
 
-type PostgresCommandName = "events" | "freshness" | "validate";
+type PostgresCommandName = "events" | "freshness" | "validate" | "workflow-log";
 
 interface PostgresCandidate {
   key: string;
@@ -39,6 +39,96 @@ interface ValidationState {
   valid: boolean;
 }
 
+interface WorkflowLineageRow {
+  absurd_task_id: string | null;
+  branch_key: string | null;
+  completed_at: Date | string | null;
+  created_at: Date | string | null;
+  lineage_id: string;
+  poster_id: string;
+  reason: string;
+  status: string;
+  target_spec_hash: string;
+  target_spec_json: unknown;
+}
+
+interface WorkflowStepRow {
+  artifact_id: string | null;
+  error_code: string | null;
+  error_message: string | null;
+  finished_at: Date | string | null;
+  metadata_json: unknown;
+  source_kind: string | null;
+  started_at: Date | string | null;
+  status: string;
+  step_key: string;
+  workflow_subject_key: string | null;
+}
+
+interface WorkflowArtifactRow {
+  artifact_id: string;
+  artifact_kind: string;
+  content_hash: string | null;
+  created_at: Date | string | null;
+  metadata_json: unknown;
+  payload_json: unknown;
+  quality_state: string | null;
+  source_kind: string | null;
+  workflow_subject_key: string | null;
+}
+
+interface WorkflowPublicationRow {
+  created_at: Date | string | null;
+  idempotency_key: string;
+  milestone_key: string;
+  payload_json: unknown;
+  publication_id: string;
+  selection_role: string;
+  source_artifact_id: string;
+}
+
+interface WorkflowPosterRow {
+  compiled_at: Date | string | null;
+  created_at: Date | string | null;
+  enriched_at: Date | string | null;
+  poster_id: string;
+  status: string | null;
+  vision_status: string | null;
+}
+
+interface WorkflowEventRow {
+  event_datetime: Date | string | null;
+  genre_tags: unknown;
+  location: string | null;
+  performers: unknown;
+  title: string;
+  type_tags: unknown;
+  vibe_tags: unknown;
+}
+
+interface WorkflowEntityRow {
+  description: string | null;
+  entity_type: string | null;
+  name: string;
+  workflow_subject_key: string | null;
+}
+
+interface WorkflowLogEntry {
+  artifactId?: string | null;
+  artifactKind?: string | null;
+  durationSeconds?: number | null;
+  errorCode?: string | null;
+  kind: "lineage" | "publication" | "step";
+  message: string;
+  milestoneKey?: string;
+  selectionRole?: string;
+  sourceArtifactId?: string | null;
+  sourceKind?: string | null;
+  status?: string | null;
+  stepKey?: string;
+  timestamp: string | null;
+}
+
 interface PostgresTargetResolution {
   candidates: CandidateOutcome[];
   selected: CandidateOutcome | null;
@@ -68,6 +158,121 @@ function asString(value: unknown): string | null {
 
 function asNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function asStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.map((item) => String(item)) : [];
+}
+
+function asObject(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function asIsoTimestamp(value: unknown): string | null {
+  if (!value) {
+    return null;
+  }
+
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+
+  if (typeof value === "string") {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.valueOf()) ? value : parsed.toISOString();
+  }
+
+  return null;
+}
+
+function durationSeconds(start: unknown, end: unknown): number | null {
+  if (!start || !end) {
+    return null;
+  }
+
+  const startDate = start instanceof Date ? start : new Date(String(start));
+  const endDate = end instanceof Date ? end : new Date(String(end));
+  if (Number.isNaN(startDate.valueOf()) || Number.isNaN(endDate.valueOf())) {
+    return null;
+  }
+
+  return Math.max(0, (endDate.valueOf() - startDate.valueOf()) / 1000);
+}
+
+function summarizeWorkflowTarget(options: ProviderCommandOptions): {
+  lineageId: string | null;
+  mode: "latest" | "lineage" | "poster";
+  posterId: string | null;
+} {
+  if (options.lineageId) {
+    return {
+      mode: "lineage",
+      lineageId: options.lineageId,
+      posterId: null,
+    };
+  }
+
+  if (options.posterId) {
+    return {
+      mode: "poster",
+      lineageId: null,
+      posterId: options.posterId,
+    };
+  }
+
+  return {
+    mode: "latest",
+    lineageId: null,
+    posterId: null,
+  };
+}
+
+function renderWorkflowLog(
+  lineage: WorkflowLineageRow,
+  summary: Record<string, unknown>,
+  entries: WorkflowLogEntry[],
+  outputs: {
+    entities: WorkflowEntityRow[];
+    events: WorkflowEventRow[];
+    poster: WorkflowPosterRow | null;
+  },
+): string {
+  const lines = [
+    `lineage: ${lineage.lineage_id}`,
+    `poster: ${lineage.poster_id}`,
+    `status: ${lineage.status} reason=${lineage.reason} branch=${lineage.branch_key ?? "default"}`,
+    `started: ${asIsoTimestamp(lineage.created_at) ?? "(unknown)"}`,
+    `completed: ${asIsoTimestamp(lineage.completed_at) ?? "(in-flight)"}`,
+    `duration_seconds: ${asNumber(summary.durationSeconds)?.toFixed(3) ?? "n/a"}`,
+    `poster_status: ${outputs.poster?.status ?? "unknown"} steps=${summary.stepCount} artifacts=${summary.artifactCount} publications=${summary.publicationCount} events=${summary.eventCount} entities=${summary.entityCount}`,
+    "",
+    "timeline:",
+    ...entries.map((entry) => `${entry.timestamp ?? "(unknown)"} ${entry.message}`),
+  ];
+
+  if (outputs.events.length > 0) {
+    lines.push("", "events:");
+    lines.push(
+      ...outputs.events.map(
+        (event) =>
+          `${event.title} @ ${asIsoTimestamp(event.event_datetime) ?? "(unknown)"}${event.location ? ` :: ${event.location}` : ""}`,
+      ),
+    );
+  }
+
+  if (outputs.entities.length > 0) {
+    lines.push("", "entities:");
+    lines.push(
+      ...outputs.entities.map(
+        (entity) =>
+          `${entity.name}${entity.entity_type ? ` (${entity.entity_type})` : ""}`,
+      ),
+    );
+  }
+
+  return `${lines.join("\n")}\n`;
 }
 
 function tableMatchesRelation(tableName: string, relation: string | null): boolean {
@@ -858,6 +1063,459 @@ async function executeEvents(
   };
 }
 
+async function executeWorkflowLog(
+  options: ProviderCommandOptions,
+  runner: CommandRunner,
+  sqlFactory: SqlClientFactory,
+): Promise<ProviderExecution> {
+  const resolution = await resolveTarget(options.profile, runner, sqlFactory, options.timeoutSeconds);
+  const warnings = buildTargetDiagnostics(resolution);
+  const selected = resolution.selected;
+  const target = summarizeWorkflowTarget(options);
+
+  if (!selected || !selected.validation) {
+    const section = makeSection({
+      id: "postgres-workflow-log",
+      title: "Postgres workflow log",
+      status: "unavailable",
+      source: "railway-db-bridge",
+      backend: "bun-sql",
+      summary: "Workflow log lookup is unavailable because no valid Local Pulse target was resolved.",
+      freshness: freshness("unavailable", "Workflow log lookups require a validated Local Pulse target."),
+      warnings,
+      errors: [],
+      data: {
+        selected: null,
+        target,
+      },
+    });
+
+    return {
+      section,
+      summary: section.summary,
+      data: section.data as Record<string, unknown>,
+      warnings,
+      freshness: section.freshness,
+    };
+  }
+
+  try {
+    const data = await withSelectedClient(options.profile, selected, sqlFactory, async (client) => {
+      let lineage: WorkflowLineageRow | undefined;
+
+      if (options.lineageId) {
+        [lineage] = await client<WorkflowLineageRow>`
+          select
+            lineage_id,
+            poster_id,
+            branch_key,
+            reason,
+            status,
+            absurd_task_id,
+            target_spec_hash,
+            target_spec_json,
+            created_at,
+            completed_at
+          from enrichment_lineages
+          where lineage_id = ${options.lineageId}
+          limit 1
+        `;
+      } else if (options.posterId) {
+        [lineage] = await client<WorkflowLineageRow>`
+          select
+            lineage_id,
+            poster_id,
+            branch_key,
+            reason,
+            status,
+            absurd_task_id,
+            target_spec_hash,
+            target_spec_json,
+            created_at,
+            completed_at
+          from enrichment_lineages
+          where poster_id = ${options.posterId}
+          order by created_at desc
+          limit 1
+        `;
+      } else if (options.window) {
+        [lineage] = await client<WorkflowLineageRow>`
+          select
+            lineage_id,
+            poster_id,
+            branch_key,
+            reason,
+            status,
+            absurd_task_id,
+            target_spec_hash,
+            target_spec_json,
+            created_at,
+            completed_at
+          from enrichment_lineages
+          where created_at >= ${options.window.start.toISOString()}
+            and created_at < ${options.window.end.toISOString()}
+          order by created_at desc
+          limit 1
+        `;
+      } else {
+        [lineage] = await client<WorkflowLineageRow>`
+          select
+            lineage_id,
+            poster_id,
+            branch_key,
+            reason,
+            status,
+            absurd_task_id,
+            target_spec_hash,
+            target_spec_json,
+            created_at,
+            completed_at
+          from enrichment_lineages
+          order by created_at desc
+          limit 1
+        `;
+      }
+
+      if (!lineage) {
+        return null;
+      }
+
+      const steps = await client<WorkflowStepRow>`
+        select
+          step_key,
+          subject_key as workflow_subject_key,
+          status,
+          source_kind,
+          artifact_id,
+          error_code,
+          error_message,
+          metadata_json,
+          started_at,
+          finished_at
+        from enrichment_step_attempts
+        where lineage_id = ${lineage.lineage_id}
+        order by started_at asc, attempt_id asc
+      `;
+
+      const artifacts = await client<WorkflowArtifactRow>`
+        select
+          artifact_id,
+          artifact_kind,
+          subject_key as workflow_subject_key,
+          quality_state,
+          source_kind,
+          content_hash,
+          payload_json,
+          metadata_json,
+          created_at
+        from enrichment_artifacts
+        where producer_lineage_id = ${lineage.lineage_id}
+        order by created_at asc, artifact_id asc
+      `;
+
+      const publications = await client<WorkflowPublicationRow>`
+        select
+          publication_id,
+          milestone_key,
+          selection_role,
+          source_artifact_id,
+          idempotency_key,
+          payload_json,
+          created_at
+        from enrichment_publications
+        where lineage_id = ${lineage.lineage_id}
+        order by created_at asc, publication_id asc
+      `;
+
+      const [poster] = await client<WorkflowPosterRow>`
+        select
+          poster_id,
+          status,
+          vision_status,
+          created_at,
+          compiled_at,
+          enriched_at
+        from posters
+        where poster_id = ${lineage.poster_id}
+        limit 1
+      `;
+
+      const events = await client<WorkflowEventRow>`
+        select
+          title,
+          event_datetime,
+          location,
+          performers,
+          genre_tags,
+          vibe_tags,
+          type_tags
+        from events
+        where poster_id = ${lineage.poster_id}
+        order by event_id asc
+      `;
+
+      const entities = await client<WorkflowEntityRow>`
+        select
+          workflow_subject_key,
+          name,
+          entity_type,
+          description
+        from entities
+        where poster_id = ${lineage.poster_id}
+        order by workflow_subject_key asc nulls last, name asc
+      `;
+
+      const artifactById = new Map(artifacts.map((artifact) => [artifact.artifact_id, artifact]));
+      const entries: WorkflowLogEntry[] = [
+        {
+          kind: "lineage",
+          message: `lineage started reason=${lineage.reason} status=${lineage.status} branch=${lineage.branch_key ?? "default"}`,
+          status: lineage.status,
+          timestamp: asIsoTimestamp(lineage.created_at),
+        },
+        ...steps.map((step) => {
+          const artifact = step.artifact_id ? artifactById.get(step.artifact_id) : undefined;
+          const stepDuration = durationSeconds(step.started_at, step.finished_at);
+          const statusBits = [
+            `step ${step.step_key}`,
+            step.status,
+            stepDuration === null ? null : `in ${stepDuration.toFixed(3)}s`,
+            step.source_kind ? `source=${step.source_kind}` : null,
+            artifact?.artifact_kind ? `artifact=${artifact.artifact_kind}` : null,
+            step.error_code ? `error=${step.error_code}` : null,
+          ].filter(Boolean);
+
+          return {
+            artifactId: step.artifact_id,
+            artifactKind: artifact?.artifact_kind ?? null,
+            durationSeconds: stepDuration,
+            errorCode: step.error_code,
+            kind: "step",
+            message: statusBits.join(" "),
+            sourceKind: step.source_kind,
+            status: step.status,
+            stepKey: step.step_key,
+            timestamp: asIsoTimestamp(step.finished_at ?? step.started_at),
+          } satisfies WorkflowLogEntry;
+        }),
+        ...publications.map((publication) => {
+          const artifact = artifactById.get(publication.source_artifact_id);
+          return {
+            kind: "publication",
+            message: `publication ${publication.milestone_key}/${publication.selection_role}${artifact?.artifact_kind ? ` from=${artifact.artifact_kind}` : ""}`,
+            milestoneKey: publication.milestone_key,
+            selectionRole: publication.selection_role,
+            sourceArtifactId: publication.source_artifact_id,
+            timestamp: asIsoTimestamp(publication.created_at),
+          } satisfies WorkflowLogEntry;
+        }),
+      ];
+
+      if (lineage.completed_at) {
+        entries.push({
+          durationSeconds: durationSeconds(lineage.created_at, lineage.completed_at),
+          kind: "lineage",
+          message: `lineage ${lineage.status} in ${durationSeconds(lineage.created_at, lineage.completed_at)?.toFixed(3) ?? "n/a"}s`,
+          status: lineage.status,
+          timestamp: asIsoTimestamp(lineage.completed_at),
+        });
+      }
+
+      entries.sort((left, right) => (left.timestamp ?? "").localeCompare(right.timestamp ?? ""));
+
+      const outputs = {
+        poster: poster
+          ? {
+              ...poster,
+              compiled_at: asIsoTimestamp(poster.compiled_at),
+              created_at: asIsoTimestamp(poster.created_at),
+              enriched_at: asIsoTimestamp(poster.enriched_at),
+            }
+          : null,
+        events: events.map((event) => ({
+          ...event,
+          event_datetime: asIsoTimestamp(event.event_datetime),
+          genre_tags: asStringArray(event.genre_tags),
+          performers: asStringArray(event.performers),
+          type_tags: asStringArray(event.type_tags),
+          vibe_tags: asStringArray(event.vibe_tags),
+        })),
+        entities,
+      };
+
+      const summary = {
+        artifactCount: artifacts.length,
+        durationSeconds: durationSeconds(lineage.created_at, lineage.completed_at),
+        entityCount: entities.length,
+        eventCount: events.length,
+        failedSteps: steps.filter((step) => step.status === "failed").length,
+        posterStatus: poster?.status ?? null,
+        publicationCount: publications.length,
+        reusedSteps: steps.filter((step) => step.status === "reused").length,
+        stepCount: steps.length,
+        succeededSteps: steps.filter((step) => step.status === "succeeded").length,
+      };
+
+      const data: Record<string, unknown> = {
+        entries,
+        lineage: {
+          ...lineage,
+          completed_at: asIsoTimestamp(lineage.completed_at),
+          created_at: asIsoTimestamp(lineage.created_at),
+          target_spec_json:
+            options.depth === "deep" ? asObject(lineage.target_spec_json) ?? lineage.target_spec_json : undefined,
+        },
+        outputs,
+        renderedLog: renderWorkflowLog(lineage, summary, entries, {
+          entities,
+          events: outputs.events as WorkflowEventRow[],
+          poster: outputs.poster as WorkflowPosterRow | null,
+        }),
+        selected: summarizeCandidate(selected.candidate),
+        summary,
+        target,
+      };
+
+      if (options.depth !== "summary") {
+        data.artifacts = artifacts.map((artifact) => ({
+          artifact_id: artifact.artifact_id,
+          artifact_kind: artifact.artifact_kind,
+          content_hash: artifact.content_hash,
+          created_at: asIsoTimestamp(artifact.created_at),
+          quality_state: artifact.quality_state,
+          source_kind: artifact.source_kind,
+          workflow_subject_key: artifact.workflow_subject_key,
+        }));
+        data.publications = publications.map((publication) => ({
+          created_at: asIsoTimestamp(publication.created_at),
+          idempotency_key: publication.idempotency_key,
+          milestone_key: publication.milestone_key,
+          selection_role: publication.selection_role,
+          source_artifact_id: publication.source_artifact_id,
+        }));
+      }
+
+      if (options.depth === "deep") {
+        data.raw = {
+          artifacts: artifacts.map((artifact) => ({
+            ...artifact,
+            created_at: asIsoTimestamp(artifact.created_at),
+            metadata_json: asObject(artifact.metadata_json) ?? artifact.metadata_json,
+            payload_json: asObject(artifact.payload_json) ?? artifact.payload_json,
+          })),
+          publications: publications.map((publication) => ({
+            ...publication,
+            created_at: asIsoTimestamp(publication.created_at),
+            payload_json: asObject(publication.payload_json) ?? publication.payload_json,
+          })),
+          steps: steps.map((step) => ({
+            ...step,
+            finished_at: asIsoTimestamp(step.finished_at),
+            metadata_json: asObject(step.metadata_json) ?? step.metadata_json,
+            started_at: asIsoTimestamp(step.started_at),
+          })),
+        };
+      }
+
+      return data;
+    });
+
+    if (!data) {
+      const notFoundWarnings = [
+        ...warnings,
+        diagnostic(
+          "WORKFLOW_LOG_NOT_FOUND",
+          "No durable enrichment lineage matched the requested workflow log target.",
+        ),
+      ];
+      const section = makeSection({
+        id: "postgres-workflow-log",
+        title: "Postgres workflow log",
+        status: "unavailable",
+        source: "postgres-direct",
+        backend: "bun-sql",
+        summary: "No durable enrichment lineage matched the requested workflow log target.",
+        freshness: freshness("unavailable", "No matching durable workflow lineage was found."),
+        warnings: notFoundWarnings,
+        errors: [],
+        data: {
+          selected: summarizeCandidate(selected.candidate),
+          target,
+        },
+      });
+
+      return {
+        section,
+        summary: section.summary,
+        data: section.data as Record<string, unknown>,
+        warnings: notFoundWarnings,
+        freshness: section.freshness,
+      };
+    }
+
+    const lineageData = asObject(data.lineage);
+    const summaryData = asObject(data.summary);
+    const section = makeSection({
+      id: "postgres-workflow-log",
+      title: "Postgres workflow log",
+      status: warnings.length > 0 ? "partial" : "ok",
+      source: "postgres-direct",
+      backend: "bun-sql",
+      summary: `Workflow log for lineage ${lineageData?.lineage_id ?? "(unknown)"} reconstructed from durable enrichment tables.`,
+      freshness: freshness("fresh", "Workflow log is reconstructed directly from live durable workflow state.", {
+        observedAt: options.now?.toISOString() ?? new Date().toISOString(),
+        maxAgeSeconds: 60,
+      }),
+      warnings,
+      errors: [],
+      data,
+    });
+
+    return {
+      section,
+      summary:
+        summaryData && typeof summaryData.durationSeconds === "number"
+          ? `${section.summary} Duration ${summaryData.durationSeconds.toFixed(3)}s.`
+          : section.summary,
+      data: section.data as Record<string, unknown>,
+      warnings,
+      freshness: section.freshness,
+    };
+  } catch (error) {
+    const workflowWarnings = [
+      ...warnings,
+      diagnostic(
+        "POSTGRES_WORKFLOW_LOG_QUERY_FAILED",
+        "Workflow log reconstruction failed against the selected Postgres target.",
+        error instanceof Error ? error.message : String(error),
+      ),
+    ];
+    const section = makeSection({
+      id: "postgres-workflow-log",
+      title: "Postgres workflow log",
+      status: "unavailable",
+      source: "postgres-direct",
+      backend: "bun-sql",
+      summary: "Workflow log reconstruction failed against the selected Postgres target.",
+      freshness: freshness("unavailable", "Workflow log reconstruction did not complete successfully."),
+      warnings: workflowWarnings,
+      errors: [],
+      data: {
+        selected: summarizeCandidate(selected.candidate),
+        target,
+      },
+    });
+
+    return {
+      section,
+      summary: section.summary,
+      data: section.data as Record<string, unknown>,
+      warnings: workflowWarnings,
+      freshness: section.freshness,
+    };
+  }
+}
+
 export async function executePostgresCommand(
   command: PostgresCommandName,
   options: ProviderCommandOptions,
@@ -876,5 +1534,7 @@ export async function executePostgresCommand(
       return executeFreshness(options, runner, sqlFactory);
     case "events":
       return executeEvents(options, runner, sqlFactory);
+    case "workflow-log":
+      return executeWorkflowLog(options, runner, sqlFactory);
   }
 }

@@ -1,85 +1,94 @@
-"""Target-spec contract for planner and runtime decisions."""
+"""Target spec model for graph-backed enrichment execution."""
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
+from hashlib import sha256
 from typing import Any
 
-from local_pulse.pipeline.enrichment.constants import ENRICHMENT_VERSION
-from local_pulse.pipeline.enrichment.services.vision_storage import PROMPT_VERSION
 
-DEFAULT_BRANCH_KEY = "default"
+def _stable_hash(payload: dict[str, Any]) -> str:
+    return sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode()
+    ).hexdigest()
 
 
 @dataclass(frozen=True)
 class TargetSpec:
-    """Concrete semantic contract for a lineage execution."""
+    """Desired semantic execution shape for a lineage."""
 
-    branch_key: str = DEFAULT_BRANCH_KEY
+    workflow_name: str = "local_pulse_enrichment"
+    workflow_version: str = "absurd_v1"
+    branch_key: str = "default"
     source_snapshot_revision: str = "source_snapshot_v1"
-    ingestion_contract_revision: str = "ingestion_contract_v1"
-    scraper_revision: str = "scrape_bundle_v1"
-    scraper_schema_revision: str = "scrape_schema_v1"
-    scraper_model: str | None = None
-    vision_prompt_revision: str = PROMPT_VERSION
-    vision_model_contract: str = "vision_model_contract_v1"
-    moderation_policy_revision: str = "moderation_policy_v1"
-    event_extraction_revision: str = "event_extraction_v1"
-    date_parser_revision: str = "date_parser_v1"
-    context_builder_revision: str = "context_builder_v1"
-    venue_resolution_revision: str = "venue_resolution_v1"
-    pre_enrichment_bundle_revision: str = "pre_enrichment_bundle_v1"
-    entity_ranker_revision: str = ENRICHMENT_VERSION
-    title_filter_revision: str = "entity_title_filter_v1"
+    scrape_revision: str = "scrape_bundle_v1"
+    vision_revision: str = "vision_result_v1"
+    moderation_revision: str = "moderation_result_v1"
+    context_revision: str = "context_document_v1"
+    venue_revision: str = "venue_resolution_v1"
+    entity_candidate_revision: str = "entity_candidate_set_v1"
     provider_matcher_revision: str = "provider_matcher_v1"
     provider_scorer_revision: str = "provider_scorer_v1"
-    entity_validator_revision: str = "entity_validator_v1"
-    entity_merge_revision: str = "entity_merge_v1"
-    entity_set_revision: str = "entity_set_v1"
+    merge_revision: str = "resolved_entity_v1"
+    compile_revision: str = "copywriter_output_v1"
     copywriter_prompt_revision: str = "structured_copywriter_v1"
-    copywriter_schema_revision: str = "structured_copywriter_schema_v1"
-    publication_mapping_revision: str = "publication_mapping_v1"
     provider_contracts: dict[str, str] = field(default_factory=dict)
-    cache_policy: dict[str, Any] = field(default_factory=dict)
+    bypass_advisory_cache: bool = False
+    recompute_from_step: str | None = None
+    update_current_without_promoted: bool = False
+    allow_auto_promotion: bool = True
     semantic_config: dict[str, Any] = field(default_factory=dict)
+    cache_policy: dict[str, Any] = field(default_factory=dict)
 
-    def as_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
+            "workflow_name": self.workflow_name,
+            "workflow_version": self.workflow_version,
             "branch_key": self.branch_key,
             "source_snapshot_revision": self.source_snapshot_revision,
-            "ingestion_contract_revision": self.ingestion_contract_revision,
-            "scraper_revision": self.scraper_revision,
-            "scraper_schema_revision": self.scraper_schema_revision,
-            "scraper_model": self.scraper_model,
-            "vision_prompt_revision": self.vision_prompt_revision,
-            "vision_model_contract": self.vision_model_contract,
-            "moderation_policy_revision": self.moderation_policy_revision,
-            "event_extraction_revision": self.event_extraction_revision,
-            "date_parser_revision": self.date_parser_revision,
-            "context_builder_revision": self.context_builder_revision,
-            "venue_resolution_revision": self.venue_resolution_revision,
-            "pre_enrichment_bundle_revision": self.pre_enrichment_bundle_revision,
-            "entity_ranker_revision": self.entity_ranker_revision,
-            "title_filter_revision": self.title_filter_revision,
+            "scrape_revision": self.scrape_revision,
+            "vision_revision": self.vision_revision,
+            "moderation_revision": self.moderation_revision,
+            "context_revision": self.context_revision,
+            "venue_revision": self.venue_revision,
+            "entity_candidate_revision": self.entity_candidate_revision,
             "provider_matcher_revision": self.provider_matcher_revision,
             "provider_scorer_revision": self.provider_scorer_revision,
-            "entity_validator_revision": self.entity_validator_revision,
-            "entity_merge_revision": self.entity_merge_revision,
-            "entity_set_revision": self.entity_set_revision,
+            "merge_revision": self.merge_revision,
+            "compile_revision": self.compile_revision,
             "copywriter_prompt_revision": self.copywriter_prompt_revision,
-            "copywriter_schema_revision": self.copywriter_schema_revision,
-            "publication_mapping_revision": self.publication_mapping_revision,
             "provider_contracts": dict(sorted(self.provider_contracts.items())),
-            "cache_policy": self.cache_policy,
+            "bypass_advisory_cache": self.bypass_advisory_cache,
+            "recompute_from_step": self.recompute_from_step,
+            "update_current_without_promoted": self.update_current_without_promoted,
+            "allow_auto_promotion": self.allow_auto_promotion,
             "semantic_config": self.semantic_config,
+            "cache_policy": self.cache_policy,
         }
 
-    def semantic_subset(self, *keys: str) -> dict[str, Any]:
-        data = self.as_dict()
-        return {key: data[key] for key in keys if key in data}
+    def target_spec_hash(self) -> str:
+        return _stable_hash(self.to_dict())
+
+    def cache_namespace_hash(self) -> str:
+        cache_payload = {
+            "workflow_version": self.workflow_version,
+            "provider_contracts": dict(sorted(self.provider_contracts.items())),
+            "provider_matcher_revision": self.provider_matcher_revision,
+            "provider_scorer_revision": self.provider_scorer_revision,
+            "merge_revision": self.merge_revision,
+            "compile_revision": self.compile_revision,
+            "semantic_config": self.semantic_config,
+            "cache_policy": self.cache_policy,
+        }
+        return _stable_hash(cache_payload)
+
+    def as_dict(self) -> dict[str, Any]:
+        return self.to_dict()
 
 
-def build_default_target_spec(*, scraper_model: str | None = None) -> TargetSpec:
-    """Build the default semantic contract used by the live runtime."""
+DEFAULT_TARGET_SPEC = TargetSpec()
 
-    return TargetSpec(scraper_model=scraper_model)
+
+def build_default_target_spec() -> TargetSpec:
+    return TargetSpec()

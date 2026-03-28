@@ -1,53 +1,57 @@
-"""Workflow contract and runtime primitives for graph-backed enrichment."""
+"""Workflow contract primitives for graph-backed enrichment execution."""
 
 from local_pulse.pipeline.enrichment.workflow.catalog import (
-    PROJECTION_CLASSIFICATIONS,
     WORKFLOW_STEP_ORDER,
-    WORKFLOW_STEPS,
-    get_workflow_step,
+    WORKFLOW_STEP_SEQUENCE,
+    get_step_definition,
 )
 from local_pulse.pipeline.enrichment.workflow.revisions import (
-    compute_cache_namespace_hash,
+    ArtifactReuseMatch,
     compute_step_revision_hash,
-    step_revision_fingerprint,
+    compute_target_spec_hash,
+    is_payload_reusable,
+    resolve_step_semantic_inputs,
 )
 from local_pulse.pipeline.enrichment.workflow.spec import (
-    DEFAULT_BRANCH_KEY,
+    DEFAULT_TARGET_SPEC,
     TargetSpec,
     build_default_target_spec,
 )
 from local_pulse.pipeline.enrichment.workflow.types import (
     ArtifactKind,
+    ArtifactQuality,
     ArtifactSourceKind,
     CacheScope,
     MilestoneKey,
     ProjectionClassification,
-    QualityState,
     SelectionRole,
     SourceOfTruth,
+    StepKey,
     SubjectType,
-    WorkflowStep,
+    WorkflowStepDefinition,
 )
 
 __all__ = [
     "ArtifactKind",
+    "ArtifactQuality",
     "ArtifactSourceKind",
+    "ArtifactReuseMatch",
     "CacheScope",
-    "DEFAULT_BRANCH_KEY",
+    "DEFAULT_TARGET_SPEC",
     "MilestoneKey",
-    "PROJECTION_CLASSIFICATIONS",
     "ProjectionClassification",
-    "QualityState",
     "SelectionRole",
     "SourceOfTruth",
+    "StepKey",
     "SubjectType",
     "TargetSpec",
     "WORKFLOW_STEP_ORDER",
-    "WORKFLOW_STEPS",
-    "WorkflowStep",
+    "WORKFLOW_STEP_SEQUENCE",
+    "WorkflowStepDefinition",
     "build_default_target_spec",
-    "compute_cache_namespace_hash",
     "compute_step_revision_hash",
-    "get_workflow_step",
-    "step_revision_fingerprint",
+    "compute_target_spec_hash",
+    "get_step_definition",
+    "is_payload_reusable",
+    "resolve_step_semantic_inputs",
 ]

@@ -53,8 +53,9 @@ class EnrichedEntityStore:
                         poster_id, name, entity_type, confidence,
                         description, event_role, search_query,
                         social_media, spotify, soundcloud, google_places,
+                        workflow_subject_key,
                         enriched_at, enrichment_version
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), $12)
+                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), $13)
                     ON CONFLICT (poster_id, name, entity_type) DO UPDATE SET
                         confidence = EXCLUDED.confidence,
                         description = EXCLUDED.description,
@@ -64,6 +65,7 @@ class EnrichedEntityStore:
                         spotify = EXCLUDED.spotify,
                         soundcloud = EXCLUDED.soundcloud,
                         google_places = EXCLUDED.google_places,
+                        workflow_subject_key = COALESCE(EXCLUDED.workflow_subject_key, entities.workflow_subject_key),
                         enriched_at = EXCLUDED.enriched_at,
                         enrichment_version = EXCLUDED.enrichment_version,
                         updated_at = NOW()
@@ -79,5 +81,6 @@ class EnrichedEntityStore:
                 json.dumps(entity.get("spotify", {})),
                 json.dumps(entity.get("soundcloud", {})),
                 json.dumps(entity.get("google_places", {})),
+                entity.get("workflow_subject_key"),
                 ENRICHMENT_VERSION,
             )

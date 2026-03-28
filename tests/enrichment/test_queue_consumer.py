@@ -4,7 +4,7 @@ import pytest
 
 
 @pytest.mark.asyncio
-async def test_run_queue_consumer_initializes_migrates_and_starts_queue() -> None:
+async def test_run_queue_consumer_initializes_migrates_and_starts_workflow_runtime() -> None:
     from local_pulse.enrichment_worker import queue_consumer
 
     stop_event = MagicMock()
@@ -13,11 +13,12 @@ async def test_run_queue_consumer_initializes_migrates_and_starts_queue() -> Non
     dummy_worker = MagicMock()
     dummy_worker.initialize = AsyncMock()
     dummy_worker.run_startup_migrations = AsyncMock(return_value=("0001.sql",))
-    dummy_worker.start_job_queue = AsyncMock()
+    dummy_worker.start_workflow_runtime = AsyncMock()
     dummy_worker.shutdown = AsyncMock()
     dummy_worker.db_pool = MagicMock()
     dummy_worker.config = MagicMock()
     runner = MagicMock()
+    runner.runtime = MagicMock()
 
     with (
         patch.object(queue_consumer, "load_config", return_value=MagicMock()),
@@ -28,7 +29,7 @@ async def test_run_queue_consumer_initializes_migrates_and_starts_queue() -> Non
 
     dummy_worker.initialize.assert_awaited_once()
     dummy_worker.run_startup_migrations.assert_awaited_once()
-    dummy_worker.start_job_queue.assert_awaited_once_with(runner)
+    dummy_worker.start_workflow_runtime.assert_awaited_once_with(runner.runtime)
     dummy_worker.shutdown.assert_awaited_once()
 
 

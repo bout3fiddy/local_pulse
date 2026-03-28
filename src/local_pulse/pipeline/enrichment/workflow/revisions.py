@@ -1,50 +1,164 @@
-"""Stable hashing helpers for workflow revisions and cache namespaces."""
+"""Revision and reusability helpers for graph-backed enrichment."""
 
 from __future__ import annotations
 
-import hashlib
 import json
+from dataclasses import dataclass
+from hashlib import sha256
 from typing import Any
 
+from local_pulse.pipeline.enrichment.workflow.catalog import get_step_definition
 from local_pulse.pipeline.enrichment.workflow.spec import TargetSpec
+from local_pulse.pipeline.enrichment.workflow.types import StepKey
 
-_STEP_SPEC_FIELDS: dict[str, tuple[str, ...]] = {
-    "capture_source_snapshot": ("source_snapshot_revision", "ingestion_contract_revision"),
-    "build_scrape_bundle": ("scraper_revision", "scraper_schema_revision", "scraper_model"),
-    "run_vision": ("vision_prompt_revision", "vision_model_contract"),
-    "run_moderation": ("moderation_policy_revision",),
-    "extract_event_set": ("event_extraction_revision", "date_parser_revision"),
-    "build_context_document": ("context_builder_revision",),
-    "resolve_venue": ("venue_resolution_revision",),
-    "assemble_pre_enrichment_bundle": ("pre_enrichment_bundle_revision",),
-    "rank_entity_candidates": ("entity_ranker_revision", "title_filter_revision"),
-    "run_provider_result": (
+_STEP_SPEC_FIELDS: dict[StepKey, tuple[str, ...]] = {
+    StepKey.CAPTURE_SOURCE_SNAPSHOT: ("workflow_version", "source_snapshot_revision"),
+    StepKey.BUILD_SCRAPE_BUNDLE: ("workflow_version", "scrape_revision"),
+    StepKey.RUN_VISION: ("workflow_version", "vision_revision"),
+    StepKey.RUN_MODERATION: ("workflow_version", "moderation_revision"),
+    StepKey.EXTRACT_EVENT_SET: ("workflow_version", "vision_revision", "moderation_revision"),
+    StepKey.BUILD_CONTEXT_DOCUMENT: ("workflow_version", "context_revision"),
+    StepKey.RESOLVE_VENUE: ("workflow_version", "venue_revision"),
+    StepKey.ASSEMBLE_PRE_ENRICHMENT_BUNDLE: (
+        "workflow_version",
+        "vision_revision",
+        "moderation_revision",
+        "context_revision",
+        "venue_revision",
+    ),
+    StepKey.RANK_ENTITY_CANDIDATES: (
+        "workflow_version",
+        "entity_candidate_revision",
+    ),
+    StepKey.RUN_PROVIDER_RESULT: (
+        "workflow_version",
         "provider_matcher_revision",
         "provider_scorer_revision",
-        "provider_contracts",
-        "cache_policy",
     ),
-    "merge_resolved_entity": ("entity_validator_revision", "entity_merge_revision"),
-    "assemble_entity_set": ("entity_set_revision",),
-    "run_copywriter": ("copywriter_prompt_revision", "copywriter_schema_revision"),
-    "publish_compiled": ("publication_mapping_revision",),
+    StepKey.MERGE_RESOLVED_ENTITY: (
+        "workflow_version",
+        "merge_revision",
+    ),
+    StepKey.ASSEMBLE_ENTITY_SET: (
+        "workflow_version",
+        "merge_revision",
+    ),
+    StepKey.RUN_COPYWRITER: (
+        "workflow_version",
+        "compile_revision",
+        "copywriter_prompt_revision",
+    ),
 }
 
 
-def _normalize(value: Any) -> Any:
-    if isinstance(value, dict):
-        return {key: _normalize(value[key]) for key in sorted(value)}
-    if isinstance(value, tuple):
-        return [_normalize(item) for item in value]
-    if isinstance(value, list):
-        return [_normalize(item) for item in value]
-    return value
+def _stable_json(value: dict[str, Any]) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
 
 
-def step_revision_fingerprint(payload: dict[str, Any]) -> str:
-    normalized = _normalize(payload)
-    encoded = json.dumps(normalized, sort_keys=True, separators=(",", ":"), default=str)
-    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+def _stable_hash(value: dict[str, Any]) -> str:
+    return sha256(_stable_json(value).encode()).hexdigest()
+
+
+def step_revision_fingerprint(value: dict[str, Any]) -> str:
+    return _stable_hash(value)
+
+
+@dataclass(frozen=True)
+class ArtifactReuseMatch:
+    """Reusable match identity for semantic artifact reuse."""
+
+    subject_key: str
+    step_key: StepKey
+    step_revision_hash: str
+    dependency_fingerprint: str
+
+
+def compute_target_spec_hash(target_spec: TargetSpec) -> str:
+    return target_spec.target_spec_hash()
+
+
+def _coerce_step_key(step_key: StepKey | str) -> StepKey:
+    return step_key if isinstance(step_key, StepKey) else StepKey(step_key)
+
+
+def resolve_step_semantic_inputs(
+    step_key: StepKey | str,
+    target_spec: TargetSpec,
+    *,
+    provider_name: str | None = None,
+    semantic_inputs: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    resolved_step_key = _coerce_step_key(step_key)
+    payload: dict[str, Any] = {
+        "workflow_name": target_spec.workflow_name,
+        "step_key": resolved_step_key.value,
+    }
+    for field_name in _STEP_SPEC_FIELDS[resolved_step_key]:
+        payload[field_name] = getattr(target_spec, field_name)
+
+    if resolved_step_key is StepKey.RUN_PROVIDER_RESULT:
+        provider_key = provider_name or "default"
+        payload["provider_name"] = provider_key
+        payload["provider_contract"] = target_spec.provider_contracts.get(provider_key, "default")
+        payload["cache_namespace_hash"] = target_spec.cache_namespace_hash()
+    elif get_step_definition(resolved_step_key).advisory_cache_allowed:
+        payload["cache_namespace_hash"] = target_spec.cache_namespace_hash()
+
+    if semantic_inputs:
+        payload["semantic_inputs"] = semantic_inputs
+
+    return payload
+
+
+def compute_step_revision_hash(
+    step_key: StepKey | str,
+    target_spec: TargetSpec,
+    *,
+    provider_name: str | None = None,
+    semantic_inputs: dict[str, Any] | None = None,
+) -> str:
+    return _stable_hash(
+        resolve_step_semantic_inputs(
+            step_key,
+            target_spec,
+            provider_name=provider_name,
+            semantic_inputs=semantic_inputs,
+        )
+    )
+
+
+def build_reuse_match(
+    *,
+    subject_key: str,
+    step_key: StepKey,
+    step_revision_hash: str,
+    dependency_artifact_ids: list[str],
+) -> ArtifactReuseMatch:
+    dependency_fingerprint = sha256("|".join(sorted(dependency_artifact_ids)).encode()).hexdigest()
+    return ArtifactReuseMatch(
+        subject_key=subject_key,
+        step_key=step_key,
+        step_revision_hash=step_revision_hash,
+        dependency_fingerprint=dependency_fingerprint,
+    )
+
+
+def is_payload_reusable(step_key: StepKey, payload: dict[str, Any] | None) -> bool:
+    if payload is None:
+        return False
+
+    if step_key is StepKey.RUN_MODERATION:
+        return bool(payload.get("is_safe", False))
+
+    if step_key is StepKey.RUN_PROVIDER_RESULT:
+        if payload.get("filtered") or payload.get("low_quality"):
+            return False
+        return bool(payload.get("has_useful_content", False))
+
+    if step_key is StepKey.MERGE_RESOLVED_ENTITY:
+        return bool(payload.get("has_usable_entity", False))
+
+    return True
 
 
 def compute_cache_namespace_hash(
@@ -52,41 +166,17 @@ def compute_cache_namespace_hash(
     *,
     provider_name: str | None = None,
 ) -> str:
-    cache_payload = {
-        "provider_name": provider_name,
-        "cache_policy": target_spec.cache_policy,
-        "provider_contract": (
-            target_spec.provider_contracts.get(provider_name)
-            if provider_name
-            else target_spec.provider_contracts
-        ),
+    payload = {
+        "workflow_version": target_spec.workflow_version,
         "provider_matcher_revision": target_spec.provider_matcher_revision,
         "provider_scorer_revision": target_spec.provider_scorer_revision,
+        "merge_revision": target_spec.merge_revision,
+        "compile_revision": target_spec.compile_revision,
+        "provider_name": provider_name,
+        "provider_contract": None
+        if provider_name is None
+        else target_spec.provider_contracts.get(provider_name),
+        "cache_policy": target_spec.cache_policy,
         "semantic_config": target_spec.semantic_config,
     }
-    return step_revision_fingerprint(cache_payload)
-
-
-def compute_step_revision_hash(
-    step_key: str,
-    target_spec: TargetSpec,
-    *,
-    provider_name: str | None = None,
-    semantic_inputs: dict[str, Any] | None = None,
-) -> str:
-    fields = _STEP_SPEC_FIELDS.get(step_key, ())
-    payload = {
-        "step_key": step_key,
-        "target_spec": target_spec.semantic_subset(*fields),
-        "semantic_inputs": semantic_inputs or {},
-    }
-    if step_key == "run_provider_result":
-        payload["provider_name"] = provider_name
-        payload["provider_contract_revision"] = target_spec.provider_contracts.get(
-            provider_name or "", "provider_contract_v1"
-        )
-        payload["cache_namespace_hash"] = compute_cache_namespace_hash(
-            target_spec,
-            provider_name=provider_name,
-        )
     return step_revision_fingerprint(payload)

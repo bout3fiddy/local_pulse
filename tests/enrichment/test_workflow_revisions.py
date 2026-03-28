@@ -1,3 +1,6 @@
+from datetime import datetime, timezone
+from uuid import uuid4
+
 from local_pulse.pipeline.enrichment.workflow.revisions import (
     compute_cache_namespace_hash,
     compute_step_revision_hash,
@@ -50,3 +53,28 @@ def test_cache_namespace_hash_tracks_provider_semantics() -> None:
         updated,
         provider_name="instagram",
     )
+
+
+def test_step_revision_hash_accepts_non_json_primitives_in_semantic_inputs() -> None:
+    target_spec = build_default_target_spec()
+
+    first = compute_step_revision_hash(
+        "capture_source_snapshot",
+        target_spec,
+        semantic_inputs={
+            "poster_id": uuid4(),
+            "seen_at": datetime(2026, 3, 28, 20, 0, tzinfo=timezone.utc),
+        },
+    )
+    second = compute_step_revision_hash(
+        "capture_source_snapshot",
+        target_spec,
+        semantic_inputs={
+            "poster_id": uuid4(),
+            "seen_at": datetime(2026, 3, 28, 20, 0, tzinfo=timezone.utc),
+        },
+    )
+
+    assert isinstance(first, str)
+    assert len(first) == 64
+    assert first != second

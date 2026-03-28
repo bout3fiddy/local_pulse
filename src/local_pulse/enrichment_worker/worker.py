@@ -13,6 +13,7 @@ Design Decisions:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
     from local_pulse.pipeline.enrichment.config import WorkerConfig
     from local_pulse.pipeline.enrichment.job_queue import EnrichmentJobQueue
     from local_pulse.pipeline.enrichment.local_runner import LocalEnrichmentRunner
+    from local_pulse.pipeline.enrichment.workflow.runtime import WorkflowRuntime
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +77,8 @@ class EnrichmentWorker:
         self._db_pool_manager: DatabasePool | None = None
         self._poster_repository: PosterRepository | None = poster_repository
         self._job_queue: EnrichmentJobQueue | None = None
+        self._workflow_runtime: WorkflowRuntime | None = None
+        self._workflow_runtime_task: asyncio.Task[None] | None = None
         self.stats: dict[str, Any] = {
             "total_processed": 0,
             "successful": 0,
@@ -129,6 +133,14 @@ class EnrichmentWorker:
         self._job_queue = EnrichmentJobQueue(self.db_pool, runner)
         await self._job_queue.start()
 
+    async def start_workflow_runtime(self, runtime: WorkflowRuntime) -> None:
+        """Bootstrap the Absurd-backed workflow runtime."""
+        if self.db_pool is None:
+            raise RuntimeError("Worker not initialized - call initialize() first")
+        self._workflow_runtime = runtime
+        await self._workflow_runtime.initialize()
+        self._workflow_runtime_task = asyncio.create_task(self._workflow_runtime.start_worker())
+
     async def run_startup_migrations(self) -> tuple[str, ...]:
         """Apply repo migrations before the dedicated queue worker begins polling."""
         if self.db_pool is None:
@@ -146,6 +158,13 @@ class EnrichmentWorker:
         if self._job_queue is not None:
             await self._job_queue.stop()
             self._job_queue = None
+        if self._workflow_runtime is not None:
+            self._workflow_runtime.stop_worker()
+            if self._workflow_runtime_task is not None:
+                await self._workflow_runtime_task
+                self._workflow_runtime_task = None
+            await self._workflow_runtime.close()
+            self._workflow_runtime = None
         if self._db_pool_manager:
             await self._db_pool_manager.close()
             self._db_pool_manager = None

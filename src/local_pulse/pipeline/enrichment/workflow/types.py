@@ -1,6 +1,4 @@
-"""Typed workflow vocabulary shared by the graph, planner, and runtime."""
-
-from __future__ import annotations
+"""Workflow contract types for enrichment graph execution."""
 
 from dataclasses import dataclass, field
 from enum import Enum
@@ -34,16 +32,27 @@ class ArtifactKind(str, Enum):
     COPYWRITER_OUTPUT = "copywriter_output"
 
 
-class SourceOfTruth(str, Enum):
-    ARTIFACT = "artifact"
-    PROJECTION = "projection"
-
-
 class CacheScope(str, Enum):
     NONE = "none"
     POSTER = "poster"
-    POSTER_ENTITY = "poster_entity"
+    ENTITY = "entity"
     PROVIDER = "provider"
+
+
+class SourceOfTruth(str, Enum):
+    ARTIFACT_GRAPH = "artifact_graph"
+    ARTIFACT = "artifact_graph"
+    PROJECTION_PUBLICATION = "projection_publication"
+    PROJECTION = "projection_publication"
+    ADVISORY_CACHE = "advisory_cache"
+
+
+class ArtifactQuality(str, Enum):
+    SUCCESS = "success"
+    FILTERED = "filtered"
+    EMPTY = "empty"
+    LOW_QUALITY = "low_quality"
+    FAILED = "failed"
 
 
 class ArtifactSourceKind(str, Enum):
@@ -52,49 +61,51 @@ class ArtifactSourceKind(str, Enum):
     CACHE_SEED = "cache_seed"
 
 
-class QualityState(str, Enum):
-    SUCCESS = "success"
-    FILTERED = "filtered"
-    EMPTY = "empty"
-    LOW_QUALITY = "low_quality"
-    REJECTED = "rejected"
-
-
 class SelectionRole(str, Enum):
     CURRENT = "current"
     PROMOTED = "promoted"
 
 
+class StepKey(str, Enum):
+    CAPTURE_SOURCE_SNAPSHOT = "capture_source_snapshot"
+    BUILD_SCRAPE_BUNDLE = "build_scrape_bundle"
+    RUN_VISION = "run_vision"
+    RUN_MODERATION = "run_moderation"
+    EXTRACT_EVENT_SET = "extract_event_set"
+    BUILD_CONTEXT_DOCUMENT = "build_context_document"
+    RESOLVE_VENUE = "resolve_venue"
+    ASSEMBLE_PRE_ENRICHMENT_BUNDLE = "assemble_pre_enrichment_bundle"
+    RANK_ENTITY_CANDIDATES = "rank_entity_candidates"
+    RUN_PROVIDER_RESULT = "run_provider_result"
+    MERGE_RESOLVED_ENTITY = "merge_resolved_entity"
+    ASSEMBLE_ENTITY_SET = "assemble_entity_set"
+    RUN_COPYWRITER = "run_copywriter"
+    PUBLISH_PRE_ENRICHMENT = "publish_pre_enrichment"
+    PUBLISH_DEEP_ENRICHMENT = "publish_deep_enrichment"
+    PUBLISH_COMPILED = "publish_compiled"
+
+
 @dataclass(frozen=True)
-class ProjectionClassification:
-    """Maps mutable tables to explicit publication steps."""
+class WorkflowStepDefinition:
+    """Code-owned semantic contract for a workflow step."""
 
-    table_name: str
-    publication_step: str
-    description: str
-
-
-@dataclass(frozen=True)
-class WorkflowStep:
-    """Single workflow step definition."""
-
-    step_key: str
-    artifact_kind: ArtifactKind | None
+    step_key: StepKey
+    artifact_kind: ArtifactKind
     subject_type: SubjectType
     milestone_key: MilestoneKey
-    dependency_step_keys: tuple[str, ...] = ()
-    source_of_truth: SourceOfTruth = SourceOfTruth.ARTIFACT
+    dependency_steps: tuple[StepKey, ...] = ()
+    source_of_truth: SourceOfTruth = SourceOfTruth.ARTIFACT_GRAPH
     advisory_cache_allowed: bool = False
     cache_scope: CacheScope = CacheScope.NONE
     negative_cache_allowed: bool = False
-    source_tables: tuple[str, ...] = ()
-    projection_tables: tuple[str, ...] = ()
-    notes: tuple[str, ...] = ()
-    semantic_inputs: tuple[str, ...] = ()
-    reusable_quality_states: tuple[QualityState, ...] = field(
-        default_factory=lambda: (QualityState.SUCCESS,)
-    )
+    produces_artifact: bool = True
+    notes: tuple[str, ...] = field(default_factory=tuple)
 
-    @property
-    def produces_artifact(self) -> bool:
-        return self.artifact_kind is not None
+
+@dataclass(frozen=True)
+class ProjectionClassification:
+    """Explicit mapping of mutable table writes to workflow boundaries."""
+
+    table_name: str
+    publication_step: str
+    semantic_source_of_truth: bool = False

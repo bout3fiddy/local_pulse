@@ -1,228 +1,168 @@
-"""Workflow step catalog and mutable-projection classifications."""
-
-from __future__ import annotations
+"""Code-owned workflow step catalog for enrichment execution."""
 
 from local_pulse.pipeline.enrichment.workflow.types import (
     ArtifactKind,
     CacheScope,
     MilestoneKey,
     ProjectionClassification,
-    QualityState,
     SourceOfTruth,
+    StepKey,
     SubjectType,
-    WorkflowStep,
+    WorkflowStepDefinition,
 )
 
-WORKFLOW_STEP_ORDER: tuple[str, ...] = (
-    "capture_source_snapshot",
-    "build_scrape_bundle",
-    "run_vision",
-    "run_moderation",
-    "extract_event_set",
-    "build_context_document",
-    "resolve_venue",
-    "assemble_pre_enrichment_bundle",
-    "publish_pre_enrichment",
-    "rank_entity_candidates",
-    "run_provider_result",
-    "merge_resolved_entity",
-    "assemble_entity_set",
-    "publish_deep_enrichment",
-    "run_copywriter",
-    "publish_compiled",
-)
-
-WORKFLOW_STEPS: dict[str, WorkflowStep] = {
-    "capture_source_snapshot": WorkflowStep(
-        step_key="capture_source_snapshot",
+WORKFLOW_STEP_SEQUENCE: tuple[WorkflowStepDefinition, ...] = (
+    WorkflowStepDefinition(
+        step_key=StepKey.CAPTURE_SOURCE_SNAPSHOT,
         artifact_kind=ArtifactKind.SOURCE_SNAPSHOT,
         subject_type=SubjectType.POSTER,
         milestone_key=MilestoneKey.PRE_ENRICHMENT,
-        source_tables=("posters",),
-        notes=(
-            "Captures mutable poster metadata as the immutable lineage root.",
-            "Projection tables are not semantic sources of truth.",
-        ),
-        semantic_inputs=("source_snapshot_revision", "ingestion_contract_revision"),
+        notes=("Projection tables are never source snapshots.",),
     ),
-    "build_scrape_bundle": WorkflowStep(
-        step_key="build_scrape_bundle",
+    WorkflowStepDefinition(
+        step_key=StepKey.BUILD_SCRAPE_BUNDLE,
         artifact_kind=ArtifactKind.SCRAPE_BUNDLE,
         subject_type=SubjectType.POSTER,
         milestone_key=MilestoneKey.PRE_ENRICHMENT,
-        dependency_step_keys=("capture_source_snapshot",),
-        semantic_inputs=("scraper_revision", "scraper_model", "scraper_schema_revision"),
-        source_tables=("posters",),
+        dependency_steps=(StepKey.CAPTURE_SOURCE_SNAPSHOT,),
     ),
-    "run_vision": WorkflowStep(
-        step_key="run_vision",
+    WorkflowStepDefinition(
+        step_key=StepKey.RUN_VISION,
         artifact_kind=ArtifactKind.VISION_RESULT,
         subject_type=SubjectType.POSTER,
         milestone_key=MilestoneKey.PRE_ENRICHMENT,
-        dependency_step_keys=("capture_source_snapshot", "build_scrape_bundle"),
-        semantic_inputs=("vision_prompt_revision", "vision_model_contract"),
-        source_tables=("posters",),
+        dependency_steps=(StepKey.CAPTURE_SOURCE_SNAPSHOT, StepKey.BUILD_SCRAPE_BUNDLE),
     ),
-    "run_moderation": WorkflowStep(
-        step_key="run_moderation",
+    WorkflowStepDefinition(
+        step_key=StepKey.RUN_MODERATION,
         artifact_kind=ArtifactKind.MODERATION_RESULT,
         subject_type=SubjectType.POSTER,
         milestone_key=MilestoneKey.PRE_ENRICHMENT,
-        dependency_step_keys=("run_vision",),
-        semantic_inputs=("moderation_policy_revision",),
-        reusable_quality_states=(QualityState.SUCCESS, QualityState.REJECTED),
+        dependency_steps=(StepKey.RUN_VISION,),
+        notes=("Moderation rejections are durable but not reusable correctness inputs.",),
     ),
-    "extract_event_set": WorkflowStep(
-        step_key="extract_event_set",
+    WorkflowStepDefinition(
+        step_key=StepKey.EXTRACT_EVENT_SET,
         artifact_kind=ArtifactKind.EVENT_SET,
         subject_type=SubjectType.POSTER,
         milestone_key=MilestoneKey.PRE_ENRICHMENT,
-        dependency_step_keys=("run_vision",),
-        semantic_inputs=("event_extraction_revision", "date_parser_revision"),
+        dependency_steps=(StepKey.RUN_VISION, StepKey.RUN_MODERATION),
     ),
-    "build_context_document": WorkflowStep(
-        step_key="build_context_document",
+    WorkflowStepDefinition(
+        step_key=StepKey.BUILD_CONTEXT_DOCUMENT,
         artifact_kind=ArtifactKind.CONTEXT_DOCUMENT,
         subject_type=SubjectType.POSTER,
         milestone_key=MilestoneKey.PRE_ENRICHMENT,
-        dependency_step_keys=("run_vision", "build_scrape_bundle", "extract_event_set"),
-        semantic_inputs=("context_builder_revision",),
+        dependency_steps=(StepKey.RUN_VISION, StepKey.BUILD_SCRAPE_BUNDLE),
     ),
-    "resolve_venue": WorkflowStep(
-        step_key="resolve_venue",
+    WorkflowStepDefinition(
+        step_key=StepKey.RESOLVE_VENUE,
         artifact_kind=ArtifactKind.VENUE_RESOLUTION,
         subject_type=SubjectType.POSTER,
         milestone_key=MilestoneKey.PRE_ENRICHMENT,
-        dependency_step_keys=("run_vision", "capture_source_snapshot"),
-        semantic_inputs=("venue_resolution_revision",),
+        dependency_steps=(StepKey.RUN_VISION, StepKey.BUILD_CONTEXT_DOCUMENT),
         advisory_cache_allowed=False,
+        cache_scope=CacheScope.NONE,
     ),
-    "assemble_pre_enrichment_bundle": WorkflowStep(
-        step_key="assemble_pre_enrichment_bundle",
+    WorkflowStepDefinition(
+        step_key=StepKey.ASSEMBLE_PRE_ENRICHMENT_BUNDLE,
         artifact_kind=ArtifactKind.PRE_ENRICHMENT_BUNDLE,
         subject_type=SubjectType.POSTER,
         milestone_key=MilestoneKey.PRE_ENRICHMENT,
-        dependency_step_keys=(
-            "run_vision",
-            "run_moderation",
-            "extract_event_set",
-            "build_context_document",
-            "resolve_venue",
+        dependency_steps=(
+            StepKey.RUN_VISION,
+            StepKey.RUN_MODERATION,
+            StepKey.EXTRACT_EVENT_SET,
+            StepKey.BUILD_CONTEXT_DOCUMENT,
+            StepKey.RESOLVE_VENUE,
         ),
-        semantic_inputs=("pre_enrichment_bundle_revision",),
     ),
-    "publish_pre_enrichment": WorkflowStep(
-        step_key="publish_pre_enrichment",
-        artifact_kind=None,
-        subject_type=SubjectType.POSTER,
-        milestone_key=MilestoneKey.PRE_ENRICHMENT,
-        dependency_step_keys=("assemble_pre_enrichment_bundle",),
-        source_of_truth=SourceOfTruth.PROJECTION,
-        projection_tables=("vision_analysis", "events", "entities", "posters"),
-        notes=("Projection writes are replay-safe and idempotent.",),
-    ),
-    "rank_entity_candidates": WorkflowStep(
-        step_key="rank_entity_candidates",
+    WorkflowStepDefinition(
+        step_key=StepKey.RANK_ENTITY_CANDIDATES,
         artifact_kind=ArtifactKind.ENTITY_CANDIDATE_SET,
         subject_type=SubjectType.POSTER,
         milestone_key=MilestoneKey.DEEP_ENRICHMENT,
-        dependency_step_keys=("assemble_pre_enrichment_bundle",),
-        semantic_inputs=("entity_ranker_revision", "title_filter_revision"),
+        dependency_steps=(StepKey.ASSEMBLE_PRE_ENRICHMENT_BUNDLE,),
     ),
-    "run_provider_result": WorkflowStep(
-        step_key="run_provider_result",
+    WorkflowStepDefinition(
+        step_key=StepKey.RUN_PROVIDER_RESULT,
         artifact_kind=ArtifactKind.PROVIDER_RESULT,
         subject_type=SubjectType.POSTER_ENTITY_PROVIDER,
         milestone_key=MilestoneKey.DEEP_ENRICHMENT,
-        dependency_step_keys=("rank_entity_candidates", "build_context_document"),
+        dependency_steps=(StepKey.RANK_ENTITY_CANDIDATES,),
+        source_of_truth=SourceOfTruth.ARTIFACT_GRAPH,
         advisory_cache_allowed=True,
         cache_scope=CacheScope.PROVIDER,
         negative_cache_allowed=False,
-        semantic_inputs=(
-            "provider_contract_revision",
-            "provider_matcher_revision",
-            "provider_scorer_revision",
-            "cache_namespace_hash",
-        ),
-        reusable_quality_states=(QualityState.SUCCESS,),
+        notes=("Advisory cache can seed provider work but never bypass validation or merge.",),
     ),
-    "merge_resolved_entity": WorkflowStep(
-        step_key="merge_resolved_entity",
+    WorkflowStepDefinition(
+        step_key=StepKey.MERGE_RESOLVED_ENTITY,
         artifact_kind=ArtifactKind.RESOLVED_ENTITY,
         subject_type=SubjectType.POSTER_ENTITY,
         milestone_key=MilestoneKey.DEEP_ENRICHMENT,
-        dependency_step_keys=("rank_entity_candidates", "run_provider_result"),
-        semantic_inputs=("entity_validator_revision", "entity_merge_revision"),
-        reusable_quality_states=(QualityState.SUCCESS,),
+        dependency_steps=(StepKey.RUN_PROVIDER_RESULT,),
     ),
-    "assemble_entity_set": WorkflowStep(
-        step_key="assemble_entity_set",
+    WorkflowStepDefinition(
+        step_key=StepKey.ASSEMBLE_ENTITY_SET,
         artifact_kind=ArtifactKind.ENTITY_SET,
         subject_type=SubjectType.POSTER,
         milestone_key=MilestoneKey.DEEP_ENRICHMENT,
-        dependency_step_keys=("merge_resolved_entity",),
-        semantic_inputs=("entity_set_revision",),
+        dependency_steps=(StepKey.MERGE_RESOLVED_ENTITY,),
     ),
-    "publish_deep_enrichment": WorkflowStep(
-        step_key="publish_deep_enrichment",
-        artifact_kind=None,
-        subject_type=SubjectType.POSTER,
-        milestone_key=MilestoneKey.DEEP_ENRICHMENT,
-        dependency_step_keys=("assemble_entity_set",),
-        source_of_truth=SourceOfTruth.PROJECTION,
-        projection_tables=("entities", "posters"),
-    ),
-    "run_copywriter": WorkflowStep(
-        step_key="run_copywriter",
+    WorkflowStepDefinition(
+        step_key=StepKey.RUN_COPYWRITER,
         artifact_kind=ArtifactKind.COPYWRITER_OUTPUT,
         subject_type=SubjectType.POSTER,
         milestone_key=MilestoneKey.COMPILED,
-        dependency_step_keys=("build_context_document", "assemble_entity_set"),
-        semantic_inputs=("copywriter_prompt_revision", "copywriter_schema_revision"),
+        dependency_steps=(StepKey.BUILD_CONTEXT_DOCUMENT, StepKey.ASSEMBLE_ENTITY_SET),
     ),
-    "publish_compiled": WorkflowStep(
-        step_key="publish_compiled",
-        artifact_kind=None,
+    WorkflowStepDefinition(
+        step_key=StepKey.PUBLISH_PRE_ENRICHMENT,
+        artifact_kind=ArtifactKind.PRE_ENRICHMENT_BUNDLE,
+        subject_type=SubjectType.POSTER,
+        milestone_key=MilestoneKey.PRE_ENRICHMENT,
+        dependency_steps=(StepKey.ASSEMBLE_PRE_ENRICHMENT_BUNDLE,),
+        source_of_truth=SourceOfTruth.PROJECTION_PUBLICATION,
+        produces_artifact=False,
+    ),
+    WorkflowStepDefinition(
+        step_key=StepKey.PUBLISH_DEEP_ENRICHMENT,
+        artifact_kind=ArtifactKind.ENTITY_SET,
+        subject_type=SubjectType.POSTER,
+        milestone_key=MilestoneKey.DEEP_ENRICHMENT,
+        dependency_steps=(StepKey.ASSEMBLE_ENTITY_SET,),
+        source_of_truth=SourceOfTruth.PROJECTION_PUBLICATION,
+        produces_artifact=False,
+    ),
+    WorkflowStepDefinition(
+        step_key=StepKey.PUBLISH_COMPILED,
+        artifact_kind=ArtifactKind.COPYWRITER_OUTPUT,
         subject_type=SubjectType.POSTER,
         milestone_key=MilestoneKey.COMPILED,
-        dependency_step_keys=("run_copywriter",),
-        source_of_truth=SourceOfTruth.PROJECTION,
-        projection_tables=("events", "entities", "posters"),
-        notes=("Compiled publication is replay-safe and guarded against unsafe auto-promotion.",),
-    ),
-}
-
-PROJECTION_CLASSIFICATIONS: tuple[ProjectionClassification, ...] = (
-    ProjectionClassification(
-        table_name="vision_analysis",
-        publication_step="publish_pre_enrichment",
-        description="Current pre-enrichment projection published from the pre-enrichment bundle.",
-    ),
-    ProjectionClassification(
-        table_name="events",
-        publication_step="publish_compiled",
-        description="Mutable event surface derived from event_set and copywriter_output artifacts.",
-    ),
-    ProjectionClassification(
-        table_name="entities",
-        publication_step="publish_compiled",
-        description="Mutable entity surface derived from venue, entity_set, and compiled publication.",
-    ),
-    ProjectionClassification(
-        table_name="posters",
-        publication_step="publish_compiled",
-        description="Poster status, search blob, and timestamps remain mutable projections only.",
-    ),
-    ProjectionClassification(
-        table_name="entity_cache",
-        publication_step="run_provider_result",
-        description="Entity cache is advisory seed data only, never the semantic source of truth.",
+        dependency_steps=(StepKey.RUN_COPYWRITER,),
+        source_of_truth=SourceOfTruth.PROJECTION_PUBLICATION,
+        produces_artifact=False,
     ),
 )
 
+WORKFLOW_STEP_ORDER: tuple[str, ...] = tuple(step.step_key.value for step in WORKFLOW_STEP_SEQUENCE)
+WORKFLOW_STEPS = {step.step_key.value: step for step in WORKFLOW_STEP_SEQUENCE}
 
-def get_workflow_step(step_key: str) -> WorkflowStep:
-    try:
-        return WORKFLOW_STEPS[step_key]
-    except KeyError as exc:  # pragma: no cover - defensive guard
-        raise ValueError(f"Unknown workflow step: {step_key}") from exc
+PROJECTION_CLASSIFICATIONS: tuple[ProjectionClassification, ...] = (
+    ProjectionClassification(
+        table_name="vision_analysis", publication_step="publish_pre_enrichment"
+    ),
+    ProjectionClassification(table_name="events", publication_step="publish_compiled"),
+    ProjectionClassification(table_name="entities", publication_step="publish_compiled"),
+    ProjectionClassification(table_name="posters", publication_step="publish_compiled"),
+    ProjectionClassification(table_name="entity_cache", publication_step="run_provider_result"),
+)
+
+
+def get_step_definition(step_key: StepKey) -> WorkflowStepDefinition:
+    return WORKFLOW_STEPS[step_key.value]
+
+
+def get_workflow_step(step_key: str) -> WorkflowStepDefinition:
+    return WORKFLOW_STEPS[step_key]

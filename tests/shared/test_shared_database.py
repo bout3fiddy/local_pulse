@@ -135,6 +135,7 @@ async def test_database_pool_initialize_creates_pool() -> None:
     assert call_kwargs["max_size"] == MAX_POOL_SIZE
     assert call_kwargs["command_timeout"] == COMMAND_TIMEOUT
     assert call_kwargs["server_settings"]["application_name"] == APPLICATION_NAME
+    assert call_kwargs["server_settings"]["search_path"] == "public,extensions"
 
 
 @pytest.mark.asyncio

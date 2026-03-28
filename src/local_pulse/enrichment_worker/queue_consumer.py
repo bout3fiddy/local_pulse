@@ -35,13 +35,13 @@ async def run_queue_consumer(*, stop_event: asyncio.Event | None = None) -> None
         await worker.run_startup_migrations()
 
         runner = LocalEnrichmentRunner(worker.db_pool, worker.config)
-        await worker.start_job_queue(runner)
-        logger.info("Queue consumer ready")
+        await worker.start_workflow_runtime(runner.runtime)
+        logger.info("Workflow consumer ready")
         await stop_event.wait()
     finally:
         if worker is not None:
             await worker.shutdown()
-            logger.info("Queue consumer stopped")
+            logger.info("Workflow consumer stopped")
 
 
 def main() -> None:

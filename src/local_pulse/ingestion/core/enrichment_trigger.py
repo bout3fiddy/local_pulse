@@ -7,7 +7,6 @@ from typing import Any, Literal
 import asyncpg
 
 from local_pulse.ingestion.core.enrichment_status import fetch_poster_status
-from local_pulse.pipeline.enrichment.job_queue import SQL_ENQUEUE
 from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -20,21 +19,23 @@ class EnrichmentTrigger:
     db_pool: asyncpg.Pool
 
     async def trigger(self, poster_id: str) -> bool:
-        if self._resolve_execution_policy() == "queue":
-            return await self._enqueue_job(poster_id)
+        if self._resolve_execution_policy() == "spawn":
+            return await self._spawn_task(poster_id)
         return await self._run_sync_enrichment(poster_id)
 
-    def _resolve_execution_policy(self) -> Literal["sync", "queue"]:
-        return "sync" if settings.local_mode else "queue"
+    def _resolve_execution_policy(self) -> Literal["sync", "spawn"]:
+        return "sync" if settings.local_mode else "spawn"
 
-    async def _enqueue_job(self, poster_id: str) -> bool:
+    async def _spawn_task(self, poster_id: str) -> bool:
         try:
-            async with self.db_pool.acquire() as conn:
-                await conn.fetchval(SQL_ENQUEUE, poster_id)
-            logger.info("Enqueued enrichment job for poster %s", poster_id)
+            from local_pulse.pipeline.enrichment.local_runner import build_default_runner
+
+            runner = build_default_runner(self.db_pool)
+            await runner.spawn(poster_id, reason="ingestion_trigger")
+            logger.info("Spawned enrichment workflow for poster %s", poster_id)
             return True
         except Exception as exc:
-            logger.error("Failed to enqueue enrichment job for poster %s: %s", poster_id, exc)
+            logger.error("Failed to spawn enrichment workflow for poster %s: %s", poster_id, exc)
             return False
 
     async def _run_sync_enrichment(self, poster_id: str) -> bool:

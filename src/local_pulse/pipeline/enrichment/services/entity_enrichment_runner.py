@@ -151,7 +151,7 @@ class EntityEnrichmentRunner:
             "google_places": enriched_data.get("google_places", {}),
             "known_urls": enriched_data.get("known_urls", {}),
             "search_query": entity.get("search_query", entity["name"]),
-            "from_cache": enriched_data["from_cache"],
+            "from_cache": bool(enriched_data.get("from_cache", False)),
         }
 
     async def _enrich_with_cache(
