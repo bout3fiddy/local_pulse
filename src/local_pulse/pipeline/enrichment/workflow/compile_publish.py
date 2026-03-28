@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime, timezone
 from typing import Any
 
@@ -13,6 +14,8 @@ from local_pulse.pipeline.enrichment.repositories.copywriter_repository import (
     CopywriterRepository,
 )
 from local_pulse.pipeline.enrichment.workflow import MilestoneKey, SelectionRole, TargetSpec
+
+logger = logging.getLogger(__name__)
 
 
 class CompilePublisher:
@@ -89,8 +92,11 @@ class CompilePublisher:
                     json.dumps(entity.get("urls", [])),
                 )
                 if result == "UPDATE 0":
-                    raise ValueError(
-                        f"Missing entity projection row for workflow_subject_key={subject_key}"
+                    logger.warning(
+                        "No entity row for workflow_subject_key=%s (poster_id=%s) — "
+                        "entity may have been deduplicated during persistence",
+                        subject_key,
+                        poster_id,
                     )
 
             prepared_search_blob = self._copywriter_repository._prepare_search_blob(  # noqa: SLF001
