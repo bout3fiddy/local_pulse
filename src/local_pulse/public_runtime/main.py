@@ -87,8 +87,9 @@ def _origin_from_url(url: str | None) -> str | None:
 
 def _frontend_security_headers(_request: Request) -> dict[str, str]:
     """Return security headers for frontend runtime responses."""
+    auth_connect = settings.hanko_api_url or ""
     connect_src = (
-        "'self' blob: https://*.googleapis.com https://apis.google.com https://api.workos.com"
+        f"'self' blob: https://*.googleapis.com https://apis.google.com {auth_connect}".strip()
     )
     extra_connect_origins = list(
         dict.fromkeys(
@@ -122,7 +123,7 @@ def _frontend_security_headers(_request: Request) -> dict[str, str]:
             f"img-src {img_src}; "
             f"media-src {media_src}; "
             "frame-src https://open.spotify.com https://w.soundcloud.com https://soundcloud.com https://www.youtube.com "
-            "https://accounts.google.com https://authkit.workos.com; "
+            "https://accounts.google.com; "
             f"connect-src {connect_src} https://cdnjs.cloudflare.com https://maps.googleapis.com https://cdn.jsdelivr.net; "
             "font-src 'self' https://fonts.gstatic.com;"
         ),

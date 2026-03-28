@@ -120,7 +120,6 @@ def test_runtime_service_requirements_include_shared_auth_dependencies() -> None
     frontend_requirements = Path("services/public-runtime/requirements.txt").read_text()
     enrichment_requirements = Path("services/enrichment-worker/requirements.txt").read_text()
 
-    assert "workos" in frontend_requirements
     assert "joserfc" in frontend_requirements
     assert "joserfc" in enrichment_requirements
 

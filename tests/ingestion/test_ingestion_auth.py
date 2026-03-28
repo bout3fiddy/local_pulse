@@ -350,7 +350,7 @@ async def test_verify_upload_token_applies_allowlist(monkeypatch: pytest.MonkeyP
 @pytest.mark.asyncio
 async def test_get_current_user_rejects_invalid_token() -> None:
     with patch(
-        "local_pulse.shared.auth.verify_workos_token",
+        "local_pulse.shared.auth._verify_token",
         new_callable=AsyncMock,
         side_effect=ValueError("Invalid token"),
     ):

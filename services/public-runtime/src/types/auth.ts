@@ -6,10 +6,8 @@
  * Auth configuration from /api/auth/config endpoint.
  */
 export interface AuthConfig {
-  provider: 'workos';
-  workos_client_id: string | null;
-  redirect_uri: string | null;
-  session_cookie_present?: boolean;
+  provider: string;
+  provider_config: Record<string, unknown>;
   auth_bypass?: boolean;
   auth_bypass_user?: {
     id: string;
@@ -19,7 +17,7 @@ export interface AuthConfig {
 }
 
 /**
- * WorkOS user representation (subset of WorkOS User object).
+ * Authenticated user.
  */
 export interface AuthUser {
   id: string;

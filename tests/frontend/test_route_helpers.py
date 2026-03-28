@@ -17,9 +17,9 @@ from local_pulse.public_runtime.api._route_helpers import (
     require_user_id,
     run_timed_json_route,
 )
-from local_pulse.shared.workos_auth import (
-    WorkOSAuthInfrastructureError,
-    WorkOSTokenValidationError,
+from local_pulse.shared.auth_provider import (
+    AuthInfrastructureError,
+    TokenValidationError,
 )
 
 
@@ -166,7 +166,7 @@ async def test_resolve_runtime_user_from_token_raises_500_for_auth_db_failures(
 
 
 @pytest.mark.asyncio
-async def test_resolve_runtime_user_from_token_raises_500_for_workos_infra_failures(
+async def test_resolve_runtime_user_from_token_raises_500_for_auth_infra_failures(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from local_pulse.public_runtime.api import _route_helpers
@@ -174,7 +174,7 @@ async def test_resolve_runtime_user_from_token_raises_500_for_workos_infra_failu
     monkeypatch.setattr(
         _route_helpers,
         "resolve_user_from_access_token",
-        AsyncMock(side_effect=WorkOSAuthInfrastructureError("jwks timeout")),
+        AsyncMock(side_effect=AuthInfrastructureError("jwks timeout")),
     )
 
     with pytest.raises(HTTPException) as exc_info:
@@ -193,7 +193,7 @@ async def test_resolve_runtime_user_from_token_keeps_invalid_tokens_as_401(
     monkeypatch.setattr(
         _route_helpers,
         "resolve_user_from_access_token",
-        AsyncMock(side_effect=WorkOSTokenValidationError("Invalid iss claim")),
+        AsyncMock(side_effect=TokenValidationError("Invalid iss claim")),
     )
 
     with pytest.raises(HTTPException) as exc_info:

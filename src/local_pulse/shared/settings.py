@@ -769,41 +769,23 @@ class Settings(BaseSettings):
     )
 
     # ---------------------------------------------------------------------
-    # WorkOS AuthKit configuration
+    # Auth provider configuration
     # ---------------------------------------------------------------------
 
-    workos_api_key: str | None = Field(
-        default_factory=lambda: get_secret("WORKOS_API_KEY"),
-        description="WorkOS API key (secret, server-side only).",
+    auth_provider: str = Field(
+        default="hanko",
+        validation_alias="AUTH_PROVIDER",
+        description="Auth provider identifier (e.g. 'hanko').",
     )
-    workos_client_id: str | None = Field(
+    hanko_api_url: str | None = Field(
         default=None,
-        validation_alias="WORKOS_CLIENT_ID",
-        description="WorkOS client ID for AuthKit.",
-    )
-    workos_cookie_password: str | None = Field(
-        default_factory=lambda: get_secret("WORKOS_COOKIE_PASSWORD"),
-        description="32-char password for sealing WorkOS session cookies.",
-    )
-    workos_redirect_uri: str | None = Field(
-        default=None,
-        validation_alias="WORKOS_REDIRECT_URI",
-        description="WorkOS OAuth callback URI.",
-    )
-    workos_token_issuer: str | None = Field(
-        default=None,
-        validation_alias="WORKOS_TOKEN_ISSUER",
-        description="Optional expected issuer for WorkOS AuthKit access tokens.",
+        validation_alias="HANKO_API_URL",
+        description="Hanko API URL (e.g. 'https://<uuid>.hanko.io').",
     )
 
-    @field_validator(
-        "workos_client_id",
-        "workos_redirect_uri",
-        "workos_token_issuer",
-        mode="before",
-    )
+    @field_validator("auth_provider", "hanko_api_url", mode="before")
     @classmethod
-    def _normalize_workos_auth_strings(cls, value: object) -> object:
+    def _normalize_auth_provider_strings(cls, value: object) -> object:
         return _strip_wrapping_quotes(value)
 
     # ---------------------------------------------------------------------
@@ -992,11 +974,8 @@ class Settings(BaseSettings):
                 auth_bypass_user_email=self.auth_bypass_user_email,
                 auth_bypass_user_id=self.auth_bypass_user_id,
                 auth_bypass_token=self.auth_bypass_token,
-                workos_api_key=self.workos_api_key,
-                workos_client_id=self.workos_client_id,
-                workos_cookie_password=self.workos_cookie_password,
-                workos_redirect_uri=self.workos_redirect_uri,
-                workos_token_issuer=self.workos_token_issuer,
+                auth_provider=self.auth_provider,
+                hanko_api_url=self.hanko_api_url,
             ),
             media=MediaDomain(
                 avatar_bucket_name=self.avatar_bucket_name,

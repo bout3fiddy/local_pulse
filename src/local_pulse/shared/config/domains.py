@@ -125,11 +125,8 @@ class AuthDomain(BaseModel):
     auth_bypass_user_email: str
     auth_bypass_user_id: str
     auth_bypass_token: str
-    workos_api_key: str | None
-    workos_client_id: str | None
-    workos_cookie_password: str | None
-    workos_redirect_uri: str | None
-    workos_token_issuer: str | None
+    auth_provider: str
+    hanko_api_url: str | None
 
 
 class MediaDomain(BaseModel):
