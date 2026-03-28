@@ -31,7 +31,10 @@ class EnrichmentTrigger:
             from local_pulse.pipeline.enrichment.local_runner import build_default_runner
 
             runner = build_default_runner(self.db_pool)
-            await runner.spawn(poster_id, reason="ingestion_trigger")
+            try:
+                await runner.spawn(poster_id, reason="ingestion_trigger")
+            finally:
+                await runner.runtime.close()
             logger.info("Spawned enrichment workflow for poster %s", poster_id)
             return True
         except Exception as exc:

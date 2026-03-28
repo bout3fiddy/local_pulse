@@ -2,7 +2,6 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from local_pulse.pipeline.enrichment.workflow.revisions import (
-    compute_cache_namespace_hash,
     compute_step_revision_hash,
 )
 from local_pulse.pipeline.enrichment.workflow.spec import TargetSpec, build_default_target_spec
@@ -36,22 +35,6 @@ def test_compile_revision_changes_only_compile_boundary() -> None:
     assert compute_step_revision_hash("run_copywriter", base) != compute_step_revision_hash(
         "run_copywriter",
         updated,
-    )
-
-
-def test_cache_namespace_hash_tracks_provider_semantics() -> None:
-    base = build_default_target_spec()
-    updated = TargetSpec(
-        **{
-            **base.to_dict(),
-            "provider_contracts": {"instagram": "contract-v2"},
-            "cache_policy": {"bypass": ["soundcloud"]},
-        }
-    )
-
-    assert compute_cache_namespace_hash(base, provider_name="instagram") != compute_cache_namespace_hash(
-        updated,
-        provider_name="instagram",
     )
 
 

@@ -2,7 +2,6 @@ from local_pulse.pipeline.enrichment.workflow.catalog import (
     PROJECTION_CLASSIFICATIONS,
     WORKFLOW_STEP_ORDER,
     WORKFLOW_STEPS,
-    get_workflow_step,
 )
 from local_pulse.pipeline.enrichment.workflow.types import (
     ArtifactKind,
@@ -20,7 +19,7 @@ def test_catalog_contains_expected_steps_in_order() -> None:
 
 
 def test_run_provider_result_contract_is_explicit() -> None:
-    step = get_workflow_step("run_provider_result")
+    step = WORKFLOW_STEPS["run_provider_result"]
 
     assert step.artifact_kind == ArtifactKind.PROVIDER_RESULT
     assert step.subject_type == SubjectType.POSTER_ENTITY_PROVIDER
@@ -48,7 +47,7 @@ def test_projection_writes_are_explicitly_classified() -> None:
 
 def test_projection_steps_are_not_semantic_sources_of_truth() -> None:
     for step_key in ("publish_pre_enrichment", "publish_deep_enrichment", "publish_compiled"):
-        step = get_workflow_step(step_key)
+        step = WORKFLOW_STEPS[step_key]
         assert step.source_of_truth == SourceOfTruth.PROJECTION_PUBLICATION
         assert step.produces_artifact is False
 

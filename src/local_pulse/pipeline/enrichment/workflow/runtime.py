@@ -48,6 +48,8 @@ class WorkflowRuntime:
                 reason=params.get("reason", "absurd"),
                 lineage_id=params.get("lineage_id"),
             )
+            if not result.success:
+                raise RuntimeError(result.final_error or "workflow execution failed")
             return result.to_dict()
 
         self._registered = True

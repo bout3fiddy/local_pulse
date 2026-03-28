@@ -46,6 +46,9 @@ _STEP_SPEC_FIELDS: dict[StepKey, tuple[str, ...]] = {
         "compile_revision",
         "copywriter_prompt_revision",
     ),
+    StepKey.PUBLISH_PRE_ENRICHMENT: ("workflow_version",),
+    StepKey.PUBLISH_DEEP_ENRICHMENT: ("workflow_version",),
+    StepKey.PUBLISH_COMPILED: ("workflow_version",),
 }
 
 
@@ -115,24 +118,3 @@ def is_payload_reusable(step_key: StepKey, payload: dict[str, Any] | None) -> bo
         return bool(payload.get("has_usable_entity", False))
 
     return True
-
-
-def compute_cache_namespace_hash(
-    target_spec: TargetSpec,
-    *,
-    provider_name: str | None = None,
-) -> str:
-    payload = {
-        "workflow_version": target_spec.workflow_version,
-        "provider_matcher_revision": target_spec.provider_matcher_revision,
-        "provider_scorer_revision": target_spec.provider_scorer_revision,
-        "merge_revision": target_spec.merge_revision,
-        "compile_revision": target_spec.compile_revision,
-        "provider_name": provider_name,
-        "provider_contract": None
-        if provider_name is None
-        else target_spec.provider_contracts.get(provider_name),
-        "cache_policy": target_spec.cache_policy,
-        "semantic_config": target_spec.semantic_config,
-    }
-    return stable_hash(payload)

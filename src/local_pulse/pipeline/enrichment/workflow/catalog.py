@@ -162,7 +162,3 @@ PROJECTION_CLASSIFICATIONS: tuple[ProjectionClassification, ...] = (
 
 def get_step_definition(step_key: StepKey) -> WorkflowStepDefinition:
     return WORKFLOW_STEPS[step_key.value]
-
-
-def get_workflow_step(step_key: str) -> WorkflowStepDefinition:
-    return WORKFLOW_STEPS[step_key]

@@ -184,7 +184,10 @@ class GraphStepExecutor:
         if not recompute_from_step:
             return False
 
-        forced_index = WORKFLOW_STEP_ORDER.index(recompute_from_step)
+        try:
+            forced_index = WORKFLOW_STEP_ORDER.index(recompute_from_step)
+        except ValueError:
+            return False
         return WORKFLOW_STEP_ORDER.index(step_key.value) >= forced_index
 
     @staticmethod
