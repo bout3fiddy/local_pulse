@@ -2,16 +2,10 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
-from hashlib import sha256
 from typing import Any
 
-
-def _stable_hash(payload: dict[str, Any]) -> str:
-    return sha256(
-        json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode()
-    ).hexdigest()
+from local_pulse.pipeline.enrichment.workflow._hashing import stable_hash
 
 
 @dataclass(frozen=True)
@@ -68,7 +62,7 @@ class TargetSpec:
         }
 
     def target_spec_hash(self) -> str:
-        return _stable_hash(self.to_dict())
+        return stable_hash(self.to_dict())
 
     def cache_namespace_hash(self) -> str:
         cache_payload = {
@@ -81,13 +75,7 @@ class TargetSpec:
             "semantic_config": self.semantic_config,
             "cache_policy": self.cache_policy,
         }
-        return _stable_hash(cache_payload)
-
-    def as_dict(self) -> dict[str, Any]:
-        return self.to_dict()
-
-
-DEFAULT_TARGET_SPEC = TargetSpec()
+        return stable_hash(cache_payload)
 
 
 def build_default_target_spec() -> TargetSpec:

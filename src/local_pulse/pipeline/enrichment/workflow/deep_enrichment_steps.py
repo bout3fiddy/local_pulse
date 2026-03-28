@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from local_pulse.pipeline.enrichment.graph import EnrichmentArtifact, PublicationService
@@ -27,6 +27,15 @@ from local_pulse.pipeline.enrichment.workflow.executor import (
     ArtifactComputation,
     GraphStepExecutor,
 )
+
+
+@dataclass(frozen=True)
+class ProviderResultPayload:
+    """Lightweight carrier for provider result data used by _apply_provider_result."""
+
+    provider_name: str
+    provider_data: dict[str, Any] = field(default_factory=dict)
+    description: str | None = None
 
 
 @dataclass(frozen=True)
@@ -78,10 +87,18 @@ class DeepEnrichmentWorkflow:
             ),
         )
 
-        candidates = candidate_artifact.artifact.payload_json.get("entities", [])
+        candidate_payload = candidate_artifact.artifact.payload_json
+        candidates = candidate_payload.get("entities", [])
         provider_artifacts_by_entity: dict[str, list[EnrichmentArtifact]] = {
             str(entity["workflow_subject_key"]): [] for entity in candidates
         }
+
+        # Pre-computed context shared across all candidates (avoids per-candidate re-extraction)
+        shared_context = self._build_shared_context(
+            source_snapshot=source_snapshot.payload_json,
+            search_context=candidate_payload.get("search_context"),
+            region=candidate_payload.get("region"),
+        )
 
         for candidate in candidates:
             entity_subject_key = str(candidate["workflow_subject_key"])
@@ -89,9 +106,7 @@ class DeepEnrichmentWorkflow:
                 str(candidate.get("entity_type") or "")
             )
             provider_payload = self._build_provider_payload(
-                candidate,
-                source_snapshot=source_snapshot.payload_json,
-                vision_result=vision_result.payload_json.get("vision_result", {}),
+                candidate, shared_context=shared_context
             )
             for provider in providers:
                 try:
@@ -183,35 +198,33 @@ class DeepEnrichmentWorkflow:
             }
         )
 
-    def _build_provider_payload(
+    def _build_shared_context(
         self,
-        candidate: dict[str, Any],
         *,
         source_snapshot: dict[str, Any],
-        vision_result: dict[str, Any],
-    ) -> dict[str, Any]:
-        search_context, _event_location, _event_title, _performers = (
-            self._processor._extract_event_context(  # noqa: SLF001
-                vision_result
-            )
-        )
-        region = self._processor._extract_region(  # noqa: SLF001
-            source_snapshot.get("location_hint"),
-            region_code=source_snapshot.get("region"),
-        )
-        enrichment_context = EnrichmentContext(
-            region=region,
+        search_context: str | None,
+        region: str | None,
+    ) -> EnrichmentContext:
+        return EnrichmentContext(
+            region=region or "",
             location_hint=source_snapshot.get("location_hint"),
             user_provided_urls=list(source_snapshot.get("user_urls") or []),
             poster_id=str(source_snapshot.get("poster_id") or ""),
             run_id=f"provider:{source_snapshot.get('poster_id')}",
             stage=self._processor.stage_name,
             force=self._target_spec.bypass_advisory_cache,
-            search_context=search_context,
+            search_context=search_context or "",
         )
+
+    def _build_provider_payload(
+        self,
+        candidate: dict[str, Any],
+        *,
+        shared_context: EnrichmentContext,
+    ) -> dict[str, Any]:
         return self._processor._enrichment_runner._build_provider_payload(  # noqa: SLF001
             candidate,
-            context=enrichment_context,
+            context=shared_context,
         )
 
     async def _run_provider(
@@ -273,15 +286,11 @@ class DeepEnrichmentWorkflow:
             self._processor._enrichment_runner._apply_provider_result(  # noqa: SLF001
                 enriched_state,
                 descriptions,
-                type(
-                    "ProviderResult",
-                    (),
-                    {
-                        "provider_name": provider_name,
-                        "provider_data": provider_data,
-                        "description": payload.get("description"),
-                    },
-                )(),
+                ProviderResultPayload(
+                    provider_name=provider_name,
+                    provider_data=provider_data,
+                    description=payload.get("description"),
+                ),
             )
         enriched_state["description"] = self._processor._enrichment_runner._select_description(  # noqa: SLF001
             descriptions

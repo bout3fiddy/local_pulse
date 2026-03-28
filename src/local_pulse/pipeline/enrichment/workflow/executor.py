@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import inspect
-import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -20,6 +20,7 @@ from local_pulse.pipeline.enrichment.workflow import (
     compute_step_revision_hash,
     get_step_definition,
 )
+from local_pulse.pipeline.enrichment.workflow._hashing import stable_hash
 
 
 @dataclass(frozen=True)
@@ -143,11 +144,16 @@ class GraphStepExecutor:
                 payload_json=computed.payload_json,
                 metadata_json=computed.metadata_json,
             )
-            for dependency_artifact in dependency_artifacts:
-                await self._repository.attach_dependency_edge(
-                    artifact_id=artifact.artifact_id,
-                    dependency_artifact_id=dependency_artifact.artifact_id,
-                    edge_role="depends_on",
+            if dependency_artifacts:
+                await asyncio.gather(
+                    *(
+                        self._repository.attach_dependency_edge(
+                            artifact_id=artifact.artifact_id,
+                            dependency_artifact_id=dep.artifact_id,
+                            edge_role="depends_on",
+                        )
+                        for dep in dependency_artifacts
+                    )
                 )
             await self._repository.complete_step_attempt(
                 attempt.attempt_id,
@@ -188,10 +194,4 @@ class GraphStepExecutor:
 
     @staticmethod
     def _content_hash(payload_json: dict[str, Any]) -> str:
-        stable = json.dumps(
-            payload_json,
-            sort_keys=True,
-            separators=(",", ":"),
-            default=str,
-        ).encode("utf-8")
-        return hashlib.sha256(stable).hexdigest()
+        return stable_hash(payload_json)

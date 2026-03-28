@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import json
-from dataclasses import dataclass
-from hashlib import sha256
 from typing import Any
 
+from local_pulse.pipeline.enrichment.workflow._hashing import stable_hash
 from local_pulse.pipeline.enrichment.workflow.catalog import get_step_definition
 from local_pulse.pipeline.enrichment.workflow.spec import TargetSpec
 from local_pulse.pipeline.enrichment.workflow.types import StepKey
@@ -51,32 +49,6 @@ _STEP_SPEC_FIELDS: dict[StepKey, tuple[str, ...]] = {
 }
 
 
-def _stable_json(value: dict[str, Any]) -> str:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
-
-
-def _stable_hash(value: dict[str, Any]) -> str:
-    return sha256(_stable_json(value).encode()).hexdigest()
-
-
-def step_revision_fingerprint(value: dict[str, Any]) -> str:
-    return _stable_hash(value)
-
-
-@dataclass(frozen=True)
-class ArtifactReuseMatch:
-    """Reusable match identity for semantic artifact reuse."""
-
-    subject_key: str
-    step_key: StepKey
-    step_revision_hash: str
-    dependency_fingerprint: str
-
-
-def compute_target_spec_hash(target_spec: TargetSpec) -> str:
-    return target_spec.target_spec_hash()
-
-
 def _coerce_step_key(step_key: StepKey | str) -> StepKey:
     return step_key if isinstance(step_key, StepKey) else StepKey(step_key)
 
@@ -117,29 +89,13 @@ def compute_step_revision_hash(
     provider_name: str | None = None,
     semantic_inputs: dict[str, Any] | None = None,
 ) -> str:
-    return _stable_hash(
+    return stable_hash(
         resolve_step_semantic_inputs(
             step_key,
             target_spec,
             provider_name=provider_name,
             semantic_inputs=semantic_inputs,
         )
-    )
-
-
-def build_reuse_match(
-    *,
-    subject_key: str,
-    step_key: StepKey,
-    step_revision_hash: str,
-    dependency_artifact_ids: list[str],
-) -> ArtifactReuseMatch:
-    dependency_fingerprint = sha256("|".join(sorted(dependency_artifact_ids)).encode()).hexdigest()
-    return ArtifactReuseMatch(
-        subject_key=subject_key,
-        step_key=step_key,
-        step_revision_hash=step_revision_hash,
-        dependency_fingerprint=dependency_fingerprint,
     )
 
 
@@ -179,4 +135,4 @@ def compute_cache_namespace_hash(
         "cache_policy": target_spec.cache_policy,
         "semantic_config": target_spec.semantic_config,
     }
-    return step_revision_fingerprint(payload)
+    return stable_hash(payload)

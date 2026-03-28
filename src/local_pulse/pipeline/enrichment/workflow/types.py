@@ -41,9 +41,7 @@ class CacheScope(str, Enum):
 
 class SourceOfTruth(str, Enum):
     ARTIFACT_GRAPH = "artifact_graph"
-    ARTIFACT = "artifact_graph"
     PROJECTION_PUBLICATION = "projection_publication"
-    PROJECTION = "projection_publication"
     ADVISORY_CACHE = "advisory_cache"
 
 

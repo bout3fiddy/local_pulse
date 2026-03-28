@@ -17,7 +17,7 @@ def test_build_search_blob_accepts_json_string_venue_data() -> None:
             ],
             "entities": [],
         },
-        venue_data='{"name":"TivoliVredenburg","address":"Vredenburgkade 11, Utrecht"}',
+        venue_data={"name": "TivoliVredenburg", "address": "Vredenburgkade 11, Utrecht"},
         event_data={
             "title": "Pitou",
             "genre_tags": ["folk"],

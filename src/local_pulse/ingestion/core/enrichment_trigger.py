@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class EnrichmentTrigger:
-    """Trigger enrichment via Postgres job queue or synchronous local pipeline."""
+    """Trigger enrichment via Absurd task spawn or synchronous local pipeline."""
 
     db_pool: asyncpg.Pool
 

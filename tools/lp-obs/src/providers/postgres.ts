@@ -1180,90 +1180,88 @@ async function executeWorkflowLog(
         return null;
       }
 
-      const steps = await client<WorkflowStepRow>`
-        select
-          step_key,
-          subject_key as workflow_subject_key,
-          status,
-          source_kind,
-          artifact_id,
-          error_code,
-          error_message,
-          metadata_json,
-          started_at,
-          finished_at
-        from enrichment_step_attempts
-        where lineage_id = ${lineage.lineage_id}
-        order by started_at asc, attempt_id asc
-      `;
-
-      const artifacts = await client<WorkflowArtifactRow>`
-        select
-          artifact_id,
-          artifact_kind,
-          subject_key as workflow_subject_key,
-          quality_state,
-          source_kind,
-          content_hash,
-          payload_json,
-          metadata_json,
-          created_at
-        from enrichment_artifacts
-        where producer_lineage_id = ${lineage.lineage_id}
-        order by created_at asc, artifact_id asc
-      `;
-
-      const publications = await client<WorkflowPublicationRow>`
-        select
-          publication_id,
-          milestone_key,
-          selection_role,
-          source_artifact_id,
-          idempotency_key,
-          payload_json,
-          created_at
-        from enrichment_publications
-        where lineage_id = ${lineage.lineage_id}
-        order by created_at asc, publication_id asc
-      `;
-
-      const [poster] = await client<WorkflowPosterRow>`
-        select
-          poster_id,
-          status,
-          vision_status,
-          created_at,
-          compiled_at,
-          enriched_at
-        from posters
-        where poster_id = ${lineage.poster_id}
-        limit 1
-      `;
-
-      const events = await client<WorkflowEventRow>`
-        select
-          title,
-          event_datetime,
-          location,
-          performers,
-          genre_tags,
-          vibe_tags,
-          type_tags
-        from events
-        where poster_id = ${lineage.poster_id}
-        order by event_id asc
-      `;
-
-      const entities = await client<WorkflowEntityRow>`
-        select
-          workflow_subject_key,
-          name,
-          entity_type,
-          description
-        from entities
-        where poster_id = ${lineage.poster_id}
-        order by workflow_subject_key asc nulls last, name asc
-      `;
+      const [steps, artifacts, publications, posterRows, events, entities] = await Promise.all([
+        client<WorkflowStepRow>`
+          select
+            step_key,
+            subject_key as workflow_subject_key,
+            status,
+            source_kind,
+            artifact_id,
+            error_code,
+            error_message,
+            metadata_json,
+            started_at,
+            finished_at
+          from enrichment_step_attempts
+          where lineage_id = ${lineage.lineage_id}
+          order by started_at asc, attempt_id asc
+        `,
+        client<WorkflowArtifactRow>`
+          select
+            artifact_id,
+            artifact_kind,
+            subject_key as workflow_subject_key,
+            quality_state,
+            source_kind,
+            content_hash,
+            payload_json,
+            metadata_json,
+            created_at
+          from enrichment_artifacts
+          where producer_lineage_id = ${lineage.lineage_id}
+          order by created_at asc, artifact_id asc
+        `,
+        client<WorkflowPublicationRow>`
+          select
+            publication_id,
+            milestone_key,
+            selection_role,
+            source_artifact_id,
+            idempotency_key,
+            payload_json,
+            created_at
+          from enrichment_publications
+          where lineage_id = ${lineage.lineage_id}
+          order by created_at asc, publication_id asc
+        `,
+        client<WorkflowPosterRow>`
+          select
+            poster_id,
+            status,
+            vision_status,
+            created_at,
+            compiled_at,
+            enriched_at
+          from posters
+          where poster_id = ${lineage.poster_id}
+          limit 1
+        `,
+        client<WorkflowEventRow>`
+          select
+            title,
+            event_datetime,
+            location,
+            performers,
+            genre_tags,
+            vibe_tags,
+            type_tags
+          from events
+          where poster_id = ${lineage.poster_id}
+          order by event_id asc
+        `,
+        client<WorkflowEntityRow>`
+          select
+            workflow_subject_key,
+            name,
+            entity_type,
+            description
+          from entities
+          where poster_id = ${lineage.poster_id}
+          order by workflow_subject_key asc nulls last, name asc
+        `,
+      ]);
+      const poster = posterRows[0];
 
       const artifactById = new Map(artifacts.map((artifact) => [artifact.artifact_id, artifact]));
       const entries: WorkflowLogEntry[] = [

@@ -39,6 +39,18 @@ RETURNING *
 """
 
 
+def _selection_from_row(row: dict) -> EnrichmentSelection:
+    return EnrichmentSelection(
+        selection_id=str(row["selection_id"]),
+        poster_id=str(row["poster_id"]),
+        milestone_key=MilestoneKey(str(row["milestone_key"])),
+        role=SelectionRole(str(row["role"])),
+        lineage_id=str(row["lineage_id"]),
+        artifact_id=str(row["artifact_id"]),
+        is_active=bool(row["is_active"]),
+    )
+
+
 class SelectionService:
     """Manage current and promoted selectors on top of graph records."""
 
@@ -62,15 +74,7 @@ class SelectionService:
         )
         if row is None:
             return None
-        return EnrichmentSelection(
-            selection_id=str(row["selection_id"]),
-            poster_id=str(row["poster_id"]),
-            milestone_key=MilestoneKey(str(row["milestone_key"])),
-            role=SelectionRole(str(row["role"])),
-            lineage_id=str(row["lineage_id"]),
-            artifact_id=str(row["artifact_id"]),
-            is_active=bool(row["is_active"]),
-        )
+        return _selection_from_row(row)
 
     async def supersede_selection(
         self,
@@ -108,12 +112,4 @@ class SelectionService:
             conn=conn,
         )
         assert row is not None
-        return EnrichmentSelection(
-            selection_id=str(row["selection_id"]),
-            poster_id=str(row["poster_id"]),
-            milestone_key=MilestoneKey(str(row["milestone_key"])),
-            role=SelectionRole(str(row["role"])),
-            lineage_id=str(row["lineage_id"]),
-            artifact_id=str(row["artifact_id"]),
-            is_active=bool(row["is_active"]),
-        )
+        return _selection_from_row(row)

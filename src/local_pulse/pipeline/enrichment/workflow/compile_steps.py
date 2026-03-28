@@ -156,13 +156,12 @@ class CompileWorkflow:
         self,
         *,
         vision_result: dict[str, Any],
-        venue_data: dict[str, Any] | str | None,
+        venue_data: dict[str, Any] | None,
         event_data: dict[str, Any],
     ) -> dict[str, Any]:
-        normalized_venue_data = self._normalize_venue_data(venue_data)
         payload = build_indexing_payload(
             vision_result=vision_result,
-            venue_data=normalized_venue_data,
+            venue_data=venue_data,
         )
         payload = replace(
             payload,

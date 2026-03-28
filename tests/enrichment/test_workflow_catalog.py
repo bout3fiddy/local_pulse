@@ -49,7 +49,7 @@ def test_projection_writes_are_explicitly_classified() -> None:
 def test_projection_steps_are_not_semantic_sources_of_truth() -> None:
     for step_key in ("publish_pre_enrichment", "publish_deep_enrichment", "publish_compiled"):
         step = get_workflow_step(step_key)
-        assert step.source_of_truth == SourceOfTruth.PROJECTION
+        assert step.source_of_truth == SourceOfTruth.PROJECTION_PUBLICATION
         assert step.produces_artifact is False
 
 
