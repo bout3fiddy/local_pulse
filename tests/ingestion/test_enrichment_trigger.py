@@ -30,6 +30,7 @@ async def test_trigger_spawns_workflow_when_not_local_mode() -> None:
     trigger = _build_trigger()
     runner = MagicMock()
     runner.spawn = AsyncMock(return_value={"task_id": "task-1", "lineage_id": "lineage-1"})
+    runner.runtime.close = AsyncMock()
 
     with (
         patch("local_pulse.ingestion.core.enrichment_trigger.settings.local_mode", new=False),
@@ -49,6 +50,7 @@ async def test_spawn_task_returns_false_on_error() -> None:
     trigger = _build_trigger()
     runner = MagicMock()
     runner.spawn = AsyncMock(side_effect=RuntimeError("db connection failed"))
+    runner.runtime.close = AsyncMock()
 
     with patch(
         "local_pulse.pipeline.enrichment.local_runner.build_default_runner",
