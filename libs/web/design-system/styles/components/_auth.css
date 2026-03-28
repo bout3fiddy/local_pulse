@@ -203,6 +203,155 @@
     margin-bottom: 0.5rem;
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Hanko Elements – match Local Pulse design language                  */
+  /* shadow: false in register() exposes the light DOM for full control  */
+  /* ------------------------------------------------------------------ */
+
+  hanko-auth,
+  hanko-profile {
+    --background-color: transparent;
+    --color: var(--color-fg-primary);
+    --color-shade-1: var(--color-fg-secondary);
+    --brand-color: var(--color-action-primary);
+    --brand-color-shade-1: var(--color-action-primary-hover);
+    --brand-contrast-color: #ffffff;
+    --font-family: var(--font-sans);
+    --font-size: 0.9375rem;
+    --font-weight: 400;
+    --border-radius: var(--radius-default);
+    --item-height: 3rem;
+    --item-margin: 0.5rem 0;
+    --container-padding: 0;
+    --container-max-width: 100%;
+    --input-min-width: 100%;
+    --headline1-font-size: 1.25rem;
+    --headline1-font-weight: 600;
+    --headline2-font-size: 1rem;
+    --headline2-font-weight: 600;
+    --link-color: var(--color-link-primary);
+    --link-text-decoration: underline;
+    --link-text-decoration-hover: underline;
+    --error-color: var(--color-input-border-error, #c2182b);
+    --border-width: 1px;
+    --border-style: solid;
+    --divider-padding: 1rem 0;
+    --button-min-width: 100%;
+  }
+
+  /* Override Hanko's internal button to use the warm editorial gradient */
+  hanko-auth button[type="submit"],
+  hanko-auth button.primary {
+    background: linear-gradient(135deg, hsl(16, 76%, 42%) 0%, hsl(16, 76%, 33%) 100%);
+    border: none;
+    color: #ffffff;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 0.875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-radius: var(--radius-default);
+    box-shadow: var(--btn-shadow-rest);
+    transition: background 150ms ease, box-shadow 150ms ease;
+  }
+
+  hanko-auth button[type="submit"]:hover,
+  hanko-auth button.primary:hover {
+    background: linear-gradient(135deg, hsl(16, 76%, 47%) 0%, hsl(16, 76%, 37%) 100%);
+    box-shadow: var(--btn-shadow-hover);
+  }
+
+  hanko-auth button[type="submit"]:active,
+  hanko-auth button.primary:active {
+    box-shadow: var(--btn-shadow-active), inset 0 2px 4px rgba(0, 0, 0, 0.2);
+  }
+
+  /* Secondary / outline buttons (passkey, create account links) */
+  hanko-auth button:not([type="submit"]):not(.primary) {
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-secondary);
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    color: var(--color-fg-primary);
+    border-radius: var(--radius-default);
+    box-shadow: var(--shadow-soft-sm);
+    transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+  }
+
+  hanko-auth button:not([type="submit"]):not(.primary):hover {
+    border-color: var(--color-accent-blue);
+    background: var(--color-accent-blue-10);
+    color: var(--color-accent-blue);
+    box-shadow: var(--shadow-soft-md);
+  }
+
+  /* Inputs */
+  hanko-auth input[type="text"],
+  hanko-auth input[type="email"],
+  hanko-auth input[type="password"] {
+    border: 1px solid var(--color-input-border);
+    background: var(--color-input-bg);
+    border-radius: var(--radius-default);
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    color: var(--color-fg-primary);
+    box-shadow: var(--skeuo-field-well);
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  hanko-auth input[type="text"]:focus,
+  hanko-auth input[type="email"]:focus,
+  hanko-auth input[type="password"]:focus {
+    border-color: var(--color-input-border-focus);
+    box-shadow: var(--skeuo-field-well-focus);
+    outline: none;
+  }
+
+  /* Passcode digit inputs */
+  hanko-auth input[maxlength="1"] {
+    border: 1px solid var(--color-input-border);
+    background: var(--color-input-bg);
+    border-radius: var(--radius-sm);
+    font-family: var(--font-mono);
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: var(--color-fg-primary);
+    box-shadow: var(--skeuo-field-well);
+  }
+
+  hanko-auth input[maxlength="1"]:focus {
+    border-color: var(--color-input-border-focus);
+    box-shadow: var(--skeuo-field-well-focus);
+    outline: none;
+  }
+
+  /* Headline styling */
+  hanko-auth h1 {
+    font-family: var(--font-sans);
+    font-weight: 600;
+    color: var(--color-fg-primary);
+  }
+
+  /* Error messages */
+  hanko-auth [class*="error"] {
+    color: var(--color-input-border-error, #c2182b);
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+  }
+
+  /* Links within Hanko */
+  hanko-auth a {
+    color: var(--color-link-primary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  hanko-auth a:hover {
+    color: var(--color-link-primary-hover);
+  }
+
   .auth-legal {
     font-family: var(--font-mono);
     font-size: 0.75rem;
