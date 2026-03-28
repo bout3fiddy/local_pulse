@@ -1,7 +1,8 @@
 import { Show } from 'solid-js';
 import { A } from '@solidjs/router';
 import { ErrorMessage } from '@/components/ui';
-import { useAuth } from '@/stores/auth';
+import { useAuth, isAuthBypassed } from '@/stores/auth';
+import MockHankoAuth from '@/components/MockHankoAuth';
 
 function AuthPanel() {
   const { error } = useAuth();
@@ -12,7 +13,9 @@ function AuthPanel() {
         <ErrorMessage message={error()} variant="banner" color="magenta" class="mb-4" />
       </Show>
 
-      <hanko-auth />
+      <Show when={isAuthBypassed()} fallback={<hanko-auth />}>
+        <MockHankoAuth />
+      </Show>
 
       <p class="auth-legal">
         By continuing, you accept our{' '}

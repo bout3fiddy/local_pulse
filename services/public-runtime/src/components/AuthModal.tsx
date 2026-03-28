@@ -28,7 +28,7 @@ function AuthModal(props: AuthModalProps) {
   return (
     <ModalShell open={props.open} onOpenChange={props.onOpenChange} contentClass={contentClass()}>
       <div class="modal-sheet-handle" aria-hidden="true" />
-      <div class="flex items-center justify-between px-5 py-4">
+      <div class="flex items-center justify-end px-3 py-1">
         <div class="min-w-0 flex-1 pr-4">
           <Show when={mobileContext()}>
             {(context) => (

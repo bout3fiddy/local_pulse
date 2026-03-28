@@ -6,7 +6,7 @@
  * Auth configuration from /api/auth/config endpoint.
  */
 export interface AuthConfig {
-  provider: string;
+  provider: 'hanko';
   provider_config: Record<string, unknown>;
   auth_bypass?: boolean;
   auth_bypass_user?: {

@@ -294,13 +294,20 @@ async def _resolve_internal_user_id(
     if row and row["legacy_user_id"]:
         return str(row["legacy_user_id"])
 
-    normalized_email = email.lower().strip()
+    normalized_email = normalize_email_claim(email) or email.lower().strip()
 
-    # Check if a mapping exists for this email (from a previous provider)
-    email_row = await pool.fetchrow(
-        "SELECT provider_user_id, legacy_user_id FROM user_identity_map WHERE email = $1",
-        normalized_email,
+    # Issue both lookups concurrently — they're independent reads
+    email_row, legacy_row = await asyncio.gather(
+        pool.fetchrow(
+            "SELECT provider_user_id, legacy_user_id FROM user_identity_map WHERE email = $1",
+            normalized_email,
+        ),
+        pool.fetchrow(
+            "SELECT id FROM user_profiles WHERE email = $1",
+            normalized_email,
+        ),
     )
+
     if email_row:
         # Provider migration: update the row to the new provider's user ID
         legacy_id = email_row["legacy_user_id"]
@@ -312,11 +319,6 @@ async def _resolve_internal_user_id(
         if legacy_id:
             return str(legacy_id)
 
-    # Look up legacy user profile by email
-    legacy_row = await pool.fetchrow(
-        "SELECT id FROM user_profiles WHERE email = $1",
-        normalized_email,
-    )
     legacy_id = legacy_row["id"] if legacy_row else None
 
     if not legacy_id:
@@ -371,6 +373,7 @@ async def _get_identity_map_entry(
     result: dict[str, str] = {}
     if legacy_user_id:
         result["legacy_user_id"] = str(legacy_user_id)
-    if isinstance(email, str) and email.strip():
-        result["email"] = email.lower().strip()
+    normalized = normalize_email_claim(email)
+    if normalized:
+        result["email"] = normalized
     return result or None

@@ -14,6 +14,9 @@ import type { AuthConfig, AuthUser, AuthSession, UserProfile } from '@/types/aut
 
 const NOOP_CLEANUP = (): void => {};
 
+/** Default session TTL fallback (12 hours) when expiry is not provided. */
+const DEFAULT_SESSION_TTL_SECONDS = 43200;
+
 /** Module-level signal: true when running with auth bypass (local dev mode). */
 const [authBypassed, setAuthBypassed] = createSignal(false);
 
@@ -165,12 +168,33 @@ function createAuthService(state: AuthStateStore): AuthService {
   let unsubExpired: (() => void) | null = null;
   let initInFlight: Promise<() => void> | null = null;
 
-  const clearSession = (): void => {
+  const clearSession = (signedOut = false): void => {
     batch(() => {
       state.applySession(null);
       state.clearProfile();
       state.setProfileLoaded(true);
+      if (signedOut) state.setAuthEvent('SIGNED_OUT');
     });
+  };
+
+  /** Apply a validated session token + fetch profile. Shared by init and onSessionCreated. */
+  const applyAuthenticatedSession = async (
+    token: string,
+    session: { userId?: string; email?: string; expiresAt?: number },
+  ): Promise<void> => {
+    batch(() => {
+      applySessionFromToken(token, session.expiresAt);
+      state.setUser({ id: session.userId ?? '', email: session.email ?? '' });
+      state.setAuthEvent('SIGNED_IN');
+    });
+    const profile = await fetchProfile();
+    if (profile) {
+      batch(() => {
+        state.mergeProfile(profile);
+        state.setUser(mergeUserProfile(state.user(), profile));
+        state.setProfileLoaded(true);
+      });
+    }
   };
 
   const fetchProfile = async (): Promise<UserProfile | null> => {
@@ -188,7 +212,7 @@ function createAuthService(state: AuthStateStore): AuthService {
 
   const applySessionFromToken = (token: string, expiresAt?: number): void => {
     const current = state.session();
-    const expiry = expiresAt ?? Math.floor(Date.now() / 1000) + 43200;
+    const expiry = expiresAt ?? Math.floor(Date.now() / 1000) + DEFAULT_SESSION_TTL_SECONDS;
     if (current?.access_token === token && current?.expires_at === expiry) return;
     state.applySession({ access_token: token, expires_at: expiry });
   };
@@ -197,7 +221,7 @@ function createAuthService(state: AuthStateStore): AuthService {
     if (state.initialized()) return Promise.resolve(NOOP_CLEANUP);
     if (initInFlight) return initInFlight;
 
-    initInFlight = doInit();
+    initInFlight = doInit().finally(() => { initInFlight = null; });
     return initInFlight;
   };
 
@@ -213,13 +237,9 @@ function createAuthService(state: AuthStateStore): AuthService {
       if (bypass) {
         authBypassEnabled = true;
         setAuthBypassed(true);
-        state.applySession({ access_token: bypass.token, expires_at: Infinity });
-        state.setUser(bypass.user);
 
-        const userProfile = await fetchProfile();
-        state.setProfile(userProfile);
-        state.setUser(mergeUserProfile(bypass.user, userProfile));
-
+        // Don't auto-sign-in — let MockHankoAuth render the mock UI flow.
+        // signIn() will apply the bypass session after the user completes the mock flow.
         state.setProfileLoaded(true);
         state.setInitialized(true);
         state.setLoading(false);
@@ -243,50 +263,18 @@ function createAuthService(state: AuthStateStore): AuthService {
         void (async () => {
           const session = await adapter!.validateSession();
           if (!session) return;
-          batch(() => {
-            applySessionFromToken(token, session.expiresAt);
-            state.setUser({ id: session.userId ?? '', email: session.email ?? '' });
-            state.setAuthEvent('SIGNED_IN');
-          });
-          const profile = await fetchProfile();
-          if (profile) {
-            batch(() => {
-              state.mergeProfile(profile);
-              state.setUser(mergeUserProfile(state.user(), profile));
-              state.setProfileLoaded(true);
-            });
-          }
+          await applyAuthenticatedSession(token, session);
         })();
       });
 
-      unsubExpired = adapter.onSessionExpired(() => {
-        batch(() => {
-          state.applySession(null);
-          state.clearProfile();
-          state.setProfileLoaded(true);
-          state.setAuthEvent('SIGNED_OUT');
-        });
-      });
+      unsubExpired = adapter.onSessionExpired(() => clearSession(true));
 
       // Check existing session on init
       const existing = await adapter.validateSession();
       if (existing?.valid) {
         const token = adapter.getSessionToken();
         if (token) {
-          batch(() => {
-            applySessionFromToken(token, existing.expiresAt);
-            state.setUser({ id: existing.userId ?? '', email: existing.email ?? '' });
-            state.setAuthEvent('SIGNED_IN');
-          });
-
-          const userProfile = await fetchProfile();
-          if (userProfile) {
-            batch(() => {
-              state.mergeProfile(userProfile);
-              state.setUser(mergeUserProfile(state.user(), userProfile));
-              state.setProfileLoaded(true);
-            });
-          }
+          await applyAuthenticatedSession(token, existing);
         }
       } else {
         clearSession();
@@ -344,12 +332,7 @@ function createAuthService(state: AuthStateStore): AuthService {
   };
 
   const signOut = (): void => {
-    batch(() => {
-      state.applySession(null);
-      state.clearProfile();
-      state.setProfileLoaded(true);
-      state.setAuthEvent('SIGNED_OUT');
-    });
+    clearSession(true);
     if (!authBypassEnabled) {
       void adapter?.signOut();
     }

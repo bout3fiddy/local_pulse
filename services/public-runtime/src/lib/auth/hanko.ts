@@ -9,19 +9,68 @@ import { register } from '@teamhanko/hanko-elements';
 import type { RegisterResult } from '@teamhanko/hanko-elements';
 import type { AuthProviderAdapter } from './provider';
 
+/** Typed surface of the Hanko SDK methods we actually use. */
+interface HankoSDK {
+  getSessionToken?: () => string | undefined;
+  validateSession?: () => Promise<{
+    is_valid: boolean;
+    claims?: {
+      sub?: string;
+      exp?: number;
+      email?: string | { address?: string } | null;
+    };
+  }>;
+  logout?: () => Promise<void>;
+  onSessionCreated?: (cb: () => void) => () => void;
+  onSessionExpired?: (cb: () => void) => () => void;
+}
+
+/** Extract email from Hanko's nested or flat claim shape. */
+function extractHankoEmail(
+  emailClaim: string | { address?: string } | null | undefined,
+): string | undefined {
+  if (typeof emailClaim === 'object' && emailClaim !== null) {
+    return emailClaim.address ? String(emailClaim.address) : undefined;
+  }
+  return typeof emailClaim === 'string' ? emailClaim : undefined;
+}
+
 export function createHankoAdapter(): AuthProviderAdapter {
   let hankoInstance: RegisterResult['hanko'] | null = null;
   let initPromise: Promise<void> | null = null;
 
-  /** Await init, then run fn with the hanko instance. Returns noop cleanup if init fails. */
   function whenReady<T>(fn: (hanko: RegisterResult['hanko']) => T, fallback: T): T | Promise<T> {
     if (hankoInstance) return fn(hankoInstance);
     if (!initPromise) return fallback;
     return initPromise.then(() => (hankoInstance ? fn(hankoInstance) : fallback));
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Hanko SDK types don't expose these methods on RegisterResult['hanko']
-  const sdk = (h: RegisterResult['hanko']) => h as any;
+  const sdk = (h: RegisterResult['hanko']) => h as HankoSDK;
+
+  /** Subscribe to a Hanko SDK event, handling the case where init is still pending. */
+  function subscribeToEvent(
+    eventName: 'onSessionCreated' | 'onSessionExpired',
+    handler: () => void,
+  ): () => void {
+    let unsub: (() => void) | null = null;
+    let cancelled = false;
+
+    const result = whenReady((h) => {
+      unsub = sdk(h)[eventName]?.(handler) ?? (() => {});
+      return unsub;
+    }, () => {});
+
+    if (result instanceof Promise) {
+      result.then(() => {
+        if (cancelled) unsub?.();
+      }).catch(() => {});
+    }
+
+    return () => {
+      cancelled = true;
+      unsub?.();
+    };
+  }
 
   return {
     init(apiUrl: string) {
@@ -54,12 +103,7 @@ export function createHankoAdapter(): AuthProviderAdapter {
         return {
           valid: true,
           userId: claims?.sub,
-          email:
-            typeof claims?.email === 'object' && claims.email !== null
-              ? (claims.email as Record<string, unknown>).address as string | undefined
-              : typeof claims?.email === 'string'
-                ? claims.email
-                : undefined,
+          email: extractHankoEmail(claims?.email),
           expiresAt: claims?.exp,
         };
       } catch {
@@ -81,35 +125,15 @@ export function createHankoAdapter(): AuthProviderAdapter {
     },
 
     onSessionCreated(cb: (token: string) => void) {
-      let unsub: (() => void) | null = null;
-      const result = whenReady((h) => {
-        unsub = sdk(h).onSessionCreated?.(() => {
-          const token = sdk(h).getSessionToken?.();
-          if (token) cb(token);
-        }) ?? (() => {});
-        return unsub;
-      }, () => {});
-
-      // If whenReady returned a promise (init still pending), wire up once ready
-      if (result instanceof Promise) {
-        result.catch(() => {});
-      }
-
-      return () => { unsub?.(); };
+      return subscribeToEvent('onSessionCreated', () => {
+        if (!hankoInstance) return;
+        const token = sdk(hankoInstance).getSessionToken?.();
+        if (token) cb(token);
+      });
     },
 
     onSessionExpired(cb: () => void) {
-      let unsub: (() => void) | null = null;
-      const result = whenReady((h) => {
-        unsub = sdk(h).onSessionExpired?.(cb) ?? (() => {});
-        return unsub;
-      }, () => {});
-
-      if (result instanceof Promise) {
-        result.catch(() => {});
-      }
-
-      return () => { unsub?.(); };
+      return subscribeToEvent('onSessionExpired', cb);
     },
   };
 }
