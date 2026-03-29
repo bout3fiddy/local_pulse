@@ -13,6 +13,7 @@ from local_pulse.public_runtime.api._route_helpers import (
 from local_pulse.public_runtime.api._route_helpers import (
     require_db_pool,
     require_user_email,
+    require_user_id,
 )
 from local_pulse.public_runtime.database import db
 from local_pulse.shared.email_allowlist import _parse_allowed_emails, require_allowed_email
@@ -59,6 +60,7 @@ async def submit_feedback(
     user: dict = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
     """Submit a reviewer annotation."""
+    user_id = require_user_id(user)
     email = require_allowed_email(
         require_user_email(user),
         raw_allowlist=_reviewer_allowlist(),
@@ -77,7 +79,7 @@ async def submit_feedback(
                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
                 RETURNING id, created_at
                 """,
-                user["id"],
+                user_id,
                 email,
                 request.page_url,
                 request.element_selector,

@@ -1,4 +1,4 @@
-import { createSignal, createEffect, onCleanup, Show } from 'solid-js';
+import { createSignal, createEffect, onCleanup, Show, untrack } from 'solid-js';
 import { useAuth } from '@/stores/auth';
 import { isModalOpen } from '@/stores/modal';
 import { fetchReviewerStatus, submitReviewerFeedback } from '@/lib/api/reviewer';
@@ -106,16 +106,25 @@ export default function ReviewerOverlay() {
     setComment('');
   }
 
-  // Check reviewer status once auth initializes (track userId, not user object)
   const userId = () => auth.user()?.id ?? null;
+  let fetchVersion = 0;
   createEffect(() => {
     if (!auth.initialized() || !userId()) {
       setIsReviewer(false);
+      setReviewMode(false);
+      cancelAnnotation();
       return;
     }
-    fetchReviewerStatus()
-      .then((res) => setIsReviewer(res.is_reviewer))
-      .catch(() => setIsReviewer(false));
+    const version = ++fetchVersion;
+    untrack(() => {
+      fetchReviewerStatus()
+        .then((res) => {
+          if (version === fetchVersion) setIsReviewer(res.is_reviewer);
+        })
+        .catch(() => {
+          if (version === fetchVersion) setIsReviewer(false);
+        });
+    });
   });
 
   // Toggle data attribute + inject styles for profile-trigger animated border
