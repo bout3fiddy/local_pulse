@@ -55,14 +55,31 @@ function About() {
         <div class="about-container">
           <div class="about-layout">
             <div class="about-content">
+              <div>
+                <h1 class="about-title">
+                  About{' '}
+                  <span class="about-title-logo">local</span>
+                  <span class="about-title-logo-accent">Pulse</span>
+                </h1>
+                <button
+                  type="button"
+                  class="about-author-badge"
+                  onClick={() => setShowCreator(true)}
+                >
+                  <img
+                    src="/images/about/profile.webp"
+                    alt="Swadhin Nanda"
+                    class="about-author-badge-photo"
+                  />
+                  <span class="about-author-badge-text">
+                    <span class="about-author-badge-name">Swadhin Nanda</span>
+                    <span class="about-author-badge-date">25 Mar 2026</span>
+                  </span>
+                </button>
+              </div>
+
               <div class="about-quote-card">
                 <blockquote class="about-quote-card-body">
-                  <p>
-                    If society is all that a people feels it must do,{' '}
-                    <mark class="about-highlight">culture</mark> is the realm
-                    of the variably free, not necessarily universal, of all
-                    that cannot lay claim to compulsive authority.
-                  </p>
                   <p>
                     A society is defined by its boundaries, a{' '}
                     <mark class="about-highlight">culture</mark> is defined
@@ -91,45 +108,38 @@ function About() {
                 </div>
               </div>
 
-              <div>
-                <h1 class="about-title">
-                  About{' '}
-                  <span class="about-title-logo">local</span>
-                  <span class="about-title-logo-accent">Pulse</span>
-                </h1>
-                <button
-                  type="button"
-                  class="about-author-badge"
-                  onClick={() => setShowCreator(true)}
-                >
-                  <img
-                    src="/images/about/profile.webp"
-                    alt="Swadhin Nanda"
-                    class="about-author-badge-photo"
-                  />
-                  <span class="about-author-badge-text">
-                    <span class="about-author-badge-name">Swadhin Nanda</span>
-                    <span class="about-author-badge-date">25 Mar 2026</span>
-                  </span>
-                </button>
+              <div class="about-columns">
+                <p class="about-text">
+                  Local culture has no index; it lives on physical surfaces. It is hidden in plain sight,
+                  plastered onto cafe walls, relegated to underpasses, taped to light poles, and tucked into
+                  untrodden alleyways of invisible city corners.
+                </p>
               </div>
+
+              <div class="about-poster-scroll">
+                <For each={POSTER_IMAGES}>
+                  {(img) => (
+                    <img
+                      src={img.src}
+                      alt={img.alt}
+                      class="about-poster-wall-img"
+                      loading="eager"
+                      onClick={() => setLightbox(img)}
+                    />
+                  )}
+                </For>
+              </div>
+              <p class="about-poster-caption">Common sightings at our local watering holes.</p>
 
               <div class="about-columns">
                 <p class="about-text">
-                  Local culture has no index. It is hidden away, plastered onto cafe
-                  walls, relegated to underpasses, untrodden alleyways, invisible
-                  city corners.
+                  To the initiated, these physical walls are a living map that illuminate a fluorishing
+                  local substratum: a gathering of like-minded activists, a clandestine album launch,
+                  a storytelling evening... serendipity in abundance, waiting to be harvested.
                 </p>
 
                 <p class="about-text">
-                  As a regular cafe-goer, I couldn't help but notice walls plastered
-                  with local culture: a gathering of like-minded activists, a clandestine
-                  album launch, a storytelling evening. Serendipity in abundance, waiting to
-                  be harvested.
-                </p>
-
-                <p class="about-text">
-                  But to many, these walls are inaccessible, too far off
+                  But to many, these walls are inaccessible - too far off
                   their beaten paths, a great distance away from familiarity.
                 </p>
 
@@ -142,20 +152,22 @@ function About() {
 
               <div class="about-columns">
                 <p class="about-text">
-                  Platforms that claim to solve this don't care about local
-                  culture: they care about scale. Meetup sells organizers back to
-                  themselves. Eventbrite is a ticketing machine that happens to have a
+                  Popular event-discovery platforms have other priorities, and
+                  therefore focus on the side of business that generates the
+                  maximum value for their cost function. Meetup rents you back your own
+                  community. Eventbrite is a ticketing machine that happens to have a
                   search bar. Instagram could surface your neighborhood's best events,
                   but it would rather you kept scrolling.
                 </p>
 
                 <p class="about-text">
-                  Truth is, the capitalist's internet doesn't value local culture: it
-                  doesn't make nearly enough money to be worth the time.
+                  Truth be told, today's internet is built for the broadcast, not the whisper;
+                  it would rather sell you a stadium than show you a sanctuary.
                 </p>
 
-                <p class="about-text--emphasis">
-                  Thus, there is no central repository of local context.
+                <p class="about-text">
+                  Our neighbourhood's pulse remains a scattered signal, illegible over
+                  the digital cacophony.
                 </p>
 
               </div>
@@ -164,18 +176,18 @@ function About() {
 
               <div class="about-columns">
                 <p class="about-text">
-                  I started LocalPulse because I kept finding myself alone in a crowd, and
-                  yet so close to my people: just one poster away, plastered across
-                  a wall I hadn't walked past yet, or hadn't paid enough attention to.
+                  I've come to realise that while we often find ourselves alone in a crowd, we're usually
+                  just a poster away from our people, plastered across a wall we haven't walked past yet,
+                  or haven't paid enough attention to.
                 </p>
 
                 <p class="about-text">
-                  LocalPulse is the compass for a culture that thrives and is yet
-                  overlooked, banished to the graveyard of a search engine's second page.
+                  I built LocalPulse as the compass to a culture that thrives yet remains
+                  overlooked, drowned in the competition for the front page.
                 </p>
 
                 <p class="about-text about-text--emphasis">
-                  LocalPulse is a piece of craft, chiseled bit by bit to make your weekend better.
+                  It is a piece of craft, chiseled bit by bit to help you become a part of that pulse.
                 </p>
               </div>
 
@@ -191,19 +203,7 @@ function About() {
               </div>
             </div>
 
-            <aside class="about-aside">
-              <For each={POSTER_IMAGES}>
-                {(img) => (
-                  <img
-                    src={img.src}
-                    alt={img.alt}
-                    class="about-poster-wall-img"
-                    loading="eager"
-                    onClick={() => setLightbox(img)}
-                  />
-                )}
-              </For>
-            </aside>
+            <aside class="about-aside" />
           </div>
         </div>
       </main>

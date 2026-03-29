@@ -1,4 +1,4 @@
-import { batch, createMemo, createEffect, createSignal } from 'solid-js';
+import { batch, createMemo, createEffect, createSignal, on } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import type { EventSummary } from '@/types/event';
 import type { FilterTab } from '@/components/EventFilterTabs';
@@ -102,10 +102,10 @@ function Landing() {
     getCityLabel(cityContextSlug(), cityContextOptions())
   );
 
-  createEffect(() => {
-    userId();
+  // Clear likes only when the user identity changes (not on token refreshes).
+  createEffect(on(userId, () => {
     clearLikeStates();
-  });
+  }));
 
   createEffect(() => {
     const p = profile();
@@ -209,10 +209,12 @@ function Landing() {
     if (!posterIds.length) return;
     const token = getAccessToken();
     const requestUserId = userId();
-    void ensureLikeStates(posterIds, token, {
+    ensureLikeStates(posterIds, token, {
       limit: LIKE_STATUS_BATCH_LIMIT,
       shouldApply: () => requestUserId === userId(),
       shouldFetch: (_posterId, state) => !state || (state.liked && state.count === 0),
+    }).catch(() => {
+      // Background fetch — swallow transient failures (e.g. 503 during signout race).
     });
   });
 

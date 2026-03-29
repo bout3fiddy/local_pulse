@@ -252,6 +252,7 @@
     color: #5A524A;
     max-width: 620px;
     margin: 0;
+    text-align: justify;
   }
 
   /* Pricing label */
@@ -492,6 +493,7 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
+    max-width: 600px;
   }
 
   .event-page-section-label {
@@ -550,6 +552,7 @@
     line-height: 170%;
     color: #5A524A;
     max-width: 600px;
+    text-align: justify;
   }
 
   .event-page-section-body p {
@@ -941,11 +944,9 @@
     .event-page-section {
       padding-top: 20px;
       padding-bottom: 24px;
-      border-top: 1px solid rgba(31, 24, 20, 0.08);
     }
 
     .event-page-section:first-child {
-      border-top: none;
       padding-top: 16px;
     }
 
@@ -954,7 +955,6 @@
       padding-top: 24px;
       padding-left: 0;
       padding-bottom: 16px;
-      border-top: 1px solid rgba(31, 24, 20, 0.08);
     }
 
     /* Entity rows: compact, chevron visible */
@@ -1107,32 +1107,40 @@
     display: flex;
     flex-wrap: wrap;
     padding: 16px 16px 0;
-    gap: 6px;
+    gap: 10px;
   }
 
   .entity-sheet-action-btn {
     display: inline-flex;
     align-items: center;
-    padding: 10px 20px;
-    border-radius: 999px;
-    gap: 6px;
-    box-shadow: inset 0 0 0 1px #1F181430;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.1);
     background: transparent;
     border: none;
     cursor: pointer;
     text-decoration: none;
-    font-family: var(--font-mono);
-    font-size: 10px;
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-    line-height: 1;
     color: #5A524A;
-    transition: background var(--duration-fast) ease;
+    transition: color var(--duration-fast) ease, background var(--duration-fast) ease;
+  }
+
+  .entity-sheet-action-btn > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 
   .entity-sheet-action-btn:hover {
-    background: rgba(31, 24, 20, 0.05);
+    background: rgba(31, 24, 20, 0.04);
+    color: #262626;
   }
 
   .entity-sheet-action-btn:active {
@@ -1140,16 +1148,34 @@
   }
 
   .entity-sheet-action-btn svg {
-    width: 14px;
-    height: 14px;
+    width: 20px;
+    height: 20px;
   }
 
   .entity-sheet-action-btn--primary {
+    width: auto;
+    height: auto;
+    border-radius: 999px;
     background: var(--color-action-primary);
     color: var(--color-bg-primary);
     box-shadow: none;
+    font-family: var(--font-mono);
+    font-size: 10px;
     font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    line-height: 1;
     padding: 12px 28px;
+  }
+
+  .entity-sheet-action-btn--primary > span {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
   }
 
   .entity-sheet-action-btn--primary:hover {
@@ -1709,8 +1735,33 @@
     gap: 8px;
   }
 
-  .entity-sheet-links-editor > .entity-sheet-action-btn {
+  .entity-sheet-links-editor > .entity-sheet-action-btn,
+  .entity-sheet-add-link-buttons .entity-sheet-action-btn,
+  .entity-sheet-create-actions .entity-sheet-action-btn {
+    width: auto;
+    height: auto;
+    border-radius: 999px;
+    padding: 10px 20px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    line-height: 1;
+    box-shadow: inset 0 0 0 1px #1F181430;
     align-self: flex-start;
+  }
+
+  .entity-sheet-links-editor > .entity-sheet-action-btn > span,
+  .entity-sheet-add-link-buttons .entity-sheet-action-btn > span,
+  .entity-sheet-create-actions .entity-sheet-action-btn > span {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
   }
 
   .entity-sheet-links-label {

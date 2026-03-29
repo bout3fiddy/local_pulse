@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 
 from local_pulse.pipeline.enrichment.workflow import TargetSpec
 from local_pulse.pipeline.enrichment.workflow.planner import WorkflowPlanner
 from local_pulse.pipeline.enrichment.workflow.runner import WorkflowRunner, WorkflowRunResult
 from local_pulse.vendor.absurd_sdk import AsyncAbsurd
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_ABSURD_QUEUE = "local_pulse_enrichment"
 DEFAULT_CLAIM_TIMEOUT_SECONDS = 600
@@ -100,6 +103,43 @@ class WorkflowRuntime:
     ) -> WorkflowRunResult:
         await self.initialize()
         return await self._runner.run(poster_id, target_spec=target_spec, reason=reason)
+
+    async def process_batch(self) -> int:
+        """Claim and process one batch of tasks concurrently. Returns count."""
+        await self.initialize()
+        batch_size = max(1, int(self._config.batch_size))
+        tasks = await self._absurd.claim_tasks(
+            batch_size=batch_size,
+            claim_timeout=DEFAULT_CLAIM_TIMEOUT_SECONDS,
+        )
+        if not tasks:
+            return 0
+
+        all_futures: list[asyncio.Task[None]] = []
+        executing: set[asyncio.Task[None]] = set()
+        for task in tasks:
+            fut = asyncio.create_task(
+                self._absurd._execute_task(task, DEFAULT_CLAIM_TIMEOUT_SECONDS)
+            )
+            all_futures.append(fut)
+            executing.add(fut)
+            fut.add_done_callback(executing.discard)
+            if len(executing) >= batch_size:
+                await asyncio.wait(executing, return_when=asyncio.FIRST_COMPLETED)
+        if executing:
+            await asyncio.gather(*executing, return_exceptions=True)
+
+        first_exc: BaseException | None = None
+        for fut in all_futures:
+            if fut.done() and not fut.cancelled() and fut.exception() is not None:
+                logger.warning("Task execution failed", exc_info=fut.exception())
+                if first_exc is None:
+                    first_exc = fut.exception()
+
+        if first_exc is not None:
+            raise RuntimeError("One or more batch tasks failed") from first_exc
+
+        return len(tasks)
 
     async def start_worker(self) -> None:
         await self.initialize()

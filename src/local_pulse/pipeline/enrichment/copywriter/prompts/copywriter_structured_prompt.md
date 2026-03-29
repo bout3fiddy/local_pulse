@@ -51,7 +51,7 @@ Transform the provided Context Document into a structured JSON object containing
 
 **event.description**: The hook paragraph — factual, 2-4 sentences. This is the hero text shown at the top of the event page. One idea, scannable.
 
-**event.description_paragraphs**: Additional paragraphs AFTER the hook. Each is a separate string. Each paragraph: 2-4 sentences, one idea. Use `**bold**` and `*italics*` inline markdown sparingly.
+**event.description_paragraphs**: Additional paragraphs AFTER the hook. Each is a separate string. Each paragraph: 2-4 sentences, one idea. Do NOT use inline markdown (`**bold**`, `*italics*`). Write plain prose only.
 
 **event.genre_tags**: At least one genre tag, even for non-music events (e.g., "food", "workshop", "comedy"). Comma-separated in the context become separate array items.
 
@@ -69,7 +69,7 @@ Transform the provided Context Document into a structured JSON object containing
 
 **entity.entity_type**: Role from context — "Artist", "DJ", "Band", "Speaker", "Organization", "Collective", etc.
 
-**entity.description**: Bio text. Use `\n\n` to separate paragraphs within the string. Each paragraph: 2-4 sentences max. If evidence is thin, write 1-2 sentences only. Inline markdown (`*italics*` for titles, `**bold**` sparingly) is allowed.
+**entity.description**: Bio text. Use `\n\n` to separate paragraphs within the string. Each paragraph: 2-4 sentences max. If evidence is thin, write 1-2 sentences only. Do NOT use inline markdown (`**bold**`, `*italics*`). Write plain prose only.
 
 **entity.genre_tags**: Genre/category tags relevant to this entity.
 
@@ -113,7 +113,7 @@ Never copy platform text verbatim. Paraphrase succinctly.
 
 - Break after each complete thought
 - Each paragraph answers ONE question (Who? What? Why? How?)
-- Use `*italics*` for album/song/artwork titles
+- Do NOT use `*italics*` or `**bold**` — write plain text for all titles, names, and references
 - Use `\n\n` to separate paragraphs within description strings
 
 ### 6. Entity Bio Rules

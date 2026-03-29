@@ -1,0 +1,11 @@
+FROM python:3.14-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir boto3
+
+COPY platform/infra/scripts/pg_backup_r2.py /app/backup.py
+
+CMD ["python", "/app/backup.py"]

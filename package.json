@@ -21,7 +21,8 @@
     "test:visual:update": "bunx playwright test --update-snapshots"
   },
   "overrides": {
-    "flatted": "^3.4.2"
+    "flatted": "^3.4.2",
+    "picomatch": "^2.3.2"
   },
   "devDependencies": {
     "@playwright/test": "^1.40.0"
