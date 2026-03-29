@@ -618,6 +618,8 @@ function EntitySheet(props: {
   relatedEvents?: EventSummary[];
   onEntityRefClick?: (e: MouseEvent) => void;
   onEntityRefKeyDown?: (e: KeyboardEvent) => void;
+  /** Event-level embed URLs matched to this entity (fallback when entity enrichment is incomplete). */
+  eventEmbedUrls?: Array<{ url: string; platform: string; context?: string }>;
 }) {
   const avatarUrl = () => getEntityAvatarUrl(props.entity);
   const location = () => getEntityLocation(props.entity);
@@ -695,20 +697,27 @@ function EntitySheet(props: {
 
   const spotifyEmbedUrl = () => {
     const spotify = props.entity.spotify;
-    if (!spotify) return null;
-    const url =
-      spotify.url ??
-      (spotify.spotify_id
-        ? `https://open.spotify.com/artist/${spotify.spotify_id}`
-        : null);
-    if (!url) return null;
-    return buildSpotifyEmbedUrl(url);
+    if (spotify) {
+      const url =
+        spotify.url ??
+        (spotify.spotify_id
+          ? `https://open.spotify.com/artist/${spotify.spotify_id}`
+          : null);
+      if (url) return buildSpotifyEmbedUrl(url);
+    }
+    // Fallback: event-level embed matched to this entity
+    const fallback = props.eventEmbedUrls?.find((e) => e.platform === "spotify");
+    return fallback ? buildSpotifyEmbedUrl(fallback.url) : null;
   };
 
   const soundcloudEmbedUrl = () => {
     const sc = props.entity.soundcloud;
-    if (!sc?.url) return null;
-    return buildSoundCloudEmbedUrl(sc.url);
+    if (sc?.url) return buildSoundCloudEmbedUrl(sc.url);
+    // Fallback: event-level embed matched to this entity
+    const fallback = props.eventEmbedUrls?.find(
+      (e) => e.platform === "soundcloud",
+    );
+    return fallback ? buildSoundCloudEmbedUrl(fallback.url) : null;
   };
 
   const handleOverlayClick = (e: MouseEvent) => {
@@ -1646,6 +1655,35 @@ function EventPage() {
   const embedUrls = createMemo(() =>
     detail() ? extractEmbedUrls(detail()!) : [],
   );
+
+  /** Map entity_id → event-level embed URLs matched by event_role ↔ context. */
+  const entityEmbedMap = createMemo(() => {
+    const d = detail();
+    const map = new Map<
+      string | number,
+      Array<{ url: string; platform: string; context?: string }>
+    >();
+    if (!d?.event.embed_urls?.length) return map;
+
+    const byContext = new Map<
+      string,
+      Array<{ url: string; platform: string; context?: string }>
+    >();
+    for (const embed of d.event.embed_urls) {
+      const ctx = embed.context ?? "";
+      if (!byContext.has(ctx)) byContext.set(ctx, []);
+      byContext.get(ctx)!.push(embed);
+    }
+
+    for (const performer of d.performers ?? []) {
+      const role = performer.event_role ?? "";
+      const matched = byContext.get(role);
+      if (matched?.length) {
+        map.set(performer.entity_id, matched);
+      }
+    }
+    return map;
+  });
   const aboutExtraParagraphs = createMemo(() => {
     const draftParagraphs = editSession.draft().description_paragraphs;
     if (draftParagraphs !== undefined) return draftParagraphs;
@@ -2653,6 +2691,9 @@ function EventPage() {
                 )
               : similarEvents()
           }
+          eventEmbedUrls={entityEmbedMap().get(
+            selectedEntityModel()!.entity.entity_id,
+          )}
         />
       </Show>
       <Show when={creatingEntity()}>

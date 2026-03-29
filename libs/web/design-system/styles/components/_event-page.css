@@ -493,6 +493,7 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
+    max-width: 600px;
   }
 
   .event-page-section-label {
