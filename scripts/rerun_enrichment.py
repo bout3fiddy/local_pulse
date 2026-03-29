@@ -115,7 +115,13 @@ async def main() -> None:
 
     if not poster_ids:
         print("No posters to process.")
+        await db_pool.close()
         return
+
+    if args.concurrency < 1:
+        print("Error: concurrency must be >= 1")
+        await db_pool.close()
+        sys.exit(1)
 
     spec = _build_spec(args.from_step, args.reason)
     step_idx = WORKFLOW_STEP_ORDER.index(args.from_step)

@@ -698,12 +698,16 @@ function EntitySheet(props: {
   const spotifyEmbedUrl = () => {
     const spotify = props.entity.spotify;
     if (spotify) {
-      const url =
-        spotify.url ??
-        (spotify.spotify_id
-          ? `https://open.spotify.com/artist/${spotify.spotify_id}`
-          : null);
-      if (url) return buildSpotifyEmbedUrl(url);
+      if (spotify.url) {
+        const embed = buildSpotifyEmbedUrl(spotify.url);
+        if (embed) return embed;
+      }
+      if (spotify.spotify_id) {
+        const embed = buildSpotifyEmbedUrl(
+          `https://open.spotify.com/artist/${spotify.spotify_id}`,
+        );
+        if (embed) return embed;
+      }
     }
     // Fallback: event-level embed matched to this entity
     const fallback = props.eventEmbedUrls?.find((e) => e.platform === "spotify");
@@ -1689,12 +1693,15 @@ function EventPage() {
     // 2. Fallback: assign by position (headliner → first, support → rest)
     const headlinerEmbeds = byContext.get("headliner") ?? [];
     const supportEmbeds = byContext.get("support") ?? [];
-    if (!matched.has(performers[0].entity_id) && headlinerEmbeds.length) {
-      map.set(performers[0].entity_id, headlinerEmbeds);
+    const contextlessEmbeds = byContext.get("") ?? [];
+    if (!matched.has(performers[0].entity_id)) {
+      const embeds = headlinerEmbeds.length ? headlinerEmbeds : contextlessEmbeds;
+      if (embeds.length) map.set(performers[0].entity_id, embeds);
     }
     for (let i = 1; i < performers.length; i++) {
-      if (!matched.has(performers[i].entity_id) && supportEmbeds.length) {
-        map.set(performers[i].entity_id, supportEmbeds);
+      if (!matched.has(performers[i].entity_id)) {
+        const embeds = supportEmbeds.length ? supportEmbeds : contextlessEmbeds;
+        if (embeds.length) map.set(performers[i].entity_id, embeds);
       }
     }
     return map;

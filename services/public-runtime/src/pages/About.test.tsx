@@ -20,7 +20,7 @@ describe('About', () => {
     expect(screen.getByTestId('header')).toBeInTheDocument();
     expect(screen.getByTestId('footer')).toBeInTheDocument();
     expect(screen.getByText(/About/)).toBeInTheDocument();
-    expect(screen.getByText(/LocalPulse is the compass/)).toBeInTheDocument();
+    expect(screen.getByText(/LocalPulse as the compass/)).toBeInTheDocument();
     expect(screen.getByAltText("Swadhin Nanda's signature")).toBeInTheDocument();
   });
 

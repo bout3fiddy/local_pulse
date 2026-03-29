@@ -52,18 +52,20 @@ export function extractEmbedUrls(detail: EventDetail): string[] {
     if (first) return [first.url];
   }
 
-  // 3. Fall back to first performer's Spotify
-  for (const performer of detail.performers ?? []) {
+  // 3. Fall back to first performer with Spotify (all performers checked first)
+  const performers = detail.performers ?? [];
+  for (const performer of performers) {
     const spotify = performer.spotify;
     if (spotify) {
-      const spotifyUrl =
-        spotify.url ??
-        (spotify.spotify_id
-          ? `https://open.spotify.com/artist/${spotify.spotify_id}`
-          : null);
-      if (spotifyUrl) return [spotifyUrl];
+      if (spotify.url && buildSpotifyEmbedUrl(spotify.url)) return [spotify.url];
+      if (spotify.spotify_id) {
+        return [`https://open.spotify.com/artist/${spotify.spotify_id}`];
+      }
     }
-    // 4. Fall back to first performer's SoundCloud
+  }
+
+  // 4. Fall back to first performer's SoundCloud
+  for (const performer of performers) {
     const sc = performer.soundcloud;
     if (sc?.url) return [sc.url];
   }

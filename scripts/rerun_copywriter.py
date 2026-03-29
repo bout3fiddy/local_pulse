@@ -65,7 +65,13 @@ async def main() -> None:
 
     if not poster_ids:
         print("No posters to process.")
+        await db_pool.close()
         return
+
+    if args.concurrency < 1:
+        print("Error: concurrency must be >= 1")
+        await db_pool.close()
+        sys.exit(1)
 
     runtime = WorkflowRuntime(db_pool=db_pool, config=config)
     spec = TargetSpec(
