@@ -44,6 +44,15 @@ WHERE lineage_id = $1
 RETURNING *
 """
 
+_SQL_ATTACH_ABSURD_TASK_ID = """
+UPDATE enrichment_lineages
+SET absurd_task_id = $2,
+    updated_at = NOW()
+WHERE lineage_id = $1
+  AND (absurd_task_id IS NULL OR absurd_task_id != $2)
+RETURNING *
+"""
+
 _SQL_INSERT_STEP_ATTEMPT = """
 INSERT INTO enrichment_step_attempts (
     lineage_id,
@@ -216,6 +225,20 @@ class EnrichmentGraphRepository(BaseRepository):
         )
         assert row is not None
         return self._lineage_from_row(row)
+
+    async def attach_absurd_task_id(
+        self,
+        lineage_id: str,
+        absurd_task_id: str,
+        *,
+        conn: asyncpg.Connection | None = None,
+    ) -> None:
+        await self._fetchrow(
+            _SQL_ATTACH_ABSURD_TASK_ID,
+            lineage_id,
+            absurd_task_id,
+            conn=conn,
+        )
 
     async def record_step_attempt_started(
         self,

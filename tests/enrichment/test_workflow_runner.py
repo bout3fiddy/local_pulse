@@ -89,7 +89,6 @@ async def test_run_executes_all_workflow_stages_and_marks_lineage_succeeded() ->
     repository.update_lineage_status.assert_any_await(
         "lineage-1",
         status=LineageStatus.RUNNING,
-        absurd_task_id="task-1",
     )
     repository.update_lineage_status.assert_any_await(
         "lineage-1",
@@ -164,4 +163,58 @@ async def test_run_marks_lineage_failed_when_stage_raises() -> None:
     repository.update_lineage_status.assert_any_await(
         "lineage-1",
         status=LineageStatus.FAILED,
+    )
+
+
+@pytest.mark.asyncio
+async def test_run_with_explicit_lineage_id_skips_ensure_lineage() -> None:
+    """When lineage_id is provided, runner must skip ensure_lineage to avoid divergence."""
+    repository = MagicMock()
+    repository.update_lineage_status = AsyncMock()
+    planner = MagicMock()
+    planner.ensure_lineage = AsyncMock()
+    pre_artifacts = SimpleNamespace(
+        source_snapshot=_make_artifact(artifact_id="source-1", payload_json={"venue_data": {"city": "Rome"}}),
+        vision_result=_make_artifact(
+            artifact_id="vision-1",
+            payload_json={"vision_result": {"events": [{"title": "Live set"}]}},
+        ),
+        context_document=_make_artifact(
+            artifact_id="context-1",
+            payload_json={"context_document": "Poster context"},
+        ),
+        pre_enrichment_bundle=_make_artifact(
+            artifact_id="pre-1",
+            payload_json={"is_safe": True},
+        ),
+    )
+    deep_artifacts = SimpleNamespace(
+        entity_set=_make_artifact(
+            artifact_id="entity-set-1",
+            payload_json={"entities": [{"workflow_subject_key": "artist:1"}]},
+        )
+    )
+
+    with (
+        patch("local_pulse.pipeline.enrichment.workflow.runner.EnrichmentGraphRepository", return_value=repository),
+        patch("local_pulse.pipeline.enrichment.workflow.runner.SelectionService"),
+        patch("local_pulse.pipeline.enrichment.workflow.runner.PublicationService"),
+        patch("local_pulse.pipeline.enrichment.workflow.runner.WorkflowPlanner", return_value=planner),
+        patch("local_pulse.pipeline.enrichment.workflow.runner.PreEnrichmentWorkflow") as pre_cls,
+        patch("local_pulse.pipeline.enrichment.workflow.runner.DeepEnrichmentWorkflow") as deep_cls,
+        patch("local_pulse.pipeline.enrichment.workflow.runner.CompileWorkflow") as compile_cls,
+    ):
+        pre_cls.return_value.run = AsyncMock(return_value=pre_artifacts)
+        deep_cls.return_value.run = AsyncMock(return_value=deep_artifacts)
+        compile_cls.return_value.run = AsyncMock(return_value=_make_artifact(artifact_id="compile-1", payload_json={}))
+
+        runner = WorkflowRunner(db_pool=MagicMock(), config=MagicMock())
+        result = await runner.run("poster-1", reason="test", lineage_id="explicit-lineage-42")
+
+    assert result.success is True
+    assert result.lineage_id == "explicit-lineage-42"
+    planner.ensure_lineage.assert_not_awaited()
+    repository.update_lineage_status.assert_any_await(
+        "explicit-lineage-42",
+        status=LineageStatus.RUNNING,
     )

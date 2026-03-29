@@ -70,20 +70,23 @@ class WorkflowRunner:
         *,
         target_spec: TargetSpec | None = None,
         reason: str = "manual",
+        lineage_id: str | None = None,
     ) -> WorkflowRunResult:
         resolved_spec = target_spec or build_default_target_spec()
-        plan = await self._planner.ensure_lineage(
-            poster_id=poster_id,
-            target_spec=resolved_spec,
-            reason=reason,
-        )
-        active_lineage_id = plan.lineage.lineage_id
+        if lineage_id is not None:
+            active_lineage_id = lineage_id
+        else:
+            plan = await self._planner.ensure_lineage(
+                poster_id=poster_id,
+                target_spec=resolved_spec,
+                reason=reason,
+            )
+            active_lineage_id = plan.lineage.lineage_id
 
         try:
             await self._repository.update_lineage_status(
                 active_lineage_id,
                 status=LineageStatus.RUNNING,
-                absurd_task_id=plan.lineage.absurd_task_id,
             )
             pre = PreEnrichmentWorkflow(
                 db_pool=self._db_pool,

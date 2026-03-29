@@ -17,6 +17,7 @@ from local_pulse.pipeline.enrichment.workflow import (
     StepKey,
     TargetSpec,
 )
+from local_pulse.pipeline.enrichment.workflow._hashing import stable_hash
 from local_pulse.pipeline.enrichment.workflow.entity_subjects import (
     build_poster_entity_subjects,
     poster_subject_key,
@@ -142,6 +143,9 @@ class DeepEnrichmentWorkflow:
                 step_key=StepKey.MERGE_RESOLVED_ENTITY,
                 subject_key=entity_subject_key,
                 dependency_artifacts=dependencies,
+                semantic_inputs={
+                    "candidate_identity": stable_hash(candidate),
+                },
                 computer=lambda candidate=candidate,
                 dependencies=dependencies,
                 reused_flags=reused_flags: self._merge_entity(
