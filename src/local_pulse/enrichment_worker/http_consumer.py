@@ -147,7 +147,9 @@ async def _drain_queue() -> None:
                 count = await _runtime.process_batch()
             except Exception:
                 logger.warning("Batch error — reinitializing", exc_info=True)
+                await _teardown()
                 await _ensure_ready()
+                await asyncio.sleep(DRAIN_POLL_INTERVAL)
                 continue
 
             if count > 0:
@@ -158,6 +160,12 @@ async def _drain_queue() -> None:
                 if idle_since is None:
                     idle_since = now
                 elif now - idle_since > DRAIN_IDLE_TIMEOUT:
+                    # Re-check wake signal to avoid race with /wake
+                    # that arrived after the top-of-loop check.
+                    if wake_event.is_set():
+                        wake_event.clear()
+                        idle_since = None
+                        continue
                     break
                 await asyncio.sleep(DRAIN_POLL_INTERVAL)
 
