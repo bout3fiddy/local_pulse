@@ -346,12 +346,15 @@
     border-bottom: 1px solid;
   }
 
-  /* ------------------------------------------------------------------ */
-  /* Hanko Elements – matched against Paper artboard JSX exports         */
-  /* shadow: false in register() gives full light-DOM CSS control        */
-  /* ------------------------------------------------------------------ */
+}
 
-  hanko-auth,
+/* ====================================================================== */
+/* Hanko Elements – UNLAYERED overrides                                   */
+/* Must be outside @layer to beat Hanko SDK's own unlayered styles.        */
+/* shadow: false in register() gives full light-DOM CSS control.           */
+/* ====================================================================== */
+
+hanko-auth,
   hanko-profile {
     --background-color: var(--color-bg-primary);
     --color: var(--color-fg-secondary);
@@ -738,8 +741,11 @@
     line-height: 1.4;
   }
 
-  /* --- Shared --- */
+/* ====================================================================== */
+/* App-owned shared classes (back inside @layer)                           */
+/* ====================================================================== */
 
+@layer components {
   .auth-legal {
     font-family: var(--font-mono);
     font-size: 0.75rem;
