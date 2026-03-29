@@ -328,7 +328,8 @@ function Header(props: HeaderProps) {
                   <button
                     type="button"
                     class="header-mobile-publish skeuo-btn-primary"
-                    onClick={() => {
+                    onClick={(e) => {
+                      (e.currentTarget as HTMLElement).blur();
                       setShowMobileMenu(false);
                       handlePublishClick();
                     }}
@@ -353,7 +354,8 @@ function Header(props: HeaderProps) {
                     <button
                       type="button"
                       class="header-mobile-ghost"
-                      onClick={() => {
+                      onClick={(e) => {
+                        (e.currentTarget as HTMLElement).blur();
                         setShowMobileMenu(false);
                         setShowAuthModal(true);
                       }}

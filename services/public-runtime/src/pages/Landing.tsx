@@ -6,7 +6,7 @@ import OnboardingModal from '@/components/OnboardingModal';
 import CalendarModal from '@/components/CalendarModal';
 import { Footer, Header } from '@/components/layout';
 import { getAccessToken, useAuth } from '@/stores/auth';
-import { clearLikeStates, ensureLikeStates, getLikeState, mergeLikeStates } from '@/stores/likes';
+import { clearLikeStates, ensureLikeStates, getLikeState, mergeLikeStates, resetLikedFlags } from '@/stores/likes';
 import type { LikeState } from '@/stores/likes';
 import { useReadyDrafts } from '@/hooks/useReadyDrafts';
 import LandingEventsSection from './landing/LandingEventsSection';
@@ -103,8 +103,14 @@ function Landing() {
   );
 
   createEffect(() => {
-    userId();
-    clearLikeStates();
+    userId(); // track reactivity
+    const event = authEvent();
+    if (event === 'SIGNED_OUT') {
+      resetLikedFlags();
+      resetSessionLikes();
+    } else {
+      clearLikeStates();
+    }
   });
 
   createEffect(() => {
@@ -209,10 +215,12 @@ function Landing() {
     if (!posterIds.length) return;
     const token = getAccessToken();
     const requestUserId = userId();
-    void ensureLikeStates(posterIds, token, {
+    ensureLikeStates(posterIds, token, {
       limit: LIKE_STATUS_BATCH_LIMIT,
       shouldApply: () => requestUserId === userId(),
       shouldFetch: (_posterId, state) => !state || (state.liked && state.count === 0),
+    }).catch(() => {
+      // Background fetch — swallow transient failures (e.g. 503 during signout race).
     });
   });
 
