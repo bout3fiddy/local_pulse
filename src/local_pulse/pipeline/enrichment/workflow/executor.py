@@ -192,7 +192,12 @@ class GraphStepExecutor:
 
     @staticmethod
     def _dependency_fingerprint(dependency_artifacts: list[EnrichmentArtifact]) -> str:
-        identity = "|".join(sorted(artifact.artifact_id for artifact in dependency_artifacts))
+        identity = "|".join(
+            sorted(
+                f"{artifact.artifact_id}:{artifact.content_hash}"
+                for artifact in dependency_artifacts
+            )
+        )
         return hashlib.sha256(identity.encode("utf-8")).hexdigest()
 
     @staticmethod

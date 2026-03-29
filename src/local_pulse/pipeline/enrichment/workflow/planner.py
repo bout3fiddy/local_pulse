@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from hashlib import sha256
 from typing import Any
+from uuid import uuid4
 
 from local_pulse.pipeline.enrichment.graph import EnrichmentGraphRepository, EnrichmentLineage
 from local_pulse.pipeline.enrichment.graph.models import LineageStatus
@@ -49,6 +50,16 @@ class WorkflowPlanner:
             target_spec_json=target_spec.to_dict(),
             status=LineageStatus.PENDING,
         )
+        if lineage.status in (LineageStatus.SUCCEEDED, LineageStatus.FAILED):
+            lineage = await self._repository.create_or_load_lineage(
+                poster_id=poster_id,
+                branch_key=f"{target_spec.branch_key}:{uuid4().hex[:8]}",
+                parent_lineage_id=lineage.lineage_id,
+                reason=reason,
+                target_spec_hash=target_spec_hash,
+                target_spec_json=target_spec.to_dict(),
+                status=LineageStatus.PENDING,
+            )
         return WorkflowPlan(
             lineage=lineage,
             target_spec=target_spec,
