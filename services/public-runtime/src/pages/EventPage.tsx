@@ -1754,18 +1754,23 @@ function EventPage() {
       matched.add(performers[headlinerIdx].entity_id);
     }
 
-    // Assign support/contextless embeds to remaining unmatched performers
+    // Assign support/contextless embeds to remaining unmatched performers.
+    // Include both when available so EntitySheet can fall back to contextless
+    // if the support URL is non-renderable.
     let supportIdx = 0;
     let contextlessIdx = 0;
     for (const p of performers) {
       if (matched.has(p.entity_id)) continue;
+      const embeds: Embed[] = [];
       if (supportEmbeds.length) {
-        map.set(p.entity_id, [supportEmbeds[supportIdx % supportEmbeds.length]]);
+        embeds.push(supportEmbeds[supportIdx % supportEmbeds.length]);
         supportIdx++;
-      } else if (contextlessEmbeds.length) {
-        map.set(p.entity_id, [contextlessEmbeds[contextlessIdx % contextlessEmbeds.length]]);
+      }
+      if (contextlessEmbeds.length) {
+        embeds.push(contextlessEmbeds[contextlessIdx % contextlessEmbeds.length]);
         contextlessIdx++;
       }
+      if (embeds.length) map.set(p.entity_id, embeds);
     }
     return map;
   });

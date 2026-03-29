@@ -23,17 +23,19 @@ def main() -> None:
     account_id = os.environ["R2_ACCOUNT_ID"]
     bucket = os.environ.get("R2_BACKUP_BUCKET", "localpulse-backup")
 
-    # Pass credentials via env to avoid exposing them in process argv
-    dump_env = {**os.environ, "PGDATABASE": database_url}
-
     with tempfile.NamedTemporaryFile(suffix=".dump", delete=True) as tmp:
         logger.info("Starting pg_dump…")
         with open(tmp.name, "wb") as dump_file:
             proc = subprocess.run(
-                ["pg_dump", "--format=custom", "--no-owner", "--no-acl"],
+                [
+                    "pg_dump",
+                    f"--dbname={database_url}",
+                    "--format=custom",
+                    "--no-owner",
+                    "--no-acl",
+                ],
                 stdout=dump_file,
                 stderr=subprocess.PIPE,
-                env=dump_env,
             )
         if proc.returncode != 0:
             logger.error("pg_dump failed: %s", proc.stderr.decode())
