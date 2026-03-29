@@ -1,5 +1,6 @@
 import { ErrorBoundary, Suspense, type ParentProps } from 'solid-js';
 import AppToaster from '@/components/ui/AppToaster';
+import ReviewerOverlay from '@/components/ReviewerOverlay';
 import { useAuth } from '@/stores/auth';
 import { useLikeIntentConsumer } from '@/hooks/useLikeIntentConsumer';
 
@@ -10,6 +11,7 @@ function Layout(props: ParentProps) {
   return (
     <div class="min-h-screen bg-bg-primary">
       <AppToaster />
+      <ReviewerOverlay />
       <ErrorBoundary fallback={(err, reset) => <PageErrorFallback error={err} reset={reset} />}>
         <Suspense fallback={<PageLoadingFallback />}>
           {props.children}
