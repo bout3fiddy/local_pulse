@@ -52,7 +52,6 @@ class WorkflowRuntime:
                     params["poster_id"],
                     target_spec=target_spec,
                     reason=params.get("reason", "absurd"),
-                    lineage_id=params.get("lineage_id"),
                 )
                 if not result.success:
                     raise RuntimeError(result.final_error or "workflow execution failed")
