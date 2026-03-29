@@ -97,10 +97,43 @@ function getEntityInitials(name: string): string {
   return getInitials(name);
 }
 
+const SOUNDCLOUD_DEFAULT_AVATAR_RE = /sndcdn\.com\/images\/default_avatar/;
+
 function getEntityAvatarUrl(entity: Entity): string | null {
-  return (
-    entity.spotify?.images?.[0]?.url ?? entity.soundcloud?.avatar_url ?? null
+  const spotify = entity.spotify?.images?.[0]?.url;
+  if (spotify) return spotify;
+  const sc = entity.soundcloud?.avatar_url;
+  if (sc && !SOUNDCLOUD_DEFAULT_AVATAR_RE.test(sc)) return sc;
+  return null;
+}
+
+/**
+ * Extract the canonical (non-embed) Spotify URL from an embed or regular URL.
+ * Returns e.g. "https://open.spotify.com/artist/abc123" or null.
+ */
+function extractSpotifyCanonicalUrl(url: string): string | null {
+  const m = url.match(
+    /spotify\.com\/(?:embed\/)?(artist|track|album|playlist)\/([a-zA-Z0-9]+)/,
   );
+  return m ? `https://open.spotify.com/${m[1]}/${m[2]}` : null;
+}
+
+/** Fetch Spotify oEmbed thumbnail URL (public endpoint, no auth). */
+async function fetchSpotifyOembedThumbnail(
+  spotifyUrl: string,
+): Promise<string | null> {
+  const canonical = extractSpotifyCanonicalUrl(spotifyUrl);
+  if (!canonical) return null;
+  try {
+    const res = await fetch(
+      `https://open.spotify.com/oembed?url=${encodeURIComponent(canonical)}`,
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    return (data as { thumbnail_url?: string }).thumbnail_url ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function getEntityLocation(entity: Entity): string | null {
@@ -536,9 +569,11 @@ function entityAvatarColor(name: string): string {
 function EntityRow(props: {
   entity: Entity;
   isVenue?: boolean;
+  oembedAvatarUrl?: string | null;
   onClick?: () => void;
 }) {
-  const avatarUrl = () => getEntityAvatarUrl(props.entity);
+  const avatarUrl = () =>
+    getEntityAvatarUrl(props.entity) ?? props.oembedAvatarUrl ?? null;
   const subtitle = () => getEntitySubtitle(props.entity, !!props.isVenue);
   const typeLabel = () => getEntityTypeLabel(props.entity);
   const links = () => getEntitySocialLinks(props.entity);
@@ -620,8 +655,10 @@ function EntitySheet(props: {
   onEntityRefKeyDown?: (e: KeyboardEvent) => void;
   /** Event-level embed URLs matched to this entity (fallback when entity enrichment is incomplete). */
   eventEmbedUrls?: Array<{ url: string; platform: string; context?: string }>;
+  oembedAvatarUrl?: string | null;
 }) {
-  const avatarUrl = () => getEntityAvatarUrl(props.entity);
+  const avatarUrl = () =>
+    getEntityAvatarUrl(props.entity) ?? props.oembedAvatarUrl ?? null;
   const location = () => getEntityLocation(props.entity);
   const typeLabel = () => getEntityTypeLabel(props.entity);
   const links = () => getEntitySocialLinks(props.entity);
@@ -1738,6 +1775,41 @@ function EventPage() {
     }
     return map;
   });
+
+  /**
+   * Lazy oEmbed avatar map: for performers without an existing avatar but with
+   * a Spotify embed URL, fetch the thumbnail via the public oEmbed endpoint.
+   */
+  const [oembedAvatars, setOembedAvatars] = createSignal<
+    Map<string | number, string>
+  >(new Map());
+
+  createEffect(() => {
+    const d = detail();
+    if (!d) return;
+    const performers = d.performers ?? [];
+    const embedMap = entityEmbedMap();
+    const toFetch: Array<{ id: string | number; url: string }> = [];
+    for (const p of performers) {
+      if (getEntityAvatarUrl(p)) continue; // already has avatar
+      const embeds = embedMap.get(p.entity_id);
+      const spotifyEmbed = embeds?.find((e) => e.platform === "spotify");
+      if (spotifyEmbed) toFetch.push({ id: p.entity_id, url: spotifyEmbed.url });
+    }
+    if (!toFetch.length) return;
+    for (const { id, url } of toFetch) {
+      fetchSpotifyOembedThumbnail(url).then((thumb) => {
+        if (thumb) {
+          setOembedAvatars((prev) => {
+            const next = new Map(prev);
+            next.set(id, thumb);
+            return next;
+          });
+        }
+      });
+    }
+  });
+
   const aboutExtraParagraphs = createMemo(() => {
     const draftParagraphs = editSession.draft().description_paragraphs;
     if (draftParagraphs !== undefined) return draftParagraphs;
@@ -2614,6 +2686,7 @@ function EventPage() {
                       <div class="event-page-entity-row-wrapper">
                         <EntityRow
                           entity={p}
+                          oembedAvatarUrl={oembedAvatars().get(p.entity_id)}
                           onClick={() =>
                             setSelectedEntity({ entity: p, isVenue: false })
                           }
@@ -2746,6 +2819,9 @@ function EventPage() {
               : similarEvents()
           }
           eventEmbedUrls={entityEmbedMap().get(
+            selectedEntityModel()!.entity.entity_id,
+          )}
+          oembedAvatarUrl={oembedAvatars().get(
             selectedEntityModel()!.entity.entity_id,
           )}
         />
