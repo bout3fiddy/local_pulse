@@ -55,14 +55,31 @@ function About() {
         <div class="about-container">
           <div class="about-layout">
             <div class="about-content">
+              <div>
+                <h1 class="about-title">
+                  About{' '}
+                  <span class="about-title-logo">local</span>
+                  <span class="about-title-logo-accent">Pulse</span>
+                </h1>
+                <button
+                  type="button"
+                  class="about-author-badge"
+                  onClick={() => setShowCreator(true)}
+                >
+                  <img
+                    src="/images/about/profile.webp"
+                    alt="Swadhin Nanda"
+                    class="about-author-badge-photo"
+                  />
+                  <span class="about-author-badge-text">
+                    <span class="about-author-badge-name">Swadhin Nanda</span>
+                    <span class="about-author-badge-date">25 Mar 2026</span>
+                  </span>
+                </button>
+              </div>
+
               <div class="about-quote-card">
                 <blockquote class="about-quote-card-body">
-                  <p>
-                    If society is all that a people feels it must do,{' '}
-                    <mark class="about-highlight">culture</mark> is the realm
-                    of the variably free, not necessarily universal, of all
-                    that cannot lay claim to compulsive authority.
-                  </p>
                   <p>
                     A society is defined by its boundaries, a{' '}
                     <mark class="about-highlight">culture</mark> is defined
@@ -91,36 +108,30 @@ function About() {
                 </div>
               </div>
 
-              <div>
-                <h1 class="about-title">
-                  About{' '}
-                  <span class="about-title-logo">local</span>
-                  <span class="about-title-logo-accent">Pulse</span>
-                </h1>
-                <button
-                  type="button"
-                  class="about-author-badge"
-                  onClick={() => setShowCreator(true)}
-                >
-                  <img
-                    src="/images/about/profile.webp"
-                    alt="Swadhin Nanda"
-                    class="about-author-badge-photo"
-                  />
-                  <span class="about-author-badge-text">
-                    <span class="about-author-badge-name">Swadhin Nanda</span>
-                    <span class="about-author-badge-date">25 Mar 2026</span>
-                  </span>
-                </button>
-              </div>
-
               <div class="about-columns">
                 <p class="about-text">
                   Local culture has no index. It is hidden away, plastered onto cafe
                   walls, relegated to underpasses, untrodden alleyways, invisible
                   city corners.
                 </p>
+              </div>
 
+              <div class="about-poster-scroll">
+                <For each={POSTER_IMAGES}>
+                  {(img) => (
+                    <img
+                      src={img.src}
+                      alt={img.alt}
+                      class="about-poster-wall-img"
+                      loading="eager"
+                      onClick={() => setLightbox(img)}
+                    />
+                  )}
+                </For>
+              </div>
+              <p class="about-poster-caption">Common sightings at our local watering holes.</p>
+
+              <div class="about-columns">
                 <p class="about-text">
                   As a regular cafe-goer, I couldn't help but notice walls plastered
                   with local culture: a gathering of like-minded activists, a clandestine
@@ -142,8 +153,9 @@ function About() {
 
               <div class="about-columns">
                 <p class="about-text">
-                  Platforms that claim to solve this don't care about local
-                  culture: they care about scale. Meetup sells organizers back to
+                  Popular event-discovery platforms have other priorities, and
+                  therefore focus on the side of business that generates the
+                  maximum value for their cost function. Meetup sells organizers back to
                   themselves. Eventbrite is a ticketing machine that happens to have a
                   search bar. Instagram could surface your neighborhood's best events,
                   but it would rather you kept scrolling.
@@ -191,19 +203,7 @@ function About() {
               </div>
             </div>
 
-            <aside class="about-aside">
-              <For each={POSTER_IMAGES}>
-                {(img) => (
-                  <img
-                    src={img.src}
-                    alt={img.alt}
-                    class="about-poster-wall-img"
-                    loading="eager"
-                    onClick={() => setLightbox(img)}
-                  />
-                )}
-              </For>
-            </aside>
+            <aside class="about-aside" />
           </div>
         </div>
       </main>
