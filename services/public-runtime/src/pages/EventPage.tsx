@@ -1756,13 +1756,15 @@ function EventPage() {
 
     // Assign support/contextless embeds to remaining unmatched performers
     let supportIdx = 0;
+    let contextlessIdx = 0;
     for (const p of performers) {
       if (matched.has(p.entity_id)) continue;
       if (supportEmbeds.length) {
         map.set(p.entity_id, [supportEmbeds[supportIdx % supportEmbeds.length]]);
         supportIdx++;
       } else if (contextlessEmbeds.length) {
-        map.set(p.entity_id, contextlessEmbeds);
+        map.set(p.entity_id, [contextlessEmbeds[contextlessIdx % contextlessEmbeds.length]]);
+        contextlessIdx++;
       }
     }
     return map;

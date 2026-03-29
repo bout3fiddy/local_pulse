@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any
 
 from local_pulse.pipeline.enrichment.workflow import TargetSpec
 from local_pulse.pipeline.enrichment.workflow.planner import WorkflowPlanner
 from local_pulse.pipeline.enrichment.workflow.runner import WorkflowRunner, WorkflowRunResult
 from local_pulse.vendor.absurd_sdk import AsyncAbsurd
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_ABSURD_QUEUE = "local_pulse_enrichment"
 DEFAULT_CLAIM_TIMEOUT_SECONDS = 600
@@ -112,17 +115,24 @@ class WorkflowRuntime:
         if not tasks:
             return 0
 
+        all_futures: list[asyncio.Task[None]] = []
         executing: set[asyncio.Task[None]] = set()
         for task in tasks:
             fut = asyncio.create_task(
                 self._absurd._execute_task(task, DEFAULT_CLAIM_TIMEOUT_SECONDS)
             )
+            all_futures.append(fut)
             executing.add(fut)
             fut.add_done_callback(executing.discard)
             if len(executing) >= batch_size:
                 await asyncio.wait(executing, return_when=asyncio.FIRST_COMPLETED)
         if executing:
-            await asyncio.gather(*executing)
+            await asyncio.gather(*executing, return_exceptions=True)
+
+        for fut in all_futures:
+            if fut.done() and not fut.cancelled() and fut.exception() is not None:
+                logger.warning("Task execution failed", exc_info=fut.exception())
+
         return len(tasks)
 
     async def start_worker(self) -> None:
