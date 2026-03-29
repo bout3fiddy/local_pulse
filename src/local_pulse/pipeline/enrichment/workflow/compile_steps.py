@@ -71,7 +71,7 @@ class CompileWorkflow:
         result = await self._executor.execute_artifact_step(
             step_key=StepKey.RUN_COPYWRITER,
             subject_key=poster_subject_key(poster_id),
-            dependency_artifacts=[context_document, entity_set],
+            dependency_artifacts=[source_snapshot, vision_result, context_document, entity_set],
             computer=lambda: self._run_copywriter(
                 poster_id=poster_id,
                 source_snapshot=source_snapshot.payload_json,
