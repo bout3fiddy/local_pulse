@@ -29,7 +29,7 @@ dependencies = [
     "python-multipart>=0.0.22",
     "jinja2>=3.1.2",
     "pydantic-settings>=2.0.0",
-    "requests>=2.31.0",
+    "requests>=2.33.0",
     # Database
     "asyncpg>=0.30.0",
     "psycopg[binary]>=3.2.9",
@@ -38,7 +38,7 @@ dependencies = [
     "boto3>=1.35.0",
     # Vision/image processing
     "numpy>=1.24.3",
-    "pillow>=10.0.0",
+    "pillow>=12.1.1",
     # QR code reading
     # Scraping & parsing
     "beautifulsoup4>=4.12.0",
@@ -63,7 +63,7 @@ dev = [
     "pytest>=7.4.0",
     "pytest-asyncio>=0.21.0",
     "pytest-cov>=4.1.0",
-    "black>=23.0.0",
+    "black>=26.3.1",
     "isort>=5.12.0",
     "flake8>=6.0.0",
     "mypy>=1.5.0",
