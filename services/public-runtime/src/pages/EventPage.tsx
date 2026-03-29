@@ -721,7 +721,10 @@ function EntitySheet(props: {
 
   const soundcloudEmbedUrl = () => {
     const sc = props.entity.soundcloud;
-    if (sc?.url) return buildSoundCloudEmbedUrl(sc.url);
+    if (sc?.url) {
+      const embed = buildSoundCloudEmbedUrl(sc.url);
+      if (embed) return embed;
+    }
     // Fallback: event-level embed matched to this entity
     for (const fb of props.eventEmbedUrls ?? []) {
       if (fb.platform === "soundcloud") {

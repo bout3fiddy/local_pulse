@@ -36,17 +36,6 @@ export function clearLikeStates(): void {
   setLikeStates(reconcile({}));
 }
 
-/** Reset `liked` to false for every cached poster while preserving counts. */
-export function resetLikedFlags(): void {
-  setLikeStates(
-    produce((s) => {
-      for (const id of Object.keys(s)) {
-        s[id]!.liked = false;
-      }
-    }),
-  );
-}
-
 interface EnsureLikeStateOptions {
   force?: boolean;
 }

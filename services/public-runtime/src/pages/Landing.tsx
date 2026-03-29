@@ -105,11 +105,9 @@ function Landing() {
   createEffect(() => {
     userId(); // track reactivity
     const event = authEvent();
+    clearLikeStates();
     if (event === 'SIGNED_OUT') {
-      clearLikeStates();
       resetSessionLikes();
-    } else {
-      clearLikeStates();
     }
   });
 
