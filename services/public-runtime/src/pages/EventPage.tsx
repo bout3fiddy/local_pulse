@@ -1656,30 +1656,45 @@ function EventPage() {
     detail() ? extractEmbedUrls(detail()!) : [],
   );
 
-  /** Map entity_id → event-level embed URLs matched by event_role ↔ context. */
+  /** Map entity_id → event-level embed URLs for EntitySheet fallback. */
   const entityEmbedMap = createMemo(() => {
+    type Embed = { url: string; platform: string; context?: string };
     const d = detail();
-    const map = new Map<
-      string | number,
-      Array<{ url: string; platform: string; context?: string }>
-    >();
+    const map = new Map<string | number, Embed[]>();
     if (!d?.event.embed_urls?.length) return map;
+    const performers = d.performers ?? [];
+    if (!performers.length) return map;
 
-    const byContext = new Map<
-      string,
-      Array<{ url: string; platform: string; context?: string }>
-    >();
+    // Group embeds by context
+    const byContext = new Map<string, Embed[]>();
     for (const embed of d.event.embed_urls) {
       const ctx = embed.context ?? "";
       if (!byContext.has(ctx)) byContext.set(ctx, []);
       byContext.get(ctx)!.push(embed);
     }
 
-    for (const performer of d.performers ?? []) {
-      const role = performer.event_role ?? "";
-      const matched = byContext.get(role);
-      if (matched?.length) {
-        map.set(performer.entity_id, matched);
+    // 1. Try matching by event_role ↔ context
+    const matched = new Set<string | number>();
+    for (const p of performers) {
+      if (p.event_role) {
+        const embeds = byContext.get(p.event_role);
+        if (embeds?.length) {
+          map.set(p.entity_id, embeds);
+          matched.add(p.entity_id);
+        }
+      }
+    }
+    if (matched.size === performers.length) return map;
+
+    // 2. Fallback: assign by position (headliner → first, support → rest)
+    const headlinerEmbeds = byContext.get("headliner") ?? [];
+    const supportEmbeds = byContext.get("support") ?? [];
+    if (!matched.has(performers[0].entity_id) && headlinerEmbeds.length) {
+      map.set(performers[0].entity_id, headlinerEmbeds);
+    }
+    for (let i = 1; i < performers.length; i++) {
+      if (!matched.has(performers[i].entity_id) && supportEmbeds.length) {
+        map.set(performers[i].entity_id, supportEmbeds);
       }
     }
     return map;

@@ -10,13 +10,14 @@ describe('eventPageRichText', () => {
     );
   });
 
-  it('renders preserved inline markdown into styled HTML', () => {
+  it('strips bold and italic markdown to plain text', () => {
     const html = renderInlineMarkdown(
       normalizeRichTextParagraph('**Bold** with *emphasis* and [DJ Hyperdrive](@artist)')
     );
 
-    expect(html).toContain('event-page-inline-tag');
-    expect(html).toContain('event-page-inline-em');
+    expect(html).toContain('Bold with emphasis');
+    expect(html).not.toContain('<strong>');
+    expect(html).not.toContain('<em>');
     expect(html).toContain('data-entity-name="DJ Hyperdrive"');
     expect(html).toContain('href="#"');
     expect(html).toContain('role="button"');
@@ -30,15 +31,8 @@ describe('eventPageRichText', () => {
 
     expect(html).toContain('data-entity-name="B*Witched"');
     expect(html).toContain('>B*Witched</a>');
-    expect(html).toContain('event-page-inline-em');
-    expect(html).toContain('real emphasis</span>');
-  });
-
-  it('cycles through distinct colors for successive bold tags', () => {
-    const html = renderInlineMarkdown('**One** **Two** **Three**');
-    const colors = [...html.matchAll(/style="color:([^"]+)"/g)].map((match) => match[1]);
-
-    expect(colors.slice(0, 3)).toEqual(['#3A5A6B', '#B2491F', '#7A4F9A']);
+    expect(html).toContain('real emphasis');
+    expect(html).not.toContain('<em>');
   });
 
   it('strips markdown for plain-text entity descriptions', () => {
