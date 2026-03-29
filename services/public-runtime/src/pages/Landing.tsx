@@ -1,4 +1,4 @@
-import { batch, createMemo, createEffect, createSignal } from 'solid-js';
+import { batch, createMemo, createEffect, createSignal, on } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import type { EventSummary } from '@/types/event';
 import type { FilterTab } from '@/components/EventFilterTabs';
@@ -102,14 +102,17 @@ function Landing() {
     getCityLabel(cityContextSlug(), cityContextOptions())
   );
 
-  createEffect(() => {
-    userId(); // track reactivity
-    const event = authEvent();
+  // Clear likes only when the user identity changes (not on token refreshes).
+  createEffect(on(userId, () => {
     clearLikeStates();
+  }));
+
+  // Reset session likes on explicit sign-out.
+  createEffect(on(authEvent, (event) => {
     if (event === 'SIGNED_OUT') {
       resetSessionLikes();
     }
-  });
+  }));
 
   createEffect(() => {
     const p = profile();
