@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from local_pulse.pipeline.enrichment.graph.models import LineageStatus
@@ -26,6 +27,7 @@ class WorkflowRuntime:
         self._queue_name = queue_name
         self._registered = False
         self._config = config
+        self._init_lock = asyncio.Lock()
 
     @property
     def queue_name(self) -> str:
@@ -36,24 +38,25 @@ class WorkflowRuntime:
         return self._runner
 
     async def initialize(self) -> None:
-        await self._absurd.create_queue(self._queue_name)
-        if self._registered:
-            return
+        async with self._init_lock:
+            await self._absurd.create_queue(self._queue_name)
+            if self._registered:
+                return
 
-        @self._absurd.register_task("run_poster_enrichment")
-        async def _handle(params: dict[str, Any], _ctx: Any) -> dict[str, Any]:
-            target_spec = self._planner.build_target_spec(params.get("target_spec"))
-            result = await self._runner.run(
-                params["poster_id"],
-                target_spec=target_spec,
-                reason=params.get("reason", "absurd"),
-                lineage_id=params.get("lineage_id"),
-            )
-            if not result.success:
-                raise RuntimeError(result.final_error or "workflow execution failed")
-            return result.to_dict()
+            @self._absurd.register_task("run_poster_enrichment")
+            async def _handle(params: dict[str, Any], _ctx: Any) -> dict[str, Any]:
+                target_spec = self._planner.build_target_spec(params.get("target_spec"))
+                result = await self._runner.run(
+                    params["poster_id"],
+                    target_spec=target_spec,
+                    reason=params.get("reason", "absurd"),
+                    lineage_id=params.get("lineage_id"),
+                )
+                if not result.success:
+                    raise RuntimeError(result.final_error or "workflow execution failed")
+                return result.to_dict()
 
-        self._registered = True
+            self._registered = True
 
     async def spawn(
         self,

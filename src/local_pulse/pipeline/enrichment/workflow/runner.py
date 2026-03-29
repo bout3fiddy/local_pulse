@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass
 from typing import Any
 
@@ -152,10 +153,11 @@ class WorkflowRunner:
                 lineage_id=active_lineage_id,
             )
         except Exception as exc:
-            await self._repository.update_lineage_status(
-                active_lineage_id,
-                status=LineageStatus.FAILED,
-            )
+            with contextlib.suppress(Exception):
+                await self._repository.update_lineage_status(
+                    active_lineage_id,
+                    status=LineageStatus.FAILED,
+                )
             return WorkflowRunResult(
                 success=False,
                 poster_id=poster_id,
