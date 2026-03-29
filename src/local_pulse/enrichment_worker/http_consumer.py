@@ -182,8 +182,15 @@ async def _drain_queue() -> None:
             "Queue empty for %.0fs — idling for Railway sleep",
             DRAIN_IDLE_TIMEOUT,
         )
+    except asyncio.CancelledError:
+        raise
     except Exception:
-        logger.error("Drain cycle crashed", exc_info=True)
+        logger.error("Drain cycle crashed — retrying after backoff", exc_info=True)
+        await _teardown()
+        await asyncio.sleep(DRAIN_POLL_INTERVAL * 5)
+        # Self-reschedule so queued work isn't stuck until next /wake.
+        global _drain_task
+        _drain_task = asyncio.create_task(_drain_queue())
 
 
 # ── Endpoints ───────────────────────────────────────────────────────────
