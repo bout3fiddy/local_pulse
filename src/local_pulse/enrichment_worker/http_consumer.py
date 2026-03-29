@@ -44,6 +44,14 @@ DRAIN_POLL_INTERVAL = float(os.getenv("DRAIN_POLL_INTERVAL", "2.0"))
 
 @contextlib.asynccontextmanager
 async def _lifespan(_app: FastAPI):  # type: ignore[no-untyped-def]
+    # Auto-start a drain cycle on startup.  The only reason Railway wakes
+    # this sleeping service is an inbound request (typically the /wake POST
+    # from the ingestion trigger).  Railway private networking may drop that
+    # initial request before uvicorn is ready, so we start draining
+    # immediately rather than waiting for the POST to arrive.
+    global _drain_task
+    logger.info("Container started — auto-starting drain cycle")
+    _drain_task = asyncio.create_task(_drain_queue())
     yield
     await _shutdown()
 
