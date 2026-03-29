@@ -397,15 +397,21 @@ hanko-auth,
   }
 
   /* Subtitle via pseudo-element */
+  /* Subtitle — only visible on views with an email input */
   hanko-auth .hanko_headline::after {
     content: 'Enter your email to continue';
-    display: block;
+    display: none;
     font-family: var(--font-sans);
     font-size: 14px;
     font-weight: 400;
     color: #78716c;
     line-height: 1.5;
     margin-top: 4px;
+  }
+
+  /* Show subtitle only on sign-in view (has email input) */
+  hanko-auth .hanko_content:has(.hanko_inputWrapper) .hanko_headline::after {
+    display: block;
   }
 
   /* EMAIL label above input */
@@ -605,8 +611,7 @@ hanko-auth,
 
   /* --- Passcode-specific --- */
 
-  /* Hide subtitle and EMAIL label on passcode view */
-  hanko-auth .hanko_content:has(.hanko_passcodeInputWrapper) .hanko_headline::after,
+  /* Hide EMAIL label on passcode view */
   hanko-auth .hanko_content:has(.hanko_passcodeInputWrapper) .hanko_inputWrapper::before {
     display: none;
   }
@@ -623,7 +628,12 @@ hanko-auth,
   hanko-auth .hanko_content:has(.hanko_passcodeInputWrapper) .hanko_errorBox { order: 10; }
   hanko-auth .hanko_content:has(.hanko_passcodeInputWrapper) .hanko_noticeBox { order: 10; }
 
-  /* Spacing: email to digits = 24px */
+  /* Spacing: paragraph to form = 20px (passkey view, etc.) */
+  hanko-auth .hanko_paragraph + .hanko_form {
+    margin-top: 20px;
+  }
+
+  /* Spacing: email to digits = 24px (passcode view — two paragraphs before form) */
   hanko-auth .hanko_paragraph + .hanko_paragraph + .hanko_form {
     padding-top: 24px;
   }
