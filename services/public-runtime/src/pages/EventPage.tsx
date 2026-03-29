@@ -710,18 +710,26 @@ function EntitySheet(props: {
       }
     }
     // Fallback: event-level embed matched to this entity
-    const fallback = props.eventEmbedUrls?.find((e) => e.platform === "spotify");
-    return fallback ? buildSpotifyEmbedUrl(fallback.url) : null;
+    for (const fb of props.eventEmbedUrls ?? []) {
+      if (fb.platform === "spotify") {
+        const embed = buildSpotifyEmbedUrl(fb.url);
+        if (embed) return embed;
+      }
+    }
+    return null;
   };
 
   const soundcloudEmbedUrl = () => {
     const sc = props.entity.soundcloud;
     if (sc?.url) return buildSoundCloudEmbedUrl(sc.url);
     // Fallback: event-level embed matched to this entity
-    const fallback = props.eventEmbedUrls?.find(
-      (e) => e.platform === "soundcloud",
-    );
-    return fallback ? buildSoundCloudEmbedUrl(fallback.url) : null;
+    for (const fb of props.eventEmbedUrls ?? []) {
+      if (fb.platform === "soundcloud") {
+        const embed = buildSoundCloudEmbedUrl(fb.url);
+        if (embed) return embed;
+      }
+    }
+    return null;
   };
 
   const handleOverlayClick = (e: MouseEvent) => {
@@ -1690,7 +1698,7 @@ function EventPage() {
     }
     if (matched.size === performers.length) return map;
 
-    // 2. Fallback: assign by position (headliner → first, support → rest)
+    // 2. Fallback: assign by position (headliner → first, support → rest by index)
     const headlinerEmbeds = byContext.get("headliner") ?? [];
     const supportEmbeds = byContext.get("support") ?? [];
     const contextlessEmbeds = byContext.get("") ?? [];
@@ -1698,10 +1706,16 @@ function EventPage() {
       const embeds = headlinerEmbeds.length ? headlinerEmbeds : contextlessEmbeds;
       if (embeds.length) map.set(performers[0].entity_id, embeds);
     }
+    let supportIdx = 0;
     for (let i = 1; i < performers.length; i++) {
       if (!matched.has(performers[i].entity_id)) {
-        const embeds = supportEmbeds.length ? supportEmbeds : contextlessEmbeds;
-        if (embeds.length) map.set(performers[i].entity_id, embeds);
+        if (supportEmbeds.length) {
+          const embed = supportEmbeds[supportIdx % supportEmbeds.length];
+          map.set(performers[i].entity_id, [embed]);
+          supportIdx++;
+        } else if (contextlessEmbeds.length) {
+          map.set(performers[i].entity_id, contextlessEmbeds);
+        }
       }
     }
     return map;
