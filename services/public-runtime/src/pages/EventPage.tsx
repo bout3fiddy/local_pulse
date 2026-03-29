@@ -1704,24 +1704,36 @@ function EventPage() {
     }
     if (matched.size === performers.length) return map;
 
-    // 2. Fallback: assign by position (headliner → first, support → rest by index)
+    // 2. Fallback: match headliner embeds by event title, then positional
     const headlinerEmbeds = byContext.get("headliner") ?? [];
     const supportEmbeds = byContext.get("support") ?? [];
     const contextlessEmbeds = byContext.get("") ?? [];
-    if (!matched.has(performers[0].entity_id)) {
-      const embeds = headlinerEmbeds.length ? headlinerEmbeds : contextlessEmbeds;
-      if (embeds.length) map.set(performers[0].entity_id, embeds);
+
+    // Try to identify the headliner by matching event title to performer name
+    const title = d.event.title?.toLowerCase() ?? "";
+    let headlinerIdx = 0;
+    if (title && headlinerEmbeds.length) {
+      const nameMatch = performers.findIndex(
+        (p) => !matched.has(p.entity_id) && title.includes(p.name.toLowerCase()),
+      );
+      if (nameMatch >= 0) headlinerIdx = nameMatch;
     }
+
+    // Assign headliner embeds to the identified headliner
+    if (!matched.has(performers[headlinerIdx].entity_id) && headlinerEmbeds.length) {
+      map.set(performers[headlinerIdx].entity_id, headlinerEmbeds);
+      matched.add(performers[headlinerIdx].entity_id);
+    }
+
+    // Assign support/contextless embeds to remaining unmatched performers
     let supportIdx = 0;
-    for (let i = 1; i < performers.length; i++) {
-      if (!matched.has(performers[i].entity_id)) {
-        if (supportEmbeds.length) {
-          const embed = supportEmbeds[supportIdx % supportEmbeds.length];
-          map.set(performers[i].entity_id, [embed]);
-          supportIdx++;
-        } else if (contextlessEmbeds.length) {
-          map.set(performers[i].entity_id, contextlessEmbeds);
-        }
+    for (const p of performers) {
+      if (matched.has(p.entity_id)) continue;
+      if (supportEmbeds.length) {
+        map.set(p.entity_id, [supportEmbeds[supportIdx % supportEmbeds.length]]);
+        supportIdx++;
+      } else if (contextlessEmbeds.length) {
+        map.set(p.entity_id, contextlessEmbeds);
       }
     }
     return map;
