@@ -33,6 +33,15 @@ export function buildYouTubeEmbedUrl(url: string): string | null {
   return null;
 }
 
+/** Check whether a URL is embeddable by any supported platform. */
+function isEmbeddable(url: string): boolean {
+  return !!(
+    buildSpotifyEmbedUrl(url) ||
+    buildSoundCloudEmbedUrl(url) ||
+    buildYouTubeEmbedUrl(url)
+  );
+}
+
 /**
  * Extract a single headline embed URL for the event page about section.
  * Entity sheets handle per-performer embeds independently.
@@ -41,14 +50,16 @@ export function extractEmbedUrls(detail: EventDetail): string[] {
   // 1. Prefer event-level embed tagged as headliner
   if (detail.event.embed_urls) {
     const headliner = detail.event.embed_urls.find(
-      (e) => e.url && e.context === "headliner",
+      (e) => e.url && e.context === "headliner" && isEmbeddable(e.url),
     );
     if (headliner) return [headliner.url];
   }
 
-  // 2. Fall back to first event-level embed (any context)
+  // 2. Fall back to first embeddable event-level embed (any context)
   if (detail.event.embed_urls) {
-    const first = detail.event.embed_urls.find((e) => e.url);
+    const first = detail.event.embed_urls.find(
+      (e) => e.url && isEmbeddable(e.url),
+    );
     if (first) return [first.url];
   }
 
@@ -64,10 +75,10 @@ export function extractEmbedUrls(detail: EventDetail): string[] {
     }
   }
 
-  // 4. Fall back to first performer's SoundCloud
+  // 4. Fall back to first performer with embeddable SoundCloud
   for (const performer of performers) {
     const sc = performer.soundcloud;
-    if (sc?.url) return [sc.url];
+    if (sc?.url && buildSoundCloudEmbedUrl(sc.url)) return [sc.url];
   }
 
   return [];
