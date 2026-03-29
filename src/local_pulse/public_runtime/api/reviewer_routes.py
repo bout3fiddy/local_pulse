@@ -15,6 +15,7 @@ from local_pulse.public_runtime.api._route_helpers import (
     require_user_email,
 )
 from local_pulse.public_runtime.database import db
+from local_pulse.shared.email_allowlist import _parse_allowed_emails, require_allowed_email
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -23,18 +24,11 @@ MAX_COMMENT_LENGTH = 2000
 MAX_SELECTOR_LENGTH = 1000
 MAX_ELEMENT_TEXT_LENGTH = 200
 
-
-def _get_reviewer_emails() -> set[str]:
-    raw = os.getenv("REVIEWER_EMAILS", "")
-    return {e.strip().lower() for e in raw.split(",") if e.strip()}
+_REVIEWER_FORBIDDEN = "Not authorized as reviewer"
 
 
-def _require_reviewer(user: dict) -> str:
-    email = require_user_email(user)
-    allowed = _get_reviewer_emails()
-    if email.lower() not in allowed:
-        raise HTTPException(status_code=403, detail="Not authorized as reviewer")
-    return email
+def _reviewer_allowlist() -> str:
+    return os.getenv("REVIEWER_EMAILS", "")
 
 
 class ReviewerFeedbackRequest(BaseModel):
@@ -54,9 +48,9 @@ async def reviewer_status(
     user: dict = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
     """Check if the current user is a whitelisted reviewer."""
-    email = require_user_email(user)
-    allowed = _get_reviewer_emails()
-    return {"is_reviewer": email.lower() in allowed}
+    email = require_user_email(user).lower()
+    allowed = _parse_allowed_emails(_reviewer_allowlist())
+    return {"is_reviewer": bool(allowed) and email in allowed}
 
 
 @router.post("/api/reviewer/feedback")
@@ -65,7 +59,11 @@ async def submit_feedback(
     user: dict = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
     """Submit a reviewer annotation."""
-    email = _require_reviewer(user)
+    email = require_allowed_email(
+        require_user_email(user),
+        raw_allowlist=_reviewer_allowlist(),
+        forbidden_detail=_REVIEWER_FORBIDDEN,
+    )
     require_db_pool()
 
     try:

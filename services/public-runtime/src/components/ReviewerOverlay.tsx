@@ -106,9 +106,10 @@ export default function ReviewerOverlay() {
     setComment('');
   }
 
-  // Check reviewer status once auth initializes
+  // Check reviewer status once auth initializes (track userId, not user object)
+  const userId = () => auth.user()?.id ?? null;
   createEffect(() => {
-    if (!auth.initialized() || !auth.user()) {
+    if (!auth.initialized() || !userId()) {
       setIsReviewer(false);
       return;
     }
@@ -132,10 +133,6 @@ export default function ReviewerOverlay() {
       document.documentElement.removeAttribute('data-review-mode');
       document.getElementById('reviewer-overlay-styles')?.remove();
     }
-    onCleanup(() => {
-      document.documentElement.removeAttribute('data-review-mode');
-      document.getElementById('reviewer-overlay-styles')?.remove();
-    });
   });
 
   // Keyboard listener — only active for reviewers
@@ -189,7 +186,6 @@ export default function ReviewerOverlay() {
       tag: hitTarget.tagName.toLowerCase(),
       text: (hitTarget.textContent || '').trim().slice(0, 200) || null,
     });
-    setComment('');
   }
 
   async function handleSubmit() {
@@ -222,7 +218,6 @@ export default function ReviewerOverlay() {
 
   return (
     <Show when={isReviewer()}>
-      {/* Full-screen click capture overlay */}
       <Show when={reviewMode() && !target()}>
         <div
           class="fixed inset-0 z-[9998]"
@@ -231,7 +226,6 @@ export default function ReviewerOverlay() {
         />
       </Show>
 
-      {/* Annotation popup */}
       <Show when={target()}>
         {(t) => {
           const pos = () => clampPopupPosition(t().x, t().y);
