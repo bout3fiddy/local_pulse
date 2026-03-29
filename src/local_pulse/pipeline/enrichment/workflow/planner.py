@@ -57,6 +57,7 @@ class WorkflowPlanner:
                 poster_id=poster_id,
                 branch_key=target_spec.branch_key,
                 target_spec_hash=target_spec_hash,
+                lineage_id=lineage.lineage_id,
             ),
         )
 
@@ -66,6 +67,7 @@ class WorkflowPlanner:
         poster_id: str,
         branch_key: str,
         target_spec_hash: str,
+        lineage_id: str,
     ) -> str:
-        raw = f"{poster_id}:{branch_key}:{target_spec_hash}"
+        raw = f"{poster_id}:{branch_key}:{target_spec_hash}:{lineage_id}"
         return sha256(raw.encode("utf-8")).hexdigest()

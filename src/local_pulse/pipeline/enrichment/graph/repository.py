@@ -92,7 +92,10 @@ INSERT INTO enrichment_artifacts (
 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb)
 ON CONFLICT ON CONSTRAINT uq_enrichment_artifacts_materialization
 DO UPDATE SET
-    metadata_json = enrichment_artifacts.metadata_json
+    payload_json = EXCLUDED.payload_json,
+    content_hash = EXCLUDED.content_hash,
+    source_kind = EXCLUDED.source_kind,
+    metadata_json = EXCLUDED.metadata_json
 RETURNING *
 """
 
