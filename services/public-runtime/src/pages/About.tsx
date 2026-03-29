@@ -110,9 +110,9 @@ function About() {
 
               <div class="about-columns">
                 <p class="about-text">
-                  Local culture has no index. It is hidden away, plastered onto cafe
-                  walls, relegated to underpasses, untrodden alleyways, invisible
-                  city corners.
+                  Local culture has no index; it lives on physical surfaces. It is hidden in plain sight,
+                  plastered onto cafe walls, relegated to underpasses, taped to light poles, and tucked into
+                  untrodden alleyways of invisible city corners.
                 </p>
               </div>
 
@@ -133,9 +133,9 @@ function About() {
 
               <div class="about-columns">
                 <p class="about-text">
-                  Regular cafe-goers know the walls: a gathering of
-                  like-minded activists, a clandestine album launch, a storytelling evening.
-                  Serendipity in abundance, waiting to be harvested.
+                  To the initiated, these physical walls are a living map that illuminate a fluorishing
+                  local substratum: a gathering of like-minded activists, a clandestine album launch,
+                  a storytelling evening... serendipity in abundance, waiting to be harvested.
                 </p>
 
                 <p class="about-text">
@@ -154,19 +154,20 @@ function About() {
                 <p class="about-text">
                   Popular event-discovery platforms have other priorities, and
                   therefore focus on the side of business that generates the
-                  maximum value for their cost function. Meetup sells organizers back to
-                  themselves. Eventbrite is a ticketing machine that happens to have a
+                  maximum value for their cost function. Meetup rents you back your own
+                  community. Eventbrite is a ticketing machine that happens to have a
                   search bar. Instagram could surface your neighborhood's best events,
                   but it would rather you kept scrolling.
                 </p>
 
                 <p class="about-text">
-                  Truth is, the capitalist's internet doesn't value local culture: it
-                  doesn't make nearly enough money to be worth the time.
+                  Truth be told, today's internet is built for the broadcast, not the whisper;
+                  it would rather sell you a stadium than show you a sanctuary.
                 </p>
 
-                <p class="about-text--emphasis">
-                  Thus, there is no central repository of local context.
+                <p class="about-text">
+                  Our neighbourhood's pulse remains a scattered signal, illegible over
+                  the digital cacophony.
                 </p>
 
               </div>
@@ -175,18 +176,18 @@ function About() {
 
               <div class="about-columns">
                 <p class="about-text">
-                  I started LocalPulse because I kept finding myself alone in a crowd, and
-                  yet so close to my people: just one poster away, plastered across
-                  a wall I hadn't walked past yet, or hadn't paid enough attention to.
+                  I've come to realise that while we often find ourselves alone in a crowd, we're usually
+                  just a poster away from our people, plastered across a wall we haven't walked past yet,
+                  or haven't paid enough attention to.
                 </p>
 
                 <p class="about-text">
-                  LocalPulse is the compass for a culture that thrives and is yet
-                  overlooked, banished to the graveyard of a search engine's second page.
+                  I built LocalPulse as the compass to a culture that thrives yet remains
+                  overlooked, drowned out by those who can afford to pay for the front page.
                 </p>
 
                 <p class="about-text about-text--emphasis">
-                  LocalPulse is a piece of craft, chiseled bit by bit to make your weekend better.
+                  It is a piece of craft, chiseled bit by bit to help you become a part of that pulse.
                 </p>
               </div>
 
