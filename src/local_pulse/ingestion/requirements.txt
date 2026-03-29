@@ -34,5 +34,8 @@ boto3>=1.35.0
 # Error tracking and monitoring
 sentry-sdk[fastapi]>=1.40.0,<3.0.0
 
+# CLI display utilities (rich_utils used by shared/image_ingestor via enrichment wiring)
+rich>=14.0.0
+
 # Note: torch/torchvision REMOVED from ingestion runtime
 # Note: QR decoding removed from ingestion pipeline
