@@ -101,6 +101,30 @@ class WorkflowRuntime:
         await self.initialize()
         return await self._runner.run(poster_id, target_spec=target_spec, reason=reason)
 
+    async def process_batch(self) -> int:
+        """Claim and process one batch of tasks concurrently. Returns count."""
+        await self.initialize()
+        batch_size = max(1, int(self._config.batch_size))
+        tasks = await self._absurd.claim_tasks(
+            batch_size=batch_size,
+            claim_timeout=DEFAULT_CLAIM_TIMEOUT_SECONDS,
+        )
+        if not tasks:
+            return 0
+
+        executing: set[asyncio.Task[None]] = set()
+        for task in tasks:
+            fut = asyncio.create_task(
+                self._absurd._execute_task(task, DEFAULT_CLAIM_TIMEOUT_SECONDS)
+            )
+            executing.add(fut)
+            fut.add_done_callback(executing.discard)
+            if len(executing) >= batch_size:
+                await asyncio.wait(executing, return_when=asyncio.FIRST_COMPLETED)
+        if executing:
+            await asyncio.gather(*executing)
+        return len(tasks)
+
     async def start_worker(self) -> None:
         await self.initialize()
         await self._absurd.start_worker(

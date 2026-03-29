@@ -1,6 +1,8 @@
 """Trigger enrichment pipeline for new posters."""
 
+import asyncio
 import logging
+import os
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -10,6 +12,9 @@ from local_pulse.ingestion.core.enrichment_status import fetch_poster_status
 from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
+
+# Prevent fire-and-forget tasks from being garbage-collected.
+_background_tasks: set[asyncio.Task[None]] = set()
 
 
 @dataclass(frozen=True)
@@ -36,10 +41,29 @@ class EnrichmentTrigger:
             finally:
                 await runner.runtime.close()
             logger.info("Spawned enrichment workflow for poster %s", poster_id)
+            task = asyncio.create_task(self._wake_queue_worker())
+            _background_tasks.add(task)
+            task.add_done_callback(_background_tasks.discard)
             return True
         except Exception as exc:
             logger.error("Failed to spawn enrichment workflow for poster %s: %s", poster_id, exc)
             return False
+
+    @staticmethod
+    async def _wake_queue_worker() -> None:
+        """POST to queue-worker to wake it from Railway app sleep."""
+        url = os.getenv("QUEUE_WORKER_WAKE_URL")
+        if not url:
+            return
+        try:
+            import httpx
+
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                await client.post(url)
+        except Exception:
+            # Expected during cold starts — the task is already in Postgres
+            # and will be picked up once the worker finishes booting.
+            logger.debug("Queue worker wake request failed (may be starting up)")
 
     async def _run_sync_enrichment(self, poster_id: str) -> bool:
         logger.info("Running enrichment pipeline for poster %s", poster_id)

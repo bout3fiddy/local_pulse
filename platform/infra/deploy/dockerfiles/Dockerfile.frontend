@@ -28,29 +28,19 @@ RUN if [ -z "${FRONTEND_BUILD_ID}" ]; then \
     && FRONTEND_BUILD_ID="${FRONTEND_BUILD_ID}" bun run build
 
 # ====================================================================================
-# STAGE 2: Runtime (Python)
+# STAGE 2: Python dependencies (compile C extensions, then discard compilers)
 # ====================================================================================
-FROM ${BASE_IMAGE}
+FROM ${BASE_IMAGE} AS pip_builder
 
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    PYTHONPATH=/app:/app/src
-
-WORKDIR /app
-
-USER root
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libgomp1 \
-    ffmpeg \
     gcc \
     g++ \
     libc6-dev \
-    && useradd --create-home --shell /bin/bash --uid 1000 appuser \
     && rm -rf /var/lib/apt/lists/*
 
-# Install unified runtime dependencies (frontend + ingestion + MCP).
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
 COPY services/public-runtime/requirements.txt ./requirements.frontend.txt
 COPY src/local_pulse/ingestion/requirements.txt ./requirements.ingestion.txt
 COPY src/local_pulse/mcp/requirements.txt ./requirements.mcp.txt
@@ -58,6 +48,27 @@ RUN pip install --no-cache-dir \
     -r requirements.frontend.txt \
     -r requirements.ingestion.txt \
     -r requirements.mcp.txt
+
+# ====================================================================================
+# STAGE 3: Runtime (slim — no compilers)
+# ====================================================================================
+FROM ${BASE_IMAGE}
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app:/app/src \
+    PATH="/opt/venv/bin:$PATH"
+
+WORKDIR /app
+
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libgomp1 \
+    ffmpeg \
+    && useradd --create-home --shell /bin/bash --uid 1000 appuser \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=pip_builder /opt/venv /opt/venv
 
 # Copy application code (unified public runtime).
 COPY src/local_pulse/ ./src/local_pulse/
