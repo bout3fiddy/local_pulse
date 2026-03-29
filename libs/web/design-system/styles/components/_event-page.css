@@ -944,11 +944,9 @@
     .event-page-section {
       padding-top: 20px;
       padding-bottom: 24px;
-      border-top: 1px solid rgba(31, 24, 20, 0.08);
     }
 
     .event-page-section:first-child {
-      border-top: none;
       padding-top: 16px;
     }
 
@@ -957,7 +955,6 @@
       padding-top: 24px;
       padding-left: 0;
       padding-bottom: 16px;
-      border-top: 1px solid rgba(31, 24, 20, 0.08);
     }
 
     /* Entity rows: compact, chevron visible */
