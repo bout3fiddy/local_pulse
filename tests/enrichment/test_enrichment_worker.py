@@ -60,7 +60,7 @@ class TestEnrichmentWorkerInitialize:
     @pytest.mark.asyncio
     async def test_initialize_initializes_sentry(self) -> None:
         """Verify initialize() initializes Sentry for the worker."""
-        from local_pulse.enrichment_worker.worker import EnrichmentWorker, SENTRY_SERVICE_NAME
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker, QUEUE_WORKER_SERVICE_NAME
 
         # Arrange
         mock_config = MagicMock()
@@ -86,7 +86,7 @@ class TestEnrichmentWorkerInitialize:
             await worker.initialize()
 
             # Assert
-            mock_obs.assert_called_once_with(SENTRY_SERVICE_NAME)
+            mock_obs.assert_called_once_with(QUEUE_WORKER_SERVICE_NAME)
 
     @pytest.mark.asyncio
     async def test_initialize_sets_db_pool_manager(self) -> None:
@@ -195,7 +195,7 @@ class TestEnrichmentWorkerShutdown:
 class TestEnrichmentWorkerSchemaLifecycle:
     @pytest.mark.asyncio
     async def test_run_startup_migrations_delegates_to_shared_runner(self) -> None:
-        from local_pulse.enrichment_worker.worker import EnrichmentWorker, SENTRY_SERVICE_NAME
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker, QUEUE_WORKER_SERVICE_NAME
 
         mock_config = MagicMock()
         mock_config.database_url = "postgresql://test:test@localhost:5432/test"  # pragma: allowlist secret
@@ -213,7 +213,7 @@ class TestEnrichmentWorkerSchemaLifecycle:
             result = await worker.run_startup_migrations()
 
         assert result == ("0001.sql",)
-        mock_run.assert_awaited_once_with(worker.db_pool, applied_by=SENTRY_SERVICE_NAME)
+        mock_run.assert_awaited_once_with(worker.db_pool, applied_by=QUEUE_WORKER_SERVICE_NAME)
 
     @pytest.mark.asyncio
     async def test_verify_schema_current_delegates_to_shared_verifier(self) -> None:
@@ -232,9 +232,9 @@ class TestEnrichmentWorkerSchemaLifecycle:
             "local_pulse.enrichment_worker.worker.verify_schema_current",
             new=AsyncMock(),
         ) as mock_verify:
-            await worker.verify_schema_current(service_name="enrichment-worker")
+            await worker.verify_schema_current(service_name="queue-worker")
 
-        mock_verify.assert_awaited_once_with(worker.db_pool, service_name="enrichment-worker")
+        mock_verify.assert_awaited_once_with(worker.db_pool, service_name="queue-worker")
 
 
 class TestEnrichmentWorkerWorkflowRuntime:

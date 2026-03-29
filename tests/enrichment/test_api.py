@@ -63,6 +63,7 @@ class TestHealthEndpoint:
 @pytest.mark.asyncio
 async def test_startup_initializes_worker_and_service() -> None:
     from local_pulse.enrichment_worker import api as enrichment_api
+    from local_pulse.enrichment_worker.api import API_SERVICE_NAME
 
     dummy_worker = MagicMock()
     dummy_worker.initialize = AsyncMock()
@@ -83,7 +84,7 @@ async def test_startup_initializes_worker_and_service() -> None:
 
     assert enrichment_api._worker is dummy_worker
     assert enrichment_api._runner is runner_instance
-    dummy_worker.verify_schema_current.assert_awaited_once_with(service_name="enrichment-worker")
+    dummy_worker.verify_schema_current.assert_awaited_once_with(service_name=API_SERVICE_NAME)
 
 
 @pytest.mark.asyncio

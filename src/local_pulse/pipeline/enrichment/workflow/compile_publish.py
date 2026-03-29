@@ -89,7 +89,7 @@ class CompilePublisher:
                     poster_id,
                     subject_key,
                     entity.get("description"),
-                    json.dumps(entity.get("urls", [])),
+                    json.dumps(entity["urls"]) if entity.get("urls") else None,
                 )
                 if result == "UPDATE 0":
                     logger.warning(

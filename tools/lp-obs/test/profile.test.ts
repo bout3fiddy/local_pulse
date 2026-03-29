@@ -76,7 +76,6 @@ describe("profile loading", () => {
 
     expect(profile.config.railway.defaultServices).toEqual([
       "frontend",
-      "enrichment-worker",
       "queue-worker",
     ]);
     expect(profile.missingEnvRefs).toHaveLength(1);

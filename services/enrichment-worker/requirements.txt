@@ -9,6 +9,7 @@ python-dotenv>=1.0.0,<2.0.0
 
 # Database
 asyncpg>=0.30.0,<1.0.0
+psycopg[binary]>=3.2.9
 pgvector>=0.4.1
 
 # FastAPI for HTTP API

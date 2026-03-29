@@ -153,14 +153,6 @@ describe("postgres provider", () => {
         stdout: JSON.stringify({ DATABASE_URL: "postgres://app.railway/db" }),
         timedOut: false,
       },
-      "railway variable list --service enrichment-worker --environment production --json": {
-        command: [],
-        durationMs: 1,
-        exitCode: 0,
-        stderr: "",
-        stdout: JSON.stringify({ DATABASE_URL: "postgres://app.railway/db" }),
-        timedOut: false,
-      },
       "railway variable list --service queue-worker --environment production --json": {
         command: [],
         durationMs: 1,
@@ -197,14 +189,6 @@ describe("postgres provider", () => {
         exitCode: 0,
         stderr: "",
         stdout: JSON.stringify({ DATABASE_URL: "postgres://wrong.local/db" }),
-        timedOut: false,
-      },
-      "railway variable list --service enrichment-worker --environment production --json": {
-        command: [],
-        durationMs: 1,
-        exitCode: 0,
-        stderr: "",
-        stdout: JSON.stringify({}),
         timedOut: false,
       },
       "railway variable list --service queue-worker --environment production --json": {
@@ -255,14 +239,6 @@ describe("postgres provider", () => {
         timedOut: false,
       },
       "railway variable list --service frontend --environment production --json": {
-        command: [],
-        durationMs: 1,
-        exitCode: 0,
-        stderr: "",
-        stdout: JSON.stringify({}),
-        timedOut: false,
-      },
-      "railway variable list --service enrichment-worker --environment production --json": {
         command: [],
         durationMs: 1,
         exitCode: 0,

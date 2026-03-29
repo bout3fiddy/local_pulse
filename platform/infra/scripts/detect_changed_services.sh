@@ -10,7 +10,7 @@ Outputs a comma-separated list of release buckets by default:
 
 With --railway-services, outputs the actual Railway services to deploy in canonical
 rollout order:
-  queue-worker,enrichment-worker,frontend
+  queue-worker,frontend
 
 Heuristics are conservative: shared, migration, and pipeline changes typically
 trigger multiple services.
@@ -123,7 +123,6 @@ done <<<"${changed_files}"
 out=()
 if [ "${OUTPUT_MODE}" = "railway-services" ]; then
   if [ "${do_enrichment}" = "1" ]; then out+=(queue-worker); fi
-  if [ "${do_enrichment}" = "1" ]; then out+=(enrichment-worker); fi
   if [ "${do_frontend}" = "1" ]; then out+=(frontend); fi
 else
   if [ "${do_base}" = "1" ]; then out+=(base); fi

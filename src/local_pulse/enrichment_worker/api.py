@@ -46,12 +46,13 @@ from local_pulse.shared.auth import authenticate_user_email
 from local_pulse.shared.email_allowlist import require_allowed_email
 from local_pulse.shared.fastapi_app import configure_logging, create_app
 
-from .worker import SENTRY_SERVICE_NAME, EnrichmentWorker
+from .worker import EnrichmentWorker
 
 # Configure logging with standardized format
 configure_logging()
 
 logger = logging.getLogger(__name__)
+API_SERVICE_NAME = "enrichment-worker"
 
 
 # =============================================================================
@@ -63,7 +64,7 @@ app = create_app(
     title="Enrichment Pipeline API",
     description="Multi-stage pipeline for poster enrichment: vision analysis, entity enrichment, and copywriting",
     version="3.0.0",
-    service_name="enrichment-worker",
+    service_name=API_SERVICE_NAME,
 )
 
 # Global instances
@@ -80,7 +81,7 @@ async def startup() -> None:
     config = load_config()
     worker = EnrichmentWorker(config)
     await worker.initialize()
-    await worker.verify_schema_current(service_name=SENTRY_SERVICE_NAME)
+    await worker.verify_schema_current(service_name=API_SERVICE_NAME)
     _worker = worker
 
     _runner = LocalEnrichmentRunner(worker.db_pool, worker.config)

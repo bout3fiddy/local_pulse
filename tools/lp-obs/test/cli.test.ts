@@ -123,7 +123,7 @@ const REPORT_FIXTURE = {
     },
   },
   data: {
-    defaultServices: ["frontend", "enrichment-worker", "queue-worker"],
+    defaultServices: ["frontend", "queue-worker"],
     healthChecks: [
       {
         expectedStatus: 200,

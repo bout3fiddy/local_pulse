@@ -40,7 +40,7 @@ DB_POOL_MIN_SIZE = 1
 DB_POOL_MAX_SIZE = 5
 DB_COMMAND_TIMEOUT_SECONDS = 60
 DB_APPLICATION_NAME = "local_pulse_enrichment"
-SENTRY_SERVICE_NAME = "enrichment-worker"
+QUEUE_WORKER_SERVICE_NAME = "queue-worker"
 
 
 def _ensure_observability_initialized(service_name: str) -> None:
@@ -110,7 +110,7 @@ class EnrichmentWorker:
 
     async def initialize(self) -> None:
         """Initialize database connection pool."""
-        _ensure_observability_initialized(SENTRY_SERVICE_NAME)
+        _ensure_observability_initialized(QUEUE_WORKER_SERVICE_NAME)
         logger.info("Connecting to database...")
         self._db_pool_manager = DatabasePool(
             database_url=self.config.database_url,
@@ -159,7 +159,10 @@ class EnrichmentWorker:
         """Apply repo migrations before the dedicated queue worker begins polling."""
         if self.db_pool is None:
             raise RuntimeError("Worker not initialized - call initialize() first")
-        return await run_startup_migrations(self.db_pool, applied_by=SENTRY_SERVICE_NAME)
+        return await run_startup_migrations(
+            self.db_pool,
+            applied_by=QUEUE_WORKER_SERVICE_NAME,
+        )
 
     async def verify_schema_current(self, *, service_name: str) -> None:
         """Fail fast when the database schema does not match the repo head."""

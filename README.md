@@ -6,26 +6,27 @@ A cloud-native platform for event poster ingestion, AI-powered analysis, entity 
 
 ### System Overview
 
-Local Pulse runs as a three-service Railway deployment backed by Railway Postgres and Cloudflare R2:
+Local Pulse runs as a two-service Railway deployment backed by Railway Postgres and Cloudflare R2:
 
 ```
    +-------------------+      +----------------------+
    |     frontend      |----->|   Railway Postgres   |
-   | public runtime    |      | schema + job queue   |
+   | public runtime    |      | schema + workflows   |
    | ingestion + MCP   |      +----------------------+
    +---------+---------+                 ^
              |                           |
              v                           |
-   +-------------------+      +----------------------+
-   | SolidJS SPA       |      |  enrichment-worker   |
-   | served by FastAPI |      | private HTTP API     |
-   +-------------------+      +----------------------+
+   +-------------------+                 |
+   | SolidJS SPA       |                 |
+   | served by FastAPI |                 |
+   +-------------------+                 |
                                          ^
                                          |
                               +----------------------+
                               |     queue-worker     |
                               | startup migrations + |
-                              | Postgres poll loop   |
+                              | Absurd workflow      |
+                              | worker               |
                               +----------------------+
 
    Object storage: Cloudflare R2
@@ -37,17 +38,18 @@ Local Pulse runs as a three-service Railway deployment backed by Railway Postgre
 **Frontend** (`services/public-runtime`, `src/local_pulse/public_runtime`)
 - Public FastAPI runtime serving the SolidJS SPA and unified APIs
 - Hosts ingestion endpoints, MCP endpoints, and public runtime routes
-- Verifies schema head on startup before serving traffic
-
-**Enrichment Worker API** (`services/enrichment-worker`, `src/local_pulse/enrichment_worker`)
-- Private FastAPI service for enqueue and worker-health endpoints
-- Shares the enrichment image with the queue worker
+- Spawns durable enrichment workflows directly during ingestion
 - Verifies schema head on startup before serving traffic
 
 **Queue Worker** (`src/local_pulse/enrichment_worker/queue_consumer.py`)
-- Dedicated background process that polls Postgres for enrichment jobs
-- Applies startup migrations before it begins job processing
-- Uses the same Docker image as `enrichment-worker` with a different start command
+- Dedicated background process that runs the Absurd workflow worker
+- Applies startup migrations before it begins workflow consumption
+- Uses the same Docker image as the retained enqueue API code with a different start command
+
+**Retained Enqueue API Code** (`src/local_pulse/enrichment_worker/api.py`)
+- Private FastAPI `/enqueue` surface kept in-repo for manual or local use
+- Shares the enrichment image and worker package
+- Not deployed as a standalone Railway service in production
 
 ### Why Python + TypeScript?
 
@@ -170,11 +172,12 @@ python scripts/validate_setup.py
 
 ## Deployment
 
-Production runs on Railway with three services:
+Production runs on Railway with two app services:
 
-- `queue-worker`: startup migrations and Postgres queue polling
-- `enrichment-worker`: private HTTP API
+- `queue-worker`: startup migrations and Absurd workflow worker
 - `frontend`: public runtime and SPA
+
+The private `/enqueue` API code remains in the repo, but it is not deployed as a standalone Railway service.
 
 Dockerfiles live in `platform/infra/deploy/dockerfiles/`. `railway.toml` owns shared checked-in defaults only. Per-service Dockerfile paths, watch patterns, start commands, domains, and HTTP health checks are managed on Railway and should be changed with Railway CLI.
 
@@ -184,11 +187,10 @@ Deploy from the repo root with Railway CLI. Roll out services in this order so m
 
 ```bash
 railway up --service queue-worker --detach -m "<summary>"
-railway up --service enrichment-worker --detach -m "<summary>"
 railway up --service frontend --detach -m "<summary>"
 ```
 
-`queue-worker` is the only service that runs startup migrations and other DDL on startup. `frontend` and `enrichment-worker` fail fast if the database schema does not match the repo migration head.
+`queue-worker` is the only service that runs startup migrations and other DDL on startup. `frontend` fails fast if the database schema does not match the repo migration head.
 
 ### Live Config Management
 
@@ -198,8 +200,9 @@ railway environment config --json
 
 # Update per-service config
 railway environment edit --service-config frontend build.dockerfilePath platform/infra/deploy/dockerfiles/Dockerfile.frontend
-railway environment edit --service-config enrichment-worker build.dockerfilePath platform/infra/deploy/dockerfiles/Dockerfile.enrichment
+railway environment edit --service-config queue-worker build.dockerfilePath platform/infra/deploy/dockerfiles/Dockerfile.enrichment
 railway environment edit --service-config queue-worker deploy.startCommand "python -m local_pulse.enrichment_worker.queue_consumer"
+railway variable set --service queue-worker --environment production ENVIRONMENT=production STORAGE_DIR=/app/storage/posters --skip-deploys
 
 # Manage secrets
 railway variable list --service <service> --json
@@ -212,7 +215,6 @@ Validate a release after each deploy:
 
 - `railway service status --all --json`
 - `railway logs --service queue-worker --lines 200 --json`
-- `railway logs --service enrichment-worker --lines 200 --json`
 - `railway logs --service frontend --lines 200 --json`
 - `curl https://localpulse.nl/health`
 
@@ -423,7 +425,6 @@ Use Railway CLI for routine inspection and the Railway dashboard for visual hist
 
 - `railway service status --all --json`
 - `railway logs --service queue-worker --lines 200 --json`
-- `railway logs --service enrichment-worker --lines 200 --json`
 - `railway logs --service frontend --lines 200 --json`
 
 ## Contributing

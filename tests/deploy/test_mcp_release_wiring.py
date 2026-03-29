@@ -13,6 +13,7 @@ IMMUTABLE_APPLIED_MIGRATION_CHECKSUMS = {
     "20260208200000_add_search_simple_and_trgm.sql": "17b67836d57a3e4b919b56e35e564ae5d91a7980382a92fd34c7097db5a21b14",
     "20260208203500_add_unaccent_search.sql": "0a68eec14362965cf0ad1c9ce5af7eea132f9a9a335f98c473eec9b016787385",
     "20260223143000_add_structured_dedupe_indexes.sql": "fdc7dc6ea22a236684eae5fea0ab091ce8fbb52e0757ba43a237e40a07ffc0a3",
+    "20260305130000_add_user_identity_map.sql": "807b1da8fcd401956d4b44bb3fd5a50c1c087fd0215ce4ccd8bb87cc2f87517b",
 }
 
 
@@ -22,10 +23,11 @@ def test_railway_config_declares_runtime_service_defaults() -> None:
     assert 'builder = "DOCKERFILE"' in railway_config
     assert 'restartPolicyType = "ON_FAILURE"' in railway_config
     assert "railway up --service queue-worker" in railway_config
+    assert "railway up --service frontend" in railway_config
     assert "railway environment edit --service-config" in railway_config
     assert "frontend" in railway_config
-    assert "enrichment-worker" in railway_config
     assert "queue-worker" in railway_config
+    assert "railway up --service enrichment-worker" not in railway_config
     assert "healthcheckPath" not in railway_config
 
 
@@ -34,15 +36,20 @@ def test_infra_docs_describe_cli_rollout_and_rollback() -> None:
     infra_agents = Path("platform/infra/AGENTS.md").read_text()
 
     assert "queue-worker" in infra_readme
+    assert "frontend" in infra_readme
     assert "railway up --service queue-worker" in infra_readme
+    assert "railway up --service frontend" in infra_readme
     assert "railway redeploy --service <service> --yes" in infra_readme
     assert "startup migrations" in infra_readme
+    assert "not part of the production Railway topology" in infra_readme
     assert "railway environment edit --service-config" in infra_agents
     assert "detect_changed_services.sh --base-ref origin/main --railway-services" in infra_agents
     assert "git status --short" in infra_agents
     assert "merge to `main` does not trigger an in-repo release workflow" in infra_agents
     assert "queue-worker" in infra_agents
     assert "only service that applies startup migrations" in infra_agents
+    assert "queue-worker,frontend" in infra_agents
+    assert "queue-worker,enrichment-worker,frontend" not in infra_agents
 
 
 def test_removed_cloudbuild_and_legacy_release_assets_do_not_exist() -> None:
@@ -101,8 +108,9 @@ def test_changed_service_detection_tracks_current_runtime_surfaces_only() -> Non
     assert "src/local_pulse/integrations/*" in detector
     assert "--railway-services" in detector
     assert "do_enrichment=1" in detector
+    assert "queue-worker,frontend" in detector
     assert "out+=(queue-worker)" in detector
-    assert "out+=(enrichment-worker)" in detector
+    assert "out+=(enrichment-worker)" not in detector
     assert "out+=(frontend)" in detector
     assert "out+=(enrichment)" in detector
     assert "out+=(ingestion)" not in detector
@@ -122,6 +130,7 @@ def test_runtime_service_requirements_include_shared_auth_dependencies() -> None
 
     assert "joserfc" in frontend_requirements
     assert "joserfc" in enrichment_requirements
+    assert "psycopg[binary]" in enrichment_requirements
 
 
 def test_frontend_image_includes_ingestion_and_mcp_packages() -> None:
