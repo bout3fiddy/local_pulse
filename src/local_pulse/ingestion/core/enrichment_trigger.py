@@ -59,7 +59,12 @@ class EnrichmentTrigger:
             import httpx
 
             async with httpx.AsyncClient(timeout=30.0) as client:
-                await client.post(url)
+                resp = await client.post(url)
+                if not resp.is_success:
+                    logger.warning(
+                        "Queue worker wake returned %d — task is in Postgres and will be picked up",
+                        resp.status_code,
+                    )
         except Exception:
             # Expected during cold starts — the task is already in Postgres
             # and will be picked up once the worker finishes booting.
