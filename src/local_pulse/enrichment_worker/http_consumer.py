@@ -42,7 +42,13 @@ DRAIN_IDLE_TIMEOUT = float(os.getenv("DRAIN_IDLE_TIMEOUT", "120"))
 DRAIN_POLL_INTERVAL = float(os.getenv("DRAIN_POLL_INTERVAL", "2.0"))
 
 
-app = FastAPI(title="Enrichment Queue Worker", docs_url=None, redoc_url=None)
+@contextlib.asynccontextmanager
+async def _lifespan(_app: FastAPI):  # type: ignore[no-untyped-def]
+    yield
+    await _shutdown()
+
+
+app = FastAPI(title="Enrichment Queue Worker", docs_url=None, redoc_url=None, lifespan=_lifespan)
 
 # ── Module-level state (single uvicorn worker) ─────────────────────────
 
@@ -192,8 +198,7 @@ async def health() -> dict[str, object]:
 # ── Lifecycle ───────────────────────────────────────────────────────────
 
 
-@app.on_event("shutdown")
-async def shutdown() -> None:
+async def _shutdown() -> None:
     global _drain_task
 
     if _drain_task and not _drain_task.done():

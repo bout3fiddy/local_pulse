@@ -19,24 +19,9 @@ import asyncpg
 from local_pulse.pipeline.enrichment.config import load_config
 from local_pulse.pipeline.enrichment.workflow import TargetSpec
 from local_pulse.pipeline.enrichment.workflow.runtime import WorkflowRuntime
+from scripts.rerun_helpers import rerun_one
 
 DEFAULT_CONCURRENCY = 3
-
-
-async def rerun_one(
-    runtime: WorkflowRuntime,
-    spec: TargetSpec,
-    poster_id: str,
-    sem: asyncio.Semaphore,
-) -> tuple[str, bool, str | None]:
-    async with sem:
-        print(f"  START  {poster_id}")
-        result = await runtime.run_sync(poster_id, target_spec=spec, reason="prompt_fix")
-        if result.success:
-            print(f"  OK     {poster_id}")
-            return poster_id, True, None
-        print(f"  FAILED {poster_id}: {result.final_error}")
-        return poster_id, False, result.final_error
 
 
 async def main() -> None:
@@ -50,6 +35,9 @@ async def main() -> None:
     if not args.all and not args.poster_ids:
         parser.print_help()
         sys.exit(1)
+
+    if args.concurrency < 1:
+        parser.error("concurrency must be >= 1")
 
     config = load_config()
     pool_size = max(2, args.concurrency + 1)
@@ -68,11 +56,6 @@ async def main() -> None:
         await db_pool.close()
         return
 
-    if args.concurrency < 1:
-        print("Error: concurrency must be >= 1")
-        await db_pool.close()
-        sys.exit(1)
-
     runtime = WorkflowRuntime(db_pool=db_pool, config=config)
     spec = TargetSpec(
         copywriter_prompt_revision="structured_copywriter_v2_no_markdown",
@@ -83,7 +66,7 @@ async def main() -> None:
     try:
         print(f"Re-running copywriter for {len(poster_ids)} poster(s) (concurrency={args.concurrency})")
         results = await asyncio.gather(
-            *(rerun_one(runtime, spec, pid, sem) for pid in poster_ids),
+            *(rerun_one(runtime, spec, pid, sem, reason="prompt_fix") for pid in poster_ids),
         )
         ok = sum(1 for _, success, _ in results if success)
         failed = sum(1 for _, success, _ in results if not success)

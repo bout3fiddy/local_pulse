@@ -20,6 +20,7 @@ import asyncpg
 from local_pulse.pipeline.enrichment.config import load_config
 from local_pulse.pipeline.enrichment.workflow import WORKFLOW_STEP_ORDER, TargetSpec
 from local_pulse.pipeline.enrichment.workflow.runtime import WorkflowRuntime
+from scripts.rerun_helpers import rerun_one
 
 DEFAULT_CONCURRENCY = 3
 
@@ -58,22 +59,6 @@ def _build_spec(from_step: str, reason: str) -> TargetSpec:
     return TargetSpec(**overrides)  # type: ignore[arg-type]
 
 
-async def rerun_one(
-    runtime: WorkflowRuntime,
-    spec: TargetSpec,
-    poster_id: str,
-    sem: asyncio.Semaphore,
-) -> tuple[str, bool, str | None]:
-    async with sem:
-        print(f"  START  {poster_id}")
-        result = await runtime.run_sync(poster_id, target_spec=spec, reason="rerun")
-        if result.success:
-            print(f"  OK     {poster_id}")
-            return poster_id, True, None
-        print(f"  FAILED {poster_id}: {result.final_error}")
-        return poster_id, False, result.final_error
-
-
 async def main() -> None:
     parser = argparse.ArgumentParser(
         description="Re-run enrichment from a specific step",
@@ -101,6 +86,9 @@ async def main() -> None:
     if not args.all and not args.poster_ids:
         parser.error("Provide poster IDs or use --all")
 
+    if args.concurrency < 1:
+        parser.error("concurrency must be >= 1")
+
     config = load_config()
     pool_size = max(2, args.concurrency + 1)
     db_pool = await asyncpg.create_pool(config.database_url, min_size=1, max_size=pool_size)
@@ -117,11 +105,6 @@ async def main() -> None:
         print("No posters to process.")
         await db_pool.close()
         return
-
-    if args.concurrency < 1:
-        print("Error: concurrency must be >= 1")
-        await db_pool.close()
-        sys.exit(1)
 
     spec = _build_spec(args.from_step, args.reason)
     step_idx = WORKFLOW_STEP_ORDER.index(args.from_step)

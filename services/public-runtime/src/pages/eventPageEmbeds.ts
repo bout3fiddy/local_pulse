@@ -33,6 +33,17 @@ export function buildYouTubeEmbedUrl(url: string): string | null {
   return null;
 }
 
+/**
+ * Extract the canonical (non-embed) Spotify URL from an embed or regular URL.
+ * Returns e.g. "https://open.spotify.com/artist/abc123" or null.
+ */
+export function extractSpotifyCanonicalUrl(url: string): string | null {
+  const m = url.match(
+    /spotify\.com\/(?:embed\/)?(artist|track|album|playlist)\/([a-zA-Z0-9]+)/,
+  );
+  return m ? `https://open.spotify.com/${m[1]}/${m[2]}` : null;
+}
+
 /** Check whether a URL is embeddable by any supported platform. */
 function isEmbeddable(url: string): boolean {
   return !!(

@@ -67,6 +67,7 @@ import {
   buildSoundCloudEmbedUrl,
   buildYouTubeEmbedUrl,
   extractEmbedUrls,
+  extractSpotifyCanonicalUrl,
 } from "./eventPageEmbeds";
 import { useEventPageEditSession } from "./useEventPageEditSession";
 
@@ -107,26 +108,17 @@ function getEntityAvatarUrl(entity: Entity): string | null {
   return null;
 }
 
-/**
- * Extract the canonical (non-embed) Spotify URL from an embed or regular URL.
- * Returns e.g. "https://open.spotify.com/artist/abc123" or null.
- */
-function extractSpotifyCanonicalUrl(url: string): string | null {
-  const m = url.match(
-    /spotify\.com\/(?:embed\/)?(artist|track|album|playlist)\/([a-zA-Z0-9]+)/,
-  );
-  return m ? `https://open.spotify.com/${m[1]}/${m[2]}` : null;
-}
-
 /** Fetch Spotify oEmbed thumbnail URL (public endpoint, no auth). */
 async function fetchSpotifyOembedThumbnail(
   spotifyUrl: string,
+  signal?: AbortSignal,
 ): Promise<string | null> {
   const canonical = extractSpotifyCanonicalUrl(spotifyUrl);
   if (!canonical) return null;
   try {
     const res = await fetch(
       `https://open.spotify.com/oembed?url=${encodeURIComponent(canonical)}`,
+      { signal },
     );
     if (!res.ok) return null;
     const data = await res.json();
@@ -1797,9 +1789,11 @@ function EventPage() {
       if (spotifyEmbed) toFetch.push({ id: p.entity_id, url: spotifyEmbed.url });
     }
     if (!toFetch.length) return;
+    const ac = new AbortController();
+    onCleanup(() => ac.abort());
     for (const { id, url } of toFetch) {
-      fetchSpotifyOembedThumbnail(url).then((thumb) => {
-        if (thumb) {
+      fetchSpotifyOembedThumbnail(url, ac.signal).then((thumb) => {
+        if (thumb && !ac.signal.aborted) {
           setOembedAvatars((prev) => {
             const next = new Map(prev);
             next.set(id, thumb);
