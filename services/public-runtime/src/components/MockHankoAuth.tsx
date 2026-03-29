@@ -104,7 +104,7 @@ function MockHankoAuth() {
   // ── Render ──────────────────────────────────────────────────────
 
   return (
-    <hanko-auth style="display:block">
+    <hanko-auth class="mock-hanko">
       {view() === 'email' ? (
         <>
           <div class="hanko_content">
