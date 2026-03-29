@@ -107,13 +107,6 @@ function Landing() {
     clearLikeStates();
   }));
 
-  // Reset session likes on explicit sign-out.
-  createEffect(on(authEvent, (event) => {
-    if (event === 'SIGNED_OUT') {
-      resetSessionLikes();
-    }
-  }));
-
   createEffect(() => {
     const p = profile();
     if (!p?.likes?.length) return;

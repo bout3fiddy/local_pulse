@@ -23,8 +23,9 @@ def main() -> None:
     account_id = os.environ["R2_ACCOUNT_ID"]
     bucket = os.environ.get("R2_BACKUP_BUCKET", "localpulse-backup")
 
-    with tempfile.NamedTemporaryFile(suffix=".dump", delete=True) as tmp:
+    with tempfile.NamedTemporaryFile(suffix=".dump", delete=True, delete_on_close=False) as tmp:
         logger.info("Starting pg_dump…")
+        tmp.close()  # Release fd before pg_dump writes to the path.
         with open(tmp.name, "wb") as dump_file:
             proc = subprocess.run(
                 [
