@@ -252,6 +252,7 @@
     color: #5A524A;
     max-width: 620px;
     margin: 0;
+    text-align: justify;
   }
 
   /* Pricing label */
@@ -550,6 +551,7 @@
     line-height: 170%;
     color: #5A524A;
     max-width: 600px;
+    text-align: justify;
   }
 
   .event-page-section-body p {

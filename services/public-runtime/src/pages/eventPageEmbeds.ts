@@ -1,3 +1,5 @@
+import type { EventDetail } from "@/types/event";
+
 export const SPOTIFY_URL_RE = /https?:\/\/(?:open\.)?spotify\.com\/(?:embed\/)?(?:artist|track|album|playlist)\/[a-zA-Z0-9]+/;
 export const SOUNDCLOUD_URL_RE = /https?:\/\/(?:www\.)?soundcloud\.com\/[^\s]+/;
 export const YOUTUBE_URL_RE = /https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch|embed\/)|youtu\.be\/)/;
@@ -29,4 +31,42 @@ export function buildYouTubeEmbedUrl(url: string): string | null {
   const embedMatch = url.match(/youtube\.com\/embed\/([a-zA-Z0-9_-]{11})/);
   if (embedMatch) return `https://www.youtube.com/embed/${embedMatch[1]}`;
   return null;
+}
+
+/**
+ * Extract a single headline embed URL for the event page about section.
+ * Entity sheets handle per-performer embeds independently.
+ */
+export function extractEmbedUrls(detail: EventDetail): string[] {
+  // 1. Prefer event-level embed tagged as headliner
+  if (detail.event.embed_urls) {
+    const headliner = detail.event.embed_urls.find(
+      (e) => e.url && e.context === "headliner",
+    );
+    if (headliner) return [headliner.url];
+  }
+
+  // 2. Fall back to first event-level embed (any context)
+  if (detail.event.embed_urls) {
+    const first = detail.event.embed_urls.find((e) => e.url);
+    if (first) return [first.url];
+  }
+
+  // 3. Fall back to first performer's Spotify
+  for (const performer of detail.performers ?? []) {
+    const spotify = performer.spotify;
+    if (spotify) {
+      const spotifyUrl =
+        spotify.url ??
+        (spotify.spotify_id
+          ? `https://open.spotify.com/artist/${spotify.spotify_id}`
+          : null);
+      if (spotifyUrl) return [spotifyUrl];
+    }
+    // 4. Fall back to first performer's SoundCloud
+    const sc = performer.soundcloud;
+    if (sc?.url) return [sc.url];
+  }
+
+  return [];
 }

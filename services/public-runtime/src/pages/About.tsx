@@ -133,14 +133,13 @@ function About() {
 
               <div class="about-columns">
                 <p class="about-text">
-                  As a regular cafe-goer, I couldn't help but notice walls plastered
-                  with local culture: a gathering of like-minded activists, a clandestine
-                  album launch, a storytelling evening. Serendipity in abundance, waiting to
-                  be harvested.
+                  Regular cafe-goers know the walls: a gathering of
+                  like-minded activists, a clandestine album launch, a storytelling evening.
+                  Serendipity in abundance, waiting to be harvested.
                 </p>
 
                 <p class="about-text">
-                  But to many, these walls are inaccessible, too far off
+                  But to many, these walls are inaccessible - too far off
                   their beaten paths, a great distance away from familiarity.
                 </p>
 

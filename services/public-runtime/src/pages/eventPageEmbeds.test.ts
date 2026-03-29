@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { EventDetail } from '@/types/event';
 import {
   SPOTIFY_URL_RE,
   SOUNDCLOUD_URL_RE,
@@ -6,7 +7,25 @@ import {
   buildSpotifyEmbedUrl,
   buildSoundCloudEmbedUrl,
   buildYouTubeEmbedUrl,
+  extractEmbedUrls,
 } from './eventPageEmbeds';
+
+/** Minimal EventDetail stub for testing extractEmbedUrls. */
+function stubDetail(
+  overrides: {
+    embed_urls?: EventDetail['event']['embed_urls'];
+    performers?: Partial<EventDetail['performers'][number]>[];
+  } = {},
+): EventDetail {
+  return {
+    event: { embed_urls: overrides.embed_urls ?? null },
+    performers: (overrides.performers ?? []) as EventDetail['performers'],
+    venue: null,
+    poster: {} as EventDetail['poster'],
+    poster_url: '',
+    poster_media: [],
+  } as unknown as EventDetail;
+}
 
 describe('YOUTUBE_URL_RE', () => {
   it('matches youtube.com/watch URLs', () => {
@@ -79,5 +98,98 @@ describe('existing embed builders', () => {
     const result = buildSoundCloudEmbedUrl('https://soundcloud.com/artist-name');
     expect(result).toContain('w.soundcloud.com/player');
     expect(result).toContain('artist-name');
+  });
+});
+
+describe('extractEmbedUrls', () => {
+  it('returns headliner event embed when available', () => {
+    const detail = stubDetail({
+      embed_urls: [
+        { url: 'https://open.spotify.com/artist/support1', platform: 'spotify', context: 'support' },
+        { url: 'https://open.spotify.com/artist/headliner1', platform: 'spotify', context: 'headliner' },
+        { url: 'https://soundcloud.com/support2', platform: 'soundcloud', context: 'support' },
+      ],
+    });
+    expect(extractEmbedUrls(detail)).toEqual([
+      'https://open.spotify.com/artist/headliner1',
+    ]);
+  });
+
+  it('returns first event embed when no headliner context', () => {
+    const detail = stubDetail({
+      embed_urls: [
+        { url: 'https://open.spotify.com/artist/abc', platform: 'spotify' },
+        { url: 'https://soundcloud.com/xyz', platform: 'soundcloud' },
+      ],
+    });
+    expect(extractEmbedUrls(detail)).toEqual([
+      'https://open.spotify.com/artist/abc',
+    ]);
+  });
+
+  it('returns YouTube event embed', () => {
+    const detail = stubDetail({
+      embed_urls: [
+        { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', platform: 'youtube' },
+      ],
+    });
+    expect(extractEmbedUrls(detail)).toEqual([
+      'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    ]);
+  });
+
+  it('falls back to performer Spotify when no event embeds', () => {
+    const detail = stubDetail({
+      performers: [
+        { spotify: { spotify_id: 'abc123' } },
+      ],
+    });
+    expect(extractEmbedUrls(detail)).toEqual([
+      'https://open.spotify.com/artist/abc123',
+    ]);
+  });
+
+  it('falls back to performer SoundCloud when no Spotify', () => {
+    const detail = stubDetail({
+      performers: [
+        { soundcloud: { url: 'https://soundcloud.com/artist-name' } },
+      ],
+    });
+    expect(extractEmbedUrls(detail)).toEqual([
+      'https://soundcloud.com/artist-name',
+    ]);
+  });
+
+  it('returns empty array when no embeds exist', () => {
+    const detail = stubDetail();
+    expect(extractEmbedUrls(detail)).toEqual([]);
+  });
+
+  it('skips unenriched performers and uses first enriched one', () => {
+    const detail = stubDetail({
+      performers: [
+        { spotify: null, soundcloud: null },
+        { spotify: { spotify_id: 'second' } },
+      ],
+    });
+    expect(extractEmbedUrls(detail)).toEqual([
+      'https://open.spotify.com/artist/second',
+    ]);
+  });
+
+  it('prefers spotify.url over constructed spotify_id URL', () => {
+    const detail = stubDetail({
+      performers: [
+        {
+          spotify: {
+            url: 'https://open.spotify.com/artist/fromUrl',
+            spotify_id: 'fromId',
+          },
+        },
+      ],
+    });
+    expect(extractEmbedUrls(detail)).toEqual([
+      'https://open.spotify.com/artist/fromUrl',
+    ]);
   });
 });

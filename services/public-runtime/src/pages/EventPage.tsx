@@ -66,6 +66,7 @@ import {
   buildSpotifyEmbedUrl,
   buildSoundCloudEmbedUrl,
   buildYouTubeEmbedUrl,
+  extractEmbedUrls,
 } from "./eventPageEmbeds";
 import { useEventPageEditSession } from "./useEventPageEditSession";
 
@@ -248,42 +249,6 @@ function extractAboutParagraphs(detail: EventDetail): string[] {
   }
 
   return paragraphs;
-}
-
-/**
- * Extract embed URLs from structured event and entity data.
- * These get rendered as embeds in the about section.
- */
-function extractEmbedUrls(detail: EventDetail): string[] {
-  const urls: string[] = [];
-
-  // Event-level embeds from structured data
-  if (detail.event.embed_urls) {
-    for (const embed of detail.event.embed_urls) {
-      if (embed.url) urls.push(embed.url);
-    }
-  }
-
-  // Entity-level embeds (from entity descriptions/social data)
-  for (const performer of detail.performers ?? []) {
-    const spotify = performer.spotify;
-    if (spotify) {
-      const spotifyUrl =
-        spotify.url ??
-        (spotify.spotify_id
-          ? `https://open.spotify.com/artist/${spotify.spotify_id}`
-          : null);
-      if (spotifyUrl && !urls.includes(spotifyUrl)) {
-        urls.push(spotifyUrl);
-      }
-    }
-    const sc = performer.soundcloud;
-    if (sc?.url && !urls.includes(sc.url)) {
-      urls.push(sc.url);
-    }
-  }
-
-  return urls;
 }
 
 /** Lightweight embed iframe for Spotify/SoundCloud/YouTube URLs. */
@@ -729,9 +694,15 @@ function EntitySheet(props: {
   };
 
   const spotifyEmbedUrl = () => {
-    const sid = props.entity.spotify?.spotify_id;
-    if (!sid) return null;
-    return buildSpotifyEmbedUrl(`https://open.spotify.com/artist/${sid}`);
+    const spotify = props.entity.spotify;
+    if (!spotify) return null;
+    const url =
+      spotify.url ??
+      (spotify.spotify_id
+        ? `https://open.spotify.com/artist/${spotify.spotify_id}`
+        : null);
+    if (!url) return null;
+    return buildSpotifyEmbedUrl(url);
   };
 
   const soundcloudEmbedUrl = () => {
