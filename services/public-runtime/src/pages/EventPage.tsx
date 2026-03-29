@@ -1202,7 +1202,7 @@ function EntitySheet(props: {
             <span class="entity-sheet-upcoming-label">{upcomingLabel()}</span>
             <For each={props.relatedEvents}>
               {(ev) => (
-                <A class="entity-sheet-event-row" href={createEventPath(ev)}>
+                <A class="entity-sheet-event-row" href={createEventPath(ev)} onClick={props.onClose}>
                   <div class="entity-sheet-date-badge">
                     <DateBadge
                       datetime={ev.event_datetime}

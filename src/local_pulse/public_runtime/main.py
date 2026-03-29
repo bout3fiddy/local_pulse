@@ -28,6 +28,7 @@ from local_pulse.public_runtime.api import (
     health_routes,
     like_routes,
     poster_routes,
+    reviewer_routes,
     seo_routes,
     static_routes,
     user_routes,
@@ -180,6 +181,7 @@ app.include_router(edit_routes.router)
 app.include_router(venue_routes.router)
 app.include_router(health_routes.router)
 app.include_router(seo_routes.router)
+app.include_router(reviewer_routes.router)
 
 
 _ingestion_startup: Callable[[object | None], Awaitable[None]] | None = None
