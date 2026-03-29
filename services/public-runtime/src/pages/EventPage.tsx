@@ -1731,12 +1731,25 @@ function EventPage() {
         }
       }
     }
+    const contextlessEmbeds = byContext.get("") ?? [];
+
+    // Append contextless embeds as secondary fallback for role-matched performers
+    // so EntitySheet can use them if the role-matched URL is non-renderable.
+    if (contextlessEmbeds.length) {
+      let clIdx = 0;
+      for (const p of performers) {
+        if (!matched.has(p.entity_id)) continue;
+        const existing = map.get(p.entity_id) ?? [];
+        map.set(p.entity_id, [...existing, contextlessEmbeds[clIdx % contextlessEmbeds.length]]);
+        clIdx++;
+      }
+    }
+
     if (matched.size === performers.length) return map;
 
     // 2. Fallback: match headliner embeds by event title, then positional
     const headlinerEmbeds = byContext.get("headliner") ?? [];
     const supportEmbeds = byContext.get("support") ?? [];
-    const contextlessEmbeds = byContext.get("") ?? [];
 
     // Try to identify the headliner by matching event title to performer name
     const title = d.event.title?.toLowerCase() ?? "";

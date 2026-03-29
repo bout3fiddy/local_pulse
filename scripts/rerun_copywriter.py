@@ -19,7 +19,7 @@ import asyncpg
 from local_pulse.pipeline.enrichment.config import load_config
 from local_pulse.pipeline.enrichment.workflow import TargetSpec
 from local_pulse.pipeline.enrichment.workflow.runtime import WorkflowRuntime
-from scripts.rerun_helpers import rerun_one
+from rerun_helpers import rerun_one
 
 DEFAULT_CONCURRENCY = 3
 
