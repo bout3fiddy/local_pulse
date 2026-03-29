@@ -83,14 +83,23 @@ async def _ensure_ready() -> None:
         obs.init(service_name="queue-worker")
 
     worker = EnrichmentWorker(config)
-    await worker.initialize()
-    if not _migrations_done:
-        await worker.run_startup_migrations()
-        _migrations_done = True
+    try:
+        await worker.initialize()
+        if not _migrations_done:
+            await worker.run_startup_migrations()
+            _migrations_done = True
 
-    runner = LocalEnrichmentRunner(worker.db_pool, worker.config)
-    runtime = runner.runtime
-    await runtime.initialize()
+        runner = LocalEnrichmentRunner(worker.db_pool, worker.config)
+        runtime = runner.runtime
+        await runtime.initialize()
+    except Exception:
+        # Clean up the local worker to avoid leaking the DB pool.
+        try:
+            if worker._db_pool_manager:
+                await worker._db_pool_manager.close()
+        except Exception:
+            logger.debug("Worker cleanup on init failure", exc_info=True)
+        raise
 
     _worker = worker
     _runtime = runtime

@@ -129,9 +129,15 @@ class WorkflowRuntime:
         if executing:
             await asyncio.gather(*executing, return_exceptions=True)
 
+        first_exc: BaseException | None = None
         for fut in all_futures:
             if fut.done() and not fut.cancelled() and fut.exception() is not None:
                 logger.warning("Task execution failed", exc_info=fut.exception())
+                if first_exc is None:
+                    first_exc = fut.exception()
+
+        if first_exc is not None:
+            raise RuntimeError("One or more batch tasks failed") from first_exc
 
         return len(tasks)
 
