@@ -11,6 +11,8 @@ export interface ProviderCommandOptions {
   compareWindow?: ResolvedWindow | null;
   depth: DepthMode;
   backend: BackendMode;
+  posterId?: string | null;
+  lineageId?: string | null;
   runner?: CommandRunner;
   fetchImpl?: typeof fetch;
   now?: Date;

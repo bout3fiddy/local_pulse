@@ -1,14 +1,4 @@
-"""
-Test Suite for Enrichment API.
-
-Tests the Pub/Sub authentication functions in local_pulse.enrichment_worker.api:
-- verify_pubsub_token: OIDC JWT token verification
-- _validate_auth_bypass_safety: Security validation for auth bypass
-- _get_pubsub_service_account: Service account retrieval
-
-Example Usage:
-    uv run pytest tests/enrichment/test_api.py -v
-"""
+"""Tests for the enrichment worker HTTP API."""
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -21,46 +11,39 @@ POSTER_ID = "00000000-0000-0000-0000-000000000001"
 
 @pytest.fixture
 def api_client():
+    from local_pulse.enrichment_worker import api as enrichment_api
     from local_pulse.enrichment_worker.api import app, get_worker, verify_enqueue_token
 
     worker = MagicMock()
-    worker.db_pool = MagicMock()
+    runner = MagicMock()
+    runner.spawn = AsyncMock(return_value={"task_id": "task-1", "lineage_id": "lineage-1"})
+
+    enrichment_api._worker = worker
+    enrichment_api._runner = runner
 
     app.dependency_overrides[get_worker] = lambda: worker
     app.dependency_overrides[verify_enqueue_token] = lambda: "allowed@example.com"
 
     client = TestClient(app, raise_server_exceptions=False)
-    yield client, worker
+    yield client, worker, runner
 
+    enrichment_api._worker = None
+    enrichment_api._runner = None
     app.dependency_overrides.clear()
 
 
 class TestEnqueueEndpoint:
-    def test_enqueue_returns_job_id(self, api_client) -> None:
-        client, worker = api_client
-
-        conn = MagicMock()
-        conn.fetchval = AsyncMock(return_value=42)
-
-        class AcquireContextManager:
-            async def __aenter__(self):
-                return conn
-
-            async def __aexit__(self, *args):
-                return False
-
-        worker.db_pool.acquire.return_value = AcquireContextManager()
+    def test_enqueue_spawns_workflow_task(self, api_client) -> None:
+        client, _worker, runner = api_client
 
         response = client.post("/enqueue", params={"poster_id": POSTER_ID})
 
         assert response.status_code == 200
         payload = response.json()
-        assert payload["status"] == "enqueued"
-        assert payload["job_id"] == "42"
-        conn.fetchval.assert_awaited_once()
-        sql_arg = conn.fetchval.await_args.args[0]
-        assert "INSERT INTO enrichment_jobs" in sql_arg
-        assert str(conn.fetchval.await_args.args[1]) == POSTER_ID
+        assert payload["status"] == "spawned"
+        assert payload["task_id"] == "task-1"
+        assert payload["lineage_id"] == "lineage-1"
+        runner.spawn.assert_awaited_once_with(POSTER_ID, reason="api_enqueue")
 
 
 class TestHealthEndpoint:
@@ -80,11 +63,11 @@ class TestHealthEndpoint:
 @pytest.mark.asyncio
 async def test_startup_initializes_worker_and_service() -> None:
     from local_pulse.enrichment_worker import api as enrichment_api
+    from local_pulse.enrichment_worker.api import API_SERVICE_NAME
 
     dummy_worker = MagicMock()
     dummy_worker.initialize = AsyncMock()
     dummy_worker.verify_schema_current = AsyncMock()
-    dummy_worker.start_job_queue = AsyncMock()
     dummy_worker.db_pool = MagicMock()
     dummy_worker.config = MagicMock()
 
@@ -101,8 +84,7 @@ async def test_startup_initializes_worker_and_service() -> None:
 
     assert enrichment_api._worker is dummy_worker
     assert enrichment_api._runner is runner_instance
-    dummy_worker.verify_schema_current.assert_awaited_once_with(service_name="enrichment-worker")
-    dummy_worker.start_job_queue.assert_not_called()
+    dummy_worker.verify_schema_current.assert_awaited_once_with(service_name=API_SERVICE_NAME)
 
 
 @pytest.mark.asyncio
@@ -111,10 +93,14 @@ async def test_shutdown_calls_worker_shutdown() -> None:
 
     dummy_worker = MagicMock()
     dummy_worker.shutdown = AsyncMock()
+    dummy_runner = MagicMock()
+    dummy_runner.runtime.close = AsyncMock()
 
     enrichment_api._worker = dummy_worker
+    enrichment_api._runner = dummy_runner
     await enrichment_api.shutdown()
 
+    dummy_runner.runtime.close.assert_awaited_once()
     dummy_worker.shutdown.assert_awaited_once()
 
 

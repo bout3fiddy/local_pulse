@@ -109,6 +109,18 @@ export const GLOBAL_FLAGS: readonly FlagSpec[] = [
     defaultValue: "auto",
     example: "--backend auto",
   },
+  {
+    name: "--poster-id",
+    type: "string",
+    summary: "Workflow-log target poster id. Only used by postgres workflow-log.",
+    example: "--poster-id 93643e58-5a3c-4a7e-be85-b158737b9486",
+  },
+  {
+    name: "--lineage-id",
+    type: "string",
+    summary: "Workflow-log target lineage id. Only used by postgres workflow-log.",
+    example: "--lineage-id e0a49b52-0135-4b34-8cdb-6b66773628cc",
+  },
 ];
 
 export const COMMAND_TREE: Record<TopLevelCommand, CommandFamilySpec> = {
@@ -181,6 +193,10 @@ export const COMMAND_TREE: Record<TopLevelCommand, CommandFamilySpec> = {
       },
       events: {
         summary: "Event inventory and recent activity queries",
+        status: "implemented",
+      },
+      "workflow-log": {
+        summary: "Build an on-demand durable enrichment workflow log from Postgres",
         status: "implemented",
       },
     },

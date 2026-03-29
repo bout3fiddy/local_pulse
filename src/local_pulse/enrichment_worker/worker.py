@@ -13,6 +13,7 @@ Design Decisions:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
     from local_pulse.pipeline.enrichment.config import WorkerConfig
     from local_pulse.pipeline.enrichment.job_queue import EnrichmentJobQueue
     from local_pulse.pipeline.enrichment.local_runner import LocalEnrichmentRunner
+    from local_pulse.pipeline.enrichment.workflow.runtime import WorkflowRuntime
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +40,7 @@ DB_POOL_MIN_SIZE = 1
 DB_POOL_MAX_SIZE = 5
 DB_COMMAND_TIMEOUT_SECONDS = 60
 DB_APPLICATION_NAME = "local_pulse_enrichment"
-SENTRY_SERVICE_NAME = "enrichment-worker"
+QUEUE_WORKER_SERVICE_NAME = "queue-worker"
 
 
 def _ensure_observability_initialized(service_name: str) -> None:
@@ -75,6 +77,8 @@ class EnrichmentWorker:
         self._db_pool_manager: DatabasePool | None = None
         self._poster_repository: PosterRepository | None = poster_repository
         self._job_queue: EnrichmentJobQueue | None = None
+        self._workflow_runtime: WorkflowRuntime | None = None
+        self._workflow_runtime_task: asyncio.Task[None] | None = None
         self.stats: dict[str, Any] = {
             "total_processed": 0,
             "successful": 0,
@@ -106,7 +110,7 @@ class EnrichmentWorker:
 
     async def initialize(self) -> None:
         """Initialize database connection pool."""
-        _ensure_observability_initialized(SENTRY_SERVICE_NAME)
+        _ensure_observability_initialized(QUEUE_WORKER_SERVICE_NAME)
         logger.info("Connecting to database...")
         self._db_pool_manager = DatabasePool(
             database_url=self.config.database_url,
@@ -129,11 +133,36 @@ class EnrichmentWorker:
         self._job_queue = EnrichmentJobQueue(self.db_pool, runner)
         await self._job_queue.start()
 
+    async def start_workflow_runtime(self, runtime: WorkflowRuntime) -> None:
+        """Bootstrap the Absurd-backed workflow runtime."""
+        if self.db_pool is None:
+            raise RuntimeError("Worker not initialized - call initialize() first")
+        self._workflow_runtime = runtime
+        await self._workflow_runtime.initialize()
+        self._workflow_runtime_task = asyncio.create_task(self._workflow_runtime.start_worker())
+        self._workflow_runtime_task.add_done_callback(self._on_runtime_task_done)
+
+    @staticmethod
+    def _on_runtime_task_done(task: asyncio.Task[None]) -> None:
+        """Surface unhandled exceptions from the workflow runtime polling loop."""
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            logger.critical(
+                "Workflow runtime task crashed — worker is no longer consuming tasks: %s",
+                exc,
+                exc_info=exc,
+            )
+
     async def run_startup_migrations(self) -> tuple[str, ...]:
         """Apply repo migrations before the dedicated queue worker begins polling."""
         if self.db_pool is None:
             raise RuntimeError("Worker not initialized - call initialize() first")
-        return await run_startup_migrations(self.db_pool, applied_by=SENTRY_SERVICE_NAME)
+        return await run_startup_migrations(
+            self.db_pool,
+            applied_by=QUEUE_WORKER_SERVICE_NAME,
+        )
 
     async def verify_schema_current(self, *, service_name: str) -> None:
         """Fail fast when the database schema does not match the repo head."""
@@ -146,6 +175,18 @@ class EnrichmentWorker:
         if self._job_queue is not None:
             await self._job_queue.stop()
             self._job_queue = None
+        if self._workflow_runtime is not None:
+            self._workflow_runtime.stop_worker()
+            if self._workflow_runtime_task is not None:
+                try:
+                    await self._workflow_runtime_task
+                except Exception:
+                    logger.warning(
+                        "Workflow runtime task ended with error during shutdown", exc_info=True
+                    )
+                self._workflow_runtime_task = None
+            await self._workflow_runtime.close()
+            self._workflow_runtime = None
         if self._db_pool_manager:
             await self._db_pool_manager.close()
             self._db_pool_manager = None

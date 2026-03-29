@@ -144,14 +144,6 @@ describe("railway provider", () => {
         timedOut: false,
         durationMs: 1,
       },
-      "railway deployment list --service enrichment-worker --environment production --limit 5 --json": {
-        command: [],
-        stdout: JSON.stringify([]),
-        stderr: "",
-        exitCode: 0,
-        timedOut: false,
-        durationMs: 1,
-      },
       "railway deployment list --service queue-worker --environment production --limit 5 --json": {
         command: [],
         stdout: JSON.stringify([]),

@@ -37,6 +37,7 @@ DEFAULT_POOL_MIN_SIZE = 1
 DEFAULT_POOL_MAX_SIZE = 10
 DEFAULT_COMMAND_TIMEOUT = 30.0
 DEFAULT_APPLICATION_NAME = "local_pulse"
+DEFAULT_SEARCH_PATH = "public,extensions"
 
 
 @dataclass(frozen=True)
@@ -128,7 +129,10 @@ class DatabasePool:
             "min_size": self.min_size,
             "max_size": self.max_size,
             "command_timeout": self.command_timeout,
-            "server_settings": {"application_name": self.application_name},
+            "server_settings": {
+                "application_name": self.application_name,
+                "search_path": DEFAULT_SEARCH_PATH,
+            },
         }
 
         self._pool = await asyncpg.create_pool(**pool_kwargs)

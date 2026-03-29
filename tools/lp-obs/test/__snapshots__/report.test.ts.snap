@@ -18,7 +18,7 @@ exports[`infra report builds a success-path report envelope: report-infra-succes
     },
     "profile": {
       "name": "production",
-      "path": "/Users/swadhinnanda/Projects/git/local_pulse_observability/tools/lp-obs/profiles/production.json",
+      "path": "/Users/swadhinnanda/Projects/git/local_pulse/tools/lp-obs/profiles/production.json",
       "source": "file",
       "timezone": "Europe/Amsterdam",
     },
@@ -273,7 +273,7 @@ exports[`infra report triggers drill-down sections when anomalies are present: r
     },
     "profile": {
       "name": "production",
-      "path": "/Users/swadhinnanda/Projects/git/local_pulse_observability/tools/lp-obs/profiles/production.json",
+      "path": "/Users/swadhinnanda/Projects/git/local_pulse/tools/lp-obs/profiles/production.json",
       "source": "file",
       "timezone": "Europe/Amsterdam",
     },

@@ -13,7 +13,7 @@
 - Keep this root file concise; put deep domain guidance in scoped `AGENTS.md` files and `.agents/repo-context/*`.
 - Do not hardcode location/language/event-specific business logic; keep behavior general-purpose and model-driven where needed.
 - Dedupe is metadata-first in ingestion (`StructuredDedupeService`); do not reintroduce model-service or embedding-runtime dependencies.
-- Runtime topology is two app containers (`frontend` unified public runtime + `enrichment-worker`); do not reintroduce dedicated ingestion/mcp services.
+- Runtime topology is two app containers (`frontend` unified public runtime + `queue-worker`); the retained `enrichment-worker` package is not a live Railway service. Do not reintroduce dedicated ingestion/mcp services.
 - Boundary rule: shared domain logic belongs in `src/local_pulse/*`; `services/*` should stay as runtime adapters/entrypoints.
 - MCP clients must target the production endpoint `https://localpulse.nl/mcp`; there is no staging environment. Legacy `mcp-service-*.run.app` URLs are retired.
 - Ignore unrelated working tree changes outside the current task.

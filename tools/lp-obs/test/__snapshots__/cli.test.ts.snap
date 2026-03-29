@@ -131,7 +131,6 @@ exports[`cli contract fixtures match the command-result contract: report-infra-p
   "data": {
     "defaultServices": [
       "frontend",
-      "enrichment-worker",
       "queue-worker",
     ],
     "healthChecks": [

@@ -69,6 +69,8 @@ export interface CommandContextSummary {
     depth: string;
     strict: boolean;
     backend: string;
+    posterId?: string | null;
+    lineageId?: string | null;
   };
 }
 

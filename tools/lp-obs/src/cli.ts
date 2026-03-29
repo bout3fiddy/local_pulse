@@ -36,6 +36,8 @@ interface ParsedFlags {
   timeoutSeconds: number;
   strict: boolean;
   backend: BackendMode;
+  posterId?: string;
+  lineageId?: string;
 }
 
 interface ParsedInvocation {
@@ -66,6 +68,7 @@ function renderUsage(): string {
     "  lp-obs doctor contract --format json",
     "  lp-obs report infra --profile production --last 5h --compare previous --format json",
     "  lp-obs cloudflare traffic --profile production --last 24h --format json",
+    "  lp-obs postgres workflow-log --profile production --lineage-id <uuid> --format text",
   ].join("\n");
 }
 
@@ -146,6 +149,12 @@ function parseFlags(argv: string[]): ParsedInvocation {
         }
         flags.backend = value;
         break;
+      case "--poster-id":
+        flags.posterId = value;
+        break;
+      case "--lineage-id":
+        flags.lineageId = value;
+        break;
       default:
         throw new Error(`Unknown flag: ${token}`);
     }
@@ -157,10 +166,23 @@ function parseFlags(argv: string[]): ParsedInvocation {
     throw new Error(renderUsage());
   }
 
+  if (flags.posterId && flags.lineageId) {
+    throw new Error("--poster-id and --lineage-id are mutually exclusive");
+  }
+
   return {
     commandPath: positionals,
     flags,
   };
+}
+
+function _extractRenderedLog(value: unknown): string | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const record = value as Record<string, unknown>;
+  return typeof record.renderedLog === "string" ? record.renderedLog : null;
 }
 
 function renderText(result: CommandResult): string {
@@ -173,6 +195,12 @@ function renderText(result: CommandResult): string {
 
   if (result.context.window.label) {
     lines.push(`window: ${result.context.window.label}`);
+  }
+
+  const renderedLog = _extractRenderedLog(result.data) ?? _extractRenderedLog(result.sections[0]?.data);
+  if (renderedLog) {
+    lines.push("", renderedLog.trimEnd());
+    return `${lines.join("\n")}\n`;
   }
 
   for (const section of result.sections) {
@@ -215,6 +243,20 @@ function buildContext(
   primaryWindow: ResolvedWindow | null,
   compareWindow: ResolvedWindow | null,
 ): CommandContextSummary {
+  const options: CommandContextSummary["options"] = {
+    format: invocation.flags.format,
+    timeoutSeconds: invocation.flags.timeoutSeconds,
+    depth: invocation.flags.depth,
+    strict: invocation.flags.strict,
+    backend: invocation.flags.backend,
+  };
+  if (invocation.flags.posterId) {
+    options.posterId = invocation.flags.posterId;
+  }
+  if (invocation.flags.lineageId) {
+    options.lineageId = invocation.flags.lineageId;
+  }
+
   return {
     schemaVersion: CLI_SCHEMA_VERSION,
     commandPath: invocation.commandPath,
@@ -240,13 +282,7 @@ function buildContext(
           }
         : null,
     },
-    options: {
-      format: invocation.flags.format,
-      timeoutSeconds: invocation.flags.timeoutSeconds,
-      depth: invocation.flags.depth,
-      strict: invocation.flags.strict,
-      backend: invocation.flags.backend,
-    },
+    options,
   };
 }
 
@@ -261,7 +297,9 @@ function buildProviderOptions(
     backend: invocation.flags.backend,
     compareWindow,
     depth: invocation.flags.depth,
+    lineageId: invocation.flags.lineageId ?? null,
     now,
+    posterId: invocation.flags.posterId ?? null,
     profile,
     timeoutSeconds: invocation.flags.timeoutSeconds,
     window: primaryWindow,
@@ -395,7 +433,11 @@ async function executeProviderCommand(invocation: ParsedInvocation, now: Date): 
     case "postgres:validate":
     case "postgres:freshness":
     case "postgres:events":
-      execution = await executePostgresCommand(spec.subcommand as "validate" | "freshness" | "events", providerOptions);
+    case "postgres:workflow-log":
+      execution = await executePostgresCommand(
+        spec.subcommand as "validate" | "freshness" | "events" | "workflow-log",
+        providerOptions,
+      );
       break;
     case "sentry:counts":
     case "sentry:issues":

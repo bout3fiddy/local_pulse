@@ -5,6 +5,8 @@ Tests the database connection pool creation, connection testing,
 shutdown behavior, and poster repository lazy initialization.
 """
 
+import asyncio
+
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -58,7 +60,7 @@ class TestEnrichmentWorkerInitialize:
     @pytest.mark.asyncio
     async def test_initialize_initializes_sentry(self) -> None:
         """Verify initialize() initializes Sentry for the worker."""
-        from local_pulse.enrichment_worker.worker import EnrichmentWorker, SENTRY_SERVICE_NAME
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker, QUEUE_WORKER_SERVICE_NAME
 
         # Arrange
         mock_config = MagicMock()
@@ -84,7 +86,7 @@ class TestEnrichmentWorkerInitialize:
             await worker.initialize()
 
             # Assert
-            mock_obs.assert_called_once_with(SENTRY_SERVICE_NAME)
+            mock_obs.assert_called_once_with(QUEUE_WORKER_SERVICE_NAME)
 
     @pytest.mark.asyncio
     async def test_initialize_sets_db_pool_manager(self) -> None:
@@ -193,7 +195,7 @@ class TestEnrichmentWorkerShutdown:
 class TestEnrichmentWorkerSchemaLifecycle:
     @pytest.mark.asyncio
     async def test_run_startup_migrations_delegates_to_shared_runner(self) -> None:
-        from local_pulse.enrichment_worker.worker import EnrichmentWorker, SENTRY_SERVICE_NAME
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker, QUEUE_WORKER_SERVICE_NAME
 
         mock_config = MagicMock()
         mock_config.database_url = "postgresql://test:test@localhost:5432/test"  # pragma: allowlist secret
@@ -211,7 +213,7 @@ class TestEnrichmentWorkerSchemaLifecycle:
             result = await worker.run_startup_migrations()
 
         assert result == ("0001.sql",)
-        mock_run.assert_awaited_once_with(worker.db_pool, applied_by=SENTRY_SERVICE_NAME)
+        mock_run.assert_awaited_once_with(worker.db_pool, applied_by=QUEUE_WORKER_SERVICE_NAME)
 
     @pytest.mark.asyncio
     async def test_verify_schema_current_delegates_to_shared_verifier(self) -> None:
@@ -230,9 +232,107 @@ class TestEnrichmentWorkerSchemaLifecycle:
             "local_pulse.enrichment_worker.worker.verify_schema_current",
             new=AsyncMock(),
         ) as mock_verify:
-            await worker.verify_schema_current(service_name="enrichment-worker")
+            await worker.verify_schema_current(service_name="queue-worker")
 
-        mock_verify.assert_awaited_once_with(worker.db_pool, service_name="enrichment-worker")
+        mock_verify.assert_awaited_once_with(worker.db_pool, service_name="queue-worker")
+
+
+class TestEnrichmentWorkerWorkflowRuntime:
+    @pytest.mark.asyncio
+    async def test_start_workflow_runtime_initializes_and_starts_worker_task(self) -> None:
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker
+
+        mock_config = MagicMock()
+        mock_config.database_url = "postgresql://test:test@localhost:5432/test"  # pragma: allowlist secret
+        mock_config.polling_interval = 10
+        mock_config.batch_size = 5
+        mock_config.storage_dir = "/tmp/storage"
+
+        worker = EnrichmentWorker(config=mock_config)
+        worker.db_pool = MagicMock()
+
+        runtime = MagicMock()
+        runtime.initialize = AsyncMock()
+        runtime.start_worker = AsyncMock()
+
+        task = MagicMock()
+
+        def _capture_task(coro):
+            coro.close()
+            return task
+
+        with patch(
+            "local_pulse.enrichment_worker.worker.asyncio.create_task",
+            side_effect=_capture_task,
+        ) as mock_create_task:
+            await worker.start_workflow_runtime(runtime)
+
+        runtime.initialize.assert_awaited_once()
+        mock_create_task.assert_called_once()
+        assert worker._workflow_runtime is runtime
+        assert worker._workflow_runtime_task is task
+
+    @pytest.mark.asyncio
+    async def test_start_workflow_runtime_raises_when_not_initialized(self) -> None:
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker
+
+        mock_config = MagicMock()
+        mock_config.database_url = "postgresql://test:test@localhost:5432/test"  # pragma: allowlist secret
+        mock_config.polling_interval = 10
+        mock_config.batch_size = 5
+        mock_config.storage_dir = "/tmp/storage"
+
+        worker = EnrichmentWorker(config=mock_config)
+
+        with pytest.raises(RuntimeError, match="Worker not initialized"):
+            await worker.start_workflow_runtime(MagicMock())
+
+    @pytest.mark.asyncio
+    async def test_shutdown_stops_workflow_runtime_before_closing_pool(self) -> None:
+        from local_pulse.enrichment_worker.worker import EnrichmentWorker
+
+        class PoolManagerStub:
+            def __init__(self) -> None:
+                self.closed = False
+
+            async def close(self) -> None:
+                self.closed = True
+
+        class RuntimeStub:
+            def __init__(self) -> None:
+                self.stop_calls = 0
+                self.closed = False
+
+            def stop_worker(self) -> None:
+                self.stop_calls += 1
+
+            async def close(self) -> None:
+                self.closed = True
+
+        mock_config = MagicMock()
+        mock_config.database_url = "postgresql://test:test@localhost:5432/test"  # pragma: allowlist secret
+        mock_config.polling_interval = 10
+        mock_config.batch_size = 5
+        mock_config.storage_dir = "/tmp/storage"
+
+        worker = EnrichmentWorker(config=mock_config)
+        pool_manager = PoolManagerStub()
+        worker._db_pool_manager = pool_manager
+
+        runtime = RuntimeStub()
+        worker._workflow_runtime = runtime
+
+        task = asyncio.get_running_loop().create_future()
+        task.set_result(None)
+        worker._workflow_runtime_task = task
+
+        await worker.shutdown()
+
+        assert runtime.stop_calls == 1
+        assert runtime.closed is True
+        assert pool_manager.closed is True
+        assert worker._workflow_runtime is None
+        assert worker._workflow_runtime_task is None
 
 
 class TestEnrichmentWorkerPosterRepository:
@@ -253,7 +353,7 @@ class TestEnrichmentWorkerPosterRepository:
         mock_config.storage_dir = "/tmp/storage"
 
         worker = EnrichmentWorker(config=mock_config)
-        mock_pool = MagicMock()
+        mock_pool = object()
         worker.db_pool = mock_pool
         assert worker._poster_repository is None
 
@@ -278,7 +378,7 @@ class TestEnrichmentWorkerPosterRepository:
         mock_config.storage_dir = "/tmp/storage"
 
         worker = EnrichmentWorker(config=mock_config)
-        mock_pool = MagicMock()
+        mock_pool = object()
         worker.db_pool = mock_pool
 
         # Act

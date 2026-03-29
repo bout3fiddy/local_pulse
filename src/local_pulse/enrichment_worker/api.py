@@ -25,7 +25,7 @@ Orchestrates the multi-stage poster enrichment pipeline:
         - Final status: 'compiled'
 
 Endpoints:
-    - POST /enqueue: Submit a poster for enrichment via Postgres job queue
+    - POST /enqueue: Submit a poster for enrichment via Absurd task spawn
     - GET /health: Health check
 
 Design Principles:
@@ -40,19 +40,19 @@ from uuid import UUID
 from fastapi import Depends, Header, HTTPException
 
 from local_pulse.pipeline.enrichment.config import load_config
-from local_pulse.pipeline.enrichment.job_queue import SQL_ENQUEUE
 from local_pulse.pipeline.enrichment.local_runner import LocalEnrichmentRunner
 from local_pulse.pipeline.enrichment.utils.metrics import get_metrics_snapshot
 from local_pulse.shared.auth import authenticate_user_email
 from local_pulse.shared.email_allowlist import require_allowed_email
 from local_pulse.shared.fastapi_app import configure_logging, create_app
 
-from .worker import SENTRY_SERVICE_NAME, EnrichmentWorker
+from .worker import EnrichmentWorker
 
 # Configure logging with standardized format
 configure_logging()
 
 logger = logging.getLogger(__name__)
+API_SERVICE_NAME = "enrichment-worker"
 
 
 # =============================================================================
@@ -64,7 +64,7 @@ app = create_app(
     title="Enrichment Pipeline API",
     description="Multi-stage pipeline for poster enrichment: vision analysis, entity enrichment, and copywriting",
     version="3.0.0",
-    service_name="enrichment-worker",
+    service_name=API_SERVICE_NAME,
 )
 
 # Global instances
@@ -81,7 +81,7 @@ async def startup() -> None:
     config = load_config()
     worker = EnrichmentWorker(config)
     await worker.initialize()
-    await worker.verify_schema_current(service_name=SENTRY_SERVICE_NAME)
+    await worker.verify_schema_current(service_name=API_SERVICE_NAME)
     _worker = worker
 
     _runner = LocalEnrichmentRunner(worker.db_pool, worker.config)
@@ -91,9 +91,16 @@ async def startup() -> None:
 @app.on_event("shutdown")
 async def shutdown() -> None:
     """Cleanup on shutdown."""
-    global _worker
+    global _worker, _runner
+    try:
+        if _runner:
+            await _runner.runtime.close()
+    except Exception:
+        logger.warning("Failed to close runner runtime during shutdown", exc_info=True)
     if _worker:
         await _worker.shutdown()
+    _worker = None
+    _runner = None
 
 
 def get_worker() -> EnrichmentWorker:
@@ -136,13 +143,18 @@ async def health() -> dict[str, object]:
 @app.post("/enqueue")
 async def enqueue_poster(
     poster_id: UUID,
-    worker: EnrichmentWorker = Depends(get_worker),  # noqa: B008
+    _worker: EnrichmentWorker = Depends(get_worker),  # noqa: B008
     _: str = Depends(verify_enqueue_token),  # noqa: B008
 ) -> dict[str, str]:
-    """Enqueue a poster for enrichment via Postgres job queue."""
-    async with worker.db_pool.acquire() as conn:
-        job_id = await conn.fetchval(SQL_ENQUEUE, poster_id)
-    return {"status": "enqueued", "job_id": str(job_id)}
+    """Spawn a poster enrichment workflow through Absurd."""
+    if _runner is None:
+        raise HTTPException(status_code=503, detail="Runner not initialized")
+    spawn = await _runner.spawn(str(poster_id), reason="api_enqueue")
+    return {
+        "status": "spawned",
+        "task_id": spawn["task_id"],
+        "lineage_id": spawn["lineage_id"],
+    }
 
 
 @app.get("/")
@@ -171,7 +183,7 @@ async def root() -> dict[str, object]:
             },
         },
         "endpoints": {
-            "enqueue": "POST /enqueue - Submit poster for enrichment via Postgres job queue",
+            "enqueue": "POST /enqueue - Submit poster for enrichment via Absurd task spawn",
             "health": "GET /health - Health check",
         },
     }
