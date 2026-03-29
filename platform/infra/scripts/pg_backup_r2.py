@@ -4,6 +4,7 @@ import logging
 import os
 import subprocess
 import sys
+import tempfile
 
 import boto3
 
@@ -22,33 +23,36 @@ def main() -> None:
     account_id = os.environ["R2_ACCOUNT_ID"]
     bucket = os.environ.get("R2_BACKUP_BUCKET", "localpulse-backup")
 
-    logger.info("Starting pg_dump…")
-    result = subprocess.run(
-        ["pg_dump", database_url, "--format=custom", "--no-owner", "--no-acl"],
-        capture_output=True,
-    )
-    if result.returncode != 0:
-        logger.error("pg_dump failed: %s", result.stderr.decode())
-        sys.exit(1)
+    with tempfile.NamedTemporaryFile(suffix=".dump", delete=True) as tmp:
+        logger.info("Starting pg_dump…")
+        with open(tmp.name, "wb") as dump_file:
+            proc = subprocess.run(
+                ["pg_dump", database_url, "--format=custom", "--no-owner", "--no-acl"],
+                stdout=dump_file,
+                stderr=subprocess.PIPE,
+            )
+        if proc.returncode != 0:
+            logger.error("pg_dump failed: %s", proc.stderr.decode())
+            sys.exit(1)
 
-    dump_size_mb = len(result.stdout) / (1024 * 1024)
-    logger.info("pg_dump complete: %.1f MB", dump_size_mb)
+        dump_size_mb = os.path.getsize(tmp.name) / (1024 * 1024)
+        logger.info("pg_dump complete: %.1f MB", dump_size_mb)
 
-    client = boto3.client(
-        "s3",
-        endpoint_url=f"https://{account_id}.eu.r2.cloudflarestorage.com",
-        aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
-        aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"],
-        region_name="auto",
-    )
+        client = boto3.client(
+            "s3",
+            endpoint_url=f"https://{account_id}.eu.r2.cloudflarestorage.com",
+            aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
+            aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"],
+            region_name="auto",
+        )
 
-    logger.info("Uploading to r2://%s/%s …", bucket, BACKUP_KEY)
-    client.put_object(
-        Bucket=bucket,
-        Key=BACKUP_KEY,
-        Body=result.stdout,
-        ContentType="application/octet-stream",
-    )
+        logger.info("Uploading to r2://%s/%s …", bucket, BACKUP_KEY)
+        client.upload_file(
+            tmp.name,
+            bucket,
+            BACKUP_KEY,
+            ExtraArgs={"ContentType": "application/octet-stream"},
+        )
     logger.info("Backup uploaded successfully.")
 
 

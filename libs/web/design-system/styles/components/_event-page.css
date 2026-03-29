@@ -1172,7 +1172,13 @@
   }
 
   .entity-sheet-action-btn--primary > span {
-    display: inline;
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
   }
 
   .entity-sheet-action-btn--primary:hover {

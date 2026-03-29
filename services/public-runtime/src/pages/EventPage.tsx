@@ -1685,13 +1685,16 @@ function EventPage() {
       byContext.get(ctx)!.push(embed);
     }
 
-    // 1. Try matching by event_role ↔ context
+    // 1. Try matching by event_role ↔ context (distribute by index within role)
     const matched = new Set<string | number>();
+    const roleIndex = new Map<string, number>();
     for (const p of performers) {
       if (p.event_role) {
         const embeds = byContext.get(p.event_role);
         if (embeds?.length) {
-          map.set(p.entity_id, embeds);
+          const idx = roleIndex.get(p.event_role) ?? 0;
+          map.set(p.entity_id, [embeds[idx % embeds.length]]);
+          roleIndex.set(p.event_role, idx + 1);
           matched.add(p.entity_id);
         }
       }
