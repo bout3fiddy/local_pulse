@@ -183,7 +183,7 @@ function About() {
 
                 <p class="about-text">
                   I built LocalPulse as the compass to a culture that thrives yet remains
-                  overlooked, drowned out by those who can afford to pay for the front page.
+                  overlooked, drowned in the competition for the front page.
                 </p>
 
                 <p class="about-text about-text--emphasis">
