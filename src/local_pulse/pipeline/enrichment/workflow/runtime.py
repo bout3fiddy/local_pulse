@@ -38,10 +38,12 @@ class WorkflowRuntime:
         return self._runner
 
     async def initialize(self) -> None:
+        if self._registered:
+            return
         async with self._init_lock:
-            await self._absurd.create_queue(self._queue_name)
             if self._registered:
                 return
+            await self._absurd.create_queue(self._queue_name)
 
             @self._absurd.register_task("run_poster_enrichment")
             async def _handle(params: dict[str, Any], _ctx: Any) -> dict[str, Any]:

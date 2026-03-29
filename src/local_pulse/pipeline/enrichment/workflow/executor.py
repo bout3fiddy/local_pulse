@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import inspect
 from collections.abc import Awaitable, Callable
@@ -170,13 +171,14 @@ class GraphStepExecutor:
                 dependency_fingerprint=dependency_fingerprint,
             )
         except Exception as exc:
-            await self._repository.complete_step_attempt(
-                attempt.attempt_id,
-                status=StepAttemptStatus.FAILED,
-                error_code=type(exc).__name__,
-                error_message=str(exc),
-                error_details={"step_key": step_key.value},
-            )
+            with contextlib.suppress(Exception):
+                await self._repository.complete_step_attempt(
+                    attempt.attempt_id,
+                    status=StepAttemptStatus.FAILED,
+                    error_code=type(exc).__name__,
+                    error_message=str(exc),
+                    error_details={"step_key": step_key.value},
+                )
             raise
 
     def _is_forced_recompute(self, step_key: StepKey) -> bool:
