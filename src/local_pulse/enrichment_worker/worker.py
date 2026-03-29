@@ -175,7 +175,12 @@ class EnrichmentWorker:
         if self._workflow_runtime is not None:
             self._workflow_runtime.stop_worker()
             if self._workflow_runtime_task is not None:
-                await self._workflow_runtime_task
+                try:
+                    await self._workflow_runtime_task
+                except Exception:
+                    logger.warning(
+                        "Workflow runtime task ended with error during shutdown", exc_info=True
+                    )
                 self._workflow_runtime_task = None
             await self._workflow_runtime.close()
             self._workflow_runtime = None

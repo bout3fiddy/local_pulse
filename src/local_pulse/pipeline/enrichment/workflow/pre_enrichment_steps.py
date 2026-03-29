@@ -70,6 +70,7 @@ class PreEnrichmentWorkflow:
             subject_key=subject_key,
             dependency_artifacts=[],
             computer=lambda: self._capture_source_snapshot(poster_id),
+            allow_reuse=False,
         )
 
         scrape_bundle = await self._executor.execute_artifact_step(
