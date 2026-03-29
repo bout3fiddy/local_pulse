@@ -154,8 +154,7 @@ class DeepEnrichmentWorkflow:
                     reused_flags=reused_flags,
                 ),
             )
-            if merged.artifact.payload_json.get("has_usable_entity", False):
-                merged_artifacts.append(merged.artifact)
+            merged_artifacts.append(merged.artifact)
 
         frozen_merged = list(merged_artifacts)
         entity_set = await self._executor.execute_artifact_step(
