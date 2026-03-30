@@ -30,7 +30,7 @@ def _isoformat_list_or_none(values: Iterable[datetime | None] | None) -> list[st
     return serialized_values or None
 
 
-_EXCLUDED_DISPLAY_TYPES = {"venue", "event"}
+_EXCLUDED_DISPLAY_TYPES = {"venue", "event", "unknown"}
 
 
 def _serialize_performer_entities(performers: Iterable[Any] | None) -> list[dict[str, Any]]:
