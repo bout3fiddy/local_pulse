@@ -513,6 +513,64 @@
     gap: 12px;
   }
 
+  /* Add-entity circle → pill button */
+  .event-page-add-entity-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: none;
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px rgba(31, 24, 20, 0.15);
+    color: rgba(31, 24, 20, 0.45);
+    cursor: pointer;
+    overflow: hidden;
+    transition:
+      width 0.2s ease,
+      border-radius 0.2s ease,
+      box-shadow 0.15s ease,
+      color 0.15s ease,
+      background 0.15s ease;
+  }
+
+  .event-page-add-entity-btn svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+  }
+
+  .event-page-add-entity-btn > span {
+    width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    line-height: 1;
+    transition: width 0.2s ease, margin 0.2s ease;
+  }
+
+  .event-page-add-entity-btn:hover {
+    width: 72px;
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 1.5px rgba(139, 69, 19, 0.35);
+    color: var(--color-action-primary);
+    background: rgba(139, 69, 19, 0.04);
+  }
+
+  .event-page-add-entity-btn:hover > span {
+    width: 24px;
+    margin-left: 4px;
+  }
+
+  .event-page-add-entity-btn:active {
+    transform: scale(0.95);
+  }
+
   .event-page-entity-row-wrapper {
     display: flex;
     align-items: center;
