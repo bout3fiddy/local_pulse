@@ -90,6 +90,9 @@ export function extractEmbedUrls(detail: EventDetail): string[] {
       (e) => e.url && isEmbeddable(e.url),
     );
     if (first) return [first.url];
+    // embed_urls is explicitly set (even if empty) — respect it as the
+    // event-level embed state and do not fall back to performer data.
+    return [];
   }
 
   // 3. Fall back to first performer with Spotify (all performers checked first)

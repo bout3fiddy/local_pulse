@@ -851,6 +851,13 @@ function EntitySheet(props: {
     // since setEmbedOverride synchronously invalidates spotifyEmbedUrl().
     const activeEmbed = spotifyEmbedUrl() ? "spotify" : "soundcloud";
     setEmbedOverride({ removed: true });
+    // Only patch entity enrichment if the embed is entity-owned, not from
+    // event-level fallback (eventEmbedUrls). Patching event-level data via
+    // entity fields is a no-op that reverts after refetch.
+    const hasOwnEmbed = activeEmbed === "spotify"
+      ? !!(props.entity.spotify?.url || props.entity.spotify?.spotify_id)
+      : !!props.entity.soundcloud?.url;
+    if (!hasOwnEmbed) return;
     if (activeEmbed === "spotify") {
       props.onEntityPatch?.(props.entity.entity_id, { spotify: {} });
     } else {
