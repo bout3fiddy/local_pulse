@@ -29,10 +29,6 @@ const REVIEW_MODE_STYLES = `
   border-color: hsl(0 76% 43%) !important;
   animation: reviewer-pulse 1.5s ease-in-out infinite;
 }
-html[data-review-capture],
-html[data-review-capture] * {
-  cursor: none !important;
-}
 @keyframes reviewer-pulse {
   0%, 100% { box-shadow: 0 0 0 0 hsl(0 76% 43% / 0.5); }
   50% { box-shadow: 0 0 0 5px hsl(0 76% 43% / 0); }
@@ -147,10 +143,13 @@ export default function ReviewerOverlay() {
     }
   });
 
-  // Track pointer for the floating pencil cursor and toggle cursor:none globally
+  // Track pointer for the floating pencil cursor and hide the native cursor
   createEffect(() => {
     if (reviewMode() && !target()) {
-      document.documentElement.setAttribute('data-review-capture', '');
+      const hideCursor = document.createElement('style');
+      hideCursor.id = 'reviewer-hide-cursor';
+      hideCursor.textContent = '*, *::before, *::after { cursor: none !important; }';
+      document.head.appendChild(hideCursor);
 
       const onMove = (e: PointerEvent) => setCursorPos({ x: e.clientX, y: e.clientY });
       const onLeave = () => setCursorPos(null);
@@ -164,11 +163,10 @@ export default function ReviewerOverlay() {
         document.removeEventListener('pointermove', onMove);
         document.removeEventListener('pointerleave', onLeave);
         document.removeEventListener('pointerenter', onEnter);
-        document.documentElement.removeAttribute('data-review-capture');
+        hideCursor.remove();
         setCursorPos(null);
       });
     } else {
-      document.documentElement.removeAttribute('data-review-capture');
       setCursorPos(null);
     }
   });
