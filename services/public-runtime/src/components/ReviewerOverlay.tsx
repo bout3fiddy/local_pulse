@@ -158,12 +158,6 @@ export default function ReviewerOverlay() {
 
   createEffect(() => {
     if (isReviewer() && reviewMode() && !target()) {
-      // Seed cursor position at viewport center so the floating pencil is visible
-      // immediately, even before the first mousemove event.
-      if (!cursorPos()) {
-        setCursorPos({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
-      }
-
       document.documentElement.style.setProperty('cursor', 'none', 'important');
       document.body.style.setProperty('cursor', 'none', 'important');
       document.getElementById('reviewer-hide-cursor')?.remove();
@@ -286,7 +280,7 @@ export default function ReviewerOverlay() {
         />
       </Show>
 
-      <Show when={cursorPos()}>
+      <Show when={reviewMode() && cursorPos()}>
         {(pos) => (
           <svg
             class="fixed left-0 top-0 pointer-events-none z-[10000]"
