@@ -346,13 +346,14 @@ function EditableEmbed(props: {
 
   return (
     <div class="event-page-embed-shell">
+      <Show when={!editing()}>
       <div class="event-page-embed-toolbar">
         <button
           type="button"
           class="event-page-btn-secondary"
           style="height: 24px; padding: 0 8px; font-size: 10px; gap: 3px;"
           onClick={() => {
-            setEditing(!editing());
+            setEditing(true);
             setError(null);
           }}
         >
@@ -367,6 +368,7 @@ function EditableEmbed(props: {
           <span>Remove</span>
         </button>
       </div>
+      </Show>
       <EmbedIframe url={props.url} />
       <Show when={editing()}>
         <div class="event-page-embed-url-input">
@@ -388,7 +390,7 @@ function EditableEmbed(props: {
                   handleApply();
                 }
               }}
-              style="width: 100%; padding: 5px 8px; border: 1px solid rgba(139, 69, 19, 0.2); border-radius: 6px; font-size: 11px; outline: none; background: transparent;"
+              style="width: 100%; height: 24px; padding: 0 8px; border: 1px solid rgba(139, 69, 19, 0.15); border-radius: 4px; font-size: 10px; outline: none; background: transparent; box-sizing: border-box;"
               ref={(el) => setTimeout(() => el.focus(), 0)}
             />
             <Show when={error()}>
@@ -1347,14 +1349,14 @@ function EntitySheet(props: {
             const embedHeight = () => spotifyEmbedUrl() ? "152" : "166";
             return (
               <div class="entity-sheet-embed" classList={{ "event-page-embed-shell": !!props.isEditing }}>
-                <Show when={props.isEditing}>
+                <Show when={props.isEditing && !embedEditing()}>
                   <div class="event-page-embed-toolbar">
                     <button
                       type="button"
                       class="event-page-btn-secondary"
                       style="height: 24px; padding: 0 8px; font-size: 10px; gap: 3px;"
                       onClick={() => {
-                        setEmbedEditing(!embedEditing());
+                        setEmbedEditing(true);
                         setEmbedInputError(null);
                       }}
                     >
@@ -1396,7 +1398,7 @@ function EntitySheet(props: {
                           }
                           if (e.key === "Enter") handleEntityEmbedApply();
                         }}
-                        style="width: 100%; padding: 5px 8px; border: 1px solid rgba(139, 69, 19, 0.2); border-radius: 6px; font-size: 11px; outline: none; background: transparent;"
+                        style="width: 100%; height: 24px; padding: 0 8px; border: 1px solid rgba(139, 69, 19, 0.15); border-radius: 4px; font-size: 10px; outline: none; background: transparent; box-sizing: border-box;"
                         ref={(el) => setTimeout(() => el.focus(), 0)}
                       />
                       <Show when={embedInputError()}>

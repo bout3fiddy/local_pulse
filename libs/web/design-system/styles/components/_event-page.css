@@ -660,15 +660,16 @@
 
   /* Embed edit shell (edit mode) */
   .event-page-embed-shell {
-    border: 1.5px dashed rgba(139, 69, 19, 0.25);
-    border-radius: 14px;
-    padding: 16px;
+    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.10);
+    border: none;
+    border-radius: 4px;
+    padding: 18px 18px 20px;
     margin-top: 16px;
-    transition: border-color 0.15s ease;
+    transition: box-shadow 0.15s ease;
   }
 
   .event-page-embed-shell:hover {
-    border-color: rgba(139, 69, 19, 0.4);
+    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.20);
   }
 
   .event-page-embed-shell .event-page-embed {
@@ -677,7 +678,7 @@
 
   .event-page-embed-shell iframe {
     display: block;
-    margin-bottom: 4px;
+    margin-bottom: 12px;
   }
 
   .event-page-embed-toolbar {
@@ -688,9 +689,10 @@
 
   .event-page-embed-url-input {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 8px;
-    margin-top: 14px;
+    margin-top: 4px;
+    padding-top: 14px;
   }
 
   .event-page-embed-url-input > :first-child {
