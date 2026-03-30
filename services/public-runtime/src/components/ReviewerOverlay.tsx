@@ -24,8 +24,6 @@ const POPUP_WIDTH = 320;
 const POPUP_HEIGHT_EST = 280;
 const POPUP_MARGIN = 16;
 
-const PENCIL_CURSOR_SVG = `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' width='24' height='24' stroke-width='1.5' stroke='%23222'><path stroke-linecap='round' stroke-linejoin='round' d='m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Zm0 0L19.5 7.125'/></svg>") 2 22, crosshair`;
-
 const REVIEW_MODE_STYLES = `
 [data-review-mode] .profile-trigger {
   border-color: hsl(0 76% 43%) !important;
@@ -33,7 +31,7 @@ const REVIEW_MODE_STYLES = `
 }
 html[data-review-capture],
 html[data-review-capture] * {
-  cursor: ${PENCIL_CURSOR_SVG} !important;
+  cursor: none !important;
 }
 @keyframes reviewer-pulse {
   0%, 100% { box-shadow: 0 0 0 0 hsl(0 76% 43% / 0.5); }
@@ -104,6 +102,7 @@ export default function ReviewerOverlay() {
   const [target, setTarget] = createSignal<AnnotationTarget | null>(null);
   const [comment, setComment] = createSignal('');
   const [submitting, setSubmitting] = createSignal(false);
+  const [cursorPos, setCursorPos] = createSignal<{ x: number; y: number } | null>(null);
 
   function cancelAnnotation() {
     setTarget(null);
@@ -148,13 +147,29 @@ export default function ReviewerOverlay() {
     }
   });
 
-  // Toggle capture-cursor attribute (applies pencil cursor globally so elements
-  // above the overlay z-index don't override the cursor)
+  // Track pointer for the floating pencil cursor and toggle cursor:none globally
   createEffect(() => {
     if (reviewMode() && !target()) {
       document.documentElement.setAttribute('data-review-capture', '');
+
+      const onMove = (e: PointerEvent) => setCursorPos({ x: e.clientX, y: e.clientY });
+      const onLeave = () => setCursorPos(null);
+      const onEnter = (e: PointerEvent) => setCursorPos({ x: e.clientX, y: e.clientY });
+
+      document.addEventListener('pointermove', onMove);
+      document.addEventListener('pointerleave', onLeave);
+      document.addEventListener('pointerenter', onEnter);
+
+      onCleanup(() => {
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerleave', onLeave);
+        document.removeEventListener('pointerenter', onEnter);
+        document.documentElement.removeAttribute('data-review-capture');
+        setCursorPos(null);
+      });
     } else {
       document.documentElement.removeAttribute('data-review-capture');
+      setCursorPos(null);
     }
   });
 
@@ -246,6 +261,28 @@ export default function ReviewerOverlay() {
           class="reviewer-capture-overlay fixed inset-0 z-[9998]"
           onClick={handleOverlayClick}
         />
+      </Show>
+
+      <Show when={cursorPos()}>
+        {(pos) => (
+          <svg
+            class="fixed pointer-events-none z-[10000]"
+            style={`left:${pos().x - 2}px;top:${pos().y - 22}px`}
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke-width="1.5"
+            stroke="#222"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Zm0 0L19.5 7.125"
+            />
+          </svg>
+        )}
       </Show>
 
       <Show when={target()}>
