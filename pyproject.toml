@@ -56,6 +56,7 @@ dependencies = [
     "sentry-sdk[fastapi]>=2.48.0",
     "aiofiles>=25.1.0",
     "tinycss2>=1.5.1",
+    "absurd-sdk>=0.0.1",
 ]
 
 [dependency-groups]
@@ -202,7 +203,6 @@ known-first-party = ["local_pulse"]
 "__init__.py" = ["F401"]
 "apps/**/contracts/*.py" = ["F401"]
 "scripts/**/*.py" = ["E402"]
-"src/local_pulse/vendor/absurd_sdk.py" = ["N818", "UP007"]
 
 # Vulture configuration
 [tool.vulture]

@@ -73,7 +73,7 @@ async def test_handle_passes_lineage_id_to_runner() -> None:
     captured_handler = None
     absurd = MagicMock()
 
-    def fake_register(task_name):
+    def fake_register(task_name, **_kwargs):
         def decorator(fn):
             nonlocal captured_handler
             captured_handler = fn

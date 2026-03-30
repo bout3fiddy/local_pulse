@@ -6,10 +6,11 @@ import asyncio
 import logging
 from typing import Any
 
+from absurd_sdk import AsyncAbsurd
+
 from local_pulse.pipeline.enrichment.workflow import TargetSpec
 from local_pulse.pipeline.enrichment.workflow.planner import WorkflowPlanner
 from local_pulse.pipeline.enrichment.workflow.runner import WorkflowRunner, WorkflowRunResult
-from local_pulse.vendor.absurd_sdk import AsyncAbsurd
 
 logger = logging.getLogger(__name__)
 
@@ -59,8 +60,6 @@ class WorkflowRuntime:
                     reason=params.get("reason", "absurd"),
                     lineage_id=params.get("lineage_id"),
                 )
-                if not result.success:
-                    raise RuntimeError(result.final_error or "workflow execution failed")
                 return result.to_dict()
 
             self._registered = True

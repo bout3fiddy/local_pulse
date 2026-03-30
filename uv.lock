@@ -10,6 +10,18 @@ resolution-markers = [
 ]
 
 [[package]]
+name = "absurd-sdk"
+version = "0.0.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "psycopg", extra = ["binary"] },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/86/8d/8b58a21b6e3d9bab11438e3f849b24b55f1238e7e7678f5345bf3cddaaf6/absurd_sdk-0.0.1.tar.gz", hash = "sha256:68f631b5526c5821d00e809c7496eff9e2369065e68df3b977ac00717cfd4d81", size = 10325, upload-time = "2026-03-26T19:13:06.831Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/cb/e4/0448656f0254aea4e4ddb4f4e585a08da8dd19040816d394ca10d0f3dfa5/absurd_sdk-0.0.1-py3-none-any.whl", hash = "sha256:fb8f5011a3c26a3a87ea7bf5181f2b99d0c1aa44638143ef10ce0c34eec26dd8", size = 10829, upload-time = "2026-03-26T19:13:04.852Z" },
+]
+
+[[package]]
 name = "aiodns"
 version = "3.6.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1650,6 +1662,7 @@ name = "local-pulse"
 version = "3.0.0"
 source = { editable = "." }
 dependencies = [
+    { name = "absurd-sdk" },
     { name = "aiofiles" },
     { name = "asyncpg" },
     { name = "beautifulsoup4" },
@@ -1705,6 +1718,7 @@ docs = [
 
 [package.metadata]
 requires-dist = [
+    { name = "absurd-sdk", specifier = ">=0.0.1" },
     { name = "aiofiles", specifier = ">=25.1.0" },
     { name = "asyncpg", specifier = ">=0.30.0" },
     { name = "beautifulsoup4", specifier = ">=4.12.0" },
