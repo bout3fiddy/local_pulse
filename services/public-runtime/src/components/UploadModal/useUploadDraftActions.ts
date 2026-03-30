@@ -3,6 +3,7 @@ import type { Accessor, Setter } from 'solid-js';
 import { showError, showInfo, showSuccess } from '@/lib/toast/runtime';
 import { requireTokenOrToast } from '@/lib/api/session';
 import { showErrorWithFallback } from '@/lib/toast/showErrorWithFallback';
+import { ApiError } from '@/lib/api/client';
 import type { Draft } from '@/lib/api/drafts';
 import {
   deleteDraft,
@@ -111,6 +112,14 @@ export function useUploadDraftActions(options: UploadDraftActionsOptions) {
       options.refetchDrafts();
       showSuccess('Draft deleted');
     } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        if (options.state().draftId === draftId) {
+          options.resetState();
+        }
+        options.refetchDrafts();
+        showInfo('Draft already removed');
+        return;
+      }
       showErrorWithFallback(err, 'Failed to delete draft', showError);
     }
   };

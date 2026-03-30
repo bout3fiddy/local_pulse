@@ -179,4 +179,38 @@ describe('useUploadDraftActions error handling', () => {
       );
     });
   });
+
+  describe('handleDeleteDraft', () => {
+    it('treats 404 as already-gone and refetches drafts', async () => {
+      const { ApiError } = await import('@/lib/api/client');
+      deleteDraftMock.mockRejectedValue(new ApiError('Not found', 404));
+
+      const refetchDrafts = vi.fn();
+      const resetState = vi.fn();
+      const options = buildOptions({ refetchDrafts, resetState });
+      options.setState((s) => ({ ...s, draftId: 'draft-1' }));
+      const { handleDeleteDraft } = useUploadDraftActions(options);
+
+      await handleDeleteDraft('draft-1');
+
+      expect(refetchDrafts).toHaveBeenCalled();
+      expect(resetState).toHaveBeenCalled();
+    });
+
+    it('does not reset state when deleting a different draft on 404', async () => {
+      const { ApiError } = await import('@/lib/api/client');
+      deleteDraftMock.mockRejectedValue(new ApiError('Not found', 404));
+
+      const refetchDrafts = vi.fn();
+      const resetState = vi.fn();
+      const options = buildOptions({ refetchDrafts, resetState });
+      options.setState((s) => ({ ...s, draftId: 'other-draft' }));
+      const { handleDeleteDraft } = useUploadDraftActions(options);
+
+      await handleDeleteDraft('draft-1');
+
+      expect(refetchDrafts).toHaveBeenCalled();
+      expect(resetState).not.toHaveBeenCalled();
+    });
+  });
 });
