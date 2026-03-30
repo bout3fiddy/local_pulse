@@ -102,6 +102,7 @@ export interface EventPatchPayload {
   vibe_tags?: string[];
   type_tags?: string[];
   lineup_text?: string;
+  embed_urls?: Array<{ url: string; platform: string; context?: string }> | null;
 }
 
 /**
@@ -265,6 +266,8 @@ export interface EntityPatchPayload {
   description?: string;
   event_role?: string;
   social_media?: Record<string, string>;
+  spotify?: Record<string, unknown> | null;
+  soundcloud?: Record<string, unknown> | null;
 }
 
 export async function patchEntity(

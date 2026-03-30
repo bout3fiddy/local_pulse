@@ -822,13 +822,15 @@ async def patch_entity_description(
 
 
 class PatchEntityRequest(BaseModel):
-    """Unified entity patch: description, event_role, social_media."""
+    """Unified entity patch: description, event_role, social_media, spotify, soundcloud."""
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
     description: str | None = Field(None, max_length=5000)
     event_role: str | None = Field(None, max_length=200)
     social_media: dict[str, str] | None = None
+    spotify: dict[str, Any] | None = None
+    soundcloud: dict[str, Any] | None = None
 
 
 @router.patch("/api/poster/{poster_id}/entity/{entity_id}")
@@ -856,6 +858,14 @@ async def patch_entity(
     if request.social_media is not None:
         sets.append(f"social_media = ${idx}::jsonb")
         params.append(json.dumps(request.social_media))
+        idx += 1
+    if request.spotify is not None:
+        sets.append(f"spotify = ${idx}::jsonb")
+        params.append(json.dumps(request.spotify))
+        idx += 1
+    if request.soundcloud is not None:
+        sets.append(f"soundcloud = ${idx}::jsonb")
+        params.append(json.dumps(request.soundcloud))
         idx += 1
 
     if not sets:

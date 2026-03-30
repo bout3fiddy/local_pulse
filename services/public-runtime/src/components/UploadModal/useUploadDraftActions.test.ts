@@ -2,7 +2,7 @@ import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft } from '@/lib/api/drafts';
 import type { UploadState } from './types';
-import { useUploadDraftActions, type UploadDraftActionsOptions } from './useUploadDraftActions';
+import { useUploadDraftActions, type UploadDraftActionsOptions } from './useUploadDrafts';
 
 const fetchDraftMediaMock = vi.fn();
 const fetchDraftsMock = vi.fn();

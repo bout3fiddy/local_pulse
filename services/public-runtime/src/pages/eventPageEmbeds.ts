@@ -1,7 +1,7 @@
 import type { EventDetail } from "@/types/event";
 
 export const SPOTIFY_URL_RE = /https?:\/\/(?:open\.)?spotify\.com\/(?:embed\/)?(?:artist|track|album|playlist)\/[a-zA-Z0-9]+/;
-export const SOUNDCLOUD_URL_RE = /https?:\/\/(?:www\.)?soundcloud\.com\/[^\s]+/;
+export const SOUNDCLOUD_URL_RE = /https?:\/\/(?:w\.|www\.)?soundcloud\.com\/[^\s]+/;
 export const YOUTUBE_URL_RE = /https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch|embed\/)|youtu\.be\/)/;
 
 /** Build Spotify embed URL from an open.spotify.com URL. */
@@ -44,6 +44,24 @@ export function extractSpotifyCanonicalUrl(url: string): string | null {
   return m ? `https://open.spotify.com/${m[1]}/${m[2]}` : null;
 }
 
+/** Detect platform from a raw URL. */
+export function detectEmbedPlatform(url: string): "spotify" | "soundcloud" | "youtube" | null {
+  if (SPOTIFY_URL_RE.test(url)) return "spotify";
+  if (SOUNDCLOUD_URL_RE.test(url)) return "soundcloud";
+  if (YOUTUBE_URL_RE.test(url)) return "youtube";
+  return null;
+}
+
+/** Validate a raw URL and return normalized `{ url, platform }` or null. */
+export function resolveToEmbedUrl(rawUrl: string): { url: string; platform: string } | null {
+  const platform = detectEmbedPlatform(rawUrl);
+  if (!platform) return null;
+  const builder = platform === "spotify" ? buildSpotifyEmbedUrl
+    : platform === "soundcloud" ? buildSoundCloudEmbedUrl
+    : buildYouTubeEmbedUrl;
+  return builder(rawUrl) ? { url: rawUrl, platform } : null;
+}
+
 /** Check whether a URL is embeddable by any supported platform. */
 function isEmbeddable(url: string): boolean {
   return !!(
@@ -72,6 +90,9 @@ export function extractEmbedUrls(detail: EventDetail): string[] {
       (e) => e.url && isEmbeddable(e.url),
     );
     if (first) return [first.url];
+    // embed_urls is explicitly set (even if empty) — respect it as the
+    // event-level embed state and do not fall back to performer data.
+    return [];
   }
 
   // 3. Fall back to first performer with Spotify (all performers checked first)
