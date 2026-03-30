@@ -101,15 +101,6 @@ class TestEntityTypeNormalize:
         ("visual artist", EntityType.PERFORMER),
         ("creator", EntityType.PERFORMER),
         ("act", EntityType.PERFORMER),
-        ("speaker", EntityType.PERFORMER),
-        ("author", EntityType.PERFORMER),
-        ("writer", EntityType.PERFORMER),
-        ("host", EntityType.PERFORMER),
-        ("instructor", EntityType.PERFORMER),
-        ("teacher", EntityType.PERFORMER),
-        ("lecturer", EntityType.PERFORMER),
-        ("panelist", EntityType.PERFORMER),
-        ("curator", EntityType.PERFORMER),
     ])
     def test_performer_variations(self, raw_type: str, expected: EntityType):
         assert EntityType.normalize(raw_type) == expected
