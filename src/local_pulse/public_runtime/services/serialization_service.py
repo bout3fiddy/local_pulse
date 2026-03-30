@@ -34,10 +34,11 @@ def _isoformat_list_or_none(values: Iterable[datetime | None] | None) -> list[st
 def _serialize_performer_entities(performers: Iterable[Any] | None) -> list[dict[str, Any]]:
     if performers is None:
         return []
+    excluded = {EntityType.VENUE, EntityType.EVENT, EntityType.UNKNOWN}
     return [
         entity_to_dict(entity)
         for entity in performers
-        if not EntityType.normalize(entity.entity_type).is_venue
+        if EntityType.normalize(entity.entity_type) not in excluded
     ]
 
 
