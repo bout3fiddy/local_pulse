@@ -143,26 +143,34 @@ export default function ReviewerOverlay() {
     }
   });
 
-  // Track pointer for the floating pencil cursor and hide the native cursor
+  // Track mouse for the floating pencil cursor and hide the native cursor.
+  // Uses inline styles on html+body (highest specificity) plus a stylesheet
+  // fallback so no element can show the native cursor during capture mode.
   createEffect(() => {
     if (reviewMode() && !target()) {
+      // Inline style: highest specificity, cannot be overridden by any class
+      document.documentElement.style.setProperty('cursor', 'none', 'important');
+      document.body.style.setProperty('cursor', 'none', 'important');
+      // Stylesheet fallback for every child element
       const hideCursor = document.createElement('style');
       hideCursor.id = 'reviewer-hide-cursor';
-      hideCursor.textContent = '*, *::before, *::after { cursor: none !important; }';
+      hideCursor.textContent = '* { cursor: none !important; }';
       document.head.appendChild(hideCursor);
 
-      const onMove = (e: PointerEvent) => setCursorPos({ x: e.clientX, y: e.clientY });
+      const onMove = (e: MouseEvent) => setCursorPos({ x: e.clientX, y: e.clientY });
       const onLeave = () => setCursorPos(null);
-      const onEnter = (e: PointerEvent) => setCursorPos({ x: e.clientX, y: e.clientY });
+      const onEnter = (e: MouseEvent) => setCursorPos({ x: e.clientX, y: e.clientY });
 
-      document.addEventListener('pointermove', onMove);
-      document.addEventListener('pointerleave', onLeave);
-      document.addEventListener('pointerenter', onEnter);
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseleave', onLeave);
+      document.addEventListener('mouseenter', onEnter);
 
       onCleanup(() => {
-        document.removeEventListener('pointermove', onMove);
-        document.removeEventListener('pointerleave', onLeave);
-        document.removeEventListener('pointerenter', onEnter);
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseleave', onLeave);
+        document.removeEventListener('mouseenter', onEnter);
+        document.documentElement.style.removeProperty('cursor');
+        document.body.style.removeProperty('cursor');
         hideCursor.remove();
         setCursorPos(null);
       });
@@ -264,8 +272,8 @@ export default function ReviewerOverlay() {
       <Show when={cursorPos()}>
         {(pos) => (
           <svg
-            class="fixed pointer-events-none z-[10000]"
-            style={`left:${pos().x - 2}px;top:${pos().y - 22}px`}
+            class="fixed left-0 top-0 pointer-events-none z-[10000]"
+            style={`transform:translate3d(${pos().x - 2}px,${pos().y - 22}px,0)`}
             width="24"
             height="24"
             viewBox="0 0 24 24"
