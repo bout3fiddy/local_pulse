@@ -536,9 +536,14 @@ hanko-auth,
     padding: 0 12px;
   }
 
-  /* Second form (passkey) */
+  /* Second form (passkey) — after divider on email screen */
   hanko-auth .hanko_form + .hanko_divider + .hanko_form {
     padding-top: 0;
+  }
+
+  /* Method-chooser: gap between stacked form buttons (no divider between them) */
+  hanko-auth .hanko_form + .hanko_form {
+    margin-top: 16px;
   }
 
   /* Paragraphs (description text) */
