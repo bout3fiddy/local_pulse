@@ -7,6 +7,9 @@ pillow>=10.0.0
 pydantic-settings>=2.0.0,<3.0.0
 python-dotenv>=1.0.0,<2.0.0
 
+# Durable task execution
+absurd-sdk==0.0.1
+
 # Database
 asyncpg>=0.30.0,<1.0.0
 psycopg[binary]>=3.2.9
