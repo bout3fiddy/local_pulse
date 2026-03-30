@@ -1718,7 +1718,7 @@ docs = [
 
 [package.metadata]
 requires-dist = [
-    { name = "absurd-sdk", specifier = ">=0.0.1" },
+    { name = "absurd-sdk", specifier = "==0.0.1" },
     { name = "aiofiles", specifier = ">=25.1.0" },
     { name = "asyncpg", specifier = ">=0.30.0" },
     { name = "beautifulsoup4", specifier = ">=4.12.0" },

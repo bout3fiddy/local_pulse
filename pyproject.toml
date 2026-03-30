@@ -56,7 +56,7 @@ dependencies = [
     "sentry-sdk[fastapi]>=2.48.0",
     "aiofiles>=25.1.0",
     "tinycss2>=1.5.1",
-    "absurd-sdk>=0.0.1",
+    "absurd-sdk==0.0.1",
 ]
 
 [dependency-groups]
