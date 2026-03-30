@@ -675,6 +675,11 @@
     margin-top: 0;
   }
 
+  .event-page-embed-shell iframe {
+    display: block;
+    margin-bottom: 4px;
+  }
+
   .event-page-embed-toolbar {
     display: flex;
     gap: 6px;
