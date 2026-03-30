@@ -31,10 +31,6 @@ const REVIEW_MODE_STYLES = `
   border-color: hsl(0 76% 43%) !important;
   animation: reviewer-pulse 1.5s ease-in-out infinite;
 }
-[data-review-mode] .reviewer-capture-overlay,
-[data-review-mode] .reviewer-capture-overlay * {
-  cursor: ${WAND_CURSOR_SVG} !important;
-}
 @keyframes reviewer-pulse {
   0%, 100% { box-shadow: 0 0 0 0 hsl(0 76% 43% / 0.5); }
   50% { box-shadow: 0 0 0 5px hsl(0 76% 43% / 0); }
@@ -233,7 +229,8 @@ export default function ReviewerOverlay() {
     <Show when={isReviewer()}>
       <Show when={reviewMode() && !target()}>
         <div
-          class="reviewer-capture-overlay fixed inset-0 z-[9998]"
+          class="fixed inset-0 z-[9998]"
+          style={`cursor: ${WAND_CURSOR_SVG}`}
           onClick={handleOverlayClick}
         />
       </Show>
