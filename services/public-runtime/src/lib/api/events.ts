@@ -102,6 +102,7 @@ export interface EventPatchPayload {
   vibe_tags?: string[];
   type_tags?: string[];
   lineup_text?: string;
+  embed_urls?: Array<{ url: string; platform: string; context?: string }> | null;
 }
 
 /**

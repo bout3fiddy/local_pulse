@@ -44,6 +44,24 @@ export function extractSpotifyCanonicalUrl(url: string): string | null {
   return m ? `https://open.spotify.com/${m[1]}/${m[2]}` : null;
 }
 
+/** Detect platform from a raw URL. */
+export function detectEmbedPlatform(url: string): "spotify" | "soundcloud" | "youtube" | null {
+  if (SPOTIFY_URL_RE.test(url)) return "spotify";
+  if (SOUNDCLOUD_URL_RE.test(url)) return "soundcloud";
+  if (YOUTUBE_URL_RE.test(url)) return "youtube";
+  return null;
+}
+
+/** Validate a raw URL and return normalized `{ url, platform }` or null. */
+export function resolveToEmbedUrl(rawUrl: string): { url: string; platform: string } | null {
+  const platform = detectEmbedPlatform(rawUrl);
+  if (!platform) return null;
+  const builder = platform === "spotify" ? buildSpotifyEmbedUrl
+    : platform === "soundcloud" ? buildSoundCloudEmbedUrl
+    : buildYouTubeEmbedUrl;
+  return builder(rawUrl) ? { url: rawUrl, platform } : null;
+}
+
 /** Check whether a URL is embeddable by any supported platform. */
 function isEmbeddable(url: string): boolean {
   return !!(

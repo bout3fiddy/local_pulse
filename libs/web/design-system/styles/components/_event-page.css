@@ -600,6 +600,58 @@
     margin-top: 12px;
   }
 
+  /* Embed edit shell (edit mode) */
+  .event-page-embed-shell {
+    border: 1.5px dashed rgba(139, 69, 19, 0.25);
+    border-radius: 12px;
+    padding: 10px;
+    margin-top: 16px;
+    transition: border-color 0.15s ease;
+  }
+
+  .event-page-embed-shell:hover {
+    border-color: rgba(139, 69, 19, 0.4);
+  }
+
+  .event-page-embed-shell .event-page-embed {
+    margin-top: 0;
+  }
+
+  .event-page-embed-toolbar {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .event-page-embed-url-input {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .event-page-embed-url-input > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .event-page-embed-url-input .event-page-embed-url-actions {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+    padding-top: 2px;
+  }
+
+  @media (max-width: 480px) {
+    .event-page-embed-url-input {
+      flex-direction: column;
+    }
+
+    .event-page-embed-url-input .event-page-embed-url-actions {
+      align-self: flex-end;
+    }
+  }
+
   /* ---- Entity rows (People & Places) ---- */
   .event-page-entities {
     display: flex;
