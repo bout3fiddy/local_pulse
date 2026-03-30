@@ -202,7 +202,7 @@ CRITICAL: Only extract ONE primary venue entity. If multiple locations appear, c
 PROMPT_SECTION_CLASSIFICATION = """
 For "entity_type": Classify each entity using EXACTLY one of these types:
   * "musical_performer"
-  * "visual_artist"
+  * "performer"
   * "venue"
   * "organization"
   * "event"

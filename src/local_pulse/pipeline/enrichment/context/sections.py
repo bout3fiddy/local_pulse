@@ -245,11 +245,11 @@ def _build_entity_line(
 
     line += format_social_media_links(_merge_entity_social_media_links(entity))
 
-    entity_type_lower = entity_type.lower()
-    if "venue" in entity_type_lower:
+    normalized = EntityType.normalize(entity_type)
+    if normalized.is_venue:
         line += format_venue_data(entity.get("google_places", {}))
 
-    if any(token in entity_type_lower for token in ("musical", "performer", "dj", "band")):
+    if normalized.is_musical:
         line += format_spotify_data(entity.get("spotify", {}))
 
     return line

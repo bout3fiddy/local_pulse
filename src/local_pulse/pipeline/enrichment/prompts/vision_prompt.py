@@ -9,7 +9,7 @@ from local_pulse.shared.entity_types import EntityType
 def _build_entity_types_list() -> str:
     valid_types = [
         EntityType.MUSICAL_PERFORMER.value,
-        EntityType.VISUAL_ARTIST.value,
+        EntityType.PERFORMER.value,
         EntityType.VENUE.value,
         EntityType.ORGANIZATION.value,
         EntityType.EVENT.value,

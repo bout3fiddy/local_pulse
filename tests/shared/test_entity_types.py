@@ -21,7 +21,7 @@ class TestTypeKeywordMappings:
     def test_all_entity_types_except_unknown_have_mappings(self):
         mapped_types = set(TYPE_KEYWORD_MAPPINGS.keys())
         expected_types = {EntityType.VENUE, EntityType.MUSICAL_PERFORMER,
-                         EntityType.VISUAL_ARTIST, EntityType.ORGANIZATION, EntityType.EVENT}
+                         EntityType.PERFORMER, EntityType.ORGANIZATION, EntityType.EVENT}
         assert mapped_types == expected_types
 
     def test_all_keywords_are_lowercase(self):
@@ -41,7 +41,7 @@ class TestTypeKeywordMappings:
         venue_keywords = TYPE_KEYWORD_MAPPINGS[EntityType.VENUE]
         performer_keywords = (
             set(TYPE_KEYWORD_MAPPINGS[EntityType.MUSICAL_PERFORMER])
-            | set(TYPE_KEYWORD_MAPPINGS[EntityType.VISUAL_ARTIST])
+            | set(TYPE_KEYWORD_MAPPINGS[EntityType.PERFORMER])
         )
 
         assert VENUE_ENTITY_TYPE_LABELS == ("Venue", venue_keywords[0], venue_keywords[0].upper())
@@ -92,16 +92,17 @@ class TestEntityTypeNormalize:
         assert EntityType.normalize(raw_type) == expected
 
     @pytest.mark.parametrize("raw_type,expected", [
-        ("performer", EntityType.VISUAL_ARTIST),
-        ("artist", EntityType.VISUAL_ARTIST),
-        ("illustrator", EntityType.VISUAL_ARTIST),
-        ("designer", EntityType.VISUAL_ARTIST),
-        ("photographer", EntityType.VISUAL_ARTIST),
-        ("visual artist", EntityType.VISUAL_ARTIST),
-        ("creator", EntityType.VISUAL_ARTIST),
-        ("act", EntityType.VISUAL_ARTIST),
+        ("performer", EntityType.PERFORMER),
+        ("artist", EntityType.PERFORMER),
+        ("visual_artist", EntityType.PERFORMER),
+        ("illustrator", EntityType.PERFORMER),
+        ("designer", EntityType.PERFORMER),
+        ("photographer", EntityType.PERFORMER),
+        ("visual artist", EntityType.PERFORMER),
+        ("creator", EntityType.PERFORMER),
+        ("act", EntityType.PERFORMER),
     ])
-    def test_visual_artist_variations(self, raw_type: str, expected: EntityType):
+    def test_performer_variations(self, raw_type: str, expected: EntityType):
         assert EntityType.normalize(raw_type) == expected
 
     @pytest.mark.parametrize("raw_type,expected", [
@@ -159,11 +160,11 @@ class TestEntityTypeProperties:
     def test_is_musical(self):
         assert EntityType.MUSICAL_PERFORMER.is_musical is True
         assert EntityType.VENUE.is_musical is False
-        assert EntityType.VISUAL_ARTIST.is_musical is False
+        assert EntityType.PERFORMER.is_musical is False
 
     def test_is_performer(self):
         assert EntityType.MUSICAL_PERFORMER.is_performer is True
-        assert EntityType.VISUAL_ARTIST.is_performer is True
+        assert EntityType.PERFORMER.is_performer is True
         assert EntityType.VENUE.is_performer is False
         assert EntityType.ORGANIZATION.is_performer is False
 

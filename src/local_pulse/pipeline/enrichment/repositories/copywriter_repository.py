@@ -308,7 +308,7 @@ class CopywriterRepository:
 
         # 2. Update entities with description and urls (match by name, case-insensitive).
         # The copywriter outputs display labels ("Artist") that don't map 1:1 to
-        # canonical DB values ("musical_performer" vs "visual_artist"), so we match
+        # canonical DB values ("musical_performer" vs "performer"), so we match
         # by name only. Track updated ids to avoid overwriting the same row when
         # entities_data has duplicate names with different roles.
         updated_ids: list[int] = []

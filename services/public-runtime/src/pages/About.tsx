@@ -154,10 +154,10 @@ function About() {
                 <p class="about-text">
                   Popular event-discovery platforms have other priorities, and
                   therefore focus on the side of business that generates the
-                  maximum value for their cost function. Meetup rents you back your own
+                  maximum value for their cost function. Meetup rents us back our own
                   community. Eventbrite is a ticketing machine that happens to have a
-                  search bar. Instagram could surface your neighborhood's best events,
-                  but it would rather you kept scrolling.
+                  search bar. Instagram could surface our neighborhood's best events,
+                  but they think you're better off doom-scrolling.
                 </p>
 
                 <p class="about-text">

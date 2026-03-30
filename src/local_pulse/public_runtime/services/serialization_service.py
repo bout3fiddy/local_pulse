@@ -10,7 +10,6 @@ from datetime import datetime
 from typing import Any
 
 from local_pulse.public_runtime.models import EventDetail, EventSummary, PosterMedia
-from local_pulse.shared.entity_types import EntityType
 
 __all__ = [
     "entity_to_dict",
@@ -31,13 +30,16 @@ def _isoformat_list_or_none(values: Iterable[datetime | None] | None) -> list[st
     return serialized_values or None
 
 
+_EXCLUDED_DISPLAY_TYPES = {"venue", "event", "unknown"}
+
+
 def _serialize_performer_entities(performers: Iterable[Any] | None) -> list[dict[str, Any]]:
     if performers is None:
         return []
     return [
         entity_to_dict(entity)
         for entity in performers
-        if EntityType.normalize(entity.entity_type).is_performer
+        if entity.entity_type.lower() not in _EXCLUDED_DISPLAY_TYPES
     ]
 
 

@@ -106,8 +106,8 @@ class EntityType(str, Enum):
     @type MUSICAL_PERFORMER: str
     @ivar MUSICAL_PERFORMER: Anyone performing music (bands, DJs, solo musicians)
 
-    @type VISUAL_ARTIST: str
-    @ivar VISUAL_ARTIST: Non-musical performers and visual artists
+    @type PERFORMER: str
+    @ivar PERFORMER: Non-musical performers (speakers, artists, hosts, curators)
 
     @type ORGANIZATION: str
     @ivar ORGANIZATION: Organizations, collectives, NGOs, sponsors
@@ -125,8 +125,8 @@ class EntityType(str, Enum):
     # Musical performers (consolidates band, dj, musician)
     MUSICAL_PERFORMER = "musical_performer"
 
-    # Non-musical performers and artists (consolidates performer, artist, illustrator)
-    VISUAL_ARTIST = "visual_artist"
+    # Non-musical performers (speakers, artists, hosts, curators, instructors)
+    PERFORMER = "performer"
 
     # Organizations (consolidates organization, collective, sponsor)
     ORGANIZATION = "organization"
@@ -197,14 +197,14 @@ class EntityType(str, Enum):
     @property
     def is_performer(self) -> bool:
         """
-        Check if entity is any kind of performer (musical or visual).
+        Check if entity is any kind of performer (musical or non-musical).
 
         Used for filtering performers vs venues in frontend display.
 
         @rtype: bool
         @return: True if entity is a performer or artist
         """
-        return self in (EntityType.MUSICAL_PERFORMER, EntityType.VISUAL_ARTIST)
+        return self in (EntityType.MUSICAL_PERFORMER, EntityType.PERFORMER)
 
 
 TYPE_KEYWORD_MAPPINGS: dict[EntityType, tuple[str, ...]] = {
@@ -232,9 +232,10 @@ TYPE_KEYWORD_MAPPINGS: dict[EntityType, tuple[str, ...]] = {
         "vocalist",
         "mc",
     ),
-    EntityType.VISUAL_ARTIST: (
+    EntityType.PERFORMER: (
         "performer",
         "artist",
+        "visual_artist",
         "illustrator",
         "designer",
         "photographer",
@@ -290,7 +291,7 @@ def _build_legacy_venue_labels() -> tuple[str, str, str]:
 
 
 def _build_legacy_performer_labels() -> tuple[str, ...]:
-    performer_keywords = _collect_keywords(EntityType.MUSICAL_PERFORMER, EntityType.VISUAL_ARTIST)
+    performer_keywords = _collect_keywords(EntityType.MUSICAL_PERFORMER, EntityType.PERFORMER)
     ordered_keywords = ("performer", "musician", "dj", "band")
     return tuple(
         _legacy_keyword_label(keyword)
