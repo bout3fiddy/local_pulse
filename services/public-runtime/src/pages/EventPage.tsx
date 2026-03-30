@@ -847,9 +847,10 @@ function EntitySheet(props: {
   };
 
   function handleEntityEmbedRemove() {
-    setEmbedOverride({ removed: true });
-    // Clear the enrichment fields via entity patch
+    // Determine which embed is active BEFORE setting the override,
+    // since setEmbedOverride synchronously invalidates spotifyEmbedUrl().
     const activeEmbed = spotifyEmbedUrl() ? "spotify" : "soundcloud";
+    setEmbedOverride({ removed: true });
     if (activeEmbed === "spotify") {
       props.onEntityPatch?.(props.entity.entity_id, { spotify: {} });
     } else {
@@ -865,6 +866,10 @@ function EntitySheet(props: {
       setEmbedInputError("Not a valid Spotify, SoundCloud, or YouTube URL");
       return;
     }
+    if (resolved.platform === "youtube") {
+      setEmbedInputError("YouTube embeds are not supported for artist profiles");
+      return;
+    }
     setEmbedOverride({ removed: false, url: val, platform: resolved.platform });
     setEmbedEditing(false);
     setEmbedInputValue("");
@@ -875,7 +880,7 @@ function EntitySheet(props: {
         spotify: { url: val },
         soundcloud: {},
       });
-    } else if (resolved.platform === "soundcloud") {
+    } else {
       props.onEntityPatch?.(props.entity.entity_id, {
         soundcloud: { url: val },
         spotify: {},
@@ -1976,8 +1981,12 @@ function EventPage() {
   }
 
   function handleEmbedDelete(index: number) {
+    // Capture the displayed URL before ensureEmbedDraft expands to the full array,
+    // then match by URL so the index stays aligned with what the user sees.
+    const displayUrl = displayEmbedUrls()[index];
     const draft = ensureEmbedDraft();
-    const next = draft.filter((_, i) => i !== index);
+    const draftIndex = displayUrl ? draft.findIndex((e) => e.url === displayUrl) : index;
+    const next = draft.filter((_, i) => i !== (draftIndex >= 0 ? draftIndex : index));
     setDraftEmbedUrls(next);
     editSession.updateDraft("embed_urls", next);
   }
@@ -1985,9 +1994,13 @@ function EventPage() {
   function handleEmbedChange(index: number, newUrl: string): string | null {
     const resolved = resolveToEmbedUrl(newUrl);
     if (!resolved) return "Not a valid Spotify, SoundCloud, or YouTube URL";
+    // Capture the displayed URL before ensureEmbedDraft expands to the full array.
+    const displayUrl = displayEmbedUrls()[index];
     const draft = ensureEmbedDraft();
+    const draftIndex = displayUrl ? draft.findIndex((e) => e.url === displayUrl) : index;
+    const targetIndex = draftIndex >= 0 ? draftIndex : index;
     const next = [...draft];
-    next[index] = { ...next[index], ...resolved };
+    next[targetIndex] = { ...next[targetIndex], ...resolved };
     setDraftEmbedUrls(next);
     editSession.updateDraft("embed_urls", next);
     return null;

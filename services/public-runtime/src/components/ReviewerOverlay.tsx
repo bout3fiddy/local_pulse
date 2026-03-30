@@ -137,6 +137,10 @@ export default function ReviewerOverlay() {
         styleEl.textContent = REVIEW_MODE_STYLES;
         document.head.appendChild(styleEl);
       }
+      onCleanup(() => {
+        document.documentElement.removeAttribute('data-review-mode');
+        document.getElementById('reviewer-overlay-styles')?.remove();
+      });
     } else {
       document.documentElement.removeAttribute('data-review-mode');
       document.getElementById('reviewer-overlay-styles')?.remove();
@@ -146,8 +150,20 @@ export default function ReviewerOverlay() {
   // Hide the native cursor and track mouse position for the floating pencil.
   // Uses inline styles on html+body (highest specificity) plus a stylesheet
   // fallback so no element can show the native cursor during capture mode.
+  // Turn off review mode when reviewer status drops (e.g. fetch rejection),
+  // so the cursor-hide effect doesn't stay active without a keyboard toggle.
   createEffect(() => {
-    if (reviewMode() && !target()) {
+    if (!isReviewer()) setReviewMode(false);
+  });
+
+  createEffect(() => {
+    if (isReviewer() && reviewMode() && !target()) {
+      // Seed cursor position at viewport center so the floating pencil is visible
+      // immediately, even before the first mousemove event.
+      if (!cursorPos()) {
+        setCursorPos({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+      }
+
       document.documentElement.style.setProperty('cursor', 'none', 'important');
       document.body.style.setProperty('cursor', 'none', 'important');
       document.getElementById('reviewer-hide-cursor')?.remove();

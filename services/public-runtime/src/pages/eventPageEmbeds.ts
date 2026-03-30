@@ -1,7 +1,7 @@
 import type { EventDetail } from "@/types/event";
 
 export const SPOTIFY_URL_RE = /https?:\/\/(?:open\.)?spotify\.com\/(?:embed\/)?(?:artist|track|album|playlist)\/[a-zA-Z0-9]+/;
-export const SOUNDCLOUD_URL_RE = /https?:\/\/(?:www\.)?soundcloud\.com\/[^\s]+/;
+export const SOUNDCLOUD_URL_RE = /https?:\/\/(?:w\.|www\.)?soundcloud\.com\/[^\s]+/;
 export const YOUTUBE_URL_RE = /https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch|embed\/)|youtu\.be\/)/;
 
 /** Build Spotify embed URL from an open.spotify.com URL. */
