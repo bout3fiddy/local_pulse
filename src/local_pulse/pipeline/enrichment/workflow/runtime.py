@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_ABSURD_QUEUE = "local_pulse_enrichment"
 DEFAULT_CLAIM_TIMEOUT_SECONDS = 600
+DEFAULT_MAX_ATTEMPTS = 3
 
 
 class WorkflowRuntime:
@@ -47,7 +48,9 @@ class WorkflowRuntime:
                 return
             await self._absurd.create_queue(self._queue_name)
 
-            @self._absurd.register_task("run_poster_enrichment")
+            @self._absurd.register_task(
+                "run_poster_enrichment", default_max_attempts=DEFAULT_MAX_ATTEMPTS
+            )
             async def _handle(params: dict[str, Any], _ctx: Any) -> dict[str, Any]:
                 target_spec = self._planner.build_target_spec(params.get("target_spec"))
                 result = await self._runner.run(
