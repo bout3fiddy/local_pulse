@@ -661,8 +661,8 @@
   /* Embed edit shell (edit mode) */
   .event-page-embed-shell {
     border: 1.5px dashed rgba(139, 69, 19, 0.25);
-    border-radius: 12px;
-    padding: 10px;
+    border-radius: 14px;
+    padding: 16px;
     margin-top: 16px;
     transition: border-color 0.15s ease;
   }
@@ -685,7 +685,7 @@
     display: flex;
     align-items: flex-start;
     gap: 8px;
-    margin-top: 10px;
+    margin-top: 14px;
   }
 
   .event-page-embed-url-input > :first-child {

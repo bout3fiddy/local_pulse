@@ -143,32 +143,33 @@ export default function ReviewerOverlay() {
     }
   });
 
-  // Track mouse for the floating pencil cursor and hide the native cursor.
+  // Hide the native cursor and track mouse position for the floating pencil.
   // Uses inline styles on html+body (highest specificity) plus a stylesheet
   // fallback so no element can show the native cursor during capture mode.
   createEffect(() => {
     if (reviewMode() && !target()) {
-      // Inline style: highest specificity, cannot be overridden by any class
       document.documentElement.style.setProperty('cursor', 'none', 'important');
       document.body.style.setProperty('cursor', 'none', 'important');
-      // Stylesheet fallback for every child element
+      document.getElementById('reviewer-hide-cursor')?.remove();
       const hideCursor = document.createElement('style');
       hideCursor.id = 'reviewer-hide-cursor';
       hideCursor.textContent = '* { cursor: none !important; }';
       document.head.appendChild(hideCursor);
 
-      const onMove = (e: MouseEvent) => setCursorPos({ x: e.clientX, y: e.clientY });
+      let rafId = 0;
+      const onMove = (e: MouseEvent) => {
+        cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => setCursorPos({ x: e.clientX, y: e.clientY }));
+      };
       const onLeave = () => setCursorPos(null);
-      const onEnter = (e: MouseEvent) => setCursorPos({ x: e.clientX, y: e.clientY });
 
       document.addEventListener('mousemove', onMove);
       document.addEventListener('mouseleave', onLeave);
-      document.addEventListener('mouseenter', onEnter);
 
       onCleanup(() => {
+        cancelAnimationFrame(rafId);
         document.removeEventListener('mousemove', onMove);
         document.removeEventListener('mouseleave', onLeave);
-        document.removeEventListener('mouseenter', onEnter);
         document.documentElement.style.removeProperty('cursor');
         document.body.style.removeProperty('cursor');
         hideCursor.remove();

@@ -350,7 +350,7 @@ function EditableEmbed(props: {
         <button
           type="button"
           class="event-page-btn-secondary"
-          style="height: 28px; padding: 0 10px; font-size: 12px; gap: 4px;"
+          style="height: 24px; padding: 0 8px; font-size: 10px; gap: 3px;"
           onClick={() => {
             setEditing(!editing());
             setError(null);
@@ -361,7 +361,7 @@ function EditableEmbed(props: {
         <button
           type="button"
           class="event-page-btn-secondary"
-          style="height: 28px; padding: 0 10px; font-size: 12px; gap: 4px; color: #993006;"
+          style="height: 24px; padding: 0 8px; font-size: 10px; gap: 3px; color: #993006;"
           onClick={() => props.onDelete(props.index)}
         >
           <span>Remove</span>
@@ -388,7 +388,7 @@ function EditableEmbed(props: {
                   handleApply();
                 }
               }}
-              style="width: 100%; padding: 6px 10px; border: 1px solid rgba(139, 69, 19, 0.2); border-radius: 6px; font-size: 13px; outline: none; background: transparent;"
+              style="width: 100%; padding: 5px 8px; border: 1px solid rgba(139, 69, 19, 0.2); border-radius: 6px; font-size: 11px; outline: none; background: transparent;"
               ref={(el) => setTimeout(() => el.focus(), 0)}
             />
             <Show when={error()}>
@@ -401,7 +401,7 @@ function EditableEmbed(props: {
             <button
               type="button"
               class="event-page-btn-primary"
-              style="height: 30px; padding: 0 12px; font-size: 12px;"
+              style="height: 24px; padding: 0 10px; font-size: 10px;"
               onClick={handleApply}
             >
               Apply
@@ -409,7 +409,7 @@ function EditableEmbed(props: {
             <button
               type="button"
               class="event-page-btn-secondary"
-              style="height: 30px; padding: 0 12px; font-size: 12px;"
+              style="height: 24px; padding: 0 10px; font-size: 10px;"
               onClick={handleCancel}
             >
               <span>Cancel</span>
@@ -744,6 +744,8 @@ function EntitySheet(props: {
       description?: string;
       event_role?: string;
       social_media?: Record<string, string>;
+      spotify?: Record<string, unknown> | null;
+      soundcloud?: Record<string, unknown> | null;
     },
   ) => void;
   onCreate?: (
@@ -824,6 +826,15 @@ function EntitySheet(props: {
   const editableDescription = () =>
     props.entity.description ?? description() ?? "";
   const [addingLink, setAddingLink] = createSignal(false);
+  // Entity embed edit state: null = use live data, object = overridden
+  const [embedOverride, setEmbedOverride] = createSignal<{
+    removed: boolean;
+    url?: string;
+    platform?: string;
+  } | null>(null);
+  const [embedEditing, setEmbedEditing] = createSignal(false);
+  const [embedInputValue, setEmbedInputValue] = createSignal("");
+  const [embedInputError, setEmbedInputError] = createSignal<string | null>(null);
   let originalRoleRef = "";
   let originalEntityDescRef = "";
 
@@ -833,7 +844,57 @@ function EntitySheet(props: {
     }
   };
 
+  function handleEntityEmbedRemove() {
+    setEmbedOverride({ removed: true });
+    // Clear the enrichment fields via entity patch
+    const activeEmbed = spotifyEmbedUrl() ? "spotify" : "soundcloud";
+    if (activeEmbed === "spotify") {
+      props.onEntityPatch?.(props.entity.entity_id, { spotify: {} });
+    } else {
+      props.onEntityPatch?.(props.entity.entity_id, { soundcloud: {} });
+    }
+  }
+
+  function handleEntityEmbedApply() {
+    const val = embedInputValue().trim();
+    if (!val) return;
+    const resolved = resolveToEmbedUrl(val);
+    if (!resolved) {
+      setEmbedInputError("Not a valid Spotify, SoundCloud, or YouTube URL");
+      return;
+    }
+    setEmbedOverride({ removed: false, url: val, platform: resolved.platform });
+    setEmbedEditing(false);
+    setEmbedInputValue("");
+    setEmbedInputError(null);
+    // Patch the entity's enrichment field with the new URL
+    if (resolved.platform === "spotify") {
+      props.onEntityPatch?.(props.entity.entity_id, {
+        spotify: { url: val },
+        soundcloud: {},
+      });
+    } else if (resolved.platform === "soundcloud") {
+      props.onEntityPatch?.(props.entity.entity_id, {
+        soundcloud: { url: val },
+        spotify: {},
+      });
+    }
+  }
+
+  function handleEntityEmbedCancel() {
+    setEmbedEditing(false);
+    setEmbedInputValue("");
+    setEmbedInputError(null);
+  }
+
   const spotifyEmbedUrl = () => {
+    const override = embedOverride();
+    if (override) {
+      if (override.removed) return null;
+      if (override.platform === "spotify" && override.url)
+        return buildSpotifyEmbedUrl(override.url);
+      if (override.platform && override.platform !== "spotify") return null;
+    }
     const spotify = props.entity.spotify;
     if (spotify) {
       if (spotify.url) {
@@ -858,6 +919,13 @@ function EntitySheet(props: {
   };
 
   const soundcloudEmbedUrl = () => {
+    const override = embedOverride();
+    if (override) {
+      if (override.removed) return null;
+      if (override.platform === "soundcloud" && override.url)
+        return buildSoundCloudEmbedUrl(override.url);
+      if (override.platform && override.platform !== "soundcloud") return null;
+    }
     const sc = props.entity.soundcloud;
     if (sc?.url) {
       const embed = buildSoundCloudEmbedUrl(sc.url);
@@ -1273,30 +1341,93 @@ function EntitySheet(props: {
         </Show>
 
         {/* Spotify / SoundCloud embed */}
-        <Show when={spotifyEmbedUrl()}>
-          <div class="entity-sheet-embed">
-            <iframe
-              src={spotifyEmbedUrl()!}
-              width="100%"
-              height="152"
-              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-              loading="lazy"
-              style="border-radius: 12px; border: 0;"
-            />
-          </div>
-        </Show>
-        <Show when={!spotifyEmbedUrl() && soundcloudEmbedUrl()}>
-          <div class="entity-sheet-embed">
-            <iframe
-              width="100%"
-              height="166"
-              scrolling="no"
-              allow="autoplay"
-              src={soundcloudEmbedUrl()!}
-              loading="lazy"
-              style="border-radius: 12px; border: 0;"
-            />
-          </div>
+        <Show when={spotifyEmbedUrl() || soundcloudEmbedUrl()}>
+          {(_) => {
+            const embedSrc = () => spotifyEmbedUrl() ?? soundcloudEmbedUrl();
+            const embedHeight = () => spotifyEmbedUrl() ? "152" : "166";
+            return (
+              <div class="entity-sheet-embed" classList={{ "event-page-embed-shell": !!props.isEditing }}>
+                <Show when={props.isEditing}>
+                  <div class="event-page-embed-toolbar">
+                    <button
+                      type="button"
+                      class="event-page-btn-secondary"
+                      style="height: 24px; padding: 0 8px; font-size: 10px; gap: 3px;"
+                      onClick={() => {
+                        setEmbedEditing(!embedEditing());
+                        setEmbedInputError(null);
+                      }}
+                    >
+                      <span>Change</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="event-page-btn-secondary"
+                      style="height: 24px; padding: 0 8px; font-size: 10px; gap: 3px; color: #993006;"
+                      onClick={handleEntityEmbedRemove}
+                    >
+                      <span>Remove</span>
+                    </button>
+                  </div>
+                </Show>
+                <iframe
+                  src={embedSrc()!}
+                  width="100%"
+                  height={embedHeight()}
+                  allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                  loading="lazy"
+                  style="border-radius: 12px; border: 0;"
+                />
+                <Show when={props.isEditing && embedEditing()}>
+                  <div class="event-page-embed-url-input">
+                    <div>
+                      <input
+                        type="text"
+                        placeholder="Paste Spotify, SoundCloud, or YouTube URL..."
+                        value={embedInputValue()}
+                        onInput={(e) => {
+                          setEmbedInputValue(e.currentTarget.value);
+                          setEmbedInputError(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") {
+                            e.stopPropagation();
+                            handleEntityEmbedCancel();
+                          }
+                          if (e.key === "Enter") handleEntityEmbedApply();
+                        }}
+                        style="width: 100%; padding: 5px 8px; border: 1px solid rgba(139, 69, 19, 0.2); border-radius: 6px; font-size: 11px; outline: none; background: transparent;"
+                        ref={(el) => setTimeout(() => el.focus(), 0)}
+                      />
+                      <Show when={embedInputError()}>
+                        <div style="color: #993006; font-size: 12px; margin-top: 4px;">
+                          {embedInputError()}
+                        </div>
+                      </Show>
+                    </div>
+                    <div class="event-page-embed-url-actions">
+                      <button
+                        type="button"
+                        class="event-page-btn-primary"
+                        style="height: 24px; padding: 0 10px; font-size: 10px;"
+                        onClick={handleEntityEmbedApply}
+                      >
+                        Apply
+                      </button>
+                      <button
+                        type="button"
+                        class="event-page-btn-secondary"
+                        style="height: 24px; padding: 0 10px; font-size: 10px;"
+                        onClick={handleEntityEmbedCancel}
+                      >
+                        <span>Cancel</span>
+                      </button>
+                    </div>
+                  </div>
+                </Show>
+              </div>
+            );
+          }}
         </Show>
 
         {/* Upcoming events at this venue */}
@@ -1836,7 +1967,7 @@ function EventPage() {
     const urls = embedUrls();
     const promoted = urls.map((url) => ({
       url,
-      platform: detectEmbedPlatform(url) ?? "spotify",
+      platform: detectEmbedPlatform(url) ?? "unknown",
     }));
     setDraftEmbedUrls(promoted);
     return promoted;
