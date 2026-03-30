@@ -24,16 +24,16 @@ const POPUP_WIDTH = 320;
 const POPUP_HEIGHT_EST = 280;
 const POPUP_MARGIN = 16;
 
-const WAND_CURSOR_SVG = `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 640' width='24' height='24' fill='%23222'><path d='M462.5 76.2L374.3 164.4L475.6 265.7L563.8 177.5C571.6 169.6 576 159 576 148C576 137 571.6 126.4 563.8 118.5L521.5 76.2C513.6 68.4 503 64 492 64C481 64 470.4 68.4 462.5 76.2zM340.4 198.3L76.2 462.5C68.4 470.4 64 481 64 492C64 503 68.4 513.6 76.2 521.5L118.5 563.8C126.4 571.6 137 576 148 576C159 576 169.6 571.6 177.5 563.8L441.7 299.6L340.4 198.3z'/></svg>") 2 22, crosshair`;
+const PENCIL_CURSOR_SVG = `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' width='24' height='24' stroke-width='1.5' stroke='%23222'><path stroke-linecap='round' stroke-linejoin='round' d='m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Zm0 0L19.5 7.125'/></svg>") 2 22, crosshair`;
 
 const REVIEW_MODE_STYLES = `
 [data-review-mode] .profile-trigger {
   border-color: hsl(0 76% 43%) !important;
   animation: reviewer-pulse 1.5s ease-in-out infinite;
 }
-[data-review-mode] .reviewer-capture-overlay,
-[data-review-mode] .reviewer-capture-overlay * {
-  cursor: ${WAND_CURSOR_SVG} !important;
+html[data-review-capture],
+html[data-review-capture] * {
+  cursor: ${PENCIL_CURSOR_SVG} !important;
 }
 @keyframes reviewer-pulse {
   0%, 100% { box-shadow: 0 0 0 0 hsl(0 76% 43% / 0.5); }
@@ -145,6 +145,16 @@ export default function ReviewerOverlay() {
     } else {
       document.documentElement.removeAttribute('data-review-mode');
       document.getElementById('reviewer-overlay-styles')?.remove();
+    }
+  });
+
+  // Toggle capture-cursor attribute (applies pencil cursor globally so elements
+  // above the overlay z-index don't override the cursor)
+  createEffect(() => {
+    if (reviewMode() && !target()) {
+      document.documentElement.setAttribute('data-review-capture', '');
+    } else {
+      document.documentElement.removeAttribute('data-review-capture');
     }
   });
 
