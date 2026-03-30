@@ -37,7 +37,7 @@ def _serialize_performer_entities(performers: Iterable[Any] | None) -> list[dict
     return [
         entity_to_dict(entity)
         for entity in performers
-        if EntityType.normalize(entity.entity_type).is_performer
+        if not EntityType.normalize(entity.entity_type).is_venue
     ]
 
 
