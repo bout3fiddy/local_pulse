@@ -6,15 +6,17 @@ import asyncio
 import logging
 from typing import Any
 
+from absurd_sdk import AsyncAbsurd
+
 from local_pulse.pipeline.enrichment.workflow import TargetSpec
 from local_pulse.pipeline.enrichment.workflow.planner import WorkflowPlanner
 from local_pulse.pipeline.enrichment.workflow.runner import WorkflowRunner, WorkflowRunResult
-from local_pulse.vendor.absurd_sdk import AsyncAbsurd
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_ABSURD_QUEUE = "local_pulse_enrichment"
 DEFAULT_CLAIM_TIMEOUT_SECONDS = 600
+DEFAULT_MAX_ATTEMPTS = 3
 
 
 class WorkflowRuntime:
@@ -47,7 +49,9 @@ class WorkflowRuntime:
                 return
             await self._absurd.create_queue(self._queue_name)
 
-            @self._absurd.register_task("run_poster_enrichment")
+            @self._absurd.register_task(
+                "run_poster_enrichment", default_max_attempts=DEFAULT_MAX_ATTEMPTS
+            )
             async def _handle(params: dict[str, Any], _ctx: Any) -> dict[str, Any]:
                 target_spec = self._planner.build_target_spec(params.get("target_spec"))
                 result = await self._runner.run(
@@ -56,8 +60,6 @@ class WorkflowRuntime:
                     reason=params.get("reason", "absurd"),
                     lineage_id=params.get("lineage_id"),
                 )
-                if not result.success:
-                    raise RuntimeError(result.final_error or "workflow execution failed")
                 return result.to_dict()
 
             self._registered = True
