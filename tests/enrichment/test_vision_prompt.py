@@ -190,7 +190,7 @@ class TestBuildVisionPrompt:
         # Arrange
         expected_types = [
             EntityType.MUSICAL_PERFORMER.value,
-            EntityType.VISUAL_ARTIST.value,
+            EntityType.PERFORMER.value,
             EntityType.VENUE.value,
             EntityType.ORGANIZATION.value,
             EntityType.EVENT.value,
