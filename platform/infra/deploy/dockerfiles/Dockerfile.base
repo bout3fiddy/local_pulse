@@ -14,6 +14,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONPATH=/app:/app/src
 
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+
 # Install common system dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libgomp1 \
@@ -21,7 +23,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Install common Python dependencies shared across services
 # These are the intersection of frontend, ingestion, enrichment requirements
-RUN pip install --no-cache-dir \
+COPY uv.toml ./
+RUN uv pip install --system \
     # Web framework
     fastapi>=0.110.0 \
     uvicorn[standard]>=0.23.2 \

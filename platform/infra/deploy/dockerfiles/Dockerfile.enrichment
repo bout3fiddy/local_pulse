@@ -13,6 +13,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libgomp1 \
@@ -20,8 +22,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install enrichment-specific Python dependencies from this service's requirements file.
+COPY uv.toml ./
 COPY services/enrichment-worker/requirements.txt ./requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+RUN uv pip install --system -r requirements.txt
 
 # Copy application code (selective - only what enrichment needs)
 COPY src/local_pulse/ ./src/local_pulse/
