@@ -1099,6 +1099,14 @@
       width: 52px;
       height: 52px;
     }
+
+    .event-page-description {
+      text-align: left;
+    }
+
+    .event-page-section-body {
+      text-align: left;
+    }
   }
 
   /* ---- Entity Sheet (expanded entity detail modal) ---- */
