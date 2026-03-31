@@ -113,6 +113,7 @@ class CompilePublisher:
                     SET search_blob = $2::jsonb,
                         compiled_at = NOW(),
                         copywriter_version = 'structured_v1',
+                        vision_status = 'completed',
                         updated_at = NOW()
                     WHERE poster_id = $1
                     """,
