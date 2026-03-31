@@ -182,6 +182,22 @@ describe('Header', () => {
     expect(clearAuthIntentMock).toHaveBeenCalled();
   });
 
+  it('sets data-mobile-open on header when mobile menu is expanded (Firefox :has() fallback)', () => {
+    mobileState.value = true;
+
+    render(() => <Header />);
+
+    const header = document.querySelector('.site-header') as HTMLElement;
+    expect(header).toBeInTheDocument();
+    expect(header.dataset.mobileOpen).toBeUndefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /menu/i }));
+    expect(header.dataset.mobileOpen).toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: /menu/i }));
+    expect(header.dataset.mobileOpen).toBeUndefined();
+  });
+
   it('opens auth modals on mobile for publish and sign-in', () => {
     authState.user = null;
     authState.profile = null;

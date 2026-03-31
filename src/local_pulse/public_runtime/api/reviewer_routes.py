@@ -36,6 +36,11 @@ class ReviewerFeedbackRequest(BaseModel):
     viewport_height: int = Field(..., ge=1)
     comment: str = Field(..., min_length=1, max_length=MAX_COMMENT_LENGTH)
     breadcrumbs: list[dict[str, Any]] | None = Field(None, max_length=30)
+    # Browser diagnostics (all optional for backward compatibility)
+    user_agent: str | None = Field(None, max_length=1000)
+    screen_width: int | None = Field(None, ge=1)
+    screen_height: int | None = Field(None, ge=1)
+    device_pixel_ratio: float | None = Field(None, gt=0)
 
 
 @router.get("/api/reviewer/status")
@@ -63,8 +68,11 @@ async def submit_feedback(
                 INSERT INTO reviewer_feedback
                     (user_id, user_email, page_url, element_selector,
                      element_tag, element_text, click_x, click_y,
-                     viewport_width, viewport_height, comment, breadcrumbs)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                     viewport_width, viewport_height, comment, breadcrumbs,
+                     user_agent, screen_width, screen_height,
+                     device_pixel_ratio)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+                        $13, $14, $15, $16)
                 RETURNING id, created_at
                 """,
                 user_id,
@@ -79,6 +87,10 @@ async def submit_feedback(
                 request.viewport_height,
                 request.comment,
                 json.dumps(request.breadcrumbs) if request.breadcrumbs else None,
+                request.user_agent,
+                request.screen_width,
+                request.screen_height,
+                request.device_pixel_ratio,
             )
         return {
             "id": str(row["id"]),

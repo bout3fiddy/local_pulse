@@ -25,6 +25,11 @@ export interface ReviewerFeedbackPayload {
   viewport_height: number;
   comment: string;
   breadcrumbs?: BreadcrumbEntry[];
+  // Browser diagnostics
+  user_agent?: string;
+  screen_width?: number;
+  screen_height?: number;
+  device_pixel_ratio?: number;
 }
 
 export interface ReviewerFeedbackResponse {

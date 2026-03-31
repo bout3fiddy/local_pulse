@@ -757,6 +757,36 @@ hanko-auth,
   }
 
 /* ====================================================================== */
+/* Firefox < 121 / no :has() — graceful degradation for Hanko auth        */
+/* Without :has(), the passcode view layout relies on these base rules.   */
+/* The email-input view also works correctly with these because both       */
+/* views naturally stack vertically.                                       */
+/* ====================================================================== */
+@supports not selector(:has(*)) {
+  /* Content: always flex column (safe for both email and passcode views) */
+  hanko-auth .hanko_content {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Form list: column direction (safe for both views) */
+  hanko-auth .hanko_ul {
+    flex-direction: column;
+  }
+
+  /* Passcode li: full width when inside the column layout */
+  hanko-auth .hanko_li {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  /* Consistent footer spacing */
+  hanko-auth .hanko_footer {
+    padding-top: 24px;
+  }
+}
+
+/* ====================================================================== */
 /* App-owned shared classes (back inside @layer)                           */
 /* ====================================================================== */
 

@@ -1,6 +1,6 @@
-import { Show, Switch, Match } from 'solid-js';
+import { Show, Switch, Match, createSignal } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
-import { Button } from '@/components/ui';
+import { Button, ConfirmDialog } from '@/components/ui';
 import type { PublishItem, PublishItemStatus } from '@/pages/publish/publishTypes';
 import { createEventPath, createEventSummaryFromUserPoster } from '@/utils/event';
 
@@ -54,6 +54,7 @@ const ACTION_CLASS = 'font-mono text-[11px] !font-semibold !uppercase !tracking-
 
 function PublishCard(props: PublishCardProps) {
   const navigate = useNavigate();
+  const [showDeleteConfirm, setShowDeleteConfirm] = createSignal(false);
 
   const handlePrimaryAction = () => {
     if (props.item.kind === 'draft') {
@@ -70,7 +71,7 @@ function PublishCard(props: PublishCardProps) {
     }
   };
 
-  const handleSecondaryAction = () => props.onDelete(props.item.id);
+  const handleSecondaryAction = () => setShowDeleteConfirm(true);
 
   const primaryActionLabel = () => {
     if (props.item.kind === 'published') return 'View';
@@ -164,6 +165,16 @@ function PublishCard(props: PublishCardProps) {
           </Button>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={showDeleteConfirm()}
+        onOpenChange={setShowDeleteConfirm}
+        title={props.item.kind === 'published' ? 'Remove Poster' : 'Delete Poster'}
+        description={`Are you sure you want to ${props.item.kind === 'published' ? 'remove' : 'delete'} this poster? This action cannot be undone.`}
+        confirmText={props.item.kind === 'published' ? 'Remove' : 'Delete'}
+        variant="danger"
+        onConfirm={() => props.onDelete(props.item.id)}
+      />
     </div>
   );
 }

@@ -341,6 +341,11 @@ export default function ReviewerOverlay() {
         viewport_height: window.innerHeight,
         comment: text,
         breadcrumbs: drainBreadcrumbs(),
+        // Browser diagnostics
+        user_agent: navigator.userAgent,
+        screen_width: window.screen.width,
+        screen_height: window.screen.height,
+        device_pixel_ratio: window.devicePixelRatio,
       });
       showSuccess('Feedback saved');
       cancelAnnotation();

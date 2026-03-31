@@ -276,6 +276,17 @@
     border: none;
   }
 
+  /* Fallback for browsers without :has() (Firefox < 121):
+     Remove dashed border when an avatar image is present. */
+  @supports not selector(:has(*)) {
+    .onboarding-avatar-image {
+      /* Negative outline covers the parent's dashed border */
+      outline: 3px solid var(--color-bg-primary);
+      outline-offset: -1px;
+      border-radius: 50%;
+    }
+  }
+
   .onboarding-avatar-clickable:hover .onboarding-avatar-preview {
     border-color: var(--color-action-primary);
   }

@@ -127,6 +127,15 @@
       padding: 0;
     }
 
+    /* Fallback for browsers without :has() (Firefox < 121):
+       If the container holds a sheet, it needs bottom-alignment.
+       Without :has(), target the sheet child directly with margin-top: auto. */
+    @supports not selector(:has(*)) {
+      .modal-container .modal-content--sheet {
+        margin-top: auto;
+      }
+    }
+
     .modal-content--sheet {
       width: 100%;
       max-width: 100%;

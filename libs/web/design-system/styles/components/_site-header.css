@@ -18,6 +18,19 @@
     overflow: hidden;
   }
 
+  /* Fallback for browsers without :has() (Firefox < 121):
+     Apply open-panel styling via a data attribute on the header itself.
+     The component sets data-mobile-open when the panel is expanded. */
+  @supports not selector(:has(*)) {
+    .site-header[data-mobile-open] {
+      border-radius: 0 0 16px 16px;
+      box-shadow:
+        0 4px 16px rgba(31, 24, 20, 0.08),
+        0 1px 4px rgba(31, 24, 20, 0.04);
+      overflow: hidden;
+    }
+  }
+
   .header-inner {
     @apply max-w-7xl mx-auto px-4;
     display: flex;
