@@ -114,14 +114,12 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
             <Show
               when={!props.showEmptyState}
               fallback={
-                search().active && search().emptyMessage ? (
-                  <SearchMessage
-                    message={search().emptyMessage ?? ''}
-                    loading={search().loading}
-                  />
-                ) : (
-                  <EmptyState message={search().emptyMessage} />
-                )
+                <EmptyState
+                  message={search().emptyMessage}
+                  searchQuery={search().active ? search().query : undefined}
+                  onClearSearch={search().active ? search().onClear : undefined}
+                  loading={search().active && search().loading}
+                />
               }
             >
               <EventGallery

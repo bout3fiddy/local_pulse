@@ -385,32 +385,42 @@ function MasonryItem(props: MasonryItemProps) {
 interface EmptyStateProps {
   message?: string;
   action?: JSX.Element;
+  searchQuery?: string;
+  onClearSearch?: () => void;
+  loading?: boolean;
 }
 
 export function EmptyState(props: EmptyStateProps) {
   return (
-    <div class="col-span-full flex flex-col items-center justify-center py-16 text-center">
-      <div class="size-20 mb-6 rounded-full bg-bg-tertiary flex items-center justify-center">
-        <svg class="size-10 text-fg-tertiary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="1.5"
-            d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M12 12h.01M12 14a2 2 0 100-4 2 2 0 000 4z"
-          />
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="1.5"
-            d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-          />
+    <div class="empty-state">
+      <div class="empty-state__icon">
+        <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+          <circle cx="15.5" cy="15.5" r="10" stroke="currentColor" stroke-width="2" />
+          <line x1="22.5" y1="22.5" x2="30" y2="30" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
         </svg>
       </div>
-      <h3 class="text-lg font-semibold text-fg-primary mb-2">No events found</h3>
-      <p class="text-fg-tertiary text-sm max-w-md">
+      <h3 class="empty-state__heading">
+        {props.searchQuery ? 'No results found' : 'No events found'}
+      </h3>
+      <p class="empty-state__subtext">
         {props.message ?? 'Try adjusting your filters or check back later for new events.'}
       </p>
+      <Show when={props.searchQuery}>
+        <p class="empty-state__query">
+          searched for <span class="empty-state__query-value">"{props.searchQuery}"</span>
+        </p>
+      </Show>
+      <Show when={props.onClearSearch}>
+        <Button variant="action" size="md" onClick={props.onClearSearch}>
+          Clear search
+        </Button>
+      </Show>
       <Show when={props.action}>{props.action}</Show>
+      <Show when={props.loading}>
+        <div class="empty-state__loading" aria-hidden="true">
+          <span class="search-grid-overlay-bar" />
+        </div>
+      </Show>
     </div>
   );
 }
