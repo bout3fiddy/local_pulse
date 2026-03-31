@@ -48,6 +48,12 @@
 - Repo tests: `UV_PROJECT_ENVIRONMENT=.venv bun run tests`
 - Hooks: `uv run prek run --files <paths>` (or `--all-files` only when required)
 
+## Production database
+
+- Railway service **Postgres-DMF1** (`railway connect Postgres-DMF1` or use `DATABASE_PUBLIC_URL` from its variables).
+- Contains app tables (`events`, `posters`, `enrichment_*`, `mcp_*`, `user_profiles`, etc.) and analytics rollups (`analytics_*`).
+- `reviewer_feedback` table stores in-app review-mode feedback: click coordinates, element selector/text, comment, user email, page URL. Query it to see outstanding UI feedback.
+
 ## Deep context index
 
 - `.agents/repo-context/index.md`
