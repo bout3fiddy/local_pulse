@@ -77,7 +77,6 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
 
   return (
     <div
-      ref={setContainerRef}
       class={cn(
         'filter-chip-track',
         `filter-chip-track--${props.variant}`,
@@ -94,65 +93,67 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
       role={props.role}
       aria-label={props.ariaLabel}
     >
-      <Show when={showIndicator() && props.items.length > 0}>
-        <div
-          ref={setIndicatorRef}
-          class="event-filter-indicator"
-          classList={{
-            'event-filter-indicator--ready': isReady(),
-          }}
-          style={{
-            transform: `translateX(${indicatorPos().left}px)`,
-            width: `${indicatorPos().width}px`,
-          }}
-        />
-      </Show>
-
       <Show when={props.prefixLabel}>
         <span class="filter-chip-track-count" aria-live="polite">{props.prefixLabel}</span>
       </Show>
 
-      <For each={props.items}>
-        {(item) =>
-          item.href ? (
-            <FilterChipLink
-              ref={setItemRef(item.key)}
-              href={item.href}
-              class={cn(
-                VARIANT_CHIP_CLASS[props.variant],
-                item.class,
-                !item.active && coveredKeys().has(item.key) && 'event-filter-tab--covered',
-              )}
-              active={item.active}
-              activeClass={cn(activeClass(), item.activeClass)}
-              onClick={item.onClick}
-              aria-current={item.ariaCurrent}
-              role={item.role}
-              aria-selected={item.ariaSelected}
-            >
-              {item.label}
-            </FilterChipLink>
-          ) : (
-            <FilterChipButton
-              ref={setItemRef(item.key)}
-              type="button"
-              class={cn(
-                VARIANT_CHIP_CLASS[props.variant],
-                item.class,
-                !item.active && coveredKeys().has(item.key) && 'event-filter-tab--covered',
-              )}
-              active={item.active}
-              activeClass={cn(activeClass(), item.activeClass)}
-              onClick={item.onClick}
-              disabled={item.disabled}
-              role={item.role}
-              aria-selected={item.ariaSelected}
-            >
-              {item.label}
-            </FilterChipButton>
-          )
-        }
-      </For>
+      <div ref={setContainerRef} class="filter-chip-indicator-scope">
+        <Show when={showIndicator() && props.items.length > 0}>
+          <div
+            ref={setIndicatorRef}
+            class="event-filter-indicator"
+            classList={{
+              'event-filter-indicator--ready': isReady(),
+            }}
+            style={{
+              transform: `translateX(${indicatorPos().left}px)`,
+              width: `${indicatorPos().width}px`,
+            }}
+          />
+        </Show>
+
+        <For each={props.items}>
+          {(item) =>
+            item.href ? (
+              <FilterChipLink
+                ref={setItemRef(item.key)}
+                href={item.href}
+                class={cn(
+                  VARIANT_CHIP_CLASS[props.variant],
+                  item.class,
+                  !item.active && coveredKeys().has(item.key) && 'event-filter-tab--covered',
+                )}
+                active={item.active}
+                activeClass={cn(activeClass(), item.activeClass)}
+                onClick={item.onClick}
+                aria-current={item.ariaCurrent}
+                role={item.role}
+                aria-selected={item.ariaSelected}
+              >
+                {item.label}
+              </FilterChipLink>
+            ) : (
+              <FilterChipButton
+                ref={setItemRef(item.key)}
+                type="button"
+                class={cn(
+                  VARIANT_CHIP_CLASS[props.variant],
+                  item.class,
+                  !item.active && coveredKeys().has(item.key) && 'event-filter-tab--covered',
+                )}
+                active={item.active}
+                activeClass={cn(activeClass(), item.activeClass)}
+                onClick={item.onClick}
+                disabled={item.disabled}
+                role={item.role}
+                aria-selected={item.ariaSelected}
+              >
+                {item.label}
+              </FilterChipButton>
+            )
+          }
+        </For>
+      </div>
     </div>
   );
 }

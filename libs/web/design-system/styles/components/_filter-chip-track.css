@@ -26,6 +26,18 @@
     display: none;
   }
 
+  /* Inner scope that contains only indicator + chips, so indicator
+     positioning (offsetLeft) is never affected by the prefix count label. */
+  .filter-chip-indicator-scope {
+    position: relative;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: inherit;
+    flex-shrink: 0;
+    isolation: isolate;
+  }
+
   /* Sliding pill indicator - provides the active background */
   .event-filter-indicator {
     position: absolute;
