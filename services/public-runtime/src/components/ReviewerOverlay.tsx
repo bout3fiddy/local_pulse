@@ -1,9 +1,16 @@
 import { createSignal, createEffect, onCleanup, Show, untrack } from 'solid-js';
 import { useAuth } from '@/stores/auth';
 import { isModalOpen } from '@/stores/modal';
-import { fetchReviewerStatus, submitReviewerFeedback } from '@/lib/api/reviewer';
+import {
+  fetchReviewerStatus,
+  submitReviewerFeedback,
+  type BreadcrumbEntry,
+} from '@/lib/api/reviewer';
 import { showSuccess, showError } from '@/lib/toast/runtime';
 import Button from '@/components/ui/Button';
+
+const BREADCRUMB_LIMIT = 20;
+const SCROLL_THROTTLE_MS = 1000;
 
 interface AnnotationTarget {
   x: number;
@@ -100,6 +107,79 @@ export default function ReviewerOverlay() {
   const [submitting, setSubmitting] = createSignal(false);
   const [cursorPos, setCursorPos] = createSignal<{ x: number; y: number } | null>(null);
 
+  // --- Breadcrumb ring buffer (always active for reviewers) ---
+  const breadcrumbs: BreadcrumbEntry[] = [];
+
+  function pushBreadcrumb(entry: BreadcrumbEntry) {
+    breadcrumbs.push(entry);
+    if (breadcrumbs.length > BREADCRUMB_LIMIT) breadcrumbs.shift();
+  }
+
+  function drainBreadcrumbs(): BreadcrumbEntry[] {
+    return breadcrumbs.splice(0);
+  }
+
+  // Collect clicks, navigations, and scroll breadcrumbs when reviewer is active
+  createEffect(() => {
+    if (!isReviewer()) return;
+
+    const onClick = (e: MouseEvent) => {
+      // Skip clicks that are part of the feedback flow itself
+      if (reviewMode()) return;
+      if ((e.target as HTMLElement)?.closest?.('.reviewer-capture-overlay, [data-reviewer-popup]'))
+        return;
+      const el = e.target as Element | null;
+      pushBreadcrumb({
+        t: Math.floor(Date.now() / 1000),
+        type: 'click',
+        selector: (el ? generateSelector(el) : undefined) ?? undefined,
+        text: el?.textContent?.trim().slice(0, 80) || undefined,
+      });
+    };
+
+    let lastScrollT = 0;
+    const onScroll = () => {
+      const now = Date.now();
+      if (now - lastScrollT < SCROLL_THROTTLE_MS) return;
+      lastScrollT = now;
+      pushBreadcrumb({
+        t: Math.floor(now / 1000),
+        type: 'scroll',
+        y: Math.round(window.scrollY),
+      });
+    };
+
+    // Track SPA navigations via popstate
+    let lastUrl = location.href;
+    const onPopState = () => {
+      if (location.href !== lastUrl) {
+        pushBreadcrumb({
+          t: Math.floor(Date.now() / 1000),
+          type: 'navigate',
+          url: location.href,
+        });
+        lastUrl = location.href;
+      }
+    };
+
+    // Seed initial navigate breadcrumb
+    pushBreadcrumb({
+      t: Math.floor(Date.now() / 1000),
+      type: 'navigate',
+      url: location.href,
+    });
+
+    document.addEventListener('click', onClick, true);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('popstate', onPopState);
+
+    onCleanup(() => {
+      document.removeEventListener('click', onClick, true);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('popstate', onPopState);
+    });
+  });
+
   function cancelAnnotation() {
     setTarget(null);
     setComment('');
@@ -195,7 +275,7 @@ export default function ReviewerOverlay() {
     if (!isReviewer()) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.key === '.') {
+      if (e.ctrlKey && (e.key === '.' || e.code === 'Period')) {
         e.preventDefault();
         if (isModalOpen()) return;
         if (target()) {
@@ -260,6 +340,7 @@ export default function ReviewerOverlay() {
         viewport_width: window.innerWidth,
         viewport_height: window.innerHeight,
         comment: text,
+        breadcrumbs: drainBreadcrumbs(),
       });
       showSuccess('Feedback saved');
       cancelAnnotation();
@@ -307,6 +388,7 @@ export default function ReviewerOverlay() {
           const pos = () => clampPopupPosition(t().x, t().y);
           return (
             <div
+              data-reviewer-popup
               class="fixed z-[9999] w-80 bg-bg-primary border border-border rounded-lg shadow-xl p-4"
               style={`left:${pos().left}px;top:${pos().top}px`}
             >

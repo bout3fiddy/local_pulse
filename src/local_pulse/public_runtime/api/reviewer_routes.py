@@ -1,5 +1,6 @@
 """Reviewer annotation feedback routes."""
 
+import json
 import logging
 from typing import Any
 
@@ -34,6 +35,7 @@ class ReviewerFeedbackRequest(BaseModel):
     viewport_width: int = Field(..., ge=1)
     viewport_height: int = Field(..., ge=1)
     comment: str = Field(..., min_length=1, max_length=MAX_COMMENT_LENGTH)
+    breadcrumbs: list[dict[str, Any]] | None = Field(None, max_length=30)
 
 
 @router.get("/api/reviewer/status")
@@ -61,8 +63,8 @@ async def submit_feedback(
                 INSERT INTO reviewer_feedback
                     (user_id, user_email, page_url, element_selector,
                      element_tag, element_text, click_x, click_y,
-                     viewport_width, viewport_height, comment)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                     viewport_width, viewport_height, comment, breadcrumbs)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
                 RETURNING id, created_at
                 """,
                 user_id,
@@ -76,6 +78,7 @@ async def submit_feedback(
                 request.viewport_width,
                 request.viewport_height,
                 request.comment,
+                json.dumps(request.breadcrumbs) if request.breadcrumbs else None,
             )
         return {
             "id": str(row["id"]),
