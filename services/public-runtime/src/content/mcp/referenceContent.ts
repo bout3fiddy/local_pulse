@@ -190,6 +190,13 @@ export const ERROR_POINTS = [
   "`403` from CLI routes: the resource belongs to a different authenticated principal.",
 ] as const;
 
+export const CLI_EXIT_CODES = [
+  { code: "0", meaning: "Success" },
+  { code: "1", meaning: "General or validation error" },
+  { code: "2", meaning: "Authentication error (401/403)" },
+  { code: "3", meaning: "Server error (5xx)" },
+] as const;
+
 export const STARTUP_CHECKLIST_POINTS = [
   "Missing CLI token: run `localpulse auth login --token ...` or set `LP_TOKEN` before calling `localpulse ingest`.",
   "Endpoint mismatch: ensure client `url` points to `https://localpulse.nl/mcp`.",
@@ -225,14 +232,14 @@ export const FAQ_ACCORDION_ITEMS = [
 export const CLI_INSTALL_POINTS = [
   "Install via bunx (zero-install): `bunx @localpulse/cli --help`.",
   "Or install globally: `bun add -g @localpulse/cli` — then use `localpulse` directly.",
-  "Standalone binaries are available on the releases page for macOS and Linux.",
-  "Two environment variables are available: `LP_TOKEN` (override stored auth token) and `LP_API_URL` (override API base URL, default `https://localpulse.nl`).",
+  "Run `localpulse --version` to check the installed version.",
+  "Three environment variables are available: `LP_TOKEN` (override stored auth token), `LP_API_URL` (override API base URL, default `https://localpulse.nl`), and `XDG_CONFIG_HOME` (override config directory, default `~/.config`).",
 ] as const;
 
 export const CLI_AUTH_POINTS = [
   "Create a CLI token on this page using the token setup button above.",
-  "Run `localpulse auth login --token <token>` to store it. Without `--token`, the CLI prompts interactively.",
-  "Tokens follow the format `lp_cli_<uuid>_<secret>` and are stored at `~/.config/localpulse/credentials.json`.",
+  "Run `localpulse auth login --token <token>` to store it. Without `--token`, the CLI prompts interactively. Pass `--api-url <url>` to override the API base URL.",
+  "Tokens follow the format `lp_cli_<uuid>_<secret>` or `lp_mcp_<uuid>_<secret>` and are stored at `~/.config/localpulse/credentials.json`.",
   "Set `LP_TOKEN` as an environment variable to skip stored credentials (useful in CI).",
   "Run `localpulse auth status` to verify your token is valid and see which account is authenticated.",
   "Run `localpulse auth logout` to remove stored credentials.",
@@ -336,7 +343,12 @@ export const CLI_INGEST_FLAGS = [
   { flag: "--urls <url>...", description: "Override source URLs" },
   { flag: "--ticket-url <url>", description: "Override ticketing URL" },
   { flag: "--context <text>", description: "Append extra context" },
-  { flag: "--extra-media <file>...", description: "Up to 2 additional poster images" },
+  { flag: "--extra-media <file>...", description: "Up to 2 additional media files" },
+] as const;
+
+export const CLI_INGEST_MEDIA_TYPES = [
+  "Images: `.jpg`, `.jpeg`, `.png`, `.webp`",
+  "Videos: `.mp4`, `.mov`, `.m4v`, `.webm`",
 ] as const;
 
 export const CLI_INGEST_EXAMPLES = {

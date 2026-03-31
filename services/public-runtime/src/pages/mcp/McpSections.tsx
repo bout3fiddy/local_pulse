@@ -46,6 +46,8 @@ import {
   CLI_INGEST_QUALITY_TIPS,
   CLI_INGEST_FLAGS,
   CLI_INGEST_EXAMPLES,
+  CLI_INGEST_MEDIA_TYPES,
+  CLI_EXIT_CODES,
   CLI_SEARCH_POINTS,
   CLI_SEARCH_EXAMPLE,
   CLI_DRAFTS_POINTS,
@@ -640,7 +642,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
         </ul>
         <CodeSnippet
           lang="bash"
-          code={"# Install Bun (if needed)\ncurl -fsSL https://bun.sh/install | bash\n\n# Clone and link the CLI\ngit clone https://github.com/bout3fiddy/local_pulse.git\ncd local_pulse/packages/lp-cli && bun link"}
+          code={"# Zero-install (recommended)\nbunx @localpulse/cli --help\n\n# Or install globally\nbun add -g @localpulse/cli"}
           runWithoutScrollJump={props.runWithoutScrollJump}
         />
       </div>
@@ -770,6 +772,14 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
               </TableBody>
             </Table>
           </div>
+
+          {/* Supported media types */}
+          <h3 class="mcp-subsection-title">Supported file types</h3>
+          <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
+            <For each={CLI_INGEST_MEDIA_TYPES}>
+              {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+            </For>
+          </ul>
         </div>
       </div>
     </section>
@@ -809,6 +819,29 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
           code={`# List all drafts\nlocalpulse drafts\n\n# Filter by status\nlocalpulse drafts --status failed\n\n# Structured JSON output with counts\n${CLI_DRAFTS_EXAMPLE}`}
           runWithoutScrollJump={props.runWithoutScrollJump}
         />
+
+        {/* Exit codes */}
+        <h3 class="mcp-subsection-title">Exit codes</h3>
+        <div class="mcp-table-wrap">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Code</TableHead>
+                <TableHead>Meaning</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <For each={CLI_EXIT_CODES}>
+                {(row) => (
+                  <TableRow>
+                    <TableCell class="font-mono text-xs">{row.code}</TableCell>
+                    <TableCell class="text-muted-foreground">{row.meaning}</TableCell>
+                  </TableRow>
+                )}
+              </For>
+            </TableBody>
+          </Table>
+        </div>
       </div>
     </section>
     </Show>
