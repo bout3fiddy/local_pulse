@@ -262,7 +262,7 @@ function PosterGrid(props: PosterGridProps) {
             }
           >
             <For each={visibleEvents()}>
-              {(event) => (
+              {(event, index) => (
                 <MasonryItem
                   posterId={event.poster_id}
                   initialSpan={masonrySpanStore.get(event.poster_id)}
@@ -272,6 +272,7 @@ function PosterGrid(props: PosterGridProps) {
                 >
                   <PosterCard
                     event={event}
+                    eager={index() === 0}
                     onClick={props.onEventClick}
                     onHover={props.onEventHover}
                     onCalendarClick={props.onCalendarClick}

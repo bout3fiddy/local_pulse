@@ -57,9 +57,6 @@ function scheduleRoutePrefetch() {
     void import('@/pages/About').catch(() => {
       // Prefetch failures are non-critical and should not block the UI.
     });
-    void import('@/pages/MCPConnect').catch(() => {
-      // Prefetch failures are non-critical and should not block the UI.
-    });
   };
 
   if ('requestIdleCallback' in window) {
