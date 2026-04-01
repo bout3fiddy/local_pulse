@@ -241,7 +241,22 @@ def _frontend_service_worker_response(file_path: Path) -> Response:
     return response
 
 
-def _build_homepage_head_snippet() -> str:
+def _build_lcp_preload_url(file_path: str) -> str:
+    """Build the WebP derivative URL for LCP preloading from a poster file_path."""
+    from local_pulse.public_runtime.services.poster_urls import build_poster_url
+
+    poster_url = build_poster_url(file_path)
+    try:
+        parsed = urlparse(poster_url)
+        path = Path(parsed.path)
+        webp_name = path.stem + ".webp"
+        derivative_path = str(path.parent / "derivatives" / "480" / webp_name)
+        return f"{parsed.scheme}://{parsed.netloc}{derivative_path}"
+    except Exception:
+        return poster_url
+
+
+def _build_homepage_head_snippet(lcp_image_url: str | None = None) -> str:
     homepage_url = settings.site_url.rstrip("/") + "/"
     escaped_homepage_url = html.escape(homepage_url, quote=True)
     website_json_ld = json.dumps(
@@ -260,26 +275,30 @@ def _build_homepage_head_snippet() -> str:
         ensure_ascii=False,
     )
     escaped_website_json_ld = seo_routes.escape_json_ld_for_script_tag(website_json_ld)
-    return "\n".join(
-        [
-            f'<link rel="canonical" href="{escaped_homepage_url}" />',
-            '<meta property="og:type" content="website" />',
-            '<meta property="og:site_name" content="Local Pulse" />',
-            '<meta property="og:title" content="Local Pulse — Discover Local Events" />',
-            (
-                '<meta property="og:description" '
-                'content="Discover local events, concerts, and cultural happenings" />'
-            ),
-            f'<meta property="og:url" content="{escaped_homepage_url}" />',
-            '<meta name="twitter:card" content="summary" />',
-            '<meta name="twitter:title" content="Local Pulse — Discover Local Events" />',
-            (
-                '<meta name="twitter:description" '
-                'content="Discover local events, concerts, and cultural happenings" />'
-            ),
-            f'<script type="application/ld+json">{escaped_website_json_ld}</script>',
-        ]
-    )
+    tags = [
+        f'<link rel="canonical" href="{escaped_homepage_url}" />',
+        '<meta property="og:type" content="website" />',
+        '<meta property="og:site_name" content="Local Pulse" />',
+        '<meta property="og:title" content="Local Pulse — Discover Local Events" />',
+        (
+            '<meta property="og:description" '
+            'content="Discover local events, concerts, and cultural happenings" />'
+        ),
+        f'<meta property="og:url" content="{escaped_homepage_url}" />',
+        '<meta name="twitter:card" content="summary" />',
+        '<meta name="twitter:title" content="Local Pulse — Discover Local Events" />',
+        (
+            '<meta name="twitter:description" '
+            'content="Discover local events, concerts, and cultural happenings" />'
+        ),
+        f'<script type="application/ld+json">{escaped_website_json_ld}</script>',
+    ]
+    if lcp_image_url:
+        escaped_lcp = html.escape(lcp_image_url, quote=True)
+        tags.insert(
+            0, f'<link rel="preload" as="image" href="{escaped_lcp}" fetchpriority="high" />'
+        )
+    return "\n".join(tags)
 
 
 @app.get("/", include_in_schema=False)
@@ -288,9 +307,13 @@ async def frontend_root() -> Response:
     index_path = dist_dir / FRONTEND_INDEX_FILENAME
     if not index_path.is_file():
         raise HTTPException(status_code=404, detail="Frontend asset not found")
+    lcp_image_url: str | None = None
+    first_file_path = await db.get_first_poster_file_path()
+    if first_file_path:
+        lcp_image_url = _build_lcp_preload_url(first_file_path)
     page_html = seo_routes.render_frontend_index_with_head_snippet(
         index_path,
-        _build_homepage_head_snippet(),
+        _build_homepage_head_snippet(lcp_image_url=lcp_image_url),
         strip_baseline_seo=True,
     )
     response = HTMLResponse(content=page_html)

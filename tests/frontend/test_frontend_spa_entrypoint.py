@@ -179,10 +179,9 @@ def test_frontend_service_worker_cache_control(
     assert response.headers.get("Cache-Control") == route_constants.SERVICE_WORKER_CACHE_CONTROL
 
 
-def test_repo_index_uses_summary_twitter_card_without_image() -> None:
-    """The baseline homepage metadata should not advertise a large-image card without an image."""
+def test_repo_index_uses_summary_large_image_twitter_card() -> None:
+    """The baseline homepage metadata uses summary_large_image since og:image is present."""
     repo_index = Path(__file__).resolve().parents[2] / "services/public-runtime/index.html"
     html = repo_index.read_text(encoding="utf-8")
 
-    assert '<meta name="twitter:card" content="summary" />' in html
-    assert '<meta name="twitter:card" content="summary_large_image" />' not in html
+    assert '<meta name="twitter:card" content="summary_large_image" />' in html

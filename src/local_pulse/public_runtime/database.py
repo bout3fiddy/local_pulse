@@ -642,6 +642,30 @@ class Database(AsyncDatabaseFacade):
             rows = await conn.fetch(query, limit, offset, CONFIDENCE_THRESHOLD, expiration_cutoff)
         return [dict(row) for row in rows]
 
+    async def get_first_poster_file_path(self) -> str | None:
+        """Return the file_path of the first poster shown on the landing page."""
+        if self._visual_test_mode or self.pool is None:
+            return None
+        query = """
+            SELECT p.file_path
+            FROM posters p
+            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+            WHERE p.status = 'compiled'
+                AND p.search_blob IS NOT NULL
+                AND (v.is_safe IS NULL OR v.is_safe = true)
+                AND p.published = TRUE
+                AND p.file_path IS NOT NULL
+            ORDER BY p.enriched_at DESC NULLS LAST
+            LIMIT 1
+        """
+        try:
+            async with self.pool.acquire() as conn:
+                row = await conn.fetchrow(query)
+            return row["file_path"] if row else None
+        except Exception:
+            logger.debug("Failed to fetch first poster file_path", exc_info=True)
+            return None
+
     async def get_event_detail(
         self, poster_id: str, owner_email: str | None = None
     ) -> EventDetail | None:
