@@ -1569,6 +1569,7 @@ html {
   overflow-x: clip;
   overscroll-behavior-x: none;
   scrollbar-gutter: stable;
+  background-color: var(--color-bg-primary);
 }
 
 body {
