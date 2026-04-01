@@ -57,12 +57,13 @@ function deferCssPlugin(): Plugin {
         css = css.split(`__FONT:${stem}__`).join(`/${key}`);
       }
 
-      // Replace the blocking CSS <link> with inline critical + async full CSS
+      // Replace the blocking CSS <link> with inline critical + deferred full CSS.
+      // The media swap from "print" → "all" is done by src/index.tsx (CSP-safe).
       return html.replace(
         /<link\s+rel="stylesheet"[^>]*href="(\/assets\/main-[^"]+\.css)"[^>]*>/,
         (_match, href: string) =>
           `<style>${css}</style>\n` +
-          `    <link rel="stylesheet" href="${href}" media="print" onload="this.media='all'">\n` +
+          `    <link rel="stylesheet" href="${href}" media="print" id="deferred-css">\n` +
           `    <noscript><link rel="stylesheet" href="${href}"></noscript>`,
       );
     },
