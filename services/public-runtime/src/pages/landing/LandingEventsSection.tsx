@@ -3,7 +3,7 @@ import type { Component } from 'solid-js';
 import { EmptyState, ErrorState } from '@/components/PosterGrid';
 import EventFilterTabs, { type FilterTab, type EventTypeTab } from '@/components/EventFilterTabs';
 import EventGallery from '@/components/EventGallery';
-import SearchIntentChips, { type SearchTimeIntent } from '@/components/SearchIntentChips';
+import type { SearchTimeIntent } from './useLandingSearch';
 import type { EventSummary } from '@/types/event';
 import type { ExpansionOpenOptions } from '@/types/expansion';
 
@@ -69,6 +69,10 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
         eventTypeTabs={props.eventTypeTabs}
         showLikesTab={props.isAuthenticated}
         searchCount={props.gridLoading ? undefined : props.events.length}
+        city={search().view ? (search().city ?? null) : undefined}
+        cityOptions={search().view ? (search().cityOptions ?? []) : undefined}
+        onCityChange={search().view ? search().onCityChange : undefined}
+        cityDisabled={search().view ? search().loading : undefined}
       />
     </Show>
   );
@@ -84,24 +88,6 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
         </Show>
         <Show when={search().view}>
           <div class="search-results-toolbar">
-            <Show
-              when={
-                search().onTimeIntentChange &&
-                search().onCityChange &&
-                search().cityOptions &&
-                (search().cityOptions?.length ?? 0) > 0
-              }
-            >
-              <SearchIntentChips
-                timeIntent={search().timeIntent ?? null}
-                onTimeIntentChange={search().onTimeIntentChange!}
-                city={search().city ?? null}
-                cityOptions={search().cityOptions ?? []}
-                onCityChange={search().onCityChange!}
-                showTimeIntents={false}
-                disabled={search().loading}
-              />
-            </Show>
             {renderFilterTabs()}
           </div>
         </Show>

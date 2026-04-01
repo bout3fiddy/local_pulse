@@ -9,6 +9,8 @@ export interface FilterChipTrackItem {
   key: string;
   label: JSX.Element;
   active: boolean;
+  /** When false, excluded from the sliding indicator and base active class. Defaults to true. */
+  indicatorGroup?: boolean;
   disabled?: boolean;
   href?: string;
   onClick?: (event: MouseEvent) => void;
@@ -51,7 +53,9 @@ const VARIANT_ACTIVE_CLASS: Record<ChipVariant, string> = {
 
 function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
   const activeKey = createMemo(
-    () => props.items.find((item) => item.active)?.key ?? props.items[0]?.key ?? '__none__'
+    () => props.items.find((item) => item.active && item.indicatorGroup !== false)?.key
+      ?? props.items.find((item) => item.indicatorGroup !== false)?.key
+      ?? '__none__'
   );
   const activeFillStrategy = () => props.activeFillStrategy ?? 'indicator';
   const showIndicator = () => activeFillStrategy() === 'indicator' && (props.showIndicator ?? true);
@@ -61,7 +65,9 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
   const resolvedLayoutDependency = createMemo<() => unknown>(() =>
     props.layoutDependency ?? fallbackLayoutDependency
   );
-  const orderedKeys = createMemo(() => props.items.map(i => i.key));
+  const orderedKeys = createMemo(() =>
+    props.items.filter(i => i.indicatorGroup !== false).map(i => i.key)
+  );
   const { indicatorPos, isReady, coveredKeys, setContainerRef, setIndicatorRef, setItemRef } = useSlidingIndicator<string>({
     activeKey,
     orderedKeys,
@@ -124,7 +130,7 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
                   !item.active && coveredKeys().has(item.key) && 'event-filter-tab--covered',
                 )}
                 active={item.active}
-                activeClass={cn(activeClass(), item.activeClass)}
+                activeClass={cn(item.indicatorGroup !== false && activeClass(), item.activeClass)}
                 onClick={item.onClick}
                 aria-current={item.ariaCurrent}
                 role={item.role}
@@ -142,7 +148,7 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
                   !item.active && coveredKeys().has(item.key) && 'event-filter-tab--covered',
                 )}
                 active={item.active}
-                activeClass={cn(activeClass(), item.activeClass)}
+                activeClass={cn(item.indicatorGroup !== false && activeClass(), item.activeClass)}
                 onClick={item.onClick}
                 disabled={item.disabled}
                 role={item.role}

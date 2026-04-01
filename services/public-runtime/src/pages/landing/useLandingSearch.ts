@@ -2,7 +2,7 @@ import { createEffect, createMemo, createResource, createSignal, on } from 'soli
 import type { Accessor } from 'solid-js';
 import { searchEvents } from '@/lib/api';
 import type { EventSummary } from '@/types/event';
-import type { SearchTimeIntent } from '@/components/SearchIntentChips';
+export type SearchTimeIntent = 'today' | 'weekend';
 import { PAST_EVENTS_TAB, WEEKEND_TAB, type EventTypeTab, type FilterTab } from '@/components/EventFilterTabs';
 import { filterPastEvents, formatEventType, isEventPast, isEventWeekend } from '@/utils/event';
 import {
@@ -401,6 +401,9 @@ export function useLandingEventFilters(
     } else if (tab === 'likes') {
       const likedIds = options.likedPosterIds();
       nextVisibleEvents = nonPastEvents().filter((event) => likedIds.has(event.poster_id));
+    } else if (tab.startsWith('city:')) {
+      // City filter applied at API level; show all non-past results
+      nextVisibleEvents = nonPastEvents();
     } else if (tab !== 'all') {
       nextVisibleEvents = nonPastEvents().filter((event) => event.event_type === tab);
     } else {

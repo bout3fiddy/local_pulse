@@ -17,6 +17,10 @@ interface EventFilterTabsProps {
   eventTypeTabs?: EventTypeTab[];
   showLikesTab?: boolean;
   searchCount?: number;
+  city?: string | null;
+  cityOptions?: string[];
+  onCityChange?: (city: string | null) => void;
+  cityDisabled?: boolean;
 }
 
 function HeartIcon() {
@@ -40,15 +44,33 @@ function HeartIcon() {
 
 const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
   const isActive = (tab: FilterTab) => props.activeTab === tab;
+
   const layoutDependency = createMemo(() => {
     const eventTypes = (props.eventTypeTabs ?? []).map((tab) => tab.type).join('|');
     return [
       props.showLikesTab ? 'likes' : 'no-likes',
       eventTypes,
+      props.city ?? '__no-city__',
+      (props.cityOptions ?? []).join('|'),
     ].join(':');
   });
 
   const items = createMemo<FilterChipTrackItem[]>(() => {
+    // Capture reactive city props so click handlers use stable values
+    const cityChangeHandler = props.onCityChange;
+
+    /** Switch to an event tab and clear city filter */
+    const selectTab = (tab: FilterTab) => {
+      cityChangeHandler?.(null);
+      props.onTabChange(tab);
+    };
+
+    /** Switch to a city tab and set city filter */
+    const selectCity = (cityName: string) => {
+      cityChangeHandler?.(cityName);
+      props.onTabChange(`city:${cityName}`);
+    };
+
     const next: FilterChipTrackItem[] = [
       {
         key: 'all',
@@ -56,11 +78,24 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
         active: isActive('all'),
         role: 'tab',
         ariaSelected: isActive('all'),
-        onClick: () => props.onTabChange('all'),
+        onClick: () => selectTab('all'),
       },
     ];
 
-    // Event type tabs first (Music, Workshops, Community, etc.)
+    // City tabs (after ALL, before event-type tabs)
+    for (const cityName of props.cityOptions ?? []) {
+      const cityKey = `city:${cityName}`;
+      next.push({
+        key: cityKey,
+        label: cityName,
+        active: isActive(cityKey),
+        role: 'tab',
+        ariaSelected: isActive(cityKey),
+        onClick: () => selectCity(cityName),
+      });
+    }
+
+    // Event type tabs (Music, Workshops, Community, etc.)
     for (const eventTypeTab of props.eventTypeTabs ?? []) {
       next.push({
         key: eventTypeTab.type,
@@ -68,7 +103,7 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
         active: isActive(eventTypeTab.type),
         role: 'tab',
         ariaSelected: isActive(eventTypeTab.type),
-        onClick: () => props.onTabChange(eventTypeTab.type),
+        onClick: () => selectTab(eventTypeTab.type),
       });
     }
 
@@ -80,7 +115,7 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
         role: 'tab',
         ariaSelected: isActive(PAST_EVENTS_TAB),
         class: 'event-filter-tab--muted',
-        onClick: () => props.onTabChange(PAST_EVENTS_TAB),
+        onClick: () => selectTab(PAST_EVENTS_TAB),
       },
       {
         key: WEEKEND_TAB,
@@ -89,7 +124,7 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
         role: 'tab',
         ariaSelected: isActive(WEEKEND_TAB),
         class: 'event-filter-tab--muted',
-        onClick: () => props.onTabChange(WEEKEND_TAB),
+        onClick: () => selectTab(WEEKEND_TAB),
       }
     );
 
@@ -105,7 +140,7 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
         active: isActive('likes'),
         role: 'tab',
         ariaSelected: isActive('likes'),
-        onClick: () => props.onTabChange('likes'),
+        onClick: () => selectTab('likes'),
       });
     }
 
