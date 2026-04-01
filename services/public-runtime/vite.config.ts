@@ -15,7 +15,7 @@ function fontPreloadPlugin(): Plugin {
         .filter((k) => k.endsWith('.woff2'))
         .map((f) => ({
           tag: 'link',
-          attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/${f}`, crossorigin: '' },
+          attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/${f}`, crossorigin: 'anonymous' },
           injectTo: 'head' as const,
         }));
     },
@@ -72,6 +72,12 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),
+      },
+      output: {
+        manualChunks: {
+          'solid-vendor': ['solid-js', 'solid-js/web', 'solid-js/store'],
+          'router': ['@solidjs/router'],
+        },
       },
     },
   },

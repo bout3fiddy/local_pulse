@@ -241,19 +241,50 @@ def _frontend_service_worker_response(file_path: Path) -> Response:
     return response
 
 
-def _build_lcp_preload_url(poster_url: str) -> str:
-    """Build the WebP derivative URL for LCP preloading from a poster public URL."""
+# Keep in sync with services/public-runtime/src/utils/imageSources.ts
+# (DEFAULT_GRID_WIDTHS and GRID_SIZES constants).
+_LCP_DERIVATIVE_WIDTHS = [320, 480, 640]
+_LCP_IMAGE_SIZES = (
+    "(min-width: 1536px) 18vw, (min-width: 1280px) 22vw, "
+    "(min-width: 1024px) 30vw, (min-width: 640px) 45vw, 90vw"
+)
+
+
+def _build_lcp_preload_tag(poster_url: str) -> str:
+    """Build a responsive <link rel="preload"> tag for the LCP poster image.
+
+    Uses ``imagesrcset`` / ``imagesizes`` so the browser picks the correct
+    derivative width for the device viewport and DPR, matching the ``<img>``
+    srcset produced by ``buildPosterGridSources()`` on the client.
+    """
     try:
         parsed = urlparse(poster_url)
         path = Path(parsed.path)
-        webp_name = path.stem + ".webp"
-        derivative_path = str(path.parent / "derivatives" / "480" / webp_name)
-        return f"{parsed.scheme}://{parsed.netloc}{derivative_path}"
+        stem = path.stem
+        parent = str(path.parent)
+        origin = f"{parsed.scheme}://{parsed.netloc}"
+
+        srcset_parts: list[str] = []
+        for w in _LCP_DERIVATIVE_WIDTHS:
+            derivative = f"{parent}/derivatives/{w}/{stem}.webp"
+            url = html.escape(f"{origin}{derivative}", quote=True)
+            srcset_parts.append(f"{url} {w}w")
+
+        imagesrcset = html.escape(", ".join(srcset_parts), quote=True)
+        imagesizes = html.escape(_LCP_IMAGE_SIZES, quote=True)
+        return (
+            f'<link rel="preload" as="image" '
+            f'imagesrcset="{imagesrcset}" '
+            f'imagesizes="{imagesizes}" '
+            f'fetchpriority="high" />'
+        )
     except Exception:
-        return poster_url
+        # Fallback: single-URL preload with the original poster URL.
+        escaped = html.escape(poster_url, quote=True)
+        return f'<link rel="preload" as="image" href="{escaped}" fetchpriority="high" />'
 
 
-def _build_homepage_head_snippet(lcp_image_url: str | None = None) -> str:
+def _build_homepage_head_snippet(lcp_preload_tag: str | None = None) -> str:
     homepage_url = settings.site_url.rstrip("/") + "/"
     escaped_homepage_url = html.escape(homepage_url, quote=True)
     website_json_ld = json.dumps(
@@ -290,11 +321,14 @@ def _build_homepage_head_snippet(lcp_image_url: str | None = None) -> str:
         ),
         f'<script type="application/ld+json">{escaped_website_json_ld}</script>',
     ]
-    if lcp_image_url:
-        escaped_lcp = html.escape(lcp_image_url, quote=True)
-        tags.insert(
-            0, f'<link rel="preload" as="image" href="{escaped_lcp}" fetchpriority="high" />'
-        )
+    if lcp_preload_tag:
+        tags.insert(0, lcp_preload_tag)
+    # Preconnect to auth provider so session validation starts faster.
+    # crossorigin is required because the Hanko SDK uses CORS fetch().
+    hanko_origin = _origin_from_url(settings.hanko_api_url)
+    if hanko_origin:
+        escaped_origin = html.escape(hanko_origin, quote=True)
+        tags.insert(0, f'<link rel="preconnect" href="{escaped_origin}" crossorigin />')
     return "\n".join(tags)
 
 
@@ -304,13 +338,13 @@ async def frontend_root() -> Response:
     index_path = dist_dir / FRONTEND_INDEX_FILENAME
     if not index_path.is_file():
         raise HTTPException(status_code=404, detail="Frontend asset not found")
-    lcp_image_url: str | None = None
+    lcp_preload_tag: str | None = None
     first_poster_url = await db.get_first_poster_url()
     if first_poster_url:
-        lcp_image_url = _build_lcp_preload_url(first_poster_url)
+        lcp_preload_tag = _build_lcp_preload_tag(first_poster_url)
     page_html = seo_routes.render_frontend_index_with_head_snippet(
         index_path,
-        _build_homepage_head_snippet(lcp_image_url=lcp_image_url),
+        _build_homepage_head_snippet(lcp_preload_tag=lcp_preload_tag),
         strip_baseline_seo=True,
     )
     response = HTMLResponse(content=page_html)
