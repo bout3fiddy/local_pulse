@@ -324,11 +324,15 @@ def _build_homepage_head_snippet(lcp_preload_tag: str | None = None) -> str:
     if lcp_preload_tag:
         tags.insert(0, lcp_preload_tag)
     # Preconnect to auth provider so session validation starts faster.
-    # crossorigin is required because the Hanko SDK uses CORS fetch().
+    # use-credentials: the Hanko SDK sends session cookies cross-origin
+    # (credentials: 'include'), which requires a credentialed CORS socket.
     hanko_origin = _origin_from_url(settings.hanko_api_url)
     if hanko_origin:
         escaped_origin = html.escape(hanko_origin, quote=True)
-        tags.insert(0, f'<link rel="preconnect" href="{escaped_origin}" crossorigin />')
+        tags.insert(
+            0,
+            f'<link rel="preconnect" href="{escaped_origin}" crossorigin="use-credentials" />',
+        )
     return "\n".join(tags)
 
 
