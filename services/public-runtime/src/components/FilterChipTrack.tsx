@@ -100,7 +100,7 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
       aria-label={props.ariaLabel}
     >
       <Show when={props.prefixLabel}>
-        <span class="filter-chip-track-count" aria-live="polite">{props.prefixLabel}</span>
+        <span class="filter-chip-track-count" role="presentation" aria-live="polite">{props.prefixLabel}</span>
       </Show>
 
       <div ref={setContainerRef} class="filter-chip-indicator-scope">
