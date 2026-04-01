@@ -1,4 +1,4 @@
-import { createMemo } from 'solid-js';
+import { batch, createMemo } from 'solid-js';
 import type { Component } from 'solid-js';
 import FilterChipTrack, { type FilterChipTrackItem } from './FilterChipTrack';
 
@@ -58,17 +58,26 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
   const items = createMemo<FilterChipTrackItem[]>(() => {
     // Capture reactive city props so click handlers use stable values
     const cityChangeHandler = props.onCityChange;
+    const currentTab = props.activeTab;
 
-    /** Switch to an event tab and clear city filter */
+    /** Switch to an event tab; clear city only when leaving a city tab */
     const selectTab = (tab: FilterTab) => {
-      cityChangeHandler?.(null);
-      props.onTabChange(tab);
+      if (currentTab.startsWith('city:') && cityChangeHandler) {
+        batch(() => {
+          cityChangeHandler(null);
+          props.onTabChange(tab);
+        });
+      } else {
+        props.onTabChange(tab);
+      }
     };
 
     /** Switch to a city tab and set city filter */
     const selectCity = (cityName: string) => {
-      cityChangeHandler?.(cityName);
-      props.onTabChange(`city:${cityName}`);
+      batch(() => {
+        cityChangeHandler?.(cityName);
+        props.onTabChange(`city:${cityName}`);
+      });
     };
 
     const next: FilterChipTrackItem[] = [
