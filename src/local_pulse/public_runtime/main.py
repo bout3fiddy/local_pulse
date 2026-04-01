@@ -241,11 +241,8 @@ def _frontend_service_worker_response(file_path: Path) -> Response:
     return response
 
 
-def _build_lcp_preload_url(file_path: str) -> str:
-    """Build the WebP derivative URL for LCP preloading from a poster file_path."""
-    from local_pulse.public_runtime.services.poster_urls import build_poster_url
-
-    poster_url = build_poster_url(file_path)
+def _build_lcp_preload_url(poster_url: str) -> str:
+    """Build the WebP derivative URL for LCP preloading from a poster public URL."""
     try:
         parsed = urlparse(poster_url)
         path = Path(parsed.path)
@@ -308,9 +305,9 @@ async def frontend_root() -> Response:
     if not index_path.is_file():
         raise HTTPException(status_code=404, detail="Frontend asset not found")
     lcp_image_url: str | None = None
-    first_file_path = await db.get_first_poster_file_path()
-    if first_file_path:
-        lcp_image_url = _build_lcp_preload_url(first_file_path)
+    first_poster_url = await db.get_first_poster_url()
+    if first_poster_url:
+        lcp_image_url = _build_lcp_preload_url(first_poster_url)
     page_html = seo_routes.render_frontend_index_with_head_snippet(
         index_path,
         _build_homepage_head_snippet(lcp_image_url=lcp_image_url),
