@@ -37,28 +37,40 @@ async def test_store_builds_destination_key(monkeypatch: pytest.MonkeyPatch) -> 
     )
 
 
-def test_build_derivative_key() -> None:
+def test_build_derivative_key_uses_webp_extension() -> None:
     key = storage_writer_module._build_derivative_key("accepted/poster.jpg", 640)
-    assert key == "accepted/derivatives/640/poster.jpg"
+    assert key == "accepted/derivatives/640/poster.webp"
 
 
-@pytest.mark.parametrize(
-    ("suffix", "expected"),
-    [(".jpg", "JPEG"), (".jpeg", "JPEG"), (".png", "PNG"), (".webp", "WEBP"), (".tif", "JPEG")],
-)
-def test_infer_format_from_suffix(suffix: str, expected: str) -> None:
-    assert storage_writer_module._infer_format(suffix) == expected
+def test_build_derivative_key_converts_png_to_webp() -> None:
+    key = storage_writer_module._build_derivative_key("accepted/poster.png", 480)
+    assert key == "accepted/derivatives/480/poster.webp"
+
+
+def test_save_derivative_image_outputs_webp(tmp_path: Path) -> None:
+    from PIL import Image
+
+    image = Image.new("RGB", (10, 10), (255, 0, 0))
+    output_path = tmp_path / "out.webp"
+
+    storage_writer_module._save_derivative_image(image, str(output_path))
+
+    assert output_path.exists()
+    with Image.open(output_path) as saved:
+        assert saved.format == "WEBP"
 
 
 def test_save_derivative_image_converts_rgba(tmp_path: Path) -> None:
     from PIL import Image
 
     image = Image.new("RGBA", (10, 10), (255, 0, 0, 128))
-    output_path = tmp_path / "out.jpg"
+    output_path = tmp_path / "out.webp"
 
-    storage_writer_module._save_derivative_image(image, str(output_path), ".jpg")
+    storage_writer_module._save_derivative_image(image, str(output_path))
 
     assert output_path.exists()
+    with Image.open(output_path) as saved:
+        assert saved.format == "WEBP"
 
 
 @pytest.mark.asyncio
@@ -117,16 +129,15 @@ def test_render_and_store_derivatives_creates_all_sizes() -> None:
 
     storage_writer_module._render_and_store_derivatives(
         image,
-        ".jpg",
         "accepted/poster.jpg",
         backend,
     )
 
     stored_keys = {call.args[1] for call in backend.store_file.call_args_list}
     assert stored_keys == {
-        "accepted/derivatives/320/poster.jpg",
-        "accepted/derivatives/480/poster.jpg",
-        "accepted/derivatives/640/poster.jpg",
+        "accepted/derivatives/320/poster.webp",
+        "accepted/derivatives/480/poster.webp",
+        "accepted/derivatives/640/poster.webp",
     }
 
 
@@ -134,7 +145,7 @@ def test_write_derivative_returns_none_for_invalid_dimensions(tmp_path: Path) ->
     tiny_image = SimpleNamespace(width=0, height=10)
 
     result = storage_writer_module._write_derivative(
-        tiny_image, 320, ".jpg", tmp_path.as_posix()
+        tiny_image, 320, tmp_path.as_posix()
     )
 
     assert result is None

@@ -39,7 +39,9 @@ function buildDerivativeUrl(base: URL, objectPath: string, width: number): strin
   }
   const filename = segments.at(-1) ?? '';
   const parent = segments.slice(0, -1).join('/');
-  const derivativePath = `/${parent}/${DERIVATIVE_DIRNAME}/${width}/${filename}`;
+  const stem = filename.replace(/\.[^.]*$/, '');
+  const webpFilename = `${stem || filename}.webp`;
+  const derivativePath = `/${parent}/${DERIVATIVE_DIRNAME}/${width}/${webpFilename}`;
   return new URL(derivativePath, base.origin).toString();
 }
 

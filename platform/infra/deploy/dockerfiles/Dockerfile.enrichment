@@ -21,7 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && useradd --create-home --shell /bin/bash --uid 1000 appuser \
     && rm -rf /var/lib/apt/lists/*
 
-# Install enrichment-specific Python dependencies from this service's requirements file.
+# Install enrichment-specific Python dependencies; uv.toml enforces exclude-newer age gate.
 COPY uv.toml ./
 COPY services/enrichment-worker/requirements.txt ./requirements.txt
 RUN uv pip install --system -r requirements.txt

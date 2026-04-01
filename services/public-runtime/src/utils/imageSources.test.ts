@@ -35,7 +35,7 @@ describe('buildPosterGridSources', () => {
   });
 
   describe('with Poster Derivatives enabled', () => {
-    it('builds derivative sources for R2 public URLs', () => {
+    it('builds derivative sources for R2 public URLs with .webp extension', () => {
       const result = buildPosterGridSources(R2_PUBLIC_URL, {
         enableTransform: true,
         useDerivatives: true,
@@ -47,6 +47,7 @@ describe('buildPosterGridSources', () => {
 
       const parsedSrc = new URL(result.src);
       expect(parsedSrc.pathname).toContain(`/derivatives/${EXPECTED_FALLBACK_WIDTH}/`);
+      expect(parsedSrc.pathname).toMatch(/\.webp$/);
 
       const srcSetEntries = result.srcSet?.split(',') ?? [];
       expect(srcSetEntries.length).toBe(3);
@@ -54,6 +55,7 @@ describe('buildPosterGridSources', () => {
         const [url] = entry.trim().split(' ');
         const parsed = new URL(url);
         expect(parsed.pathname).toContain(DERIVATIVE_PATH_FRAGMENT);
+        expect(parsed.pathname).toMatch(/\.webp$/);
       });
     });
 

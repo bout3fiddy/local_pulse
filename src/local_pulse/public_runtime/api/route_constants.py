@@ -1,5 +1,22 @@
 """Route-level constants and cache helpers for frontend API endpoints."""
 
+
+def build_cache_control(max_age_seconds: int, swr_seconds: int) -> str:
+    """
+    Build Cache-Control header value for public endpoints.
+
+    @type max_age_seconds: int
+    @param max_age_seconds: Browser cache max-age in seconds
+
+    @type swr_seconds: int
+    @param swr_seconds: Stale-while-revalidate window in seconds
+
+    @rtype: str
+    @return: Cache-Control header value
+    """
+    return f"public, max-age={max_age_seconds}, stale-while-revalidate={swr_seconds}"
+
+
 # Cache controls
 EVENTS_CACHE_MAX_AGE_SECONDS = 60
 EVENTS_CACHE_SWR_SECONDS = 300
@@ -19,7 +36,7 @@ PERF_LOG_SLOW_MS = 200.0
 STATIC_CACHE_MAX_AGE_SECONDS = 31_536_000
 STATIC_CACHE_CONTROL = f"public, max-age={STATIC_CACHE_MAX_AGE_SECONDS}, immutable"
 STATIC_PATH_PREFIXES = ("/static/", "/assets/")
-HTML_CACHE_CONTROL = "no-store"
+HTML_CACHE_CONTROL = build_cache_control(max_age_seconds=60, swr_seconds=300)
 SERVICE_WORKER_CACHE_CONTROL = "no-cache"
 
 # SEO
@@ -30,19 +47,3 @@ AVATAR_FILE_EXTENSION = ".jpg"
 AVATAR_PATH_MAX_LENGTH = 256
 ONBOARDING_CITIES = ("Amsterdam", "Rotterdam", "Utrecht", "The Hague")
 ONBOARDING_CITIES_MAX = len(ONBOARDING_CITIES)
-
-
-def build_cache_control(max_age_seconds: int, swr_seconds: int) -> str:
-    """
-    Build Cache-Control header value for public endpoints.
-
-    @type max_age_seconds: int
-    @param max_age_seconds: Browser cache max-age in seconds
-
-    @type swr_seconds: int
-    @param swr_seconds: Stale-while-revalidate window in seconds
-
-    @rtype: str
-    @return: Cache-Control header value
-    """
-    return f"public, max-age={max_age_seconds}, stale-while-revalidate={swr_seconds}"

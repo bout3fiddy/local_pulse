@@ -1,8 +1,26 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import solidPlugin from 'vite-plugin-solid';
 import tailwindcss from '@tailwindcss/vite';
 import { resolve } from 'path';
 import { designSystemRoot } from './designSystemRoot';
+
+/** Inject <link rel="preload"> for .woff2 font assets discovered at build time. */
+function fontPreloadPlugin(): Plugin {
+  return {
+    name: 'font-preload',
+    enforce: 'post',
+    transformIndexHtml(_html, ctx) {
+      if (!ctx.bundle) return [];
+      return Object.keys(ctx.bundle)
+        .filter((k) => k.endsWith('.woff2'))
+        .map((f) => ({
+          tag: 'link',
+          attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/${f}`, crossorigin: '' },
+          injectTo: 'head' as const,
+        }));
+    },
+  };
+}
 
 export const FRONTEND_BUILD_TARGET = 'es2022';
 const FRONTEND_BUILD_ID =
@@ -18,6 +36,7 @@ export default defineConfig({
   plugins: [
     solidPlugin(),
     tailwindcss(),
+    fontPreloadPlugin(),
   ],
 
   root: '.',
