@@ -1,1 +1,5 @@
 exclude-newer = "7 days"
+
+# Packages exempt from the age gate (internal or newly published with no older version)
+[exclude-newer-package]
+absurd-sdk = "2100-01-01"
