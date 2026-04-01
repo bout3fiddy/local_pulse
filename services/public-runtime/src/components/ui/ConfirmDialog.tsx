@@ -1,5 +1,5 @@
 import { Dialog } from '@kobalte/core/dialog';
-import { Show, Switch, Match } from 'solid-js';
+import { Show } from 'solid-js';
 import Button from './Button';
 import ModalShell from './ModalShell';
 import { MODAL_SIZE_CLASS, MODAL_SURFACE_BASE_CLASS } from './modalPrimitives';
@@ -76,22 +76,13 @@ function ConfirmDialog(props: ConfirmDialogProps) {
     >
       <div class="modal-sheet-handle" aria-hidden="true" />
       <div class="flex items-start gap-4">
-        <Switch>
-          <Match when={variant() === 'danger'}>
-            <div class={`flex-shrink-0 size-10 rounded-[10px] flex items-center justify-center ${iconBg()} ${iconColor()}`}>
-              <svg class="size-[22px]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
-              </svg>
-            </div>
-          </Match>
-          <Match when={variant() === 'warning'}>
-            <div class={`flex-shrink-0 size-10 rounded-[10px] flex items-center justify-center ${iconBg()} ${iconColor()}`}>
-              <svg class="size-[22px]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
-              </svg>
-            </div>
-          </Match>
-        </Switch>
+        <Show when={variant() === 'danger' || variant() === 'warning'}>
+          <div class={`flex-shrink-0 size-10 rounded-[10px] flex items-center justify-center ${iconBg()} ${iconColor()}`}>
+            <svg class="size-[22px]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
+            </svg>
+          </div>
+        </Show>
 
         <div class="flex-1">
           <Dialog.Title class={`font-mono text-base font-bold uppercase tracking-wider ${iconColor()}`}>
