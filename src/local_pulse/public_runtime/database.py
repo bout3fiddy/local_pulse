@@ -290,8 +290,8 @@ class Database(AsyncDatabaseFacade):
             await self._connect_pool(
                 config=PoolConfig(
                     database_url=settings.database_url,
-                    min_size=2,
-                    max_size=10,
+                    min_size=4,
+                    max_size=20,
                     command_timeout=60,
                     application_name="local_pulse_frontend",
                 ),

@@ -20,7 +20,7 @@ def build_cache_control(max_age_seconds: int, swr_seconds: int) -> str:
 # Cache controls
 EVENTS_CACHE_MAX_AGE_SECONDS = 60
 EVENTS_CACHE_SWR_SECONDS = 300
-SEARCH_CACHE_CONTROL = "no-store"
+SEARCH_CACHE_CONTROL = "public, max-age=30, stale-while-revalidate=120"
 
 # Search limits
 SEARCH_QUERY_MIN_LENGTH = 2

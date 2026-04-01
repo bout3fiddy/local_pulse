@@ -85,6 +85,14 @@ Use this workflow when the user asks to release, deploy, or ship the latest chan
 - `platform/infra/deploy/dockerfiles/Dockerfile.frontend` implies `frontend`.
 - `platform/infra/deploy/dockerfiles/Dockerfile.enrichment` implies `queue-worker`.
 
+## Scaling quick-reference
+
+- Scale frontend replicas:
+  `railway environment edit --service-config frontend deploy.numReplicas 2`
+- Multi-region (Netherlands + US West):
+  `railway environment edit --service-config frontend deploy.multiRegionConfig '{"europe-west4-drams3a":{"numReplicas":2},"us-west2":{"numReplicas":1}}'`
+- Note: Railway replicas are always-on (no scale-to-zero). Prefer multi-worker Uvicorn and caching before adding replicas.
+
 ## Deep links
 
 - `../.agents/repo-context/infra.md`
