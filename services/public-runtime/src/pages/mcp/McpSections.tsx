@@ -44,6 +44,10 @@ import {
   CLI_INGEST_MODES,
   CLI_INGEST_RESEARCH_SECTIONS,
   CLI_INGEST_QUALITY_TIPS,
+  CLI_AUDIT_CHECKS,
+  CLI_AUDIT_DESCRIPTION,
+  CLI_AUDIT_EXAMPLE,
+  CLI_AUDIT_JSON_NOTE,
   CLI_INGEST_FLAGS,
   CLI_INGEST_EXAMPLES,
   CLI_INGEST_MEDIA_TYPES,
@@ -744,6 +748,49 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
               {(tip) => <li>{tip}</li>}
             </For>
           </ul>
+        </div>
+
+        {/* Research quality audit */}
+        <div class="mcp-stack" style="gap: 10px;">
+          <h3 class="mcp-subsection-title">Research Quality Audit</h3>
+          <p class="mcp-body text-muted-foreground">
+            {CLI_AUDIT_DESCRIPTION}
+          </p>
+          <div class="mcp-table-wrap">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Section</TableHead>
+                  <TableHead>Required</TableHead>
+                  <TableHead>Checks</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <For each={CLI_AUDIT_CHECKS}>
+                  {(check) => (
+                    <TableRow>
+                      <TableCell class="font-mono text-xs">{check.section}</TableCell>
+                      <TableCell>{inlineCodeFromTicks(check.required)}</TableCell>
+                      <TableCell class="text-muted-foreground">{inlineCodeFromTicks(check.checks)}</TableCell>
+                    </TableRow>
+                  )}
+                </For>
+              </TableBody>
+            </Table>
+          </div>
+          <p class="mcp-body text-muted-foreground" style="font-size: 13px;">
+            Example audit output:
+          </p>
+          <CodeSnippet
+            lang="text"
+            code={CLI_AUDIT_EXAMPLE}
+            label="Audit findings example"
+            copyable={false}
+            runWithoutScrollJump={props.runWithoutScrollJump}
+          />
+          <p class="mcp-body text-muted-foreground" style="font-size: 13px;">
+            {inlineCodeFromTicks(CLI_AUDIT_JSON_NOTE)}
+          </p>
         </div>
 
         {/* Override flags */}

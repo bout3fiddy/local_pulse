@@ -279,11 +279,11 @@ export type CliResearchSection = {
 
 export const CLI_INGEST_RESEARCH_SECTIONS: CliResearchSection[] = [
   {
-    name: "performers[]",
+    name: "featured[]",
     fields: [
-      ".name — full name (required per performer)",
-      ".type — what they are: DJ, band, speaker, visual artist",
-      ".genre — style or genre: techno, jazz, stand-up comedy",
+      ".name — full name (required per person)",
+      ".type — their role: DJ, chef, band, host, speaker, visual artist",
+      ".genre — style, genre, or cuisine: techno, jazz, Kerala",
       ".socials[] — profile URLs: Instagram, Spotify, Bandcamp, SoundCloud, RA, YouTube, personal site",
       ".context — bio, residencies, notable releases, labels, recent albums",
     ],
@@ -333,6 +333,55 @@ export const CLI_INGEST_QUALITY_TIPS = [
   "Provide multiple event.urls from different sources (venue page, RA, Facebook event) for better cross-referencing.",
   "Add performer context with recent releases, labels, and tour info — not just a one-line bio.",
 ] as const;
+
+// ---------------------------------------------------------------------------
+// Research quality audit — hard gate before upload
+// ---------------------------------------------------------------------------
+
+export type CliAuditCheck = {
+  section: string;
+  required: string;
+  checks: string;
+};
+
+export const CLI_AUDIT_CHECKS: CliAuditCheck[] = [
+  {
+    section: "featured[]",
+    required: "At least one person",
+    checks:
+      "Each person must have `type`, `socials[]`, and `context`.",
+  },
+  {
+    section: "organizer",
+    required: "`name`",
+    checks: "Must have `socials[]`.",
+  },
+  {
+    section: "venue",
+    required: "`name`, `city`",
+    checks: "Must have `google_place_id`.",
+  },
+  {
+    section: "event",
+    required: "`title`, `date`, `type`",
+    checks:
+      "At least 2 `urls`; `ticket_url` required unless `price` is \"Free\".",
+  },
+];
+
+export const CLI_AUDIT_DESCRIPTION =
+  "Before uploading, the CLI runs a research quality audit. If the payload doesn't pass, the CLI exits with code 1 and prints each finding with the field path, what's missing, and a concrete action to fix it. The agent (or human) must resolve all findings before the ingest can proceed.";
+
+export const CLI_AUDIT_EXAMPLE = `  featured[0].socials
+    featured[0] ('DJ Nobu') has no social profiles.
+    -> Search 'DJ Nobu instagram' and 'DJ Nobu website'. Add URLs to featured[0].socials[].
+
+  venue.google_place_id
+    No google_place_id for venue 'Shelter'.
+    -> Search Google Maps for 'Shelter Amsterdam' and extract the place ID from the share URL.`;
+
+export const CLI_AUDIT_JSON_NOTE =
+  'With `--json`, audit failures return `{ "audit_failed": true, "findings": [...] }` so agents can parse and fix findings programmatically.';
 
 export const CLI_INGEST_FLAGS = [
   { flag: "--title <text>", description: "Override event title" },
