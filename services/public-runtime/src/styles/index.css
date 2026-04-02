@@ -1845,7 +1845,6 @@ button:focus-visible,
   }
 
   .header-publish-spinner {
-    border: 2px solid white;
-    border-right-color: transparent;
+    background: conic-gradient(white 0deg 270deg, transparent 270deg 360deg);
   }
 }

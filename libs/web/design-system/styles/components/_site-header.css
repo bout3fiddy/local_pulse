@@ -260,15 +260,20 @@
     z-index: 1;
   }
 
-  /* Inline spinner */
+  /* Inline spinner — uses conic-gradient + mask instead of border to
+     avoid the unlayered Tailwind preflight reset (border: 0px solid). */
   .header-publish-spinner {
     display: inline-block;
     width: 0.75rem;
     height: 0.75rem;
     margin-left: 0.5rem;
-    border: 2px solid rgba(255, 255, 255, 0.3);
-    border-top-color: white;
     border-radius: 50%;
+    background: conic-gradient(
+      white 0deg 90deg,
+      rgba(255, 255, 255, 0.3) 90deg 360deg
+    );
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
     animation: spin 0.8s linear infinite;
     position: relative;
     z-index: 1;
