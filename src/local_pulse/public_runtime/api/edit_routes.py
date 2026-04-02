@@ -57,6 +57,7 @@ class PatchEventRequest(BaseModel):
     genre_tags: list[str] | None = None
     vibe_tags: list[str] | None = None
     type_tags: list[str] | None = None
+    event_type: str | None = Field(None, max_length=100)
     lineup_text: str | None = Field(None, max_length=5000)
     embed_urls: list[dict[str, Any]] | None = None
 
@@ -595,6 +596,7 @@ async def patch_event(
                 "ticketing_url": "ticketing_url",
                 "overall_theme": "overall_theme",
                 "venue_city": "venue_city",
+                "event_type": "event_type",
             }
             # JSON-valued search_blob keys
             blob_json_keys: dict[str, str] = {}
