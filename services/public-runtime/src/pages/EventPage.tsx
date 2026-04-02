@@ -148,19 +148,8 @@ function buildGoogleMapsSearchUrl(
 }
 
 function getEntityTypeLabel(entity: Entity): string {
-  if (entity.entity_type === "venue") return "Venue";
-  if (
-    entity.entity_type === "artist" ||
-    entity.entity_type === "musical_performer"
-  )
-    return "Artist";
-  if (entity.event_role) {
-    // Humanize: "musical_performer" → "Performer"
-    return entity.event_role
-      .replace(/_/g, " ")
-      .replace(/^\w/, (c) => c.toUpperCase());
-  }
-  return entity.entity_type
+  const raw = entity.event_role || entity.entity_type;
+  return raw
     .replace(/_/g, " ")
     .replace(/^\w/, (c) => c.toUpperCase());
 }
