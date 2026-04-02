@@ -1,4 +1,4 @@
-exclude-newer = "7 days"
+exclude-newer = "2026-04-02T00:00:00Z"
 
 # Packages exempt from the age gate (internal, security fixes, or newly published)
 [exclude-newer-package]
