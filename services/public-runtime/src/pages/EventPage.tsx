@@ -772,6 +772,10 @@ function EntitySheet(props: {
   /** Event-level embed URLs matched to this entity (fallback when entity enrichment is incomplete). */
   eventEmbedUrls?: Array<{ url: string; platform: string; context?: string }>;
   oembedAvatarUrl?: string | null;
+  /** Whether the embed was removed in a previous sheet session (persisted by parent). */
+  embedRemoved?: boolean;
+  /** Notify parent that the embed was removed (persists across sheet open/close). */
+  onEmbedRemoved?: () => void;
 }) {
   const location = () => getEntityLocation(props.entity);
   const typeLabel = () => getEntityTypeLabel(props.entity);
@@ -837,12 +841,14 @@ function EntitySheet(props: {
   const editableDescription = () =>
     props.entity.description ?? description() ?? "";
   const [addingLink, setAddingLink] = createSignal(false);
-  // Entity embed edit state: null = use live data, object = overridden
+  // Entity embed edit state: null = use live data, object = overridden.
+  // Restore previous removal from parent-persisted flag so the embed
+  // stays hidden when the sheet is closed and reopened.
   const [embedOverride, setEmbedOverride] = createSignal<{
     removed: boolean;
     url?: string;
     platform?: string;
-  } | null>(null);
+  } | null>(props.embedRemoved ? { removed: true } : null);
   const [embedEditing, setEmbedEditing] = createSignal(false);
   const [embedInputValue, setEmbedInputValue] = createSignal("");
   const [embedInputError, setEmbedInputError] = createSignal<string | null>(null);
@@ -860,6 +866,8 @@ function EntitySheet(props: {
     // since setEmbedOverride synchronously invalidates spotifyEmbedUrl().
     const activeEmbed = spotifyEmbedUrl() ? "spotify" : "soundcloud";
     setEmbedOverride({ removed: true });
+    // Persist removal in parent so it survives sheet close/reopen.
+    props.onEmbedRemoved?.();
     // Only patch entity enrichment if the embed is entity-owned, not from
     // event-level fallback (eventEmbedUrls). Patching event-level data via
     // entity fields is a no-op that reverts after refetch.
@@ -1697,6 +1705,8 @@ function EventPage() {
   const [draftEmbedUrls, setDraftEmbedUrls] = createSignal<
     Array<{ url: string; platform: string; context?: string }> | null
   >(null);
+  /** Entity IDs whose embeds were removed during this edit session. */
+  const [removedEntityEmbeds, setRemovedEntityEmbeds] = createSignal<Set<string>>(new Set());
   let originalTitleRef = "";
   let originalDescriptionRef = "";
 
@@ -1785,6 +1795,7 @@ function EventPage() {
     setMediaCommit(null);
     setPendingEntityPatches({});
     setDraftEmbedUrls(null);
+    setRemovedEntityEmbeds(new Set<string>());
   }
 
   const editSession = useEventPageEditSession(
@@ -1806,6 +1817,28 @@ function EventPage() {
     if (pendingMediaCommit) {
       await pendingMediaCommit();
       setMediaCommit(null);
+    }
+
+    // Remove event-level embed_urls whose entity embed was removed by the user.
+    // Without this, fallback embeds reappear after save + refetch.
+    const removed = removedEntityEmbeds();
+    if (removed.size > 0) {
+      const d = detail();
+      const eventEmbeds = d?.event.embed_urls;
+      if (eventEmbeds?.length) {
+        const map = entityEmbedMap();
+        const removedUrls = new Set<string>();
+        for (const entityId of removed) {
+          const embeds = map.get(Number(entityId)) ?? map.get(entityId);
+          if (embeds) {
+            for (const e of embeds) removedUrls.add(e.url);
+          }
+        }
+        if (removedUrls.size > 0) {
+          const filtered = eventEmbeds.filter((e) => !removedUrls.has(e.url));
+          editSession.updateDraft("embed_urls", filtered);
+        }
+      }
     }
 
     const entityPatches = Object.entries(pendingEntityPatches());
@@ -3187,6 +3220,18 @@ function EventPage() {
           eventEmbedUrls={entityEmbedMap().get(
             selectedEntityModel()!.entity.entity_id,
           )}
+          embedRemoved={removedEntityEmbeds().has(
+            String(selectedEntityModel()!.entity.entity_id),
+          )}
+          onEmbedRemoved={() => {
+            const id = String(selectedEntityModel()!.entity.entity_id);
+            setRemovedEntityEmbeds((prev) => {
+              const next = new Set(prev);
+              next.add(id);
+              return next;
+            });
+            editSession.markDirty();
+          }}
           oembedAvatarUrl={oembedAvatars().get(
             selectedEntityModel()!.entity.entity_id,
           )}
