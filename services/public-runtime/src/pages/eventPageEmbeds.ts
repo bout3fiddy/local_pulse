@@ -115,3 +115,25 @@ export function extractEmbedUrls(detail: EventDetail): string[] {
 
   return [];
 }
+
+type EmbedEntry = { url: string; platform: string; context?: string };
+
+/**
+ * Build the embed_urls payload for a save, merging user-visible draft entries
+ * with hidden event.embed_urls entries the user doesn't manage directly.
+ *
+ * When the visible list is empty the user explicitly deleted all displayed
+ * embeds — honour that by returning an empty array rather than silently
+ * re-adding hidden per-performer entries that would surface on reload.
+ */
+export function mergeEmbedsForSave(
+  visible: EmbedEntry[],
+  eventEmbeds: EmbedEntry[],
+  displayedUrls: string[],
+): EmbedEntry[] {
+  if (!visible.length) return [];
+  if (!eventEmbeds.length) return visible;
+  const displayedSet = new Set(displayedUrls);
+  const hidden = eventEmbeds.filter((e) => !displayedSet.has(e.url));
+  return [...visible, ...hidden];
+}

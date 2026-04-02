@@ -8,6 +8,7 @@ import {
   buildSoundCloudEmbedUrl,
   buildYouTubeEmbedUrl,
   extractEmbedUrls,
+  mergeEmbedsForSave,
 } from './eventPageEmbeds';
 
 /** Minimal EventDetail stub for testing extractEmbedUrls. */
@@ -191,5 +192,40 @@ describe('extractEmbedUrls', () => {
     expect(extractEmbedUrls(detail)).toEqual([
       'https://open.spotify.com/artist/fromUrl',
     ]);
+  });
+});
+
+describe('mergeEmbedsForSave', () => {
+  const headliner = { url: 'https://open.spotify.com/artist/headliner1', platform: 'spotify', context: 'headliner' };
+  const support = { url: 'https://open.spotify.com/artist/support1', platform: 'spotify', context: 'support' };
+  const performer = { url: 'https://soundcloud.com/performer2', platform: 'soundcloud', context: 'performer_2' };
+
+  it('returns empty when user deleted all visible embeds (no hidden re-addition)', () => {
+    // Regression: deleting the one displayed embed should not silently re-add
+    // hidden per-performer entries that surface on the next page load.
+    const result = mergeEmbedsForSave(
+      [],
+      [headliner, support, performer],
+      [headliner.url],
+    );
+    expect(result).toEqual([]);
+  });
+
+  it('preserves hidden embeds when visible list is non-empty', () => {
+    const result = mergeEmbedsForSave(
+      [headliner],
+      [headliner, support, performer],
+      [headliner.url],
+    );
+    expect(result).toEqual([headliner, support, performer]);
+  });
+
+  it('returns visible as-is when no event embeds exist', () => {
+    const newEmbed = { url: 'https://open.spotify.com/artist/new', platform: 'spotify' };
+    expect(mergeEmbedsForSave([newEmbed], [], [])).toEqual([newEmbed]);
+  });
+
+  it('returns empty when both visible and event embeds are empty', () => {
+    expect(mergeEmbedsForSave([], [], [])).toEqual([]);
   });
 });

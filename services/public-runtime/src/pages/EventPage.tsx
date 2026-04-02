@@ -70,6 +70,7 @@ import {
   extractSpotifyCanonicalUrl,
   detectEmbedPlatform,
   resolveToEmbedUrl,
+  mergeEmbedsForSave,
 } from "./eventPageEmbeds";
 import { useEventPageEditSession } from "./useEventPageEditSession";
 
@@ -1821,10 +1822,11 @@ function EventPage() {
 
     // Remove event-level embed_urls whose entity embed was removed by the user.
     // Without this, fallback embeds reappear after save + refetch.
+    // Read from the draft first so manual embed deletions aren't overwritten.
     const removed = removedEntityEmbeds();
     if (removed.size > 0) {
       const d = detail();
-      const eventEmbeds = d?.event.embed_urls;
+      const eventEmbeds = editSession.draft().embed_urls ?? d?.event.embed_urls;
       if (eventEmbeds?.length) {
         const map = entityEmbedMap();
         const removedUrls = new Set<string>();
@@ -2043,11 +2045,7 @@ function EventPage() {
     visible: Array<{ url: string; platform: string; context?: string }>,
   ): Array<{ url: string; platform: string; context?: string }> {
     const d = detail();
-    const eventEmbeds = d?.event.embed_urls ?? [];
-    if (!eventEmbeds.length) return visible;
-    const displayedSet = new Set(embedUrls());
-    const hidden = eventEmbeds.filter((e) => !displayedSet.has(e.url));
-    return [...visible, ...hidden];
+    return mergeEmbedsForSave(visible, d?.event.embed_urls ?? [], embedUrls());
   }
 
   function handleEmbedDelete(index: number) {
