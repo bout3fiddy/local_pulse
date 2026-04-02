@@ -50,7 +50,7 @@ class WorkerConfig:
     @param matcher_model: Optional matcher model for provider-ranking experiments
     @param copywriter_max_tokens: Max tokens for copywriter output
     @param scraper_max_tokens: Max tokens for scraper consolidation output
-    @param organizer_agent_max_tokens: Max tokens for vision output
+    @param organizer_agent_max_tokens: Max tokens for organizer agent output
     @param openrouter_max_retries: Max retries for OpenRouter API calls
     @param openrouter_retry_backoff_base_seconds: Base backoff seconds for OpenRouter retries
     @param openrouter_retry_backoff_max_seconds: Max backoff seconds for OpenRouter retries

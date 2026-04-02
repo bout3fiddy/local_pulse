@@ -148,10 +148,7 @@ function buildGoogleMapsSearchUrl(
 }
 
 function getEntityTypeLabel(entity: Entity): string {
-  const raw = entity.event_role || entity.entity_type;
-  return raw
-    .replace(/_/g, " ")
-    .replace(/^\w/, (c) => c.toUpperCase());
+  return humanizeEntityRole(entity.event_role || entity.entity_type);
 }
 
 function humanizeEntityRole(role: string): string {
@@ -776,8 +773,6 @@ function EntitySheet(props: {
   eventEmbedUrls?: Array<{ url: string; platform: string; context?: string }>;
   oembedAvatarUrl?: string | null;
 }) {
-  const avatarUrl = () =>
-    getEntityAvatarUrl(props.entity) ?? props.oembedAvatarUrl ?? null;
   const location = () => getEntityLocation(props.entity);
   const typeLabel = () => getEntityTypeLabel(props.entity);
   const links = () => getEntitySocialLinks(props.entity);
