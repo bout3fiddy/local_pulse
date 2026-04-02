@@ -15,11 +15,13 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from local_pulse.pipeline.enrichment.services.content_moderator import ModerationResult
-from local_pulse.pipeline.enrichment.services.vision_processor import (
-    VisionAnalysisResult,
-    VisionAnalyzeContext,
+from local_pulse.pipeline.enrichment.services.organizer_agent_processor import (
+    OrganizerAgentContext,
+    OrganizerAgentResult,
 )
-from local_pulse.pipeline.enrichment.services.vision_storage import VisionStorageInput
+from local_pulse.pipeline.enrichment.services.organizer_agent_storage import (
+    OrganizerAgentStorageInput,
+)
 from local_pulse.pipeline.metrics.cost_calculator_core import APIProvider
 
 
@@ -45,22 +47,22 @@ class VenueEntityStoreRequest:
     conn: Any | None = None
 
 
-class VisionProcessorProtocol(Protocol):
-    """Protocol for vision analysis operations."""
+class OrganizerAgentProcessorProtocol(Protocol):
+    """Protocol for organizer agent analysis operations."""
 
     async def analyze(
         self,
         image_path: str,
         context_doc: str,
-        context: VisionAnalyzeContext | None = None,
-    ) -> VisionAnalysisResult:
+        context: OrganizerAgentContext | None = None,
+    ) -> OrganizerAgentResult:
         """
-        Run vision analysis on a poster image.
+        Run organizer agent analysis on a poster image.
 
         @param image_path: Path to image (local, GCS, or HTTP URL)
         @param context_doc: Context document for enhanced analysis
         @param context: Optional structured analysis context
-        @return: VisionAnalysisResult with analysis data
+        @return: OrganizerAgentResult with analysis data
         """
         ...
 
@@ -147,26 +149,26 @@ class VenueResolverProtocol(Protocol):
         ...
 
 
-class VisionStorageProtocol(Protocol):
-    """Protocol for vision result storage operations."""
+class OrganizerAgentStorageProtocol(Protocol):
+    """Protocol for organizer agent result storage operations."""
 
-    async def store(self, input_data: VisionStorageInput) -> None:
+    async def store(self, input_data: OrganizerAgentStorageInput) -> None:
         """
-        Store vision analysis result to database.
+        Store organizer agent analysis result to database.
 
-        @param input_data: Vision storage input data
+        @param input_data: Organizer agent storage input data
         """
         ...
 
     async def store_and_reject_poster(
         self,
-        input_data: VisionStorageInput,
+        input_data: OrganizerAgentStorageInput,
         poster_repo: Any,
     ) -> None:
         """
-        Store vision result and mark poster as rejected.
+        Store organizer agent result and mark poster as rejected.
 
-        @param input_data: Vision storage input data (should have is_safe=False)
+        @param input_data: Organizer agent storage input data (should have is_safe=False)
         @param poster_repo: Poster repository for status update
         """
         ...

@@ -2,7 +2,7 @@
 Shared utilities and constants across the Local Pulse application.
 
 This module contains code that is shared between multiple pipeline stages:
-- Stage 2 (Vision analysis)
+- Stage 2 (Organizer agent analysis)
 - Stage 3 (Entity enrichment)
 - Frontend (Display)
 

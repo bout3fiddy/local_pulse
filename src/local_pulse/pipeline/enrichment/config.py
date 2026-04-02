@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 # LLM temperature constants
-VISION_TEMPERATURE = 0.1
+ORGANIZER_AGENT_TEMPERATURE = 0.1
 COPYWRITER_TEMPERATURE = 0.3
 SCRAPER_TEMPERATURE = 0.3
 
@@ -50,7 +50,7 @@ class WorkerConfig:
     @param matcher_model: Optional matcher model for provider-ranking experiments
     @param copywriter_max_tokens: Max tokens for copywriter output
     @param scraper_max_tokens: Max tokens for scraper consolidation output
-    @param vision_max_tokens: Max tokens for vision output
+    @param organizer_agent_max_tokens: Max tokens for vision output
     @param openrouter_max_retries: Max retries for OpenRouter API calls
     @param openrouter_retry_backoff_base_seconds: Base backoff seconds for OpenRouter retries
     @param openrouter_retry_backoff_max_seconds: Max backoff seconds for OpenRouter retries
@@ -76,7 +76,7 @@ class WorkerConfig:
     # LLM output limits
     copywriter_max_tokens: int = settings.copywriter_max_tokens
     scraper_max_tokens: int = settings.scraper_max_tokens
-    vision_max_tokens: int = settings.vision_max_tokens
+    organizer_agent_max_tokens: int = settings.organizer_agent_max_tokens
 
     # OpenRouter retry configuration
     openrouter_max_retries: int = settings.openrouter_max_retries
@@ -100,7 +100,7 @@ class WorkerConfig:
             logger.warning("TEXT_MODEL not set - text synthesis and copywriting will fail")
 
         if not self.multimodal_model:
-            logger.warning("MULTIMODAL_MODEL not set - vision analysis will fail")
+            logger.warning("MULTIMODAL_MODEL not set - organizer agent analysis will fail")
 
     @property
     def enabled_providers(self) -> list[str]:
@@ -145,7 +145,7 @@ def load_config() -> WorkerConfig:
         # LLM output limits
         copywriter_max_tokens=settings.copywriter_max_tokens,
         scraper_max_tokens=settings.scraper_max_tokens,
-        vision_max_tokens=settings.vision_max_tokens,
+        organizer_agent_max_tokens=settings.organizer_agent_max_tokens,
         # OpenRouter retry configuration
         openrouter_max_retries=settings.openrouter_max_retries,
         openrouter_retry_backoff_base_seconds=settings.openrouter_retry_backoff_base_seconds,
@@ -159,7 +159,7 @@ def load_config() -> WorkerConfig:
 
     if not enabled_providers:
         logger.warning(
-            "⚠️  No enrichment providers configured - only basic vision analysis will run"
+            "⚠️  No enrichment providers configured - only basic organizer agent analysis will run"
         )
 
     return config

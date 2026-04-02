@@ -245,7 +245,7 @@ ENTITY_FIELD_DESCRIPTORS: tuple[FieldDescriptor, ...] = (
     _field_descriptor("known_urls", _normalize_known_urls),
 )
 
-VISION_CONTEXT_FIELD_DESCRIPTORS: tuple[FieldDescriptor, ...] = (
+ORGANIZER_AGENT_CONTEXT_FIELD_DESCRIPTORS: tuple[FieldDescriptor, ...] = (
     _field_descriptor("overall_theme", _ensure_str),
     _field_descriptor("event_type", _ensure_str),
     _field_descriptor("visual_style", _ensure_str),
@@ -313,17 +313,17 @@ def normalize_entity(entity: Any) -> dict[str, Any]:
     return normalized
 
 
-def normalize_vision_context(context: Any) -> dict[str, Any]:
-    """Normalize vision_context payload."""
+def normalize_organizer_agent_context(context: Any) -> dict[str, Any]:
+    """Normalize organizer agent context payload."""
     raw = _ensure_dict(context)
     normalized = dict(raw)
-    normalized.update(_normalize_fields(raw, VISION_CONTEXT_FIELD_DESCRIPTORS))
+    normalized.update(_normalize_fields(raw, ORGANIZER_AGENT_CONTEXT_FIELD_DESCRIPTORS))
 
     return normalized
 
 
-def normalize_vision_response(data: Any) -> dict[str, Any]:
-    """Normalize full vision response payload."""
+def normalize_organizer_agent_response(data: Any) -> dict[str, Any]:
+    """Normalize full organizer agent response payload."""
     raw = data if isinstance(data, dict) else {}
     normalized = dict(raw)
 
@@ -340,7 +340,7 @@ def normalize_vision_response(data: Any) -> dict[str, Any]:
         item_normalizer=normalize_entity,
     )
 
-    normalized["vision_context"] = normalize_vision_context(raw.get("vision_context"))
+    normalized["vision_context"] = normalize_organizer_agent_context(raw.get("vision_context"))
     normalized["poster_text"] = _ensure_str(raw.get("poster_text"))
     normalized["events"] = events_list
     normalized["entities"] = entities_list
@@ -353,9 +353,9 @@ def normalize_vision_response(data: Any) -> dict[str, Any]:
     return normalized
 
 
-def log_vision_anomalies(vision: dict[str, Any]) -> None:
-    """Log soft warnings for likely vision anomalies without mutating data."""
-    events = vision.get("events", [])
+def log_organizer_agent_anomalies(organizer_result: dict[str, Any]) -> None:
+    """Log soft warnings for likely organizer agent anomalies without mutating data."""
+    events = organizer_result.get("events", [])
     if not isinstance(events, list):
         return
 
@@ -372,9 +372,9 @@ def log_vision_anomalies(vision: dict[str, Any]) -> None:
                 if parsed.tzinfo is None:
                     parsed = parsed.replace(tzinfo=timezone.utc)
                 if parsed < now:
-                    logger.warning("Vision datetime appears in the past: %s", dt_value)
+                    logger.warning("Organizer agent datetime appears in the past: %s", dt_value)
             except ValueError:
-                logger.warning("Vision datetime is not valid ISO 8601: %s", dt_value)
+                logger.warning("Organizer agent datetime is not valid ISO 8601: %s", dt_value)
 
         pricing = event.get("pricing", {})
         if isinstance(pricing, dict):

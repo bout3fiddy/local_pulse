@@ -20,11 +20,11 @@ from local_pulse.pipeline.enrichment.pre_enrichment import (
     PreEnrichmentResult,
 )
 from local_pulse.pipeline.enrichment.services.content_moderator import ModerationResult
-from local_pulse.pipeline.enrichment.services.vision_processor import VisionAnalysisResult
+from local_pulse.pipeline.enrichment.services.organizer_agent_processor import OrganizerAgentResult
 
 
 @dataclass
-class MockVisionAnalysisResult:
+class MockOrganizerAgentResult:
     """Mock result for vision analysis."""
 
     success: bool
@@ -75,7 +75,7 @@ def mock_config() -> MagicMock:
     config.openrouter_api_key = "test-api-key"
     config.multimodal_model = "test-model"
     config.text_model = "test-text-model"
-    config.vision_max_tokens = 3210
+    config.organizer_agent_max_tokens = 3210
     config.scraper_model = "test-scraper-model"
     config.scraper_max_tokens = 800
     config.google_places_api_key = None  # Disable by default
@@ -114,7 +114,7 @@ def mock_vision_processor() -> MagicMock:
     """Mock vision processor service."""
     processor = MagicMock()
     processor.analyze = AsyncMock(
-        return_value=VisionAnalysisResult(
+        return_value=OrganizerAgentResult(
             success=True,
             vision_result={
                 "poster_text": "Event Poster Text",
@@ -175,14 +175,14 @@ class TestPreEnrichmentDIP:
         mock_config: MagicMock,
         mock_vision_processor: MagicMock,
     ) -> None:
-        """PreEnrichmentProcessor should accept injected VisionProcessor."""
+        """PreEnrichmentProcessor should accept injected OrganizerAgentProcessor."""
         processor = PreEnrichmentProcessor(
             db_pool=mock_db_pool,
             config=mock_config,
-            vision_processor=mock_vision_processor,
+            organizer_processor=mock_vision_processor,
         )
 
-        assert processor.vision_processor is mock_vision_processor
+        assert processor.organizer_processor is mock_vision_processor
 
     def test_accepts_injected_content_moderator(
         self,
@@ -224,10 +224,10 @@ class TestPreEnrichmentDIP:
         processor = PreEnrichmentProcessor(
             db_pool=mock_db_pool,
             config=mock_config,
-            vision_storage=mock_vision_storage,
+            organizer_storage=mock_vision_storage,
         )
 
-        assert processor.vision_storage is mock_vision_storage
+        assert processor.organizer_storage is mock_vision_storage
 
     def test_accepts_all_injected_services(
         self,
@@ -242,16 +242,16 @@ class TestPreEnrichmentDIP:
         processor = PreEnrichmentProcessor(
             db_pool=mock_db_pool,
             config=mock_config,
-            vision_processor=mock_vision_processor,
+            organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
             venue_resolver=mock_venue_resolver,
-            vision_storage=mock_vision_storage,
+            organizer_storage=mock_vision_storage,
         )
 
-        assert processor.vision_processor is mock_vision_processor
+        assert processor.organizer_processor is mock_vision_processor
         assert processor.content_moderator is mock_content_moderator
         assert processor.venue_resolver is mock_venue_resolver
-        assert processor.vision_storage is mock_vision_storage
+        assert processor.organizer_storage is mock_vision_storage
 
 
 # =============================================================================
@@ -279,10 +279,10 @@ class TestPreEnrichmentProcessing:
         processor = PreEnrichmentProcessor(
             db_pool=mock_db_pool,
             config=mock_config,
-            vision_processor=mock_vision_processor,
+            organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
             venue_resolver=mock_venue_resolver,
-            vision_storage=mock_vision_storage,
+            organizer_storage=mock_vision_storage,
         )
         processor.poster_repo = mock_poster_repo
 
@@ -304,7 +304,7 @@ class TestPreEnrichmentProcessing:
     ) -> None:
         """Processing should return error when vision analysis fails."""
         mock_vision_processor.analyze = AsyncMock(
-            return_value=VisionAnalysisResult(
+            return_value=OrganizerAgentResult(
                 success=False,
                 error="Vision API error",
             )
@@ -313,10 +313,10 @@ class TestPreEnrichmentProcessing:
         processor = PreEnrichmentProcessor(
             db_pool=mock_db_pool,
             config=mock_config,
-            vision_processor=mock_vision_processor,
+            organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
             venue_resolver=mock_venue_resolver,
-            vision_storage=mock_vision_storage,
+            organizer_storage=mock_vision_storage,
         )
         processor.poster_repo = mock_poster_repo
 
@@ -348,10 +348,10 @@ class TestPreEnrichmentProcessing:
         processor = PreEnrichmentProcessor(
             db_pool=mock_db_pool,
             config=mock_config,
-            vision_processor=mock_vision_processor,
+            organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
             venue_resolver=mock_venue_resolver,
-            vision_storage=mock_vision_storage,
+            organizer_storage=mock_vision_storage,
         )
         processor.poster_repo = mock_poster_repo
 
@@ -385,10 +385,10 @@ class TestPreEnrichmentServiceDelegation:
         processor = PreEnrichmentProcessor(
             db_pool=mock_db_pool,
             config=mock_config,
-            vision_processor=mock_vision_processor,
+            organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
             venue_resolver=mock_venue_resolver,
-            vision_storage=mock_vision_storage,
+            organizer_storage=mock_vision_storage,
         )
         processor.poster_repo = mock_poster_repo
 
@@ -398,7 +398,7 @@ class TestPreEnrichmentServiceDelegation:
         call_kwargs = mock_vision_processor.analyze.call_args.kwargs
         assert call_kwargs["image_path"] == "/path/to/image.jpg"
         context = call_kwargs["context"]
-        assert context.max_tokens == mock_config.vision_max_tokens
+        assert context.max_tokens == mock_config.organizer_agent_max_tokens
 
     @pytest.mark.asyncio
     async def test_calls_content_moderator_check(
@@ -415,10 +415,10 @@ class TestPreEnrichmentServiceDelegation:
         processor = PreEnrichmentProcessor(
             db_pool=mock_db_pool,
             config=mock_config,
-            vision_processor=mock_vision_processor,
+            organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
             venue_resolver=mock_venue_resolver,
-            vision_storage=mock_vision_storage,
+            organizer_storage=mock_vision_storage,
         )
         processor.poster_repo = mock_poster_repo
 
@@ -442,10 +442,10 @@ class TestPreEnrichmentServiceDelegation:
         processor = PreEnrichmentProcessor(
             db_pool=mock_db_pool,
             config=mock_config,
-            vision_processor=mock_vision_processor,
+            organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
             venue_resolver=mock_venue_resolver,
-            vision_storage=mock_vision_storage,
+            organizer_storage=mock_vision_storage,
         )
         processor.poster_repo = mock_poster_repo
         processor.event_repo = mock_event_repo
@@ -470,10 +470,10 @@ class TestPreEnrichmentServiceDelegation:
         processor = PreEnrichmentProcessor(
             db_pool=mock_db_pool,
             config=mock_config,
-            vision_processor=mock_vision_processor,
+            organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
             venue_resolver=mock_venue_resolver,
-            vision_storage=mock_vision_storage,
+            organizer_storage=mock_vision_storage,
         )
         processor.poster_repo = mock_poster_repo
         processor.event_repo = mock_event_repo
@@ -499,10 +499,10 @@ class TestPreEnrichmentServiceDelegation:
         processor = PreEnrichmentProcessor(
             db_pool=mock_db_pool,
             config=mock_config,
-            vision_processor=mock_vision_processor,
+            organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
             venue_resolver=mock_venue_resolver,
-            vision_storage=mock_vision_storage,
+            organizer_storage=mock_vision_storage,
         )
         processor.poster_repo = mock_poster_repo
         processor.event_repo = mock_event_repo
@@ -587,10 +587,10 @@ class TestPreEnrichmentStageProperties:
         processor = PreEnrichmentProcessor(
             db_pool=mock_db_pool,
             config=mock_config,
-            vision_processor=mock_vision_processor,
+            organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
             venue_resolver=mock_venue_resolver,
-            vision_storage=mock_vision_storage,
+            organizer_storage=mock_vision_storage,
         )
 
         assert processor.stage_name == "pre_enrichment"
@@ -608,10 +608,10 @@ class TestPreEnrichmentStageProperties:
         processor = PreEnrichmentProcessor(
             db_pool=mock_db_pool,
             config=mock_config,
-            vision_processor=mock_vision_processor,
+            organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
             venue_resolver=mock_venue_resolver,
-            vision_storage=mock_vision_storage,
+            organizer_storage=mock_vision_storage,
         )
 
         assert processor._get_final_status() == "pending_enrichment"

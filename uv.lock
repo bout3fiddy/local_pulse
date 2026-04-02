@@ -9,6 +9,15 @@ resolution-markers = [
     "python_full_version < '3.11'",
 ]
 
+[options]
+exclude-newer = "2026-03-26T07:59:57.53385Z"
+exclude-newer-span = "P7D"
+
+[options.exclude-newer-package]
+absurd-sdk = "2100-01-01T23:00:00Z"
+cryptography = "2100-01-01T23:00:00Z"
+pygments = "2100-01-01T23:00:00Z"
+
 [[package]]
 name = "absurd-sdk"
 version = "0.0.1"

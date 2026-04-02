@@ -15,11 +15,11 @@ from local_pulse.pipeline.enrichment.utils.llm_schema import (
     _ensure_dict,
     _ensure_list,
     _ensure_str,
-    log_vision_anomalies,
+    log_organizer_agent_anomalies,
     normalize_entity,
     normalize_event,
     normalize_pricing,
-    normalize_vision_response,
+    normalize_organizer_agent_response,
 )
 from tests.constants import (
     TEST_SCORE_07,
@@ -64,7 +64,7 @@ TITLE_WITH_VENUE_SUFFIX = "Utrecht Blues Festival at TivoliVredenburg"
 TITLE_WITH_AT_IN_NAME = "Afterparty at Dawn"
 
 
-def test_log_vision_anomalies_emits_warnings_for_past_dates(
+def test_log_organizer_agent_anomalies_emits_warnings_for_past_dates(
     caplog: LogCaptureFixture,
 ) -> None:
     vision = {
@@ -77,28 +77,28 @@ def test_log_vision_anomalies_emits_warnings_for_past_dates(
     }
 
     with caplog.at_level(logging.WARNING):
-        log_vision_anomalies(vision)
+        log_organizer_agent_anomalies(vision)
 
     assert "past" in caplog.text
     assert "non-numeric" in caplog.text
 
 
-def test_log_vision_anomalies_handles_invalid_datetime(caplog: LogCaptureFixture) -> None:
+def test_log_organizer_agent_anomalies_handles_invalid_datetime(caplog: LogCaptureFixture) -> None:
     vision = {"events": [{"datetime": INVALID_DATETIME}]}
 
     with caplog.at_level(logging.WARNING):
-        log_vision_anomalies(vision)
+        log_organizer_agent_anomalies(vision)
 
     assert "not valid ISO" in caplog.text
 
 
-def test_log_vision_anomalies_ignores_invalid_events_shape(
+def test_log_organizer_agent_anomalies_ignores_invalid_events_shape(
     caplog: LogCaptureFixture,
 ) -> None:
     vision = {"events": "invalid"}
 
     with caplog.at_level(logging.WARNING):
-        log_vision_anomalies(vision)
+        log_organizer_agent_anomalies(vision)
 
     assert caplog.text == ""
 
@@ -182,7 +182,7 @@ def test_normalize_entity_clamps_scores() -> None:
     assert normalized["known_urls"]["website"] == WEBSITE_URL
 
 
-def test_normalize_vision_response_handles_singular_fields() -> None:
+def test_normalize_organizer_agent_response_handles_singular_fields() -> None:
     payload: dict[str, Any] = {
         "event": {"title": TITLE_VALUE},
         "entity": {"name": ENTITY_NAME, "confidence": TEST_SCORE_095},
@@ -190,7 +190,7 @@ def test_normalize_vision_response_handles_singular_fields() -> None:
         "moderation": {"is_safe": "no"},
     }
 
-    normalized = normalize_vision_response(payload)
+    normalized = normalize_organizer_agent_response(payload)
 
     assert len(normalized["events"]) == 1
     assert normalized["events"][0]["title"] == TITLE_VALUE
@@ -268,33 +268,33 @@ def test_normalize_entity_handles_unknown_urls_and_strings() -> None:
     assert normalized["known_urls"]["spotify"] == ""
 
 
-def test_normalize_vision_response_filters_non_dict_events() -> None:
+def test_normalize_organizer_agent_response_filters_non_dict_events() -> None:
     payload: dict[str, Any] = {
         "events": MALFORMED_EVENTS + [{"title": TITLE_VALUE}],
         "website": {"url": WEBSITE_VALUE},
     }
 
-    normalized = normalize_vision_response(payload)
+    normalized = normalize_organizer_agent_response(payload)
 
     assert len(normalized["events"]) == 1
     assert normalized["events"][0]["title"] == TITLE_VALUE
 
 
-def test_log_vision_anomalies_skips_non_dict_events(caplog: LogCaptureFixture) -> None:
+def test_log_organizer_agent_anomalies_skips_non_dict_events(caplog: LogCaptureFixture) -> None:
     vision = {"events": MALFORMED_EVENTS}
 
     with caplog.at_level(logging.WARNING):
-        log_vision_anomalies(vision)
+        log_organizer_agent_anomalies(vision)
 
     assert caplog.text == ""
 
 
-def test_log_vision_anomalies_handles_future_datetime_without_warning(
+def test_log_organizer_agent_anomalies_handles_future_datetime_without_warning(
     caplog: LogCaptureFixture,
 ) -> None:
     vision = {"events": [{"datetime": FUTURE_DATETIME, "pricing": NON_DICT_PRICING}]}
 
     with caplog.at_level(logging.WARNING):
-        log_vision_anomalies(vision)
+        log_organizer_agent_anomalies(vision)
 
     assert "past" not in caplog.text

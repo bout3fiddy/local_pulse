@@ -13,9 +13,9 @@ from local_pulse.pipeline.enrichment.graph import (
 )
 from local_pulse.pipeline.enrichment.protocols import VenueEntityStoreRequest
 from local_pulse.pipeline.enrichment.repositories.base_repository import StatusUpdater
-from local_pulse.pipeline.enrichment.services.vision_storage import (
-    VisionResultStorage,
-    VisionStorageInput,
+from local_pulse.pipeline.enrichment.services.organizer_agent_storage import (
+    OrganizerAgentStorage,
+    OrganizerAgentStorageInput,
 )
 from local_pulse.pipeline.enrichment.workflow import MilestoneKey
 
@@ -31,16 +31,16 @@ class PreEnrichmentPublisher:
         status_updater: StatusUpdater,
         event_repository: Any,
         venue_resolver: Any,
-        vision_storage: VisionResultStorage,
-        vision_model: str,
+        organizer_storage: OrganizerAgentStorage,
+        organizer_model: str,
     ) -> None:
         self._repository = repository
         self._publication_service = publication_service
         self._status_updater = status_updater
         self._event_repository = event_repository
         self._venue_resolver = venue_resolver
-        self._vision_storage = vision_storage
-        self._vision_model = vision_model
+        self._organizer_storage = organizer_storage
+        self._organizer_model = organizer_model
 
     async def publish(
         self,
@@ -54,10 +54,10 @@ class PreEnrichmentPublisher:
         event_type = payload.get("vision_result", {}).get("vision_context", {}).get("event_type")
 
         async def _apply(conn: asyncpg.Connection) -> None:
-            await self._vision_storage.store(
-                VisionStorageInput(
+            await self._organizer_storage.store(
+                OrganizerAgentStorageInput(
                     poster_id=poster_id,
-                    vision_model=self._vision_model,
+                    vision_model=self._organizer_model,
                     vision_result=payload.get("vision_result", {}),
                     context_doc=payload.get("context_document", ""),
                     processing_time=float(payload.get("vision_processing_time", 0.0)),
@@ -111,4 +111,4 @@ class PreEnrichmentPublisher:
         )
 
         if is_safe and isinstance(event_type, str) and event_type:
-            await self._vision_storage.register_event_type(event_type)
+            await self._organizer_storage.register_event_type(event_type)

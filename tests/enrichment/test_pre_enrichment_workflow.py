@@ -49,7 +49,7 @@ class _DummyPreProcessor:
         self.stage_name = "pre"
         self.event_repo = MagicMock()
         self.venue_resolver = MagicMock()
-        self.vision_storage = MagicMock()
+        self.organizer_storage = MagicMock()
         self.content_moderator = _DummyContentModerator(is_safe=is_safe)
 
     async def _load_metadata(self, poster_id: str):
@@ -70,7 +70,7 @@ class _DummyPreProcessor:
         assert poster_text == "Doors at 23:00"
         return "scraped content", "event page"
 
-    async def _run_vision_analysis(self, *, metadata, scraped_content, poster_id, run_id, stage):
+    async def _run_organizer_agent_analysis(self, *, metadata, scraped_content, poster_id, run_id, stage):
         assert metadata["poster_id"] == poster_id
         assert scraped_content == "scraped content"
         assert run_id == f"vision:{poster_id}"
@@ -135,7 +135,7 @@ async def test_pre_enrichment_workflow_runs_safe_path_and_publishes_bundle() -> 
     assert executor.calls == [
         StepKey.CAPTURE_SOURCE_SNAPSHOT,
         StepKey.BUILD_SCRAPE_BUNDLE,
-        StepKey.RUN_VISION,
+        StepKey.RUN_ORGANIZER_AGENT,
         StepKey.RUN_MODERATION,
         StepKey.EXTRACT_EVENT_SET,
         StepKey.BUILD_CONTEXT_DOCUMENT,
@@ -188,7 +188,7 @@ async def test_pre_enrichment_workflow_persists_rejected_bundle_without_safe_onl
     assert executor.calls == [
         StepKey.CAPTURE_SOURCE_SNAPSHOT,
         StepKey.BUILD_SCRAPE_BUNDLE,
-        StepKey.RUN_VISION,
+        StepKey.RUN_ORGANIZER_AGENT,
         StepKey.RUN_MODERATION,
         StepKey.ASSEMBLE_PRE_ENRICHMENT_BUNDLE,
     ]

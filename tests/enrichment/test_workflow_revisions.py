@@ -28,8 +28,8 @@ def test_compile_revision_changes_only_compile_boundary() -> None:
     base = build_default_target_spec()
     updated = TargetSpec(**{**base.to_dict(), "copywriter_prompt_revision": "structured_copywriter_v2"})
 
-    assert compute_step_revision_hash("run_vision", base) == compute_step_revision_hash(
-        "run_vision",
+    assert compute_step_revision_hash("run_organizer_agent", base) == compute_step_revision_hash(
+        "run_organizer_agent",
         updated,
     )
     assert compute_step_revision_hash("run_copywriter", base) != compute_step_revision_hash(

@@ -17,7 +17,7 @@ class TargetSpec:
     branch_key: str = "default"
     source_snapshot_revision: str = "source_snapshot_v1"
     scrape_revision: str = "scrape_bundle_v1"
-    vision_revision: str = "vision_result_v1"
+    organizer_agent_revision: str = "organizer_agent_result_v1"
     moderation_revision: str = "moderation_result_v1"
     context_revision: str = "context_document_v1"
     venue_revision: str = "venue_resolution_v1"
@@ -42,7 +42,7 @@ class TargetSpec:
             "branch_key": self.branch_key,
             "source_snapshot_revision": self.source_snapshot_revision,
             "scrape_revision": self.scrape_revision,
-            "vision_revision": self.vision_revision,
+            "organizer_agent_revision": self.organizer_agent_revision,
             "moderation_revision": self.moderation_revision,
             "context_revision": self.context_revision,
             "venue_revision": self.venue_revision,

@@ -58,7 +58,7 @@ class PreEnrichmentWorkflow:
             status_updater=StatusUpdater(db_pool),
             event_repository=self._processor.event_repo,
             venue_resolver=self._processor.venue_resolver,
-            vision_storage=self._processor.vision_storage,
+            vision_storage=self._processor.organizer_storage,
             vision_model=config.multimodal_model,
         )
 
@@ -81,10 +81,10 @@ class PreEnrichmentWorkflow:
         )
 
         vision_result = await self._executor.execute_artifact_step(
-            step_key=StepKey.RUN_VISION,
+            step_key=StepKey.RUN_ORGANIZER_AGENT,
             subject_key=subject_key,
             dependency_artifacts=[source_snapshot.artifact, scrape_bundle.artifact],
-            computer=lambda: self._run_vision(
+            computer=lambda: self._run_organizer_agent(
                 poster_id=poster_id,
                 source_snapshot=source_snapshot.artifact.payload_json,
                 scrape_bundle=scrape_bundle.artifact.payload_json,
@@ -200,14 +200,18 @@ class PreEnrichmentWorkflow:
             }
         )
 
-    async def _run_vision(
+    async def _run_organizer_agent(
         self,
         *,
         poster_id: str,
         source_snapshot: dict[str, Any],
         scrape_bundle: dict[str, Any],
     ) -> ArtifactComputation:
-        vision_result, error, vision_processing_time = await self._processor._run_vision_analysis(
+        (
+            organizer_result,
+            error,
+            organizer_processing_time,
+        ) = await self._processor._run_organizer_agent_analysis(
             metadata=source_snapshot,
             scraped_content=str(scrape_bundle.get("scraped_content") or ""),
             poster_id=poster_id,
@@ -218,8 +222,8 @@ class PreEnrichmentWorkflow:
             raise ValueError(error)
         return ArtifactComputation(
             payload_json={
-                "vision_result": vision_result,
-                "vision_processing_time": vision_processing_time,
+                "vision_result": organizer_result,
+                "vision_processing_time": organizer_processing_time,
             }
         )
 

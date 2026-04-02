@@ -129,7 +129,7 @@ class EntityValidator:
         """
         Check if Spotify artist name exactly matches entity name after normalization.
 
-        @param entity_name: Entity name from vision
+        @param entity_name: Entity name from organizer agent
         @param spotify_name: Spotify artist name
         @return: True if normalized names match exactly
         """
@@ -145,7 +145,7 @@ class EntityValidator:
         Uses normalized equality, token overlap, and similarity thresholds to avoid
         false positives from near-matches.
 
-        @param entity_name: Entity name from vision
+        @param entity_name: Entity name from organizer agent
         @param spotify_name: Spotify artist name
         @return: True if names match closely enough to accept
         """

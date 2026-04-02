@@ -3,11 +3,11 @@ Indexing Payload -- structured data for search blob assembly.
 
 Purpose:
     Carries all fields needed to build a search blob directly from upstream
-    stage data (vision result, venue entity, metadata) instead of reparsing
+    stage data (organizer agent result, venue entity, metadata) instead of reparsing
     compiled Pulse Script markdown.
 
 Architecture:
-    ``build_indexing_payload`` is the factory that converts raw vision result
+    ``build_indexing_payload`` is the factory that converts raw organizer agent result
     dicts + optional venue data into a typed ``IndexingPayload``.  The payload
     is then consumed by ``build_search_blob_from_payload`` in
     ``search_blob_extractor`` to produce the final search blob dict.

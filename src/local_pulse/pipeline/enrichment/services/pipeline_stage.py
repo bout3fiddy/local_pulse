@@ -6,6 +6,6 @@ from enum import Enum
 class PipelineStage(Enum):
     """Pipeline stage identifiers."""
 
-    VISION_ANALYSIS = "vision_analysis"
+    ORGANIZER_AGENT_ANALYSIS = "organizer_agent_analysis"
     ENTITY_ENRICHMENT = "entity_enrichment"
     COPYWRITING = "copywriting"

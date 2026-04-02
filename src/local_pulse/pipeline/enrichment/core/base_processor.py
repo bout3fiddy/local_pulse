@@ -79,7 +79,7 @@ class EventRepositoryProtocol(Protocol):
         *,
         conn: Any | None = None,
     ) -> int:
-        """Store extracted events from vision analysis."""
+        """Store extracted events from organizer agent analysis."""
         ...
 
 

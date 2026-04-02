@@ -2,11 +2,11 @@
 Content Moderator Service - Single Responsibility for content moderation.
 
 Purpose:
-    Handles content moderation checks for vision analysis results.
+    Handles content moderation checks for organizer agent analysis results.
     Determines if poster content is safe for display.
 
 Responsibilities:
-    - Check moderation flags in vision results
+    - Check moderation flags in organizer agent results
     - Determine if content should be rejected
     - Provide rejection details for logging and storage
 
@@ -33,9 +33,9 @@ class ModerationResult:
 
 class ContentModerator:
     """
-    Service for checking content moderation in vision results.
+    Service for checking content moderation in organizer agent results.
 
-    Extracts moderation flags from vision analysis output and
+    Extracts moderation flags from organizer agent analysis output and
     determines if the content should be rejected.
     """
 
@@ -43,7 +43,7 @@ class ContentModerator:
         """
         Check content moderation for a vision result.
 
-        @param vision_result: Vision analysis result from LLM
+        @param vision_result: Organizer agent analysis result from LLM
         @return: ModerationResult with safety status and rejection details
         """
         moderation = vision_result.get("moderation", {})

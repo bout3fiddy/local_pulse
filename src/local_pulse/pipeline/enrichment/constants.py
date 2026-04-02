@@ -1,7 +1,7 @@
 """Pipeline enrichment tuning constants.
 
 Owns Spotify, SoundCloud, Google Places pricing, website scraper,
-entity enrichment, and vision/scrape overlap constants used by the
+entity enrichment, and organizer agent/scrape overlap constants used by the
 enrichment pipeline.  Imported by pipeline modules only — do not
 import into ingestion or MCP.
 """
@@ -104,10 +104,10 @@ VENUE_ENTITY_TYPES = VENUE_ENTITY_TYPE_LABELS
 PERFORMER_ENTITY_TYPES = PERFORMER_ENTITY_TYPE_LABELS
 
 # ---------------------------------------------------------------------------
-# Vision / scrape overlap
+# Organizer agent / scrape overlap
 # ---------------------------------------------------------------------------
 
-VISION_CONTEXT_SCRAPE_TIMEOUT_SECONDS = 2
+ORGANIZER_AGENT_CONTEXT_SCRAPE_TIMEOUT_SECONDS = 2
 
 # ---------------------------------------------------------------------------
 # Overlap / naming thresholds (entity matching)

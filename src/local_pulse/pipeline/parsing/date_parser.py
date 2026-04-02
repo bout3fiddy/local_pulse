@@ -96,7 +96,7 @@ def normalize_to_next_occurrence(
     - Dec 5, 2025 → Dec 5, 2026 (past date, normalize to next occurrence)
     - Jan 2, 2025 → Jan 2, 2026 (past date, normalize to next occurrence)
 
-    @param event_datetime: The datetime extracted from vision analysis
+    @param event_datetime: The datetime extracted from organizer agent analysis
     @type event_datetime: datetime
     @param reference_date: The reference date (defaults to today in UTC)
     @type reference_date: Optional[date]
@@ -361,7 +361,7 @@ def parse_event_datetime(
     """
     Parse event_datetime from event dict.
 
-    Handles both 'datetime' (from vision prompt) and 'event_datetime' (from DB).
+    Handles both 'datetime' (from organizer agent prompt) and 'event_datetime' (from DB).
     Only normalizes to next occurrence when the event is marked as recurring.
 
     @param event: Event dict with 'datetime' or 'event_datetime' key
