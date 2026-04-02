@@ -137,26 +137,26 @@ async def main():
                 with Image.open(io.BytesIO(resp.content)) as raw_image:
                     image = ImageOps.exif_transpose(raw_image)
 
-                for w in DERIVATIVE_WIDTHS:
-                    dk = _webp_derivative_key(object_key, w)
-                    if not force:
-                        try:
-                            s3_client.head_object(Bucket=bucket, Key=dk)
-                            skipped += 1
-                            continue
-                        except Exception:
-                            pass
+                    for w in DERIVATIVE_WIDTHS:
+                        dk = _webp_derivative_key(object_key, w)
+                        if not force:
+                            try:
+                                s3_client.head_object(Bucket=bucket, Key=dk)
+                                skipped += 1
+                                continue
+                            except Exception:
+                                pass
 
-                    webp_bytes = _generate_webp(image, w)
-                    s3_client.put_object(
-                        Bucket=bucket,
-                        Key=dk,
-                        Body=webp_bytes,
-                        ContentType="image/webp",
-                        CacheControl="public, max-age=31536000, immutable",
-                    )
-                    uploaded += 1
-                    logger.info("  uploaded: %s (%d bytes)", dk, len(webp_bytes))
+                        webp_bytes = _generate_webp(image, w)
+                        s3_client.put_object(
+                            Bucket=bucket,
+                            Key=dk,
+                            Body=webp_bytes,
+                            ContentType="image/webp",
+                            CacheControl="public, max-age=31536000, immutable",
+                        )
+                        uploaded += 1
+                        logger.info("  uploaded: %s (%d bytes)", dk, len(webp_bytes))
 
             except Exception:
                 logger.exception("  FAILED: %s", object_key)
