@@ -238,6 +238,7 @@ EVENT_FIELD_DESCRIPTORS: tuple[FieldDescriptor, ...] = (
 ENTITY_FIELD_DESCRIPTORS: tuple[FieldDescriptor, ...] = (
     _field_descriptor("name", _ensure_str),
     _field_descriptor("entity_type", _ensure_str),
+    _field_descriptor("event_role", _ensure_str),
     _field_descriptor("confidence", _normalize_score),
     _field_descriptor("importance_score", _normalize_score),
     _field_descriptor("insights", _ensure_str),

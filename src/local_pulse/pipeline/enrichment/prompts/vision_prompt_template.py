@@ -53,6 +53,7 @@ PROMPT_SECTION_SCHEMA = """
     {{
       "name": str,
       "entity_type": str,  # MUST be one of: <<ENTITY_TYPES_LIST>>
+      "event_role": str,  # Freeform role label (e.g., "chef", "DJ", "host", "speaker")
       "confidence": float,
       "importance_score": float,  # 0.0-1.0: Visual prominence on poster (NEW for Stage 3)
       "insights": str,
@@ -217,6 +218,11 @@ Do NOT extract as "event" entities:
 Only extract as "event" entity if it's:
 - A festival name
 - A promoter brand that appears on multiple posters
+
+For "event_role": Set to the specific freeform role of this entity at this event.
+Use the exact role from context if available (e.g., "chef", "DJ", "host", "speaker", "curator").
+If no specific role is apparent, leave as null.
+This is the display label — keep it short and human-readable.
 """
 
 
