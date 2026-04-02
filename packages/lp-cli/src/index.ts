@@ -540,24 +540,36 @@ Research payload:
 
   Research guidance:
   The source URL is a starting point, not the finish line. After extracting
-  what the page provides, search the web to fill gaps:
-  - For each featured person: search "{name}" to find their Instagram,
-    website, and background. Every person mentioned on the event page
-    should appear in featured[] with a type that fits (chef, DJ, host…).
-  - For the organizer: search "{name} instagram" and "{name} website".
-  - For the venue: search Google Maps for "{venue} {city}" and extract
-    the google_place_id from the URL.
-  - For additional URLs: search for the event on RA, Facebook, or the
-    venue's own website.
+  what the page provides, use Instagram graph traversal and web search to
+  fill gaps. Do NOT guess or fabricate profile URLs — verify every link.
+
+  Entity discovery (preferred order):
+  1. Find the venue or organizer's Instagram profile first.
+  2. Browse their recent posts or Reels for the event announcement.
+  3. Check who is tagged in that post — these are verified performer handles.
+  4. Also check the caption for @mentions, #hashtags, and links.
+  5. Visit each tagged profile: their bio contains verified links (website,
+     Spotify, Bandcamp, YouTube) and genre/context info for featured[].context.
+  6. Check the venue's Tagged tab for posts where others tag the venue —
+     artists promoting the event often tag the venue and each other.
+
+  Fallback research (when Instagram doesn't surface enough):
+  - Search "{name}" to find their website and background.
+  - Search Google Maps for "{venue} {city}" and extract the google_place_id.
+  - Search for the event on RA, Facebook, or the venue's own website.
+
+  Every person mentioned on the event page or tagged in the Instagram post
+  should appear in featured[] with a type that fits (chef, DJ, host…).
 
   Quality checklist (aim to fill as many as possible):
-  ✓ Featured person socials: Instagram, website, Spotify, Bandcamp, RA
+  ✓ Featured person socials: Instagram (verified via tags), website, Spotify, Bandcamp, RA
+  ✓ Featured person context: pull from Instagram bio — genre, notable work, links
   ✓ Organizer socials: Instagram, website, RA promoter page
   ✓ Venue google_place_id (search Google Maps → share → extract place ID)
   ✓ Multiple event.urls: venue page, RA, Facebook event, artist page
   ✓ Embed URLs in context: Spotify album/track links, YouTube videos
-  ✓ Featured person context: background, notable work, affiliations
   ✓ All featured people as separate entries (support acts, guest chefs, co-hosts)
+  ✓ Discover unlisted performers via Instagram tags (support acts, guest hosts)
 
   featured[]              Who is featured — performers, chefs, hosts, speakers
     .name                 Full name (required per person)

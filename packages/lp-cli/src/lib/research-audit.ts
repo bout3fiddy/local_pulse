@@ -57,7 +57,7 @@ function auditFeatured(payload: ResearchPayload): AuditFinding[] {
         finding(
           `featured[${i}].socials`,
           `${label} has no social profiles.`,
-          `Search '${person.name} instagram' and '${person.name} website'. Add URLs to featured[${i}].socials[].`,
+          `Check the venue/organizer's Instagram for posts about this event — look for @${person.name.toLowerCase().replace(/\s+/g, '')} in tags or caption. If not tagged, search '${person.name} instagram'. Add verified URLs to featured[${i}].socials[].`,
         ),
       );
     }
@@ -67,7 +67,7 @@ function auditFeatured(payload: ResearchPayload): AuditFinding[] {
         finding(
           `featured[${i}].context`,
           `${label} has no context.`,
-          `Search '${person.name}' and write a 1-2 sentence bio for featured[${i}].context.`,
+          `Visit ${person.name}'s Instagram profile — pull genre, bio, and notable work for featured[${i}].context. Include any Spotify/Bandcamp/website links from their bio.`,
         ),
       );
     }
@@ -88,7 +88,7 @@ function auditOrganizer(payload: ResearchPayload): AuditFinding[] {
       finding(
         "organizer.socials",
         `Organizer '${name}' has no social profiles.`,
-        `Search '${name} instagram' and '${name} website'. Add URLs to organizer.socials[].`,
+        `Find '${name}' on Instagram (browse their profile directly). Pull socials from their bio. Add URLs to organizer.socials[].`,
       ),
     ];
   }
