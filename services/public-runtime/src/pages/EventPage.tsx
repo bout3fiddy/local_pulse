@@ -1991,45 +1991,47 @@ function EventPage() {
     const existing = draftEmbedUrls();
     if (existing !== null) return existing;
 
-    const d = detail();
-    if (d?.event.embed_urls?.length) {
-      const snapshot = d.event.embed_urls.map((e) => ({ ...e }));
-      setDraftEmbedUrls(snapshot);
-      return snapshot;
-    }
-    // Promote currently-displayed performer-sourced embeds
+    // Only promote currently-displayed embeds (matching extractEmbedUrls output),
+    // not all event.embed_urls. This prevents hidden per-performer embed entries
+    // from surfacing when the user removes the displayed embed.
     const urls = embedUrls();
-    const promoted = urls.map((url) => ({
-      url,
-      platform: detectEmbedPlatform(url) ?? "unknown",
-    }));
+    const d = detail();
+    const eventEmbeds = d?.event.embed_urls ?? [];
+    const promoted = urls.map((url) => {
+      const match = eventEmbeds.find((e) => e.url === url);
+      return match ? { ...match } : { url, platform: detectEmbedPlatform(url) ?? "unknown" };
+    });
     setDraftEmbedUrls(promoted);
     return promoted;
   }
 
+  /** Merge user-visible draft entries with hidden event.embed_urls for the save payload. */
+  function embedUrlsForSave(
+    visible: Array<{ url: string; platform: string; context?: string }>,
+  ): Array<{ url: string; platform: string; context?: string }> {
+    const d = detail();
+    const eventEmbeds = d?.event.embed_urls ?? [];
+    if (!eventEmbeds.length) return visible;
+    const displayedSet = new Set(embedUrls());
+    const hidden = eventEmbeds.filter((e) => !displayedSet.has(e.url));
+    return [...visible, ...hidden];
+  }
+
   function handleEmbedDelete(index: number) {
-    // Capture the displayed URL before ensureEmbedDraft expands to the full array,
-    // then match by URL so the index stays aligned with what the user sees.
-    const displayUrl = displayEmbedUrls()[index];
     const draft = ensureEmbedDraft();
-    const draftIndex = displayUrl ? draft.findIndex((e) => e.url === displayUrl) : index;
-    const next = draft.filter((_, i) => i !== (draftIndex >= 0 ? draftIndex : index));
+    const next = draft.filter((_, i) => i !== index);
     setDraftEmbedUrls(next);
-    editSession.updateDraft("embed_urls", next);
+    editSession.updateDraft("embed_urls", embedUrlsForSave(next));
   }
 
   function handleEmbedChange(index: number, newUrl: string): string | null {
     const resolved = resolveToEmbedUrl(newUrl);
     if (!resolved) return "Not a valid Spotify, SoundCloud, or YouTube URL";
-    // Capture the displayed URL before ensureEmbedDraft expands to the full array.
-    const displayUrl = displayEmbedUrls()[index];
     const draft = ensureEmbedDraft();
-    const draftIndex = displayUrl ? draft.findIndex((e) => e.url === displayUrl) : index;
-    const targetIndex = draftIndex >= 0 ? draftIndex : index;
     const next = [...draft];
-    next[targetIndex] = { ...next[targetIndex], ...resolved };
+    next[index] = { ...next[index], ...resolved };
     setDraftEmbedUrls(next);
-    editSession.updateDraft("embed_urls", next);
+    editSession.updateDraft("embed_urls", embedUrlsForSave(next));
     return null;
   }
 
