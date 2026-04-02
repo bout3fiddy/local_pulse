@@ -87,6 +87,13 @@ repos:
         files: ^(services/public-runtime/src/.*\.(ts|tsx|css)|libs/web/design-system/styles/.*\.css)$
         pass_filenames: false
 
+      - id: knip
+        name: "knip - Frontend dead file detection"
+        entry: bash -c 'cd services/public-runtime && bun knip --include files'
+        language: system
+        files: ^services/public-runtime/src/.*\.(ts|tsx)$
+        pass_filenames: false
+
 
   # ============================================
   # GITHUB ACTIONS SECURITY

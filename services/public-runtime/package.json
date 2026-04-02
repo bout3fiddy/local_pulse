@@ -21,7 +21,8 @@
     "format:check": "prettier --check",
     "stylelint": "stylelint",
     "stylelint:all": "stylelint \"src/**/*.css\"",
-    "stylelint:fix": "stylelint --fix"
+    "stylelint:fix": "stylelint --fix",
+    "knip": "knip"
   },
   "dependencies": {
     "@kobalte/core": "^0.13.11",
@@ -46,8 +47,9 @@
     "@types/marked": "^6.0.0",
     "@types/node": "^20.17.24",
     "@vitest/coverage-v8": "^4.0.18",
-    "oxlint": "^0.16.6",
     "jsdom": "^25.0.1",
+    "knip": "^6.0.6",
+    "oxlint": "^0.16.6",
     "prettier": "3.3.3",
     "stylelint": "^17.5.0",
     "stylelint-config-prettier": "9.0.5",
@@ -57,5 +59,10 @@
     "vite": "^6.0.5",
     "vite-plugin-solid": "^2.11.0",
     "vitest": "^4.0.18"
+  },
+  "knip": {
+    "project": ["src/**/*.{ts,tsx}"],
+    "ignore": ["src/components/solidui/**"],
+    "ignoreDependencies": ["@fontsource/chivo", "stylelint-config-prettier", "stylelint-config-standard"]
   }
 }
