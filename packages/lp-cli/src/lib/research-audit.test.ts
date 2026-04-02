@@ -211,13 +211,13 @@ describe("formatAuditFindings", () => {
         field: "featured",
         message: "No featured people provided.",
         action: "Add entries to featured[].",
-        severity: "error",
+
       },
       {
         field: "venue.google_place_id",
         message: "No google_place_id for venue 'Shelter'.",
         action: "Search Google Maps.",
-        severity: "error",
+
       },
     ]);
     expect(output).toContain("2 issues found");
@@ -234,7 +234,7 @@ describe("formatAuditFindings", () => {
         field: "event.title",
         message: "No event title.",
         action: "Set event.title.",
-        severity: "error",
+
       },
     ]);
     expect(output).toContain("1 issue found");

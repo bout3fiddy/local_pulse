@@ -4,7 +4,6 @@ export type AuditFinding = {
   field: string;
   message: string;
   action: string;
-  severity: "error";
 };
 
 export type AuditResult = {
@@ -13,185 +12,179 @@ export type AuditResult = {
 };
 
 export function auditResearchPayload(payload: ResearchPayload): AuditResult {
-  const findings: AuditFinding[] = [];
+  const findings = [
+    ...auditFeatured(payload),
+    ...auditOrganizer(payload),
+    ...auditVenue(payload),
+    ...auditEvent(payload),
+  ];
 
-  auditFeatured(payload, findings);
-  auditOrganizer(payload, findings);
-  auditVenue(payload, findings);
-  auditEvent(payload, findings);
-
-  return {
-    pass: findings.length === 0,
-    findings,
-  };
+  return { pass: findings.length === 0, findings };
 }
 
-function auditFeatured(payload: ResearchPayload, findings: AuditFinding[]): void {
+function finding(field: string, message: string, action: string): AuditFinding {
+  return { field, message, action };
+}
+
+function auditFeatured(payload: ResearchPayload): AuditFinding[] {
   if (!payload.featured?.length) {
-    findings.push({
-      field: "featured",
-      message: "No featured people provided.",
-      action:
+    return [
+      finding(
+        "featured",
+        "No featured people provided.",
         "Read the event page for anyone mentioned (performers, chefs, hosts, speakers). Add each to featured[].",
-      severity: "error",
-    });
-    return;
+      ),
+    ];
   }
 
+  const findings: AuditFinding[] = [];
   for (let i = 0; i < payload.featured.length; i++) {
     const person = payload.featured[i];
     const label = `featured[${i}] ('${person.name}')`;
 
     if (!person.type?.trim()) {
-      findings.push({
-        field: `featured[${i}].type`,
-        message: `${label} has no type.`,
-        action: `Set featured[${i}].type to their role (e.g., 'DJ', 'chef', 'host', 'speaker', 'visual artist').`,
-        severity: "error",
-      });
+      findings.push(
+        finding(
+          `featured[${i}].type`,
+          `${label} has no type.`,
+          `Set featured[${i}].type to their role (e.g., 'DJ', 'chef', 'host', 'speaker', 'visual artist').`,
+        ),
+      );
     }
 
     if (!person.socials?.length) {
-      findings.push({
-        field: `featured[${i}].socials`,
-        message: `${label} has no social profiles.`,
-        action: `Search '${person.name} instagram' and '${person.name} website'. Add URLs to featured[${i}].socials[].`,
-        severity: "error",
-      });
+      findings.push(
+        finding(
+          `featured[${i}].socials`,
+          `${label} has no social profiles.`,
+          `Search '${person.name} instagram' and '${person.name} website'. Add URLs to featured[${i}].socials[].`,
+        ),
+      );
     }
 
     if (!person.context?.trim()) {
-      findings.push({
-        field: `featured[${i}].context`,
-        message: `${label} has no context.`,
-        action: `Search '${person.name}' and write a 1-2 sentence bio for featured[${i}].context.`,
-        severity: "error",
-      });
+      findings.push(
+        finding(
+          `featured[${i}].context`,
+          `${label} has no context.`,
+          `Search '${person.name}' and write a 1-2 sentence bio for featured[${i}].context.`,
+        ),
+      );
     }
   }
+  return findings;
 }
 
-function auditOrganizer(payload: ResearchPayload, findings: AuditFinding[]): void {
+function auditOrganizer(payload: ResearchPayload): AuditFinding[] {
   if (!payload.organizer?.name?.trim()) {
-    findings.push({
-      field: "organizer",
-      message: "No organizer provided.",
-      action: "Identify who is organizing this event and set organizer.name.",
-      severity: "error",
-    });
-    return;
+    return [
+      finding("organizer", "No organizer provided.", "Identify who is organizing this event and set organizer.name."),
+    ];
   }
 
   const name = payload.organizer.name;
   if (!payload.organizer.socials?.length) {
-    findings.push({
-      field: "organizer.socials",
-      message: `Organizer '${name}' has no social profiles.`,
-      action: `Search '${name} instagram' and '${name} website'. Add URLs to organizer.socials[].`,
-      severity: "error",
-    });
+    return [
+      finding(
+        "organizer.socials",
+        `Organizer '${name}' has no social profiles.`,
+        `Search '${name} instagram' and '${name} website'. Add URLs to organizer.socials[].`,
+      ),
+    ];
   }
+  return [];
 }
 
-function auditVenue(payload: ResearchPayload, findings: AuditFinding[]): void {
+function auditVenue(payload: ResearchPayload): AuditFinding[] {
   if (!payload.venue?.name?.trim()) {
-    findings.push({
-      field: "venue",
-      message: "No venue name provided.",
-      action: "Identify the venue from the event page and set venue.name.",
-      severity: "error",
-    });
-    return;
+    return [finding("venue", "No venue name provided.", "Identify the venue from the event page and set venue.name.")];
   }
 
+  const findings: AuditFinding[] = [];
   const name = payload.venue.name;
+
   if (!payload.venue.city?.trim()) {
-    findings.push({
-      field: "venue.city",
-      message: `No city provided for venue '${name}'.`,
-      action: `Set venue.city to the city where '${name}' is located.`,
-      severity: "error",
-    });
+    findings.push(
+      finding("venue.city", `No city provided for venue '${name}'.`, `Set venue.city to the city where '${name}' is located.`),
+    );
   }
 
   if (!payload.venue.google_place_id?.trim()) {
     const city = payload.venue.city?.trim() ?? "the city";
-    findings.push({
-      field: "venue.google_place_id",
-      message: `No google_place_id for venue '${name}'.`,
-      action: `Search Google Maps for '${name} ${city}' and extract the place ID from the share URL.`,
-      severity: "error",
-    });
+    findings.push(
+      finding(
+        "venue.google_place_id",
+        `No google_place_id for venue '${name}'.`,
+        `Search Google Maps for '${name} ${city}' and extract the place ID from the share URL.`,
+      ),
+    );
   }
+  return findings;
 }
 
-function auditEvent(payload: ResearchPayload, findings: AuditFinding[]): void {
+function auditEvent(payload: ResearchPayload): AuditFinding[] {
   if (!payload.event) {
-    findings.push({
-      field: "event",
-      message: "No event details provided.",
-      action: "Extract the event title, date, and type from the event page and populate the event section.",
-      severity: "error",
-    });
-    return;
+    return [
+      finding(
+        "event",
+        "No event details provided.",
+        "Extract the event title, date, and type from the event page and populate the event section.",
+      ),
+    ];
   }
 
+  const findings: AuditFinding[] = [];
+
   if (!payload.event.title?.trim()) {
-    findings.push({
-      field: "event.title",
-      message: "No event title provided.",
-      action: "Set event.title to the event name from the source page.",
-      severity: "error",
-    });
+    findings.push(finding("event.title", "No event title provided.", "Set event.title to the event name from the source page."));
   }
 
   if (!payload.event.date?.trim()) {
-    findings.push({
-      field: "event.date",
-      message: "No event date provided.",
-      action: "Set event.date in ISO 8601 format (e.g., '2026-04-05T11:30:00+02:00').",
-      severity: "error",
-    });
+    findings.push(
+      finding("event.date", "No event date provided.", "Set event.date in ISO 8601 format (e.g., '2026-04-05T11:30:00+02:00')."),
+    );
   }
 
   if (!payload.event.type?.trim()) {
-    findings.push({
-      field: "event.type",
-      message: "No event type provided.",
-      action:
+    findings.push(
+      finding(
+        "event.type",
+        "No event type provided.",
         "Set event.type (e.g., 'club night', 'concert', 'food event', 'festival', 'exhibition', 'market').",
-      severity: "error",
-    });
+      ),
+    );
   }
 
   if (!payload.event.urls?.length) {
-    findings.push({
-      field: "event.urls",
-      message: "No event URLs provided.",
-      action:
+    findings.push(
+      finding(
+        "event.urls",
+        "No event URLs provided.",
         "Add the source page URL to event.urls[]. Search for the event on RA, Facebook, or the venue's website and add those too.",
-      severity: "error",
-    });
+      ),
+    );
   } else if (payload.event.urls.length === 1) {
-    findings.push({
-      field: "event.urls",
-      message: "Only 1 event URL provided.",
-      action:
+    findings.push(
+      finding(
+        "event.urls",
+        "Only 1 event URL provided.",
         "Search for this event on RA (ra.co), Facebook Events, or the venue's website and add additional URLs to event.urls[].",
-      severity: "error",
-    });
+      ),
+    );
   }
 
   const isFree = payload.event.price?.trim().toLowerCase() === "free";
   if (!payload.event.ticket_url?.trim() && !isFree) {
-    findings.push({
-      field: "event.ticket_url",
-      message: "No ticket URL provided.",
-      action:
+    findings.push(
+      finding(
+        "event.ticket_url",
+        "No ticket URL provided.",
         "Find the ticketing page for this event and set event.ticket_url. If the event is free, set event.price to 'Free'.",
-      severity: "error",
-    });
+      ),
+    );
   }
+
+  return findings;
 }
 
 export function formatAuditFindings(findings: AuditFinding[]): string {

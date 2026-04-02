@@ -48,9 +48,8 @@ const validate = ajv.compile(ResearchPayloadSchema);
 export function validateResearchPayload(data: unknown): ResearchPayload {
   // Backward compat: accept legacy "performers" key as "featured"
   if (data && typeof data === "object" && "performers" in data && !("featured" in data)) {
-    const obj = data as Record<string, unknown>;
-    obj.featured = obj.performers;
-    delete obj.performers;
+    const { performers, ...rest } = data as Record<string, unknown>;
+    data = { ...rest, featured: performers };
   }
   if (validate(data)) {
     return data;
