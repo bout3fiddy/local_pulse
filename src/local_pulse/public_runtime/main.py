@@ -267,8 +267,7 @@ def _build_lcp_preload_tag(poster_url: str) -> str:
         srcset_parts: list[str] = []
         for w in _LCP_DERIVATIVE_WIDTHS:
             derivative = f"{parent}/derivatives/{w}/{stem}.webp"
-            url = html.escape(f"{origin}{derivative}", quote=True)
-            srcset_parts.append(f"{url} {w}w")
+            srcset_parts.append(f"{origin}{derivative} {w}w")
 
         imagesrcset = html.escape(", ".join(srcset_parts), quote=True)
         imagesizes = html.escape(_LCP_IMAGE_SIZES, quote=True)

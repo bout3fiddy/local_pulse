@@ -4,7 +4,7 @@ Fetches poster file_paths from the production database, downloads originals
 from the public R2 URL, generates WebP derivatives, and uploads via S3 API.
 
 Usage:
-    DB_PUBLIC_URL=... uv run python platform/infra/scripts/backfill_webp_derivatives.py [--dry-run]
+    DATABASE_URL=... uv run python platform/infra/scripts/backfill_webp_derivatives.py [--dry-run]
 
 Set DATABASE_URL to the Postgres public URL (or pass via env).
 R2 credentials come from .env / settings.
@@ -61,8 +61,8 @@ def _generate_webp(image: Image.Image, width: int) -> bytes:
     w = max(int(image.width * scale), 1)
     h = max(int(image.height * scale), 1)
     resized = image.resize((w, h), Image.Resampling.LANCZOS)
-    if resized.mode not in ("RGB", "L"):
-        resized = resized.convert("RGB")
+    if resized.mode not in ("RGB", "RGBA", "L"):
+        resized = resized.convert("RGBA" if resized.mode in ("PA", "LA") else "RGB")
     buf = io.BytesIO()
     resized.save(buf, format="WEBP", quality=DERIVATIVE_WEBP_QUALITY, method=4)
     return buf.getvalue()
@@ -134,7 +134,8 @@ async def main():
                     errors += 1
                     continue
 
-                image = ImageOps.exif_transpose(Image.open(io.BytesIO(resp.content)))
+                with Image.open(io.BytesIO(resp.content)) as raw_image:
+                    image = ImageOps.exif_transpose(raw_image)
 
                 for w in DERIVATIVE_WIDTHS:
                     dk = _webp_derivative_key(object_key, w)

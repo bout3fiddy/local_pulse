@@ -404,8 +404,8 @@ async def test_connect_uses_default_pool_settings(monkeypatch: pytest.MonkeyPatc
 
     assert database.pool is fake_pool
     assert captured["database_url"] == "postgresql://local/dev"
-    assert captured["min_size"] == 2
-    assert captured["max_size"] == 10
+    assert captured["min_size"] == 4
+    assert captured["max_size"] == 20
     assert captured["command_timeout"] == 60
     assert captured["application_name"] == "local_pulse_frontend"
 

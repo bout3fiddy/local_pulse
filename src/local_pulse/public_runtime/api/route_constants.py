@@ -20,7 +20,7 @@ def build_cache_control(max_age_seconds: int, swr_seconds: int) -> str:
 # Cache controls
 EVENTS_CACHE_MAX_AGE_SECONDS = 60
 EVENTS_CACHE_SWR_SECONDS = 300
-SEARCH_CACHE_CONTROL = "public, max-age=30, stale-while-revalidate=120"
+SEARCH_CACHE_CONTROL = "no-store"
 
 # Search limits
 SEARCH_QUERY_MIN_LENGTH = 2
@@ -36,7 +36,7 @@ PERF_LOG_SLOW_MS = 200.0
 STATIC_CACHE_MAX_AGE_SECONDS = 31_536_000
 STATIC_CACHE_CONTROL = f"public, max-age={STATIC_CACHE_MAX_AGE_SECONDS}, immutable"
 STATIC_PATH_PREFIXES = ("/static/", "/assets/")
-HTML_CACHE_CONTROL = build_cache_control(max_age_seconds=60, swr_seconds=300)
+HTML_CACHE_CONTROL = "no-store"
 SERVICE_WORKER_CACHE_CONTROL = "no-cache"
 
 # SEO

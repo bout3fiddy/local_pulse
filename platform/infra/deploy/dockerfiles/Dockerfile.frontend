@@ -33,7 +33,7 @@ RUN if [ -z "${FRONTEND_BUILD_ID}" ]; then \
 # ====================================================================================
 FROM ${BASE_IMAGE} AS pip_builder
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.10 /uv /bin/uv
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \

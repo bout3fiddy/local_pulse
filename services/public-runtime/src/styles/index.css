@@ -1567,7 +1567,7 @@
 html {
   scroll-behavior: smooth;
   overflow-x: clip;
-  overscroll-behavior-x: none;
+  overscroll-behavior: none;
   scrollbar-gutter: stable;
   background-color: var(--color-bg-primary);
 }

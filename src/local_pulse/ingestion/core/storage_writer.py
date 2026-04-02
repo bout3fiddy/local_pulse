@@ -107,8 +107,8 @@ def _write_derivative(
 
 
 def _save_derivative_image(image: Image.Image, output_path: str) -> None:
-    if image.mode not in ("RGB", "L"):
-        image = image.convert("RGB")
+    if image.mode not in ("RGB", "RGBA", "L"):
+        image = image.convert("RGBA" if image.mode in ("PA", "LA") else "RGB")
     image.save(
         output_path,
         format="WEBP",

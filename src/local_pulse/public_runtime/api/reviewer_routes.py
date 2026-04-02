@@ -71,7 +71,7 @@ async def submit_feedback(
                      viewport_width, viewport_height, comment, breadcrumbs,
                      user_agent, screen_width, screen_height,
                      device_pixel_ratio)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb,
                         $13, $14, $15, $16)
                 RETURNING id, created_at
                 """,
