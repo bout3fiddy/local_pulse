@@ -118,7 +118,7 @@ async def main():
 
                 if all_exist:
                     logger.info("  all derivatives exist, skipping")
-                    skipped += 3
+                    skipped += len(DERIVATIVE_WIDTHS)
                     continue
 
             if dry_run:
