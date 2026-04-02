@@ -1,18 +1,18 @@
 """
-Vision Processor Service - Single Responsibility for vision analysis.
+Organizer Agent Processor Service - Single Responsibility for organizer agent analysis.
 
 Purpose:
-    Handles vision analysis orchestration including prompt building,
+    Handles organizer agent analysis orchestration including prompt building,
     API calls, and coordinating with the response parser.
 
 Responsibilities:
-    - Build vision prompts with context
-    - Execute vision analysis via OpenRouter
+    - Build organizer agent prompts with context
+    - Execute organizer agent analysis via OpenRouter
     - Coordinate with ResponseParser for JSON extraction
     - Handle image path conversion (GCS, HTTP, local)
 
 Design Principles:
-    - SRP: Focuses on vision analysis orchestration
+    - SRP: Focuses on organizer agent analysis orchestration
     - DIP: Accepts ImageIngestor and ResponseParser as dependencies
     - DRY: Delegates response parsing to ResponseParser
 """
@@ -28,22 +28,26 @@ from typing import Any
 from local_pulse.pipeline.enrichment.config import (
     GCS_PUBLIC_URL_PREFIX,
     GCS_URI_PREFIX,
-    VISION_TEMPERATURE,
+    ORGANIZER_AGENT_TEMPERATURE,
 )
 from local_pulse.pipeline.enrichment.enrichment.response_parser import (
     ResponseParseError,
     ResponseParser,
 )
-from local_pulse.pipeline.enrichment.prompts.vision_prompt import build_vision_prompt
-from local_pulse.pipeline.enrichment.prompts.vision_prompt_template import VISION_SCHEMA_VERSION
+from local_pulse.pipeline.enrichment.prompts.organizer_agent_prompt import (
+    build_organizer_agent_prompt,
+)
+from local_pulse.pipeline.enrichment.prompts.organizer_agent_prompt_template import (
+    ORGANIZER_AGENT_SCHEMA_VERSION,
+)
 from local_pulse.shared.image_ingestor import ImageIngestionRequest, ImageIngestor
 
 logger = logging.getLogger(__name__)
 
 
 @dataclass
-class VisionAnalysisResult:
-    """Result of vision analysis."""
+class OrganizerAgentResult:
+    """Result of organizer agent analysis."""
 
     success: bool
     vision_result: dict[str, Any] | None = None
@@ -52,8 +56,8 @@ class VisionAnalysisResult:
 
 
 @dataclass(frozen=True)
-class VisionAnalyzeContext:
-    """Typed optional inputs for a vision analysis run."""
+class OrganizerAgentContext:
+    """Typed optional inputs for an organizer agent analysis run."""
 
     location_hint: str | None = None
     extra_context: str | None = None
@@ -64,18 +68,18 @@ class VisionAnalyzeContext:
     stage: str | None = None
 
 
-class VisionProcessor:
+class OrganizerAgentProcessor:
     """
-    Service for running vision analysis on poster images.
+    Service for running organizer agent analysis on poster images.
 
-    Handles the complete vision analysis flow:
+    Handles the complete organizer agent analysis flow:
     1. Convert image paths (GCS or local) to accessible URLs
-    2. Build vision prompts with context
-    3. Execute vision analysis via LLM
+    2. Build organizer agent prompts with context
+    3. Execute organizer agent analysis via LLM
     4. Parse JSON response via ResponseParser
 
     Dependencies:
-        - ImageIngestor: For executing vision API calls
+        - ImageIngestor: For executing organizer agent API calls
         - ResponseParser: For parsing JSON from LLM responses
     """
 
@@ -85,7 +89,7 @@ class VisionProcessor:
         response_parser: ResponseParser | None = None,
     ) -> None:
         """
-        Initialize vision processor with injected dependencies.
+        Initialize organizer agent processor with injected dependencies.
 
         Initialization Pattern:
             - Required dependencies: Passed as positional/required parameters
@@ -96,7 +100,7 @@ class VisionProcessor:
         This follows DIP (Dependency Inversion Principle) by accepting
         abstractions as parameters, making the service testable and flexible.
 
-        @param image_ingestor: Image ingestor for vision analysis (required)
+        @param image_ingestor: Image ingestor for organizer agent analysis (required)
         @param response_parser: Parser for LLM responses (defaults to new instance)
         """
         self.image_ingestor = image_ingestor
@@ -106,10 +110,10 @@ class VisionProcessor:
         self,
         image_path: str,
         context_doc: str,
-        context: VisionAnalyzeContext | None = None,
-    ) -> VisionAnalysisResult:
+        context: OrganizerAgentContext | None = None,
+    ) -> OrganizerAgentResult:
         """
-        Run vision analysis on a poster image.
+        Run organizer agent analysis on a poster image.
 
         @param image_path: Path to image (local, GCS, or HTTP URL)
         @param context_doc: Context document for enhanced analysis
@@ -119,17 +123,17 @@ class VisionProcessor:
         @param poster_id: Poster UUID for logging
         @param run_id: Run UUID for logging
         @param stage: Stage name for logging
-        @return: VisionAnalysisResult with analysis data
+        @return: OrganizerAgentResult with analysis data
         """
-        context = context or VisionAnalyzeContext()
+        context = context or OrganizerAgentContext()
 
         try:
-            vision_start = time.time()
+            organizer_start = time.time()
 
             prompt = self._build_prompt(context_doc=context_doc, context=context)
             accessible_path = self._resolve_accessible_path(image_path)
             if accessible_path is None:
-                return VisionAnalysisResult(
+                return OrganizerAgentResult(
                     success=False,
                     error=f"Image file not found: {image_path}",
                 )
@@ -140,27 +144,27 @@ class VisionProcessor:
                 context=context,
             )
 
-            vision_json = self._parse_response(response)
-            vision_json.setdefault("schema_version", VISION_SCHEMA_VERSION)
-            processing_time = time.time() - vision_start
+            organizer_json = self._parse_response(response)
+            organizer_json.setdefault("schema_version", ORGANIZER_AGENT_SCHEMA_VERSION)
+            processing_time = time.time() - organizer_start
 
-            logger.info(f"   Vision analysis took {processing_time:.2f}s")
+            logger.info(f"   Organizer agent analysis took {processing_time:.2f}s")
 
-            return VisionAnalysisResult(
+            return OrganizerAgentResult(
                 success=True,
-                vision_result=vision_json,
+                vision_result=organizer_json,
                 processing_time=processing_time,
             )
 
         except ResponseParseError as e:
-            logger.error(f"Vision analysis JSON parsing failed: {e}", exc_info=True)
+            logger.error(f"Organizer agent analysis JSON parsing failed: {e}", exc_info=True)
             raise
         except Exception as e:
-            logger.error(f"Vision analysis failed: {e}", exc_info=True)
+            logger.error(f"Organizer agent analysis failed: {e}", exc_info=True)
             raise
 
-    def _build_prompt(self, *, context_doc: str, context: VisionAnalyzeContext) -> str:
-        return build_vision_prompt(
+    def _build_prompt(self, *, context_doc: str, context: OrganizerAgentContext) -> str:
+        return build_organizer_agent_prompt(
             context_doc=context_doc,
             location_hint=context.location_hint or "",
             extra_context=context.extra_context or "",
@@ -173,13 +177,13 @@ class VisionProcessor:
         *,
         accessible_path: str,
         prompt: str,
-        context: VisionAnalyzeContext,
+        context: OrganizerAgentContext,
     ) -> str:
         request = ImageIngestionRequest(
             image_source=accessible_path,
             prompt=prompt,
             max_tokens=context.max_tokens,
-            temperature=VISION_TEMPERATURE,
+            temperature=ORGANIZER_AGENT_TEMPERATURE,
             poster_id=context.poster_id,
             run_id=context.run_id,
             stage=context.stage,
@@ -194,7 +198,7 @@ class VisionProcessor:
         return self._get_accessible_image_path(image_path)
 
     def _parse_response(self, response: str) -> dict[str, Any]:
-        return self._parse_vision_response(response)
+        return self._parse_organizer_agent_response(response)
 
     def _get_accessible_image_path(self, image_path: str) -> str | None:
         """
@@ -218,17 +222,17 @@ class VisionProcessor:
 
         return image_path
 
-    def _parse_vision_response(self, response: str) -> dict[str, Any]:
+    def _parse_organizer_agent_response(self, response: str) -> dict[str, Any]:
         """
-        Parse vision analysis JSON response using injected ResponseParser.
+        Parse organizer agent analysis JSON response using injected ResponseParser.
 
-        Delegates to ResponseParser.parse_vision_response which handles:
+        Delegates to ResponseParser.parse_organizer_agent_response which handles:
         - JSON in markdown code blocks (```json ... ```)
         - Raw JSON
         - JSON embedded in text
 
-        @param response: Raw response string from vision model
+        @param response: Raw response string from organizer agent model
         @return: Parsed JSON dict
         @raises ResponseParseError: If JSON parsing fails
         """
-        return self.response_parser.parse_vision_response(response)
+        return self.response_parser.parse_organizer_agent_response(response)

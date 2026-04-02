@@ -1,8 +1,10 @@
-"""Vision prompt builder for Stage 2 pre-enrichment."""
+"""Organizer agent prompt builder for Stage 2 pre-enrichment."""
 
 from datetime import datetime
 
-from local_pulse.pipeline.enrichment.prompts.vision_prompt_template import build_prompt_template
+from local_pulse.pipeline.enrichment.prompts.organizer_agent_prompt_template import (
+    build_prompt_template,
+)
 from local_pulse.shared.entity_types import EntityType
 
 
@@ -49,14 +51,14 @@ def _resolve_current_date(current_date: str) -> str:
     return datetime.now().strftime("%A, %B %d, %Y")
 
 
-def build_vision_prompt(
+def build_organizer_agent_prompt(
     context_doc: str = "",
     location_hint: str = "",
     extra_context: str = "",
     current_date: str = "",
     existing_event_types: list[str] | None = None,
 ) -> str:
-    """Build vision analysis prompt with optional context injection."""
+    """Build organizer agent analysis prompt with optional context injection."""
     prompt_template = build_prompt_template()
     entity_types_list = _build_entity_types_list()
     resolved_date = _resolve_current_date(current_date)

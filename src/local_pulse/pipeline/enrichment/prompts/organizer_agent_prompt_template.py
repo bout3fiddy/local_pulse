@@ -1,6 +1,6 @@
-"""Vision prompt template sections and builder."""
+"""Organizer agent prompt template sections and builder."""
 
-VISION_SCHEMA_VERSION = "vision_schema_v1"
+ORGANIZER_AGENT_SCHEMA_VERSION = "vision_schema_v1"
 
 
 PROMPT_SECTION_INTRO = """

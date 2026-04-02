@@ -105,7 +105,7 @@ DEFAULT_POLLING_INTERVAL_SECONDS = 60
 DEFAULT_SOUNDCLOUD_TIMEOUT_SECONDS = 15
 DEFAULT_COPYWRITER_MAX_TOKENS = 3000
 DEFAULT_SCRAPER_MAX_TOKENS = 1200
-DEFAULT_VISION_MAX_TOKENS = 2500
+DEFAULT_ORGANIZER_AGENT_MAX_TOKENS = 2500
 DEFAULT_WIKIPEDIA_TIMEOUT_SECONDS = 6.0
 DEFAULT_WEBSITE_METADATA_TIMEOUT_SECONDS = 6.0
 
@@ -548,7 +548,7 @@ class Settings(BaseSettings):
     )
     multimodal_model: str | None = Field(
         default_factory=lambda: get_secret("MULTIMODAL_MODEL") or DEFAULT_MULTIMODAL_MODEL,
-        description="Vision model for poster analysis.",
+        description="Organizer agent model for poster analysis.",
         validation_alias=AliasChoices("MULTIMODAL_MODEL", "VISION_MODEL"),
     )
     copywriter_max_tokens: int = Field(
@@ -568,9 +568,9 @@ class Settings(BaseSettings):
         ge=1,
         validation_alias=AliasChoices("SCRAPER_MAX_TOKENS", "MAX_SCRAPER_TOKENS"),
     )
-    vision_max_tokens: int = Field(
-        DEFAULT_VISION_MAX_TOKENS,
-        description="Max output tokens for vision LLM calls (>=1).",
+    organizer_agent_max_tokens: int = Field(
+        DEFAULT_ORGANIZER_AGENT_MAX_TOKENS,
+        description="Max output tokens for organizer agent LLM calls (>=1).",
         ge=1,
         validation_alias=AliasChoices("VISION_MAX_TOKENS", "MAX_VISION_TOKENS"),
     )
@@ -926,7 +926,7 @@ class Settings(BaseSettings):
                 multimodal_model=self.multimodal_model,
                 copywriter_max_tokens=self.copywriter_max_tokens,
                 scraper_max_tokens=self.scraper_max_tokens,
-                vision_max_tokens=self.vision_max_tokens,
+                organizer_agent_max_tokens=self.organizer_agent_max_tokens,
                 openrouter_max_retries=self.openrouter_max_retries,
                 openrouter_retry_backoff_base_seconds=self.openrouter_retry_backoff_base_seconds,
                 openrouter_retry_backoff_max_seconds=self.openrouter_retry_backoff_max_seconds,

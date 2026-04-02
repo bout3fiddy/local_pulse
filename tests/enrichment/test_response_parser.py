@@ -191,7 +191,7 @@ class TestParseVisionResponse:
     "poster_text": "Live Music Tonight"
 }
 ```"""
-        result = parser.parse_vision_response(response)
+        result = parser.parse_organizer_agent_response(response)
         assert len(result["entities"]) == 1
         assert result["entities"][0]["name"] == "Artist"
         assert result["events"][0]["title"] == "Concert"
@@ -204,19 +204,19 @@ class TestParseVisionResponse:
     "events": [{"title": "Workshop"}]
 }
 ```"""
-        result = parser.parse_vision_response(response)
+        result = parser.parse_organizer_agent_response(response)
         assert result["events"][0]["title"] == "Workshop"
 
     def test_parses_raw_json(self, parser: ResponseParser) -> None:
         """Should parse raw JSON without code blocks."""
         response = '{"entities": [], "events": [], "poster_text": "Test"}'
-        result = parser.parse_vision_response(response)
+        result = parser.parse_organizer_agent_response(response)
         assert result["poster_text"] == "Test"
 
     def test_vision_response_auto_repairs_shapes(self, parser: ResponseParser) -> None:
         """Should normalize vision payload to expected shapes."""
         response = '{"poster_text": 123, "events": {"title": "Show"}}'
-        result = parser.parse_vision_response(response)
+        result = parser.parse_organizer_agent_response(response)
         assert result["poster_text"] == "123"
         assert isinstance(result["events"], list)
         assert result["events"][0]["title"] == "Show"
@@ -234,7 +234,7 @@ class TestParseVisionResponse:
 ```
 
 This is a typical club event poster."""
-        result = parser.parse_vision_response(response)
+        result = parser.parse_organizer_agent_response(response)
         assert result["entities"][0]["name"] == "DJ Set"
         assert result["events"][0]["date"] == "2024-12-31"
 
@@ -242,14 +242,14 @@ This is a typical club event poster."""
         """Should raise ResponseParseError when no JSON found."""
         response = "I cannot analyze this image as it does not appear to be an event poster."
         with pytest.raises(ResponseParseError, match="No JSON found"):
-            parser.parse_vision_response(response)
+            parser.parse_organizer_agent_response(response)
 
     def test_raises_error_for_malformed_json(self, parser: ResponseParser) -> None:
         """Should raise ResponseParseError for invalid JSON."""
         # Malformed JSON with complete braces but invalid content
         response = '```json\n{"entities": [1,2,], "invalid": true,}\n```'
         with pytest.raises(ResponseParseError, match="Invalid JSON"):
-            parser.parse_vision_response(response)
+            parser.parse_organizer_agent_response(response)
 
     def test_handles_nested_json_structure(self, parser: ResponseParser) -> None:
         """Should handle complex nested vision response."""
@@ -278,7 +278,7 @@ This is a typical club event poster."""
     }
 }
 ```"""
-        result = parser.parse_vision_response(response)
+        result = parser.parse_organizer_agent_response(response)
         assert result["entities"][0]["confidence"] == 0.95
         assert result["events"][0]["price"]["amount"] == 25.00
         assert "outdoor" in result["vision_context"]["atmosphere_tags"]

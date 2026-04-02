@@ -1,8 +1,8 @@
 """
-Tests for VisionResultStorage service.
+Tests for OrganizerAgentStorage service.
 
 Purpose:
-    Tests the VisionResultStorage class that handles storage of vision analysis
+    Tests the OrganizerAgentStorage class that handles storage of vision analysis
     results to database, including successful results, rejections, and event
     type registration.
 
@@ -19,10 +19,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from local_pulse.pipeline.enrichment.services.vision_storage import (
+from local_pulse.pipeline.enrichment.services.organizer_agent_storage import (
     PROMPT_VERSION,
-    VisionResultStorage,
-    VisionStorageInput,
+    OrganizerAgentStorage,
+    OrganizerAgentStorageInput,
 )
 
 
@@ -49,15 +49,15 @@ def mock_db_pool() -> MagicMock:
 
 
 @pytest.fixture
-def vision_storage(mock_db_pool: MagicMock) -> VisionResultStorage:
-    """Create a VisionResultStorage instance with mock pool."""
-    return VisionResultStorage(mock_db_pool)
+def vision_storage(mock_db_pool: MagicMock) -> OrganizerAgentStorage:
+    """Create a OrganizerAgentStorage instance with mock pool."""
+    return OrganizerAgentStorage(mock_db_pool)
 
 
 @pytest.fixture
-def sample_vision_input() -> VisionStorageInput:
-    """Create sample VisionStorageInput for testing."""
-    return VisionStorageInput(
+def sample_vision_input() -> OrganizerAgentStorageInput:
+    """Create sample OrganizerAgentStorageInput for testing."""
+    return OrganizerAgentStorageInput(
         poster_id="test-poster-123",
         vision_model="google/gemini-2.5-flash-lite",
         vision_result={
@@ -80,9 +80,9 @@ def sample_vision_input() -> VisionStorageInput:
 
 
 @pytest.fixture
-def rejected_vision_input() -> VisionStorageInput:
-    """Create sample rejected VisionStorageInput for testing."""
-    return VisionStorageInput(
+def rejected_vision_input() -> OrganizerAgentStorageInput:
+    """Create sample rejected OrganizerAgentStorageInput for testing."""
+    return OrganizerAgentStorageInput(
         poster_id="rejected-poster-456",
         vision_model="google/gemini-2.5-flash-lite",
         vision_result={
@@ -99,15 +99,15 @@ def rejected_vision_input() -> VisionStorageInput:
     )
 
 
-class TestVisionResultStorageStore:
+class TestOrganizerAgentStorageStore:
     """Tests for the store() method."""
 
     @pytest.mark.asyncio
     async def test_store_inserts_vision_analysis(
         self,
-        vision_storage: VisionResultStorage,
+        vision_storage: OrganizerAgentStorage,
         mock_db_pool: MagicMock,
-        sample_vision_input: VisionStorageInput,
+        sample_vision_input: OrganizerAgentStorageInput,
     ) -> None:
         """Should execute INSERT with correct parameters for new record."""
         await vision_storage.store(sample_vision_input)
@@ -146,9 +146,9 @@ class TestVisionResultStorageStore:
     @pytest.mark.asyncio
     async def test_store_updates_existing_record(
         self,
-        vision_storage: VisionResultStorage,
+        vision_storage: OrganizerAgentStorage,
         mock_db_pool: MagicMock,
-        sample_vision_input: VisionStorageInput,
+        sample_vision_input: OrganizerAgentStorageInput,
     ) -> None:
         """Should use UPSERT to update existing record on conflict."""
         await vision_storage.store(sample_vision_input)
@@ -166,9 +166,9 @@ class TestVisionResultStorageStore:
     @pytest.mark.asyncio
     async def test_store_with_rejection_data(
         self,
-        vision_storage: VisionResultStorage,
+        vision_storage: OrganizerAgentStorage,
         mock_db_pool: MagicMock,
-        rejected_vision_input: VisionStorageInput,
+        rejected_vision_input: OrganizerAgentStorageInput,
     ) -> None:
         """Should store rejection information correctly."""
         await vision_storage.store(rejected_vision_input)
@@ -184,11 +184,11 @@ class TestVisionResultStorageStore:
     @pytest.mark.asyncio
     async def test_store_handles_empty_vision_context(
         self,
-        vision_storage: VisionResultStorage,
+        vision_storage: OrganizerAgentStorage,
         mock_db_pool: MagicMock,
     ) -> None:
         """Should handle missing vision_context gracefully."""
-        input_data = VisionStorageInput(
+        input_data = OrganizerAgentStorageInput(
             poster_id="test-poster",
             vision_model="test-model",
             vision_result={
@@ -212,15 +212,15 @@ class TestVisionResultStorageStore:
         assert args[8] is None
 
 
-class TestVisionResultStorageStoreAndRejectPoster:
+class TestOrganizerAgentStorageStoreAndRejectPoster:
     """Tests for the store_and_reject_poster() method."""
 
     @pytest.mark.asyncio
     async def test_store_and_reject_poster_marks_rejected(
         self,
-        vision_storage: VisionResultStorage,
+        vision_storage: OrganizerAgentStorage,
         mock_db_pool: MagicMock,
-        rejected_vision_input: VisionStorageInput,
+        rejected_vision_input: OrganizerAgentStorageInput,
     ) -> None:
         """Should call store() and then update poster status to rejected."""
         # Create mock poster repository
@@ -243,9 +243,9 @@ class TestVisionResultStorageStoreAndRejectPoster:
     @pytest.mark.asyncio
     async def test_store_and_reject_poster_calls_in_order(
         self,
-        vision_storage: VisionResultStorage,
+        vision_storage: OrganizerAgentStorage,
         mock_db_pool: MagicMock,
-        rejected_vision_input: VisionStorageInput,
+        rejected_vision_input: OrganizerAgentStorageInput,
     ) -> None:
         """Should call store() before update_status()."""
         call_order = []
@@ -265,13 +265,13 @@ class TestVisionResultStorageStoreAndRejectPoster:
         assert call_order == ["execute", "update_status"]
 
 
-class TestVisionResultStorageRegisterEventType:
+class TestOrganizerAgentStorageRegisterEventType:
     """Tests for the register_event_type() method."""
 
     @pytest.mark.asyncio
     async def test_register_event_type_new_type(
         self,
-        vision_storage: VisionResultStorage,
+        vision_storage: OrganizerAgentStorage,
         mock_db_pool: MagicMock,
     ) -> None:
         """Should insert new event type into event_types_registry."""
@@ -289,7 +289,7 @@ class TestVisionResultStorageRegisterEventType:
     @pytest.mark.asyncio
     async def test_register_event_type_existing_increments(
         self,
-        vision_storage: VisionResultStorage,
+        vision_storage: OrganizerAgentStorage,
         mock_db_pool: MagicMock,
     ) -> None:
         """Should fallback to event_types table and increment usage_count."""
@@ -315,7 +315,7 @@ class TestVisionResultStorageRegisterEventType:
     @pytest.mark.asyncio
     async def test_register_event_type_empty_returns_early(
         self,
-        vision_storage: VisionResultStorage,
+        vision_storage: OrganizerAgentStorage,
         mock_db_pool: MagicMock,
     ) -> None:
         """Should return early without database call for empty event type."""
@@ -326,7 +326,7 @@ class TestVisionResultStorageRegisterEventType:
     @pytest.mark.asyncio
     async def test_register_event_type_none_returns_early(
         self,
-        vision_storage: VisionResultStorage,
+        vision_storage: OrganizerAgentStorage,
         mock_db_pool: MagicMock,
     ) -> None:
         """Should return early without database call for None event type."""
@@ -337,7 +337,7 @@ class TestVisionResultStorageRegisterEventType:
     @pytest.mark.asyncio
     async def test_register_event_type_both_tables_fail_does_not_raise(
         self,
-        vision_storage: VisionResultStorage,
+        vision_storage: OrganizerAgentStorage,
         mock_db_pool: MagicMock,
     ) -> None:
         """Should not raise when both table inserts fail."""
@@ -355,7 +355,7 @@ class TestVisionResultStorageRegisterEventType:
     @pytest.mark.asyncio
     async def test_register_event_type_unknown_error_raises(
         self,
-        vision_storage: VisionResultStorage,
+        vision_storage: OrganizerAgentStorage,
         mock_db_pool: MagicMock,
     ) -> None:
         """Should fail fast for unexpected errors from registry writes."""
@@ -365,13 +365,13 @@ class TestVisionResultStorageRegisterEventType:
             await vision_storage.register_event_type("festival")
 
 
-class TestVisionResultStorageGetExistingEventTypes:
+class TestOrganizerAgentStorageGetExistingEventTypes:
     """Tests for the get_existing_event_types() method."""
 
     @pytest.mark.asyncio
     async def test_get_existing_event_types_returns_list(
         self,
-        vision_storage: VisionResultStorage,
+        vision_storage: OrganizerAgentStorage,
         mock_db_pool: MagicMock,
     ) -> None:
         """Should return list of event types from database."""
@@ -401,7 +401,7 @@ class TestVisionResultStorageGetExistingEventTypes:
     @pytest.mark.asyncio
     async def test_get_existing_event_types_empty_database(
         self,
-        vision_storage: VisionResultStorage,
+        vision_storage: OrganizerAgentStorage,
         mock_db_pool: MagicMock,
     ) -> None:
         """Should return empty list when no event types exist."""
@@ -414,7 +414,7 @@ class TestVisionResultStorageGetExistingEventTypes:
     @pytest.mark.asyncio
     async def test_get_existing_event_types_preserves_order(
         self,
-        vision_storage: VisionResultStorage,
+        vision_storage: OrganizerAgentStorage,
         mock_db_pool: MagicMock,
     ) -> None:
         """Should preserve alphabetical order from database."""
@@ -431,12 +431,12 @@ class TestVisionResultStorageGetExistingEventTypes:
         assert result == ["art_exhibition", "concert", "workshop"]
 
 
-class TestVisionStorageInputDataclass:
-    """Tests for VisionStorageInput dataclass defaults and values."""
+class TestOrganizerAgentStorageInputDataclass:
+    """Tests for OrganizerAgentStorageInput dataclass defaults and values."""
 
     def test_vision_storage_input_defaults(self) -> None:
         """Should have correct default values."""
-        input_data = VisionStorageInput(
+        input_data = OrganizerAgentStorageInput(
             poster_id="test-id",
             vision_model="test-model",
             vision_result={},
@@ -450,7 +450,7 @@ class TestVisionStorageInputDataclass:
 
     def test_vision_storage_input_with_rejection(self) -> None:
         """Should accept rejection fields."""
-        input_data = VisionStorageInput(
+        input_data = OrganizerAgentStorageInput(
             poster_id="test-id",
             vision_model="test-model",
             vision_result={},

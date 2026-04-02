@@ -1,18 +1,18 @@
 """
-Vision Result Storage Service - Single Responsibility for vision analysis persistence.
+Organizer Agent Storage Service - Single Responsibility for organizer agent analysis persistence.
 
 Purpose:
-    Handles storage of vision analysis results to database.
+    Handles storage of organizer agent analysis results to database.
     Consolidates duplicate INSERT/UPDATE logic from PreEnrichmentProcessor.
 
 Responsibilities:
-    - Store successful vision analysis results
+    - Store successful organizer agent analysis results
     - Store rejected poster analysis results
     - Register new event types
 
 Design Principles:
-    - SRP: Only handles vision result persistence
-    - DRY: Single implementation for storing vision results
+    - SRP: Only handles organizer agent result persistence
+    - DRY: Single implementation for storing organizer agent results
 """
 
 import json
@@ -32,8 +32,8 @@ MISSING_TABLE_SQLSTATE = "42P01"
 
 
 @dataclass
-class VisionStorageInput:
-    """Input data for storing vision results."""
+class OrganizerAgentStorageInput:
+    """Input data for storing organizer agent results."""
 
     poster_id: str
     vision_model: str
@@ -45,17 +45,17 @@ class VisionStorageInput:
     rejection_details: str | None = None
 
 
-class VisionResultStorage:
+class OrganizerAgentStorage:
     """
-    Service for persisting vision analysis results.
+    Service for persisting organizer agent analysis results.
 
-    Consolidates the duplicate INSERT/UPDATE logic for storing vision results
+    Consolidates the duplicate INSERT/UPDATE logic for storing organizer agent results
     in both successful and rejection cases.
     """
 
     def __init__(self, db_pool: asyncpg.Pool) -> None:
         """
-        Initialize vision storage service.
+        Initialize organizer agent storage service.
 
         @param db_pool: Database connection pool
         """
@@ -146,17 +146,17 @@ class VisionResultStorage:
 
     async def store(
         self,
-        input_data: VisionStorageInput,
+        input_data: OrganizerAgentStorageInput,
         *,
         conn: asyncpg.Connection | None = None,
     ) -> None:
         """
-        Store vision analysis result to database.
+        Store organizer agent analysis result to database.
 
         Handles both successful results and rejected posters.
         Uses UPSERT to update existing records if present.
 
-        @param input_data: Vision storage input data
+        @param input_data: Organizer agent storage input data
         """
         payload = self._prepare_storage_payload(input_data)
 
@@ -220,37 +220,37 @@ class VisionResultStorage:
                 f"❌ Rejection stored to vision_analysis table: {input_data.rejection_reason}"
             )
 
-    def _prepare_storage_payload(self, input_data: VisionStorageInput) -> dict[str, Any]:
-        vision_result = input_data.vision_result
-        poster_text = vision_result.get("poster_text", "")
-        entities = vision_result.get("entities", [])
-        events = vision_result.get("events", [])
-        vision_context = vision_result.get("vision_context", {})
-        event_type = vision_context.get("event_type")
+    def _prepare_storage_payload(self, input_data: OrganizerAgentStorageInput) -> dict[str, Any]:
+        organizer_result = input_data.vision_result
+        poster_text = organizer_result.get("poster_text", "")
+        entities = organizer_result.get("entities", [])
+        events = organizer_result.get("events", [])
+        organizer_context = organizer_result.get("vision_context", {})
+        event_type = organizer_context.get("event_type")
 
         return {
-            "vision_result_json": json.dumps(vision_result),
+            "vision_result_json": json.dumps(organizer_result),
             "poster_text": poster_text,
             "entities_json": json.dumps(entities),
             "events_json": json.dumps(events),
-            "vision_context_json": json.dumps(vision_context),
+            "vision_context_json": json.dumps(organizer_context),
             "event_type": event_type,
         }
 
     async def store_and_reject_poster(
         self,
-        input_data: VisionStorageInput,
+        input_data: OrganizerAgentStorageInput,
         poster_repo: Any,
     ) -> None:
         """
-        Store vision result and mark poster as rejected.
+        Store organizer agent result and mark poster as rejected.
 
         Convenience method that combines storage and status update.
 
-        @param input_data: Vision storage input data (should have is_safe=False)
+        @param input_data: Organizer agent storage input data (should have is_safe=False)
         @param poster_repo: Poster repository for status update
         """
-        # Store vision result with rejection info
+        # Store organizer agent result with rejection info
         await self.store(input_data)
 
         # Update poster status to rejected

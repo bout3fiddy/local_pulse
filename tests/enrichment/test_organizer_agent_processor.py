@@ -1,15 +1,15 @@
 """
-Test Suite for VisionProcessor Service
+Test Suite for OrganizerAgentProcessor Service
 
 Purpose:
-    Tests the business logic in VisionProcessor, specifically:
+    Tests the business logic in OrganizerAgentProcessor, specifically:
     - Image path handling (GCS, HTTP, local)
-    - VisionAnalysisResult dataclass construction
+    - OrganizerAgentResult dataclass construction
     - Vision analysis orchestration behavior
 
 Design Decisions:
     - Response parsing is tested in test_response_parser.py (avoid duplication)
-    - Tests focus on VisionProcessor's orchestration responsibilities
+    - Tests focus on OrganizerAgentProcessor's orchestration responsibilities
     - Private method tests retained for path conversion (critical behavior)
 
 These tests focus on pure business logic (no external API calls).
@@ -20,13 +20,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from local_pulse.pipeline.enrichment.enrichment.response_parser import ResponseParseError, ResponseParser
-from local_pulse.pipeline.enrichment.prompts.vision_prompt_template import VISION_SCHEMA_VERSION
-from local_pulse.pipeline.enrichment.services.vision_processor import (
+from local_pulse.pipeline.enrichment.prompts.organizer_agent_prompt_template import ORGANIZER_AGENT_SCHEMA_VERSION
+from local_pulse.pipeline.enrichment.services.organizer_agent_processor import (
     GCS_PUBLIC_URL_PREFIX,
     GCS_URI_PREFIX,
-    VisionAnalysisResult,
-    VisionAnalyzeContext,
-    VisionProcessor,
+    OrganizerAgentResult,
+    OrganizerAgentContext,
+    OrganizerAgentProcessor,
 )
 
 
@@ -46,7 +46,7 @@ class TestImagePathHandling:
     @pytest.fixture
     def processor(self, mock_ingestor, response_parser):
         """Create processor with mock ingestor and response parser."""
-        return VisionProcessor(mock_ingestor, response_parser)
+        return OrganizerAgentProcessor(mock_ingestor, response_parser)
 
     def test_converts_gcs_uri_to_public_url(self, processor):
         """Should convert gs:// URIs to HTTPS public URLs."""
@@ -85,14 +85,14 @@ class TestImagePathHandling:
         assert result == str(test_file)
 
 
-class TestVisionAnalysisResult:
-    """Test VisionAnalysisResult dataclass."""
+class TestOrganizerAgentResult:
+    """Test OrganizerAgentResult dataclass."""
 
     def test_success_result_construction(self):
         """Should construct successful result."""
         vision_data = {"event": "Test", "entities": []}
 
-        result = VisionAnalysisResult(
+        result = OrganizerAgentResult(
             success=True,
             vision_result=vision_data,
             processing_time=1.5,
@@ -104,25 +104,25 @@ class TestVisionAnalysisResult:
         assert result.error is None
 
 
-class TestVisionProcessorAnalyze:
-    """Tests for VisionProcessor.analyze behavior."""
+class TestOrganizerAgentProcessorAnalyze:
+    """Tests for OrganizerAgentProcessor.analyze behavior."""
 
     @pytest.fixture
     def processor(self):
         mock_ingestor = MagicMock()
         response_parser = MagicMock()
-        return VisionProcessor(mock_ingestor, response_parser)
+        return OrganizerAgentProcessor(mock_ingestor, response_parser)
 
     @pytest.mark.asyncio
     async def test_analyze_handles_empty_response(self, processor):
-        processor.response_parser.parse_vision_response.side_effect = ResponseParseError(
+        processor.response_parser.parse_organizer_agent_response.side_effect = ResponseParseError(
             "Empty response"
         )
 
         with (
             patch.object(processor, "_get_accessible_image_path", return_value="path.jpg"),
             patch(
-                "local_pulse.pipeline.enrichment.services.vision_processor.asyncio.to_thread",
+                "local_pulse.pipeline.enrichment.services.organizer_agent_processor.asyncio.to_thread",
                 new_callable=AsyncMock,
                 return_value="",
             ),
@@ -132,14 +132,14 @@ class TestVisionProcessorAnalyze:
 
     @pytest.mark.asyncio
     async def test_analyze_raises_on_invalid_json(self, processor):
-        processor.response_parser.parse_vision_response.side_effect = ResponseParseError(
+        processor.response_parser.parse_organizer_agent_response.side_effect = ResponseParseError(
             "Invalid JSON"
         )
 
         with (
             patch.object(processor, "_get_accessible_image_path", return_value="path.jpg"),
             patch(
-                "local_pulse.pipeline.enrichment.services.vision_processor.asyncio.to_thread",
+                "local_pulse.pipeline.enrichment.services.organizer_agent_processor.asyncio.to_thread",
                 new_callable=AsyncMock,
                 return_value="not-json",
             ),
@@ -150,12 +150,12 @@ class TestVisionProcessorAnalyze:
     @pytest.mark.asyncio
     async def test_analyze_returns_expected_entities(self, processor):
         expected = {"entities": [{"name": "Artist"}], "events": []}
-        processor.response_parser.parse_vision_response.return_value = expected
+        processor.response_parser.parse_organizer_agent_response.return_value = expected
 
         with (
             patch.object(processor, "_get_accessible_image_path", return_value="path.jpg"),
             patch(
-                "local_pulse.pipeline.enrichment.services.vision_processor.asyncio.to_thread",
+                "local_pulse.pipeline.enrichment.services.organizer_agent_processor.asyncio.to_thread",
                 new_callable=AsyncMock,
                 return_value="{\"entities\": []}",
             ),
@@ -166,12 +166,12 @@ class TestVisionProcessorAnalyze:
         assert result.vision_result is not None
         assert result.vision_result["entities"] == expected["entities"]
         assert result.vision_result["events"] == expected["events"]
-        assert result.vision_result["schema_version"] == VISION_SCHEMA_VERSION
+        assert result.vision_result["schema_version"] == ORGANIZER_AGENT_SCHEMA_VERSION
 
     @pytest.mark.asyncio
     async def test_analyze_forwards_context_to_ingestion(self, processor):
-        processor.response_parser.parse_vision_response.return_value = {"entities": [], "events": []}
-        context = VisionAnalyzeContext(
+        processor.response_parser.parse_organizer_agent_response.return_value = {"entities": [], "events": []}
+        context = OrganizerAgentContext(
             location_hint="Amsterdam",
             extra_context="Late-night techno",
             existing_event_types=("concert",),
@@ -184,7 +184,7 @@ class TestVisionProcessorAnalyze:
         with (
             patch.object(processor, "_get_accessible_image_path", return_value="path.jpg"),
             patch(
-                "local_pulse.pipeline.enrichment.services.vision_processor.asyncio.to_thread",
+                "local_pulse.pipeline.enrichment.services.organizer_agent_processor.asyncio.to_thread",
                 new_callable=AsyncMock,
                 return_value="{\"entities\": [], \"events\": []}",
             ) as to_thread_mock,
@@ -202,7 +202,7 @@ class TestVisionProcessorAnalyze:
 
     def test_error_result_construction(self):
         """Should construct error result."""
-        result = VisionAnalysisResult(
+        result = OrganizerAgentResult(
             success=False,
             error="Image file not found: /path/to/image.jpg",
         )
@@ -213,7 +213,7 @@ class TestVisionProcessorAnalyze:
 
     def test_default_values(self):
         """Should have correct default values."""
-        result = VisionAnalysisResult(success=True)
+        result = OrganizerAgentResult(success=True)
 
         assert result.vision_result is None
         assert result.processing_time == 0.0

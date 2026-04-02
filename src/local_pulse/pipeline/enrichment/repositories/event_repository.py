@@ -48,7 +48,7 @@ class EventRepository(BaseRepository):
     Repository for event database operations.
 
     Handles:
-    - Storing events from vision analysis
+    - Storing events from organizer agent analysis
     - Date normalization and parsing
     - Pricing normalization
     - Multi-day event handling
@@ -73,11 +73,11 @@ class EventRepository(BaseRepository):
         conn: asyncpg.Connection | None = None,
     ) -> int:
         """
-        Store extracted events from vision analysis to events table.
+        Store extracted events from organizer agent analysis to events table.
 
         @param poster_id: UUID of poster
         @type poster_id: str
-        @param events: List of event dicts from vision analysis
+        @param events: List of event dicts from organizer agent analysis
         @type events: list[dict[str, Any]]
         @return: Number of event records created
         @rtype: int
@@ -140,7 +140,7 @@ class EventRepository(BaseRepository):
 
         @param conn: Database connection
         @param poster_id: UUID of poster
-        @param event: Event dict from vision analysis
+        @param event: Event dict from organizer agent analysis
         """
         normalized = self._normalize_event(event)
         datetimes_to_store = normalized.parsed_datetimes[:5]

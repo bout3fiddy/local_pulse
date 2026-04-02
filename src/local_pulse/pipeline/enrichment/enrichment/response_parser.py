@@ -18,8 +18,8 @@ from typing import Any, TypeAlias, cast
 from local_pulse.pipeline.enrichment.constants import CODE_BLOCK_MIN_LINES
 from local_pulse.pipeline.enrichment.utils.json_utils import safe_json_loads
 from local_pulse.pipeline.enrichment.utils.llm_schema import (
-    log_vision_anomalies,
-    normalize_vision_response,
+    log_organizer_agent_anomalies,
+    normalize_organizer_agent_response,
 )
 from local_pulse.pipeline.enrichment.utils.metrics import increment_metric
 
@@ -126,31 +126,31 @@ class ResponseParser:
             return cast(list[dict[str, Any]], result)
         return None
 
-    def parse_vision_response(self, response: str) -> dict[str, Any]:
+    def parse_organizer_agent_response(self, response: str) -> dict[str, Any]:
         """
-        Parse vision analysis response containing JSON.
+        Parse organizer agent analysis response containing JSON.
 
         Handles both ```json ... ``` code blocks and plain JSON objects.
         Uses regex to extract JSON from code blocks or directly from response.
 
-        @param response: Raw LLM vision analysis response
+        @param response: Raw LLM organizer agent analysis response
         @type response: str
-        @return: Parsed vision analysis result
+        @return: Parsed organizer agent analysis result
         @rtype: dict[str, Any]
         @raises ResponseParseError: If response cannot be parsed as JSON
         """
         json_str = _extract_json_candidate(response, JSON_OBJECT_PATTERNS)
         if json_str is None:
-            logger.warning("No JSON found in vision response")
+            logger.warning("No JSON found in organizer agent response")
             increment_metric("invalid_json")
-            raise ResponseParseError("No JSON found in vision response")
+            raise ResponseParseError("No JSON found in organizer agent response")
 
         result = safe_json_loads(json_str)
         if result is None:
-            logger.error("Failed to parse vision JSON")
+            logger.error("Failed to parse organizer agent JSON")
             logger.debug(f"Response: {response[:500]}")
             increment_metric("invalid_json")
-            raise ResponseParseError("Invalid JSON in vision response")
-        normalized = normalize_vision_response(result)
-        log_vision_anomalies(normalized)
+            raise ResponseParseError("Invalid JSON in organizer agent response")
+        normalized = normalize_organizer_agent_response(result)
+        log_organizer_agent_anomalies(normalized)
         return normalized

@@ -86,7 +86,7 @@ class EnrichmentDomain(BaseModel):
     multimodal_model: str | None
     copywriter_max_tokens: int
     scraper_max_tokens: int
-    vision_max_tokens: int
+    organizer_agent_max_tokens: int
     openrouter_max_retries: int
     openrouter_retry_backoff_base_seconds: float
     openrouter_retry_backoff_max_seconds: float

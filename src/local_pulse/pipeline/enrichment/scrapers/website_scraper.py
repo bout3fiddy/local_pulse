@@ -6,7 +6,7 @@ Purpose:
     and LLM-based content synthesis for event context enrichment.
 
     Used by:
-    - detection_vision_worker: Scrape poster-linked websites
+    - detection_organizer_agent_worker: Scrape poster-linked websites
     - enrichment providers: Scrape entity-specific websites
 
 Critical Features:

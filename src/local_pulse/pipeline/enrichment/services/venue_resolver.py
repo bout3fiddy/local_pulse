@@ -201,7 +201,7 @@ class VenueResolver:
         location_hint: str | None,
     ) -> dict[str, Any] | None:
         """
-        Fallback venue extraction when vision analysis doesn't find a venue.
+        Fallback venue extraction when organizer agent analysis doesn't find a venue.
 
         Delegates to VenueFinder for the actual extraction logic.
 

@@ -78,7 +78,7 @@ def mock_repository() -> MagicMock:
         return_value="# Test Context Document\n\nEvent details here."
     )
     repo.load_poster_region = AsyncMock(return_value=None)
-    repo.load_vision_data = AsyncMock(
+    repo.load_organizer_agent_data = AsyncMock(
         return_value=(
             [{"title": "Test Event", "performers": ["Artist 1"]}],
             [{"name": "Artist 1", "entity_type": "musical_performer"}],
@@ -398,7 +398,7 @@ class TestCopywriterAgentWrite:
         assert len(call_kwargs.kwargs["entities_data"]) == 1
         assert call_kwargs.kwargs["entities_data"][0]["name"] == "Artist 1"
         # Verify the search blob was built from upstream vision data
-        mock_repository.load_vision_data.assert_called_once_with("test-poster-123")
+        mock_repository.load_organizer_agent_data.assert_called_once_with("test-poster-123")
         mock_repository.load_venue_data.assert_called_once_with("test-poster-123")
 
     @pytest.mark.asyncio

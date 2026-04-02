@@ -2,7 +2,7 @@
 Deep Enrichment Processor - Stage 3 of the 3-Stage Pipeline (Entity Enrichment)
 
 Purpose:
-    Enriches the Top 5 entities (ranked by vision's importance_score) with:
+    Enriches the Top 5 entities (ranked by organizer agent's importance_score) with:
     - Entity cache lookup (enrich once, never more)
     - Extensible provider-based enrichment (SoundCloud, future providers)
     - Quality filtering (LLM-as-judge approach)
@@ -10,7 +10,7 @@ Purpose:
     This stage stores enriched entity metadata for later runtime use.
 
 Architecture:
-    1. Load vision data (entities with importance_score)
+    1. Load organizer agent data (entities with importance_score)
     2. Filter out venues (handled by Google Places in Stage 2)
     3. Sort by importance_score, take top 5
     4. For each entity: check cache → enrich via providers if miss → store to cache
@@ -348,13 +348,13 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         """
         stage = self.stage_name
 
-        # Step 1: Load vision data and poster metadata
-        vision_data = await self._load_vision_data(poster_id)
-        if not vision_data:
+        # Step 1: Load organizer agent data and poster metadata
+        organizer_data = await self._load_organizer_agent_data(poster_id)
+        if not organizer_data:
             return DeepEnrichmentResult(
                 success=False,
                 poster_id=poster_id,
-                error="No vision data found - run Stage 2 first",
+                error="No organizer agent data found - run Stage 2 first",
             )
 
         poster_metadata = await self._load_poster_metadata(poster_id)
@@ -366,7 +366,7 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
             )
 
         search_context, event_location, event_title, performers = self._extract_event_context(
-            vision_data
+            organizer_data
         )
 
         # Extract region from location_hint for cache partitioning
@@ -378,7 +378,7 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         # Step 2: Get top entities (excluding venues)
         # Per architecture: LLM should rank entities, but we use vision's importance_score
         # which is already a ranking based on visual prominence
-        entities = vision_data["entities"]
+        entities = organizer_data["entities"]
         top_entities = self._select_top_entities(
             entities,
             event_title=event_title,
@@ -426,7 +426,7 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
     def _extract_event_context(
         self, vision_data: dict[str, Any]
     ) -> tuple[str, str | None, str, list[Any]]:
-        """Extract search context, location, title, and performers from vision data."""
+        """Extract search context, location, title, and performers from organizer agent data."""
         vision_context = vision_data.get("vision_context", {})
         search_context = vision_context.get("search_context", "")
 
@@ -461,13 +461,13 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
 
         return top_entities
 
-    async def _load_vision_data(self, poster_id: str) -> dict[str, Any] | None:
+    async def _load_organizer_agent_data(self, poster_id: str) -> dict[str, Any] | None:
         """
-        Load vision analysis data from database.
+        Load organizer agent analysis data from database.
 
         @param poster_id: UUID of poster
         @type poster_id: str
-        @return: Vision data dict or None
+        @return: Organizer agent data dict or None
         @rtype: Optional[Dict[str, Any]]
         """
         query = """

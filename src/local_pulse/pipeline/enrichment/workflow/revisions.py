@@ -12,9 +12,13 @@ from local_pulse.pipeline.enrichment.workflow.types import StepKey
 _STEP_SPEC_FIELDS: dict[StepKey, tuple[str, ...]] = {
     StepKey.CAPTURE_SOURCE_SNAPSHOT: ("workflow_version", "source_snapshot_revision"),
     StepKey.BUILD_SCRAPE_BUNDLE: ("workflow_version", "scrape_revision"),
-    StepKey.RUN_VISION: ("workflow_version", "vision_revision"),
+    StepKey.RUN_ORGANIZER_AGENT: ("workflow_version", "organizer_agent_revision"),
     StepKey.RUN_MODERATION: ("workflow_version", "moderation_revision"),
-    StepKey.EXTRACT_EVENT_SET: ("workflow_version", "vision_revision", "moderation_revision"),
+    StepKey.EXTRACT_EVENT_SET: (
+        "workflow_version",
+        "organizer_agent_revision",
+        "moderation_revision",
+    ),
     StepKey.BUILD_CONTEXT_DOCUMENT: ("workflow_version", "context_revision"),
     StepKey.RESOLVE_VENUE: ("workflow_version", "venue_revision"),
     StepKey.ASSEMBLE_PRE_ENRICHMENT_BUNDLE: (

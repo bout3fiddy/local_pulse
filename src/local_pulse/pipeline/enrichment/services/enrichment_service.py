@@ -76,9 +76,9 @@ class PipelineResult:
         }
 
         # Add timing for each completed stage
-        if PipelineStage.VISION_ANALYSIS in self.stage_results:
+        if PipelineStage.ORGANIZER_AGENT_ANALYSIS in self.stage_results:
             result["vision_time"] = self.stage_results[
-                PipelineStage.VISION_ANALYSIS
+                PipelineStage.ORGANIZER_AGENT_ANALYSIS
             ].processing_time
 
         if PipelineStage.ENTITY_ENRICHMENT in self.stage_results:
@@ -97,7 +97,7 @@ class PipelineResult:
             for stage in [
                 PipelineStage.COPYWRITING,
                 PipelineStage.ENTITY_ENRICHMENT,
-                PipelineStage.VISION_ANALYSIS,
+                PipelineStage.ORGANIZER_AGENT_ANALYSIS,
             ]:
                 if stage in self.stage_results and not self.stage_results[stage].success:
                     result["stage"] = stage.value
@@ -167,15 +167,15 @@ class EnrichmentService:
 
     def _get_pre_enrichment_processor(self) -> Any:
         """Get or create PreEnrichmentProcessor via composition-root wiring."""
-        if PipelineStage.VISION_ANALYSIS not in self._processor_cache:
+        if PipelineStage.ORGANIZER_AGENT_ANALYSIS not in self._processor_cache:
             from local_pulse.pipeline.enrichment.wiring import (
                 build_pre_enrichment_processor,
             )
 
-            self._processor_cache[PipelineStage.VISION_ANALYSIS] = build_pre_enrichment_processor(
-                self.db_pool, self.config
+            self._processor_cache[PipelineStage.ORGANIZER_AGENT_ANALYSIS] = (
+                build_pre_enrichment_processor(self.db_pool, self.config)
             )
-        return self._processor_cache[PipelineStage.VISION_ANALYSIS]
+        return self._processor_cache[PipelineStage.ORGANIZER_AGENT_ANALYSIS]
 
     def _get_deep_enrichment_processor(self) -> Any:
         """Get or create DeepEnrichmentProcessor via composition-root wiring."""
@@ -206,7 +206,7 @@ class EnrichmentService:
         Run the full enrichment pipeline for a poster.
 
         Executes stages in order:
-        1. Vision Analysis & Context Building
+        1. Organizer Agent Analysis & Context Building
         2. Entity Enrichment
         3. Copywriting
 
@@ -216,7 +216,7 @@ class EnrichmentService:
         stages = self._build_pipeline_stages()
         return await self._run_pipeline_stages(poster_id, stages)
 
-    async def _run_vision_analysis_stage(self, poster_id: str) -> Any:
+    async def _run_organizer_agent_analysis_stage(self, poster_id: str) -> Any:
         return await self._get_pre_enrichment_processor().process(poster_id)
 
     async def _run_entity_enrichment_stage(self, poster_id: str) -> Any:
@@ -232,8 +232,8 @@ class EnrichmentService:
     def _build_pipeline_stages(self) -> list[PipelineStageConfig]:
         return [
             PipelineStageConfig(
-                stage=PipelineStage.VISION_ANALYSIS,
-                runner=self._run_vision_analysis_stage,
+                stage=PipelineStage.ORGANIZER_AGENT_ANALYSIS,
+                runner=self._run_organizer_agent_analysis_stage,
             ),
             PipelineStageConfig(
                 stage=PipelineStage.ENTITY_ENRICHMENT,
@@ -336,7 +336,7 @@ class EnrichmentService:
         for stage in [
             PipelineStage.COPYWRITING,
             PipelineStage.ENTITY_ENRICHMENT,
-            PipelineStage.VISION_ANALYSIS,
+            PipelineStage.ORGANIZER_AGENT_ANALYSIS,
         ]:
             stage_result = result.stage_results.get(stage)
             if stage_result and not stage_result.success:

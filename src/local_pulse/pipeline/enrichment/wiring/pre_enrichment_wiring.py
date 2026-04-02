@@ -37,21 +37,25 @@ def build_pre_enrichment_processor(
     from local_pulse.pipeline.enrichment.pre_enrichment import PreEnrichmentProcessor
     from local_pulse.pipeline.enrichment.repositories import EventRepository, PosterRepository
     from local_pulse.pipeline.enrichment.services.content_moderator import ContentModerator
+    from local_pulse.pipeline.enrichment.services.organizer_agent_processor import (
+        OrganizerAgentProcessor,
+    )
+    from local_pulse.pipeline.enrichment.services.organizer_agent_storage import (
+        OrganizerAgentStorage,
+    )
     from local_pulse.pipeline.enrichment.services.venue_resolver import VenueResolver
-    from local_pulse.pipeline.enrichment.services.vision_processor import VisionProcessor
-    from local_pulse.pipeline.enrichment.services.vision_storage import VisionResultStorage
     from local_pulse.shared.image_ingestor import ImageIngestor
 
     # --- repositories ---
     poster_repo = PosterRepository(db_pool)
     event_repo = EventRepository(db_pool)
 
-    # --- vision ---
+    # --- organizer agent ---
     image_ingestor = ImageIngestor(
         api_key=config.openrouter_api_key,
         model=config.multimodal_model,
     )
-    vision_processor = VisionProcessor(image_ingestor)
+    organizer_processor = OrganizerAgentProcessor(image_ingestor)
 
     # --- content moderation ---
     content_moderator = ContentModerator()
@@ -64,16 +68,16 @@ def build_pre_enrichment_processor(
         logger.info("Google Places key not configured; venue resolution disabled")
     venue_resolver = VenueResolver(db_pool, places_extractor)
 
-    # --- vision storage ---
-    vision_storage = VisionResultStorage(db_pool)
+    # --- organizer agent storage ---
+    organizer_storage = OrganizerAgentStorage(db_pool)
 
     return PreEnrichmentProcessor(
         db_pool,
         config,
         poster_repo=poster_repo,
         event_repo=event_repo,
-        vision_processor=vision_processor,
+        organizer_processor=organizer_processor,
         content_moderator=content_moderator,
         venue_resolver=venue_resolver,
-        vision_storage=vision_storage,
+        organizer_storage=organizer_storage,
     )

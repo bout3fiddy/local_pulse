@@ -11,7 +11,7 @@ Architecture:
     2. Send to LLM with structured JSON prompt
     3. Parse JSON response into CopywriterOutput models
     4. Store structured data to events + entities tables
-    5. Build search_blob from upstream vision data
+    5. Build search_blob from upstream organizer agent data
     6. Update poster status to "compiled"
 """
 
@@ -200,27 +200,29 @@ class CopywriterAgent:
         poster_id: str,
         structured_output: CopywriterOutput,
     ) -> dict[str, Any]:
-        """Build search_blob from upstream vision data + structured output."""
-        events, entities, vision_context = await self.repository.load_vision_data(poster_id)
+        """Build search_blob from upstream organizer agent data + structured output."""
+        events, entities, organizer_context = await self.repository.load_organizer_agent_data(
+            poster_id
+        )
         venue_data = await self.repository.load_venue_data(poster_id)
 
-        vision_result: dict[str, Any] = {}
+        organizer_payload: dict[str, Any] = {}
         if events is not None:
-            vision_result["events"] = events if isinstance(events, list) else []
+            organizer_payload["events"] = events if isinstance(events, list) else []
         if entities is not None:
-            vision_result["entities"] = entities if isinstance(entities, list) else []
-        if vision_context is not None:
-            vision_result["vision_context"] = (
-                vision_context if isinstance(vision_context, dict) else {}
+            organizer_payload["entities"] = entities if isinstance(entities, list) else []
+        if organizer_context is not None:
+            organizer_payload["vision_context"] = (
+                organizer_context if isinstance(organizer_context, dict) else {}
             )
 
         payload = build_indexing_payload(
-            vision_result=vision_result,
+            vision_result=organizer_payload,
             venue_data=venue_data if isinstance(venue_data, dict) else None,
         )
 
         # Merge copywriter-refined data into the payload so search_blob
-        # reflects the final copy, not just pre-enrichment vision data.
+        # reflects the final copy, not just pre-enrichment organizer agent data.
         refined = structured_output.event
         payload = replace(
             payload,

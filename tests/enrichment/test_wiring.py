@@ -78,7 +78,7 @@ def mock_config() -> MagicMock:
     config.google_places_api_key = None
     config.entity_cache_ttl_days = 30
     config.batch_size = 10
-    config.vision_max_tokens = 4096
+    config.organizer_agent_max_tokens = 4096
     config.scraper_max_tokens = 4096
     config.copywriter_max_tokens = 4096
     config.soundcloud_timeout_seconds = 15
@@ -125,10 +125,10 @@ class TestPreEnrichmentWiring:
 
         processor = build_pre_enrichment_processor(mock_db_pool, mock_config)
 
-        assert processor.vision_processor is not None
+        assert processor.organizer_processor is not None
         assert processor.content_moderator is not None
         assert processor.venue_resolver is not None
-        assert processor.vision_storage is not None
+        assert processor.organizer_storage is not None
 
 
 class TestPreEnrichmentProcessorDIP:

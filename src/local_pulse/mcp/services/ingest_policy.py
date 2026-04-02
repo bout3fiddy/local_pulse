@@ -93,16 +93,16 @@ def cached_ingest_directives_payload() -> dict[str, Any]:
         ],
         "quality_gates": {
             "fatal_blockers": [
-                "missing_vision_events",
+                "missing_organizer_events",
                 "screenshot_media_disallowed",
-                "invalid_vision_result_schema",
-                "insufficient_vision_evidence",
+                "invalid_organizer_result_schema",
+                "insufficient_organizer_evidence",
                 "missing_event_source",
                 "invalid_research_payload",
                 "unsafe_source_url",
             ],
             "warnings": [
-                "vision_source_not_event_related",
+                "organizer_source_not_event_related",
             ],
         },
         "guidance": {

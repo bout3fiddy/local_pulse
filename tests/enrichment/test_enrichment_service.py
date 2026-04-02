@@ -70,8 +70,8 @@ class TestPipelineResult:
     def test_total_time_calculation(self) -> None:
         """Total time should sum all stage times."""
         result = PipelineResult(poster_id="test-123", success=True)
-        result.stage_results[PipelineStage.VISION_ANALYSIS] = StageResult(
-            stage=PipelineStage.VISION_ANALYSIS,
+        result.stage_results[PipelineStage.ORGANIZER_AGENT_ANALYSIS] = StageResult(
+            stage=PipelineStage.ORGANIZER_AGENT_ANALYSIS,
             success=True,
             processing_time=2.5,
         )
@@ -92,8 +92,8 @@ class TestPipelineResult:
     def test_to_dict_success(self) -> None:
         """to_dict should include all timing info on success."""
         result = PipelineResult(poster_id="test-123", success=True)
-        result.stage_results[PipelineStage.VISION_ANALYSIS] = StageResult(
-            stage=PipelineStage.VISION_ANALYSIS,
+        result.stage_results[PipelineStage.ORGANIZER_AGENT_ANALYSIS] = StageResult(
+            stage=PipelineStage.ORGANIZER_AGENT_ANALYSIS,
             success=True,
             processing_time=1.5,
         )
@@ -126,8 +126,8 @@ class TestPipelineResult:
             success=False,
             final_error="Vision analysis failed",
         )
-        result.stage_results[PipelineStage.VISION_ANALYSIS] = StageResult(
-            stage=PipelineStage.VISION_ANALYSIS,
+        result.stage_results[PipelineStage.ORGANIZER_AGENT_ANALYSIS] = StageResult(
+            stage=PipelineStage.ORGANIZER_AGENT_ANALYSIS,
             success=False,
             error="Vision analysis failed",
         )
@@ -136,7 +136,7 @@ class TestPipelineResult:
 
         assert d["success"] is False
         assert d["error"] == "Vision analysis failed"
-        assert d["stage"] == "vision_analysis"
+        assert d["stage"] == "organizer_agent_analysis"
 
 
 class TestStageResult:
@@ -144,7 +144,7 @@ class TestStageResult:
 
     def test_default_values(self) -> None:
         """Default values should be correctly initialized."""
-        result = StageResult(stage=PipelineStage.VISION_ANALYSIS, success=True)
+        result = StageResult(stage=PipelineStage.ORGANIZER_AGENT_ANALYSIS, success=True)
 
         assert result.processing_time == 0.0
         assert result.error is None
@@ -203,7 +203,7 @@ class TestEnrichmentServicePipeline:
 
         assert result.success is True
         assert len(result.stages_completed) == 3
-        assert PipelineStage.VISION_ANALYSIS in result.stages_completed
+        assert PipelineStage.ORGANIZER_AGENT_ANALYSIS in result.stages_completed
         assert PipelineStage.ENTITY_ENRICHMENT in result.stages_completed
         assert PipelineStage.COPYWRITING in result.stages_completed
         assert result.final_error is None
@@ -256,7 +256,7 @@ class TestEnrichmentServicePipeline:
 
         assert result.success is False
         assert len(result.stages_completed) == 1
-        assert PipelineStage.VISION_ANALYSIS in result.stages_completed
+        assert PipelineStage.ORGANIZER_AGENT_ANALYSIS in result.stages_completed
         assert result.final_error == "Entity enrichment failed"
 
     @pytest.mark.asyncio
@@ -372,7 +372,7 @@ class TestPipelineStageEnum:
 
     def test_stage_values(self) -> None:
         """Stage enum values should match expected strings."""
-        assert PipelineStage.VISION_ANALYSIS.value == "vision_analysis"
+        assert PipelineStage.ORGANIZER_AGENT_ANALYSIS.value == "organizer_agent_analysis"
         assert PipelineStage.ENTITY_ENRICHMENT.value == "entity_enrichment"
         assert PipelineStage.COPYWRITING.value == "copywriting"
 
@@ -394,13 +394,13 @@ class TestExecuteStage:
             return MockProcessorResult(success=True, processing_time=2.5)
 
         result = await enrichment_service._execute_stage(
-            PipelineStage.VISION_ANALYSIS,
+            PipelineStage.ORGANIZER_AGENT_ANALYSIS,
             "test-poster-123",
             mock_process(),
         )
 
         assert result.success is True
-        assert result.stage == PipelineStage.VISION_ANALYSIS
+        assert result.stage == PipelineStage.ORGANIZER_AGENT_ANALYSIS
         assert result.processing_time == 2.5
         assert result.error is None
         assert result.metadata == {}
@@ -459,14 +459,14 @@ class TestExecuteStage:
             raise RuntimeError("Unexpected explosion")
 
         result = await enrichment_service._execute_stage(
-            PipelineStage.VISION_ANALYSIS,
+            PipelineStage.ORGANIZER_AGENT_ANALYSIS,
             "test-poster-123",
             mock_process(),
         )
 
         assert result.success is False
         assert "Unexpected explosion" in str(result.error)
-        assert result.stage == PipelineStage.VISION_ANALYSIS
+        assert result.stage == PipelineStage.ORGANIZER_AGENT_ANALYSIS
 
     @pytest.mark.asyncio
     async def test_execute_stage_works_for_vision_stage(
@@ -478,13 +478,13 @@ class TestExecuteStage:
             return MockProcessorResult(success=True, processing_time=1.0)
 
         result = await enrichment_service._execute_stage(
-            PipelineStage.VISION_ANALYSIS,
+            PipelineStage.ORGANIZER_AGENT_ANALYSIS,
             "test-123",
             mock_vision_process(),
         )
         assert result.success is True
         assert result.processing_time == 1.0
-        assert result.stage == PipelineStage.VISION_ANALYSIS
+        assert result.stage == PipelineStage.ORGANIZER_AGENT_ANALYSIS
 
     @pytest.mark.asyncio
     async def test_execute_stage_works_for_compilation_stage(
