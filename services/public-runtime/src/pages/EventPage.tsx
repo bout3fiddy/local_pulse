@@ -339,22 +339,20 @@ function EditableEmbed(props: {
       <div class="event-page-embed-toolbar">
         <button
           type="button"
-          class="event-page-btn-secondary"
-          style="height: 24px; padding: 0 8px; font-size: 10px; gap: 3px;"
+          class="event-page-embed-btn"
           onClick={() => {
             setEditing(true);
             setError(null);
           }}
         >
-          <span>Change</span>
+          Change
         </button>
         <button
           type="button"
-          class="event-page-btn-secondary"
-          style="height: 24px; padding: 0 8px; font-size: 10px; gap: 3px; color: #993006;"
+          class="event-page-embed-btn event-page-embed-btn--danger"
           onClick={() => props.onDelete(props.index)}
         >
-          <span>Remove</span>
+          Remove
         </button>
       </div>
       </Show>
@@ -721,6 +719,33 @@ function EntityRow(props: {
   );
 }
 
+/** Paste as plain text in contentEditable fields. */
+function handlePlainTextPaste(e: ClipboardEvent) {
+  e.preventDefault();
+  const text = e.clipboardData?.getData("text/plain") ?? "";
+  // Reject image-only pastes (screenshots) that carry no text
+  if (!text) return;
+  const sel = window.getSelection();
+  if (!sel?.rangeCount) return;
+  const range = sel.getRangeAt(0);
+  range.deleteContents();
+  range.insertNode(document.createTextNode(text));
+  range.collapse(false);
+  sel.removeAllRanges();
+  sel.addRange(range);
+  // Trigger input event so onInput handlers fire
+  (e.target as HTMLElement)?.dispatchEvent(
+    new Event("input", { bubbles: true }),
+  );
+}
+
+/** Block drag-and-drop of images/files into contentEditable fields */
+function handlePlainTextDrop(e: DragEvent) {
+  if (e.dataTransfer?.types.includes("Files")) {
+    e.preventDefault();
+  }
+}
+
 // ---- Entity Sheet (expanded entity detail) ----
 
 function EntitySheet(props: {
@@ -944,6 +969,13 @@ function EntitySheet(props: {
     return null;
   };
 
+  // Lock background scroll while sheet is open
+  const prevOverflow = document.body.style.overflow;
+  document.body.style.overflow = "hidden";
+  onCleanup(() => {
+    document.body.style.overflow = prevOverflow;
+  });
+
   const handleOverlayClick = (e: MouseEvent) => {
     if (e.target === e.currentTarget) props.onClose();
   };
@@ -1005,6 +1037,8 @@ function EntitySheet(props: {
               contentEditable={!!props.isEditing}
               classList={{ "event-page-editable": !!props.isEditing }}
               data-placeholder="Role"
+              onPaste={handlePlainTextPaste}
+              onDrop={handlePlainTextDrop}
               onFocus={(e) => {
                 originalRoleRef = e.currentTarget.textContent ?? "";
               }}
@@ -1075,6 +1109,8 @@ function EntitySheet(props: {
               data-placeholder={
                 NAME_PLACEHOLDER_MAP[selectedType()] ?? `${selectedType()} name`
               }
+              onPaste={handlePlainTextPaste}
+              onDrop={handlePlainTextDrop}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
@@ -1112,6 +1148,8 @@ function EntitySheet(props: {
                 class="entity-sheet-description entity-sheet-description-editable"
                 contentEditable={true}
                 data-placeholder="Add a description..."
+                onPaste={handlePlainTextPaste}
+                onDrop={handlePlainTextDrop}
                 onFocus={(e) => {
                   originalEntityDescRef = e.currentTarget.innerText;
                 }}
@@ -1354,22 +1392,20 @@ function EntitySheet(props: {
                   <div class="event-page-embed-toolbar">
                     <button
                       type="button"
-                      class="event-page-btn-secondary"
-                      style="height: 24px; padding: 0 8px; font-size: 10px; gap: 3px;"
+                      class="event-page-embed-btn"
                       onClick={() => {
                         setEmbedEditing(true);
                         setEmbedInputError(null);
                       }}
                     >
-                      <span>Change</span>
+                      Change
                     </button>
                     <button
                       type="button"
-                      class="event-page-btn-secondary"
-                      style="height: 24px; padding: 0 8px; font-size: 10px; gap: 3px; color: #993006;"
+                      class="event-page-embed-btn event-page-embed-btn--danger"
                       onClick={handleEntityEmbedRemove}
                     >
-                      <span>Remove</span>
+                      Remove
                     </button>
                   </div>
                 </Show>
@@ -2545,6 +2581,8 @@ function EventPage() {
                   class="event-page-title"
                   contentEditable={editSession.isEditing()}
                   classList={{ "event-page-editable": editSession.isEditing() }}
+                  onPaste={handlePlainTextPaste}
+                  onDrop={handlePlainTextDrop}
                   onFocus={(e) => {
                     originalTitleRef = e.currentTarget.textContent ?? "";
                   }}
@@ -2717,6 +2755,8 @@ function EventPage() {
                     class="event-page-description event-page-editable"
                     contentEditable={true}
                     data-placeholder="Add event description..."
+                    onPaste={handlePlainTextPaste}
+                    onDrop={handlePlainTextDrop}
                     onFocus={(e) => {
                       originalDescriptionRef = e.currentTarget.innerText;
                     }}
@@ -2922,6 +2962,8 @@ function EventPage() {
                       class="event-page-about-editor event-page-editable"
                       contentEditable={true}
                       data-placeholder="Add more details about this event..."
+                      onPaste={handlePlainTextPaste}
+                      onDrop={handlePlainTextDrop}
                       onInput={(e) => {
                         const text = e.currentTarget.innerText.trim();
                         const paragraphs = text
