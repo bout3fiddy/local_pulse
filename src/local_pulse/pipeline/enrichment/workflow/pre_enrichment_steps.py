@@ -58,8 +58,8 @@ class PreEnrichmentWorkflow:
             status_updater=StatusUpdater(db_pool),
             event_repository=self._processor.event_repo,
             venue_resolver=self._processor.venue_resolver,
-            vision_storage=self._processor.organizer_storage,
-            vision_model=config.multimodal_model,
+            organizer_storage=self._processor.organizer_storage,
+            organizer_model=config.multimodal_model,
         )
 
     async def run(self, poster_id: str) -> PreEnrichmentArtifacts:
