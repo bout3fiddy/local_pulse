@@ -17,6 +17,7 @@ import {
 } from "./lib/credentials";
 import { loginWithToken } from "./lib/login";
 import { exitCodeForError, printError } from "./lib/output";
+import { auditResearchPayload, formatAuditFindings } from "./lib/research-audit";
 import { readResearchPayload } from "./lib/research-reader";
 import {
   generateResearchSkeleton,
@@ -189,6 +190,19 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   }
 
   const payload = await readResearchPayload(researchPath);
+  const jsonOutput = hasOption(parsed, "json");
+
+  const audit = auditResearchPayload(payload);
+  if (!audit.pass) {
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify({ audit_failed: true, findings: audit.findings })}\n`);
+    } else {
+      process.stderr.write(formatAuditFindings(audit.findings));
+    }
+    process.exitCode = 1;
+    return;
+  }
+
   const mapped = mapResearchToUploadFields(payload);
   const stitched = stitchResearchContext(payload);
   const explicitContext = readStringOption(parsed, "context");
@@ -197,7 +211,6 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   const apiUrl = await resolveApiUrl();
   const dryRun = hasOption(parsed, "dry-run");
   const force = hasOption(parsed, "force");
-  const jsonOutput = hasOption(parsed, "json");
   const token = dryRun ? "" : await requireToken();
 
   const uploadOptions = {
@@ -525,21 +538,34 @@ Research payload:
   The payload is JSON with five top-level sections. All are optional,
   but richer research produces much better event listings.
 
+  Research guidance:
+  The source URL is a starting point, not the finish line. After extracting
+  what the page provides, search the web to fill gaps:
+  - For each featured person: search "{name}" to find their Instagram,
+    website, and background. Every person mentioned on the event page
+    should appear in featured[] with a type that fits (chef, DJ, host…).
+  - For the organizer: search "{name} instagram" and "{name} website".
+  - For the venue: search Google Maps for "{venue} {city}" and extract
+    the google_place_id from the URL.
+  - For additional URLs: search for the event on RA, Facebook, or the
+    venue's own website.
+
   Quality checklist (aim to fill as many as possible):
-  ✓ Performer socials: Instagram, Spotify, Bandcamp, SoundCloud, RA, website
+  ✓ Featured person socials: Instagram, website, Spotify, Bandcamp, RA
   ✓ Organizer socials: Instagram, website, RA promoter page
   ✓ Venue google_place_id (search Google Maps → share → extract place ID)
   ✓ Multiple event.urls: venue page, RA, Facebook event, artist page
   ✓ Embed URLs in context: Spotify album/track links, YouTube videos
-  ✓ Performer context: recent releases, labels, residencies, tour info
-  ✓ All support acts as separate performer entries
+  ✓ Featured person context: background, notable work, affiliations
+  ✓ All featured people as separate entries (support acts, guest chefs, co-hosts)
 
-  performers[]            Who is performing or presenting
-    .name                 Full name (required per performer)
-    .type                 What they are: "DJ", "band", "speaker", "visual artist"
-    .genre                Style or genre: "techno", "jazz", "stand-up comedy"
+  featured[]              Who is featured — performers, chefs, hosts, speakers
+    .name                 Full name (required per person)
+    .type                 Their role: "DJ", "chef", "band", "host", "speaker",
+                          "visual artist", "cook"
+    .genre                Style, genre, or cuisine: "techno", "jazz", "Kerala"
     .socials[]            Profile URLs: Instagram, RA, Bandcamp, personal site
-    .context              Anything else: bio, residencies, notable releases
+    .context              Anything else: bio, notable work, affiliations
 
   organizer               Who is putting on the event
     .name                 Collective, promoter, or brand name (required)
@@ -556,7 +582,8 @@ Research payload:
     .title                Event name
     .date                 ISO 8601 datetime (e.g. "2026-03-14T22:00:00+01:00")
     .type                 Kind of event: "club night", "festival", "exhibition",
-                          "workshop", "concert", "open air", "listening session"
+                          "workshop", "concert", "open air", "listening session",
+                          "pop-up dinner", "food event", "tasting", "market"
     .price                Ticket price info: "€15-25", "Free", "Sold out"
     .urls[]               Source pages: RA, venue site, Facebook event
     .ticket_url           Direct ticketing / purchase URL
