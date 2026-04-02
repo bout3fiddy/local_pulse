@@ -23,7 +23,7 @@ _STEP_SPEC_FIELDS: dict[StepKey, tuple[str, ...]] = {
     StepKey.RESOLVE_VENUE: ("workflow_version", "venue_revision"),
     StepKey.ASSEMBLE_PRE_ENRICHMENT_BUNDLE: (
         "workflow_version",
-        "vision_revision",
+        "organizer_agent_revision",
         "moderation_revision",
         "context_revision",
         "venue_revision",
