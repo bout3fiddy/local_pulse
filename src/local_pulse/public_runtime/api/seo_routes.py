@@ -248,7 +248,7 @@ def _render_event_page_html(metadata: dict[str, object], *, noindex: bool = Fals
     # CSS/JS) so social-media crawlers see them without parsing the full
     # document.  Fall back to </head> insertion if the comment is absent.
     if BASELINE_OG_COMMENT_REGEX.search(page_html):
-        return BASELINE_OG_COMMENT_REGEX.sub(snippet, page_html, count=1)
+        return BASELINE_OG_COMMENT_REGEX.sub(lambda _: snippet, page_html, count=1)
     return _insert_before_head_close(page_html, snippet)
 
 

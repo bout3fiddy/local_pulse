@@ -45,7 +45,7 @@ import DateBadge from "@/components/ui/DateBadge";
 import TodayBadge from "@/components/ui/TodayBadge";
 import { createTodayStatus } from "@/hooks/createTodayStatus";
 import PosterMediaGallery from "@/components/PosterMediaGallery";
-import ShareModal from "@/components/ShareModal";
+import { shareEventLink } from "@/utils/share";
 import CalendarModal from "@/components/CalendarModal";
 import LikeButton from "@/components/LikeButton";
 import { ErrorMessage, Spinner } from "@/components/ui";
@@ -1680,7 +1680,10 @@ function EventPage() {
   }>();
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
-  const [showShareModal, setShowShareModal] = createSignal(false);
+  const handleShare = () => {
+    const summary = eventSummary();
+    if (summary) void shareEventLink(summary);
+  };
   const [showCalendarModal, setShowCalendarModal] = createSignal(false);
   const [showMediaEditModal, setShowMediaEditModal] = createSignal(false);
   const [stagedMedia, setStagedMedia] = createSignal<PosterMedia[] | null>(
@@ -2918,7 +2921,7 @@ function EventPage() {
                     <button
                       type="button"
                       class="event-page-btn-secondary"
-                      onClick={() => setShowShareModal(true)}
+                      onClick={handleShare}
                     >
                       <ShareIcon />
                       <span>Share</span>
@@ -3217,11 +3220,6 @@ function EventPage() {
 
       {/* Modals */}
       <Show when={eventSummary()}>
-        <ShareModal
-          open={showShareModal()}
-          onOpenChange={setShowShareModal}
-          event={eventSummary()!}
-        />
         <CalendarModal
           open={showCalendarModal()}
           onOpenChange={setShowCalendarModal}

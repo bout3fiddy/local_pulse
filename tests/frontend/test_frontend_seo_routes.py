@@ -193,6 +193,51 @@ def test_render_event_page_html_places_og_tags_at_baseline_comment() -> None:
     assert og_pos < script_pos, "OG tags should be placed before JS/CSS in <head>"
 
 
+def test_render_event_page_html_json_ld_with_unicode_escapes_does_not_crash() -> None:
+    """JSON-LD containing \\u escape sequences must not crash re.sub replacement.
+
+    Regression: the snippet passed as a replacement string to re.sub contained
+    \\u003c from JSON-LD escaping, which Python 3.14 treated as an invalid
+    regex backreference (re.PatternError: bad escape \\u).
+    """
+    json_ld = (
+        '{"@context":"https://schema.org","@type":"Event",'
+        '"name":"Rock & Roll <Party>","url":"https://example.com/events/e/test/"}'
+    )
+    metadata = {
+        "title": "Rock & Roll <Party>",
+        "description": "A test event",
+        "canonical_url": "https://example.com/events/e/test/",
+        "image_url": "https://cdn.test/poster.jpg",
+        "image_width": 800,
+        "image_height": 1200,
+        "image_alt": "Event poster",
+        "event_datetime_iso": None,
+        "event_datetime_display": None,
+        "venue_name": None,
+        "venue_address": None,
+        "ticket_url": None,
+        "json_ld": json_ld,
+        "performers": [],
+    }
+    shell_html = (
+        "<!doctype html><html><head>"
+        "<!-- Baseline OG / Twitter tags (overridden by server-rendered event pages) -->"
+        '<meta property="og:type" content="website" />'
+        "</head><body></body></html>"
+    )
+    with patch(
+        "local_pulse.public_runtime.api.seo_routes._load_frontend_index_html",
+        return_value=shell_html,
+    ):
+        html_doc = _render_event_page_html(metadata)
+
+    # The escaped JSON-LD must appear in the output without crashing.
+    assert "\\u003c" in html_doc, "JSON-LD < should be escaped as \\u003c"
+    assert "\\u003e" in html_doc, "JSON-LD > should be escaped as \\u003e"
+    assert "\\u0026" in html_doc, "JSON-LD & should be escaped as \\u0026"
+
+
 def test_render_frontend_index_with_head_snippet_injects_content_before_head_close(
     tmp_path: Path,
 ) -> None:
