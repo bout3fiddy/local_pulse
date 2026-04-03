@@ -52,27 +52,25 @@ class ParsedResponse:
     generation_id: str
 
 
-class OpenRouterBaseModel(BaseModel):
-    """Shared OpenRouter response model configuration."""
-
+class OpenRouterMessage(BaseModel):
     model_config = ConfigDict(extra="ignore")
-
-
-class OpenRouterMessage(OpenRouterBaseModel):
     content: str | None = None
 
 
-class OpenRouterChoice(OpenRouterBaseModel):
+class OpenRouterChoice(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     message: OpenRouterMessage
 
 
-class OpenRouterUsage(OpenRouterBaseModel):
+class OpenRouterUsage(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_cost: float = 0.0
 
 
-class OpenRouterResponsePayload(OpenRouterBaseModel):
+class OpenRouterResponsePayload(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     id: str | None = None
     choices: list[OpenRouterChoice]
     usage: OpenRouterUsage = Field(default_factory=OpenRouterUsage)

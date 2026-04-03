@@ -21,8 +21,10 @@ from local_pulse.integrations.openrouter.client import (
     OpenRouterClient,
     OpenRouterConfigurationError,
     ParsedResponse,
-    RequestBuilder,
     ResponseParser,
+    build_headers,
+    build_multimodal_payload,
+    build_payload,
 )
 
 ASYNC_CONTENT = "Async response"
@@ -138,14 +140,12 @@ class TestResponseParser:
             parser.parse(response_data)
 
 
-class TestRequestBuilder:
-    """Tests for RequestBuilder class."""
+class TestRequestBuilderFunctions:
+    """Tests for module-level request builder functions."""
 
     def test_build_headers(self) -> None:
         """Headers should include authorization and content type."""
-        builder = RequestBuilder(api_key="test-api-key")
-
-        headers = builder.build_headers()
+        headers = build_headers(api_key="test-api-key")
 
         assert headers["Authorization"] == "Bearer test-api-key"
         assert headers["Content-Type"] == "application/json"
@@ -154,9 +154,7 @@ class TestRequestBuilder:
 
     def test_build_payload_basic(self) -> None:
         """Basic payload should include required fields."""
-        builder = RequestBuilder(api_key="test-key")
-
-        payload = builder.build_payload(
+        payload = build_payload(
             query="Test query",
             model="test-model",
             max_tokens=100,
@@ -171,9 +169,7 @@ class TestRequestBuilder:
 
     def test_build_payload_no_max_tokens(self) -> None:
         """max_tokens=None should omit the field."""
-        builder = RequestBuilder(api_key="test-key")
-
-        payload = builder.build_payload(
+        payload = build_payload(
             query="Test",
             model="test-model",
             max_tokens=None,
@@ -184,9 +180,7 @@ class TestRequestBuilder:
 
     def test_build_payload_includes_usage(self) -> None:
         """Payload should request usage data."""
-        builder = RequestBuilder(api_key="test-key")
-
-        payload = builder.build_payload(
+        payload = build_payload(
             query="Test",
             model="test-model",
             max_tokens=None,
@@ -299,7 +293,7 @@ class TestOpenRouterClientGenerateText:
         }
 
         with patch.object(client._session, "post", return_value=mock_response):
-            with patch.object(client, "_track_cost"):
+            with patch.object(client, "_track_cost_common"):
                 result = client.generate_text("Test prompt")
 
         assert result == "Generated text"
@@ -361,7 +355,7 @@ class TestOpenRouterClientGenerateText:
         }
 
         with patch.object(client._session, "post", return_value=mock_response) as mock_post:
-            with patch.object(client, "_track_cost"):
+            with patch.object(client, "_track_cost_common"):
                 client.generate_text(
                     "Test prompt",
                     max_tokens=500,
@@ -393,7 +387,7 @@ class TestOpenRouterClientGenerateText:
 
         with patch.object(
             client._session, "post", side_effect=[mock_response_fail, mock_response_ok]
-        ) as mock_post, patch.object(client, "_track_cost"):
+        ) as mock_post, patch.object(client, "_track_cost_common"):
             result = client.generate_text("Test prompt")
 
         assert result == "Recovered"
@@ -450,14 +444,12 @@ class TestOpenRouterClientCostTracking:
         assert call_kwargs["cost"] == 0.005
 
 
-class TestRequestBuilderMultimodal:
-    """Tests for RequestBuilder multimodal methods."""
+class TestBuildMultimodalPayload:
+    """Tests for build_multimodal_payload function."""
 
     def test_build_multimodal_payload_basic(self) -> None:
         """Multimodal payload should include image and text content."""
-        builder = RequestBuilder(api_key="test-key")
-
-        payload = builder.build_multimodal_payload(
+        payload = build_multimodal_payload(
             prompt="Describe this image",
             base64_image="dGVzdGltYWdl",
             model="test-model",
@@ -482,9 +474,7 @@ class TestRequestBuilderMultimodal:
 
     def test_build_multimodal_payload_no_max_tokens(self) -> None:
         """max_tokens=None should omit the field."""
-        builder = RequestBuilder(api_key="test-key")
-
-        payload = builder.build_multimodal_payload(
+        payload = build_multimodal_payload(
             prompt="Test",
             base64_image="dGVzdA==",
             model="test-model",
@@ -728,7 +718,7 @@ class TestOpenRouterClientGenerateTextAsync:
 
         with (
             patch.object(client, "_make_request_async", new=AsyncMock(return_value=response_data)),
-            patch.object(client, "_track_cost"),
+            patch.object(client, "_track_cost_common"),
         ):
             result = await client.generate_text_async(ASYNC_QUERY)
 

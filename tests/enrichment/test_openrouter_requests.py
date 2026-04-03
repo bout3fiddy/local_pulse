@@ -244,7 +244,10 @@ def test_track_cost_raises_on_cost_calculation_error() -> None:
     )
 
     with pytest.raises(CostCalculationError):
-        client._track_cost(parsed, None, TEMPERATURE, None, None, None)
+        client._track_cost_common(
+            parsed, None, TEMPERATURE, None, None, None,
+            operation="generate_text", images=0,
+        )
 
 
 def test_track_multimodal_cost_raises_on_cost_calculation_error() -> None:
@@ -261,4 +264,7 @@ def test_track_multimodal_cost_raises_on_cost_calculation_error() -> None:
     )
 
     with pytest.raises(CostCalculationError):
-        client._track_multimodal_cost(parsed, None, TEMPERATURE, None, None, None)
+        client._track_cost_common(
+            parsed, None, TEMPERATURE, None, None, None,
+            operation="multimodal_vision", images=1,
+        )
