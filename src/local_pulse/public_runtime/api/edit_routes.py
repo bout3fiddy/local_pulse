@@ -615,6 +615,10 @@ async def patch_event(
                 blob_json_keys["vibe_tags"] = json.dumps(patch["vibe_tags"])
             if "type_tags" in patch:
                 blob_json_keys["type_tags"] = json.dumps(patch["type_tags"])
+            # Keep search_blob type_tags in sync when event_type is edited
+            if "event_type" in patch and "type_tags" not in patch:
+                et = patch["event_type"]
+                blob_json_keys["type_tags"] = json.dumps([et] if et else [])
             # Keep event_datetime / event_datetimes in sync in search_blob
             if "event_datetimes" in patch:
                 dts = patch["event_datetimes"] or []
