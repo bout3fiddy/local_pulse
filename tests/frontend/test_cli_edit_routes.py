@@ -174,11 +174,21 @@ async def test_editable_rejects_non_owner(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 @pytest.mark.asyncio
+async def test_editable_returns_400_for_invalid_poster_id() -> None:
+    with pytest.raises(HTTPException) as exc_info:
+        await cli_edit_routes.get_cli_event_editable("missing-id", user_email=USER_EMAIL)
+
+    assert exc_info.value.status_code == 400
+
+
+@pytest.mark.asyncio
 async def test_editable_returns_404_for_missing_poster(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli_edit_routes.db, "get_poster_metadata", AsyncMock(return_value=None))
 
     with pytest.raises(HTTPException) as exc_info:
-        await cli_edit_routes.get_cli_event_editable("missing-id", user_email=USER_EMAIL)
+        await cli_edit_routes.get_cli_event_editable(
+            "00000000-0000-0000-0000-000000000099", user_email=USER_EMAIL
+        )
 
     assert exc_info.value.status_code == 404
 

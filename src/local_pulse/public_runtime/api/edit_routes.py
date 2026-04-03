@@ -546,6 +546,11 @@ async def patch_event(
                     _dt.fromisoformat(d) if isinstance(d, str) else d for d in raw_dts
                 ]
 
+            # Sync event_type → type_tags so EventDetail reflects the edit
+            if "event_type" in patch and "type_tags" not in event_array_fields:
+                et = patch["event_type"]
+                event_array_fields["type_tags"] = [et] if et else []
+
             all_event_fields = {**event_scalar_fields, **event_array_fields, **event_json_fields}
             if all_event_fields:
                 sets = []

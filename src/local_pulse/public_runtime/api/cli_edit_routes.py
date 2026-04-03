@@ -2,6 +2,7 @@
 
 import logging
 from typing import Any
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
@@ -100,6 +101,11 @@ async def get_cli_event_editable(
     Requires authentication and poster ownership. Designed for CLI clients
     that want to discover what can be edited before issuing a PATCH.
     """
+    try:
+        UUID(poster_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid poster ID format") from None
+
     # Single metadata fetch covers ownership, status, and search_blob.
     poster_meta = await db.get_poster_metadata(poster_id)
     if not poster_meta:
