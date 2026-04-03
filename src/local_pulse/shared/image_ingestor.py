@@ -6,7 +6,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
-from dotenv import load_dotenv
 from PIL import Image
 
 from local_pulse.shared.cli.rich_utils import (
@@ -29,29 +28,10 @@ from local_pulse.shared.image_transformer import (
 from local_pulse.shared.llm_factory import create_llm_client
 from local_pulse.shared.settings import settings
 
-# Load environment variables
-load_dotenv()
-
 logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT_SECONDS = 30.0
 DEFAULT_TEMPERATURE = 0.1
-
-DEFAULT_OCR_PROMPT = """
-Look at this image and identify the main, central poster. Extract ONLY text from that main poster.
-
-Rules:
-- Find the largest, most prominent poster in the image
-- Extract text ONLY from that main poster - ignore all other text
-- Do not include text from: background posters, venue information, other overlapping materials, or content outside poster boundaries
-- Focus exclusively on the main poster content within its borders/frame
-- Remove visual symbols: +, +++, bullets, decorative elements
-- Clean format: one piece of text per line
-- Focus on: event title, performer names, date, time, main venue, website
-- Ignore environmental context or surrounding areas outside the poster
-
-Extract only the core poster content, nothing else.
-"""
 
 
 @dataclass(frozen=True)

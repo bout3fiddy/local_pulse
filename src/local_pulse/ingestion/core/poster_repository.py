@@ -1,7 +1,5 @@
 """Database repository for poster ingestion."""
 
-from __future__ import annotations
-
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -13,13 +11,14 @@ from local_pulse.ingestion.core.region_resolver import derive_region
 from local_pulse.ingestion.core.storage_protocols import StorageBackendProtocol
 from local_pulse.ingestion.core.types import IngestionMetadata
 from local_pulse.ingestion.core.venue_data import VenueData
-from local_pulse.shared.constants import UNKNOWN_REGION
+from local_pulse.shared.enrichment_constants import UNKNOWN_REGION
+from local_pulse.shared.status_constants import (
+    POSTER_STATUS_COMPILED,
+    POSTER_STATUS_ENRICHED,
+    POSTER_STATUS_PENDING,
+)
 
 logger = logging.getLogger(__name__)
-
-STATUS_PENDING = "pending"
-STATUS_ENRICHED = "enriched"
-STATUS_COMPILED = "compiled"
 
 
 @dataclass(frozen=True)
@@ -39,19 +38,6 @@ class PosterInsertContext:
     text_hash: str
     time_interval: timedelta
     venue_data: VenueData
-    region: str
-
-
-@dataclass(frozen=True)
-class PosterMetadataUpdate:
-    """Prepared poster metadata update payload."""
-
-    user_provided_urls: list[str] | None
-    location_hint: str | None
-    venue_data: VenueData
-    extra_context: str | None
-    ticketing_url: str | None
-    uploaded_by: str | None
     region: str
 
 
@@ -95,7 +81,7 @@ class PosterRepository:
 
     @staticmethod
     def _should_skip_for_status(status: str | None) -> bool:
-        return status in (STATUS_ENRICHED, STATUS_COMPILED)
+        return status in (POSTER_STATUS_ENRICHED, POSTER_STATUS_COMPILED)
 
     def _build_skip_result(self, row: asyncpg.Record) -> InsertPosterResult:
         status = row.get("status")
@@ -156,7 +142,7 @@ class PosterRepository:
             context.time_interval,
             vision_model,
             [],
-            STATUS_PENDING,
+            POSTER_STATUS_PENDING,
             metadata.user_provided_urls,
             metadata.location_hint,
             context.venue_data.to_json(),
@@ -167,8 +153,8 @@ class PosterRepository:
             context.region,
             published,
             UNKNOWN_REGION,
-            STATUS_ENRICHED,
-            STATUS_COMPILED,
+            POSTER_STATUS_ENRICHED,
+            POSTER_STATUS_COMPILED,
         )
 
     async def _resolve_upsert_result(
@@ -198,48 +184,6 @@ class PosterRepository:
             status=status,
             is_new=False,
             should_skip_enrichment=self._should_skip_for_status(status),
-        )
-
-    @staticmethod
-    def _merge_user_provided_urls(
-        existing_urls: list[str] | None,
-        incoming_urls: list[str] | None,
-    ) -> list[str]:
-        return list(dict.fromkeys([*(existing_urls or []), *(incoming_urls or [])]))
-
-    def _build_metadata_update(
-        self,
-        *,
-        row: asyncpg.Record,
-        metadata: IngestionMetadata,
-    ) -> PosterMetadataUpdate:
-        merged_urls = self._merge_user_provided_urls(
-            row.get("user_provided_urls"),
-            metadata.user_provided_urls,
-        )
-        location_hint = row.get("location_hint") or metadata.location_hint
-        venue_data = VenueData.from_value(row.get("venue_data")).merge_missing(
-            VenueData.from_metadata(
-                IngestionMetadata(
-                    location_hint=location_hint,
-                    venue_place_id=metadata.venue_place_id,
-                )
-            )
-        )
-        existing_region = row.get("region")
-        region = (
-            existing_region
-            if existing_region and existing_region != UNKNOWN_REGION
-            else derive_region(location_hint, venue_data.values)
-        )
-        return PosterMetadataUpdate(
-            user_provided_urls=merged_urls or None,
-            location_hint=location_hint,
-            venue_data=venue_data,
-            extra_context=row.get("extra_context") or metadata.extra_context,
-            ticketing_url=row.get("ticketing_url") or metadata.ticketing_url,
-            uploaded_by=row.get("uploaded_by") or metadata.uploaded_by,
-            region=region,
         )
 
     async def get_public_url(self, poster_id: str) -> str | None:
@@ -321,11 +265,6 @@ class PosterRepository:
             row=row,
         )
 
-    async def delete_poster(self, poster_id: str) -> None:
-        async with self.db_pool.acquire() as conn:
-            await conn.execute("DELETE FROM posters WHERE poster_id = $1", poster_id)
-        logger.info("Deleted stuck poster: %s", poster_id)
-
     async def mark_failed(self, poster_id: str, reason: str) -> None:
         async with self.db_pool.acquire() as conn:
             await conn.execute(
@@ -339,50 +278,3 @@ class PosterRepository:
                 reason,
             )
         logger.info("Marked poster_id=%s as failed", poster_id)
-
-    async def merge_metadata_if_missing(
-        self,
-        poster_id: str,
-        metadata: IngestionMetadata,
-    ) -> None:
-        if not metadata:
-            return
-
-        async with self.db_pool.acquire() as conn:
-            row = await conn.fetchrow(
-                """
-                SELECT user_provided_urls, location_hint, venue_data, extra_context, ticketing_url, uploaded_by, region
-                FROM posters
-                WHERE poster_id = $1
-                LIMIT 1
-                """,
-                poster_id,
-            )
-
-            if not row:
-                return
-
-            update_payload = self._build_metadata_update(row=row, metadata=metadata)
-
-            await conn.execute(
-                """
-                UPDATE posters
-                SET user_provided_urls = $2,
-                    location_hint = $3,
-                    venue_data = $4,
-                    extra_context = $5,
-                    ticketing_url = $6,
-                    uploaded_by = $7,
-                    region = $8,
-                    updated_at = NOW()
-                WHERE poster_id = $1
-                """,
-                poster_id,
-                update_payload.user_provided_urls,
-                update_payload.location_hint,
-                update_payload.venue_data.to_json(),
-                update_payload.extra_context,
-                update_payload.ticketing_url,
-                update_payload.uploaded_by,
-                update_payload.region,
-            )

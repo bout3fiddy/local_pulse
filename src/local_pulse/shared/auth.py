@@ -14,6 +14,7 @@ from local_pulse.shared.auth_provider import (
 from local_pulse.shared.database import DatabasePool
 from local_pulse.shared.error_messages import AuthErrorMessages
 from local_pulse.shared.settings import settings
+from local_pulse.shared.text_utils import normalize_email
 from local_pulse.shared.token_verifier import JWTVerifier
 
 logger = logging.getLogger(__name__)
@@ -41,8 +42,7 @@ async def _verify_token(token: str) -> AuthTokenClaims:
 def normalize_email_claim(email: object) -> str | None:
     if not isinstance(email, str):
         return None
-    normalized = email.lower().strip()
-    return normalized or None
+    return normalize_email(email)
 
 
 def require_email_claim(

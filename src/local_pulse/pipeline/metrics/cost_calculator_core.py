@@ -60,8 +60,6 @@ class APIProvider(Enum):
 class CostCalculationError(Exception):
     """Raised when cost calculation fails."""
 
-    pass
-
 
 # =============================================================================
 # Data Classes
@@ -178,7 +176,6 @@ class CostCalculator:
 
     @staticmethod
     def calculate_spotify_cost(
-        operation: str = "search",  # noqa: ARG004
         requests: int = 1,
         hourly_usage: int = 0,
         *,
@@ -216,13 +213,11 @@ class CostCalculator:
             raise CostCalculationError(f"Failed to calculate Spotify cost: {e}") from e
 
     @staticmethod
-    def calculate_soundcloud_cost(
-        operation: str = "search",  # noqa: ARG004
-        requests: int = 1,  # noqa: ARG004
-    ) -> float:
+    def calculate_soundcloud_cost(**_kwargs: Any) -> float:
         """
         Calculate cost for SoundCloud API calls.
 
         SoundCloud API usage is currently free for our integration.
+        Accepts arbitrary kwargs for callback compatibility with BaseAPIExtractor.
         """
         return 0.0

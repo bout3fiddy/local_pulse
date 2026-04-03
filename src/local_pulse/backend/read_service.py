@@ -3,13 +3,13 @@
 from dataclasses import dataclass
 from typing import Any, Self
 
-from local_pulse.backend.database import db
-from local_pulse.backend.event_serialization import serialize_event_detail
-from local_pulse.backend.url_service import (
+from local_pulse.public_runtime.database import db
+from local_pulse.public_runtime.services.seo_url_service import (
     build_event_path_from_detail,
     build_event_path_from_search_blob,
     to_absolute_url,
 )
+from local_pulse.public_runtime.services.serialization_service import serialize_event_detail
 
 AVAILABLE_DETAIL_SECTIONS = [
     "event",
@@ -67,15 +67,6 @@ def extract_venue_city(detail: dict[str, Any]) -> str | None:
         return None
     city = google_places.get("city")
     return city if isinstance(city, str) and city.strip() else None
-
-
-def truncate_text(value: str | None, *, max_chars: int) -> tuple[str | None, bool]:
-    """Truncate a text field to a bounded size."""
-    if value is None:
-        return None, False
-    if len(value) <= max_chars:
-        return value, False
-    return value[:max_chars], True
 
 
 def as_mapping(value: Any) -> dict[str, Any]:
@@ -182,7 +173,6 @@ async def get_event_detail_payload(
     poster_id: str,
     sections: list[str],
     max_detail_sections: int,
-    max_detail_text_chars: int,  # noqa: ARG001
 ) -> dict[str, Any] | None:
     """Fetch sectioned event detail with bounded text payloads."""
     if len(sections) > max_detail_sections:

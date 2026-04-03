@@ -3,7 +3,6 @@
 import asyncio
 import json
 import logging
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -18,15 +17,6 @@ class VideoProcessingError(Exception):
     """Raised when video processing fails."""
 
     pass
-
-
-@dataclass(frozen=True)
-class VideoProcessingResult:
-    transcoded_path: str
-    poster_frame_path: str
-    duration_seconds: float | None
-    width: int | None
-    height: int | None
 
 
 async def _run_command(args: list[str]) -> tuple[str, str]:

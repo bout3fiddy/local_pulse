@@ -16,8 +16,6 @@ METRIC_KEYS: Final[set[str]] = {
     "invalid_json",
     "copywriter_failures",
     "copywriter_parse_failures",
-    "duplicate_pubsub",
-    "duplicate_spotify_embed",
 }
 
 _metrics: dict[str, int] = dict.fromkeys(METRIC_KEYS, 0)

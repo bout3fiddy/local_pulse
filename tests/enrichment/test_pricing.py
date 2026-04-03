@@ -4,7 +4,6 @@ Tests for pricing module.
 Covers helper functions for retrieving pricing configurations:
 - get_model_pricing: OpenRouter model pricing lookup with fallback
 - get_places_operation_pricing: Google Places operation pricing lookup
-- register_openrouter_model: Runtime model registration
 """
 
 import pytest
@@ -17,7 +16,6 @@ from local_pulse.pipeline.enrichment.pricing import (
     build_google_places_tier_pricing,
     get_model_pricing,
     get_places_operation_pricing,
-    register_openrouter_model,
 )
 
 
@@ -124,114 +122,6 @@ class TestGetPlacesOperationPricing:
         text_search = GOOGLE_PLACES_PRICING_REGISTRY["text_search_pro"]
         nearby_search = GOOGLE_PLACES_PRICING_REGISTRY["nearby_search_pro"]
         assert text_search["cost_per_1000"] == nearby_search["cost_per_1000"]
-
-
-class TestRegisterOpenrouterModel:
-    """Tests for register_openrouter_model function."""
-
-    def test_adds_new_model_to_pricing(self) -> None:
-        """Runtime registration adds new model to OPENROUTER_PRICING."""
-        model_name = "test-provider/test-model-123"
-
-        # Ensure model doesn't exist initially
-        assert model_name not in OPENROUTER_PRICING
-
-        register_openrouter_model(
-            model_name=model_name,
-            input_price_per_million=2.5,
-            output_price_per_million=7.5,
-            image_price_per_thousand=3.0,
-            context_limit=200_000,
-        )
-
-        # Model should now exist with correct pricing
-        assert model_name in OPENROUTER_PRICING
-        pricing = OPENROUTER_PRICING[model_name]
-        assert pricing["input_price_per_million"] == 2.5
-        assert pricing["output_price_per_million"] == 7.5
-        assert pricing["image_price_per_thousand"] == 3.0
-        assert pricing["context_limit"] == 200_000
-
-        # Clean up - remove the test model
-        del OPENROUTER_PRICING[model_name]
-
-    def test_registered_model_retrievable_via_get_model_pricing(self) -> None:
-        """Registered model can be retrieved via get_model_pricing."""
-        model_name = "test-provider/another-test-model"
-
-        register_openrouter_model(
-            model_name=model_name,
-            input_price_per_million=0.5,
-            output_price_per_million=1.5,
-        )
-
-        pricing = get_model_pricing(model_name)
-        assert pricing["input_price_per_million"] == 0.5
-        assert pricing["output_price_per_million"] == 1.5
-
-        # Clean up
-        del OPENROUTER_PRICING[model_name]
-
-    def test_default_values_for_optional_params(self) -> None:
-        """Optional parameters use default values when not provided."""
-        model_name = "test-provider/defaults-test-model"
-
-        register_openrouter_model(
-            model_name=model_name,
-            input_price_per_million=1.0,
-            output_price_per_million=2.0,
-            # image_price_per_thousand and context_limit use defaults
-        )
-
-        pricing = OPENROUTER_PRICING[model_name]
-        assert pricing["image_price_per_thousand"] == 0.0  # default
-        assert pricing["context_limit"] == 128_000  # default
-
-        # Clean up
-        del OPENROUTER_PRICING[model_name]
-
-    def test_overwrites_existing_model(self) -> None:
-        """Registering an existing model overwrites its pricing."""
-        model_name = "test-provider/overwrite-test-model"
-
-        # First registration
-        register_openrouter_model(
-            model_name=model_name,
-            input_price_per_million=1.0,
-            output_price_per_million=2.0,
-        )
-
-        # Overwrite with new pricing
-        register_openrouter_model(
-            model_name=model_name,
-            input_price_per_million=5.0,
-            output_price_per_million=10.0,
-        )
-
-        pricing = OPENROUTER_PRICING[model_name]
-        assert pricing["input_price_per_million"] == 5.0
-        assert pricing["output_price_per_million"] == 10.0
-
-        # Clean up
-        del OPENROUTER_PRICING[model_name]
-
-    def test_rejects_blank_model_name(self) -> None:
-        """Model name must be a non-empty string."""
-        with pytest.raises(ValueError, match="model_name"):
-            register_openrouter_model(
-                model_name=" ",
-                input_price_per_million=1.0,
-                output_price_per_million=2.0,
-            )
-
-    def test_rejects_negative_prices(self) -> None:
-        """Model pricing values must be non-negative."""
-        with pytest.raises(ValueError, match="input_price_per_million"):
-            register_openrouter_model(
-                model_name="test-provider/invalid-model",
-                input_price_per_million=-1.0,
-                output_price_per_million=2.0,
-            )
 
 
 class TestGooglePlacesTierBuilders:

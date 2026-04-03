@@ -11,9 +11,8 @@ import logging
 from io import StringIO
 from unittest.mock import patch
 
-import pytest
 from rich.console import Console
-from rich.progress import Progress, TaskID
+from rich.progress import Progress
 
 from local_pulse.shared.cli.rich_utils import (
     format_file_size,

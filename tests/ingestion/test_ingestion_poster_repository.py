@@ -8,7 +8,6 @@ import pytest
 from local_pulse.ingestion.core.poster_repository import STATUS_COMPILED, PosterRepository
 from local_pulse.ingestion.core.types import IngestionMetadata
 from local_pulse.ingestion.core.venue_data import VenueData
-from local_pulse.shared.constants import UNKNOWN_REGION
 
 
 @pytest.fixture
@@ -110,41 +109,6 @@ async def test_insert_poster_derives_region_from_location_hint(
     insert_call = mock_db_pool._mock_conn.fetchrow.call_args_list[1]
     args = insert_call.args
     assert args[15] == "US"
-
-
-@pytest.mark.asyncio
-async def test_merge_metadata_if_missing_prefers_existing_values(
-    mock_db_pool: MagicMock,
-) -> None:
-    """Merge should fill missing fields without overwriting existing values."""
-    repository = PosterRepository(mock_db_pool, MagicMock())
-    mock_db_pool._mock_conn.fetchrow.return_value = {
-        "user_provided_urls": ["https://old.example.com"],
-        "location_hint": "Existing City",
-        "extra_context": None,
-        "ticketing_url": None,
-        "uploaded_by": "original@example.com",
-    }
-
-    metadata = IngestionMetadata(
-        user_provided_urls=["https://new.example.com"],
-        location_hint="New City",
-        extra_context="Extra",
-        ticketing_url="https://tickets.example.com",
-        uploaded_by="new@example.com",
-    )
-
-    await repository.merge_metadata_if_missing("poster-999", metadata)
-
-    args = mock_db_pool._mock_conn.execute.call_args.args
-    assert args[0].strip().startswith("UPDATE posters")
-    assert args[2] == ["https://old.example.com", "https://new.example.com"]
-    assert args[3] == "Existing City"
-    assert json.loads(args[4])["address"] == "Existing City"
-    assert args[5] == "Extra"
-    assert args[6] == "https://tickets.example.com"
-    assert args[7] == "original@example.com"
-    assert args[8] == UNKNOWN_REGION
 
 
 def test_merge_venue_data_handles_invalid_existing_sequence() -> None:

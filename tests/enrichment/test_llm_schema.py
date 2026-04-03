@@ -4,7 +4,6 @@
 import logging
 from typing import Any
 
-import pytest
 from _pytest.logging import LogCaptureFixture
 
 from local_pulse.pipeline.enrichment.utils.llm_schema import (

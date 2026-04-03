@@ -3,7 +3,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from local_pulse.pipeline.enrichment.graph.models import LineageStatus, StepAttemptStatus
+from local_pulse.pipeline.enrichment.graph.models import StepAttemptStatus
 from local_pulse.pipeline.enrichment.graph.repository import EnrichmentGraphRepository
 from local_pulse.pipeline.enrichment.workflow.types import ArtifactQuality, ArtifactSourceKind
 

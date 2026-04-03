@@ -110,7 +110,6 @@ async def test_get_cli_event_detail_passes_sections(
         poster_id="poster-1",
         sections=["event", "links"],
         max_detail_sections=cli_read_routes.CLI_DETAIL_SECTIONS_MAX,
-        max_detail_text_chars=cli_read_routes.CLI_DETAIL_TEXT_MAX_CHARS,
     )
     assert response.status_code == 200
     assert b'"poster_id":"poster-1"' in response.body

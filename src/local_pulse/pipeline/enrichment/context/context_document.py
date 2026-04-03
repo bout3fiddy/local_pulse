@@ -4,8 +4,6 @@ import logging
 from typing import Any
 
 from local_pulse.pipeline.enrichment.context.appenders import (
-    ENRICHMENT_APPENDERS,
-    append_enrichment_sections,
     append_google_places_section,
     append_soundcloud_section,
 )
@@ -23,7 +21,6 @@ class ContextDocumentBuilder:
         inputs: ContextDocumentInputs | None = None,
         *,
         poster_text: str = "",
-        vision_result: dict[str, Any] | None = None,
         vision_context: dict[str, Any] | None = None,
         events: list[dict[str, Any]] | None = None,
         entities: list[dict[str, Any]] | None = None,
@@ -37,7 +34,6 @@ class ContextDocumentBuilder:
         event_page_content: str = "",
     ) -> str:
         """Build a comprehensive Context Document."""
-        _ = vision_result
         if inputs is None:
             inputs = ContextDocumentInputs(
                 poster_text=poster_text,
@@ -86,7 +82,6 @@ def build_context_document(
     inputs: ContextDocumentInputs | None = None,
     *,
     poster_text: str = "",
-    vision_result: dict[str, Any] | None = None,
     vision_context: dict[str, Any] | None = None,
     events: list[dict[str, Any]] | None = None,
     entities: list[dict[str, Any]] | None = None,
@@ -104,7 +99,6 @@ def build_context_document(
     return builder.build(
         inputs=inputs,
         poster_text=poster_text,
-        vision_result=vision_result,
         vision_context=vision_context,
         events=events,
         entities=entities,
@@ -125,6 +119,4 @@ __all__ = [
     "build_context_document",
     "append_soundcloud_section",
     "append_google_places_section",
-    "append_enrichment_sections",
-    "ENRICHMENT_APPENDERS",
 ]

@@ -26,10 +26,6 @@ SCRAPER_TEMPERATURE = 0.3
 GCS_URI_PREFIX = "gs://"
 GCS_PUBLIC_URL_PREFIX = "https://storage.googleapis.com/"
 
-# External API URL constants (configurable via environment)
-GOOGLE_PLACES_API_URL = settings.google_places_api_url
-OPENROUTER_API_URL = settings.openrouter_api_url
-
 
 @dataclass
 class WorkerConfig:

@@ -348,31 +348,3 @@ def get_places_operation_pricing(operation: str) -> GooglePlacesTierPricing:
     """
     pricing_key = GOOGLE_PLACES_OPERATION_ALIASES.get(operation, GOOGLE_PLACES_DEFAULT_OPERATION)
     return GOOGLE_PLACES_PRICING_REGISTRY[pricing_key]
-
-
-def register_openrouter_model(
-    model_name: str,
-    input_price_per_million: float,
-    output_price_per_million: float,
-    image_price_per_thousand: float = 0.0,
-    context_limit: int = 128_000,
-) -> None:
-    """
-    Register a new OpenRouter model pricing at runtime.
-
-    This allows adding new models without code changes - just call this function
-    during application startup.
-
-    @param model_name: Full model name (e.g., "anthropic/claude-3.5-sonnet")
-    @param input_price_per_million: Input token price per million
-    @param output_price_per_million: Output token price per million
-    @param image_price_per_thousand: Image price per thousand (default: 0.0)
-    @param context_limit: Context window size (default: 128_000)
-    """
-    normalized_name = _require_non_empty(model_name, field_name="model_name")
-    OPENROUTER_PRICING[normalized_name] = build_openrouter_model_pricing(
-        input_price_per_million=input_price_per_million,
-        output_price_per_million=output_price_per_million,
-        image_price_per_thousand=image_price_per_thousand,
-        context_limit=context_limit,
-    )

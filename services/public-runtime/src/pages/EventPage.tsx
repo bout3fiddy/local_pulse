@@ -3436,7 +3436,7 @@ function EventPage() {
 
 function InfoSkeleton() {
   return (
-    <div class="flex flex-col gap-4" style="animation: fade-in 0.3s ease">
+    <div class="flex flex-col gap-4" style="animation: modal-overlay-in 0.3s ease">
       <div class="h-4 w-40 rounded" style="background: rgba(31,24,20,0.06)" />
       <div class="h-10 w-72 rounded" style="background: rgba(31,24,20,0.06)" />
       <div class="h-3 w-48 rounded" style="background: rgba(31,24,20,0.06)" />

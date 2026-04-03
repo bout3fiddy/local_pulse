@@ -13,6 +13,7 @@ Key differences from WorkOS:
 from typing import Any
 
 from local_pulse.shared.auth_provider import AuthTokenClaims, TokenValidationError
+from local_pulse.shared.text_utils import normalize_email
 
 
 class HankoProvider:
@@ -61,8 +62,8 @@ class HankoProvider:
             if not email_claim.get("is_verified"):
                 return None
             address = email_claim.get("address")
-            return str(address).lower().strip() if address else None
+            return normalize_email(str(address)) if address else None
         # Fall back to plain string if the format changes
         if isinstance(email_claim, str):
-            return email_claim.lower().strip() or None
+            return normalize_email(email_claim)
         return None

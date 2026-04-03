@@ -207,17 +207,3 @@ async def test_database_transaction_yields_connection() -> None:
 
     async with shared_database.database_transaction(pool) as connection:
         assert connection is conn
-
-
-@pytest.mark.asyncio
-async def test_create_database_pool_initializes() -> None:
-    with patch("local_pulse.shared.database.get_database_url", return_value=DATABASE_URL):
-        with patch.object(shared_database.DatabasePool, "initialize", new=AsyncMock()) as mock_init:
-            pool = await shared_database.create_database_pool(
-                application_name=APPLICATION_NAME,
-                min_size=MIN_POOL_SIZE,
-                max_size=MAX_POOL_SIZE,
-            )
-
-    assert isinstance(pool, shared_database.DatabasePool)
-    mock_init.assert_awaited_once()

@@ -417,18 +417,6 @@ class StructuredDedupeService:
             date_window_hours=float(settings.dedup_date_window_hours),
         )
 
-    def _datetime_similarity(
-        self,
-        *,
-        dedupe_input: DedupeInput,
-        datetime_distance_hours: float | None,
-    ) -> float | None:
-        return self._scorer.datetime_similarity(
-            dedupe_input=dedupe_input,
-            datetime_distance_hours=datetime_distance_hours,
-            date_window_hours=float(settings.dedup_date_window_hours),
-        )
-
     @staticmethod
     def _coerce_candidate(row: DedupeCandidate | Mapping[str, Any]) -> DedupeCandidate:
         if isinstance(row, DedupeCandidate):

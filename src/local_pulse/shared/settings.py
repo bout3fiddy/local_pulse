@@ -25,6 +25,7 @@ from local_pulse.shared.config.domains import (
     StorageDomain,
 )
 from local_pulse.shared.secrets import get_secret
+from local_pulse.shared.text_utils import strip_wrapping_quotes as _strip_wrapping_quotes_impl
 
 ENV_FILE = None if "pytest" in sys.modules else ".env"
 
@@ -127,9 +128,6 @@ DEFAULT_SENTRY_PROJECT_SLUG = "sentry-project-placeholder"
 DEFAULT_SENTRY_API_TOKEN = "sentry-token-placeholder"  # nosec B105
 DEFAULT_FIXED_COST_OPENAI_CODEX_MONTHLY_EUR = 229.0
 DEFAULT_FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD = 60.0
-SECONDS_PER_MINUTE = 60
-MINUTES_PER_HOUR = 60
-HOURS_PER_DAY = 24
 QUOTED_VALUE_MIN_LENGTH = 2
 
 
@@ -148,16 +146,8 @@ def _poster_storage_dir_default() -> str:
 def _strip_wrapping_quotes(value: object) -> object:
     if not isinstance(value, str):
         return value
-
-    normalized = value.strip()
-    if (
-        len(normalized) >= QUOTED_VALUE_MIN_LENGTH
-        and normalized[0] == normalized[-1]
-        and normalized[0] in {"'", '"'}
-    ):
-        normalized = normalized[1:-1].strip()
-
-    return normalized or None
+    result = _strip_wrapping_quotes_impl(value)
+    return result or None
 
 
 class Settings(BaseSettings):

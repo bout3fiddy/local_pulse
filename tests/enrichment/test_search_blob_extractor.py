@@ -14,12 +14,12 @@ Design:
     - Tests should not break with minor refactoring
 
 Example Usage:
-    uv run pytest tests/test_search_blob_extractor.py -v
+    uv run pytest tests/enrichment/test_search_blob_extractor.py -v
 """
 
 import pytest
 
-from local_pulse.pipeline.compiler.search_blob_extractor import (
+from local_pulse.pipeline.compiler.search_blob import (
     CityExtractor,
     MarkdownFieldExtractor,
     ParticipantExtractor,
@@ -282,24 +282,26 @@ Featuring Alice Johnson, Bob Smith and The Local Collective
 
         assert len(artists) == 2
 
-    def test_extract_tags(self, sample_pulse_script: str) -> None:
+    def test_extract_tag_groups_and_flatten(self, sample_pulse_script: str) -> None:
         """Tags should be extracted from configured tag fields."""
         extractor = MarkdownFieldExtractor()
         content = extractor.extract_main_content(sample_pulse_script)
 
-        tags = extractor.extract_tags(content)
+        tag_groups = extractor.extract_tag_groups(content)
+        tags = extractor.flatten_tag_groups(tag_groups)
 
         assert "jazz" in tags
         assert "fusion" in tags
         assert "intimate" in tags
         assert "sophisticated" in tags
 
-    def test_extract_tags_deduplicates(self) -> None:
+    def test_flatten_tag_groups_deduplicates(self) -> None:
         """Duplicate tags should be removed."""
         extractor = MarkdownFieldExtractor()
         content = "- **Genre:** Jazz, jazz, JAZZ\n- **Vibe:** Smooth"
 
-        tags = extractor.extract_tags(content)
+        tag_groups = extractor.extract_tag_groups(content)
+        tags = extractor.flatten_tag_groups(tag_groups)
 
         assert tags.count("jazz") == 1
 
@@ -876,20 +878,22 @@ class TestSearchBlobExtractorEdgeCases:
         assert venue.name == "Simple Venue Name"
         assert venue.address is None
 
-    def test_extract_tags_empty_content(self) -> None:
-        """Empty content should return empty tag list."""
+    def test_extract_tag_groups_empty_content(self) -> None:
+        """Empty content should return empty tag groups."""
         extractor = MarkdownFieldExtractor()
 
-        result = extractor.extract_tags("")
+        tag_groups = extractor.extract_tag_groups("")
+        result = extractor.flatten_tag_groups(tag_groups)
 
         assert result == []
 
-    def test_extract_tags_no_tag_fields(self) -> None:
+    def test_extract_tag_groups_no_tag_fields(self) -> None:
         """Content without tag fields should return empty list."""
         extractor = MarkdownFieldExtractor()
         content = "# Event Title\n- **Date:** January 15"
 
-        result = extractor.extract_tags(content)
+        tag_groups = extractor.extract_tag_groups(content)
+        result = extractor.flatten_tag_groups(tag_groups)
 
         assert result == []
 

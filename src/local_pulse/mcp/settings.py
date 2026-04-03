@@ -17,7 +17,6 @@ class MCPSettings(BaseSettings):
     max_search_limit: int = Field(default=25, ge=1, le=100)
     max_search_window: int = Field(default=200, ge=1, le=1000)
     max_detail_sections: int = Field(default=6, ge=1, le=12)
-    max_detail_text_chars: int = Field(default=4_000, ge=500)
 
 
 @lru_cache

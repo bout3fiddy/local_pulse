@@ -27,28 +27,6 @@ async def async_http_client(
         yield client
 
 
-async def upload_file(
-    client: httpx.AsyncClient,
-    url: str,
-    file_content: bytes,
-    filename: str = "file",
-    content_type: str = "application/octet-stream",
-    params: dict[str, Any] | None = None,
-) -> httpx.Response:
-    """
-    Upload a file via multipart POST.
-
-    @param client: httpx AsyncClient instance
-    @param url: Full URL to POST to
-    @param file_content: File content as bytes
-    @param filename: Filename for multipart form
-    @param content_type: MIME type of the file
-    @return: httpx Response object
-    """
-    files = {"file": (filename, file_content, content_type)}
-    return await client.post(url, files=files, params=params)
-
-
 class HttpRequestError(Exception):
     """Raised when an HTTP request fails due to network/connection issues."""
 

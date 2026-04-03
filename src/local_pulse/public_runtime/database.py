@@ -5,7 +5,6 @@ Database access layer.
 """
 
 import logging
-from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from datetime import timezone as datetime_timezone
@@ -35,10 +34,7 @@ from local_pulse.public_runtime.services.search_dictionary_service import Search
 from local_pulse.public_runtime.services.search_plan_service import SearchPlan, extract_search_plan
 from local_pulse.public_runtime.services.slug_service import parse_event_slug
 from local_pulse.public_runtime.utils.event_expiration import EXPIRED_EVENT_GRACE_DAYS
-from local_pulse.public_runtime.utils.event_slug_matcher import (
-    extract_city_from_row,
-    row_matches_slug,
-)
+from local_pulse.public_runtime.utils.event_slug_matcher import row_matches_slug
 from local_pulse.public_runtime.utils.json_utils import parse_json_field
 from local_pulse.public_runtime.utils.perf_logging import log_timing, log_timing_always, start_timer
 from local_pulse.public_runtime.utils.pricing import build_pricing_summary
@@ -263,16 +259,6 @@ class Database(AsyncDatabaseFacade):
         ):
             self._initialize_repositories()
 
-    def _extract_city_from_row(
-        self, row: Mapping[str, Any], search_blob: dict[str, Any] | None
-    ) -> str | None:
-        return extract_city_from_row(row, search_blob)
-
-    def _row_matches_slug(
-        self, row: Mapping[str, Any], city_slug: str, base_event_slug: str
-    ) -> bool:
-        return row_matches_slug(row, city_slug, base_event_slug)
-
     async def connect(self) -> None:
         """
         Create connection pool to PostgreSQL.
@@ -280,7 +266,7 @@ class Database(AsyncDatabaseFacade):
         In visual test mode, skips database connection and uses mock data.
         """
         if self._visual_test_mode:
-            logger.info("🧪 VISUAL_TEST_MODE: Skipping database connection (using mock data)")
+            logger.info("VISUAL_TEST_MODE: Skipping database connection (using mock data)")
             return
 
         if not settings.database_url:
@@ -297,10 +283,10 @@ class Database(AsyncDatabaseFacade):
                 ),
                 pool_factory=DatabasePool,
             )
-            logger.info("✅ Connected to PostgreSQL database")
+            logger.info("Connected to PostgreSQL database")
             self._initialize_repositories()
         except Exception as e:
-            logger.error(f"❌ Failed to connect to database: {e}")
+            logger.error("Failed to connect to database: %s", e)
             raise
 
     async def disconnect(self) -> None:
@@ -362,9 +348,9 @@ class Database(AsyncDatabaseFacade):
         """
         try:
             return build_poster_url(file_path)
-        except Exception as e:
+        except (ValueError, TypeError, OSError) as e:
             # Safe fallback: poster URLs should never block rendering the page.
-            logger.error(f"Failed to generate URL for {file_path}: {e}")
+            logger.error("Failed to generate URL for %s: %s", file_path, e)
             return ""
 
     def _build_event_summary_from_row(
@@ -422,7 +408,7 @@ class Database(AsyncDatabaseFacade):
         """
         if self._visual_test_mode:
             mock_events = self._get_mock_events()
-            logger.info("🧪 VISUAL_TEST_MODE: Returning %s mock events", len(mock_events))
+            logger.info("VISUAL_TEST_MODE: Returning %s mock events", len(mock_events))
             return mock_events[:limit]
 
         self._ensure_repositories()
@@ -562,7 +548,7 @@ class Database(AsyncDatabaseFacade):
             if event:
                 events.append(event)
 
-        logger.info("🔎 Search returned %s events for query '%s'", len(events), raw_query)
+        logger.info("Search returned %s events for query '%s'", len(events), raw_query)
         log_timing_always(logger=logger, label="db.events.search.total", start=total_start)
         return events
 
@@ -656,7 +642,7 @@ class Database(AsyncDatabaseFacade):
     ) -> EventDetail | None:
         """Get complete event details for event page."""
         if self._visual_test_mode:
-            logger.info("🧪 VISUAL_TEST_MODE: Returning mock event detail for %s", poster_id)
+            logger.info("VISUAL_TEST_MODE: Returning mock event detail for %s", poster_id)
             return build_mock_event_detail(poster_id)
 
         self._ensure_repositories()
@@ -701,7 +687,7 @@ class Database(AsyncDatabaseFacade):
 
         if self._visual_test_mode:
             logger.info(
-                "🧪 VISUAL_TEST_MODE: Returning mock events batch for %s posters",
+                "VISUAL_TEST_MODE: Returning mock events batch for %s posters",
                 len(poster_ids),
             )
             return {pid: build_mock_event_detail(pid) for pid in poster_ids}
@@ -743,7 +729,7 @@ class Database(AsyncDatabaseFacade):
             if event_detail:
                 results[poster_id] = event_detail
 
-        logger.info("📦 Batch fetched %s events from %s requested", len(results), len(poster_ids))
+        logger.info("Batch fetched %s events from %s requested", len(results), len(poster_ids))
         log_timing_always(logger=logger, label="db.events.batch.total", start=total_start)
         return results
 
@@ -836,7 +822,7 @@ class Database(AsyncDatabaseFacade):
         self._ensure_repositories()
         like = await self._like_repo.create_like(user_id, poster_id)  # type: ignore[union-attr]
         if like:
-            logger.info("❤️  User %s... liked poster %s...", user_id[:8], poster_id[:8])
+            logger.info("User %s... liked poster %s...", user_id[:8], poster_id[:8])
         return like
 
     async def toggle_like(self, user_id: str, poster_id: str) -> tuple[bool, dict[str, Any] | None]:
@@ -847,9 +833,9 @@ class Database(AsyncDatabaseFacade):
             poster_id,
         )
         if liked:
-            logger.info("❤️  User %s... liked poster %s...", user_id[:8], poster_id[:8])
+            logger.info("User %s... liked poster %s...", user_id[:8], poster_id[:8])
         else:
-            logger.info("💔 User %s... unliked poster %s...", user_id[:8], poster_id[:8])
+            logger.info("User %s... unliked poster %s...", user_id[:8], poster_id[:8])
         return liked, record
 
     async def delete_like(self, user_id: str, poster_id: str) -> bool:
@@ -857,7 +843,7 @@ class Database(AsyncDatabaseFacade):
         self._ensure_repositories()
         deleted = await self._like_repo.delete_like(user_id, poster_id)  # type: ignore[union-attr]
         if deleted:
-            logger.info("💔 User %s... unliked poster %s...", user_id[:8], poster_id[:8])
+            logger.info("User %s... unliked poster %s...", user_id[:8], poster_id[:8])
         return deleted
 
     async def get_user_likes(self, user_id: str) -> list[dict[str, Any]]:

@@ -1,7 +1,5 @@
 """Shared poster-status query primitives for enrichment trigger and polling."""
 
-from collections.abc import Mapping
-
 import asyncpg
 
 POSTER_STATUS_QUERY = "SELECT status FROM posters WHERE poster_id = $1 LIMIT 1"
@@ -15,7 +13,7 @@ async def fetch_poster_status(conn: asyncpg.Connection, poster_id: str) -> str |
     if row is None:
         return None
 
-    status = row.get("status") if isinstance(row, Mapping) else row["status"]
+    status = row["status"]
     return str(status) if status is not None else None
 
 

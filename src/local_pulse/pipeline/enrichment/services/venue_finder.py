@@ -20,7 +20,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from local_pulse.shared.constants import MIN_HANDLE_DOMAIN_LENGTH
+from local_pulse.shared.enrichment_constants import MIN_HANDLE_DOMAIN_LENGTH
 from local_pulse.shared.entity_limits import MAX_CITY_NAME_LENGTH, MIN_CITY_NAME_LENGTH
 from local_pulse.shared.entity_types import EntityType
 from local_pulse.shared.url_validator import URLValidationError, extract_url_domain

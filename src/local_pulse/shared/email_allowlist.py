@@ -6,8 +6,6 @@ Access policy:
   - "a@b.com,c@d"  → only listed emails allowed
 """
 
-from __future__ import annotations
-
 from fastapi import HTTPException
 
 from local_pulse.shared.error_messages import AuthErrorMessages

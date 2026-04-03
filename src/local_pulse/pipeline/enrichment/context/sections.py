@@ -9,7 +9,6 @@ from local_pulse.pipeline.enrichment.context.formatters import (
     extract_external_context,
     format_pricing,
     format_social_media_links,
-    format_spotify_data,
     format_venue_data,
 )
 from local_pulse.shared.entity_limits import MIN_DESCRIPTION_LENGTH
@@ -248,9 +247,6 @@ def _build_entity_line(
     normalized = EntityType.normalize(entity_type)
     if normalized.is_venue:
         line += format_venue_data(entity.get("google_places", {}))
-
-    if normalized.is_musical:
-        line += format_spotify_data(entity.get("spotify", {}))
 
     return line
 

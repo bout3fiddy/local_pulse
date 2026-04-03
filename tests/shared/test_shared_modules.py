@@ -7,23 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from local_pulse.pipeline.enrichment.constants import (
-    SPOTIFY_API_TIMEOUT_SECONDS,
-    SPOTIFY_DEFAULT_MARKET,
-    SPOTIFY_DEFAULT_SEARCH_LIMIT,
-    SPOTIFY_MAX_RETRIES,
-)
 from local_pulse.shared.entity_types import PosterResultBase
-from local_pulse.shared.venue_constants import (
-    GOOGLE_PLACES_DEFAULT_MAX_RESULTS,
-    GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS,
-)
-
-EXPECTED_GOOGLE_PLACES_DEFAULT_MAX_RESULTS = 20
-EXPECTED_GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS = 15.0
-EXPECTED_SPOTIFY_API_TIMEOUT_SECONDS = 30
-EXPECTED_SPOTIFY_DEFAULT_SEARCH_LIMIT = 20
-EXPECTED_SPOTIFY_MAX_RETRIES = 3
 
 
 class TestEnvironment:
@@ -120,22 +104,6 @@ class TestDatabasePool:
 
             pool = DatabasePool(database_url="postgresql://user:pass@railway-host:5432/db")
             assert not hasattr(pool, "is_supabase")
-
-
-class TestAPIConstants:
-    """Tests for API configuration constants from local_pulse.shared.constants."""
-
-    def test_spotify_constants_have_valid_values(self) -> None:
-        assert SPOTIFY_DEFAULT_SEARCH_LIMIT == EXPECTED_SPOTIFY_DEFAULT_SEARCH_LIMIT
-        assert SPOTIFY_DEFAULT_MARKET == "US"
-        assert SPOTIFY_API_TIMEOUT_SECONDS == EXPECTED_SPOTIFY_API_TIMEOUT_SECONDS
-        assert SPOTIFY_MAX_RETRIES == EXPECTED_SPOTIFY_MAX_RETRIES
-
-    def test_google_places_constants_have_valid_values(self) -> None:
-        assert (
-            GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS == EXPECTED_GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS
-        )
-        assert GOOGLE_PLACES_DEFAULT_MAX_RESULTS == EXPECTED_GOOGLE_PLACES_DEFAULT_MAX_RESULTS
 
 
 class TestPosterResultBase:

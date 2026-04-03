@@ -7,7 +7,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from local_pulse.mcp.protocol.errors import MCPError
-from local_pulse.mcp.tools.registry import ToolContext, ToolDefinition, build_tool_registry
+from local_pulse.mcp.tools.registry import ToolDefinition, build_tool_registry
 
 logger = logging.getLogger(__name__)
 
@@ -110,11 +110,8 @@ class ToolExecutor:
     def tool_specs(self) -> list[dict[str, Any]]:
         return [definition.schema() for definition in self._registry.values()]
 
-    def get_tool(self, name: str) -> ToolDefinition | None:
-        return self._registry.get(name)
-
     def _resolve_definition(self, tool_name: str) -> ToolDefinition:
-        definition = self.get_tool(tool_name)
+        definition = self._registry.get(tool_name)
         if definition is None:
             raise MCPError(code=-32601, message=f"Unknown tool: {tool_name}", http_status=404)
         return definition
@@ -155,9 +152,8 @@ class ToolExecutor:
             tool_name=tool_name,
             arguments=arguments,
         )
-        context = ToolContext()
         try:
-            return await definition.handler(parsed_args, context)
+            return await definition.handler(parsed_args)
         except MCPError:
             raise
         except Exception as exc:

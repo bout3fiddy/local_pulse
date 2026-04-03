@@ -8,7 +8,6 @@ import { resetMockToastStore, toastStoreMock } from '@/test-utils/mockToast';
 vi.mock('@/components/ui', () => ({
   MODAL_SURFACE_MD: 'modal-surface-md',
   MODAL_SURFACE_MD_SCROLLABLE: 'modal-surface-md-scrollable',
-  MODAL_SURFACE_MD_SCROLLABLE_NO_SHEET: 'modal-surface-md-scrollable-no-sheet',
   ModalHeader: (props: { title: string; onClose: () => void }) => (
     <div class="flex items-center justify-between mb-4">
       <h2>{props.title}</h2>

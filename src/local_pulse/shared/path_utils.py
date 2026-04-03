@@ -37,32 +37,3 @@ def normalize_storage_key(destination_key: str) -> str:
         raise ValueError("Invalid destination key: path traversal detected")
 
     return normalized
-
-
-def validate_path_component(path_component: str) -> bool:
-    """
-    Validate a single path component (filename or directory name).
-
-    Returns True if the component is safe, False otherwise.
-    Use this for validating paths that come from trusted sources (like database)
-    where you want to fail gracefully rather than raise exceptions.
-
-    @param path_component: A single path component to validate
-    @type path_component: str
-    @return: True if safe, False if potentially malicious
-    @rtype: bool
-    """
-    if not path_component:
-        return False
-
-    decoded = urllib.parse.unquote(path_component)
-
-    if "/" in decoded or "\\" in decoded:
-        return False
-
-    try:
-        normalize_storage_key(path_component)
-    except ValueError:
-        return False
-
-    return True

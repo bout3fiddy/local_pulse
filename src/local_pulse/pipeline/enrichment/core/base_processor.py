@@ -23,15 +23,12 @@ import time
 import uuid
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar
+from typing import Any, Generic, Protocol, TypeVar
 
 import asyncpg
 
 from local_pulse.pipeline.enrichment.config import WorkerConfig
 from local_pulse.shared.entity_types import PosterResultBase
-
-if TYPE_CHECKING:
-    pass
 
 logger = logging.getLogger(__name__)
 
@@ -333,42 +330,6 @@ class BaseEnrichmentProcessor(ABC, Generic[TResult]):
             error=str(exc),
             processing_time=processing_time,
         )
-
-    async def _load_poster_metadata(self, poster_id: str) -> dict[str, Any] | None:
-        """
-        Load poster metadata from database.
-
-        Common operation used by multiple stages. Subclasses can override
-        if they need different fields.
-
-        @param poster_id: UUID of poster
-        @type poster_id: str
-        @return: Poster metadata dict or None if not found
-        @rtype: Optional[Dict[str, Any]]
-        """
-        query = """
-            SELECT
-                poster_id,
-                file_path,
-                website_url,
-                status,
-                user_provided_urls,
-                location_hint,
-                extra_context,
-                ticketing_url,
-                region
-            FROM posters
-            WHERE poster_id = $1
-            LIMIT 1
-        """
-
-        async with self.db_pool.acquire() as conn:
-            row = await conn.fetchrow(query, poster_id)
-
-        if not row:
-            return None
-
-        return dict(row)
 
     async def _update_status(self, poster_id: str, status: str) -> None:
         """

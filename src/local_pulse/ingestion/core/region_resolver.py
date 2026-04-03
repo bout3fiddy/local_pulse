@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from local_pulse.ingestion.core.venue_data import VenueData
-from local_pulse.shared.constants import UNKNOWN_REGION
+from local_pulse.shared.enrichment_constants import UNKNOWN_REGION
 from local_pulse.shared.locale_data import get_country_code
 
 

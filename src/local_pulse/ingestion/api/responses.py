@@ -10,37 +10,12 @@ from pydantic import BaseModel
 from local_pulse.ingestion import __version__
 
 
-class IngestionResponse(BaseModel):
-    """
-    Response model for poster ingestion.
-
-    @param accepted: Whether poster was accepted
-    @param is_event_poster: Always True if poster detected (assumes all are events)
-    @param rejection_reason: Reason for rejection (if rejected)
-    @param poster_id: Database ID (if accepted)
-    @param processing_time: Total processing time in seconds
-    """
-
-    accepted: bool
-    is_event_poster: bool | None = None
-    rejection_reason: str | None = None
-    poster_id: str | None = None
-    processing_time: float
-
-
 class HealthResponse(BaseModel):
     """Health check response."""
 
     status: str = "healthy"
     version: str = __version__
     database_connected: bool
-
-
-class ErrorResponse(BaseModel):
-    """Error response model."""
-
-    error: str
-    detail: str | None = None
 
 
 class UploadResponse(BaseModel):

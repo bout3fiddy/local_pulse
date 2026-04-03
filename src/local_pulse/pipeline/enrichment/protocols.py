@@ -26,17 +26,6 @@ from local_pulse.pipeline.metrics.cost_calculator_core import APIProvider
 
 
 @dataclass(frozen=True)
-class PlacesSearchRequest:
-    """Request object for provider place search operations."""
-
-    query: str
-    max_results: int = 1
-    poster_id: str | None = None
-    run_id: str | None = None
-    stage: str | None = None
-
-
-@dataclass(frozen=True)
 class VenueEntityStoreRequest:
     """Request object for venue-entity storage operations."""
 
@@ -87,7 +76,7 @@ class PlacesExtractorProtocol(Protocol):
 
     async def search_places(
         self,
-        request: PlacesSearchRequest,
+        request: Any,
     ) -> list[dict[str, Any]]:
         """
         Search for places using a provider-specific API.
@@ -268,10 +257,3 @@ class EnrichmentProviderProtocol(Protocol):
         @rtype: Optional[EnrichmentData]
         """
         ...
-
-
-# Backward-compatible re-export so existing ``from protocols import
-# EnrichmentProviderRegistry`` keeps working during migration.
-from local_pulse.pipeline.enrichment.provider_registry import (  # noqa: E402
-    EnrichmentProviderRegistry as EnrichmentProviderRegistry,
-)

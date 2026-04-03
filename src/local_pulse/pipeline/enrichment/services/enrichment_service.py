@@ -20,7 +20,7 @@ special-case run-id generation or cost flushing.
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any
 
 import asyncpg
 
@@ -104,19 +104,6 @@ class PipelineResult:
                     break
 
         return result
-
-
-class StageProcessor(Protocol):
-    """Protocol for stage processors."""
-
-    async def process(self, poster_id: str) -> Any:
-        """
-        Process a poster through this stage.
-
-        @param poster_id: UUID of poster to process
-        @return: Result object with success, error, processing_time attributes
-        """
-        ...
 
 
 class EnrichmentService:

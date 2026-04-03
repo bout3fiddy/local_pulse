@@ -97,10 +97,6 @@ VENUE_SECTION_TEMPLATES: tuple[SectionFieldTemplate, ...] = (
     ),
 )
 
-SPOTIFY_SECTION_TEMPLATES: tuple[SectionFieldTemplate, ...] = (
-    SectionFieldTemplate(label="Spotify", resolver=_resolver_from_keys("artist_url", "url")),
-)
-
 
 def format_pricing(pricing: dict[str, Any]) -> str:
     """Format pricing dict into a readable string."""
@@ -162,11 +158,6 @@ def format_social_media_links(social_media: dict[str, Any]) -> str:
 def format_venue_data(google_places: dict[str, Any]) -> str:
     """Format Google Places venue data into display lines."""
     return _render_section_template(_as_mapping(google_places), templates=VENUE_SECTION_TEMPLATES)
-
-
-def format_spotify_data(spotify: dict[str, Any]) -> str:
-    """Format Spotify data into a display string."""
-    return _render_section_template(_as_mapping(spotify), templates=SPOTIFY_SECTION_TEMPLATES)
 
 
 def extract_external_context(context_doc: str) -> str:

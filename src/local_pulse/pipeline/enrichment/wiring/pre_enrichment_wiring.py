@@ -5,16 +5,12 @@ Builds a fully-wired ``PreEnrichmentProcessor`` with all its collaborators.
 Keeps dependency assembly out of the stage class itself (SRP / DIP).
 """
 
-from __future__ import annotations
-
 import logging
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    import asyncpg
+import asyncpg
 
-    from local_pulse.pipeline.enrichment.config import WorkerConfig
-    from local_pulse.pipeline.enrichment.pre_enrichment import PreEnrichmentProcessor
+from local_pulse.pipeline.enrichment.config import WorkerConfig
+from local_pulse.pipeline.enrichment.pre_enrichment import PreEnrichmentProcessor
 
 logger = logging.getLogger(__name__)
 
@@ -33,8 +29,6 @@ def build_pre_enrichment_processor(
     @param config: Worker configuration
     @return: Fully wired PreEnrichmentProcessor
     """
-    # Late import to avoid circular dependency
-    from local_pulse.pipeline.enrichment.pre_enrichment import PreEnrichmentProcessor
     from local_pulse.pipeline.enrichment.repositories import EventRepository, PosterRepository
     from local_pulse.pipeline.enrichment.services.content_moderator import ContentModerator
     from local_pulse.pipeline.enrichment.services.organizer_agent_processor import (

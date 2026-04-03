@@ -45,5 +45,4 @@ SEO_CACHE_CONTROL = "public, max-age=300, stale-while-revalidate=3600"
 # Profile and onboarding
 AVATAR_FILE_EXTENSION = ".jpg"
 AVATAR_PATH_MAX_LENGTH = 256
-ONBOARDING_CITIES = ("Amsterdam", "Rotterdam", "Utrecht", "The Hague")
-ONBOARDING_CITIES_MAX = len(ONBOARDING_CITIES)
+ONBOARDING_CITIES_MAX = 4

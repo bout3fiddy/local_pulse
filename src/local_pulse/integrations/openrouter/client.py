@@ -47,7 +47,6 @@ from local_pulse.integrations.openrouter.models import (
     ParsedResponse,
     ResponseParser,
 )
-from local_pulse.shared.constants import HTTP_OK
 from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -255,6 +254,10 @@ class OpenRouterClient:
 
         logger.info(f"OpenRouter client initialized with model: {self.model}, timeout: {timeout}s")
 
+    def close(self) -> None:
+        """Close the underlying HTTP session to release connections."""
+        self._session.close()
+
     def _should_retry_status(self, status_code: int) -> bool:
         """Return True when an HTTP status should be retried."""
         return status_code in RETRYABLE_STATUS_CODES
@@ -338,7 +341,7 @@ class OpenRouterClient:
         spec: _RequestExecutionSpec,
         json_error_types: tuple[type[Exception], ...],
     ) -> dict[str, Any]:
-        if status_code != HTTP_OK:
+        if status_code != 200:  # noqa: PLR2004
             raise _RetryableRequestError(
                 self._status_error_message(
                     request_label=spec.request_label,
@@ -775,21 +778,3 @@ class OpenRouterClient:
             cost_tracker=self.cost_tracker,
         )
         tracker.track(parsed=parsed, spec=tracking_spec)
-
-
-# =============================================================================
-# Convenience function for simple usage
-# =============================================================================
-
-
-def generate_text(query: str, model: str | None = None) -> str:
-    """
-    Convenience function for simple text generation.
-
-    @param query: Input text query for generation
-    @param model: Optional model override (defaults to TEXT_MODEL env var)
-    @return: Generated text response
-    @raises OpenRouterError: If generation fails
-    """
-    client = OpenRouterClient(model=model)
-    return client.generate_text(query)

@@ -18,8 +18,6 @@ from local_pulse.ingestion.core.storage_outcomes import (
 from local_pulse.ingestion.core.storage_utils import (
     classify_storage_exception_statuses,
     delete_file_with_outcome_logging,
-    normalize_supabase_object_key,
-    normalize_supabase_storage_path,
     resolve_local_storage_path,
 )
 
@@ -62,46 +60,6 @@ class TestValidateDestinationKey:
     def test_rejects_url_encoded_traversal(self):
         with pytest.raises(ValueError, match="path traversal"):
             validate_destination_key("uploads/%2e%2e/secret.jpg")
-
-
-class TestNormalizeSupabaseStoragePath:
-    def test_strips_public_url(self):
-        url = "https://test.supabase.co/storage/v1/object/public/test-bucket/accepted/file.jpg"
-        result = normalize_supabase_storage_path(url, "test-bucket")
-
-        assert result == "accepted/file.jpg"
-
-    def test_keeps_object_key(self):
-        result = normalize_supabase_storage_path("accepted/file.jpg", "test-bucket")
-
-        assert result == "accepted/file.jpg"
-
-    def test_rejects_wrong_bucket(self):
-        url = "https://test.supabase.co/storage/v1/object/public/other-bucket/file.jpg"
-
-        with pytest.raises(ValueError, match="expected bucket"):
-            normalize_supabase_storage_path(url, "test-bucket")
-
-    def test_rejects_empty(self):
-        with pytest.raises(ValueError, match="file_path is required"):
-            normalize_supabase_storage_path("", "test-bucket")
-
-
-class TestNormalizeSupabaseObjectKey:
-    def test_normalizes_and_validates_supabase_url(self) -> None:
-        result = normalize_supabase_object_key(
-            "https://test.supabase.co/storage/v1/object/public/test-bucket/accepted/file.jpg",
-            "test-bucket",
-        )
-
-        assert result == "accepted/file.jpg"
-
-    def test_rejects_wrong_bucket(self) -> None:
-        with pytest.raises(ValueError, match="expected bucket"):
-            normalize_supabase_object_key(
-                "https://test.supabase.co/storage/v1/object/public/other-bucket/file.jpg",
-                "test-bucket",
-            )
 
 
 class TestResolveLocalStoragePath:
@@ -200,16 +158,6 @@ class TestDeleteFileWithOutcomeLogging:
 
         assert delete_status == StorageDeleteStatus.IO_ERROR
         assert exists_status == StorageExistsStatus.IO_ERROR
-
-    def test_explicit_flags_override_missing_keywords(self) -> None:
-        delete_status, exists_status = classify_storage_exception_statuses(
-            Exception("boom"),
-            missing=True,
-        )
-
-        assert delete_status == StorageDeleteStatus.MISSING
-        assert exists_status == StorageExistsStatus.MISSING
-
 
 class TestStorageBackendRegistry:
     """Tests for the storage backend registry pattern."""

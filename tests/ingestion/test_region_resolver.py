@@ -3,7 +3,7 @@
 from unittest.mock import patch
 
 from local_pulse.ingestion.core.region_resolver import derive_region, extract_region_from_hint
-from local_pulse.shared.constants import UNKNOWN_REGION
+from local_pulse.shared.enrichment_constants import UNKNOWN_REGION
 
 
 class TestExtractRegionFromHint:

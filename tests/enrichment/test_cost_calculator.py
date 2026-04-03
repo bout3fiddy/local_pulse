@@ -19,17 +19,13 @@ Usage:
     uv run pytest tests/test_cost_calculator.py -v
 """
 
-import unittest
-from typing import Any
-from unittest.mock import AsyncMock, patch
+import pytest
 
 from local_pulse.pipeline.enrichment.pricing import (
     OPENROUTER_PRICING,
-    register_openrouter_model,
 )
 from local_pulse.pipeline.metrics.cost_calculator_core import (
     APIProvider,
-    CostCalculationError,
     CostCalculator,
 )
 from local_pulse.pipeline.metrics.cost_tracker import CostTracker
@@ -39,7 +35,7 @@ from local_pulse.pipeline.metrics.cost_tracker import CostTracker
 # =============================================================================
 
 
-class TestOpenRouterCostCalculation(unittest.TestCase):
+class TestOpenRouterCostCalculation:
     """Test OpenRouter cost calculation functionality."""
 
     def test_calculate_known_model_cost(self):
@@ -52,7 +48,7 @@ class TestOpenRouterCostCalculation(unittest.TestCase):
         # input: 1M tokens * $1.25/M = $1.25
         # output: 500K tokens * $10/M = $5.00
         expected = 1.25 + 5.00
-        self.assertAlmostEqual(cost, expected, places=6)
+        assert cost == pytest.approx(expected, abs=1e-6)
 
     def test_calculate_flash_lite_model_cost(self):
         """Test cost calculation for flash-lite model (cheaper)."""
@@ -64,7 +60,7 @@ class TestOpenRouterCostCalculation(unittest.TestCase):
         # input: 1M tokens * $0.10/M = $0.10
         # output: 1M tokens * $0.40/M = $0.40
         expected = 0.10 + 0.40
-        self.assertAlmostEqual(cost, expected, places=6)
+        assert cost == pytest.approx(expected, abs=1e-6)
 
     def test_calculate_unknown_model_uses_default(self):
         """Test that unknown models fall back to default pricing."""
@@ -75,7 +71,7 @@ class TestOpenRouterCostCalculation(unittest.TestCase):
         )
         # default: input $1.0/M, output $3.0/M
         expected = 1.0 + 3.0
-        self.assertAlmostEqual(cost, expected, places=6)
+        assert cost == pytest.approx(expected, abs=1e-6)
 
     def test_calculate_cost_with_images(self):
         """Test cost calculation including image processing."""
@@ -92,7 +88,7 @@ class TestOpenRouterCostCalculation(unittest.TestCase):
         output_cost = (50_000 / 1_000_000) * 10.0
         image_cost = (1000 / 1000) * 5.16
         expected = input_cost + output_cost + image_cost
-        self.assertAlmostEqual(cost, expected, places=6)
+        assert cost == pytest.approx(expected, abs=1e-6)
 
     def test_calculate_cost_zero_images_no_image_cost(self):
         """Test that zero images doesn't add image cost."""
@@ -106,7 +102,7 @@ class TestOpenRouterCostCalculation(unittest.TestCase):
         input_cost = (1000 / 1_000_000) * 1.25
         output_cost = (500 / 1_000_000) * 10.0
         expected = input_cost + output_cost
-        self.assertAlmostEqual(cost, expected, places=6)
+        assert cost == pytest.approx(expected, abs=1e-6)
 
     def test_calculate_cost_zero_tokens(self):
         """Test cost calculation with zero tokens returns zero."""
@@ -115,7 +111,7 @@ class TestOpenRouterCostCalculation(unittest.TestCase):
             input_tokens=0,
             output_tokens=0,
         )
-        self.assertEqual(cost, 0.0)
+        assert cost == 0.0
 
     def test_flash_lite_no_image_pricing(self):
         """Test that flash-lite models have no image cost."""
@@ -129,7 +125,7 @@ class TestOpenRouterCostCalculation(unittest.TestCase):
         input_cost = (1000 / 1_000_000) * 0.10
         output_cost = (500 / 1_000_000) * 0.40
         expected = input_cost + output_cost  # No image cost
-        self.assertAlmostEqual(cost, expected, places=6)
+        assert cost == pytest.approx(expected, abs=1e-6)
 
 
 # =============================================================================
@@ -137,7 +133,7 @@ class TestOpenRouterCostCalculation(unittest.TestCase):
 # =============================================================================
 
 
-class TestGooglePlacesCostCalculation(unittest.TestCase):
+class TestGooglePlacesCostCalculation:
     """Test Google Places tiered pricing calculation."""
 
     def test_tier_0_to_100k(self):
@@ -149,7 +145,7 @@ class TestGooglePlacesCostCalculation(unittest.TestCase):
         )
         # 0-100K tier: $32/1000
         expected = (1000 / 1000) * 32.00
-        self.assertAlmostEqual(cost, expected, places=6)
+        assert cost == pytest.approx(expected, abs=1e-6)
 
     def test_tier_100k_to_500k(self):
         """Test pricing for second tier (100K-500K requests)."""
@@ -160,7 +156,7 @@ class TestGooglePlacesCostCalculation(unittest.TestCase):
         )
         # 100K-500K tier: $25.60/1000
         expected = (1000 / 1000) * 25.60
-        self.assertAlmostEqual(cost, expected, places=6)
+        assert cost == pytest.approx(expected, abs=1e-6)
 
     def test_tier_500k_to_1m(self):
         """Test pricing for third tier (500K-1M requests)."""
@@ -171,7 +167,7 @@ class TestGooglePlacesCostCalculation(unittest.TestCase):
         )
         # 500K-1M tier: $19.20/1000
         expected = (1000 / 1000) * 19.20
-        self.assertAlmostEqual(cost, expected, places=6)
+        assert cost == pytest.approx(expected, abs=1e-6)
 
     def test_tier_1m_to_5m(self):
         """Test pricing for fourth tier (1M-5M requests)."""
@@ -182,7 +178,7 @@ class TestGooglePlacesCostCalculation(unittest.TestCase):
         )
         # 1M-5M tier: $9.60/1000
         expected = (1000 / 1000) * 9.60
-        self.assertAlmostEqual(cost, expected, places=6)
+        assert cost == pytest.approx(expected, abs=1e-6)
 
     def test_tier_5m_plus(self):
         """Test pricing for highest tier (5M+ requests)."""
@@ -193,7 +189,7 @@ class TestGooglePlacesCostCalculation(unittest.TestCase):
         )
         # 5M+ tier: $2.40/1000
         expected = (1000 / 1000) * 2.40
-        self.assertAlmostEqual(cost, expected, places=6)
+        assert cost == pytest.approx(expected, abs=1e-6)
 
     def test_place_details_different_pricing(self):
         """Test that place_details has different pricing than text_search."""
@@ -208,8 +204,8 @@ class TestGooglePlacesCostCalculation(unittest.TestCase):
             monthly_usage=0,
         )
         # place_details is cheaper: $17/1000 vs text_search $32/1000
-        self.assertLess(place_details_cost, text_search_cost)
-        self.assertAlmostEqual(place_details_cost, 17.00, places=6)
+        assert place_details_cost < text_search_cost
+        assert place_details_cost == pytest.approx(17.00, abs=1e-6)
 
     def test_unknown_operation_uses_default(self):
         """Test that unknown operations use default (text_search_pro)."""
@@ -220,7 +216,7 @@ class TestGooglePlacesCostCalculation(unittest.TestCase):
         )
         # Should use text_search_pro pricing: $32/1000
         expected = (1000 / 1000) * 32.00
-        self.assertAlmostEqual(cost, expected, places=6)
+        assert cost == pytest.approx(expected, abs=1e-6)
 
 
 # =============================================================================
@@ -228,34 +224,31 @@ class TestGooglePlacesCostCalculation(unittest.TestCase):
 # =============================================================================
 
 
-class TestSpotifyCostCalculation(unittest.TestCase):
+class TestSpotifyCostCalculation:
     """Test Spotify Web API cost calculation."""
 
     def test_free_tier_is_free(self):
         """Test that free tier requests cost $0."""
         cost = CostCalculator.calculate_spotify_cost(
-            operation="search",
             requests=100,
             hourly_usage=0,
             use_extended_quota=False,
         )
-        self.assertEqual(cost, 0.0)
+        assert cost == 0.0
 
     def test_extended_quota_under_threshold_is_free(self):
         """Test extended quota under threshold is still free."""
         cost = CostCalculator.calculate_spotify_cost(
-            operation="search",
             requests=1000,
             hourly_usage=5000,
             use_extended_quota=True,
         )
         # 5000 + 1000 = 6000, under 10000 threshold
-        self.assertEqual(cost, 0.0)
+        assert cost == 0.0
 
     def test_extended_quota_over_threshold_charges(self):
         """Test extended quota over threshold charges for excess."""
         cost = CostCalculator.calculate_spotify_cost(
-            operation="search",
             requests=2000,
             hourly_usage=9000,
             use_extended_quota=True,
@@ -264,16 +257,15 @@ class TestSpotifyCostCalculation(unittest.TestCase):
         # $0.50 per 1000 = $0.0005 per request
         # 1000 excess * $0.0005 = $0.50
         expected = 1000 * (0.50 / 1000)
-        self.assertAlmostEqual(cost, expected, places=6)
+        assert cost == pytest.approx(expected, abs=1e-6)
 
     def test_zero_requests_returns_zero(self):
         """Test that zero requests returns zero cost."""
         cost = CostCalculator.calculate_spotify_cost(
-            operation="search",
             requests=0,
             hourly_usage=0,
         )
-        self.assertEqual(cost, 0.0)
+        assert cost == 0.0
 
 
 # =============================================================================
@@ -281,36 +273,8 @@ class TestSpotifyCostCalculation(unittest.TestCase):
 # =============================================================================
 
 
-class TestOpenClosedPrinciple(unittest.TestCase):
+class TestOpenClosedPrinciple:
     """Test that new models can be added without modifying cost_calculator.py."""
-
-    def test_register_new_model_at_runtime(self):
-        """Test adding a new model via register_openrouter_model."""
-        # Register a new model
-        register_openrouter_model(
-            model_name="test-provider/test-model",
-            input_price_per_million=0.50,
-            output_price_per_million=1.50,
-            image_price_per_thousand=0.25,
-            context_limit=200_000,
-        )
-
-        # Verify it's in the pricing dict
-        self.assertIn("test-provider/test-model", OPENROUTER_PRICING)
-
-        # Calculate cost using the new model
-        cost = CostCalculator.calculate_openrouter_cost(
-            model="test-provider/test-model",
-            input_tokens=1_000_000,
-            output_tokens=1_000_000,
-        )
-        # input: 1M * $0.50/M = $0.50
-        # output: 1M * $1.50/M = $1.50
-        expected = 0.50 + 1.50
-        self.assertAlmostEqual(cost, expected, places=6)
-
-        # Cleanup
-        del OPENROUTER_PRICING["test-provider/test-model"]
 
     def test_adding_model_without_code_changes(self):
         """
@@ -334,7 +298,7 @@ class TestOpenClosedPrinciple(unittest.TestCase):
         # input: 500K * $2.0/M = $1.00
         # output: 250K * $6.0/M = $1.50
         expected = 1.00 + 1.50
-        self.assertAlmostEqual(cost, expected, places=6)
+        assert cost == pytest.approx(expected, abs=1e-6)
 
         # Cleanup
         del OPENROUTER_PRICING["ocp-test/new-model"]
@@ -345,11 +309,11 @@ class TestOpenClosedPrinciple(unittest.TestCase):
 # =============================================================================
 
 
-class TestCostTrackerContext(unittest.TestCase):
+class TestCostTrackerContext:
     """Test cost tracker context tracking functionality."""
 
-    def setUp(self):
-        """Set up test fixtures."""
+    @pytest.fixture(autouse=True)
+    def _setup_tracker(self):
         self.tracker = CostTracker()
 
     def test_track_api_call_with_context(self):
@@ -367,13 +331,13 @@ class TestCostTrackerContext(unittest.TestCase):
             poster_id="test-poster-123", run_id="test-run-456", stage="pre_enrichment"
         )
 
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0].poster_id, "test-poster-123")
-        self.assertEqual(calls[0].run_id, "test-run-456")
-        self.assertEqual(calls[0].stage, "pre_enrichment")
-        self.assertEqual(totals["total_cost"], 0.001)
-        self.assertEqual(totals["tokens_input_total"], 100)
-        self.assertEqual(totals["tokens_output_total"], 50)
+        assert len(calls) == 1
+        assert calls[0].poster_id == "test-poster-123"
+        assert calls[0].run_id == "test-run-456"
+        assert calls[0].stage == "pre_enrichment"
+        assert totals["total_cost"] == 0.001
+        assert totals["tokens_input_total"] == 100
+        assert totals["tokens_output_total"] == 50
 
     def test_snapshot_by_poster_id(self):
         """Test snapshot filtering by poster_id only."""
@@ -394,9 +358,9 @@ class TestCostTrackerContext(unittest.TestCase):
 
         calls, totals = self.tracker.snapshot_by_context(poster_id="poster-1")
 
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0].poster_id, "poster-1")
-        self.assertEqual(totals["total_cost"], 0.001)
+        assert len(calls) == 1
+        assert calls[0].poster_id == "poster-1"
+        assert totals["total_cost"] == 0.001
 
     def test_snapshot_by_stage(self):
         """Test snapshot filtering by stage."""
@@ -415,9 +379,9 @@ class TestCostTrackerContext(unittest.TestCase):
 
         calls, totals = self.tracker.snapshot_by_context(stage="pre_enrichment")
 
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0].stage, "pre_enrichment")
-        self.assertEqual(totals["total_cost"], 0.001)
+        assert len(calls) == 1
+        assert calls[0].stage == "pre_enrichment"
+        assert totals["total_cost"] == 0.001
 
     def test_snapshot_empty_context(self):
         """Test snapshot with no matching context."""
@@ -427,8 +391,8 @@ class TestCostTrackerContext(unittest.TestCase):
 
         calls, totals = self.tracker.snapshot_by_context(poster_id="poster-999")
 
-        self.assertEqual(len(calls), 0)
-        self.assertEqual(totals["total_cost"], 0.0)
+        assert len(calls) == 0
+        assert totals["total_cost"] == 0.0
 
     def test_costs_aggregate_by_provider(self):
         """Test that costs are correctly aggregated by provider."""
@@ -450,10 +414,10 @@ class TestCostTrackerContext(unittest.TestCase):
 
         calls, totals = self.tracker.snapshot_by_context(poster_id="poster-1")
 
-        self.assertEqual(len(calls), 3)
-        self.assertAlmostEqual(totals["total_cost"], 0.013, places=6)
-        self.assertAlmostEqual(totals["costs_by_provider"]["openrouter"], 0.003, places=6)
-        self.assertAlmostEqual(totals["costs_by_provider"]["google_places"], 0.010, places=6)
+        assert len(calls) == 3
+        assert totals["total_cost"] == pytest.approx(0.013, abs=1e-6)
+        assert totals["costs_by_provider"]["openrouter"] == pytest.approx(0.003, abs=1e-6)
+        assert totals["costs_by_provider"]["google_places"] == pytest.approx(0.010, abs=1e-6)
 
 
 # =============================================================================
@@ -461,11 +425,11 @@ class TestCostTrackerContext(unittest.TestCase):
 # =============================================================================
 
 
-class TestCostTrackerDelegation(unittest.TestCase):
+class TestCostTrackerDelegation:
     """Test that CostTracker correctly delegates to CostCalculator."""
 
-    def setUp(self):
-        """Set up test fixtures."""
+    @pytest.fixture(autouse=True)
+    def _setup_tracker(self):
         self.tracker = CostTracker()
 
     def test_tracker_delegates_openrouter_calculation(self):
@@ -480,7 +444,7 @@ class TestCostTrackerDelegation(unittest.TestCase):
             input_tokens=1000,
             output_tokens=500,
         )
-        self.assertEqual(tracker_cost, calculator_cost)
+        assert tracker_cost == calculator_cost
 
     def test_tracker_delegates_google_places_calculation(self):
         """Test CostTracker.calculate_google_places_cost delegates correctly."""
@@ -492,23 +456,14 @@ class TestCostTrackerDelegation(unittest.TestCase):
             operation="text_search",
             requests=10,
         )
-        self.assertEqual(tracker_cost, calculator_cost)
+        assert tracker_cost == calculator_cost
 
     def test_tracker_delegates_spotify_calculation(self):
         """Test CostTracker.calculate_spotify_cost delegates correctly."""
         tracker_cost = self.tracker.calculate_spotify_cost(
-            operation="search",
             requests=5,
         )
         calculator_cost = CostCalculator.calculate_spotify_cost(
-            operation="search",
             requests=5,
         )
-        self.assertEqual(tracker_cost, calculator_cost)
-
-
-# =============================================================================
-
-
-if __name__ == "__main__":
-    unittest.main()
+        assert tracker_cost == calculator_cost

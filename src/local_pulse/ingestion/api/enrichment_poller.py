@@ -15,8 +15,6 @@ from local_pulse.ingestion.core.enrichment_status import (
 )
 from local_pulse.shared.settings import settings
 
-ENRICHMENT_POLL_INTERVAL_SECONDS = settings.enrichment_poll_interval_seconds
-ENRICHMENT_TIMEOUT_SECONDS = settings.enrichment_timeout_seconds
 ENRICHMENT_EVENT_DETAILS_QUERY = """
     SELECT e.title, ven.name as venue_name
     FROM posters p
@@ -67,9 +65,6 @@ class EnrichmentPoller:
             return None, None
         return event_row.get("title"), event_row.get("venue_name")
 
-    async def _fetch_poster_status(self, conn: Connection, poster_id: str) -> str | None:
-        return await fetch_poster_status(conn, poster_id)
-
     async def wait_for_completion(self, poster_id: str) -> EnrichmentResult:
         """
         Wait for enrichment to complete for the given poster.
@@ -81,7 +76,7 @@ class EnrichmentPoller:
 
         async with self.db_pool.acquire() as conn:
             while waited < self.timeout:
-                status = await self._fetch_poster_status(conn, poster_id)
+                status = await fetch_poster_status(conn, poster_id)
                 if is_enrichment_completion_status(status):
                     event_title, venue_name = await self._fetch_event_details(conn, poster_id)
                     return EnrichmentResult(

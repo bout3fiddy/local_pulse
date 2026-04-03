@@ -21,11 +21,11 @@ from typing import Literal
 
 from dotenv import load_dotenv
 
+from local_pulse.shared.text_utils import strip_wrapping_quotes
+
 logger = logging.getLogger(__name__)
 
 SecretSourceName = Literal["environment", "dotenv", "none"]
-QUOTE_CHARS = frozenset({"'", '"'})
-QUOTED_SECRET_MIN_LENGTH = 2
 
 
 @dataclass(frozen=True)
@@ -60,16 +60,8 @@ def _load_dotenv_once() -> None:
 def _normalize_secret_value(value: str | None) -> str | None:
     if value is None:
         return None
-
-    normalized = value.strip()
-    if (
-        len(normalized) >= QUOTED_SECRET_MIN_LENGTH
-        and normalized[0] == normalized[-1]
-        and normalized[0] in QUOTE_CHARS
-    ):
-        normalized = normalized[1:-1].strip()
-
-    return normalized or None
+    result = strip_wrapping_quotes(value)
+    return result or None
 
 
 def _resolve_from_environment(context: SecretResolutionContext) -> SecretResolution:

@@ -16,12 +16,8 @@ from local_pulse.shared.locale_data import (
     CURRENCY_DATA,
     get_country_code,
     get_currency_for_country,
-    get_currency_from_symbol,
-    get_currency_symbol,
-    get_timezone_for_country,
     get_weekday_number,
     is_country_name,
-    normalize_country_name,
     normalize_recurrence_keyword,
 )
 
@@ -80,15 +76,6 @@ class TestCountryLookup:
         """Test country name detection."""
         assert is_country_name(input_name) == expected
 
-    def test_normalize_country_name(self) -> None:
-        """Test that various country inputs normalize to standard English name."""
-        assert normalize_country_name("nederland") == "Netherlands"
-        assert normalize_country_name("deutschland") == "Germany"
-        assert normalize_country_name("nippon") == "Japan"
-        assert normalize_country_name("us") == "United States"
-        assert normalize_country_name("unknown") is None
-
-
 class TestCurrencyLookup:
     """Tests for currency handling."""
 
@@ -113,54 +100,6 @@ class TestCurrencyLookup:
     ) -> None:
         """Test that each country maps to correct default currency."""
         assert get_currency_for_country(country_code) == expected_currency
-
-    @pytest.mark.parametrize(
-        "symbol,expected_currency",
-        [
-            ("€", "EUR"),
-            ("$", "USD"),
-            ("£", "GBP"),
-            ("¥", "JPY"),  # First match is JPY (also used for CNY)
-            ("₩", "KRW"),
-            ("₹", "INR"),
-            ("R$", "BRL"),
-            ("CHF", "CHF"),
-            ("kr", "SEK"),  # First match is SEK (also NOK, DKK)
-        ],
-    )
-    def test_get_currency_from_symbol(self, symbol: str, expected_currency: str) -> None:
-        """Test that currency symbols resolve to correct currency code."""
-        assert get_currency_from_symbol(symbol) == expected_currency
-
-    def test_get_currency_symbol(self) -> None:
-        """Test that currency codes return correct symbols."""
-        assert get_currency_symbol("EUR") == "€"
-        assert get_currency_symbol("USD") == "$"
-        assert get_currency_symbol("GBP") == "£"
-        assert get_currency_symbol("JPY") == "¥"
-        assert get_currency_symbol("UNKNOWN") == "UNKNOWN"  # Returns code if not found
-
-
-class TestTimezoneLookup:
-    """Tests for timezone handling."""
-
-    @pytest.mark.parametrize(
-        "country_code,expected_tz",
-        [
-            ("NL", "Europe/Amsterdam"),
-            ("DE", "Europe/Berlin"),
-            ("US", "America/New_York"),
-            ("GB", "Europe/London"),
-            ("JP", "Asia/Tokyo"),
-            ("AU", "Australia/Sydney"),
-            ("BR", "America/Sao_Paulo"),
-            ("UNKNOWN", None),  # Unknown countries no longer silently default
-        ],
-    )
-    def test_get_timezone_for_country(self, country_code: str, expected_tz: str | None) -> None:
-        """Test that each country maps to correct default timezone."""
-        assert get_timezone_for_country(country_code) == expected_tz
-
 
 class TestMultilingualWeekdays:
     """Tests for multilingual weekday detection."""
@@ -423,7 +362,7 @@ class TestRecurrenceDetection:
 
     def test_english_recurrence(self) -> None:
         """Test English recurrence patterns."""
-        from local_pulse.pipeline.compiler.search_blob_extractor import RecurrenceDetector
+        from local_pulse.pipeline.compiler.search_blob import RecurrenceDetector
 
         detector = RecurrenceDetector()
 
@@ -437,7 +376,7 @@ class TestRecurrenceDetection:
 
     def test_dutch_recurrence(self) -> None:
         """Test Dutch recurrence patterns."""
-        from local_pulse.pipeline.compiler.search_blob_extractor import RecurrenceDetector
+        from local_pulse.pipeline.compiler.search_blob import RecurrenceDetector
 
         detector = RecurrenceDetector()
 
@@ -448,7 +387,7 @@ class TestRecurrenceDetection:
 
     def test_german_recurrence(self) -> None:
         """Test German recurrence patterns."""
-        from local_pulse.pipeline.compiler.search_blob_extractor import RecurrenceDetector
+        from local_pulse.pipeline.compiler.search_blob import RecurrenceDetector
 
         detector = RecurrenceDetector()
 
@@ -459,7 +398,7 @@ class TestRecurrenceDetection:
 
     def test_non_recurring_content(self) -> None:
         """Test that non-recurring content is not flagged as recurring."""
-        from local_pulse.pipeline.compiler.search_blob_extractor import RecurrenceDetector
+        from local_pulse.pipeline.compiler.search_blob import RecurrenceDetector
 
         detector = RecurrenceDetector()
 

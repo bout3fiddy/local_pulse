@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from local_pulse.public_runtime.api._route_helpers import validate_media_type_or_400
 from local_pulse.public_runtime.api.auth import verify_auth_token
 from local_pulse.public_runtime.database import db
 from local_pulse.public_runtime.services.poster_urls import build_poster_url
@@ -1050,12 +1051,6 @@ MAX_POSTER_VIDEO_FILES = shared_settings.max_poster_video_files
 POSTER_MEDIA_BUCKET = shared_settings.r2_bucket_name
 
 
-def _validate_media_type(value: str) -> str:
-    if value not in {"image", "video"}:
-        raise HTTPException(status_code=400, detail="Invalid media type")
-    return value
-
-
 class PosterMediaSyncItem(BaseModel):
     id: UUID
     sort_order: int = Field(..., ge=0)
@@ -1151,7 +1146,7 @@ async def upload_poster_media(
     user_email: str = Depends(verify_auth_token),  # noqa: B008
 ) -> JSONResponse:
     """Upload a media item to a published poster."""
-    media_type = _validate_media_type(media_type)
+    media_type = validate_media_type_or_400(media_type)
     if sort_order < 0:
         raise HTTPException(status_code=400, detail="Sort order must be >= 0")
 
@@ -1240,7 +1235,7 @@ async def replace_poster_media(
     user_email: str = Depends(verify_auth_token),  # noqa: B008
 ) -> JSONResponse:
     """Replace a single published-poster media item without deleting it first."""
-    media_type = _validate_media_type(media_type)
+    media_type = validate_media_type_or_400(media_type)
     if sort_order < 0:
         raise HTTPException(status_code=400, detail="Sort order must be >= 0")
 

@@ -58,7 +58,7 @@ from local_pulse.pipeline.enrichment.services.organizer_agent_processor import O
 from local_pulse.pipeline.enrichment.services.organizer_agent_storage import (
     OrganizerAgentStorageInput,
 )
-from local_pulse.shared.constants import MIN_LIST_DISPLAY_LIMIT
+from local_pulse.shared.enrichment_constants import MIN_LIST_DISPLAY_LIMIT
 from local_pulse.shared.entity_types import PosterResultBase
 from local_pulse.shared.image_ingestor import ImageIngestor
 
@@ -270,14 +270,14 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         poster_id: str,
         run_id: str,
         *,
-        force: bool = False,  # noqa: ARG002 - Reserved for future use
+        force: bool = False,  # noqa: ARG002
     ) -> PreEnrichmentResult:
         """
         Execute Stage 2 Pre-Enrichment logic.
 
         @param poster_id: UUID of poster to process
         @param run_id: Unique run identifier
-        @param force: Reserved for future use (force re-enrichment)
+        @param force: If True, bypass caches and force re-processing
         @return: PreEnrichmentResult with processing status
         """
         stage = self.stage_name

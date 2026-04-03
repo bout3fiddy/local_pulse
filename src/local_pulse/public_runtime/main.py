@@ -407,12 +407,12 @@ async def startup_event() -> None:
 
     In visual test mode, skips database connection and uses mock data.
     """
-    logger.info("🚀 Starting %s...", settings.app_name)
+    logger.info("Starting %s...", settings.app_name)
 
     if settings.visual_test_mode:
-        logger.info("🧪 VISUAL_TEST_MODE: Starting without database (mock data)")
+        logger.info("VISUAL_TEST_MODE: Starting without database (mock data)")
     else:
-        logger.info("📊 Database: %s", mask_database_url(settings.database_url))
+        logger.info("Database: %s", mask_database_url(settings.database_url))
 
     try:
         await db.connect()
@@ -420,20 +420,20 @@ async def startup_event() -> None:
             await verify_schema_current(db.pool, service_name="frontend")
         if _ingestion_startup is not None:
             await _ingestion_startup(db.pool)
-        logger.info("✅ Startup complete!")
+        logger.info("Startup complete")
     except Exception as exc:
-        logger.error("❌ Startup failed: %s", exc)
+        logger.error("Startup failed: %s", exc)
         raise
 
 
 @app.on_event("shutdown")
 async def shutdown_event() -> None:
     """Close database connection on shutdown."""
-    logger.info("🛑 Shutting down...")
+    logger.info("Shutting down...")
     if _ingestion_shutdown is not None:
         await _ingestion_shutdown()
     await db.disconnect()
-    logger.info("👋 Goodbye!")
+    logger.info("Shutdown complete")
 
 
 if __name__ == "__main__":

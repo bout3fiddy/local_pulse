@@ -6,7 +6,6 @@ import logging
 import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any
 
 import asyncpg
@@ -66,12 +65,6 @@ class CombinedProcessor:
         )
         self.enrichment_trigger = enrichment_trigger or EnrichmentTrigger(db_pool=db_pool)
 
-        self.stats = {
-            "total_processed": 0,
-            "accepted": 0,
-            "duplicates_found": 0,
-        }
-
         logger.info("Stage 1 processor initialized")
         logger.info("   Structured dedupe threshold: %s", settings.dedup_strong_match_threshold)
 
@@ -85,12 +78,6 @@ class CombinedProcessor:
     ) -> ProcessingResult:
         start_time = time.time()
         ingestion_metadata = self._build_metadata(metadata)
-
-        if not self._validate_image_path(image_path):
-            return self._failure_result(
-                f"Image file not found: {image_path}",
-                start_time,
-            )
 
         try:
             content_bytes = await self._load_content_bytes(
@@ -119,7 +106,6 @@ class CombinedProcessor:
                     start_time,
                 )
 
-            self._record_accepted_upload()
             enrichment_failure = await self._run_enrichment_stage(
                 poster_id=persisted.poster_id,
                 stored_path=persisted.stored_path,
@@ -135,7 +121,6 @@ class CombinedProcessor:
             )
         except Exception as exc:
             logger.error("Pipeline failed: %s", exc, exc_info=True)
-            self.stats["total_processed"] += 1
             return self._failure_result(f"Pipeline error: {exc}", start_time)
 
     def _build_metadata(self, metadata: dict[str, Any] | None) -> IngestionMetadata:
@@ -170,9 +155,6 @@ class CombinedProcessor:
                 return parsed.replace(tzinfo=timezone.utc)
             return parsed
         return None
-
-    def _validate_image_path(self, image_path: str) -> bool:
-        return Path(image_path).exists()
 
     def _hash_content(self, content_bytes: bytes) -> str:
         return hashlib.sha256(content_bytes).hexdigest()
@@ -223,10 +205,6 @@ class CombinedProcessor:
             insert_result=insert_result,
         )
 
-    def _record_accepted_upload(self) -> None:
-        self.stats["accepted"] += 1
-        self.stats["total_processed"] += 1
-
     async def _run_enrichment_stage(
         self,
         *,
@@ -268,9 +246,6 @@ class CombinedProcessor:
         poster_url = await self.poster_repository.get_public_url(duplicate.poster_id)
         existing_event_url = f"{settings.site_url}/event/{duplicate.poster_id}/"
 
-        self.stats["duplicates_found"] += 1
-        self.stats["total_processed"] += 1
-
         return ProcessingResult(
             accepted=True,
             poster_id=duplicate.poster_id,
@@ -291,9 +266,6 @@ class CombinedProcessor:
         poster_url = await self.poster_repository.get_public_url(poster_id)
         existing_event_url = f"{settings.site_url}/event/{poster_id}/"
 
-        self.stats["duplicates_found"] += 1
-        self.stats["total_processed"] += 1
-
         return ProcessingResult(
             accepted=True,
             poster_id=poster_id,
@@ -310,9 +282,6 @@ class CombinedProcessor:
             message=message,
             processing_time=time.time() - start_time,
         )
-
-    def get_stats(self) -> dict[str, int]:
-        return self.stats.copy()
 
     async def _read_image_bytes(self, image_path: str) -> bytes:
         import aiofiles

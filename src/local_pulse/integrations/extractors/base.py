@@ -49,8 +49,6 @@ logger = logging.getLogger(__name__)
 
 # Default timeout for API requests (in seconds)
 DEFAULT_API_TIMEOUT_SECONDS = 30.0
-COST_TRACKING_STATUS_TRACKED = "tracked"
-COST_TRACKING_STATUS_FAILED = "tracking_failed"
 TResult = TypeVar("TResult")
 
 
@@ -78,7 +76,6 @@ class CostTrackingOutcome:
 
     cost: float | None
     status: str
-    error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -154,7 +151,7 @@ class ExtractorCostTracker:
             )
             return CostTrackingOutcome(
                 cost=cost,
-                status=COST_TRACKING_STATUS_TRACKED,
+                status="tracked",
             )
         except (CostCalculationError, AttributeError) as exc:
             logger.warning(
@@ -165,8 +162,7 @@ class ExtractorCostTracker:
             )
             return CostTrackingOutcome(
                 cost=None,
-                status=COST_TRACKING_STATUS_FAILED,
-                error=str(exc),
+                status="tracking_failed",
             )
 
 
@@ -194,8 +190,7 @@ class CostTrackingContext:
         self.run_id = run_id
         self.stage = stage
         self.cost: float | None = None
-        self.tracking_status = COST_TRACKING_STATUS_TRACKED
-        self.tracking_error: str | None = None
+        self.tracking_status = "tracked"
         self._response_time: float | None = None
         self._start_time = 0.0
 
@@ -213,15 +208,6 @@ class CostTrackingContext:
         if self._response_time is None:
             self._response_time = time.time() - self._start_time
         return self._response_time
-
-    def set_response_time(self, response_time: float) -> None:
-        """
-        Provide a fixed response time in seconds.
-
-        @param response_time: Response time in seconds
-        @type response_time: float
-        """
-        self._response_time = response_time
 
     def __exit__(
         self,
@@ -248,7 +234,6 @@ class CostTrackingContext:
         )
         self.cost = outcome.cost
         self.tracking_status = outcome.status
-        self.tracking_error = outcome.error
 
         return False
 
@@ -357,30 +342,6 @@ class BaseAPIExtractor(ABC):
                 f"(cost: ${cost:.6f}, {duration_ms:.0f}ms)"
             )
 
-    def _log_operation_start(self, operation: str, **context: Any) -> float:
-        """
-        Log the start of an operation and return the start time.
-
-        @param operation: Name of the operation
-        @type operation: str
-        @param context: Additional context to log
-        @return: Start time for duration calculation
-        @rtype: float
-        """
-        logger.info(f"Starting {operation}", extra=context)
-        return time.time()
-
-    def _calculate_duration_ms(self, start_time: float) -> float:
-        """
-        Calculate duration in milliseconds since start time.
-
-        @param start_time: Start time from time.time()
-        @type start_time: float
-        @return: Duration in milliseconds
-        @rtype: float
-        """
-        return (time.time() - start_time) * 1000
-
     def _cost_tracking_context(
         self,
         operation: str,
@@ -451,54 +412,6 @@ class BaseAPIExtractor(ABC):
                 cost_context.metadata = metadata_factory(result)
             response_time = cost_context.stop_timing()
         return result, response_time
-
-    def calculate_and_track_cost(
-        self,
-        operation: str,
-        cost_calculator: Any,
-        response_time: float,
-        *,
-        api_calls: int = 1,
-        metadata: dict[str, Any] | None = None,
-        poster_id: str | None = None,
-        run_id: str | None = None,
-        stage: str | None = None,
-    ) -> float | None:
-        """
-        Calculate cost and track API call in one operation.
-
-        Handles all error handling for cost calculation and tracking,
-        preventing duplication across extractor methods.
-
-        @param operation: Name of the operation (e.g., "search", "artist_details")
-        @type operation: str
-        @param cost_calculator: Callable that takes (operation, requests) and returns cost
-        @type cost_calculator: Callable
-        @param response_time: Response time in seconds
-        @type response_time: float
-        @param api_calls: Number of API calls made
-        @type api_calls: int
-        @param metadata: Additional metadata to log
-        @type metadata: Optional[dict[str, Any]]
-        @param poster_id: Poster ID for tracking
-        @type poster_id: Optional[str]
-        @param run_id: Run ID for tracking
-        @type run_id: Optional[str]
-        @param stage: Processing stage name
-        @type stage: Optional[str]
-        @return: The calculated cost, or None if calculation failed
-        @rtype: Optional[float]
-        """
-        return self.calculate_and_track_cost_with_status(
-            operation=operation,
-            cost_calculator=cost_calculator,
-            response_time=response_time,
-            api_calls=api_calls,
-            metadata=metadata,
-            poster_id=poster_id,
-            run_id=run_id,
-            stage=stage,
-        ).cost
 
     def calculate_and_track_cost_with_status(
         self,

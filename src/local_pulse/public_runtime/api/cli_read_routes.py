@@ -33,7 +33,6 @@ CLI_SEARCH_LIMIT_DEFAULT = 10
 CLI_SEARCH_LIMIT_MAX = 25
 CLI_SEARCH_WINDOW_MAX = 200
 CLI_DETAIL_SECTIONS_MAX = len(AVAILABLE_DETAIL_SECTIONS)
-CLI_DETAIL_TEXT_MAX_CHARS = 4_000
 
 
 def _events_cache_control() -> str:
@@ -172,7 +171,6 @@ async def get_cli_event_detail(
                 poster_id=poster_id,
                 sections=requested_sections,
                 max_detail_sections=CLI_DETAIL_SECTIONS_MAX,
-                max_detail_text_chars=CLI_DETAIL_TEXT_MAX_CHARS,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

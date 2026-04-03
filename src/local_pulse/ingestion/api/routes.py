@@ -321,8 +321,7 @@ async def _build_upload_command(
             metadata_input.venue_name,
             metadata_input.venue_city,
         )
-    except HTTPException as e:
-        logger.error(f"Metadata validation failed: {e.detail}")
+    except HTTPException:
         raise
 
     processing_metadata = _build_processing_metadata(metadata, user_email=user_email)
@@ -438,7 +437,7 @@ async def upload_poster(
     - **ticketing_url**: Optional ticketing URL (HTTP/HTTPS, max 2000 chars)
     - **Returns**: UploadResponse with acceptance status and existing_event_url if duplicate
     """
-    logger.info(f"Received upload from {user_email}: {file.filename}")
+    logger.info("Received upload from %s: %s", user_email, file.filename)
 
     # --- Parse HTTP request into typed command ---
     media_input = UploadMediaInput(
@@ -541,7 +540,7 @@ async def health_check(db_pool: Pool = Depends(get_db_pool)) -> HealthResponse: 
             await conn.fetchval("SELECT 1")
         db_connected = True
     except Exception as e:
-        logger.error(f"Database health check failed: {e}")
+        logger.error("Database health check failed: %s", e)
         db_connected = False
 
     return HealthResponse(

@@ -1,15 +1,17 @@
 """
-Ingestion Service - Stage 1 Fast Lane Pipeline
+Ingestion Service - Upload and Structured Deduplication
 
-Stage 1 of the 3-stage architecture: structured deduplication and storage.
+Handles poster upload, structured metadata deduplication, and storage.
+Part of the two-container topology (frontend + queue-worker); enrichment
+is triggered asynchronously via Absurd task spawn after upload.
+
 Provides endpoint:
-    - /upload: Stage 1 pipeline (structured dedupe, no vision)
+    - /upload: Structured dedupe pipeline (no vision)
 
 Structure:
     - main.py: FastAPI application entry point
     - api/: Web layer (routes, models, dependencies, migrations)
     - core/: Business logic (pipeline, combined_processor, database, storage)
-    - extractors/: shared helpers for Stage 1
 """
 
 __version__ = "2.0.0"

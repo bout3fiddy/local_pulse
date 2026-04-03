@@ -9,6 +9,8 @@ from uuid import UUID
 
 from asyncpg import Pool
 
+from local_pulse.shared.text_utils import normalize_email
+
 CLI_TOKEN_PREFIX = "lp_cli"
 LEGACY_CLI_TOKEN_PREFIXES = ("lp_mcp",)
 SUPPORTED_CLI_TOKEN_PREFIXES = (CLI_TOKEN_PREFIX, *LEGACY_CLI_TOKEN_PREFIXES)
@@ -237,7 +239,10 @@ async def _resolve_user_email(pool: Pool, user_id: str) -> str:
     )
     if not email:
         raise CLITokenAuthError("Token user account no longer exists")
-    return str(email).lower().strip()
+    normalized = normalize_email(str(email))
+    if not normalized:
+        raise CLITokenAuthError("Token user account no longer exists")
+    return normalized
 
 
 async def authenticate_cli_bearer_token(

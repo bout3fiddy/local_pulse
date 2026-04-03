@@ -47,22 +47,20 @@ class CostTracker:
 
     def calculate_spotify_cost(
         self,
-        operation: str = "search",
         requests: int = 1,
         hourly_usage: int = 0,
         *,
         use_extended_quota: bool = False,
     ) -> float:
         return CostCalculator.calculate_spotify_cost(
-            operation, requests, hourly_usage, use_extended_quota=use_extended_quota
+            requests, hourly_usage, use_extended_quota=use_extended_quota
         )
 
     def calculate_soundcloud_cost(
         self,
-        operation: str = "search",
-        requests: int = 1,
+        **kwargs: Any,
     ) -> float:
-        return CostCalculator.calculate_soundcloud_cost(operation, requests)
+        return CostCalculator.calculate_soundcloud_cost(**kwargs)
 
     def track_api_call(
         self,
@@ -99,7 +97,7 @@ class CostTracker:
             self._session_costs[provider] += cost
             self._session_calls[provider] += 1
 
-            logger.info(
+            logger.debug(
                 "API call tracked: %s, cost=$%.6f, success=%s, duration=%.1fms",
                 provider.value,
                 cost,
@@ -132,11 +130,6 @@ _global_cost_tracker: CostTracker | None = None
 _tracker_lock = threading.Lock()
 
 
-def create_cost_tracker(*, max_history: int = 1000) -> CostTracker:
-    """Create a tracker instance."""
-    return CostTracker(max_history=max_history)
-
-
 def set_global_cost_tracker(tracker: CostTracker | None) -> None:
     """Override global tracker instance (useful in tests)."""
     global _global_cost_tracker
@@ -151,6 +144,6 @@ def get_global_cost_tracker() -> CostTracker:
     if _global_cost_tracker is None:
         with _tracker_lock:
             if _global_cost_tracker is None:
-                _global_cost_tracker = create_cost_tracker()
+                _global_cost_tracker = CostTracker()
 
     return _global_cost_tracker

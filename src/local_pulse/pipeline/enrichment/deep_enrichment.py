@@ -55,7 +55,7 @@ from local_pulse.pipeline.enrichment.services.non_music_providers import (
 from local_pulse.pipeline.enrichment.services.soundcloud_provider import (
     SoundCloudEnrichmentProvider,
 )
-from local_pulse.shared.constants import UNKNOWN_REGION
+from local_pulse.shared.enrichment_constants import UNKNOWN_REGION
 from local_pulse.shared.entity_limits import MIN_CITY_NAME_LENGTH
 from local_pulse.shared.entity_types import PosterResultBase
 
@@ -500,10 +500,8 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         """
         Load poster metadata including location_hint.
 
-        NOTE: This overrides BaseEnrichmentProcessor._load_poster_metadata to select
-        only the fields needed for deep enrichment (location_hint, region, user_provided_urls).
-        This is an acceptable use of inheritance per the base class documentation:
-        "Subclasses can override if they need different fields."
+        Selects only the fields needed for deep enrichment
+        (location_hint, region, user_provided_urls).
 
         @param poster_id: UUID of poster
         @type poster_id: str

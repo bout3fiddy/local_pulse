@@ -1,7 +1,5 @@
 """Tests for shared HTTP client utilities."""
 
-from unittest.mock import AsyncMock
-
 import httpx
 import pytest
 
@@ -10,42 +8,7 @@ from local_pulse.shared.http_client import (
     HttpStatusError,
     async_http_client,
     handle_http_error,
-    upload_file,
 )
-
-
-@pytest.mark.asyncio
-async def test_upload_file_posts_multipart() -> None:
-    client = AsyncMock()
-
-    await upload_file(
-        client,
-        "https://service.example/upload",
-        b"payload",
-        filename="poster.png",
-        content_type="image/png",
-    )
-
-    args, kwargs = client.post.call_args
-    assert args[0] == "https://service.example/upload"
-    assert kwargs["files"]["file"] == ("poster.png", b"payload", "image/png")
-
-
-@pytest.mark.asyncio
-async def test_upload_file_passes_params() -> None:
-    client = AsyncMock()
-
-    await upload_file(
-        client,
-        "https://service.example/v1/upload",
-        b"data",
-        filename="poster.jpg",
-        content_type="image/jpeg",
-        params={"key": "value"},
-    )
-
-    _, kwargs = client.post.call_args
-    assert kwargs["params"] == {"key": "value"}
 
 
 @pytest.mark.asyncio

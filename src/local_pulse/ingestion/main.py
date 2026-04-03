@@ -15,8 +15,10 @@ Usage:
 """
 
 import sys
+from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
+from fastapi import FastAPI
 
 from local_pulse.ingestion import __version__
 from local_pulse.ingestion.api.routes import router
@@ -32,6 +34,19 @@ if "pytest" not in sys.modules:
 # Configure logging with standardized format
 configure_logging()
 
+API_PREFIX = "/api/v1"
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Manage startup/shutdown lifecycle for the ingestion API."""
+    await init_app_state()
+    try:
+        yield
+    finally:
+        await shutdown_app_state()
+
+
 # Create FastAPI app with Sentry and CORS
 app = create_app(
     title="Local Pulse Ingestion API",
@@ -39,10 +54,9 @@ app = create_app(
     version=__version__,
     service_name="ingestion-api",
     enable_cors=True,
-    cors_origins=["https://localpulse.nl", "https://staging.localpulse.nl"],
+    cors_origins=["https://localpulse.nl"],
+    lifespan=lifespan,
 )
-
-API_PREFIX = "/api/v1"
 
 
 def _register_routes() -> None:
@@ -55,20 +69,6 @@ def _register_routes() -> None:
 
 
 _register_routes()
-
-
-# Startup event
-@app.on_event("startup")
-async def startup() -> None:
-    """Initialize services on startup."""
-    await init_app_state()
-
-
-# Shutdown event
-@app.on_event("shutdown")
-async def shutdown() -> None:
-    """Cleanup on shutdown."""
-    await shutdown_app_state()
 
 
 # Root endpoint

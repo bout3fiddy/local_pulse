@@ -13,14 +13,7 @@ from local_pulse.mcp.tools.schemas import (
     SearchEventsArgs,
 )
 
-ToolHandler = Callable[[BaseModel, "ToolContext"], Awaitable[dict[str, Any]]]
-
-
-@dataclass(slots=True, frozen=True)
-class ToolContext:
-    """Execution context passed to tool handlers."""
-
-    pass
+ToolHandler = Callable[[BaseModel], Awaitable[dict[str, Any]]]
 
 
 @dataclass(slots=True, frozen=True)

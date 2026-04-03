@@ -17,7 +17,6 @@ Design Principles:
 """
 
 import logging
-from dataclasses import dataclass
 from typing import Any
 
 import asyncpg
@@ -78,15 +77,6 @@ INSERT INTO entities (
     google_places, enriched_at
 ) VALUES ($1, $2, $3, $4, $5, NOW())
 """
-
-
-@dataclass
-class VenueResolutionResult:
-    """Result of venue resolution attempt."""
-
-    venue_entity: dict[str, Any] | None
-    venue_data: dict[str, Any] | None  # Provider-specific venue data
-    source: str  # "vision", "fallback", "cache"
 
 
 class VenueResolver:
@@ -321,17 +311,6 @@ class VenueResolver:
                 location_hint=location_hint,
                 conn=conn,
             )
-
-    def _determine_venue_name(
-        self, venue_entity: dict[str, Any], venue_data: dict[str, Any] | None
-    ) -> str:
-        """Determine the canonical venue name from entity or resolved data."""
-        return self._storage_delegate.determine_venue_name(venue_entity, venue_data)
-
-    def _normalize_venue_data(
-        self, venue_data: dict[str, Any] | str | None
-    ) -> dict[str, Any] | None:
-        return self._storage_delegate.normalize_venue_data(venue_data)
 
     async def _delete_existing_venue_entities(
         self,

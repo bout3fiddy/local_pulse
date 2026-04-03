@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from PIL import Image
 
-from local_pulse.shared.constants import BYTES_IN_KB
+from local_pulse.shared.enrichment_constants import BYTES_IN_KB
 from local_pulse.shared.image_errors import ImageLoadError, ImageProcessingError
 from local_pulse.shared.image_loader import ImageLoader
 from local_pulse.shared.image_transformer import ImageCompressionPolicy, ImageTransformer

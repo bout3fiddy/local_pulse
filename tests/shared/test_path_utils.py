@@ -2,7 +2,7 @@
 
 import pytest
 
-from local_pulse.shared.path_utils import normalize_storage_key, validate_path_component
+from local_pulse.shared.path_utils import normalize_storage_key
 
 
 def test_normalize_storage_key_blocks_encoded_traversal() -> None:
@@ -37,19 +37,3 @@ def test_normalize_storage_key_rejects_parent_segments() -> None:
 def test_normalize_storage_key_normalizes_segments() -> None:
     with pytest.raises(ValueError, match="path traversal"):
         normalize_storage_key("uploads/../posters/file.jpg")
-
-
-def test_validate_path_component_accepts_safe_component() -> None:
-    assert validate_path_component("poster.jpg") is True
-
-
-def test_validate_path_component_rejects_empty_component() -> None:
-    assert validate_path_component("") is False
-
-
-def test_validate_path_component_rejects_nested_paths() -> None:
-    assert validate_path_component("folder/poster.jpg") is False
-
-
-def test_validate_path_component_rejects_traversal() -> None:
-    assert validate_path_component("..") is False

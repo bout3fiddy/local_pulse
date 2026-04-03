@@ -13,9 +13,8 @@ Design Principles:
 
 import logging
 import re
-from typing import Any, TypeAlias, cast
+from typing import Any, TypeAlias
 
-from local_pulse.pipeline.enrichment.constants import CODE_BLOCK_MIN_LINES
 from local_pulse.pipeline.enrichment.utils.json_utils import safe_json_loads
 from local_pulse.pipeline.enrichment.utils.llm_schema import (
     log_organizer_agent_anomalies,
@@ -34,14 +33,6 @@ JSON_OBJECT_PATTERNS: tuple[JsonPattern, ...] = (
         1,
     ),
     (re.compile(r"\{.*\}", _JSON_PATTERN_FLAGS), 0),
-)
-
-JSON_ARRAY_PATTERNS: tuple[JsonPattern, ...] = (
-    (
-        re.compile(r"```(?:json)?\s*(\[.*\])\s*```", _JSON_PATTERN_FLAGS),
-        1,
-    ),
-    (re.compile(r"\[.*\]", _JSON_PATTERN_FLAGS), 0),
 )
 
 
@@ -79,26 +70,6 @@ class ResponseParser:
     """
 
     @staticmethod
-    def clean_markdown_fences(response: str) -> str:
-        """
-        Remove markdown code fences from response.
-
-        @param response: Raw LLM response
-        @type response: str
-        @return: Response with code fences removed
-        @rtype: str
-        """
-        cleaned = response.strip()
-
-        if cleaned.startswith("```"):
-            lines = cleaned.split("\n")
-            if len(lines) > CODE_BLOCK_MIN_LINES:
-                # Remove first line (```json) and last line (```)
-                cleaned = "\n".join(lines[1:-1])
-
-        return cleaned
-
-    @staticmethod
     def extract_json_object(text: str) -> dict[str, Any] | None:
         """
         Extract first JSON object from text.
@@ -110,21 +81,6 @@ class ResponseParser:
         """
         result = _extract_parsed_json(text, JSON_OBJECT_PATTERNS)
         return result if isinstance(result, dict) else None
-
-    @staticmethod
-    def extract_json_array(text: str) -> list[dict[str, Any]] | None:
-        """
-        Extract first JSON array from text.
-
-        @param text: Text potentially containing JSON array
-        @type text: str
-        @return: Parsed JSON array or None if not found
-        @rtype: list[dict[str, Any]] | None
-        """
-        result = _extract_parsed_json(text, JSON_ARRAY_PATTERNS)
-        if isinstance(result, list):
-            return cast(list[dict[str, Any]], result)
-        return None
 
     def parse_organizer_agent_response(self, response: str) -> dict[str, Any]:
         """

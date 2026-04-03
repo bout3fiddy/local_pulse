@@ -33,7 +33,6 @@ def processor(mock_config: SimpleNamespace, mock_storage_backend: MagicMock) -> 
     poster_repository = MagicMock()
     poster_repository.insert_poster = AsyncMock()
     poster_repository.get_public_url = AsyncMock()
-    poster_repository.delete_poster = AsyncMock()
     poster_repository.mark_failed = AsyncMock()
 
     enrichment_trigger = MagicMock()
@@ -154,18 +153,3 @@ async def test_process_image_skips_enrichment_on_hash_duplicate(
     assert result.is_duplicate is True
     assert result.poster_id == "poster-123"
     processor.enrichment_trigger.trigger.assert_not_called()
-
-
-def test_get_stats_returns_copy(processor: CombinedProcessor) -> None:
-    processor.stats = {
-        "total_processed": 5,
-        "accepted": 3,
-        "duplicates_found": 1,
-    }
-
-    stats = processor.get_stats()
-
-    assert stats == processor.stats
-    assert stats is not processor.stats
-    stats["total_processed"] = 99
-    assert processor.stats["total_processed"] == 5

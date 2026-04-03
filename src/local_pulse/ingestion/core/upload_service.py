@@ -38,7 +38,6 @@ from local_pulse.ingestion.core.video_processor import (
     probe_video_metadata,
     transcode_video,
 )
-from local_pulse.shared.database import register_pgvector
 from local_pulse.shared.settings import settings
 from local_pulse.shared.status_constants import (
     DRAFT_READY_POSTER_STATUSES,
@@ -357,18 +356,11 @@ async def _process_additional_media(
 # =============================================================================
 
 
-def _is_local_mode() -> bool:
-    env_value = os.getenv("LOCAL_MODE", "").strip().lower()
-    if env_value:
-        return env_value in {"1", "true", "yes", "on"}
-    return settings.local_mode
-
-
 async def _poll_enrichment_if_local_mode(
     poster_id: str, event_title: str | None, venue_name: str | None
 ) -> _EnrichmentOutcome:
     """Poll for enrichment completion in LOCAL_MODE."""
-    if not _is_local_mode():
+    if not settings.local_mode:
         return _EnrichmentOutcome(event_title=event_title, venue_name=venue_name)
 
     db_pool = await get_database_pool()
@@ -402,7 +394,6 @@ async def _mark_draft_status(
     """Update poster_drafts.status/error_message/metadata for background processing."""
     db_pool = await get_database_pool()
     async with db_pool.acquire() as conn:
-        await register_pgvector(conn)
         await conn.execute(
             """
             UPDATE poster_drafts

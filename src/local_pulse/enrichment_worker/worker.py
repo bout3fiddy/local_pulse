@@ -11,27 +11,21 @@ Design Decisions:
     - Database operations delegated to repository layer
 """
 
-from __future__ import annotations
-
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Any
 
 import asyncpg
 
+from local_pulse.pipeline.enrichment.config import WorkerConfig
+from local_pulse.pipeline.enrichment.job_queue import EnrichmentJobQueue
 from local_pulse.pipeline.enrichment.repositories.poster_repository import PosterRepository
+from local_pulse.pipeline.enrichment.workflow.runtime import WorkflowRuntime
 from local_pulse.shared.database import DatabasePool
 from local_pulse.shared.observability import get_observability_provider
 from local_pulse.shared.schema_migrations import (
     run_startup_migrations,
     verify_schema_current,
 )
-
-if TYPE_CHECKING:
-    from local_pulse.pipeline.enrichment.config import WorkerConfig
-    from local_pulse.pipeline.enrichment.job_queue import EnrichmentJobQueue
-    from local_pulse.pipeline.enrichment.local_runner import LocalEnrichmentRunner
-    from local_pulse.pipeline.enrichment.workflow.runtime import WorkflowRuntime
 
 logger = logging.getLogger(__name__)
 
@@ -79,12 +73,6 @@ class EnrichmentWorker:
         self._job_queue: EnrichmentJobQueue | None = None
         self._workflow_runtime: WorkflowRuntime | None = None
         self._workflow_runtime_task: asyncio.Task[None] | None = None
-        self.stats: dict[str, Any] = {
-            "total_processed": 0,
-            "successful": 0,
-            "failed": 0,
-            "total_processing_time": 0.0,
-        }
 
         logger.info("Enrichment worker initialized")
         logger.info("   Polling interval: %ss", config.polling_interval)
@@ -124,15 +112,6 @@ class EnrichmentWorker:
 
         logger.info("Enrichment worker ready")
 
-    async def start_job_queue(self, runner: LocalEnrichmentRunner) -> None:
-        """Create and start the Postgres job queue for enrichment dispatch."""
-        if self.db_pool is None:
-            raise RuntimeError("Worker not initialized - call initialize() first")
-        from local_pulse.pipeline.enrichment.job_queue import EnrichmentJobQueue
-
-        self._job_queue = EnrichmentJobQueue(self.db_pool, runner)
-        await self._job_queue.start()
-
     async def start_workflow_runtime(self, runtime: WorkflowRuntime) -> None:
         """Bootstrap the Absurd-backed workflow runtime."""
         if self.db_pool is None:
@@ -169,6 +148,16 @@ class EnrichmentWorker:
         if self.db_pool is None:
             raise RuntimeError("Worker not initialized - call initialize() first")
         await verify_schema_current(self.db_pool, service_name=service_name)
+
+    async def cleanup_db_pool(self) -> None:
+        """Close the database pool without shutting down the full worker lifecycle.
+
+        Use this when external code needs to release the DB pool (e.g. after a
+        failed initialization) without triggering the full shutdown sequence.
+        """
+        if self._db_pool_manager:
+            await self._db_pool_manager.close()
+            self._db_pool_manager = None
 
     async def shutdown(self) -> None:
         """Cleanup job queue and database connection pool."""

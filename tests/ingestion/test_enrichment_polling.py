@@ -5,11 +5,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from local_pulse.ingestion.api.enrichment_poller import (
-    ENRICHMENT_POLL_INTERVAL_SECONDS,
-    ENRICHMENT_TIMEOUT_SECONDS,
     EnrichmentPoller,
     EnrichmentResult,
 )
+from local_pulse.shared.settings import settings
 
 
 class TestEnrichmentResult:
@@ -187,8 +186,8 @@ class TestEnrichmentConstants:
 
     def test_poll_interval_is_reasonable(self):
         """Poll interval should be short but not too aggressive."""
-        assert 0.1 <= ENRICHMENT_POLL_INTERVAL_SECONDS <= 2.0
+        assert 0.1 <= settings.enrichment_poll_interval_seconds <= 2.0
 
     def test_timeout_is_reasonable(self):
         """Timeout should allow for enrichment to complete."""
-        assert 30.0 <= ENRICHMENT_TIMEOUT_SECONDS <= 120.0
+        assert 30.0 <= settings.enrichment_timeout_seconds <= 120.0

@@ -60,7 +60,6 @@ ENTITY_SELECT_COLUMNS = """
     is_musical,
     description,
     event_role,
-    search_query,
     social_media::text AS social_media_text,
     google_places::text AS google_places_text,
     spotify::text AS spotify_text,
