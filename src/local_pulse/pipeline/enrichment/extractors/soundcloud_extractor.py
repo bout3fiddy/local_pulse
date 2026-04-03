@@ -18,7 +18,7 @@ from local_pulse.pipeline.enrichment.extractors.soundcloud_errors import (
     SoundCloudResponseError,
 )
 from local_pulse.pipeline.enrichment.extractors.soundcloud_result_parser import (
-    SoundCloudResultParser,
+    parse_oembed,
 )
 from local_pulse.pipeline.enrichment.extractors.soundcloud_services import (
     SoundCloudClient,
@@ -52,7 +52,6 @@ class SoundCloudOEmbedPayload(BaseModel):
 class SoundCloudExtractor(BaseAPIExtractor):
     """Facade for SoundCloud API operations and enrichment helpers."""
 
-    _parser: SoundCloudResultParser = SoundCloudResultParser()
     _profile_scorer: SoundCloudProfileScorer = SoundCloudProfileScorer()
 
     def __init__(
@@ -76,9 +75,8 @@ class SoundCloudExtractor(BaseAPIExtractor):
             oauth_url=settings.soundcloud_oauth_url,
         )
         self.client = SoundCloudClient(token_manager=token_manager, timeout=timeout)
-        self._parser = SoundCloudResultParser()
         self._profile_scorer = SoundCloudProfileScorer()
-        self._query_service = SoundCloudQueryService(self.client, self._parser)
+        self._query_service = SoundCloudQueryService(self.client)
 
         logger.info("SoundCloud extractor initialized")
 
@@ -224,7 +222,7 @@ class SoundCloudExtractor(BaseAPIExtractor):
         except ValidationError as exc:
             raise SoundCloudResponseError("SoundCloud oEmbed response schema invalid") from exc
 
-        return self._parser.parse_oembed(payload.model_dump())
+        return parse_oembed(payload.model_dump())
 
     @property
     def profile_scorer(self) -> SoundCloudProfileScorer:

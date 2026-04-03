@@ -13,14 +13,13 @@ from local_pulse.pipeline.enrichment.extractors.soundcloud_errors import (
     SoundCloudResponseError,
 )
 from local_pulse.pipeline.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
-from local_pulse.pipeline.enrichment.extractors.soundcloud_result_parser import SoundCloudResultParser
+from local_pulse.pipeline.enrichment.extractors.soundcloud_result_parser import parse_oembed
 from local_pulse.pipeline.enrichment.extractors.soundcloud_services import SoundCloudProfileScorer
 from local_pulse.pipeline.enrichment.services.entity_validator import EntityValidator
 from local_pulse.pipeline.enrichment.services.soundcloud_provider import SoundCloudEnrichmentProvider
 
 
 def test_parse_oembed_extracts_src() -> None:
-    parser = SoundCloudResultParser()
     payload = {
         "html": (
             '<iframe width="100%" height="166" '
@@ -29,7 +28,7 @@ def test_parse_oembed_extracts_src() -> None:
         "height": 166,
         "width": "100%",
     }
-    result = parser.parse_oembed(payload)
+    result = parse_oembed(payload)
     assert result["url"] == "https://w.soundcloud.com/player/?url=https%3A%2F%2Fsoundcloud.com%2Ftest%2Ftrack"
     assert result["height"] == 166
     assert result["width"] == "100%"
