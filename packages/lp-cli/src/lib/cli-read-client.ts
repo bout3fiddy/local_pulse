@@ -9,6 +9,7 @@ import type {
   CliInfoResult,
   DraftListItem,
   DraftStatus,
+  EditableResult,
   SearchEventsResult,
 } from "./cli-read-types";
 
@@ -120,6 +121,91 @@ export async function fetchDrafts(
     throw new Error("Invalid API response: expected drafts array.");
   }
   return parsed as DraftListItem[];
+}
+
+export async function fetchEditable(
+  apiUrl: string,
+  token: string,
+  posterId: string,
+): Promise<EditableResult> {
+  const response = await fetch(
+    buildApiUrl(apiUrl, `/api/cli/events/${encodeURIComponent(posterId)}/editable`),
+    {
+      method: "GET",
+      headers: {
+        accept: "application/json",
+        authorization: `Bearer ${token}`,
+      },
+    },
+  );
+
+  const payload = await parseApiJsonBody(response);
+  if (!response.ok) {
+    throw new CliApiError(
+      extractApiErrorMessage(payload, `Fetch editable failed (${response.status})`),
+      { httpStatus: response.status, body: payload },
+    );
+  }
+  return payload as unknown as EditableResult;
+}
+
+export async function patchEvent(
+  apiUrl: string,
+  token: string,
+  posterId: string,
+  fields: Record<string, unknown>,
+): Promise<ApiResponseBody> {
+  const response = await fetch(
+    buildApiUrl(apiUrl, `/api/events/${encodeURIComponent(posterId)}`),
+    {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json",
+        authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(fields),
+    },
+  );
+
+  const payload = await parseApiJsonBody(response);
+  if (!response.ok) {
+    throw new CliApiError(
+      extractApiErrorMessage(payload, `Patch event failed (${response.status})`),
+      { httpStatus: response.status, body: payload },
+    );
+  }
+  return payload;
+}
+
+export async function patchEntity(
+  apiUrl: string,
+  token: string,
+  posterId: string,
+  entityId: string,
+  fields: Record<string, unknown>,
+): Promise<ApiResponseBody> {
+  const response = await fetch(
+    buildApiUrl(apiUrl, `/api/poster/${encodeURIComponent(posterId)}/entity/${encodeURIComponent(entityId)}`),
+    {
+      method: "PATCH",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json",
+        authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(fields),
+    },
+  );
+
+  const payload = await parseApiJsonBody(response);
+  if (!response.ok) {
+    throw new CliApiError(
+      extractApiErrorMessage(payload, `Patch entity failed (${response.status})`),
+      { httpStatus: response.status, body: payload },
+    );
+  }
+  return payload;
 }
 
 function parseSearchEventsResult(payload: ApiResponseBody): SearchEventsResult {

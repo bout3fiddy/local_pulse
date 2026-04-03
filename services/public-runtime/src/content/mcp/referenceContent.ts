@@ -12,6 +12,7 @@ export const CLI_NAV_ITEMS = [
   { id: "cli-ingest", label: "Ingest" },
   { id: "cli-search", label: "Search" },
   { id: "cli-drafts", label: "Drafts" },
+  { id: "cli-edit", label: "Edit" },
 ] as const;
 
 export type NavSectionId = (typeof NAV_ITEMS)[number]["id"] | (typeof CLI_NAV_ITEMS)[number]["id"];
@@ -435,3 +436,68 @@ export const CLI_DRAFTS_POINTS = [
 ] as const;
 
 export const CLI_DRAFTS_EXAMPLE = `localpulse drafts --status ready --json`;
+
+// ---------------------------------------------------------------------------
+// CLI Edit documentation content
+// ---------------------------------------------------------------------------
+
+export const CLI_EDIT_POINTS = [
+  "Usage: `localpulse edit <poster_id>` — view all editable fields for a published event.",
+  "`--set key=value` — update one or more fields. Repeat for multiple fields.",
+  "`--entity <entity_id> --set key=value` — update a specific performer or venue entity.",
+  "Values are auto-parsed: `true`/`false` as boolean, `null` as null, `[...]`/`{...}` as JSON, everything else as string.",
+  "`--json` — output structured JSON for programmatic use.",
+  "All edit operations require a CLI token with `write` scope.",
+] as const;
+
+export type CliEditField = {
+  field: string;
+  type: string;
+  constraint: string;
+};
+
+export const CLI_EDIT_EVENT_FIELDS: CliEditField[] = [
+  { field: "title", type: "string", constraint: "1-500 chars" },
+  { field: "description", type: "string", constraint: "max 5000 chars" },
+  { field: "event_datetime", type: "ISO 8601", constraint: "with timezone" },
+  { field: "event_datetimes", type: "string[]", constraint: "start + optional end" },
+  { field: "location", type: "string", constraint: "max 500 chars" },
+  { field: "ticketing_url", type: "string", constraint: "max 2000 chars" },
+  { field: "pricing", type: "object", constraint: "{type, min, max, currency, details}" },
+  { field: "is_cancelled", type: "boolean", constraint: "" },
+  { field: "is_sold_out", type: "boolean", constraint: "" },
+  { field: "is_postponed", type: "boolean", constraint: "" },
+  { field: "atmosphere_tags", type: "string[]", constraint: "" },
+  { field: "genre_tags", type: "string[]", constraint: "" },
+  { field: "vibe_tags", type: "string[]", constraint: "" },
+  { field: "type_tags", type: "string[]", constraint: "" },
+  { field: "event_type", type: "string", constraint: "max 100 chars" },
+  { field: "overall_theme", type: "string", constraint: "max 200 chars" },
+  { field: "venue_city", type: "string", constraint: "max 200 chars" },
+  { field: "lineup_text", type: "string", constraint: "max 5000 chars" },
+  { field: "embed_urls", type: "object[]", constraint: "[{url, platform, context?}]" },
+];
+
+export const CLI_EDIT_ENTITY_FIELDS: CliEditField[] = [
+  { field: "description", type: "string", constraint: "max 5000 chars" },
+  { field: "event_role", type: "string", constraint: "max 200 chars" },
+  { field: "social_media", type: "object", constraint: "{platform: url}" },
+];
+
+export const CLI_EDIT_EXAMPLES = {
+  editable: `# View editable fields
+localpulse edit <poster_id>`,
+  patchEvent: `# Update event title
+localpulse edit <poster_id> --set title="Updated Title"
+
+# Mark as sold out
+localpulse edit <poster_id> --set is_sold_out=true
+
+# Update multiple fields at once
+localpulse edit <poster_id> --set title="New Name" --set is_cancelled=false
+
+# Set tags (JSON array)
+localpulse edit <poster_id> --set 'genre_tags=["techno","house"]'`,
+  patchEntity: `# Update an entity's role
+localpulse edit <poster_id> --entity <entity_id> --set event_role="headliner"`,
+} as const;

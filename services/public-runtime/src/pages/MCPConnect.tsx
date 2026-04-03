@@ -181,6 +181,10 @@ CLI: localpulse
   localpulse ingest <file> --research <payload.json>  Submit event poster (draft by default, --force for direct)
   localpulse search <query>  Search events
 
+  localpulse edit <poster_id>  View editable fields
+  localpulse edit <poster_id> --set key=value  Update event fields
+  localpulse edit <poster_id> --entity <id> --set key=value  Update entity
+
 Token format: lp_cli_<uuid>_<secret>
 Token TTL: 30 days, max 1 active per user
 Credentials: ~/.config/localpulse/credentials.json

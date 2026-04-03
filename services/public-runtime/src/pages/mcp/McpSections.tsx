@@ -56,6 +56,10 @@ import {
   CLI_SEARCH_EXAMPLE,
   CLI_DRAFTS_POINTS,
   CLI_DRAFTS_EXAMPLE,
+  CLI_EDIT_POINTS,
+  CLI_EDIT_EVENT_FIELDS,
+  CLI_EDIT_ENTITY_FIELDS,
+  CLI_EDIT_EXAMPLES,
 } from "@/content/mcp/referenceContent";
 import type { CliTokenRecord } from "@/lib/api/mcp";
 import { copyMcpText } from "./copyMcpText";
@@ -888,6 +892,94 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
               </For>
             </TableBody>
           </Table>
+        </div>
+      </div>
+    </section>
+    </Show>
+
+    {/* Edit */}
+    <Show when={props.activeSection() === "cli-edit"}>
+    <section id="cli-edit">
+      <h2 class="mcp-section-title">Edit</h2>
+      <div class="mcp-section-surface space-y-6">
+        <p class="mcp-body text-muted-foreground">
+          {inlineCodeFromTicks("Edit published events via the REST API using your CLI token. First fetch the editable fields to see current values, then send a `PATCH` with only the fields you want to change.")}
+        </p>
+
+        <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
+          <For each={CLI_EDIT_POINTS}>
+            {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+          </For>
+        </ul>
+
+        {/* Examples */}
+        <div class="mcp-stack" style="gap: 10px;">
+          <h3 class="mcp-subsection-title">Examples</h3>
+          <CodeSnippet
+            lang="bash"
+            code={`# Fetch current editable fields\n${CLI_EDIT_EXAMPLES.editable}\n\n# Update event fields\n${CLI_EDIT_EXAMPLES.patchEvent}\n\n# Update entity fields\n${CLI_EDIT_EXAMPLES.patchEntity}`}
+            runWithoutScrollJump={props.runWithoutScrollJump}
+          />
+        </div>
+
+        {/* Event fields table */}
+        <div class="mcp-stack" style="gap: 10px;">
+          <h3 class="mcp-subsection-title">Event Fields</h3>
+          <p class="mcp-body text-muted-foreground">
+            {inlineCodeFromTicks("Send any subset of these fields in a `PATCH /api/events/<poster_id>` request. Only provided fields are updated.")}
+          </p>
+          <div class="mcp-table-wrap">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Field</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Constraint</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <For each={CLI_EDIT_EVENT_FIELDS}>
+                  {(row) => (
+                    <TableRow>
+                      <TableCell class="font-mono text-xs">{row.field}</TableCell>
+                      <TableCell>{row.type}</TableCell>
+                      <TableCell class="text-muted-foreground">{row.constraint}</TableCell>
+                    </TableRow>
+                  )}
+                </For>
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+
+        {/* Entity fields table */}
+        <div class="mcp-stack" style="gap: 10px;">
+          <h3 class="mcp-subsection-title">Entity Fields</h3>
+          <p class="mcp-body text-muted-foreground">
+            {inlineCodeFromTicks("Send any subset of these fields in a `PATCH /api/poster/<poster_id>/entity/<entity_id>` request.")}
+          </p>
+          <div class="mcp-table-wrap">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Field</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Constraint</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <For each={CLI_EDIT_ENTITY_FIELDS}>
+                  {(row) => (
+                    <TableRow>
+                      <TableCell class="font-mono text-xs">{row.field}</TableCell>
+                      <TableCell>{row.type}</TableCell>
+                      <TableCell class="text-muted-foreground">{row.constraint}</TableCell>
+                    </TableRow>
+                  )}
+                </For>
+              </TableBody>
+            </Table>
+          </div>
         </div>
       </div>
     </section>
