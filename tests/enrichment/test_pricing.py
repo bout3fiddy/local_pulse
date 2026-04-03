@@ -6,14 +6,10 @@ Covers helper functions for retrieving pricing configurations:
 - get_places_operation_pricing: Google Places operation pricing lookup
 """
 
-import pytest
-
 from local_pulse.pipeline.enrichment.pricing import (
     GOOGLE_PLACES_DEFAULT_OPERATION,
     GOOGLE_PLACES_PRICING_REGISTRY,
     OPENROUTER_PRICING,
-    build_google_places_tier_costs,
-    build_google_places_tier_pricing,
     get_model_pricing,
     get_places_operation_pricing,
 )
@@ -116,28 +112,8 @@ class TestGetPlacesOperationPricing:
         """Default operation constant points to text_search_pro."""
         assert GOOGLE_PLACES_DEFAULT_OPERATION == "text_search_pro"
 
-
     def test_shared_search_tier_template_is_reused(self) -> None:
         """text_search and nearby_search stay aligned through one tier template."""
         text_search = GOOGLE_PLACES_PRICING_REGISTRY["text_search_pro"]
         nearby_search = GOOGLE_PLACES_PRICING_REGISTRY["nearby_search_pro"]
         assert text_search["cost_per_1000"] == nearby_search["cost_per_1000"]
-
-
-class TestGooglePlacesTierBuilders:
-    """Tests for typed Google Places tier templates."""
-
-    def test_build_google_places_tier_pricing_rejects_negative_cap(self) -> None:
-        """free_cap must be zero or greater."""
-        tier_costs = build_google_places_tier_costs(
-            tier_0_to_100k=1.0,
-            tier_100k_to_500k=1.0,
-            tier_500k_to_1m=1.0,
-            tier_1m_to_5m=1.0,
-            tier_5m_plus=1.0,
-        )
-        with pytest.raises(ValueError, match="free_cap"):
-            build_google_places_tier_pricing(
-                free_cap=-1,
-                cost_per_1000=tier_costs,
-            )

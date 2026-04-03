@@ -68,14 +68,6 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-@dataclass(frozen=True)
-class ProviderFactorySpec:
-    """Provider registration factory metadata."""
-
-    provider_name: str
-    factory: Callable[[], Any]
-
-
 @dataclass
 class DeepEnrichmentResult(PosterResultBase):
     """
@@ -252,42 +244,38 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
         # or _register_non_music_providers.
         return registry
 
-    def _build_music_provider_factories(self, config: WorkerConfig) -> list[ProviderFactorySpec]:
-        provider_factories: list[ProviderFactorySpec] = []
+    def _build_music_provider_factories(
+        self, config: WorkerConfig
+    ) -> list[tuple[str, Callable[[], Any]]]:
+        factories: list[tuple[str, Callable[[], Any]]] = []
 
         # Register SoundCloud provider if credentials available
         if config.soundcloud_client_id and config.soundcloud_client_secret:
-            provider_factories.append(
-                ProviderFactorySpec(
-                    provider_name="SoundCloud",
-                    factory=lambda: SoundCloudEnrichmentProvider(
-                        soundcloud_extractor=SoundCloudExtractor(
-                            client_id=config.soundcloud_client_id,
-                            client_secret=config.soundcloud_client_secret,
-                            timeout=config.soundcloud_timeout_seconds,
-                        ),
-                        entity_validator=self.entity_validator,
+            factories.append((
+                "SoundCloud",
+                lambda: SoundCloudEnrichmentProvider(
+                    soundcloud_extractor=SoundCloudExtractor(
+                        client_id=config.soundcloud_client_id,
+                        client_secret=config.soundcloud_client_secret,
+                        timeout=config.soundcloud_timeout_seconds,
                     ),
-                )
-            )
+                    entity_validator=self.entity_validator,
+                ),
+            ))
 
-        return provider_factories
+        return factories
 
     def _register_provider_factories(
         self,
         registry: EnrichmentProviderRegistry,
-        provider_factories: list[ProviderFactorySpec],
+        factories: list[tuple[str, Callable[[], Any]]],
     ) -> None:
-        for provider_factory in provider_factories:
+        for name, factory in factories:
             try:
-                registry.register(provider_factory.factory())
-                logger.info("   Registered %s provider", provider_factory.provider_name)
+                registry.register(factory())
+                logger.info("   Registered %s provider", name)
             except Exception as exc:
-                logger.warning(
-                    "   %s not available: %s",
-                    provider_factory.provider_name,
-                    exc,
-                )
+                logger.warning("   %s not available: %s", name, exc)
 
     def _register_non_music_providers(self, registry: EnrichmentProviderRegistry) -> None:
         non_music_providers = [

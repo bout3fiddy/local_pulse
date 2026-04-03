@@ -10,15 +10,15 @@ Enrichment Section Formatters:
 """
 
 from local_pulse.pipeline.enrichment.context.context_document import (
-    ContextDocumentBuilder,
     append_google_places_section,
     append_soundcloud_section,
     build_context_document,
+    update_with_enrichment,
 )
 
 __all__ = [
-    "ContextDocumentBuilder",
     "build_context_document",
+    "update_with_enrichment",
     "append_soundcloud_section",
     "append_google_places_section",
 ]

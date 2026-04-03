@@ -1,5 +1,5 @@
 """
-API pricing configuration with typed registries and validated builders.
+API pricing configuration with typed registries.
 """
 
 from __future__ import annotations
@@ -79,150 +79,36 @@ class SpotifyPricingRegistry(TypedDict):
     default_cost_per_request: float
 
 
-def _require_non_empty(value: str, *, field_name: str) -> str:
-    if not value.strip():
-        raise ValueError(f"{field_name} must be non-empty")
-    return value
-
-
-def _require_non_negative(value: float, *, field_name: str) -> float:
-    if value < 0:
-        raise ValueError(f"{field_name} must be >= 0")
-    return value
-
-
-def _require_positive(value: int, *, field_name: str) -> int:
-    if value <= 0:
-        raise ValueError(f"{field_name} must be > 0")
-    return value
-
-
-def build_openrouter_model_pricing(
-    *,
-    input_price_per_million: float,
-    output_price_per_million: float,
-    image_price_per_thousand: float = 0.0,
-    context_limit: int = 128_000,
-) -> OpenRouterModelPricing:
-    return {
-        "input_price_per_million": _require_non_negative(
-            input_price_per_million, field_name="input_price_per_million"
-        ),
-        "output_price_per_million": _require_non_negative(
-            output_price_per_million, field_name="output_price_per_million"
-        ),
-        "image_price_per_thousand": _require_non_negative(
-            image_price_per_thousand, field_name="image_price_per_thousand"
-        ),
-        "context_limit": _require_positive(context_limit, field_name="context_limit"),
-    }
-
-
-def build_google_places_tier_costs(
-    *,
-    tier_0_to_100k: float,
-    tier_100k_to_500k: float,
-    tier_500k_to_1m: float,
-    tier_1m_to_5m: float,
-    tier_5m_plus: float,
-) -> GooglePlacesCostPer1000:
-    return {
-        "0_to_100k": _require_non_negative(tier_0_to_100k, field_name="tier_0_to_100k"),
-        "100k_to_500k": _require_non_negative(tier_100k_to_500k, field_name="tier_100k_to_500k"),
-        "500k_to_1m": _require_non_negative(tier_500k_to_1m, field_name="tier_500k_to_1m"),
-        "1m_to_5m": _require_non_negative(tier_1m_to_5m, field_name="tier_1m_to_5m"),
-        "5m_plus": _require_non_negative(tier_5m_plus, field_name="tier_5m_plus"),
-    }
-
-
-def build_google_places_tier_pricing(
-    *,
-    free_cap: int,
-    cost_per_1000: GooglePlacesCostPer1000,
-) -> GooglePlacesTierPricing:
-    normalized_free_cap = int(_require_non_negative(float(free_cap), field_name="free_cap"))
-    return {
-        "free_cap": normalized_free_cap,
-        "cost_per_1000": cost_per_1000,
-    }
-
-
-def build_spotify_rate_limits(
-    *,
-    default: int,
-    search: int,
-    artist: int,
-    albums: int,
-    tracks: int,
-) -> SpotifyRateLimits:
-    return {
-        "default": _require_positive(default, field_name="default"),
-        "search": _require_positive(search, field_name="search"),
-        "artist": _require_positive(artist, field_name="artist"),
-        "albums": _require_positive(albums, field_name="albums"),
-        "tracks": _require_positive(tracks, field_name="tracks"),
-    }
-
-
-def build_spotify_pricing_registry(
-    *,
-    free_tier_cost_per_request: float,
-    free_tier_rate_limits: SpotifyRateLimits,
-    extended_quota_cost_per_1000: float,
-    extended_quota_threshold: int,
-    default_cost_per_request: float,
-) -> SpotifyPricingRegistry:
-    return {
-        "free_tier": {
-            "cost_per_request": _require_non_negative(
-                free_tier_cost_per_request, field_name="free_tier_cost_per_request"
-            ),
-            "rate_limits": free_tier_rate_limits,
-        },
-        "extended_quota": {
-            "cost_per_1000": _require_non_negative(
-                extended_quota_cost_per_1000, field_name="extended_quota_cost_per_1000"
-            ),
-            "quota_threshold": _require_positive(
-                extended_quota_threshold, field_name="extended_quota_threshold"
-            ),
-        },
-        "default_cost_per_request": _require_non_negative(
-            default_cost_per_request, field_name="default_cost_per_request"
-        ),
-    }
-
-
 # =============================================================================
 # OpenRouter Pricing (per million tokens)
 # =============================================================================
 
 OPENROUTER_PRICING: dict[str, OpenRouterModelPricing] = {
-    "google/gemini-2.5-pro": build_openrouter_model_pricing(
-        input_price_per_million=1.25,
-        output_price_per_million=10.0,
-        image_price_per_thousand=5.16,
-        context_limit=1_048_576,
-    ),
-    "google/gemini-2.5-flash-lite": build_openrouter_model_pricing(
-        input_price_per_million=0.10,
-        output_price_per_million=0.40,
-        image_price_per_thousand=0.0,
-        context_limit=1_048_576,
-    ),
-    "google/gemini-2.5-flash-lite-preview-09-2025": build_openrouter_model_pricing(
-        input_price_per_million=0.10,
-        output_price_per_million=0.40,
-        image_price_per_thousand=0.0,
-        context_limit=1_048_576,
-    ),
+    "google/gemini-2.5-pro": {
+        "input_price_per_million": 1.25,
+        "output_price_per_million": 10.0,
+        "image_price_per_thousand": 5.16,
+        "context_limit": 1_048_576,
+    },
+    "google/gemini-2.5-flash-lite": {
+        "input_price_per_million": 0.10,
+        "output_price_per_million": 0.40,
+        "image_price_per_thousand": 0.0,
+        "context_limit": 1_048_576,
+    },
+    "google/gemini-2.5-flash-lite-preview-09-2025": {
+        "input_price_per_million": 0.10,
+        "output_price_per_million": 0.40,
+        "image_price_per_thousand": 0.0,
+        "context_limit": 1_048_576,
+    },
     # Default fallback pricing for unknown models
-    "default": build_openrouter_model_pricing(
-        input_price_per_million=1.0,
-        output_price_per_million=3.0,
-        image_price_per_thousand=2.0,
-        context_limit=128_000,
-    ),
+    "default": {
+        "input_price_per_million": 1.0,
+        "output_price_per_million": 3.0,
+        "image_price_per_thousand": 2.0,
+        "context_limit": 128_000,
+    },
 }
 
 
@@ -238,100 +124,80 @@ GOOGLE_PLACES_OPERATION_ALIASES: dict[str, GooglePlacesOperationKey] = {
     "find_place": "text_search_pro",
 }
 GOOGLE_PLACES_DEFAULT_OPERATION: GooglePlacesOperationKey = "text_search_pro"
-GOOGLE_PLACES_PRICING_REGISTRY: dict[GooglePlacesOperationKey, GooglePlacesTierPricing] = {}
 
-_GOOGLE_PLACES_SEARCH_PRO_TIERS = build_google_places_tier_costs(
-    tier_0_to_100k=32.00,
-    tier_100k_to_500k=25.60,
-    tier_500k_to_1m=19.20,
-    tier_1m_to_5m=9.60,
-    tier_5m_plus=2.40,
-)
-_GOOGLE_PLACES_DETAILS_PRO_TIERS = build_google_places_tier_costs(
-    tier_0_to_100k=17.00,
-    tier_100k_to_500k=13.60,
-    tier_500k_to_1m=10.20,
-    tier_1m_to_5m=5.10,
-    tier_5m_plus=1.28,
-)
-_GOOGLE_PLACES_AUTOCOMPLETE_TIERS = build_google_places_tier_costs(
-    tier_0_to_100k=2.83,
-    tier_100k_to_500k=2.27,
-    tier_500k_to_1m=1.70,
-    tier_1m_to_5m=0.85,
-    tier_5m_plus=0.21,
-)
+_GOOGLE_PLACES_SEARCH_PRO_TIERS: GooglePlacesCostPer1000 = {
+    "0_to_100k": 32.00,
+    "100k_to_500k": 25.60,
+    "500k_to_1m": 19.20,
+    "1m_to_5m": 9.60,
+    "5m_plus": 2.40,
+}
+_GOOGLE_PLACES_DETAILS_PRO_TIERS: GooglePlacesCostPer1000 = {
+    "0_to_100k": 17.00,
+    "100k_to_500k": 13.60,
+    "500k_to_1m": 10.20,
+    "1m_to_5m": 5.10,
+    "5m_plus": 1.28,
+}
+_GOOGLE_PLACES_AUTOCOMPLETE_TIERS: GooglePlacesCostPer1000 = {
+    "0_to_100k": 2.83,
+    "100k_to_500k": 2.27,
+    "500k_to_1m": 1.70,
+    "1m_to_5m": 0.85,
+    "5m_plus": 0.21,
+}
 
-
-def _register_google_places_pricing(
-    operation: GooglePlacesOperationKey,
-    pricing: GooglePlacesTierPricing,
-) -> None:
-    if operation in GOOGLE_PLACES_PRICING_REGISTRY:
-        raise ValueError(f"Google Places pricing already registered: {operation}")
-    GOOGLE_PLACES_PRICING_REGISTRY[operation] = pricing
-
-
-_register_google_places_pricing(
-    "autocomplete_requests_essentials",
-    build_google_places_tier_pricing(
-        free_cap=10_000,
-        cost_per_1000=_GOOGLE_PLACES_AUTOCOMPLETE_TIERS,
-    ),
-)
-_register_google_places_pricing(
-    "text_search_pro",
-    build_google_places_tier_pricing(
-        free_cap=5000,
-        cost_per_1000=_GOOGLE_PLACES_SEARCH_PRO_TIERS,
-    ),
-)
-_register_google_places_pricing(
-    "nearby_search_pro",
-    build_google_places_tier_pricing(
-        free_cap=5000,
-        cost_per_1000=_GOOGLE_PLACES_SEARCH_PRO_TIERS,
-    ),
-)
-_register_google_places_pricing(
-    "place_details_pro",
-    build_google_places_tier_pricing(
-        free_cap=5000,
-        cost_per_1000=_GOOGLE_PLACES_DETAILS_PRO_TIERS,
-    ),
-)
+GOOGLE_PLACES_PRICING_REGISTRY: dict[GooglePlacesOperationKey, GooglePlacesTierPricing] = {
+    "autocomplete_requests_essentials": {
+        "free_cap": 10_000,
+        "cost_per_1000": _GOOGLE_PLACES_AUTOCOMPLETE_TIERS,
+    },
+    "text_search_pro": {
+        "free_cap": 5000,
+        "cost_per_1000": _GOOGLE_PLACES_SEARCH_PRO_TIERS,
+    },
+    "nearby_search_pro": {
+        "free_cap": 5000,
+        "cost_per_1000": _GOOGLE_PLACES_SEARCH_PRO_TIERS,
+    },
+    "place_details_pro": {
+        "free_cap": 5000,
+        "cost_per_1000": _GOOGLE_PLACES_DETAILS_PRO_TIERS,
+    },
+}
 
 
 # =============================================================================
 # Spotify Web API Pricing
 # =============================================================================
 
-SPOTIFY_PRICING: SpotifyPricingRegistry = build_spotify_pricing_registry(
-    free_tier_cost_per_request=0.0,
-    free_tier_rate_limits=build_spotify_rate_limits(
-        default=100,
-        search=100,
-        artist=100,
-        albums=100,
-        tracks=100,
-    ),
-    extended_quota_cost_per_1000=0.50,
-    extended_quota_threshold=10_000,
-    default_cost_per_request=0.0,
-)
+SPOTIFY_PRICING: SpotifyPricingRegistry = {
+    "free_tier": {
+        "cost_per_request": 0.0,
+        "rate_limits": {
+            "default": 100,
+            "search": 100,
+            "artist": 100,
+            "albums": 100,
+            "tracks": 100,
+        },
+    },
+    "extended_quota": {
+        "cost_per_1000": 0.50,
+        "quota_threshold": 10_000,
+    },
+    "default_cost_per_request": 0.0,
+}
 
 
 # =============================================================================
-# Helper Functions (OCP: extend models without modifying cost_calculator.py)
+# Helper Functions
 # =============================================================================
 
 
 def get_model_pricing(model: str) -> OpenRouterModelPricing:
     """
     Get pricing for an OpenRouter model, falling back to default if unknown.
-
-    This function enables adding new models by simply updating OPENROUTER_PRICING
-    dictionary, without modifying the cost calculation code.
 
     @param model: Model name (e.g., "google/gemini-2.5-pro")
     @return: Pricing dict with input/output/image prices
