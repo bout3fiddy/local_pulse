@@ -118,6 +118,81 @@ def test_render_event_page_html_replaces_baseline_tags_and_restores_site_name() 
     )
 
 
+def test_render_event_page_html_emits_og_image_dimensions() -> None:
+    """Regression: og:image:width/height are required for social-media previews."""
+    metadata = {
+        "title": "Test Event",
+        "description": "Test description",
+        "canonical_url": "https://example.com/events/e/test-event--poster/",
+        "image_url": "https://cdn.test/poster.jpg",
+        "image_width": 1024,
+        "image_height": 683,
+        "image_alt": "Event poster",
+        "event_datetime_iso": None,
+        "event_datetime_display": None,
+        "venue_name": None,
+        "venue_address": None,
+        "ticket_url": None,
+        "json_ld": None,
+        "performers": [],
+    }
+    shell_html = (
+        "<!doctype html><html><head>"
+        '<meta name="description" content="Local Pulse" />'
+        "<title>Local Pulse</title>"
+        "</head><body></body></html>"
+    )
+    with patch(
+        "local_pulse.public_runtime.api.seo_routes._load_frontend_index_html",
+        return_value=shell_html,
+    ):
+        html_doc = _render_event_page_html(metadata)
+
+    assert '<meta property="og:image" content="https://cdn.test/poster.jpg" />' in html_doc
+    assert '<meta property="og:image:width" content="1024" />' in html_doc
+    assert '<meta property="og:image:height" content="683" />' in html_doc
+    assert '<meta name="twitter:card" content="summary_large_image" />' in html_doc
+
+
+def test_render_event_page_html_places_og_tags_at_baseline_comment() -> None:
+    """OG tags should be injected early in <head>, where the baseline comment was."""
+    metadata = {
+        "title": "Test Event",
+        "description": "A test",
+        "canonical_url": "https://example.com/events/e/test/",
+        "image_url": "https://cdn.test/poster.jpg",
+        "image_width": None,
+        "image_height": None,
+        "image_alt": "Event poster",
+        "event_datetime_iso": None,
+        "event_datetime_display": None,
+        "venue_name": None,
+        "venue_address": None,
+        "ticket_url": None,
+        "json_ld": None,
+        "performers": [],
+    }
+    shell_html = (
+        "<!doctype html><html><head>"
+        '<meta name="description" content="Local Pulse" />'
+        "<title>Local Pulse</title>"
+        "<!-- Baseline OG / Twitter tags (overridden by server-rendered event pages) -->"
+        '<script type="module" src="/assets/main.js"></script>'
+        "<style>body{margin:0}</style>"
+        "</head><body></body></html>"
+    )
+    with patch(
+        "local_pulse.public_runtime.api.seo_routes._load_frontend_index_html",
+        return_value=shell_html,
+    ):
+        html_doc = _render_event_page_html(metadata)
+
+    # OG tags must appear before the script/style blocks.
+    og_pos = html_doc.index('<meta property="og:type"')
+    script_pos = html_doc.index("<script")
+    assert og_pos < script_pos, "OG tags should be placed before JS/CSS in <head>"
+
+
 def test_render_frontend_index_with_head_snippet_injects_content_before_head_close(
     tmp_path: Path,
 ) -> None:

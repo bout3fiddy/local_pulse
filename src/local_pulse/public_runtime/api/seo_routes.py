@@ -63,6 +63,10 @@ WEBSITE_JSONLD_REGEX = re.compile(
     r"""<script\s+type=["']application/ld\+json["']>[^<]*"@type"\s*:\s*"WebSite"[^<]*</script>""",
     re.IGNORECASE,
 )
+BASELINE_OG_COMMENT_REGEX = re.compile(
+    r"""<!--\s*Baseline\s+OG\s*/\s*Twitter\s+tags\b[^>]*-->""",
+    re.IGNORECASE,
+)
 
 
 def _strip_baseline_seo_tags(document: str) -> str:
@@ -173,6 +177,8 @@ def _render_event_page_html(metadata: dict[str, object], *, noindex: bool = Fals
     description = str(metadata["description"])
     canonical_url = str(metadata["canonical_url"])
     image_url = metadata.get("image_url")
+    image_width = metadata.get("image_width")
+    image_height = metadata.get("image_height")
     image_alt = str(metadata["image_alt"])
     json_ld = metadata.get("json_ld")
 
@@ -214,6 +220,17 @@ def _render_event_page_html(metadata: dict[str, object], *, noindex: bool = Fals
                 '<meta name="twitter:card" content="summary_large_image" />',
                 f'<meta property="og:image" content="{image_url_escaped}" />',
                 f'<meta property="og:image:alt" content="{image_alt_escaped}" />',
+            ]
+        )
+        if image_width and image_height:
+            head_tags.extend(
+                [
+                    f'<meta property="og:image:width" content="{int(image_width)}" />',
+                    f'<meta property="og:image:height" content="{int(image_height)}" />',
+                ]
+            )
+        head_tags.extend(
+            [
                 f'<meta name="twitter:image" content="{image_url_escaped}" />',
                 f'<meta name="twitter:image:alt" content="{image_alt_escaped}" />',
             ]
@@ -226,7 +243,13 @@ def _render_event_page_html(metadata: dict[str, object], *, noindex: bool = Fals
             f'<script type="application/ld+json">{_escape_json_ld_for_script_tag(json_ld)}</script>'
         )
 
-    return _insert_before_head_close(page_html, "\n".join(head_tags))
+    snippet = "\n".join(head_tags)
+    # Place OG tags where the baseline comment was (early in <head>, before
+    # CSS/JS) so social-media crawlers see them without parsing the full
+    # document.  Fall back to </head> insertion if the comment is absent.
+    if BASELINE_OG_COMMENT_REGEX.search(page_html):
+        return BASELINE_OG_COMMENT_REGEX.sub(snippet, page_html, count=1)
+    return _insert_before_head_close(page_html, snippet)
 
 
 async def _load_event_detail(city_slug: str | None, event_slug: str) -> EventDetail | None:
