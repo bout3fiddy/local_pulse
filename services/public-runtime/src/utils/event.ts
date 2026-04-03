@@ -94,7 +94,7 @@ export function createEventSummaryFromDetail(
     overall_theme: detail.poster.overall_theme ?? null,
     atmosphere: detail.poster.atmosphere ?? null,
     atmosphere_tags: detail.poster.atmosphere_tags ?? null,
-    event_type: null,
+    event_type: detail.event.type_tags?.[0] ?? null,
     poster_url: detail.poster_url,
     poster_media: detail.poster_media ?? [],
     is_recurring: detail.event.is_recurring ?? false,
