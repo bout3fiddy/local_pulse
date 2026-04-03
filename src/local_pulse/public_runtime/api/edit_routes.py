@@ -18,6 +18,7 @@ from local_pulse.public_runtime.utils.json_object_coercion import coerce_json_ob
 from local_pulse.shared.image_validator import ImageValidationError, validate_image_upload
 from local_pulse.shared.object_storage_client import get_object_storage_client
 from local_pulse.shared.settings import settings as shared_settings
+from local_pulse.shared.url_validator import ALLOWED_SCHEMES
 from local_pulse.shared.video_validator import VideoValidationError, validate_video_upload
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,24 @@ class PatchEventRequest(BaseModel):
     location: str | None = Field(None, max_length=500)
     ticketing_url: str | None = Field(None, max_length=2000)
     pricing: dict[str, Any] | None = None
+
+    @field_validator("ticketing_url", mode="before")
+    @classmethod
+    def _validate_ticketing_url(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip()
+        if not v:
+            return None
+        from urllib.parse import urlparse
+
+        scheme = urlparse(v).scheme.lower()
+        if scheme not in ALLOWED_SCHEMES:
+            raise ValueError(
+                f"Invalid ticketing URL: scheme '{scheme}' not allowed. Only http/https permitted."
+            )
+        return v
+
     is_cancelled: bool | None = None
     is_sold_out: bool | None = None
     is_postponed: bool | None = None
@@ -842,6 +861,28 @@ class PatchEntityRequest(BaseModel):
     social_media: dict[str, str] | None = None
     spotify: dict[str, Any] | None = None
     soundcloud: dict[str, Any] | None = None
+
+    @field_validator("social_media", mode="before")
+    @classmethod
+    def _validate_social_media_urls(cls, v: dict[str, str] | None) -> dict[str, str] | None:
+        if v is None:
+            return None
+        from urllib.parse import urlparse
+
+        validated: dict[str, str] = {}
+        for key, url in v.items():
+            url = url.strip()
+            if not url:
+                validated[key] = url
+                continue
+            scheme = urlparse(url).scheme.lower()
+            if scheme not in ALLOWED_SCHEMES:
+                raise ValueError(
+                    f"Invalid URL for {key}: scheme '{scheme}' not allowed. "
+                    "Only http/https permitted."
+                )
+            validated[key] = url
+        return validated
 
 
 @router.patch("/api/poster/{poster_id}/entity/{entity_id}")

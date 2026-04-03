@@ -16,6 +16,8 @@ from local_pulse.public_runtime.api._route_helpers import (
     require_user_id,
 )
 from local_pulse.public_runtime.database import db
+from local_pulse.shared.email_allowlist import require_allowed_email
+from local_pulse.shared.settings import settings
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -43,12 +45,26 @@ class ReviewerFeedbackRequest(BaseModel):
     device_pixel_ratio: float | None = Field(None, gt=0)
 
 
+def _require_reviewer(email: str) -> str:
+    """Enforce the reviewer email allowlist; raises 403/503 on failure."""
+    return require_allowed_email(
+        email,
+        raw_allowlist=settings.reviewer_allowed_emails,
+        forbidden_detail="Reviewer access is not enabled for this account",
+    )
+
+
 @router.get("/api/reviewer/status")
 async def reviewer_status(
-    user: dict = Depends(get_current_user),  # noqa: ARG001, B008
+    user: dict = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
-    """Check if the current user is an eligible reviewer (any authenticated user)."""
-    return {"is_reviewer": True}
+    """Check if the current user is an eligible reviewer."""
+    email = require_user_email(user).lower()
+    try:
+        _require_reviewer(email)
+        return {"is_reviewer": True}
+    except HTTPException:
+        return {"is_reviewer": False}
 
 
 @router.post("/api/reviewer/feedback")
@@ -59,6 +75,7 @@ async def submit_feedback(
     """Submit a reviewer annotation."""
     user_id = require_user_id(user)
     email = require_user_email(user).lower()
+    _require_reviewer(email)
     require_db_pool()
 
     try:

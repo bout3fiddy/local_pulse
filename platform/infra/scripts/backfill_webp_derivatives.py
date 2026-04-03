@@ -96,6 +96,11 @@ async def main():
             file_path = row["file_path"]
             # file_path may be a full URL or a relative path like "accepted/..."
             if file_path.startswith("http"):
+                # Only allow URLs from the expected R2 public domain
+                if not file_path.startswith(R2_PUBLIC_BASE):
+                    logger.warning("  skipping non-R2 URL: %s", file_path[:120])
+                    errors += 1
+                    continue
                 public_url = file_path
                 # Extract the key from the URL
                 object_key = file_path.split(".r2.dev/", 1)[-1] if ".r2.dev/" in file_path else file_path

@@ -727,6 +727,10 @@ class Settings(BaseSettings):
         default_factory=lambda: get_secret("UPLOAD_ALLOWED_EMAILS"),
         description="Comma-separated allowlist of authenticated emails permitted to upload/enqueue.",
     )
+    reviewer_allowed_emails: str | None = Field(
+        default_factory=lambda: get_secret("REVIEWER_ALLOWED_EMAILS"),
+        description="Comma-separated allowlist of emails permitted to use reviewer mode. '*' = all authenticated users.",
+    )
 
     # ---------------------------------------------------------------------
     # Auth provider configuration
