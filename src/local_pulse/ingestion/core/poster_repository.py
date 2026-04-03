@@ -6,12 +6,17 @@ from datetime import datetime, timedelta
 
 import asyncpg
 
-from local_pulse.ingestion.core.poster_url_resolver import PosterUrlResolver
+from local_pulse.ingestion.core.local_storage import LocalStorageBackend
 from local_pulse.ingestion.core.region_resolver import derive_region
 from local_pulse.ingestion.core.storage_protocols import StorageBackendProtocol
 from local_pulse.ingestion.core.types import IngestionMetadata
 from local_pulse.ingestion.core.venue_data import VenueData
 from local_pulse.shared.enrichment_constants import UNKNOWN_REGION
+from local_pulse.shared.published_storage import (
+    build_published_poster_url,
+    iter_allowed_public_storage_base_urls,
+)
+from local_pulse.shared.settings import settings
 from local_pulse.shared.status_constants import (
     POSTER_STATUS_COMPILED,
     POSTER_STATUS_ENRICHED,
@@ -187,11 +192,40 @@ class PosterRepository:
         )
 
     async def get_public_url(self, poster_id: str) -> str | None:
-        resolver = PosterUrlResolver(
-            db_pool=self.db_pool,
-            storage_backend=self.storage_backend,
+        """Return the public URL for *poster_id*, or ``None`` if not found."""
+        async with self.db_pool.acquire() as conn:
+            file_path = await conn.fetchval(
+                "SELECT file_path FROM posters WHERE poster_id = $1 LIMIT 1",
+                poster_id,
+            )
+
+        if not file_path:
+            return None
+
+        allowed_public_base_urls = iter_allowed_public_storage_base_urls(
+            settings.r2_public_url,
+            settings.poster_cdn_public_url,
         )
-        return await resolver.get_public_url(poster_id)
+
+        if str(file_path).startswith(("http://", "https://")):
+            resolved_url = build_published_poster_url(
+                str(file_path),
+                storage_dir=settings.poster_storage_dir,
+                allowed_public_base_urls=allowed_public_base_urls,
+                logger=logger,
+            )
+            return resolved_url or None
+
+        if isinstance(self.storage_backend, LocalStorageBackend):
+            resolved_url = build_published_poster_url(
+                str(file_path),
+                storage_dir=str(self.storage_backend.base_dir),
+                allowed_public_base_urls=allowed_public_base_urls,
+                logger=logger,
+            )
+            return resolved_url or None
+
+        return self.storage_backend.get_public_url(str(file_path))
 
     async def insert_poster(
         self,

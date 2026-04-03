@@ -412,15 +412,21 @@ class TestVenueResolverStorage:
 
 class TestVenueResolverHelpers:
     def test_determine_venue_name_prefers_venue_data(self) -> None:
-        resolver = VenueResolver(db_pool=MagicMock())
-        venue_name = resolver._storage_delegate.determine_venue_name(
+        from local_pulse.pipeline.enrichment.services.venue_storage_delegate import (
+            determine_venue_name,
+        )
+
+        venue_name = determine_venue_name(
             {"name": "Original"}, {"name": "Resolved"}
         )
 
         assert venue_name == "Resolved"
 
     def test_normalize_venue_data_parses_json_string(self) -> None:
-        resolver = VenueResolver(db_pool=MagicMock())
-        parsed = resolver._storage_delegate.normalize_venue_data('{"name": "Parsed"}')
+        from local_pulse.pipeline.enrichment.services.venue_storage_delegate import (
+            normalize_venue_data,
+        )
+
+        parsed = normalize_venue_data('{"name": "Parsed"}')
 
         assert parsed == {"name": "Parsed"}

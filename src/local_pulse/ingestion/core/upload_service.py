@@ -23,12 +23,12 @@ from uuid import uuid4
 import aiofiles
 from asyncpg import Pool
 
-from local_pulse.ingestion.api.enrichment_poller import EnrichmentPoller
+from local_pulse.ingestion.api.enrichment_poller import wait_for_enrichment
 from local_pulse.ingestion.core.combined_processor import CombinedProcessor
 from local_pulse.ingestion.core.database import get_database_pool
 from local_pulse.ingestion.core.poster_media_repository import (
     PosterMediaInsert,
-    PosterMediaRepository,
+    insert_poster_media,
 )
 from local_pulse.ingestion.core.storage_utils import validate_destination_key
 from local_pulse.ingestion.core.types import UploadCommand, UploadResult, ValidatedMedia
@@ -364,8 +364,7 @@ async def _poll_enrichment_if_local_mode(
         return _EnrichmentOutcome(event_title=event_title, venue_name=venue_name)
 
     db_pool = await get_database_pool()
-    poller = EnrichmentPoller(db_pool)
-    enrichment_result = await poller.wait_for_completion(poster_id)
+    enrichment_result = await wait_for_enrichment(db_pool, poster_id)
 
     if enrichment_result.completed:
         logger.info(
@@ -475,8 +474,7 @@ class UploadService:
 
             # --- Persist poster media rows ---
             if all_media_items:
-                poster_media_repo = PosterMediaRepository(self._db_pool)
-                await poster_media_repo.insert_media(all_media_items)
+                await insert_poster_media(self._db_pool, all_media_items)
 
             # --- Enrichment polling ---
             result = primary_outcome.result

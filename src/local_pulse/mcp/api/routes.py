@@ -8,11 +8,10 @@ from pydantic import ValidationError
 
 from local_pulse.mcp.protocol.errors import MCPError, invalid_params, method_not_found
 from local_pulse.mcp.protocol.models import JsonRpcRequest, ToolCallParams
-from local_pulse.mcp.services.tool_executor import ToolExecutor
+from local_pulse.mcp.services import tool_executor
 from local_pulse.mcp.settings import get_mcp_settings
 
 router = APIRouter()
-executor = ToolExecutor()
 
 
 def _jsonrpc_result(*, request_id: Any, result: dict[str, Any]) -> dict[str, Any]:
@@ -85,13 +84,13 @@ async def mcp_transport(payload: JsonRpcRequest) -> Response:
             return JSONResponse(
                 _jsonrpc_result(
                     request_id=request_id,
-                    result={"tools": executor.tool_specs()},
+                    result={"tools": tool_executor.tool_specs()},
                 )
             )
 
         if payload.method == "tools/call":
             params = ToolCallParams.model_validate(payload.params or {})
-            tool_result = await executor.execute(
+            tool_result = await tool_executor.execute(
                 tool_name=params.name,
                 arguments=params.arguments,
             )

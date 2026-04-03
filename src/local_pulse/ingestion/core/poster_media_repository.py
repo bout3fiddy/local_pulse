@@ -25,35 +25,32 @@ class PosterMediaInsert:
     duration_seconds: float | None
 
 
-@dataclass(frozen=True)
-class PosterMediaRepository:
-    db_pool: asyncpg.Pool
+def _build_insert_values(item: PosterMediaInsert) -> tuple[object, ...]:
+    return tuple(getattr(item, column_name) for column_name in POSTER_MEDIA_INSERT_COLUMNS)
 
-    @staticmethod
-    def _build_insert_values(item: PosterMediaInsert) -> tuple[object, ...]:
-        return tuple(getattr(item, column_name) for column_name in POSTER_MEDIA_INSERT_COLUMNS)
 
-    async def insert_media(
-        self,
-        items: Iterable[PosterMediaInsert],
-        *,
-        conn: asyncpg.Connection | None = None,
-    ) -> None:
-        rows = list(items)
-        if not rows:
-            return
+async def insert_poster_media(
+    db_pool: asyncpg.Pool,
+    items: Iterable[PosterMediaInsert],
+    *,
+    conn: asyncpg.Connection | None = None,
+) -> None:
+    """Insert poster media rows into the database."""
+    rows = list(items)
+    if not rows:
+        return
 
-        query = f"""
-            INSERT INTO poster_media (
-                {poster_media_insert_columns_sql()}
-            ) VALUES ({poster_media_insert_placeholders_sql()})
-        """
+    query = f"""
+        INSERT INTO poster_media (
+            {poster_media_insert_columns_sql()}
+        ) VALUES ({poster_media_insert_placeholders_sql()})
+    """
 
-        values = [self._build_insert_values(item) for item in rows]
+    values = [_build_insert_values(item) for item in rows]
 
-        if conn is None:
-            async with self.db_pool.acquire() as conn_ctx:
-                await conn_ctx.executemany(query, values)
-            return
+    if conn is None:
+        async with db_pool.acquire() as conn_ctx:
+            await conn_ctx.executemany(query, values)
+        return
 
-        await conn.executemany(query, values)
+    await conn.executemany(query, values)

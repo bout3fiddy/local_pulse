@@ -95,19 +95,6 @@ class EnrichmentResult(PosterResultBase):
     """
 
 
-@dataclass(frozen=True)
-class ProcessLifecycleContext:
-    """Shared lifecycle data for a single processor run."""
-
-    poster_id: str
-    run_id: str
-    start_time: float
-    force: bool
-
-    def elapsed(self) -> float:
-        return time.time() - self.start_time
-
-
 # TypeVar for generic result types in subclasses
 TResult = TypeVar("TResult", bound=PosterResultBase)
 
@@ -249,9 +236,8 @@ class BaseEnrichmentProcessor(ABC, Generic[TResult]):
         1. Generate run_id and start timing
         2. Log start
         3. Execute stage-specific logic (delegated to _execute)
-        4. Flush cost metrics
-        5. Log completion
-        6. Return result
+        4. Log completion
+        5. Return result
 
         Error handling wraps the entire flow and returns error result on failure.
 
@@ -262,74 +248,37 @@ class BaseEnrichmentProcessor(ABC, Generic[TResult]):
         @return: Processing result
         @rtype: TResult
         """
-        context = self._build_process_context(poster_id, force=force)
-        self._log_process_start(context)
-        try:
-            result = await self._run_stage(context)
-            if result.success:
-                await self._finalize_success(context)
-            return self._finalize_result(context, result)
-        except Exception as exc:
-            return self._finalize_error(context, exc)
+        run_id = str(uuid.uuid4())
+        start_time = time.time()
 
-    def _build_process_context(
-        self,
-        poster_id: str,
-        *,
-        force: bool,
-    ) -> ProcessLifecycleContext:
-        return ProcessLifecycleContext(
-            poster_id=poster_id,
-            run_id=str(uuid.uuid4()),
-            start_time=time.time(),
-            force=force,
-        )
-
-    def _log_process_start(self, context: ProcessLifecycleContext) -> None:
-        force_suffix = " (FORCE MODE)" if context.force else ""
+        force_suffix = " (FORCE MODE)" if force else ""
         logger.info(
-            "📸 Starting %s%s for poster_id=%s, run_id=%s",
+            "Starting %s%s for poster_id=%s, run_id=%s",
             self.stage_name,
             force_suffix,
-            context.poster_id,
-            context.run_id,
+            poster_id,
+            run_id,
         )
 
-    async def _run_stage(self, context: ProcessLifecycleContext) -> TResult:
-        return await self._execute(
-            context.poster_id,
-            context.run_id,
-            force=context.force,
-        )
-
-    async def _finalize_success(self, context: ProcessLifecycleContext) -> None:
-        await self._update_status(context.poster_id, self._get_final_status())
-
-    def _finalize_result(
-        self,
-        context: ProcessLifecycleContext,
-        result: TResult,
-    ) -> TResult:
-        processing_time = context.elapsed()
-        result.processing_time = processing_time
-        if result.success:
-            logger.info("✅ %s complete: %.2fs", self.stage_name, processing_time)
-        else:
-            logger.warning("⚠️  %s completed with error: %s", self.stage_name, result.error)
-        return result
-
-    def _finalize_error(
-        self,
-        context: ProcessLifecycleContext,
-        exc: Exception,
-    ) -> TResult:
-        processing_time = context.elapsed()
-        logger.error("❌ %s failed: %s", self.stage_name, exc, exc_info=True)
-        return self._create_error_result(
-            poster_id=context.poster_id,
-            error=str(exc),
-            processing_time=processing_time,
-        )
+        try:
+            result = await self._execute(poster_id, run_id, force=force)
+            if result.success:
+                await self._update_status(poster_id, self._get_final_status())
+            processing_time = time.time() - start_time
+            result.processing_time = processing_time
+            if result.success:
+                logger.info("%s complete: %.2fs", self.stage_name, processing_time)
+            else:
+                logger.warning("%s completed with error: %s", self.stage_name, result.error)
+            return result
+        except Exception as exc:
+            processing_time = time.time() - start_time
+            logger.error("%s failed: %s", self.stage_name, exc, exc_info=True)
+            return self._create_error_result(
+                poster_id=poster_id,
+                error=str(exc),
+                processing_time=processing_time,
+            )
 
     async def _update_status(self, poster_id: str, status: str) -> None:
         """

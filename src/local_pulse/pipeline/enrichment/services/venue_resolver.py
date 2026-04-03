@@ -28,11 +28,7 @@ from local_pulse.pipeline.enrichment.services.venue_name_normalizer import Venue
 from local_pulse.pipeline.enrichment.services.venue_provider_policy import (
     VenueProviderIdentityPolicy,
 )
-from local_pulse.pipeline.enrichment.services.venue_storage_delegate import (
-    GENERIC_VENUE_WORDS,
-    VENUE_ARTICLES,
-    VenueStorageDelegate,
-)
+from local_pulse.pipeline.enrichment.services import venue_storage_delegate
 
 logger = logging.getLogger(__name__)
 
@@ -108,11 +104,6 @@ class VenueResolver:
         self._finder = finder or VenueFinder()
         self._normalizer = normalizer or VenueNameNormalizer()
         self._provider_policy = VenueProviderIdentityPolicy()
-        self._storage_delegate = VenueStorageDelegate(
-            venue_articles=VENUE_ARTICLES,
-            generic_venue_words=GENERIC_VENUE_WORDS,
-            provider_policy=self._provider_policy,
-        )
 
     # =========================================================================
     # Database Helper Methods - DRY pattern for DB operations
@@ -261,7 +252,7 @@ class VenueResolver:
         venue_entity: dict[str, Any],
         venue_data: dict[str, Any] | str | None,
     ) -> tuple[dict[str, Any] | None, str, str | None]:
-        return self._storage_delegate.prepare_venue_storage(
+        return venue_storage_delegate.prepare_venue_storage(
             venue_entity=venue_entity,
             venue_data=venue_data,
         )
@@ -445,7 +436,7 @@ class VenueResolver:
 
         Uses first-word matching for fuzzy venue name matching.
         """
-        return await self._storage_delegate.get_cached_venue_data(
+        return await venue_storage_delegate.get_cached_venue_data(
             venue_name=venue_name,
             venue_data_json=venue_data_json,
             location_hint=location_hint,
@@ -453,6 +444,7 @@ class VenueResolver:
             conn=conn,
             fetch_one=self._fetch_one,
             current_provider=self._get_provider_value(),
+            provider_policy=self._provider_policy,
         )
 
     # =========================================================================

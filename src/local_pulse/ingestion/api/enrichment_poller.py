@@ -37,56 +37,52 @@ class EnrichmentResult:
     wait_time: float = 0.0
 
 
-class EnrichmentPoller:
+async def _fetch_event_details(
+    conn: Connection,
+    poster_id: str,
+) -> tuple[str | None, str | None]:
+    event_row = await conn.fetchrow(ENRICHMENT_EVENT_DETAILS_QUERY, poster_id)
+    if not event_row:
+        return None, None
+    return event_row.get("title"), event_row.get("venue_name")
+
+
+async def wait_for_enrichment(
+    db_pool: Pool,
+    poster_id: str,
+    *,
+    poll_interval: float | None = None,
+    timeout: float | None = None,
+) -> EnrichmentResult:
     """
-    Polls database for enrichment completion.
+    Wait for enrichment to complete for the given poster.
 
     Used in LOCAL_MODE to wait for async enrichment to complete
     before returning upload response.
+
+    @param db_pool: Database connection pool
+    @param poster_id: UUID of poster to wait for
+    @param poll_interval: Seconds between polls (default from settings)
+    @param timeout: Max seconds to wait (default from settings)
+    @return: EnrichmentResult with event details if completed
     """
+    interval = poll_interval or settings.enrichment_poll_interval_seconds
+    max_wait = timeout or settings.enrichment_timeout_seconds
+    waited = 0.0
 
-    def __init__(
-        self,
-        db_pool: Pool,
-        poll_interval: float | None = None,
-        timeout: float | None = None,
-    ) -> None:
-        self.db_pool = db_pool
-        self.poll_interval = poll_interval or settings.enrichment_poll_interval_seconds
-        self.timeout = timeout or settings.enrichment_timeout_seconds
+    async with db_pool.acquire() as conn:
+        while waited < max_wait:
+            status = await fetch_poster_status(conn, poster_id)
+            if is_enrichment_completion_status(status):
+                event_title, venue_name = await _fetch_event_details(conn, poster_id)
+                return EnrichmentResult(
+                    completed=True,
+                    event_title=event_title,
+                    venue_name=venue_name,
+                    wait_time=waited,
+                )
 
-    async def _fetch_event_details(
-        self,
-        conn: Connection,
-        poster_id: str,
-    ) -> tuple[str | None, str | None]:
-        event_row = await conn.fetchrow(ENRICHMENT_EVENT_DETAILS_QUERY, poster_id)
-        if not event_row:
-            return None, None
-        return event_row.get("title"), event_row.get("venue_name")
+            await asyncio.sleep(interval)
+            waited += interval
 
-    async def wait_for_completion(self, poster_id: str) -> EnrichmentResult:
-        """
-        Wait for enrichment to complete for the given poster.
-
-        @param poster_id: UUID of poster to wait for
-        @return: EnrichmentResult with event details if completed
-        """
-        waited = 0.0
-
-        async with self.db_pool.acquire() as conn:
-            while waited < self.timeout:
-                status = await fetch_poster_status(conn, poster_id)
-                if is_enrichment_completion_status(status):
-                    event_title, venue_name = await self._fetch_event_details(conn, poster_id)
-                    return EnrichmentResult(
-                        completed=True,
-                        event_title=event_title,
-                        venue_name=venue_name,
-                        wait_time=waited,
-                    )
-
-                await asyncio.sleep(self.poll_interval)
-                waited += self.poll_interval
-
-        return EnrichmentResult(completed=False, wait_time=waited)
+    return EnrichmentResult(completed=False, wait_time=waited)

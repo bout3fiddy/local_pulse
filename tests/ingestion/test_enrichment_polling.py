@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from local_pulse.ingestion.api.enrichment_poller import (
-    EnrichmentPoller,
     EnrichmentResult,
+    wait_for_enrichment,
 )
 from local_pulse.shared.settings import settings
 
@@ -34,8 +34,8 @@ class TestEnrichmentResult:
         assert result.wait_time == 5.5
 
 
-class TestEnrichmentPoller:
-    """Tests for EnrichmentPoller class."""
+class TestWaitForEnrichment:
+    """Tests for wait_for_enrichment function."""
 
     @pytest.fixture
     def mock_db_pool(self):
@@ -56,8 +56,7 @@ class TestEnrichmentPoller:
             {"title": "Jazz Night", "venue_name": "Blue Note"},
         ]
 
-        poller = EnrichmentPoller(pool)
-        result = await poller.wait_for_completion("test-poster-id")
+        result = await wait_for_enrichment(pool, "test-poster-id")
 
         assert result.completed is True
         assert result.event_title == "Jazz Night"
@@ -76,8 +75,7 @@ class TestEnrichmentPoller:
         ]
 
         with patch("local_pulse.ingestion.api.enrichment_poller.asyncio.sleep", new_callable=AsyncMock):
-            poller = EnrichmentPoller(pool)
-            result = await poller.wait_for_completion("test-poster-id")
+            result = await wait_for_enrichment(pool, "test-poster-id")
 
         assert result.completed is True
         assert result.event_title == "Festival"
@@ -90,8 +88,9 @@ class TestEnrichmentPoller:
         conn.fetchrow.return_value = {"status": "pending"}
 
         with patch("local_pulse.ingestion.api.enrichment_poller.asyncio.sleep", new_callable=AsyncMock):
-            poller = EnrichmentPoller(pool, poll_interval=0.05, timeout=0.1)
-            result = await poller.wait_for_completion("test-poster-id")
+            result = await wait_for_enrichment(
+                pool, "test-poster-id", poll_interval=0.05, timeout=0.1
+            )
 
         assert result.completed is False
         assert result.event_title is None
@@ -107,8 +106,7 @@ class TestEnrichmentPoller:
             None,
         ]
 
-        poller = EnrichmentPoller(pool)
-        result = await poller.wait_for_completion("test-poster-id")
+        result = await wait_for_enrichment(pool, "test-poster-id")
 
         assert result.completed is True
         assert result.event_title is None
@@ -124,8 +122,7 @@ class TestEnrichmentPoller:
             {"title": "Concert", "venue_name": None},
         ]
 
-        poller = EnrichmentPoller(pool)
-        result = await poller.wait_for_completion("test-poster-id")
+        result = await wait_for_enrichment(pool, "test-poster-id")
 
         assert result.completed is True
         assert result.event_title == "Concert"
@@ -140,24 +137,23 @@ class TestEnrichmentPoller:
         conn.fetchrow.return_value = None
 
         with patch("local_pulse.ingestion.api.enrichment_poller.asyncio.sleep", new_callable=AsyncMock):
-            poller = EnrichmentPoller(pool, poll_interval=0.05, timeout=0.1)
-            result = await poller.wait_for_completion("nonexistent-poster-id")
+            result = await wait_for_enrichment(
+                pool, "nonexistent-poster-id", poll_interval=0.05, timeout=0.1
+            )
 
         assert result.completed is False
         assert result.event_title is None
         assert result.venue_name is None
 
     @pytest.mark.asyncio
-    async def test_wait_for_completion_handles_db_error(self, mock_db_pool):
+    async def test_wait_for_enrichment_handles_db_error(self, mock_db_pool):
         """Test that database errors surface to the caller."""
         pool, conn = mock_db_pool
 
         conn.fetchrow.side_effect = RuntimeError("db unavailable")
 
-        poller = EnrichmentPoller(pool, poll_interval=0.1, timeout=0.2)
-
         with pytest.raises(RuntimeError, match="db unavailable"):
-            await poller.wait_for_completion("test-poster-id")
+            await wait_for_enrichment(pool, "test-poster-id", poll_interval=0.1, timeout=0.2)
 
     @pytest.mark.asyncio
     async def test_wait_time_tracks_elapsed_time(self, mock_db_pool):
@@ -173,8 +169,9 @@ class TestEnrichmentPoller:
         ]
 
         with patch("local_pulse.ingestion.api.enrichment_poller.asyncio.sleep", new_callable=AsyncMock):
-            poller = EnrichmentPoller(pool, poll_interval=0.5, timeout=10.0)
-            result = await poller.wait_for_completion("test-poster-id")
+            result = await wait_for_enrichment(
+                pool, "test-poster-id", poll_interval=0.5, timeout=10.0
+            )
 
         assert result.completed is True
         # After 2 polls with 0.5 interval, wait_time should be 1.0

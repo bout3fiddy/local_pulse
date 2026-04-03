@@ -1,6 +1,6 @@
 """Unit tests for the public read-only MCP tool registry."""
 
-from local_pulse.mcp.tools.registry import TOOL_DEFINITION_SPECS, build_tool_registry
+from local_pulse.mcp.tools.registry import TOOL_DEFINITIONS, build_tool_registry
 
 
 def _seed_required_env(monkeypatch) -> None:
@@ -28,7 +28,7 @@ def test_registry_schema_exposes_name_description_and_input_schema(monkeypatch) 
     )
 
 
-def test_registry_definition_specs_are_unique() -> None:
-    names = [spec.name for spec in TOOL_DEFINITION_SPECS]
+def test_registry_definition_names_are_unique() -> None:
+    names = [defn.name for defn in TOOL_DEFINITIONS]
 
     assert len(names) == len(set(names))
