@@ -5,7 +5,14 @@ import threading
 from datetime import datetime
 from typing import Any
 
-from local_pulse.pipeline.metrics.cost_calculator_core import APICall, APIProvider, CostCalculator
+from local_pulse.pipeline.metrics.cost_calculator_core import (
+    APICall,
+    APIProvider,
+    calculate_google_places_cost as _calculate_google_places_cost,
+    calculate_openrouter_cost as _calculate_openrouter_cost,
+    calculate_soundcloud_cost as _calculate_soundcloud_cost,
+    calculate_spotify_cost as _calculate_spotify_cost,
+)
 from local_pulse.pipeline.metrics.cost_totals import CostTotals
 
 logger = logging.getLogger(__name__)
@@ -35,7 +42,7 @@ class CostTracker:
         output_tokens: int,
         images: int = 0,
     ) -> float:
-        return CostCalculator.calculate_openrouter_cost(model, input_tokens, output_tokens, images)
+        return _calculate_openrouter_cost(model, input_tokens, output_tokens, images)
 
     def calculate_google_places_cost(
         self,
@@ -43,7 +50,7 @@ class CostTracker:
         requests: int = 1,
         monthly_usage: int = 0,
     ) -> float:
-        return CostCalculator.calculate_google_places_cost(operation, requests, monthly_usage)
+        return _calculate_google_places_cost(operation, requests, monthly_usage)
 
     def calculate_spotify_cost(
         self,
@@ -52,7 +59,7 @@ class CostTracker:
         *,
         use_extended_quota: bool = False,
     ) -> float:
-        return CostCalculator.calculate_spotify_cost(
+        return _calculate_spotify_cost(
             requests, hourly_usage, use_extended_quota=use_extended_quota
         )
 
@@ -60,7 +67,7 @@ class CostTracker:
         self,
         **kwargs: Any,
     ) -> float:
-        return CostCalculator.calculate_soundcloud_cost(**kwargs)
+        return _calculate_soundcloud_cost(**kwargs)
 
     def track_api_call(
         self,

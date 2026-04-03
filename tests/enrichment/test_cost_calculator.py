@@ -26,7 +26,9 @@ from local_pulse.pipeline.enrichment.pricing import (
 )
 from local_pulse.pipeline.metrics.cost_calculator_core import (
     APIProvider,
-    CostCalculator,
+    calculate_google_places_cost,
+    calculate_openrouter_cost,
+    calculate_spotify_cost,
 )
 from local_pulse.pipeline.metrics.cost_tracker import CostTracker
 
@@ -40,7 +42,7 @@ class TestOpenRouterCostCalculation:
 
     def test_calculate_known_model_cost(self):
         """Test cost calculation for a known model (google/gemini-2.5-pro)."""
-        cost = CostCalculator.calculate_openrouter_cost(
+        cost = calculate_openrouter_cost(
             model="google/gemini-2.5-pro",
             input_tokens=1_000_000,
             output_tokens=500_000,
@@ -52,7 +54,7 @@ class TestOpenRouterCostCalculation:
 
     def test_calculate_flash_lite_model_cost(self):
         """Test cost calculation for flash-lite model (cheaper)."""
-        cost = CostCalculator.calculate_openrouter_cost(
+        cost = calculate_openrouter_cost(
             model="google/gemini-2.5-flash-lite",
             input_tokens=1_000_000,
             output_tokens=1_000_000,
@@ -64,7 +66,7 @@ class TestOpenRouterCostCalculation:
 
     def test_calculate_unknown_model_uses_default(self):
         """Test that unknown models fall back to default pricing."""
-        cost = CostCalculator.calculate_openrouter_cost(
+        cost = calculate_openrouter_cost(
             model="unknown-provider/unknown-model",
             input_tokens=1_000_000,
             output_tokens=1_000_000,
@@ -75,7 +77,7 @@ class TestOpenRouterCostCalculation:
 
     def test_calculate_cost_with_images(self):
         """Test cost calculation including image processing."""
-        cost = CostCalculator.calculate_openrouter_cost(
+        cost = calculate_openrouter_cost(
             model="google/gemini-2.5-pro",
             input_tokens=100_000,
             output_tokens=50_000,
@@ -92,7 +94,7 @@ class TestOpenRouterCostCalculation:
 
     def test_calculate_cost_zero_images_no_image_cost(self):
         """Test that zero images doesn't add image cost."""
-        cost = CostCalculator.calculate_openrouter_cost(
+        cost = calculate_openrouter_cost(
             model="google/gemini-2.5-pro",
             input_tokens=1000,
             output_tokens=500,
@@ -106,7 +108,7 @@ class TestOpenRouterCostCalculation:
 
     def test_calculate_cost_zero_tokens(self):
         """Test cost calculation with zero tokens returns zero."""
-        cost = CostCalculator.calculate_openrouter_cost(
+        cost = calculate_openrouter_cost(
             model="google/gemini-2.5-pro",
             input_tokens=0,
             output_tokens=0,
@@ -115,7 +117,7 @@ class TestOpenRouterCostCalculation:
 
     def test_flash_lite_no_image_pricing(self):
         """Test that flash-lite models have no image cost."""
-        cost = CostCalculator.calculate_openrouter_cost(
+        cost = calculate_openrouter_cost(
             model="google/gemini-2.5-flash-lite",
             input_tokens=1000,
             output_tokens=500,
@@ -138,7 +140,7 @@ class TestGooglePlacesCostCalculation:
 
     def test_tier_0_to_100k(self):
         """Test pricing for first tier (0-100K requests)."""
-        cost = CostCalculator.calculate_google_places_cost(
+        cost = calculate_google_places_cost(
             operation="text_search",
             requests=1000,
             monthly_usage=0,
@@ -149,7 +151,7 @@ class TestGooglePlacesCostCalculation:
 
     def test_tier_100k_to_500k(self):
         """Test pricing for second tier (100K-500K requests)."""
-        cost = CostCalculator.calculate_google_places_cost(
+        cost = calculate_google_places_cost(
             operation="text_search",
             requests=1000,
             monthly_usage=150_000,  # Already past 100K threshold
@@ -160,7 +162,7 @@ class TestGooglePlacesCostCalculation:
 
     def test_tier_500k_to_1m(self):
         """Test pricing for third tier (500K-1M requests)."""
-        cost = CostCalculator.calculate_google_places_cost(
+        cost = calculate_google_places_cost(
             operation="text_search",
             requests=1000,
             monthly_usage=600_000,
@@ -171,7 +173,7 @@ class TestGooglePlacesCostCalculation:
 
     def test_tier_1m_to_5m(self):
         """Test pricing for fourth tier (1M-5M requests)."""
-        cost = CostCalculator.calculate_google_places_cost(
+        cost = calculate_google_places_cost(
             operation="text_search",
             requests=1000,
             monthly_usage=2_000_000,
@@ -182,7 +184,7 @@ class TestGooglePlacesCostCalculation:
 
     def test_tier_5m_plus(self):
         """Test pricing for highest tier (5M+ requests)."""
-        cost = CostCalculator.calculate_google_places_cost(
+        cost = calculate_google_places_cost(
             operation="text_search",
             requests=1000,
             monthly_usage=6_000_000,
@@ -193,12 +195,12 @@ class TestGooglePlacesCostCalculation:
 
     def test_place_details_different_pricing(self):
         """Test that place_details has different pricing than text_search."""
-        text_search_cost = CostCalculator.calculate_google_places_cost(
+        text_search_cost = calculate_google_places_cost(
             operation="text_search",
             requests=1000,
             monthly_usage=0,
         )
-        place_details_cost = CostCalculator.calculate_google_places_cost(
+        place_details_cost = calculate_google_places_cost(
             operation="place_details",
             requests=1000,
             monthly_usage=0,
@@ -209,7 +211,7 @@ class TestGooglePlacesCostCalculation:
 
     def test_unknown_operation_uses_default(self):
         """Test that unknown operations use default (text_search_pro)."""
-        cost = CostCalculator.calculate_google_places_cost(
+        cost = calculate_google_places_cost(
             operation="unknown_operation",
             requests=1000,
             monthly_usage=0,
@@ -229,7 +231,7 @@ class TestSpotifyCostCalculation:
 
     def test_free_tier_is_free(self):
         """Test that free tier requests cost $0."""
-        cost = CostCalculator.calculate_spotify_cost(
+        cost = calculate_spotify_cost(
             requests=100,
             hourly_usage=0,
             use_extended_quota=False,
@@ -238,7 +240,7 @@ class TestSpotifyCostCalculation:
 
     def test_extended_quota_under_threshold_is_free(self):
         """Test extended quota under threshold is still free."""
-        cost = CostCalculator.calculate_spotify_cost(
+        cost = calculate_spotify_cost(
             requests=1000,
             hourly_usage=5000,
             use_extended_quota=True,
@@ -248,7 +250,7 @@ class TestSpotifyCostCalculation:
 
     def test_extended_quota_over_threshold_charges(self):
         """Test extended quota over threshold charges for excess."""
-        cost = CostCalculator.calculate_spotify_cost(
+        cost = calculate_spotify_cost(
             requests=2000,
             hourly_usage=9000,
             use_extended_quota=True,
@@ -261,7 +263,7 @@ class TestSpotifyCostCalculation:
 
     def test_zero_requests_returns_zero(self):
         """Test that zero requests returns zero cost."""
-        cost = CostCalculator.calculate_spotify_cost(
+        cost = calculate_spotify_cost(
             requests=0,
             hourly_usage=0,
         )
@@ -290,7 +292,7 @@ class TestOpenClosedPrinciple:
         }
 
         # Cost calculator uses it without any code changes
-        cost = CostCalculator.calculate_openrouter_cost(
+        cost = calculate_openrouter_cost(
             model="ocp-test/new-model",
             input_tokens=500_000,
             output_tokens=250_000,
@@ -426,7 +428,7 @@ class TestCostTrackerContext:
 
 
 class TestCostTrackerDelegation:
-    """Test that CostTracker correctly delegates to CostCalculator."""
+    """Test that CostTracker correctly delegates to module-level cost functions."""
 
     @pytest.fixture(autouse=True)
     def _setup_tracker(self):
@@ -439,7 +441,7 @@ class TestCostTrackerDelegation:
             input_tokens=1000,
             output_tokens=500,
         )
-        calculator_cost = CostCalculator.calculate_openrouter_cost(
+        calculator_cost = calculate_openrouter_cost(
             model="google/gemini-2.5-pro",
             input_tokens=1000,
             output_tokens=500,
@@ -452,7 +454,7 @@ class TestCostTrackerDelegation:
             operation="text_search",
             requests=10,
         )
-        calculator_cost = CostCalculator.calculate_google_places_cost(
+        calculator_cost = calculate_google_places_cost(
             operation="text_search",
             requests=10,
         )
@@ -463,7 +465,7 @@ class TestCostTrackerDelegation:
         tracker_cost = self.tracker.calculate_spotify_cost(
             requests=5,
         )
-        calculator_cost = CostCalculator.calculate_spotify_cost(
+        calculator_cost = calculate_spotify_cost(
             requests=5,
         )
         assert tracker_cost == calculator_cost
