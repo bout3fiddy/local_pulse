@@ -174,8 +174,11 @@ async def test_verify_auth_token_rejects_expired_cli_token(
     mock_pool = object()
     monkeypatch.setattr(frontend_auth.db, "pool", mock_pool)
 
-    with pytest.raises(CLITokenAuthError):
+    with pytest.raises(HTTPException) as exc_info:
         await frontend_auth.verify_auth_token(CLI_AUTH_HEADER)
+
+    assert exc_info.value.status_code == 401
+    assert "Token expired" in exc_info.value.detail
 
 
 @pytest.mark.asyncio
