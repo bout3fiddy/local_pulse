@@ -1,7 +1,7 @@
 """LLM synthesis helper for website scraping."""
 
 from local_pulse.pipeline.enrichment.config import SCRAPER_TEMPERATURE
-from local_pulse.shared.llm_client import TextGenerationClient
+from local_pulse.integrations.openrouter.client import OpenRouterClient
 from local_pulse.shared.llm_factory import create_llm_client
 
 
@@ -13,7 +13,7 @@ async def _synthesize_batch_with_llm(
     poster_id: str | None = None,
     run_id: str | None = None,
     stage: str | None = None,
-    text_client: TextGenerationClient | None = None,
+    text_client: OpenRouterClient | None = None,
 ) -> str:
     """
     Synthesize multiple scraped website contents in a SINGLE LLM call.
@@ -25,7 +25,7 @@ async def _synthesize_batch_with_llm(
     @param model: Model identifier (required if text_client is not provided)
     @type model: str | None
     @param text_client: Optional text generation client override
-    @type text_client: TextGenerationClient | None
+    @type text_client: OpenRouterClient | None
     @return: Synthesized event context
     @rtype: str
     """

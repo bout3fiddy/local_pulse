@@ -35,7 +35,7 @@ from local_pulse.pipeline.enrichment.copywriter.copywriter_output_models import 
 from local_pulse.pipeline.enrichment.repositories.copywriter_repository import CopywriterRepository
 from local_pulse.pipeline.enrichment.utils.metrics import increment_metric
 from local_pulse.shared.entity_types import PosterResultBase
-from local_pulse.shared.llm_client import LLMClient
+from local_pulse.integrations.openrouter.client import OpenRouterClient
 from local_pulse.shared.llm_factory import create_llm_client
 
 logger = logging.getLogger(__name__)
@@ -141,7 +141,7 @@ class CopywriterAgent:
         config: WorkerConfig,
         *,
         repository: CopywriterRepository | None = None,
-        llm_client: LLMClient | None = None,
+        llm_client: OpenRouterClient | None = None,
         prompt_path: Path = PROMPT_PATH,
     ) -> None:
         self.db_pool = db_pool

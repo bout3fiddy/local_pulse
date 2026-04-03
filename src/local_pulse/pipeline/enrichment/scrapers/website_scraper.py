@@ -81,7 +81,7 @@ from local_pulse.pipeline.enrichment.scrapers.website_scraper_fallback import (
     _try_fallback_urls as _try_fallback_urls_with_fetch,
 )
 from local_pulse.pipeline.enrichment.scrapers.website_scraper_llm import _synthesize_batch_with_llm
-from local_pulse.shared.llm_client import TextGenerationClient
+from local_pulse.integrations.openrouter.client import OpenRouterClient
 from local_pulse.shared.url_validator import (
     URLValidationError,
     async_safe_fetch,
@@ -172,7 +172,7 @@ async def scrape_and_synthesize_websites(
     run_id: str | None = None,
     stage: str | None = None,
     poster_text: str | None = None,
-    text_client: TextGenerationClient | None = None,
+    text_client: OpenRouterClient | None = None,
 ) -> ScrapeBatchResult:
     """
     Scrape multiple websites and synthesize ALL content in a SINGLE LLM call.
@@ -195,7 +195,7 @@ async def scrape_and_synthesize_websites(
     @param poster_text: Poster text for URL shortener fallback (used to match domain hints)
     @type poster_text: str | None
     @param text_client: Optional LLM client override for synthesis
-    @type text_client: TextGenerationClient | None
+    @type text_client: OpenRouterClient | None
     @return: ScrapeBatchResult with summary and structured content
     @rtype: ScrapeBatchResult
     """
