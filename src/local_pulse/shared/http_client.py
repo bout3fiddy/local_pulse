@@ -43,57 +43,13 @@ class HttpStatusError(Exception):
         self.status_code = status_code
 
 
-def _log_http_error(*, level: str, message: str, extra: dict[str, Any]) -> None:
-    getattr(logger, level)(message, extra=extra)
-
-
-def _translate_request_error(
-    *,
-    error: httpx.RequestError,
-    operation: str,
-    log_level: str,
-    extra: dict[str, Any],
-) -> HttpRequestError:
-    enriched = {**extra, "error": str(error)}
-    _log_http_error(
-        level=log_level,
-        message=f"{operation}: request failed",
-        extra=enriched,
-    )
-    return HttpRequestError(f"{operation}: {error}", original_error=error)
-
-
-def _translate_status_error(
-    *,
-    error: httpx.HTTPStatusError,
-    operation: str,
-    log_level: str,
-    extra: dict[str, Any],
-) -> HttpStatusError:
-    status_code = error.response.status_code
-    enriched = {**extra, "status_code": status_code}
-    _log_http_error(
-        level=log_level,
-        message=f"{operation}: returned error status {status_code}",
-        extra=enriched,
-    )
-    return HttpStatusError(f"{operation}: HTTP {status_code}", status_code=status_code)
-
-
-HTTP_ERROR_STRATEGY_MAP = (
-    (httpx.RequestError, _translate_request_error),
-    (httpx.HTTPStatusError, _translate_status_error),
-)
-
-
 def handle_http_error(
     error: Exception,
     operation: str,
     context: dict[str, Any] | None = None,
     log_level: str = "warning",
 ) -> None:
-    """
-    Handle HTTP errors with consistent logging.
+    """Handle HTTP errors with consistent logging.
 
     @param error: The caught exception (httpx.RequestError or httpx.HTTPStatusError)
     @param operation: Description of the operation that failed (for logging)
@@ -103,18 +59,32 @@ def handle_http_error(
     @raises HttpStatusError: For HTTP status errors
     """
     extra = {**(context or {}), "error_type": type(error).__name__}
+    log = getattr(logger, log_level)
 
-    for error_type, translator in HTTP_ERROR_STRATEGY_MAP:
-        if isinstance(error, error_type):
-            translated_error = translator(
-                error=error,
-                operation=operation,
-                log_level=log_level,
-                extra=extra,
-            )
-            raise translated_error from error
+    if isinstance(error, httpx.HTTPStatusError):
+        status_code = error.response.status_code
+        log(
+            "%s: returned error status %s",
+            operation,
+            status_code,
+            extra={**extra, "status_code": status_code},
+        )
+        raise HttpStatusError(
+            f"{operation}: HTTP {status_code}", status_code=status_code
+        ) from error
+
+    if isinstance(error, httpx.RequestError):
+        log(
+            "%s: request failed",
+            operation,
+            extra={**extra, "error": str(error)},
+        )
+        raise HttpRequestError(
+            f"{operation}: {error}", original_error=error
+        ) from error
 
     # Unknown error type - log and re-raise
-    extra["error"] = str(error)
-    logger.error(f"{operation}: unexpected error", extra=extra, exc_info=True)
+    logger.error(
+        "%s: unexpected error", operation, extra={**extra, "error": str(error)}, exc_info=True
+    )
     raise
