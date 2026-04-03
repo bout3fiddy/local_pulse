@@ -141,7 +141,6 @@ def mock_content_moderator() -> MagicMock:
 def mock_venue_resolver() -> MagicMock:
     """Mock venue resolver service."""
     resolver = MagicMock()
-    resolver.places_extractor = None  # No Google Places by default
     resolver.find_venue_entity = MagicMock(
         return_value={"name": "Test Venue", "entity_type": "venue", "confidence": 0.9}
     )

@@ -46,16 +46,16 @@ from local_pulse.pipeline.enrichment.core.base_processor import BaseEnrichmentPr
 from local_pulse.pipeline.enrichment.protocols import (
     ContentModeratorProtocol,
     OrganizerAgentProcessorProtocol,
-    OrganizerAgentStorageProtocol,
     VenueEntityStoreRequest,
-    VenueResolverProtocol,
 )
+from local_pulse.pipeline.enrichment.services.venue_resolver import VenueResolver
 from local_pulse.pipeline.enrichment.scrapers.website_scraper import (
     ScrapeBatchResult,
     scrape_and_synthesize_websites,
 )
 from local_pulse.pipeline.enrichment.services.organizer_agent_processor import OrganizerAgentContext
 from local_pulse.pipeline.enrichment.services.organizer_agent_storage import (
+    OrganizerAgentStorage,
     OrganizerAgentStorageInput,
 )
 from local_pulse.shared.enrichment_constants import MIN_LIST_DISPLAY_LIMIT
@@ -123,8 +123,8 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         event_repo: "EventRepositoryProtocol | None" = None,
         organizer_processor: OrganizerAgentProcessorProtocol | None = None,
         content_moderator: ContentModeratorProtocol | None = None,
-        venue_resolver: VenueResolverProtocol | None = None,
-        organizer_storage: OrganizerAgentStorageProtocol | None = None,
+        venue_resolver: VenueResolver | None = None,
+        organizer_storage: OrganizerAgentStorage | None = None,
     ) -> None:
         """
         Initialize pre-enrichment processor.
@@ -172,12 +172,12 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             self.content_moderator = self._build_content_moderator()
 
         if venue_resolver is not None:
-            self.venue_resolver: VenueResolverProtocol = venue_resolver
+            self.venue_resolver: VenueResolver = venue_resolver
         else:
             self.venue_resolver = self._build_venue_resolver(db_pool, config)
 
         if organizer_storage is not None:
-            self.organizer_storage: OrganizerAgentStorageProtocol = organizer_storage
+            self.organizer_storage: OrganizerAgentStorage = organizer_storage
         else:
             self.organizer_storage = self._build_organizer_agent_storage(db_pool)
 
@@ -204,43 +204,23 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         self,
         db_pool: asyncpg.Pool,
         config: WorkerConfig,
-    ) -> VenueResolverProtocol:
-        from local_pulse.pipeline.enrichment.services.venue_resolver import VenueResolver
-
+    ) -> VenueResolver:
         # Venue resolution is intentionally disabled (autocomplete-only workflow).
-        places_extractor = None
         if config.google_places_api_key:
             logger.info("Google Places key configured; venue resolution is disabled by design")
         else:
             logger.info("Google Places key not configured; venue resolution disabled")
-        return VenueResolver(db_pool, places_extractor)
+        return VenueResolver(db_pool)
 
     def _build_organizer_agent_storage(
         self, db_pool: asyncpg.Pool
-    ) -> OrganizerAgentStorageProtocol:
-        from local_pulse.pipeline.enrichment.services.organizer_agent_storage import (
-            OrganizerAgentStorage,
-        )
-
+    ) -> OrganizerAgentStorage:
         return OrganizerAgentStorage(db_pool)
 
     def _log_startup_info(self, config: WorkerConfig) -> None:
         logger.info("🚀 Pre-Enrichment Processor initialized")
         logger.info(f"   Organizer agent model: {config.multimodal_model}")
-        has_places = bool(
-            hasattr(self.venue_resolver, "places_extractor")
-            and self.venue_resolver.places_extractor
-        )
-        provider_label = (
-            self.venue_resolver.places_extractor.provider.value
-            if has_places and hasattr(self.venue_resolver.places_extractor, "provider")
-            else "none"
-        )
-        logger.info(
-            "   Venue lookup: %s %s",
-            provider_label,
-            "✅" if has_places else "❌",
-        )
+        logger.info("   Venue lookup: disabled (autocomplete-only workflow)")
 
     @property
     def stage_name(self) -> str:

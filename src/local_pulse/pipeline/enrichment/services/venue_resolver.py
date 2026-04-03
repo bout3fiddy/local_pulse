@@ -21,10 +21,7 @@ from typing import Any
 
 import asyncpg
 
-from local_pulse.pipeline.enrichment.protocols import (
-    PlacesExtractorProtocol,
-    VenueEntityStoreRequest,
-)
+from local_pulse.pipeline.enrichment.protocols import VenueEntityStoreRequest
 from local_pulse.pipeline.enrichment.repositories.venue_repository import VenueRepository
 from local_pulse.pipeline.enrichment.services.venue_finder import VenueFinder
 from local_pulse.pipeline.enrichment.services.venue_name_normalizer import VenueNameNormalizer
@@ -94,7 +91,6 @@ class VenueResolver:
     def __init__(
         self,
         db_pool: asyncpg.Pool | None,
-        places_extractor: PlacesExtractorProtocol | None = None,
         repository: VenueRepository | None = None,
         finder: VenueFinder | None = None,
         normalizer: VenueNameNormalizer | None = None,
@@ -103,13 +99,12 @@ class VenueResolver:
         Initialize venue resolver.
 
         @param db_pool: Database connection pool
-        @param places_extractor: Venue lookup extractor (optional)
+        @param repository: VenueRepository instance (optional, creates default)
         @param finder: VenueFinder instance for venue finding (optional, creates default)
         @param normalizer: VenueNameNormalizer instance (optional, creates default)
         """
         self._db_pool = db_pool
         self._repository = repository or (VenueRepository(db_pool) if db_pool else None)
-        self.places_extractor = places_extractor
         self._finder = finder or VenueFinder()
         self._normalizer = normalizer or VenueNameNormalizer()
         self._provider_policy = VenueProviderIdentityPolicy()
@@ -465,9 +460,9 @@ class VenueResolver:
     # =========================================================================
 
     def _get_provider_value(self) -> str | None:
-        """Return provider identifier from extractor if available."""
-        return self._provider_policy.get_provider_value(self.places_extractor)
+        """Return provider identifier (always None; external lookup is disabled)."""
+        return None
 
     def _get_provider_label(self) -> str:
         """Human-readable provider label for logs."""
-        return self._provider_policy.get_provider_label(self.places_extractor)
+        return "venue lookup"

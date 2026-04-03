@@ -55,12 +55,11 @@ def build_pre_enrichment_processor(
     content_moderator = ContentModerator()
 
     # --- venue resolution (disabled by design; autocomplete-only) ---
-    places_extractor = None
     if config.google_places_api_key:
         logger.info("Google Places key configured; venue resolution is disabled by design")
     else:
         logger.info("Google Places key not configured; venue resolution disabled")
-    venue_resolver = VenueResolver(db_pool, places_extractor)
+    venue_resolver = VenueResolver(db_pool)
 
     # --- organizer agent storage ---
     organizer_storage = OrganizerAgentStorage(db_pool)

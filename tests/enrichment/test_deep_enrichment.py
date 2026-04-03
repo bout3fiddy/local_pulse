@@ -8,7 +8,8 @@ import pytest
 
 from local_pulse.pipeline.enrichment.config import WorkerConfig
 from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentProcessor
-from local_pulse.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderRegistry
+from local_pulse.pipeline.enrichment.protocols import EnrichmentData
+from local_pulse.pipeline.enrichment.provider_registry import EnrichmentProviderRegistry
 from local_pulse.pipeline.enrichment.services.entity_cache import CachedEntity
 from local_pulse.pipeline.enrichment.services.entity_enrichment_runner import (
     EnrichmentContext,

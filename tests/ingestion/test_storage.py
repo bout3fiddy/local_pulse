@@ -8,7 +8,10 @@ from unittest.mock import MagicMock
 import pytest
 
 from local_pulse.ingestion.core.local_storage import LocalStorageBackend
-from local_pulse.ingestion.core.storage_registry import StorageBackendRegistry
+from local_pulse.ingestion.core.storage_registry import (
+    StorageBackendSelectionError,
+    get_storage_backend,
+)
 from local_pulse.ingestion.core.storage_utils import validate_destination_key
 from local_pulse.ingestion.core.storage_outcomes import (
     StorageDeleteOutcome,
@@ -159,65 +162,89 @@ class TestDeleteFileWithOutcomeLogging:
         assert delete_status == StorageDeleteStatus.IO_ERROR
         assert exists_status == StorageExistsStatus.IO_ERROR
 
-class TestStorageBackendRegistry:
-    """Tests for the storage backend registry pattern."""
+class TestGetStorageBackend:
+    """Tests for the get_storage_backend factory function."""
 
-    def test_register_and_get_backend(self):
-        registry = StorageBackendRegistry()
-
-        mock_backend = MagicMock()
-        registry.register(
-            "test_backend",
-            factory=lambda: mock_backend,
-            condition=lambda: True,
+    def test_local_mode_returns_local_backend(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("local_pulse.ingestion.core.storage_registry.settings.local_mode", True)
+        monkeypatch.setattr(
+            "local_pulse.ingestion.core.storage_registry.settings.poster_storage_dir", "/tmp/test"
         )
 
-        result = registry.get_backend()
-        assert result == mock_backend
+        backend = get_storage_backend()
 
-    def test_condition_determines_selection(self):
-        registry = StorageBackendRegistry()
+        assert isinstance(backend, LocalStorageBackend)
 
-        mock_a = MagicMock(name="backend_a")
-        mock_b = MagicMock(name="backend_b")
+    def test_r2_returns_r2_backend(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(
+            "local_pulse.ingestion.core.storage_registry.settings.local_mode", False
+        )
+        monkeypatch.setattr(
+            "local_pulse.ingestion.core.storage_registry.settings.r2_bucket_name", "test-bucket"
+        )
+        monkeypatch.setattr(
+            "local_pulse.ingestion.core.storage_registry.settings.r2_public_url",
+            "https://r2.example.com",
+        )
+        # R2StorageBackend constructor requires account credentials
+        monkeypatch.setattr(
+            "local_pulse.ingestion.core.r2_storage.settings.r2_account_id", "test-account"
+        )
+        monkeypatch.setattr(
+            "local_pulse.ingestion.core.r2_storage.settings.r2_access_key_id", "test-key"
+        )
+        monkeypatch.setattr(
+            "local_pulse.ingestion.core.r2_storage.settings.r2_secret_access_key", "test-secret"
+        )
 
-        registry.register("a", factory=lambda: mock_a, condition=lambda: False)
-        registry.register("b", factory=lambda: mock_b, condition=lambda: True)
+        from local_pulse.ingestion.core.r2_storage import R2StorageBackend
 
-        result = registry.get_backend()
-        assert result == mock_b
+        backend = get_storage_backend()
 
-    def test_priority_order_respected(self):
-        registry = StorageBackendRegistry()
+        assert isinstance(backend, R2StorageBackend)
 
-        mock_high = MagicMock(name="high_priority")
-        mock_low = MagicMock(name="low_priority")
+    def test_local_fallback_returns_local_backend(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "local_pulse.ingestion.core.storage_registry.settings.local_mode", False
+        )
+        monkeypatch.setattr(
+            "local_pulse.ingestion.core.storage_registry.settings.r2_bucket_name", ""
+        )
+        monkeypatch.setattr(
+            "local_pulse.ingestion.core.storage_registry.settings.poster_storage_dir", "/tmp/test"
+        )
+        monkeypatch.setenv("STORAGE_ALLOW_LOCAL_FALLBACK", "true")
 
-        registry.register("low", factory=lambda: mock_low, condition=lambda: True, priority=1)
-        registry.register("high", factory=lambda: mock_high, condition=lambda: True, priority=0)
+        backend = get_storage_backend()
 
-        result = registry.get_backend()
-        assert result == mock_high
+        assert isinstance(backend, LocalStorageBackend)
 
-    def test_raises_when_no_backend_available(self):
-        registry = StorageBackendRegistry()
+    def test_raises_when_no_backend_available(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(
+            "local_pulse.ingestion.core.storage_registry.settings.local_mode", False
+        )
+        monkeypatch.setattr(
+            "local_pulse.ingestion.core.storage_registry.settings.r2_bucket_name", ""
+        )
+        monkeypatch.delenv("STORAGE_ALLOW_LOCAL_FALLBACK", raising=False)
 
-        registry.register("unavailable", factory=lambda: MagicMock(), condition=lambda: False)
+        with pytest.raises(StorageBackendSelectionError, match="No storage backend available"):
+            get_storage_backend()
 
-        with pytest.raises(RuntimeError, match="No storage backend available"):
-            registry.get_backend()
+    def test_local_mode_takes_priority_over_r2(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("local_pulse.ingestion.core.storage_registry.settings.local_mode", True)
+        monkeypatch.setattr(
+            "local_pulse.ingestion.core.storage_registry.settings.r2_bucket_name", "test-bucket"
+        )
+        monkeypatch.setattr(
+            "local_pulse.ingestion.core.storage_registry.settings.poster_storage_dir", "/tmp/test"
+        )
 
-    def test_first_matching_condition_wins(self):
-        registry = StorageBackendRegistry()
+        backend = get_storage_backend()
 
-        mock_first = MagicMock(name="first")
-        mock_second = MagicMock(name="second")
-
-        registry.register("first", factory=lambda: mock_first, condition=lambda: True)
-        registry.register("second", factory=lambda: mock_second, condition=lambda: True)
-
-        result = registry.get_backend()
-        assert result == mock_first
+        assert isinstance(backend, LocalStorageBackend)
 
 
 class TestLocalStorageBackend:

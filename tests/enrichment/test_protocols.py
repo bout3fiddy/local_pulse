@@ -4,31 +4,19 @@ from local_pulse.pipeline.enrichment.protocols import (
     ContentModeratorProtocol,
     EnrichmentData,
     EnrichmentProviderProtocol,
-    EnrichmentProviderRegistry,
-    PlacesExtractorProtocol,
-    VenueResolverProtocol,
     OrganizerAgentProcessorProtocol,
-    OrganizerAgentStorageProtocol,
 )
 from local_pulse.pipeline.enrichment.provider_registry import (
-    EnrichmentProviderRegistry as DirectRegistry,
+    EnrichmentProviderRegistry,
 )
 
 
 def test_protocols_imports_without_circular_error() -> None:
     """Protocol classes should import without triggering circular import errors."""
     assert ContentModeratorProtocol is not None
-    assert PlacesExtractorProtocol is not None
     assert OrganizerAgentProcessorProtocol is not None
-    assert OrganizerAgentStorageProtocol is not None
-    assert VenueResolverProtocol is not None
     assert EnrichmentProviderProtocol is not None
     assert EnrichmentData is not None
-
-
-def test_registry_re_export_matches_canonical() -> None:
-    """The backward-compatible re-export must resolve to the same class."""
-    assert EnrichmentProviderRegistry is DirectRegistry
 
 
 def test_registry_register_and_query() -> None:

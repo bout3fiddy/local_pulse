@@ -19,10 +19,6 @@ from local_pulse.pipeline.enrichment.services.organizer_agent_processor import (
     OrganizerAgentContext,
     OrganizerAgentResult,
 )
-from local_pulse.pipeline.enrichment.services.organizer_agent_storage import (
-    OrganizerAgentStorageInput,
-)
-from local_pulse.pipeline.metrics.cost_calculator_core import APIProvider
 
 
 @dataclass(frozen=True)
@@ -65,116 +61,6 @@ class ContentModeratorProtocol(Protocol):
 
         @param vision_result: Vision analysis result from LLM
         @return: ModerationResult with safety status and rejection details
-        """
-        ...
-
-
-class PlacesExtractorProtocol(Protocol):
-    """Protocol for venue lookup extractors (Google Places)."""
-
-    provider: APIProvider
-
-    async def search_places(
-        self,
-        request: Any,
-    ) -> list[dict[str, Any]]:
-        """
-        Search for places using a provider-specific API.
-
-        @param request: Structured places search request object
-        @return: List of normalized venue result dicts
-        """
-        ...
-
-
-class VenueResolverProtocol(Protocol):
-    """Protocol for venue resolution: discovery, storage, and optional places lookup."""
-
-    places_extractor: PlacesExtractorProtocol | None
-
-    def find_venue_entity(
-        self,
-        entities: list[dict[str, Any]],
-        location_hint: str | None = None,
-        poster_text: str | None = None,
-    ) -> dict[str, Any] | None:
-        """
-        Find venue entity from extracted entities.
-
-        @param entities: List of extracted entities
-        @param location_hint: User-provided location hint for disambiguation
-        @param poster_text: Extracted poster text for validation
-        @return: Venue entity dict or None
-        """
-        ...
-
-    def extract_venue_from_fallbacks(
-        self,
-        poster_text: str,
-        user_urls: list[str] | None,
-        website_url: str | None,
-        location_hint: str | None,
-    ) -> dict[str, Any] | None:
-        """
-        Fallback venue extraction when vision analysis doesn't find a venue.
-
-        @param poster_text: Extracted poster text
-        @param user_urls: List of user-provided URLs
-        @param website_url: Website URL to consider for fallback
-        @param location_hint: User-provided location hint
-        @return: Venue entity dict or None
-        """
-        ...
-
-    async def store_venue_entity(
-        self,
-        request: VenueEntityStoreRequest,
-    ) -> None:
-        """
-        Store venue as entity for frontend queries.
-
-        @param request: Structured venue storage request
-        """
-        ...
-
-
-class OrganizerAgentStorageProtocol(Protocol):
-    """Protocol for organizer agent result storage operations."""
-
-    async def store(self, input_data: OrganizerAgentStorageInput) -> None:
-        """
-        Store organizer agent analysis result to database.
-
-        @param input_data: Organizer agent storage input data
-        """
-        ...
-
-    async def store_and_reject_poster(
-        self,
-        input_data: OrganizerAgentStorageInput,
-        poster_repo: Any,
-    ) -> None:
-        """
-        Store organizer agent result and mark poster as rejected.
-
-        @param input_data: Organizer agent storage input data (should have is_safe=False)
-        @param poster_repo: Poster repository for status update
-        """
-        ...
-
-    async def register_event_type(self, event_type: str) -> None:
-        """
-        Register a new event type or increment usage count for existing type.
-
-        @param event_type: Event type string to register
-        """
-        ...
-
-    async def get_existing_event_types(self) -> list[str]:
-        """
-        Fetch all unique event types from vision_analysis table.
-
-        @return: List of existing event type strings
         """
         ...
 
