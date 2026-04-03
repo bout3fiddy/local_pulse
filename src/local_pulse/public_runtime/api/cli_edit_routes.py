@@ -8,8 +8,8 @@ from fastapi.responses import JSONResponse
 
 from local_pulse.public_runtime.api.auth import verify_auth_token
 from local_pulse.public_runtime.api.edit_routes import (
+    OWNERSHIP_ERROR_MESSAGE,
     PUBLISHABLE_STATUSES,
-    require_poster_owner,
 )
 from local_pulse.public_runtime.database import db
 from local_pulse.public_runtime.services.serialization_service import (
@@ -22,7 +22,6 @@ from local_pulse.public_runtime.utils.json_object_coercion import coerce_json_ob
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-# Fields we expose as editable for each domain object.
 _EVENT_EDITABLE_KEYS = frozenset(
     {
         "title",
@@ -101,11 +100,13 @@ async def get_cli_event_editable(
     Requires authentication and poster ownership. Designed for CLI clients
     that want to discover what can be edited before issuing a PATCH.
     """
-    await require_poster_owner(poster_id, user_email)
-
+    # Single metadata fetch covers ownership, status, and search_blob.
     poster_meta = await db.get_poster_metadata(poster_id)
     if not poster_meta:
         raise HTTPException(status_code=404, detail="Poster not found")
+    owner = poster_meta.get("uploaded_by", "")
+    if not owner or owner.lower().strip() != user_email.lower().strip():
+        raise HTTPException(status_code=403, detail=OWNERSHIP_ERROR_MESSAGE)
     if poster_meta.get("status") not in PUBLISHABLE_STATUSES:
         raise HTTPException(status_code=409, detail="Poster is not ready for editing")
 

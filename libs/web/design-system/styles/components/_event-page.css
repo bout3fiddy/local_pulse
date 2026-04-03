@@ -1801,6 +1801,47 @@
     color: #5A524A;
   }
 
+  /* ---- Event type label ---- */
+  .event-page-event-type {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 400;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #B8ADA3;
+    margin: 0 0 4px;
+  }
+
+  .event-page-event-type-input {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 400;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #857A70;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    padding: 2px 6px;
+    margin: 0 0 4px;
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.10);
+    transition: box-shadow 0.15s ease;
+  }
+
+  .event-page-event-type-input:hover {
+    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.20);
+  }
+
+  .event-page-event-type-input:focus {
+    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.4);
+    background: rgba(139, 69, 19, 0.03);
+  }
+
+  .event-page-event-type-input::placeholder {
+    color: rgba(31, 24, 20, 0.3);
+  }
+
   /* ---- Pricing editor (edit mode) ---- */
   .event-page-pricing-editor {
     display: flex;

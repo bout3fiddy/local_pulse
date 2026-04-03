@@ -1976,7 +1976,6 @@ function EventPage() {
   const currentEventType = createMemo(
     () =>
       editSession.draft().event_type ??
-      eventSummary()?.event_type ??
       detail()?.event.type_tags?.[0] ??
       null,
   );
@@ -2680,19 +2679,12 @@ function EventPage() {
                   </div>
                 </Show>
 
-                {/* Event type */}
+                {/* Event type — outer Show hides when no type and not editing */}
                 <Show when={currentEventType() || editSession.isEditing()}>
                   <Show
                     when={editSession.isEditing()}
                     fallback={
-                      <p style={{
-                        "font-family": "var(--font-mono)",
-                        "font-size": "12px",
-                        "letter-spacing": "0.04em",
-                        "color": "#B8ADA3",
-                        "text-transform": "uppercase",
-                        "margin": "0 0 4px",
-                      }}>
+                      <p class="event-page-event-type">
                         {formatEventType(currentEventType())}
                       </p>
                     }
@@ -2700,20 +2692,8 @@ function EventPage() {
                     <input
                       ref={(el) => { el.value = currentEventType() ?? ""; }}
                       type="text"
-                      style={{
-                        "font-family": "var(--font-mono)",
-                        "font-size": "12px",
-                        "letter-spacing": "0.04em",
-                        "text-transform": "uppercase",
-                        "color": "#857A70",
-                        "background": "transparent",
-                        "border": "1px dashed #ccc",
-                        "border-radius": "4px",
-                        "padding": "2px 6px",
-                        "margin": "0 0 4px",
-                        "outline": "none",
-                        "width": `${Math.max((currentEventType()?.length ?? 10) + 2, 10)}ch`,
-                      }}
+                      class="event-page-event-type-input"
+                      style={{ width: `${Math.max((currentEventType()?.length ?? 10) + 2, 10)}ch` }}
                       placeholder="Event type"
                       onInput={(e) =>
                         editSession.updateDraft(

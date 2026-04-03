@@ -93,6 +93,6 @@ async def get_optional_user_email(
     except HTTPException as exc:
         logger.info("Optional auth rejected token: %s", exc.detail)
         return None
-    except (CLITokenAuthError, Exception) as exc:
+    except Exception as exc:
         logger.error("Optional auth backend failed unexpectedly: %s", exc, exc_info=True)
         return None

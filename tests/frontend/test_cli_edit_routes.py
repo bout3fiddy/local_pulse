@@ -79,7 +79,6 @@ def _mock_event_detail():
 
 @pytest.mark.asyncio
 async def test_editable_returns_event_fields(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cli_edit_routes, "require_poster_owner", AsyncMock())
     monkeypatch.setattr(
         cli_edit_routes.db, "get_poster_metadata", AsyncMock(return_value=_mock_poster_metadata())
     )
@@ -107,7 +106,6 @@ async def test_editable_returns_event_fields(monkeypatch: pytest.MonkeyPatch) ->
 
 @pytest.mark.asyncio
 async def test_editable_returns_entities(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cli_edit_routes, "require_poster_owner", AsyncMock())
     monkeypatch.setattr(
         cli_edit_routes.db, "get_poster_metadata", AsyncMock(return_value=_mock_poster_metadata())
     )
@@ -127,7 +125,6 @@ async def test_editable_returns_entities(monkeypatch: pytest.MonkeyPatch) -> Non
 
 @pytest.mark.asyncio
 async def test_editable_returns_media(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cli_edit_routes, "require_poster_owner", AsyncMock())
     monkeypatch.setattr(
         cli_edit_routes.db, "get_poster_metadata", AsyncMock(return_value=_mock_poster_metadata())
     )
@@ -146,7 +143,6 @@ async def test_editable_returns_media(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.asyncio
 async def test_editable_returns_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cli_edit_routes, "require_poster_owner", AsyncMock())
     monkeypatch.setattr(
         cli_edit_routes.db, "get_poster_metadata", AsyncMock(return_value=_mock_poster_metadata())
     )
@@ -166,9 +162,9 @@ async def test_editable_returns_endpoints(monkeypatch: pytest.MonkeyPatch) -> No
 @pytest.mark.asyncio
 async def test_editable_rejects_non_owner(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        cli_edit_routes,
-        "require_poster_owner",
-        AsyncMock(side_effect=HTTPException(status_code=403, detail="Not the owner")),
+        cli_edit_routes.db,
+        "get_poster_metadata",
+        AsyncMock(return_value=_mock_poster_metadata()),
     )
 
     with pytest.raises(HTTPException) as exc_info:
@@ -179,7 +175,6 @@ async def test_editable_rejects_non_owner(monkeypatch: pytest.MonkeyPatch) -> No
 
 @pytest.mark.asyncio
 async def test_editable_returns_404_for_missing_poster(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cli_edit_routes, "require_poster_owner", AsyncMock())
     monkeypatch.setattr(cli_edit_routes.db, "get_poster_metadata", AsyncMock(return_value=None))
 
     with pytest.raises(HTTPException) as exc_info:
@@ -190,7 +185,6 @@ async def test_editable_returns_404_for_missing_poster(monkeypatch: pytest.Monke
 
 @pytest.mark.asyncio
 async def test_editable_rejects_non_publishable_status(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cli_edit_routes, "require_poster_owner", AsyncMock())
     monkeypatch.setattr(
         cli_edit_routes.db,
         "get_poster_metadata",

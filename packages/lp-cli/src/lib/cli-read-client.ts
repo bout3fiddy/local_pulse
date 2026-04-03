@@ -128,24 +128,11 @@ export async function fetchEditable(
   token: string,
   posterId: string,
 ): Promise<EditableResult> {
-  const response = await fetch(
-    buildApiUrl(apiUrl, `/api/cli/events/${encodeURIComponent(posterId)}/editable`),
-    {
-      method: "GET",
-      headers: {
-        accept: "application/json",
-        authorization: `Bearer ${token}`,
-      },
-    },
+  const payload = await authedJson(
+    apiUrl, token, "GET",
+    `/api/cli/events/${encodeURIComponent(posterId)}/editable`,
+    "Fetch editable failed",
   );
-
-  const payload = await parseApiJsonBody(response);
-  if (!response.ok) {
-    throw new CliApiError(
-      extractApiErrorMessage(payload, `Fetch editable failed (${response.status})`),
-      { httpStatus: response.status, body: payload },
-    );
-  }
   return payload as unknown as EditableResult;
 }
 
@@ -155,27 +142,12 @@ export async function patchEvent(
   posterId: string,
   fields: Record<string, unknown>,
 ): Promise<ApiResponseBody> {
-  const response = await fetch(
-    buildApiUrl(apiUrl, `/api/events/${encodeURIComponent(posterId)}`),
-    {
-      method: "PATCH",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json",
-        authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(fields),
-    },
+  return authedJson(
+    apiUrl, token, "PATCH",
+    `/api/events/${encodeURIComponent(posterId)}`,
+    "Patch event failed",
+    fields,
   );
-
-  const payload = await parseApiJsonBody(response);
-  if (!response.ok) {
-    throw new CliApiError(
-      extractApiErrorMessage(payload, `Patch event failed (${response.status})`),
-      { httpStatus: response.status, body: payload },
-    );
-  }
-  return payload;
 }
 
 export async function patchEntity(
@@ -185,23 +157,38 @@ export async function patchEntity(
   entityId: string,
   fields: Record<string, unknown>,
 ): Promise<ApiResponseBody> {
-  const response = await fetch(
-    buildApiUrl(apiUrl, `/api/poster/${encodeURIComponent(posterId)}/entity/${encodeURIComponent(entityId)}`),
-    {
-      method: "PATCH",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json",
-        authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(fields),
-    },
+  return authedJson(
+    apiUrl, token, "PATCH",
+    `/api/poster/${encodeURIComponent(posterId)}/entity/${encodeURIComponent(entityId)}`,
+    "Patch entity failed",
+    fields,
   );
+}
+
+async function authedJson(
+  apiUrl: string,
+  token: string,
+  method: string,
+  path: string,
+  fallbackMessage: string,
+  body?: Record<string, unknown>,
+): Promise<ApiResponseBody> {
+  const headers: Record<string, string> = {
+    accept: "application/json",
+    authorization: `Bearer ${token}`,
+  };
+  if (body) headers["content-type"] = "application/json";
+
+  const response = await fetch(buildApiUrl(apiUrl, path), {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
 
   const payload = await parseApiJsonBody(response);
   if (!response.ok) {
     throw new CliApiError(
-      extractApiErrorMessage(payload, `Patch entity failed (${response.status})`),
+      extractApiErrorMessage(payload, `${fallbackMessage} (${response.status})`),
       { httpStatus: response.status, body: payload },
     );
   }
