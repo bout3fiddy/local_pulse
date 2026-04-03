@@ -62,8 +62,10 @@ async def verify_auth_token(
         return require_email_claim(
             user.get("email"), missing_email_detail="Token missing email claim"
         )
-    except (HTTPException, CLITokenAuthError):
+    except HTTPException:
         raise
+    except CLITokenAuthError as e:
+        raise HTTPException(status_code=401, detail=str(e)) from e
     except Exception as e:
         logger.error("Token verification failed: %s", e)
         raise HTTPException(

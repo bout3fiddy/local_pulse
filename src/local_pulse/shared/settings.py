@@ -572,7 +572,9 @@ class Settings(BaseSettings):
         DEFAULT_ORGANIZER_AGENT_MAX_TOKENS,
         description="Max output tokens for organizer agent LLM calls (>=1).",
         ge=1,
-        validation_alias=AliasChoices("VISION_MAX_TOKENS", "MAX_VISION_TOKENS"),
+        validation_alias=AliasChoices(
+            "ORGANIZER_AGENT_MAX_TOKENS", "VISION_MAX_TOKENS", "MAX_VISION_TOKENS"
+        ),
     )
     openrouter_max_retries: int = Field(
         DEFAULT_OPENROUTER_MAX_RETRIES,

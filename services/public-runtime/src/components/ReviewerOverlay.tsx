@@ -149,9 +149,9 @@ export default function ReviewerOverlay() {
       });
     };
 
-    // Track SPA navigations via popstate
+    // Track SPA navigations via popstate + pushState/replaceState
     let lastUrl = location.href;
-    const onPopState = () => {
+    const recordNavIfChanged = () => {
       if (location.href !== lastUrl) {
         pushBreadcrumb({
           t: Math.floor(Date.now() / 1000),
@@ -160,6 +160,17 @@ export default function ReviewerOverlay() {
         });
         lastUrl = location.href;
       }
+    };
+
+    const origPushState = history.pushState.bind(history);
+    const origReplaceState = history.replaceState.bind(history);
+    history.pushState = function (...args) {
+      origPushState(...args);
+      recordNavIfChanged();
+    };
+    history.replaceState = function (...args) {
+      origReplaceState(...args);
+      recordNavIfChanged();
     };
 
     // Seed initial navigate breadcrumb
@@ -171,12 +182,14 @@ export default function ReviewerOverlay() {
 
     document.addEventListener('click', onClick, true);
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('popstate', onPopState);
+    window.addEventListener('popstate', recordNavIfChanged);
 
     onCleanup(() => {
       document.removeEventListener('click', onClick, true);
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('popstate', onPopState);
+      window.removeEventListener('popstate', recordNavIfChanged);
+      history.pushState = origPushState;
+      history.replaceState = origReplaceState;
     });
   });
 
@@ -340,13 +353,14 @@ export default function ReviewerOverlay() {
         viewport_width: window.innerWidth,
         viewport_height: window.innerHeight,
         comment: text,
-        breadcrumbs: drainBreadcrumbs(),
+        breadcrumbs: [...breadcrumbs],
         // Browser diagnostics
         user_agent: navigator.userAgent,
         screen_width: window.screen.width,
         screen_height: window.screen.height,
         device_pixel_ratio: window.devicePixelRatio,
       });
+      drainBreadcrumbs(); // Clear only after successful submit
       showSuccess('Feedback saved');
       cancelAnnotation();
       setReviewMode(false);

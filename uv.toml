@@ -1,7 +1,1 @@
 exclude-newer = "2026-04-02T00:00:00Z"
-
-# Packages exempt from the age gate (internal, security fixes, or newly published)
-[exclude-newer-package]
-absurd-sdk = "2100-01-01"
-cryptography = "2100-01-01"  # CVE-2026-34073 fix in 46.0.6
-pygments = "2100-01-01"      # CVE-2026-4539 fix in 2.20.0
