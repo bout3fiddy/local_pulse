@@ -48,7 +48,6 @@ from local_pulse.pipeline.enrichment.protocols import (
     OrganizerAgentProcessorProtocol,
     VenueEntityStoreRequest,
 )
-from local_pulse.pipeline.enrichment.services.venue_resolver import VenueResolver
 from local_pulse.pipeline.enrichment.scrapers.website_scraper import (
     ScrapeBatchResult,
     scrape_and_synthesize_websites,
@@ -58,6 +57,7 @@ from local_pulse.pipeline.enrichment.services.organizer_agent_storage import (
     OrganizerAgentStorage,
     OrganizerAgentStorageInput,
 )
+from local_pulse.pipeline.enrichment.services.venue_resolver import VenueResolver
 from local_pulse.shared.enrichment_constants import MIN_LIST_DISPLAY_LIMIT
 from local_pulse.shared.entity_types import PosterResultBase
 from local_pulse.shared.image_ingestor import ImageIngestor
@@ -212,9 +212,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             logger.info("Google Places key not configured; venue resolution disabled")
         return VenueResolver(db_pool)
 
-    def _build_organizer_agent_storage(
-        self, db_pool: asyncpg.Pool
-    ) -> OrganizerAgentStorage:
+    def _build_organizer_agent_storage(self, db_pool: asyncpg.Pool) -> OrganizerAgentStorage:
         return OrganizerAgentStorage(db_pool)
 
     def _log_startup_info(self, config: WorkerConfig) -> None:

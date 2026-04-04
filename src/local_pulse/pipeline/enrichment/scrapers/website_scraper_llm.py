@@ -1,7 +1,7 @@
 """LLM synthesis helper for website scraping."""
 
-from local_pulse.pipeline.enrichment.config import SCRAPER_TEMPERATURE
 from local_pulse.integrations.openrouter.client import OpenRouterClient
+from local_pulse.pipeline.enrichment.config import SCRAPER_TEMPERATURE
 from local_pulse.shared.llm_factory import create_llm_client
 
 

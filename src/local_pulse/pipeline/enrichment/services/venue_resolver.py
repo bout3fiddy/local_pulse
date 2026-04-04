@@ -23,12 +23,12 @@ import asyncpg
 
 from local_pulse.pipeline.enrichment.protocols import VenueEntityStoreRequest
 from local_pulse.pipeline.enrichment.repositories.venue_repository import VenueRepository
+from local_pulse.pipeline.enrichment.services import venue_storage_delegate
 from local_pulse.pipeline.enrichment.services.venue_finder import VenueFinder
 from local_pulse.pipeline.enrichment.services.venue_name_normalizer import VenueNameNormalizer
 from local_pulse.pipeline.enrichment.services.venue_provider_policy import (
     VenueProviderIdentityPolicy,
 )
-from local_pulse.pipeline.enrichment.services import venue_storage_delegate
 
 logger = logging.getLogger(__name__)
 

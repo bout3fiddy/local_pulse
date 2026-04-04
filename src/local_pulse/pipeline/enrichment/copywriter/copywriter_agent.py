@@ -24,6 +24,7 @@ from typing import Any
 
 import asyncpg
 
+from local_pulse.integrations.openrouter.client import OpenRouterClient
 from local_pulse.pipeline.compiler.indexing_payload import build_indexing_payload
 from local_pulse.pipeline.compiler.search_blob import (
     build_search_blob_from_payload,
@@ -35,7 +36,6 @@ from local_pulse.pipeline.enrichment.copywriter.copywriter_output_models import 
 from local_pulse.pipeline.enrichment.repositories.copywriter_repository import CopywriterRepository
 from local_pulse.pipeline.enrichment.utils.metrics import increment_metric
 from local_pulse.shared.entity_types import PosterResultBase
-from local_pulse.integrations.openrouter.client import OpenRouterClient
 from local_pulse.shared.llm_factory import create_llm_client
 
 logger = logging.getLogger(__name__)
