@@ -23,7 +23,7 @@ RUN if [ -z "${FRONTEND_BUILD_ID}" ]; then \
       FRONTEND_BUILD_ID="$({ \
         find src public -type f -print0; \
         find ../../libs/web/design-system -type f -print0; \
-        printf '%s\0' index.html package.json bun.lock vite.config.ts tsconfig.json postcss.config.js tailwind.config.ts designSystemRoot.ts; \
+        printf '%s\0' index.html package.json bun.lock vite.config.ts tsconfig.json postcss.config.js designSystemRoot.ts; \
       } | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"; \
     fi \
     && VITE_POSTER_DERIVATIVES="true" FRONTEND_BUILD_ID="${FRONTEND_BUILD_ID}" bun run build
@@ -46,11 +46,9 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 COPY uv.toml ./
 COPY services/public-runtime/requirements.txt ./requirements.frontend.txt
-COPY src/local_pulse/ingestion/requirements.txt ./requirements.ingestion.txt
 COPY src/local_pulse/mcp/requirements.txt ./requirements.mcp.txt
 RUN uv pip install \
     -r requirements.frontend.txt \
-    -r requirements.ingestion.txt \
     -r requirements.mcp.txt
 
 # ====================================================================================
