@@ -186,9 +186,14 @@ class SearchService:
         # intent extraction strips known city/venue/genre tokens.
         query_embedding = await _compute_query_embedding(raw_query) if raw_query else None
 
-        if residual_query:
+        # Always use the full hybrid search path when the user typed a query.
+        # Even when intent extraction consumes the entire query as structured
+        # filters (e.g., "food" → genre_tags=["food"]), we still want BM25
+        # and vector to run on the raw query — they match events whose
+        # genre_tags use synonyms (e.g., "gastronomy" instead of "food").
+        if raw_query:
             return await self._event_queries.fetch_search_rows(
-                residual_query,
+                residual_query or raw_query,
                 limit,
                 city=filters.city,
                 venue=filters.venue,
@@ -214,12 +219,4 @@ class SearchService:
                 weekend_timezone=filters.weekend_timezone,
             )
         else:
-            return await self._event_queries.fetch_search_rows(
-                raw_query,
-                limit,
-                window_start=filters.window_start,
-                window_end=filters.window_end,
-                weekend_only=filters.weekend_only,
-                weekend_timezone=filters.weekend_timezone,
-                query_embedding=query_embedding,
-            )
+            return []
