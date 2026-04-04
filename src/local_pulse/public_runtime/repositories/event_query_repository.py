@@ -10,6 +10,7 @@ from local_pulse.public_runtime.constants import (
     MAX_FILTER_POSTERS,
     TEXT_SEARCH_CONFIG,
     TRGM_SIMILARITY_LIMIT,
+    VEC_SIMILARITY_THRESHOLD,
 )
 
 EVENT_RESULT_SELECT_COLUMNS = """
@@ -399,6 +400,7 @@ vec AS (
         }
         AND p.search_embedding IS NOT NULL
         AND $12::text IS NOT NULL
+        AND 1.0 - (p.search_embedding <=> $12::vector) >= {VEC_SIMILARITY_THRESHOLD}
     ORDER BY p.search_embedding <=> $12::vector
     LIMIT $3
 ),
