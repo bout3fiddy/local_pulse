@@ -125,12 +125,17 @@ function Landing() {
   });
 
   // Reset to "All" tab and clear session likes when user logs out
-  createEffect(() => {
-    if (!user()) {
-      setActiveTab('all');
-      resetSessionLikes();
-    }
-  });
+  // defer: true skips the initial null (before auth loads) so URL params aren't wiped
+  createEffect(on(
+    () => user(),
+    (currentUser) => {
+      if (!currentUser) {
+        setActiveTab('all');
+        resetSessionLikes();
+      }
+    },
+    { defer: true },
+  ));
 
   // After auth redirect: consume upload intent and resume publish flow
   createEffect(() => {
