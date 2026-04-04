@@ -436,6 +436,20 @@ async def list_draft_media(
     return await asyncio.gather(*[_serialize_draft_media_row(dict(row)) for row in rows])
 
 
+def _check_draft_media_limits(
+    total_count: int,
+    video_count: int,
+    media_type: str,
+    max_total: int,
+    max_video: int,
+) -> None:
+    """Raise ``HTTPException`` if adding one more item would exceed draft media limits."""
+    if total_count + 1 > max_total:
+        raise HTTPException(status_code=400, detail="Draft media limit reached")
+    if media_type == "video" and video_count + 1 > max_video:
+        raise HTTPException(status_code=400, detail="Draft video limit reached")
+
+
 @router.post("/api/drafts/{draft_id}/media")
 async def upload_draft_media(
     draft_id: UUID,
@@ -483,11 +497,13 @@ async def upload_draft_media(
     total_count = int(counts["total"] or 0) if counts else 0
     video_count = int(counts["videos"] or 0) if counts else 0
 
-    if total_count + 1 > settings.max_poster_media_files:
-        raise HTTPException(status_code=400, detail="Draft media limit reached")
-
-    if media_type == "video" and video_count + 1 > settings.max_poster_video_files:
-        raise HTTPException(status_code=400, detail="Draft video limit reached")
+    _check_draft_media_limits(
+        total_count,
+        video_count,
+        media_type,
+        settings.max_poster_media_files,
+        settings.max_poster_video_files,
+    )
 
     try:
         if media_type == "video":
@@ -554,11 +570,13 @@ async def upload_draft_media(
             total_count = int(counts["total"] or 0) if counts else 0
             video_count = int(counts["videos"] or 0) if counts else 0
 
-            if total_count + 1 > settings.max_poster_media_files:
-                raise HTTPException(status_code=400, detail="Draft media limit reached")
-
-            if media_type == "video" and video_count + 1 > settings.max_poster_video_files:
-                raise HTTPException(status_code=400, detail="Draft video limit reached")
+            _check_draft_media_limits(
+                total_count,
+                video_count,
+                media_type,
+                settings.max_poster_media_files,
+                settings.max_poster_video_files,
+            )
 
             if is_primary:
                 await conn.execute(

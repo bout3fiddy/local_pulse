@@ -50,39 +50,53 @@ def normalize_city_slug_for_lookup(city_slug: str | None) -> str | None:
     return normalized or None
 
 
+def _city_from_address_components(components: list) -> str | None:
+    for component in components:
+        if not isinstance(component, Mapping):
+            continue
+        types = component.get("types")
+        if not isinstance(types, list) or "locality" not in types:
+            continue
+        value = component.get("longText")
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def _city_from_formatted_address(address: str) -> str | None:
+    parts = [part.strip() for part in address.split(",") if part.strip()]
+    for part in reversed(parts):
+        if is_country_name(part):
+            continue
+        slug = _slugify_city_candidate(part)
+        if slug:
+            return part
+    return None
+
+
 def _city_slug_from_google_places(google_places: Mapping[str, Any] | None) -> str | None:
     if not isinstance(google_places, Mapping):
         return None
+
     city = google_places.get("city")
-    if not isinstance(city, str) or not city.strip():
-        city = None
-    if city:
+    if isinstance(city, str) and city.strip():
         city_slug = _slugify_city_candidate(city.strip())
         if city_slug:
             return city_slug
 
     components = google_places.get("addressComponents")
     if isinstance(components, list):
-        for component in components:
-            if not isinstance(component, Mapping):
-                continue
-            types = component.get("types")
-            if not isinstance(types, list) or "locality" not in types:
-                continue
-            value = component.get("longText")
-            if isinstance(value, str) and value.strip():
-                city_slug = _slugify_city_candidate(value.strip())
-                if city_slug:
-                    return city_slug
+        candidate = _city_from_address_components(components)
+        if candidate:
+            city_slug = _slugify_city_candidate(candidate)
+            if city_slug:
+                return city_slug
 
     address = google_places.get("address")
     if isinstance(address, str) and address.strip():
-        parts = [part.strip() for part in address.split(",") if part.strip()]
-        # Prefer rightmost non-empty segment before country text.
-        for part in reversed(parts):
-            if is_country_name(part):
-                continue
-            city_slug = _slugify_city_candidate(part)
+        candidate = _city_from_formatted_address(address)
+        if candidate:
+            city_slug = _slugify_city_candidate(candidate)
             if city_slug:
                 return city_slug
 

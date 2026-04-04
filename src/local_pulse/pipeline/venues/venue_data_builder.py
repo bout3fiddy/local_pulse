@@ -59,6 +59,34 @@ def _extract_provider(
     return _clean_text(place.get("provider")) or _clean_text(provider_override)
 
 
+def _select_phone(place: dict[str, Any]) -> str | None:
+    return (
+        place.get("internationalPhoneNumber")
+        or place.get("phone_international")
+        or place.get("phone")
+        or place.get("phone_number")
+    ) or None
+
+
+def _select_website(place: dict[str, Any]) -> str | None:
+    return (
+        place.get("websiteUri")
+        or place.get("website")
+        or place.get("website_url")
+        or place.get("url")
+    ) or None
+
+
+def _select_city(place: dict[str, Any]) -> str | None:
+    return (
+        _clean_text(place.get("city"))
+        or _clean_text(place.get("town"))
+        or _clean_text(place.get("village"))
+        or _clean_text(place.get("municipality"))
+        or _clean_text(place.get("locality"))
+    )
+
+
 def build_venue_suggestion_label(name: str | None, address: str | None) -> str:
     clean_name = _clean_text(name) or ""
     clean_address = _clean_text(address) or ""
@@ -92,18 +120,8 @@ def build_venue_data(
         "address": address,
         "rating": place.get("rating"),
         "google_maps_uri": place.get("googleMapsUri") or place.get("google_maps_uri"),
-        "phone": (
-            place.get("internationalPhoneNumber")
-            or place.get("phone_international")
-            or place.get("phone")
-            or place.get("phone_number")
-        ),
-        "website": (
-            place.get("websiteUri")
-            or place.get("website")
-            or place.get("website_url")
-            or place.get("url")
-        ),
+        "phone": _select_phone(place),
+        "website": _select_website(place),
         "addressComponents": place.get("addressComponents", []),
         "editorial_summary": editorial_summary or "",
         "user_rating_count": place.get("userRatingCount") or place.get("user_rating_count"),
@@ -117,13 +135,7 @@ def build_venue_data(
     if isinstance(location, dict):
         result["location"] = location
 
-    city = (
-        _clean_text(place.get("city"))
-        or _clean_text(place.get("town"))
-        or _clean_text(place.get("village"))
-        or _clean_text(place.get("municipality"))
-        or _clean_text(place.get("locality"))
-    )
+    city = _select_city(place)
     if city:
         result["city"] = city
 

@@ -68,6 +68,71 @@ function addressIncludesCity(address: string, city: string): boolean {
 }
 
 /**
+ * Parse a raw datetime string into a start Date and an all-day flag.
+ * Date-only strings (YYYY-MM-DD) become UTC all-day dates; missing or
+ * unparseable values fall back to "now".
+ */
+function parseCalendarStartDate(
+  rawDatetime: string | null | undefined,
+): { date: Date; isAllDay: boolean } {
+  if (rawDatetime && DATE_ONLY_PATTERN.test(rawDatetime)) {
+    const [y, m, d] = rawDatetime.split('-').map(Number);
+    return { date: new Date(Date.UTC(y, m - 1, d)), isAllDay: true };
+  }
+  if (rawDatetime) {
+    const parsed = new Date(normalizeCalendarDateTimeInput(rawDatetime));
+    if (!Number.isNaN(parsed.getTime())) return { date: parsed, isAllDay: false };
+  }
+  return { date: new Date(), isAllDay: false };
+}
+
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Compute the calendar end date.  For all-day events the end is the day
+ * after the last date (multi-day aware); for timed events it uses the
+ * default duration.
+ */
+function buildCalendarEndDate(
+  startDate: Date,
+  isAllDay: boolean,
+  datetimes: string[] | null | undefined,
+): Date {
+  if (!isAllDay) {
+    return new Date(startDate.getTime() + DEFAULT_EVENT_DURATION_HOURS * 60 * 60 * 1000);
+  }
+  if (datetimes && datetimes.length > 1) {
+    const sorted = [...datetimes]
+      .map((dt) => new Date(dt))
+      .filter((d) => !Number.isNaN(d.getTime()))
+      .sort((a, b) => a.getTime() - b.getTime());
+    if (sorted.length > 1) {
+      return new Date(sorted[sorted.length - 1].getTime() + ONE_DAY_MS);
+    }
+  }
+  return new Date(startDate.getTime() + ONE_DAY_MS);
+}
+
+/**
+ * Assemble a display-friendly location string from venue name, city, and
+ * Google Places address, deduplicating the city when it already appears in
+ * the address.
+ */
+function buildCalendarLocation(
+  event: EventSummary,
+  detail?: EventDetail | null,
+): string | null {
+  const locationParts: string[] = [];
+  const address = detail?.venue?.google_places?.address?.trim() || null;
+  if (event.venue_name) locationParts.push(event.venue_name);
+  if (event.venue_city && (!address || !addressIncludesCity(address, event.venue_city))) {
+    locationParts.push(event.venue_city);
+  }
+  if (address) locationParts.push(address);
+  return locationParts.length > 0 ? locationParts.join(', ') : null;
+}
+
+/**
  * Build CalendarEventData from an EventSummary (poster card) or EventDetail (event page).
  */
 export function buildCalendarEventData(
@@ -77,69 +142,17 @@ export function buildCalendarEventData(
   const eventPath = createEventPath(event);
   const url = `${EVENT_BASE_URL}${eventPath}`;
 
-  // Parse start date
-  const rawDatetime = event.event_datetime;
-  let startDate: Date;
-  let isAllDay = false;
-
-  if (rawDatetime && DATE_ONLY_PATTERN.test(rawDatetime)) {
-    // Date-only: treat as all-day event
-    const [y, m, d] = rawDatetime.split('-').map(Number);
-    startDate = new Date(Date.UTC(y, m - 1, d));
-    isAllDay = true;
-  } else if (rawDatetime) {
-    startDate = new Date(normalizeCalendarDateTimeInput(rawDatetime));
-    if (Number.isNaN(startDate.getTime())) {
-      startDate = new Date();
-    }
-  } else {
-    startDate = new Date();
-  }
-
-  // End date: for all-day events next day, for timed events +3 hours default
-  let endDate: Date;
-  if (isAllDay) {
-    // Check if multi-day
-    const datetimes = event.event_datetimes;
-    if (datetimes && datetimes.length > 1) {
-      const sorted = [...datetimes]
-        .map((dt) => new Date(dt))
-        .filter((d) => !Number.isNaN(d.getTime()))
-        .sort((a, b) => a.getTime() - b.getTime());
-      if (sorted.length > 1) {
-        const lastDate = sorted[sorted.length - 1];
-        endDate = new Date(lastDate.getTime() + 24 * 60 * 60 * 1000);
-      } else {
-        endDate = new Date(startDate.getTime() + 24 * 60 * 60 * 1000);
-      }
-    } else {
-      endDate = new Date(startDate.getTime() + 24 * 60 * 60 * 1000);
-    }
-  } else {
-    endDate = new Date(startDate.getTime() + DEFAULT_EVENT_DURATION_HOURS * 60 * 60 * 1000);
-  }
-
-  // Build location string
-  const locationParts: string[] = [];
-  const address = detail?.venue?.google_places?.address?.trim() || null;
-  if (event.venue_name) locationParts.push(event.venue_name);
-  if (event.venue_city && (!address || !addressIncludesCity(address, event.venue_city))) {
-    locationParts.push(event.venue_city);
-  }
-  if (address) {
-    locationParts.push(address);
-  }
-  const location = locationParts.length > 0 ? locationParts.join(', ') : null;
+  const { date: startDate, isAllDay } = parseCalendarStartDate(event.event_datetime);
+  const endDate = buildCalendarEndDate(startDate, isAllDay, event.event_datetimes);
+  const location = buildCalendarLocation(event, detail);
 
   // Build rich description
   const descParts: string[] = [];
 
-  // Event description from detail
   if (detail?.event.description) {
     descParts.push(detail.event.description);
   }
 
-  // Performers
   const performers = detail?.performers ?? event.performers;
   if (performers && performers.length > 0) {
     const names = Array.isArray(performers)
@@ -150,7 +163,6 @@ export function buildCalendarEventData(
     }
   }
 
-  // Venue info
   if (event.venue_name) {
     const venueLine = event.venue_city
       ? `Venue: ${event.venue_name}, ${event.venue_city}`
@@ -158,7 +170,6 @@ export function buildCalendarEventData(
     descParts.push(venueLine);
   }
 
-  // Event link
   descParts.push(`More info: ${url}`);
 
   return {
