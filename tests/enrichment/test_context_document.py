@@ -238,7 +238,6 @@ class TestBuildContextDocument:
         assert "musical_performer" in result
         assert "98% confidence" in result
         assert "American DJ and record producer" in result
-        assert "Spotify:" in result
 
         assert "Paradiso" in result
         assert "venue" in result

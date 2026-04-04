@@ -104,7 +104,7 @@ def test_unhandled_transport_errors_are_not_masked(
     async def _raise_unexpected_error(*args: object, **kwargs: object) -> dict:
         raise RuntimeError("transport boom")
 
-    monkeypatch.setattr("local_pulse.mcp.api.routes.executor.execute", _raise_unexpected_error)
+    monkeypatch.setattr("local_pulse.mcp.services.tool_executor.execute", _raise_unexpected_error)
 
     response = mcp_client.post(
         "/mcp",

@@ -435,7 +435,7 @@ async def test_connect_logs_and_raises_on_failure(
 def test_get_poster_url_returns_empty_on_error(db: Database) -> None:
     with patch(
         "local_pulse.public_runtime.database.build_poster_url",
-        side_effect=RuntimeError("bad"),
+        side_effect=ValueError("bad"),
     ):
         result = db.get_poster_url(MOCK_FILE_PATH)
 
@@ -761,14 +761,18 @@ async def test_delete_poster_calls_repo(db: Database) -> None:
     assert result is True
 
 
-def test_extract_city_from_row_uses_search_blob(db: Database) -> None:
+def test_extract_city_from_row_uses_search_blob() -> None:
+    from local_pulse.public_runtime.utils.event_slug_matcher import extract_city_from_row
+
     row = {"venue_google_places_text": None}
     search_blob = {"venue_city": VENUE_CITY}
 
-    assert db._extract_city_from_row(row, search_blob) == VENUE_CITY
+    assert extract_city_from_row(row, search_blob) == VENUE_CITY
 
 
-def test_extract_city_from_row_uses_google_places_components(db: Database) -> None:
+def test_extract_city_from_row_uses_google_places_components() -> None:
+    from local_pulse.public_runtime.utils.event_slug_matcher import extract_city_from_row
+
     row = {
         "venue_google_places_text": {
             "addressComponents": [
@@ -777,7 +781,7 @@ def test_extract_city_from_row_uses_google_places_components(db: Database) -> No
         }
     }
 
-    assert db._extract_city_from_row(row, None) == CITY_FROM_GPLACES
+    assert extract_city_from_row(row, None) == CITY_FROM_GPLACES
 
 
 @pytest.mark.asyncio
@@ -943,34 +947,44 @@ async def test_get_event_detail_uses_owner_fallback(monkeypatch: pytest.MonkeyPa
 
 
 def test_row_matches_slug_city_optional(
-    db: Database, make_row: Callable[[str, str, str | None], dict[str, Any]]
+    make_row: Callable[[str, str, str | None], dict[str, Any]],
 ) -> None:
+    from local_pulse.public_runtime.utils.event_slug_matcher import row_matches_slug
+
     row = make_row("poster-1", "Cool Show", None)
-    assert db._row_matches_slug(row, "", "cool-show") is True
+    assert row_matches_slug(row, "", "cool-show") is True
 
 
 def test_row_matches_slug_city_mismatch(
-    db: Database, make_row: Callable[[str, str, str | None], dict[str, Any]]
+    make_row: Callable[[str, str, str | None], dict[str, Any]],
 ) -> None:
+    from local_pulse.public_runtime.utils.event_slug_matcher import row_matches_slug
+
     row = make_row("poster-1", "Cool Show", "Rotterdam")
-    assert db._row_matches_slug(row, "amsterdam", "cool-show") is False
+    assert row_matches_slug(row, "amsterdam", "cool-show") is False
 
 
 def test_row_matches_slug_unescapes_html_entities_in_title(
-    db: Database, make_row: Callable[[str, str, str | None], dict[str, Any]]
+    make_row: Callable[[str, str, str | None], dict[str, Any]],
 ) -> None:
+    from local_pulse.public_runtime.utils.event_slug_matcher import row_matches_slug
+
     row = make_row("poster-1", "Ruben &amp; Friends", "Amsterdam")
-    assert db._row_matches_slug(row, "amsterdam", "ruben-friends") is True
+    assert row_matches_slug(row, "amsterdam", "ruben-friends") is True
 
 
 def test_row_matches_slug_accepts_legacy_escaped_html_entity_slug(
-    db: Database, make_row: Callable[[str, str, str | None], dict[str, Any]]
+    make_row: Callable[[str, str, str | None], dict[str, Any]],
 ) -> None:
+    from local_pulse.public_runtime.utils.event_slug_matcher import row_matches_slug
+
     row = make_row("poster-1", "Ruben &amp; Friends", "Amsterdam")
-    assert db._row_matches_slug(row, "amsterdam", "ruben-amp-friends") is True
+    assert row_matches_slug(row, "amsterdam", "ruben-amp-friends") is True
 
 
-def test_extract_city_from_row_address_components_canonical(db: Database) -> None:
+def test_extract_city_from_row_address_components_canonical() -> None:
+    from local_pulse.public_runtime.utils.event_slug_matcher import extract_city_from_row
+
     row = {
         "venue_google_places_text": {
             "addressComponents": [
@@ -979,15 +993,17 @@ def test_extract_city_from_row_address_components_canonical(db: Database) -> Non
         }
     }
 
-    assert db._extract_city_from_row(row, None) == "Lisbon"
+    assert extract_city_from_row(row, None) == "Lisbon"
 
 
-def test_extract_city_from_row_uses_address_string(db: Database) -> None:
+def test_extract_city_from_row_uses_address_string() -> None:
+    from local_pulse.public_runtime.utils.event_slug_matcher import extract_city_from_row
+
     row = {
         "venue_google_places_text": {"address": "123 Main St, 10115 Berlin"},
     }
 
-    assert db._extract_city_from_row(row, None) == "Berlin"
+    assert extract_city_from_row(row, None) == "Berlin"
 
 
 @pytest.mark.asyncio

@@ -456,8 +456,8 @@ class TestEnrichmentWorkerInit:
         # Assert
         assert worker.config is mock_config
 
-    def test_init_sets_default_stats(self) -> None:
-        """Verify __init__ initializes stats dictionary."""
+    def test_init_sets_default_state(self) -> None:
+        """Verify __init__ initializes worker state correctly."""
         from local_pulse.enrichment_worker.worker import EnrichmentWorker
 
         # Arrange
@@ -473,13 +473,11 @@ class TestEnrichmentWorkerInit:
         worker = EnrichmentWorker(config=mock_config)
 
         # Assert
-        expected_stats = {
-            "total_processed": 0,
-            "successful": 0,
-            "failed": 0,
-            "total_processing_time": 0.0,
-        }
-        assert worker.stats == expected_stats
+        assert worker.db_pool is None
+        assert worker._db_pool_manager is None
+        assert worker._poster_repository is None
+        assert worker._workflow_runtime is None
+        assert worker._workflow_runtime_task is None
 
     def test_init_db_pool_is_none(self) -> None:
         """Verify __init__ sets db_pool to None before initialization."""

@@ -30,7 +30,7 @@ def build_deep_enrichment_processor(
     @return: Fully wired DeepEnrichmentProcessor
     """
     from local_pulse.pipeline.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
-    from local_pulse.pipeline.enrichment.protocols import EnrichmentProviderRegistry
+    from local_pulse.pipeline.enrichment.provider_registry import EnrichmentProviderRegistry
     from local_pulse.pipeline.enrichment.repositories import EventRepository, PosterRepository
     from local_pulse.pipeline.enrichment.services.enriched_entity_store import EnrichedEntityStore
     from local_pulse.pipeline.enrichment.services.entity_cache import EntityCache

@@ -1,5 +1,7 @@
 """Tests for shared HTTP client utilities."""
 
+import os
+
 import httpx
 import pytest
 
@@ -10,9 +12,13 @@ from local_pulse.shared.http_client import (
     handle_http_error,
 )
 
+_PROXY_VARS = ("ALL_PROXY", "all_proxy", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy")
+
 
 @pytest.mark.asyncio
-async def test_async_http_client_respects_follow_redirects() -> None:
+async def test_async_http_client_respects_follow_redirects(monkeypatch: pytest.MonkeyPatch) -> None:
+    for var in _PROXY_VARS:
+        monkeypatch.delenv(var, raising=False)
     async with async_http_client(timeout=1.0, follow_redirects=False) as client:
         assert isinstance(client, httpx.AsyncClient)
         assert client.follow_redirects is False
