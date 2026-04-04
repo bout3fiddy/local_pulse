@@ -358,7 +358,6 @@ async def get_poster_status(
         raise HTTPException(status_code=500, detail="Failed to fetch poster status") from e
 
 
-@router.delete("/api/poster/{poster_id}")
 def _cleanup_poster_storage(
     file_path: str | None,
     media_rows: list[dict[str, Any]],
@@ -419,6 +418,7 @@ def _compute_cleanup_status(*, attempted: bool, errors: list[str]) -> str:
     return "not_required"
 
 
+@router.delete("/api/poster/{poster_id}")
 async def delete_poster(
     poster_id: UUID, user_email: str = Depends(verify_auth_token)
 ) -> JSONResponse:
@@ -755,6 +755,21 @@ async def patch_event(
                 f"UPDATE posters SET {', '.join(poster_sets)} WHERE poster_id = ${pidx}",  # noqa: S608
                 *poster_params,
             )
+
+            # Recompute embeddings after search_blob changes so semantic search stays current
+            if blob_patches:
+                from local_pulse.shared.embedding_service import safe_compute_and_store_embedding
+
+                updated_blob_row = await conn.fetchrow(
+                    "SELECT search_blob FROM posters WHERE poster_id = $1",
+                    poster_id,
+                )
+                if updated_blob_row and updated_blob_row["search_blob"]:
+                    updated_blob = _parse_search_blob(
+                        updated_blob_row["search_blob"], poster_id=poster_id
+                    )
+                    if updated_blob:
+                        await safe_compute_and_store_embedding(conn, poster_id, updated_blob)
 
         logger.info(
             "✅ Structured patch for poster %s by %s: %s",

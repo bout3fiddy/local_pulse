@@ -421,17 +421,22 @@ async def startup_event() -> None:
         if _ingestion_startup is not None:
             await _ingestion_startup(db.pool)
 
-        # Preload embedding model so the first search request is fast.
-        try:
-            import asyncio
+        # Preload embedding model in the background so startup isn't blocked.
+        # Health checks pass immediately; first search may be slower if still loading.
+        import asyncio
 
-            from local_pulse.shared.embedding_service import preload_model
+        async def _background_preload() -> None:
+            try:
+                from local_pulse.shared.embedding_service import preload_model
 
-            await asyncio.to_thread(preload_model)
-        except Exception:
-            logger.warning(
-                "Embedding model preload failed; will retry on first search", exc_info=True
-            )
+                await asyncio.to_thread(preload_model)
+                logger.info("Embedding model preloaded")
+            except Exception:
+                logger.warning(
+                    "Embedding model preload failed; will retry on first search", exc_info=True
+                )
+
+        asyncio.create_task(_background_preload())
 
         logger.info("Startup complete")
     except Exception as exc:

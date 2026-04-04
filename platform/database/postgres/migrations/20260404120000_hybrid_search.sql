@@ -26,64 +26,67 @@ CREATE EXTENSION IF NOT EXISTS vector;
 -- are deterministic.
 CREATE OR REPLACE FUNCTION public.build_search_tsvector(blob jsonb)
 RETURNS tsvector
-LANGUAGE plpgsql
+LANGUAGE sql
 IMMUTABLE
 PARALLEL SAFE
 AS $$
-DECLARE
-    weight_a text;
-    weight_b text;
-    weight_c text;
-    weight_d text;
-    elem text;
-    parts text[];
-BEGIN
-    -- Weight A: title, venue_name, venue_city
-    weight_a := COALESCE(blob->>'title', '') || ' '
-             || COALESCE(blob->>'venue_name', '') || ' '
-             || COALESCE(blob->>'venue_city', '');
-
-    -- Weight B: artists array -> space-joined
-    parts := ARRAY[]::text[];
-    IF jsonb_typeof(blob->'artists') = 'array' THEN
-        FOR elem IN SELECT jsonb_array_elements_text(blob->'artists')
-        LOOP
-            parts := array_append(parts, elem);
-        END LOOP;
-    END IF;
-    weight_b := array_to_string(parts, ' ');
-
-    -- Weight C: genre_tags array + human-readable date string
-    parts := ARRAY[]::text[];
-    IF jsonb_typeof(blob->'genre_tags') = 'array' THEN
-        FOR elem IN SELECT jsonb_array_elements_text(blob->'genre_tags')
-        LOOP
-            parts := array_append(parts, elem);
-        END LOOP;
-    END IF;
-    weight_c := array_to_string(parts, ' ') || ' ' || COALESCE(blob->>'date', '');
-
-    -- Weight D: full_text (description)
-    weight_d := COALESCE(blob->>'full_text', '');
-
-    RETURN
-        setweight(to_tsvector('simple', public.immutable_unaccent(weight_a)), 'A') ||
-        setweight(to_tsvector('simple', public.immutable_unaccent(weight_b)), 'B') ||
-        setweight(to_tsvector('simple', public.immutable_unaccent(weight_c)), 'C') ||
-        setweight(to_tsvector('simple', public.immutable_unaccent(weight_d)), 'D');
-END;
+    -- Pure SQL: no PL/pgSQL SPI, so IMMUTABLE is provably correct.
+    SELECT
+        setweight(to_tsvector('simple', public.immutable_unaccent(
+            COALESCE(blob->>'title', '') || ' ' ||
+            COALESCE(blob->>'venue_name', '') || ' ' ||
+            COALESCE(blob->>'venue_city', '')
+        )), 'A') ||
+        setweight(to_tsvector('simple', public.immutable_unaccent(
+            COALESCE((
+                SELECT string_agg(elem, ' ')
+                FROM jsonb_array_elements_text(
+                    CASE WHEN jsonb_typeof(blob->'artists') = 'array'
+                         THEN blob->'artists' ELSE '[]'::jsonb END
+                ) AS elem
+            ), '')
+        )), 'B') ||
+        setweight(to_tsvector('simple', public.immutable_unaccent(
+            COALESCE((
+                SELECT string_agg(elem, ' ')
+                FROM jsonb_array_elements_text(
+                    CASE WHEN jsonb_typeof(blob->'genre_tags') = 'array'
+                         THEN blob->'genre_tags' ELSE '[]'::jsonb END
+                ) AS elem
+            ), '') || ' ' || COALESCE(blob->>'date', '')
+        )), 'C') ||
+        setweight(to_tsvector('simple', public.immutable_unaccent(
+            COALESCE(blob->>'full_text', '')
+        )), 'D')
 $$;
 
--- 1c. Replace the generated tsvector column with the weighted version.
--- Same column name avoids query-layer changes; ts_rank_cd automatically
--- factors in A/B/C/D weights.
+-- 1c. Replace the tsvector column with the weighted version.
+-- Use a plain column + trigger instead of GENERATED ALWAYS STORED to avoid
+-- an ACCESS EXCLUSIVE table rewrite on the posters table.
 DROP INDEX IF EXISTS idx_posters_search_tsv_simple_unaccent;
 ALTER TABLE posters DROP COLUMN IF EXISTS search_tsv_simple_unaccent;
 
-ALTER TABLE posters
-    ADD COLUMN search_tsv_simple_unaccent tsvector GENERATED ALWAYS AS (
-        public.build_search_tsvector(search_blob)
-    ) STORED;
+ALTER TABLE posters ADD COLUMN search_tsv_simple_unaccent tsvector;
+
+-- Trigger keeps the tsvector column in sync with search_blob.
+CREATE OR REPLACE FUNCTION public.trg_update_search_tsvector()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    NEW.search_tsv_simple_unaccent := public.build_search_tsvector(NEW.search_blob);
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS search_tsv_update ON posters;
+CREATE TRIGGER search_tsv_update
+    BEFORE INSERT OR UPDATE OF search_blob ON posters
+    FOR EACH ROW EXECUTE FUNCTION public.trg_update_search_tsvector();
+
+-- Backfill existing rows (row-level locks only, no table rewrite).
+UPDATE posters SET search_tsv_simple_unaccent = public.build_search_tsvector(search_blob)
+WHERE search_blob IS NOT NULL;
 
 CREATE INDEX idx_posters_search_tsv_simple_unaccent
     ON posters USING gin(search_tsv_simple_unaccent);

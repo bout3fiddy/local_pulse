@@ -135,7 +135,8 @@ class SearchBlobBuilder:
         extras.extend(a.strip() for a in artists if a and a.strip())
         extras.extend(t.strip() for t in tags if t and t.strip())
         if extras:
-            full_text = f"{full_text} {' '.join(extras)}"
+            suffix = " ".join(extras)
+            full_text = f"{full_text} {suffix}" if full_text else suffix
 
         return SearchBlobComponents(
             title=title,

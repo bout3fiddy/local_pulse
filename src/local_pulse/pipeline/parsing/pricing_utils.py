@@ -194,7 +194,7 @@ def _normalize_dict_pricing(pricing: dict) -> dict[str, Any]:
         normalized["amount"] = amount
         if pricing.get("currency"):
             normalized["currency"] = pricing["currency"]
-    elif min_price is not None and max_price is not None:
+    if min_price is not None and max_price is not None:
         normalized["min"] = min_price
         normalized["max"] = max_price
         if pricing.get("currency"):

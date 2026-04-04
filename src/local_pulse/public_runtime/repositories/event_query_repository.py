@@ -305,6 +305,7 @@ fts AS (
     WHERE TRUE
 {filters_fts_sql}
         AND p.search_tsv_simple_unaccent @@ params.tsq
+    ORDER BY pos
     LIMIT $3
 ),
 trgm AS (
@@ -340,6 +341,7 @@ trgm AS (
             OR public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_name'), ''))
                 % params.q_unaccent
         )
+    ORDER BY pos
     LIMIT $3
 ),
 vec_context AS (

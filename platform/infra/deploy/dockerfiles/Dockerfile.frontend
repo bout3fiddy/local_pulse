@@ -55,7 +55,7 @@ RUN uv pip install \
 # optimum-cli exports and saves the ONNX model + tokenizer; only onnxruntime is needed at runtime.
 RUN uv pip install optimum[onnxruntime] && \
     optimum-cli export onnx --model sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 /opt/models/minilm-onnx && \
-    uv pip uninstall optimum optimum-onnx torch transformers accelerate safetensors 2>/dev/null; true
+    (uv pip uninstall optimum optimum-onnx torch transformers accelerate safetensors 2>/dev/null || true)
 
 # ====================================================================================
 # STAGE 3: Runtime (slim — no compilers)

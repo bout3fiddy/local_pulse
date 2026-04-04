@@ -3091,7 +3091,10 @@ function EventPage() {
               </For>
               <a
                 class="event-page-explore-link"
-                href="/"
+                href={(() => {
+                  const et = currentEventType();
+                  return et ? `/?tab=${encodeURIComponent(et)}` : '/';
+                })()}
                 onClick={(e) => {
                   if (
                     !e.metaKey &&
@@ -3100,7 +3103,8 @@ function EventPage() {
                     e.button === 0
                   ) {
                     e.preventDefault();
-                    navigate("/");
+                    const et = currentEventType();
+                    navigate(et ? `/?tab=${encodeURIComponent(et)}` : '/');
                   }
                 }}
               >

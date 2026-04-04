@@ -180,14 +180,17 @@ function Landing() {
     if (q) search.handleSearchInput(q);
     if (time === 'today' || time === 'weekend') search.handleSearchTimeIntentChange(time);
     if (city) search.handleSearchCityChange(city);
-    if (tab && tab !== 'all') setActiveTab(tab);
+    if (tab && tab !== 'all' && (tab !== 'likes' || !!user())) setActiveTab(tab);
     if (q || time || city) search.handleSearchSubmit();
   }
 
-  // Keep URL in sync with active search/filter state
+  // Keep URL in sync with active search/filter state (preserve unmanaged params like UTM)
   createEffect(() => {
     if (!isBrowser) return;
-    const params = new URLSearchParams();
+    const params = new URLSearchParams(window.location.search);
+    const managedKeys = ['q', 'tab', 'time', 'city'] as const;
+    for (const key of managedKeys) params.delete(key);
+
     const q = search.searchSubmittedQuery();
     const tab = activeTab();
     const time = search.searchTimeIntent();

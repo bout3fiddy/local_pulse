@@ -223,3 +223,13 @@ async def safe_compute_and_store_embedding(
         await compute_and_store_embedding(conn, poster_id, search_blob)
     except Exception:
         logger.warning("Embedding computation failed for %s", poster_id, exc_info=True)
+        # Null out stale embeddings so the row doesn't participate in semantic
+        # search with outdated vectors after a search_blob change.
+        try:
+            await conn.execute(
+                "UPDATE posters SET search_embedding = NULL, search_embedding_identity = NULL "
+                "WHERE poster_id = $1",
+                poster_id,
+            )
+        except Exception:
+            logger.warning("Failed to clear stale embeddings for %s", poster_id, exc_info=True)
