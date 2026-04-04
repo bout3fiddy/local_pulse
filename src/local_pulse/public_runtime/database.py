@@ -494,6 +494,7 @@ class Database(AsyncDatabaseFacade):
         rows_start = start_timer()
         residual_query = plan.residual_query.strip() if plan else raw_query
         if residual_query:
+            query_embedding = await self._compute_query_embedding(residual_query)
             rows = await self._event_queries.fetch_search_rows(  # type: ignore[union-attr]
                 residual_query,
                 limit,
@@ -505,6 +506,7 @@ class Database(AsyncDatabaseFacade):
                 window_end=filters.window_end,
                 weekend_only=filters.weekend_only,
                 weekend_timezone=filters.weekend_timezone,
+                query_embedding=query_embedding,
             )
         elif filters.has_structured_filters():
             rows = await self._event_queries.fetch_event_rows(  # type: ignore[union-attr]
@@ -520,6 +522,7 @@ class Database(AsyncDatabaseFacade):
                 weekend_timezone=filters.weekend_timezone,
             )
         else:
+            query_embedding = await self._compute_query_embedding(raw_query)
             rows = await self._event_queries.fetch_search_rows(  # type: ignore[union-attr]
                 raw_query,
                 limit,
@@ -527,6 +530,7 @@ class Database(AsyncDatabaseFacade):
                 window_end=filters.window_end,
                 weekend_only=filters.weekend_only,
                 weekend_timezone=filters.weekend_timezone,
+                query_embedding=query_embedding,
             )
 
         log_timing(logger=logger, label="db.events.search_rows", start=rows_start)
@@ -551,6 +555,16 @@ class Database(AsyncDatabaseFacade):
         logger.info("Search returned %s events for query '%s'", len(events), raw_query)
         log_timing_always(logger=logger, label="db.events.search.total", start=total_start)
         return events
+
+    @staticmethod
+    async def _compute_query_embedding(text: str) -> list[float] | None:
+        try:
+            from local_pulse.shared.embedding_service import aencode_text
+
+            return await aencode_text(text)
+        except Exception:
+            logger.warning("Query embedding failed, falling back to BM25-only", exc_info=True)
+            return None
 
     async def get_sitemap_events(
         self,

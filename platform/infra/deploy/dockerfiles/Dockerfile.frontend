@@ -48,6 +48,7 @@ COPY uv.toml ./
 COPY services/public-runtime/requirements.txt ./requirements.frontend.txt
 COPY src/local_pulse/mcp/requirements.txt ./requirements.mcp.txt
 RUN uv pip install \
+    --extra-index-url https://download.pytorch.org/whl/cpu \
     -r requirements.frontend.txt \
     -r requirements.mcp.txt
 
@@ -84,4 +85,4 @@ USER appuser
 
 EXPOSE 8080
 
-CMD ["python", "-m", "uvicorn", "local_pulse.public_runtime.main:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "4", "--proxy-headers", "--forwarded-allow-ips", "*"]
+CMD ["python", "-m", "uvicorn", "local_pulse.public_runtime.main:app", "--host", "0.0.0.0", "--port", "8080", "--workers", "2", "--proxy-headers", "--forwarded-allow-ips", "*"]

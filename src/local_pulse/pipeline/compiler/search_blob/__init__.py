@@ -95,6 +95,18 @@ def build_search_blob_from_payload(
         main_content = extractor.extract_main_content(pulse_script)
         full_text = extractor.build_full_text(main_content)
 
+    # Enrich full_text with structured fields so the FTS tsvector
+    # (which derives from full_text) covers venue, artist, and genre terms.
+    extras: list[str] = []
+    for val in (payload.title, payload.venue_name, payload.venue_city, payload.event_type):
+        if val and val.strip():
+            extras.append(val.strip())
+    for lst in (payload.artists, payload.genre_tags, payload.tags):
+        extras.extend(s.strip() for s in lst if isinstance(s, str) and s.strip())
+    if extras:
+        suffix = " ".join(extras)
+        full_text = f"{full_text} {suffix}" if full_text else suffix
+
     return SearchBlob(
         title=payload.title,
         date=payload.date,

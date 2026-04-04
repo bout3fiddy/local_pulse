@@ -113,6 +113,7 @@ async def test_fetch_search_rows_passes_query(repo: EventQueryRepository, conn: 
         None,
         False,
         None,
+        None,
     )
 
 

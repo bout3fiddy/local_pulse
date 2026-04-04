@@ -269,6 +269,7 @@ class EventQueryRepository:
         window_end: datetime | None = None,
         weekend_only: bool = False,
         weekend_timezone: str | None = None,
+        query_embedding: list[float] | None = None,
     ) -> list[asyncpg.Record]:
         query = f"""
 WITH params AS (
@@ -284,6 +285,7 @@ fts AS (
 {EVENT_RESULT_SELECT_COLUMNS},
         ts_rank_cd(p.search_tsv_simple_unaccent, params.tsq) AS fts_rank,
         0.0::real AS trgm_rank,
+        0.0::real AS vec_score,
         TRUE AS is_fts
     FROM posters p
     CROSS JOIN params
@@ -329,6 +331,7 @@ trgm AS (
                 params.q_unaccent
             )
         ) AS trgm_rank,
+        0.0::real AS vec_score,
         FALSE AS is_fts
     FROM posters p
     CROSS JOIN params
@@ -363,6 +366,42 @@ trgm AS (
     ORDER BY trgm_rank DESC
     LIMIT $3
 ),
+vec AS (
+    SELECT
+{EVENT_RESULT_SELECT_COLUMNS},
+        0.0::real AS fts_rank,
+        0.0::real AS trgm_rank,
+        CASE WHEN p.search_embedding IS NOT NULL AND $12::text IS NOT NULL
+            THEN 1.0 - (p.search_embedding <=> $12::vector)
+            ELSE 0.0
+        END::real AS vec_score,
+        FALSE AS is_fts
+    FROM posters p
+    CROSS JOIN params
+    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+{
+            _build_event_dates_lateral_sql(
+                window_start_param=8,
+                window_end_param=9,
+                weekend_only_param=10,
+                weekend_timezone_param=11,
+            )
+        }
+    WHERE TRUE
+{
+            _build_event_filters_sql(
+                city_param=4,
+                venue_param=5,
+                event_type_param=6,
+                genre_tags_param=7,
+                window_start_param=8,
+            )
+        }
+        AND p.search_embedding IS NOT NULL
+        AND $12::text IS NOT NULL
+    ORDER BY p.search_embedding <=> $12::vector
+    LIMIT $3
+),
 merged AS (
     SELECT * FROM fts
     UNION ALL
@@ -370,6 +409,15 @@ merged AS (
     FROM trgm t
     WHERE NOT EXISTS (
         SELECT 1 FROM fts f WHERE f.poster_id = t.poster_id
+    )
+    UNION ALL
+    SELECT v.*
+    FROM vec v
+    WHERE NOT EXISTS (
+        SELECT 1 FROM fts f WHERE f.poster_id = v.poster_id
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM trgm t WHERE t.poster_id = v.poster_id
     )
 )
 SELECT
@@ -393,6 +441,7 @@ ORDER BY
     END DESC NULLS LAST,
     fts_rank DESC,
     trgm_rank DESC,
+    vec_score DESC,
     enriched_at DESC NULLS LAST
 LIMIT $3
 """
@@ -402,6 +451,12 @@ LIMIT $3
         # Important: pg_trgm thresholds are session-level, and asyncpg pools reuse
         # connections. Scope the lowered threshold to this query so it doesn't leak
         # across requests sharing the same pooled connection.
+        if query_embedding:
+            from local_pulse.shared.embedding_service import format_pgvector_literal
+
+            vec_literal = format_pgvector_literal(query_embedding)
+        else:
+            vec_literal = None
         async with self._pool.acquire() as conn, conn.transaction():
             await conn.execute(
                 "SELECT set_config('pg_trgm.similarity_threshold', $1, TRUE)",
@@ -420,6 +475,7 @@ LIMIT $3
                 window_end,
                 weekend_only,
                 weekend_timezone,
+                vec_literal,
             )
 
     async def fetch_poster_row(self, poster_id: str) -> asyncpg.Record | None:

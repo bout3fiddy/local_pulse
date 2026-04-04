@@ -700,6 +700,11 @@ async def patch_event(
                 *poster_params,
             )
 
+            if blob_patches:
+                from local_pulse.shared.embedding_service import safe_compute_and_store_embedding
+
+                await safe_compute_and_store_embedding(conn, poster_id, current_blob)
+
         logger.info(
             "✅ Structured patch for poster %s by %s: %s",
             poster_id,
@@ -784,6 +789,9 @@ async def _refresh_search_blob_after_entity_mutation(
         user_email,
         poster_id,
     )
+    from local_pulse.shared.embedding_service import safe_compute_and_store_embedding
+
+    await safe_compute_and_store_embedding(conn, poster_id, blob)
 
 
 class PatchEntityDescriptionRequest(BaseModel):

@@ -84,6 +84,7 @@ Thumbs.db
 secrets/
 .local/auth-mailboxes/
 .local/auth-sandbox/
+.local/search-sandbox/
 
 # =============================================================================
 # Testing & Coverage

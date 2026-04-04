@@ -420,6 +420,19 @@ async def startup_event() -> None:
             await verify_schema_current(db.pool, service_name="frontend")
         if _ingestion_startup is not None:
             await _ingestion_startup(db.pool)
+
+        # Preload embedding model so the first search request is fast.
+        try:
+            import asyncio
+
+            from local_pulse.shared.embedding_service import preload_model
+
+            await asyncio.to_thread(preload_model)
+        except Exception:
+            logger.warning(
+                "Embedding model preload failed; will retry on first search", exc_info=True
+            )
+
         logger.info("Startup complete")
     except Exception as exc:
         logger.error("Startup failed: %s", exc)

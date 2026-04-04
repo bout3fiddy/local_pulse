@@ -120,6 +120,9 @@ class CompilePublisher:
                     poster_id,
                     json.dumps(prepared_search_blob),
                 )
+                from local_pulse.shared.embedding_service import safe_compute_and_store_embedding
+
+                await safe_compute_and_store_embedding(conn, poster_id, prepared_search_blob)
 
             await self._status_updater.update_poster_status_with_conn(conn, poster_id, "compiled")
 
