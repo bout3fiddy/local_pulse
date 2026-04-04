@@ -856,6 +856,11 @@ async def _refresh_search_blob_after_entity_mutation(
         poster_id,
     )
 
+    # Recompute embeddings so semantic search reflects entity changes
+    from local_pulse.shared.embedding_service import safe_compute_and_store_embedding
+
+    await safe_compute_and_store_embedding(conn, poster_id, blob)
+
 
 class PatchEntityDescriptionRequest(BaseModel):
     """Update an entity's description on a published poster."""

@@ -116,13 +116,11 @@ def _build_event_filters_sql(
     event_type_param: int,
     genre_tags_param: int,
     window_start_param: int,
-    require_full_text: bool = False,
 ) -> str:
-    full_text_filter = "AND p.search_blob->>'full_text' IS NOT NULL\n" if require_full_text else ""
     return f"""
 AND p.status = 'compiled'
 AND p.search_blob IS NOT NULL
-{full_text_filter}AND (v.is_safe IS NULL OR v.is_safe = true)
+AND (v.is_safe IS NULL OR v.is_safe = true)
 AND p.published = TRUE
 AND (${city_param}::text IS NULL OR LOWER(p.search_blob->>'venue_city') = ${city_param})
 AND (${venue_param}::text IS NULL OR LOWER(p.search_blob->>'venue_name') = ${venue_param})
@@ -281,7 +279,6 @@ class EventQueryRepository:
             event_type_param=6,
             genre_tags_param=7,
             window_start_param=8,
-            require_full_text=True,
         )
 
         query = f"""
@@ -377,10 +374,14 @@ vec_identity AS (
 vec AS (
     SELECT poster_id, ROW_NUMBER() OVER (ORDER BY dist) AS pos
     FROM (
-        SELECT poster_id, dist FROM vec_context
-        UNION ALL
-        SELECT poster_id, dist FROM vec_identity
-    ) v_all
+        SELECT DISTINCT ON (poster_id) poster_id, dist
+        FROM (
+            SELECT poster_id, dist FROM vec_context
+            UNION ALL
+            SELECT poster_id, dist FROM vec_identity
+        ) v_all
+        ORDER BY poster_id, dist
+    ) v_dedup
 ),
 all_results AS (
     SELECT poster_id, pos AS fts_pos, NULL::bigint AS trgm_pos, NULL::bigint AS vec_pos FROM fts
