@@ -246,28 +246,3 @@ async def database_transaction(pool: Pool) -> AsyncIterator[asyncpg.Connection]:
     """
     async with pool.acquire() as conn, conn.transaction():
         yield conn
-
-
-# Convenience function for simple use cases
-async def create_database_pool(
-    application_name: str = DEFAULT_APPLICATION_NAME,
-    min_size: int = DEFAULT_POOL_MIN_SIZE,
-    max_size: int = DEFAULT_POOL_MAX_SIZE,
-) -> DatabasePool:
-    """
-    Create and initialize a database pool.
-
-    Convenience function for simple initialization.
-
-    @param application_name: Application name for connection tracking
-    @param min_size: Minimum pool connections
-    @param max_size: Maximum pool connections
-    @return: Initialized DatabasePool instance
-    """
-    pool = DatabasePool(
-        application_name=application_name,
-        min_size=min_size,
-        max_size=max_size,
-    )
-    await pool.initialize()
-    return pool

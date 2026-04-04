@@ -6,7 +6,7 @@ Purpose:
     Does NOT handle resolution via external APIs or storage.
 
 Responsibilities:
-    - Find venue entities from vision extraction results
+    - Find venue entities from organizer agent extraction results
     - Validate venue prominence in poster text
     - Extract venues from fallback sources (Instagram handles, URLs)
 
@@ -20,7 +20,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from local_pulse.shared.constants import MIN_HANDLE_DOMAIN_LENGTH
+from local_pulse.shared.enrichment_constants import MIN_HANDLE_DOMAIN_LENGTH
 from local_pulse.shared.entity_limits import MAX_CITY_NAME_LENGTH, MIN_CITY_NAME_LENGTH
 from local_pulse.shared.entity_types import EntityType
 from local_pulse.shared.url_validator import URLValidationError, extract_url_domain
@@ -52,7 +52,7 @@ class VenueFinder:
     Service for finding venue entities from extracted data.
 
     Handles the venue finding flow:
-    1. Find venue entity from vision extraction
+    1. Find venue entity from organizer agent extraction
     2. Validate venue prominence in poster text
     3. Apply fallback extraction from handles/URLs if needed
 
@@ -194,7 +194,7 @@ class VenueFinder:
         location_hint: str | None,
     ) -> dict[str, Any] | None:
         """
-        Fallback venue extraction when vision analysis doesn't find a venue.
+        Fallback venue extraction when organizer agent analysis doesn't find a venue.
 
         Tries:
         1. Instagram handles in poster text (e.g., @kapitaalutrecht)

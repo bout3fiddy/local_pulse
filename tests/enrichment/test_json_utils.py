@@ -8,7 +8,6 @@ These utilities are used for LLM prompt serialization and safe JSON parsing.
 from local_pulse.pipeline.enrichment.utils.json_utils import (
     safe_json_loads,
     serialize_for_prompt,
-    truncate_text,
 )
 
 
@@ -88,49 +87,6 @@ class TestSerializeForPrompt:
 
         # Zero is falsy, should return "No data found"
         assert serialize_for_prompt(0) == "No data found"
-
-
-class TestTruncateText:
-    """Tests for truncate_text function."""
-
-    def test_truncate_text_within_limit(self) -> None:
-        """Text under limit should remain unchanged."""
-        text = "Short text"
-        result = truncate_text(text, max_chars=100)
-        assert result == text
-
-    def test_truncate_text_exceeds_limit(self) -> None:
-        """Text over limit should be truncated to exact max_chars."""
-        text = "This is a longer text that exceeds the limit"
-        max_chars = 10
-        result = truncate_text(text, max_chars=max_chars)
-
-        assert result == "This is a "
-        assert len(result) == max_chars
-
-    def test_truncate_text_none_returns_empty(self) -> None:
-        """None input should return empty string."""
-        result = truncate_text(None, max_chars=100)
-        assert result == ""
-
-    def test_truncate_text_empty_string(self) -> None:
-        """Empty string input should return empty string."""
-        result = truncate_text("", max_chars=100)
-        assert result == ""
-
-    def test_truncate_text_exact_limit(self) -> None:
-        """Text exactly at limit should remain unchanged."""
-        text = "Exact"
-        result = truncate_text(text, max_chars=5)
-        assert result == text
-        assert len(result) == 5
-
-    def test_truncate_text_unicode(self) -> None:
-        """Unicode text should be truncated correctly by character count."""
-        text = "Café München"  # 12 characters
-        result = truncate_text(text, max_chars=4)
-        assert result == "Café"
-        assert len(result) == 4
 
 
 class TestSafeJsonLoads:

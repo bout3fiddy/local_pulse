@@ -26,6 +26,18 @@
     display: none;
   }
 
+  /* Inner scope that contains only indicator + chips, so indicator
+     positioning (offsetLeft) is never affected by the prefix count label. */
+  .filter-chip-indicator-scope {
+    position: relative;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: inherit;
+    flex-shrink: 0;
+    isolation: isolate;
+  }
+
   /* Sliding pill indicator - provides the active background */
   .event-filter-indicator {
     position: absolute;
@@ -85,10 +97,7 @@
     border-radius: var(--event-filter-chip-radius);
     background: #FFFAF5;
     box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.12);
-    transition:
-      background 180ms var(--ease-in-out-smooth),
-      box-shadow 180ms var(--ease-in-out-smooth),
-      opacity 180ms var(--ease-in-out-smooth);
+    transition: opacity 180ms var(--ease-in-out-smooth);
   }
 
   /* Pill text above the indicator */
@@ -99,7 +108,7 @@
     align-items: center;
     gap: inherit;
     white-space: nowrap;
-    transition: color 180ms var(--ease-in-out-smooth);
+    /* No transition — instant color change avoids non-composited repaint */
   }
 
   .event-filter-tab:hover:not(:disabled):not(.event-filter-tab--active):not(.event-filter-tab--covered):not(.city-context-chip--active):not(.search-intent-chip--active)::before {

@@ -109,7 +109,7 @@ function Header(props: HeaderProps) {
 
   return (
     <>
-      <header class="site-header">
+      <header class="site-header" data-mobile-open={showMobileMenu() ? '' : undefined}>
         <div class="header-inner">
           <div class="header-brand">
             <A

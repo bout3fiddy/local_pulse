@@ -78,7 +78,7 @@ def build_search_blob_from_payload(
 
     This is the preferred path: it avoids reparsing compiled markdown and
     instead uses the structured data that was already available from the
-    vision analysis and venue resolution stages.
+    organizer agent analysis and venue resolution stages.
 
     @param payload: Structured indexing payload from upstream stages
     @param pulse_script: Compiled Pulse Script (used only for full_text generation)

@@ -15,6 +15,7 @@ from local_pulse.public_runtime.api._route_helpers import (
     require_db_pool,
     require_user_email,
     require_user_id,
+    validate_media_type_or_400,
 )
 from local_pulse.public_runtime.api.error_responses import raise_internal_error
 from local_pulse.public_runtime.database import db
@@ -23,9 +24,7 @@ from local_pulse.public_runtime.services.draft_service import (
     build_draft_update_fields,
     serialize_draft_row,
 )
-from local_pulse.shared.constants import (
-    DRAFT_SIGNED_URL_TTL_SECONDS,
-    DRAFTS_PAGE_LIMIT,
+from local_pulse.shared.entity_limits import (
     MAX_EXTRA_CONTEXT_LENGTH,
     MAX_LOCATION_HINT_LENGTH,
     MAX_URL_LENGTH,
@@ -33,6 +32,7 @@ from local_pulse.shared.constants import (
 from local_pulse.shared.image_validator import ImageValidationError, validate_image_upload
 from local_pulse.shared.object_storage_client import get_object_storage_client
 from local_pulse.shared.settings import settings
+from local_pulse.shared.status_constants import DRAFT_SIGNED_URL_TTL_SECONDS, DRAFTS_PAGE_LIMIT
 from local_pulse.shared.video_validator import VideoValidationError, validate_video_upload
 
 logger = logging.getLogger(__name__)
@@ -93,12 +93,6 @@ class DraftMediaSyncRequest(BaseModel):
         default_factory=list,
         max_length=settings.max_poster_media_files,
     )
-
-
-def _validate_media_type(value: str) -> str:
-    if value not in {"image", "video"}:
-        raise HTTPException(status_code=400, detail="Invalid media type")
-    return value
 
 
 def _validate_sort_order(value: int) -> int:
@@ -455,7 +449,7 @@ async def upload_draft_media(
     """Upload a media item to a draft."""
     user_email = require_user_email(user)
     user_id = require_user_id(user)
-    media_type = _validate_media_type(media_type)
+    media_type = validate_media_type_or_400(media_type)
     sort_order = _validate_sort_order(sort_order)
 
     require_db_pool()

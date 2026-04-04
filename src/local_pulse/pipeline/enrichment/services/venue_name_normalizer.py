@@ -20,7 +20,7 @@ import unicodedata
 from collections.abc import Iterable, Iterator, Sequence
 from typing import Any
 
-from local_pulse.shared.constants import MIN_WORD_LENGTH
+from local_pulse.shared.enrichment_constants import MIN_WORD_LENGTH
 from local_pulse.shared.entity_limits import MAX_CITY_NAME_LENGTH, MIN_CITY_NAME_LENGTH
 
 DIRECT_CITY_FIELDS: tuple[str, ...] = ("city", "town", "village", "municipality", "locality")

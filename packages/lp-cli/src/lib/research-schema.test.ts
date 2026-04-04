@@ -10,7 +10,7 @@ import {
 describe("validateResearchPayload", () => {
   it("accepts a full payload with all fields", () => {
     const payload = validateResearchPayload({
-      performers: [
+      featured: [
         {
           name: "DJ Nobu",
           type: "DJ",
@@ -42,8 +42,8 @@ describe("validateResearchPayload", () => {
       },
       context: "Two rooms",
     });
-    expect(payload.performers).toHaveLength(2);
-    expect(payload.performers![0].type).toBe("DJ");
+    expect(payload.featured).toHaveLength(2);
+    expect(payload.featured![0].type).toBe("DJ");
     expect(payload.venue?.context).toBe("Underground club, 350 capacity");
     expect(payload.event?.type).toBe("club night");
   });
@@ -52,26 +52,34 @@ describe("validateResearchPayload", () => {
     expect(validateResearchPayload({})).toEqual({});
   });
 
-  it("accepts a payload with only performers", () => {
+  it("accepts a payload with only featured", () => {
     const payload = validateResearchPayload({
-      performers: [{ name: "Objekt" }],
+      featured: [{ name: "Objekt" }],
     });
-    expect(payload.performers).toHaveLength(1);
+    expect(payload.featured).toHaveLength(1);
   });
 
-  it("rejects a payload where performers is not an array", () => {
-    expect(() => validateResearchPayload({ performers: "DJ Nobu" })).toThrow("Invalid research payload");
+  it("rejects a payload where featured is not an array", () => {
+    expect(() => validateResearchPayload({ featured: "DJ Nobu" })).toThrow("Invalid research payload");
   });
 
   it("rejects a performer missing name", () => {
-    expect(() => validateResearchPayload({ performers: [{ genre: "techno" }] })).toThrow("Invalid research payload");
+    expect(() => validateResearchPayload({ featured: [{ genre: "techno" }] })).toThrow("Invalid research payload");
+  });
+
+  it("migrates legacy 'performers' key to 'featured'", () => {
+    const payload = validateResearchPayload({
+      performers: [{ name: "DJ Nobu", type: "DJ" }],
+    });
+    expect(payload.featured).toHaveLength(1);
+    expect(payload.featured![0].name).toBe("DJ Nobu");
   });
 });
 
 describe("stitchResearchContext", () => {
   it("produces formatted output preserving entity context", () => {
     const result = stitchResearchContext({
-      performers: [
+      featured: [
         {
           name: "DJ Nobu",
           type: "DJ",
@@ -99,7 +107,7 @@ describe("stitchResearchContext", () => {
       context: "Cash only at door",
     });
 
-    expect(result).toContain("## Performers");
+    expect(result).toContain("## Featured");
     expect(result).toContain("- DJ Nobu (DJ, techno)");
     expect(result).toContain("Berlin-based, known for long hypnotic sets");
     expect(result).toContain("Profiles: https://instagram.com/djnobu");
@@ -122,9 +130,9 @@ describe("stitchResearchContext", () => {
 
   it("omits sections without data", () => {
     const result = stitchResearchContext({
-      performers: [{ name: "Objekt" }],
+      featured: [{ name: "Objekt" }],
     });
-    expect(result).toContain("## Performers");
+    expect(result).toContain("## Featured");
     expect(result).not.toContain("## Organizer");
     expect(result).not.toContain("## Venue");
     expect(result).not.toContain("## Event");
@@ -169,9 +177,9 @@ describe("generateResearchSkeleton", () => {
 
   it("includes all entity sections with example data", () => {
     const skeleton = generateResearchSkeleton();
-    expect(skeleton.performers![0].name).toBeTruthy();
-    expect(skeleton.performers![0].type).toBeTruthy();
-    expect(skeleton.performers![0].context).toBeTruthy();
+    expect(skeleton.featured![0].name).toBeTruthy();
+    expect(skeleton.featured![0].type).toBeTruthy();
+    expect(skeleton.featured![0].context).toBeTruthy();
     expect(skeleton.organizer!.context).toBeTruthy();
     expect(skeleton.venue!.context).toBeTruthy();
     expect(skeleton.event!.type).toBeTruthy();

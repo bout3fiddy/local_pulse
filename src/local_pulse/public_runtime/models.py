@@ -180,7 +180,7 @@ class PosterMedia(FrontendBaseModel):
 
 class Poster(FrontendBaseModel):
     """
-    Poster with vision analysis.
+    Poster with organizer agent analysis.
 
     @type poster_id: str
     @ivar poster_id: UUID poster ID

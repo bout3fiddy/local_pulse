@@ -1,9 +1,9 @@
-import { Show, createMemo } from 'solid-js';
+import { Show, createEffect, createMemo, createSignal, on } from 'solid-js';
 import type { EventSummary } from '@/types/event';
 import { getDisplayLocation } from '@/utils/event';
 import { useImageLoader } from '@/hooks/useImageLoader';
 import { ImageIcon } from '@/components/icons';
-import { buildPosterGridSources } from '@/utils/imageSources';
+import { buildPosterGridSources, posterDerivativesEnabled } from '@/utils/imageSources';
 import LikeButton from '@/components/LikeButton';
 import PosterMediaGallery from '@/components/PosterMediaGallery';
 
@@ -17,10 +17,22 @@ interface PosterImageProps {
 
 function PosterImage(props: PosterImageProps) {
   const image = useImageLoader();
+  const [useFallback, setUseFallback] = createSignal(false);
+  createEffect(on(() => props.event.poster_url, () => setUseFallback(false), { defer: true }));
 
   const displayLocation = createMemo(() => getDisplayLocation(props.event));
-  const posterSources = createMemo(() => buildPosterGridSources(props.event.poster_url));
+  const posterSources = createMemo(() =>
+    useFallback() ? { src: props.event.poster_url } : buildPosterGridSources(props.event.poster_url),
+  );
   const hasGallery = createMemo(() => (props.event.poster_media ?? []).length > 0);
+
+  const handleImgError = () => {
+    if (posterDerivativesEnabled() && !useFallback()) {
+      setUseFallback(true);
+      return;
+    }
+    image.onError();
+  };
 
   return (
     <div class={`poster-image-panel ${props.class ?? ''}`}>
@@ -39,7 +51,7 @@ function PosterImage(props: PosterImageProps) {
                   decoding={props.eager ? 'sync' : 'async'}
                   fetchpriority={props.eager ? 'high' : undefined}
                   onLoad={image.onLoad}
-                  onError={image.onError}
+                  onError={handleImgError}
                   class="poster-card-img"
                   classList={{
                     'opacity-100': image.loaded(),

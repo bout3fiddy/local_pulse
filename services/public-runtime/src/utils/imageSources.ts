@@ -12,7 +12,7 @@ interface PosterImageSourceOptions {
 const DEFAULT_GRID_WIDTHS = [320, 480, 640];
 const DEFAULT_GRID_FALLBACK_WIDTH = 480;
 const DERIVATIVE_DIRNAME = 'derivatives';
-const GRID_SIZES = '(min-width: 1536px) 20vw, (min-width: 1280px) 25vw, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw';
+const GRID_SIZES = '(min-width: 1536px) 18vw, (min-width: 1280px) 22vw, (min-width: 1024px) 30vw, (min-width: 640px) 45vw, 90vw';
 
 const POSTER_DERIVATIVES_ENABLED = import.meta.env.VITE_POSTER_DERIVATIVES === 'true';
 
@@ -39,7 +39,9 @@ function buildDerivativeUrl(base: URL, objectPath: string, width: number): strin
   }
   const filename = segments.at(-1) ?? '';
   const parent = segments.slice(0, -1).join('/');
-  const derivativePath = `/${parent}/${DERIVATIVE_DIRNAME}/${width}/${filename}`;
+  const stem = filename.replace(/\.[^.]*$/, '');
+  const webpFilename = `${stem || filename}.webp`;
+  const derivativePath = `/${parent}/${DERIVATIVE_DIRNAME}/${width}/${webpFilename}`;
   return new URL(derivativePath, base.origin).toString();
 }
 

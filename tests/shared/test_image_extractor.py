@@ -1,19 +1,17 @@
-"""Tests for ImageExtractor wrapper."""
-
+"""Tests for extract_image_text function."""
 
 from unittest.mock import MagicMock
 
-from local_pulse.shared.image_extractor import ImageExtractor
+from local_pulse.shared.image_extractor import extract_image_text
 
 
-def test_extract_text_delegates_to_openrouter() -> None:
+def test_extract_image_text_delegates_to_openrouter() -> None:
     client = MagicMock()
     client.model = "vision-model"
     client.generate_multimodal.return_value = "extracted"
 
-    extractor = ImageExtractor(client=client)
-
-    result = extractor.extract_text(
+    result = extract_image_text(
+        client,
         base64_image="abc",
         prompt="Extract",
         max_tokens=120,

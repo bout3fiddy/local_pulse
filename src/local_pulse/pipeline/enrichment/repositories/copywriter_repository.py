@@ -181,13 +181,13 @@ class CopywriterRepository:
             return None
         return row.get("region")
 
-    async def load_vision_data(
+    async def load_organizer_agent_data(
         self,
         poster_id: str,
     ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, dict[str, Any] | None]:
-        """Load structured vision data for search blob assembly.
+        """Load structured organizer agent data for search blob assembly.
 
-        Returns the extracted events, entities, and vision context stored
+        Returns the extracted events, entities, and organizer agent context stored
         during pre-enrichment.  These carry all the fields the search blob
         needs without reparsing compiled markdown.
 
@@ -215,9 +215,9 @@ class CopywriterRepository:
 
         events = self._parse_json_field(events_raw)
         entities = self._parse_json_field(entities_raw)
-        vision_context = self._parse_json_field(context_raw)
+        organizer_context = self._parse_json_field(context_raw)
 
-        return events, entities, vision_context
+        return events, entities, organizer_context
 
     @staticmethod
     def _parse_json_field(value: Any) -> Any | None:

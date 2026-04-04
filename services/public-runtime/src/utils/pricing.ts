@@ -1,5 +1,3 @@
-import type { PricingSummary } from '../types/event';
-
 export type PricingPayload = {
   free?: boolean;
   amount?: number | string;
@@ -14,32 +12,13 @@ export const CURRENCY_SYMBOLS: Record<string, string> = {
   USD: '$',
   GBP: '£',
 };
-export const DEFAULT_CURRENCY_SYMBOL = '$';
+const DEFAULT_CURRENCY_SYMBOL = '$';
 
-export function getCurrencyPrefix(currency?: string | null): string {
+function getCurrencyPrefix(currency?: string | null): string {
   const currencyCode = currency?.toUpperCase().trim();
   return currencyCode
     ? CURRENCY_SYMBOLS[currencyCode] || `${currencyCode} `
     : DEFAULT_CURRENCY_SYMBOL;
-}
-
-export function formatPriceSummary(pricing: PricingSummary | null): string | null {
-  if (!pricing) return null;
-  const { min, max, amount, currency, free } = pricing;
-  const currencyPrefix = getCurrencyPrefix(currency ?? null);
-
-  if (free) return 'FREE';
-
-  if (amount !== undefined && amount !== null) return `${currencyPrefix}${amount}`;
-  if (min !== undefined && min !== null && (max === undefined || max === null || max === min)) {
-    return `${currencyPrefix}${min}`;
-  }
-
-  if (min !== undefined && min !== null && max !== undefined && max !== null) {
-    return `${currencyPrefix}${min} - ${currencyPrefix}${max}`;
-  }
-
-  return null;
 }
 
 function coerceNumber(value: unknown): number | null {
@@ -72,25 +51,4 @@ export function formatPricingPayload(payload: PricingPayload): string | null {
   if (min !== null && max !== null) return `${currencyPrefix}${min} - ${currencyPrefix}${max}`;
   if (min !== null) return `${currencyPrefix}${min}`;
   return null;
-}
-
-export function parsePricingPayload(value: string): PricingPayload | null {
-  const trimmed = value.trim();
-  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return null;
-
-  try {
-    const raw = JSON.parse(trimmed);
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-      return null;
-    }
-    return raw as PricingPayload;
-  } catch {
-    return null;
-  }
-}
-
-export function formatPricingPayloadJson(value: string): string | null {
-  const parsed = parsePricingPayload(value);
-  if (!parsed) return null;
-  return formatPricingPayload(parsed);
 }

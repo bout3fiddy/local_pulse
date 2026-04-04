@@ -8,8 +8,8 @@ from dotenv import load_dotenv
 if "pytest" not in sys.modules:
     load_dotenv()
 
-from local_pulse.backend.database import db as frontend_db
 from local_pulse.mcp.api.routes import router
+from local_pulse.public_runtime.database import db as frontend_db
 from local_pulse.shared.fastapi_app import configure_logging, create_app
 
 configure_logging()
@@ -30,7 +30,7 @@ app = create_app(
     version="0.1.0",
     service_name="mcp",
     enable_cors=True,
-    cors_origins=["https://localpulse.nl", "https://staging.localpulse.nl"],
+    cors_origins=["https://localpulse.nl"],
     lifespan=lifespan,
 )
 app.include_router(router)

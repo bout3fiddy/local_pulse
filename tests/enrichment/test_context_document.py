@@ -1,27 +1,25 @@
 """
-Tests for ContextDocumentBuilder and related functions.
+Tests for context document building functionality.
 
-Tests the context document building functionality that creates
+Tests the context document building that creates
 the single source of truth for enrichment operations.
 """
 
 from local_pulse.pipeline.enrichment.context.context_document import (
-    ContextDocumentBuilder,
     append_google_places_section,
     append_soundcloud_section,
     build_context_document,
+    update_with_enrichment,
 )
 from local_pulse.pipeline.enrichment.context.formatters import format_pricing
 
 
-class TestContextDocumentBuilder:
-    """Tests for ContextDocumentBuilder class."""
+class TestBuildContextDocument:
+    """Tests for build_context_document function."""
 
     def test_build_includes_all_sections(self) -> None:
         """All sections present when data is provided."""
-        builder = ContextDocumentBuilder()
-
-        result = builder.build(
+        result = build_context_document(
             poster_text="Join us for a night of music!",
             vision_context={
                 "event_type": "concert",
@@ -63,9 +61,7 @@ class TestContextDocumentBuilder:
 
     def test_build_event_summary_formats_correctly(self) -> None:
         """Event summary formatting includes all event details."""
-        builder = ContextDocumentBuilder()
-
-        result = builder.build(
+        result = build_context_document(
             vision_context={
                 "event_type": "concert",
                 "overall_theme": "Rock Festival",
@@ -103,9 +99,7 @@ class TestContextDocumentBuilder:
 
     def test_build_includes_headliner_marker(self) -> None:
         """Headliner should be tagged in event summary and entity list."""
-        builder = ContextDocumentBuilder()
-
-        result = builder.build(
+        result = build_context_document(
             events=[{"title": "Showcase"}],
             entities=[
                 {
@@ -128,18 +122,15 @@ class TestContextDocumentBuilder:
 
     def test_build_with_empty_inputs(self) -> None:
         """Handles empty/None inputs gracefully."""
-        builder = ContextDocumentBuilder()
-
         # All defaults/empty values
-        result = builder.build()
+        result = build_context_document()
 
         # Should return empty or minimal document without errors
         assert isinstance(result, str)
 
         # Test with None values explicitly
-        result_with_nones = builder.build(
+        result_with_nones = build_context_document(
             poster_text="",
-            vision_result=None,
             vision_context=None,
             events=None,
             entities=None,
@@ -219,8 +210,6 @@ class TestContextDocumentBuilder:
 
     def test_build_entity_section_with_enriched_data(self) -> None:
         """Includes enriched entity data in entity section."""
-        builder = ContextDocumentBuilder()
-
         enriched_entities = [
             {
                 "name": "DJ Shadow",
@@ -242,14 +231,13 @@ class TestContextDocumentBuilder:
             },
         ]
 
-        result = builder.build(enriched_entities=enriched_entities)
+        result = build_context_document(enriched_entities=enriched_entities)
 
         assert "## ENTITIES" in result
         assert "DJ Shadow" in result
         assert "musical_performer" in result
         assert "98% confidence" in result
         assert "American DJ and record producer" in result
-        assert "Spotify:" in result
 
         assert "Paradiso" in result
         assert "venue" in result
@@ -260,9 +248,7 @@ class TestContextDocumentBuilder:
 
     def test_build_entity_section_includes_known_urls(self) -> None:
         """Known URLs from vision entities should appear as social links."""
-        builder = ContextDocumentBuilder()
-
-        result = builder.build(
+        result = build_context_document(
             entities=[
                 {
                     "name": "Local Org",
@@ -278,14 +264,12 @@ class TestContextDocumentBuilder:
 
     def test_build_entity_section_prefers_enriched_over_raw(self) -> None:
         """Enriched entities take precedence over raw entities."""
-        builder = ContextDocumentBuilder()
-
         raw_entities = [{"name": "Raw Artist", "entity_type": "performer", "confidence": 0.5}]
         enriched_entities = [
             {"name": "Enriched Artist", "entity_type": "musical_performer", "confidence": 0.95}
         ]
 
-        result = builder.build(entities=raw_entities, enriched_entities=enriched_entities)
+        result = build_context_document(entities=raw_entities, enriched_entities=enriched_entities)
 
         # Should use enriched, not raw
         assert "Enriched Artist" in result
@@ -293,9 +277,7 @@ class TestContextDocumentBuilder:
 
     def test_build_user_context_single_url(self) -> None:
         """User context formats single URL correctly."""
-        builder = ContextDocumentBuilder()
-
-        result = builder.build(
+        result = build_context_document(
             user_provided_urls=["https://example.com/event"],
             location_hint="Berlin",
             extra_context="Bring ID",
@@ -310,9 +292,7 @@ class TestContextDocumentBuilder:
 
     def test_build_user_context_multiple_urls(self) -> None:
         """User context formats multiple URLs correctly."""
-        builder = ContextDocumentBuilder()
-
-        result = builder.build(
+        result = build_context_document(
             user_provided_urls=[
                 "https://example.com/event1",
                 "https://example.com/event2",
@@ -326,9 +306,7 @@ class TestContextDocumentBuilder:
 
     def test_build_notable_clues_formats_correctly(self) -> None:
         """Notable clues section formats as bullet list."""
-        builder = ContextDocumentBuilder()
-
-        result = builder.build(
+        result = build_context_document(
             vision_context={
                 "notable_clues": ["21+ only", "No refunds", "Outdoor event"],
             }
@@ -341,18 +319,14 @@ class TestContextDocumentBuilder:
 
     def test_build_external_context_raw_content(self) -> None:
         """External context section includes raw scraped content."""
-        builder = ContextDocumentBuilder()
-
-        result = builder.build(scraped_content="This is scraped content from the venue website.")
+        result = build_context_document(scraped_content="This is scraped content from the venue website.")
 
         assert "## EXTERNAL CONTEXT (from websites)" in result
         assert "This is scraped content from the venue website." in result
 
     def test_build_event_page_content(self) -> None:
         """Event page content section is included."""
-        builder = ContextDocumentBuilder()
-
-        result = builder.build(
+        result = build_context_document(
             event_page_content="Detailed event information from the event-specific page."
         )
 
@@ -361,10 +335,8 @@ class TestContextDocumentBuilder:
 
     def test_update_with_enrichment_updates_entities(self) -> None:
         """Enrichment update correctly updates entity section."""
-        builder = ContextDocumentBuilder()
-
         # Create initial context doc
-        initial_doc = builder.build(
+        initial_doc = build_context_document(
             poster_text="Original poster text",
             entities=[{"name": "Unknown Artist", "entity_type": "performer", "confidence": 0.5}],
         )
@@ -381,7 +353,7 @@ class TestContextDocumentBuilder:
             }
         ]
 
-        updated_doc = builder.update_with_enrichment(
+        updated_doc = update_with_enrichment(
             existing_context_doc=initial_doc,
             enriched_entities=enriched_entities,
         )
@@ -395,11 +367,9 @@ class TestContextDocumentBuilder:
 
     def test_update_with_enrichment_adds_additional_content(self) -> None:
         """Enrichment update adds additional scraped content."""
-        builder = ContextDocumentBuilder()
+        initial_doc = build_context_document(poster_text="Event poster")
 
-        initial_doc = builder.build(poster_text="Event poster")
-
-        updated_doc = builder.update_with_enrichment(
+        updated_doc = update_with_enrichment(
             existing_context_doc=initial_doc,
             enriched_entities=[],
             additional_scraped_content="More details from the event page.",
@@ -410,8 +380,6 @@ class TestContextDocumentBuilder:
 
     def test_update_with_enrichment_preserves_header_when_entities_first(self) -> None:
         """Header prefix is preserved when ENTITIES is the first section."""
-        builder = ContextDocumentBuilder()
-
         # Create a document where ENTITIES is the first section
         initial_doc = "## ENTITIES\n- name: Old Artist\n  entity_type: performer"
 
@@ -423,7 +391,7 @@ class TestContextDocumentBuilder:
             }
         ]
 
-        updated_doc = builder.update_with_enrichment(
+        updated_doc = update_with_enrichment(
             existing_context_doc=initial_doc,
             enriched_entities=enriched_entities,
         )
@@ -550,7 +518,7 @@ class TestAppendGooglePlacesSection:
 
 
 class TestBuildContextDocumentFunction:
-    """Tests for the convenience function build_context_document."""
+    """Tests for the build_context_document convenience function."""
 
     def test_build_context_document_creates_document(self) -> None:
         """Convenience function creates context document."""
@@ -567,7 +535,6 @@ class TestBuildContextDocumentFunction:
         """Convenience function accepts all builder parameters."""
         result = build_context_document(
             poster_text="Poster",
-            vision_result={"test": "data"},
             vision_context={"event_type": "concert"},
             events=[{"title": "Event"}],
             entities=[{"name": "Entity", "entity_type": "performer", "confidence": 0.9}],
@@ -584,13 +551,11 @@ class TestBuildContextDocumentFunction:
         assert len(result) > 0
 
 
-class TestContextDocumentBuilderPrivateMethods:
-    """Tests for private helper methods (via public interface where applicable)."""
+class TestContextDocumentHelpers:
+    """Tests for helper methods (via public interface where applicable)."""
 
     def test_extract_raw_content_from_context_doc(self) -> None:
         """Extracts external content from existing context doc."""
-        builder = ContextDocumentBuilder()
-
         # Create a context doc with external content
         existing_doc = """## EVENT SUMMARY
 Event details
@@ -604,14 +569,12 @@ Event information scraped from the website.
 
         # Build with existing context doc as scraped content
         # The builder should extract and preserve the external content
-        result = builder.build(scraped_content=existing_doc)
+        result = build_context_document(scraped_content=existing_doc)
 
         assert "FROM USER URL" in result or "EXTERNAL CONTEXT" in result
 
     def test_format_social_media_links(self) -> None:
         """Formats social media links correctly."""
-        builder = ContextDocumentBuilder()
-
         # Test via entity section
         entities = [
             {
@@ -625,15 +588,13 @@ Event information scraped from the website.
             }
         ]
 
-        result = builder.build(entities=entities)
+        result = build_context_document(entities=entities)
 
         assert "Social Media:" in result
         assert "instagram: https://instagram.com/artist" in result
 
     def test_format_social_media_string_url(self) -> None:
         """Handles social media as direct string URL."""
-        builder = ContextDocumentBuilder()
-
         entities = [
             {
                 "name": "Artist",
@@ -645,6 +606,6 @@ Event information scraped from the website.
             }
         ]
 
-        result = builder.build(entities=entities)
+        result = build_context_document(entities=entities)
 
         assert "facebook: https://facebook.com/artist" in result

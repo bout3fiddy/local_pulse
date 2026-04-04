@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from local_pulse.public_runtime.api._route_helpers import validate_media_type_or_400
 from local_pulse.public_runtime.api.auth import verify_auth_token
 from local_pulse.public_runtime.database import db
 from local_pulse.public_runtime.services.poster_urls import build_poster_url
@@ -18,6 +19,7 @@ from local_pulse.public_runtime.utils.json_object_coercion import coerce_json_ob
 from local_pulse.shared.image_validator import ImageValidationError, validate_image_upload
 from local_pulse.shared.object_storage_client import get_object_storage_client
 from local_pulse.shared.settings import settings as shared_settings
+from local_pulse.shared.url_validator import ALLOWED_SCHEMES
 from local_pulse.shared.video_validator import VideoValidationError, validate_video_upload
 
 logger = logging.getLogger(__name__)
@@ -46,6 +48,24 @@ class PatchEventRequest(BaseModel):
     location: str | None = Field(None, max_length=500)
     ticketing_url: str | None = Field(None, max_length=2000)
     pricing: dict[str, Any] | None = None
+
+    @field_validator("ticketing_url", mode="before")
+    @classmethod
+    def _validate_ticketing_url(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip()
+        if not v:
+            return None
+        from urllib.parse import urlparse
+
+        scheme = urlparse(v).scheme.lower()
+        if scheme not in ALLOWED_SCHEMES:
+            raise ValueError(
+                f"Invalid ticketing URL: scheme '{scheme}' not allowed. Only http/https permitted."
+            )
+        return v
+
     is_cancelled: bool | None = None
     is_sold_out: bool | None = None
     is_postponed: bool | None = None
@@ -57,6 +77,7 @@ class PatchEventRequest(BaseModel):
     genre_tags: list[str] | None = None
     vibe_tags: list[str] | None = None
     type_tags: list[str] | None = None
+    event_type: str | None = Field(None, max_length=100)
     lineup_text: str | None = Field(None, max_length=5000)
     embed_urls: list[dict[str, Any]] | None = None
 
@@ -545,6 +566,11 @@ async def patch_event(
                     _dt.fromisoformat(d) if isinstance(d, str) else d for d in raw_dts
                 ]
 
+            # Sync event_type → type_tags so EventDetail reflects the edit
+            if "event_type" in patch and "type_tags" not in event_array_fields:
+                et = patch["event_type"]
+                event_array_fields["type_tags"] = [et] if et else []
+
             all_event_fields = {**event_scalar_fields, **event_array_fields, **event_json_fields}
             if all_event_fields:
                 sets = []
@@ -595,6 +621,7 @@ async def patch_event(
                 "ticketing_url": "ticketing_url",
                 "overall_theme": "overall_theme",
                 "venue_city": "venue_city",
+                "event_type": "event_type",
             }
             # JSON-valued search_blob keys
             blob_json_keys: dict[str, str] = {}
@@ -608,6 +635,10 @@ async def patch_event(
                 blob_json_keys["vibe_tags"] = json.dumps(patch["vibe_tags"])
             if "type_tags" in patch:
                 blob_json_keys["type_tags"] = json.dumps(patch["type_tags"])
+            # Keep search_blob type_tags in sync when event_type is edited
+            if "event_type" in patch and "type_tags" not in patch:
+                et = patch["event_type"]
+                blob_json_keys["type_tags"] = json.dumps([et] if et else [])
             # Keep event_datetime / event_datetimes in sync in search_blob
             if "event_datetimes" in patch:
                 dts = patch["event_datetimes"] or []
@@ -832,6 +863,28 @@ class PatchEntityRequest(BaseModel):
     spotify: dict[str, Any] | None = None
     soundcloud: dict[str, Any] | None = None
 
+    @field_validator("social_media", mode="before")
+    @classmethod
+    def _validate_social_media_urls(cls, v: dict[str, str] | None) -> dict[str, str] | None:
+        if v is None:
+            return None
+        from urllib.parse import urlparse
+
+        validated: dict[str, str] = {}
+        for key, url in v.items():
+            url = url.strip()
+            if not url:
+                validated[key] = url
+                continue
+            scheme = urlparse(url).scheme.lower()
+            if scheme not in ALLOWED_SCHEMES:
+                raise ValueError(
+                    f"Invalid URL for {key}: scheme '{scheme}' not allowed. "
+                    "Only http/https permitted."
+                )
+            validated[key] = url
+        return validated
+
 
 @router.patch("/api/poster/{poster_id}/entity/{entity_id}")
 async def patch_entity(
@@ -998,12 +1051,6 @@ MAX_POSTER_VIDEO_FILES = shared_settings.max_poster_video_files
 POSTER_MEDIA_BUCKET = shared_settings.r2_bucket_name
 
 
-def _validate_media_type(value: str) -> str:
-    if value not in {"image", "video"}:
-        raise HTTPException(status_code=400, detail="Invalid media type")
-    return value
-
-
 class PosterMediaSyncItem(BaseModel):
     id: UUID
     sort_order: int = Field(..., ge=0)
@@ -1099,7 +1146,7 @@ async def upload_poster_media(
     user_email: str = Depends(verify_auth_token),  # noqa: B008
 ) -> JSONResponse:
     """Upload a media item to a published poster."""
-    media_type = _validate_media_type(media_type)
+    media_type = validate_media_type_or_400(media_type)
     if sort_order < 0:
         raise HTTPException(status_code=400, detail="Sort order must be >= 0")
 
@@ -1188,7 +1235,7 @@ async def replace_poster_media(
     user_email: str = Depends(verify_auth_token),  # noqa: B008
 ) -> JSONResponse:
     """Replace a single published-poster media item without deleting it first."""
-    media_type = _validate_media_type(media_type)
+    media_type = validate_media_type_or_400(media_type)
     if sort_order < 0:
         raise HTTPException(status_code=400, detail="Sort order must be >= 0")
 

@@ -1,6 +1,6 @@
 """Tests for frontend search blob utilities."""
 
-from datetime import datetime, timezone
+from datetime import datetime
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 

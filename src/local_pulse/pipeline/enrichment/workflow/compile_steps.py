@@ -7,7 +7,7 @@ from dataclasses import replace
 from typing import Any
 
 from local_pulse.pipeline.compiler.indexing_payload import build_indexing_payload
-from local_pulse.pipeline.compiler.search_blob_extractor import build_search_blob_from_payload
+from local_pulse.pipeline.compiler.search_blob import build_search_blob_from_payload
 from local_pulse.pipeline.enrichment.copywriter.copywriter_agent import (
     CopywriterAgent,
     _parse_structured_output,

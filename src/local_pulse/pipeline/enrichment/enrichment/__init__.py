@@ -12,7 +12,7 @@ Navigation Guide:
     This module provides core enrichment utilities.
 
 Design Decisions:
-    - Reads pre-computed vision data from database (no re-run)
+    - Reads pre-computed organizer agent data from database (no re-run)
     - Spotify and Google Places enrichment go directly to context_document
     - Compiler handles all LLM-based synthesis from context_document
 

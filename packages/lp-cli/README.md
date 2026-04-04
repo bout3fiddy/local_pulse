@@ -10,14 +10,14 @@ CLI for [Local Pulse](https://localpulse.nl) — ingest event posters, search ev
 bunx @localpulse/cli --help
 ```
 
-**Standalone binary:**
-
-Download the latest binary for your platform from the [releases page](https://github.com/localpulse/local_pulse/releases), then:
+**Global install:**
 
 ```sh
-chmod +x localpulse
-./localpulse --help
+bun add -g @localpulse/cli
+localpulse --help
 ```
+
+See the package on [npm](https://www.npmjs.com/package/@localpulse/cli).
 
 ## Quick start
 

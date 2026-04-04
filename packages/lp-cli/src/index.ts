@@ -5,9 +5,9 @@ import { stdin, stdout } from "node:process";
 import { hasOption, parseArgv, readNumberOption, readStringArrayOption, readStringOption } from "./lib/argv";
 import { requireToken } from "./lib/auth";
 import { toFrontendBaseUrl } from "./lib/api-url";
-import { fetchDrafts, searchCliEvents } from "./lib/cli-read-client";
+import { fetchDrafts, fetchEditable, patchEntity, patchEvent, searchCliEvents } from "./lib/cli-read-client";
 import { DRAFT_STATUSES } from "./lib/cli-read-types";
-import type { DraftListItem, DraftStatus, SearchEventCard } from "./lib/cli-read-types";
+import type { DraftListItem, DraftStatus, EditableEntity, EditableResult, SearchEventCard } from "./lib/cli-read-types";
 import {
   deleteCredentials,
   getCredentialsPath,
@@ -17,6 +17,7 @@ import {
 } from "./lib/credentials";
 import { loginWithToken } from "./lib/login";
 import { exitCodeForError, printError } from "./lib/output";
+import { auditResearchPayload, formatAuditFindings } from "./lib/research-audit";
 import { readResearchPayload } from "./lib/research-reader";
 import {
   generateResearchSkeleton,
@@ -64,6 +65,9 @@ async function main(argv: string[]): Promise<void> {
         break;
       case "drafts":
         await runDrafts(parsed);
+        break;
+      case "edit":
+        await runEdit(parsed);
         break;
       default:
         throw new Error(`Unknown command: ${command}. Run \`localpulse --help\` for usage.`);
@@ -189,6 +193,19 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   }
 
   const payload = await readResearchPayload(researchPath);
+  const jsonOutput = hasOption(parsed, "json");
+
+  const audit = auditResearchPayload(payload);
+  if (!audit.pass) {
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify({ audit_failed: true, findings: audit.findings })}\n`);
+    } else {
+      process.stderr.write(formatAuditFindings(audit.findings));
+    }
+    process.exitCode = 1;
+    return;
+  }
+
   const mapped = mapResearchToUploadFields(payload);
   const stitched = stitchResearchContext(payload);
   const explicitContext = readStringOption(parsed, "context");
@@ -197,7 +214,6 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   const apiUrl = await resolveApiUrl();
   const dryRun = hasOption(parsed, "dry-run");
   const force = hasOption(parsed, "force");
-  const jsonOutput = hasOption(parsed, "json");
   const token = dryRun ? "" : await requireToken();
 
   const uploadOptions = {
@@ -412,6 +428,143 @@ function printDraftListItem(draft: DraftListItem, baseUrl: string): void {
   stdout.write(`  ${baseUrl}/publish/edit/${draft.id}\n`);
 }
 
+// ---------------------------------------------------------------------------
+// edit command
+// ---------------------------------------------------------------------------
+
+async function runEdit(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+  if (hasOption(parsed, "help")) {
+    stdout.write(editHelp());
+    return;
+  }
+
+  const subcommand = parsed.positionals[0];
+
+  if (!subcommand) {
+    throw new Error("Usage: localpulse edit <poster_id> [options]. Run `localpulse edit --help` for details.");
+  }
+
+  const jsonOutput = hasOption(parsed, "json");
+  const apiUrl = await resolveApiUrl();
+  const token = await requireToken();
+  const posterId = subcommand;
+
+  // If --set is present, this is an update; otherwise show editable fields
+  const setValues = readStringArrayOption(parsed, "set");
+  const entityId = readStringOption(parsed, "entity");
+
+  if (setValues && setValues.length > 0) {
+    const fields = parseSetFlags(setValues);
+
+    if (entityId) {
+      const result = await patchEntity(apiUrl, token, posterId, entityId, fields);
+      if (jsonOutput) {
+        stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      } else {
+        stdout.write(`Entity ${entityId} updated.\n`);
+      }
+    } else {
+      const result = await patchEvent(apiUrl, token, posterId, fields);
+      if (jsonOutput) {
+        stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      } else {
+        stdout.write("Event updated.\n");
+      }
+    }
+    return;
+  }
+
+  // Default: show editable fields
+  const editable = await fetchEditable(apiUrl, token, posterId);
+  if (jsonOutput) {
+    stdout.write(`${JSON.stringify(editable, null, 2)}\n`);
+    return;
+  }
+  printEditable(editable);
+}
+
+function parseSetFlags(pairs: string[]): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  for (const pair of pairs) {
+    const eqIdx = pair.indexOf("=");
+    if (eqIdx === -1) {
+      throw new Error(`Invalid --set format: "${pair}". Expected key=value (e.g. --set title="New Title").`);
+    }
+    const key = pair.slice(0, eqIdx).trim();
+    const rawValue = pair.slice(eqIdx + 1);
+    if (!key) {
+      throw new Error(`Empty key in --set: "${pair}".`);
+    }
+    fields[key] = parseFieldValue(rawValue);
+  }
+  return fields;
+}
+
+function parseFieldValue(raw: string): unknown {
+  // Boolean
+  if (raw === "true") return true;
+  if (raw === "false") return false;
+  // Null
+  if (raw === "null") return null;
+  // JSON array or object
+  if ((raw.startsWith("[") && raw.endsWith("]")) || (raw.startsWith("{") && raw.endsWith("}"))) {
+    try { return JSON.parse(raw); } catch { /* fall through to string */ }
+  }
+  // String (default)
+  return raw;
+}
+
+function printEditable(editable: EditableResult): void {
+  const { event, entities, media } = editable;
+
+  stdout.write(`Event: ${event.title ?? "(no title)"}\n`);
+  stdout.write(`Poster: ${editable.poster_id}\n\n`);
+
+  stdout.write("Event fields:\n");
+  const fieldOrder: (keyof typeof event)[] = [
+    "title", "description", "event_datetime", "event_datetimes",
+    "location", "venue_city", "ticketing_url", "pricing",
+    "is_cancelled", "is_sold_out", "is_postponed",
+    "event_type", "overall_theme",
+    "atmosphere_tags", "genre_tags", "vibe_tags", "type_tags",
+    "lineup_text", "description_paragraphs", "embed_urls",
+  ];
+  for (const key of fieldOrder) {
+    const value = event[key];
+    if (value === null || value === undefined) continue;
+    const display = Array.isArray(value) ? JSON.stringify(value) :
+      typeof value === "object" ? JSON.stringify(value) : String(value);
+    // Truncate long values for readability
+    const truncated = display.length > 120 ? `${display.slice(0, 117)}...` : display;
+    stdout.write(`  ${key}: ${truncated}\n`);
+  }
+
+  if (entities.length > 0) {
+    stdout.write("\nEntities:\n");
+    for (const entity of entities) {
+      const role = entity.event_role ? ` (${entity.event_role})` : "";
+      stdout.write(`  ${entity.entity_id}  ${entity.name}${role}  [${entity.entity_type}]\n`);
+    }
+  }
+
+  if (media.length > 0) {
+    stdout.write("\nMedia:\n");
+    for (const item of media) {
+      const primary = item.is_primary ? " [primary]" : "";
+      stdout.write(`  ${item.id}  ${item.media_type}${primary}\n`);
+    }
+  }
+
+  stdout.write("\nTo update, use --set:\n");
+  stdout.write(`  localpulse edit ${editable.poster_id} --set title="New Title"\n`);
+  stdout.write(`  localpulse edit ${editable.poster_id} --set is_sold_out=true\n`);
+  stdout.write(`  localpulse edit ${editable.poster_id} --set 'genre_tags=["techno","house"]'\n`);
+  if (entities.length > 0) {
+    const first = entities[0];
+    stdout.write(`  localpulse edit ${editable.poster_id} --entity ${first.entity_id} --set event_role="headliner"\n`);
+  }
+}
+
 async function resolveLoginToken(explicitToken?: string): Promise<string> {
   if (explicitToken?.trim()) {
     return explicitToken.trim();
@@ -456,6 +609,7 @@ Commands:
   ingest   Ingest an event poster into Local Pulse
   search   Search upcoming events
   drafts   List your submission drafts
+  edit     View and update published event fields
   auth     Login and logout
 
 Options:
@@ -471,6 +625,8 @@ Quick start:
   localpulse auth login --token <token>
   localpulse search "amsterdam"
   localpulse ingest poster.jpg --research data.json
+  localpulse edit <poster_id>
+  localpulse edit <poster_id> --set title="New Title"
 `;
 }
 
@@ -525,21 +681,46 @@ Research payload:
   The payload is JSON with five top-level sections. All are optional,
   but richer research produces much better event listings.
 
+  Research guidance:
+  The source URL is a starting point, not the finish line. After extracting
+  what the page provides, use Instagram graph traversal and web search to
+  fill gaps. Do NOT guess or fabricate profile URLs — verify every link.
+
+  Entity discovery (preferred order):
+  1. Find the venue or organizer's Instagram profile first.
+  2. Browse their recent posts or Reels for the event announcement.
+  3. Check who is tagged in that post — these are verified performer handles.
+  4. Also check the caption for @mentions, #hashtags, and links.
+  5. Visit each tagged profile: their bio contains verified links (website,
+     Spotify, Bandcamp, YouTube) and genre/context info for featured[].context.
+  6. Check the venue's Tagged tab for posts where others tag the venue —
+     artists promoting the event often tag the venue and each other.
+
+  Fallback research (when Instagram doesn't surface enough):
+  - Search "{name}" to find their website and background.
+  - Search Google Maps for "{venue} {city}" and extract the google_place_id.
+  - Search for the event on RA, Facebook, or the venue's own website.
+
+  Every person mentioned on the event page or tagged in the Instagram post
+  should appear in featured[] with a type that fits (chef, DJ, host…).
+
   Quality checklist (aim to fill as many as possible):
-  ✓ Performer socials: Instagram, Spotify, Bandcamp, SoundCloud, RA, website
+  ✓ Featured person socials: Instagram (verified via tags), website, Spotify, Bandcamp, RA
+  ✓ Featured person context: pull from Instagram bio — genre, notable work, links
   ✓ Organizer socials: Instagram, website, RA promoter page
   ✓ Venue google_place_id (search Google Maps → share → extract place ID)
   ✓ Multiple event.urls: venue page, RA, Facebook event, artist page
   ✓ Embed URLs in context: Spotify album/track links, YouTube videos
-  ✓ Performer context: recent releases, labels, residencies, tour info
-  ✓ All support acts as separate performer entries
+  ✓ All featured people as separate entries (support acts, guest chefs, co-hosts)
+  ✓ Discover unlisted performers via Instagram tags (support acts, guest hosts)
 
-  performers[]            Who is performing or presenting
-    .name                 Full name (required per performer)
-    .type                 What they are: "DJ", "band", "speaker", "visual artist"
-    .genre                Style or genre: "techno", "jazz", "stand-up comedy"
+  featured[]              Who is featured — performers, chefs, hosts, speakers
+    .name                 Full name (required per person)
+    .type                 Their role: "DJ", "chef", "band", "host", "speaker",
+                          "visual artist", "cook"
+    .genre                Style, genre, or cuisine: "techno", "jazz", "Kerala"
     .socials[]            Profile URLs: Instagram, RA, Bandcamp, personal site
-    .context              Anything else: bio, residencies, notable releases
+    .context              Anything else: bio, notable work, affiliations
 
   organizer               Who is putting on the event
     .name                 Collective, promoter, or brand name (required)
@@ -556,7 +737,8 @@ Research payload:
     .title                Event name
     .date                 ISO 8601 datetime (e.g. "2026-03-14T22:00:00+01:00")
     .type                 Kind of event: "club night", "festival", "exhibition",
-                          "workshop", "concert", "open air", "listening session"
+                          "workshop", "concert", "open air", "listening session",
+                          "pop-up dinner", "food event", "tasting", "market"
     .price                Ticket price info: "€15-25", "Free", "Sold out"
     .urls[]               Source pages: RA, venue site, Facebook event
     .ticket_url           Direct ticketing / purchase URL
@@ -622,6 +804,69 @@ Examples:
   localpulse search "amsterdam" --all
   localpulse search "berlin" --json
   localpulse search "amsterdam" --json | jq '.results[].frontend_url'
+`;
+}
+
+function editHelp(): string {
+  return `Usage: localpulse edit <poster_id> [options]
+
+View and update published event fields. Without --set, prints the current
+editable values. With --set, applies partial updates to the event or entity.
+
+Arguments:
+  poster_id               Poster UUID of the published event
+
+View current fields:
+  localpulse edit <poster_id>              Show all editable fields
+  localpulse edit <poster_id> --json       Output as structured JSON
+
+Update event fields:
+  --set key=value         Set a field (repeatable for multiple fields)
+  --json                  Output full updated event detail as JSON
+
+  Values are auto-parsed: true/false → boolean, null → null,
+  JSON arrays/objects → parsed, everything else → string.
+
+Update entity fields:
+  --entity <entity_id>    Target a specific entity (performer/venue)
+  --set key=value         Set entity field (description, event_role, social_media)
+
+Options:
+  --json                  Output structured JSON
+  --help                  Show this help
+
+Event fields:
+  title, description, event_datetime, event_datetimes, location,
+  ticketing_url, pricing, is_cancelled, is_sold_out, is_postponed,
+  atmosphere_tags, genre_tags, vibe_tags, type_tags, event_type,
+  overall_theme, venue_city, lineup_text, embed_urls,
+  description_paragraphs
+
+Entity fields:
+  description, event_role, social_media
+
+Examples:
+  # View editable fields
+  localpulse edit abc-123
+
+  # Update event title
+  localpulse edit abc-123 --set title="Updated Event Name"
+
+  # Mark as sold out
+  localpulse edit abc-123 --set is_sold_out=true
+
+  # Update multiple fields
+  localpulse edit abc-123 --set title="New Name" --set is_cancelled=false
+
+  # Set genre tags (JSON array)
+  localpulse edit abc-123 --set 'genre_tags=["techno","house"]'
+
+  # Update entity
+  localpulse edit abc-123 --entity 42 --set event_role="headliner"
+
+  # JSON output for programmatic use
+  localpulse edit abc-123 --json
+  localpulse edit abc-123 --set title="X" --json
 `;
 }
 

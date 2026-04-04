@@ -5,6 +5,11 @@ import { installDeployRecoveryHandlers } from './lib/deployRecovery';
 import { buildServiceWorkerPath } from './lib/serviceWorkerPath';
 import './styles/index.css';
 
+// Activate deferred CSS — the full stylesheet ships with media="print" to avoid
+// render-blocking; swap to "all" once JS runs (CSP-safe, no inline handler).
+const deferredCss = document.getElementById('deferred-css') as HTMLLinkElement | null;
+if (deferredCss) deferredCss.media = 'all';
+
 const SERVICE_WORKER_PATH = buildServiceWorkerPath(__LP_BUILD_ID__);
 const AUTH_HASH_KEYS = ['access_token=', 'refresh_token=', 'error='];
 

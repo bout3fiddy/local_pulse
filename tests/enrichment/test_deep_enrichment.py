@@ -8,7 +8,8 @@ import pytest
 
 from local_pulse.pipeline.enrichment.config import WorkerConfig
 from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentProcessor
-from local_pulse.pipeline.enrichment.protocols import EnrichmentData, EnrichmentProviderRegistry
+from local_pulse.pipeline.enrichment.protocols import EnrichmentData
+from local_pulse.pipeline.enrichment.provider_registry import EnrichmentProviderRegistry
 from local_pulse.pipeline.enrichment.services.entity_cache import CachedEntity
 from local_pulse.pipeline.enrichment.services.entity_enrichment_runner import (
     EnrichmentContext,
@@ -435,7 +436,7 @@ class TestDeepEnrichmentProcessorRegistry:
 
 class TestDeepEnrichmentProcessorHelpers:
     @pytest.mark.asyncio
-    async def test_load_vision_data_returns_none_when_missing(self) -> None:
+    async def test_load_organizer_agent_data_returns_none_when_missing(self) -> None:
         conn = MagicMock()
         conn.fetchrow = AsyncMock(return_value=None)
 
@@ -447,10 +448,10 @@ class TestDeepEnrichmentProcessorHelpers:
         processor = object.__new__(DeepEnrichmentProcessor)
         processor.db_pool = DummyPool()
 
-        assert await processor._load_vision_data(POSTER_ID) is None
+        assert await processor._load_organizer_agent_data(POSTER_ID) is None
 
     @pytest.mark.asyncio
-    async def test_load_vision_data_parses_json_fields(self) -> None:
+    async def test_load_organizer_agent_data_parses_json_fields(self) -> None:
         row = {
             "extracted_entities": '[{"name": "Artist", "entity_type": "musical_performer"}]',
             "extracted_events": '[{"title": "Show"}]',
@@ -470,7 +471,7 @@ class TestDeepEnrichmentProcessorHelpers:
         processor = object.__new__(DeepEnrichmentProcessor)
         processor.db_pool = DummyPool()
 
-        result = await processor._load_vision_data(POSTER_ID)
+        result = await processor._load_organizer_agent_data(POSTER_ID)
 
         assert result is not None
         assert result["entities"][0]["name"] == "Artist"
@@ -526,18 +527,18 @@ class TestDeepEnrichmentProcessorExecute:
     @pytest.mark.asyncio
     async def test_execute_returns_error_when_vision_missing(self) -> None:
         processor = object.__new__(DeepEnrichmentProcessor)
-        processor._load_vision_data = AsyncMock(return_value=None)
+        processor._load_organizer_agent_data = AsyncMock(return_value=None)
         processor._load_poster_metadata = AsyncMock()
 
         result = await processor._execute(POSTER_ID, RUN_ID)
 
         assert result.success is False
-        assert result.error == "No vision data found - run Stage 2 first"
+        assert result.error == "No organizer agent data found - run Stage 2 first"
 
     @pytest.mark.asyncio
     async def test_execute_returns_error_when_poster_missing(self) -> None:
         processor = object.__new__(DeepEnrichmentProcessor)
-        processor._load_vision_data = AsyncMock(return_value={"entities": [], "events": []})
+        processor._load_organizer_agent_data = AsyncMock(return_value={"entities": [], "events": []})
         processor._load_poster_metadata = AsyncMock(return_value=None)
 
         result = await processor._execute(POSTER_ID, RUN_ID)
@@ -548,7 +549,7 @@ class TestDeepEnrichmentProcessorExecute:
     @pytest.mark.asyncio
     async def test_execute_returns_success_when_no_entities_to_enrich(self) -> None:
         processor = object.__new__(DeepEnrichmentProcessor)
-        processor._load_vision_data = AsyncMock(
+        processor._load_organizer_agent_data = AsyncMock(
             return_value={"entities": [], "events": [], "vision_context": {}}
         )
         processor._load_poster_metadata = AsyncMock(return_value={"location_hint": None})
@@ -566,7 +567,7 @@ class TestDeepEnrichmentProcessorExecute:
     @pytest.mark.asyncio
     async def test_execute_enriches_entities_and_stores_results(self) -> None:
         processor = object.__new__(DeepEnrichmentProcessor)
-        processor._load_vision_data = AsyncMock(
+        processor._load_organizer_agent_data = AsyncMock(
             return_value={
                 "entities": [
                     {"name": "Artist", "entity_type": "musical_performer"},

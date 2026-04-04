@@ -53,7 +53,7 @@ describe("localpulse", () => {
     expect(stdout).toContain("--dry-run");
     expect(stdout).toContain("--json");
     expect(stdout).toContain("Examples:");
-    expect(stdout).not.toContain("--performers");
+    expect(stdout).not.toContain("--featured");
     expect(stdout).not.toContain("--genre");
     expect(stdout).not.toContain("--socials");
     expect(stdout).not.toContain("--organizer");
@@ -127,7 +127,7 @@ describe("localpulse", () => {
     expect(exitCode).toBe(0);
     const skeleton = JSON.parse(stdout);
     expect(() => validateResearchPayload(skeleton)).not.toThrow();
-    expect(skeleton.performers).toBeDefined();
+    expect(skeleton.featured).toBeDefined();
     expect(skeleton.event).toBeDefined();
     expect(skeleton.venue).toBeDefined();
     expect(skeleton.organizer).toBeDefined();
@@ -136,13 +136,53 @@ describe("localpulse", () => {
   it("validates research payload from file with --dry-run", async () => {
     const researchFile = join(tmpdir(), `lp-test-${Date.now()}.json`);
     await writeFile(researchFile, JSON.stringify({
-      performers: [{ name: "DJ Nobu", genre: "techno" }],
-      event: { title: "Test Night" },
+      featured: [
+        { name: "DJ Nobu", type: "DJ", genre: "techno", socials: ["https://instagram.com/djnobu"], context: "Berlin-based" },
+      ],
+      organizer: { name: "Dekmantel", socials: ["https://instagram.com/dekmantel"] },
+      venue: { name: "Shelter", city: "Amsterdam", google_place_id: "ChIJ123" },
+      event: {
+        title: "Test Night",
+        date: "2026-03-14T22:00:00+01:00",
+        type: "club night",
+        urls: ["https://ra.co/events/123", "https://example.com/event"],
+        ticket_url: "https://tickets.example.com",
+      },
     }));
 
     const { exitCode, stdout } = runCli("ingest", "../../README.md", "--research", researchFile, "--dry-run");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Dry run passed");
+  });
+
+  it("rejects thin research payload with audit findings", async () => {
+    const researchFile = join(tmpdir(), `lp-test-${Date.now()}.json`);
+    await writeFile(researchFile, JSON.stringify({
+      featured: [],
+      event: { title: "Test" },
+    }));
+
+    const { exitCode, stderr } = runCli("ingest", "../../README.md", "--research", researchFile, "--dry-run");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("audit failed");
+    expect(stderr).toContain("featured");
+    expect(stderr).toContain("Fix these issues");
+  });
+
+  it("outputs structured audit findings with --json", async () => {
+    const researchFile = join(tmpdir(), `lp-test-${Date.now()}.json`);
+    await writeFile(researchFile, JSON.stringify({
+      event: { title: "Test" },
+    }));
+
+    const { exitCode, stdout } = runCli("ingest", "../../README.md", "--research", researchFile, "--json");
+    expect(exitCode).toBe(1);
+    const result = JSON.parse(stdout);
+    expect(result.audit_failed).toBe(true);
+    expect(result.findings).toBeArray();
+    expect(result.findings.length).toBeGreaterThan(0);
+    expect(result.findings[0].field).toBeDefined();
+    expect(result.findings[0].action).toBeDefined();
   });
 
   it("rejects invalid research payload", async () => {

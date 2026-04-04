@@ -5,7 +5,22 @@ import threading
 from datetime import datetime
 from typing import Any
 
-from local_pulse.pipeline.metrics.cost_calculator_core import APICall, APIProvider, CostCalculator
+from local_pulse.pipeline.metrics.cost_calculator_core import (
+    APICall,
+    APIProvider,
+)
+from local_pulse.pipeline.metrics.cost_calculator_core import (
+    calculate_google_places_cost as _calculate_google_places_cost,
+)
+from local_pulse.pipeline.metrics.cost_calculator_core import (
+    calculate_openrouter_cost as _calculate_openrouter_cost,
+)
+from local_pulse.pipeline.metrics.cost_calculator_core import (
+    calculate_soundcloud_cost as _calculate_soundcloud_cost,
+)
+from local_pulse.pipeline.metrics.cost_calculator_core import (
+    calculate_spotify_cost as _calculate_spotify_cost,
+)
 from local_pulse.pipeline.metrics.cost_totals import CostTotals
 
 logger = logging.getLogger(__name__)
@@ -35,7 +50,7 @@ class CostTracker:
         output_tokens: int,
         images: int = 0,
     ) -> float:
-        return CostCalculator.calculate_openrouter_cost(model, input_tokens, output_tokens, images)
+        return _calculate_openrouter_cost(model, input_tokens, output_tokens, images)
 
     def calculate_google_places_cost(
         self,
@@ -43,26 +58,24 @@ class CostTracker:
         requests: int = 1,
         monthly_usage: int = 0,
     ) -> float:
-        return CostCalculator.calculate_google_places_cost(operation, requests, monthly_usage)
+        return _calculate_google_places_cost(operation, requests, monthly_usage)
 
     def calculate_spotify_cost(
         self,
-        operation: str = "search",
         requests: int = 1,
         hourly_usage: int = 0,
         *,
         use_extended_quota: bool = False,
     ) -> float:
-        return CostCalculator.calculate_spotify_cost(
-            operation, requests, hourly_usage, use_extended_quota=use_extended_quota
+        return _calculate_spotify_cost(
+            requests, hourly_usage, use_extended_quota=use_extended_quota
         )
 
     def calculate_soundcloud_cost(
         self,
-        operation: str = "search",
-        requests: int = 1,
+        **kwargs: Any,
     ) -> float:
-        return CostCalculator.calculate_soundcloud_cost(operation, requests)
+        return _calculate_soundcloud_cost(**kwargs)
 
     def track_api_call(
         self,
@@ -99,7 +112,7 @@ class CostTracker:
             self._session_costs[provider] += cost
             self._session_calls[provider] += 1
 
-            logger.info(
+            logger.debug(
                 "API call tracked: %s, cost=$%.6f, success=%s, duration=%.1fms",
                 provider.value,
                 cost,
@@ -132,11 +145,6 @@ _global_cost_tracker: CostTracker | None = None
 _tracker_lock = threading.Lock()
 
 
-def create_cost_tracker(*, max_history: int = 1000) -> CostTracker:
-    """Create a tracker instance."""
-    return CostTracker(max_history=max_history)
-
-
 def set_global_cost_tracker(tracker: CostTracker | None) -> None:
     """Override global tracker instance (useful in tests)."""
     global _global_cost_tracker
@@ -151,6 +159,6 @@ def get_global_cost_tracker() -> CostTracker:
     if _global_cost_tracker is None:
         with _tracker_lock:
             if _global_cost_tracker is None:
-                _global_cost_tracker = create_cost_tracker()
+                _global_cost_tracker = CostTracker()
 
     return _global_cost_tracker

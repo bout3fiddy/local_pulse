@@ -18,14 +18,6 @@ class JsonRpcRequest(BaseModel):
     params: dict[str, Any] | None = None
 
 
-class JsonRpcErrorPayload(BaseModel):
-    """JSON-RPC error payload."""
-
-    code: int
-    message: str
-    data: dict[str, Any] | None = None
-
-
 class ToolCallParams(BaseModel):
     """Parameters for tools/call."""
 

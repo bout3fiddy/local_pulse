@@ -19,7 +19,7 @@ class MilestoneKey(str, Enum):
 class ArtifactKind(str, Enum):
     SOURCE_SNAPSHOT = "source_snapshot"
     SCRAPE_BUNDLE = "scrape_bundle"
-    VISION_RESULT = "vision_result"
+    ORGANIZER_AGENT_RESULT = "organizer_agent_result"
     MODERATION_RESULT = "moderation_result"
     EVENT_SET = "event_set"
     CONTEXT_DOCUMENT = "context_document"
@@ -68,7 +68,7 @@ class SelectionRole(str, Enum):
 class StepKey(str, Enum):
     CAPTURE_SOURCE_SNAPSHOT = "capture_source_snapshot"
     BUILD_SCRAPE_BUNDLE = "build_scrape_bundle"
-    RUN_VISION = "run_vision"
+    RUN_ORGANIZER_AGENT = "run_organizer_agent"
     RUN_MODERATION = "run_moderation"
     EXTRACT_EVENT_SET = "extract_event_set"
     BUILD_CONTEXT_DOCUMENT = "build_context_document"

@@ -242,47 +242,6 @@ def get_currency_for_country(country_code: str) -> str | None:
     return None
 
 
-def get_timezone_for_country(country_code: str) -> str | None:
-    country = COUNTRY_DATA.get(country_code.upper())
-    if country:
-        return country["default_timezone"]
-    return None
-
-
-def get_currency_for_country_or_default(
-    country_code: str,
-    *,
-    default_currency: str = DEFAULT_UNKNOWN_COUNTRY_CURRENCY,
-) -> str:
-    return get_currency_for_country(country_code) or default_currency
-
-
-def get_timezone_for_country_or_default(
-    country_code: str,
-    *,
-    default_timezone: str = DEFAULT_UNKNOWN_COUNTRY_TIMEZONE,
-) -> str:
-    return get_timezone_for_country(country_code) or default_timezone
-
-
-def get_currency_symbol(currency_code: str) -> str:
-    currency = CURRENCY_DATA.get(currency_code.upper())
-    if currency:
-        return currency["symbol"]
-    return currency_code
-
-
-def get_currency_from_symbol(symbol: str) -> str | None:
-    return _SYMBOL_TO_CURRENCY.get(symbol)
-
-
-def normalize_country_name(text: str) -> str | None:
-    code = get_country_code(text)
-    if code:
-        return COUNTRY_DATA[code]["name"]
-    return None
-
-
 def is_country_name(text: str) -> bool:
     return get_country_code(text) is not None
 
@@ -311,14 +270,6 @@ def normalize_recurrence_keyword(keyword: str) -> str | None:
     return _RECURRENCE_LOOKUP.get(keyword.lower())
 
 
-def get_all_country_codes() -> list[str]:
-    return list(COUNTRY_DATA.keys())
-
-
-def get_all_currency_codes() -> list[str]:
-    return list(CURRENCY_DATA.keys())
-
-
 __all__ = [
     "COUNTRY_DATA",
     "CURRENCY_DATA",
@@ -335,18 +286,10 @@ __all__ = [
     "DEFAULT_UNKNOWN_COUNTRY_TIMEZONE",
     "get_country_code",
     "get_currency_for_country",
-    "get_currency_for_country_or_default",
-    "get_timezone_for_country",
-    "get_timezone_for_country_or_default",
-    "get_currency_symbol",
-    "get_currency_from_symbol",
-    "normalize_country_name",
     "is_country_name",
     "get_country_names_set",
     "get_street_indicators",
     "get_articles",
     "get_weekday_number",
     "normalize_recurrence_keyword",
-    "get_all_country_codes",
-    "get_all_currency_codes",
 ]

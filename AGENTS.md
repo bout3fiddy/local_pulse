@@ -29,7 +29,7 @@
 - Use `apply_patch` for direct patch-style edits.
 - When planning docs or workpackages reference home-scoped skills, use `~/.agents/skills/...` paths; do not point them at `~/.codex/skills/...`.
 - In Python files, only keep `from __future__ import annotations` when runtime-safe typing depends on postponed evaluation (for example unquoted forward references or `TYPE_CHECKING`-only type imports).
-- When the user asks to release or deploy latest changes, route to `platform/infra/AGENTS.md` and follow its Railway changed-service workflow; do not deploy unaffected services. Any branch can be deployed to production — do not require merging to `main` first.
+- When the user asks to release or deploy latest changes, route to `platform/infra/AGENTS.md` and use `./platform/infra/scripts/deploy.sh`. Any branch can be deployed to production — do not require merging to `main` first.
 - docs/ is git-ignored on purpose.
 
 ## Task router
@@ -47,6 +47,12 @@
 - Frontend tests: `cd services/public-runtime && bun run test:coverage`
 - Repo tests: `UV_PROJECT_ENVIRONMENT=.venv bun run tests`
 - Hooks: `uv run prek run --files <paths>` (or `--all-files` only when required)
+
+## Production database
+
+- Railway service **Postgres-DMF1** (`railway connect Postgres-DMF1` or use `DATABASE_PUBLIC_URL` from its variables).
+- Contains app tables (`events`, `posters`, `enrichment_*`, `mcp_*`, `user_profiles`, etc.) and analytics rollups (`analytics_*`).
+- `reviewer_feedback` table stores in-app review-mode feedback: click coordinates, element selector/text, comment, user email, page URL. Query it to see outstanding UI feedback.
 
 ## Deep context index
 

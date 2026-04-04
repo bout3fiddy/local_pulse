@@ -147,22 +147,9 @@ class TestBaseRepository:
         assert "conn.transaction()" in source
         assert "yield conn" in source
 
-    def test_connection_method_exists(self, repository: BaseRepository) -> None:
-        """Connection method should exist for raw connection access."""
-        assert hasattr(repository, "connection")
-        assert callable(repository.connection)
-
-    @pytest.mark.asyncio
-    async def test_connection_yields_raw_connection(
-        self, repository: BaseRepository, mock_pool: MagicMock
-    ) -> None:
-        """Connection should yield a raw database connection."""
-        conn = mock_pool.acquire.return_value.__aenter__.return_value
-
-        async with repository.connection() as yielded_conn:
-            assert yielded_conn is conn
-
-        mock_pool.acquire.assert_called_once()
+    def test_db_pool_attribute_exists(self, repository: BaseRepository, mock_pool: MagicMock) -> None:
+        """Repository should expose db_pool for direct access when needed."""
+        assert repository.db_pool is mock_pool
 
 
 class TestRepositoryIntegration:

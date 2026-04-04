@@ -190,7 +190,7 @@ async def test_autocomplete_raises_api_error_on_exception(
 
     def _raise(*, timeout: float | None = None) -> None:
         _ = timeout
-        raise RuntimeError("boom")
+        raise ValueError("boom")
 
     monkeypatch.setattr(
         "local_pulse.integrations.google_places.autocomplete.async_http_client",

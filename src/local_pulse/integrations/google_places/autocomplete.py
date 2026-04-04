@@ -174,12 +174,10 @@ class GooglePlacesAutocompleteExtractor(BaseAPIExtractor):
             if max_results is not None:
                 return places[:max_results]
             return places
-        except APIRequestError:
-            raise
         except httpx.HTTPError as exc:
             logger.error("Autocomplete HTTP request failed: %s", exc, exc_info=True)
             raise APIRequestError("Google Places autocomplete request failed") from exc
-        except Exception as exc:
+        except (ValidationError, ValueError, TypeError, KeyError) as exc:
             logger.error("Autocomplete request failed unexpectedly: %s", exc, exc_info=True)
             raise APIRequestError("Google Places autocomplete failed unexpectedly") from exc
 

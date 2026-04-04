@@ -44,12 +44,22 @@ import {
   CLI_INGEST_MODES,
   CLI_INGEST_RESEARCH_SECTIONS,
   CLI_INGEST_QUALITY_TIPS,
+  CLI_AUDIT_CHECKS,
+  CLI_AUDIT_DESCRIPTION,
+  CLI_AUDIT_EXAMPLE,
+  CLI_AUDIT_JSON_NOTE,
   CLI_INGEST_FLAGS,
   CLI_INGEST_EXAMPLES,
+  CLI_INGEST_MEDIA_TYPES,
+  CLI_EXIT_CODES,
   CLI_SEARCH_POINTS,
   CLI_SEARCH_EXAMPLE,
   CLI_DRAFTS_POINTS,
   CLI_DRAFTS_EXAMPLE,
+  CLI_EDIT_POINTS,
+  CLI_EDIT_EVENT_FIELDS,
+  CLI_EDIT_ENTITY_FIELDS,
+  CLI_EDIT_EXAMPLES,
 } from "@/content/mcp/referenceContent";
 import type { CliTokenRecord } from "@/lib/api/mcp";
 import { copyMcpText } from "./copyMcpText";
@@ -640,7 +650,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
         </ul>
         <CodeSnippet
           lang="bash"
-          code={"# Install Bun (if needed)\ncurl -fsSL https://bun.sh/install | bash\n\n# Clone and link the CLI\ngit clone https://github.com/bout3fiddy/local_pulse.git\ncd local_pulse/packages/lp-cli && bun link"}
+          code={"# Zero-install (recommended)\nbunx @localpulse/cli --help\n\n# Or install globally\nbun add -g @localpulse/cli"}
           runWithoutScrollJump={props.runWithoutScrollJump}
         />
       </div>
@@ -744,6 +754,49 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
           </ul>
         </div>
 
+        {/* Research quality audit */}
+        <div class="mcp-stack" style="gap: 10px;">
+          <h3 class="mcp-subsection-title">Research Quality Audit</h3>
+          <p class="mcp-body text-muted-foreground">
+            {CLI_AUDIT_DESCRIPTION}
+          </p>
+          <div class="mcp-table-wrap">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Section</TableHead>
+                  <TableHead>Required</TableHead>
+                  <TableHead>Checks</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <For each={CLI_AUDIT_CHECKS}>
+                  {(check) => (
+                    <TableRow>
+                      <TableCell class="font-mono text-xs">{check.section}</TableCell>
+                      <TableCell>{inlineCodeFromTicks(check.required)}</TableCell>
+                      <TableCell class="text-muted-foreground">{inlineCodeFromTicks(check.checks)}</TableCell>
+                    </TableRow>
+                  )}
+                </For>
+              </TableBody>
+            </Table>
+          </div>
+          <p class="mcp-body text-muted-foreground" style="font-size: 13px;">
+            Example audit output:
+          </p>
+          <CodeSnippet
+            lang="text"
+            code={CLI_AUDIT_EXAMPLE}
+            label="Audit findings example"
+            copyable={false}
+            runWithoutScrollJump={props.runWithoutScrollJump}
+          />
+          <p class="mcp-body text-muted-foreground" style="font-size: 13px;">
+            {inlineCodeFromTicks(CLI_AUDIT_JSON_NOTE)}
+          </p>
+        </div>
+
         {/* Override flags */}
         <div class="mcp-stack" style="gap: 10px;">
           <h3 class="mcp-subsection-title">Override Flags</h3>
@@ -770,6 +823,14 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
               </TableBody>
             </Table>
           </div>
+
+          {/* Supported media types */}
+          <h3 class="mcp-subsection-title">Supported file types</h3>
+          <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
+            <For each={CLI_INGEST_MEDIA_TYPES}>
+              {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+            </For>
+          </ul>
         </div>
       </div>
     </section>
@@ -809,6 +870,117 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
           code={`# List all drafts\nlocalpulse drafts\n\n# Filter by status\nlocalpulse drafts --status failed\n\n# Structured JSON output with counts\n${CLI_DRAFTS_EXAMPLE}`}
           runWithoutScrollJump={props.runWithoutScrollJump}
         />
+
+        {/* Exit codes */}
+        <h3 class="mcp-subsection-title">Exit codes</h3>
+        <div class="mcp-table-wrap">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Code</TableHead>
+                <TableHead>Meaning</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <For each={CLI_EXIT_CODES}>
+                {(row) => (
+                  <TableRow>
+                    <TableCell class="font-mono text-xs">{row.code}</TableCell>
+                    <TableCell class="text-muted-foreground">{row.meaning}</TableCell>
+                  </TableRow>
+                )}
+              </For>
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+    </section>
+    </Show>
+
+    {/* Edit */}
+    <Show when={props.activeSection() === "cli-edit"}>
+    <section id="cli-edit">
+      <h2 class="mcp-section-title">Edit</h2>
+      <div class="mcp-section-surface space-y-6">
+        <p class="mcp-body text-muted-foreground">
+          {inlineCodeFromTicks("Edit published events via the REST API using your CLI token. First fetch the editable fields to see current values, then send a `PATCH` with only the fields you want to change.")}
+        </p>
+
+        <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
+          <For each={CLI_EDIT_POINTS}>
+            {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+          </For>
+        </ul>
+
+        {/* Examples */}
+        <div class="mcp-stack" style="gap: 10px;">
+          <h3 class="mcp-subsection-title">Examples</h3>
+          <CodeSnippet
+            lang="bash"
+            code={`# Fetch current editable fields\n${CLI_EDIT_EXAMPLES.editable}\n\n# Update event fields\n${CLI_EDIT_EXAMPLES.patchEvent}\n\n# Update entity fields\n${CLI_EDIT_EXAMPLES.patchEntity}`}
+            runWithoutScrollJump={props.runWithoutScrollJump}
+          />
+        </div>
+
+        {/* Event fields table */}
+        <div class="mcp-stack" style="gap: 10px;">
+          <h3 class="mcp-subsection-title">Event Fields</h3>
+          <p class="mcp-body text-muted-foreground">
+            {inlineCodeFromTicks("Send any subset of these fields in a `PATCH /api/events/<poster_id>` request. Only provided fields are updated.")}
+          </p>
+          <div class="mcp-table-wrap">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Field</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Constraint</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <For each={CLI_EDIT_EVENT_FIELDS}>
+                  {(row) => (
+                    <TableRow>
+                      <TableCell class="font-mono text-xs">{row.field}</TableCell>
+                      <TableCell>{row.type}</TableCell>
+                      <TableCell class="text-muted-foreground">{row.constraint}</TableCell>
+                    </TableRow>
+                  )}
+                </For>
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+
+        {/* Entity fields table */}
+        <div class="mcp-stack" style="gap: 10px;">
+          <h3 class="mcp-subsection-title">Entity Fields</h3>
+          <p class="mcp-body text-muted-foreground">
+            {inlineCodeFromTicks("Send any subset of these fields in a `PATCH /api/poster/<poster_id>/entity/<entity_id>` request.")}
+          </p>
+          <div class="mcp-table-wrap">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Field</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Constraint</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <For each={CLI_EDIT_ENTITY_FIELDS}>
+                  {(row) => (
+                    <TableRow>
+                      <TableCell class="font-mono text-xs">{row.field}</TableCell>
+                      <TableCell>{row.type}</TableCell>
+                      <TableCell class="text-muted-foreground">{row.constraint}</TableCell>
+                    </TableRow>
+                  )}
+                </For>
+              </TableBody>
+            </Table>
+          </div>
+        </div>
       </div>
     </section>
     </Show>

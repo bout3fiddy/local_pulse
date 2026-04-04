@@ -12,7 +12,6 @@ os.environ.setdefault("DATABASE_URL", "postgresql://user:pass@localhost:5432/db"
 
 from local_pulse.mcp.services import tool_handlers_events
 from local_pulse.backend import read_service
-from local_pulse.mcp.tools.registry import ToolContext
 from local_pulse.mcp.tools.schemas import EventDetailArgs
 
 
@@ -20,7 +19,6 @@ def _patch_event_detail_dependencies(
     *,
     serialized: dict[str, object],
     max_detail_sections: int = 10,
-    max_detail_text_chars: int = 12,
 ) -> dict[str, object]:
     original_get_detail = read_service.db.get_event_detail
     original_serialize = read_service.serialize_event_detail
@@ -34,7 +32,6 @@ def _patch_event_detail_dependencies(
     )
     tool_handlers_events.get_mcp_settings = lambda: SimpleNamespace(
         max_detail_sections=max_detail_sections,
-        max_detail_text_chars=max_detail_text_chars,
     )
     return {
         "get_detail": original_get_detail,
@@ -64,15 +61,14 @@ async def test_events_get_detail_handler_builds_expected_sections() -> None:
         "poster_media": [{"media_handle": "mh-1"}],
         "poster_url": "https://cdn.example/poster.jpg",
     }
-    originals = _patch_event_detail_dependencies(serialized=serialized, max_detail_text_chars=10)
+    originals = _patch_event_detail_dependencies(serialized=serialized)
     try:
         args = EventDetailArgs(
             poster_id="p-12345678",
             sections=["poster", "links", "poster"],
         )
-        context = ToolContext()
 
-        result = await tool_handlers_events.events_get_detail_handler(args, context)
+        result = await tool_handlers_events.events_get_detail_handler(args)
     finally:
         _restore_event_detail_dependencies(originals)
 
@@ -104,9 +100,8 @@ async def test_events_get_detail_handler_tolerates_invalid_serialized_shapes() -
             poster_id="p-12345678",
             sections=["event", "poster", "performers", "venue", "media", "links"],
         )
-        context = ToolContext()
 
-        result = await tool_handlers_events.events_get_detail_handler(args, context)
+        result = await tool_handlers_events.events_get_detail_handler(args)
     finally:
         _restore_event_detail_dependencies(originals)
 

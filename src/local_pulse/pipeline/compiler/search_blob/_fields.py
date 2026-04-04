@@ -123,11 +123,6 @@ class MarkdownFieldExtractor:
 
         return tags
 
-    def extract_tags(self, content: str) -> list[str]:
-        """Extract tags from configured tag fields."""
-        tag_groups = self.extract_tag_groups(content)
-        return self.flatten_tag_groups(tag_groups)
-
     def extract_ticketing_url(self, content: str) -> str | None:
         """Extract ticketing URL."""
         match = self._regex.TICKETING_PATTERN.search(content)

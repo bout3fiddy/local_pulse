@@ -4,6 +4,7 @@ Poster and draft lifecycle states used by ingestion, MCP, and pipeline.
 """
 
 # Poster statuses
+POSTER_STATUS_PENDING = "pending"
 POSTER_STATUS_ENRICHED = "enriched"
 POSTER_STATUS_COMPILED = "compiled"
 POSTER_STATUS_REJECTED = "rejected"

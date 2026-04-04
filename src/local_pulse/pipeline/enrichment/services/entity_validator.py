@@ -4,8 +4,6 @@ Entity Validator Service - Single Responsibility: Entity Validation Rules.
 Handles all validation logic for enriched entities:
 - Content usefulness validation
 - Title matching detection
-- Legacy Spotify URL validation helpers
-- Legacy Spotify artist name matching helpers
 """
 
 import re
@@ -17,10 +15,7 @@ from urllib.parse import urlparse
 from local_pulse.pipeline.enrichment.constants import (
     MIN_NAME_LENGTH_FOR_SUBSTRING,
     NAME_OVERLAP_THRESHOLD,
-    SPOTIFY_ID_MAX_LENGTH,
-    SPOTIFY_ID_MIN_LENGTH,
 )
-from local_pulse.shared.url_validator import extract_id_from_url_prefix
 
 
 class EntityValidator:
@@ -30,8 +25,6 @@ class EntityValidator:
     Provides validation rules to filter out low-quality or irrelevant entities.
     Follows SRP - only handles validation, no enrichment or storage logic.
     """
-
-    SPOTIFY_ARTIST_URL_PREFIX = "https://open.spotify.com/artist/"
 
     SPOTIFY_NAME_MATCH_THRESHOLD = 0.9
     SPOTIFY_NAME_NOISE_TOKENS = frozenset(
@@ -125,69 +118,11 @@ class EntityValidator:
 
         return False
 
-    def is_spotify_artist_name_exact_match(self, entity_name: str, spotify_name: str) -> bool:
-        """
-        Check if Spotify artist name exactly matches entity name after normalization.
-
-        @param entity_name: Entity name from vision
-        @param spotify_name: Spotify artist name
-        @return: True if normalized names match exactly
-        """
-        return self._is_provider_name_exact_match(entity_name, spotify_name)
-
     def is_soundcloud_name_exact_match(self, entity_name: str, soundcloud_name: str) -> bool:
         return self._is_provider_name_exact_match(entity_name, soundcloud_name)
 
-    def is_spotify_artist_name_match(self, entity_name: str, spotify_name: str) -> bool:
-        """
-        Check if Spotify artist name is a strong match to the entity name.
-
-        Uses normalized equality, token overlap, and similarity thresholds to avoid
-        false positives from near-matches.
-
-        @param entity_name: Entity name from vision
-        @param spotify_name: Spotify artist name
-        @return: True if names match closely enough to accept
-        """
-        return self._is_provider_name_match(entity_name, spotify_name)
-
-    def get_spotify_name_confidence(self, entity_name: str, spotify_name: str) -> dict[str, Any]:
-        return self._get_provider_name_confidence(entity_name, spotify_name)
-
     def is_soundcloud_name_match(self, entity_name: str, soundcloud_name: str) -> bool:
         return self._is_provider_name_match(entity_name, soundcloud_name)
-
-    def is_valid_spotify_artist_url(self, url: str | None) -> bool:
-        """
-        Validate that a URL is a properly formatted Spotify artist URL.
-
-        Valid format: https://open.spotify.com/artist/[22-char-base62-id]
-        Spotify artist IDs are alphanumeric, typically 22 characters.
-
-        Rejects:
-        - Slugs instead of IDs (e.g., /artist/stranded)
-        - Missing IDs
-        - Wrong domain
-
-        @param url: URL to validate
-        @return: True if URL is a valid Spotify artist URL
-        """
-        if not url:
-            return False
-
-        if not url.startswith(self.SPOTIFY_ARTIST_URL_PREFIX):
-            return False
-
-        artist_id = extract_id_from_url_prefix(url, self.SPOTIFY_ARTIST_URL_PREFIX)
-
-        if (
-            not artist_id
-            or len(artist_id) < SPOTIFY_ID_MIN_LENGTH
-            or len(artist_id) > SPOTIFY_ID_MAX_LENGTH
-        ):
-            return False
-
-        return artist_id.isalnum()
 
     def is_valid_soundcloud_url(self, url: str | None) -> bool:
         if not url:

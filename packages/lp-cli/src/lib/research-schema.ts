@@ -1,7 +1,7 @@
 import { Type, type Static } from "@sinclair/typebox";
 import Ajv from "ajv";
 
-const PerformerSchema = Type.Object({
+const FeaturedPersonSchema = Type.Object({
   name: Type.String(),
   type: Type.Optional(Type.String()),
   genre: Type.Optional(Type.String()),
@@ -33,7 +33,7 @@ const EventSchema = Type.Object({
 });
 
 export const ResearchPayloadSchema = Type.Object({
-  performers: Type.Optional(Type.Array(PerformerSchema)),
+  featured: Type.Optional(Type.Array(FeaturedPersonSchema)),
   organizer: Type.Optional(OrganizerSchema),
   venue: Type.Optional(VenueSchema),
   event: Type.Optional(EventSchema),
@@ -46,6 +46,11 @@ const ajv = new Ajv({ allErrors: true });
 const validate = ajv.compile(ResearchPayloadSchema);
 
 export function validateResearchPayload(data: unknown): ResearchPayload {
+  // Backward compat: accept legacy "performers" key as "featured"
+  if (data && typeof data === "object" && "performers" in data && !("featured" in data)) {
+    const { performers, ...rest } = data as Record<string, unknown>;
+    data = { ...rest, featured: performers };
+  }
   if (validate(data)) {
     return data;
   }
@@ -55,7 +60,7 @@ export function validateResearchPayload(data: unknown): ResearchPayload {
 
 export function generateResearchSkeleton(): ResearchPayload {
   return {
-    performers: [
+    featured: [
       {
         name: "DJ Nobu",
         type: "DJ",
@@ -91,9 +96,9 @@ export function generateResearchSkeleton(): ResearchPayload {
       context: "Amsterdam-based collective, running events since 2007. Annual festival + club nights.",
     },
     venue: {
-      name: "Shelter Amsterdam",
+      name: "Shelter",
       city: "Amsterdam",
-      google_place_id: "",
+      google_place_id: "ChIJX8_place_id_example",
       context: "Underground club beneath A'DAM Tower, 350 capacity, one room, Funktion-One sound.",
     },
     event: {
@@ -138,8 +143,8 @@ export function mapResearchToUploadFields(
 export function stitchResearchContext(payload: ResearchPayload): string {
   const sections: string[] = [];
 
-  if (payload.performers?.length) {
-    const lines = payload.performers.map((p) => {
+  if (payload.featured?.length) {
+    const lines = payload.featured.map((p) => {
       const parts = [`- ${p.name}`];
       const attrs: string[] = [];
       if (p.type) attrs.push(p.type);
@@ -149,7 +154,7 @@ export function stitchResearchContext(payload: ResearchPayload): string {
       if (p.context) parts.push(`  ${p.context}`);
       return parts.join("\n");
     });
-    sections.push(`## Performers\n${lines.join("\n")}`);
+    sections.push(`## Featured\n${lines.join("\n")}`);
   }
 
   if (payload.organizer?.name) {

@@ -26,8 +26,7 @@
   }
 
   .auth-popover-content .mock-hanko .hanko_passcodeDigitWrapper .hanko_input {
-    height: auto;
-    aspect-ratio: 1;
+    height: 44px;
   }
 
   @keyframes auth-popover-enter {
@@ -76,9 +75,8 @@
     }
 
     .mock-hanko .hanko_passcodeDigitWrapper .hanko_input {
-      height: auto;
-      aspect-ratio: 1;
-      font-size: 18px;
+      height: 44px;
+      font-size: 20px;
     }
 
     .mock-hanko .hanko_headline {
@@ -653,8 +651,11 @@ hanko-auth,
     width: 100%;
   }
 
-  /* Hide Continue on passcode */
-  hanko-auth .hanko_li:has(.hanko_passcodeInputWrapper) ~ .hanko_li {
+  /* Hide Continue on passcode — doubled selectors beat Hanko SDK defaults */
+  hanko-auth .hanko_li:has(.hanko_passcodeInputWrapper) ~ .hanko_li.hanko_li {
+    display: none;
+  }
+  hanko-auth .hanko_ul:has(.hanko_passcodeInputWrapper) .hanko_button.hanko_button {
     display: none;
   }
 
@@ -675,21 +676,31 @@ hanko-auth,
     margin: 0;
   }
 
-  /* Digit inputs — 52px height (Paper H4J-0), #262626 text */
-  hanko-auth .hanko_passcodeDigitWrapper .hanko_input {
-    padding: 0;
+  /* Digit inputs — underscore style with subtle warm background */
+  hanko-auth .hanko_passcodeDigitWrapper .hanko_input.hanko_input {
+    padding: 10px 0 8px;
     text-align: center;
     font-family: var(--font-mono);
-    font-size: 20px;
+    font-size: 22px;
     font-weight: 600;
     color: #262626;
-    border-radius: 10px;
-    height: auto;
+    border: none;
+    border-bottom: 2px solid #b8a99a;
+    border-radius: 0;
+    background: rgba(178, 73, 31, 0.04);
+    height: 52px;
     min-width: 0;
     width: 100%;
     flex: 1;
-    aspect-ratio: 1;
-    line-height: 24px;
+    line-height: 1;
+    box-shadow: none;
+    outline: none;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+
+  hanko-auth .hanko_passcodeDigitWrapper .hanko_input.hanko_input:focus {
+    border-bottom-color: var(--color-action-primary);
+    background: rgba(178, 73, 31, 0.08);
   }
 
   /* Passcode footer — 24px gap from digits (Paper H4X-0) */
@@ -727,9 +738,9 @@ hanko-auth,
     line-height: 1.4;
   }
 
-  /* Red digit borders when error visible */
-  hanko-auth .hanko_content:has(.hanko_errorBox:not([hidden])) .hanko_passcodeDigitWrapper .hanko_input {
-    border-color: #c2182b;
+  /* Red digit underline when error visible */
+  hanko-auth .hanko_content:has(.hanko_errorBox:not([hidden])) .hanko_passcodeDigitWrapper .hanko_input.hanko_input {
+    border-bottom-color: #c2182b;
   }
 
   /* --- Notice state (resend code confirmation) --- */
@@ -755,6 +766,52 @@ hanko-auth,
     font-size: 13px;
     line-height: 1.4;
   }
+
+/* ====================================================================== */
+/* Firefox < 121 / no :has() — graceful degradation for Hanko auth        */
+/* Without :has(), the passcode view layout relies on these base rules.   */
+/* The email-input view also works correctly with these because both       */
+/* views naturally stack vertically.                                       */
+/* ====================================================================== */
+@supports not selector(:has(*)) {
+  /* Content: always flex column (safe for both email and passcode views) */
+  hanko-auth .hanko_content {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Form list: column direction (safe for both views) */
+  hanko-auth .hanko_ul {
+    flex-direction: column;
+  }
+
+  /* Passcode li: full width when inside the column layout */
+  hanko-auth .hanko_li {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  /* Consistent footer spacing */
+  hanko-auth .hanko_footer {
+    padding-top: 24px;
+  }
+
+  /* Passcode digits — underscore style (mirrors :has()-gated rules above) */
+  hanko-auth .hanko_passcodeDigitWrapper .hanko_input.hanko_input {
+    border: none;
+    border-bottom: 2px solid #b8a99a;
+    border-radius: 0;
+    background: rgba(178, 73, 31, 0.04);
+    box-shadow: none;
+    height: 52px;
+    aspect-ratio: unset;
+  }
+
+  /* Hide email label on passcode view */
+  hanko-auth .hanko_passcodeInputWrapper ~ .hanko_inputWrapper::before {
+    display: none;
+  }
+}
 
 /* ====================================================================== */
 /* App-owned shared classes (back inside @layer)                           */

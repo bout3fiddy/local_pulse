@@ -23,12 +23,12 @@ from uuid import uuid4
 import aiofiles
 from asyncpg import Pool
 
-from local_pulse.ingestion.api.enrichment_poller import EnrichmentPoller
+from local_pulse.ingestion.api.enrichment_poller import wait_for_enrichment
 from local_pulse.ingestion.core.combined_processor import CombinedProcessor
 from local_pulse.ingestion.core.database import get_database_pool
 from local_pulse.ingestion.core.poster_media_repository import (
     PosterMediaInsert,
-    PosterMediaRepository,
+    insert_poster_media,
 )
 from local_pulse.ingestion.core.storage_utils import validate_destination_key
 from local_pulse.ingestion.core.types import UploadCommand, UploadResult, ValidatedMedia
@@ -38,7 +38,6 @@ from local_pulse.ingestion.core.video_processor import (
     probe_video_metadata,
     transcode_video,
 )
-from local_pulse.shared.database import register_pgvector
 from local_pulse.shared.settings import settings
 from local_pulse.shared.status_constants import (
     DRAFT_READY_POSTER_STATUSES,
@@ -357,23 +356,15 @@ async def _process_additional_media(
 # =============================================================================
 
 
-def _is_local_mode() -> bool:
-    env_value = os.getenv("LOCAL_MODE", "").strip().lower()
-    if env_value:
-        return env_value in {"1", "true", "yes", "on"}
-    return settings.local_mode
-
-
 async def _poll_enrichment_if_local_mode(
     poster_id: str, event_title: str | None, venue_name: str | None
 ) -> _EnrichmentOutcome:
     """Poll for enrichment completion in LOCAL_MODE."""
-    if not _is_local_mode():
+    if not settings.local_mode:
         return _EnrichmentOutcome(event_title=event_title, venue_name=venue_name)
 
     db_pool = await get_database_pool()
-    poller = EnrichmentPoller(db_pool)
-    enrichment_result = await poller.wait_for_completion(poster_id)
+    enrichment_result = await wait_for_enrichment(db_pool, poster_id)
 
     if enrichment_result.completed:
         logger.info(
@@ -402,7 +393,6 @@ async def _mark_draft_status(
     """Update poster_drafts.status/error_message/metadata for background processing."""
     db_pool = await get_database_pool()
     async with db_pool.acquire() as conn:
-        await register_pgvector(conn)
         await conn.execute(
             """
             UPDATE poster_drafts
@@ -484,8 +474,7 @@ class UploadService:
 
             # --- Persist poster media rows ---
             if all_media_items:
-                poster_media_repo = PosterMediaRepository(self._db_pool)
-                await poster_media_repo.insert_media(all_media_items)
+                await insert_poster_media(self._db_pool, all_media_items)
 
             # --- Enrichment polling ---
             result = primary_outcome.result

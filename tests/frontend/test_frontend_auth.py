@@ -1,13 +1,18 @@
 """Tests for frontend auth helpers."""
 
+import os
 from unittest.mock import AsyncMock
+
+os.environ.setdefault("DATABASE_URL", "postgresql://user:pass@localhost:5432/localpulse")
 
 import pytest
 from fastapi import HTTPException
 
 from local_pulse.public_runtime.api import auth as frontend_auth
+from local_pulse.shared.cli.tokens import CliPrincipal, CLITokenAuthError
 
 AUTH_HEADER = "Bearer test-token"
+CLI_AUTH_HEADER = "Bearer lp_cli_00000000-0000-0000-0000-000000000000_secret"
 MIXED_CASE_EMAIL = "User@Example.com"
 
 
@@ -132,3 +137,95 @@ async def test_get_optional_user_email_handles_http_exception(
 
     assert result is None
     assert "Optional auth rejected token" in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# CLI token path
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_verify_auth_token_accepts_cli_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    principal = CliPrincipal(
+        user_id="uid", user_email="cli@example.com", token_id="tid", scope="write"
+    )
+    monkeypatch.setattr(
+        frontend_auth,
+        "authenticate_cli_bearer_token",
+        AsyncMock(return_value=principal),
+    )
+    mock_pool = object()
+    monkeypatch.setattr(frontend_auth.db, "pool", mock_pool)
+
+    email = await frontend_auth.verify_auth_token(CLI_AUTH_HEADER)
+
+    assert email == "cli@example.com"
+
+
+@pytest.mark.asyncio
+async def test_verify_auth_token_rejects_expired_cli_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        frontend_auth,
+        "authenticate_cli_bearer_token",
+        AsyncMock(side_effect=CLITokenAuthError("Token expired")),
+    )
+    mock_pool = object()
+    monkeypatch.setattr(frontend_auth.db, "pool", mock_pool)
+
+    with pytest.raises(HTTPException) as exc_info:
+        await frontend_auth.verify_auth_token(CLI_AUTH_HEADER)
+
+    assert exc_info.value.status_code == 401
+    assert "Token expired" in exc_info.value.detail
+
+
+@pytest.mark.asyncio
+async def test_verify_auth_token_cli_requires_db_pool(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(frontend_auth.db, "pool", None)
+
+    with pytest.raises(HTTPException) as exc_info:
+        await frontend_auth.verify_auth_token(CLI_AUTH_HEADER)
+
+    assert exc_info.value.status_code == 500
+    assert exc_info.value.detail == "Database unavailable"
+
+
+@pytest.mark.asyncio
+async def test_get_optional_user_email_accepts_cli_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    principal = CliPrincipal(
+        user_id="uid", user_email="cli@example.com", token_id="tid", scope="write"
+    )
+    monkeypatch.setattr(
+        frontend_auth,
+        "authenticate_cli_bearer_token",
+        AsyncMock(return_value=principal),
+    )
+    mock_pool = object()
+    monkeypatch.setattr(frontend_auth.db, "pool", mock_pool)
+
+    result = await frontend_auth.get_optional_user_email(CLI_AUTH_HEADER)
+
+    assert result == "cli@example.com"
+
+
+@pytest.mark.asyncio
+async def test_get_optional_user_email_returns_none_for_bad_cli_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        frontend_auth,
+        "authenticate_cli_bearer_token",
+        AsyncMock(side_effect=CLITokenAuthError("Token expired")),
+    )
+    mock_pool = object()
+    monkeypatch.setattr(frontend_auth.db, "pool", mock_pool)
+
+    result = await frontend_auth.get_optional_user_email(CLI_AUTH_HEADER)
+
+    assert result is None

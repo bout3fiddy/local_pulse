@@ -103,8 +103,7 @@ async def _ensure_ready() -> None:
     except Exception:
         # Clean up the local worker to avoid leaking the DB pool.
         try:
-            if worker._db_pool_manager:
-                await worker._db_pool_manager.close()
+            await worker.cleanup_db_pool()
         except Exception:
             logger.debug("Worker cleanup on init failure", exc_info=True)
         raise
@@ -130,9 +129,7 @@ async def _teardown() -> None:
     if _worker:
         try:
             # Bypass worker.shutdown() which tries to stop the runtime again.
-            if _worker._db_pool_manager:
-                await _worker._db_pool_manager.close()
-                _worker._db_pool_manager = None
+            await _worker.cleanup_db_pool()
         except Exception:
             logger.debug("Worker teardown error", exc_info=True)
         _worker = None

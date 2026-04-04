@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
-from local_pulse.public_runtime.models import Entity, Event, EventDetail, Poster
+from local_pulse.public_runtime.models import Entity, Event, EventDetail, Poster, PosterMedia
 from local_pulse.public_runtime.services.seo_metadata_service import build_event_page_metadata
 
 
@@ -110,3 +110,60 @@ def test_build_event_page_metadata_prefers_google_places_venue_fields() -> None:
     assert json_ld["location"]["address"] == "Main Street 1, Amsterdam"
     assert json_ld["location"]["url"] == "https://maps.example/club-local"
     assert json_ld["offers"][0]["url"] == "https://tickets.primary/show"
+
+
+def test_build_event_page_metadata_includes_image_dimensions_from_poster_media() -> None:
+    """Regression: og:image:width/height must be emitted for social-media previews."""
+    media = PosterMedia(
+        id="media-1",
+        poster_id="poster-1",
+        media_type="image/jpeg",
+        is_primary=True,
+        width=1024,
+        height=683,
+    )
+    detail = EventDetail(
+        poster=Poster(
+            poster_id="poster-1",
+            file_path="posters/one.jpg",
+            status="compiled",
+        ),
+        event=Event(
+            event_id="event-1",
+            title="Test Event",
+            event_datetime=datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc),
+            location="Amsterdam",
+        ),
+        performers=[],
+        venue=None,
+        poster_url="https://cdn.test/poster.jpg",
+        poster_media=[media],
+    )
+    metadata = build_event_page_metadata(detail)
+
+    assert metadata["image_width"] == 1024
+    assert metadata["image_height"] == 683
+
+
+def test_build_event_page_metadata_no_dimensions_without_poster_media() -> None:
+    detail = EventDetail(
+        poster=Poster(
+            poster_id="poster-1",
+            file_path="posters/one.jpg",
+            status="compiled",
+        ),
+        event=Event(
+            event_id="event-1",
+            title="Test Event",
+            event_datetime=datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc),
+            location="Amsterdam",
+        ),
+        performers=[],
+        venue=None,
+        poster_url="https://cdn.test/poster.jpg",
+        poster_media=[],
+    )
+    metadata = build_event_page_metadata(detail)
+
+    assert metadata["image_width"] is None
+    assert metadata["image_height"] is None

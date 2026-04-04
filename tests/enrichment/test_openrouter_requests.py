@@ -12,8 +12,6 @@ import requests
 
 from local_pulse.integrations.openrouter.client import OpenRouterAPIError, OpenRouterClient, ParsedResponse
 from local_pulse.pipeline.metrics.cost_calculator_core import CostCalculationError
-from local_pulse.shared.constants import HTTP_OK
-
 API_KEY = "openrouter-key"
 MODEL_NAME = "openrouter-model"
 QUERY = "Hello"
@@ -79,7 +77,7 @@ async def test_generate_text_async_returns_empty_for_blank_query() -> None:
 def test_make_request_retries_on_retryable_status() -> None:
     client = _build_client()
     bad_response = DummyResponse(status_code=RETRY_STATUS, text="rate limit")
-    good_response = DummyResponse(status_code=HTTP_OK, text="", payload=SIMILAR_RESPONSE)
+    good_response = DummyResponse(status_code=200, text="", payload=SIMILAR_RESPONSE)
     client._session.post = MagicMock(side_effect=[bad_response, good_response])
     client._sleep_with_backoff = MagicMock()
 
@@ -92,8 +90,8 @@ def test_make_request_retries_on_retryable_status() -> None:
 def test_make_request_retries_on_invalid_json() -> None:
     client = _build_client()
     json_error = json.JSONDecodeError("bad", JSON_DOC, JSON_POS)
-    bad_response = DummyResponse(status_code=HTTP_OK, text="", json_exc=json_error)
-    good_response = DummyResponse(status_code=HTTP_OK, text="", payload=SIMILAR_RESPONSE)
+    bad_response = DummyResponse(status_code=200, text="", json_exc=json_error)
+    good_response = DummyResponse(status_code=200, text="", payload=SIMILAR_RESPONSE)
     client._session.post = MagicMock(side_effect=[bad_response, good_response])
     client._sleep_with_backoff = MagicMock()
 
@@ -105,7 +103,7 @@ def test_make_request_retries_on_invalid_json() -> None:
 
 def test_make_request_retries_on_timeout() -> None:
     client = _build_client()
-    good_response = DummyResponse(status_code=HTTP_OK, text="", payload=SIMILAR_RESPONSE)
+    good_response = DummyResponse(status_code=200, text="", payload=SIMILAR_RESPONSE)
     client._session.post = MagicMock(
         side_effect=[requests.exceptions.Timeout("timeout"), good_response]
     )
@@ -132,7 +130,7 @@ def test_make_request_raises_on_request_exception() -> None:
 def test_make_multimodal_request_retries_on_status() -> None:
     client = _build_client()
     bad_response = DummyResponse(status_code=RETRY_STATUS, text="retry")
-    good_response = DummyResponse(status_code=HTTP_OK, text="", payload=SIMILAR_RESPONSE)
+    good_response = DummyResponse(status_code=200, text="", payload=SIMILAR_RESPONSE)
     client._session.post = MagicMock(side_effect=[bad_response, good_response])
     client._sleep_with_backoff = MagicMock()
 
@@ -145,8 +143,8 @@ def test_make_multimodal_request_retries_on_status() -> None:
 def test_make_multimodal_request_retries_on_invalid_json() -> None:
     client = _build_client()
     json_error = json.JSONDecodeError("bad", JSON_DOC, JSON_POS)
-    bad_response = DummyResponse(status_code=HTTP_OK, text="", json_exc=json_error)
-    good_response = DummyResponse(status_code=HTTP_OK, text="", payload=SIMILAR_RESPONSE)
+    bad_response = DummyResponse(status_code=200, text="", json_exc=json_error)
+    good_response = DummyResponse(status_code=200, text="", payload=SIMILAR_RESPONSE)
     client._session.post = MagicMock(side_effect=[bad_response, good_response])
     client._sleep_with_backoff = MagicMock()
 
@@ -158,7 +156,7 @@ def test_make_multimodal_request_retries_on_invalid_json() -> None:
 
 def test_make_multimodal_request_retries_on_timeout() -> None:
     client = _build_client()
-    good_response = DummyResponse(status_code=HTTP_OK, text="", payload=SIMILAR_RESPONSE)
+    good_response = DummyResponse(status_code=200, text="", payload=SIMILAR_RESPONSE)
     client._session.post = MagicMock(
         side_effect=[requests.exceptions.Timeout("timeout"), good_response]
     )
@@ -182,7 +180,7 @@ def test_make_multimodal_request_raises_on_request_exception() -> None:
 async def test_make_request_async_retries_on_status() -> None:
     client = _build_client()
     bad_response = DummyResponse(status_code=RETRY_STATUS, text="retry")
-    good_response = DummyResponse(status_code=HTTP_OK, text="", payload=SIMILAR_RESPONSE)
+    good_response = DummyResponse(status_code=200, text="", payload=SIMILAR_RESPONSE)
     client._sleep_with_backoff_async = AsyncMock()
 
     async_client = DummyAsyncClient([bad_response, good_response])
@@ -196,8 +194,8 @@ async def test_make_request_async_retries_on_status() -> None:
 @pytest.mark.asyncio
 async def test_make_request_async_retries_on_invalid_json() -> None:
     client = _build_client()
-    bad_response = DummyResponse(status_code=HTTP_OK, text="", json_exc=ValueError("bad"))
-    good_response = DummyResponse(status_code=HTTP_OK, text="", payload=SIMILAR_RESPONSE)
+    bad_response = DummyResponse(status_code=200, text="", json_exc=ValueError("bad"))
+    good_response = DummyResponse(status_code=200, text="", payload=SIMILAR_RESPONSE)
     client._sleep_with_backoff_async = AsyncMock()
 
     async_client = DummyAsyncClient([bad_response, good_response])
@@ -211,7 +209,7 @@ async def test_make_request_async_retries_on_invalid_json() -> None:
 @pytest.mark.asyncio
 async def test_make_request_async_retries_on_timeout() -> None:
     client = _build_client()
-    good_response = DummyResponse(status_code=HTTP_OK, text="", payload=SIMILAR_RESPONSE)
+    good_response = DummyResponse(status_code=200, text="", payload=SIMILAR_RESPONSE)
     client._sleep_with_backoff_async = AsyncMock()
 
     async_client = DummyAsyncClient([httpx.TimeoutException("timeout"), good_response])
@@ -246,7 +244,10 @@ def test_track_cost_raises_on_cost_calculation_error() -> None:
     )
 
     with pytest.raises(CostCalculationError):
-        client._track_cost(parsed, None, TEMPERATURE, None, None, None)
+        client._track_cost_common(
+            parsed, None, TEMPERATURE, None, None, None,
+            operation="generate_text", images=0,
+        )
 
 
 def test_track_multimodal_cost_raises_on_cost_calculation_error() -> None:
@@ -263,4 +264,7 @@ def test_track_multimodal_cost_raises_on_cost_calculation_error() -> None:
     )
 
     with pytest.raises(CostCalculationError):
-        client._track_multimodal_cost(parsed, None, TEMPERATURE, None, None, None)
+        client._track_cost_common(
+            parsed, None, TEMPERATURE, None, None, None,
+            operation="multimodal_vision", images=1,
+        )

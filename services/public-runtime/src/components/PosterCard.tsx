@@ -13,6 +13,7 @@ interface PosterCardProps {
   onHover?: (event: EventSummary) => void;
   onCalendarClick?: (event: EventSummary) => void;
   hidden?: boolean;
+  eager?: boolean;
 }
 
 function normalizeTextForComparison(value: string | null | undefined): string {
@@ -122,6 +123,7 @@ function PosterCard(props: PosterCardProps) {
         event={props.event}
         showLikeButton
         showCityBadge={false}
+        eager={props.eager}
       />
 
       <div class="poster-card-accent" />

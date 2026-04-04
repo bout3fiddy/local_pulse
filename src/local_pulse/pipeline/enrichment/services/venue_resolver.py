@@ -17,25 +17,17 @@ Design Principles:
 """
 
 import logging
-from dataclasses import dataclass
 from typing import Any
 
 import asyncpg
 
-from local_pulse.pipeline.enrichment.protocols import (
-    PlacesExtractorProtocol,
-    VenueEntityStoreRequest,
-)
+from local_pulse.pipeline.enrichment.protocols import VenueEntityStoreRequest
 from local_pulse.pipeline.enrichment.repositories.venue_repository import VenueRepository
+from local_pulse.pipeline.enrichment.services import venue_storage_delegate
 from local_pulse.pipeline.enrichment.services.venue_finder import VenueFinder
 from local_pulse.pipeline.enrichment.services.venue_name_normalizer import VenueNameNormalizer
 from local_pulse.pipeline.enrichment.services.venue_provider_policy import (
     VenueProviderIdentityPolicy,
-)
-from local_pulse.pipeline.enrichment.services.venue_storage_delegate import (
-    GENERIC_VENUE_WORDS,
-    VENUE_ARTICLES,
-    VenueStorageDelegate,
 )
 
 logger = logging.getLogger(__name__)
@@ -80,15 +72,6 @@ INSERT INTO entities (
 """
 
 
-@dataclass
-class VenueResolutionResult:
-    """Result of venue resolution attempt."""
-
-    venue_entity: dict[str, Any] | None
-    venue_data: dict[str, Any] | None  # Provider-specific venue data
-    source: str  # "vision", "fallback", "cache"
-
-
 class VenueResolver:
     """
     Service for finding and storing venue entities.
@@ -104,7 +87,6 @@ class VenueResolver:
     def __init__(
         self,
         db_pool: asyncpg.Pool | None,
-        places_extractor: PlacesExtractorProtocol | None = None,
         repository: VenueRepository | None = None,
         finder: VenueFinder | None = None,
         normalizer: VenueNameNormalizer | None = None,
@@ -113,21 +95,15 @@ class VenueResolver:
         Initialize venue resolver.
 
         @param db_pool: Database connection pool
-        @param places_extractor: Venue lookup extractor (optional)
+        @param repository: VenueRepository instance (optional, creates default)
         @param finder: VenueFinder instance for venue finding (optional, creates default)
         @param normalizer: VenueNameNormalizer instance (optional, creates default)
         """
         self._db_pool = db_pool
         self._repository = repository or (VenueRepository(db_pool) if db_pool else None)
-        self.places_extractor = places_extractor
         self._finder = finder or VenueFinder()
         self._normalizer = normalizer or VenueNameNormalizer()
         self._provider_policy = VenueProviderIdentityPolicy()
-        self._storage_delegate = VenueStorageDelegate(
-            venue_articles=VENUE_ARTICLES,
-            generic_venue_words=GENERIC_VENUE_WORDS,
-            provider_policy=self._provider_policy,
-        )
 
     # =========================================================================
     # Database Helper Methods - DRY pattern for DB operations
@@ -201,7 +177,7 @@ class VenueResolver:
         location_hint: str | None,
     ) -> dict[str, Any] | None:
         """
-        Fallback venue extraction when vision analysis doesn't find a venue.
+        Fallback venue extraction when organizer agent analysis doesn't find a venue.
 
         Delegates to VenueFinder for the actual extraction logic.
 
@@ -276,7 +252,7 @@ class VenueResolver:
         venue_entity: dict[str, Any],
         venue_data: dict[str, Any] | str | None,
     ) -> tuple[dict[str, Any] | None, str, str | None]:
-        return self._storage_delegate.prepare_venue_storage(
+        return venue_storage_delegate.prepare_venue_storage(
             venue_entity=venue_entity,
             venue_data=venue_data,
         )
@@ -321,17 +297,6 @@ class VenueResolver:
                 location_hint=location_hint,
                 conn=conn,
             )
-
-    def _determine_venue_name(
-        self, venue_entity: dict[str, Any], venue_data: dict[str, Any] | None
-    ) -> str:
-        """Determine the canonical venue name from entity or resolved data."""
-        return self._storage_delegate.determine_venue_name(venue_entity, venue_data)
-
-    def _normalize_venue_data(
-        self, venue_data: dict[str, Any] | str | None
-    ) -> dict[str, Any] | None:
-        return self._storage_delegate.normalize_venue_data(venue_data)
 
     async def _delete_existing_venue_entities(
         self,
@@ -471,7 +436,7 @@ class VenueResolver:
 
         Uses first-word matching for fuzzy venue name matching.
         """
-        return await self._storage_delegate.get_cached_venue_data(
+        return await venue_storage_delegate.get_cached_venue_data(
             venue_name=venue_name,
             venue_data_json=venue_data_json,
             location_hint=location_hint,
@@ -479,6 +444,7 @@ class VenueResolver:
             conn=conn,
             fetch_one=self._fetch_one,
             current_provider=self._get_provider_value(),
+            provider_policy=self._provider_policy,
         )
 
     # =========================================================================
@@ -486,9 +452,9 @@ class VenueResolver:
     # =========================================================================
 
     def _get_provider_value(self) -> str | None:
-        """Return provider identifier from extractor if available."""
-        return self._provider_policy.get_provider_value(self.places_extractor)
+        """Return provider identifier (always None; external lookup is disabled)."""
+        return None
 
     def _get_provider_label(self) -> str:
         """Human-readable provider label for logs."""
-        return self._provider_policy.get_provider_label(self.places_extractor)
+        return "venue lookup"

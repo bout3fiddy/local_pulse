@@ -10,7 +10,7 @@ Critical Components:
     - Properties: is_venue, is_musical, is_performer for routing logic
 
 Used By:
-    - Stage 2 (Vision): apps/vision_worker/vision_processor.py
+    - Stage 2 (Organizer Agent): apps/vision_worker/organizer_agent_processor.py
     - Stage 3 (Enrichment): src/local_pulse/enrichment_worker/main.py
     - Stage 3 (Orchestrator): apps/de_onderbuik/enrichment/orchestrator.py
     - Frontend: src/local_pulse/public_runtime/database.py
@@ -162,7 +162,7 @@ class EntityType(str, Enum):
             <EntityType.MUSICAL_PERFORMER: 'musical_performer'>
 
         @type raw_type: str
-        @param raw_type: Raw entity type string from vision/enrichment
+        @param raw_type: Raw entity type string from organizer agent/enrichment
 
         @rtype: EntityType
         @return: Normalized EntityType enum value

@@ -3,7 +3,7 @@ Date Parser Service - Unified date parsing utilities for enrichment pipeline.
 
 Consolidates duplicate date parsing logic from:
 - event_repository.py (~60 lines)
-- search_blob_extractor.py (~60 lines)
+- search_blob.py (~60 lines)
 - pre_enrichment.py (~95 lines - duplicate of event_repository)
 
 Total reduction: ~155 lines of duplicated code → single source of truth.
@@ -23,7 +23,7 @@ from typing import Any
 from dateutil import parser as dateutil_parser
 from dateutil.parser import ParserError
 
-from local_pulse.shared.constants import MONTHFIRST_REGIONS, UNKNOWN_REGION
+from local_pulse.shared.enrichment_constants import MONTHFIRST_REGIONS, UNKNOWN_REGION
 from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -96,7 +96,7 @@ def normalize_to_next_occurrence(
     - Dec 5, 2025 → Dec 5, 2026 (past date, normalize to next occurrence)
     - Jan 2, 2025 → Jan 2, 2026 (past date, normalize to next occurrence)
 
-    @param event_datetime: The datetime extracted from vision analysis
+    @param event_datetime: The datetime extracted from organizer agent analysis
     @type event_datetime: datetime
     @param reference_date: The reference date (defaults to today in UTC)
     @type reference_date: Optional[date]
@@ -116,8 +116,10 @@ def normalize_to_next_occurrence(
     # If the extracted date is in the future, trust the LLM's year extraction
     if event_date >= reference_date:
         logger.debug(
-            f"📅 Date {event_date} → keeping year {event_datetime.year} "
-            f"(LLM extracted future date, ref: {reference_date})"
+            "Date %s -> keeping year %s (LLM extracted future date, ref: %s)",
+            event_date,
+            event_datetime.year,
+            reference_date,
         )
         return event_datetime
 
@@ -136,14 +138,22 @@ def normalize_to_next_occurrence(
     if this_year_date >= reference_date:
         target_year = reference_date.year
         logger.debug(
-            f"📅 Date {event_date} → {month}/{day}/{target_year} "
-            f"(normalized to next occurrence this year, ref: {reference_date})"
+            "Date %s -> %s/%s/%s (normalized to next occurrence this year, ref: %s)",
+            event_date,
+            month,
+            day,
+            target_year,
+            reference_date,
         )
     else:
         target_year = reference_date.year + 1
         logger.info(
-            f"📅 Date {event_date} → {month}/{day}/{target_year} "
-            f"(normalized to next occurrence next year, ref: {reference_date})"
+            "Date %s -> %s/%s/%s (normalized to next occurrence next year, ref: %s)",
+            event_date,
+            month,
+            day,
+            target_year,
+            reference_date,
         )
 
     # Build the corrected datetime preserving the original timezone
@@ -192,7 +202,7 @@ def parse_date_to_iso(
     dayfirst = _resolve_dayfirst(region)
     dt = safe_date_parse(date_str, fuzzy=True, dayfirst=dayfirst)
     if dt is None:
-        logger.debug(f"Could not parse date '{date_str}'")
+        logger.debug("Could not parse date '%s'", date_str)
         return None
 
     if time_str:
@@ -361,7 +371,7 @@ def parse_event_datetime(
     """
     Parse event_datetime from event dict.
 
-    Handles both 'datetime' (from vision prompt) and 'event_datetime' (from DB).
+    Handles both 'datetime' (from organizer agent prompt) and 'event_datetime' (from DB).
     Only normalizes to next occurrence when the event is marked as recurring.
 
     @param event: Event dict with 'datetime' or 'event_datetime' key
@@ -379,12 +389,12 @@ def parse_event_datetime(
     if isinstance(event_datetime, str):
         parsed = safe_isoparse(event_datetime)
         if parsed is None:
-            logger.warning(f"Failed to parse event_datetime: {event_datetime}")
+            logger.warning("Failed to parse event_datetime: %s", event_datetime)
             return None
     elif isinstance(event_datetime, datetime):
         parsed = event_datetime
     else:
-        logger.warning(f"event_datetime is unexpected type: {type(event_datetime)}")
+        logger.warning("event_datetime is unexpected type: %s", type(event_datetime))
         return None
 
     if event.get("is_recurring") or event.get("recurrence_pattern"):
@@ -424,7 +434,7 @@ def parse_event_datetimes(
             if isinstance(dt_str, str):
                 dt = safe_isoparse(dt_str)
                 if dt is None:
-                    logger.warning(f"Failed to parse datetime in array: {dt_str}")
+                    logger.warning("Failed to parse datetime in array: %s", dt_str)
                     continue
             else:
                 dt = dt_str
@@ -446,7 +456,6 @@ def parse_event_datetimes(
 # Export all functions
 __all__ = [
     "safe_date_parse",
-    "safe_isoparse",
     "normalize_to_next_occurrence",
     "parse_date_to_iso",
     "parse_multi_day_dates",

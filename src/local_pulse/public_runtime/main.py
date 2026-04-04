@@ -20,6 +20,7 @@ from starlette.responses import FileResponse, Response
 
 from local_pulse.public_runtime.api import (
     auth_routes,
+    cli_edit_routes,
     cli_read_routes,
     cli_token_routes,
     draft_routes,
@@ -172,6 +173,7 @@ app.include_router(static_routes.router)
 app.include_router(poster_routes.router)
 app.include_router(auth_routes.router)
 app.include_router(user_routes.router)
+app.include_router(cli_edit_routes.router)
 app.include_router(cli_read_routes.router)
 app.include_router(cli_token_routes.router)
 app.include_router(draft_routes.router)
@@ -241,7 +243,49 @@ def _frontend_service_worker_response(file_path: Path) -> Response:
     return response
 
 
-def _build_homepage_head_snippet() -> str:
+# Keep in sync with services/public-runtime/src/utils/imageSources.ts
+# (DEFAULT_GRID_WIDTHS and GRID_SIZES constants).
+_LCP_DERIVATIVE_WIDTHS = [320, 480, 640]
+_LCP_IMAGE_SIZES = (
+    "(min-width: 1536px) 18vw, (min-width: 1280px) 22vw, "
+    "(min-width: 1024px) 30vw, (min-width: 640px) 45vw, 90vw"
+)
+
+
+def _build_lcp_preload_tag(poster_url: str) -> str:
+    """Build a responsive <link rel="preload"> tag for the LCP poster image.
+
+    Uses ``imagesrcset`` / ``imagesizes`` so the browser picks the correct
+    derivative width for the device viewport and DPR, matching the ``<img>``
+    srcset produced by ``buildPosterGridSources()`` on the client.
+    """
+    try:
+        parsed = urlparse(poster_url)
+        path = Path(parsed.path)
+        stem = path.stem
+        parent = str(path.parent)
+        origin = f"{parsed.scheme}://{parsed.netloc}"
+
+        srcset_parts: list[str] = []
+        for w in _LCP_DERIVATIVE_WIDTHS:
+            derivative = f"{parent}/derivatives/{w}/{stem}.webp"
+            srcset_parts.append(f"{origin}{derivative} {w}w")
+
+        imagesrcset = html.escape(", ".join(srcset_parts), quote=True)
+        imagesizes = html.escape(_LCP_IMAGE_SIZES, quote=True)
+        return (
+            f'<link rel="preload" as="image" '
+            f'imagesrcset="{imagesrcset}" '
+            f'imagesizes="{imagesizes}" '
+            f'fetchpriority="high" />'
+        )
+    except Exception:
+        # Fallback: single-URL preload with the original poster URL.
+        escaped = html.escape(poster_url, quote=True)
+        return f'<link rel="preload" as="image" href="{escaped}" fetchpriority="high" />'
+
+
+def _build_homepage_head_snippet(lcp_preload_tag: str | None = None) -> str:
     homepage_url = settings.site_url.rstrip("/") + "/"
     escaped_homepage_url = html.escape(homepage_url, quote=True)
     website_json_ld = json.dumps(
@@ -260,26 +304,37 @@ def _build_homepage_head_snippet() -> str:
         ensure_ascii=False,
     )
     escaped_website_json_ld = seo_routes.escape_json_ld_for_script_tag(website_json_ld)
-    return "\n".join(
-        [
-            f'<link rel="canonical" href="{escaped_homepage_url}" />',
-            '<meta property="og:type" content="website" />',
-            '<meta property="og:site_name" content="Local Pulse" />',
-            '<meta property="og:title" content="Local Pulse — Discover Local Events" />',
-            (
-                '<meta property="og:description" '
-                'content="Discover local events, concerts, and cultural happenings" />'
-            ),
-            f'<meta property="og:url" content="{escaped_homepage_url}" />',
-            '<meta name="twitter:card" content="summary" />',
-            '<meta name="twitter:title" content="Local Pulse — Discover Local Events" />',
-            (
-                '<meta name="twitter:description" '
-                'content="Discover local events, concerts, and cultural happenings" />'
-            ),
-            f'<script type="application/ld+json">{escaped_website_json_ld}</script>',
-        ]
-    )
+    tags = [
+        f'<link rel="canonical" href="{escaped_homepage_url}" />',
+        '<meta property="og:type" content="website" />',
+        '<meta property="og:site_name" content="Local Pulse" />',
+        '<meta property="og:title" content="Local Pulse — Discover Local Events" />',
+        (
+            '<meta property="og:description" '
+            'content="Discover local events, concerts, and cultural happenings" />'
+        ),
+        f'<meta property="og:url" content="{escaped_homepage_url}" />',
+        '<meta name="twitter:card" content="summary" />',
+        '<meta name="twitter:title" content="Local Pulse — Discover Local Events" />',
+        (
+            '<meta name="twitter:description" '
+            'content="Discover local events, concerts, and cultural happenings" />'
+        ),
+        f'<script type="application/ld+json">{escaped_website_json_ld}</script>',
+    ]
+    if lcp_preload_tag:
+        tags.insert(0, lcp_preload_tag)
+    # Preconnect to auth provider so session validation starts faster.
+    # use-credentials: the Hanko SDK sends session cookies cross-origin
+    # (credentials: 'include'), which requires a credentialed CORS socket.
+    hanko_origin = _origin_from_url(settings.hanko_api_url)
+    if hanko_origin:
+        escaped_origin = html.escape(hanko_origin, quote=True)
+        tags.insert(
+            0,
+            f'<link rel="preconnect" href="{escaped_origin}" crossorigin="use-credentials" />',
+        )
+    return "\n".join(tags)
 
 
 @app.get("/", include_in_schema=False)
@@ -288,9 +343,13 @@ async def frontend_root() -> Response:
     index_path = dist_dir / FRONTEND_INDEX_FILENAME
     if not index_path.is_file():
         raise HTTPException(status_code=404, detail="Frontend asset not found")
+    lcp_preload_tag: str | None = None
+    first_poster_url = await db.get_first_poster_url()
+    if first_poster_url:
+        lcp_preload_tag = _build_lcp_preload_tag(first_poster_url)
     page_html = seo_routes.render_frontend_index_with_head_snippet(
         index_path,
-        _build_homepage_head_snippet(),
+        _build_homepage_head_snippet(lcp_preload_tag=lcp_preload_tag),
         strip_baseline_seo=True,
     )
     response = HTMLResponse(content=page_html)
@@ -348,12 +407,12 @@ async def startup_event() -> None:
 
     In visual test mode, skips database connection and uses mock data.
     """
-    logger.info("🚀 Starting %s...", settings.app_name)
+    logger.info("Starting %s...", settings.app_name)
 
     if settings.visual_test_mode:
-        logger.info("🧪 VISUAL_TEST_MODE: Starting without database (mock data)")
+        logger.info("VISUAL_TEST_MODE: Starting without database (mock data)")
     else:
-        logger.info("📊 Database: %s", mask_database_url(settings.database_url))
+        logger.info("Database: %s", mask_database_url(settings.database_url))
 
     try:
         await db.connect()
@@ -361,20 +420,20 @@ async def startup_event() -> None:
             await verify_schema_current(db.pool, service_name="frontend")
         if _ingestion_startup is not None:
             await _ingestion_startup(db.pool)
-        logger.info("✅ Startup complete!")
+        logger.info("Startup complete")
     except Exception as exc:
-        logger.error("❌ Startup failed: %s", exc)
+        logger.error("Startup failed: %s", exc)
         raise
 
 
 @app.on_event("shutdown")
 async def shutdown_event() -> None:
     """Close database connection on shutdown."""
-    logger.info("🛑 Shutting down...")
+    logger.info("Shutting down...")
     if _ingestion_shutdown is not None:
         await _ingestion_shutdown()
     await db.disconnect()
-    logger.info("👋 Goodbye!")
+    logger.info("Shutdown complete")
 
 
 if __name__ == "__main__":

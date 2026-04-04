@@ -35,9 +35,10 @@ Design Principles:
 """
 
 import logging
+from contextlib import asynccontextmanager
 from uuid import UUID
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 
 from local_pulse.pipeline.enrichment.config import load_config
 from local_pulse.pipeline.enrichment.local_runner import LocalEnrichmentRunner
@@ -54,27 +55,19 @@ configure_logging()
 logger = logging.getLogger(__name__)
 API_SERVICE_NAME = "enrichment-worker"
 
+# Global instances
+_worker: EnrichmentWorker | None = None
+_runner: LocalEnrichmentRunner | None = None
+
 
 # =============================================================================
 # FastAPI Application
 # =============================================================================
 
 
-app = create_app(
-    title="Enrichment Pipeline API",
-    description="Multi-stage pipeline for poster enrichment: vision analysis, entity enrichment, and copywriting",
-    version="3.0.0",
-    service_name=API_SERVICE_NAME,
-)
-
-# Global instances
-_worker: EnrichmentWorker | None = None
-_runner: LocalEnrichmentRunner | None = None
-
-
-@app.on_event("startup")
-async def startup() -> None:
-    """Initialize the HTTP API service on startup."""
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Manage startup/shutdown lifecycle for the enrichment API."""
     global _worker, _runner
 
     logger.info("Initializing enrichment worker...")
@@ -86,21 +79,27 @@ async def startup() -> None:
 
     _runner = LocalEnrichmentRunner(worker.db_pool, worker.config)
     logger.info("Enrichment worker API ready (queue polling is owned by queue-worker)")
-
-
-@app.on_event("shutdown")
-async def shutdown() -> None:
-    """Cleanup on shutdown."""
-    global _worker, _runner
     try:
-        if _runner:
-            await _runner.runtime.close()
-    except Exception:
-        logger.warning("Failed to close runner runtime during shutdown", exc_info=True)
-    if _worker:
-        await _worker.shutdown()
-    _worker = None
-    _runner = None
+        yield
+    finally:
+        try:
+            if _runner:
+                await _runner.runtime.close()
+        except Exception:
+            logger.warning("Failed to close runner runtime during shutdown", exc_info=True)
+        if _worker:
+            await _worker.shutdown()
+        _worker = None
+        _runner = None
+
+
+app = create_app(
+    title="Enrichment Pipeline API",
+    description="Multi-stage pipeline for poster enrichment: vision analysis, entity enrichment, and copywriting",
+    version="3.0.0",
+    service_name=API_SERVICE_NAME,
+    lifespan=lifespan,
+)
 
 
 def get_worker() -> EnrichmentWorker:

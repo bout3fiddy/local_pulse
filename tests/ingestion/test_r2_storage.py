@@ -7,7 +7,7 @@ including initialization, file operations, and error handling.
 
 import os
 import tempfile
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 

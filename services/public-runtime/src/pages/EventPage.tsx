@@ -45,7 +45,7 @@ import DateBadge from "@/components/ui/DateBadge";
 import TodayBadge from "@/components/ui/TodayBadge";
 import { createTodayStatus } from "@/hooks/createTodayStatus";
 import PosterMediaGallery from "@/components/PosterMediaGallery";
-import ShareModal from "@/components/ShareModal";
+import { shareEventLink } from "@/utils/share";
 import CalendarModal from "@/components/CalendarModal";
 import LikeButton from "@/components/LikeButton";
 import { ErrorMessage, Spinner } from "@/components/ui";
@@ -70,6 +70,7 @@ import {
   extractSpotifyCanonicalUrl,
   detectEmbedPlatform,
   resolveToEmbedUrl,
+  mergeEmbedsForSave,
 } from "./eventPageEmbeds";
 import { useEventPageEditSession } from "./useEventPageEditSession";
 
@@ -148,21 +149,7 @@ function buildGoogleMapsSearchUrl(
 }
 
 function getEntityTypeLabel(entity: Entity): string {
-  if (entity.entity_type === "venue") return "Venue";
-  if (
-    entity.entity_type === "artist" ||
-    entity.entity_type === "musical_performer"
-  )
-    return "Artist";
-  if (entity.event_role) {
-    // Humanize: "musical_performer" → "Performer"
-    return entity.event_role
-      .replace(/_/g, " ")
-      .replace(/^\w/, (c) => c.toUpperCase());
-  }
-  return entity.entity_type
-    .replace(/_/g, " ")
-    .replace(/^\w/, (c) => c.toUpperCase());
+  return humanizeEntityRole(entity.event_role || entity.entity_type);
 }
 
 function humanizeEntityRole(role: string): string {
@@ -350,22 +337,20 @@ function EditableEmbed(props: {
       <div class="event-page-embed-toolbar">
         <button
           type="button"
-          class="event-page-btn-secondary"
-          style="height: 24px; padding: 0 8px; font-size: 10px; gap: 3px;"
+          class="event-page-embed-btn"
           onClick={() => {
             setEditing(true);
             setError(null);
           }}
         >
-          <span>Change</span>
+          Change
         </button>
         <button
           type="button"
-          class="event-page-btn-secondary"
-          style="height: 24px; padding: 0 8px; font-size: 10px; gap: 3px; color: #993006;"
+          class="event-page-embed-btn event-page-embed-btn--danger"
           onClick={() => props.onDelete(props.index)}
         >
-          <span>Remove</span>
+          Remove
         </button>
       </div>
       </Show>
@@ -732,6 +717,33 @@ function EntityRow(props: {
   );
 }
 
+/** Paste as plain text in contentEditable fields. */
+function handlePlainTextPaste(e: ClipboardEvent) {
+  e.preventDefault();
+  const text = e.clipboardData?.getData("text/plain") ?? "";
+  // Reject image-only pastes (screenshots) that carry no text
+  if (!text) return;
+  const sel = window.getSelection();
+  if (!sel?.rangeCount) return;
+  const range = sel.getRangeAt(0);
+  range.deleteContents();
+  range.insertNode(document.createTextNode(text));
+  range.collapse(false);
+  sel.removeAllRanges();
+  sel.addRange(range);
+  // Trigger input event so onInput handlers fire
+  (e.target as HTMLElement)?.dispatchEvent(
+    new Event("input", { bubbles: true }),
+  );
+}
+
+/** Block drag-and-drop of images/files into contentEditable fields */
+function handlePlainTextDrop(e: DragEvent) {
+  if (e.dataTransfer?.types.includes("Files")) {
+    e.preventDefault();
+  }
+}
+
 // ---- Entity Sheet (expanded entity detail) ----
 
 function EntitySheet(props: {
@@ -761,9 +773,11 @@ function EntitySheet(props: {
   /** Event-level embed URLs matched to this entity (fallback when entity enrichment is incomplete). */
   eventEmbedUrls?: Array<{ url: string; platform: string; context?: string }>;
   oembedAvatarUrl?: string | null;
+  /** Whether the embed was removed in a previous sheet session (persisted by parent). */
+  embedRemoved?: boolean;
+  /** Notify parent that the embed was removed (persists across sheet open/close). */
+  onEmbedRemoved?: () => void;
 }) {
-  const avatarUrl = () =>
-    getEntityAvatarUrl(props.entity) ?? props.oembedAvatarUrl ?? null;
   const location = () => getEntityLocation(props.entity);
   const typeLabel = () => getEntityTypeLabel(props.entity);
   const links = () => getEntitySocialLinks(props.entity);
@@ -828,12 +842,14 @@ function EntitySheet(props: {
   const editableDescription = () =>
     props.entity.description ?? description() ?? "";
   const [addingLink, setAddingLink] = createSignal(false);
-  // Entity embed edit state: null = use live data, object = overridden
+  // Entity embed edit state: null = use live data, object = overridden.
+  // Restore previous removal from parent-persisted flag so the embed
+  // stays hidden when the sheet is closed and reopened.
   const [embedOverride, setEmbedOverride] = createSignal<{
     removed: boolean;
     url?: string;
     platform?: string;
-  } | null>(null);
+  } | null>(props.embedRemoved ? { removed: true } : null);
   const [embedEditing, setEmbedEditing] = createSignal(false);
   const [embedInputValue, setEmbedInputValue] = createSignal("");
   const [embedInputError, setEmbedInputError] = createSignal<string | null>(null);
@@ -851,6 +867,8 @@ function EntitySheet(props: {
     // since setEmbedOverride synchronously invalidates spotifyEmbedUrl().
     const activeEmbed = spotifyEmbedUrl() ? "spotify" : "soundcloud";
     setEmbedOverride({ removed: true });
+    // Persist removal in parent so it survives sheet close/reopen.
+    props.onEmbedRemoved?.();
     // Only patch entity enrichment if the embed is entity-owned, not from
     // event-level fallback (eventEmbedUrls). Patching event-level data via
     // entity fields is a no-op that reverts after refetch.
@@ -955,6 +973,13 @@ function EntitySheet(props: {
     return null;
   };
 
+  // Lock background scroll while sheet is open
+  const prevOverflow = document.body.style.overflow;
+  document.body.style.overflow = "hidden";
+  onCleanup(() => {
+    document.body.style.overflow = prevOverflow;
+  });
+
   const handleOverlayClick = (e: MouseEvent) => {
     if (e.target === e.currentTarget) props.onClose();
   };
@@ -1016,6 +1041,8 @@ function EntitySheet(props: {
               contentEditable={!!props.isEditing}
               classList={{ "event-page-editable": !!props.isEditing }}
               data-placeholder="Role"
+              onPaste={handlePlainTextPaste}
+              onDrop={handlePlainTextDrop}
               onFocus={(e) => {
                 originalRoleRef = e.currentTarget.textContent ?? "";
               }}
@@ -1086,6 +1113,8 @@ function EntitySheet(props: {
               data-placeholder={
                 NAME_PLACEHOLDER_MAP[selectedType()] ?? `${selectedType()} name`
               }
+              onPaste={handlePlainTextPaste}
+              onDrop={handlePlainTextDrop}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
@@ -1123,6 +1152,8 @@ function EntitySheet(props: {
                 class="entity-sheet-description entity-sheet-description-editable"
                 contentEditable={true}
                 data-placeholder="Add a description..."
+                onPaste={handlePlainTextPaste}
+                onDrop={handlePlainTextDrop}
                 onFocus={(e) => {
                   originalEntityDescRef = e.currentTarget.innerText;
                 }}
@@ -1365,22 +1396,20 @@ function EntitySheet(props: {
                   <div class="event-page-embed-toolbar">
                     <button
                       type="button"
-                      class="event-page-btn-secondary"
-                      style="height: 24px; padding: 0 8px; font-size: 10px; gap: 3px;"
+                      class="event-page-embed-btn"
                       onClick={() => {
                         setEmbedEditing(true);
                         setEmbedInputError(null);
                       }}
                     >
-                      <span>Change</span>
+                      Change
                     </button>
                     <button
                       type="button"
-                      class="event-page-btn-secondary"
-                      style="height: 24px; padding: 0 8px; font-size: 10px; gap: 3px; color: #993006;"
+                      class="event-page-embed-btn event-page-embed-btn--danger"
                       onClick={handleEntityEmbedRemove}
                     >
-                      <span>Remove</span>
+                      Remove
                     </button>
                   </div>
                 </Show>
@@ -1651,7 +1680,10 @@ function EventPage() {
   }>();
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
-  const [showShareModal, setShowShareModal] = createSignal(false);
+  const handleShare = () => {
+    const summary = eventSummary();
+    if (summary) void shareEventLink(summary);
+  };
   const [showCalendarModal, setShowCalendarModal] = createSignal(false);
   const [showMediaEditModal, setShowMediaEditModal] = createSignal(false);
   const [stagedMedia, setStagedMedia] = createSignal<PosterMedia[] | null>(
@@ -1677,6 +1709,8 @@ function EventPage() {
   const [draftEmbedUrls, setDraftEmbedUrls] = createSignal<
     Array<{ url: string; platform: string; context?: string }> | null
   >(null);
+  /** Entity IDs whose embeds were removed during this edit session. */
+  const [removedEntityEmbeds, setRemovedEntityEmbeds] = createSignal<Set<string>>(new Set());
   let originalTitleRef = "";
   let originalDescriptionRef = "";
 
@@ -1765,6 +1799,7 @@ function EventPage() {
     setMediaCommit(null);
     setPendingEntityPatches({});
     setDraftEmbedUrls(null);
+    setRemovedEntityEmbeds(new Set<string>());
   }
 
   const editSession = useEventPageEditSession(
@@ -1786,6 +1821,29 @@ function EventPage() {
     if (pendingMediaCommit) {
       await pendingMediaCommit();
       setMediaCommit(null);
+    }
+
+    // Remove event-level embed_urls whose entity embed was removed by the user.
+    // Without this, fallback embeds reappear after save + refetch.
+    // Read from the draft first so manual embed deletions aren't overwritten.
+    const removed = removedEntityEmbeds();
+    if (removed.size > 0) {
+      const d = detail();
+      const eventEmbeds = editSession.draft().embed_urls ?? d?.event.embed_urls;
+      if (eventEmbeds?.length) {
+        const map = entityEmbedMap();
+        const removedUrls = new Set<string>();
+        for (const entityId of removed) {
+          const embeds = map.get(Number(entityId)) ?? map.get(entityId);
+          if (embeds) {
+            for (const e of embeds) removedUrls.add(e.url);
+          }
+        }
+        if (removedUrls.size > 0) {
+          const filtered = eventEmbeds.filter((e) => !removedUrls.has(e.url));
+          editSession.updateDraft("embed_urls", filtered);
+        }
+      }
     }
 
     const entityPatches = Object.entries(pendingEntityPatches());
@@ -1918,6 +1976,12 @@ function EventPage() {
     return formatted;
   });
   const tags = createMemo(() => (detail() ? collectEventTags(detail()!) : []));
+  const currentEventType = createMemo(
+    () =>
+      editSession.draft().event_type ??
+      detail()?.event.type_tags?.[0] ??
+      null,
+  );
   const editableTags = createMemo(
     () =>
       editSession.draft().atmosphere_tags ??
@@ -1971,45 +2035,43 @@ function EventPage() {
     const existing = draftEmbedUrls();
     if (existing !== null) return existing;
 
-    const d = detail();
-    if (d?.event.embed_urls?.length) {
-      const snapshot = d.event.embed_urls.map((e) => ({ ...e }));
-      setDraftEmbedUrls(snapshot);
-      return snapshot;
-    }
-    // Promote currently-displayed performer-sourced embeds
+    // Only promote currently-displayed embeds (matching extractEmbedUrls output),
+    // not all event.embed_urls. This prevents hidden per-performer embed entries
+    // from surfacing when the user removes the displayed embed.
     const urls = embedUrls();
-    const promoted = urls.map((url) => ({
-      url,
-      platform: detectEmbedPlatform(url) ?? "unknown",
-    }));
+    const d = detail();
+    const eventEmbeds = d?.event.embed_urls ?? [];
+    const promoted = urls.map((url) => {
+      const match = eventEmbeds.find((e) => e.url === url);
+      return match ? { ...match } : { url, platform: detectEmbedPlatform(url) ?? "unknown" };
+    });
     setDraftEmbedUrls(promoted);
     return promoted;
   }
 
+  /** Merge user-visible draft entries with hidden event.embed_urls for the save payload. */
+  function embedUrlsForSave(
+    visible: Array<{ url: string; platform: string; context?: string }>,
+  ): Array<{ url: string; platform: string; context?: string }> {
+    const d = detail();
+    return mergeEmbedsForSave(visible, d?.event.embed_urls ?? [], embedUrls());
+  }
+
   function handleEmbedDelete(index: number) {
-    // Capture the displayed URL before ensureEmbedDraft expands to the full array,
-    // then match by URL so the index stays aligned with what the user sees.
-    const displayUrl = displayEmbedUrls()[index];
     const draft = ensureEmbedDraft();
-    const draftIndex = displayUrl ? draft.findIndex((e) => e.url === displayUrl) : index;
-    const next = draft.filter((_, i) => i !== (draftIndex >= 0 ? draftIndex : index));
+    const next = draft.filter((_, i) => i !== index);
     setDraftEmbedUrls(next);
-    editSession.updateDraft("embed_urls", next);
+    editSession.updateDraft("embed_urls", embedUrlsForSave(next));
   }
 
   function handleEmbedChange(index: number, newUrl: string): string | null {
     const resolved = resolveToEmbedUrl(newUrl);
     if (!resolved) return "Not a valid Spotify, SoundCloud, or YouTube URL";
-    // Capture the displayed URL before ensureEmbedDraft expands to the full array.
-    const displayUrl = displayEmbedUrls()[index];
     const draft = ensureEmbedDraft();
-    const draftIndex = displayUrl ? draft.findIndex((e) => e.url === displayUrl) : index;
-    const targetIndex = draftIndex >= 0 ? draftIndex : index;
     const next = [...draft];
-    next[targetIndex] = { ...next[targetIndex], ...resolved };
+    next[index] = { ...next[index], ...resolved };
     setDraftEmbedUrls(next);
-    editSession.updateDraft("embed_urls", next);
+    editSession.updateDraft("embed_urls", embedUrlsForSave(next));
     return null;
   }
 
@@ -2556,6 +2618,8 @@ function EventPage() {
                   class="event-page-title"
                   contentEditable={editSession.isEditing()}
                   classList={{ "event-page-editable": editSession.isEditing() }}
+                  onPaste={handlePlainTextPaste}
+                  onDrop={handlePlainTextDrop}
                   onFocus={(e) => {
                     originalTitleRef = e.currentTarget.textContent ?? "";
                   }}
@@ -2616,6 +2680,32 @@ function EventPage() {
                       </Show>
                     </Show>
                   </div>
+                </Show>
+
+                {/* Event type — outer Show hides when no type and not editing */}
+                <Show when={currentEventType() || editSession.isEditing()}>
+                  <Show
+                    when={editSession.isEditing()}
+                    fallback={
+                      <p class="event-page-event-type">
+                        {formatEventType(currentEventType())}
+                      </p>
+                    }
+                  >
+                    <input
+                      ref={(el) => { el.value = currentEventType() ?? ""; }}
+                      type="text"
+                      class="event-page-event-type-input"
+                      style={{ width: `${Math.max((currentEventType()?.length ?? 10) + 2, 10)}ch` }}
+                      placeholder="Event type"
+                      onInput={(e) =>
+                        editSession.updateDraft(
+                          "event_type",
+                          e.currentTarget.value || null,
+                        )
+                      }
+                    />
+                  </Show>
                 </Show>
 
                 {/* Tags */}
@@ -2728,6 +2818,8 @@ function EventPage() {
                     class="event-page-description event-page-editable"
                     contentEditable={true}
                     data-placeholder="Add event description..."
+                    onPaste={handlePlainTextPaste}
+                    onDrop={handlePlainTextDrop}
                     onFocus={(e) => {
                       originalDescriptionRef = e.currentTarget.innerText;
                     }}
@@ -2829,7 +2921,7 @@ function EventPage() {
                     <button
                       type="button"
                       class="event-page-btn-secondary"
-                      onClick={() => setShowShareModal(true)}
+                      onClick={handleShare}
                     >
                       <ShareIcon />
                       <span>Share</span>
@@ -2933,6 +3025,8 @@ function EventPage() {
                       class="event-page-about-editor event-page-editable"
                       contentEditable={true}
                       data-placeholder="Add more details about this event..."
+                      onPaste={handlePlainTextPaste}
+                      onDrop={handlePlainTextDrop}
                       onInput={(e) => {
                         const text = e.currentTarget.innerText.trim();
                         const paragraphs = text
@@ -3126,11 +3220,6 @@ function EventPage() {
 
       {/* Modals */}
       <Show when={eventSummary()}>
-        <ShareModal
-          open={showShareModal()}
-          onOpenChange={setShowShareModal}
-          event={eventSummary()!}
-        />
         <CalendarModal
           open={showCalendarModal()}
           onOpenChange={setShowCalendarModal}
@@ -3159,6 +3248,18 @@ function EventPage() {
           eventEmbedUrls={entityEmbedMap().get(
             selectedEntityModel()!.entity.entity_id,
           )}
+          embedRemoved={removedEntityEmbeds().has(
+            String(selectedEntityModel()!.entity.entity_id),
+          )}
+          onEmbedRemoved={() => {
+            const id = String(selectedEntityModel()!.entity.entity_id);
+            setRemovedEntityEmbeds((prev) => {
+              const next = new Set(prev);
+              next.add(id);
+              return next;
+            });
+            editSession.markDirty();
+          }}
           oembedAvatarUrl={oembedAvatars().get(
             selectedEntityModel()!.entity.entity_id,
           )}
@@ -3335,7 +3436,7 @@ function EventPage() {
 
 function InfoSkeleton() {
   return (
-    <div class="flex flex-col gap-4" style="animation: fade-in 0.3s ease">
+    <div class="flex flex-col gap-4" style="animation: modal-overlay-in 0.3s ease">
       <div class="h-4 w-40 rounded" style="background: rgba(31,24,20,0.06)" />
       <div class="h-10 w-72 rounded" style="background: rgba(31,24,20,0.06)" />
       <div class="h-3 w-48 rounded" style="background: rgba(31,24,20,0.06)" />

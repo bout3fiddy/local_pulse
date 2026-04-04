@@ -7,14 +7,14 @@ Purpose:
 
     Key outputs:
     - Context Doc (from website scraping)
-    - Vision analysis (with Context Doc enhancement)
+    - Organizer agent analysis (with Context Doc enhancement)
     - Venue entity storage (no external resolution; relies on user-selected autocomplete)
     - Preview Card data (NO entity descriptions - that's Stage 3)
 
 Architecture:
     1. Load poster metadata (user_url, location_hint, extra_context)
     2. Build Context Doc from websites (user URL + website URL)
-    3. Run vision analysis with Context Doc in prompt
+    3. Run organizer agent analysis with Context Doc in prompt
     4. Infer location dynamically (NO hardcoded city lists)
     5. Store venue entity without external provider lookup
     6. Store events to events table
@@ -29,8 +29,8 @@ Design Decisions:
     - Venue resolution is intentionally disabled in favor of user-selected autocomplete
     - Extends BaseEnrichmentProcessor for DRY compliance
     - Uses VenueResolver service for all venue operations (SRP)
-    - Uses VisionResultStorage service for persistence (SRP)
-    - Uses VisionProcessor service for vision analysis (SRP)
+    - Uses OrganizerAgentStorage service for persistence (SRP)
+    - Uses OrganizerAgentProcessor service for organizer agent analysis (SRP)
     - Uses ContentModerator service for content safety checks (SRP)
 """
 
@@ -45,18 +45,20 @@ from local_pulse.pipeline.enrichment.config import WorkerConfig
 from local_pulse.pipeline.enrichment.core.base_processor import BaseEnrichmentProcessor
 from local_pulse.pipeline.enrichment.protocols import (
     ContentModeratorProtocol,
+    OrganizerAgentProcessorProtocol,
     VenueEntityStoreRequest,
-    VenueResolverProtocol,
-    VisionProcessorProtocol,
-    VisionStorageProtocol,
 )
 from local_pulse.pipeline.enrichment.scrapers.website_scraper import (
     ScrapeBatchResult,
     scrape_and_synthesize_websites,
 )
-from local_pulse.pipeline.enrichment.services.vision_processor import VisionAnalyzeContext
-from local_pulse.pipeline.enrichment.services.vision_storage import VisionStorageInput
-from local_pulse.shared.constants import MIN_LIST_DISPLAY_LIMIT
+from local_pulse.pipeline.enrichment.services.organizer_agent_processor import OrganizerAgentContext
+from local_pulse.pipeline.enrichment.services.organizer_agent_storage import (
+    OrganizerAgentStorage,
+    OrganizerAgentStorageInput,
+)
+from local_pulse.pipeline.enrichment.services.venue_resolver import VenueResolver
+from local_pulse.shared.enrichment_constants import MIN_LIST_DISPLAY_LIMIT
 from local_pulse.shared.entity_types import PosterResultBase
 from local_pulse.shared.image_ingestor import ImageIngestor
 
@@ -107,7 +109,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
 
     Uses extracted services for SRP compliance:
     - VenueResolver: All venue finding, validation, and resolution
-    - VisionResultStorage: Vision result persistence
+    - OrganizerAgentStorage: Organizer agent result persistence
 
     DIP: Accepts service abstractions via constructor injection for testability.
     """
@@ -119,10 +121,10 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         *,
         poster_repo: "PosterRepositoryProtocol | None" = None,
         event_repo: "EventRepositoryProtocol | None" = None,
-        vision_processor: VisionProcessorProtocol | None = None,
+        organizer_processor: OrganizerAgentProcessorProtocol | None = None,
         content_moderator: ContentModeratorProtocol | None = None,
-        venue_resolver: VenueResolverProtocol | None = None,
-        vision_storage: VisionStorageProtocol | None = None,
+        venue_resolver: VenueResolver | None = None,
+        organizer_storage: OrganizerAgentStorage | None = None,
     ) -> None:
         """
         Initialize pre-enrichment processor.
@@ -136,10 +138,10 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         @param config: Worker configuration
         @param poster_repo: Optional poster repository (DIP)
         @param event_repo: Optional event repository (DIP)
-        @param vision_processor: Optional vision processor (DIP)
+        @param organizer_processor: Optional organizer agent processor (DIP)
         @param content_moderator: Optional content moderator (DIP)
         @param venue_resolver: Optional venue resolver (DIP)
-        @param vision_storage: Optional vision storage (DIP)
+        @param organizer_storage: Optional organizer agent storage (DIP)
         """
         # DIP: Accept injected repositories or create defaults
         if poster_repo is None or event_repo is None:
@@ -159,10 +161,10 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         )
 
         # DIP: Accept injected services or create defaults
-        if vision_processor is not None:
-            self.vision_processor: VisionProcessorProtocol = vision_processor
+        if organizer_processor is not None:
+            self.organizer_processor: OrganizerAgentProcessorProtocol = organizer_processor
         else:
-            self.vision_processor = self._build_vision_processor(config)
+            self.organizer_processor = self._build_organizer_agent_processor(config)
 
         if content_moderator is not None:
             self.content_moderator: ContentModeratorProtocol = content_moderator
@@ -170,24 +172,28 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             self.content_moderator = self._build_content_moderator()
 
         if venue_resolver is not None:
-            self.venue_resolver: VenueResolverProtocol = venue_resolver
+            self.venue_resolver: VenueResolver = venue_resolver
         else:
             self.venue_resolver = self._build_venue_resolver(db_pool, config)
 
-        if vision_storage is not None:
-            self.vision_storage: VisionStorageProtocol = vision_storage
+        if organizer_storage is not None:
+            self.organizer_storage: OrganizerAgentStorage = organizer_storage
         else:
-            self.vision_storage = self._build_vision_storage(db_pool)
+            self.organizer_storage = self._build_organizer_agent_storage(db_pool)
 
         self._log_startup_info(config)
 
-    def _build_vision_processor(self, config: WorkerConfig) -> VisionProcessorProtocol:
-        from local_pulse.pipeline.enrichment.services.vision_processor import VisionProcessor
+    def _build_organizer_agent_processor(
+        self, config: WorkerConfig
+    ) -> OrganizerAgentProcessorProtocol:
+        from local_pulse.pipeline.enrichment.services.organizer_agent_processor import (
+            OrganizerAgentProcessor,
+        )
 
         image_ingestor = ImageIngestor(
             api_key=config.openrouter_api_key, model=config.multimodal_model
         )
-        return VisionProcessor(image_ingestor)
+        return OrganizerAgentProcessor(image_ingestor)
 
     def _build_content_moderator(self) -> ContentModeratorProtocol:
         from local_pulse.pipeline.enrichment.services.content_moderator import ContentModerator
@@ -198,39 +204,21 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         self,
         db_pool: asyncpg.Pool,
         config: WorkerConfig,
-    ) -> VenueResolverProtocol:
-        from local_pulse.pipeline.enrichment.services.venue_resolver import VenueResolver
-
+    ) -> VenueResolver:
         # Venue resolution is intentionally disabled (autocomplete-only workflow).
-        places_extractor = None
         if config.google_places_api_key:
             logger.info("Google Places key configured; venue resolution is disabled by design")
         else:
             logger.info("Google Places key not configured; venue resolution disabled")
-        return VenueResolver(db_pool, places_extractor)
+        return VenueResolver(db_pool)
 
-    def _build_vision_storage(self, db_pool: asyncpg.Pool) -> VisionStorageProtocol:
-        from local_pulse.pipeline.enrichment.services.vision_storage import VisionResultStorage
-
-        return VisionResultStorage(db_pool)
+    def _build_organizer_agent_storage(self, db_pool: asyncpg.Pool) -> OrganizerAgentStorage:
+        return OrganizerAgentStorage(db_pool)
 
     def _log_startup_info(self, config: WorkerConfig) -> None:
         logger.info("🚀 Pre-Enrichment Processor initialized")
-        logger.info(f"   Vision model: {config.multimodal_model}")
-        has_places = bool(
-            hasattr(self.venue_resolver, "places_extractor")
-            and self.venue_resolver.places_extractor
-        )
-        provider_label = (
-            self.venue_resolver.places_extractor.provider.value
-            if has_places and hasattr(self.venue_resolver.places_extractor, "provider")
-            else "none"
-        )
-        logger.info(
-            "   Venue lookup: %s %s",
-            provider_label,
-            "✅" if has_places else "❌",
-        )
+        logger.info(f"   Organizer agent model: {config.multimodal_model}")
+        logger.info("   Venue lookup: disabled (autocomplete-only workflow)")
 
     @property
     def stage_name(self) -> str:
@@ -260,14 +248,14 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         poster_id: str,
         run_id: str,
         *,
-        force: bool = False,  # noqa: ARG002 - Reserved for future use
+        force: bool = False,  # noqa: ARG002
     ) -> PreEnrichmentResult:
         """
         Execute Stage 2 Pre-Enrichment logic.
 
         @param poster_id: UUID of poster to process
         @param run_id: Unique run identifier
-        @param force: Reserved for future use (force re-enrichment)
+        @param force: If True, bypass caches and force re-processing
         @return: PreEnrichmentResult with processing status
         """
         stage = self.stage_name
@@ -299,7 +287,11 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         )
 
         # Step 3: Run vision analysis and content moderation
-        vision_result, error, vision_processing_time = await self._run_vision_analysis(
+        (
+            organizer_result,
+            error,
+            organizer_processing_time,
+        ) = await self._run_organizer_agent_analysis(
             metadata=metadata,
             scraped_content=scraped_content,
             poster_id=poster_id,
@@ -311,7 +303,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
 
         scraped_content, event_page_content = await self._retry_scrape_with_vision_text(
             context=scrape_context,
-            vision_result=vision_result,
+            vision_result=organizer_result,
             scraped_content=scraped_content,
             event_page_content=event_page_content,
         )
@@ -319,8 +311,8 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         # Step 4: Check content moderation
         moderation_error = await self._check_content_moderation(
             poster_id=poster_id,
-            vision_result=vision_result,
-            processing_time=vision_processing_time,
+            vision_result=organizer_result,
+            processing_time=organizer_processing_time,
         )
         if moderation_error:
             return PreEnrichmentResult(success=False, poster_id=poster_id, error=moderation_error)
@@ -328,18 +320,18 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         # Step 5: Build context document + venue metadata
         context_doc, venue_entity, venue_data = await self._build_context_and_venue(
             metadata=metadata,
-            vision_result=vision_result,
+            vision_result=organizer_result,
             scraped_content=scraped_content,
             event_page_content=event_page_content,
             user_urls=scrape_context.user_urls,
         )
 
-        vision_result["vision_processing_time"] = vision_processing_time
+        organizer_result["vision_processing_time"] = organizer_processing_time
 
         # Step 7: Store results in a single transaction
         await self._store_stage2_results(
             poster_id=poster_id,
-            vision_result=vision_result,
+            vision_result=organizer_result,
             context_doc=context_doc,
             processing_time=time.time() - stage_start,
             venue_entity=venue_entity,
@@ -350,7 +342,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         return PreEnrichmentResult(
             success=True,
             poster_id=poster_id,
-            vision_result=vision_result,
+            vision_result=organizer_result,
             venue_data=venue_data,
             context_doc=context_doc,
         )
@@ -399,7 +391,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
 
         return metadata
 
-    async def _run_vision_analysis(
+    async def _run_organizer_agent_analysis(
         self,
         metadata: dict[str, Any],
         scraped_content: str,
@@ -408,13 +400,13 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         stage: str,
     ) -> tuple[dict[str, Any], str | None, float]:
         """
-        Run vision analysis on poster image.
+        Run organizer agent analysis on poster image.
 
-        @return: Tuple of (vision_result, error_message). Error is None on success.
+        @return: Tuple of (organizer_result, error_message). Error is None on success.
         """
         # Fetch existing event types for dynamic prompt injection
         logger.info("📋 Fetching existing event types...")
-        existing_event_types = await self.vision_storage.get_existing_event_types()
+        existing_event_types = await self.organizer_storage.get_existing_event_types()
         logger.info(
             f"   Found {len(existing_event_types)} existing event types: "
             f"{', '.join(existing_event_types[:MIN_LIST_DISPLAY_LIMIT])}"
@@ -422,32 +414,32 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         )
 
         # Run vision analysis
-        logger.info("👁️  Running vision analysis...")
-        analysis_context = VisionAnalyzeContext(
+        logger.info("👁️  Running organizer agent analysis...")
+        analysis_context = OrganizerAgentContext(
             location_hint=metadata.get("location_hint"),
             extra_context=metadata.get("extra_context"),
             existing_event_types=tuple(existing_event_types),
-            max_tokens=self.config.vision_max_tokens,
+            max_tokens=self.config.organizer_agent_max_tokens,
             poster_id=poster_id,
             run_id=run_id,
             stage=stage,
         )
-        vision_analysis = await self.vision_processor.analyze(
+        organizer_analysis = await self.organizer_processor.analyze(
             image_path=metadata["file_path"],
             context_doc=scraped_content,
             context=analysis_context,
         )
 
-        if not vision_analysis.success or not vision_analysis.vision_result:
-            return {}, vision_analysis.error or "Vision analysis failed", 0.0
+        if not organizer_analysis.success or not organizer_analysis.vision_result:
+            return {}, organizer_analysis.error or "Organizer agent analysis failed", 0.0
 
         logger.info(
-            f"✅ Vision analysis complete: "
-            f"{len(vision_analysis.vision_result.get('entities', []))} entities, "
-            f"{len(vision_analysis.vision_result.get('events', []))} events"
+            f"✅ Organizer agent analysis complete: "
+            f"{len(organizer_analysis.vision_result.get('entities', []))} entities, "
+            f"{len(organizer_analysis.vision_result.get('events', []))} events"
         )
 
-        return vision_analysis.vision_result, None, vision_analysis.processing_time
+        return organizer_analysis.vision_result, None, organizer_analysis.processing_time
 
     async def _check_content_moderation(
         self,
@@ -540,7 +532,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
                     )
                 )
 
-            storage_input = VisionStorageInput(
+            storage_input = OrganizerAgentStorageInput(
                 poster_id=poster_id,
                 vision_model=self.config.multimodal_model,
                 vision_result=vision_result,
@@ -548,12 +540,12 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
                 processing_time=processing_time,
                 is_safe=True,
             )
-            await self.vision_storage.store(storage_input, conn=conn)
+            await self.organizer_storage.store(storage_input, conn=conn)
 
         vision_context = vision_result.get("vision_context", {})
         event_type = vision_context.get("event_type")
         if event_type:
-            await self.vision_storage.register_event_type(event_type)
+            await self.organizer_storage.register_event_type(event_type)
 
     def _flatten_urls(self, user_urls: list[Any] | None) -> list[str] | None:
         """Flatten nested URL lists if needed."""
@@ -694,7 +686,7 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         processing_time: float,
     ) -> None:
         """Handle rejected poster by storing moderation info and updating status."""
-        storage_input = VisionStorageInput(
+        storage_input = OrganizerAgentStorageInput(
             poster_id=poster_id,
             vision_model=self.config.multimodal_model,
             vision_result=vision_result,
@@ -704,4 +696,4 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             rejection_reason=rejection_reason,
             rejection_details=rejection_details,
         )
-        await self.vision_storage.store_and_reject_poster(storage_input, self.poster_repo)
+        await self.organizer_storage.store_and_reject_poster(storage_input, self.poster_repo)

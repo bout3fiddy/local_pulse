@@ -12,6 +12,7 @@ export const CLI_NAV_ITEMS = [
   { id: "cli-ingest", label: "Ingest" },
   { id: "cli-search", label: "Search" },
   { id: "cli-drafts", label: "Drafts" },
+  { id: "cli-edit", label: "Edit" },
 ] as const;
 
 export type NavSectionId = (typeof NAV_ITEMS)[number]["id"] | (typeof CLI_NAV_ITEMS)[number]["id"];
@@ -190,6 +191,13 @@ export const ERROR_POINTS = [
   "`403` from CLI routes: the resource belongs to a different authenticated principal.",
 ] as const;
 
+export const CLI_EXIT_CODES = [
+  { code: "0", meaning: "Success" },
+  { code: "1", meaning: "General or validation error" },
+  { code: "2", meaning: "Authentication error (401/403)" },
+  { code: "3", meaning: "Server error (5xx)" },
+] as const;
+
 export const STARTUP_CHECKLIST_POINTS = [
   "Missing CLI token: run `localpulse auth login --token ...` or set `LP_TOKEN` before calling `localpulse ingest`.",
   "Endpoint mismatch: ensure client `url` points to `https://localpulse.nl/mcp`.",
@@ -225,14 +233,14 @@ export const FAQ_ACCORDION_ITEMS = [
 export const CLI_INSTALL_POINTS = [
   "Install via bunx (zero-install): `bunx @localpulse/cli --help`.",
   "Or install globally: `bun add -g @localpulse/cli` — then use `localpulse` directly.",
-  "Standalone binaries are available on the releases page for macOS and Linux.",
-  "Two environment variables are available: `LP_TOKEN` (override stored auth token) and `LP_API_URL` (override API base URL, default `https://localpulse.nl`).",
+  "Run `localpulse --version` to check the installed version.",
+  "Three environment variables are available: `LP_TOKEN` (override stored auth token), `LP_API_URL` (override API base URL, default `https://localpulse.nl`), and `XDG_CONFIG_HOME` (override config directory, default `~/.config`).",
 ] as const;
 
 export const CLI_AUTH_POINTS = [
   "Create a CLI token on this page using the token setup button above.",
-  "Run `localpulse auth login --token <token>` to store it. Without `--token`, the CLI prompts interactively.",
-  "Tokens follow the format `lp_cli_<uuid>_<secret>` and are stored at `~/.config/localpulse/credentials.json`.",
+  "Run `localpulse auth login --token <token>` to store it. Without `--token`, the CLI prompts interactively. Pass `--api-url <url>` to override the API base URL.",
+  "Tokens follow the format `lp_cli_<uuid>_<secret>` or `lp_mcp_<uuid>_<secret>` and are stored at `~/.config/localpulse/credentials.json`.",
   "Set `LP_TOKEN` as an environment variable to skip stored credentials (useful in CI).",
   "Run `localpulse auth status` to verify your token is valid and see which account is authenticated.",
   "Run `localpulse auth logout` to remove stored credentials.",
@@ -272,11 +280,11 @@ export type CliResearchSection = {
 
 export const CLI_INGEST_RESEARCH_SECTIONS: CliResearchSection[] = [
   {
-    name: "performers[]",
+    name: "featured[]",
     fields: [
-      ".name — full name (required per performer)",
-      ".type — what they are: DJ, band, speaker, visual artist",
-      ".genre — style or genre: techno, jazz, stand-up comedy",
+      ".name — full name (required per person)",
+      ".type — their role: DJ, chef, band, host, speaker, visual artist",
+      ".genre — style, genre, or cuisine: techno, jazz, Kerala",
       ".socials[] — profile URLs: Instagram, Spotify, Bandcamp, SoundCloud, RA, YouTube, personal site",
       ".context — bio, residencies, notable releases, labels, recent albums",
     ],
@@ -327,6 +335,55 @@ export const CLI_INGEST_QUALITY_TIPS = [
   "Add performer context with recent releases, labels, and tour info — not just a one-line bio.",
 ] as const;
 
+// ---------------------------------------------------------------------------
+// Research quality audit — hard gate before upload
+// ---------------------------------------------------------------------------
+
+export type CliAuditCheck = {
+  section: string;
+  required: string;
+  checks: string;
+};
+
+export const CLI_AUDIT_CHECKS: CliAuditCheck[] = [
+  {
+    section: "featured[]",
+    required: "At least one person",
+    checks:
+      "Each person must have `type`, `socials[]`, and `context`.",
+  },
+  {
+    section: "organizer",
+    required: "`name`",
+    checks: "Must have `socials[]`.",
+  },
+  {
+    section: "venue",
+    required: "`name`, `city`",
+    checks: "Must have `google_place_id`.",
+  },
+  {
+    section: "event",
+    required: "`title`, `date`, `type`",
+    checks:
+      "At least 2 `urls`; `ticket_url` required unless `price` is \"Free\".",
+  },
+];
+
+export const CLI_AUDIT_DESCRIPTION =
+  "Before uploading, the CLI runs a research quality audit. If the payload doesn't pass, the CLI exits with code 1 and prints each finding with the field path, what's missing, and a concrete action to fix it. The agent (or human) must resolve all findings before the ingest can proceed.";
+
+export const CLI_AUDIT_EXAMPLE = `  featured[0].socials
+    featured[0] ('DJ Nobu') has no social profiles.
+    -> Search 'DJ Nobu instagram' and 'DJ Nobu website'. Add URLs to featured[0].socials[].
+
+  venue.google_place_id
+    No google_place_id for venue 'Shelter'.
+    -> Search Google Maps for 'Shelter Amsterdam' and extract the place ID from the share URL.`;
+
+export const CLI_AUDIT_JSON_NOTE =
+  'With `--json`, audit failures return `{ "audit_failed": true, "findings": [...] }` so agents can parse and fix findings programmatically.';
+
 export const CLI_INGEST_FLAGS = [
   { flag: "--title <text>", description: "Override event title" },
   { flag: "--date <iso8601>", description: "Override event date/time" },
@@ -336,7 +393,12 @@ export const CLI_INGEST_FLAGS = [
   { flag: "--urls <url>...", description: "Override source URLs" },
   { flag: "--ticket-url <url>", description: "Override ticketing URL" },
   { flag: "--context <text>", description: "Append extra context" },
-  { flag: "--extra-media <file>...", description: "Up to 2 additional poster images" },
+  { flag: "--extra-media <file>...", description: "Up to 2 additional media files" },
+] as const;
+
+export const CLI_INGEST_MEDIA_TYPES = [
+  "Images: `.jpg`, `.jpeg`, `.png`, `.webp`",
+  "Videos: `.mp4`, `.mov`, `.m4v`, `.webm`",
 ] as const;
 
 export const CLI_INGEST_EXAMPLES = {
@@ -374,3 +436,68 @@ export const CLI_DRAFTS_POINTS = [
 ] as const;
 
 export const CLI_DRAFTS_EXAMPLE = `localpulse drafts --status ready --json`;
+
+// ---------------------------------------------------------------------------
+// CLI Edit documentation content
+// ---------------------------------------------------------------------------
+
+export const CLI_EDIT_POINTS = [
+  "Usage: `localpulse edit <poster_id>` — view all editable fields for a published event.",
+  "`--set key=value` — update one or more fields. Repeat for multiple fields.",
+  "`--entity <entity_id> --set key=value` — update a specific performer or venue entity.",
+  "Values are auto-parsed: `true`/`false` as boolean, `null` as null, `[...]`/`{...}` as JSON, everything else as string.",
+  "`--json` — output structured JSON for programmatic use.",
+  "All edit operations require a CLI token with `write` scope.",
+] as const;
+
+export type CliEditField = {
+  field: string;
+  type: string;
+  constraint: string;
+};
+
+export const CLI_EDIT_EVENT_FIELDS: CliEditField[] = [
+  { field: "title", type: "string", constraint: "1-500 chars" },
+  { field: "description", type: "string", constraint: "max 5000 chars" },
+  { field: "event_datetime", type: "ISO 8601", constraint: "with timezone" },
+  { field: "event_datetimes", type: "string[]", constraint: "start + optional end" },
+  { field: "location", type: "string", constraint: "max 500 chars" },
+  { field: "ticketing_url", type: "string", constraint: "max 2000 chars" },
+  { field: "pricing", type: "object", constraint: "{type, min, max, currency, details}" },
+  { field: "is_cancelled", type: "boolean", constraint: "" },
+  { field: "is_sold_out", type: "boolean", constraint: "" },
+  { field: "is_postponed", type: "boolean", constraint: "" },
+  { field: "atmosphere_tags", type: "string[]", constraint: "" },
+  { field: "genre_tags", type: "string[]", constraint: "" },
+  { field: "vibe_tags", type: "string[]", constraint: "" },
+  { field: "type_tags", type: "string[]", constraint: "" },
+  { field: "event_type", type: "string", constraint: "max 100 chars" },
+  { field: "overall_theme", type: "string", constraint: "max 200 chars" },
+  { field: "venue_city", type: "string", constraint: "max 200 chars" },
+  { field: "lineup_text", type: "string", constraint: "max 5000 chars" },
+  { field: "embed_urls", type: "object[]", constraint: "[{url, platform, context?}]" },
+];
+
+export const CLI_EDIT_ENTITY_FIELDS: CliEditField[] = [
+  { field: "description", type: "string", constraint: "max 5000 chars" },
+  { field: "event_role", type: "string", constraint: "max 200 chars" },
+  { field: "social_media", type: "object", constraint: "{platform: url}" },
+];
+
+export const CLI_EDIT_EXAMPLES = {
+  editable: `# View editable fields
+localpulse edit <poster_id>`,
+  patchEvent: `# Update event title
+localpulse edit <poster_id> --set title="Updated Title"
+
+# Mark as sold out
+localpulse edit <poster_id> --set is_sold_out=true
+
+# Update multiple fields at once
+localpulse edit <poster_id> --set title="New Name" --set is_cancelled=false
+
+# Set tags (JSON array)
+localpulse edit <poster_id> --set 'genre_tags=["techno","house"]'`,
+  patchEntity: `# Update an entity's role
+localpulse edit <poster_id> --entity <entity_id> --set event_role="headliner"`,
+} as const;

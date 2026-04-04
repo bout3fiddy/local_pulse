@@ -10,7 +10,7 @@ from local_pulse.pipeline.compiler.indexing_payload import (
     IndexingPayload,
     build_indexing_payload,
 )
-from local_pulse.pipeline.compiler.search_blob_extractor import (
+from local_pulse.pipeline.compiler.search_blob import (
     build_search_blob_from_payload,
 )
 

@@ -157,6 +157,108 @@ describe('createEventSummaryFromDetail', () => {
     expect(summary.poster_id).toBe('poster-9');
     expect(summary.poster_media[0]?.media_url).toBe('/media.jpg');
   });
+
+  it('derives event_type from type_tags', () => {
+    const detail: EventDetail = {
+      poster: {
+        poster_id: 'poster-10',
+        status: 'compiled',
+        poster_text: null,
+        overall_theme: null,
+        visual_style: null,
+        atmosphere: null,
+        atmosphere_tags: null,
+        target_audience: null,
+        audience_tags: null,
+        website_url: null,
+        website_source: null,
+        user_provided_urls: null,
+        ticketing_url: null,
+        vision_status: null,
+        vision_completed_at: null,
+        enriched_at: null,
+      },
+      event: {
+        event_id: 'event-10',
+        title: 'Concert',
+        description: null,
+        schedule: null,
+        event_datetime: null,
+        event_datetimes: null,
+        location: null,
+        performers: null,
+        pricing: null,
+        event_page_url: null,
+        is_recurring: false,
+        recurrence_pattern: null,
+        is_cancelled: false,
+        is_sold_out: false,
+        is_postponed: false,
+        is_multi_day: false,
+        is_series_instance: false,
+        series_name: null,
+        type_tags: ['live_music'],
+      },
+      performers: [],
+      venue: null,
+      poster_url: '/poster.jpg',
+      poster_media: [],
+    };
+
+    const summary = createEventSummaryFromDetail(detail);
+    expect(summary.event_type).toBe('live_music');
+  });
+
+  it('returns null event_type when type_tags is empty', () => {
+    const detail: EventDetail = {
+      poster: {
+        poster_id: 'poster-11',
+        status: 'compiled',
+        poster_text: null,
+        overall_theme: null,
+        visual_style: null,
+        atmosphere: null,
+        atmosphere_tags: null,
+        target_audience: null,
+        audience_tags: null,
+        website_url: null,
+        website_source: null,
+        user_provided_urls: null,
+        ticketing_url: null,
+        vision_status: null,
+        vision_completed_at: null,
+        enriched_at: null,
+      },
+      event: {
+        event_id: 'event-11',
+        title: 'Unknown',
+        description: null,
+        schedule: null,
+        event_datetime: null,
+        event_datetimes: null,
+        location: null,
+        performers: null,
+        pricing: null,
+        event_page_url: null,
+        is_recurring: false,
+        recurrence_pattern: null,
+        is_cancelled: false,
+        is_sold_out: false,
+        is_postponed: false,
+        is_multi_day: false,
+        is_series_instance: false,
+        series_name: null,
+        type_tags: [],
+      },
+      performers: [],
+      venue: null,
+      poster_url: '/poster.jpg',
+      poster_media: [],
+    };
+
+    const summary = createEventSummaryFromDetail(detail);
+    expect(summary.event_type).toBeNull();
+  });
 });
 
 describe('isEventUpcoming', () => {

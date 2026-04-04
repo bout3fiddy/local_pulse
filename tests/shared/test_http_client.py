@@ -1,6 +1,6 @@
 """Tests for shared HTTP client utilities."""
 
-from unittest.mock import AsyncMock
+import os
 
 import httpx
 import pytest
@@ -10,46 +10,15 @@ from local_pulse.shared.http_client import (
     HttpStatusError,
     async_http_client,
     handle_http_error,
-    upload_file,
 )
 
-
-@pytest.mark.asyncio
-async def test_upload_file_posts_multipart() -> None:
-    client = AsyncMock()
-
-    await upload_file(
-        client,
-        "https://service.example/upload",
-        b"payload",
-        filename="poster.png",
-        content_type="image/png",
-    )
-
-    args, kwargs = client.post.call_args
-    assert args[0] == "https://service.example/upload"
-    assert kwargs["files"]["file"] == ("poster.png", b"payload", "image/png")
+_PROXY_VARS = ("ALL_PROXY", "all_proxy", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy")
 
 
 @pytest.mark.asyncio
-async def test_upload_file_passes_params() -> None:
-    client = AsyncMock()
-
-    await upload_file(
-        client,
-        "https://service.example/v1/upload",
-        b"data",
-        filename="poster.jpg",
-        content_type="image/jpeg",
-        params={"key": "value"},
-    )
-
-    _, kwargs = client.post.call_args
-    assert kwargs["params"] == {"key": "value"}
-
-
-@pytest.mark.asyncio
-async def test_async_http_client_respects_follow_redirects() -> None:
+async def test_async_http_client_respects_follow_redirects(monkeypatch: pytest.MonkeyPatch) -> None:
+    for var in _PROXY_VARS:
+        monkeypatch.delenv(var, raising=False)
     async with async_http_client(timeout=1.0, follow_redirects=False) as client:
         assert isinstance(client, httpx.AsyncClient)
         assert client.follow_redirects is False

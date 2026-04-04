@@ -13,14 +13,7 @@ from local_pulse.mcp.tools.schemas import (
     SearchEventsArgs,
 )
 
-ToolHandler = Callable[[BaseModel, "ToolContext"], Awaitable[dict[str, Any]]]
-
-
-@dataclass(slots=True, frozen=True)
-class ToolContext:
-    """Execution context passed to tool handlers."""
-
-    pass
+ToolHandler = Callable[[BaseModel], Awaitable[dict[str, Any]]]
 
 
 @dataclass(slots=True, frozen=True)
@@ -30,7 +23,8 @@ class ToolDefinition:
     name: str
     description: str
     args_model: type[BaseModel]
-    handler: ToolHandler
+    handler_module: str
+    handler_name: str
 
     def schema(self) -> dict[str, Any]:
         return {
@@ -39,34 +33,27 @@ class ToolDefinition:
             "inputSchema": self.args_model.model_json_schema(),
         }
 
-
-@dataclass(slots=True, frozen=True)
-class ToolDefinitionSpec:
-    """Declarative tool definition entry used to build the runtime registry."""
-
-    name: str
-    description: str
-    args_model: type[BaseModel]
-    handler_module: str
-    handler_name: str
+    def resolve_handler(self) -> ToolHandler:
+        module = import_module(self.handler_module)
+        return getattr(module, self.handler_name)
 
 
-TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
-    ToolDefinitionSpec(
+TOOL_DEFINITIONS: tuple[ToolDefinition, ...] = (
+    ToolDefinition(
         name="localpulse.search.events",
         description="Search public events and return compact cards with frontend URLs.",
         args_model=SearchEventsArgs,
         handler_module="local_pulse.mcp.services.tool_handlers_events",
         handler_name="search_events_handler",
     ),
-    ToolDefinitionSpec(
+    ToolDefinition(
         name="localpulse.events.get_summary",
         description="Fetch a compact summary for a single event by poster id.",
         args_model=EventSummaryArgs,
         handler_module="local_pulse.mcp.services.tool_handlers_events",
         handler_name="events_get_summary_handler",
     ),
-    ToolDefinitionSpec(
+    ToolDefinition(
         name="localpulse.events.get_detail",
         description="Fetch sectioned event detail with bounded payloads.",
         args_model=EventDetailArgs,
@@ -76,21 +63,6 @@ TOOL_DEFINITION_SPECS: tuple[ToolDefinitionSpec, ...] = (
 )
 
 
-def _resolve_handler(spec: ToolDefinitionSpec) -> ToolHandler:
-    module = import_module(spec.handler_module)
-    handler = getattr(module, spec.handler_name)
-    return handler
-
-
 def build_tool_registry() -> dict[str, ToolDefinition]:
     """Return registry keyed by tool name."""
-
-    return {
-        spec.name: ToolDefinition(
-            name=spec.name,
-            description=spec.description,
-            args_model=spec.args_model,
-            handler=_resolve_handler(spec),
-        )
-        for spec in TOOL_DEFINITION_SPECS
-    }
+    return {defn.name: defn for defn in TOOL_DEFINITIONS}

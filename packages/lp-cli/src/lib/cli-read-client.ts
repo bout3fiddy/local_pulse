@@ -9,6 +9,7 @@ import type {
   CliInfoResult,
   DraftListItem,
   DraftStatus,
+  EditableResult,
   SearchEventsResult,
 } from "./cli-read-types";
 
@@ -120,6 +121,78 @@ export async function fetchDrafts(
     throw new Error("Invalid API response: expected drafts array.");
   }
   return parsed as DraftListItem[];
+}
+
+export async function fetchEditable(
+  apiUrl: string,
+  token: string,
+  posterId: string,
+): Promise<EditableResult> {
+  const payload = await authedJson(
+    apiUrl, token, "GET",
+    `/api/cli/events/${encodeURIComponent(posterId)}/editable`,
+    "Fetch editable failed",
+  );
+  return payload as unknown as EditableResult;
+}
+
+export async function patchEvent(
+  apiUrl: string,
+  token: string,
+  posterId: string,
+  fields: Record<string, unknown>,
+): Promise<ApiResponseBody> {
+  return authedJson(
+    apiUrl, token, "PATCH",
+    `/api/events/${encodeURIComponent(posterId)}`,
+    "Patch event failed",
+    fields,
+  );
+}
+
+export async function patchEntity(
+  apiUrl: string,
+  token: string,
+  posterId: string,
+  entityId: string,
+  fields: Record<string, unknown>,
+): Promise<ApiResponseBody> {
+  return authedJson(
+    apiUrl, token, "PATCH",
+    `/api/poster/${encodeURIComponent(posterId)}/entity/${encodeURIComponent(entityId)}`,
+    "Patch entity failed",
+    fields,
+  );
+}
+
+async function authedJson(
+  apiUrl: string,
+  token: string,
+  method: string,
+  path: string,
+  fallbackMessage: string,
+  body?: Record<string, unknown>,
+): Promise<ApiResponseBody> {
+  const headers: Record<string, string> = {
+    accept: "application/json",
+    authorization: `Bearer ${token}`,
+  };
+  if (body) headers["content-type"] = "application/json";
+
+  const response = await fetch(buildApiUrl(apiUrl, path), {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+
+  const payload = await parseApiJsonBody(response);
+  if (!response.ok) {
+    throw new CliApiError(
+      extractApiErrorMessage(payload, `${fallbackMessage} (${response.status})`),
+      { httpStatus: response.status, body: payload },
+    );
+  }
+  return payload;
 }
 
 function parseSearchEventsResult(payload: ApiResponseBody): SearchEventsResult {

@@ -33,3 +33,7 @@ MAX_PLACE_ID_LENGTH = 255
 
 # Performer entity limits
 MAX_PERFORMER_NAME_LENGTH = 200
+
+# Display name limits
+DISPLAY_NAME_MIN_LENGTH = 1
+DISPLAY_NAME_MAX_LENGTH = 40

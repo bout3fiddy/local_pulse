@@ -9,18 +9,9 @@ from local_pulse.shared.settings import get_settings as get_shared_settings
 logger = logging.getLogger(__name__)
 
 
-def get_database_url() -> str | None:
-    """Get database URL (env or Secret Manager)."""
-    return settings.database_url
-
-
 def get_poster_storage_dir() -> str:
     """Get local poster storage directory for serving poster images."""
     return settings.poster_storage_dir
-
-
-def is_visual_test_mode() -> bool:
-    return settings.visual_test_mode
 
 
 def get_google_places_api_key(*, warn_if_missing: bool = True) -> str | None:

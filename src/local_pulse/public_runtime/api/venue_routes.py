@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from local_pulse.public_runtime.api.auth import verify_auth_token
 from local_pulse.public_runtime.services.venue_autocomplete_service import fetch_venue_suggestions
-from local_pulse.shared.constants import MAX_LOCATION_HINT_LENGTH
+from local_pulse.shared.entity_limits import MAX_LOCATION_HINT_LENGTH
 from local_pulse.shared.venue_constants import (
     VENUE_AUTOCOMPLETE_MAX_RESULTS,
     VENUE_AUTOCOMPLETE_MIN_QUERY_LENGTH,

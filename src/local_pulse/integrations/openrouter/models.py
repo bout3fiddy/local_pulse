@@ -52,27 +52,25 @@ class ParsedResponse:
     generation_id: str
 
 
-class OpenRouterBaseModel(BaseModel):
-    """Shared OpenRouter response model configuration."""
-
+class OpenRouterMessage(BaseModel):
     model_config = ConfigDict(extra="ignore")
-
-
-class OpenRouterMessage(OpenRouterBaseModel):
     content: str | None = None
 
 
-class OpenRouterChoice(OpenRouterBaseModel):
+class OpenRouterChoice(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     message: OpenRouterMessage
 
 
-class OpenRouterUsage(OpenRouterBaseModel):
+class OpenRouterUsage(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_cost: float = 0.0
 
 
-class OpenRouterResponsePayload(OpenRouterBaseModel):
+class OpenRouterResponsePayload(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     id: str | None = None
     choices: list[OpenRouterChoice]
     usage: OpenRouterUsage = Field(default_factory=OpenRouterUsage)
@@ -107,8 +105,6 @@ class ResponseParser:
     def parse(
         self,
         response_data: dict[str, Any],
-        *,
-        allow_empty_content: bool | None = None,
     ) -> ParsedResponse:
         """
         Parse OpenRouter API response and extract content and usage.
@@ -125,10 +121,7 @@ class ResponseParser:
             raise OpenRouterAPIError(error_msg) from exc
 
         normalized_content = self._extract_primary_choice_content(parsed)
-        allow_empty = (
-            self._allow_empty_content if allow_empty_content is None else allow_empty_content
-        )
-        if not normalized_content and not allow_empty:
+        if not normalized_content and not self._allow_empty_content:
             raise OpenRouterAPIError("Empty content received from OpenRouter API")
         if not normalized_content:
             logger.warning("Empty content received from OpenRouter API (allow_empty_content=True)")

@@ -6,10 +6,6 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-EnrichmentAppender = Callable[[str, str, dict[str, Any]], str]
-
-ENRICHMENT_APPENDERS: dict[str, EnrichmentAppender] = {}
-
 MAX_TOP_TRACKS = 5
 MAX_VENUE_TYPES = 5
 
@@ -172,26 +168,3 @@ def append_google_places_section(
     )
     logger.debug("Appended Google Places section for %s: %s chars", venue_name, len(section))
     return context_doc + section
-
-
-def append_enrichment_sections(
-    context_doc: str,
-    enrichments: list[dict[str, Any]],
-) -> str:
-    """Append multiple enrichment sections to a context document."""
-    for enrichment in enrichments:
-        enrichment_type = enrichment.get("type", "").lower()
-        entity_name = enrichment.get("name", "Unknown")
-        data = enrichment.get("data", {})
-
-        appender = ENRICHMENT_APPENDERS.get(enrichment_type)
-        if appender:
-            context_doc = appender(context_doc, entity_name, data)
-        else:
-            logger.warning("Unknown enrichment type: %s for %s", enrichment_type, entity_name)
-
-    return context_doc
-
-
-ENRICHMENT_APPENDERS["soundcloud"] = append_soundcloud_section
-ENRICHMENT_APPENDERS["google_places"] = append_google_places_section

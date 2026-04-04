@@ -2,12 +2,13 @@
 
 import logging
 import re
+from functools import lru_cache
 from typing import Any
 
 from pydantic import ValidationError
 
 from local_pulse.mcp.protocol.errors import MCPError
-from local_pulse.mcp.tools.registry import ToolContext, ToolDefinition, build_tool_registry
+from local_pulse.mcp.tools.registry import ToolDefinition, build_tool_registry
 
 logger = logging.getLogger(__name__)
 
@@ -101,69 +102,70 @@ def _build_validation_errors(exc: ValidationError) -> list[dict[str, Any]]:
     return details
 
 
-class ToolExecutor:
-    """Resolve and execute registered public tools."""
+# ---- Cached registry + module-level functions ----
 
-    def __init__(self) -> None:
-        self._registry = build_tool_registry()
 
-    def tool_specs(self) -> list[dict[str, Any]]:
-        return [definition.schema() for definition in self._registry.values()]
+@lru_cache(maxsize=1)
+def _get_registry() -> dict[str, ToolDefinition]:
+    return build_tool_registry()
 
-    def get_tool(self, name: str) -> ToolDefinition | None:
-        return self._registry.get(name)
 
-    def _resolve_definition(self, tool_name: str) -> ToolDefinition:
-        definition = self.get_tool(tool_name)
-        if definition is None:
-            raise MCPError(code=-32601, message=f"Unknown tool: {tool_name}", http_status=404)
-        return definition
+def get_tool(tool_name: str) -> ToolDefinition:
+    """Resolve a tool definition by name, raising MCPError if unknown."""
+    definition = _get_registry().get(tool_name)
+    if definition is None:
+        raise MCPError(code=-32601, message=f"Unknown tool: {tool_name}", http_status=404)
+    return definition
 
-    def _parse_arguments(
-        self,
-        *,
-        definition: ToolDefinition,
-        tool_name: str,
-        arguments: dict[str, Any],
-    ) -> Any:
-        try:
-            return definition.args_model.model_validate(arguments)
-        except ValidationError as exc:
-            validation_errors = _build_validation_errors(exc)
-            raise MCPError(
-                code=-32602,
-                message="Invalid tool arguments",
-                http_status=400,
-                data={
-                    "error_code": "invalid_tool_arguments",
-                    "tool_name": tool_name,
-                    "validation_errors": validation_errors,
-                },
-            ) from exc
 
-    async def execute(
-        self,
-        *,
-        tool_name: str,
-        arguments: dict[str, Any],
-    ) -> dict[str, Any]:
-        """Validate args and execute a public tool handler."""
+def tool_specs() -> list[dict[str, Any]]:
+    """Return JSON schemas for all registered tools."""
+    return [definition.schema() for definition in _get_registry().values()]
 
-        definition = self._resolve_definition(tool_name)
-        parsed_args = self._parse_arguments(
-            definition=definition,
-            tool_name=tool_name,
-            arguments=arguments,
-        )
-        context = ToolContext()
-        try:
-            return await definition.handler(parsed_args, context)
-        except MCPError:
-            raise
-        except Exception as exc:
-            logger.exception("Unhandled tool error", exc_info=exc)
-            raise MCPError(
-                code=-32603,
-                message="Internal server error",
-                http_status=500,
-            ) from exc
+
+def _parse_arguments(
+    *,
+    definition: ToolDefinition,
+    tool_name: str,
+    arguments: dict[str, Any],
+) -> Any:
+    try:
+        return definition.args_model.model_validate(arguments)
+    except ValidationError as exc:
+        validation_errors = _build_validation_errors(exc)
+        raise MCPError(
+            code=-32602,
+            message="Invalid tool arguments",
+            http_status=400,
+            data={
+                "error_code": "invalid_tool_arguments",
+                "tool_name": tool_name,
+                "validation_errors": validation_errors,
+            },
+        ) from exc
+
+
+async def execute(
+    *,
+    tool_name: str,
+    arguments: dict[str, Any],
+) -> dict[str, Any]:
+    """Validate args and execute a public tool handler."""
+    definition = get_tool(tool_name)
+    parsed_args = _parse_arguments(
+        definition=definition,
+        tool_name=tool_name,
+        arguments=arguments,
+    )
+    handler = definition.resolve_handler()
+    try:
+        return await handler(parsed_args)
+    except MCPError:
+        raise
+    except Exception as exc:
+        logger.exception("Unhandled tool error", exc_info=exc)
+        raise MCPError(
+            code=-32603,
+            message="Internal server error",
+            http_status=500,
+        ) from exc

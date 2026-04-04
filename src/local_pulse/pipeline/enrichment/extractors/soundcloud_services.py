@@ -2,7 +2,7 @@
 
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,13 +16,17 @@ from local_pulse.pipeline.enrichment.constants import (
     SOUNDCLOUD_SCORE_WEIGHT_NAME,
     SOUNDCLOUD_TRACKS_SCALE,
 )
-from local_pulse.pipeline.enrichment.extractors.provider_query_executor import ProviderQueryExecutor
+from local_pulse.pipeline.enrichment.extractors.provider_query_executor import (
+    execute_query,
+    validate_response,
+)
 from local_pulse.pipeline.enrichment.extractors.soundcloud_errors import (
     SoundCloudAPIError,
     SoundCloudResponseError,
 )
 from local_pulse.pipeline.enrichment.extractors.soundcloud_result_parser import (
-    SoundCloudResultParser,
+    process_track_data,
+    process_user_data,
 )
 from local_pulse.pipeline.enrichment.extractors.soundcloud_token_manager import (
     SoundCloudTokenManager,
@@ -139,26 +143,26 @@ class SoundCloudProfileScorer:
         )
 
 
+_PROVIDER_NAME = "SoundCloud"
+
+
 @dataclass
 class SoundCloudQueryService:
     """Query SoundCloud API and transform responses."""
 
     client: SoundCloudClient
-    parser: SoundCloudResultParser
-    _query_executor: ProviderQueryExecutor = field(init=False, repr=False)
-
-    def __post_init__(self) -> None:
-        self._query_executor = ProviderQueryExecutor(
-            provider_name="SoundCloud",
-            logger=logger,
-            response_error_cls=SoundCloudResponseError,
-            api_error_cls=SoundCloudAPIError,
-        )
 
     def _validate_response(
         self, model: type[TModel], payload: dict[str, Any], *, context: str
     ) -> TModel:
-        return self._query_executor.validate_response(model, payload, context=context)
+        return validate_response(
+            model,
+            payload,
+            context=context,
+            provider_name=_PROVIDER_NAME,
+            logger=logger,
+            response_error_cls=SoundCloudResponseError,
+        )
 
     async def _run_query(
         self,
@@ -168,9 +172,12 @@ class SoundCloudQueryService:
         unexpected_error_message: str,
         unexpected_log_template: str,
     ) -> TResult:
-        return await self._query_executor.execute(
+        return await execute_query(
             operation=operation,
             context=context,
+            provider_name=_PROVIDER_NAME,
+            logger=logger,
+            api_error_cls=SoundCloudAPIError,
             pass_through=(SoundCloudResponseError,),
             unexpected_error_message=unexpected_error_message,
             unexpected_log_template=unexpected_log_template,
@@ -198,7 +205,7 @@ class SoundCloudQueryService:
             results: list[dict[str, Any]] = []
             for item in parsed.collection:
                 user = SoundCloudUserPayload.model_validate(item).model_dump()
-                results.append(self.parser.process_user_data(user))
+                results.append(process_user_data(user))
             return results
 
         return await self._run_query(
@@ -232,7 +239,7 @@ class SoundCloudQueryService:
             results: list[dict[str, Any]] = []
             for item in parsed.collection:
                 track = SoundCloudTrackPayload.model_validate(item).model_dump()
-                results.append(self.parser.process_track_data(track))
+                results.append(process_track_data(track))
             return results
 
         return await self._run_query(
@@ -279,7 +286,7 @@ class SoundCloudQueryService:
             results: list[dict[str, Any]] = []
             for item in parsed.collection:
                 track = SoundCloudTrackPayload.model_validate(item).model_dump()
-                results.append(self.parser.process_track_data(track))
+                results.append(process_track_data(track))
             return results
 
         return await self._run_query(

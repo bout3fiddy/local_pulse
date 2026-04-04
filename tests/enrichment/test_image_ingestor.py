@@ -16,7 +16,6 @@ import pytest
 
 from local_pulse.integrations.openrouter.client import OpenRouterAPIError, OpenRouterClient
 from local_pulse.shared.image_errors import ImageIngestionError, ImageLoadError, ImageProcessingError
-from local_pulse.shared.image_extractor import ImageExtractor
 from local_pulse.shared.image_ingestor import ImageIngestionRequest, ImageIngestor
 
 IMAGE_SOURCE = "https://example.com/image.jpg"
@@ -39,24 +38,23 @@ class TestImageIngestorMultimodal:
     """Tests for ImageIngestor._extract_text_with_multimodal integration."""
 
     @pytest.fixture
-    def mock_image_extractor(self) -> MagicMock:
-        """Create mocked ImageExtractor."""
-        return MagicMock(spec=ImageExtractor)
+    def mock_llm_client(self) -> MagicMock:
+        """Create mocked OpenRouterClient."""
+        client = MagicMock(spec=OpenRouterClient)
+        client.model = "test-model"
+        return client
 
     @pytest.fixture
-    def ingestor(self, mock_image_extractor: MagicMock) -> ImageIngestor:
-        """Create ImageIngestor with mocked extractor."""
-        return ImageIngestor(
-            api_key="test-key",
-            model="test-model",
-            image_extractor=mock_image_extractor,
-        )
+    def ingestor(self, mock_llm_client: MagicMock) -> ImageIngestor:
+        """Create ImageIngestor with mocked LLM client."""
+        with patch("local_pulse.shared.image_ingestor.create_llm_client", return_value=mock_llm_client):
+            return ImageIngestor(api_key="test-key", model="test-model")
 
     def test_extract_text_delegates_to_generate_multimodal(
-        self, ingestor: ImageIngestor, mock_image_extractor: MagicMock
+        self, ingestor: ImageIngestor, mock_llm_client: MagicMock
     ) -> None:
-        """_extract_text_with_multimodal should delegate to ImageExtractor.extract_text."""
-        mock_image_extractor.extract_text.return_value = "Extracted text"
+        """_extract_text_with_multimodal should delegate to extract_image_text."""
+        mock_llm_client.generate_multimodal.return_value = "Extracted text"
 
         result = ingestor._extract_text_with_multimodal(
             base64_image="dGVzdGltYWdl",
@@ -69,7 +67,7 @@ class TestImageIngestorMultimodal:
         )
 
         assert result == "Extracted text"
-        mock_image_extractor.extract_text.assert_called_once_with(
+        mock_llm_client.generate_multimodal.assert_called_once_with(
             prompt="Extract text from this image",
             base64_image="dGVzdGltYWdl",
             max_tokens=100,
@@ -80,10 +78,10 @@ class TestImageIngestorMultimodal:
         )
 
     def test_extract_text_propagates_errors(
-        self, ingestor: ImageIngestor, mock_image_extractor: MagicMock
+        self, ingestor: ImageIngestor, mock_llm_client: MagicMock
     ) -> None:
-        """Errors from ImageExtractor should propagate up."""
-        mock_image_extractor.extract_text.side_effect = OpenRouterAPIError(
+        """Errors from OpenRouterClient should propagate up."""
+        mock_llm_client.generate_multimodal.side_effect = OpenRouterAPIError(
             "API request failed"
         )
 
@@ -96,10 +94,10 @@ class TestImageIngestorMultimodal:
             )
 
     def test_extract_text_passes_none_for_optional_params(
-        self, ingestor: ImageIngestor, mock_image_extractor: MagicMock
+        self, ingestor: ImageIngestor, mock_llm_client: MagicMock
     ) -> None:
         """Optional parameters should be passed as None when not provided."""
-        mock_image_extractor.extract_text.return_value = "test"
+        mock_llm_client.generate_multimodal.return_value = "test"
 
         ingestor._extract_text_with_multimodal(
             base64_image="dGVzdA==",
@@ -108,7 +106,7 @@ class TestImageIngestorMultimodal:
             temperature=0.7,
         )
 
-        call_kwargs = mock_image_extractor.extract_text.call_args.kwargs
+        call_kwargs = mock_llm_client.generate_multimodal.call_args.kwargs
         assert call_kwargs["poster_id"] is None
         assert call_kwargs["run_id"] is None
         assert call_kwargs["stage"] is None
@@ -128,17 +126,15 @@ class TestImageIngestorNoPrivateAccess:
 
     def test_no_private_attribute_access_in_extract_text(self, ingestor: ImageIngestor) -> None:
         """_extract_text_with_multimodal should not access private attributes."""
-        with patch.object(ImageExtractor, "extract_text", return_value="test"):
+        with patch.object(
+            ingestor.llm_client, "generate_multimodal", return_value="test"
+        ):
             ingestor._extract_text_with_multimodal(
                 base64_image="dGVzdA==",
                 prompt="Test",
                 max_tokens=None,
                 temperature=0.7,
             )
-
-        # These assertions verify the refactoring is complete
-        # If we were still accessing private attributes, this test would fail
-        # because we're not mocking _request_builder, _session, or _response_parser
 
 
 class TestImageIngestorInitialization:
@@ -169,17 +165,27 @@ class TestImageIngestorInitialization:
 class TestImageIngestorErrorHandling:
     """Tests for ingest() error handling paths."""
 
+    def _make_ingestor(
+        self,
+        *,
+        image_loader: MagicMock | None = None,
+        image_transformer: MagicMock | None = None,
+    ) -> ImageIngestor:
+        mock_client = MagicMock(spec=OpenRouterClient)
+        mock_client.model = "test-model"
+        with patch("local_pulse.shared.image_ingestor.create_llm_client", return_value=mock_client):
+            return ImageIngestor(
+                api_key="test-key",
+                model="test-model",
+                image_loader=image_loader or MagicMock(),
+                image_transformer=image_transformer or MagicMock(),
+            )
+
     def test_ingest_blocks_redirect_chain(self) -> None:
         loader = MagicMock()
         loader.load.side_effect = ImageLoadError("URL not allowed: Too many redirects")
 
-        ingestor = ImageIngestor(
-            api_key="test-key",
-            model="test-model",
-            image_loader=loader,
-            image_transformer=MagicMock(),
-            image_extractor=MagicMock(),
-        )
+        ingestor = self._make_ingestor(image_loader=loader)
 
         request = ImageIngestionRequest(
             image_source="https://example.com/redirect",
@@ -195,13 +201,7 @@ class TestImageIngestorErrorHandling:
         transformer = MagicMock()
         transformer.encode_base64.side_effect = ImageProcessingError("Failed to encode image")
 
-        ingestor = ImageIngestor(
-            api_key="test-key",
-            model="test-model",
-            image_loader=loader,
-            image_transformer=transformer,
-            image_extractor=MagicMock(),
-        )
+        ingestor = self._make_ingestor(image_loader=loader, image_transformer=transformer)
 
         request = ImageIngestionRequest(
             image_source="invalid-bytes",
@@ -212,13 +212,7 @@ class TestImageIngestorErrorHandling:
             ingestor.ingest(request)
 
     def test_ingest_raises_for_blank_source(self) -> None:
-        ingestor = ImageIngestor(
-            api_key="test-key",
-            model="test-model",
-            image_loader=MagicMock(),
-            image_transformer=MagicMock(),
-            image_extractor=MagicMock(),
-        )
+        ingestor = self._make_ingestor()
 
         request = ImageIngestionRequest(
             image_source="  ",
@@ -233,15 +227,9 @@ class TestImageIngestorErrorHandling:
         loader.load.return_value = MagicMock()
         transformer = MagicMock()
         transformer.encode_base64.return_value = ENCODED_IMAGE
-        extractor = MagicMock()
-        extractor.extract_text.return_value = EXTRACTED_TEXT
-        ingestor = ImageIngestor(
-            api_key="test-key",
-            model="test-model",
-            image_loader=loader,
-            image_transformer=transformer,
-            image_extractor=extractor,
-        )
+
+        ingestor = self._make_ingestor(image_loader=loader, image_transformer=transformer)
+        ingestor.llm_client.generate_multimodal.return_value = EXTRACTED_TEXT
 
         request = ImageIngestionRequest(
             image_source=IMAGE_SOURCE,
@@ -255,9 +243,9 @@ class TestImageIngestorErrorHandling:
         result = ingestor.ingest(request)
 
         assert result == EXTRACTED_TEXT
-        extractor.extract_text.assert_called_once_with(
-            base64_image=ENCODED_IMAGE,
+        ingestor.llm_client.generate_multimodal.assert_called_once_with(
             prompt="request prompt",
+            base64_image=ENCODED_IMAGE,
             max_tokens=200,
             temperature=0.5,
             poster_id="poster-123",
@@ -268,6 +256,22 @@ class TestImageIngestorErrorHandling:
 
 class TestImageIngestorProgress:
     """Tests for progress-aware helpers."""
+
+    def _make_ingestor(
+        self,
+        *,
+        image_loader: MagicMock | None = None,
+        image_transformer: MagicMock | None = None,
+    ) -> ImageIngestor:
+        mock_client = MagicMock(spec=OpenRouterClient)
+        mock_client.model = "test-model"
+        with patch("local_pulse.shared.image_ingestor.create_llm_client", return_value=mock_client):
+            return ImageIngestor(
+                api_key="test-key",
+                model="test-model",
+                image_loader=image_loader or MagicMock(),
+                image_transformer=image_transformer or MagicMock(),
+            )
 
     def test_ingest_emits_progress_updates(self) -> None:
         loader = MagicMock()
@@ -281,16 +285,8 @@ class TestImageIngestorProgress:
         transformer = MagicMock()
         transformer.encode_base64.return_value = ENCODED_IMAGE
 
-        extractor = MagicMock()
-        extractor.extract_text.return_value = EXTRACTED_TEXT
-
-        ingestor = ImageIngestor(
-            api_key="test-key",
-            model="test-model",
-            image_loader=loader,
-            image_transformer=transformer,
-            image_extractor=extractor,
-        )
+        ingestor = self._make_ingestor(image_loader=loader, image_transformer=transformer)
+        ingestor.llm_client.generate_multimodal.return_value = EXTRACTED_TEXT
 
         progress = MagicMock()
         task = object()
@@ -324,13 +320,7 @@ class TestImageIngestorProgress:
         image = MagicMock()
         loader.load.return_value = image
 
-        ingestor = ImageIngestor(
-            api_key="test-key",
-            model="test-model",
-            image_loader=loader,
-            image_transformer=MagicMock(),
-            image_extractor=MagicMock(),
-        )
+        ingestor = self._make_ingestor(image_loader=loader)
 
         progress = MagicMock()
         task = object()
@@ -348,13 +338,7 @@ class TestImageIngestorProgress:
         transformer = MagicMock()
         transformer.encode_base64.return_value = ENCODED_IMAGE
 
-        ingestor = ImageIngestor(
-            api_key="test-key",
-            model="test-model",
-            image_loader=MagicMock(),
-            image_transformer=transformer,
-            image_extractor=MagicMock(),
-        )
+        ingestor = self._make_ingestor(image_transformer=transformer)
 
         progress = MagicMock()
         task = object()
@@ -369,16 +353,8 @@ class TestImageIngestorProgress:
         progress.update.assert_called_once()
 
     def test_extract_text_with_progress_updates_task(self) -> None:
-        extractor = MagicMock()
-        extractor.extract_text.return_value = EXTRACTED_TEXT
-
-        ingestor = ImageIngestor(
-            api_key="test-key",
-            model="test-model",
-            image_loader=MagicMock(),
-            image_transformer=MagicMock(),
-            image_extractor=extractor,
-        )
+        ingestor = self._make_ingestor()
+        ingestor.llm_client.generate_multimodal.return_value = EXTRACTED_TEXT
 
         progress = MagicMock()
         task = object()
@@ -405,13 +381,7 @@ class TestImageIngestorProgress:
         loader = MagicMock()
         loader.is_url.return_value = False
 
-        ingestor = ImageIngestor(
-            api_key="test-key",
-            model="test-model",
-            image_loader=loader,
-            image_transformer=MagicMock(),
-            image_extractor=MagicMock(),
-        )
+        ingestor = self._make_ingestor(image_loader=loader)
 
         image = MagicMock()
         image.format = IMAGE_FORMAT
@@ -433,16 +403,9 @@ class TestImageIngestorProgress:
         loader.load.return_value = MagicMock()
         transformer = MagicMock()
         transformer.encode_base64.return_value = ENCODED_IMAGE
-        extractor = MagicMock()
-        extractor.extract_text.return_value = EXTRACTED_TEXT
 
-        ingestor = ImageIngestor(
-            api_key="test-key",
-            model="test-model",
-            image_loader=loader,
-            image_transformer=transformer,
-            image_extractor=extractor,
-        )
+        ingestor = self._make_ingestor(image_loader=loader, image_transformer=transformer)
+        ingestor.llm_client.generate_multimodal.return_value = EXTRACTED_TEXT
 
         progress = MagicMock()
         task_id = MagicMock()

@@ -16,11 +16,6 @@ export interface LikeStatusBatchResponse {
   items: LikeStatusBatchItem[];
 }
 
-export interface RemoveLikeResponse {
-  deleted: boolean;
-  count: number;
-}
-
 export async function fetchLikeStatus(
   posterId: string,
   token?: string | null
@@ -48,13 +43,4 @@ export async function fetchLikeStatusBatch(
     { poster_ids: posterIds },
     { headers: authHeadersFromOptionalToken(token) }
   );
-}
-
-export async function removeLike(
-  posterId: string,
-  token: string
-): Promise<RemoveLikeResponse> {
-  return api.delete<RemoveLikeResponse>(`/events/${posterId}/like`, {
-    headers: requireAuthHeadersFromToken(token),
-  });
 }

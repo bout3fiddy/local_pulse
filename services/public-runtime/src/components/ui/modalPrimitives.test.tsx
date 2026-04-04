@@ -4,7 +4,6 @@ import {
   MODAL_SURFACE_BASE_CLASS,
   MODAL_SURFACE_MD,
   MODAL_SURFACE_MD_SCROLLABLE,
-  MODAL_SURFACE_MD_SCROLLABLE_NO_SHEET,
   ModalCloseButton,
   ModalHeader,
   buildModalSurfaceClass,
@@ -41,15 +40,6 @@ describe('modalPrimitives', () => {
       expect(MODAL_SURFACE_MD_SCROLLABLE).toContain('modal-content--sheet');
     });
 
-    it('MODAL_SURFACE_MD_SCROLLABLE_NO_SHEET matches buildModalSurfaceClass without sheet', () => {
-      expect(MODAL_SURFACE_MD_SCROLLABLE_NO_SHEET).toBe(
-        buildModalSurfaceClass({ size: 'md', mobileSheet: false, scrollable: true })
-      );
-    });
-
-    it('MODAL_SURFACE_MD_SCROLLABLE_NO_SHEET omits mobile sheet class', () => {
-      expect(MODAL_SURFACE_MD_SCROLLABLE_NO_SHEET).not.toContain('modal-content--sheet');
-    });
   });
 
   describe('ModalCloseButton', () => {

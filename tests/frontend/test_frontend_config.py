@@ -17,11 +17,8 @@ POSTER_STORAGE_DIR = "/tmp/posters"
 def test_getters_return_settings_values(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(frontend_config.settings, "database_url", SUPABASE_DB_URL)
     monkeypatch.setattr(frontend_config.settings, "poster_storage_dir", POSTER_STORAGE_DIR)
-    monkeypatch.setattr(frontend_config.settings, "visual_test_mode", True)
 
-    assert frontend_config.get_database_url() == SUPABASE_DB_URL
     assert frontend_config.get_poster_storage_dir() == POSTER_STORAGE_DIR
-    assert frontend_config.is_visual_test_mode() is True
 
 
 def test_get_google_places_api_key_warns_when_missing(monkeypatch: pytest.MonkeyPatch) -> None:

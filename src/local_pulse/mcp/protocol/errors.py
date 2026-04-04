@@ -31,21 +31,3 @@ def method_not_found(message: str) -> MCPError:
     """Build method-not-found error."""
 
     return MCPError(code=-32601, message=message, http_status=404)
-
-
-def auth_required(message: str = "Authentication required for this tool") -> MCPError:
-    """Build auth-required error."""
-
-    return MCPError(code=-32001, message=message, http_status=401)
-
-
-def forbidden(message: str = "Forbidden") -> MCPError:
-    """Build forbidden error."""
-
-    return MCPError(code=-32003, message=message, http_status=403)
-
-
-def internal_error(message: str = "Internal server error") -> MCPError:
-    """Build generic internal error."""
-
-    return MCPError(code=-32603, message=message, http_status=500)

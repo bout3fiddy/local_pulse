@@ -24,6 +24,7 @@ from local_pulse.shared.auth import (
     resolve_user_from_access_token,
 )
 from local_pulse.shared.auth_provider import AuthInfrastructureError
+from local_pulse.shared.boundary_validators import BoundaryValidationError, validate_media_type
 from local_pulse.shared.cli.token_settings import get_cli_token_settings
 from local_pulse.shared.cli.tokens import (
     CLITokenAuthError,
@@ -46,6 +47,14 @@ def require_db_pool() -> None:
     """Raise 500 if the database connection pool is not available."""
     if not db.pool:
         raise HTTPException(status_code=500, detail="Database unavailable")
+
+
+def validate_media_type_or_400(value: str) -> str:
+    """Validate a media type string or raise HTTP 400."""
+    try:
+        return validate_media_type(value)
+    except BoundaryValidationError as exc:
+        raise HTTPException(status_code=400, detail="Invalid media type") from exc
 
 
 # ---------------------------------------------------------------------------

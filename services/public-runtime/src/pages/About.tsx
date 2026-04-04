@@ -50,7 +50,7 @@ function About() {
         backLabel="Back to events"
         onBack={() => void navigate('/')}
       />
-      <div style="background-color: var(--color-bg-secondary); min-height: calc(100vh - 64px);">
+      <div class="page-content-shell">
       <main class="about-page">
         <div class="about-container">
           <div class="about-layout">

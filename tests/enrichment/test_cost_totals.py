@@ -40,43 +40,10 @@ def test_from_calls_aggregates_provider_costs_and_tokens() -> None:
 
     assert totals.total_calls == 3
     assert totals.total_cost == pytest.approx(0.6)
-    assert totals.provider_cost("openrouter") == pytest.approx(0.3)
-    assert totals.provider_cost("google_places") == pytest.approx(0.3)
-    assert totals.provider_calls("openrouter") == 2
-    assert totals.provider_calls("google_places") == 1
+    assert totals.costs_by_provider["openrouter"] == pytest.approx(0.3)
+    assert totals.costs_by_provider["google_places"] == pytest.approx(0.3)
+    assert totals.calls_by_provider["openrouter"] == 2
+    assert totals.calls_by_provider["google_places"] == 1
     assert totals.tokens_input_total == 30
     assert totals.tokens_output_total == 15
     assert totals.queries_total == 2
-
-
-def test_from_mapping_coerces_values_and_falls_back_to_provider_sums() -> None:
-    totals = CostTotals.from_mapping(
-        {
-            "costs_by_provider": {"openrouter": "0.3", "google_places": 0.7},
-            "calls_by_provider": {"openrouter": "2", "google_places": 1},
-            "tokens_input_total": "9",
-            "tokens_output_total": 4,
-            "queries_total": "3",
-        }
-    )
-
-    assert totals.total_cost == pytest.approx(1.0)
-    assert totals.total_calls == 3
-    assert totals.tokens_input_total == 9
-    assert totals.tokens_output_total == 4
-    assert totals.queries_total == 3
-
-
-def test_other_cost_and_calls_use_known_provider_set() -> None:
-    totals = CostTotals.from_mapping(
-        {
-            "total_cost": 2.0,
-            "total_calls": 8,
-            "costs_by_provider": {"openrouter": 1.0, "google_places": 0.5},
-            "calls_by_provider": {"openrouter": 4, "google_places": 2},
-        }
-    )
-
-    known = {"openrouter", "google_places"}
-    assert totals.other_cost(known) == pytest.approx(0.5)
-    assert totals.other_calls(known) == 2

@@ -3,14 +3,14 @@ Indexing Payload -- structured data for search blob assembly.
 
 Purpose:
     Carries all fields needed to build a search blob directly from upstream
-    stage data (vision result, venue entity, metadata) instead of reparsing
+    stage data (organizer agent result, venue entity, metadata) instead of reparsing
     compiled Pulse Script markdown.
 
 Architecture:
-    ``build_indexing_payload`` is the factory that converts raw vision result
+    ``build_indexing_payload`` is the factory that converts raw organizer agent result
     dicts + optional venue data into a typed ``IndexingPayload``.  The payload
     is then consumed by ``build_search_blob_from_payload`` in
-    ``search_blob_extractor`` to produce the final search blob dict.
+    ``search_blob`` to produce the final search blob dict.
 """
 
 from __future__ import annotations
@@ -142,8 +142,8 @@ def _extract_city_from_address(address: str | None) -> str | None:
     """
     if not address:
         return None
-    # Re-use the battle-tested CityExtractor from search_blob_extractor
-    from local_pulse.pipeline.compiler.search_blob_extractor import CityExtractor
+    # Re-use the battle-tested CityExtractor from search_blob
+    from local_pulse.pipeline.compiler.search_blob import CityExtractor
 
     return CityExtractor().extract_city_from_address(address)
 

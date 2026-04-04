@@ -6,7 +6,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
-from dotenv import load_dotenv
 from PIL import Image
 
 from local_pulse.shared.cli.rich_utils import (
@@ -19,7 +18,7 @@ from local_pulse.shared.cli.rich_utils import (
     progress_context,
 )
 from local_pulse.shared.image_errors import ImageIngestionError
-from local_pulse.shared.image_extractor import ImageExtractor
+from local_pulse.shared.image_extractor import extract_image_text
 from local_pulse.shared.image_loader import ImageLoader
 from local_pulse.shared.image_transformer import (
     DEFAULT_MAX_IMAGE_SIZE_BYTES,
@@ -29,29 +28,10 @@ from local_pulse.shared.image_transformer import (
 from local_pulse.shared.llm_factory import create_llm_client
 from local_pulse.shared.settings import settings
 
-# Load environment variables
-load_dotenv()
-
 logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT_SECONDS = 30.0
 DEFAULT_TEMPERATURE = 0.1
-
-DEFAULT_OCR_PROMPT = """
-Look at this image and identify the main, central poster. Extract ONLY text from that main poster.
-
-Rules:
-- Find the largest, most prominent poster in the image
-- Extract text ONLY from that main poster - ignore all other text
-- Do not include text from: background posters, venue information, other overlapping materials, or content outside poster boundaries
-- Focus exclusively on the main poster content within its borders/frame
-- Remove visual symbols: +, +++, bullets, decorative elements
-- Clean format: one piece of text per line
-- Focus on: event title, performer names, date, time, main venue, website
-- Ignore environmental context or surrounding areas outside the poster
-
-Extract only the core poster content, nothing else.
-"""
 
 
 @dataclass(frozen=True)
@@ -80,10 +60,9 @@ class ImageIngestor:
         resize_max_dimension: int = DEFAULT_RESIZE_MAX_DIMENSION,
         image_loader: ImageLoader | None = None,
         image_transformer: ImageTransformer | None = None,
-        image_extractor: ImageExtractor | None = None,
     ) -> None:
         effective_model = model or settings.multimodal_model
-        llm_client = create_llm_client(
+        self.llm_client = create_llm_client(
             api_key=api_key,
             model=effective_model,
             timeout=timeout,
@@ -94,8 +73,6 @@ class ImageIngestor:
             max_image_size=max_image_size,
             resize_max_dimension=resize_max_dimension,
         )
-        self.image_extractor = image_extractor or ImageExtractor(client=llm_client)
-        self.llm_client = llm_client
         self.timeout = timeout
 
         logger.info("Image ingestor initialized with model: %s", self.llm_client.model)
@@ -244,7 +221,8 @@ class ImageIngestor:
         run_id: str | None = None,
         stage: str | None = None,
     ) -> str:
-        return self.image_extractor.extract_text(
+        return extract_image_text(
+            self.llm_client,
             base64_image=base64_image,
             prompt=prompt,
             max_tokens=max_tokens,

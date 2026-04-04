@@ -65,64 +65,43 @@ class UploadMediaInput:
     media_order: str | None
 
 
-class UploadMetadataParser:
-    """Typed parser for upload metadata form fields."""
-
-    def __init__(self, raw: UploadMetadataInput) -> None:
-        self._raw = raw
-
-    def parse(self) -> UploadRequest:
-        try:
-            return UploadRequest(
-                user_provided_urls=self._parse_urls(self._raw.user_provided_urls),
-                location_hint=self._optional_text(self._raw.location_hint),
-                venue_place_id=self._optional_text(self._raw.venue_place_id),
-                extra_context=self._optional_text(self._raw.extra_context),
-                ticketing_url=self._optional_text(self._raw.ticketing_url),
-                event_title=self._optional_text(self._raw.event_title),
-                event_datetime=self._optional_text(self._raw.event_datetime),
-                venue_name=self._optional_text(self._raw.venue_name),
-                venue_city=self._optional_text(self._raw.venue_city),
-            )
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    def _parse_urls(self, value: Any) -> list[Any] | None:
-        raw_urls = self._unwrap_form_default(value)
-        if isinstance(raw_urls, list):
-            return raw_urls
-        if not raw_urls:
-            return None
-        try:
-            parsed_urls = json.loads(str(raw_urls))
-        except json.JSONDecodeError as exc:
-            raise HTTPException(
-                status_code=400, detail=f"Invalid JSON in user_provided_urls: {exc}"
-            ) from exc
-        if not isinstance(parsed_urls, list):
-            raise HTTPException(status_code=400, detail="user_provided_urls must be a JSON array")
-        return parsed_urls
-
-    def _optional_text(self, value: Any) -> str | None:
-        normalized = self._unwrap_form_default(value)
-        if normalized is None:
-            return None
-        if isinstance(normalized, str):
-            return normalized
-        return str(normalized)
-
-    @staticmethod
-    def _unwrap_form_default(value: Any) -> Any:
-        if value is None:
-            return None
-        if value.__class__.__name__ == "Form" and hasattr(value, "default"):
-            return value.default
-        return value
-
-
 # =============================================================================
 # Request Parsing Helpers
 # =============================================================================
+
+
+def _unwrap_form_default(value: Any) -> Any:
+    if value is None:
+        return None
+    if value.__class__.__name__ == "Form" and hasattr(value, "default"):
+        return value.default
+    return value
+
+
+def _optional_text(value: Any) -> str | None:
+    normalized = _unwrap_form_default(value)
+    if normalized is None:
+        return None
+    if isinstance(normalized, str):
+        return normalized
+    return str(normalized)
+
+
+def _parse_urls_field(value: Any) -> list[Any] | None:
+    raw_urls = _unwrap_form_default(value)
+    if isinstance(raw_urls, list):
+        return raw_urls
+    if not raw_urls:
+        return None
+    try:
+        parsed_urls = json.loads(str(raw_urls))
+    except json.JSONDecodeError as exc:
+        raise HTTPException(
+            status_code=400, detail=f"Invalid JSON in user_provided_urls: {exc}"
+        ) from exc
+    if not isinstance(parsed_urls, list):
+        raise HTTPException(status_code=400, detail="user_provided_urls must be a JSON array")
+    return parsed_urls
 
 
 def _parse_upload_metadata(
@@ -137,20 +116,20 @@ def _parse_upload_metadata(
     venue_city: str | None = None,
 ) -> UploadRequest:
     """Parse and validate upload metadata from form fields."""
-    parser = UploadMetadataParser(
-        UploadMetadataInput(
-            user_provided_urls=user_provided_urls,
-            location_hint=location_hint,
-            venue_place_id=venue_place_id,
-            extra_context=extra_context,
-            ticketing_url=ticketing_url,
-            event_title=event_title,
-            event_datetime=event_datetime,
-            venue_name=venue_name,
-            venue_city=venue_city,
+    try:
+        return UploadRequest(
+            user_provided_urls=_parse_urls_field(user_provided_urls),
+            location_hint=_optional_text(location_hint),
+            venue_place_id=_optional_text(venue_place_id),
+            extra_context=_optional_text(extra_context),
+            ticketing_url=_optional_text(ticketing_url),
+            event_title=_optional_text(event_title),
+            event_datetime=_optional_text(event_datetime),
+            venue_name=_optional_text(venue_name),
+            venue_city=_optional_text(venue_city),
         )
-    )
-    return parser.parse()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _parse_json_list(raw_value: str | None, *, field_name: str) -> list[Any] | None:
@@ -321,8 +300,7 @@ async def _build_upload_command(
             metadata_input.venue_name,
             metadata_input.venue_city,
         )
-    except HTTPException as e:
-        logger.error(f"Metadata validation failed: {e.detail}")
+    except HTTPException:
         raise
 
     processing_metadata = _build_processing_metadata(metadata, user_email=user_email)
@@ -438,7 +416,7 @@ async def upload_poster(
     - **ticketing_url**: Optional ticketing URL (HTTP/HTTPS, max 2000 chars)
     - **Returns**: UploadResponse with acceptance status and existing_event_url if duplicate
     """
-    logger.info(f"Received upload from {user_email}: {file.filename}")
+    logger.info("Received upload from %s: %s", user_email, file.filename)
 
     # --- Parse HTTP request into typed command ---
     media_input = UploadMediaInput(
@@ -541,7 +519,7 @@ async def health_check(db_pool: Pool = Depends(get_db_pool)) -> HealthResponse: 
             await conn.fetchval("SELECT 1")
         db_connected = True
     except Exception as e:
-        logger.error(f"Database health check failed: {e}")
+        logger.error("Database health check failed: %s", e)
         db_connected = False
 
     return HealthResponse(

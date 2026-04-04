@@ -17,11 +17,11 @@ from sentry_sdk.integrations.starlette import StarletteIntegration
 from local_pulse.shared.environment import get_environment
 from local_pulse.shared.secrets import get_secret
 from local_pulse.shared.settings import settings
+from local_pulse.shared.text_utils import strip_wrapping_quotes
 
 logger = logging.getLogger(__name__)
 PRODUCTION_ENVIRONMENT = "production"
 HEALTH_TRANSACTION_PATH = "/health"
-QUOTED_DSN_MIN_LENGTH = 2
 
 SentryEvent = dict[str, Any]
 SentryHint = dict[str, Any]
@@ -40,16 +40,8 @@ def _normalize_environment(environment: str) -> str:
 def _normalize_dsn(dsn: str | None) -> str | None:
     if dsn is None:
         return None
-
-    normalized = dsn.strip()
-    if (
-        len(normalized) >= QUOTED_DSN_MIN_LENGTH
-        and normalized[0] == normalized[-1]
-        and normalized[0] in {'"', "'"}
-    ):
-        normalized = normalized[1:-1].strip()
-
-    return normalized or None
+    result = strip_wrapping_quotes(dsn)
+    return result or None
 
 
 def _is_sentry_enabled(environment: str) -> bool:
@@ -71,13 +63,7 @@ def _build_integrations(logging_integration: LoggingIntegration) -> list[object]
     ]
 
 
-EVENT_FILTER_REGISTRY: tuple[SentryFilter, ...] = ()
-
-
 def _before_send(event: SentryEvent, _hint: SentryHint) -> SentryEvent | None:
-    for event_filter in EVENT_FILTER_REGISTRY:
-        if event_filter(event):
-            return None
     return event
 
 

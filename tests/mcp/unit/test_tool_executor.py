@@ -1,6 +1,6 @@
 """Unit tests for MCP tool execution orchestration."""
 
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from pydantic import BaseModel
@@ -13,12 +13,13 @@ class _DraftArgs(BaseModel):
     draft_id: str
 
 
-def _build_definition(handler: AsyncMock) -> ToolDefinition:
+def _build_definition() -> ToolDefinition:
     return ToolDefinition(
         name="localpulse.test.tool",
         description="test tool",
         args_model=_DraftArgs,
-        handler=handler,
+        handler_module="local_pulse.mcp.services.tool_handlers_events",
+        handler_name="search_events_handler",
     )
 
 
@@ -28,17 +29,15 @@ async def test_execute_public_tool_returns_handler_payload(
 ) -> None:
     from local_pulse.mcp.services import tool_executor
 
-    monkeypatch.setattr(tool_executor, "build_tool_registry", lambda: {})
-    executor = tool_executor.ToolExecutor()
-
     handler = AsyncMock(return_value={"ok": True})
-    definition = _build_definition(handler)
-    monkeypatch.setattr(executor, "get_tool", lambda _name: definition)
+    definition = _build_definition()
+    monkeypatch.setattr(tool_executor, "_get_registry", lambda: {"localpulse.test.tool": definition})
 
-    result = await executor.execute(
-        tool_name="localpulse.test.tool",
-        arguments={"draft_id": "draft-1"},
-    )
+    with patch.object(ToolDefinition, "resolve_handler", return_value=handler):
+        result = await tool_executor.execute(
+            tool_name="localpulse.test.tool",
+            arguments={"draft_id": "draft-1"},
+        )
 
     assert result == {"ok": True}
     handler.assert_awaited_once()
@@ -50,18 +49,16 @@ async def test_execute_wraps_unhandled_errors(
 ) -> None:
     from local_pulse.mcp.services import tool_executor
 
-    monkeypatch.setattr(tool_executor, "build_tool_registry", lambda: {})
-    executor = tool_executor.ToolExecutor()
-
     handler = AsyncMock(side_effect=RuntimeError("boom"))
-    definition = _build_definition(handler)
-    monkeypatch.setattr(executor, "get_tool", lambda _name: definition)
+    definition = _build_definition()
+    monkeypatch.setattr(tool_executor, "_get_registry", lambda: {"localpulse.test.tool": definition})
 
-    with pytest.raises(MCPError) as error:
-        await executor.execute(
-            tool_name="localpulse.test.tool",
-            arguments={"draft_id": "draft-3"},
-        )
+    with patch.object(ToolDefinition, "resolve_handler", return_value=handler):
+        with pytest.raises(MCPError) as error:
+            await tool_executor.execute(
+                tool_name="localpulse.test.tool",
+                arguments={"draft_id": "draft-3"},
+            )
 
     assert error.value.code == -32603
     assert error.value.message == "Internal server error"
@@ -73,18 +70,16 @@ async def test_execute_returns_structured_validation_errors(
 ) -> None:
     from local_pulse.mcp.services import tool_executor
 
-    monkeypatch.setattr(tool_executor, "build_tool_registry", lambda: {})
-    executor = tool_executor.ToolExecutor()
-
     handler = AsyncMock(return_value={"ok": True})
-    definition = _build_definition(handler)
-    monkeypatch.setattr(executor, "get_tool", lambda _name: definition)
+    definition = _build_definition()
+    monkeypatch.setattr(tool_executor, "_get_registry", lambda: {"localpulse.test.tool": definition})
 
-    with pytest.raises(MCPError) as error:
-        await executor.execute(
-            tool_name="localpulse.test.tool",
-            arguments={},
-        )
+    with patch.object(ToolDefinition, "resolve_handler", return_value=handler):
+        with pytest.raises(MCPError) as error:
+            await tool_executor.execute(
+                tool_name="localpulse.test.tool",
+                arguments={},
+            )
 
     assert error.value.code == -32602
     assert error.value.data is not None

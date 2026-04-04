@@ -99,4 +99,59 @@ describe('ModalShell', () => {
 
     view.unmount();
   });
+
+  it('renders overlay and container at the same z-index', () => {
+    const { container } = render(() => (
+      <ModalShell open={true} onOpenChange={() => {}}>
+        <div>Modal body</div>
+      </ModalShell>
+    ));
+
+    const overlay = container.querySelector('[data-testid="dialog-overlay"]') as HTMLElement;
+    const modalContainer = container.querySelector('.modal-container') as HTMLElement;
+
+    expect(overlay).toBeInTheDocument();
+    expect(modalContainer).toBeInTheDocument();
+
+    expect(overlay.style.zIndex).toBe('var(--z-modal)');
+    expect(modalContainer.style.zIndex).toBe('var(--z-modal)');
+  });
+
+  it('uses custom zIndexVar for both overlay and container', () => {
+    const { container } = render(() => (
+      <ModalShell open={true} onOpenChange={() => {}} zIndexVar="--z-modal-nested">
+        <div>Nested modal</div>
+      </ModalShell>
+    ));
+
+    const overlay = container.querySelector('[data-testid="dialog-overlay"]') as HTMLElement;
+    const modalContainer = container.querySelector('.modal-container') as HTMLElement;
+
+    expect(overlay.style.zIndex).toBe('var(--z-modal-nested)');
+    expect(modalContainer.style.zIndex).toBe('var(--z-modal-nested)');
+  });
+
+  it('sets data-expanded on container when open', () => {
+    const { container } = render(() => (
+      <ModalShell open={true} onOpenChange={() => {}}>
+        <div>Modal body</div>
+      </ModalShell>
+    ));
+
+    const modalContainer = container.querySelector('.modal-container') as HTMLElement;
+    expect(modalContainer.dataset.expanded).toBe('');
+    expect(modalContainer.dataset.closed).toBeUndefined();
+  });
+
+  it('sets data-closed on container when not open', () => {
+    const { container } = render(() => (
+      <ModalShell open={false} onOpenChange={() => {}}>
+        <div>Modal body</div>
+      </ModalShell>
+    ));
+
+    const modalContainer = container.querySelector('.modal-container') as HTMLElement;
+    expect(modalContainer.dataset.closed).toBe('');
+    expect(modalContainer.dataset.expanded).toBeUndefined();
+  });
 });

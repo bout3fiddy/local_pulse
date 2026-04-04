@@ -32,11 +32,6 @@ class StateErrorMessages:
     UPLOAD_SERVICE_NOT_INITIALIZED = "Upload service not initialized"
 
 
-DB_POOL_OWNER_NONE = "none"
-DB_POOL_OWNER_INTERNAL = "internal"
-DB_POOL_OWNER_EXTERNAL = "external"
-
-
 @dataclass(frozen=True)
 class AppStateResources:
     """Runtime resources tracked for ingestion lifecycle orchestration."""
@@ -44,15 +39,14 @@ class AppStateResources:
     db_pool: Pool | None
     combined_processor: CombinedProcessor | None
     upload_service: UploadService | None = None
-    db_pool_owner: str = DB_POOL_OWNER_NONE
+    pool_externally_owned: bool = False
 
     @property
     def owns_db_pool(self) -> bool:
-        return self.db_pool_owner == DB_POOL_OWNER_INTERNAL
+        return self.db_pool is not None and not self.pool_externally_owned
 
 
 StateResource = TypeVar("StateResource")
-StateAccessError = TypeVar("StateAccessError")
 LifecycleStep = Callable[[AppStateResources], Awaitable[AppStateResources]]
 
 
@@ -63,24 +57,12 @@ _upload_service: UploadService | None = None
 _owns_db_pool: bool = False
 
 
-def _owner_from_external_pool(db_pool: Pool | None) -> str:
-    if db_pool is None:
-        return DB_POOL_OWNER_NONE
-    return DB_POOL_OWNER_EXTERNAL
-
-
 def _current_resources() -> AppStateResources:
-    if _db_pool is None:
-        owner = DB_POOL_OWNER_NONE
-    elif _owns_db_pool:
-        owner = DB_POOL_OWNER_INTERNAL
-    else:
-        owner = DB_POOL_OWNER_EXTERNAL
     return AppStateResources(
         db_pool=_db_pool,
         combined_processor=_combined_processor,
         upload_service=_upload_service,
-        db_pool_owner=owner,
+        pool_externally_owned=not _owns_db_pool and _db_pool is not None,
     )
 
 
@@ -99,7 +81,7 @@ async def _initialize_db_pool_step(resources: AppStateResources) -> AppStateReso
 
     db_pool = await get_database_pool()
     logger.info("✅ Database pool initialized")
-    return replace(resources, db_pool=db_pool, db_pool_owner=DB_POOL_OWNER_INTERNAL)
+    return replace(resources, db_pool=db_pool, pool_externally_owned=False)
 
 
 async def _initialize_processor_step(resources: AppStateResources) -> AppStateResources:
@@ -129,7 +111,7 @@ async def _reset_resources_step(_: AppStateResources) -> AppStateResources:
         db_pool=None,
         combined_processor=None,
         upload_service=None,
-        db_pool_owner=DB_POOL_OWNER_NONE,
+        pool_externally_owned=False,
     )
 
 
@@ -154,7 +136,7 @@ async def init_app_state(db_pool: Pool | None = None) -> None:
     resources = AppStateResources(
         db_pool=db_pool,
         combined_processor=None,
-        db_pool_owner=_owner_from_external_pool(db_pool),
+        pool_externally_owned=db_pool is not None,
     )
     initialized_resources = await run_lifecycle_registry(resources, steps=INIT_LIFECYCLE_REGISTRY)
     _apply_resources(initialized_resources)
@@ -186,14 +168,6 @@ async def get_db_pool() -> Pool:
     return _require_initialized_resource(
         _db_pool,
         detail=StateErrorMessages.DB_NOT_CONNECTED,
-    )
-
-
-async def get_combined_processor() -> CombinedProcessor:
-    """Dependency injection for combined processor."""
-    return _require_initialized_resource(
-        _combined_processor,
-        detail=StateErrorMessages.COMBINED_PROCESSOR_NOT_INITIALIZED,
     )
 
 

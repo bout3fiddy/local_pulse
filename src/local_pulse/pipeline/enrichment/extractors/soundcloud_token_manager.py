@@ -1,12 +1,14 @@
 """SoundCloud OAuth token manager for client credentials flow."""
 
+import asyncio
+import base64
 import logging
+import time
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from local_pulse.pipeline.enrichment.extractors.oauth_token_manager import (
-    OAuthTokenManagerBase,
     OAuthTokenRecord,
 )
 from local_pulse.pipeline.enrichment.extractors.soundcloud_errors import (
@@ -29,7 +31,7 @@ class SoundCloudTokenPayload(BaseModel):
     expires_in: int | None = Field(default=None, validation_alias="expires_in")
 
 
-class SoundCloudTokenManager(OAuthTokenManagerBase):
+class SoundCloudTokenManager:
     """Handle SoundCloud OAuth tokens with caching and renewal."""
 
     def __init__(
@@ -40,19 +42,15 @@ class SoundCloudTokenManager(OAuthTokenManagerBase):
         oauth_url: str | None = None,
         timeout: float = 15.0,
     ) -> None:
-        super().__init__(
-            client_id=client_id,
-            client_secret=client_secret,
-            oauth_url=oauth_url or settings.soundcloud_oauth_url,
-            timeout=timeout,
-            logger=logger,
-            expiry_buffer_seconds=TOKEN_EXPIRY_BUFFER_SECONDS,
-        )
+        self.client_id = client_id
+        self.client_secret = client_secret
+        self.oauth_url = oauth_url or settings.soundcloud_oauth_url
+        self.timeout = timeout
+        self._expiry_buffer_seconds = max(TOKEN_EXPIRY_BUFFER_SECONDS, 0)
+        self._access_token: str | None = None
+        self._expires_at: float | None = None
+        self._lock = asyncio.Lock()
         self._validate_config()
-
-    @staticmethod
-    def _http_client_factory(*, timeout: float):
-        return async_http_client(timeout=timeout)
 
     def _validate_config(self) -> None:
         if not self.client_id or not self.client_secret:
@@ -60,14 +58,64 @@ class SoundCloudTokenManager(OAuthTokenManagerBase):
                 "SoundCloud Client ID/Secret required for OAuth token."
             )
 
-    def _build_request_headers(self) -> dict[str, str]:
-        headers = super()._build_request_headers()
-        headers["Accept"] = "application/json"
-        return headers
+    def _is_token_valid(self) -> bool:
+        if not self._access_token:
+            return False
+        if self._expires_at is None:
+            return True
+        return time.monotonic() < self._expires_at
 
-    async def get_token(self) -> str:
+    def _set_token(self, token_record: OAuthTokenRecord) -> None:
+        self._access_token = token_record.access_token
+        if token_record.expires_in is None:
+            self._expires_at = None
+            return
+        ttl_seconds = max(token_record.expires_in - self._expiry_buffer_seconds, 0)
+        self._expires_at = time.monotonic() + ttl_seconds
+
+    async def get_token(self, *, force_refresh: bool = False) -> str:
         """Return a valid access token, refreshing if needed."""
-        return await super().get_token()
+        self._validate_config()
+        if not force_refresh and self._is_token_valid():
+            return self._access_token or ""
+
+        async with self._lock:
+            if not force_refresh and self._is_token_valid():
+                return self._access_token or ""
+            token_record = await self._fetch_token_record()
+            self._set_token(token_record)
+            return self._access_token or ""
+
+    def _build_basic_auth_header(self) -> str:
+        raw = f"{self.client_id}:{self.client_secret}".encode()
+        encoded = base64.b64encode(raw).decode("ascii")
+        return f"Basic {encoded}"
+
+    def _build_request_headers(self) -> dict[str, str]:
+        return {
+            "Authorization": self._build_basic_auth_header(),
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+        }
+
+    async def _fetch_token_record(self) -> OAuthTokenRecord:
+        headers = self._build_request_headers()
+        data = {"grant_type": "client_credentials"}
+
+        try:
+            async with async_http_client(timeout=self.timeout) as client:
+                response = await client.post(
+                    self.oauth_url,
+                    data=data,
+                    headers=headers,
+                )
+                response.raise_for_status()
+                payload: dict[str, Any] = response.json()
+        except Exception as exc:
+            logger.error("OAuth token request failed: %s", exc)
+            raise SoundCloudRequestError(f"Failed to request SoundCloud token: {exc}") from exc
+
+        return self._parse_token_response(payload)
 
     def _parse_token_response(self, payload: dict[str, Any]) -> OAuthTokenRecord:
         try:
@@ -80,11 +128,3 @@ class SoundCloudTokenManager(OAuthTokenManagerBase):
             access_token=token_payload.access_token,
             expires_in=token_payload.expires_in,
         )
-
-    def _build_request_error(
-        self,
-        detail: str,
-        *,
-        status_code: int | None = None,  # noqa: ARG002 - not used by soundcloud error type
-    ) -> Exception:
-        return SoundCloudRequestError(f"Failed to request SoundCloud token: {detail}")

@@ -6,17 +6,6 @@ Purpose:
     from various language models. Provides a clean interface for text generation
     with comprehensive error handling and environment-based configuration.
 
-Design Principles:
-    - SRP: HTTP transport with retry; delegates parsing and cost tracking
-    - DIP: Cost tracker is injected, not globally accessed
-    - Testability: Each component can be tested independently
-
-Critical Components:
-    - OpenRouterClient: Main class handling API communication
-    - RequestBuilder: Builds HTTP request payloads (separate module concern)
-    - CostTrackerProtocol / OpenRouterCostTracker: Cost calculation (cost_tracking module)
-    - ResponseParser: Handles API response parsing (models module)
-
 Example Usage:
     from local_pulse.integrations.openrouter.client import OpenRouterClient
 
@@ -30,24 +19,17 @@ import json
 import logging
 import random
 import time
-from dataclasses import dataclass
 from typing import Any
 
 import httpx
 import requests
 
-from local_pulse.integrations.openrouter.cost_tracking import (
-    CostTrackerProtocol,
-    CostTrackingSpec,
-    OpenRouterCostTracker,
-)
 from local_pulse.integrations.openrouter.models import (
     OpenRouterAPIError,
     OpenRouterConfigurationError,
     ParsedResponse,
     ResponseParser,
 )
-from local_pulse.shared.constants import HTTP_OK
 from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -61,104 +43,115 @@ _SYSTEM_RANDOM = random.SystemRandom()
 
 
 # =============================================================================
-# Request Builder - Single Responsibility: Build API requests
+# Request builder functions
 # =============================================================================
 
 
-class RequestBuilder:
-    """Builds HTTP requests for OpenRouter API."""
-
-    def __init__(self, api_key: str) -> None:
-        """
-        Initialize with API key.
-
-        @param api_key: OpenRouter API key
-        """
-        self.api_key = api_key
-
-    def build_headers(self) -> dict[str, str]:
-        """Build request headers for OpenRouter API."""
-        return {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json",
-            "HTTP-Referer": "https://github.com/local-pulse/local-pulse",
-            "X-Title": "Local Pulse Event Analysis",
-        }
-
-    def build_payload(
-        self,
-        query: str,
-        model: str,
-        max_tokens: int | None,
-        temperature: float,
-    ) -> dict[str, Any]:
-        """
-        Build request payload for OpenRouter API.
-
-        @param query: Input text query
-        @param model: Model name
-        @param max_tokens: Maximum tokens to generate (None = no limit)
-        @param temperature: Sampling temperature
-        @return: Request payload dictionary
-        """
-        payload: dict[str, Any] = {
-            "model": model,
-            "messages": [{"role": "user", "content": query}],
-            "temperature": temperature,
-            "stream": False,
-            "usage": {"include": True},
-        }
-        if max_tokens is not None:
-            payload["max_tokens"] = max_tokens
-        return payload
-
-    def build_multimodal_payload(
-        self,
-        prompt: str,
-        base64_image: str,
-        model: str,
-        max_tokens: int | None,
-        temperature: float,
-    ) -> dict[str, Any]:
-        """
-        Build multimodal request payload with image and text.
-
-        @param prompt: Text prompt
-        @param base64_image: Base64 encoded image data
-        @param model: Model name
-        @param max_tokens: Maximum tokens to generate (None = no limit)
-        @param temperature: Sampling temperature
-        @return: Request payload dictionary
-        """
-        payload: dict[str, Any] = {
-            "model": model,
-            "messages": [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": prompt},
-                        {
-                            "type": "image_url",
-                            "image_url": {"url": f"data:image/jpeg;base64,{base64_image}"},
-                        },
-                    ],
-                }
-            ],
-            "temperature": temperature,
-            "stream": False,
-            "usage": {"include": True},
-        }
-        if max_tokens is not None:
-            payload["max_tokens"] = max_tokens
-        return payload
+def build_headers(api_key: str) -> dict[str, str]:
+    """Build request headers for OpenRouter API."""
+    return {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://github.com/local-pulse/local-pulse",
+        "X-Title": "Local Pulse Event Analysis",
+    }
 
 
-@dataclass(frozen=True)
-class _RequestExecutionSpec:
-    """Per-request execution metadata shared across retry paths."""
+def build_payload(
+    query: str,
+    model: str,
+    max_tokens: int | None,
+    temperature: float,
+) -> dict[str, Any]:
+    """
+    Build request payload for OpenRouter API.
 
-    request_label: str
-    invalid_json_label: str
+    @param query: Input text query
+    @param model: Model name
+    @param max_tokens: Maximum tokens to generate (None = no limit)
+    @param temperature: Sampling temperature
+    @return: Request payload dictionary
+    """
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": [{"role": "user", "content": query}],
+        "temperature": temperature,
+        "stream": False,
+        "usage": {"include": True},
+    }
+    if max_tokens is not None:
+        payload["max_tokens"] = max_tokens
+    return payload
+
+
+def build_multimodal_payload(
+    prompt: str,
+    base64_image: str,
+    model: str,
+    max_tokens: int | None,
+    temperature: float,
+) -> dict[str, Any]:
+    """
+    Build multimodal request payload with image and text.
+
+    @param prompt: Text prompt
+    @param base64_image: Base64 encoded image data
+    @param model: Model name
+    @param max_tokens: Maximum tokens to generate (None = no limit)
+    @param temperature: Sampling temperature
+    @return: Request payload dictionary
+    """
+    payload: dict[str, Any] = {
+        "model": model,
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/jpeg;base64,{base64_image}"},
+                    },
+                ],
+            }
+        ],
+        "temperature": temperature,
+        "stream": False,
+        "usage": {"include": True},
+    }
+    if max_tokens is not None:
+        payload["max_tokens"] = max_tokens
+    return payload
+
+
+# =============================================================================
+# Error helpers (module-level)
+# =============================================================================
+
+
+def _can_retry(attempt: int, attempts: int, *, retryable: bool = True) -> bool:
+    return retryable and attempt < attempts - 1
+
+
+def _status_error_message(
+    *,
+    request_label: str,
+    status_code: int,
+    response_text: str,
+) -> str:
+    return f"{request_label} request failed with status {status_code}: {response_text}"
+
+
+def _request_exception_error_message(
+    *,
+    request_label: str,
+    error: Exception,
+) -> str:
+    return f"{request_label} request failed: {error}"
+
+
+def _invalid_json_error_message(*, request_label: str, error: Exception) -> str:
+    return f"Invalid JSON response from {request_label.lower()}: {error}"
 
 
 class _RetryableRequestError(Exception):
@@ -181,10 +174,6 @@ class OpenRouterClient:
 
     Provides a simple interface to query OpenRouter's LLM models and retrieve
     generated text responses with proper error handling.
-
-    Design:
-    - SRP: HTTP communication only, delegates parsing and cost tracking
-    - DIP: Cost tracker is injected, not globally accessed
     """
 
     # Type annotations - guaranteed non-None after __init__ (raises if missing)
@@ -200,7 +189,7 @@ class OpenRouterClient:
         max_retries: int | None = None,
         retry_backoff_base_seconds: float | None = None,
         retry_backoff_max_seconds: float | None = None,
-        cost_tracker: CostTrackerProtocol | None = None,
+        cost_tracker: Any | None = None,
         response_parser: ResponseParser | None = None,
     ) -> None:
         """
@@ -209,7 +198,7 @@ class OpenRouterClient:
         @param api_key: OpenRouter API key (defaults to OPENROUTER_API_KEY env var)
         @param model: Model name (defaults to TEXT_MODEL env var)
         @param timeout: Request timeout in seconds
-        @param cost_tracker: Optional cost tracker (DIP: inject dependency)
+        @param cost_tracker: Optional cost tracker (inject dependency)
         @param response_parser: Optional response parser for testing
         @raises OpenRouterConfigurationError: If API key or model is not provided
         """
@@ -243,17 +232,20 @@ class OpenRouterClient:
             else retry_backoff_max_seconds
         )
 
-        # Dependencies (DIP: injected, not lazy-loaded)
+        # Dependencies (injected, not lazy-loaded)
         if cost_tracker is None:
             from local_pulse.pipeline.metrics.cost_tracker import get_global_cost_tracker
 
             cost_tracker = get_global_cost_tracker()
-        self.cost_tracker: CostTrackerProtocol = cost_tracker
+        self.cost_tracker: Any = cost_tracker
         self._response_parser = response_parser or ResponseParser()
-        self._request_builder = RequestBuilder(self.api_key)
         self._session = requests.Session()
 
         logger.info(f"OpenRouter client initialized with model: {self.model}, timeout: {timeout}s")
+
+    def close(self) -> None:
+        """Close the underlying HTTP session to release connections."""
+        self._session.close()
 
     def _should_retry_status(self, status_code: int) -> bool:
         """Return True when an HTTP status should be retried."""
@@ -287,47 +279,11 @@ class OpenRouterClient:
         logger.warning(f"Retrying OpenRouter request ({reason}) in {delay:.2f}s...")
         await asyncio.sleep(delay)
 
-    @staticmethod
-    def _build_request_spec(
-        *,
-        request_label: str,
-        invalid_json_label: str,
-    ) -> _RequestExecutionSpec:
-        return _RequestExecutionSpec(
-            request_label=request_label,
-            invalid_json_label=invalid_json_label,
-        )
-
     def _request_attempts(self) -> int:
         return max(self.max_retries, 0) + 1
 
-    @staticmethod
-    def _can_retry(attempt: int, attempts: int, *, retryable: bool = True) -> bool:
-        return retryable and attempt < attempts - 1
-
-    @staticmethod
-    def _status_error_message(
-        *,
-        request_label: str,
-        status_code: int,
-        response_text: str,
-    ) -> str:
-        return f"{request_label} request failed with status {status_code}: {response_text}"
-
     def _timeout_error_message(self, *, request_label: str) -> str:
         return f"{request_label} request timeout ({self.timeout}s)"
-
-    @staticmethod
-    def _request_exception_error_message(
-        *,
-        request_label: str,
-        error: Exception,
-    ) -> str:
-        return f"{request_label} request failed: {error}"
-
-    @staticmethod
-    def _invalid_json_error_message(*, request_label: str, error: Exception) -> str:
-        return f"Invalid JSON response from {request_label.lower()}: {error}"
 
     def _parse_response_payload(
         self,
@@ -335,13 +291,14 @@ class OpenRouterClient:
         status_code: int,
         response_text: str,
         json_loader: Any,
-        spec: _RequestExecutionSpec,
+        request_label: str,
+        invalid_json_label: str,
         json_error_types: tuple[type[Exception], ...],
     ) -> dict[str, Any]:
-        if status_code != HTTP_OK:
+        if status_code != 200:  # noqa: PLR2004
             raise _RetryableRequestError(
-                self._status_error_message(
-                    request_label=spec.request_label,
+                _status_error_message(
+                    request_label=request_label,
                     status_code=status_code,
                     response_text=response_text,
                 ),
@@ -353,11 +310,11 @@ class OpenRouterClient:
             return json_loader()
         except json_error_types as exc:
             raise _RetryableRequestError(
-                self._invalid_json_error_message(
-                    request_label=spec.request_label,
+                _invalid_json_error_message(
+                    request_label=request_label,
                     error=exc,
                 ),
-                retry_reason=spec.invalid_json_label,
+                retry_reason=invalid_json_label,
                 retryable=True,
             ) from exc
 
@@ -372,7 +329,16 @@ class OpenRouterClient:
         stage: str | None,
     ) -> str:
         parsed = self._response_parser.parse(response_data)
-        self._track_cost(parsed, max_tokens, temperature, poster_id, run_id, stage)
+        self._track_cost_common(
+            parsed,
+            max_tokens,
+            temperature,
+            poster_id,
+            run_id,
+            stage,
+            operation="generate_text",
+            images=0,
+        )
         logger.info(
             f"Successfully generated {len(parsed.content)} characters "
             f"(tokens: {parsed.input_tokens} input + {parsed.output_tokens} output)"
@@ -492,7 +458,16 @@ class OpenRouterClient:
         parsed = self._response_parser.parse(response_data)
 
         # Track cost (with image count for accurate pricing)
-        self._track_multimodal_cost(parsed, max_tokens, temperature, poster_id, run_id, stage)
+        self._track_cost_common(
+            parsed,
+            max_tokens,
+            temperature,
+            poster_id,
+            run_id,
+            stage,
+            operation="multimodal_vision",
+            images=1,
+        )
 
         logger.info(
             f"Successfully generated {len(parsed.content)} characters from image "
@@ -518,43 +493,13 @@ class OpenRouterClient:
         @return: Raw API response data
         @raises OpenRouterAPIError: If request fails
         """
-        payload = self._request_builder.build_multimodal_payload(
+        payload = build_multimodal_payload(
             prompt, base64_image, self.model, max_tokens, temperature
         )
         return self._make_request_with_payload(
             payload,
             request_label="Multimodal API",
             invalid_json_label="invalid_json",
-        )
-
-    def _track_multimodal_cost(
-        self,
-        parsed: ParsedResponse,
-        max_tokens: int | None,
-        temperature: float,
-        poster_id: str | None,
-        run_id: str | None,
-        stage: str | None,
-    ) -> None:
-        """
-        Track multimodal API call cost.
-
-        @param parsed: Parsed response with usage data
-        @param max_tokens: Max tokens setting used
-        @param temperature: Temperature setting used
-        @param poster_id: Optional poster ID
-        @param run_id: Optional run ID
-        @param stage: Optional stage name
-        """
-        self._track_cost_common(
-            parsed,
-            max_tokens,
-            temperature,
-            poster_id,
-            run_id,
-            stage,
-            operation="multimodal_vision",
-            images=1,
         )
 
     def _make_request(
@@ -572,7 +517,7 @@ class OpenRouterClient:
         @return: Raw API response data
         @raises OpenRouterAPIError: If request fails
         """
-        payload = self._request_builder.build_payload(query, self.model, max_tokens, temperature)
+        payload = build_payload(query, self.model, max_tokens, temperature)
         return self._make_request_with_payload(
             payload,
             request_label="API",
@@ -586,11 +531,7 @@ class OpenRouterClient:
         request_label: str,
         invalid_json_label: str,
     ) -> dict[str, Any]:
-        spec = self._build_request_spec(
-            request_label=request_label,
-            invalid_json_label=invalid_json_label,
-        )
-        headers = self._request_builder.build_headers()
+        headers = build_headers(self.api_key)
         last_error: str | None = None
         attempts = self._request_attempts()
 
@@ -606,37 +547,38 @@ class OpenRouterClient:
                     status_code=response.status_code,
                     response_text=response.text,
                     json_loader=response.json,
-                    spec=spec,
+                    request_label=request_label,
+                    invalid_json_label=invalid_json_label,
                     json_error_types=(json.JSONDecodeError,),
                 )
             except _RetryableRequestError as exc:
                 last_error = str(exc)
                 logger.error(last_error)
-                if self._can_retry(attempt, attempts, retryable=exc.retryable):
+                if _can_retry(attempt, attempts, retryable=exc.retryable):
                     self._sleep_with_backoff(attempt, exc.retry_reason)
                     continue
                 raise OpenRouterAPIError(last_error) from None
 
             except requests.exceptions.Timeout:
-                last_error = self._timeout_error_message(request_label=spec.request_label)
+                last_error = self._timeout_error_message(request_label=request_label)
                 logger.error(last_error)
-                if self._can_retry(attempt, attempts):
+                if _can_retry(attempt, attempts):
                     self._sleep_with_backoff(attempt, "timeout")
                     continue
                 raise OpenRouterAPIError(last_error) from None
 
             except requests.exceptions.RequestException as exc:
-                last_error = self._request_exception_error_message(
-                    request_label=spec.request_label,
+                last_error = _request_exception_error_message(
+                    request_label=request_label,
                     error=exc,
                 )
                 logger.error(last_error)
-                if self._can_retry(attempt, attempts):
+                if _can_retry(attempt, attempts):
                     self._sleep_with_backoff(attempt, "request_exception")
                     continue
                 raise OpenRouterAPIError(last_error) from exc
 
-        raise OpenRouterAPIError(last_error or f"{spec.request_label} request failed")
+        raise OpenRouterAPIError(last_error or f"{request_label} request failed")
 
     async def _make_request_async(
         self,
@@ -653,7 +595,7 @@ class OpenRouterClient:
         @return: Raw API response data
         @raises OpenRouterAPIError: If request fails
         """
-        payload = self._request_builder.build_payload(query, self.model, max_tokens, temperature)
+        payload = build_payload(query, self.model, max_tokens, temperature)
         return await self._make_request_with_payload_async(
             payload,
             request_label="API",
@@ -667,11 +609,7 @@ class OpenRouterClient:
         request_label: str,
         invalid_json_label: str,
     ) -> dict[str, Any]:
-        spec = self._build_request_spec(
-            request_label=request_label,
-            invalid_json_label=invalid_json_label,
-        )
-        headers = self._request_builder.build_headers()
+        headers = build_headers(self.api_key)
         last_error: str | None = None
         attempts = self._request_attempts()
 
@@ -687,67 +625,38 @@ class OpenRouterClient:
                         status_code=response.status_code,
                         response_text=response.text,
                         json_loader=response.json,
-                        spec=spec,
+                        request_label=request_label,
+                        invalid_json_label=invalid_json_label,
                         json_error_types=(ValueError,),
                     )
                 except _RetryableRequestError as exc:
                     last_error = str(exc)
                     logger.error(last_error)
-                    if self._can_retry(attempt, attempts, retryable=exc.retryable):
+                    if _can_retry(attempt, attempts, retryable=exc.retryable):
                         await self._sleep_with_backoff_async(attempt, exc.retry_reason)
                         continue
                     raise OpenRouterAPIError(last_error) from None
 
                 except httpx.TimeoutException:
-                    last_error = self._timeout_error_message(request_label=spec.request_label)
+                    last_error = self._timeout_error_message(request_label=request_label)
                     logger.error(last_error)
-                    if self._can_retry(attempt, attempts):
+                    if _can_retry(attempt, attempts):
                         await self._sleep_with_backoff_async(attempt, "timeout")
                         continue
                     raise OpenRouterAPIError(last_error) from None
 
                 except httpx.RequestError as exc:
-                    last_error = self._request_exception_error_message(
-                        request_label=spec.request_label,
+                    last_error = _request_exception_error_message(
+                        request_label=request_label,
                         error=exc,
                     )
                     logger.error(last_error)
-                    if self._can_retry(attempt, attempts):
+                    if _can_retry(attempt, attempts):
                         await self._sleep_with_backoff_async(attempt, "request_exception")
                         continue
                     raise OpenRouterAPIError(last_error) from exc
 
-        raise OpenRouterAPIError(last_error or f"{spec.request_label} request failed")
-
-    def _track_cost(
-        self,
-        parsed: ParsedResponse,
-        max_tokens: int | None,
-        temperature: float,
-        poster_id: str | None,
-        run_id: str | None,
-        stage: str | None,
-    ) -> None:
-        """
-        Track API call cost.
-
-        @param parsed: Parsed response with usage data
-        @param max_tokens: Max tokens setting used
-        @param temperature: Temperature setting used
-        @param poster_id: Optional poster ID
-        @param run_id: Optional run ID
-        @param stage: Optional stage name
-        """
-        self._track_cost_common(
-            parsed,
-            max_tokens,
-            temperature,
-            poster_id,
-            run_id,
-            stage,
-            operation="generate_text",
-            images=0,
-        )
+        raise OpenRouterAPIError(last_error or f"{request_label} request failed")
 
     def _track_cost_common(
         self,
@@ -761,35 +670,54 @@ class OpenRouterClient:
         operation: str,
         images: int,
     ) -> None:
-        tracking_spec = CostTrackingSpec(
-            max_tokens=max_tokens,
-            temperature=temperature,
+        """Track API call cost, resolving actual vs calculated cost inline."""
+        from local_pulse.integrations.extractors.base import ExtractorCostTracker
+        from local_pulse.pipeline.metrics.cost_calculator_core import (
+            APIProvider,
+            CostCalculationError,
+        )
+
+        # Resolve cost: prefer actual cost from API response
+        if parsed.actual_cost > 0:
+            logger.debug("Using actual cost from OpenRouter: $%.6f", parsed.actual_cost)
+            cost = parsed.actual_cost
+        else:
+            try:
+                cost = self.cost_tracker.calculate_openrouter_cost(
+                    model=self.model,
+                    input_tokens=parsed.input_tokens,
+                    output_tokens=parsed.output_tokens,
+                    images=images,
+                )
+            except CostCalculationError:
+                logger.error("Failed to calculate cost")
+                raise
+            logger.debug("Calculated cost: $%.6f", cost)
+
+        # Build metadata
+        metadata = {
+            "model": self.model,
+            "input_tokens": parsed.input_tokens,
+            "output_tokens": parsed.output_tokens,
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+            "actual_cost": parsed.actual_cost,
+            "generation_id": parsed.generation_id,
+            "images": images,
+            "operation": operation,
+        }
+
+        tracking_helper = ExtractorCostTracker(
+            provider=APIProvider.OPENROUTER,
+            cost_tracker=self.cost_tracker,
+        )
+        tracking_helper.track_api_call(
+            operation=operation,
+            cost=cost,
+            duration_ms=0.0,
+            success=True,
+            metadata=metadata,
             poster_id=poster_id,
             run_id=run_id,
             stage=stage,
-            operation=operation,
-            images=images,
         )
-        tracker = OpenRouterCostTracker(
-            model=self.model,
-            cost_tracker=self.cost_tracker,
-        )
-        tracker.track(parsed=parsed, spec=tracking_spec)
-
-
-# =============================================================================
-# Convenience function for simple usage
-# =============================================================================
-
-
-def generate_text(query: str, model: str | None = None) -> str:
-    """
-    Convenience function for simple text generation.
-
-    @param query: Input text query for generation
-    @param model: Optional model override (defaults to TEXT_MODEL env var)
-    @return: Generated text response
-    @raises OpenRouterError: If generation fails
-    """
-    client = OpenRouterClient(model=model)
-    return client.generate_text(query)

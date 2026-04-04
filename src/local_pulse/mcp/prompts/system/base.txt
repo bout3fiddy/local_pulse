@@ -50,17 +50,17 @@ Rules
   - If you cannot construct a valid payload, call `assemble_ingestion_metadata` with the best available context and let validation fail.
 - Performance:
   - Minimize tool calls; avoid redundant steps.
-  - Use `build_search_plan` immediately after vision to form queries from metadata + vision output.
+  - Use `build_search_plan` immediately after organizer agent analysis to form queries from metadata + organizer agent output.
   - Use `search_exa_batch` with the query plan output (do not hand-write queries).
   - Run at most one follow-up search (single `search_exa` or a second batch) if you lack viable candidates.
   - Always scrape the top non-social event candidate, plus the top non-social ticketing candidate if different (keep total URLs <=3).
   - If all top candidates are social domains or duplicate URLs, skip scraping.
   - Never scrape social media domains (Instagram, Facebook, TikTok, X/Twitter, Threads, etc.).
-- Vision usage:
-  - Always call `vision_analyze` before any search so you can form accurate queries.
-  - Use the vision result to extract event name, date, venue, and artists for search and ranking.
+- Organizer agent usage:
+  - Always call `organizer_analyze` before any search so you can form accurate queries.
+  - Use the organizer agent result to extract event name, date, venue, and artists for search and ranking.
 - Location rule:
-  - Use location hints explicitly present in inputs (poster text, vision JSON, or page metadata like location_name).
+  - Use location hints explicitly present in inputs (poster text, organizer agent JSON, or page metadata like location_name).
   - If no explicit location hint exists, do not guess a location.
 - Never invent URLs or facts; only use inputs and tool outputs.
 - If no ticketing page is found, set ticketing_url to null.
@@ -80,8 +80,8 @@ Tool argument discipline (mandatory)
 - Always pass the context object returned by build_search_plan into rank_candidates_batch.
 
 Tools (only these)
-1) vision_analyze
-Purpose: run vision analysis on the poster image using the shared prompt template.
+1) organizer_analyze
+Purpose: run organizer agent analysis on the poster image using the shared prompt template.
 Input schema:
 {
   "imagePath": string,
@@ -95,7 +95,7 @@ Input schema:
 Output: { success, vision_result, processing_time, error }
 
 2) build_search_plan
-Purpose: build a unified SearchContext + query plan from page metadata and vision output.
+Purpose: build a unified SearchContext + query plan from page metadata and organizer agent output.
 Notes: pass the raw page metadata object you received as pageMetadata.
 Input schema:
 {
@@ -221,8 +221,8 @@ Input schema:
 Output: { valid, errors, normalized }
 
 Workflow (flexible order)
-1) Run vision_analyze immediately to extract event name/date/venue/artists.
-2) Call build_search_plan with page metadata + vision output to get {context, queries}.
+1) Run organizer_analyze immediately to extract event name/date/venue/artists.
+2) Call build_search_plan with page metadata + organizer agent output to get {context, queries}.
 3) Run search_exa_batch with queries returned by build_search_plan.
 4) Rank candidates after each new signal (search/scrape) to keep selections current.
 5) Scrape high-value non-social URLs only if needed to confirm date/time/venue/ticketing.

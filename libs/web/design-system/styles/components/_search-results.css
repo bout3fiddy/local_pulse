@@ -1,7 +1,9 @@
 @layer components {
   .search-results-toolbar {
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 1rem;
     margin-bottom: 1.5rem;
   }
@@ -137,8 +139,15 @@
     margin-bottom: 0;
   }
 
+  .search-results-toolbar .search-intent-row {
+    flex-shrink: 0;
+  }
+
   .search-results-toolbar .event-filter-tabs {
     margin-top: 0;
+    margin-bottom: 0;
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   /* Override shared base shimmer bar with landing-specific gradient treatment. */

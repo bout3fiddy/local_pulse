@@ -3,7 +3,6 @@ Test Suite for Ingestion API State Management.
 
 Tests the state management in apps/ingestion/api/state.py:
 - get_db_pool: Database pool dependency injection
-- get_combined_processor: Combined processor dependency injection
 - init_app_state: Application state initialization
 - shutdown_app_state: Application state shutdown
 
@@ -50,40 +49,6 @@ class TestGetDbPool:
             assert "Database not connected" in exc_info.value.detail
         finally:
             state._db_pool = original_pool
-
-
-class TestGetCombinedProcessor:
-    """Tests for get_combined_processor dependency injection."""
-
-    @pytest.mark.asyncio
-    async def test_get_combined_processor_returns_processor(self) -> None:
-        """Returns processor when initialized."""
-        from local_pulse.ingestion.api import state
-
-        mock_processor = MagicMock()
-        original_processor = state._combined_processor
-        try:
-            state._combined_processor = mock_processor
-            result = await state.get_combined_processor()
-            assert result is mock_processor
-        finally:
-            state._combined_processor = original_processor
-
-    @pytest.mark.asyncio
-    async def test_get_combined_processor_not_initialized(self) -> None:
-        """Raises 503 when processor not initialized."""
-        from local_pulse.ingestion.api import state
-
-        original_processor = state._combined_processor
-        try:
-            state._combined_processor = None
-            with pytest.raises(HTTPException) as exc_info:
-                await state.get_combined_processor()
-
-            assert exc_info.value.status_code == HTTPStatus.SERVICE_UNAVAILABLE
-            assert "Combined processor not initialized" in exc_info.value.detail
-        finally:
-            state._combined_processor = original_processor
 
 
 class TestInitAppState:

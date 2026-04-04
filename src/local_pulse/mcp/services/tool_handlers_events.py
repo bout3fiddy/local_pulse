@@ -9,11 +9,10 @@ from local_pulse.backend.read_service import (
 )
 from local_pulse.mcp.protocol.errors import MCPError, invalid_params
 from local_pulse.mcp.settings import get_mcp_settings
-from local_pulse.mcp.tools.registry import ToolContext
 from local_pulse.mcp.tools.schemas import EventDetailArgs, EventSummaryArgs, SearchEventsArgs
 
 
-async def search_events_handler(args: SearchEventsArgs, _context: ToolContext) -> dict[str, Any]:
+async def search_events_handler(args: SearchEventsArgs) -> dict[str, Any]:
     """Search events with compact payloads and cursor pagination."""
     mcp_settings = get_mcp_settings()
     try:
@@ -32,7 +31,6 @@ async def search_events_handler(args: SearchEventsArgs, _context: ToolContext) -
 
 async def events_get_summary_handler(
     args: EventSummaryArgs,
-    _context: ToolContext,
 ) -> dict[str, Any]:
     """Fetch compact summary for one event."""
     payload = await get_event_summary_payload(args.poster_id)
@@ -41,7 +39,7 @@ async def events_get_summary_handler(
     return payload
 
 
-async def events_get_detail_handler(args: EventDetailArgs, _context: ToolContext) -> dict[str, Any]:
+async def events_get_detail_handler(args: EventDetailArgs) -> dict[str, Any]:
     """Fetch sectioned event detail with bounded text payloads."""
     mcp_settings = get_mcp_settings()
     try:
@@ -49,7 +47,6 @@ async def events_get_detail_handler(args: EventDetailArgs, _context: ToolContext
             poster_id=args.poster_id,
             sections=args.sections,
             max_detail_sections=mcp_settings.max_detail_sections,
-            max_detail_text_chars=mcp_settings.max_detail_text_chars,
         )
     except ValueError as exc:
         raise invalid_params(str(exc)) from exc

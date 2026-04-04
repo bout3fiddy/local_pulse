@@ -5,16 +5,12 @@ Builds a fully-wired ``DeepEnrichmentProcessor`` with all its collaborators.
 Keeps dependency assembly out of the stage class itself (SRP / DIP).
 """
 
-from __future__ import annotations
-
 import logging
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    import asyncpg
+import asyncpg
 
-    from local_pulse.pipeline.enrichment.config import WorkerConfig
-    from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentProcessor
+from local_pulse.pipeline.enrichment.config import WorkerConfig
+from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentProcessor
 
 logger = logging.getLogger(__name__)
 
@@ -33,10 +29,8 @@ def build_deep_enrichment_processor(
     @param config: Worker configuration
     @return: Fully wired DeepEnrichmentProcessor
     """
-    # Late import to avoid circular dependency
-    from local_pulse.pipeline.enrichment.deep_enrichment import DeepEnrichmentProcessor
     from local_pulse.pipeline.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
-    from local_pulse.pipeline.enrichment.protocols import EnrichmentProviderRegistry
+    from local_pulse.pipeline.enrichment.provider_registry import EnrichmentProviderRegistry
     from local_pulse.pipeline.enrichment.repositories import EventRepository, PosterRepository
     from local_pulse.pipeline.enrichment.services.enriched_entity_store import EnrichedEntityStore
     from local_pulse.pipeline.enrichment.services.entity_cache import EntityCache

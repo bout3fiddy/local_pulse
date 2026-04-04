@@ -493,15 +493,14 @@ class TestPollEnrichmentIfLocalMode:
         """Waits for enrichment when LOCAL_MODE=true."""
         from local_pulse.ingestion.core.upload_service import _poll_enrichment_if_local_mode
 
-        # Create mock for EnrichmentPoller
-        mock_poller_result = MagicMock()
-        mock_poller_result.completed = True
-        mock_poller_result.wait_time = 1.0
-        mock_poller_result.event_title = "Enriched Title"
-        mock_poller_result.venue_name = "Enriched Venue"
+        from local_pulse.ingestion.api.enrichment_poller import EnrichmentResult
 
-        mock_poller = MagicMock()
-        mock_poller.wait_for_completion = AsyncMock(return_value=mock_poller_result)
+        mock_enrichment_result = EnrichmentResult(
+            completed=True,
+            event_title="Enriched Title",
+            venue_name="Enriched Venue",
+            wait_time=1.0,
+        )
 
         with (
             patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
@@ -510,8 +509,9 @@ class TestPollEnrichmentIfLocalMode:
                 new_callable=AsyncMock,
             ) as mock_get_pool,
             patch(
-                "local_pulse.ingestion.core.upload_service.EnrichmentPoller",
-                return_value=mock_poller,
+                "local_pulse.ingestion.core.upload_service.wait_for_enrichment",
+                new_callable=AsyncMock,
+                return_value=mock_enrichment_result,
             ),
         ):
             mock_get_pool.return_value = MagicMock()
@@ -977,14 +977,16 @@ class TestUploadPoster:
         """Polls for completion in LOCAL_MODE."""
         from local_pulse.ingestion.core.upload_service import _poll_enrichment_if_local_mode
 
-        mock_poller_result = MagicMock()
-        mock_poller_result.completed = True
-        mock_poller_result.wait_time = 2.0
-        mock_poller_result.event_title = "Polled Title"
-        mock_poller_result.venue_name = "Polled Venue"
+        from local_pulse.ingestion.api.enrichment_poller import EnrichmentResult
 
-        mock_poller = MagicMock()
-        mock_poller.wait_for_completion = AsyncMock(return_value=mock_poller_result)
+        mock_enrichment_result = EnrichmentResult(
+            completed=True,
+            event_title="Polled Title",
+            venue_name="Polled Venue",
+            wait_time=2.0,
+        )
+
+        mock_wait = AsyncMock(return_value=mock_enrichment_result)
 
         with (
             patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
@@ -993,8 +995,8 @@ class TestUploadPoster:
                 new_callable=AsyncMock,
             ),
             patch(
-                "local_pulse.ingestion.core.upload_service.EnrichmentPoller",
-                return_value=mock_poller,
+                "local_pulse.ingestion.core.upload_service.wait_for_enrichment",
+                new=mock_wait,
             ),
         ):
             result = await _poll_enrichment_if_local_mode(
@@ -1005,7 +1007,7 @@ class TestUploadPoster:
 
             assert result.event_title == "Polled Title"
             assert result.venue_name == "Polled Venue"
-            mock_poller.wait_for_completion.assert_called_once_with("test-id")
+            mock_wait.assert_called_once()
 
     def test_upload_poster_returns_enrichment_result_in_local_mode(
         self,
@@ -1023,14 +1025,14 @@ class TestUploadPoster:
             )
         )
 
-        mock_poller_result = MagicMock()
-        mock_poller_result.completed = True
-        mock_poller_result.wait_time = 1.0
-        mock_poller_result.event_title = "Enriched Title"
-        mock_poller_result.venue_name = "Enriched Venue"
+        from local_pulse.ingestion.api.enrichment_poller import EnrichmentResult
 
-        mock_poller = MagicMock()
-        mock_poller.wait_for_completion = AsyncMock(return_value=mock_poller_result)
+        mock_enrichment_result = EnrichmentResult(
+            completed=True,
+            event_title="Enriched Title",
+            venue_name="Enriched Venue",
+            wait_time=1.0,
+        )
 
         with (
             patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
@@ -1039,8 +1041,9 @@ class TestUploadPoster:
                 new_callable=AsyncMock,
             ),
             patch(
-                "local_pulse.ingestion.core.upload_service.EnrichmentPoller",
-                return_value=mock_poller,
+                "local_pulse.ingestion.core.upload_service.wait_for_enrichment",
+                new_callable=AsyncMock,
+                return_value=mock_enrichment_result,
             ),
         ):
             response = client_with_mocked_auth.post(

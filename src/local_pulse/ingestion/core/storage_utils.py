@@ -8,7 +8,6 @@ Purpose:
 import logging
 from collections.abc import Callable
 from pathlib import Path
-from urllib.parse import urlparse
 
 from local_pulse.ingestion.core.storage_outcomes import (
     StorageDeleteOutcome,
@@ -17,7 +16,6 @@ from local_pulse.ingestion.core.storage_outcomes import (
 )
 from local_pulse.shared.path_utils import normalize_storage_key
 
-SUPABASE_PUBLIC_OBJECT_PATH = "/storage/v1/object/public/"
 MISSING_EXCEPTION_MARKERS = ("not found", "404", "notfound")
 PERMISSION_EXCEPTION_MARKERS = ("permission", "forbidden", "403", "unauthorized")
 UNAVAILABLE_EXCEPTION_MARKERS = (
@@ -31,28 +29,6 @@ UNAVAILABLE_EXCEPTION_MARKERS = (
 )
 
 
-def normalize_supabase_storage_path(file_path: str, bucket_name: str) -> str:
-    """
-    Normalize a Supabase storage path for deletion.
-
-    @param file_path: Raw file path or public URL
-    @param bucket_name: Expected bucket name
-    @return: Object key path
-    @raises ValueError: If the URL does not match the expected bucket
-    """
-    if not file_path:
-        raise ValueError("file_path is required")
-
-    if file_path.startswith("http://") or file_path.startswith("https://"):
-        parsed = urlparse(file_path)
-        prefix = f"{SUPABASE_PUBLIC_OBJECT_PATH}{bucket_name}/"
-        if parsed.path.startswith(prefix):
-            return parsed.path[len(prefix) :]
-        raise ValueError("Supabase file path does not match expected bucket")
-
-    return file_path
-
-
 def validate_destination_key(destination_key: str) -> str:
     """
     Validate and normalize a destination key to prevent path traversal attacks (CWE-22).
@@ -62,12 +38,6 @@ def validate_destination_key(destination_key: str) -> str:
     @raises ValueError: If path traversal is detected
     """
     return normalize_storage_key(destination_key)
-
-
-def normalize_supabase_object_key(file_path: str, bucket_name: str) -> str:
-    """Normalize and validate a Supabase path/URL into a safe object key."""
-    normalized_path = normalize_supabase_storage_path(file_path, bucket_name)
-    return validate_destination_key(normalized_path)
 
 
 def resolve_local_storage_path(
@@ -94,21 +64,17 @@ def resolve_local_storage_path(
 
 def classify_storage_exception_statuses(
     exc: Exception,
-    *,
-    missing: bool = False,
-    permission_denied: bool = False,
-    unavailable: bool = False,
 ) -> tuple[StorageDeleteStatus, StorageExistsStatus]:
     """Map backend exceptions to shared delete/exists outcome statuses."""
 
     detail = str(exc)
     identity = f"{exc.__class__.__name__} {detail}".lower()
 
-    if missing or any(marker in identity for marker in MISSING_EXCEPTION_MARKERS):
+    if any(marker in identity for marker in MISSING_EXCEPTION_MARKERS):
         return StorageDeleteStatus.MISSING, StorageExistsStatus.MISSING
-    if permission_denied or any(marker in identity for marker in PERMISSION_EXCEPTION_MARKERS):
+    if any(marker in identity for marker in PERMISSION_EXCEPTION_MARKERS):
         return StorageDeleteStatus.PERMISSION_DENIED, StorageExistsStatus.PERMISSION_DENIED
-    if unavailable or any(marker in identity for marker in UNAVAILABLE_EXCEPTION_MARKERS):
+    if any(marker in identity for marker in UNAVAILABLE_EXCEPTION_MARKERS):
         return StorageDeleteStatus.UNAVAILABLE, StorageExistsStatus.UNAVAILABLE
     return StorageDeleteStatus.IO_ERROR, StorageExistsStatus.IO_ERROR
 

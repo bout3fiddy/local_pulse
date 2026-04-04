@@ -1,9 +1,11 @@
-"""Shared boundary validators for URL and datetime inputs."""
+"""Shared boundary validators for URL, datetime, and media-type inputs."""
 
 from datetime import datetime
 
 from local_pulse.shared.entity_limits import MAX_URL_LENGTH
 from local_pulse.shared.url_validator import URLValidationError, validate_url_safe
+
+ALLOWED_MEDIA_TYPES: frozenset[str] = frozenset({"image", "video"})
 
 
 class BoundaryValidationError(ValueError):
@@ -53,3 +55,16 @@ def validate_iso_datetime_string(value: str, *, field: str = "event_datetime") -
     normalized = value.strip()
     parse_iso_datetime(normalized, field=field)
     return normalized
+
+
+def validate_media_type(value: str) -> str:
+    """Validate that *value* is an allowed media type (``image`` or ``video``).
+
+    Raises :class:`BoundaryValidationError` when the value is not recognised.
+    """
+    if value not in ALLOWED_MEDIA_TYPES:
+        raise BoundaryValidationError(
+            f"Invalid media type: {value!r}",
+            field="media_type",
+        )
+    return value

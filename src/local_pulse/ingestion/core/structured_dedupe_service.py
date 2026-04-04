@@ -205,23 +205,6 @@ def _to_float(value: Any) -> float:
 
 
 @dataclass(frozen=True)
-class DedupeScoreWeights:
-    """Weight configuration for structured dedupe scoring."""
-
-    title: float = DEDUP_TITLE_COMPONENT_WEIGHT
-    venue: float = DEDUP_VENUE_COMPONENT_WEIGHT
-    city: float = DEDUP_CITY_COMPONENT_WEIGHT
-    datetime: float = DEDUP_DATETIME_COMPONENT_WEIGHT
-    datetime_strong_match_hours: float = DEDUP_DATETIME_STRONG_MATCH_HOURS
-    datetime_medium_match_hours: float = DEDUP_DATETIME_MEDIUM_MATCH_HOURS
-    datetime_medium_match_score: float = DEDUP_DATETIME_MEDIUM_MATCH_SCORE
-    datetime_weak_match_score: float = DEDUP_DATETIME_WEAK_MATCH_SCORE
-    url_exact_match_floor: float = DEDUP_URL_EXACT_MATCH_SCORE
-    min_structured_signals_for_strong_match: int = DEDUP_MIN_STRUCTURED_SIGNALS_FOR_STRONG_MATCH
-    single_signal_max_score: float = DEDUP_SINGLE_SIGNAL_MAX_SCORE
-
-
-@dataclass(frozen=True)
 class DedupeCandidate:
     """Typed projection of SQL candidate similarity fields."""
 
@@ -250,103 +233,72 @@ class DedupeCandidate:
         )
 
 
-class StructuredDedupeCandidateQuery:
-    """Dedicated SQL query component for structured dedupe candidate retrieval."""
+def _compute_datetime_similarity(
+    *,
+    dedupe_input: DedupeInput,
+    datetime_distance_hours: float | None,
+    date_window_hours: float,
+) -> float | None:
+    if dedupe_input.event_datetime is None or datetime_distance_hours is None:
+        return None
 
-    def __init__(self, db_pool: asyncpg.Pool) -> None:
-        self._db_pool = db_pool
-
-    async def fetch_candidates(
-        self,
-        *,
-        dedupe_input: DedupeInput,
-        date_window_hours: int,
-        max_candidates: int,
-    ) -> list[DedupeCandidate]:
-        async with self._db_pool.acquire() as conn:
-            rows = await conn.fetch(
-                CANDIDATE_QUERY_SQL,
-                dedupe_input.event_title,
-                dedupe_input.venue_name,
-                dedupe_input.venue_city,
-                dedupe_input.location_hint,
-                dedupe_input.urls,
-                dedupe_input.event_datetime,
-                date_window_hours,
-                max_candidates,
-            )
-        return [DedupeCandidate.from_row(row) for row in rows]
+    if datetime_distance_hours <= DEDUP_DATETIME_STRONG_MATCH_HOURS:
+        return 1.0
+    if datetime_distance_hours <= DEDUP_DATETIME_MEDIUM_MATCH_HOURS:
+        return DEDUP_DATETIME_MEDIUM_MATCH_SCORE
+    if datetime_distance_hours <= date_window_hours:
+        return DEDUP_DATETIME_WEAK_MATCH_SCORE
+    return 0.0
 
 
-class StructuredDedupeScorer:
-    """Dedicated scoring policy for structured dedupe candidates."""
+def _compute_candidate_score(
+    *,
+    candidate: DedupeCandidate,
+    dedupe_input: DedupeInput,
+    date_window_hours: float,
+) -> float:
+    metadata_components: list[tuple[float, float]] = []
 
-    def __init__(self, *, weights: DedupeScoreWeights | None = None) -> None:
-        self._weights = weights or DedupeScoreWeights()
-
-    def compute_score(
-        self,
-        *,
-        candidate: DedupeCandidate,
-        dedupe_input: DedupeInput,
-        date_window_hours: float,
-    ) -> float:
-        metadata_components: list[tuple[float, float]] = []
-
-        if dedupe_input.event_title is not None:
-            metadata_components.append((self._weights.title, min(candidate.title_similarity, 1.0)))
-
-        if dedupe_input.venue_name is not None or dedupe_input.location_hint is not None:
-            metadata_components.append(
-                (
-                    self._weights.venue,
-                    min(max(candidate.venue_similarity, candidate.location_similarity), 1.0),
-                )
-            )
-
-        if dedupe_input.venue_city is not None:
-            metadata_components.append((self._weights.city, min(candidate.city_similarity, 1.0)))
-
-        datetime_similarity = self.datetime_similarity(
-            dedupe_input=dedupe_input,
-            datetime_distance_hours=candidate.datetime_distance_hours,
-            date_window_hours=date_window_hours,
+    if dedupe_input.event_title is not None:
+        metadata_components.append(
+            (DEDUP_TITLE_COMPONENT_WEIGHT, min(candidate.title_similarity, 1.0))
         )
-        if datetime_similarity is not None:
-            metadata_components.append((self._weights.datetime, datetime_similarity))
 
-        metadata_score = 0.0
-        if metadata_components:
-            weighted_sum = sum(weight * component for weight, component in metadata_components)
-            total_weight = sum(weight for weight, _ in metadata_components)
-            if total_weight > 0.0:
-                metadata_score = weighted_sum / total_weight
+    if dedupe_input.venue_name is not None or dedupe_input.location_hint is not None:
+        metadata_components.append(
+            (
+                DEDUP_VENUE_COMPONENT_WEIGHT,
+                min(max(candidate.venue_similarity, candidate.location_similarity), 1.0),
+            )
+        )
 
-        if candidate.url_exact_match >= 1.0:
-            return max(metadata_score, self._weights.url_exact_match_floor)
+    if dedupe_input.venue_city is not None:
+        metadata_components.append(
+            (DEDUP_CITY_COMPONENT_WEIGHT, min(candidate.city_similarity, 1.0))
+        )
 
-        if len(metadata_components) < self._weights.min_structured_signals_for_strong_match:
-            return min(metadata_score, self._weights.single_signal_max_score)
+    datetime_similarity = _compute_datetime_similarity(
+        dedupe_input=dedupe_input,
+        datetime_distance_hours=candidate.datetime_distance_hours,
+        date_window_hours=date_window_hours,
+    )
+    if datetime_similarity is not None:
+        metadata_components.append((DEDUP_DATETIME_COMPONENT_WEIGHT, datetime_similarity))
 
-        return min(metadata_score, 1.0)
+    metadata_score = 0.0
+    if metadata_components:
+        weighted_sum = sum(weight * component for weight, component in metadata_components)
+        total_weight = sum(weight for weight, _ in metadata_components)
+        if total_weight > 0.0:
+            metadata_score = weighted_sum / total_weight
 
-    def datetime_similarity(
-        self,
-        *,
-        dedupe_input: DedupeInput,
-        datetime_distance_hours: float | None,
-        date_window_hours: float,
-    ) -> float | None:
-        if dedupe_input.event_datetime is None or datetime_distance_hours is None:
-            return None
+    if candidate.url_exact_match >= 1.0:
+        return max(metadata_score, DEDUP_URL_EXACT_MATCH_SCORE)
 
-        if datetime_distance_hours <= self._weights.datetime_strong_match_hours:
-            return 1.0
-        if datetime_distance_hours <= self._weights.datetime_medium_match_hours:
-            return self._weights.datetime_medium_match_score
-        if datetime_distance_hours <= date_window_hours:
-            return self._weights.datetime_weak_match_score
-        return 0.0
+    if len(metadata_components) < DEDUP_MIN_STRUCTURED_SIGNALS_FOR_STRONG_MATCH:
+        return min(metadata_score, DEDUP_SINGLE_SIGNAL_MAX_SCORE)
+
+    return min(metadata_score, 1.0)
 
 
 class StructuredDedupeService:
@@ -355,13 +307,8 @@ class StructuredDedupeService:
     def __init__(
         self,
         db_pool: asyncpg.Pool,
-        *,
-        candidate_query: StructuredDedupeCandidateQuery | None = None,
-        scorer: StructuredDedupeScorer | None = None,
     ) -> None:
         self._db_pool = db_pool
-        self._candidate_query = candidate_query or StructuredDedupeCandidateQuery(db_pool)
-        self._scorer = scorer or StructuredDedupeScorer()
 
     async def find_best_match(self, metadata: IngestionMetadata) -> DuplicateMatch | None:
         dedupe_input = _build_dedupe_input(metadata)
@@ -375,10 +322,14 @@ class StructuredDedupeService:
         best_match: DuplicateMatch | None = None
         best_score = 0.0
         for row in rows:
-            score = self._compute_score(row=row, dedupe_input=dedupe_input)
+            candidate = self._coerce_candidate(row)
+            score = _compute_candidate_score(
+                candidate=candidate,
+                dedupe_input=dedupe_input,
+                date_window_hours=float(settings.dedup_date_window_hours),
+            )
             if score > best_score:
                 best_score = score
-                candidate = self._coerce_candidate(row)
                 best_match = DuplicateMatch(
                     poster_id=candidate.poster_id,
                     similarity=score,
@@ -398,36 +349,21 @@ class StructuredDedupeService:
         return best_match
 
     async def _fetch_candidates(self, dedupe_input: DedupeInput) -> list[DedupeCandidate]:
-        return await self._candidate_query.fetch_candidates(
-            dedupe_input=dedupe_input,
-            date_window_hours=int(settings.dedup_date_window_hours),
-            max_candidates=int(settings.dedup_max_candidates),
-        )
-
-    def _compute_score(
-        self,
-        *,
-        row: DedupeCandidate | Mapping[str, Any],
-        dedupe_input: DedupeInput,
-    ) -> float:
-        candidate = self._coerce_candidate(row)
-        return self._scorer.compute_score(
-            candidate=candidate,
-            dedupe_input=dedupe_input,
-            date_window_hours=float(settings.dedup_date_window_hours),
-        )
-
-    def _datetime_similarity(
-        self,
-        *,
-        dedupe_input: DedupeInput,
-        datetime_distance_hours: float | None,
-    ) -> float | None:
-        return self._scorer.datetime_similarity(
-            dedupe_input=dedupe_input,
-            datetime_distance_hours=datetime_distance_hours,
-            date_window_hours=float(settings.dedup_date_window_hours),
-        )
+        date_window_hours = int(settings.dedup_date_window_hours)
+        max_candidates = int(settings.dedup_max_candidates)
+        async with self._db_pool.acquire() as conn:
+            rows = await conn.fetch(
+                CANDIDATE_QUERY_SQL,
+                dedupe_input.event_title,
+                dedupe_input.venue_name,
+                dedupe_input.venue_city,
+                dedupe_input.location_hint,
+                dedupe_input.urls,
+                dedupe_input.event_datetime,
+                date_window_hours,
+                max_candidates,
+            )
+        return [DedupeCandidate.from_row(row) for row in rows]
 
     @staticmethod
     def _coerce_candidate(row: DedupeCandidate | Mapping[str, Any]) -> DedupeCandidate:

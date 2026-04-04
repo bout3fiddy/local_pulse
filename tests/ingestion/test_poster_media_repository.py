@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from local_pulse.ingestion.core.poster_media_repository import PosterMediaInsert, PosterMediaRepository
+from local_pulse.ingestion.core.poster_media_repository import PosterMediaInsert, insert_poster_media
 
 
 class DummyPool:
@@ -44,9 +44,8 @@ def sample_item() -> PosterMediaInsert:
 @pytest.mark.asyncio
 async def test_insert_media_skips_empty_items(pool_and_conn: tuple[DummyPool, AsyncMock]) -> None:
     pool, conn = pool_and_conn
-    repo = PosterMediaRepository(pool)
 
-    await repo.insert_media([])
+    await insert_poster_media(pool, [])
 
     assert pool.acquire_calls == 0
     conn.executemany.assert_not_called()
@@ -57,9 +56,8 @@ async def test_insert_media_uses_shared_column_spec(
     pool_and_conn: tuple[DummyPool, AsyncMock], sample_item: PosterMediaInsert
 ) -> None:
     pool, conn = pool_and_conn
-    repo = PosterMediaRepository(pool)
 
-    await repo.insert_media([sample_item])
+    await insert_poster_media(pool, [sample_item])
 
     assert pool.acquire_calls == 1
     query, values = conn.executemany.await_args.args
@@ -86,10 +84,9 @@ async def test_insert_media_uses_given_connection(
     pool_and_conn: tuple[DummyPool, AsyncMock], sample_item: PosterMediaInsert
 ) -> None:
     pool, _ = pool_and_conn
-    repo = PosterMediaRepository(pool)
     explicit_conn = AsyncMock()
 
-    await repo.insert_media([sample_item], conn=explicit_conn)
+    await insert_poster_media(pool, [sample_item], conn=explicit_conn)
 
     assert pool.acquire_calls == 0
     explicit_conn.executemany.assert_awaited_once()

@@ -11,7 +11,7 @@ Architecture:
     2. Send to LLM with structured JSON prompt
     3. Parse JSON response into CopywriterOutput models
     4. Store structured data to events + entities tables
-    5. Build search_blob from upstream vision data
+    5. Build search_blob from upstream organizer agent data
     6. Update poster status to "compiled"
 """
 
@@ -24,8 +24,9 @@ from typing import Any
 
 import asyncpg
 
+from local_pulse.integrations.openrouter.client import OpenRouterClient
 from local_pulse.pipeline.compiler.indexing_payload import build_indexing_payload
-from local_pulse.pipeline.compiler.search_blob_extractor import (
+from local_pulse.pipeline.compiler.search_blob import (
     build_search_blob_from_payload,
 )
 from local_pulse.pipeline.enrichment.config import COPYWRITER_TEMPERATURE, WorkerConfig
@@ -35,7 +36,6 @@ from local_pulse.pipeline.enrichment.copywriter.copywriter_output_models import 
 from local_pulse.pipeline.enrichment.repositories.copywriter_repository import CopywriterRepository
 from local_pulse.pipeline.enrichment.utils.metrics import increment_metric
 from local_pulse.shared.entity_types import PosterResultBase
-from local_pulse.shared.llm_client import LLMClient
 from local_pulse.shared.llm_factory import create_llm_client
 
 logger = logging.getLogger(__name__)
@@ -141,7 +141,7 @@ class CopywriterAgent:
         config: WorkerConfig,
         *,
         repository: CopywriterRepository | None = None,
-        llm_client: LLMClient | None = None,
+        llm_client: OpenRouterClient | None = None,
         prompt_path: Path = PROMPT_PATH,
     ) -> None:
         self.db_pool = db_pool
@@ -200,27 +200,29 @@ class CopywriterAgent:
         poster_id: str,
         structured_output: CopywriterOutput,
     ) -> dict[str, Any]:
-        """Build search_blob from upstream vision data + structured output."""
-        events, entities, vision_context = await self.repository.load_vision_data(poster_id)
+        """Build search_blob from upstream organizer agent data + structured output."""
+        events, entities, organizer_context = await self.repository.load_organizer_agent_data(
+            poster_id
+        )
         venue_data = await self.repository.load_venue_data(poster_id)
 
-        vision_result: dict[str, Any] = {}
+        organizer_payload: dict[str, Any] = {}
         if events is not None:
-            vision_result["events"] = events if isinstance(events, list) else []
+            organizer_payload["events"] = events if isinstance(events, list) else []
         if entities is not None:
-            vision_result["entities"] = entities if isinstance(entities, list) else []
-        if vision_context is not None:
-            vision_result["vision_context"] = (
-                vision_context if isinstance(vision_context, dict) else {}
+            organizer_payload["entities"] = entities if isinstance(entities, list) else []
+        if organizer_context is not None:
+            organizer_payload["vision_context"] = (
+                organizer_context if isinstance(organizer_context, dict) else {}
             )
 
         payload = build_indexing_payload(
-            vision_result=vision_result,
+            vision_result=organizer_payload,
             venue_data=venue_data if isinstance(venue_data, dict) else None,
         )
 
         # Merge copywriter-refined data into the payload so search_blob
-        # reflects the final copy, not just pre-enrichment vision data.
+        # reflects the final copy, not just pre-enrichment organizer agent data.
         refined = structured_output.event
         payload = replace(
             payload,

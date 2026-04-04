@@ -106,6 +106,18 @@ def _resolve_image_url(event_detail: EventDetail) -> str | None:
     return to_absolute_url(image_url)
 
 
+def _resolve_image_dimensions(event_detail: EventDetail) -> tuple[int | None, int | None]:
+    """Return (width, height) from the primary poster media item, if available."""
+    for media in event_detail.poster_media:
+        if media.is_primary and media.width and media.height:
+            return media.width, media.height
+    # Fall back to first image-type media with dimensions.
+    for media in event_detail.poster_media:
+        if media.media_type.startswith("image") and media.width and media.height:
+            return media.width, media.height
+    return None, None
+
+
 def _resolve_ticket_url(event_detail: EventDetail) -> str | None:
     return _first_nonempty_str(event_detail.poster.ticketing_url, event_detail.event.event_page_url)
 
@@ -136,6 +148,7 @@ SEO_FIELD_RESOLVERS: dict[str, SeoFieldResolver] = {
     "title": _resolve_title,
     "description": _resolve_description,
     "image_url": _resolve_image_url,
+    "image_dimensions": _resolve_image_dimensions,
     "ticket_url": _resolve_ticket_url,
     "venue_name": _resolve_venue_name,
     "venue_address": _resolve_venue_address,
@@ -191,6 +204,7 @@ def _build_event_json_ld(
             "title",
             "description",
             "image_url",
+            "image_dimensions",
             "ticket_url",
             "venue_name",
             "venue_address",
@@ -263,6 +277,7 @@ def build_event_page_metadata(event_detail: EventDetail) -> dict[str, Any]:
         "title",
         "description",
         "image_url",
+        "image_dimensions",
         "ticket_url",
         "venue_name",
         "venue_address",
@@ -270,6 +285,7 @@ def build_event_page_metadata(event_detail: EventDetail) -> dict[str, Any]:
         "performers",
     )
     start_datetime = _ensure_timezone(event_detail.event.event_datetime)
+    image_width, image_height = resolved["image_dimensions"]
 
     return {
         "title": resolved["title"],
@@ -277,6 +293,8 @@ def build_event_page_metadata(event_detail: EventDetail) -> dict[str, Any]:
         "canonical_path": canonical_path,
         "canonical_url": canonical_url,
         "image_url": resolved["image_url"],
+        "image_width": image_width,
+        "image_height": image_height,
         "image_alt": DEFAULT_IMAGE_ALT,
         "event_datetime_iso": start_datetime.isoformat() if start_datetime else None,
         "event_datetime_display": _format_datetime_for_display(start_datetime),

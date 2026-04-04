@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
@@ -352,54 +352,3 @@ class TestWorkerIntegration:
         mock_queue.stop.assert_awaited_once()
         mock_db_pool_mgr.close.assert_awaited_once()
         assert worker._job_queue is None
-
-    @pytest.mark.asyncio
-    async def test_start_job_queue_creates_and_starts(self) -> None:
-        """Verify start_job_queue() owns construction and startup."""
-        from local_pulse.enrichment_worker.worker import EnrichmentWorker
-
-        mock_config = MagicMock()
-        mock_config.database_url = (
-            "postgresql://test:test@localhost:5432/test"  # pragma: allowlist secret
-        )
-        mock_config.polling_interval = 10
-        mock_config.batch_size = 5
-        mock_config.storage_dir = "/tmp/storage"
-
-        worker = EnrichmentWorker(config=mock_config)
-        worker.db_pool = MagicMock()
-
-        mock_queue_cls = MagicMock()
-        mock_queue_instance = MagicMock()
-        mock_queue_instance.start = AsyncMock()
-        mock_queue_cls.return_value = mock_queue_instance
-
-        with patch(
-            "local_pulse.pipeline.enrichment.job_queue.EnrichmentJobQueue",
-            mock_queue_cls,
-        ):
-            runner = _make_runner()
-            await worker.start_job_queue(runner)
-
-        mock_queue_cls.assert_called_once_with(worker.db_pool, runner)
-        mock_queue_instance.start.assert_awaited_once()
-        assert worker._job_queue is mock_queue_instance
-
-    @pytest.mark.asyncio
-    async def test_start_job_queue_raises_when_not_initialized(self) -> None:
-        """Verify start_job_queue() raises if worker not initialized."""
-        from local_pulse.enrichment_worker.worker import EnrichmentWorker
-
-        mock_config = MagicMock()
-        mock_config.database_url = (
-            "postgresql://test:test@localhost:5432/test"  # pragma: allowlist secret
-        )
-        mock_config.polling_interval = 10
-        mock_config.batch_size = 5
-        mock_config.storage_dir = "/tmp/storage"
-
-        worker = EnrichmentWorker(config=mock_config)
-        assert worker.db_pool is None
-
-        with pytest.raises(RuntimeError, match="Worker not initialized"):
-            await worker.start_job_queue(_make_runner())

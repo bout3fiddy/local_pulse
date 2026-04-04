@@ -5,6 +5,15 @@ export interface ReviewerStatusResponse {
   is_reviewer: boolean;
 }
 
+export interface BreadcrumbEntry {
+  t: number;
+  type: 'click' | 'navigate' | 'scroll';
+  url?: string;
+  selector?: string;
+  text?: string;
+  y?: number;
+}
+
 export interface ReviewerFeedbackPayload {
   page_url: string;
   element_selector: string | null;
@@ -15,6 +24,12 @@ export interface ReviewerFeedbackPayload {
   viewport_width: number;
   viewport_height: number;
   comment: string;
+  breadcrumbs?: BreadcrumbEntry[];
+  // Browser diagnostics
+  user_agent?: string;
+  screen_width?: number;
+  screen_height?: number;
+  device_pixel_ratio?: number;
 }
 
 export interface ReviewerFeedbackResponse {

@@ -21,7 +21,8 @@
     "format:check": "prettier --check",
     "stylelint": "stylelint",
     "stylelint:all": "stylelint \"src/**/*.css\"",
-    "stylelint:fix": "stylelint --fix"
+    "stylelint:fix": "stylelint --fix",
+    "knip": "knip"
   },
   "dependencies": {
     "@kobalte/core": "^0.13.11",
@@ -30,32 +31,32 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cropperjs": "1.6.2",
-    "dompurify": "^3.2.3",
     "marked": "^17.0.1",
     "shiki": "^3.22.0",
     "solid-js": "^1.9.11",
-    "tailwind-merge": "^3.5.0",
-    "tailwindcss-animate": "^1.0.7"
+    "tailwind-merge": "^3.5.0"
   },
   "devDependencies": {
     "@fontsource/chivo": "5.2.8",
     "@solidjs/testing-library": "^0.8.10",
     "@tailwindcss/vite": "^4.0.0",
     "@testing-library/jest-dom": "^6.6.3",
-    "@types/dompurify": "^3.0.5",
-    "@types/marked": "^6.0.0",
     "@types/node": "^20.17.24",
     "@vitest/coverage-v8": "^4.0.18",
-    "oxlint": "^0.16.6",
     "jsdom": "^25.0.1",
+    "knip": "^6.0.6",
+    "oxlint": "^0.16.6",
     "prettier": "3.3.3",
     "stylelint": "^17.5.0",
-    "stylelint-config-prettier": "9.0.5",
-    "stylelint-config-standard": "^40.0.0",
     "tailwindcss": "^4.0.0",
     "typescript": "5.7.2",
     "vite": "^6.0.5",
     "vite-plugin-solid": "^2.11.0",
     "vitest": "^4.0.18"
+  },
+  "knip": {
+    "project": ["src/**/*.{ts,tsx}"],
+    "ignore": ["src/components/solidui/**"],
+    "ignoreDependencies": ["@fontsource/chivo"]
   }
 }

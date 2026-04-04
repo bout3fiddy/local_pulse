@@ -33,24 +33,6 @@ def serialize_for_prompt(data: Any, indent: int = 2) -> str:
     return json.dumps(data, indent=indent)
 
 
-def truncate_text(text: str | None, max_chars: int) -> str:
-    """
-    Truncate text to maximum character length.
-
-    @param text: Text to truncate
-    @type text: str | None
-    @param max_chars: Maximum number of characters
-    @type max_chars: int
-    @return: Truncated text or empty string if None
-    @rtype: str
-    """
-    if not text:
-        return ""
-    if len(text) <= max_chars:
-        return text
-    return text[:max_chars]
-
-
 def _normalize_literal_value(value: Any) -> Any | None:
     if isinstance(value, tuple):
         return list(value)
@@ -81,9 +63,3 @@ def safe_json_loads(text: str) -> Any | None:
         except (SyntaxError, ValueError):
             return None
         return _normalize_literal_value(repaired)
-
-
-# Default truncation limits for enrichment prompts
-MAX_POSTER_TEXT_CHARS = 10_000
-MAX_CONTEXT_DOCUMENT_CHARS = 50_000
-MAX_PROMPT_CHARS = 500_000  # ~125K tokens, well under 1M token limit

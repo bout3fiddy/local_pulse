@@ -6,8 +6,6 @@ across pre_enrichment.py and deep_enrichment.py.
 """
 
 import logging
-from dataclasses import dataclass
-from datetime import datetime
 from typing import Any
 
 import asyncpg
@@ -19,15 +17,6 @@ from local_pulse.pipeline.enrichment.repositories.base_repository import (
 from local_pulse.shared.status_constants import DRAFT_STATUS_FAILED
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class PosterProcessingState:
-    status: str | None
-    compiled_at: datetime | None
-
-    def is_compiled(self) -> bool:
-        return self.status == "compiled"
 
 
 class PosterRepository(BaseRepository):
@@ -118,31 +107,6 @@ class PosterRepository(BaseRepository):
             return None
 
         return dict(row)
-
-    async def get_processing_state(self, poster_id: str) -> PosterProcessingState:
-        """
-        Fetch processing state for a poster.
-
-        @param poster_id: Poster UUID
-        @type poster_id: str
-        @return: PosterProcessingState snapshot
-        @rtype: PosterProcessingState
-        """
-        query = """
-            SELECT status, compiled_at
-            FROM posters
-            WHERE poster_id = $1
-            LIMIT 1
-        """
-
-        row = await self.fetch_one(query, poster_id)
-        if not row:
-            return PosterProcessingState(status=None, compiled_at=None)
-
-        return PosterProcessingState(
-            status=row.get("status"),
-            compiled_at=row.get("compiled_at"),
-        )
 
     async def mark_failed(self, poster_id: str, error_message: str) -> None:
         """

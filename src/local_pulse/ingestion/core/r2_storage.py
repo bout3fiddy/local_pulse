@@ -41,7 +41,6 @@ CONTENT_TYPE_MAP: dict[str, str] = {
 }
 
 DEFAULT_CONTENT_TYPE = "image/jpeg"
-R2_STORAGE_TIMEOUT_SECONDS = 30.0
 
 
 def _resolve_content_type(source_path: str) -> str:

@@ -7,8 +7,6 @@ import pytest
 
 from local_pulse.integrations.openrouter import client as openrouter_module
 from local_pulse.integrations.openrouter.client import OpenRouterClient, RETRYABLE_STATUS_CODES
-from local_pulse.shared.constants import HTTP_OK
-
 API_KEY = "test-key"
 MODEL_NAME = "test-model"
 BACKOFF_BASE_SECONDS = 1.0
@@ -38,7 +36,7 @@ def test_should_retry_status_codes() -> None:
     retry_status = next(iter(RETRYABLE_STATUS_CODES))
 
     assert client._should_retry_status(retry_status) is True
-    assert client._should_retry_status(HTTP_OK) is False
+    assert client._should_retry_status(200) is False
 
 
 def test_compute_backoff_seconds_caps_at_max(monkeypatch: pytest.MonkeyPatch) -> None:

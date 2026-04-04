@@ -4,7 +4,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from local_pulse.backend.time_utils import resolve_timezone_name
+from local_pulse.public_runtime.utils.time_window import resolve_timezone_name
 
 RESEARCH_PAYLOAD_SCHEMA_VERSION = "1.0"
 
@@ -45,6 +45,6 @@ class EventDetailArgs(BaseToolArgs):
     """Event detail lookup args."""
 
     poster_id: str = Field(..., min_length=8, max_length=64)
-    sections: list[
-        Literal["event", "poster", "performers", "venue", "media", "pulse_script", "links"]
-    ] = Field(default_factory=lambda: ["event", "links"])
+    sections: list[Literal["event", "poster", "performers", "venue", "media", "links"]] = Field(
+        default_factory=lambda: ["event", "links"]
+    )

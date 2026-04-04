@@ -63,15 +63,17 @@ class TestHealthEndpoint:
 @pytest.mark.asyncio
 async def test_startup_initializes_worker_and_service() -> None:
     from local_pulse.enrichment_worker import api as enrichment_api
-    from local_pulse.enrichment_worker.api import API_SERVICE_NAME
+    from local_pulse.enrichment_worker.api import API_SERVICE_NAME, lifespan
 
     dummy_worker = MagicMock()
     dummy_worker.initialize = AsyncMock()
     dummy_worker.verify_schema_current = AsyncMock()
+    dummy_worker.shutdown = AsyncMock()
     dummy_worker.db_pool = MagicMock()
     dummy_worker.config = MagicMock()
 
     runner_instance = MagicMock()
+    runner_instance.runtime.close = AsyncMock()
 
     with (
         patch("local_pulse.enrichment_worker.api.load_config", return_value=MagicMock()),
@@ -80,28 +82,39 @@ async def test_startup_initializes_worker_and_service() -> None:
     ):
         enrichment_api._worker = None
         enrichment_api._runner = None
-        await enrichment_api.startup()
-
-    assert enrichment_api._worker is dummy_worker
-    assert enrichment_api._runner is runner_instance
-    dummy_worker.verify_schema_current.assert_awaited_once_with(service_name=API_SERVICE_NAME)
+        async with lifespan(MagicMock()):
+            assert enrichment_api._worker is dummy_worker
+            assert enrichment_api._runner is runner_instance
+            dummy_worker.verify_schema_current.assert_awaited_once_with(service_name=API_SERVICE_NAME)
 
 
 @pytest.mark.asyncio
 async def test_shutdown_calls_worker_shutdown() -> None:
     from local_pulse.enrichment_worker import api as enrichment_api
+    from local_pulse.enrichment_worker.api import lifespan
 
     dummy_worker = MagicMock()
+    dummy_worker.initialize = AsyncMock()
+    dummy_worker.verify_schema_current = AsyncMock()
     dummy_worker.shutdown = AsyncMock()
+    dummy_worker.db_pool = MagicMock()
+    dummy_worker.config = MagicMock()
+
     dummy_runner = MagicMock()
     dummy_runner.runtime.close = AsyncMock()
 
-    enrichment_api._worker = dummy_worker
-    enrichment_api._runner = dummy_runner
-    await enrichment_api.shutdown()
-
-    dummy_runner.runtime.close.assert_awaited_once()
-    dummy_worker.shutdown.assert_awaited_once()
+    with (
+        patch("local_pulse.enrichment_worker.api.load_config", return_value=MagicMock()),
+        patch("local_pulse.enrichment_worker.api.EnrichmentWorker", return_value=dummy_worker),
+        patch("local_pulse.enrichment_worker.api.LocalEnrichmentRunner", return_value=dummy_runner),
+    ):
+        enrichment_api._worker = None
+        enrichment_api._runner = None
+        async with lifespan(MagicMock()):
+            pass
+        # After exiting lifespan, shutdown should have been called
+        dummy_runner.runtime.close.assert_awaited_once()
+        dummy_worker.shutdown.assert_awaited_once()
 
 
 def test_get_worker_raises_when_uninitialized() -> None:

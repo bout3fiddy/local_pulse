@@ -4,10 +4,7 @@ Database Connection and Pool Management for Ingestion Service
 Uses shared database utilities for connection pooling.
 """
 
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
-
-from asyncpg import Connection, Pool
+from asyncpg import Pool
 
 from local_pulse.shared.database import DatabasePool
 
@@ -32,10 +29,3 @@ async def close_database_pool() -> None:
     if _db_pool:
         await _db_pool.close()
         _db_pool = None
-
-
-@asynccontextmanager
-async def database_transaction(pool: Pool) -> AsyncIterator[Connection]:
-    """Context manager for database transactions."""
-    async with pool.acquire() as conn, conn.transaction():
-        yield conn

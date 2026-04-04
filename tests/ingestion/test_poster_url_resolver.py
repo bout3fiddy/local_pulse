@@ -1,4 +1,4 @@
-"""Tests for PosterUrlResolver public URL resolution."""
+"""Tests for PosterRepository.get_public_url() URL resolution."""
 
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from local_pulse.ingestion.core.local_storage import LocalStorageBackend
-from local_pulse.ingestion.core.poster_url_resolver import PosterUrlResolver
+from local_pulse.ingestion.core.poster_repository import PosterRepository
 
 
 @pytest.fixture
@@ -42,9 +42,9 @@ async def test_returns_none_when_poster_not_found(
 ) -> None:
     """Should return None when poster_id does not exist."""
     mock_db_pool._mock_conn.fetchval.return_value = None
-    resolver = PosterUrlResolver(mock_db_pool, mock_storage_backend)
+    repo = PosterRepository(mock_db_pool, mock_storage_backend)
 
-    result = await resolver.get_public_url("nonexistent")
+    result = await repo.get_public_url("nonexistent")
 
     assert result is None
     mock_storage_backend.get_public_url.assert_not_called()
@@ -60,9 +60,9 @@ async def test_returns_allowlisted_r2_url_directly(
     monkeypatch.setenv("R2_PUBLIC_URL", "https://cdn.localpulse.nl")
     monkeypatch.delenv("POSTER_CDN_PUBLIC_URL", raising=False)
     mock_db_pool._mock_conn.fetchval.return_value = "https://cdn.localpulse.nl/poster.jpg"
-    resolver = PosterUrlResolver(mock_db_pool, mock_storage_backend)
+    repo = PosterRepository(mock_db_pool, mock_storage_backend)
 
-    result = await resolver.get_public_url("poster-123")
+    result = await repo.get_public_url("poster-123")
 
     assert result == "https://cdn.localpulse.nl/poster.jpg"
     mock_storage_backend.get_public_url.assert_not_called()
@@ -77,9 +77,9 @@ async def test_rejects_foreign_http_url(
     monkeypatch.setenv("R2_PUBLIC_URL", "https://cdn.localpulse.nl")
     monkeypatch.delenv("POSTER_CDN_PUBLIC_URL", raising=False)
     mock_db_pool._mock_conn.fetchval.return_value = "https://example.com/poster.jpg"
-    resolver = PosterUrlResolver(mock_db_pool, mock_storage_backend)
+    repo = PosterRepository(mock_db_pool, mock_storage_backend)
 
-    result = await resolver.get_public_url("poster-foreign")
+    result = await repo.get_public_url("poster-foreign")
 
     assert result is None
     mock_storage_backend.get_public_url.assert_not_called()
@@ -99,9 +99,9 @@ async def test_resolves_local_storage_path_via_runtime_route(
     monkeypatch.setenv("R2_PUBLIC_URL", "")
     monkeypatch.delenv("POSTER_CDN_PUBLIC_URL", raising=False)
     mock_db_pool._mock_conn.fetchval.return_value = str(file_path)
-    resolver = PosterUrlResolver(mock_db_pool, LocalStorageBackend(str(base_dir)))
+    repo = PosterRepository(mock_db_pool, LocalStorageBackend(str(base_dir)))
 
-    result = await resolver.get_public_url("poster-local")
+    result = await repo.get_public_url("poster-local")
 
     assert result == "/api/posters/accepted/poster.jpg"
 
@@ -113,9 +113,9 @@ async def test_resolves_remote_storage_path_via_backend(
 ) -> None:
     """Non-HTTP hosted file paths should be resolved via the storage backend."""
     mock_db_pool._mock_conn.fetchval.return_value = "posters/abc123.jpg"
-    resolver = PosterUrlResolver(mock_db_pool, mock_storage_backend)
+    repo = PosterRepository(mock_db_pool, mock_storage_backend)
 
-    result = await resolver.get_public_url("poster-456")
+    result = await repo.get_public_url("poster-456")
 
     assert result == "https://cdn.example.com/poster.jpg"
     mock_storage_backend.get_public_url.assert_called_once_with("posters/abc123.jpg")

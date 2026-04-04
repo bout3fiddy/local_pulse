@@ -116,26 +116,6 @@ class BaseRepository:
         async with self.db_pool.acquire() as conn, conn.transaction():
             yield conn
 
-    @asynccontextmanager
-    async def connection(self) -> AsyncIterator[asyncpg.Connection]:
-        """
-        Context manager for raw database connection access.
-
-        Use this when you need to pass a connection to another function
-        that expects a connection object (e.g., for batch operations).
-
-        For simple queries, prefer execute(), fetch_one(), fetch_all().
-
-        @yields: asyncpg.Connection
-        @rtype: AsyncGenerator[asyncpg.Connection, None]
-
-        @example:
-            async with self.connection() as conn:
-                await some_function_needing_conn(conn)
-        """
-        async with self.db_pool.acquire() as conn:
-            yield conn
-
 
 class StatusUpdater:
     """
