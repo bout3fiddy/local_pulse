@@ -8,6 +8,7 @@ from local_pulse.public_runtime.constants import (
     CONFIDENCE_THRESHOLD,
     MAX_ENTITIES_PER_EVENT,
     MAX_FILTER_POSTERS,
+    RRF_K,
     TEXT_SEARCH_CONFIG,
     TRGM_SIMILARITY_LIMIT,
     VEC_SIMILARITY_THRESHOLD,
@@ -272,6 +273,29 @@ class EventQueryRepository:
         weekend_timezone: str | None = None,
         query_embedding: list[float] | None = None,
     ) -> list[asyncpg.Record]:
+        # Shared SQL fragments used by all three CTEs.
+        lateral_sql = _build_event_dates_lateral_sql(
+            window_start_param=8,
+            window_end_param=9,
+            weekend_only_param=10,
+            weekend_timezone_param=11,
+        )
+        filters_sql = _build_event_filters_sql(
+            city_param=4,
+            venue_param=5,
+            event_type_param=6,
+            genre_tags_param=7,
+            window_start_param=8,
+        )
+        filters_fts_sql = _build_event_filters_sql(
+            city_param=4,
+            venue_param=5,
+            event_type_param=6,
+            genre_tags_param=7,
+            window_start_param=8,
+            require_full_text=True,
+        )
+
         query = f"""
 WITH params AS (
     SELECT
@@ -282,79 +306,43 @@ WITH params AS (
         websearch_to_tsquery($1::regconfig, public.immutable_unaccent($2)) AS tsq
 ),
 fts AS (
-    SELECT
-{EVENT_RESULT_SELECT_COLUMNS},
-        ts_rank_cd(p.search_tsv_simple_unaccent, params.tsq) AS fts_rank,
-        0.0::real AS trgm_rank,
-        0.0::real AS vec_score,
-        TRUE AS is_fts
+    SELECT p.poster_id,
+        ROW_NUMBER() OVER (
+            ORDER BY ts_rank_cd(p.search_tsv_simple_unaccent, params.tsq) DESC
+        ) AS pos
     FROM posters p
     CROSS JOIN params
     LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-{
-            _build_event_dates_lateral_sql(
-                window_start_param=8,
-                window_end_param=9,
-                weekend_only_param=10,
-                weekend_timezone_param=11,
-            )
-        }
+{lateral_sql}
     WHERE TRUE
-{
-            _build_event_filters_sql(
-                city_param=4,
-                venue_param=5,
-                event_type_param=6,
-                genre_tags_param=7,
-                window_start_param=8,
-                require_full_text=True,
-            )
-        }
+{filters_fts_sql}
         AND p.search_tsv_simple_unaccent @@ params.tsq
-    ORDER BY fts_rank DESC
     LIMIT $3
 ),
 trgm AS (
-    SELECT
-{EVENT_RESULT_SELECT_COLUMNS},
-        0.0::real AS fts_rank,
-        GREATEST(
-            similarity(
-                public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'title'), '')),
-                params.q_unaccent
-            ),
-            similarity(
-                public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_city'), '')),
-                params.q_unaccent
-            ),
-            similarity(
-                public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_name'), '')),
-                params.q_unaccent
-            )
-        ) AS trgm_rank,
-        0.0::real AS vec_score,
-        FALSE AS is_fts
+    SELECT p.poster_id,
+        ROW_NUMBER() OVER (
+            ORDER BY GREATEST(
+                similarity(
+                    public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'title'), '')),
+                    params.q_unaccent
+                ),
+                similarity(
+                    public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_city'), '')),
+                    params.q_unaccent
+                ),
+                similarity(
+                    public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_name'), '')),
+                    params.q_unaccent
+                )
+            ) DESC
+        ) AS pos
     FROM posters p
     CROSS JOIN params
     LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-{
-            _build_event_dates_lateral_sql(
-                window_start_param=8,
-                window_end_param=9,
-                weekend_only_param=10,
-                weekend_timezone_param=11,
-            )
-        }
+{lateral_sql}
     WHERE TRUE
-{
-            _build_event_filters_sql(
-                city_param=4,
-                venue_param=5,
-                event_type_param=6,
-                genre_tags_param=7,
-                window_start_param=8,
-            )
-        }
+{filters_sql}
         AND params.q_len >= 3
         AND (
             public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'title'), ''))
@@ -364,95 +352,66 @@ trgm AS (
             OR public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_name'), ''))
                 % params.q_unaccent
         )
-    ORDER BY trgm_rank DESC
     LIMIT $3
 ),
 vec AS (
-    SELECT
-{EVENT_RESULT_SELECT_COLUMNS},
-        0.0::real AS fts_rank,
-        0.0::real AS trgm_rank,
-        CASE WHEN p.search_embedding IS NOT NULL AND $12::text IS NOT NULL
-            THEN 1.0 - (p.search_embedding <=> $12::vector)
-            ELSE 0.0
-        END::real AS vec_score,
-        FALSE AS is_fts
+    SELECT p.poster_id,
+        ROW_NUMBER() OVER (
+            ORDER BY p.search_embedding <=> $12::vector
+        ) AS pos
     FROM posters p
     CROSS JOIN params
     LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
-{
-            _build_event_dates_lateral_sql(
-                window_start_param=8,
-                window_end_param=9,
-                weekend_only_param=10,
-                weekend_timezone_param=11,
-            )
-        }
+{lateral_sql}
     WHERE TRUE
-{
-            _build_event_filters_sql(
-                city_param=4,
-                venue_param=5,
-                event_type_param=6,
-                genre_tags_param=7,
-                window_start_param=8,
-            )
-        }
+{filters_sql}
         AND p.search_embedding IS NOT NULL
         AND $12::text IS NOT NULL
         AND 1.0 - (p.search_embedding <=> $12::vector) >= {VEC_SIMILARITY_THRESHOLD}
-    ORDER BY p.search_embedding <=> $12::vector
     LIMIT $3
 ),
-merged AS (
-    SELECT * FROM fts
+all_results AS (
+    SELECT poster_id, pos AS fts_pos, NULL::bigint AS trgm_pos, NULL::bigint AS vec_pos FROM fts
     UNION ALL
-    SELECT t.*
-    FROM trgm t
-    WHERE NOT EXISTS (
-        SELECT 1 FROM fts f WHERE f.poster_id = t.poster_id
-    )
+    SELECT poster_id, NULL, pos, NULL FROM trgm
     UNION ALL
-    SELECT v.*
-    FROM vec v
-    WHERE NOT EXISTS (
-        SELECT 1 FROM fts f WHERE f.poster_id = v.poster_id
-    )
-    AND NOT EXISTS (
-        SELECT 1 FROM trgm t WHERE t.poster_id = v.poster_id
-    )
+    SELECT poster_id, NULL, NULL, pos FROM vec
+),
+rrf AS (
+    SELECT poster_id,
+        COALESCE(1.0 / ({RRF_K} + MIN(fts_pos)), 0)
+        + COALESCE(1.0 / ({RRF_K} + MIN(trgm_pos)), 0)
+        + COALESCE(1.0 / ({RRF_K} + MIN(vec_pos)), 0) AS rrf_score
+    FROM all_results
+    GROUP BY poster_id
 )
 SELECT
-{SEARCH_RESULT_FINAL_COLUMNS}
-FROM merged
+{EVENT_RESULT_SELECT_COLUMNS}
+FROM rrf
+JOIN posters p ON p.poster_id = rrf.poster_id
+LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+{lateral_sql}
 ORDER BY
-    is_fts DESC,
+    rrf.rrf_score DESC,
     CASE
-        WHEN next_event_datetime IS NULL
-            AND last_event_datetime IS NULL THEN 0
-        WHEN next_event_datetime IS NOT NULL THEN 0
+        WHEN event_dates.next_event_datetime IS NULL
+            AND event_dates.last_event_datetime IS NULL THEN 0
+        WHEN event_dates.next_event_datetime IS NOT NULL THEN 0
         ELSE 1
     END,
     CASE
-        WHEN next_event_datetime IS NOT NULL
-            THEN next_event_datetime
+        WHEN event_dates.next_event_datetime IS NOT NULL
+            THEN event_dates.next_event_datetime
     END ASC NULLS LAST,
     CASE
-        WHEN next_event_datetime IS NULL
-            THEN last_event_datetime
+        WHEN event_dates.next_event_datetime IS NULL
+            THEN event_dates.last_event_datetime
     END DESC NULLS LAST,
-    fts_rank DESC,
-    trgm_rank DESC,
-    vec_score DESC,
-    enriched_at DESC NULLS LAST
+    p.enriched_at DESC NULLS LAST
 LIMIT $3
 """
-        # Default pg_trgm similarity threshold is 0.3, which misses some common
-        # "missing vowel" typos (e.g., "amstrdm" vs "amsterdam" ~= 0.286).
-        #
-        # Important: pg_trgm thresholds are session-level, and asyncpg pools reuse
-        # connections. Scope the lowered threshold to this query so it doesn't leak
-        # across requests sharing the same pooled connection.
+        # Scope the lowered pg_trgm threshold to this transaction so it doesn't
+        # leak across requests sharing the same pooled connection.
         if query_embedding:
             from local_pulse.shared.embedding_service import format_pgvector_literal
 
