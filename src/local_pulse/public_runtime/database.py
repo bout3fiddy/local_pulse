@@ -29,7 +29,6 @@ from local_pulse.public_runtime.serializers.event_detail import (
 )
 from local_pulse.public_runtime.serializers.event_summary import build_event_summary
 from local_pulse.public_runtime.services.poster_urls import build_poster_url
-from local_pulse.public_runtime.services.search_dictionary_service import SearchDictionaryService
 from local_pulse.public_runtime.services.search_service import (
     SearchService,
 )
@@ -135,7 +134,6 @@ class Database(AsyncDatabaseFacade):
         self._poster_media_repo: PosterMediaRepository | None = None
         self._like_repo: LikeRepository | None = None
         self._profile_repo: ProfileRepository | None = None
-        self._search_dictionary_service: SearchDictionaryService | None = None
         self._search_service: SearchService | None = None
 
     def _initialize_repositories(self) -> None:
@@ -150,7 +148,6 @@ class Database(AsyncDatabaseFacade):
         self._poster_media_repo = repositories["poster_media_repo"]
         self._like_repo = repositories["like_repo"]
         self._profile_repo = repositories["profile_repo"]
-        self._search_dictionary_service = SearchDictionaryService(self._event_queries)
         self._search_service = SearchService(self._event_queries)
 
     def _ensure_repositories(self) -> None:
@@ -203,7 +200,6 @@ class Database(AsyncDatabaseFacade):
         self._poster_media_repo = None
         self._like_repo = None
         self._profile_repo = None
-        self._search_dictionary_service = None
         self._search_service = None
         logger.info("Database connection pool closed")
 

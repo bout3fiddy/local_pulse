@@ -26,8 +26,6 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"
-HF_MODEL_ID = f"sentence-transformers/{MODEL_NAME}"
-EMBEDDING_DIM = 384
 ONNX_MODEL_DIR = os.environ.get("EMBEDDING_MODEL_DIR", "/app/models/minilm-onnx")
 
 _encoder: _Encoder | None = None
@@ -186,22 +184,22 @@ async def compute_and_store_embedding(
     Uses string-format vector cast to avoid requiring pgvector
     driver registration on the asyncpg connection.
     """
-    context_text = build_event_embedding_text(search_blob)
-    identity_text = build_event_identity_text(search_blob)
+    context_text = build_event_embedding_text(search_blob).strip()
+    identity_text = build_event_identity_text(search_blob).strip()
 
-    if not context_text.strip() and not identity_text.strip():
+    if not context_text and not identity_text:
         return
 
-    texts = [t for t in (context_text, identity_text) if t.strip()]
+    texts = [t for t in (context_text, identity_text) if t]
     embeddings = await asyncio.to_thread(encode_texts, texts)
 
     idx = 0
     context_literal = None
     identity_literal = None
-    if context_text.strip():
+    if context_text:
         context_literal = format_pgvector_literal(embeddings[idx])
         idx += 1
-    if identity_text.strip():
+    if identity_text:
         identity_literal = format_pgvector_literal(embeddings[idx])
 
     await conn.execute(

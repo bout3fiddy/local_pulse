@@ -71,18 +71,6 @@ ENTITY_SELECT_COLUMNS = """
     urls
 """
 
-SEARCH_RESULT_FINAL_COLUMNS = """
-    poster_id,
-    file_path,
-    overall_theme,
-    atmosphere,
-    enriched_at,
-    search_blob,
-    is_safe,
-    rejection_reason,
-    rejection_details
-"""
-
 
 def _build_event_dates_lateral_sql(
     *,
@@ -354,27 +342,43 @@ trgm AS (
         )
     LIMIT $3
 ),
-vec AS (
+vec_context AS (
     SELECT p.poster_id,
-        ROW_NUMBER() OVER (
-            ORDER BY LEAST(
-                COALESCE(p.search_embedding <=> $12::vector, 999),
-                COALESCE(p.search_embedding_identity <=> $12::vector, 999)
-            )
-        ) AS pos
+        p.search_embedding <=> $12::vector AS dist
     FROM posters p
     CROSS JOIN params
     LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
 {lateral_sql}
     WHERE TRUE
 {filters_sql}
-        AND (p.search_embedding IS NOT NULL OR p.search_embedding_identity IS NOT NULL)
-        AND $12::text IS NOT NULL
-        AND GREATEST(
-            COALESCE(1.0 - (p.search_embedding <=> $12::vector), 0),
-            COALESCE(1.0 - (p.search_embedding_identity <=> $12::vector), 0)
-        ) >= {VEC_SIMILARITY_THRESHOLD}
+        AND p.search_embedding IS NOT NULL
+        AND $12 IS NOT NULL
+        AND 1.0 - (p.search_embedding <=> $12::vector) >= {VEC_SIMILARITY_THRESHOLD}
+    ORDER BY p.search_embedding <=> $12::vector
     LIMIT $3
+),
+vec_identity AS (
+    SELECT p.poster_id,
+        p.search_embedding_identity <=> $12::vector AS dist
+    FROM posters p
+    CROSS JOIN params
+    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
+{lateral_sql}
+    WHERE TRUE
+{filters_sql}
+        AND p.search_embedding_identity IS NOT NULL
+        AND $12 IS NOT NULL
+        AND 1.0 - (p.search_embedding_identity <=> $12::vector) >= {VEC_SIMILARITY_THRESHOLD}
+    ORDER BY p.search_embedding_identity <=> $12::vector
+    LIMIT $3
+),
+vec AS (
+    SELECT poster_id, ROW_NUMBER() OVER (ORDER BY dist) AS pos
+    FROM (
+        SELECT poster_id, dist FROM vec_context
+        UNION ALL
+        SELECT poster_id, dist FROM vec_identity
+    ) v_all
 ),
 all_results AS (
     SELECT poster_id, pos AS fts_pos, NULL::bigint AS trgm_pos, NULL::bigint AS vec_pos FROM fts
