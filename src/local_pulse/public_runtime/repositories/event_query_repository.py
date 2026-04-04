@@ -273,13 +273,6 @@ class EventQueryRepository:
             genre_tags_param=7,
             window_start_param=8,
         )
-        filters_fts_sql = _build_event_filters_sql(
-            city_param=4,
-            venue_param=5,
-            event_type_param=6,
-            genre_tags_param=7,
-            window_start_param=8,
-        )
 
         query = f"""
 WITH params AS (
@@ -300,7 +293,7 @@ fts AS (
     LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
 {lateral_sql}
     WHERE TRUE
-{filters_fts_sql}
+{filters_sql}
         AND p.search_tsv_simple_unaccent @@ params.tsq
     ORDER BY pos
     LIMIT $3
