@@ -79,9 +79,7 @@ def handle_http_error(
             operation,
             extra={**extra, "error": str(error)},
         )
-        raise HttpRequestError(
-            f"{operation}: {error}", original_error=error
-        ) from error
+        raise HttpRequestError(f"{operation}: {error}", original_error=error) from error
 
     # Unknown error type - log and re-raise
     logger.error(

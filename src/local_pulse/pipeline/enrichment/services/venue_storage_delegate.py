@@ -131,9 +131,7 @@ async def get_cached_venue_data(
         first_word = venue_words[1] if len(venue_words) > 1 else first_word
 
     if first_word.lower() in GENERIC_VENUE_WORDS:
-        logger.debug(
-            f"Skipping first-word cache lookup for generic venue term: '{first_word}'"
-        )
+        logger.debug(f"Skipping first-word cache lookup for generic venue term: '{first_word}'")
         return venue_data_json
 
     city_hint = None
@@ -163,17 +161,14 @@ async def get_cached_venue_data(
 
     if cached_venue and cached_venue["google_places"]:
         cached_data = cached_venue["google_places"]
-        if isinstance(
-            cached_data, dict
-        ) and not provider_policy.cached_provider_matches_value(
+        if isinstance(cached_data, dict) and not provider_policy.cached_provider_matches_value(
             cached_data=cached_data,
             current_provider=current_provider,
         ):
             return venue_data_json
         final = json.dumps(cached_data) if isinstance(cached_data, dict) else cached_data
         logger.info(
-            f"Reusing cached venue data for '{venue_name}' "
-            f"(matched on first word: '{first_word}')"
+            f"Reusing cached venue data for '{venue_name}' (matched on first word: '{first_word}')"
         )
         return final
 

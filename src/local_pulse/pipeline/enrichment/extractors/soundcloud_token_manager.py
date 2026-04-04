@@ -113,9 +113,7 @@ class SoundCloudTokenManager:
                 payload: dict[str, Any] = response.json()
         except Exception as exc:
             logger.error("OAuth token request failed: %s", exc)
-            raise SoundCloudRequestError(
-                f"Failed to request SoundCloud token: {exc}"
-            ) from exc
+            raise SoundCloudRequestError(f"Failed to request SoundCloud token: {exc}") from exc
 
         return self._parse_token_response(payload)
 

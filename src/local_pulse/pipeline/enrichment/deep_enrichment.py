@@ -251,17 +251,19 @@ class DeepEnrichmentProcessor(BaseEnrichmentProcessor["DeepEnrichmentResult"]):
 
         # Register SoundCloud provider if credentials available
         if config.soundcloud_client_id and config.soundcloud_client_secret:
-            factories.append((
-                "SoundCloud",
-                lambda: SoundCloudEnrichmentProvider(
-                    soundcloud_extractor=SoundCloudExtractor(
-                        client_id=config.soundcloud_client_id,
-                        client_secret=config.soundcloud_client_secret,
-                        timeout=config.soundcloud_timeout_seconds,
+            factories.append(
+                (
+                    "SoundCloud",
+                    lambda: SoundCloudEnrichmentProvider(
+                        soundcloud_extractor=SoundCloudExtractor(
+                            client_id=config.soundcloud_client_id,
+                            client_secret=config.soundcloud_client_secret,
+                            timeout=config.soundcloud_timeout_seconds,
+                        ),
+                        entity_validator=self.entity_validator,
                     ),
-                    entity_validator=self.entity_validator,
-                ),
-            ))
+                )
+            )
 
         return factories
 

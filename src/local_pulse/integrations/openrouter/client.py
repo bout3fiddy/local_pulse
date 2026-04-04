@@ -330,8 +330,14 @@ class OpenRouterClient:
     ) -> str:
         parsed = self._response_parser.parse(response_data)
         self._track_cost_common(
-            parsed, max_tokens, temperature, poster_id, run_id, stage,
-            operation="generate_text", images=0,
+            parsed,
+            max_tokens,
+            temperature,
+            poster_id,
+            run_id,
+            stage,
+            operation="generate_text",
+            images=0,
         )
         logger.info(
             f"Successfully generated {len(parsed.content)} characters "
@@ -453,8 +459,14 @@ class OpenRouterClient:
 
         # Track cost (with image count for accurate pricing)
         self._track_cost_common(
-            parsed, max_tokens, temperature, poster_id, run_id, stage,
-            operation="multimodal_vision", images=1,
+            parsed,
+            max_tokens,
+            temperature,
+            poster_id,
+            run_id,
+            stage,
+            operation="multimodal_vision",
+            images=1,
         )
 
         logger.info(

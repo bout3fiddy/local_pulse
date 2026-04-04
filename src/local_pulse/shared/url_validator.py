@@ -249,9 +249,7 @@ def _follow_redirects_sync(
             max_redirects,
             current_url[:100],
         )
-    raise URLValidationError(
-        f"Too many redirects (max {max_redirects}). Possible redirect loop."
-    )
+    raise URLValidationError(f"Too many redirects (max {max_redirects}). Possible redirect loop.")
 
 
 async def _follow_redirects_async(
@@ -282,9 +280,7 @@ async def _follow_redirects_async(
                 max_redirects,
                 current_url[:100],
             )
-    raise URLValidationError(
-        f"Too many redirects (max {max_redirects}). Possible redirect loop."
-    )
+    raise URLValidationError(f"Too many redirects (max {max_redirects}). Possible redirect loop.")
 
 
 def safe_fetch(
