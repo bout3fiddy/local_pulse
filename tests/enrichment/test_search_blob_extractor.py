@@ -461,6 +461,30 @@ class TestSearchBlobBuilder:
         assert blob.ticketing_url is not None
         assert blob.full_text != ""
 
+    def test_full_text_includes_venue_name_and_city(self, sample_pulse_script: str) -> None:
+        """full_text must include venue_name and venue_city for FTS indexing (MAK-351)."""
+        builder = SearchBlobBuilder()
+
+        blob = builder.build(sample_pulse_script)
+
+        assert "TivoliVredenburg" in blob.full_text
+        assert "Utrecht" in blob.full_text
+
+    def test_full_text_includes_venue_when_not_in_content(self) -> None:
+        """Venue fields are appended even when absent from the markdown body."""
+        builder = SearchBlobBuilder()
+        script = """# Secret Show
+
+- **Date:** 10 April 2026
+- **Venue:** Melkweg
+- **Address:** Lijnbaansgracht 234A, 1017 PH Amsterdam
+"""
+
+        blob = builder.build(script)
+
+        assert "Melkweg" in blob.full_text
+        assert "Amsterdam" in blob.full_text
+
     def test_build_extracts_event_type_field(self) -> None:
         """Event Type field should populate event_type and type_tags."""
         builder = SearchBlobBuilder()

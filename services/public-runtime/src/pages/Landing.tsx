@@ -11,7 +11,7 @@ import type { LikeState } from '@/stores/likes';
 import { useReadyDrafts } from '@/hooks/useReadyDrafts';
 import LandingEventsSection from './landing/LandingEventsSection';
 import LandingHero from './landing/LandingHero';
-import { useLandingSearch, useLandingEventFilters } from './landing/useLandingSearch';
+import { useLandingSearch, useLandingEventFilters, type SearchTimeIntent } from './landing/useLandingSearch';
 import { SEARCH_EMPTY_MESSAGE } from './landing/searchConstants';
 import { useOnboardingGate } from './landing/useOnboardingGate';
 import { useLandingEventsData } from './landing/useLandingEventsData';
@@ -163,9 +163,45 @@ function Landing() {
     }
   }
 
+  // --- URL search param sync (MAK-357) ---
+  // Restore search/filter state from URL on mount
+  if (isBrowser) {
+    const urlParams = new URLSearchParams(window.location.search);
+    const q = urlParams.get('q');
+    const tab = urlParams.get('tab') as FilterTab | null;
+    const time = urlParams.get('time') as SearchTimeIntent | null;
+    const city = urlParams.get('city');
+
+    if (q) search.handleSearchInput(q);
+    if (time === 'today' || time === 'weekend') search.handleSearchTimeIntentChange(time);
+    if (city) search.handleSearchCityChange(city);
+    if (tab && tab !== 'all') setActiveTab(tab);
+    if (q || time || city) search.handleSearchSubmit();
+  }
+
+  // Keep URL in sync with active search/filter state
+  createEffect(() => {
+    if (!isBrowser) return;
+    const params = new URLSearchParams();
+    const q = search.searchSubmittedQuery();
+    const tab = activeTab();
+    const time = search.searchTimeIntent();
+    const city = search.searchCity();
+
+    if (q) params.set('q', q);
+    if (tab && tab !== 'all') params.set('tab', tab);
+    if (time) params.set('time', time);
+    if (city) params.set('city', city);
+
+    const qs = params.toString();
+    const url = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    window.history.replaceState(window.history.state, '', url);
+  });
+
   const handleLogoClick = () => {
     batch(() => {
       search.handleSearchClear();
+      setActiveTab('all');
       if (cityContextSlug()) {
         handleCityContextChange(null);
       }

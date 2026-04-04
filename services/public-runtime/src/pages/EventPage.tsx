@@ -3153,7 +3153,13 @@ function EventPage() {
               </For>
               <a
                 class="event-page-explore-link"
-                href="/"
+                href={(() => {
+                  const p = new URLSearchParams();
+                  const et = currentEventType();
+                  if (et) p.set('tab', et);
+                  const qs = p.toString();
+                  return qs ? `/?${qs}` : '/';
+                })()}
                 onClick={(e) => {
                   if (
                     !e.metaKey &&
@@ -3162,7 +3168,11 @@ function EventPage() {
                     e.button === 0
                   ) {
                     e.preventDefault();
-                    navigate("/");
+                    const p = new URLSearchParams();
+                    const et = currentEventType();
+                    if (et) p.set('tab', et);
+                    const qs = p.toString();
+                    navigate(qs ? `/?${qs}` : '/');
                   }
                 }}
               >
