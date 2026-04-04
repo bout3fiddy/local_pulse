@@ -59,6 +59,7 @@ sentry-sdk[fastapi]>=1.40.0,<3.0.0
 joserfc>=1.0
 
 # Semantic search embeddings (multilingual, CPU-only inference)
+torch>=2.0.0,<3.0.0
 sentence-transformers>=3.0.0,<4.0.0
 
 # QR code decoding is not part of this service

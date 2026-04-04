@@ -48,7 +48,6 @@ COPY uv.toml ./
 COPY services/public-runtime/requirements.txt ./requirements.frontend.txt
 COPY src/local_pulse/mcp/requirements.txt ./requirements.mcp.txt
 RUN uv pip install \
-    --extra-index-url https://download.pytorch.org/whl/cpu \
     -r requirements.frontend.txt \
     -r requirements.mcp.txt
 

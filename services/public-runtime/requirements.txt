@@ -36,6 +36,7 @@ bleach>=6.0.0,<7.0.0
 tinycss2>=1.5.1,<2.0.0
 
 # Semantic search embeddings (multilingual, CPU-only inference)
+torch>=2.0.0,<3.0.0
 sentence-transformers>=3.0.0,<4.0.0
 pgvector>=0.4.1
 

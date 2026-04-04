@@ -24,9 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Install enrichment-specific Python dependencies; uv.toml enforces exclude-newer age gate.
 COPY uv.toml ./
 COPY services/enrichment-worker/requirements.txt ./requirements.txt
-RUN uv pip install --system \
-    --extra-index-url https://download.pytorch.org/whl/cpu \
-    -r requirements.txt
+RUN uv pip install --system -r requirements.txt
 
 # Copy application code (selective - only what enrichment needs)
 COPY src/local_pulse/ ./src/local_pulse/
