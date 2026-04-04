@@ -5,7 +5,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from local_pulse.ingestion.core.poster_repository import STATUS_COMPILED, PosterRepository
+from local_pulse.ingestion.core.poster_repository import PosterRepository
+from local_pulse.shared.status_constants import POSTER_STATUS_COMPILED as STATUS_COMPILED
 from local_pulse.ingestion.core.types import IngestionMetadata
 from local_pulse.ingestion.core.venue_data import VenueData
 
