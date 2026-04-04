@@ -1,45 +1,119 @@
 """Multilingual embedding service for semantic search.
 
-Uses paraphrase-multilingual-MiniLM-L12-v2 (384 dims, 50+ languages)
-via sentence-transformers.  The model is loaded lazily on first use
-and kept in memory for the process lifetime.
+Uses paraphrase-multilingual-MiniLM-L12-v2 (384 dims, 50+ languages).
+
+Two backends are supported, chosen automatically based on available packages:
+- **ONNX** (preferred for frontend): ``onnxruntime`` + ``tokenizers`` only,
+  ~150 MB RSS, ~1-2 s cold start, ~20 ms per query.
+- **PyTorch** (fallback / queue-worker): full ``sentence-transformers``,
+  ~500 MB RSS, ~6 s cold start, ~10 ms per query.
+
+The ONNX model is downloaded at Docker build time via ``optimum-cli`` and
+stored under ``/app/models/minilm-onnx``.  If that directory is absent the
+service falls back to PyTorch via ``sentence-transformers``.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import threading
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-if TYPE_CHECKING:
-    from sentence_transformers import SentenceTransformer
+import numpy as np
 
 logger = logging.getLogger(__name__)
 
 MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"
+HF_MODEL_ID = f"sentence-transformers/{MODEL_NAME}"
 EMBEDDING_DIM = 384
+ONNX_MODEL_DIR = os.environ.get("EMBEDDING_MODEL_DIR", "/app/models/minilm-onnx")
 
-_model: SentenceTransformer | None = None
-_model_lock = threading.Lock()
+_encoder: _Encoder | None = None
+_encoder_lock = threading.Lock()
 
 
-def _get_model() -> SentenceTransformer:
-    global _model  # noqa: PLW0603
-    if _model is None:
-        with _model_lock:
-            if _model is None:
-                from sentence_transformers import SentenceTransformer
+class _Encoder:
+    """Thin interface so callers don't care about the backend."""
 
-                logger.info("Loading embedding model %s …", MODEL_NAME)
-                _model = SentenceTransformer(MODEL_NAME)
-                logger.info("Embedding model loaded")
-    return _model
+    def encode(self, texts: list[str]) -> list[list[float]]:
+        raise NotImplementedError
+
+    def encode_one(self, text: str) -> list[float]:
+        return self.encode([text])[0]
+
+
+class _OnnxEncoder(_Encoder):
+    def __init__(self, model_dir: str) -> None:
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
+
+        self._tokenizer = Tokenizer.from_file(os.path.join(model_dir, "tokenizer.json"))
+        self._tokenizer.enable_padding()
+        self._tokenizer.enable_truncation(max_length=128)
+        self._session = ort.InferenceSession(
+            os.path.join(model_dir, "model.onnx"),
+            providers=["CPUExecutionProvider"],
+        )
+
+    def encode(self, texts: list[str]) -> list[list[float]]:
+        encoded = self._tokenizer.encode_batch(texts)
+        input_ids = np.array([e.ids for e in encoded], dtype=np.int64)
+        attention_mask = np.array([e.attention_mask for e in encoded], dtype=np.int64)
+        token_type_ids = np.zeros_like(input_ids)
+
+        outputs = self._session.run(
+            None,
+            {
+                "input_ids": input_ids,
+                "attention_mask": attention_mask,
+                "token_type_ids": token_type_ids,
+            },
+        )
+        token_embeddings = outputs[0]
+        mask = np.expand_dims(attention_mask, -1).astype(np.float32)
+        pooled = np.sum(token_embeddings * mask, axis=1) / np.clip(mask.sum(axis=1), 1e-9, None)
+        norms = np.linalg.norm(pooled, axis=1, keepdims=True)
+        return (pooled / norms).tolist()
+
+
+class _SentenceTransformerEncoder(_Encoder):
+    def __init__(self) -> None:
+        from sentence_transformers import SentenceTransformer
+
+        self._model = SentenceTransformer(MODEL_NAME)
+
+    def encode(self, texts: list[str]) -> list[list[float]]:
+        embeddings = self._model.encode(texts, batch_size=32, show_progress_bar=False)
+        return [e.tolist() for e in embeddings]
+
+
+def _build_encoder() -> _Encoder:
+    onnx_path = os.path.join(ONNX_MODEL_DIR, "model.onnx")
+    if os.path.isfile(onnx_path):
+        logger.info("Loading ONNX embedding model from %s", ONNX_MODEL_DIR)
+        enc = _OnnxEncoder(ONNX_MODEL_DIR)
+        logger.info("ONNX embedding model loaded")
+        return enc
+    logger.info("ONNX model not found at %s, falling back to sentence-transformers", ONNX_MODEL_DIR)
+    enc = _SentenceTransformerEncoder()
+    logger.info("sentence-transformers embedding model loaded")
+    return enc
+
+
+def _get_encoder() -> _Encoder:
+    global _encoder  # noqa: PLW0603
+    if _encoder is None:
+        with _encoder_lock:
+            if _encoder is None:
+                _encoder = _build_encoder()
+    return _encoder
 
 
 def preload_model() -> None:
     """Eagerly load the model (call from FastAPI lifespan / worker startup)."""
-    _get_model()
+    _get_encoder()
 
 
 _SCALAR_KEYS = ("title", "venue_name", "venue_city", "event_type", "date")
@@ -71,8 +145,7 @@ def format_pgvector_literal(embedding: list[float]) -> str:
 
 def encode_text(text: str) -> list[float]:
     """Encode a single text string to a 384-dim vector."""
-    model = _get_model()
-    return model.encode([text])[0].tolist()
+    return _get_encoder().encode_one(text)
 
 
 async def aencode_text(text: str) -> list[float]:
@@ -82,9 +155,7 @@ async def aencode_text(text: str) -> list[float]:
 
 def encode_texts(texts: list[str]) -> list[list[float]]:
     """Batch-encode multiple texts."""
-    model = _get_model()
-    embeddings = model.encode(texts, batch_size=32, show_progress_bar=False)
-    return [e.tolist() for e in embeddings]
+    return _get_encoder().encode(texts)
 
 
 async def compute_and_store_embedding(

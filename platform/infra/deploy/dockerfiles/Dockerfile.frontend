@@ -51,6 +51,12 @@ RUN uv pip install \
     -r requirements.frontend.txt \
     -r requirements.mcp.txt
 
+# Download ONNX embedding model (sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2).
+# optimum-cli exports and saves the ONNX model + tokenizer; only onnxruntime is needed at runtime.
+RUN uv pip install optimum[onnxruntime] && \
+    optimum-cli export onnx --model sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 /opt/models/minilm-onnx && \
+    uv pip uninstall optimum optimum-onnx torch transformers accelerate safetensors 2>/dev/null; true
+
 # ====================================================================================
 # STAGE 3: Runtime (slim — no compilers)
 # ====================================================================================
@@ -71,6 +77,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=pip_builder /opt/venv /opt/venv
+COPY --from=pip_builder /opt/models/minilm-onnx /app/models/minilm-onnx
+
+ENV EMBEDDING_MODEL_DIR=/app/models/minilm-onnx
 
 # Copy application code (unified public runtime).
 COPY src/local_pulse/ ./src/local_pulse/
