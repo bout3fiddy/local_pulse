@@ -31,25 +31,30 @@ def test_railway_config_declares_runtime_service_defaults() -> None:
     assert "healthcheckPath" not in railway_config
 
 
+def test_deploy_script_exists_and_deploys_both_services() -> None:
+    deploy_script = Path("platform/infra/scripts/deploy.sh").read_text()
+
+    assert "queue-worker" in deploy_script
+    assert "frontend" in deploy_script
+    assert "railway up" in deploy_script
+
+
 def test_infra_docs_describe_cli_rollout_and_rollback() -> None:
     infra_readme = Path("platform/infra/README.md").read_text()
     infra_agents = Path("platform/infra/AGENTS.md").read_text()
 
     assert "queue-worker" in infra_readme
     assert "frontend" in infra_readme
-    assert "railway up --service queue-worker" in infra_readme
-    assert "railway up --service frontend" in infra_readme
-    assert "railway redeploy --service <service> --yes" in infra_readme
+    assert "deploy.sh" in infra_readme
+    assert "redeploy --service" in infra_readme
     assert "startup migrations" in infra_readme
     assert "not part of the production Railway topology" in infra_readme
     assert "railway environment edit --service-config" in infra_agents
-    assert "detect_changed_services.sh --base-ref origin/main --railway-services" in infra_agents
     assert "git status --short" in infra_agents
-    assert "merge to `main` does not trigger an in-repo release workflow" in infra_agents
+    assert "merge to `main` does not trigger" in infra_agents
     assert "queue-worker" in infra_agents
     assert "only service that applies startup migrations" in infra_agents
-    assert "queue-worker,frontend" in infra_agents
-    assert "queue-worker,enrichment-worker,frontend" not in infra_agents
+    assert "deploy.sh" in infra_agents
 
 
 def test_removed_cloudbuild_and_legacy_release_assets_do_not_exist() -> None:
@@ -68,53 +73,11 @@ def test_removed_cloudbuild_and_legacy_release_assets_do_not_exist() -> None:
         "platform/infra/scripts/lib/staging-lifecycle.sh",
         "platform/infra/scripts/lib/staging.sh",
         "platform/infra/scripts/tf.sh",
+        "platform/infra/scripts/detect_changed_services.sh",
     )
 
     for path in removed_paths:
         assert not Path(path).exists()
-
-
-def test_changed_service_detection_tracks_current_runtime_surfaces_only() -> None:
-    detector = Path("platform/infra/scripts/detect_changed_services.sh").read_text()
-
-    assert "Dockerfile.ingestion" not in detector
-    assert "Dockerfile.mcp" not in detector
-    assert "deploy/scripts/base.sh" not in detector
-    assert "deploy/scripts/config.sh" not in detector
-    assert "deploy/scripts/enrichment.sh" not in detector
-    assert "deploy/scripts/frontend.sh" not in detector
-    assert "deploy/scripts/gcp.sh" not in detector
-    assert "deploy/scripts/ingestion.sh" not in detector
-    assert "deploy/scripts/mcp.sh" not in detector
-    assert "deploy/scripts/preflight.sh" not in detector
-    assert "cloudbuild.yaml" not in detector
-    assert "cloudbuild_build.sh" not in detector
-    assert "release-core.sh" not in detector
-    assert "staging-lifecycle.sh" not in detector
-    assert "staging.sh" not in detector
-    assert "promote.sh" not in detector
-    assert "tf.sh" not in detector
-    assert "railway.toml" in detector
-    assert "platform/database/postgres/migrations/*" in detector
-    assert "src/local_pulse/ingestion/*" in detector
-    assert "src/local_pulse/mcp/*" in detector
-    assert "libs/web/design-system/*" in detector
-    assert "services/public-runtime/*" in detector
-    assert "services/enrichment-worker/*" in detector
-    assert "src/local_pulse/public_runtime/*" in detector
-    assert "src/local_pulse/enrichment_worker/*" in detector
-    assert "src/local_pulse/shared/*" in detector
-    assert "src/local_pulse/pipeline/*" in detector
-    assert "src/local_pulse/integrations/*" in detector
-    assert "--railway-services" in detector
-    assert "do_enrichment=1" in detector
-    assert "queue-worker,frontend" in detector
-    assert "out+=(queue-worker)" in detector
-    assert "out+=(enrichment-worker)" not in detector
-    assert "out+=(frontend)" in detector
-    assert "out+=(enrichment)" in detector
-    assert "out+=(ingestion)" not in detector
-    assert "out+=(mcp)" not in detector
 
 
 def test_mcp_requirements_include_frontend_sanitizer_dependencies() -> None:
