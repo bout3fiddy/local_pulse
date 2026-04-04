@@ -116,26 +116,44 @@ def preload_model() -> None:
     _get_encoder()
 
 
-_SCALAR_KEYS = ("title", "venue_name", "venue_city", "event_type", "date")
-_LIST_KEYS = ("artists", "genre_tags", "tags")
+_CONTEXT_SCALAR_KEYS = ("title", "venue_name", "venue_city", "event_type", "date")
+_CONTEXT_LIST_KEYS = ("artists", "genre_tags", "tags")
 _FULL_TEXT_LIMIT = 500
 
+_IDENTITY_SCALAR_KEYS = ("event_type", "title")
+_IDENTITY_LIST_KEYS = ("genre_tags", "tags")
 
-def build_event_embedding_text(blob: dict[str, Any]) -> str:
-    """Build a single string for embedding from search_blob fields."""
+
+def _build_text(
+    blob: dict[str, Any],
+    scalar_keys: tuple[str, ...],
+    list_keys: tuple[str, ...],
+    full_text_limit: int = 0,
+) -> str:
     parts: list[str] = []
-    for key in _SCALAR_KEYS:
+    for key in scalar_keys:
         val = blob.get(key)
         if val and isinstance(val, str) and val.strip():
             parts.append(val.strip())
-    for key in _LIST_KEYS:
+    for key in list_keys:
         val = blob.get(key)
         if isinstance(val, list):
             parts.extend(s.strip() for s in val if isinstance(s, str) and s.strip())
-    ft = blob.get("full_text", "")
-    if ft:
-        parts.append(ft[:_FULL_TEXT_LIMIT])
+    if full_text_limit:
+        ft = blob.get("full_text", "")
+        if ft:
+            parts.append(ft[:full_text_limit])
     return " | ".join(parts)
+
+
+def build_event_embedding_text(blob: dict[str, Any]) -> str:
+    """Build full context string for the main embedding."""
+    return _build_text(blob, _CONTEXT_SCALAR_KEYS, _CONTEXT_LIST_KEYS, _FULL_TEXT_LIMIT)
+
+
+def build_event_identity_text(blob: dict[str, Any]) -> str:
+    """Build compact identity string (~10 tokens) for short-query matching."""
+    return _build_text(blob, _IDENTITY_SCALAR_KEYS, _IDENTITY_LIST_KEYS)
 
 
 def format_pgvector_literal(embedding: list[float]) -> str:
@@ -163,19 +181,36 @@ async def compute_and_store_embedding(
     poster_id: str,
     search_blob: dict[str, Any],
 ) -> None:
-    """Compute embedding for a poster's search_blob and store it.
+    """Compute dual embeddings (context + identity) and store both.
 
     Uses string-format vector cast to avoid requiring pgvector
     driver registration on the asyncpg connection.
     """
-    text = build_event_embedding_text(search_blob)
-    if not text.strip():
+    context_text = build_event_embedding_text(search_blob)
+    identity_text = build_event_identity_text(search_blob)
+
+    if not context_text.strip() and not identity_text.strip():
         return
-    embedding = await aencode_text(text)
-    vec_literal = format_pgvector_literal(embedding)
+
+    texts = [t for t in (context_text, identity_text) if t.strip()]
+    embeddings = await asyncio.to_thread(encode_texts, texts)
+
+    idx = 0
+    context_literal = None
+    identity_literal = None
+    if context_text.strip():
+        context_literal = format_pgvector_literal(embeddings[idx])
+        idx += 1
+    if identity_text.strip():
+        identity_literal = format_pgvector_literal(embeddings[idx])
+
     await conn.execute(
-        "UPDATE posters SET search_embedding = $1::vector WHERE poster_id = $2",
-        vec_literal,
+        """UPDATE posters
+           SET search_embedding = COALESCE($1::vector, search_embedding),
+               search_embedding_identity = COALESCE($2::vector, search_embedding_identity)
+           WHERE poster_id = $3""",
+        context_literal,
+        identity_literal,
         poster_id,
     )
 

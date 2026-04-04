@@ -151,7 +151,7 @@ class Database(AsyncDatabaseFacade):
         self._like_repo = repositories["like_repo"]
         self._profile_repo = repositories["profile_repo"]
         self._search_dictionary_service = SearchDictionaryService(self._event_queries)
-        self._search_service = SearchService(self._event_queries, self._search_dictionary_service)
+        self._search_service = SearchService(self._event_queries)
 
     def _ensure_repositories(self) -> None:
         if self.pool is None:
@@ -377,15 +377,10 @@ class Database(AsyncDatabaseFacade):
 
         # Lazy init for tests that bypass _initialize_repositories.
         if self._search_service is None:
-            if self._search_dictionary_service is None:
-                event_queries = self._event_queries
-                if event_queries is None:
-                    raise RuntimeError("EventQueryRepository not initialized")
-                self._search_dictionary_service = SearchDictionaryService(event_queries)
-            self._search_service = SearchService(
-                self._event_queries,  # type: ignore[arg-type]
-                self._search_dictionary_service,
-            )
+            event_queries = self._event_queries
+            if event_queries is None:
+                raise RuntimeError("EventQueryRepository not initialized")
+            self._search_service = SearchService(event_queries)
 
         rows = await self._search_service.search_rows(
             query,

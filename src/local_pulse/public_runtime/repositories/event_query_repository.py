@@ -357,7 +357,10 @@ trgm AS (
 vec AS (
     SELECT p.poster_id,
         ROW_NUMBER() OVER (
-            ORDER BY p.search_embedding <=> $12::vector
+            ORDER BY LEAST(
+                COALESCE(p.search_embedding <=> $12::vector, 999),
+                COALESCE(p.search_embedding_identity <=> $12::vector, 999)
+            )
         ) AS pos
     FROM posters p
     CROSS JOIN params
@@ -365,9 +368,12 @@ vec AS (
 {lateral_sql}
     WHERE TRUE
 {filters_sql}
-        AND p.search_embedding IS NOT NULL
+        AND (p.search_embedding IS NOT NULL OR p.search_embedding_identity IS NOT NULL)
         AND $12::text IS NOT NULL
-        AND 1.0 - (p.search_embedding <=> $12::vector) >= {VEC_SIMILARITY_THRESHOLD}
+        AND GREATEST(
+            COALESCE(1.0 - (p.search_embedding <=> $12::vector), 0),
+            COALESCE(1.0 - (p.search_embedding_identity <=> $12::vector), 0)
+        ) >= {VEC_SIMILARITY_THRESHOLD}
     LIMIT $3
 ),
 all_results AS (
