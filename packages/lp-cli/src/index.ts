@@ -17,7 +17,7 @@ import {
 } from "./lib/credentials";
 import { loginWithToken } from "./lib/login";
 import { exitCodeForError, printError } from "./lib/output";
-import { auditResearchPayload, formatAuditFindings } from "./lib/research-audit";
+import { type AuditResult, auditResearchPayload, formatAuditFindings } from "./lib/research-audit";
 import { readResearchPayload } from "./lib/research-reader";
 import {
   generateResearchSkeleton,
@@ -196,8 +196,38 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
 
   const payload = await readResearchPayload(researchPath);
   const jsonOutput = hasOption(parsed, "json");
+  const dryRun = hasOption(parsed, "dry-run");
+
+  const mapped = mapResearchToUploadFields(payload);
+  const uploadFields = {
+    urls: readStringArrayOption(parsed, "urls") ?? mapped.urls,
+    city: readStringOption(parsed, "city") ?? mapped.city,
+    venuePlaceId: readStringOption(parsed, "google-place-id") ?? mapped.venuePlaceId,
+    ticketUrl: readStringOption(parsed, "ticket-url") ?? mapped.ticketUrl,
+    title: readStringOption(parsed, "title") ?? mapped.title,
+    datetime: readStringOption(parsed, "date") ?? mapped.datetime,
+    venue: readStringOption(parsed, "venue") ?? mapped.venue,
+  };
 
   const audit = auditResearchPayload(payload);
+
+  if (dryRun) {
+    const result = {
+      dry_run: true as const,
+      valid: true as const,
+      file,
+      extra_media_count: readStringArrayOption(parsed, "extra-media")?.length ?? 0,
+      api_url: (await resolveApiUrl()),
+    };
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify(buildDryRunJsonResult(payload, uploadFields, result, audit))}\n`);
+    } else {
+      stdout.write(formatDryRunSummary(payload, uploadFields, result, audit));
+    }
+    if (!audit.pass) process.exitCode = 1;
+    return;
+  }
+
   if (!audit.pass) {
     if (jsonOutput) {
       stdout.write(`${JSON.stringify({ audit_failed: true, findings: audit.findings })}\n`);
@@ -208,41 +238,20 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
     return;
   }
 
-  const mapped = mapResearchToUploadFields(payload);
   const stitched = stitchResearchContext(payload);
   const explicitContext = readStringOption(parsed, "context");
   const context = [stitched, explicitContext].filter(Boolean).join("\n\n") || undefined;
 
   const apiUrl = await resolveApiUrl();
-  const dryRun = hasOption(parsed, "dry-run");
   const force = hasOption(parsed, "force");
-  const token = dryRun ? "" : await requireToken();
+  const token = await requireToken();
 
   const uploadOptions = {
     file,
-    urls: readStringArrayOption(parsed, "urls") ?? mapped.urls,
-    city: readStringOption(parsed, "city") ?? mapped.city,
-    venuePlaceId: readStringOption(parsed, "google-place-id") ?? mapped.venuePlaceId,
+    ...uploadFields,
     context,
-    ticketUrl: readStringOption(parsed, "ticket-url") ?? mapped.ticketUrl,
-    title: readStringOption(parsed, "title") ?? mapped.title,
-    datetime: readStringOption(parsed, "date") ?? mapped.datetime,
-    venue: readStringOption(parsed, "venue") ?? mapped.venue,
     extraMedia: readStringArrayOption(parsed, "extra-media"),
-    dryRun,
   };
-
-  if (dryRun) {
-    const result = await uploadPoster(apiUrl, token, uploadOptions);
-    if ("dry_run" in result) {
-      if (jsonOutput) {
-        stdout.write(`${JSON.stringify(buildDryRunJsonResult(payload, uploadOptions, result))}\n`);
-      } else {
-        stdout.write(formatDryRunSummary(payload, uploadOptions, result));
-      }
-    }
-    return;
-  }
 
   if (force) {
     const result = await uploadPoster(apiUrl, token, uploadOptions);
@@ -328,10 +337,13 @@ function formatDryRunSummary(
   payload: ResearchPayload,
   opts: DryRunUploadOptions,
   result: UploadDryRunResult,
+  audit: AuditResult,
 ): string {
-  const lines: string[] = [
-    `Dry run passed: ${result.file} (${result.extra_media_count} extra media)`,
-  ];
+  const header = audit.pass
+    ? `Dry run passed: ${result.file} (${result.extra_media_count} extra media)`
+    : `Dry run failed: ${result.file} (${audit.findings.length} issue${audit.findings.length === 1 ? "" : "s"})`;
+
+  const lines: string[] = [header];
 
   if (opts.title) lines.push(`  Title:     ${opts.title}`);
   if (opts.datetime) lines.push(`  Date:      ${opts.datetime}`);
@@ -358,9 +370,14 @@ function formatDryRunSummary(
 
   if (opts.ticketUrl) lines.push(`  Ticket:    ${opts.ticketUrl}`);
 
-  lines.push("  Audit:     passed (0 issues)");
-  lines.push("");
+  if (audit.pass) {
+    lines.push("  Audit:     passed (0 issues)");
+  } else {
+    lines.push("");
+    lines.push(formatAuditFindings(audit.findings));
+  }
 
+  lines.push("");
   return lines.join("\n");
 }
 
@@ -368,6 +385,7 @@ function buildDryRunJsonResult(
   payload: ResearchPayload,
   opts: DryRunUploadOptions,
   result: UploadDryRunResult,
+  audit: AuditResult,
 ): Record<string, unknown> {
   return {
     ...result,
@@ -383,7 +401,11 @@ function buildDryRunJsonResult(
       urls_count: opts.urls?.length ?? 0,
       ticket_url: opts.ticketUrl ?? null,
     },
-    audit: { pass: true, issues: 0 },
+    audit: {
+      pass: audit.pass,
+      issues: audit.findings.length,
+      ...(audit.findings.length ? { findings: audit.findings } : {}),
+    },
   };
 }
 

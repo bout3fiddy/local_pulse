@@ -217,18 +217,20 @@ describe("localpulse", () => {
     expect(stdout).toContain('required unless price is "Free"');
   });
 
-  it("rejects thin research payload with audit findings", async () => {
+  it("rejects thin research payload with audit findings in dry-run", async () => {
     const researchFile = join(tmpdir(), `lp-test-${Date.now()}.json`);
     await writeFile(researchFile, JSON.stringify({
       featured: [],
       event: { title: "Test" },
     }));
 
-    const { exitCode, stderr } = runCli("ingest", "../../README.md", "--research", researchFile, "--dry-run");
+    const { exitCode, stdout } = runCli("ingest", "../../README.md", "--research", researchFile, "--dry-run");
     expect(exitCode).toBe(1);
-    expect(stderr).toContain("audit failed");
-    expect(stderr).toContain("featured");
-    expect(stderr).toContain("Fix these issues");
+    expect(stdout).toContain("Dry run failed");
+    expect(stdout).toContain("Title:     Test");
+    expect(stdout).toContain("audit failed");
+    expect(stdout).toContain("featured");
+    expect(stdout).toContain("Fix these issues");
   });
 
   it("outputs structured audit findings with --json", async () => {
