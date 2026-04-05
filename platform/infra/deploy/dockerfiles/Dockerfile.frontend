@@ -2,6 +2,7 @@
 #
 # This Dockerfile builds the SPA assets inside the container build so the CI
 # builder can build/push without requiring local Bun builds.
+# Build: 2026-04-05 — added ingestion pipeline deps (boto3, bs4, absurd-sdk, httpx)
 
 ARG BASE_IMAGE=python:3.14-slim
 
