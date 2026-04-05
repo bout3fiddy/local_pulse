@@ -180,8 +180,19 @@ function Landing() {
     if (q) search.handleSearchInput(q);
     if (time === 'today' || time === 'weekend') search.handleSearchTimeIntentChange(time);
     if (city) search.handleSearchCityChange(city);
-    if (tab && tab !== 'all' && (tab !== 'likes' || !!user())) setActiveTab(tab);
+    // Restore non-auth tabs immediately; likes tab deferred to effect below
+    if (tab && tab !== 'all' && tab !== 'likes') setActiveTab(tab);
     if (q || time || city) search.handleSearchSubmit();
+  }
+
+  // Restore likes tab after auth resolves (user() is null during initial render)
+  {
+    const urlTab = isBrowser ? new URLSearchParams(window.location.search).get('tab') : null;
+    if (urlTab === 'likes') {
+      createEffect(() => {
+        if (user()) setActiveTab('likes');
+      });
+    }
   }
 
   // Keep URL in sync with active search/filter state (preserve unmanaged params like UTM)

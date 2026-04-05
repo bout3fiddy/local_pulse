@@ -568,7 +568,7 @@ def _build_search_blob_patches(
     return blob_patches
 
 
-async def _apply_blob_patches_and_embedding(
+async def _apply_search_blob_patches(
     conn: Any,
     poster_id: str,
     blob_patches: dict[str, str],
@@ -746,7 +746,7 @@ async def patch_event(
             blob_patches = _build_search_blob_patches(patch, blob_str_mapping)
 
             if blob_patches:
-                pidx = await _apply_blob_patches_and_embedding(
+                pidx = await _apply_search_blob_patches(
                     conn, poster_id, blob_patches, poster_sets, poster_params, pidx
                 )
 

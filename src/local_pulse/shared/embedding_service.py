@@ -204,8 +204,8 @@ async def compute_and_store_embedding(
 
     await conn.execute(
         """UPDATE posters
-           SET search_embedding = COALESCE($1::vector, search_embedding),
-               search_embedding_identity = COALESCE($2::vector, search_embedding_identity)
+           SET search_embedding = $1::vector,
+               search_embedding_identity = $2::vector
            WHERE poster_id = $3""",
         context_literal,
         identity_literal,
