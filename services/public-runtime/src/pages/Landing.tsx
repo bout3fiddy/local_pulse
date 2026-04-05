@@ -11,7 +11,7 @@ import type { LikeState } from '@/stores/likes';
 import { useReadyDrafts } from '@/hooks/useReadyDrafts';
 import LandingEventsSection from './landing/LandingEventsSection';
 import LandingHero from './landing/LandingHero';
-import { useLandingSearch, useLandingEventFilters } from './landing/useLandingSearch';
+import { useLandingSearch, useLandingEventFilters, type SearchTimeIntent } from './landing/useLandingSearch';
 import { SEARCH_EMPTY_MESSAGE } from './landing/searchConstants';
 import { useOnboardingGate } from './landing/useOnboardingGate';
 import { useLandingEventsData } from './landing/useLandingEventsData';
@@ -125,12 +125,17 @@ function Landing() {
   });
 
   // Reset to "All" tab and clear session likes when user logs out
-  createEffect(() => {
-    if (!user()) {
-      setActiveTab('all');
-      resetSessionLikes();
-    }
-  });
+  // defer: true skips the initial null (before auth loads) so URL params aren't wiped
+  createEffect(on(
+    () => user(),
+    (currentUser) => {
+      if (!currentUser) {
+        setActiveTab('all');
+        resetSessionLikes();
+      }
+    },
+    { defer: true },
+  ));
 
   // After auth redirect: consume upload intent and resume publish flow
   createEffect(() => {
@@ -163,9 +168,59 @@ function Landing() {
     }
   }
 
+  // --- URL search param sync (MAK-357) ---
+  // Restore search/filter state from URL on mount
+  if (isBrowser) {
+    const urlParams = new URLSearchParams(window.location.search);
+    const q = urlParams.get('q');
+    const tab = urlParams.get('tab') as FilterTab | null;
+    const time = urlParams.get('time') as SearchTimeIntent | null;
+    const city = urlParams.get('city');
+
+    if (q) search.handleSearchInput(q);
+    if (time === 'today' || time === 'weekend') search.handleSearchTimeIntentChange(time);
+    if (city) search.handleSearchCityChange(city);
+    // Restore non-auth tabs immediately; likes tab deferred to effect below
+    if (tab && tab !== 'all' && tab !== 'likes') setActiveTab(tab);
+    if (q || time || city) search.handleSearchSubmit();
+  }
+
+  // Restore likes tab after auth resolves (user() is null during initial render)
+  {
+    const urlTab = isBrowser ? new URLSearchParams(window.location.search).get('tab') : null;
+    if (urlTab === 'likes') {
+      createEffect(() => {
+        if (user()) setActiveTab('likes');
+      });
+    }
+  }
+
+  // Keep URL in sync with active search/filter state (preserve unmanaged params like UTM)
+  createEffect(() => {
+    if (!isBrowser) return;
+    const params = new URLSearchParams(window.location.search);
+    const managedKeys = ['q', 'tab', 'time', 'city'] as const;
+    for (const key of managedKeys) params.delete(key);
+
+    const q = search.searchSubmittedQuery();
+    const tab = activeTab();
+    const time = search.searchTimeIntent();
+    const city = search.searchCity();
+
+    if (q) params.set('q', q);
+    if (tab && tab !== 'all') params.set('tab', tab);
+    if (time) params.set('time', time);
+    if (city) params.set('city', city);
+
+    const qs = params.toString();
+    const url = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    window.history.replaceState(window.history.state, '', url);
+  });
+
   const handleLogoClick = () => {
     batch(() => {
       search.handleSearchClear();
+      setActiveTab('all');
       if (cityContextSlug()) {
         handleCityContextChange(null);
       }

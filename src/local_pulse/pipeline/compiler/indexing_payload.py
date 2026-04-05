@@ -180,6 +180,26 @@ def _format_price(pricing: dict[str, Any] | None) -> str | None:
     return None
 
 
+def _extract_time_from_info(time_info: Any) -> str | None:
+    if not isinstance(time_info, list) or not time_info:
+        return None
+    first_time = str(time_info[0])
+    if ":" not in first_time:
+        return None
+    label, _, value = first_time.partition(":")
+    if not value or not any(c.isdigit() for c in value):
+        return None
+    if not any(c.isdigit() for c in label):
+        return value.strip()
+    return first_time.strip()
+
+
+def _clean_datetimes(datetimes_raw: Any) -> list[str]:
+    if not isinstance(datetimes_raw, list):
+        return []
+    return [dt.strip() for dt in datetimes_raw if isinstance(dt, str) and dt.strip()]
+
+
 def _extract_date_time(
     events: list[dict[str, Any]],
 ) -> tuple[str | None, str | None, str | None, list[str]]:
@@ -188,38 +208,19 @@ def _extract_date_time(
         return None, None, None, []
 
     event = events[0]
-    # Human-readable date from schedule
+
     schedule = event.get("schedule", [])
     date_str: str | None = None
     if isinstance(schedule, list) and schedule:
         date_str = str(schedule[0])
 
-    # Time from time_info
-    time_str: str | None = None
-    time_info = event.get("time_info", [])
-    if isinstance(time_info, list) and time_info:
-        first_time = str(time_info[0])
-        # Extract just the time if it contains a label like "Doors open: 19:30"
-        if ":" in first_time:
-            label, _, value = first_time.partition(":")
-            if value and any(c.isdigit() for c in value):
-                # If the label is non-numeric ("Doors open"), take the value part
-                time_str = (
-                    value.strip() if not any(c.isdigit() for c in label) else first_time.strip()
-                )
+    time_str = _extract_time_from_info(event.get("time_info", []))
 
-    # ISO datetime
     event_datetime = event.get("datetime")
     if isinstance(event_datetime, str) and not event_datetime.strip():
         event_datetime = None
 
-    # Multi-day datetimes
-    event_datetimes_raw = event.get("datetimes", [])
-    event_datetimes: list[str] = []
-    if isinstance(event_datetimes_raw, list):
-        for dt in event_datetimes_raw:
-            if isinstance(dt, str) and dt.strip():
-                event_datetimes.append(dt.strip())
+    event_datetimes = _clean_datetimes(event.get("datetimes", []))
 
     return date_str, time_str, event_datetime, event_datetimes
 

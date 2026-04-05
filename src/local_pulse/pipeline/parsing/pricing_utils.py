@@ -177,6 +177,36 @@ def _parse_list_pricing(pricing_list: list[Any]) -> dict[str, Any]:
     return _build_pricing_from_tokens(parsed_tokens, details=details)
 
 
+def _normalize_dict_pricing(pricing: dict) -> dict[str, Any]:
+    normalized: dict[str, Any] = {}
+
+    if pricing.get("free") is True:
+        normalized["free"] = True
+        if pricing.get("currency"):
+            normalized["currency"] = pricing["currency"]
+        return normalized
+
+    amount = pricing.get("amount")
+    min_price = pricing.get("min")
+    max_price = pricing.get("max")
+
+    if amount is not None:
+        normalized["amount"] = amount
+        if pricing.get("currency"):
+            normalized["currency"] = pricing["currency"]
+    if min_price is not None and max_price is not None:
+        normalized["min"] = min_price
+        normalized["max"] = max_price
+        if pricing.get("currency"):
+            normalized["currency"] = pricing["currency"]
+
+    details = pricing.get("details")
+    if details and isinstance(details, str) and details.strip():
+        normalized["details"] = details.strip()
+
+    return normalized
+
+
 def normalize_pricing(pricing: Any) -> dict[str, Any]:
     """
     Normalize pricing data to a clean dict, removing null values.
@@ -234,38 +264,7 @@ def normalize_pricing(pricing: Any) -> dict[str, Any]:
 
     # Handle dict pricing
     if isinstance(pricing, dict):
-        normalized = {}
-
-        # If free is True, return just free flag
-        if pricing.get("free") is True:
-            normalized["free"] = True
-            # Still include currency if present
-            if pricing.get("currency"):
-                normalized["currency"] = pricing["currency"]
-            return normalized
-
-        # Check for amount (not None)
-        amount = pricing.get("amount")
-        if amount is not None:
-            normalized["amount"] = amount
-            if pricing.get("currency"):
-                normalized["currency"] = pricing["currency"]
-
-        # Check for min/max (both must be not None)
-        min_price = pricing.get("min")
-        max_price = pricing.get("max")
-        if min_price is not None and max_price is not None:
-            normalized["min"] = min_price
-            normalized["max"] = max_price
-            if pricing.get("currency"):
-                normalized["currency"] = pricing["currency"]
-
-        # Include details if present and non-empty
-        details = pricing.get("details")
-        if details and isinstance(details, str) and details.strip():
-            normalized["details"] = details.strip()
-
-        return normalized
+        return _normalize_dict_pricing(pricing)
 
     # Invalid type - return empty dict
     return {}

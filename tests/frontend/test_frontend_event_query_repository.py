@@ -99,6 +99,7 @@ async def test_fetch_search_rows_passes_query(repo: EventQueryRepository, conn: 
     assert "search_tsv_simple_unaccent" in args[0]
     assert "immutable_unaccent" in args[0]
     assert "similarity(" in args[0]
+    assert "rrf_score" in args[0]
     assert "LOWER(p.search_blob->>'full_text')" not in args[0]
     assert "params.q_words" not in args[0]
     assert args[1:] == (
@@ -112,6 +113,7 @@ async def test_fetch_search_rows_passes_query(repo: EventQueryRepository, conn: 
         None,
         None,
         False,
+        None,
         None,
     )
 

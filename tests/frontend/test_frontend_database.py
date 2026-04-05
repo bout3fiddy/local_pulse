@@ -14,6 +14,7 @@ os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 import pytest
 
 import local_pulse.public_runtime.database as database_module
+import local_pulse.public_runtime.services.search_service as search_service_module
 from local_pulse.public_runtime.database import Database
 from local_pulse.public_runtime.repositories.profile_repository import _UNSET
 from local_pulse.public_runtime.utils.event_expiration import EXPIRED_EVENT_GRACE_DAYS
@@ -502,7 +503,7 @@ async def test_search_events_allows_filter_only_time_intent(db: Database) -> Non
     event_queries.fetch_event_rows = AsyncMock(return_value=[])
 
     with patch.object(
-        database_module,
+        search_service_module,
         "compute_time_window",
         return_value=SimpleNamespace(
             start_utc=datetime(2026, 2, 1),
@@ -550,62 +551,30 @@ async def test_search_events_weekend_only_without_query_uses_structured_filters(
 
 
 @pytest.mark.asyncio
-async def test_search_events_uses_plan_filters_when_residual_query_empty(db: Database) -> None:
+async def test_search_events_passes_raw_query_to_bm25(db: Database) -> None:
+    """Hybrid search sends the full raw query to BM25 — no intent extraction."""
     event_queries = db._event_queries
     event_queries.fetch_search_rows = AsyncMock(return_value=[])
-    event_queries.fetch_event_rows = AsyncMock(return_value=[])
 
-    dictionary = MagicMock()
-    dictionary.is_empty.return_value = False
-    search_service = MagicMock()
-    search_service.get_dictionary = AsyncMock(return_value=dictionary)
-    db._search_dictionary_service = search_service
+    await db.search_events("amsterdam techno", limit=5)
 
-    plan = SimpleNamespace(
-        residual_query="",
-        filters=SimpleNamespace(
-            city=" Amsterdam ",
-            venue=" Paradiso ",
-            event_type=" Music ",
-            genre_tags=("Techno", " Jazz "),
-        ),
-    )
-    with patch.object(database_module, "extract_search_plan", return_value=plan):
-        await db.search_events("amsterdam techno", limit=5)
-
-    kwargs = event_queries.fetch_event_rows.await_args.kwargs
-    assert kwargs["city"] == "amsterdam"
-    assert kwargs["venue"] == "paradiso"
-    assert kwargs["event_type"] == "music"
-    assert kwargs["genre_tags"] == ["techno", "jazz"]
-    assert event_queries.fetch_search_rows.await_count == 0
+    kwargs = event_queries.fetch_search_rows.await_args.kwargs
+    # No genre/event_type extracted — only API-provided filters apply
+    assert kwargs["genre_tags"] is None
+    assert kwargs["event_type"] is None
+    # City not extracted from query — only from explicit API param
+    assert kwargs["city"] is None
 
 
 @pytest.mark.asyncio
-async def test_search_events_prefers_explicit_city_over_plan_city(db: Database) -> None:
+async def test_search_events_applies_explicit_city_filter(db: Database) -> None:
+    """API-provided city filter is passed through to the query."""
     event_queries = db._event_queries
     event_queries.fetch_search_rows = AsyncMock(return_value=[])
-    event_queries.fetch_event_rows = AsyncMock(return_value=[])
 
-    dictionary = MagicMock()
-    dictionary.is_empty.return_value = False
-    search_service = MagicMock()
-    search_service.get_dictionary = AsyncMock(return_value=dictionary)
-    db._search_dictionary_service = search_service
+    await db.search_events("techno", limit=5, city=" Amsterdam ")
 
-    plan = SimpleNamespace(
-        residual_query="",
-        filters=SimpleNamespace(
-            city="rotterdam",
-            venue=None,
-            event_type=None,
-            genre_tags=(),
-        ),
-    )
-    with patch.object(database_module, "extract_search_plan", return_value=plan):
-        await db.search_events("rotterdam", limit=5, city=" Amsterdam ")
-
-    kwargs = event_queries.fetch_event_rows.await_args.kwargs
+    kwargs = event_queries.fetch_search_rows.await_args.kwargs
     assert kwargs["city"] == "amsterdam"
 
 

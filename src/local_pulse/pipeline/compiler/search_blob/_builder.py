@@ -127,6 +127,17 @@ class SearchBlobBuilder:
         ticketing_url = self.field_extractor.extract_ticketing_url(main_content)
         full_text = self.field_extractor.build_full_text(main_content)
 
+        # Append structured fields so the FTS tsvector covers them.
+        extras: list[str] = []
+        for val in (title, venue_info.name, venue_city, event_type):
+            if val and val.strip():
+                extras.append(val.strip())
+        extras.extend(a.strip() for a in artists if a and a.strip())
+        extras.extend(t.strip() for t in tags if t and t.strip())
+        if extras:
+            suffix = " ".join(extras)
+            full_text = f"{full_text} {suffix}" if full_text else suffix
+
         return SearchBlobComponents(
             title=title,
             date=date,

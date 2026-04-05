@@ -30,6 +30,8 @@ import {
   formatEventType,
 } from "@/utils/event";
 import { getInitials } from "@/utils/text";
+import { matchEmbedsByRole, matchEmbedsByHeadliner, matchEmbedsByFallback } from './eventPageEmbedUtils';
+import type { Embed } from './eventPageEmbedUtils';
 import { createCitySlug } from "@/utils/eventSlug";
 import { formatPricingPayload, CURRENCY_SYMBOLS } from "@/utils/pricing";
 import type { PricingPayload } from "@/utils/pricing";
@@ -2077,7 +2079,6 @@ function EventPage() {
 
   /** Map entity_id → event-level embed URLs for EntitySheet fallback. */
   const entityEmbedMap = createMemo(() => {
-    type Embed = { url: string; platform: string; context?: string };
     const d = detail();
     const map = new Map<string | number, Embed[]>();
     if (!d?.event.embed_urls?.length) return map;
@@ -2092,74 +2093,11 @@ function EventPage() {
       byContext.get(ctx)!.push(embed);
     }
 
-    // 1. Try matching by event_role ↔ context (distribute by index within role)
     const matched = new Set<string | number>();
-    const roleIndex = new Map<string, number>();
-    for (const p of performers) {
-      if (p.event_role) {
-        const embeds = byContext.get(p.event_role);
-        if (embeds?.length) {
-          const idx = roleIndex.get(p.event_role) ?? 0;
-          map.set(p.entity_id, [embeds[idx % embeds.length]]);
-          roleIndex.set(p.event_role, idx + 1);
-          matched.add(p.entity_id);
-        }
-      }
-    }
-    const contextlessEmbeds = byContext.get("") ?? [];
-
-    // Append contextless embeds as secondary fallback for role-matched performers
-    // so EntitySheet can use them if the role-matched URL is non-renderable.
-    if (contextlessEmbeds.length) {
-      let clIdx = 0;
-      for (const p of performers) {
-        if (!matched.has(p.entity_id)) continue;
-        const existing = map.get(p.entity_id) ?? [];
-        map.set(p.entity_id, [...existing, contextlessEmbeds[clIdx % contextlessEmbeds.length]]);
-        clIdx++;
-      }
-    }
-
+    matchEmbedsByRole(performers, byContext, matched, map);
     if (matched.size === performers.length) return map;
-
-    // 2. Fallback: match headliner embeds by event title, then positional
-    const headlinerEmbeds = byContext.get("headliner") ?? [];
-    const supportEmbeds = byContext.get("support") ?? [];
-
-    // Try to identify the headliner by matching event title to performer name
-    const title = d.event.title?.toLowerCase() ?? "";
-    let headlinerIdx = 0;
-    if (title && headlinerEmbeds.length) {
-      const nameMatch = performers.findIndex(
-        (p) => !matched.has(p.entity_id) && title.includes(p.name.toLowerCase()),
-      );
-      if (nameMatch >= 0) headlinerIdx = nameMatch;
-    }
-
-    // Assign headliner embeds to the identified headliner
-    if (!matched.has(performers[headlinerIdx].entity_id) && headlinerEmbeds.length) {
-      map.set(performers[headlinerIdx].entity_id, headlinerEmbeds);
-      matched.add(performers[headlinerIdx].entity_id);
-    }
-
-    // Assign support/contextless embeds to remaining unmatched performers.
-    // Include both when available so EntitySheet can fall back to contextless
-    // if the support URL is non-renderable.
-    let supportIdx = 0;
-    let contextlessIdx = 0;
-    for (const p of performers) {
-      if (matched.has(p.entity_id)) continue;
-      const embeds: Embed[] = [];
-      if (supportEmbeds.length) {
-        embeds.push(supportEmbeds[supportIdx % supportEmbeds.length]);
-        supportIdx++;
-      }
-      if (contextlessEmbeds.length) {
-        embeds.push(contextlessEmbeds[contextlessIdx % contextlessEmbeds.length]);
-        contextlessIdx++;
-      }
-      if (embeds.length) map.set(p.entity_id, embeds);
-    }
+    matchEmbedsByHeadliner(performers, byContext, matched, map, d.event.title);
+    matchEmbedsByFallback(performers, byContext, matched, map);
     return map;
   });
 
@@ -3153,7 +3091,10 @@ function EventPage() {
               </For>
               <a
                 class="event-page-explore-link"
-                href="/"
+                href={(() => {
+                  const et = currentEventType();
+                  return et ? `/?tab=${encodeURIComponent(et)}` : '/';
+                })()}
                 onClick={(e) => {
                   if (
                     !e.metaKey &&
@@ -3162,7 +3103,8 @@ function EventPage() {
                     e.button === 0
                   ) {
                     e.preventDefault();
-                    navigate("/");
+                    const et = currentEventType();
+                    navigate(et ? `/?tab=${encodeURIComponent(et)}` : '/');
                   }
                 }}
               >

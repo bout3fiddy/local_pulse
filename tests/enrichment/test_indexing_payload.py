@@ -314,7 +314,9 @@ class TestBuildSearchBlobFromPayload:
 
         result = build_search_blob_from_payload(payload)
 
-        assert result["full_text"] == "Custom full text content"
+        assert "Custom full text content" in result["full_text"]
+        # Title is appended as structured enrichment
+        assert "Concert" in result["full_text"]
 
     def test_includes_all_search_blob_keys(self) -> None:
         payload = IndexingPayload(title="Event")
@@ -416,3 +418,71 @@ class TestBuildSearchBlobFromPayload:
         assert result["type_tags"] == ["concert"]
         assert result["ticketing_url"] == "https://tickets.tivolivredenburg.nl/event/123"
         assert result["price"] == "\u20ac15-25"
+
+
+# ---------------------------------------------------------------------------
+# full_text enrichment with structured fields
+# ---------------------------------------------------------------------------
+
+
+class TestFullTextEnrichment:
+    """Verify that full_text includes structured fields for FTS coverage."""
+
+    def test_full_text_includes_title(self) -> None:
+        payload = IndexingPayload(title="Underground Techno Night")
+
+        result = build_search_blob_from_payload(payload)
+
+        assert "Underground Techno Night" in result["full_text"]
+
+    def test_full_text_includes_venue_name_and_city(self) -> None:
+        payload = IndexingPayload(
+            venue_name="Paradiso",
+            venue_city="Amsterdam",
+        )
+
+        result = build_search_blob_from_payload(payload)
+
+        assert "Paradiso" in result["full_text"]
+        assert "Amsterdam" in result["full_text"]
+
+    def test_full_text_includes_artists(self) -> None:
+        payload = IndexingPayload(
+            artists=["Chet Baker", "Miles Davis"],
+        )
+
+        result = build_search_blob_from_payload(payload)
+
+        assert "Chet Baker" in result["full_text"]
+        assert "Miles Davis" in result["full_text"]
+
+    def test_full_text_includes_genre_tags(self) -> None:
+        payload = IndexingPayload(
+            genre_tags=["jazz", "fusion"],
+        )
+
+        result = build_search_blob_from_payload(payload)
+
+        assert "jazz" in result["full_text"]
+        assert "fusion" in result["full_text"]
+
+    def test_full_text_includes_event_type(self) -> None:
+        payload = IndexingPayload(event_type="concert")
+
+        result = build_search_blob_from_payload(payload)
+
+        assert "concert" in result["full_text"]
+
+    def test_full_text_no_duplication_with_existing_description(self) -> None:
+        """Structured fields should still be present even when description exists."""
+        payload = IndexingPayload(
+            title="Jazz Night",
+            venue_name="Paradiso",
+            full_text="An evening of smooth jazz.",
+        )
+
+        result = build_search_blob_from_payload(payload)
+
+        assert "An evening of smooth jazz." in result["full_text"]
+        assert "Jazz Night" in result["full_text"]
+        assert "Paradiso" in result["full_text"]

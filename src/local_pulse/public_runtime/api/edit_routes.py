@@ -358,6 +358,66 @@ async def get_poster_status(
         raise HTTPException(status_code=500, detail="Failed to fetch poster status") from e
 
 
+def _cleanup_poster_storage(
+    file_path: str | None,
+    media_rows: list[dict[str, Any]],
+    poster_id_str: str,
+) -> list[str]:
+    """Delete poster file and related media objects from storage.
+
+    Returns a list of error strings (empty means all deletions succeeded).
+    """
+    from local_pulse.ingestion.core.storage_registry import get_storage_backend
+
+    errors: list[str] = []
+    storage_backend = get_storage_backend()
+
+    if file_path:
+        deleted_file = storage_backend.delete_file(file_path)
+        if not deleted_file:
+            logger.warning(
+                "Failed to delete poster file from storage for poster_id=%s",
+                poster_id_str,
+            )
+            errors.append("poster_file_delete_failed")
+
+    for row in media_rows:
+        storage_path = row.get("storage_path")
+        preview_path = row.get("preview_path")
+        if storage_path:
+            deleted_storage_path = storage_backend.delete_file(storage_path)
+            if not deleted_storage_path:
+                logger.warning(
+                    "Failed to delete poster media storage_path for poster_id=%s",
+                    poster_id_str,
+                )
+                errors.append("poster_media_storage_delete_failed")
+        if preview_path:
+            deleted_preview_path = storage_backend.delete_file(preview_path)
+            if not deleted_preview_path:
+                logger.warning(
+                    "Failed to delete poster media preview_path for poster_id=%s",
+                    poster_id_str,
+                )
+                errors.append("poster_media_preview_delete_failed")
+
+    return errors
+
+
+def _compute_cleanup_status(*, attempted: bool, errors: list[str]) -> str:
+    """Return a human-readable cleanup status string.
+
+    * ``"not_required"`` – nothing to clean up and no errors.
+    * ``"success"``      – cleanup was attempted and all deletions succeeded.
+    * ``"failed"``       – cleanup was attempted (or pre-cleanup failed) with errors.
+    """
+    if attempted:
+        return "failed" if errors else "success"
+    if errors:
+        return "failed"
+    return "not_required"
+
+
 @router.delete("/api/poster/{poster_id}")
 async def delete_poster(
     poster_id: UUID, user_email: str = Depends(verify_auth_token)
@@ -415,38 +475,7 @@ async def delete_poster(
         cleanup_attempted = bool(file_path or media_rows)
         try:
             if cleanup_attempted:
-                from local_pulse.ingestion.core.storage_registry import get_storage_backend
-
-                storage_backend = get_storage_backend()
-
-                if file_path:
-                    deleted_file = storage_backend.delete_file(file_path)
-                    if not deleted_file:
-                        logger.warning(
-                            "Failed to delete poster file from storage for poster_id=%s",
-                            poster_id_str,
-                        )
-                        cleanup_errors.append("poster_file_delete_failed")
-
-                for row in media_rows:
-                    storage_path = row.get("storage_path")
-                    preview_path = row.get("preview_path")
-                    if storage_path:
-                        deleted_storage_path = storage_backend.delete_file(storage_path)
-                        if not deleted_storage_path:
-                            logger.warning(
-                                "Failed to delete poster media storage_path for poster_id=%s",
-                                poster_id_str,
-                            )
-                            cleanup_errors.append("poster_media_storage_delete_failed")
-                    if preview_path:
-                        deleted_preview_path = storage_backend.delete_file(preview_path)
-                        if not deleted_preview_path:
-                            logger.warning(
-                                "Failed to delete poster media preview_path for poster_id=%s",
-                                poster_id_str,
-                            )
-                            cleanup_errors.append("poster_media_preview_delete_failed")
+                cleanup_errors.extend(_cleanup_poster_storage(file_path, media_rows, poster_id_str))
         except Exception:
             logger.warning(
                 "Poster deleted in DB, but storage cleanup failed for poster_id=%s",
@@ -455,11 +484,7 @@ async def delete_poster(
             )
             cleanup_errors.append("storage_cleanup_failed")
 
-        cleanup_status = "not_required"
-        if cleanup_attempted:
-            cleanup_status = "failed" if cleanup_errors else "success"
-        elif cleanup_errors:
-            cleanup_status = "failed"
+        cleanup_status = _compute_cleanup_status(attempted=cleanup_attempted, errors=cleanup_errors)
 
         return JSONResponse(
             content={
@@ -474,6 +499,115 @@ async def delete_poster(
     except Exception as e:
         logger.error("Error deleting poster %s: %s", poster_id_str, e, exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to delete poster") from e
+
+
+def _coerce_event_datetimes(event_scalar_fields: dict[str, Any]) -> None:
+    """Convert ISO string datetimes to native objects for asyncpg."""
+    if "event_datetime" in event_scalar_fields:
+        raw_dt = event_scalar_fields["event_datetime"]
+        if isinstance(raw_dt, str):
+            from datetime import datetime as _dt
+
+            event_scalar_fields["event_datetime"] = _dt.fromisoformat(raw_dt)
+
+    if "event_datetimes" in event_scalar_fields:
+        from datetime import datetime as _dt
+
+        raw_dts = event_scalar_fields["event_datetimes"] or []
+        event_scalar_fields["event_datetimes"] = [
+            _dt.fromisoformat(d) if isinstance(d, str) else d for d in raw_dts
+        ]
+
+
+def _build_search_blob_patches(
+    patch: dict[str, Any],
+    blob_str_mapping: dict[str, str],
+) -> dict[str, str]:
+    """Build search_blob JSON patch dict from incoming patch fields.
+
+    Returns {blob_key: json_string_value} for all blob keys that need updating.
+    """
+    blob_json_keys: dict[str, str] = {}
+    if "pricing" in patch:
+        blob_json_keys["pricing"] = json.dumps(patch["pricing"])
+    if "atmosphere_tags" in patch:
+        blob_json_keys["atmosphere_tags"] = json.dumps(patch["atmosphere_tags"])
+    if "genre_tags" in patch:
+        blob_json_keys["genre_tags"] = json.dumps(patch["genre_tags"])
+    if "vibe_tags" in patch:
+        blob_json_keys["vibe_tags"] = json.dumps(patch["vibe_tags"])
+    if "type_tags" in patch:
+        blob_json_keys["type_tags"] = json.dumps(patch["type_tags"])
+    # Keep search_blob type_tags in sync when event_type is edited
+    if "event_type" in patch and "type_tags" not in patch:
+        et = patch["event_type"]
+        blob_json_keys["type_tags"] = json.dumps([et] if et else [])
+    # Keep event_datetime / event_datetimes in sync in search_blob
+    if "event_datetimes" in patch:
+        dts = patch["event_datetimes"] or []
+        # Serialize original ISO strings for the blob (not native datetime objects)
+        blob_dts = [d.isoformat() if hasattr(d, "isoformat") else d for d in dts]
+        blob_json_keys["event_datetimes"] = json.dumps(blob_dts)
+        first = blob_dts[0] if blob_dts else None
+        blob_json_keys["event_datetime"] = json.dumps(first)
+    elif "event_datetime" in patch:
+        dt_val = patch["event_datetime"]
+        if hasattr(dt_val, "isoformat"):
+            dt_val = dt_val.isoformat()
+        blob_json_keys["event_datetimes"] = json.dumps([dt_val] if dt_val else [])
+        blob_json_keys["event_datetime"] = json.dumps(dt_val)
+    for flag in ("is_cancelled", "is_sold_out", "is_postponed"):
+        if flag in patch:
+            blob_json_keys[flag] = "true" if patch[flag] else "false"
+
+    blob_patches: dict[str, str] = {}
+    for patch_key, blob_key in blob_str_mapping.items():
+        if patch_key in patch:
+            blob_patches[blob_key] = json.dumps(patch[patch_key])
+    blob_patches.update(blob_json_keys)
+    return blob_patches
+
+
+async def _apply_search_blob_patches(
+    conn: Any,
+    poster_id: str,
+    blob_patches: dict[str, str],
+    poster_sets: list[str],
+    poster_params: list[Any],
+    pidx: int,
+) -> int:
+    """Merge blob patches into current search_blob, recompute full_text, chain jsonb_set calls.
+
+    Returns updated pidx.
+    """
+    current_blob_row = await conn.fetchrow(
+        "SELECT search_blob FROM posters WHERE poster_id = $1",
+        poster_id,
+    )
+    current_blob = (
+        _parse_search_blob(
+            current_blob_row["search_blob"] if current_blob_row else None,
+            poster_id=poster_id,
+        )
+        or {}
+    )
+    # Merge patch values into current blob (parse JSON strings back)
+    for bk, bv in blob_patches.items():
+        try:
+            current_blob[bk] = json.loads(bv)
+        except (json.JSONDecodeError, TypeError):
+            current_blob[bk] = bv
+    blob_patches["full_text"] = json.dumps(_rebuild_full_text(current_blob))
+
+    # Chain jsonb_set calls: jsonb_set(jsonb_set(base, k1, v1), k2, v2)...
+    expr = "COALESCE(search_blob, '{}'::jsonb)"
+    for blob_key, blob_val in blob_patches.items():
+        expr = f"jsonb_set({expr}, ${pidx}, ${pidx + 1}::jsonb)"
+        poster_params.append([blob_key])
+        poster_params.append(blob_val)
+        pidx += 2
+    poster_sets.append(f"search_blob = {expr}")
+    return pidx
 
 
 @router.patch("/api/events/{poster_id}")
@@ -550,21 +684,7 @@ async def patch_event(
                 "event_datetimes": "::timestamptz[]",
             }
 
-            # asyncpg requires native datetime objects, not ISO strings
-            if "event_datetime" in event_scalar_fields:
-                raw_dt = event_scalar_fields["event_datetime"]
-                if isinstance(raw_dt, str):
-                    from datetime import datetime as _dt
-
-                    event_scalar_fields["event_datetime"] = _dt.fromisoformat(raw_dt)
-
-            if "event_datetimes" in event_scalar_fields:
-                from datetime import datetime as _dt
-
-                raw_dts = event_scalar_fields["event_datetimes"] or []
-                event_scalar_fields["event_datetimes"] = [
-                    _dt.fromisoformat(d) if isinstance(d, str) else d for d in raw_dts
-                ]
+            _coerce_event_datetimes(event_scalar_fields)
 
             # Sync event_type → type_tags so EventDetail reflects the edit
             if "event_type" in patch and "type_tags" not in event_array_fields:
@@ -623,82 +743,33 @@ async def patch_event(
                 "venue_city": "venue_city",
                 "event_type": "event_type",
             }
-            # JSON-valued search_blob keys
-            blob_json_keys: dict[str, str] = {}
-            if "pricing" in patch:
-                blob_json_keys["pricing"] = json.dumps(patch["pricing"])
-            if "atmosphere_tags" in patch:
-                blob_json_keys["atmosphere_tags"] = json.dumps(patch["atmosphere_tags"])
-            if "genre_tags" in patch:
-                blob_json_keys["genre_tags"] = json.dumps(patch["genre_tags"])
-            if "vibe_tags" in patch:
-                blob_json_keys["vibe_tags"] = json.dumps(patch["vibe_tags"])
-            if "type_tags" in patch:
-                blob_json_keys["type_tags"] = json.dumps(patch["type_tags"])
-            # Keep search_blob type_tags in sync when event_type is edited
-            if "event_type" in patch and "type_tags" not in patch:
-                et = patch["event_type"]
-                blob_json_keys["type_tags"] = json.dumps([et] if et else [])
-            # Keep event_datetime / event_datetimes in sync in search_blob
-            if "event_datetimes" in patch:
-                dts = patch["event_datetimes"] or []
-                # Serialize original ISO strings for the blob (not native datetime objects)
-                blob_dts = [d.isoformat() if hasattr(d, "isoformat") else d for d in dts]
-                blob_json_keys["event_datetimes"] = json.dumps(blob_dts)
-                first = blob_dts[0] if blob_dts else None
-                blob_json_keys["event_datetime"] = json.dumps(first)
-            elif "event_datetime" in patch:
-                dt_val = patch["event_datetime"]
-                if hasattr(dt_val, "isoformat"):
-                    dt_val = dt_val.isoformat()
-                blob_json_keys["event_datetimes"] = json.dumps([dt_val] if dt_val else [])
-                blob_json_keys["event_datetime"] = json.dumps(dt_val)
-            for flag in ("is_cancelled", "is_sold_out", "is_postponed"):
-                if flag in patch:
-                    blob_json_keys[flag] = "true" if patch[flag] else "false"
-
-            blob_patches: dict[str, str] = {}
-            for patch_key, blob_key in blob_str_mapping.items():
-                if patch_key in patch:
-                    blob_patches[blob_key] = json.dumps(patch[patch_key])
-            blob_patches.update(blob_json_keys)
-
-            # Recompute full_text so search_tsv stays in sync
-            if blob_patches:
-                current_blob_row = await conn.fetchrow(
-                    "SELECT search_blob FROM posters WHERE poster_id = $1",
-                    poster_id,
-                )
-                current_blob = (
-                    _parse_search_blob(
-                        current_blob_row["search_blob"] if current_blob_row else None,
-                        poster_id=poster_id,
-                    )
-                    or {}
-                )
-                # Merge patch values into current blob (parse JSON strings back)
-                for bk, bv in blob_patches.items():
-                    try:
-                        current_blob[bk] = json.loads(bv)
-                    except (json.JSONDecodeError, TypeError):
-                        current_blob[bk] = bv
-                blob_patches["full_text"] = json.dumps(_rebuild_full_text(current_blob))
+            blob_patches = _build_search_blob_patches(patch, blob_str_mapping)
 
             if blob_patches:
-                # Chain jsonb_set calls: jsonb_set(jsonb_set(base, k1, v1), k2, v2)...
-                expr = "COALESCE(search_blob, '{}'::jsonb)"
-                for blob_key, blob_val in blob_patches.items():
-                    expr = f"jsonb_set({expr}, ${pidx}, ${pidx + 1}::jsonb)"
-                    poster_params.append([blob_key])
-                    poster_params.append(blob_val)
-                    pidx += 2
-                poster_sets.append(f"search_blob = {expr}")
+                pidx = await _apply_search_blob_patches(
+                    conn, poster_id, blob_patches, poster_sets, poster_params, pidx
+                )
 
             poster_params.append(poster_id)
             await conn.execute(
                 f"UPDATE posters SET {', '.join(poster_sets)} WHERE poster_id = ${pidx}",  # noqa: S608
                 *poster_params,
             )
+
+            # Recompute embeddings after search_blob changes so semantic search stays current
+            if blob_patches:
+                from local_pulse.shared.embedding_service import safe_compute_and_store_embedding
+
+                updated_blob_row = await conn.fetchrow(
+                    "SELECT search_blob FROM posters WHERE poster_id = $1",
+                    poster_id,
+                )
+                if updated_blob_row and updated_blob_row["search_blob"]:
+                    updated_blob = _parse_search_blob(
+                        updated_blob_row["search_blob"], poster_id=poster_id
+                    )
+                    if updated_blob:
+                        await safe_compute_and_store_embedding(conn, poster_id, updated_blob)
 
         logger.info(
             "✅ Structured patch for poster %s by %s: %s",
@@ -784,6 +855,11 @@ async def _refresh_search_blob_after_entity_mutation(
         user_email,
         poster_id,
     )
+
+    # Recompute embeddings so semantic search reflects entity changes
+    from local_pulse.shared.embedding_service import safe_compute_and_store_embedding
+
+    await safe_compute_and_store_embedding(conn, poster_id, blob)
 
 
 class PatchEntityDescriptionRequest(BaseModel):
@@ -1223,6 +1299,37 @@ async def upload_poster_media(
     return JSONResponse(content=_serialize_poster_media_row(dict(row)))
 
 
+async def _validate_media_replacement_row(
+    existing_row: Any,
+    new_media_type: str,
+    conn: Any,
+    poster_id: str,
+) -> dict[str, Any]:
+    """Validate the existing media row for a replacement operation.
+
+    Raises ``HTTPException`` if the row is missing or the replacement would
+    exceed the video-per-poster limit.  Returns the row as a plain dict.
+    """
+    if not existing_row:
+        raise HTTPException(status_code=404, detail="Media item not found")
+
+    existing_media = dict(existing_row)
+    if new_media_type == "video" and existing_media.get("media_type") != "video":
+        counts = await conn.fetchrow(
+            """
+            SELECT COUNT(*) FILTER (WHERE media_type = 'video') AS videos
+            FROM poster_media
+            WHERE poster_id = $1
+            """,
+            poster_id,
+        )
+        video_count = int(counts["videos"] or 0) if counts else 0
+        if video_count + 1 > MAX_POSTER_VIDEO_FILES:
+            raise HTTPException(status_code=400, detail="Poster video limit reached")
+
+    return existing_media
+
+
 @router.post("/api/poster/{poster_id}/media/{media_id}/replace")
 async def replace_poster_media(
     poster_id: str,
@@ -1260,22 +1367,9 @@ async def replace_poster_media(
                 media_id,
                 poster_id,
             )
-            if not existing_row:
-                raise HTTPException(status_code=404, detail="Media item not found")
-
-            existing_media = dict(existing_row)
-            if media_type == "video" and existing_media.get("media_type") != "video":
-                counts = await conn.fetchrow(
-                    """
-                    SELECT COUNT(*) FILTER (WHERE media_type = 'video') AS videos
-                    FROM poster_media
-                    WHERE poster_id = $1
-                    """,
-                    poster_id,
-                )
-                video_count = int(counts["videos"] or 0) if counts else 0
-                if video_count + 1 > MAX_POSTER_VIDEO_FILES:
-                    raise HTTPException(status_code=400, detail="Poster video limit reached")
+            existing_media = await _validate_media_replacement_row(
+                existing_row, media_type, conn, poster_id
+            )
 
             if is_primary:
                 await conn.execute(

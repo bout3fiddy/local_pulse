@@ -488,6 +488,9 @@ class CopywriterRepository:
             json.dumps(prepared),
             poster_id,
         )
+        from local_pulse.shared.embedding_service import safe_compute_and_store_embedding
+
+        await safe_compute_and_store_embedding(conn, poster_id, prepared)
 
         logger.info(
             "   Stored search_blob: title='%s', city='%s'",

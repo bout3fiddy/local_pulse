@@ -238,18 +238,19 @@ class TestCopywriterRepository:
         # Act
         await repository.store_search_blob(poster_id, search_blob)
 
-        # Assert
-        conn.execute.assert_awaited_once()
-        query = conn.execute.call_args[0][0]
+        # Assert — first call is the search_blob UPDATE, second is the embedding UPDATE
+        calls = conn.execute.call_args_list
+        assert len(calls) >= 1
+        query = calls[0][0][0]
         assert "UPDATE posters" in query
         assert "SET search_blob = $1::jsonb" in query
         assert "updated_at = NOW()" in query
         assert "WHERE poster_id = $2" in query
 
         # Verify JSON serialization
-        stored_json = conn.execute.call_args[0][1]
+        stored_json = calls[0][0][1]
         assert json.loads(stored_json) == search_blob
-        assert conn.execute.call_args[0][2] == poster_id
+        assert calls[0][0][2] == poster_id
 
     @pytest.mark.asyncio
     async def test_store_search_blob_merges_venue_data(
@@ -266,7 +267,7 @@ class TestCopywriterRepository:
 
         await repository.store_search_blob(poster_id, search_blob)
 
-        stored_json = conn.execute.call_args[0][1]
+        stored_json = conn.execute.call_args_list[0][0][1]
         stored = json.loads(stored_json)
         assert stored["venue_address"] == "Street 9"
         assert stored["venue_place_id"] == "place123"
@@ -291,7 +292,7 @@ class TestCopywriterRepository:
 
         await repository.store_search_blob(poster_id, search_blob)
 
-        stored_json = conn.execute.call_args[0][1]
+        stored_json = conn.execute.call_args_list[0][0][1]
         stored = json.loads(stored_json)
         assert stored["venue_maps_url"] == build_google_maps_url(
             "Wanakam",
