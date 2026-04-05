@@ -11,7 +11,7 @@ const authHeadersFromOptionalTokenMock = vi.hoisted(() =>
   vi.fn((token?: string) => (token ? { Authorization: `Bearer ${token}` } : {}))
 );
 
-vi.mock('@/lib/api', () => ({
+vi.mock('./client', () => ({
   api: apiMock,
 }));
 

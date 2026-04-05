@@ -9,9 +9,8 @@ import { loadDraftMedia, extractDraftUrls } from '@/components/UploadModal/uploa
 import type { UploadMediaItem, UploadState } from '@/components/UploadModal/types';
 import {
   buildMediaItem,
-  buildPrimaryState,
-  resolvePrimaryMedia,
   revokeMediaPreview,
+  syncMediaState,
 } from '@/components/UploadModal/uploadStateUtils';
 import { buildUploadFormData, resolveUploadMedia } from '@/components/UploadModal/uploadHelpers';
 import { uploadIngestionMedia } from '@/lib/api/uploads';
@@ -202,18 +201,6 @@ export function useUploadFlowState() {
       }
     },
   });
-
-  const syncMediaState = (media: UploadMediaItem[], primaryMediaId: string | null) => {
-    const primary = resolvePrimaryMedia(media, primaryMediaId);
-    const updatedMedia = media.map((item, index) => ({
-      ...item,
-      sortOrder: index,
-      isPrimary: primary ? item.id === primary.id : false,
-    }));
-    const nextPrimaryId = primary?.id ?? null;
-    const primaryState = buildPrimaryState(updatedMedia, nextPrimaryId);
-    return { updatedMedia, primaryState, nextPrimaryId };
-  };
 
   const handleFilesAdded = (files: File[]) => {
     const current = mediaState();

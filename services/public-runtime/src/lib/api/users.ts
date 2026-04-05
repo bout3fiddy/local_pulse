@@ -1,4 +1,4 @@
-import { api } from '@/lib/api';
+import { api } from './client';
 import { authHeadersFromOptionalToken } from './session';
 
 export interface UpdateProfileRequest {

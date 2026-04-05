@@ -186,7 +186,7 @@ export function buildCalendarEventData(
 /**
  * Generate a Google Calendar URL.
  */
-export function buildGoogleCalendarUrl(data: CalendarEventData): string {
+function buildGoogleCalendarUrl(data: CalendarEventData): string {
   const params = new URLSearchParams();
   params.set('action', 'TEMPLATE');
   params.set('text', data.title);
@@ -229,7 +229,7 @@ export function buildYahooCalendarUrl(data: CalendarEventData): string {
 /**
  * Generate an Outlook.com URL.
  */
-export function buildOutlookUrl(data: CalendarEventData): string {
+function buildOutlookUrl(data: CalendarEventData): string {
   const params = new URLSearchParams();
   params.set('rru', 'addevent');
   params.set('subject', data.title);
@@ -327,7 +327,7 @@ export function buildIcsContent(data: CalendarEventData): string {
 /**
  * Trigger download of an ICS file.
  */
-export function downloadIcsFile(data: CalendarEventData, filename?: string): void {
+function downloadIcsFile(data: CalendarEventData, filename?: string): void {
   const content = buildIcsContent(data);
   const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);

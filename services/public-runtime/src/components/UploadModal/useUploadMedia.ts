@@ -11,6 +11,7 @@ import {
   buildPrimaryState,
   resolvePrimaryMedia,
   revokeMediaPreview,
+  syncMediaState,
 } from './uploadStateUtils';
 
 // --- File Picker ---
@@ -103,18 +104,6 @@ export function useUploadMedia(options: UploadMediaOptions): UploadMediaControls
   const getPrimaryMedia = (current?: UploadState) => {
     const snapshot = current ?? options.state();
     return resolvePrimaryMedia(snapshot.media, snapshot.primaryMediaId);
-  };
-
-  const syncMediaState = (media: UploadMediaItem[], primaryMediaId: string | null) => {
-    const primary = resolvePrimaryMedia(media, primaryMediaId);
-    const updatedMedia = media.map((item, index) => ({
-      ...item,
-      sortOrder: index,
-      isPrimary: primary ? item.id === primary.id : false,
-    }));
-    const nextPrimaryId = primary?.id ?? null;
-    const primaryState = buildPrimaryState(updatedMedia, nextPrimaryId);
-    return { updatedMedia, primaryState, nextPrimaryId };
   };
 
   const ensureDraftMediaPrimary = (

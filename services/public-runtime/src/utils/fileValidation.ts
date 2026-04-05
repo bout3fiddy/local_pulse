@@ -1,10 +1,10 @@
 export const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
-export const ACCEPTED_VIDEO_TYPES = ['video/mp4'] as const;
-export const ACCEPTED_MEDIA_TYPES = [...ACCEPTED_IMAGE_TYPES, ...ACCEPTED_VIDEO_TYPES] as const;
+const ACCEPTED_VIDEO_TYPES = ['video/mp4'] as const;
+const ACCEPTED_MEDIA_TYPES = [...ACCEPTED_IMAGE_TYPES, ...ACCEPTED_VIDEO_TYPES] as const;
 export const MAX_IMAGE_FILE_SIZE_MB = 10;
 export const MAX_VIDEO_FILE_SIZE_MB = 50;
 export const MAX_IMAGE_FILE_SIZE_BYTES = MAX_IMAGE_FILE_SIZE_MB * 1024 * 1024;
-export const MAX_VIDEO_FILE_SIZE_BYTES = MAX_VIDEO_FILE_SIZE_MB * 1024 * 1024;
+const MAX_VIDEO_FILE_SIZE_BYTES = MAX_VIDEO_FILE_SIZE_MB * 1024 * 1024;
 export const MAX_MEDIA_FILES = 3;
 export const MAX_VIDEO_FILES = 1;
 export const ACCEPTED_TYPES_STRING = ACCEPTED_MEDIA_TYPES.join(',');
@@ -31,7 +31,7 @@ export function validateImageFile(file: File): string | null {
   return null;
 }
 
-export function validateVideoFile(file: File): string | null {
+function validateVideoFile(file: File): string | null {
   if (!ACCEPTED_VIDEO_TYPES.includes(file.type as typeof ACCEPTED_VIDEO_TYPES[number])) {
     return 'Invalid video type. Please upload an MP4 video.';
   }

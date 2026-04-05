@@ -395,10 +395,5 @@ export {
   buildEventShareUrl,
   closeEventHash,
   findEventBySlug,
-  getPosterIdFromSlug,
-  getUrlHash,
-  getUrlEventCitySlug,
-  getUrlEventSlug,
   openEventHash,
-  updateUrlHash,
 } from './eventSlug';

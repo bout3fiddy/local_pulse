@@ -18,6 +18,7 @@ import type { ExpansionOpenOptions } from '@/types/expansion';
 import PosterCard from './PosterCard';
 import PosterCardSkeleton from './PosterCardSkeleton';
 import { Button } from '@/components/ui';
+import { useInfiniteScrollPagination } from '@/hooks/useInfiniteScrollPagination';
 import {
   calculateMasonrySpan,
   getMasonryMetrics,
@@ -84,12 +85,8 @@ function PosterGrid(props: PosterGridProps) {
   const skeletonCount = () => props.skeletonCount ?? 8;
   const [resizeTick, setResizeTick] = createSignal(0);
   const [gridMinHeight, setGridMinHeight] = createSignal(0);
-  const [infiniteScrollEnabled, setInfiniteScrollEnabled] = createSignal(false);
-  const [visibleCount, setVisibleCount] = createSignal(0);
   let gridRef: HTMLDivElement | undefined;
-  let sentinelRef: HTMLDivElement | undefined;
   let gridObserver: ResizeObserver | null = null;
-  let sentinelObserver: IntersectionObserver | null = null;
   let minHeightRafId: number | null = null;
   const masonrySpanStore = createMasonrySpanStore();
 
@@ -128,37 +125,21 @@ function PosterGrid(props: PosterGridProps) {
     return getPosterGridItemsPerPage();
   });
 
-  // Reset visible count and infinite scroll when the source list changes (filters/search).
+  const pagination = useInfiniteScrollPagination({
+    items: () => props.events,
+    itemsPerPage,
+    loading: () => !!props.loading,
+  });
+
+  // Reset grid min height when list empties.
   createEffect(() => {
     props.events;
-    const perPage = untrack(itemsPerPage);
-    setVisibleCount(perPage);
-    setInfiniteScrollEnabled(false);
     if (!untrack(() => props.loading) && props.events.length === 0) {
       setGridMinHeight(0);
     }
   });
 
-  // Re-clamp visible count on viewport resize.
-  createEffect(() => {
-    const perPage = itemsPerPage();
-    setVisibleCount((prev) => {
-      // If infinite scroll is not enabled, snap to current page size.
-      if (!untrack(infiniteScrollEnabled)) return perPage;
-      // Otherwise keep at least one page visible.
-      return Math.max(prev, perPage);
-    });
-  });
-
-  const hasMore = createMemo(() => visibleCount() < props.events.length);
-  const showMoreButton = createMemo(
-    () => !props.loading && hasMore() && !infiniteScrollEnabled()
-  );
-
-  const visibleEvents = createMemo(() => {
-    if (props.events.length <= visibleCount()) return props.events;
-    return props.events.slice(0, visibleCount());
-  });
+  const visibleEvents = pagination.visibleItems;
 
   createEffect(() => {
     visibleEvents();
@@ -166,50 +147,6 @@ function PosterGrid(props: PosterGridProps) {
   });
 
   const visibleSkeletonCount = createMemo(() => Math.min(skeletonCount(), itemsPerPage()));
-
-  const loadNextPage = () => {
-    const perPage = itemsPerPage();
-    setVisibleCount((prev) => Math.min(prev + perPage, props.events.length));
-  };
-
-  const handleShowMore = () => {
-    setInfiniteScrollEnabled(true);
-    loadNextPage();
-  };
-
-  const disconnectSentinelObserver = () => {
-    if (sentinelObserver) {
-      sentinelObserver.disconnect();
-      sentinelObserver = null;
-    }
-  };
-
-  const clearSentinelObserver = () => {
-    disconnectSentinelObserver();
-    sentinelRef = undefined;
-  };
-
-  // IntersectionObserver for infinite scroll sentinel.
-  const setupSentinelObserver = () => {
-    disconnectSentinelObserver();
-    if (!sentinelRef || typeof window === 'undefined' || typeof window.IntersectionObserver !== 'function') return;
-    sentinelObserver = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting && infiniteScrollEnabled() && hasMore()) {
-          loadNextPage();
-        }
-      },
-      { rootMargin: '200px' }
-    );
-    sentinelObserver.observe(sentinelRef);
-  };
-
-  // Disconnect as soon as infinite scroll is disabled or the sentinel disappears.
-  createEffect(() => {
-    const shouldObserve = infiniteScrollEnabled() && hasMore();
-    if (shouldObserve) return;
-    clearSentinelObserver();
-  });
 
   onMount(() => {
     if (typeof window === 'undefined') return;
@@ -238,7 +175,6 @@ function PosterGrid(props: PosterGridProps) {
       gridObserver.disconnect();
       gridObserver = null;
     }
-    clearSentinelObserver();
   });
 
   return (
@@ -283,23 +219,22 @@ function PosterGrid(props: PosterGridProps) {
             </For>
           </Show>
         </div>
-        <Show when={showMoreButton()}>
+        <Show when={pagination.showMoreButton()}>
           <div class="poster-grid-show-more">
             <button
               type="button"
               class="poster-grid-show-more-btn"
-              onClick={handleShowMore}
+              onClick={pagination.handleShowMore}
             >
               Show More Events
             </button>
           </div>
         </Show>
-        <Show when={infiniteScrollEnabled() && hasMore()}>
+        <Show when={pagination.infiniteScrollEnabled() && pagination.hasMore()}>
           <div
             ref={(el) => {
-              sentinelRef = el;
-              if (infiniteScrollEnabled() && hasMore()) {
-                setupSentinelObserver();
+              if (pagination.infiniteScrollEnabled() && pagination.hasMore()) {
+                pagination.setupSentinelObserver(el);
               }
             }}
             class="poster-grid-sentinel"

@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const mockApiGet = vi.fn();
 
-vi.mock('@/lib/api', () => ({
+vi.mock('@/lib/api/client', () => ({
   api: {
     get: (...args: unknown[]) => mockApiGet(...args),
   },

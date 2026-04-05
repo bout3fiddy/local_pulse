@@ -22,7 +22,7 @@ vi.mock('@/lib/auth', () => ({
   }),
 }));
 
-vi.mock('@/lib/api', () => ({
+vi.mock('@/lib/api/client', () => ({
   api: {
     get: (...args: unknown[]) => mockApiGet(...args),
   },

@@ -12,20 +12,20 @@ const CODE_EXTENSIONS = new Set(['.ts', '.tsx']);
 const TEST_FILE_REGEX = /\.test\.(ts|tsx)$/;
 const DIALOG_IMPORT = '@kobalte/core/dialog';
 
-export const ALLOWED_DIALOG_IMPORTS = new Set([
+const ALLOWED_DIALOG_IMPORTS = new Set([
   'components/ui/ModalShell.tsx',
   'components/ui/ConfirmDialog.tsx',
   'components/UploadModal/UploadModalHeader.tsx',
 ]);
 
-export const FORBIDDEN_PATHS = [
+const FORBIDDEN_PATHS = [
   'src/styles.css',
   'src/styles-solidui.css',
   'src/styles/design-system/components',
   'src/styles/design-system/views',
 ] as const;
 
-export const FORBIDDEN_IMPORT_SNIPPETS = [
+const FORBIDDEN_IMPORT_SNIPPETS = [
   '@/components/ui/IconButton',
   '@/components/ui/ToastContainer',
   '@/components/ui/BaseModal',
@@ -63,7 +63,7 @@ function findImportantLines(content: string): number[] {
   return matches;
 }
 
-export function hasAnchorWrappedButton(content: string): boolean {
+function hasAnchorWrappedButton(content: string): boolean {
   const anchorRegex = /<a\b[^>]*>([\s\S]*?)<\/a>/g;
   for (const match of content.matchAll(anchorRegex)) {
     const inner = match[1] ?? '';
