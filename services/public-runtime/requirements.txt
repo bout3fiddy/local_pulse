@@ -41,4 +41,7 @@ tokenizers>=0.15.0,<1.0.0
 numpy>=1.24.0,<3.0.0
 pgvector>=0.4.1
 
+# R2 object storage (used by ingestion pipeline for poster uploads)
+boto3>=1.35.0
+
 # Enrichment extractors (frontend uses venue autocomplete helpers)
