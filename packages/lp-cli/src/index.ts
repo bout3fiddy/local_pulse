@@ -25,8 +25,10 @@ import {
   stitchResearchContext,
 } from "./lib/research-schema";
 import { isLikelyCliToken } from "./lib/token";
+import type { ResearchPayload } from "./lib/research-schema";
 import {
   type UploadPosterResult,
+  type UploadDryRunResult,
   type DraftResult,
   uploadPoster,
   createDraft,
@@ -234,9 +236,9 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
     const result = await uploadPoster(apiUrl, token, uploadOptions);
     if ("dry_run" in result) {
       if (jsonOutput) {
-        stdout.write(`${JSON.stringify(result)}\n`);
+        stdout.write(`${JSON.stringify(buildDryRunJsonResult(payload, uploadOptions, result))}\n`);
       } else {
-        stdout.write(`Dry run passed: ${result.file} (${result.extra_media_count} extra media)\n`);
+        stdout.write(formatDryRunSummary(payload, uploadOptions, result));
       }
     }
     return;
@@ -310,6 +312,79 @@ function printIngestResult(result: UploadPosterResult): void {
   if (result.is_duplicate && result.existing_event_url) {
     stdout.write(`Duplicate of: ${result.existing_event_url}\n`);
   }
+}
+
+type DryRunUploadOptions = {
+  title?: string;
+  datetime?: string;
+  venue?: string;
+  city?: string;
+  venuePlaceId?: string;
+  urls?: string[];
+  ticketUrl?: string;
+};
+
+function formatDryRunSummary(
+  payload: ResearchPayload,
+  opts: DryRunUploadOptions,
+  result: UploadDryRunResult,
+): string {
+  const lines: string[] = [
+    `Dry run passed: ${result.file} (${result.extra_media_count} extra media)`,
+  ];
+
+  if (opts.title) lines.push(`  Title:     ${opts.title}`);
+  if (opts.datetime) lines.push(`  Date:      ${opts.datetime}`);
+
+  if (opts.venue) {
+    let venueStr = opts.venue;
+    if (opts.city) venueStr += ` (${opts.city})`;
+    if (opts.venuePlaceId) venueStr += ` [${opts.venuePlaceId}]`;
+    lines.push(`  Venue:     ${venueStr}`);
+  }
+
+  if (payload.featured?.length) {
+    const names = payload.featured.map((p) => p.name).join(", ");
+    lines.push(`  Featured:  ${payload.featured.length} (${names})`);
+  }
+
+  if (payload.organizer?.name) {
+    lines.push(`  Organizer: ${payload.organizer.name}`);
+  }
+
+  if (opts.urls?.length) {
+    lines.push(`  URLs:      ${opts.urls.length} source(s)`);
+  }
+
+  if (opts.ticketUrl) lines.push(`  Ticket:    ${opts.ticketUrl}`);
+
+  lines.push("  Audit:     passed (0 issues)");
+  lines.push("");
+
+  return lines.join("\n");
+}
+
+function buildDryRunJsonResult(
+  payload: ResearchPayload,
+  opts: DryRunUploadOptions,
+  result: UploadDryRunResult,
+): Record<string, unknown> {
+  return {
+    ...result,
+    parsed: {
+      title: opts.title ?? null,
+      datetime: opts.datetime ?? null,
+      venue: opts.venue ?? null,
+      city: opts.city ?? null,
+      venue_place_id: opts.venuePlaceId ?? null,
+      featured_count: payload.featured?.length ?? 0,
+      featured_names: payload.featured?.map((p) => p.name) ?? [],
+      organizer: payload.organizer?.name ?? null,
+      urls_count: opts.urls?.length ?? 0,
+      ticket_url: opts.ticketUrl ?? null,
+    },
+    audit: { pass: true, issues: 0 },
+  };
 }
 
 async function runSearch(parsed: ReturnType<typeof parseArgv>): Promise<void> {
@@ -714,34 +789,38 @@ Research payload:
   ✓ All featured people as separate entries (support acts, guest chefs, co-hosts)
   ✓ Discover unlisted performers via Instagram tags (support acts, guest hosts)
 
-  featured[]              Who is featured — performers, chefs, hosts, speakers
+  featured[]              Who is featured (required, at least one)
     .name                 Full name (required per person)
-    .type                 Their role: "DJ", "chef", "band", "host", "speaker",
-                          "visual artist", "cook"
+    .type                 Their role (required per person): "DJ", "chef", "band",
+                          "host", "speaker", "visual artist", "cook"
     .genre                Style, genre, or cuisine: "techno", "jazz", "Kerala"
-    .socials[]            Profile URLs: Instagram, RA, Bandcamp, personal site
-    .context              Anything else: bio, notable work, affiliations
+    .socials[]            Profile URLs (required per person): Instagram, RA,
+                          Bandcamp, personal site
+    .context              Bio and background (required per person): notable work,
+                          affiliations, links from their profiles
 
   organizer               Who is putting on the event
     .name                 Collective, promoter, or brand name (required)
-    .socials[]            Profile URLs
+    .socials[]            Profile URLs (required)
     .context              History, reputation, previous events, affiliation
 
   venue                   Where the event happens
-    .name                 Venue name
-    .city                 City name
-    .google_place_id      Google Places ID (skips venue matching if provided)
+    .name                 Venue name (required)
+    .city                 City name (required)
+    .google_place_id      Google Places ID (required); search Google Maps for
+                          "{venue} {city}" and extract place ID from share URL
     .context              Capacity, room layout, vibe, accessibility, location tips
 
   event                   What the event is
-    .title                Event name
-    .date                 ISO 8601 datetime (e.g. "2026-03-14T22:00:00+01:00")
-    .type                 Kind of event: "club night", "festival", "exhibition",
-                          "workshop", "concert", "open air", "listening session",
-                          "pop-up dinner", "food event", "tasting", "market"
+    .title                Event name (required)
+    .date                 ISO 8601 datetime (required), e.g. "2026-03-14T22:00:00+01:00"
+    .type                 Kind of event (required): "club night", "festival",
+                          "exhibition", "workshop", "concert", "open air",
+                          "listening session", "pop-up dinner", "food event",
+                          "tasting", "market"
     .price                Ticket price info: "€15-25", "Free", "Sold out"
-    .urls[]               Source pages: RA, venue site, Facebook event
-    .ticket_url           Direct ticketing / purchase URL
+    .urls[]               Source pages (required, 2+): RA, venue site, Facebook event
+    .ticket_url           Direct ticketing URL (required unless price is "Free")
     .context              Schedule, door policy, age restrictions, special notes
 
   context                 Anything that doesn't fit above: background on the

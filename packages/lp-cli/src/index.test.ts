@@ -153,6 +153,68 @@ describe("localpulse", () => {
     const { exitCode, stdout } = runCli("ingest", "../../README.md", "--research", researchFile, "--dry-run");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Dry run passed");
+    expect(stdout).toContain("Title:     Test Night");
+    expect(stdout).toContain("Date:      2026-03-14T22:00:00+01:00");
+    expect(stdout).toContain("Venue:     Shelter (Amsterdam) [ChIJ123]");
+    expect(stdout).toContain("Featured:  1 (DJ Nobu)");
+    expect(stdout).toContain("Organizer: Dekmantel");
+    expect(stdout).toContain("URLs:      2 source(s)");
+    expect(stdout).toContain("Ticket:    https://tickets.example.com");
+    expect(stdout).toContain("Audit:     passed (0 issues)");
+  });
+
+  it("includes parsed fields in --dry-run --json output", async () => {
+    const researchFile = join(tmpdir(), `lp-test-${Date.now()}.json`);
+    await writeFile(researchFile, JSON.stringify({
+      featured: [
+        { name: "DJ Nobu", type: "DJ", socials: ["https://instagram.com/djnobu"], context: "Berlin-based" },
+        { name: "Nene H", type: "DJ", socials: ["https://instagram.com/neneh"], context: "Tehran-born" },
+      ],
+      organizer: { name: "Dekmantel", socials: ["https://instagram.com/dekmantel"] },
+      venue: { name: "Shelter", city: "Amsterdam", google_place_id: "ChIJ123" },
+      event: {
+        title: "Test Night",
+        date: "2026-03-14T22:00:00+01:00",
+        type: "club night",
+        urls: ["https://ra.co/events/123", "https://example.com/event"],
+        ticket_url: "https://tickets.example.com",
+      },
+    }));
+
+    const { exitCode, stdout } = runCli("ingest", "../../README.md", "--research", researchFile, "--dry-run", "--json");
+    expect(exitCode).toBe(0);
+    const result = JSON.parse(stdout);
+    expect(result.dry_run).toBe(true);
+    expect(result.valid).toBe(true);
+    expect(result.parsed.title).toBe("Test Night");
+    expect(result.parsed.datetime).toBe("2026-03-14T22:00:00+01:00");
+    expect(result.parsed.venue).toBe("Shelter");
+    expect(result.parsed.city).toBe("Amsterdam");
+    expect(result.parsed.venue_place_id).toBe("ChIJ123");
+    expect(result.parsed.featured_count).toBe(2);
+    expect(result.parsed.featured_names).toEqual(["DJ Nobu", "Nene H"]);
+    expect(result.parsed.organizer).toBe("Dekmantel");
+    expect(result.parsed.urls_count).toBe(2);
+    expect(result.parsed.ticket_url).toBe("https://tickets.example.com");
+    expect(result.audit.pass).toBe(true);
+    expect(result.audit.issues).toBe(0);
+  });
+
+  it("shows required annotations in ingest help", () => {
+    const { exitCode, stdout } = runCli("ingest", "--help");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("Who is featured (required, at least one)");
+    expect(stdout).toContain("Their role (required per person)");
+    expect(stdout).toContain("Profile URLs (required per person)");
+    expect(stdout).toContain("Bio and background (required per person)");
+    expect(stdout).toContain("Venue name (required)");
+    expect(stdout).toContain("City name (required)");
+    expect(stdout).toContain("Google Places ID (required)");
+    expect(stdout).toContain("Event name (required)");
+    expect(stdout).toContain("ISO 8601 datetime (required)");
+    expect(stdout).toContain("Kind of event (required)");
+    expect(stdout).toContain("Source pages (required, 2+)");
+    expect(stdout).toContain('required unless price is "Free"');
   });
 
   it("rejects thin research payload with audit findings", async () => {
