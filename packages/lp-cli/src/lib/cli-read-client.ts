@@ -150,21 +150,6 @@ export async function patchEvent(
   );
 }
 
-export async function patchEntity(
-  apiUrl: string,
-  token: string,
-  posterId: string,
-  entityId: string,
-  fields: Record<string, unknown>,
-): Promise<ApiResponseBody> {
-  return authedJson(
-    apiUrl, token, "PATCH",
-    `/api/poster/${encodeURIComponent(posterId)}/entity/${encodeURIComponent(entityId)}`,
-    "Patch entity failed",
-    fields,
-  );
-}
-
 async function authedJson(
   apiUrl: string,
   token: string,

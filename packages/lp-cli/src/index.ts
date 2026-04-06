@@ -5,7 +5,7 @@ import { stdin, stdout } from "node:process";
 import { hasOption, parseArgv, readNumberOption, readStringArrayOption, readStringOption } from "./lib/argv";
 import { requireToken } from "./lib/auth";
 import { toFrontendBaseUrl } from "./lib/api-url";
-import { fetchDrafts, fetchEditable, patchEntity, patchEvent, searchCliEvents } from "./lib/cli-read-client";
+import { fetchDrafts, fetchEditable, patchEvent, searchCliEvents } from "./lib/cli-read-client";
 import { DRAFT_STATUSES } from "./lib/cli-read-types";
 import type { DraftListItem, DraftStatus, EditableResult, SearchEventCard } from "./lib/cli-read-types";
 import {
@@ -333,6 +333,11 @@ type DryRunUploadOptions = {
   ticketUrl?: string;
 };
 
+function countContextWords(context: string | undefined): number {
+  const trimmed = context?.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
 function formatDryRunSummary(
   payload: ResearchPayload,
   opts: DryRunUploadOptions,
@@ -359,7 +364,7 @@ function formatDryRunSummary(
     lines.push(`  Featured:  ${payload.featured.length}`);
     for (const p of payload.featured) {
       const socialsCount = p.socials?.length ?? 0;
-      const contextWords = p.context?.trim() ? p.context.trim().split(/\s+/).length : 0;
+      const contextWords = countContextWords(p.context);
       lines.push(`    ${p.name} — ${socialsCount} socials, ${contextWords}w context`);
     }
   }
@@ -403,7 +408,7 @@ function buildDryRunJsonResult(
       featured: payload.featured?.map((p) => ({
         name: p.name,
         socials_count: p.socials?.length ?? 0,
-        context_words: p.context?.trim() ? p.context.trim().split(/\s+/).length : 0,
+        context_words: countContextWords(p.context),
       })) ?? [],
       organizer: payload.organizer?.name ?? null,
       urls_count: opts.urls?.length ?? 0,
@@ -556,25 +561,14 @@ async function runEdit(parsed: ReturnType<typeof parseArgv>): Promise<void> {
 
   // If --set is present, this is an update; otherwise show editable fields
   const setValues = readStringArrayOption(parsed, "set");
-  const entityId = readStringOption(parsed, "entity");
 
   if (setValues && setValues.length > 0) {
     const fields = parseSetFlags(setValues);
-
-    if (entityId) {
-      const result = await patchEntity(apiUrl, token, posterId, entityId, fields);
-      if (jsonOutput) {
-        stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-      } else {
-        stdout.write(`Entity ${entityId} updated.\n`);
-      }
+    const result = await patchEvent(apiUrl, token, posterId, fields);
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     } else {
-      const result = await patchEvent(apiUrl, token, posterId, fields);
-      if (jsonOutput) {
-        stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-      } else {
-        stdout.write("Event updated.\n");
-      }
+      stdout.write("Event updated.\n");
     }
     return;
   }
@@ -914,7 +908,7 @@ function editHelp(): string {
   return `Usage: localpulse edit <poster_id> [options]
 
 View and update published event fields. Without --set, prints the current
-editable values. With --set, applies partial updates to the event or entity.
+editable values. With --set, applies partial updates to the event.
 
 Arguments:
   poster_id               Poster UUID of the published event
@@ -930,10 +924,6 @@ Update event fields:
   Values are auto-parsed: true/false → boolean, null → null,
   JSON arrays/objects → parsed, everything else → string.
 
-Update entity fields:
-  --entity <entity_id>    Target a specific entity (performer/venue)
-  --set key=value         Set entity field (description, event_role, social_media)
-
 Options:
   --json                  Output structured JSON
   --help                  Show this help
@@ -944,9 +934,6 @@ Event fields:
   atmosphere_tags, genre_tags, vibe_tags, type_tags, event_type,
   overall_theme, venue_city, lineup_text, embed_urls,
   description_paragraphs
-
-Entity fields:
-  description, event_role, social_media
 
 Examples:
   # View editable fields
@@ -963,9 +950,6 @@ Examples:
 
   # Set genre tags (JSON array)
   localpulse edit abc-123 --set 'genre_tags=["techno","house"]'
-
-  # Update entity
-  localpulse edit abc-123 --entity 42 --set event_role="headliner"
 
   # JSON output for programmatic use
   localpulse edit abc-123 --json
