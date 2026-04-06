@@ -618,6 +618,9 @@ async def test_patch_event_applies_title_update() -> None:
     mock_detail.venue = None
     mock_detail.poster_url = "/test.jpg"
     mock_detail.poster_media = []
+    mock_detail.venue_name = None
+    mock_detail.venue_city = None
+    mock_detail.venue_maps_url = None
 
     with (
         patch(
@@ -682,6 +685,9 @@ async def test_patch_event_datetime_uses_timestamptz_cast() -> None:
     mock_detail.venue = None
     mock_detail.poster_url = "/test.jpg"
     mock_detail.poster_media = []
+    mock_detail.venue_name = None
+    mock_detail.venue_city = None
+    mock_detail.venue_maps_url = None
 
     with (
         patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
@@ -728,6 +734,9 @@ async def test_patch_event_description_paragraphs() -> None:
     mock_detail.venue = None
     mock_detail.poster_url = "/test.jpg"
     mock_detail.poster_media = []
+    mock_detail.venue_name = None
+    mock_detail.venue_city = None
+    mock_detail.venue_maps_url = None
 
     with (
         patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
