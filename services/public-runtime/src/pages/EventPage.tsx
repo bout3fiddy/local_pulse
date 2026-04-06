@@ -704,6 +704,8 @@ function EventPage() {
   });
 
   const venueMapsUrl = createMemo(() => {
+    const directUrl = eventSummary()?.venue_maps_url ?? detail()?.venue_maps_url;
+    if (directUrl) return directUrl;
     const name = eventSummary()?.venue_name;
     if (!name) return null;
     return buildGoogleMapsSearchUrl(name, venueCity());
