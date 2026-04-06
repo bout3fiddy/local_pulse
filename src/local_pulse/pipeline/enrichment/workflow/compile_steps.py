@@ -8,6 +8,7 @@ from typing import Any
 
 from local_pulse.pipeline.compiler.indexing_payload import build_indexing_payload
 from local_pulse.pipeline.compiler.search_blob import build_search_blob_from_payload
+from local_pulse.pipeline.enrichment.context.updater import update_with_enrichment
 from local_pulse.pipeline.enrichment.copywriter.copywriter_agent import (
     CopywriterAgent,
     _parse_structured_output,
@@ -95,6 +96,11 @@ class CompileWorkflow:
         context_document = str(context_payload.get("context_document") or "")
         if not context_document:
             raise ValueError("No context document available for compile")
+
+        # Rebuild ENTITIES section with enriched data from deep enrichment
+        enriched_entities = entity_payload.get("entities", [])
+        if enriched_entities:
+            context_document = update_with_enrichment(context_document, enriched_entities)
 
         prompt = self._copywriter._build_prompt(context_document)  # noqa: SLF001
         raw_output = await self._copywriter._call_copywriter_llm(  # noqa: SLF001
