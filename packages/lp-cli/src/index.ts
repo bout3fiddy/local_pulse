@@ -359,7 +359,7 @@ function formatDryRunSummary(
     lines.push(`  Featured:  ${payload.featured.length}`);
     for (const p of payload.featured) {
       const socialsCount = p.socials?.length ?? 0;
-      const contextWords = p.context?.trim().split(/\s+/).length ?? 0;
+      const contextWords = p.context?.trim() ? p.context.trim().split(/\s+/).length : 0;
       lines.push(`    ${p.name} — ${socialsCount} socials, ${contextWords}w context`);
     }
   }
@@ -403,7 +403,7 @@ function buildDryRunJsonResult(
       featured: payload.featured?.map((p) => ({
         name: p.name,
         socials_count: p.socials?.length ?? 0,
-        context_words: p.context?.trim().split(/\s+/).length ?? 0,
+        context_words: p.context?.trim() ? p.context.trim().split(/\s+/).length : 0,
       })) ?? [],
       organizer: payload.organizer?.name ?? null,
       urls_count: opts.urls?.length ?? 0,

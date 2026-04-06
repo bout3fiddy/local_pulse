@@ -57,13 +57,7 @@ def build_event_frontend_url_from_detail(event_detail: Any) -> str:
 
 def extract_venue_city(detail: dict[str, Any]) -> str | None:
     """Read venue city from serialized event detail."""
-    venue = detail.get("venue")
-    if not isinstance(venue, dict):
-        return None
-    google_places = venue.get("google_places")
-    if not isinstance(google_places, dict):
-        return None
-    city = google_places.get("city")
+    city = detail.get("venue_city")
     return city if isinstance(city, str) and city.strip() else None
 
 
