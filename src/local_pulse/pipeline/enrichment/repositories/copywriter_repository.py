@@ -251,36 +251,29 @@ class CopywriterRepository:
         poster_id: str,
         *,
         event_data: dict[str, Any],
-        entities_data: list[dict[str, Any]],
         search_blob: dict[str, Any],
         conn: asyncpg.Connection | None = None,
     ) -> None:
-        """Store structured copywriter output to events, entities, and posters.
+        """Store structured copywriter output to events and posters.
 
         All writes happen in a single transaction for atomicity.
 
         @param poster_id: UUID of poster
         @param event_data: Structured event fields (description_paragraphs, tags, etc.)
-        @param entities_data: List of entity dicts with description and urls
         @param search_blob: Extracted search data for discovery
         """
         if conn is not None:
-            await self._store_structured_with_conn(
-                conn, poster_id, event_data, entities_data, search_blob
-            )
+            await self._store_structured_with_conn(conn, poster_id, event_data, search_blob)
             return
 
         async with self.db_pool.acquire() as conn_ctx, conn_ctx.transaction():
-            await self._store_structured_with_conn(
-                conn_ctx, poster_id, event_data, entities_data, search_blob
-            )
+            await self._store_structured_with_conn(conn_ctx, poster_id, event_data, search_blob)
 
     async def _store_structured_with_conn(
         self,
         conn: asyncpg.Connection,
         poster_id: str,
         event_data: dict[str, Any],
-        entities_data: list[dict[str, Any]],
         search_blob: dict[str, Any],
     ) -> None:
         # 1. Update events table with structured fields
@@ -306,47 +299,12 @@ class CopywriterRepository:
             json.dumps(event_data.get("embed_urls", [])),
         )
 
-        # 2. Update entities with description and urls (match by name, case-insensitive).
-        # The copywriter outputs display labels ("Artist") that don't map 1:1 to
-        # canonical DB values ("musical_performer" vs "performer"), so we match
-        # by name only. Track updated ids to avoid overwriting the same row when
-        # entities_data has duplicate names with different roles.
-        updated_ids: list[int] = []
-        for entity in entities_data:
-            entity_name = entity.get("name")
-            if not entity_name:
-                continue
-            entity_urls = entity.get("urls")
-            result_id = await conn.fetchval(
-                """
-                UPDATE entities
-                SET description = COALESCE($3, description),
-                    urls = COALESCE($4::jsonb, urls)
-                WHERE entity_id = (
-                    SELECT entity_id FROM entities
-                    WHERE poster_id = $1
-                      AND LOWER(name) = LOWER($2)
-                      AND entity_id != ALL($5::int[])
-                    ORDER BY entity_id
-                    LIMIT 1
-                )
-                RETURNING entity_id
-                """,
-                poster_id,
-                entity_name,
-                entity.get("description"),
-                json.dumps(entity_urls) if entity_urls else None,
-                updated_ids,
-            )
-            if result_id is not None:
-                updated_ids.append(int(result_id))
-
-        # 3. Store search_blob and update status
+        # 2. Store search_blob and update status
         await self._store_copywriter_result_with_conn(
             conn, poster_id, search_blob, status="compiled"
         )
 
-        # 4. Set copywriter version marker
+        # 3. Set copywriter version marker
         await conn.execute(
             """
             UPDATE posters

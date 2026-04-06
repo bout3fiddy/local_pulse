@@ -317,14 +317,12 @@ class CopywriterAgent:
             # Build search_blob from upstream data
             search_blob = await self._build_search_blob(poster_id, structured_output)
 
-            # Store structured data to events + entities + posters
+            # Store structured data to events + posters
             event_data = structured_output.event.model_dump(mode="python")
-            entities_data = [e.model_dump(mode="python") for e in structured_output.entities]
 
             await self.repository.store_structured_output(
                 poster_id,
                 event_data=event_data,
-                entities_data=entities_data,
                 search_blob=search_blob,
             )
 
