@@ -119,9 +119,12 @@ def get_city_slug_from_event_detail(event_detail: EventDetail) -> str | None:
     location = event_detail.event.location if isinstance(event_detail.event.location, str) else None
     raw_city = getattr(event_detail, "venue_city", None)
     explicit_city = raw_city if isinstance(raw_city, str) else None
+    raw_venue_name = getattr(event_detail, "venue_name", None)
+    venue_name = raw_venue_name if isinstance(raw_venue_name, str) else None
     return _resolve_city_slug(
         explicit_city=explicit_city,
         location=location,
+        venue_name=venue_name,
     )
 
 
@@ -167,11 +170,14 @@ def build_event_path_from_detail(event_detail: EventDetail) -> str:
     location = event_detail.event.location if isinstance(event_detail.event.location, str) else None
     raw_city = getattr(event_detail, "venue_city", None)
     explicit_city = raw_city if isinstance(raw_city, str) else None
+    raw_venue_name = getattr(event_detail, "venue_name", None)
+    venue_name = raw_venue_name if isinstance(raw_venue_name, str) else None
     city_slug, event_slug = _build_event_path_components(
         title=event_detail.event.title,
         poster_id=event_detail.poster.poster_id,
         explicit_city=explicit_city,
         location=location,
+        venue_name=venue_name,
     )
     return build_event_path(city_slug=city_slug, event_slug=event_slug)
 
