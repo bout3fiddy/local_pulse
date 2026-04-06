@@ -63,7 +63,7 @@ Transform the provided Context Document into a structured JSON object containing
 
 **event.embed_urls**: Media embeds for the EVENT level. Only include URLs explicitly provided in the context with valid match confidence. Platform must be "spotify", "soundcloud", or "youtube". Context describes the role ("headliner", "support", etc.). Empty array if none.
 
-**entities**: One entry per performer/participant/organization. Do NOT create entities for venues or visual credits (illustrators, designers, photographers).
+**entities**: You MUST generate one entry per non-venue entity in the ENTITIES list. Do NOT skip entities — even with thin evidence, write at least a one-sentence bio using whatever context is available (event description, user-provided context, social profiles). Do NOT create entities for venues or visual credits (illustrators, designers, photographers).
 
 **entity.name**: Must exactly match a name from the ENTITIES list in the context document.
 
