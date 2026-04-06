@@ -148,6 +148,9 @@ describe('createEventSummaryFromDetail', () => {
           preview_url: '/preview.jpg',
         },
       ],
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
     };
 
     const summary = createEventSummaryFromDetail(detail);
@@ -199,6 +202,9 @@ describe('createEventSummaryFromDetail', () => {
       },
       poster_url: '/poster.jpg',
       poster_media: [],
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
     };
 
     const summary = createEventSummaryFromDetail(detail);
@@ -248,6 +254,9 @@ describe('createEventSummaryFromDetail', () => {
       },
       poster_url: '/poster.jpg',
       poster_media: [],
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
     };
 
     const summary = createEventSummaryFromDetail(detail);

@@ -102,6 +102,9 @@ def build_event_detail_from_search_blob(
         event=event,
         poster_url=poster_url,
         poster_media=poster_media or [],
+        venue_name=search_blob.get("venue_name"),
+        venue_city=search_blob.get("venue_city"),
+        venue_maps_url=search_blob.get("venue_maps_url"),
     )
 
 

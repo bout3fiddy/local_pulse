@@ -151,4 +151,7 @@ def serialize_event_detail(
         "event": event_payload,
         "poster_url": event_detail.poster_url,
         "poster_media": _serialize_poster_media_list(event_detail.poster_media),
+        "venue_name": event_detail.venue_name,
+        "venue_city": event_detail.venue_city,
+        "venue_maps_url": event_detail.venue_maps_url,
     }

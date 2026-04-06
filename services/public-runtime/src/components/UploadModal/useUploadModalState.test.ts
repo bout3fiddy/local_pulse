@@ -108,6 +108,9 @@ const baseEventDetail: EventDetail = {
   },
   poster_url: '/poster.jpg',
   poster_media: [],
+  venue_name: null,
+  venue_city: null,
+  venue_maps_url: null,
 };
 
 const buildEventDetail = (overrides: EventDetailOverrides = {}): EventDetail => ({

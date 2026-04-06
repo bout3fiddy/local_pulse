@@ -90,6 +90,9 @@ export interface EventDetail {
   event: Event;
   poster_url: string;
   poster_media: PosterMedia[];
+  venue_name: string | null;
+  venue_city: string | null;
+  venue_maps_url: string | null;
 }
 
 export interface EventSummary {

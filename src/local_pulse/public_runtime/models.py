@@ -215,6 +215,9 @@ class EventDetail(FrontendBaseModel):
     event: Event
     poster_url: str
     poster_media: list[PosterMedia] = _list_field()
+    venue_name: str | None = None
+    venue_city: str | None = None
+    venue_maps_url: str | None = None
 
 
 class EventSummary(FrontendBaseModel):

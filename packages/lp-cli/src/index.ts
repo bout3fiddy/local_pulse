@@ -214,7 +214,7 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   if (dryRun) {
     const result = {
       dry_run: true as const,
-      valid: true as const,
+      valid: audit.pass,
       file,
       extra_media_count: readStringArrayOption(parsed, "extra-media")?.length ?? 0,
       api_url: (await resolveApiUrl()),

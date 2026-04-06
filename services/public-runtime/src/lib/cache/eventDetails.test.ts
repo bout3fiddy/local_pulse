@@ -78,6 +78,9 @@ function createDetail(
     },
     poster_url: SAMPLE_POSTER_URL,
     poster_media: [],
+    venue_name: null,
+    venue_city: null,
+    venue_maps_url: null,
   };
   if (options.cacheTags) {
     (detail as { cache_tags?: string[] }).cache_tags = options.cacheTags;

@@ -28,7 +28,7 @@ export type IngestUploadOptions = {
 
 export type UploadDryRunResult = {
   dry_run: true;
-  valid: true;
+  valid: boolean;
   file: string;
   extra_media_count: number;
   api_url: string;
