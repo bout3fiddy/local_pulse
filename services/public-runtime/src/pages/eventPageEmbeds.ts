@@ -116,6 +116,83 @@ export function extractEmbedUrls(detail: EventDetail): string[] {
   return [];
 }
 
+/* ---------------------------------------------------------------------------
+ * Spotify content probe — detect whether a Spotify artist has playable tracks
+ * using the iframe API. No Spotify API key required.
+ * ---------------------------------------------------------------------------*/
+
+let iframeApiReady: Promise<SpotifyIFrameAPI> | null = null;
+
+interface SpotifyIFrameAPI {
+  createController(
+    el: HTMLElement,
+    opts: { uri: string; width: number; height: number },
+    cb: (ctrl: SpotifyEmbedController) => void,
+  ): void;
+}
+
+interface SpotifyEmbedController {
+  addListener(event: string, cb: (e?: { data: Record<string, unknown> }) => void): void;
+  togglePlay(): void;
+  destroy(): void;
+}
+
+function ensureSpotifyIframeApi(): Promise<SpotifyIFrameAPI> {
+  if (iframeApiReady) return iframeApiReady;
+  iframeApiReady = new Promise<SpotifyIFrameAPI>((resolve, reject) => {
+    (window as unknown as Record<string, unknown>).onSpotifyIframeApiReady = resolve;
+    const script = document.createElement("script");
+    script.src = "https://open.spotify.com/embed/iframe-api/v1";
+    script.onerror = () => reject(new Error("Failed to load Spotify iframe API"));
+    document.head.appendChild(script);
+    setTimeout(() => reject(new Error("Spotify iframe API load timeout")), 5000);
+  });
+  return iframeApiReady;
+}
+
+const probeCache = new Map<string, boolean>();
+
+/**
+ * Probe whether a Spotify artist URI has playable tracks.
+ * Creates a hidden embed, calls togglePlay(), and checks for a playback_update event.
+ * Returns true if tracks exist, false otherwise. Results are cached per URI.
+ */
+export async function probeSpotifyContent(spotifyUri: string): Promise<boolean> {
+  const cached = probeCache.get(spotifyUri);
+  if (cached !== undefined) return cached;
+
+  try {
+    const api = await ensureSpotifyIframeApi();
+    const result = await new Promise<boolean>((resolve) => {
+      const el = document.createElement("div");
+      el.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;pointer-events:none";
+      document.body.appendChild(el);
+
+      let done = false;
+      const finish = (val: boolean) => {
+        if (done) return;
+        done = true;
+        try { ctrl.destroy(); } catch { /* ignore */ }
+        el.remove();
+        resolve(val);
+      };
+
+      let ctrl: SpotifyEmbedController;
+      api.createController(el, { uri: spotifyUri, width: 1, height: 1 }, (c) => {
+        ctrl = c;
+        ctrl.addListener("ready", () => ctrl.togglePlay());
+        ctrl.addListener("playback_update", () => finish(true));
+        setTimeout(() => finish(false), 500);
+      });
+    });
+
+    probeCache.set(spotifyUri, result);
+    return result;
+  } catch {
+    return true; // if probe fails, don't hide the embed
+  }
+}
+
 type EmbedEntry = { url: string; platform: string; context?: string };
 
 /**

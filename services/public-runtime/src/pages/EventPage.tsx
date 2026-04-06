@@ -73,6 +73,7 @@ import {
   detectEmbedPlatform,
   resolveToEmbedUrl,
   mergeEmbedsForSave,
+  probeSpotifyContent,
 } from "./eventPageEmbeds";
 import { useEventPageEditSession } from "./useEventPageEditSession";
 
@@ -942,13 +943,6 @@ function EntitySheet(props: {
         if (embed) return embed;
       }
     }
-    // Fallback: event-level embed matched to this entity
-    for (const fb of props.eventEmbedUrls ?? []) {
-      if (fb.platform === "spotify") {
-        const embed = buildSpotifyEmbedUrl(fb.url);
-        if (embed) return embed;
-      }
-    }
     return null;
   };
 
@@ -965,14 +959,36 @@ function EntitySheet(props: {
       const embed = buildSoundCloudEmbedUrl(sc.url);
       if (embed) return embed;
     }
-    // Fallback: event-level embed matched to this entity
-    for (const fb of props.eventEmbedUrls ?? []) {
-      if (fb.platform === "soundcloud") {
-        const embed = buildSoundCloudEmbedUrl(fb.url);
-        if (embed) return embed;
-      }
-    }
     return null;
+  };
+
+  // Spotify content probe: detect empty artists and prefer SoundCloud
+  const [spotifyHasTracks, setSpotifyHasTracks] = createSignal<boolean | undefined>(undefined);
+
+  createEffect(() => {
+    const spotifyUrl = spotifyEmbedUrl();
+    const scUrl = soundcloudEmbedUrl();
+    if (!spotifyUrl || !scUrl) return; // only probe when both exist
+    const match = spotifyUrl.match(/embed\/(artist|track|album)\/([a-zA-Z0-9]+)/);
+    if (!match) return;
+    probeSpotifyContent(`spotify:${match[1]}:${match[2]}`).then(setSpotifyHasTracks);
+  });
+
+  const effectiveEmbedSrc = () => {
+    const spotify = spotifyEmbedUrl();
+    const soundcloud = soundcloudEmbedUrl();
+    if (!spotify) return soundcloud ?? null;
+    if (!soundcloud) return spotify;
+    // Both exist — prefer Spotify if it has tracks, SoundCloud otherwise
+    const hasTracks = spotifyHasTracks();
+    if (hasTracks === undefined) return spotify; // show Spotify while probing
+    return hasTracks ? spotify : soundcloud;
+  };
+
+  const effectiveEmbedHeight = () => {
+    const src = effectiveEmbedSrc();
+    if (!src) return "0";
+    return src.includes("spotify.com") ? "152" : "166";
   };
 
   // Lock background scroll while sheet is open
@@ -1388,10 +1404,10 @@ function EntitySheet(props: {
         </Show>
 
         {/* Spotify / SoundCloud embed */}
-        <Show when={spotifyEmbedUrl() || soundcloudEmbedUrl()}>
+        <Show when={effectiveEmbedSrc()}>
           {(_) => {
-            const embedSrc = () => spotifyEmbedUrl() ?? soundcloudEmbedUrl();
-            const embedHeight = () => spotifyEmbedUrl() ? "152" : "166";
+            const embedSrc = effectiveEmbedSrc;
+            const embedHeight = effectiveEmbedHeight;
             return (
               <div class="entity-sheet-embed" classList={{ "event-page-embed-shell": !!props.isEditing }}>
                 <Show when={props.isEditing && !embedEditing()}>

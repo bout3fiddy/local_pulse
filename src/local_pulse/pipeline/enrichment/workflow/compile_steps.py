@@ -111,7 +111,20 @@ class CompileWorkflow:
         structured_output = _parse_structured_output(raw_output)
         event_data = structured_output.event.model_dump(mode="python")
         entities_data = [entity.model_dump(mode="python") for entity in structured_output.entities]
+
+        import logging
+
+        _log = logging.getLogger(__name__)
+        _log.info(
+            "Copywriter LLM returned %d entities: %s",
+            len(entities_data),
+            [e.get("name") for e in entities_data],
+        )
+
         aligned_entities = self._align_entities(entity_payload.get("entities", []), entities_data)
+        _log.info(
+            "After alignment: %d entities (from %d)", len(aligned_entities), len(entities_data)
+        )
         normalized_venue_data = self._normalize_venue_data(source_snapshot.get("venue_data"))
         search_blob = self._build_search_blob(
             vision_result=vision_payload,
@@ -136,18 +149,12 @@ class CompileWorkflow:
         subject_lookup = build_subject_lookup(subject_entities)
 
         for subject_key, entity in subject_lookup.items():
-            key = (
-                str(entity.get("name") or "").strip().lower(),
-                str(entity.get("entity_type") or "").strip().lower(),
-            )
+            key = str(entity.get("name") or "").strip().lower()
             lookup[key].append(subject_key)
 
         aligned: list[dict[str, Any]] = []
         for entity in compiled_entities:
-            key = (
-                str(entity.get("name") or "").strip().lower(),
-                str(entity.get("entity_type") or "").strip().lower(),
-            )
+            key = str(entity.get("name") or "").strip().lower()
             subject_keys = lookup.get(key)
             if not subject_keys:
                 continue
