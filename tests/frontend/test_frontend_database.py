@@ -24,7 +24,6 @@ MOCK_FILE_PATH = "file.jpg"
 SEARCH_QUERY = "techno"
 POSTER_ID = "poster-123"
 VENUE_CITY = "Amsterdam"
-CITY_FROM_GPLACES = "Rotterdam"
 EVENT_TITLE_VALUE = "Event Title"
 USER_EMAIL = "user@example.com"
 
@@ -729,27 +728,17 @@ async def test_delete_poster_calls_repo(db: Database) -> None:
     assert result is True
 
 
-def test_extract_city_from_row_uses_search_blob() -> None:
-    from local_pulse.public_runtime.utils.event_slug_matcher import extract_city_from_row
+def test_extract_city_from_search_blob_uses_venue_city() -> None:
+    from local_pulse.public_runtime.utils.event_slug_matcher import extract_city_from_search_blob
 
-    row = {"venue_google_places_text": None}
-    search_blob = {"venue_city": VENUE_CITY}
-
-    assert extract_city_from_row(row, search_blob) == VENUE_CITY
+    assert extract_city_from_search_blob({"venue_city": VENUE_CITY}) == VENUE_CITY
 
 
-def test_extract_city_from_row_uses_google_places_components() -> None:
-    from local_pulse.public_runtime.utils.event_slug_matcher import extract_city_from_row
+def test_extract_city_from_search_blob_returns_none_for_missing_city() -> None:
+    from local_pulse.public_runtime.utils.event_slug_matcher import extract_city_from_search_blob
 
-    row = {
-        "venue_google_places_text": {
-            "addressComponents": [
-                {"types": ["locality"], "longText": CITY_FROM_GPLACES},
-            ]
-        }
-    }
-
-    assert extract_city_from_row(row, None) == CITY_FROM_GPLACES
+    assert extract_city_from_search_blob(None) is None
+    assert extract_city_from_search_blob({}) is None
 
 
 @pytest.mark.asyncio
@@ -943,30 +932,6 @@ def test_row_matches_slug_accepts_legacy_escaped_html_entity_slug(
 
     row = make_row("poster-1", "Ruben &amp; Friends", "Amsterdam")
     assert row_matches_slug(row, "amsterdam", "ruben-amp-friends") is True
-
-
-def test_extract_city_from_row_address_components_canonical() -> None:
-    from local_pulse.public_runtime.utils.event_slug_matcher import extract_city_from_row
-
-    row = {
-        "venue_google_places_text": {
-            "addressComponents": [
-                {"types": ["locality"], "longText": "Lisbon"},
-            ]
-        }
-    }
-
-    assert extract_city_from_row(row, None) == "Lisbon"
-
-
-def test_extract_city_from_row_uses_address_string() -> None:
-    from local_pulse.public_runtime.utils.event_slug_matcher import extract_city_from_row
-
-    row = {
-        "venue_google_places_text": {"address": "123 Main St, 10115 Berlin"},
-    }
-
-    assert extract_city_from_row(row, None) == "Berlin"
 
 
 @pytest.mark.asyncio

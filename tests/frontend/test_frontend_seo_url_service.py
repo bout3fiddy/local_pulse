@@ -44,13 +44,12 @@ def test_build_event_path_from_detail_uses_location() -> None:
     assert build_event_path_from_detail(event_detail) == "/events/amsterdam/e/example-event--poster-1/"
 
 
-def test_build_event_path_from_search_blob_prefers_google_places_city() -> None:
+def test_build_event_path_from_search_blob_uses_venue_city() -> None:
     path = build_event_path_from_search_blob(
         poster_id="poster-1",
         search_blob={"title": "City Clash", "venue_city": "Den Haag"},
-        venue_google_places={"city": "The Hague"},
     )
-    assert path == "/events/the-hague/e/city-clash--poster-1/"
+    assert path == "/events/den-haag/e/city-clash--poster-1/"
 
 
 def test_build_event_path_from_search_blob_falls_back_to_address_city_segment() -> None:

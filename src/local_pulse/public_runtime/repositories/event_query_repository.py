@@ -498,8 +498,7 @@ LIMIT $3
                 p.file_path,
                 p.status,
                 p.search_blob,
-                p.enriched_at,
-                NULL AS venue_google_places_text
+                p.enriched_at
             FROM posters p
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.status IN ('enriched', 'compiled')
@@ -526,8 +525,7 @@ LIMIT $3
                 p.file_path,
                 p.status,
                 p.search_blob,
-                p.enriched_at,
-                NULL AS venue_google_places_text
+                p.enriched_at
             FROM posters p
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.poster_id::text LIKE $1 || '%'

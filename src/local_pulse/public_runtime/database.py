@@ -418,7 +418,6 @@ class Database(AsyncDatabaseFacade):
             SELECT
                 p.poster_id,
                 p.search_blob,
-                NULL AS venue_google_places_text,
                 COALESCE(
                     p.updated_at,
                     p.compiled_at,

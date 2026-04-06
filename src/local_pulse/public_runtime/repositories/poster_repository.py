@@ -24,8 +24,7 @@ class PosterRepository:
                 p.status,
                 p.published,
                 p.file_path,
-                p.search_blob,
-                NULL AS venue_google_places_text
+                p.search_blob
             FROM posters p
             WHERE poster_id = $1
             LIMIT $2

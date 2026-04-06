@@ -8,7 +8,6 @@ from urllib.parse import urljoin
 from local_pulse.public_runtime.config import get_settings
 from local_pulse.public_runtime.models import EventDetail
 from local_pulse.public_runtime.services.slug_service import create_slug
-from local_pulse.shared.locale_data import is_country_name
 
 settings = get_settings()
 LOCATION_WITH_COUNTRY_PARTS = 3
@@ -50,59 +49,6 @@ def normalize_city_slug_for_lookup(city_slug: str | None) -> str | None:
     return normalized or None
 
 
-def _city_from_address_components(components: list) -> str | None:
-    for component in components:
-        if not isinstance(component, Mapping):
-            continue
-        types = component.get("types")
-        if not isinstance(types, list) or "locality" not in types:
-            continue
-        value = component.get("longText")
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return None
-
-
-def _city_from_formatted_address(address: str) -> str | None:
-    parts = [part.strip() for part in address.split(",") if part.strip()]
-    for part in reversed(parts):
-        if is_country_name(part):
-            continue
-        slug = _slugify_city_candidate(part)
-        if slug:
-            return part
-    return None
-
-
-def _city_slug_from_google_places(google_places: Mapping[str, Any] | None) -> str | None:
-    if not isinstance(google_places, Mapping):
-        return None
-
-    city = google_places.get("city")
-    if isinstance(city, str) and city.strip():
-        city_slug = _slugify_city_candidate(city.strip())
-        if city_slug:
-            return city_slug
-
-    components = google_places.get("addressComponents")
-    if isinstance(components, list):
-        candidate = _city_from_address_components(components)
-        if candidate:
-            city_slug = _slugify_city_candidate(candidate)
-            if city_slug:
-                return city_slug
-
-    address = google_places.get("address")
-    if isinstance(address, str) and address.strip():
-        candidate = _city_from_formatted_address(address)
-        if candidate:
-            city_slug = _slugify_city_candidate(candidate)
-            if city_slug:
-                return city_slug
-
-    return None
-
-
 def _is_venue_location_segment(segment: str, venue_name: str | None) -> bool:
     if not venue_name:
         return False
@@ -139,15 +85,10 @@ def _city_slug_from_location(
 
 def _resolve_city_slug(
     *,
-    venue_google_places: Mapping[str, Any] | None,
     explicit_city: str | None = None,
     location: str | None = None,
     venue_name: str | None = None,
 ) -> str | None:
-    city_slug = _city_slug_from_google_places(venue_google_places)
-    if city_slug:
-        return city_slug
-
     if isinstance(explicit_city, str) and explicit_city.strip():
         city_slug = _slugify_city_candidate(explicit_city.strip())
         if city_slug:
@@ -160,13 +101,11 @@ def _build_event_path_components(
     *,
     title: str | None,
     poster_id: str,
-    venue_google_places: Mapping[str, Any] | None,
     explicit_city: str | None = None,
     location: str | None = None,
     venue_name: str | None = None,
 ) -> tuple[str | None, str]:
     city_slug = _resolve_city_slug(
-        venue_google_places=venue_google_places,
         explicit_city=explicit_city,
         location=location,
         venue_name=venue_name,
@@ -178,9 +117,9 @@ def _build_event_path_components(
 def get_city_slug_from_event_detail(event_detail: EventDetail) -> str | None:
     """Resolve city slug from event detail venue metadata."""
     location = event_detail.event.location if isinstance(event_detail.event.location, str) else None
-    explicit_city = event_detail.venue_city if isinstance(event_detail.venue_city, str) else None
+    raw_city = getattr(event_detail, "venue_city", None)
+    explicit_city = raw_city if isinstance(raw_city, str) else None
     return _resolve_city_slug(
-        venue_google_places=None,
         explicit_city=explicit_city,
         location=location,
     )
@@ -189,10 +128,9 @@ def get_city_slug_from_event_detail(event_detail: EventDetail) -> str | None:
 def get_city_slug_from_search_blob(
     *,
     search_blob: Mapping[str, Any] | None,
-    venue_google_places: Mapping[str, Any] | None = None,
 ) -> str | None:
     if not search_blob:
-        return _resolve_city_slug(venue_google_places=venue_google_places)
+        return None
 
     raw_venue_name = search_blob.get("venue_name")
     venue_name = (
@@ -203,7 +141,6 @@ def get_city_slug_from_search_blob(
     raw_city = search_blob.get("venue_city")
     explicit_city = raw_city if isinstance(raw_city, str) else None
     return _resolve_city_slug(
-        venue_google_places=venue_google_places,
         explicit_city=explicit_city,
         location=location_value,
         venue_name=venue_name,
@@ -228,10 +165,12 @@ def build_event_path(*, city_slug: str | None, event_slug: str) -> str:
 def build_event_path_from_detail(event_detail: EventDetail) -> str:
     """Build canonical event path from EventDetail model."""
     location = event_detail.event.location if isinstance(event_detail.event.location, str) else None
+    raw_city = getattr(event_detail, "venue_city", None)
+    explicit_city = raw_city if isinstance(raw_city, str) else None
     city_slug, event_slug = _build_event_path_components(
         title=event_detail.event.title,
         poster_id=event_detail.poster.poster_id,
-        venue_google_places=None,
+        explicit_city=explicit_city,
         location=location,
     )
     return build_event_path(city_slug=city_slug, event_slug=event_slug)
@@ -241,7 +180,6 @@ def build_event_path_from_search_blob(
     *,
     poster_id: str,
     search_blob: Mapping[str, Any] | None,
-    venue_google_places: Mapping[str, Any] | None = None,
 ) -> str:
     """Build canonical event path from poster/search_blob row data."""
     title: str | None = None
@@ -266,7 +204,6 @@ def build_event_path_from_search_blob(
     city_slug, event_slug = _build_event_path_components(
         title=title,
         poster_id=poster_id,
-        venue_google_places=venue_google_places,
         explicit_city=explicit_city,
         location=location,
         venue_name=venue_name,
