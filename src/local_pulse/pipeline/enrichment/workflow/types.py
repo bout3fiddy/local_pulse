@@ -6,13 +6,10 @@ from enum import Enum
 
 class SubjectType(str, Enum):
     POSTER = "poster"
-    POSTER_ENTITY = "poster_entity"
-    POSTER_ENTITY_PROVIDER = "poster_entity_provider"
 
 
 class MilestoneKey(str, Enum):
     PRE_ENRICHMENT = "pre_enrichment"
-    DEEP_ENRICHMENT = "deep_enrichment"
     COMPILED = "compiled"
 
 
@@ -23,20 +20,13 @@ class ArtifactKind(str, Enum):
     MODERATION_RESULT = "moderation_result"
     EVENT_SET = "event_set"
     CONTEXT_DOCUMENT = "context_document"
-    VENUE_RESOLUTION = "venue_resolution"
     PRE_ENRICHMENT_BUNDLE = "pre_enrichment_bundle"
-    ENTITY_CANDIDATE_SET = "entity_candidate_set"
-    PROVIDER_RESULT = "provider_result"
-    RESOLVED_ENTITY = "resolved_entity"
-    ENTITY_SET = "entity_set"
     COPYWRITER_OUTPUT = "copywriter_output"
 
 
 class CacheScope(str, Enum):
     NONE = "none"
     POSTER = "poster"
-    ENTITY = "entity"
-    PROVIDER = "provider"
 
 
 class SourceOfTruth(str, Enum):
@@ -72,15 +62,9 @@ class StepKey(str, Enum):
     RUN_MODERATION = "run_moderation"
     EXTRACT_EVENT_SET = "extract_event_set"
     BUILD_CONTEXT_DOCUMENT = "build_context_document"
-    RESOLVE_VENUE = "resolve_venue"
     ASSEMBLE_PRE_ENRICHMENT_BUNDLE = "assemble_pre_enrichment_bundle"
-    RANK_ENTITY_CANDIDATES = "rank_entity_candidates"
-    RUN_PROVIDER_RESULT = "run_provider_result"
-    MERGE_RESOLVED_ENTITY = "merge_resolved_entity"
-    ASSEMBLE_ENTITY_SET = "assemble_entity_set"
     RUN_COPYWRITER = "run_copywriter"
     PUBLISH_PRE_ENRICHMENT = "publish_pre_enrichment"
-    PUBLISH_DEEP_ENRICHMENT = "publish_deep_enrichment"
     PUBLISH_COMPILED = "publish_compiled"
 
 

@@ -5,11 +5,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from local_pulse.pipeline.enrichment.context.formatters import (
-    MAX_ENTITY_DESCRIPTION_CHARS,
     extract_external_context,
     format_pricing,
-    format_social_media_links,
-    format_venue_data,
 )
 from local_pulse.shared.entity_limits import MIN_DESCRIPTION_LENGTH
 from local_pulse.shared.entity_types import EntityType
@@ -25,7 +22,6 @@ class ContextDocumentInputs:
     user_provided_urls: list[str] | None
     location_hint: str | None
     extra_context: str | None
-    enriched_entities: list[dict[str, Any]] | None
     website_url: str | None
     ticketing_url: str | None
     event_page_content: str
@@ -71,7 +67,7 @@ EVENT_SUMMARY_EVENT_SECONDARY_DESCRIPTORS: tuple[SummaryFieldDescriptor, ...] = 
 def build_event_summary(inputs: ContextDocumentInputs) -> str:
     parts: list[str] = []
     events = inputs.events
-    entities = inputs.enriched_entities if inputs.enriched_entities else inputs.entities
+    entities = inputs.entities
 
     headliner_name = _select_headliner_name(entities, events)
     _append_summary_descriptors(
@@ -210,7 +206,7 @@ def build_event_page_details(inputs: ContextDocumentInputs) -> str:
 
 
 def build_entity_section(inputs: ContextDocumentInputs) -> str:
-    entity_list = inputs.enriched_entities if inputs.enriched_entities else inputs.entities
+    entity_list = inputs.entities
     if not entity_list:
         return ""
 
@@ -231,59 +227,12 @@ def _build_entity_line(
         bool(headliner_name) and name.strip().lower() == str(headliner_name).strip().lower()
     )
 
-    line = _format_entity_header(
-        name=name,
-        entity_type=entity_type,
-        confidence=confidence,
-        is_headliner=is_headliner,
-    )
-
-    description = _truncate_entity_description(entity)
-    if description:
-        line += f"\n  {description}"
-
-    line += format_social_media_links(_merge_entity_social_media_links(entity))
-
-    normalized = EntityType.normalize(entity_type)
-    if normalized.is_venue:
-        line += format_venue_data(entity.get("google_places", {}))
-
-    return line
-
-
-def _format_entity_header(
-    *,
-    name: str,
-    entity_type: str,
-    confidence: float,
-    is_headliner: bool,
-) -> str:
     headliner_tag = " [HEADLINER]" if is_headliner else ""
     line = f"- {name}{headliner_tag} ({entity_type}"
     if confidence > 0:
         line += f", {int(confidence * 100)}% confidence"
     line += ")"
     return line
-
-
-def _truncate_entity_description(entity: dict[str, Any]) -> str:
-    description = entity.get("description") or entity.get("biography", "")
-    if not description:
-        return ""
-    description_text = str(description)
-    if len(description_text) > MAX_ENTITY_DESCRIPTION_CHARS:
-        return description_text[:MAX_ENTITY_DESCRIPTION_CHARS] + "..."
-    return description_text
-
-
-def _merge_entity_social_media_links(entity: dict[str, Any]) -> dict[str, Any]:
-    social_media = (
-        entity.get("social_media", {}) if isinstance(entity.get("social_media"), dict) else {}
-    )
-    known_urls = entity.get("known_urls", {}) if isinstance(entity.get("known_urls"), dict) else {}
-    if known_urls:
-        return {**known_urls, **social_media}
-    return social_media
 
 
 def _select_headliner_name(

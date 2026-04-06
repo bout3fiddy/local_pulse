@@ -15,13 +15,10 @@ import {
 function stubDetail(
   overrides: {
     embed_urls?: EventDetail['event']['embed_urls'];
-    performers?: Partial<EventDetail['performers'][number]>[];
   } = {},
 ): EventDetail {
   return {
     event: { embed_urls: overrides.embed_urls ?? null },
-    performers: (overrides.performers ?? []) as EventDetail['performers'],
-    venue: null,
     poster: {} as EventDetail['poster'],
     poster_url: '',
     poster_media: [],
@@ -139,59 +136,16 @@ describe('extractEmbedUrls', () => {
     ]);
   });
 
-  it('falls back to performer Spotify when no event embeds', () => {
-    const detail = stubDetail({
-      performers: [
-        { spotify: { spotify_id: 'abc123' } },
-      ],
-    });
-    expect(extractEmbedUrls(detail)).toEqual([
-      'https://open.spotify.com/artist/abc123',
-    ]);
-  });
-
-  it('falls back to performer SoundCloud when no Spotify', () => {
-    const detail = stubDetail({
-      performers: [
-        { soundcloud: { url: 'https://soundcloud.com/artist-name' } },
-      ],
-    });
-    expect(extractEmbedUrls(detail)).toEqual([
-      'https://soundcloud.com/artist-name',
-    ]);
-  });
-
   it('returns empty array when no embeds exist', () => {
     const detail = stubDetail();
     expect(extractEmbedUrls(detail)).toEqual([]);
   });
 
-  it('skips unenriched performers and uses first enriched one', () => {
+  it('returns empty array when embed_urls is explicitly empty (no performer fallback)', () => {
     const detail = stubDetail({
-      performers: [
-        { spotify: null, soundcloud: null },
-        { spotify: { spotify_id: 'second' } },
-      ],
+      embed_urls: [],
     });
-    expect(extractEmbedUrls(detail)).toEqual([
-      'https://open.spotify.com/artist/second',
-    ]);
-  });
-
-  it('prefers spotify.url over constructed spotify_id URL', () => {
-    const detail = stubDetail({
-      performers: [
-        {
-          spotify: {
-            url: 'https://open.spotify.com/artist/fromUrl',
-            spotify_id: 'fromId',
-          },
-        },
-      ],
-    });
-    expect(extractEmbedUrls(detail)).toEqual([
-      'https://open.spotify.com/artist/fromUrl',
-    ]);
+    expect(extractEmbedUrls(detail)).toEqual([]);
   });
 });
 

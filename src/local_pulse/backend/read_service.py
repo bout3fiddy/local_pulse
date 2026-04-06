@@ -14,8 +14,6 @@ from local_pulse.public_runtime.services.serialization_service import serialize_
 AVAILABLE_DETAIL_SECTIONS = [
     "event",
     "poster",
-    "performers",
-    "venue",
     "media",
     "links",
 ]
@@ -85,8 +83,6 @@ class EventDetailSectionsView:
 
     event: dict[str, Any]
     poster: dict[str, Any]
-    performers: list[Any]
-    venue: dict[str, Any]
     media: list[Any]
     poster_url: str | None
 
@@ -96,8 +92,6 @@ class EventDetailSectionsView:
         return cls(
             event=as_mapping(serialized.get("event")),
             poster=as_mapping(serialized.get("poster")),
-            performers=as_sequence(serialized.get("performers")),
-            venue=as_mapping(serialized.get("venue")),
             media=as_sequence(serialized.get("poster_media")),
             poster_url=poster_url if isinstance(poster_url, str) else None,
         )
@@ -163,7 +157,6 @@ async def get_event_summary_payload(poster_id: str) -> dict[str, Any] | None:
         else None,
         "location": detail.event.location,
         "venue_city": extract_venue_city(detail_payload),
-        "performers": [performer.name for performer in detail.performers],
         "frontend_url": build_event_frontend_url_from_detail(detail),
     }
 
@@ -192,10 +185,6 @@ async def get_event_detail_payload(
             section_payload["event"] = sections_view.event
         elif section == "poster":
             section_payload["poster"] = sections_view.poster_section()
-        elif section == "performers":
-            section_payload["performers"] = sections_view.performers
-        elif section == "venue":
-            section_payload["venue"] = sections_view.venue
         elif section == "media":
             section_payload["media"] = sections_view.media
         elif section == "links":

@@ -1,9 +1,8 @@
 """Pipeline enrichment tuning constants.
 
-Owns SoundCloud, Google Places pricing, website scraper,
-entity enrichment, and overlap/naming constants used by the
-enrichment pipeline.  Imported by pipeline modules only — do not
-import into ingestion or MCP.
+Owns Spotify, SoundCloud, Google Places pricing, website scraper,
+and overlap/naming constants used by the enrichment pipeline.
+Imported by pipeline modules only — do not import into ingestion or MCP.
 """
 
 # ---------------------------------------------------------------------------
@@ -76,16 +75,11 @@ WEBSITE_SCRAPER_MIN_FACTS_FOR_SUMMARY = 3
 WEBSITE_SCRAPER_MAX_FACTS_FOR_SUMMARY = 10
 
 # ---------------------------------------------------------------------------
-# Entity enrichment
+# Enrichment versioning
 # ---------------------------------------------------------------------------
 
-ENTITY_CACHE_TTL_DAYS = 30
 DEFAULT_VENUE_CONFIDENCE = 0.95
-DEFAULT_ENTITY_CONFIDENCE = 0.9
-DEFAULT_ENRICHED_ENTITY_LIMIT = 5
-MAX_ENRICHED_ENTITY_LIMIT = 10
 ENRICHMENT_VERSION = "v3_deep_enrichment"
-ENTITY_ENRICHMENT_CONCURRENCY_LIMIT = 3
 # ---------------------------------------------------------------------------
 # Overlap / naming thresholds (entity matching)
 # ---------------------------------------------------------------------------

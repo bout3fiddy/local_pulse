@@ -14,7 +14,6 @@ from local_pulse.pipeline.enrichment.repositories.base_repository import (
 from local_pulse.pipeline.enrichment.repositories.copywriter_repository import CopywriterRepository
 from local_pulse.pipeline.enrichment.repositories.event_repository import EventRepository
 from local_pulse.pipeline.enrichment.repositories.poster_repository import PosterRepository
-from local_pulse.pipeline.enrichment.repositories.venue_repository import VenueRepository
 
 __all__ = [
     "BaseRepository",
@@ -22,5 +21,4 @@ __all__ = [
     "CopywriterRepository",
     "EventRepository",
     "PosterRepository",
-    "VenueRepository",
 ]

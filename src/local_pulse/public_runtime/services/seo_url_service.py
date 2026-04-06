@@ -176,17 +176,11 @@ def _build_event_path_components(
 
 
 def get_city_slug_from_event_detail(event_detail: EventDetail) -> str | None:
-    """Resolve city slug from venue metadata, with location fallback."""
-    venue = event_detail.venue
-    venue_google_places = (
-        venue.google_places if venue and isinstance(venue.google_places, dict) else None
-    )
-    venue_name = venue.name if venue and isinstance(venue.name, str) else None
+    """Resolve city slug from event location."""
     location = event_detail.event.location if isinstance(event_detail.event.location, str) else None
     return _resolve_city_slug(
-        venue_google_places=venue_google_places,
+        venue_google_places=None,
         location=location,
-        venue_name=venue_name,
     )
 
 
@@ -231,18 +225,12 @@ def build_event_path(*, city_slug: str | None, event_slug: str) -> str:
 
 def build_event_path_from_detail(event_detail: EventDetail) -> str:
     """Build canonical event path from EventDetail model."""
-    venue = event_detail.venue
-    venue_google_places = (
-        venue.google_places if venue and isinstance(venue.google_places, dict) else None
-    )
-    venue_name = venue.name if venue and isinstance(venue.name, str) else None
     location = event_detail.event.location if isinstance(event_detail.event.location, str) else None
     city_slug, event_slug = _build_event_path_components(
         title=event_detail.event.title,
         poster_id=event_detail.poster.poster_id,
-        venue_google_places=venue_google_places,
+        venue_google_places=None,
         location=location,
-        venue_name=venue_name,
     )
     return build_event_path(city_slug=city_slug, event_slug=event_slug)
 

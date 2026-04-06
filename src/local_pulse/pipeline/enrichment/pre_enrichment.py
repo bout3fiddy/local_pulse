@@ -46,7 +46,6 @@ from local_pulse.pipeline.enrichment.core.base_processor import BaseEnrichmentPr
 from local_pulse.pipeline.enrichment.protocols import (
     ContentModeratorProtocol,
     OrganizerAgentProcessorProtocol,
-    VenueEntityStoreRequest,
 )
 from local_pulse.pipeline.enrichment.scrapers.website_scraper import (
     ScrapeBatchResult,
@@ -57,7 +56,6 @@ from local_pulse.pipeline.enrichment.services.organizer_agent_storage import (
     OrganizerAgentStorage,
     OrganizerAgentStorageInput,
 )
-from local_pulse.pipeline.enrichment.services.venue_resolver import VenueResolver
 from local_pulse.shared.enrichment_constants import MIN_LIST_DISPLAY_LIMIT
 from local_pulse.shared.entity_types import PosterResultBase
 from local_pulse.shared.image_ingestor import ImageIngestor
@@ -123,7 +121,6 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         event_repo: "EventRepositoryProtocol | None" = None,
         organizer_processor: OrganizerAgentProcessorProtocol | None = None,
         content_moderator: ContentModeratorProtocol | None = None,
-        venue_resolver: VenueResolver | None = None,
         organizer_storage: OrganizerAgentStorage | None = None,
     ) -> None:
         """
@@ -140,7 +137,6 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         @param event_repo: Optional event repository (DIP)
         @param organizer_processor: Optional organizer agent processor (DIP)
         @param content_moderator: Optional content moderator (DIP)
-        @param venue_resolver: Optional venue resolver (DIP)
         @param organizer_storage: Optional organizer agent storage (DIP)
         """
         # DIP: Accept injected repositories or create defaults
@@ -171,11 +167,6 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         else:
             self.content_moderator = self._build_content_moderator()
 
-        if venue_resolver is not None:
-            self.venue_resolver: VenueResolver = venue_resolver
-        else:
-            self.venue_resolver = self._build_venue_resolver(db_pool, config)
-
         if organizer_storage is not None:
             self.organizer_storage: OrganizerAgentStorage = organizer_storage
         else:
@@ -200,25 +191,12 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
 
         return ContentModerator()
 
-    def _build_venue_resolver(
-        self,
-        db_pool: asyncpg.Pool,
-        config: WorkerConfig,
-    ) -> VenueResolver:
-        # Venue resolution is intentionally disabled (autocomplete-only workflow).
-        if config.google_places_api_key:
-            logger.info("Google Places key configured; venue resolution is disabled by design")
-        else:
-            logger.info("Google Places key not configured; venue resolution disabled")
-        return VenueResolver(db_pool)
-
     def _build_organizer_agent_storage(self, db_pool: asyncpg.Pool) -> OrganizerAgentStorage:
         return OrganizerAgentStorage(db_pool)
 
     def _log_startup_info(self, config: WorkerConfig) -> None:
         logger.info("🚀 Pre-Enrichment Processor initialized")
         logger.info(f"   Organizer agent model: {config.multimodal_model}")
-        logger.info("   Venue lookup: disabled (autocomplete-only workflow)")
 
     @property
     def stage_name(self) -> str:
@@ -323,7 +301,6 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             vision_result=organizer_result,
             scraped_content=scraped_content,
             event_page_content=event_page_content,
-            user_urls=scrape_context.user_urls,
         )
 
         organizer_result["vision_processing_time"] = organizer_processing_time
@@ -334,9 +311,6 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             vision_result=organizer_result,
             context_doc=context_doc,
             processing_time=time.time() - stage_start,
-            venue_entity=venue_entity,
-            venue_data=venue_data,
-            location_hint=metadata.get("location_hint"),
         )
 
         return PreEnrichmentResult(
@@ -354,7 +328,6 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         vision_result: dict[str, Any],
         scraped_content: str,
         event_page_content: str,
-        user_urls: list[str] | None,
     ) -> tuple[str, dict[str, Any] | None, dict[str, Any] | None]:
         context_doc = self._build_context_doc(
             vision_result=vision_result,
@@ -364,11 +337,6 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         )
 
         venue_entity, venue_data = await self._resolve_venue_pipeline(
-            entities=vision_result.get("entities", []),
-            location_hint=metadata.get("location_hint"),
-            poster_text=vision_result.get("poster_text", ""),
-            user_urls=user_urls,
-            website_url=metadata.get("website_url"),
             venue_data=metadata.get("venue_data"),
         )
 
@@ -493,7 +461,6 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
             user_provided_urls=metadata.get("user_provided_urls"),
             location_hint=metadata.get("location_hint"),
             extra_context=metadata.get("extra_context"),
-            enriched_entities=None,
             website_url=metadata.get("website_url"),
             ticketing_url=metadata.get("ticketing_url"),
             event_page_content=event_page_content,
@@ -509,9 +476,6 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
         vision_result: dict[str, Any],
         context_doc: str,
         processing_time: float,
-        venue_entity: dict[str, Any] | None,
-        venue_data: dict[str, Any] | None,
-        location_hint: str | None,
     ) -> None:
         logger.info("💾 Storing stage 2 results...")
         async with self.db_pool.acquire() as conn, conn.transaction():
@@ -520,17 +484,6 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
                 vision_result.get("events", []),
                 conn=conn,
             )
-
-            if venue_entity:
-                await self.venue_resolver.store_venue_entity(
-                    VenueEntityStoreRequest(
-                        poster_id=poster_id,
-                        venue_entity=venue_entity,
-                        venue_data=venue_data,
-                        location_hint=location_hint,
-                        conn=conn,
-                    )
-                )
 
             storage_input = OrganizerAgentStorageInput(
                 poster_id=poster_id,
@@ -646,36 +599,11 @@ class PreEnrichmentProcessor(BaseEnrichmentProcessor["PreEnrichmentResult"]):
 
     async def _resolve_venue_pipeline(
         self,
-        entities: list[dict[str, Any]],
-        location_hint: str | None,
-        poster_text: str,
-        user_urls: list[str] | None,
-        website_url: str | None,
+        *,
         venue_data: dict[str, Any] | None,
-    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-        """
-        Venue entity extraction pipeline (no external resolution).
-
-        Returns (venue_entity, venue_data) tuple.
-        """
-        venue_entity = self.venue_resolver.find_venue_entity(entities, location_hint, poster_text)
-
-        # Fallback: Try extracting from Instagram handles or URLs
-        if not venue_entity:
-            venue_entity = self.venue_resolver.extract_venue_from_fallbacks(
-                poster_text=poster_text,
-                user_urls=user_urls,
-                website_url=website_url,
-                location_hint=location_hint,
-            )
-            if venue_entity:
-                logger.info(f"🔄 Fallback venue extraction: {venue_entity['name']}")
-
-        # External venue resolution is disabled; rely on user-selected autocomplete data.
-        if venue_entity:
-            logger.info("🏢 Venue resolution skipped (autocomplete-only workflow)")
-
-        return venue_entity, venue_data
+    ) -> tuple[None, dict[str, Any] | None]:
+        """Return (None, venue_data) — entity-based venue resolution removed."""
+        return None, venue_data
 
     async def _handle_rejected_poster(
         self,

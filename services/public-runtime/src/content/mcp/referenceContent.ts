@@ -444,7 +444,6 @@ export const CLI_DRAFTS_EXAMPLE = `localpulse drafts --status ready --json`;
 export const CLI_EDIT_POINTS = [
   "Usage: `localpulse edit <poster_id>` — view all editable fields for a published event.",
   "`--set key=value` — update one or more fields. Repeat for multiple fields.",
-  "`--entity <entity_id> --set key=value` — update a specific performer or venue entity.",
   "Values are auto-parsed: `true`/`false` as boolean, `null` as null, `[...]`/`{...}` as JSON, everything else as string.",
   "`--json` — output structured JSON for programmatic use.",
   "All edit operations require a CLI token with `write` scope.",
@@ -478,12 +477,6 @@ export const CLI_EDIT_EVENT_FIELDS: CliEditField[] = [
   { field: "embed_urls", type: "object[]", constraint: "[{url, platform, context?}]" },
 ];
 
-export const CLI_EDIT_ENTITY_FIELDS: CliEditField[] = [
-  { field: "description", type: "string", constraint: "max 5000 chars" },
-  { field: "event_role", type: "string", constraint: "max 200 chars" },
-  { field: "social_media", type: "object", constraint: "{platform: url}" },
-];
-
 export const CLI_EDIT_EXAMPLES = {
   editable: `# View editable fields
 localpulse edit <poster_id>`,
@@ -498,6 +491,4 @@ localpulse edit <poster_id> --set title="New Name" --set is_cancelled=false
 
 # Set tags (JSON array)
 localpulse edit <poster_id> --set 'genre_tags=["techno","house"]'`,
-  patchEntity: `# Update an entity's role
-localpulse edit <poster_id> --entity <entity_id> --set event_role="headliner"`,
 } as const;

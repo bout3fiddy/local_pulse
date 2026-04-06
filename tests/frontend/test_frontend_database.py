@@ -334,13 +334,12 @@ async def test_get_sitemap_events_uses_latest_known_event_occurrence(
 
     await db.get_sitemap_events(limit=25, offset=5)
 
-    query, limit_arg, offset_arg, confidence_arg, cutoff_arg = conn.fetch.await_args.args
+    query, limit_arg, offset_arg, cutoff_arg = conn.fetch.await_args.args
     assert "event_datetimes" in query
     assert "latest_event_datetime" in query
-    assert "$4::timestamptz" in query
+    assert "$3::timestamptz" in query
     assert limit_arg == 25
     assert offset_arg == 5
-    assert confidence_arg == database_module.CONFIDENCE_THRESHOLD
     assert cutoff_arg == fixed_now - timedelta(days=EXPIRED_EVENT_GRACE_DAYS)
 
 
@@ -858,11 +857,9 @@ async def test_get_events_batch_limits_to_ten(monkeypatch: pytest.MonkeyPatch) -
         {"poster_id": str(i), "file_path": f"f{i}.jpg", "search_blob": {"title": f"T{i}"}}
         for i in range(12)
     ]
-    entity_rows: list[dict[str, Any]] = []
 
     event_queries = MagicMock()
     event_queries.fetch_poster_rows_batch = AsyncMock(return_value=poster_rows[:10])
-    event_queries.fetch_entity_rows_batch = AsyncMock(return_value=entity_rows)
     db._event_queries = event_queries
     poster_media_repo = MagicMock()
     poster_media_repo.fetch_for_posters = AsyncMock(return_value=[])
@@ -872,7 +869,6 @@ async def test_get_events_batch_limits_to_ten(monkeypatch: pytest.MonkeyPatch) -
         database_module,
         "build_event_detail_from_search_blob",
         lambda poster_row,
-        entity_rows,
         poster_url=None,
         poster_media=None: {"id": poster_row["poster_id"]},
     )
@@ -894,7 +890,6 @@ async def test_get_event_detail_uses_owner_fallback(monkeypatch: pytest.MonkeyPa
     event_queries.fetch_owner_poster_row = AsyncMock(
         return_value={"poster_id": POSTER_ID, "file_path": "p.jpg", "search_blob": {"title": "T"}}
     )
-    event_queries.fetch_entity_rows = AsyncMock(return_value=[])
     db._event_queries = event_queries
     poster_media_repo = MagicMock()
     poster_media_repo.fetch_for_poster = AsyncMock(return_value=[])
@@ -905,7 +900,6 @@ async def test_get_event_detail_uses_owner_fallback(monkeypatch: pytest.MonkeyPa
         database_module,
         "build_event_detail_from_search_blob",
         lambda poster_row,
-        entity_rows,
         poster_url=None,
         poster_media=None: {"id": poster_row["poster_id"]},
     )

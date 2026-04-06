@@ -2,7 +2,6 @@
 
 from local_pulse.pipeline.enrichment.workflow.types import (
     ArtifactKind,
-    CacheScope,
     MilestoneKey,
     ProjectionClassification,
     SourceOfTruth,
@@ -56,15 +55,6 @@ WORKFLOW_STEP_SEQUENCE: tuple[WorkflowStepDefinition, ...] = (
         dependency_steps=(StepKey.RUN_ORGANIZER_AGENT, StepKey.BUILD_SCRAPE_BUNDLE),
     ),
     WorkflowStepDefinition(
-        step_key=StepKey.RESOLVE_VENUE,
-        artifact_kind=ArtifactKind.VENUE_RESOLUTION,
-        subject_type=SubjectType.POSTER,
-        milestone_key=MilestoneKey.PRE_ENRICHMENT,
-        dependency_steps=(StepKey.RUN_ORGANIZER_AGENT, StepKey.BUILD_CONTEXT_DOCUMENT),
-        advisory_cache_allowed=False,
-        cache_scope=CacheScope.NONE,
-    ),
-    WorkflowStepDefinition(
         step_key=StepKey.ASSEMBLE_PRE_ENRICHMENT_BUNDLE,
         artifact_kind=ArtifactKind.PRE_ENRICHMENT_BUNDLE,
         subject_type=SubjectType.POSTER,
@@ -74,48 +64,14 @@ WORKFLOW_STEP_SEQUENCE: tuple[WorkflowStepDefinition, ...] = (
             StepKey.RUN_MODERATION,
             StepKey.EXTRACT_EVENT_SET,
             StepKey.BUILD_CONTEXT_DOCUMENT,
-            StepKey.RESOLVE_VENUE,
         ),
-    ),
-    WorkflowStepDefinition(
-        step_key=StepKey.RANK_ENTITY_CANDIDATES,
-        artifact_kind=ArtifactKind.ENTITY_CANDIDATE_SET,
-        subject_type=SubjectType.POSTER,
-        milestone_key=MilestoneKey.DEEP_ENRICHMENT,
-        dependency_steps=(StepKey.ASSEMBLE_PRE_ENRICHMENT_BUNDLE,),
-    ),
-    WorkflowStepDefinition(
-        step_key=StepKey.RUN_PROVIDER_RESULT,
-        artifact_kind=ArtifactKind.PROVIDER_RESULT,
-        subject_type=SubjectType.POSTER_ENTITY_PROVIDER,
-        milestone_key=MilestoneKey.DEEP_ENRICHMENT,
-        dependency_steps=(StepKey.RANK_ENTITY_CANDIDATES,),
-        source_of_truth=SourceOfTruth.ARTIFACT_GRAPH,
-        advisory_cache_allowed=True,
-        cache_scope=CacheScope.PROVIDER,
-        negative_cache_allowed=False,
-        notes=("Advisory cache can seed provider work but never bypass validation or merge.",),
-    ),
-    WorkflowStepDefinition(
-        step_key=StepKey.MERGE_RESOLVED_ENTITY,
-        artifact_kind=ArtifactKind.RESOLVED_ENTITY,
-        subject_type=SubjectType.POSTER_ENTITY,
-        milestone_key=MilestoneKey.DEEP_ENRICHMENT,
-        dependency_steps=(StepKey.RUN_PROVIDER_RESULT,),
-    ),
-    WorkflowStepDefinition(
-        step_key=StepKey.ASSEMBLE_ENTITY_SET,
-        artifact_kind=ArtifactKind.ENTITY_SET,
-        subject_type=SubjectType.POSTER,
-        milestone_key=MilestoneKey.DEEP_ENRICHMENT,
-        dependency_steps=(StepKey.MERGE_RESOLVED_ENTITY,),
     ),
     WorkflowStepDefinition(
         step_key=StepKey.RUN_COPYWRITER,
         artifact_kind=ArtifactKind.COPYWRITER_OUTPUT,
         subject_type=SubjectType.POSTER,
         milestone_key=MilestoneKey.COMPILED,
-        dependency_steps=(StepKey.BUILD_CONTEXT_DOCUMENT, StepKey.ASSEMBLE_ENTITY_SET),
+        dependency_steps=(StepKey.BUILD_CONTEXT_DOCUMENT,),
     ),
     WorkflowStepDefinition(
         step_key=StepKey.PUBLISH_PRE_ENRICHMENT,
@@ -123,15 +79,6 @@ WORKFLOW_STEP_SEQUENCE: tuple[WorkflowStepDefinition, ...] = (
         subject_type=SubjectType.POSTER,
         milestone_key=MilestoneKey.PRE_ENRICHMENT,
         dependency_steps=(StepKey.ASSEMBLE_PRE_ENRICHMENT_BUNDLE,),
-        source_of_truth=SourceOfTruth.PROJECTION_PUBLICATION,
-        produces_artifact=False,
-    ),
-    WorkflowStepDefinition(
-        step_key=StepKey.PUBLISH_DEEP_ENRICHMENT,
-        artifact_kind=ArtifactKind.ENTITY_SET,
-        subject_type=SubjectType.POSTER,
-        milestone_key=MilestoneKey.DEEP_ENRICHMENT,
-        dependency_steps=(StepKey.ASSEMBLE_ENTITY_SET,),
         source_of_truth=SourceOfTruth.PROJECTION_PUBLICATION,
         produces_artifact=False,
     ),
@@ -154,9 +101,7 @@ PROJECTION_CLASSIFICATIONS: tuple[ProjectionClassification, ...] = (
         table_name="vision_analysis", publication_step="publish_pre_enrichment"
     ),
     ProjectionClassification(table_name="events", publication_step="publish_compiled"),
-    ProjectionClassification(table_name="entities", publication_step="publish_compiled"),
     ProjectionClassification(table_name="posters", publication_step="publish_compiled"),
-    ProjectionClassification(table_name="entity_cache", publication_step="run_provider_result"),
 )
 
 

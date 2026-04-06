@@ -69,14 +69,12 @@ class GraphStepExecutor:
         dependency_artifacts: list[EnrichmentArtifact],
         computer: ArtifactComputer,
         semantic_inputs: dict[str, Any] | None = None,
-        provider_name: str | None = None,
         allow_reuse: bool = True,
     ) -> StepArtifactResult:
         step_definition = get_step_definition(step_key)
         step_revision_hash = compute_step_revision_hash(
             step_key,
             self._target_spec,
-            provider_name=provider_name,
             semantic_inputs=semantic_inputs,
         )
         dependency_fingerprint = self._dependency_fingerprint(dependency_artifacts)

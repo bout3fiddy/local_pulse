@@ -133,8 +133,6 @@ describe('createEventSummaryFromDetail', () => {
         is_series_instance: false,
         series_name: null,
       },
-      performers: [],
-      venue: null,
       poster_url: '/poster.jpg',
       poster_media: [
         {
@@ -199,8 +197,6 @@ describe('createEventSummaryFromDetail', () => {
         series_name: null,
         type_tags: ['live_music'],
       },
-      performers: [],
-      venue: null,
       poster_url: '/poster.jpg',
       poster_media: [],
     };
@@ -250,8 +246,6 @@ describe('createEventSummaryFromDetail', () => {
         series_name: null,
         type_tags: [],
       },
-      performers: [],
-      venue: null,
       poster_url: '/poster.jpg',
       poster_media: [],
     };

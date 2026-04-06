@@ -11,27 +11,19 @@ import { useParams, useNavigate, A } from "@solidjs/router";
 import type {
   EventDetail,
   EventSummary,
-  Entity,
   PosterMedia,
 } from "@/types/event";
 import {
   fetchEventDetail,
   fetchEventDetailBySlug,
   fetchEvents,
-  patchEntity,
-  addEntity,
-  removeEntity,
 } from "@/lib/api/events";
-import type { EntityPatchPayload } from "@/lib/api/events";
 import { getAccessToken, useAuth } from "@/stores/auth";
 import {
   createEventSummaryFromDetail,
   createEventPath,
   formatEventType,
 } from "@/utils/event";
-import { getInitials } from "@/utils/text";
-import { matchEmbedsByRole, matchEmbedsByHeadliner, matchEmbedsByFallback } from './eventPageEmbedUtils';
-import type { Embed } from './eventPageEmbedUtils';
 import { createCitySlug } from "@/utils/eventSlug";
 import { formatPricingPayload, CURRENCY_SYMBOLS } from "@/utils/pricing";
 import type { PricingPayload } from "@/utils/pricing";
@@ -51,7 +43,6 @@ import { shareEventLink } from "@/utils/share";
 import CalendarModal from "@/components/CalendarModal";
 import LikeButton from "@/components/LikeButton";
 import { ErrorMessage, Spinner } from "@/components/ui";
-import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { showError, showSuccess } from "@/lib/toast/runtime";
 import { checkCanEdit } from "@/lib/api";
 import { storeSignalValue } from "@/lib/storeSignalValue";
@@ -60,7 +51,6 @@ import {
   renderInlineMarkdown,
 } from "./eventPageRichText";
 import { formatEventTimeRange } from "./eventPageTime";
-import { resolveEntityDescription } from "./eventPageEntityDescription";
 import {
   SPOTIFY_URL_RE,
   SOUNDCLOUD_URL_RE,
@@ -69,11 +59,9 @@ import {
   buildSoundCloudEmbedUrl,
   buildYouTubeEmbedUrl,
   extractEmbedUrls,
-  extractSpotifyCanonicalUrl,
   detectEmbedPlatform,
   resolveToEmbedUrl,
   mergeEmbedsForSave,
-  probeSpotifyContent,
 } from "./eventPageEmbeds";
 import { useEventPageEditSession } from "./useEventPageEditSession";
 
@@ -98,49 +86,7 @@ function formatShortDate(datetime: string | null): string | null {
   return result || null;
 }
 
-// ---- Entity helpers ----
-
-function getEntityInitials(name: string): string {
-  return getInitials(name);
-}
-
-const SOUNDCLOUD_DEFAULT_AVATAR_RE = /sndcdn\.com\/images\/default_avatar/;
-
-function getEntityAvatarUrl(entity: Entity): string | null {
-  const spotify = entity.spotify?.images?.[0]?.url;
-  if (spotify) return spotify;
-  const sc = entity.soundcloud?.avatar_url;
-  if (sc && !SOUNDCLOUD_DEFAULT_AVATAR_RE.test(sc)) return sc;
-  return null;
-}
-
-/** Fetch Spotify oEmbed thumbnail URL (public endpoint, no auth). */
-async function fetchSpotifyOembedThumbnail(
-  spotifyUrl: string,
-  signal?: AbortSignal,
-): Promise<string | null> {
-  const canonical = extractSpotifyCanonicalUrl(spotifyUrl);
-  if (!canonical) return null;
-  try {
-    const res = await fetch(
-      `https://open.spotify.com/oembed?url=${encodeURIComponent(canonical)}`,
-      { signal },
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    return (data as { thumbnail_url?: string }).thumbnail_url ?? null;
-  } catch {
-    return null;
-  }
-}
-
-function getEntityLocation(entity: Entity): string | null {
-  const gp = entity.google_places;
-  if (!gp) return null;
-  if (gp.city && gp.country) return `${gp.city}, ${gp.country}`;
-  if (gp.city) return gp.city;
-  return gp.address ?? null;
-}
+// ---- Venue / URL helpers ----
 
 /** Build a Google Maps search URL from venue name + city. */
 function buildGoogleMapsSearchUrl(
@@ -149,40 +95,6 @@ function buildGoogleMapsSearchUrl(
 ): string {
   const q = city ? `${venueName}, ${city}` : venueName;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
-}
-
-function getEntityTypeLabel(entity: Entity): string {
-  return humanizeEntityRole(entity.event_role || entity.entity_type);
-}
-
-function humanizeEntityRole(role: string): string {
-  return role.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
-}
-
-function normalizeEntityRole(value: string): string {
-  return value.trim().toLowerCase().replace(/\s+/g, "_");
-}
-
-function getEntitySubtitle(entity: Entity, isVenue: boolean): string | null {
-  if (isVenue) return getEntityLocation(entity);
-  const desc = resolveEntityDescription(entity);
-  if (desc) return desc;
-  if (entity.event_role) {
-    return humanizeEntityRole(entity.event_role);
-  }
-  return null;
-}
-
-function applyEntityPatch(
-  entity: Entity,
-  patch: EntityPatchPayload | undefined,
-): Entity {
-  if (!patch) return entity;
-  return {
-    ...entity,
-    ...patch,
-    social_media: patch.social_media ?? entity.social_media,
-  };
 }
 
 const DANGEROUS_SCHEMES = ["javascript:", "data:", "vbscript:"];
@@ -194,34 +106,6 @@ function safeUrl(url: string): string | null {
   const lower = trimmed.toLowerCase().replace(/\s/g, "");
   if (DANGEROUS_SCHEMES.some((s) => lower.startsWith(s))) return null;
   return trimmed;
-}
-
-function getEntitySocialLinks(
-  entity: Entity,
-): Array<{ type: string; url: string }> {
-  const links: Array<{ type: string; url: string }> = [];
-  const push = (type: string, raw: string | undefined | null) => {
-    if (!raw) return;
-    const url = safeUrl(raw);
-    if (url) links.push({ type, url });
-  };
-  const sm = entity.social_media;
-  push("instagram", sm?.instagram);
-  push("spotify", entity.spotify?.url);
-  push("soundcloud", entity.soundcloud?.url);
-  push("youtube", sm?.youtube);
-  push("bandcamp", sm?.bandcamp);
-  push("facebook", sm?.facebook);
-  push("website", sm?.website);
-  if (!links.some((l) => l.type === "website"))
-    push("website", entity.google_places?.website);
-  // Maps link: simple Google Maps search with venue name + city
-  if (entity.google_places) {
-    const gp = entity.google_places;
-    const mapsUrl = buildGoogleMapsSearchUrl(gp.name ?? entity.name, gp.city);
-    links.push({ type: "maps", url: mapsUrl });
-  }
-  return links;
 }
 
 // ---- Tags from EventDetail ----
@@ -464,262 +348,6 @@ function ChevronRightIcon() {
   );
 }
 
-function ExternalLinkIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6" />
-      <polyline points="15 3 21 3 21 9" />
-      <line x1="10" y1="14" x2="21" y2="3" />
-    </svg>
-  );
-}
-
-function InstagramIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
-      <path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z" />
-      <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
-    </svg>
-  );
-}
-
-function SpotifyIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <circle cx="12" cy="12" r="10" />
-      <path d="M8 15c2.5-1 5.5-1 8 .5" />
-      <path d="M7 12.5c3-1.5 7-1.5 10 .5" />
-      <path d="M6 10c3.5-1.5 8.5-1.5 12 .5" />
-    </svg>
-  );
-}
-
-function SoundCloudIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <path d="M3 18v-4m3 4v-6m3 6v-8m3 8V8a4 4 0 014-4c1.5 0 2.8.8 3.5 2H20a2 2 0 010 4h-5v8" />
-    </svg>
-  );
-}
-
-function YouTubeIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <path d="M22.54 6.42a2.78 2.78 0 00-1.94-2C18.88 4 12 4 12 4s-6.88 0-8.6.46a2.78 2.78 0 00-1.94 2A29 29 0 001 11.75a29 29 0 00.46 5.33A2.78 2.78 0 003.4 19.1c1.72.46 8.6.46 8.6.46s6.88 0 8.6-.46a2.78 2.78 0 001.94-2 29 29 0 00.46-5.25 29 29 0 00-.46-5.43z" />
-      <polygon points="9.75 15.02 15.5 11.75 9.75 8.48 9.75 15.02" />
-    </svg>
-  );
-}
-
-function FacebookIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <path d="M18 2h-3a5 5 0 00-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 011-1h3z" />
-    </svg>
-  );
-}
-
-function GlobeIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <circle cx="12" cy="12" r="10" />
-      <line x1="2" y1="12" x2="22" y2="12" />
-      <path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z" />
-    </svg>
-  );
-}
-
-function entityLinkIcon(type: string) {
-  switch (type) {
-    case "instagram":
-      return <InstagramIcon />;
-    case "spotify":
-      return <SpotifyIcon />;
-    case "soundcloud":
-      return <SoundCloudIcon />;
-    case "youtube":
-      return <YouTubeIcon />;
-    case "facebook":
-      return <FacebookIcon />;
-    case "maps":
-      return <LocationIcon />;
-    case "bandcamp":
-      return <ExternalLinkIcon />;
-    case "website":
-    default:
-      return <GlobeIcon />;
-  }
-}
-
-function detectPlatformFromUrl(url: string): string {
-  const domain = url.toLowerCase();
-  if (domain.includes("instagram.com")) return "instagram";
-  if (domain.includes("spotify.com")) return "spotify";
-  if (domain.includes("soundcloud.com")) return "soundcloud";
-  if (domain.includes("youtube.com") || domain.includes("youtu.be"))
-    return "youtube";
-  if (domain.includes("bandcamp.com")) return "bandcamp";
-  if (domain.includes("facebook.com")) return "facebook";
-  if (domain.includes("tiktok.com")) return "tiktok";
-  if (domain.includes("twitter.com") || domain.includes("x.com"))
-    return "twitter";
-  return "website";
-}
-
-function entityLinkLabel(type: string): string {
-  switch (type) {
-    case "instagram":
-      return "Instagram";
-    case "spotify":
-      return "Spotify";
-    case "soundcloud":
-      return "SoundCloud";
-    case "youtube":
-      return "YouTube";
-    case "facebook":
-      return "Facebook";
-    case "bandcamp":
-      return "Bandcamp";
-    case "maps":
-      return "Directions";
-    case "website":
-    default:
-      return "Website";
-  }
-}
-
-// ---- Entity Row ----
-
-/** Deterministic color from entity name for avatar background. */
-function entityAvatarColor(name: string): string {
-  const colors = [
-    "#2D5A3D",
-    "#4A3B6B",
-    "#6B3A3A",
-    "#3A5A6B",
-    "#5A4A2D",
-    "#3D5A4A",
-    "#5A3A5A",
-  ];
-  const hash = name
-    .split("")
-    .reduce((acc, c) => ((acc << 5) - acc + c.charCodeAt(0)) | 0, 0);
-  return colors[Math.abs(hash) % colors.length];
-}
-
-function EntityRow(props: {
-  entity: Entity;
-  isVenue?: boolean;
-  oembedAvatarUrl?: string | null;
-  onClick?: () => void;
-}) {
-  const avatarUrl = () =>
-    getEntityAvatarUrl(props.entity) ?? props.oembedAvatarUrl ?? null;
-  const subtitle = () => getEntitySubtitle(props.entity, !!props.isVenue);
-  const typeLabel = () => getEntityTypeLabel(props.entity);
-  const links = () => getEntitySocialLinks(props.entity);
-  const isRound = () => !props.isVenue;
-
-  return (
-    <div class="event-page-entity-row" onClick={() => props.onClick?.()}>
-      <div
-        class="event-page-entity-avatar"
-        classList={{ "event-page-entity-avatar--round": isRound() }}
-        style={
-          !avatarUrl() && !props.isVenue
-            ? { background: entityAvatarColor(props.entity.name) }
-            : undefined
-        }
-      >
-        <Show
-          when={avatarUrl()}
-          fallback={getEntityInitials(props.entity.name)}
-        >
-          <img src={avatarUrl()!} alt={props.entity.name} loading="lazy" />
-        </Show>
-      </div>
-      <div class="event-page-entity-info">
-        <div class="event-page-entity-name-row">
-          <span class="event-page-entity-name">{props.entity.name}</span>
-          <span class="event-page-entity-type">{typeLabel()}</span>
-        </div>
-        <Show when={subtitle()}>
-          <span class="event-page-entity-subtitle">{subtitle()}</span>
-        </Show>
-      </div>
-      <div class="event-page-entity-actions">
-        <For each={links()}>
-          {(link) => (
-            <a
-              class="event-page-entity-action"
-              href={link.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={entityLinkLabel(link.type)}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {entityLinkIcon(link.type)}
-            </a>
-          )}
-        </For>
-      </div>
-      <div class="event-page-entity-chevron">
-        <ChevronRightIcon />
-      </div>
-    </div>
-  );
-}
-
 /** Paste as plain text in contentEditable fields. */
 function handlePlainTextPaste(e: ClipboardEvent) {
   e.preventDefault();
@@ -747,835 +375,6 @@ function handlePlainTextDrop(e: DragEvent) {
   }
 }
 
-// ---- Entity Sheet (expanded entity detail) ----
-
-function EntitySheet(props: {
-  entity: Entity;
-  isVenue?: boolean;
-  isEditing?: boolean;
-  isCreating?: boolean;
-  onClose: () => void;
-  onEntityPatch?: (
-    entityId: string | number,
-    patch: {
-      description?: string;
-      event_role?: string;
-      social_media?: Record<string, string>;
-      spotify?: Record<string, unknown> | null;
-      soundcloud?: Record<string, unknown> | null;
-    },
-  ) => void;
-  onCreate?: (
-    name: string,
-    entityType: string,
-    opts?: { description?: string },
-  ) => Promise<void>;
-  relatedEvents?: EventSummary[];
-  onEntityRefClick?: (e: MouseEvent) => void;
-  onEntityRefKeyDown?: (e: KeyboardEvent) => void;
-  /** Event-level embed URLs matched to this entity (fallback when entity enrichment is incomplete). */
-  eventEmbedUrls?: Array<{ url: string; platform: string; context?: string }>;
-  oembedAvatarUrl?: string | null;
-  /** Whether the embed was removed in a previous sheet session (persisted by parent). */
-  embedRemoved?: boolean;
-  /** Notify parent that the embed was removed (persists across sheet open/close). */
-  onEmbedRemoved?: () => void;
-}) {
-  const location = () => getEntityLocation(props.entity);
-  const typeLabel = () => getEntityTypeLabel(props.entity);
-  const links = () => getEntitySocialLinks(props.entity);
-  const description = () => resolveEntityDescription(props.entity);
-  const editableRole = () =>
-    props.entity.event_role
-      ? humanizeEntityRole(props.entity.event_role)
-      : typeLabel();
-  const upcomingLabel = () => `Upcoming at ${props.entity.name}`;
-
-  // Create mode state
-  const ENTITY_TYPES = [
-    "Artist",
-    "DJ",
-    "Band",
-    "Venue",
-    "Speaker",
-    "Org",
-  ] as const;
-  const ENTITY_TYPE_MAP: Record<string, string> = { Org: "Organization" };
-  const NAME_PLACEHOLDER_MAP: Record<string, string> = {
-    Artist: "Artist name",
-    DJ: "DJ name",
-    Band: "Band name",
-    Venue: "Venue name",
-    Speaker: "Speaker name",
-    Org: "Organization name",
-  };
-  const [selectedType, setSelectedType] = createSignal(
-    props.entity.entity_type || "Artist",
-  );
-  const [typeDropdownOpen, setTypeDropdownOpen] = createSignal(false);
-  let dropdownRef: HTMLDivElement | undefined;
-
-  // Close dropdown on outside click
-  createEffect(() => {
-    if (!typeDropdownOpen()) return;
-    const handleClick = (e: MouseEvent) => {
-      if (dropdownRef && !dropdownRef.contains(e.target as Node)) {
-        setTypeDropdownOpen(false);
-      }
-    };
-    document.addEventListener("click", handleClick, true);
-    onCleanup(() => document.removeEventListener("click", handleClick, true));
-  });
-
-  const [creating, setCreating] = createSignal(false);
-  const [createDescription, setCreateDescription] = createSignal("");
-  const [createLinks, setCreateLinks] = createSignal<
-    Array<{ platform: string; url: string }>
-  >([]);
-  const [showLinkInput, setShowLinkInput] = createSignal(false);
-  let nameRef: HTMLElement | undefined;
-
-  // Local edit state for social links
-  const [editedLinks, setEditedLinks] = createSignal<Record<
-    string,
-    string
-  > | null>(null);
-  const currentSocialMedia = () =>
-    editedLinks() ?? props.entity.social_media ?? {};
-  const editableDescription = () =>
-    props.entity.description ?? description() ?? "";
-  const [addingLink, setAddingLink] = createSignal(false);
-  // Entity embed edit state: null = use live data, object = overridden.
-  // Restore previous removal from parent-persisted flag so the embed
-  // stays hidden when the sheet is closed and reopened.
-  const [embedOverride, setEmbedOverride] = createSignal<{
-    removed: boolean;
-    url?: string;
-    platform?: string;
-  } | null>(props.embedRemoved ? { removed: true } : null);
-  const [embedEditing, setEmbedEditing] = createSignal(false);
-  const [embedInputValue, setEmbedInputValue] = createSignal("");
-  const [embedInputError, setEmbedInputError] = createSignal<string | null>(null);
-  let originalRoleRef = "";
-  let originalEntityDescRef = "";
-
-  const saveSocialLinks = (links: Record<string, string>) => {
-    if (props.onEntityPatch) {
-      props.onEntityPatch(props.entity.entity_id, { social_media: links });
-    }
-  };
-
-  function handleEntityEmbedRemove() {
-    // Determine which embed is active BEFORE setting the override,
-    // since setEmbedOverride synchronously invalidates spotifyEmbedUrl().
-    const activeEmbed = spotifyEmbedUrl() ? "spotify" : "soundcloud";
-    setEmbedOverride({ removed: true });
-    // Persist removal in parent so it survives sheet close/reopen.
-    props.onEmbedRemoved?.();
-    // Only patch entity enrichment if the embed is entity-owned, not from
-    // event-level fallback (eventEmbedUrls). Patching event-level data via
-    // entity fields is a no-op that reverts after refetch.
-    const hasOwnEmbed = activeEmbed === "spotify"
-      ? !!(props.entity.spotify?.url || props.entity.spotify?.spotify_id)
-      : !!props.entity.soundcloud?.url;
-    if (!hasOwnEmbed) return;
-    if (activeEmbed === "spotify") {
-      props.onEntityPatch?.(props.entity.entity_id, { spotify: {} });
-    } else {
-      props.onEntityPatch?.(props.entity.entity_id, { soundcloud: {} });
-    }
-  }
-
-  function handleEntityEmbedApply() {
-    const val = embedInputValue().trim();
-    if (!val) return;
-    const resolved = resolveToEmbedUrl(val);
-    if (!resolved) {
-      setEmbedInputError("Not a valid Spotify, SoundCloud, or YouTube URL");
-      return;
-    }
-    if (resolved.platform === "youtube") {
-      setEmbedInputError("YouTube embeds are not supported for artist profiles");
-      return;
-    }
-    setEmbedOverride({ removed: false, url: val, platform: resolved.platform });
-    setEmbedEditing(false);
-    setEmbedInputValue("");
-    setEmbedInputError(null);
-    // Patch the entity's enrichment field with the new URL
-    if (resolved.platform === "spotify") {
-      props.onEntityPatch?.(props.entity.entity_id, {
-        spotify: { url: val },
-        soundcloud: {},
-      });
-    } else {
-      props.onEntityPatch?.(props.entity.entity_id, {
-        soundcloud: { url: val },
-        spotify: {},
-      });
-    }
-  }
-
-  function handleEntityEmbedCancel() {
-    setEmbedEditing(false);
-    setEmbedInputValue("");
-    setEmbedInputError(null);
-  }
-
-  const spotifyEmbedUrl = () => {
-    const override = embedOverride();
-    if (override) {
-      if (override.removed) return null;
-      if (override.platform === "spotify" && override.url)
-        return buildSpotifyEmbedUrl(override.url);
-      if (override.platform && override.platform !== "spotify") return null;
-    }
-    const spotify = props.entity.spotify;
-    if (spotify) {
-      if (spotify.url) {
-        const embed = buildSpotifyEmbedUrl(spotify.url);
-        if (embed) return embed;
-      }
-      if (spotify.spotify_id) {
-        const embed = buildSpotifyEmbedUrl(
-          `https://open.spotify.com/artist/${spotify.spotify_id}`,
-        );
-        if (embed) return embed;
-      }
-    }
-    return null;
-  };
-
-  const soundcloudEmbedUrl = () => {
-    const override = embedOverride();
-    if (override) {
-      if (override.removed) return null;
-      if (override.platform === "soundcloud" && override.url)
-        return buildSoundCloudEmbedUrl(override.url);
-      if (override.platform && override.platform !== "soundcloud") return null;
-    }
-    const sc = props.entity.soundcloud;
-    if (sc?.url) {
-      const embed = buildSoundCloudEmbedUrl(sc.url);
-      if (embed) return embed;
-    }
-    return null;
-  };
-
-  // Spotify content probe: detect empty artists and prefer SoundCloud
-  const [spotifyHasTracks, setSpotifyHasTracks] = createSignal<boolean | undefined>(undefined);
-
-  createEffect(() => {
-    const spotifyUrl = spotifyEmbedUrl();
-    const scUrl = soundcloudEmbedUrl();
-    if (!spotifyUrl || !scUrl) return; // only probe when both exist
-    const match = spotifyUrl.match(/embed\/(artist|track|album)\/([a-zA-Z0-9]+)/);
-    if (!match) return;
-    probeSpotifyContent(`spotify:${match[1]}:${match[2]}`).then(setSpotifyHasTracks);
-  });
-
-  const effectiveEmbedSrc = () => {
-    const spotify = spotifyEmbedUrl();
-    const soundcloud = soundcloudEmbedUrl();
-    if (!spotify) return soundcloud ?? null;
-    if (!soundcloud) return spotify;
-    // Both exist — prefer Spotify if it has tracks, SoundCloud otherwise
-    const hasTracks = spotifyHasTracks();
-    if (hasTracks === undefined) return spotify; // show Spotify while probing
-    return hasTracks ? spotify : soundcloud;
-  };
-
-  const effectiveEmbedHeight = () => {
-    const src = effectiveEmbedSrc();
-    if (!src) return "0";
-    return src.includes("spotify.com") ? "152" : "166";
-  };
-
-  // Lock background scroll while sheet is open
-  const prevOverflow = document.body.style.overflow;
-  document.body.style.overflow = "hidden";
-  onCleanup(() => {
-    document.body.style.overflow = prevOverflow;
-  });
-
-  const handleOverlayClick = (e: MouseEvent) => {
-    if (e.target === e.currentTarget) props.onClose();
-  };
-
-  return (
-    <div class="entity-sheet-overlay" onClick={handleOverlayClick}>
-      <div class="entity-sheet">
-        {/* Header */}
-        <div class="entity-sheet-header">
-          <Show
-            when={!props.isCreating}
-            fallback={
-              <div class="entity-sheet-type-dropdown-wrap" ref={dropdownRef}>
-                <button
-                  type="button"
-                  class="entity-sheet-type-trigger entity-sheet-type"
-                  aria-expanded={typeDropdownOpen()}
-                  onClick={() => setTypeDropdownOpen((v) => !v)}
-                >
-                  {ENTITY_TYPE_MAP[selectedType()] ?? selectedType()}
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.5"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <polyline points="6 9 12 15 18 9" />
-                  </svg>
-                </button>
-                <Show when={typeDropdownOpen()}>
-                  <div class="entity-sheet-type-dropdown">
-                    <For each={ENTITY_TYPES}>
-                      {(t) => (
-                        <button
-                          type="button"
-                          class="entity-sheet-type-option"
-                          classList={{
-                            "entity-sheet-type-option--active":
-                              selectedType() === t,
-                          }}
-                          onClick={() => {
-                            setSelectedType(t);
-                            setTypeDropdownOpen(false);
-                          }}
-                        >
-                          {ENTITY_TYPE_MAP[t] ?? t}
-                        </button>
-                      )}
-                    </For>
-                  </div>
-                </Show>
-              </div>
-            }
-          >
-            <span
-              class="entity-sheet-type"
-              contentEditable={!!props.isEditing}
-              classList={{ "event-page-editable": !!props.isEditing }}
-              data-placeholder="Role"
-              onPaste={handlePlainTextPaste}
-              onDrop={handlePlainTextDrop}
-              onFocus={(e) => {
-                originalRoleRef = e.currentTarget.textContent ?? "";
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  e.currentTarget.blur();
-                }
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  e.currentTarget.textContent = originalRoleRef;
-                  e.currentTarget.blur();
-                }
-              }}
-              onBlur={(e) => {
-                if (props.isEditing && props.onEntityPatch) {
-                  const normalizedRole = normalizeEntityRole(
-                    e.currentTarget.textContent ?? "",
-                  );
-                  const currentRole = props.entity.event_role ?? "";
-                  const defaultRole = normalizeEntityRole(typeLabel());
-                  if (!normalizedRole || normalizedRole === currentRole) return;
-                  if (!currentRole && normalizedRole === defaultRole) return;
-                  props.onEntityPatch(props.entity.entity_id, {
-                    event_role: normalizedRole,
-                  });
-                }
-              }}
-            >
-              {editableRole()}
-            </span>
-          </Show>
-          <button
-            type="button"
-            class="entity-sheet-close"
-            onClick={props.onClose}
-            aria-label="Close"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <line x1="18" y1="6" x2="6" y2="18" />
-              <line x1="6" y1="6" x2="18" y2="18" />
-            </svg>
-          </button>
-        </div>
-
-        {/* Info */}
-        <div class="entity-sheet-info">
-          <Show
-            when={props.isCreating}
-            fallback={<h2 class="entity-sheet-name">{props.entity.name}</h2>}
-          >
-            <h2
-              ref={(el) => {
-                nameRef = el;
-                el.textContent = "";
-                setTimeout(() => el.focus(), 50);
-              }}
-              class="entity-sheet-name entity-sheet-name--create"
-              contentEditable={true}
-              data-placeholder={
-                NAME_PLACEHOLDER_MAP[selectedType()] ?? `${selectedType()} name`
-              }
-              onPaste={handlePlainTextPaste}
-              onDrop={handlePlainTextDrop}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  e.currentTarget.blur();
-                }
-              }}
-            />
-          </Show>
-          <Show when={location()}>
-            <div class="entity-sheet-location">
-              <LocationIcon />
-              <span>{location()}</span>
-            </div>
-          </Show>
-          <Show when={description() || props.isEditing || props.isCreating}>
-            <Show
-              when={props.isEditing}
-              fallback={
-                <div
-                  class="entity-sheet-description"
-                  onClick={props.onEntityRefClick}
-                  onKeyDown={props.onEntityRefKeyDown}
-                >
-                  <For each={description()!.split("\n\n")}>
-                    {(para) => <p innerHTML={renderInlineMarkdown(para)} />}
-                  </For>
-                </div>
-              }
-            >
-              <div
-                ref={(el) => {
-                  el.innerText = editableDescription();
-                  originalEntityDescRef = el.innerText;
-                }}
-                class="entity-sheet-description entity-sheet-description-editable"
-                contentEditable={true}
-                data-placeholder="Add a description..."
-                onPaste={handlePlainTextPaste}
-                onDrop={handlePlainTextDrop}
-                onFocus={(e) => {
-                  originalEntityDescRef = e.currentTarget.innerText;
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    e.currentTarget.innerText = originalEntityDescRef;
-                    e.currentTarget.blur();
-                  }
-                }}
-                onBlur={(e) => {
-                  const text = e.currentTarget.innerText.trim();
-                  if (text === originalEntityDescRef.trim()) return;
-                  if (props.isCreating) {
-                    setCreateDescription(text);
-                  } else {
-                    props.onEntityPatch?.(props.entity.entity_id, {
-                      description: text,
-                    });
-                  }
-                }}
-              />
-            </Show>
-          </Show>
-        </div>
-
-        {/* Social action buttons / editable links */}
-        <Show
-          when={props.isCreating}
-          fallback={
-            <Show
-              when={props.isEditing}
-              fallback={
-                <Show when={links().length > 0}>
-                  <div class="entity-sheet-actions">
-                    <For each={links()}>
-                      {(link) => (
-                        <a
-                          class="entity-sheet-action-btn"
-                          href={link.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {entityLinkIcon(link.type)}
-                          <span>{entityLinkLabel(link.type)}</span>
-                        </a>
-                      )}
-                    </For>
-                  </div>
-                </Show>
-              }
-            >
-              <div class="entity-sheet-links-editor">
-                <span class="entity-sheet-links-label">Social Links</span>
-                <For each={Object.entries(currentSocialMedia())}>
-                  {([key, url]) => (
-                    <div class="entity-sheet-link-row">
-                      <span class="entity-sheet-link-key">{key}</span>
-                      <input
-                        type="url"
-                        class="entity-sheet-link-input"
-                        value={url}
-                        onBlur={(e) => {
-                          const updated = {
-                            ...currentSocialMedia(),
-                            [key]: e.currentTarget.value,
-                          };
-                          if (!e.currentTarget.value) delete updated[key];
-                          setEditedLinks(updated);
-                          saveSocialLinks(updated);
-                        }}
-                      />
-                      <button
-                        type="button"
-                        class="entity-sheet-link-remove"
-                        onClick={() => {
-                          const updated = { ...currentSocialMedia() };
-                          delete updated[key];
-                          setEditedLinks(updated);
-                          saveSocialLinks(updated);
-                        }}
-                      >
-                        &times;
-                      </button>
-                    </div>
-                  )}
-                </For>
-                <Show
-                  when={addingLink()}
-                  fallback={
-                    <button
-                      type="button"
-                      class="entity-sheet-action-btn"
-                      onClick={() => setAddingLink(true)}
-                    >
-                      + Add link
-                    </button>
-                  }
-                >
-                  <form
-                    class="entity-sheet-add-link-form"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const data = new FormData(e.currentTarget);
-                      const key = (data.get("key") as string)
-                        ?.trim()
-                        .toLowerCase();
-                      const url = (data.get("url") as string)?.trim();
-                      if (key && url) {
-                        const updated = { ...currentSocialMedia(), [key]: url };
-                        setEditedLinks(updated);
-                        saveSocialLinks(updated);
-                      }
-                      setAddingLink(false);
-                    }}
-                  >
-                    <input
-                      name="key"
-                      type="text"
-                      class="entity-sheet-link-input"
-                      placeholder="Type (e.g. instagram)"
-                      autofocus
-                      onKeyDown={(e) => {
-                        if (e.key === "Escape") {
-                          e.preventDefault();
-                          setAddingLink(false);
-                        }
-                      }}
-                    />
-                    <input
-                      name="url"
-                      type="url"
-                      class="entity-sheet-link-input"
-                      placeholder="https://…"
-                      onKeyDown={(e) => {
-                        if (e.key === "Escape") {
-                          e.preventDefault();
-                          setAddingLink(false);
-                        }
-                      }}
-                    />
-                    <div class="entity-sheet-add-link-buttons">
-                      <button type="submit" class="entity-sheet-action-btn">
-                        Add
-                      </button>
-                      <button
-                        type="button"
-                        class="entity-sheet-action-btn"
-                        onClick={() => setAddingLink(false)}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </form>
-                </Show>
-              </div>
-            </Show>
-          }
-        >
-          {/* Create mode: simplified URL-only link input */}
-          <div class="entity-sheet-links-editor">
-            <span class="entity-sheet-links-label">Links</span>
-            <For each={createLinks()}>
-              {(link) => (
-                <div class="entity-sheet-link-row">
-                  {entityLinkIcon(link.platform)}
-                  <span class="entity-sheet-link-key">
-                    {entityLinkLabel(link.platform)}
-                  </span>
-                </div>
-              )}
-            </For>
-            <Show
-              when={showLinkInput()}
-              fallback={
-                <button
-                  type="button"
-                  class="entity-sheet-action-btn"
-                  style="border-bottom: 1px solid rgba(31,24,20,0.08); border-radius: 0; box-shadow: none; padding-left: 0;"
-                  onClick={() => setShowLinkInput(true)}
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    style="width:14px;height:14px"
-                  >
-                    <line x1="12" y1="5" x2="12" y2="19" />
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                  </svg>
-                  <span>Add a link</span>
-                </button>
-              }
-            >
-              <input
-                type="url"
-                class="entity-sheet-link-input"
-                placeholder="Paste a link..."
-                autofocus
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    const url = e.currentTarget.value.trim();
-                    if (url) {
-                      const platform = detectPlatformFromUrl(url);
-                      setCreateLinks((prev) => [...prev, { platform, url }]);
-                      e.currentTarget.value = "";
-                    }
-                  }
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    setShowLinkInput(false);
-                  }
-                }}
-                onBlur={(e) => {
-                  const url = e.currentTarget.value.trim();
-                  if (url) {
-                    const platform = detectPlatformFromUrl(url);
-                    setCreateLinks((prev) => [...prev, { platform, url }]);
-                  }
-                  setShowLinkInput(false);
-                }}
-              />
-            </Show>
-          </div>
-        </Show>
-
-        {/* Spotify / SoundCloud embed */}
-        <Show when={effectiveEmbedSrc()}>
-          {(_) => {
-            const embedSrc = effectiveEmbedSrc;
-            const embedHeight = effectiveEmbedHeight;
-            return (
-              <div class="entity-sheet-embed" classList={{ "event-page-embed-shell": !!props.isEditing }}>
-                <Show when={props.isEditing && !embedEditing()}>
-                  <div class="event-page-embed-toolbar">
-                    <button
-                      type="button"
-                      class="event-page-embed-btn"
-                      onClick={() => {
-                        setEmbedEditing(true);
-                        setEmbedInputError(null);
-                      }}
-                    >
-                      Change
-                    </button>
-                    <button
-                      type="button"
-                      class="event-page-embed-btn event-page-embed-btn--danger"
-                      onClick={handleEntityEmbedRemove}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </Show>
-                <iframe
-                  src={embedSrc()!}
-                  width="100%"
-                  height={embedHeight()}
-                  allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-                  loading="lazy"
-                  style="border-radius: 12px; border: 0;"
-                />
-                <Show when={props.isEditing && embedEditing()}>
-                  <div class="event-page-embed-url-input">
-                    <div>
-                      <input
-                        type="text"
-                        placeholder="Paste Spotify, SoundCloud, or YouTube URL..."
-                        value={embedInputValue()}
-                        onInput={(e) => {
-                          setEmbedInputValue(e.currentTarget.value);
-                          setEmbedInputError(null);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Escape") {
-                            e.stopPropagation();
-                            handleEntityEmbedCancel();
-                          }
-                          if (e.key === "Enter") handleEntityEmbedApply();
-                        }}
-                        style="width: 100%; height: 24px; padding: 0 8px; border: 1px solid rgba(139, 69, 19, 0.15); border-radius: 4px; font-size: 10px; outline: none; background: transparent; box-sizing: border-box;"
-                        ref={(el) => setTimeout(() => el.focus(), 0)}
-                      />
-                      <Show when={embedInputError()}>
-                        <div style="color: #993006; font-size: 12px; margin-top: 4px;">
-                          {embedInputError()}
-                        </div>
-                      </Show>
-                    </div>
-                    <div class="event-page-embed-url-actions">
-                      <button
-                        type="button"
-                        class="event-page-btn-primary"
-                        style="height: 24px; padding: 0 10px; font-size: 10px;"
-                        onClick={handleEntityEmbedApply}
-                      >
-                        Apply
-                      </button>
-                      <button
-                        type="button"
-                        class="event-page-btn-secondary"
-                        style="height: 24px; padding: 0 10px; font-size: 10px;"
-                        onClick={handleEntityEmbedCancel}
-                      >
-                        <span>Cancel</span>
-                      </button>
-                    </div>
-                  </div>
-                </Show>
-              </div>
-            );
-          }}
-        </Show>
-
-        {/* Upcoming events at this venue */}
-        <Show
-          when={
-            props.isVenue &&
-            props.relatedEvents &&
-            props.relatedEvents.length > 0
-          }
-        >
-          <div class="entity-sheet-upcoming">
-            <span class="entity-sheet-upcoming-label">{upcomingLabel()}</span>
-            <For each={props.relatedEvents}>
-              {(ev) => (
-                <A class="entity-sheet-event-row" href={createEventPath(ev)} onClick={props.onClose}>
-                  <div class="entity-sheet-date-badge">
-                    <DateBadge
-                      datetime={ev.event_datetime}
-                      datetimes={ev.event_datetimes}
-                    />
-                  </div>
-                  <div class="entity-sheet-event-info">
-                    <span class="entity-sheet-event-title">{ev.title}</span>
-                    <Show when={ev.event_type}>
-                      <span class="entity-sheet-event-type">
-                        {ev.event_type}
-                      </span>
-                    </Show>
-                  </div>
-                  <div class="entity-sheet-event-chevron">
-                    <ChevronRightIcon />
-                  </div>
-                </A>
-              )}
-            </For>
-          </div>
-        </Show>
-
-        {/* Create button for new entity mode */}
-        <Show when={props.isCreating}>
-          <div class="entity-sheet-create-actions">
-            <button
-              type="button"
-              class="entity-sheet-action-btn entity-sheet-action-btn--primary"
-              disabled={creating()}
-              onClick={async () => {
-                const name = nameRef?.textContent?.trim();
-                if (!name) {
-                  nameRef?.focus();
-                  nameRef?.classList.add("entity-sheet-name--error");
-                  setTimeout(
-                    () => nameRef?.classList.remove("entity-sheet-name--error"),
-                    600,
-                  );
-                  return;
-                }
-                setCreating(true);
-                try {
-                  const resolvedType =
-                    ENTITY_TYPE_MAP[selectedType()] ?? selectedType();
-                  const desc = createDescription() || undefined;
-                  if (props.onCreate)
-                    await props.onCreate(name, resolvedType, {
-                      description: desc,
-                    });
-                } finally {
-                  setCreating(false);
-                }
-              }}
-            >
-              {creating() ? "Adding..." : "Add"}
-            </button>
-            <button
-              type="button"
-              class="entity-sheet-action-btn"
-              onClick={props.onClose}
-            >
-              Cancel
-            </button>
-          </div>
-        </Show>
-
-        <div class="entity-sheet-spacer" />
-      </div>
-    </div>
-  );
-}
 
 // ---- Similar Event Row ----
 
@@ -1710,16 +509,6 @@ function EventPage() {
   const [mediaCommit, setMediaCommit] = createSignal<
     (() => Promise<void>) | null
   >(null);
-  const [pendingEntityPatches, setPendingEntityPatches] = createSignal<
-    Record<string, EntityPatchPayload>
-  >({});
-  const [selectedEntity, setSelectedEntity] = createSignal<{
-    entity: Entity;
-    isVenue: boolean;
-  } | null>(null);
-  const [creatingEntity, setCreatingEntity] = createSignal(false);
-  const [confirmRemoveEntity, setConfirmRemoveEntity] =
-    createSignal<Entity | null>(null);
   const [fetchError, setFetchError] = createSignal<string | null>(null);
   const [addingTag, setAddingTag] = createSignal(false);
   const [lightboxSrc, setLightboxSrc] = createSignal<string | null>(null);
@@ -1727,8 +516,6 @@ function EventPage() {
   const [draftEmbedUrls, setDraftEmbedUrls] = createSignal<
     Array<{ url: string; platform: string; context?: string }> | null
   >(null);
-  /** Entity IDs whose embeds were removed during this edit session. */
-  const [removedEntityEmbeds, setRemovedEntityEmbeds] = createSignal<Set<string>>(new Set());
   let originalTitleRef = "";
   let originalDescriptionRef = "";
 
@@ -1815,9 +602,7 @@ function EventPage() {
     setShowMediaEditModal(false);
     setStagedMedia(null);
     setMediaCommit(null);
-    setPendingEntityPatches({});
     setDraftEmbedUrls(null);
-    setRemovedEntityEmbeds(new Set<string>());
   }
 
   const editSession = useEventPageEditSession(
@@ -1840,70 +625,16 @@ function EventPage() {
       await pendingMediaCommit();
       setMediaCommit(null);
     }
-
-    // Remove event-level embed_urls whose entity embed was removed by the user.
-    // Without this, fallback embeds reappear after save + refetch.
-    // Read from the draft first so manual embed deletions aren't overwritten.
-    const removed = removedEntityEmbeds();
-    if (removed.size > 0) {
-      const d = detail();
-      const eventEmbeds = editSession.draft().embed_urls ?? d?.event.embed_urls;
-      if (eventEmbeds?.length) {
-        const map = entityEmbedMap();
-        const removedUrls = new Set<string>();
-        for (const entityId of removed) {
-          const embeds = map.get(Number(entityId)) ?? map.get(entityId);
-          if (embeds) {
-            for (const e of embeds) removedUrls.add(e.url);
-          }
-        }
-        if (removedUrls.size > 0) {
-          const filtered = eventEmbeds.filter((e) => !removedUrls.has(e.url));
-          editSession.updateDraft("embed_urls", filtered);
-        }
-      }
-    }
-
-    const entityPatches = Object.entries(pendingEntityPatches());
-    if (entityPatches.length === 0) return;
-
-    const token = getAccessToken();
-    const posterId = detail()?.poster.poster_id;
-    if (!token || !posterId) {
-      throw new Error("Not authenticated");
-    }
-
-    await Promise.all(
-      entityPatches.map(([entityId, patch]) =>
-        patchEntity(posterId, entityId, patch, token),
-      ),
-    );
   });
 
   createEffect(() => {
     if (editSession.isEditing()) return;
-    setPendingEntityPatches({});
     setMediaCommit(null);
     setDraftEmbedUrls(null);
     if (!showMediaEditModal()) {
       setStagedMedia(null);
     }
   });
-
-  function stageEntityPatch(
-    entityId: string | number,
-    patch: EntityPatchPayload,
-  ) {
-    const key = String(entityId);
-    setPendingEntityPatches((previous) => ({
-      ...previous,
-      [key]: {
-        ...previous[key],
-        ...patch,
-      },
-    }));
-    editSession.markDirty();
-  }
 
   // Resolved fields from structured EventDetail — no PulseScript
   const title = createMemo(() => {
@@ -1973,10 +704,9 @@ function EventPage() {
   });
 
   const venueMapsUrl = createMemo(() => {
-    const name = detail()?.venue?.name ?? eventSummary()?.venue_name;
+    const name = eventSummary()?.venue_name;
     if (!name) return null;
-    const city = detail()?.venue?.google_places?.city ?? venueCity();
-    return buildGoogleMapsSearchUrl(name, city);
+    return buildGoogleMapsSearchUrl(name, venueCity());
   });
   const ticketingUrl = createMemo(() =>
     safeUrl(detail()?.poster?.ticketing_url ?? ""),
@@ -2016,11 +746,9 @@ function EventPage() {
     );
   });
   const venueName = createMemo(
-    () => detail()?.venue?.name ?? eventSummary()?.venue_name ?? null,
+    () => eventSummary()?.venue_name ?? null,
   );
   const venueCity = createMemo(() => {
-    const d = detail();
-    if (d?.venue?.google_places?.city) return d.venue.google_places.city;
     const s = eventSummary();
     if (s?.venue_city) return s.venue_city;
     // Use city slug from URL (clean, no postal codes) — convert hyphens to spaces and title-case
@@ -2093,90 +821,11 @@ function EventPage() {
     return null;
   }
 
-  /** Map entity_id → event-level embed URLs for EntitySheet fallback. */
-  const entityEmbedMap = createMemo(() => {
-    const d = detail();
-    const map = new Map<string | number, Embed[]>();
-    if (!d?.event.embed_urls?.length) return map;
-    const performers = d.performers ?? [];
-    if (!performers.length) return map;
-
-    // Group embeds by context
-    const byContext = new Map<string, Embed[]>();
-    for (const embed of d.event.embed_urls) {
-      const ctx = embed.context ?? "";
-      if (!byContext.has(ctx)) byContext.set(ctx, []);
-      byContext.get(ctx)!.push(embed);
-    }
-
-    const matched = new Set<string | number>();
-    matchEmbedsByRole(performers, byContext, matched, map);
-    if (matched.size === performers.length) return map;
-    matchEmbedsByHeadliner(performers, byContext, matched, map, d.event.title);
-    matchEmbedsByFallback(performers, byContext, matched, map);
-    return map;
-  });
-
-  /**
-   * Lazy oEmbed avatar map: for performers without an existing avatar but with
-   * a Spotify embed URL, fetch the thumbnail via the public oEmbed endpoint.
-   */
-  const [oembedAvatars, setOembedAvatars] = createSignal<
-    Map<string | number, string>
-  >(new Map());
-
-  createEffect(() => {
-    const d = detail();
-    if (!d) return;
-    const performers = d.performers ?? [];
-    const embedMap = entityEmbedMap();
-    const toFetch: Array<{ id: string | number; url: string }> = [];
-    for (const p of performers) {
-      if (getEntityAvatarUrl(p)) continue; // already has avatar
-      const embeds = embedMap.get(p.entity_id);
-      const spotifyEmbed = embeds?.find((e) => e.platform === "spotify");
-      if (spotifyEmbed) toFetch.push({ id: p.entity_id, url: spotifyEmbed.url });
-    }
-    if (!toFetch.length) return;
-    const ac = new AbortController();
-    onCleanup(() => ac.abort());
-    for (const { id, url } of toFetch) {
-      fetchSpotifyOembedThumbnail(url, ac.signal).then((thumb) => {
-        if (thumb && !ac.signal.aborted) {
-          setOembedAvatars((prev) => {
-            const next = new Map(prev);
-            next.set(id, thumb);
-            return next;
-          });
-        }
-      });
-    }
-  });
-
   const aboutExtraParagraphs = createMemo(() => {
     const draftParagraphs = editSession.draft().description_paragraphs;
     if (draftParagraphs !== undefined) return draftParagraphs;
     return aboutParagraphs().slice(1);
   });
-  const rawVenue = createMemo(() => detail()?.venue ?? null);
-  const rawPerformers = createMemo(() => detail()?.performers ?? []);
-  const venue = createMemo(() => {
-    const currentVenue = rawVenue();
-    if (!currentVenue) return null;
-    return applyEntityPatch(
-      currentVenue,
-      pendingEntityPatches()[String(currentVenue.entity_id)],
-    );
-  });
-  const performers = createMemo(() =>
-    rawPerformers().map((entity) =>
-      applyEntityPatch(
-        entity,
-        pendingEntityPatches()[String(entity.entity_id)],
-      ),
-    ),
-  );
-  const hasEntities = createMemo(() => !!venue() || performers().length > 0);
   const descriptionEditorValue = createMemo(() => {
     const draftDescription = editSession.draft().description;
     if (draftDescription !== undefined) return draftDescription;
@@ -2196,18 +845,6 @@ function EventPage() {
   createEffect(() => {
     const d = detail();
     if (d?.poster.poster_id) setStablePosterId(d.poster.poster_id);
-  });
-
-  const selectedEntityModel = createMemo(() => {
-    const selected = selectedEntity();
-    if (!selected) return null;
-    const entityId = String(selected.entity.entity_id);
-    const entity = selected.isVenue
-      ? venue()
-      : (performers().find(
-          (performer) => String(performer.entity_id) === entityId,
-        ) ?? selected.entity);
-    return entity ? { entity, isVenue: selected.isVenue } : null;
   });
 
   const [similarEvents] = createResource(
@@ -2235,43 +872,6 @@ function EventPage() {
 
   const handleBack = () => {
     navigate(isPreviewMode() ? "/publish" : "/");
-  };
-
-  const activateEntityRef = (target: HTMLElement) => {
-    const name = target.dataset.entityName;
-    if (!name) return;
-    const nameLower = name.toLowerCase();
-    // Match against performers
-    const match = performers().find((p) => p.name.toLowerCase() === nameLower);
-    if (match) {
-      setSelectedEntity({ entity: match, isVenue: false });
-      return;
-    }
-    // Match against venue
-    const v = venue();
-    if (v && v.name.toLowerCase() === nameLower) {
-      setSelectedEntity({ entity: v, isVenue: true });
-    }
-  };
-
-  /** Delegated click handler for [Name](@artist) entity reference links in prose. */
-  const handleEntityRefClick = (e: MouseEvent) => {
-    const target = (e.target as HTMLElement).closest<HTMLElement>(
-      ".event-page-entity-ref",
-    );
-    if (!target) return;
-    e.preventDefault();
-    activateEntityRef(target);
-  };
-
-  const handleEntityRefKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    const target = (e.target as HTMLElement).closest<HTMLElement>(
-      ".event-page-entity-ref",
-    );
-    if (!target) return;
-    e.preventDefault();
-    activateEntityRef(target);
   };
 
   return (
@@ -2747,8 +1347,6 @@ function EventPage() {
                     <Show when={aboutParagraphs().length > 0 || isToday()}>
                       <p
                         class="event-page-description"
-                        onClick={handleEntityRefClick}
-                        onKeyDown={handleEntityRefKeyDown}
                       >
                         <Show when={isToday()}>
                           <TodayBadge />
@@ -2959,8 +1557,6 @@ function EventPage() {
                   fallback={
                     <div
                       class="event-page-section-body event-page-about-prose"
-                      onClick={handleEntityRefClick}
-                      onKeyDown={handleEntityRefKeyDown}
                     >
                       <For each={aboutExtraParagraphs()}>
                         {(para) => <p innerHTML={renderInlineMarkdown(para)} />}
@@ -3020,82 +1616,20 @@ function EventPage() {
             </Show>
 
             {/* Program */}
-            <Show when={performers().length > 0}>
+            <Show when={detail()?.event.lineup_text || (detail()?.event.performers?.length ?? 0) > 0}>
               <div class="event-page-section">
                 <span class="event-page-section-label">Program</span>
                 <div class="event-page-section-body">
                   <p
                     innerHTML={renderInlineMarkdown(
                       detail()?.event.lineup_text ??
-                        `Featuring ${performers()
-                          .map((p) => p.name)
-                          .join(
-                            ", ",
-                          )}${venueName() ? ` at ${venueName()}.` : "."}`,
+                        `Featuring ${(detail()?.event.performers ?? []).join(", ")}${venueName() ? ` at ${venueName()}.` : "."}`,
                     )}
                   />
                 </div>
               </div>
             </Show>
 
-            {/* People & Places */}
-            <Show when={hasEntities() || editSession.isEditing()}>
-              <div class="event-page-section">
-                <div class="event-page-section-header-row">
-                  <span class="event-page-section-label">People & Places</span>
-                  <Show when={editSession.isEditing()}>
-                    <button
-                      type="button"
-                      class="event-page-add-entity-btn"
-                      onClick={() => setCreatingEntity(true)}
-                    >
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <line x1="12" y1="5" x2="12" y2="19" />
-                        <line x1="5" y1="12" x2="19" y2="12" />
-                      </svg>
-                      <span>Add</span>
-                    </button>
-                  </Show>
-                </div>
-                <div class="event-page-entities">
-                  <Show when={venue()}>
-                    <EntityRow
-                      entity={venue()!}
-                      isVenue={true}
-                      onClick={() =>
-                        setSelectedEntity({ entity: venue()!, isVenue: true })
-                      }
-                    />
-                  </Show>
-                  <For each={performers()}>
-                    {(p) => (
-                      <div class="event-page-entity-row-wrapper">
-                        <EntityRow
-                          entity={p}
-                          oembedAvatarUrl={oembedAvatars().get(p.entity_id)}
-                          onClick={() =>
-                            setSelectedEntity({ entity: p, isVenue: false })
-                          }
-                        />
-                        <Show when={editSession.isEditing()}>
-                          <button
-                            type="button"
-                            class="event-page-entity-remove"
-                            title="Remove"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setConfirmRemoveEntity(p);
-                            }}
-                          >
-                            &times;
-                          </button>
-                        </Show>
-                      </div>
-                    )}
-                  </For>
-                </div>
-              </div>
-            </Show>
           </div>
 
           {/* Sidebar */}
@@ -3185,90 +1719,6 @@ function EventPage() {
           detail={detail()}
         />
       </Show>
-      <Show when={selectedEntityModel()}>
-        <EntitySheet
-          entity={selectedEntityModel()!.entity}
-          isVenue={selectedEntityModel()!.isVenue}
-          isEditing={editSession.isEditing()}
-          onClose={() => setSelectedEntity(null)}
-          onEntityPatch={stageEntityPatch}
-          onEntityRefClick={handleEntityRefClick}
-          onEntityRefKeyDown={handleEntityRefKeyDown}
-          relatedEvents={
-            selectedEntityModel()!.isVenue
-              ? similarEvents().filter(
-                  (e) =>
-                    e.venue_name?.toLowerCase() ===
-                    selectedEntityModel()!.entity.name.toLowerCase(),
-                )
-              : similarEvents()
-          }
-          eventEmbedUrls={entityEmbedMap().get(
-            selectedEntityModel()!.entity.entity_id,
-          )}
-          embedRemoved={removedEntityEmbeds().has(
-            String(selectedEntityModel()!.entity.entity_id),
-          )}
-          onEmbedRemoved={() => {
-            const id = String(selectedEntityModel()!.entity.entity_id);
-            setRemovedEntityEmbeds((prev) => {
-              const next = new Set(prev);
-              next.add(id);
-              return next;
-            });
-            editSession.markDirty();
-          }}
-          oembedAvatarUrl={oembedAvatars().get(
-            selectedEntityModel()!.entity.entity_id,
-          )}
-        />
-      </Show>
-      <Show when={creatingEntity()}>
-        <EntitySheet
-          entity={{
-            entity_id: "new",
-            name: "",
-            entity_type: "Artist",
-            confidence: null,
-            is_musical: true,
-            description: null,
-            event_role: null,
-            social_media: null,
-            google_places: null,
-            spotify: null,
-            soundcloud: null,
-            google_kg: null,
-            enriched_at: null,
-          }}
-          isEditing={true}
-          isCreating={true}
-          onClose={() => setCreatingEntity(false)}
-          onCreate={async (name, entityType, opts) => {
-            const token = getAccessToken();
-            const pid = detail()?.poster.poster_id;
-            if (!token || !pid) return;
-            try {
-              await addEntity(
-                pid,
-                {
-                  name,
-                  entity_type: entityType,
-                  description: opts?.description,
-                },
-                token,
-              );
-              setCreatingEntity(false);
-              editSession.markDirty();
-              await refetchDetail();
-            } catch (err) {
-              setCreatingEntity(false);
-              showError(
-                err instanceof Error ? err.message : "Failed to add entity",
-              );
-            }
-          }}
-        />
-      </Show>
       <Show when={detail()}>
         <MediaEditModal
           open={showMediaEditModal()}
@@ -3284,35 +1734,6 @@ function EventPage() {
           }}
         />
       </Show>
-
-      <ConfirmDialog
-        open={!!confirmRemoveEntity()}
-        onOpenChange={(open) => {
-          if (!open) setConfirmRemoveEntity(null);
-        }}
-        title="Remove entity"
-        description={`Remove "${confirmRemoveEntity()?.name ?? ""}" from this event?`}
-        confirmText="Remove"
-        variant="danger"
-        onConfirm={() => {
-          const entity = confirmRemoveEntity();
-          const token = getAccessToken();
-          const pid = detail()?.poster.poster_id;
-          if (!entity || !token || !pid) return;
-          void (async () => {
-            try {
-              await removeEntity(pid, entity.entity_id, token);
-              setConfirmRemoveEntity(null);
-              editSession.markDirty();
-              await refetchDetail();
-            } catch (err) {
-              showError(
-                err instanceof Error ? err.message : "Failed to remove entity",
-              );
-            }
-          })();
-        }}
-      />
 
       <Footer />
 

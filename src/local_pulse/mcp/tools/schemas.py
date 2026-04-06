@@ -45,6 +45,6 @@ class EventDetailArgs(BaseToolArgs):
     """Event detail lookup args."""
 
     poster_id: str = Field(..., min_length=8, max_length=64)
-    sections: list[Literal["event", "poster", "performers", "venue", "media", "links"]] = Field(
+    sections: list[Literal["event", "poster", "media", "links"]] = Field(
         default_factory=lambda: ["event", "links"]
     )

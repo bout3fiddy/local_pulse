@@ -58,7 +58,6 @@ import {
   CLI_DRAFTS_EXAMPLE,
   CLI_EDIT_POINTS,
   CLI_EDIT_EVENT_FIELDS,
-  CLI_EDIT_ENTITY_FIELDS,
   CLI_EDIT_EXAMPLES,
 } from "@/content/mcp/referenceContent";
 import type { CliTokenRecord } from "@/lib/api/mcp";
@@ -917,7 +916,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
           <h3 class="mcp-subsection-title">Examples</h3>
           <CodeSnippet
             lang="bash"
-            code={`# Fetch current editable fields\n${CLI_EDIT_EXAMPLES.editable}\n\n# Update event fields\n${CLI_EDIT_EXAMPLES.patchEvent}\n\n# Update entity fields\n${CLI_EDIT_EXAMPLES.patchEntity}`}
+            code={`# Fetch current editable fields\n${CLI_EDIT_EXAMPLES.editable}\n\n# Update event fields\n${CLI_EDIT_EXAMPLES.patchEvent}`}
             runWithoutScrollJump={props.runWithoutScrollJump}
           />
         </div>
@@ -952,35 +951,6 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
           </div>
         </div>
 
-        {/* Entity fields table */}
-        <div class="mcp-stack" style="gap: 10px;">
-          <h3 class="mcp-subsection-title">Entity Fields</h3>
-          <p class="mcp-body text-muted-foreground">
-            {inlineCodeFromTicks("Send any subset of these fields in a `PATCH /api/poster/<poster_id>/entity/<entity_id>` request.")}
-          </p>
-          <div class="mcp-table-wrap">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Field</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Constraint</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                <For each={CLI_EDIT_ENTITY_FIELDS}>
-                  {(row) => (
-                    <TableRow>
-                      <TableCell class="font-mono text-xs">{row.field}</TableCell>
-                      <TableCell>{row.type}</TableCell>
-                      <TableCell class="text-muted-foreground">{row.constraint}</TableCell>
-                    </TableRow>
-                  )}
-                </For>
-              </TableBody>
-            </Table>
-          </div>
-        </div>
       </div>
     </section>
     </Show>

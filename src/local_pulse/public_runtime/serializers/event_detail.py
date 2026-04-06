@@ -6,17 +6,10 @@ from typing import Any
 
 import asyncpg
 
-from local_pulse.pipeline.enrichment.constants import (
-    SOUNDCLOUD_MIN_FOLLOWERS,
-    SOUNDCLOUD_MIN_TRACKS,
-    SPOTIFY_MIN_FOLLOWERS,
-    SPOTIFY_MIN_POPULARITY,
-)
 from local_pulse.pipeline.parsing.pricing_utils import parse_raw_pricing
-from local_pulse.public_runtime.models import Entity, Event, EventDetail, Poster, PosterMedia
+from local_pulse.public_runtime.models import Event, EventDetail, Poster, PosterMedia
 from local_pulse.public_runtime.serializers.event_payload_normalizer import (
     normalize_search_blob_pricing,
-    normalize_spotify_fields,
 )
 from local_pulse.public_runtime.utils.json_utils import flatten_url_list, parse_json_field
 from local_pulse.public_runtime.utils.search_blob import (
@@ -25,9 +18,7 @@ from local_pulse.public_runtime.utils.search_blob import (
     get_default_tz,
     parse_event_datetime,
     parse_event_datetimes,
-    safe_int,
 )
-from local_pulse.shared.entity_types import EntityType
 
 
 def _build_mock_poster(poster_id: str, now: datetime) -> Poster:
@@ -80,8 +71,6 @@ def build_mock_event_detail(poster_id: str) -> EventDetail:
     return EventDetail(
         poster=_build_mock_poster(poster_id, now),
         event=_build_mock_event(poster_id, now),
-        performers=[],
-        venue=None,
         poster_url="/api/posters/mock-poster.jpg",
         poster_media=[],
     )
@@ -89,13 +78,12 @@ def build_mock_event_detail(poster_id: str) -> EventDetail:
 
 def build_event_detail_from_search_blob(
     poster_row: asyncpg.Record,
-    entity_rows: list[asyncpg.Record],
     *,
     poster_url: str,
     poster_media: list[PosterMedia] | None = None,
 ) -> EventDetail | None:
     """
-    Build EventDetail object from poster + search_blob + entities.
+    Build EventDetail object from poster + search_blob.
 
     Uses search_blob JSONB for event data instead of JOINing with events table.
     """
@@ -109,156 +97,11 @@ def build_event_detail_from_search_blob(
     )
     event = _build_event_from_search_blob(search_blob, poster_id=poster_id, row=poster_row)
 
-    return _build_event_detail(
-        poster=poster,
-        event=event,
-        entity_rows=entity_rows,
-        poster_url=poster_url,
-        poster_media=poster_media,
-    )
-
-
-def _build_event_detail(
-    *,
-    poster: Poster,
-    event: Event,
-    entity_rows: list[asyncpg.Record],
-    poster_url: str,
-    poster_media: list[PosterMedia] | None = None,
-) -> EventDetail:
-    entities = _build_entities(entity_rows)
-    venues, performers = _split_venues_and_performers(entities)
-
     return EventDetail(
         poster=poster,
         event=event,
-        performers=performers,
-        venue=venues[0] if venues else None,
         poster_url=poster_url,
         poster_media=poster_media or [],
-    )
-
-
-def _normalize_spotify_payload(spotify: Any, *, is_venue_or_event: bool) -> dict[str, Any] | None:
-    if not isinstance(spotify, dict):
-        return None
-
-    normalized = normalize_spotify_fields(spotify)
-
-    spotify_url = normalized.get("url")
-    has_url = bool(spotify_url and isinstance(spotify_url, str) and spotify_url.strip())
-
-    top_tracks = normalized["top_tracks"]
-    albums = normalized["albums"]
-    followers = normalized["followers"]
-    popularity = normalized.get("popularity", 0)
-
-    tracks_count = len(top_tracks) if isinstance(top_tracks, list) else 0
-    albums_count = len(albums) if isinstance(albums, list) else 0
-    followers_int = safe_int(followers, default=0)
-    popularity_int = safe_int(popularity, default=0)
-
-    has_tracks = tracks_count > 0
-    has_albums = albums_count > 0
-    has_sufficient_followers = (
-        followers_int >= SPOTIFY_MIN_FOLLOWERS and popularity_int >= SPOTIFY_MIN_POPULARITY
-    )
-    has_valid_content = has_url or has_tracks or has_albums or has_sufficient_followers
-
-    if not has_valid_content or is_venue_or_event:
-        return None
-
-    return normalized
-
-
-def _normalize_soundcloud_payload(
-    soundcloud: Any, *, is_venue_or_event: bool
-) -> dict[str, Any] | None:
-    if not isinstance(soundcloud, dict):
-        return None
-
-    soundcloud_url = soundcloud.get("url")
-    has_url = bool(soundcloud_url and isinstance(soundcloud_url, str) and soundcloud_url.strip())
-
-    top_tracks = soundcloud.get("top_tracks", [])
-    tracks_count = len(top_tracks) if isinstance(top_tracks, list) else 0
-
-    followers = safe_int(soundcloud.get("followers_count", 0), default=0)
-    track_count = safe_int(soundcloud.get("track_count", 0), default=0)
-
-    has_tracks = tracks_count >= SOUNDCLOUD_MIN_TRACKS or track_count >= SOUNDCLOUD_MIN_TRACKS
-    has_followers = followers >= SOUNDCLOUD_MIN_FOLLOWERS
-    has_valid_content = has_url or has_tracks or has_followers
-
-    if not has_valid_content or is_venue_or_event:
-        return None
-
-    return soundcloud
-
-
-def _parse_optional_json_dict(value: Any) -> dict[str, Any] | None:
-    parsed = parse_json_field(value)
-    if not isinstance(parsed, dict):
-        return None
-    return parsed
-
-
-def _is_venue_or_event_entity(entity_type: str) -> bool:
-    normalized = entity_type.lower()
-    return "venue" in normalized or "event" in normalized
-
-
-def _performer_detail_score(entity: Entity) -> float:
-    return float(
-        sum(
-            (
-                1 if entity.description else 0,
-                1 if entity.social_media else 0,
-                1 if entity.spotify else 0,
-                1 if entity.google_kg else 0,
-            )
-        )
-        + (entity.confidence or 0)
-    )
-
-
-def _build_entity(row: asyncpg.Record) -> Entity:
-    social_media = _parse_optional_json_dict(row.get("social_media_text"))
-    google_places = _parse_optional_json_dict(row.get("google_places_text"))
-    google_kg = _parse_optional_json_dict(row.get("google_kg_text"))
-
-    entity_type = row["entity_type"]
-    is_venue_or_event = _is_venue_or_event_entity(entity_type)
-
-    spotify = _normalize_spotify_payload(
-        _parse_optional_json_dict(row.get("spotify_text")),
-        is_venue_or_event=is_venue_or_event,
-    )
-    soundcloud = _normalize_soundcloud_payload(
-        _parse_optional_json_dict(row.get("soundcloud_text")),
-        is_venue_or_event=is_venue_or_event,
-    )
-
-    urls_raw = row.get("urls")
-    urls = parse_json_field(urls_raw) if urls_raw is not None else None
-    if urls is not None and not isinstance(urls, list):
-        urls = None
-
-    return Entity(
-        entity_id=str(row["entity_id"]),
-        name=row["name"],
-        entity_type=entity_type,
-        confidence=row.get("confidence"),
-        is_musical=row.get("is_musical", False),
-        description=row.get("description"),
-        event_role=row.get("event_role"),
-        social_media=social_media,
-        google_places=google_places,
-        spotify=spotify,
-        soundcloud=soundcloud,
-        google_kg=google_kg,
-        enriched_at=row.get("enriched_at"),
-        urls=urls,
     )
 
 
@@ -356,40 +199,6 @@ def _build_event_from_search_blob(
         lineup_text=row.get("lineup_text") if row is not None else None,
         embed_urls=embed_urls,
     )
-
-
-def _build_entities(entity_rows: list[asyncpg.Record]) -> list[Entity]:
-    return [_build_entity(row) for row in entity_rows]
-
-
-def _split_venues_and_performers(
-    entities: list[Entity],
-) -> tuple[list[Entity], list[Entity]]:
-    venues = [entity for entity in entities if EntityType.normalize(entity.entity_type).is_venue]
-    performers_raw = [
-        entity
-        for entity in entities
-        if not EntityType.normalize(entity.entity_type).is_venue
-        and entity.entity_type.lower() != "event"
-    ]
-
-    seen_names: dict[str, Entity] = {}
-    performers: list[Entity] = []
-    for performer in performers_raw:
-        name_lower = performer.name.lower().strip()
-        if name_lower in seen_names:
-            existing = seen_names[name_lower]
-            existing_score = _performer_detail_score(existing)
-            new_score = _performer_detail_score(performer)
-            if new_score > existing_score:
-                idx = performers.index(existing)
-                performers[idx] = performer
-                seen_names[name_lower] = performer
-        else:
-            seen_names[name_lower] = performer
-            performers.append(performer)
-
-    return venues, performers
 
 
 __all__ = [

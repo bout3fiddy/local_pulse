@@ -31,7 +31,6 @@ class CopywriterEntity(BaseModel):
 
     name: str
     entity_type: str
-    description: str = Field(default="")  # entity bio (can contain inline markdown)
     genre_tags: list[str] = Field(default_factory=list)
     origin: str | None = None
     urls: list[EntityUrl] = Field(default_factory=list)

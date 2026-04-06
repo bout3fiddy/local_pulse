@@ -27,8 +27,6 @@ const SAMPLE_POSTER_PATH = 'storage/posters/sample.jpg';
 const SAMPLE_POSTER_URL = 'https://example.com/poster.jpg';
 
 type DetailOptions = {
-  performerId?: string | number;
-  venueId?: string | number;
   cacheTags?: string[];
 };
 
@@ -78,42 +76,6 @@ function createDetail(
       is_series_instance: false,
       series_name: null,
     },
-    performers: options.performerId
-      ? [
-          {
-            entity_id: options.performerId,
-            name: 'Performer',
-            entity_type: 'Musician',
-            confidence: null,
-            is_musical: true,
-            description: null,
-            event_role: null,
-            social_media: null,
-            google_places: null,
-            spotify: null,
-            soundcloud: null,
-            google_kg: null,
-            enriched_at: null,
-          },
-        ]
-      : [],
-    venue: options.venueId
-      ? {
-          entity_id: options.venueId,
-          name: 'Venue',
-          entity_type: 'Venue',
-          confidence: null,
-          is_musical: false,
-          description: null,
-          event_role: null,
-          social_media: null,
-          google_places: null,
-          spotify: null,
-          soundcloud: null,
-          google_kg: null,
-          enriched_at: null,
-        }
-      : null,
     poster_url: SAMPLE_POSTER_URL,
     poster_media: [],
   };
@@ -284,13 +246,13 @@ describe('event detail cache', () => {
   });
 
   it('invalidates cached details by entity tag and notifies subscribers', () => {
-    const detail = createDetail(POSTER_ID, DETAIL_TITLE, { performerId: 'performer-1' });
+    const detail = createDetail(POSTER_ID, DETAIL_TITLE);
     setCachedEventDetail(POSTER_ID, detail);
 
     const listener = vi.fn();
     const unsubscribe = subscribeEventDetailInvalidation(listener);
 
-    const invalidated = invalidateEventDetailsByEntity('performer', 'performer-1');
+    const invalidated = invalidateEventDetailsByEntity('poster', POSTER_ID);
 
     expect(getCachedEventDetail(POSTER_ID)).toBeNull();
     expect(invalidated).toEqual(expect.arrayContaining([POSTER_ID]));

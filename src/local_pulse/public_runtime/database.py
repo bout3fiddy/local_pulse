@@ -13,7 +13,6 @@ import asyncpg
 
 from local_pulse.public_runtime.config import get_settings
 from local_pulse.public_runtime.constants import (
-    CONFIDENCE_THRESHOLD,
     EVENT_SLUG_LOOKUP_LIMIT,
     MAX_LIKE_STATUS_BATCH,
 )
@@ -57,16 +56,6 @@ from local_pulse.shared.status_constants import DRAFT_STATUS_READY
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
-
-
-def _group_entities_by_poster(
-    entity_rows: list[asyncpg.Record],
-) -> dict[str, list[asyncpg.Record]]:
-    entities_by_poster: dict[str, list[asyncpg.Record]] = {}
-    for row in entity_rows:
-        pid = str(row["poster_id"])
-        entities_by_poster.setdefault(pid, []).append(row)
-    return entities_by_poster
 
 
 def _build_poster_media(row: asyncpg.Record) -> PosterMedia:
@@ -427,15 +416,7 @@ class Database(AsyncDatabaseFacade):
             SELECT
                 p.poster_id,
                 p.search_blob,
-                (
-                    SELECT ent.google_places::text
-                    FROM entities ent
-                    WHERE ent.poster_id = p.poster_id
-                        AND ent.entity_type IN ('Venue', 'venue', 'VENUE')
-                        AND (ent.confidence IS NULL OR ent.confidence >= $3)
-                    ORDER BY ent.confidence DESC NULLS LAST
-                    LIMIT 1
-                ) AS venue_google_places_text,
+                NULL AS venue_google_places_text,
                 COALESCE(
                     p.updated_at,
                     p.compiled_at,
@@ -466,7 +447,7 @@ class Database(AsyncDatabaseFacade):
                 AND (v.is_safe IS NULL OR v.is_safe = true)
                 AND (
                     expiration_dates.latest_event_datetime IS NULL
-                    OR expiration_dates.latest_event_datetime >= $4::timestamptz
+                    OR expiration_dates.latest_event_datetime >= $3::timestamptz
                 )
             ORDER BY
                 COALESCE(
@@ -480,7 +461,7 @@ class Database(AsyncDatabaseFacade):
             OFFSET $2
         """
         async with self.pool.acquire() as conn:
-            rows = await conn.fetch(query, limit, offset, CONFIDENCE_THRESHOLD, expiration_cutoff)
+            rows = await conn.fetch(query, limit, offset, expiration_cutoff)
         return [dict(row) for row in rows]
 
     async def get_first_poster_url(self) -> str | None:
@@ -515,9 +496,6 @@ class Database(AsyncDatabaseFacade):
             log_timing_always(logger=logger, label="db.events.detail.total", start=total_start)
             return None
 
-        entity_start = start_timer()
-        entity_rows = await self._event_queries.fetch_entity_rows(poster_id)  # type: ignore[union-attr]
-        log_timing(logger=logger, label="db.events.detail.entity_rows", start=entity_start)
         media_rows = await self._poster_media_repo.fetch_for_poster(  # type: ignore[union-attr]
             poster_id,
             limit=settings.max_poster_media_files,
@@ -526,7 +504,6 @@ class Database(AsyncDatabaseFacade):
         poster_url = self.get_poster_url(poster_row["file_path"])
         event_detail = build_event_detail_from_search_blob(
             poster_row,
-            entity_rows,
             poster_url=poster_url,
             poster_media=poster_media,
         )
@@ -557,12 +534,6 @@ class Database(AsyncDatabaseFacade):
             return {}
 
         found_poster_ids = [str(row["poster_id"]) for row in poster_rows]
-        entity_rows_start = start_timer()
-        entity_rows = await self._event_queries.fetch_entity_rows_batch(  # type: ignore[union-attr]
-            found_poster_ids
-        )
-        log_timing(logger=logger, label="db.events.batch.entity_rows", start=entity_rows_start)
-        entities_by_poster = _group_entities_by_poster(entity_rows)
         media_rows = await self._poster_media_repo.fetch_for_posters(  # type: ignore[union-attr]
             found_poster_ids,
             limit_per_poster=settings.max_poster_media_files,
@@ -572,12 +543,10 @@ class Database(AsyncDatabaseFacade):
         results: dict[str, EventDetail] = {}
         for poster_row in poster_rows:
             poster_id = str(poster_row["poster_id"])
-            entity_list = entities_by_poster.get(poster_id, [])
             poster_media = media_map.get(poster_id, [])
             poster_url = self.get_poster_url(poster_row["file_path"])
             event_detail = build_event_detail_from_search_blob(
                 poster_row,
-                entity_list,
                 poster_url=poster_url,
                 poster_media=poster_media,
             )

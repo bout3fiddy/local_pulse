@@ -6,10 +6,7 @@ the single source of truth for enrichment operations.
 """
 
 from local_pulse.pipeline.enrichment.context.context_document import (
-    append_google_places_section,
-    append_soundcloud_section,
     build_context_document,
-    update_with_enrichment,
 )
 from local_pulse.pipeline.enrichment.context.formatters import format_pricing
 
@@ -40,7 +37,6 @@ class TestBuildContextDocument:
             entities=[{"name": "John Doe", "entity_type": "musical_performer", "confidence": 0.95}],
             scraped_content="Event details from the venue website.",
             user_provided_urls=["https://example.com/event"],
-            location_hint="Amsterdam",
             extra_context="Doors open at 7pm",
         )
 
@@ -138,7 +134,6 @@ class TestBuildContextDocument:
             user_provided_urls=None,
             location_hint=None,
             extra_context=None,
-            enriched_entities=None,
             website_url=None,
             event_page_content="",
         )
@@ -208,72 +203,28 @@ class TestBuildContextDocument:
 
         assert result == ""
 
-    def test_build_entity_section_with_enriched_data(self) -> None:
-        """Includes enriched entity data in entity section."""
-        enriched_entities = [
-            {
-                "name": "DJ Shadow",
-                "entity_type": "musical_performer",
-                "confidence": 0.98,
-                "description": "American DJ and record producer known for instrumental hip hop.",
-                "spotify": {"artist_url": "https://open.spotify.com/artist/123"},
-            },
-            {
-                "name": "Paradiso",
-                "entity_type": "venue",
-                "confidence": 0.95,
-                "google_places": {
-                    "website": "https://paradiso.nl",
-                    "address": "Weteringschans 6-8, Amsterdam",
-                    "rating": 4.6,
-                    "user_rating_count": 1200,
+    def test_build_entity_section_with_data(self) -> None:
+        """Includes entity data in entity section."""
+        result = build_context_document(
+            entities=[
+                {
+                    "name": "DJ Shadow",
+                    "entity_type": "musical_performer",
+                    "confidence": 0.98,
                 },
-            },
-        ]
-
-        result = build_context_document(enriched_entities=enriched_entities)
+                {
+                    "name": "Paradiso",
+                    "entity_type": "venue",
+                    "confidence": 0.95,
+                },
+            ],
+        )
 
         assert "## ENTITIES" in result
         assert "DJ Shadow" in result
         assert "musical_performer" in result
-        assert "98% confidence" in result
-        assert "American DJ and record producer" in result
-
         assert "Paradiso" in result
         assert "venue" in result
-        assert "95% confidence" in result
-        assert "Website: https://paradiso.nl" in result
-        assert "Address: Weteringschans 6-8, Amsterdam" in result
-        assert "Rating: 4.6/5 (1200 reviews)" in result
-
-    def test_build_entity_section_includes_known_urls(self) -> None:
-        """Known URLs from vision entities should appear as social links."""
-        result = build_context_document(
-            entities=[
-                {
-                    "name": "Local Org",
-                    "entity_type": "organization",
-                    "confidence": 0.9,
-                    "known_urls": {"website": "https://local.org"},
-                }
-            ]
-        )
-
-        assert "Social Media:" in result
-        assert "website: https://local.org" in result
-
-    def test_build_entity_section_prefers_enriched_over_raw(self) -> None:
-        """Enriched entities take precedence over raw entities."""
-        raw_entities = [{"name": "Raw Artist", "entity_type": "performer", "confidence": 0.5}]
-        enriched_entities = [
-            {"name": "Enriched Artist", "entity_type": "musical_performer", "confidence": 0.95}
-        ]
-
-        result = build_context_document(entities=raw_entities, enriched_entities=enriched_entities)
-
-        # Should use enriched, not raw
-        assert "Enriched Artist" in result
-        assert "Raw Artist" not in result
 
     def test_build_user_context_single_url(self) -> None:
         """User context formats single URL correctly."""
@@ -333,189 +284,6 @@ class TestBuildContextDocument:
         assert "## EVENT PAGE DETAILS" in result
         assert "Detailed event information" in result
 
-    def test_update_with_enrichment_updates_entities(self) -> None:
-        """Enrichment update correctly updates entity section."""
-        # Create initial context doc
-        initial_doc = build_context_document(
-            poster_text="Original poster text",
-            entities=[{"name": "Unknown Artist", "entity_type": "performer", "confidence": 0.5}],
-        )
-
-        assert "Unknown Artist" in initial_doc
-
-        # Update with enriched entities
-        enriched_entities = [
-            {
-                "name": "Known Artist",
-                "entity_type": "musical_performer",
-                "confidence": 0.99,
-                "description": "Famous musician with many albums.",
-            }
-        ]
-
-        updated_doc = update_with_enrichment(
-            existing_context_doc=initial_doc,
-            enriched_entities=enriched_entities,
-        )
-
-        # Original content preserved
-        assert "Original poster text" in updated_doc
-
-        # Entities updated
-        assert "Known Artist" in updated_doc
-        assert "Famous musician" in updated_doc
-
-    def test_update_with_enrichment_adds_additional_content(self) -> None:
-        """Enrichment update adds additional scraped content."""
-        initial_doc = build_context_document(poster_text="Event poster")
-
-        updated_doc = update_with_enrichment(
-            existing_context_doc=initial_doc,
-            enriched_entities=[],
-            additional_scraped_content="More details from the event page.",
-        )
-
-        assert "## ADDITIONAL CONTEXT (from event page)" in updated_doc
-        assert "More details from the event page." in updated_doc
-
-    def test_update_with_enrichment_preserves_header_when_entities_first(self) -> None:
-        """Header prefix is preserved when ENTITIES is the first section."""
-        # Create a document where ENTITIES is the first section
-        initial_doc = "## ENTITIES\n- name: Old Artist\n  entity_type: performer"
-
-        enriched_entities = [
-            {
-                "name": "New Artist",
-                "entity_type": "musical_performer",
-                "confidence": 0.95,
-            }
-        ]
-
-        updated_doc = update_with_enrichment(
-            existing_context_doc=initial_doc,
-            enriched_entities=enriched_entities,
-        )
-
-        # Document should start with "## " prefix, not just "ENTITIES"
-        assert updated_doc.startswith("## ENTITIES"), (
-            f"Document should start with '## ENTITIES' but got: {updated_doc[:50]!r}"
-        )
-        assert "New Artist" in updated_doc
-
-
-class TestAppendSoundCloudSection:
-    """Tests for append_soundcloud_section function."""
-
-    def test_append_soundcloud_section_formats_correctly(self) -> None:
-        context_doc = "## EVENT SUMMARY\nTest event"
-        soundcloud_data = {
-            "url": "https://soundcloud.com/test-artist",
-            "embed": {"url": "https://w.soundcloud.com/player/?url=test-artist"},
-            "followers_count": 1200,
-            "track_count": 45,
-            "playlist_count": 3,
-            "public_favorites_count": 200,
-            "reposts_count": 50,
-            "city": "Amsterdam",
-            "country": "NL",
-            "description": "Artist profile text.",
-            "top_tracks": [
-                {"title": "Track A", "genre": "House"},
-                {"name": "Track B"},
-            ],
-        }
-
-        result = append_soundcloud_section(context_doc, "Test Artist", soundcloud_data)
-
-        assert "=== SOUNDCLOUD: Test Artist ===" in result
-        assert "Profile URL: https://soundcloud.com/test-artist" in result
-        assert "Embed URL: https://w.soundcloud.com/player/?url=test-artist" in result
-        assert "Followers: 1,200" in result
-        assert "Location: Amsterdam, NL" in result
-        assert "Top Tracks:" in result
-        assert "Track A (genre: House)" in result
-        assert "Track B" in result
-
-    def test_append_soundcloud_section_empty_data_returns_unchanged(self) -> None:
-        context_doc = "## EVENT SUMMARY\nTest event"
-        result = append_soundcloud_section(context_doc, "Artist", {})
-        assert result == context_doc
-
-
-class TestAppendGooglePlacesSection:
-    """Tests for append_google_places_section function."""
-
-    def test_append_google_places_section_formats_correctly(self) -> None:
-        """Google Places section includes all venue data."""
-        context_doc = "## EVENT SUMMARY\nTest event"
-
-        places_data = {
-            "address": "123 Main St, Amsterdam",
-            "website": "https://venue.com",
-            "phone": "+31 20 123 4567",
-            "rating": 4.5,
-            "user_rating_count": 500,
-            "google_maps_uri": "https://maps.google.com/?cid=123",
-            "editorial_summary": "A popular music venue in the city center.",
-            "types": ["night_club", "bar", "establishment"],
-        }
-
-        result = append_google_places_section(context_doc, "Test Venue", places_data)
-
-        assert "=== GOOGLE_PLACES: Test Venue ===" in result
-        assert "Address: 123 Main St, Amsterdam" in result
-        assert "Website: https://venue.com" in result
-        assert "Phone: +31 20 123 4567" in result
-        assert "Rating: 4.5/5 (500 reviews)" in result
-        assert "Google Maps: https://maps.google.com/?cid=123" in result
-        assert "Description: A popular music venue" in result
-        assert "Type: Night Club, Bar, Establishment" in result
-
-    def test_append_google_places_section_empty_data_returns_unchanged(self) -> None:
-        """Empty places data returns context doc unchanged."""
-        context_doc = "## EVENT SUMMARY\nTest event"
-
-        result = append_google_places_section(context_doc, "Venue", {})
-
-        assert result == context_doc
-
-    def test_append_google_places_section_none_data_returns_unchanged(self) -> None:
-        """None places data returns context doc unchanged."""
-        context_doc = "## EVENT SUMMARY\nTest event"
-
-        result = append_google_places_section(context_doc, "Venue", None)  # type: ignore[arg-type]
-
-        assert result == context_doc
-
-    def test_append_google_places_section_rating_without_count(self) -> None:
-        """Formats rating without review count if not available."""
-        context_doc = "## EVENT SUMMARY\nTest"
-
-        places_data = {
-            "address": "789 Test St",
-            "rating": 4.0,
-        }
-
-        result = append_google_places_section(context_doc, "Venue", places_data)
-
-        assert "Rating: 4.0/5" in result
-        assert "reviews" not in result
-
-    def test_append_google_places_section_limits_types(self) -> None:
-        """Limits venue types to 5."""
-        context_doc = "## EVENT SUMMARY\nTest"
-
-        places_data = {
-            "address": "Test Address",
-            "types": ["type1", "type2", "type3", "type4", "type5", "type6", "type7"],
-        }
-
-        result = append_google_places_section(context_doc, "Venue", places_data)
-
-        assert "Type1" in result
-        assert "Type5" in result
-        assert "Type6" not in result
-
 
 class TestBuildContextDocumentFunction:
     """Tests for the build_context_document convenience function."""
@@ -542,7 +310,6 @@ class TestBuildContextDocumentFunction:
             user_provided_urls=["https://example.com"],
             location_hint="Amsterdam",
             extra_context="Extra",
-            enriched_entities=None,
             website_url="https://event.com",
             event_page_content="Page content",
         )
@@ -572,40 +339,3 @@ Event information scraped from the website.
         result = build_context_document(scraped_content=existing_doc)
 
         assert "FROM USER URL" in result or "EXTERNAL CONTEXT" in result
-
-    def test_format_social_media_links(self) -> None:
-        """Formats social media links correctly."""
-        # Test via entity section
-        entities = [
-            {
-                "name": "Artist",
-                "entity_type": "performer",
-                "confidence": 0.9,
-                "social_media": {
-                    "instagram": {"url": "https://instagram.com/artist"},
-                    "twitter": {"url": "https://twitter.com/artist"},
-                },
-            }
-        ]
-
-        result = build_context_document(entities=entities)
-
-        assert "Social Media:" in result
-        assert "instagram: https://instagram.com/artist" in result
-
-    def test_format_social_media_string_url(self) -> None:
-        """Handles social media as direct string URL."""
-        entities = [
-            {
-                "name": "Artist",
-                "entity_type": "performer",
-                "confidence": 0.9,
-                "social_media": {
-                    "facebook": "https://facebook.com/artist",
-                },
-            }
-        ]
-
-        result = build_context_document(entities=entities)
-
-        assert "facebook: https://facebook.com/artist" in result

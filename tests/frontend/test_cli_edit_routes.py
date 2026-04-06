@@ -27,7 +27,7 @@ def _mock_poster_metadata(*, status: str = "compiled") -> dict:
 
 def _mock_event_detail():
     """Return a minimal EventDetail-like object for serialize_event_detail."""
-    from local_pulse.public_runtime.models import Entity, Event, EventDetail, Poster, PosterMedia
+    from local_pulse.public_runtime.models import Event, EventDetail, Poster, PosterMedia
 
     poster = Poster(
         poster_id=POSTER_ID,
@@ -51,14 +51,6 @@ def _mock_event_detail():
         type_tags=["club night"],
         lineup_text="DJ A, DJ B",
     )
-    performer = Entity(
-        entity_id=42,
-        name="DJ Alpha",
-        entity_type="artist",
-        description="A talented DJ",
-        event_role="headliner",
-        social_media={"instagram": "https://instagram.com/djalpha"},
-    )
     media = PosterMedia(
         id="media-1",
         poster_id=POSTER_ID,
@@ -70,7 +62,7 @@ def _mock_event_detail():
     return EventDetail(
         poster=poster,
         event=event,
-        performers=[performer],
+        performers=[],
         venue=None,
         poster_url="https://cdn.example.com/poster.jpg",
         poster_media=[media],
@@ -105,25 +97,6 @@ async def test_editable_returns_event_fields(monkeypatch: pytest.MonkeyPatch) ->
 
 
 @pytest.mark.asyncio
-async def test_editable_returns_entities(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        cli_edit_routes.db, "get_poster_metadata", AsyncMock(return_value=_mock_poster_metadata())
-    )
-    monkeypatch.setattr(
-        cli_edit_routes.db, "get_event_detail", AsyncMock(return_value=_mock_event_detail())
-    )
-
-    response = await cli_edit_routes.get_cli_event_editable(POSTER_ID, user_email=USER_EMAIL)
-
-    body = json.loads(response.body)
-    entities = body["entities"]
-    assert len(entities) == 1
-    assert entities[0]["name"] == "DJ Alpha"
-    assert entities[0]["event_role"] == "headliner"
-    assert entities[0]["social_media"]["instagram"] == "https://instagram.com/djalpha"
-
-
-@pytest.mark.asyncio
 async def test_editable_returns_media(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         cli_edit_routes.db, "get_poster_metadata", AsyncMock(return_value=_mock_poster_metadata())
@@ -155,7 +128,9 @@ async def test_editable_returns_endpoints(monkeypatch: pytest.MonkeyPatch) -> No
     body = json.loads(response.body)
     endpoints = body["endpoints"]
     assert "patch_event" in endpoints
-    assert "patch_entity" in endpoints
+    assert "patch_entity" not in endpoints
+    assert "add_entity" not in endpoints
+    assert "remove_entity" not in endpoints
     assert POSTER_ID in endpoints["patch_event"]
 
 

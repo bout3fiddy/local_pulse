@@ -35,13 +35,8 @@ _STEP_REVISION_FIELDS: dict[str, list[str]] = {
     "build_context_document": ["context_revision"],
     "resolve_venue": ["venue_revision"],
     "assemble_pre_enrichment_bundle": ["vision_revision", "context_revision"],
-    "rank_entity_candidates": ["entity_candidate_revision"],
-    "run_provider_result": ["provider_matcher_revision"],
-    "merge_resolved_entity": ["merge_revision"],
-    "assemble_entity_set": ["merge_revision"],
     "run_copywriter": ["copywriter_prompt_revision"],
     "publish_pre_enrichment": [],
-    "publish_deep_enrichment": [],
     "publish_compiled": ["compile_revision"],
 }
 

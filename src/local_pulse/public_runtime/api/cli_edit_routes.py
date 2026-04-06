@@ -14,7 +14,6 @@ from local_pulse.public_runtime.api.edit_routes import (
 )
 from local_pulse.public_runtime.database import db
 from local_pulse.public_runtime.services.serialization_service import (
-    entity_to_dict,
     poster_media_to_dict,
     serialize_event_detail,
 )
@@ -54,8 +53,6 @@ _POSTER_EDITABLE_KEYS = frozenset(
 # These live only in search_blob, not on the Event/Poster domain models.
 _BLOB_ONLY_KEYS = frozenset({"venue_city", "event_type"})
 
-_ENTITY_EDITABLE_KEYS = frozenset({"description", "event_role", "social_media"})
-
 _MEDIA_DISPLAY_KEYS = frozenset(
     {"id", "poster_id", "media_type", "sort_order", "is_primary", "media_url", "preview_url"}
 )
@@ -63,15 +60,6 @@ _MEDIA_DISPLAY_KEYS = frozenset(
 
 def _pick(source: dict[str, Any], keys: frozenset[str]) -> dict[str, Any]:
     return {k: source.get(k) for k in keys}
-
-
-def _entity_editable_view(entity: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "entity_id": entity.get("entity_id"),
-        "name": entity.get("name"),
-        "entity_type": entity.get("entity_type"),
-        **_pick(entity, _ENTITY_EDITABLE_KEYS),
-    }
 
 
 def _media_view(media: dict[str, Any]) -> dict[str, Any]:
@@ -131,23 +119,15 @@ async def get_cli_event_editable(
         **_extract_blob_fields(poster_meta.get("search_blob"), poster_id),
     }
 
-    entities = [_entity_editable_view(entity_to_dict(p)) for p in (detail.performers or [])]
-    if detail.venue:
-        entities.append(_entity_editable_view(entity_to_dict(detail.venue)))
-
     media = [_media_view(poster_media_to_dict(m)) for m in (detail.poster_media or [])]
 
     return JSONResponse(
         content={
             "poster_id": poster_id,
             "event": event_fields,
-            "entities": entities,
             "media": media,
             "endpoints": {
                 "patch_event": f"PATCH /api/events/{poster_id}",
-                "patch_entity": f"PATCH /api/poster/{poster_id}/entity/{{entity_id}}",
-                "add_entity": f"POST /api/events/{poster_id}/entities",
-                "remove_entity": f"DELETE /api/events/{poster_id}/entities/{{entity_id}}",
                 "upload_media": f"POST /api/poster/{poster_id}/media",
                 "replace_media": f"POST /api/poster/{poster_id}/media/{{media_id}}/replace",
                 "sync_media": f"PUT /api/poster/{poster_id}/media",

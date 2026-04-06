@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from local_pulse.public_runtime.models import Entity, Event, EventDetail, EventSummary, Poster
+from local_pulse.public_runtime.models import Event, EventDetail, EventSummary, Poster
 from local_pulse.public_runtime.services.serialization_service import (
     event_summary_to_dict,
     serialize_event_detail,
@@ -53,8 +53,6 @@ def _build_event_detail() -> EventDetail:
     return EventDetail(
         poster=poster,
         event=event,
-        performers=[],
-        venue=None,
         poster_url="https://cdn.test/poster.jpg",
         poster_media=[],
     )
@@ -83,25 +81,3 @@ def test_event_summary_serializer_uses_shared_datetime_helpers() -> None:
 
     assert result["event_datetime"] == "2025-01-01T20:00:00+00:00"
     assert result["event_datetimes"] is None
-
-
-def test_event_detail_serializer_filters_non_performer_entities() -> None:
-    detail = _build_event_detail()
-    performers = [
-        Entity(entity_id="entity-performer", name="DJ Local", entity_type="DJ"),
-        Entity(entity_id="entity-venue", name="Venue Hall", entity_type="Venue"),
-    ]
-    detail_with_entities = EventDetail(
-        poster=detail.poster,
-        event=detail.event,
-        performers=performers,
-        venue=None,
-        poster_url=detail.poster_url,
-        poster_media=[],
-    )
-
-    result = serialize_event_detail(detail_with_entities)
-
-    serialized_performers = result["performers"]
-    assert len(serialized_performers) == 1
-    assert serialized_performers[0]["name"] == "DJ Local"

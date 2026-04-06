@@ -1,8 +1,7 @@
 """
 Serialization Service - JSON serialization helpers for API responses.
 
-Pure functions for converting domain objects (Entity, Venue)
-to JSON-serializable dictionaries.
+Pure functions for converting domain objects to JSON-serializable dictionaries.
 """
 
 from collections.abc import Iterable
@@ -12,8 +11,6 @@ from typing import Any
 from local_pulse.public_runtime.models import EventDetail, EventSummary, PosterMedia
 
 __all__ = [
-    "entity_to_dict",
-    "venue_to_dict",
     "event_summary_to_dict",
     "serialize_event_detail",
 ]
@@ -28,62 +25,6 @@ def _isoformat_list_or_none(values: Iterable[datetime | None] | None) -> list[st
         return None
     serialized_values = [value.isoformat() for value in values if value]
     return serialized_values or None
-
-
-_EXCLUDED_DISPLAY_TYPES = {"venue", "event", "unknown"}
-
-
-def _serialize_performer_entities(performers: Iterable[Any] | None) -> list[dict[str, Any]]:
-    if performers is None:
-        return []
-    return [
-        entity_to_dict(entity)
-        for entity in performers
-        if entity.entity_type.lower() not in _EXCLUDED_DISPLAY_TYPES
-    ]
-
-
-def entity_to_dict(entity: Any) -> dict[str, Any]:
-    """
-    Convert Entity model to dict.
-
-    @type entity: Entity
-    @param entity: Entity object with entity_id, name, entity_type, etc.
-
-    @rtype: dict[str, Any]
-    @return: JSON-serializable dictionary
-    """
-    return {
-        "entity_id": str(entity.entity_id),
-        "name": entity.name,
-        "entity_type": entity.entity_type,
-        "confidence": entity.confidence,
-        "is_musical": entity.is_musical,
-        "description": entity.description,
-        "event_role": entity.event_role,
-        "social_media": entity.social_media if isinstance(entity.social_media, dict) else None,
-        "google_places": entity.google_places if isinstance(entity.google_places, dict) else None,
-        "spotify": entity.spotify if isinstance(entity.spotify, dict) else None,
-        "soundcloud": entity.soundcloud if isinstance(entity.soundcloud, dict) else None,
-        "google_kg": entity.google_kg if isinstance(entity.google_kg, dict) else None,
-        "enriched_at": _isoformat_or_none(entity.enriched_at),
-        "urls": entity.urls if isinstance(entity.urls, list) else None,
-    }
-
-
-def venue_to_dict(venue: Any) -> dict[str, Any] | None:
-    """
-    Convert venue Entity to dict.
-
-    @type venue: Optional[Entity]
-    @param venue: Venue entity object or None
-
-    @rtype: Optional[dict[str, Any]]
-    @return: JSON-serializable dictionary or None
-    """
-    if not venue:
-        return None
-    return entity_to_dict(venue)
 
 
 def poster_media_to_dict(media: PosterMedia) -> dict[str, Any]:
@@ -205,13 +146,9 @@ def serialize_event_detail(
         "embed_urls": event_detail.event.embed_urls,
     }
 
-    performers = _serialize_performer_entities(event_detail.performers)
-
     return {
         "poster": poster_payload,
         "event": event_payload,
-        "performers": performers,
-        "venue": venue_to_dict(event_detail.venue),
         "poster_url": event_detail.poster_url,
         "poster_media": _serialize_poster_media_list(event_detail.poster_media),
     }

@@ -20,30 +20,11 @@ _STEP_SPEC_FIELDS: dict[StepKey, tuple[str, ...]] = {
         "moderation_revision",
     ),
     StepKey.BUILD_CONTEXT_DOCUMENT: ("workflow_version", "context_revision"),
-    StepKey.RESOLVE_VENUE: ("workflow_version", "venue_revision"),
     StepKey.ASSEMBLE_PRE_ENRICHMENT_BUNDLE: (
         "workflow_version",
         "organizer_agent_revision",
         "moderation_revision",
         "context_revision",
-        "venue_revision",
-    ),
-    StepKey.RANK_ENTITY_CANDIDATES: (
-        "workflow_version",
-        "entity_candidate_revision",
-    ),
-    StepKey.RUN_PROVIDER_RESULT: (
-        "workflow_version",
-        "provider_matcher_revision",
-        "provider_scorer_revision",
-    ),
-    StepKey.MERGE_RESOLVED_ENTITY: (
-        "workflow_version",
-        "merge_revision",
-    ),
-    StepKey.ASSEMBLE_ENTITY_SET: (
-        "workflow_version",
-        "merge_revision",
     ),
     StepKey.RUN_COPYWRITER: (
         "workflow_version",
@@ -51,7 +32,6 @@ _STEP_SPEC_FIELDS: dict[StepKey, tuple[str, ...]] = {
         "copywriter_prompt_revision",
     ),
     StepKey.PUBLISH_PRE_ENRICHMENT: ("workflow_version",),
-    StepKey.PUBLISH_DEEP_ENRICHMENT: ("workflow_version",),
     StepKey.PUBLISH_COMPILED: ("workflow_version",),
 }
 
@@ -64,7 +44,6 @@ def resolve_step_semantic_inputs(
     step_key: StepKey | str,
     target_spec: TargetSpec,
     *,
-    provider_name: str | None = None,
     semantic_inputs: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     resolved_step_key = _coerce_step_key(step_key)
@@ -75,12 +54,7 @@ def resolve_step_semantic_inputs(
     for field_name in _STEP_SPEC_FIELDS[resolved_step_key]:
         payload[field_name] = getattr(target_spec, field_name)
 
-    if resolved_step_key is StepKey.RUN_PROVIDER_RESULT:
-        provider_key = provider_name or "default"
-        payload["provider_name"] = provider_key
-        payload["provider_contract"] = target_spec.provider_contracts.get(provider_key, "default")
-        payload["cache_namespace_hash"] = target_spec.cache_namespace_hash()
-    elif get_step_definition(resolved_step_key).advisory_cache_allowed:
+    if get_step_definition(resolved_step_key).advisory_cache_allowed:
         payload["cache_namespace_hash"] = target_spec.cache_namespace_hash()
 
     if semantic_inputs:
@@ -93,14 +67,12 @@ def compute_step_revision_hash(
     step_key: StepKey | str,
     target_spec: TargetSpec,
     *,
-    provider_name: str | None = None,
     semantic_inputs: dict[str, Any] | None = None,
 ) -> str:
     return stable_hash(
         resolve_step_semantic_inputs(
             step_key,
             target_spec,
-            provider_name=provider_name,
             semantic_inputs=semantic_inputs,
         )
     )
@@ -112,13 +84,5 @@ def is_payload_reusable(step_key: StepKey, payload: dict[str, Any] | None) -> bo
 
     if step_key is StepKey.RUN_MODERATION:
         return bool(payload.get("is_safe", False))
-
-    if step_key is StepKey.RUN_PROVIDER_RESULT:
-        if payload.get("filtered") or payload.get("low_quality"):
-            return False
-        return bool(payload.get("has_useful_content", False))
-
-    if step_key is StepKey.MERGE_RESOLVED_ENTITY:
-        return bool(payload.get("has_usable_entity", False))
 
     return True

@@ -73,13 +73,11 @@ def _first_nonempty_str(*candidates: Any) -> str | None:
     return None
 
 
-def _resolve_google_places_value(event_detail: EventDetail, *keys: str) -> str | None:
-    venue = event_detail.venue
-    if not venue or not isinstance(venue.google_places, dict):
-        return None
-    for key in keys:
-        if value := _strip_nonempty(venue.google_places.get(key)):
-            return value
+def _resolve_google_places_value(
+    event_detail: EventDetail,  # noqa: ARG001
+    *keys: str,  # noqa: ARG001
+) -> str | None:
+    """Resolve a value from Google Places data. Returns None (entity venue data removed)."""
     return None
 
 
@@ -123,8 +121,7 @@ def _resolve_ticket_url(event_detail: EventDetail) -> str | None:
 
 
 def _resolve_venue_name(event_detail: EventDetail) -> str | None:
-    venue_name = event_detail.venue.name if event_detail.venue else None
-    return _first_nonempty_str(venue_name, event_detail.event.location)
+    return _first_nonempty_str(event_detail.event.location)
 
 
 def _resolve_venue_address(event_detail: EventDetail) -> str | None:

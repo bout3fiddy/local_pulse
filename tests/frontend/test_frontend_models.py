@@ -1,9 +1,8 @@
 
-from local_pulse.public_runtime.models import Entity, Event, EventSummary, FrontendBaseModel
+from local_pulse.public_runtime.models import Event, EventSummary, FrontendBaseModel
 
 
 def test_frontend_models_inherit_shared_base_model() -> None:
-    assert issubclass(Entity, FrontendBaseModel)
     assert issubclass(Event, FrontendBaseModel)
     assert issubclass(EventSummary, FrontendBaseModel)
 

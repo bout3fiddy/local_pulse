@@ -11,7 +11,6 @@ from local_pulse.pipeline.enrichment.graph import (
     EnrichmentGraphRepository,
     PublicationService,
 )
-from local_pulse.pipeline.enrichment.protocols import VenueEntityStoreRequest
 from local_pulse.pipeline.enrichment.repositories.base_repository import StatusUpdater
 from local_pulse.pipeline.enrichment.services.organizer_agent_storage import (
     OrganizerAgentStorage,
@@ -30,7 +29,6 @@ class PreEnrichmentPublisher:
         publication_service: PublicationService,
         status_updater: StatusUpdater,
         event_repository: Any,
-        venue_resolver: Any,
         organizer_storage: OrganizerAgentStorage,
         organizer_model: str,
     ) -> None:
@@ -38,7 +36,6 @@ class PreEnrichmentPublisher:
         self._publication_service = publication_service
         self._status_updater = status_updater
         self._event_repository = event_repository
-        self._venue_resolver = venue_resolver
         self._organizer_storage = organizer_storage
         self._organizer_model = organizer_model
 
@@ -74,17 +71,6 @@ class PreEnrichmentPublisher:
                     payload.get("events", []),
                     conn=conn,
                 )
-                venue_entity = payload.get("venue_entity")
-                if venue_entity:
-                    await self._venue_resolver.store_venue_entity(
-                        VenueEntityStoreRequest(
-                            poster_id=poster_id,
-                            venue_entity=venue_entity,
-                            venue_data=payload.get("venue_data"),
-                            location_hint=payload.get("location_hint"),
-                            conn=conn,
-                        )
-                    )
                 await self._status_updater.update_poster_status_with_conn(
                     conn,
                     poster_id,

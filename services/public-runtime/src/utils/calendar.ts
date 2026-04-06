@@ -123,7 +123,7 @@ function buildCalendarLocation(
   detail?: EventDetail | null,
 ): string | null {
   const locationParts: string[] = [];
-  const address = detail?.venue?.google_places?.address?.trim() || null;
+  const address: string | null = null;
   if (event.venue_name) locationParts.push(event.venue_name);
   if (event.venue_city && (!address || !addressIncludesCity(address, event.venue_city))) {
     locationParts.push(event.venue_city);
@@ -153,14 +153,9 @@ export function buildCalendarEventData(
     descParts.push(detail.event.description);
   }
 
-  const performers = detail?.performers ?? event.performers;
+  const performers = detail?.event.performers ?? event.performers;
   if (performers && performers.length > 0) {
-    const names = Array.isArray(performers)
-      ? performers.map((p) => (typeof p === 'string' ? p : p.name))
-      : [];
-    if (names.length > 0) {
-      descParts.push(`Featuring: ${names.join(', ')}`);
-    }
+    descParts.push(`Featuring: ${performers.join(', ')}`);
   }
 
   if (event.venue_name) {
@@ -186,7 +181,7 @@ export function buildCalendarEventData(
 /**
  * Generate a Google Calendar URL.
  */
-function buildGoogleCalendarUrl(data: CalendarEventData): string {
+export function buildGoogleCalendarUrl(data: CalendarEventData): string {
   const params = new URLSearchParams();
   params.set('action', 'TEMPLATE');
   params.set('text', data.title);
@@ -229,7 +224,7 @@ export function buildYahooCalendarUrl(data: CalendarEventData): string {
 /**
  * Generate an Outlook.com URL.
  */
-function buildOutlookUrl(data: CalendarEventData): string {
+export function buildOutlookUrl(data: CalendarEventData): string {
   const params = new URLSearchParams();
   params.set('rru', 'addevent');
   params.set('subject', data.title);
@@ -327,7 +322,7 @@ export function buildIcsContent(data: CalendarEventData): string {
 /**
  * Trigger download of an ICS file.
  */
-function downloadIcsFile(data: CalendarEventData, filename?: string): void {
+export function downloadIcsFile(data: CalendarEventData, filename?: string): void {
   const content = buildIcsContent(data);
   const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);

@@ -39,7 +39,7 @@ async def test_fetch_metadata_returns_dict() -> None:
     result = await repo.fetch_metadata(POSTER_ID)
 
     args = conn.fetchrow.await_args.args
-    assert args[1:] == (POSTER_ID, POSTER_LOOKUP_LIMIT, CONFIDENCE_THRESHOLD)
+    assert args[1:] == (POSTER_ID, POSTER_LOOKUP_LIMIT)
     assert result == {"poster_id": POSTER_ID}
 
 

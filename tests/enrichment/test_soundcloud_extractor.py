@@ -15,8 +15,6 @@ from local_pulse.pipeline.enrichment.extractors.soundcloud_errors import (
 from local_pulse.pipeline.enrichment.extractors.soundcloud_extractor import SoundCloudExtractor
 from local_pulse.pipeline.enrichment.extractors.soundcloud_result_parser import parse_oembed
 from local_pulse.pipeline.enrichment.extractors.soundcloud_services import SoundCloudProfileScorer
-from local_pulse.pipeline.enrichment.services.entity_validator import EntityValidator
-from local_pulse.pipeline.enrichment.services.soundcloud_provider import SoundCloudEnrichmentProvider
 
 
 def test_parse_oembed_extracts_src() -> None:
@@ -45,43 +43,6 @@ def test_soundcloud_profile_score_uses_name_and_engagement() -> None:
     }
     score = scorer.compute_match_score(1.0, profile)
     assert 0.0 < score <= 1.0
-
-
-def test_soundcloud_url_validation() -> None:
-    validator = EntityValidator()
-    assert validator.is_valid_soundcloud_url("https://soundcloud.com/artist/track") is True
-    assert validator.is_valid_soundcloud_url("https://example.com/artist") is False
-
-
-def test_soundcloud_provider_extracts_user_id_from_urn() -> None:
-    provider = object.__new__(SoundCloudEnrichmentProvider)
-    user_id = provider._extract_user_id({"urn": "soundcloud:users:12345"})
-    assert user_id == "12345"
-
-
-@pytest.mark.asyncio
-async def test_soundcloud_enrich_rejects_low_confidence_match() -> None:
-    provider = object.__new__(SoundCloudEnrichmentProvider)
-    provider._validator = EntityValidator()
-    provider._details_semaphore = asyncio.Semaphore(1)
-    provider._extractor = MagicMock()
-    provider._extractor.search_users = AsyncMock(
-        return_value=[{"id": "1", "username": "Noise"}]
-    )
-
-    provider._fetch_user_details = AsyncMock(
-        return_value={
-            "user_id": "1",
-            "username": "Noise",
-            "match_confidence": "none",
-            "match_score": 0.1,
-        }
-    )
-
-    entity = {"name": "Target Name", "entity_type": "artist"}
-    enrichment = await provider.enrich(entity)
-
-    assert enrichment is None
 
 
 def test_soundcloud_extractor_validate_config_requires_all_fields(
@@ -195,53 +156,6 @@ async def test_soundcloud_extractor_get_oembed_success_and_errors(
     monkeypatch.setattr(extractor_module, "async_http_client", lambda timeout: _InvalidPayloadClient())
     with pytest.raises(SoundCloudResponseError, match="response schema invalid"):
         await extractor.get_oembed("https://soundcloud.com/test/track")
-
-
-@pytest.mark.asyncio
-async def test_soundcloud_provider_try_user_provided_url_and_payload_build() -> None:
-    provider = object.__new__(SoundCloudEnrichmentProvider)
-    provider._validator = EntityValidator()
-    provider._details_semaphore = asyncio.Semaphore(1)
-    provider._extractor = MagicMock()
-    provider._extractor.resolve_url = AsyncMock(
-        return_value={
-            "id": 10,
-            "username": "Artist",
-            "permalink": "artist",
-            "followers_count": 10,
-        }
-    )
-    provider._extractor.get_oembed = AsyncMock(return_value={"url": "https://embed"})
-    provider._extractor.profile_scorer.compute_match_score = MagicMock(return_value=0.91)
-
-    payload = await provider._try_user_provided_url(  # noqa: SLF001
-        {"name": "Artist", "known_urls": {"soundcloud": "https://soundcloud.com/artist"}},
-        poster_id=None,
-        run_id=None,
-        stage=None,
-    )
-
-    assert payload is not None
-    assert payload.provider_name == "soundcloud"
-    assert payload.provider_data["url"] == "https://soundcloud.com/artist"
-    assert payload.provider_data["match_score"] == 0.91
-
-
-def test_soundcloud_provider_match_and_confidence_helpers() -> None:
-    provider = object.__new__(SoundCloudEnrichmentProvider)
-    provider._validator = EntityValidator()
-
-    users = [
-        {"username": "Exact Artist", "id": 1},
-        {"username": "Another", "id": 2},
-    ]
-    match = provider._find_best_match(users, "Exact Artist")  # noqa: SLF001
-    assert match is not None
-    assert match["id"] == 1
-
-    assert provider._is_confident_match({"match_confidence": None, "match_score": 1.0}) is False  # noqa: SLF001
-    assert provider._is_confident_match({"match_confidence": "high", "match_score": "bad"}) is False  # noqa: SLF001
-    assert provider._is_confident_match({"match_confidence": "high", "match_score": 0.95}) is True  # noqa: SLF001
 
 
 @pytest.mark.asyncio

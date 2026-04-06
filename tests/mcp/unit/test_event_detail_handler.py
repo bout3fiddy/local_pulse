@@ -89,8 +89,6 @@ async def test_events_get_detail_handler_tolerates_invalid_serialized_shapes() -
     serialized = {
         "event": "unexpected",
         "poster": 123,
-        "performers": "unexpected",
-        "venue": None,
         "poster_media": "unexpected",
         "poster_url": 42,
     }
@@ -98,7 +96,7 @@ async def test_events_get_detail_handler_tolerates_invalid_serialized_shapes() -
     try:
         args = EventDetailArgs(
             poster_id="p-12345678",
-            sections=["event", "poster", "performers", "venue", "media", "links"],
+            sections=["event", "poster", "media", "links"],
         )
 
         result = await tool_handlers_events.events_get_detail_handler(args)
@@ -111,8 +109,6 @@ async def test_events_get_detail_handler_tolerates_invalid_serialized_shapes() -
         "status": None,
         "poster_url": None,
     }
-    assert result["sections"]["performers"] == []
-    assert result["sections"]["venue"] == {}
     assert result["sections"]["media"] == []
     assert result["sections"]["links"] == {
         "frontend_url": "https://localpulse.nl/events/p-12345678",

@@ -11,7 +11,6 @@ from local_pulse.pipeline.enrichment.pre_enrichment import ScrapeContext
 from local_pulse.pipeline.enrichment.repositories.base_repository import StatusUpdater
 from local_pulse.pipeline.enrichment.wiring import build_pre_enrichment_processor
 from local_pulse.pipeline.enrichment.workflow import ArtifactQuality, StepKey, TargetSpec
-from local_pulse.pipeline.enrichment.workflow.entity_subjects import poster_subject_key
 from local_pulse.pipeline.enrichment.workflow.executor import (
     ArtifactComputation,
     GraphStepExecutor,
@@ -29,7 +28,6 @@ class PreEnrichmentArtifacts:
     moderation_result: EnrichmentArtifact
     event_set: EnrichmentArtifact | None
     context_document: EnrichmentArtifact | None
-    venue_resolution: EnrichmentArtifact | None
     pre_enrichment_bundle: EnrichmentArtifact
 
 
@@ -57,13 +55,12 @@ class PreEnrichmentWorkflow:
             publication_service=publication_service,
             status_updater=StatusUpdater(db_pool),
             event_repository=self._processor.event_repo,
-            venue_resolver=self._processor.venue_resolver,
             organizer_storage=self._processor.organizer_storage,
             organizer_model=config.multimodal_model,
         )
 
     async def run(self, poster_id: str) -> PreEnrichmentArtifacts:
-        subject_key = poster_subject_key(poster_id)
+        subject_key = poster_id
 
         source_snapshot = await self._executor.execute_artifact_step(
             step_key=StepKey.CAPTURE_SOURCE_SNAPSHOT,
@@ -100,7 +97,6 @@ class PreEnrichmentWorkflow:
 
         event_set: EnrichmentArtifact | None = None
         context_document: EnrichmentArtifact | None = None
-        venue_resolution: EnrichmentArtifact | None = None
         if moderation_result.artifact.payload_json.get("is_safe", False):
             event_set = (
                 await self._executor.execute_artifact_step(
@@ -130,18 +126,6 @@ class PreEnrichmentWorkflow:
                 )
             ).artifact
 
-            venue_resolution = (
-                await self._executor.execute_artifact_step(
-                    step_key=StepKey.RESOLVE_VENUE,
-                    subject_key=subject_key,
-                    dependency_artifacts=[vision_result.artifact, context_document],
-                    computer=lambda: self._resolve_venue(
-                        source_snapshot=source_snapshot.artifact.payload_json,
-                        vision_payload=vision_result.artifact.payload_json,
-                    ),
-                )
-            ).artifact
-
         bundle_artifact = await self._assemble_bundle(
             poster_id=poster_id,
             source_snapshot=source_snapshot.artifact,
@@ -149,7 +133,6 @@ class PreEnrichmentWorkflow:
             moderation_result=moderation_result.artifact,
             event_set=event_set,
             context_document=context_document,
-            venue_resolution=venue_resolution,
         )
 
         await self._publisher.publish(
@@ -165,7 +148,6 @@ class PreEnrichmentWorkflow:
             moderation_result=moderation_result.artifact,
             event_set=event_set,
             context_document=context_document,
-            venue_resolution=venue_resolution,
             pre_enrichment_bundle=bundle_artifact,
         )
 
@@ -248,15 +230,12 @@ class PreEnrichmentWorkflow:
         moderation_result: EnrichmentArtifact,
         event_set: EnrichmentArtifact | None,
         context_document: EnrichmentArtifact | None,
-        venue_resolution: EnrichmentArtifact | None,
     ) -> EnrichmentArtifact:
         dependency_artifacts = [vision_result, moderation_result]
         if event_set is not None:
             dependency_artifacts.append(event_set)
         if context_document is not None:
             dependency_artifacts.append(context_document)
-        if venue_resolution is not None:
-            dependency_artifacts.append(venue_resolution)
         source_payload = source_snapshot.payload_json
         vision_payload = vision_result.payload_json
         moderation_payload = moderation_result.payload_json
@@ -282,16 +261,7 @@ class PreEnrichmentWorkflow:
                     if context_document is None
                     else context_document.payload_json.get("context_document", "")
                 )
-                payload["venue_entity"] = (
-                    None
-                    if venue_resolution is None
-                    else venue_resolution.payload_json.get("venue_entity")
-                )
-                payload["venue_data"] = (
-                    source_payload.get("venue_data")
-                    if venue_resolution is None
-                    else venue_resolution.payload_json.get("venue_data")
-                )
+                payload["venue_data"] = source_payload.get("venue_data")
             else:
                 payload["events"] = []
 
@@ -304,7 +274,7 @@ class PreEnrichmentWorkflow:
 
         result = await self._executor.execute_artifact_step(
             step_key=StepKey.ASSEMBLE_PRE_ENRICHMENT_BUNDLE,
-            subject_key=poster_subject_key(poster_id),
+            subject_key=poster_id,
             dependency_artifacts=dependency_artifacts,
             computer=_build,
         )
@@ -341,27 +311,5 @@ class PreEnrichmentWorkflow:
                 "context_document": context_document,
                 "scraped_content": scraped_content,
                 "event_page_content": event_page_content,
-            }
-        )
-
-    async def _resolve_venue(
-        self,
-        *,
-        source_snapshot: dict[str, Any],
-        vision_payload: dict[str, Any],
-    ) -> ArtifactComputation:
-        vision_result = vision_payload.get("vision_result", {})
-        venue_entity, venue_data = await self._processor._resolve_venue_pipeline(
-            entities=vision_result.get("entities", []),
-            location_hint=source_snapshot.get("location_hint"),
-            poster_text=vision_result.get("poster_text", ""),
-            user_urls=source_snapshot.get("user_urls"),
-            website_url=source_snapshot.get("website_url"),
-            venue_data=source_snapshot.get("venue_data"),
-        )
-        return ArtifactComputation(
-            payload_json={
-                "venue_entity": venue_entity,
-                "venue_data": venue_data,
             }
         )

@@ -14,9 +14,6 @@ from local_pulse.pipeline.enrichment.graph import (
 )
 from local_pulse.pipeline.enrichment.workflow import TargetSpec, build_default_target_spec
 from local_pulse.pipeline.enrichment.workflow.compile_steps import CompileWorkflow
-from local_pulse.pipeline.enrichment.workflow.deep_enrichment_steps import (
-    DeepEnrichmentWorkflow,
-)
 from local_pulse.pipeline.enrichment.workflow.planner import WorkflowPlanner
 from local_pulse.pipeline.enrichment.workflow.pre_enrichment_steps import (
     PreEnrichmentWorkflow,
@@ -113,21 +110,6 @@ class WorkflowRunner:
                     rejected=True,
                 )
 
-            deep = DeepEnrichmentWorkflow(
-                db_pool=self._db_pool,
-                config=self._config,
-                repository=self._repository,
-                publication_service=self._publication_service,
-                target_spec=resolved_spec,
-                lineage_id=active_lineage_id,
-            )
-            deep_artifacts = await deep.run(
-                poster_id=poster_id,
-                source_snapshot=pre_artifacts.source_snapshot,
-                vision_result=pre_artifacts.vision_result,
-                pre_bundle=pre_artifacts.pre_enrichment_bundle,
-            )
-
             compile_workflow = CompileWorkflow(
                 db_pool=self._db_pool,
                 config=self._config,
@@ -142,7 +124,6 @@ class WorkflowRunner:
                 vision_result=pre_artifacts.vision_result,
                 context_document=pre_artifacts.context_document
                 or pre_artifacts.pre_enrichment_bundle,
-                entity_set=deep_artifacts.entity_set,
             )
 
             await self._repository.update_lineage_status(

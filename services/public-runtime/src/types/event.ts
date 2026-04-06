@@ -6,117 +6,6 @@
  */
 
 /**
- * Entity (performer or venue) with enrichment data.
- */
-export interface Entity {
-  entity_id: string | number;
-  name: string;
-  entity_type: string;
-  confidence: number | null;
-  is_musical: boolean;
-  description: string | null;
-  event_role: string | null;
-  social_media: Record<string, string> | null;
-  google_places: GooglePlacesData | null;
-  spotify: SpotifyData | null;
-  soundcloud: SoundCloudData | null;
-  google_kg: Record<string, unknown> | null;
-  enriched_at: string | null;
-  urls?: Array<{ type: string; url: string }> | null;
-}
-
-/**
- * Google Places data for venues.
- */
-export interface AddressComponent {
-  longText?: string;
-  shortText?: string;
-  types?: string[];
-}
-
-export interface GooglePlacesData {
-  place_id?: string;
-  name?: string;
-  address?: string;
-  google_maps_uri?: string;
-  city?: string;
-  country?: string;
-  website?: string;
-  addressComponents?: AddressComponent[];
-  rating?: number;
-  user_ratings_total?: number;
-  opening_hours?: {
-    weekday_text?: string[];
-  };
-  geometry?: {
-    location?: {
-      lat: number;
-      lng: number;
-    };
-  };
-}
-
-/**
- * Spotify data for performers.
- */
-export interface SpotifyData {
-  spotify_id?: string;
-  name?: string;
-  url?: string;
-  uri?: string;
-  genres?: string[];
-  popularity?: number;
-  followers?: number;
-  images?: Array<{
-    url: string;
-    width: number;
-    height: number;
-  }>;
-  top_tracks?: Array<{
-    name: string;
-    preview_url?: string;
-  }>;
-  albums?: Array<{
-    id: string;
-    name: string;
-  }>;
-}
-
-/**
- * SoundCloud data for performers.
- */
-export interface SoundCloudData {
-  url?: string;
-  permalink?: string;
-  user_id?: number | string;
-  user_urn?: string;
-  username?: string;
-  full_name?: string;
-  followers_count?: number;
-  track_count?: number;
-  playlist_count?: number;
-  public_favorites_count?: number;
-  reposts_count?: number;
-  description?: string;
-  city?: string;
-  country?: string;
-  website?: string;
-  avatar_url?: string;
-  embed?: {
-    url?: string;
-    height?: number;
-    width?: string;
-  };
-  top_tracks?: Array<{
-    title?: string;
-    genre?: string;
-    permalink_url?: string;
-  }>;
-  match_confidence?: string;
-  match_score?: number;
-}
-
-/**
  * Event information.
  */
 export interface Event {
@@ -199,8 +88,6 @@ export interface PosterMedia {
 export interface EventDetail {
   poster: Poster;
   event: Event;
-  performers: Entity[];
-  venue: Entity | null;
   poster_url: string;
   poster_media: PosterMedia[];
 }

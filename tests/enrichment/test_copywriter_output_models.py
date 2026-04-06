@@ -40,7 +40,6 @@ class TestCopywriterEntity:
     def test_minimal(self) -> None:
         entity = CopywriterEntity(name="DJ Shadow", entity_type="Musician")
         assert entity.name == "DJ Shadow"
-        assert entity.description == ""
         assert entity.genre_tags == []
         assert entity.urls == []
         assert entity.embed_urls == []
@@ -49,7 +48,6 @@ class TestCopywriterEntity:
         entity = CopywriterEntity(
             name="DJ Shadow",
             entity_type="Musician",
-            description="Pioneer of instrumental hip hop.",
             genre_tags=["trip-hop", "instrumental hip hop"],
             origin="Davis, CA",
             urls=[EntityUrl(type="bandcamp", url="https://djshadow.bandcamp.com")],
@@ -131,7 +129,6 @@ class TestCopywriterOutput:
                 {
                     "name": "DJ Shadow",
                     "entity_type": "Musician",
-                    "description": "Pioneer of instrumental hip hop.",
                     "genre_tags": ["trip-hop"],
                     "origin": "Davis, CA",
                     "urls": [{"type": "bandcamp", "url": "https://djshadow.bandcamp.com"}],

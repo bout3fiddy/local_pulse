@@ -7,8 +7,8 @@ from typing import Any
 from local_pulse.mcp.prompts.system import build_system_prompt
 from local_pulse.mcp.tools.schemas import RESEARCH_PAYLOAD_SCHEMA_VERSION
 
-INGEST_DIRECTIVES_VERSION = "2026-02-19.1"
-INGEST_DIRECTIVES_UPDATED_AT = "2026-02-19T00:00:00Z"
+INGEST_DIRECTIVES_VERSION = "2026-04-06.1"
+INGEST_DIRECTIVES_UPDATED_AT = "2026-04-06T00:00:00Z"
 INGEST_DIRECTIVES_FIRST_CALL = "localpulse.ingest.get_directives"
 
 

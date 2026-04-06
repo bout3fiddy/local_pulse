@@ -5,8 +5,6 @@ from datetime import datetime
 import asyncpg
 
 from local_pulse.public_runtime.constants import (
-    CONFIDENCE_THRESHOLD,
-    MAX_ENTITIES_PER_EVENT,
     MAX_FILTER_POSTERS,
     RRF_K,
     TEXT_SEARCH_CONFIG,
@@ -52,23 +50,6 @@ POSTER_DETAIL_SELECT_TEMPLATE = """
     ev.type_tags,
     ev.lineup_text,
     ev.embed_urls AS event_embed_urls
-"""
-
-ENTITY_SELECT_COLUMNS = """
-    entity_id,
-    name,
-    entity_type,
-    confidence,
-    is_musical,
-    description,
-    event_role,
-    social_media::text AS social_media_text,
-    google_places::text AS google_places_text,
-    spotify::text AS spotify_text,
-    soundcloud::text AS soundcloud_text,
-    google_kg::text AS google_kg_text,
-    enriched_at,
-    urls
 """
 
 
@@ -486,29 +467,6 @@ LIMIT $3
         async with self._pool.acquire() as conn:
             return await conn.fetchrow(query, poster_id, owner_email)
 
-    async def fetch_entity_rows(self, poster_id: str) -> list[asyncpg.Record]:
-        query = f"""
-            SELECT
-{ENTITY_SELECT_COLUMNS}
-            FROM entities
-            WHERE poster_id = $1
-                AND (confidence IS NULL OR confidence >= $2)
-            ORDER BY
-                CASE entity_type
-                    WHEN 'Venue' THEN 1
-                    WHEN 'Musician' THEN 2
-                    WHEN 'Band' THEN 3
-                    WHEN 'DJ' THEN 4
-                    WHEN 'Performer' THEN 5
-                    ELSE 6
-                END,
-                confidence DESC NULLS LAST,
-                name
-            LIMIT $3
-        """
-        async with self._pool.acquire() as conn:
-            return await conn.fetch(query, poster_id, CONFIDENCE_THRESHOLD, MAX_ENTITIES_PER_EVENT)
-
     async def fetch_poster_rows_batch(self, poster_ids: list[str]) -> list[asyncpg.Record]:
         query = f"""
             SELECT
@@ -527,21 +485,6 @@ LIMIT $3
         async with self._pool.acquire() as conn:
             return await conn.fetch(query, poster_ids, len(poster_ids))
 
-    async def fetch_entity_rows_batch(self, poster_ids: list[str]) -> list[asyncpg.Record]:
-        query = f"""
-            SELECT
-                poster_id,
-{ENTITY_SELECT_COLUMNS}
-            FROM entities
-            WHERE poster_id = ANY($1)
-                AND (confidence IS NULL OR confidence >= $2)
-            ORDER BY poster_id, confidence DESC NULLS LAST
-            LIMIT $3
-        """
-        limit = max(len(poster_ids) * MAX_ENTITIES_PER_EVENT, MAX_ENTITIES_PER_EVENT)
-        async with self._pool.acquire() as conn:
-            return await conn.fetch(query, poster_ids, CONFIDENCE_THRESHOLD, limit)
-
     async def fetch_slug_candidates(
         self,
         *,
@@ -556,15 +499,7 @@ LIMIT $3
                 p.status,
                 p.search_blob,
                 p.enriched_at,
-                (
-                    SELECT ent.google_places::text
-                    FROM entities ent
-                    WHERE ent.poster_id = p.poster_id
-                        AND ent.entity_type IN ('Venue', 'venue', 'VENUE')
-                        AND (ent.confidence IS NULL OR ent.confidence >= $3)
-                    ORDER BY ent.confidence DESC NULLS LAST
-                    LIMIT 1
-                ) AS venue_google_places_text
+                NULL AS venue_google_places_text
             FROM posters p
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.status IN ('enriched', 'compiled')
@@ -578,11 +513,11 @@ LIMIT $3
                      THEN (p.search_blob->>'event_datetime')::timestamptz
                      ELSE p.enriched_at
                 END DESC
-            LIMIT $4
+            LIMIT $3
         """
 
         async with self._pool.acquire() as conn:
-            return await conn.fetch(query, title_hint, city_hint, CONFIDENCE_THRESHOLD, limit)
+            return await conn.fetch(query, title_hint, city_hint, limit)
 
     async def fetch_by_poster_prefix(self, poster_prefix: str) -> asyncpg.Record | None:
         query = """
@@ -592,15 +527,7 @@ LIMIT $3
                 p.status,
                 p.search_blob,
                 p.enriched_at,
-                (
-                    SELECT ent.google_places::text
-                    FROM entities ent
-                    WHERE ent.poster_id = p.poster_id
-                        AND ent.entity_type IN ('Venue', 'venue', 'VENUE')
-                        AND (ent.confidence IS NULL OR ent.confidence >= $2)
-                    ORDER BY ent.confidence DESC NULLS LAST
-                    LIMIT 1
-                ) AS venue_google_places_text
+                NULL AS venue_google_places_text
             FROM posters p
             LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.poster_id::text LIKE $1 || '%'
@@ -609,4 +536,4 @@ LIMIT $3
             LIMIT 1
         """
         async with self._pool.acquire() as conn:
-            return await conn.fetchrow(query, poster_prefix, CONFIDENCE_THRESHOLD)
+            return await conn.fetchrow(query, poster_prefix)

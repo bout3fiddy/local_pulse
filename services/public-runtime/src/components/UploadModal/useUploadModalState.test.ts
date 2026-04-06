@@ -7,7 +7,6 @@ import { useUploadModalState } from './useUploadModalState';
 import { extractDraftUrls } from './uploadStateUtils';
 import type { UploadMediaItem } from './types';
 import { resetMockToastStore, toastStoreMock } from '@/test-utils/mockToast';
-import { buildEventSummary } from '@/test-utils/events';
 
 const fetchDraftsMock = vi.fn();
 const fetchUserPostersMock = vi.fn();
@@ -107,8 +106,6 @@ const baseEventDetail: EventDetail = {
     genres: null,
     moods: null,
   },
-  performers: [],
-  venue: null,
   poster_url: '/poster.jpg',
   poster_media: [],
 };
@@ -118,8 +115,6 @@ const buildEventDetail = (overrides: EventDetailOverrides = {}): EventDetail => 
   ...overrides,
   poster: { ...baseEventDetail.poster, ...(overrides.poster ?? {}) },
   event: { ...baseEventDetail.event, ...(overrides.event ?? {}) },
-  performers: overrides.performers ?? baseEventDetail.performers,
-  venue: overrides.venue ?? baseEventDetail.venue,
   poster_media: overrides.poster_media ?? baseEventDetail.poster_media,
 });
 
@@ -418,9 +413,34 @@ describe('useUploadModalState', () => {
       poster_url: 'https://example.com/poster.jpg',
       poster_media: [],
     });
-    createEventSummaryFromDetailMock.mockReturnValue(
-      buildEventSummary({ poster_id: 'poster-123', title: 'Title', poster_url: '/poster.jpg' }),
-    );
+    createEventSummaryFromDetailMock.mockReturnValue({
+      poster_id: 'poster-123',
+      title: 'Title',
+      poster_url: '/poster.jpg',
+      poster_media: [],
+      published: false,
+      schedule: null,
+      event_datetime: null,
+      event_datetimes: null,
+      location: null,
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
+      performers: null,
+      pricing: null,
+      overall_theme: null,
+      atmosphere: null,
+      atmosphere_tags: null,
+      event_type: null,
+      is_recurring: false,
+      recurrence_pattern: null,
+      is_multi_day: false,
+      is_series_instance: false,
+      series_name: null,
+      is_rejected: false,
+      rejection_reason: null,
+      rejection_details: null,
+    });
 
     await createRoot(async (dispose) => {
       const onOpenChange = vi.fn();
@@ -476,9 +496,34 @@ describe('useUploadModalState', () => {
       poster_url: 'https://example.com/poster.jpg',
       poster_media: [],
     });
-    createEventSummaryFromDetailMock.mockReturnValue(
-      buildEventSummary({ poster_id: 'poster-123', title: 'Title', poster_url: '/poster.jpg' }),
-    );
+    createEventSummaryFromDetailMock.mockReturnValue({
+      poster_id: 'poster-123',
+      title: 'Title',
+      poster_url: '/poster.jpg',
+      poster_media: [],
+      published: false,
+      schedule: null,
+      event_datetime: null,
+      event_datetimes: null,
+      location: null,
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
+      performers: null,
+      pricing: null,
+      overall_theme: null,
+      atmosphere: null,
+      atmosphere_tags: null,
+      event_type: null,
+      is_recurring: false,
+      recurrence_pattern: null,
+      is_multi_day: false,
+      is_series_instance: false,
+      series_name: null,
+      is_rejected: false,
+      rejection_reason: null,
+      rejection_details: null,
+    });
 
     await createRoot(async (dispose) => {
       const [open, setOpen] = createSignal(true);
@@ -514,9 +559,34 @@ describe('useUploadModalState', () => {
         poster_media: [],
       })
     );
-    createEventSummaryFromDetailMock.mockReturnValue(
-      buildEventSummary({ poster_id: 'poster-123', title: 'Title', poster_url: '/poster.jpg' }),
-    );
+    createEventSummaryFromDetailMock.mockReturnValue({
+      poster_id: 'poster-123',
+      title: 'Title',
+      poster_url: '/poster.jpg',
+      poster_media: [],
+      published: false,
+      schedule: null,
+      event_datetime: null,
+      event_datetimes: null,
+      location: null,
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
+      performers: null,
+      pricing: null,
+      overall_theme: null,
+      atmosphere: null,
+      atmosphere_tags: null,
+      event_type: null,
+      is_recurring: false,
+      recurrence_pattern: null,
+      is_multi_day: false,
+      is_series_instance: false,
+      series_name: null,
+      is_rejected: false,
+      rejection_reason: null,
+      rejection_details: null,
+    });
 
     await createRoot(async (dispose) => {
       const [open, setOpen] = createSignal(true);
@@ -932,9 +1002,34 @@ describe('useUploadModalState', () => {
         poster_media: [],
       })
     );
-    createEventSummaryFromDetailMock.mockReturnValue(
-      buildEventSummary({ poster_id: 'poster-123', title: 'Title', poster_url: '/poster.jpg' }),
-    );
+    createEventSummaryFromDetailMock.mockReturnValue({
+      poster_id: 'poster-123',
+      title: 'Title',
+      poster_url: '/poster.jpg',
+      poster_media: [],
+      published: false,
+      schedule: null,
+      event_datetime: null,
+      event_datetimes: null,
+      location: null,
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
+      performers: null,
+      pricing: null,
+      overall_theme: null,
+      atmosphere: null,
+      atmosphere_tags: null,
+      event_type: null,
+      is_recurring: false,
+      recurrence_pattern: null,
+      is_multi_day: false,
+      is_series_instance: false,
+      series_name: null,
+      is_rejected: false,
+      rejection_reason: null,
+      rejection_details: null,
+    });
 
     await createRoot(async (dispose) => {
       const state = useUploadModalState({ open: true, onOpenChange: vi.fn() });
@@ -969,9 +1064,34 @@ describe('useUploadModalState', () => {
         poster_media: [],
       })
     );
-    createEventSummaryFromDetailMock.mockReturnValue(
-      buildEventSummary({ poster_id: 'poster-123', title: 'Title', poster_url: '/poster.jpg' }),
-    );
+    createEventSummaryFromDetailMock.mockReturnValue({
+      poster_id: 'poster-123',
+      title: 'Title',
+      poster_url: '/poster.jpg',
+      poster_media: [],
+      published: false,
+      schedule: null,
+      event_datetime: null,
+      event_datetimes: null,
+      location: null,
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
+      performers: null,
+      pricing: null,
+      overall_theme: null,
+      atmosphere: null,
+      atmosphere_tags: null,
+      event_type: null,
+      is_recurring: false,
+      recurrence_pattern: null,
+      is_multi_day: false,
+      is_series_instance: false,
+      series_name: null,
+      is_rejected: false,
+      rejection_reason: null,
+      rejection_details: null,
+    });
 
     await createRoot(async (dispose) => {
       const [open, setOpen] = createSignal(true);
@@ -1017,9 +1137,34 @@ describe('useUploadModalState', () => {
         poster_media: [],
       })
     );
-    createEventSummaryFromDetailMock.mockReturnValue(
-      buildEventSummary({ poster_id: 'poster-123', title: 'Title', poster_url: '/poster.jpg' }),
-    );
+    createEventSummaryFromDetailMock.mockReturnValue({
+      poster_id: 'poster-123',
+      title: 'Title',
+      poster_url: '/poster.jpg',
+      poster_media: [],
+      published: false,
+      schedule: null,
+      event_datetime: null,
+      event_datetimes: null,
+      location: null,
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
+      performers: null,
+      pricing: null,
+      overall_theme: null,
+      atmosphere: null,
+      atmosphere_tags: null,
+      event_type: null,
+      is_recurring: false,
+      recurrence_pattern: null,
+      is_multi_day: false,
+      is_series_instance: false,
+      series_name: null,
+      is_rejected: false,
+      rejection_reason: null,
+      rejection_details: null,
+    });
 
     await createRoot(async (dispose) => {
       const [open, setOpen] = createSignal(true);
@@ -1063,9 +1208,34 @@ describe('useUploadModalState', () => {
         poster_media: [],
       })
     );
-    createEventSummaryFromDetailMock.mockReturnValue(
-      buildEventSummary({ poster_id: 'poster-123', title: 'Title', poster_url: '/poster.jpg' }),
-    );
+    createEventSummaryFromDetailMock.mockReturnValue({
+      poster_id: 'poster-123',
+      title: 'Title',
+      poster_url: '/poster.jpg',
+      poster_media: [],
+      published: false,
+      schedule: null,
+      event_datetime: null,
+      event_datetimes: null,
+      location: null,
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
+      performers: null,
+      pricing: null,
+      overall_theme: null,
+      atmosphere: null,
+      atmosphere_tags: null,
+      event_type: null,
+      is_recurring: false,
+      recurrence_pattern: null,
+      is_multi_day: false,
+      is_series_instance: false,
+      series_name: null,
+      is_rejected: false,
+      rejection_reason: null,
+      rejection_details: null,
+    });
 
     await createRoot(async (dispose) => {
       const [open, setOpen] = createSignal(true);
