@@ -356,8 +356,12 @@ function formatDryRunSummary(
   }
 
   if (payload.featured?.length) {
-    const names = payload.featured.map((p) => p.name).join(", ");
-    lines.push(`  Featured:  ${payload.featured.length} (${names})`);
+    lines.push(`  Featured:  ${payload.featured.length}`);
+    for (const p of payload.featured) {
+      const socialsCount = p.socials?.length ?? 0;
+      const contextWords = p.context?.trim().split(/\s+/).length ?? 0;
+      lines.push(`    ${p.name} — ${socialsCount} socials, ${contextWords}w context`);
+    }
   }
 
   if (payload.organizer?.name) {
@@ -396,7 +400,11 @@ function buildDryRunJsonResult(
       city: opts.city ?? null,
       venue_place_id: opts.venuePlaceId ?? null,
       featured_count: payload.featured?.length ?? 0,
-      featured_names: payload.featured?.map((p) => p.name) ?? [],
+      featured: payload.featured?.map((p) => ({
+        name: p.name,
+        socials_count: p.socials?.length ?? 0,
+        context_words: p.context?.trim().split(/\s+/).length ?? 0,
+      })) ?? [],
       organizer: payload.organizer?.name ?? null,
       urls_count: opts.urls?.length ?? 0,
       ticket_url: opts.ticketUrl ?? null,
@@ -788,8 +796,9 @@ Research payload:
   2. Browse their recent posts or Reels for the event announcement.
   3. Check who is tagged in that post — these are verified performer handles.
   4. Also check the caption for @mentions, #hashtags, and links.
-  5. Visit each tagged profile: their bio contains verified links (website,
-     Spotify, Bandcamp, YouTube) and genre/context info for featured[].context.
+  5. OPEN each tagged profile in the browser. Extract every link from their bio
+     (website, Spotify, Bandcamp, YouTube, SoundCloud). This is how you populate
+     featured[].socials[] and featured[].context. Do NOT just find the URL — visit it.
   6. Check the venue's Tagged tab for posts where others tag the venue —
      artists promoting the event often tag the venue and each other.
 
@@ -802,7 +811,9 @@ Research payload:
   should appear in featured[] with a type that fits (chef, DJ, host…).
 
   Quality checklist (aim to fill as many as possible):
-  ✓ Featured person socials: Instagram (verified via tags), website, Spotify, Bandcamp, RA
+  ✓ Featured person socials: Instagram (verified via tags), website, and:
+      - Musicians/DJs: Spotify, Bandcamp, SoundCloud, RA
+      - Other types (chefs, hosts, speakers): personal website is usually enough
   ✓ Featured person context: pull from Instagram bio — genre, notable work, links
   ✓ Organizer socials: Instagram, website, RA promoter page
   ✓ Venue google_place_id (search Google Maps → share → extract place ID)
@@ -841,8 +852,11 @@ Research payload:
                           "listening session", "pop-up dinner", "food event",
                           "tasting", "market"
     .price                Ticket price info: "€15-25", "Free", "Sold out"
-    .urls[]               Source pages (required, 2+): RA, venue site, Facebook event
-    .ticket_url           Direct ticketing URL (required unless price is "Free")
+    .urls[]               Scrapeable source pages (required, 1+): venue page, artist
+                          site, event listing. These get scraped for enrichment —
+                          use publicly accessible, content-rich pages. NOT ticket URLs.
+    .ticket_url           Ticketing/purchase URL only (required unless price is "Free");
+                          do NOT duplicate in event.urls
     .context              Schedule, door policy, age restrictions, special notes
 
   context                 Anything that doesn't fit above: background on the

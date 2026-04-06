@@ -156,7 +156,8 @@ describe("localpulse", () => {
     expect(stdout).toContain("Title:     Test Night");
     expect(stdout).toContain("Date:      2026-03-14T22:00:00+01:00");
     expect(stdout).toContain("Venue:     Shelter (Amsterdam) [ChIJ123]");
-    expect(stdout).toContain("Featured:  1 (DJ Nobu)");
+    expect(stdout).toContain("Featured:  1");
+    expect(stdout).toContain("DJ Nobu — 1 socials, ");
     expect(stdout).toContain("Organizer: Dekmantel");
     expect(stdout).toContain("URLs:      2 source(s)");
     expect(stdout).toContain("Ticket:    https://tickets.example.com");
@@ -192,7 +193,10 @@ describe("localpulse", () => {
     expect(result.parsed.city).toBe("Amsterdam");
     expect(result.parsed.venue_place_id).toBe("ChIJ123");
     expect(result.parsed.featured_count).toBe(2);
-    expect(result.parsed.featured_names).toEqual(["DJ Nobu", "Nene H"]);
+    expect(result.parsed.featured[0].name).toBe("DJ Nobu");
+    expect(result.parsed.featured[0].socials_count).toBe(1);
+    expect(result.parsed.featured[1].name).toBe("Nene H");
+    expect(result.parsed.featured[1].socials_count).toBe(1);
     expect(result.parsed.organizer).toBe("Dekmantel");
     expect(result.parsed.urls_count).toBe(2);
     expect(result.parsed.ticket_url).toBe("https://tickets.example.com");
@@ -213,7 +217,7 @@ describe("localpulse", () => {
     expect(stdout).toContain("Event name (required)");
     expect(stdout).toContain("ISO 8601 datetime (required)");
     expect(stdout).toContain("Kind of event (required)");
-    expect(stdout).toContain("Source pages (required, 2+)");
+    expect(stdout).toContain("Scrapeable source pages (required, 1+)");
     expect(stdout).toContain('required unless price is "Free"');
   });
 
