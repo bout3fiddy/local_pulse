@@ -857,7 +857,7 @@ function EventPage() {
     async (input) => {
       if (!input) return [];
       try {
-        const r = await fetchEvents({ city: input.city, limit: 8 });
+        const r = await fetchEvents({ city: input.city, limit: 8, window_start: new Date().toISOString() });
         return r.events
           .filter((e) => e.poster_id !== input.excludeId)
           .slice(0, 4);

@@ -294,6 +294,7 @@ class Database(AsyncDatabaseFacade):
         genre: str | None = None,
         venue: str | None = None,
         offset: int = 0,
+        window_start: datetime | None = None,
     ) -> list[EventSummary]:
         """
         Get enriched events for landing page with optional filtering and pagination.
@@ -323,6 +324,7 @@ class Database(AsyncDatabaseFacade):
             event_type=filters.event_type,
             venue=filters.venue,
             genre_tags=filters.genre_tags,
+            window_start=window_start,
         )
         log_timing(logger=logger, label="db.events.fetch_rows", start=rows_start)
 

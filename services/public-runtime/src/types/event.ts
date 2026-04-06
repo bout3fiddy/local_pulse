@@ -147,4 +147,5 @@ export interface EventsQuery {
   venue?: string;
   limit?: number;
   offset?: number;
+  window_start?: string;
 }
