@@ -176,10 +176,12 @@ def _build_event_path_components(
 
 
 def get_city_slug_from_event_detail(event_detail: EventDetail) -> str | None:
-    """Resolve city slug from event location."""
+    """Resolve city slug from event detail venue metadata."""
     location = event_detail.event.location if isinstance(event_detail.event.location, str) else None
+    explicit_city = event_detail.venue_city if isinstance(event_detail.venue_city, str) else None
     return _resolve_city_slug(
         venue_google_places=None,
+        explicit_city=explicit_city,
         location=location,
     )
 
