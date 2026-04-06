@@ -7,7 +7,7 @@ import { requireToken } from "./lib/auth";
 import { toFrontendBaseUrl } from "./lib/api-url";
 import { fetchDrafts, fetchEditable, patchEntity, patchEvent, searchCliEvents } from "./lib/cli-read-client";
 import { DRAFT_STATUSES } from "./lib/cli-read-types";
-import type { DraftListItem, DraftStatus, EditableEntity, EditableResult, SearchEventCard } from "./lib/cli-read-types";
+import type { DraftListItem, DraftStatus, EditableResult, SearchEventCard } from "./lib/cli-read-types";
 import {
   deleteCredentials,
   getCredentialsPath,
@@ -620,7 +620,7 @@ function parseFieldValue(raw: string): unknown {
 }
 
 function printEditable(editable: EditableResult): void {
-  const { event, entities, media } = editable;
+  const { event, media } = editable;
 
   stdout.write(`Event: ${event.title ?? "(no title)"}\n`);
   stdout.write(`Poster: ${editable.poster_id}\n\n`);
@@ -644,14 +644,6 @@ function printEditable(editable: EditableResult): void {
     stdout.write(`  ${key}: ${truncated}\n`);
   }
 
-  if (entities.length > 0) {
-    stdout.write("\nEntities:\n");
-    for (const entity of entities) {
-      const role = entity.event_role ? ` (${entity.event_role})` : "";
-      stdout.write(`  ${entity.entity_id}  ${entity.name}${role}  [${entity.entity_type}]\n`);
-    }
-  }
-
   if (media.length > 0) {
     stdout.write("\nMedia:\n");
     for (const item of media) {
@@ -664,10 +656,6 @@ function printEditable(editable: EditableResult): void {
   stdout.write(`  localpulse edit ${editable.poster_id} --set title="New Title"\n`);
   stdout.write(`  localpulse edit ${editable.poster_id} --set is_sold_out=true\n`);
   stdout.write(`  localpulse edit ${editable.poster_id} --set 'genre_tags=["techno","house"]'\n`);
-  if (entities.length > 0) {
-    const first = entities[0];
-    stdout.write(`  localpulse edit ${editable.poster_id} --entity ${first.entity_id} --set event_role="headliner"\n`);
-  }
 }
 
 async function resolveLoginToken(explicitToken?: string): Promise<string> {
