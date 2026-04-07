@@ -24,7 +24,6 @@ MOCK_FILE_PATH = "file.jpg"
 SEARCH_QUERY = "techno"
 POSTER_ID = "poster-123"
 VENUE_CITY = "Amsterdam"
-CITY_FROM_GPLACES = "Rotterdam"
 EVENT_TITLE_VALUE = "Event Title"
 USER_EMAIL = "user@example.com"
 
@@ -334,13 +333,12 @@ async def test_get_sitemap_events_uses_latest_known_event_occurrence(
 
     await db.get_sitemap_events(limit=25, offset=5)
 
-    query, limit_arg, offset_arg, confidence_arg, cutoff_arg = conn.fetch.await_args.args
+    query, limit_arg, offset_arg, cutoff_arg = conn.fetch.await_args.args
     assert "event_datetimes" in query
     assert "latest_event_datetime" in query
-    assert "$4::timestamptz" in query
+    assert "$3::timestamptz" in query
     assert limit_arg == 25
     assert offset_arg == 5
-    assert confidence_arg == database_module.CONFIDENCE_THRESHOLD
     assert cutoff_arg == fixed_now - timedelta(days=EXPIRED_EVENT_GRACE_DAYS)
 
 
@@ -730,27 +728,17 @@ async def test_delete_poster_calls_repo(db: Database) -> None:
     assert result is True
 
 
-def test_extract_city_from_row_uses_search_blob() -> None:
-    from local_pulse.public_runtime.utils.event_slug_matcher import extract_city_from_row
+def test_extract_city_from_search_blob_uses_venue_city() -> None:
+    from local_pulse.public_runtime.utils.event_slug_matcher import extract_city_from_search_blob
 
-    row = {"venue_google_places_text": None}
-    search_blob = {"venue_city": VENUE_CITY}
-
-    assert extract_city_from_row(row, search_blob) == VENUE_CITY
+    assert extract_city_from_search_blob({"venue_city": VENUE_CITY}) == VENUE_CITY
 
 
-def test_extract_city_from_row_uses_google_places_components() -> None:
-    from local_pulse.public_runtime.utils.event_slug_matcher import extract_city_from_row
+def test_extract_city_from_search_blob_returns_none_for_missing_city() -> None:
+    from local_pulse.public_runtime.utils.event_slug_matcher import extract_city_from_search_blob
 
-    row = {
-        "venue_google_places_text": {
-            "addressComponents": [
-                {"types": ["locality"], "longText": CITY_FROM_GPLACES},
-            ]
-        }
-    }
-
-    assert extract_city_from_row(row, None) == CITY_FROM_GPLACES
+    assert extract_city_from_search_blob(None) is None
+    assert extract_city_from_search_blob({}) is None
 
 
 @pytest.mark.asyncio
@@ -858,11 +846,9 @@ async def test_get_events_batch_limits_to_ten(monkeypatch: pytest.MonkeyPatch) -
         {"poster_id": str(i), "file_path": f"f{i}.jpg", "search_blob": {"title": f"T{i}"}}
         for i in range(12)
     ]
-    entity_rows: list[dict[str, Any]] = []
 
     event_queries = MagicMock()
     event_queries.fetch_poster_rows_batch = AsyncMock(return_value=poster_rows[:10])
-    event_queries.fetch_entity_rows_batch = AsyncMock(return_value=entity_rows)
     db._event_queries = event_queries
     poster_media_repo = MagicMock()
     poster_media_repo.fetch_for_posters = AsyncMock(return_value=[])
@@ -872,7 +858,6 @@ async def test_get_events_batch_limits_to_ten(monkeypatch: pytest.MonkeyPatch) -
         database_module,
         "build_event_detail_from_search_blob",
         lambda poster_row,
-        entity_rows,
         poster_url=None,
         poster_media=None: {"id": poster_row["poster_id"]},
     )
@@ -894,7 +879,6 @@ async def test_get_event_detail_uses_owner_fallback(monkeypatch: pytest.MonkeyPa
     event_queries.fetch_owner_poster_row = AsyncMock(
         return_value={"poster_id": POSTER_ID, "file_path": "p.jpg", "search_blob": {"title": "T"}}
     )
-    event_queries.fetch_entity_rows = AsyncMock(return_value=[])
     db._event_queries = event_queries
     poster_media_repo = MagicMock()
     poster_media_repo.fetch_for_poster = AsyncMock(return_value=[])
@@ -905,7 +889,6 @@ async def test_get_event_detail_uses_owner_fallback(monkeypatch: pytest.MonkeyPa
         database_module,
         "build_event_detail_from_search_blob",
         lambda poster_row,
-        entity_rows,
         poster_url=None,
         poster_media=None: {"id": poster_row["poster_id"]},
     )
@@ -951,28 +934,26 @@ def test_row_matches_slug_accepts_legacy_escaped_html_entity_slug(
     assert row_matches_slug(row, "amsterdam", "ruben-amp-friends") is True
 
 
-def test_extract_city_from_row_address_components_canonical() -> None:
-    from local_pulse.public_runtime.utils.event_slug_matcher import extract_city_from_row
+def test_row_matches_slug_falls_back_to_venue_address_when_city_missing() -> None:
+    """Legacy posters without venue_city must still resolve via venue_address.
+
+    The canonical URL builder (`get_city_slug_from_search_blob`) falls back to
+    `venue_address` and `venue_name` when `venue_city` is empty, so the slug
+    matcher must mirror that fallback or city-scoped lookups break.
+    """
+    from local_pulse.public_runtime.utils.event_slug_matcher import row_matches_slug
 
     row = {
-        "venue_google_places_text": {
-            "addressComponents": [
-                {"types": ["locality"], "longText": "Lisbon"},
-            ]
-        }
+        "poster_id": "poster-legacy",
+        "file_path": "storage/posters/poster-legacy.jpg",
+        "search_blob": {
+            "title": "Cool Show",
+            "venue_address": "Some Venue, Amsterdam, Netherlands",
+            "venue_name": "Some Venue",
+        },
     }
-
-    assert extract_city_from_row(row, None) == "Lisbon"
-
-
-def test_extract_city_from_row_uses_address_string() -> None:
-    from local_pulse.public_runtime.utils.event_slug_matcher import extract_city_from_row
-
-    row = {
-        "venue_google_places_text": {"address": "123 Main St, 10115 Berlin"},
-    }
-
-    assert extract_city_from_row(row, None) == "Berlin"
+    assert row_matches_slug(row, "amsterdam", "cool-show") is True
+    assert row_matches_slug(row, "rotterdam", "cool-show") is False
 
 
 @pytest.mark.asyncio

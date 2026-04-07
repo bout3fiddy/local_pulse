@@ -34,7 +34,7 @@ function buildProfilePayload() {
     },
     postgres: {
       databaseUrlEnv: "DATABASE_URL",
-      validationTables: ["public.posters", "public.events", "public.entities"],
+      validationTables: ["public.posters", "public.events"],
       bridgeProvider: "railway",
       bridgeServiceName: "Postgres-DMF1",
       applicationName: "lp-obs",
@@ -89,7 +89,6 @@ describe("profile loading", () => {
     expect(profile.config.postgres.validationTables).toEqual([
       "public.posters",
       "public.events",
-      "public.entities",
     ]);
   });
 

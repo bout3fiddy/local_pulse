@@ -61,6 +61,18 @@ export const buildPrimaryState = (
   };
 };
 
+export const syncMediaState = (media: UploadMediaItem[], primaryMediaId: string | null) => {
+  const primary = resolvePrimaryMedia(media, primaryMediaId);
+  const updatedMedia = media.map((item, index) => ({
+    ...item,
+    sortOrder: index,
+    isPrimary: primary ? item.id === primary.id : false,
+  }));
+  const nextPrimaryId = primary?.id ?? null;
+  const primaryState = buildPrimaryState(updatedMedia, nextPrimaryId);
+  return { updatedMedia, primaryState, nextPrimaryId };
+};
+
 /**
  * Extract valid URL strings from a draft's urls field.
  */

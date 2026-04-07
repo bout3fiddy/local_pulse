@@ -17,45 +17,18 @@ from local_pulse.public_runtime.services.seo_url_service import (
 
 def _build_event_detail(
     *,
-    google_city: str | None = None,
-    google_address: str | None = None,
-    venue_name: str | None = None,
     location: str | None = None,
+    venue_city: str | None = None,
+    venue_name: str | None = None,
 ) -> SimpleNamespace:
-    google_places: dict[str, str] = {}
-    if google_city is not None:
-        google_places["city"] = google_city
-    if google_address is not None:
-        google_places["address"] = google_address
-    venue = (
-        SimpleNamespace(google_places=google_places, name=venue_name)
-        if google_places or venue_name is not None
-        else None
-    )
     event = SimpleNamespace(title="Example Event", location=location)
     poster = SimpleNamespace(poster_id="poster-1")
-    return SimpleNamespace(venue=venue, event=event, poster=poster)
-
-
-def test_get_city_slug_from_event_detail_prefers_google_places_city() -> None:
-    event_detail = _build_event_detail(google_city="Utrecht", location="Venue, Netherlands")
-    assert get_city_slug_from_event_detail(event_detail) == "utrecht"
-
-
-def test_get_city_slug_from_event_detail_uses_google_places_address_when_city_missing() -> None:
-    event_detail = _build_event_detail(
-        google_address="Lijnbaansgracht, Amsterdam, Netherlands",
-        location="Lijnbaansgracht, Amsterdam",
+    return SimpleNamespace(
+        event=event,
+        poster=poster,
+        venue_city=venue_city,
+        venue_name=venue_name,
     )
-    assert get_city_slug_from_event_detail(event_detail) == "amsterdam"
-
-
-def test_build_event_path_from_detail_uses_google_places_address_when_city_missing() -> None:
-    event_detail = _build_event_detail(
-        google_address="Lijnbaansgracht, Amsterdam, Netherlands",
-        location="Lijnbaansgracht, Amsterdam",
-    )
-    assert build_event_path_from_detail(event_detail) == "/events/amsterdam/e/example-event--poster-1/"
 
 
 def test_get_city_slug_from_event_detail_uses_penultimate_location_segment_for_addresses() -> None:
@@ -68,31 +41,43 @@ def test_get_city_slug_from_event_detail_strips_postal_prefix_from_city_segment(
     assert get_city_slug_from_event_detail(event_detail) == "utrecht"
 
 
-def test_get_city_slug_from_event_detail_uses_city_segment_when_two_parts_include_venue_name() -> None:
-    event_detail = _build_event_detail(venue_name="Venue", location="Venue, Amsterdam")
-    assert get_city_slug_from_event_detail(event_detail) == "amsterdam"
-
-
 def test_get_city_slug_from_event_detail_uses_first_segment_for_city_country_two_part_location() -> None:
     event_detail = _build_event_detail(location="Amsterdam, Netherlands")
     assert get_city_slug_from_event_detail(event_detail) == "amsterdam"
 
 
-def test_get_city_slug_from_event_detail_does_not_match_city_as_venue_substring() -> None:
+def test_build_event_path_from_detail_uses_location() -> None:
+    event_detail = _build_event_detail(location="Lijnbaansgracht, Amsterdam, Netherlands")
+    assert build_event_path_from_detail(event_detail) == "/events/amsterdam/e/example-event--poster-1/"
+
+
+def test_build_event_path_from_detail_uses_venue_name_to_disambiguate_two_part_location() -> None:
+    """Regression: when location is "Venue, City" the venue_name must be passed
+    so the city segment (not the venue) wins city slug resolution."""
     event_detail = _build_event_detail(
-        venue_name="Amsterdam Arena",
-        location="Amsterdam, Netherlands",
+        location="Paradiso, Amsterdam",
+        venue_name="Paradiso",
+    )
+    assert (
+        build_event_path_from_detail(event_detail)
+        == "/events/amsterdam/e/example-event--poster-1/"
+    )
+
+
+def test_get_city_slug_from_event_detail_uses_venue_name_to_disambiguate_two_part_location() -> None:
+    event_detail = _build_event_detail(
+        location="Paradiso, Amsterdam",
+        venue_name="Paradiso",
     )
     assert get_city_slug_from_event_detail(event_detail) == "amsterdam"
 
 
-def test_build_event_path_from_search_blob_prefers_google_places_city() -> None:
+def test_build_event_path_from_search_blob_uses_venue_city() -> None:
     path = build_event_path_from_search_blob(
         poster_id="poster-1",
         search_blob={"title": "City Clash", "venue_city": "Den Haag"},
-        venue_google_places={"city": "The Hague"},
     )
-    assert path == "/events/the-hague/e/city-clash--poster-1/"
+    assert path == "/events/den-haag/e/city-clash--poster-1/"
 
 
 def test_build_event_path_from_search_blob_falls_back_to_address_city_segment() -> None:

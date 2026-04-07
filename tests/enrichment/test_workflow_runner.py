@@ -61,12 +61,6 @@ async def test_run_executes_all_workflow_stages_and_marks_lineage_succeeded() ->
             payload_json={"is_safe": True},
         ),
     )
-    deep_artifacts = SimpleNamespace(
-        entity_set=_make_artifact(
-            artifact_id="entity-set-1",
-            payload_json={"entities": [{"workflow_subject_key": "artist:1"}]},
-        )
-    )
 
     with (
         patch("local_pulse.pipeline.enrichment.workflow.runner.EnrichmentGraphRepository", return_value=repository),
@@ -74,11 +68,9 @@ async def test_run_executes_all_workflow_stages_and_marks_lineage_succeeded() ->
         patch("local_pulse.pipeline.enrichment.workflow.runner.PublicationService"),
         patch("local_pulse.pipeline.enrichment.workflow.runner.WorkflowPlanner", return_value=planner),
         patch("local_pulse.pipeline.enrichment.workflow.runner.PreEnrichmentWorkflow") as pre_cls,
-        patch("local_pulse.pipeline.enrichment.workflow.runner.DeepEnrichmentWorkflow") as deep_cls,
         patch("local_pulse.pipeline.enrichment.workflow.runner.CompileWorkflow") as compile_cls,
     ):
         pre_cls.return_value.run = AsyncMock(return_value=pre_artifacts)
-        deep_cls.return_value.run = AsyncMock(return_value=deep_artifacts)
         compile_cls.return_value.run = AsyncMock(return_value=_make_artifact(artifact_id="compile-1", payload_json={}))
 
         runner = WorkflowRunner(db_pool=MagicMock(), config=MagicMock())
@@ -95,7 +87,6 @@ async def test_run_executes_all_workflow_stages_and_marks_lineage_succeeded() ->
         status=LineageStatus.SUCCEEDED,
     )
     pre_cls.return_value.run.assert_awaited_once_with("poster-1")
-    deep_cls.return_value.run.assert_awaited_once()
     compile_cls.return_value.run.assert_awaited_once()
 
 
@@ -121,7 +112,6 @@ async def test_run_returns_rejected_without_running_downstream_stages() -> None:
         patch("local_pulse.pipeline.enrichment.workflow.runner.PublicationService"),
         patch("local_pulse.pipeline.enrichment.workflow.runner.WorkflowPlanner", return_value=planner),
         patch("local_pulse.pipeline.enrichment.workflow.runner.PreEnrichmentWorkflow") as pre_cls,
-        patch("local_pulse.pipeline.enrichment.workflow.runner.DeepEnrichmentWorkflow") as deep_cls,
         patch("local_pulse.pipeline.enrichment.workflow.runner.CompileWorkflow") as compile_cls,
     ):
         pre_cls.return_value.run = AsyncMock(return_value=pre_artifacts)
@@ -131,7 +121,6 @@ async def test_run_returns_rejected_without_running_downstream_stages() -> None:
 
     assert result.success is True
     assert result.rejected is True
-    deep_cls.return_value.run.assert_not_called()
     compile_cls.return_value.run.assert_not_called()
     repository.update_lineage_status.assert_any_await(
         "lineage-1",
@@ -188,12 +177,6 @@ async def test_run_with_explicit_lineage_id_skips_ensure_lineage() -> None:
             payload_json={"is_safe": True},
         ),
     )
-    deep_artifacts = SimpleNamespace(
-        entity_set=_make_artifact(
-            artifact_id="entity-set-1",
-            payload_json={"entities": [{"workflow_subject_key": "artist:1"}]},
-        )
-    )
 
     with (
         patch("local_pulse.pipeline.enrichment.workflow.runner.EnrichmentGraphRepository", return_value=repository),
@@ -201,11 +184,9 @@ async def test_run_with_explicit_lineage_id_skips_ensure_lineage() -> None:
         patch("local_pulse.pipeline.enrichment.workflow.runner.PublicationService"),
         patch("local_pulse.pipeline.enrichment.workflow.runner.WorkflowPlanner", return_value=planner),
         patch("local_pulse.pipeline.enrichment.workflow.runner.PreEnrichmentWorkflow") as pre_cls,
-        patch("local_pulse.pipeline.enrichment.workflow.runner.DeepEnrichmentWorkflow") as deep_cls,
         patch("local_pulse.pipeline.enrichment.workflow.runner.CompileWorkflow") as compile_cls,
     ):
         pre_cls.return_value.run = AsyncMock(return_value=pre_artifacts)
-        deep_cls.return_value.run = AsyncMock(return_value=deep_artifacts)
         compile_cls.return_value.run = AsyncMock(return_value=_make_artifact(artifact_id="compile-1", payload_json={}))
 
         runner = WorkflowRunner(db_pool=MagicMock(), config=MagicMock())

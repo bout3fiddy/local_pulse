@@ -57,7 +57,7 @@ function auditFeatured(payload: ResearchPayload): AuditFinding[] {
         finding(
           `featured[${i}].socials`,
           `${label} has no social profiles.`,
-          `Check the venue/organizer's Instagram for posts about this event — look for @${person.name.toLowerCase().replace(/\s+/g, '')} in tags or caption. If not tagged, search '${person.name} instagram'. Add verified URLs to featured[${i}].socials[].`,
+          `Find their Instagram (check venue/organizer posts for @tags). Then OPEN the profile — extract every link from their bio (Spotify, Bandcamp, YouTube, website). Add all verified URLs to featured[${i}].socials[].`,
         ),
       );
     }
@@ -67,7 +67,7 @@ function auditFeatured(payload: ResearchPayload): AuditFinding[] {
         finding(
           `featured[${i}].context`,
           `${label} has no context.`,
-          `Visit ${person.name}'s Instagram profile — pull genre, bio, and notable work for featured[${i}].context. Include any Spotify/Bandcamp/website links from their bio.`,
+          `Open ${person.name}'s Instagram profile and website. Pull their bio, genre, notable releases/work, and collaborations for featured[${i}].context. For musicians: include Spotify/Bandcamp links from their bio.`,
         ),
       );
     }
@@ -88,7 +88,7 @@ function auditOrganizer(payload: ResearchPayload): AuditFinding[] {
       finding(
         "organizer.socials",
         `Organizer '${name}' has no social profiles.`,
-        `Find '${name}' on Instagram (browse their profile directly). Pull socials from their bio. Add URLs to organizer.socials[].`,
+        `Find '${name}' on Instagram. OPEN the profile — extract website, RA page, and other links from their bio. Add all to organizer.socials[].`,
       ),
     ];
   }
@@ -159,16 +159,8 @@ function auditEvent(payload: ResearchPayload): AuditFinding[] {
     findings.push(
       finding(
         "event.urls",
-        "No event URLs provided.",
-        "Add the source page URL to event.urls[]. Search for the event on RA, Facebook, or the venue's website and add those too.",
-      ),
-    );
-  } else if (payload.event.urls.length === 1) {
-    findings.push(
-      finding(
-        "event.urls",
-        "Only 1 event URL provided.",
-        "Search for this event on RA (ra.co), Facebook Events, or the venue's website and add additional URLs to event.urls[].",
+        "No source URLs provided.",
+        "Add the event/venue page URL to event.urls[]. These pages get scraped for enrichment — use publicly accessible pages with useful content (venue page, artist site, event listing). Do NOT put ticketing URLs here.",
       ),
     );
   }

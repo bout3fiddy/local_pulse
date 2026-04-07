@@ -59,13 +59,6 @@ async def test_compile_publisher_uses_workflow_subject_keys_and_blocks_auto_prom
                 "lineup_text": "Artist",
                 "embed_urls": [],
             },
-            "entities": [
-                {
-                    "workflow_subject_key": "artist:1",
-                    "description": "Resident DJ",
-                    "urls": ["https://artist.example.com"],
-                }
-            ],
             "search_blob": {"title": "Night Shift"},
             "venue_data": {"city": "Rome"},
         },
@@ -76,12 +69,10 @@ async def test_compile_publisher_uses_workflow_subject_keys_and_blocks_auto_prom
         artifact=artifact,
     )
 
-    entity_update_calls = [
-        call for call in conn.execute.await_args_list if "UPDATE entities" in call.args[0]
+    event_update_calls = [
+        call for call in conn.execute.await_args_list if "UPDATE events" in call.args[0]
     ]
-    assert len(entity_update_calls) == 1
-    entity_sql = entity_update_calls[0].args[0]
-    assert "workflow_subject_key = $2" in entity_sql
+    assert len(event_update_calls) == 1
     status_updater.update_poster_status_with_conn.assert_awaited_once_with(
         conn,
         "poster-1",

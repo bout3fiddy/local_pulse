@@ -1,6 +1,6 @@
 # Local Pulse - Event Poster Analysis Platform
 
-A cloud-native platform for event poster ingestion, AI-powered analysis, entity extraction, and multi-source enrichment. Upload poster images and they automatically appear on your website with full event details, artist information, venue data, and more.
+A cloud-native platform for event poster ingestion, AI-powered analysis, and multi-source enrichment. Upload poster images and they automatically appear on your website with full event details, venue data, and more.
 
 ## Architecture
 
@@ -62,7 +62,6 @@ The split happens at the browser boundary. Server-side stays Python (shared ecos
 ### Key Features
 
 - **Vision Analysis**: AI-powered poster theme, style, and atmosphere detection
-- **Entity Extraction**: Automatic identification of performers, venues, events, organizers
 - **Spotify Integration**: Music metadata (popularity, followers, genres, discography)
 - **SoundCloud Integration**: Artist metadata (followers, tracks, playlists, embeds)
 - **Google Places**: Venue enrichment (address, phone, ratings, hours)
@@ -399,13 +398,6 @@ local_pulse/
 - Vision analysis results
 - Structured dedupe hints + content hash for deduplication
 
-### `entities` table
-
-- Extracted entities (performers, venues, organizers)
-- Confidence scores
-- Enrichment data from multiple providers
-- Social media profiles
-
 ### `events` table
 
 - Event information
@@ -417,7 +409,7 @@ local_pulse/
 - **Vision Models**: Uses cost-effective Gemini Flash Lite
 - **Deduplication**: Structured SQL matching + hash checks prevent redundant processing
 - **Batch Processing**: Worker processes in configurable batches
-- **Smart Enrichment**: Only enriches high-confidence entities
+- **Smart Enrichment**: Targeted enrichment with caching and deduplication
 
 ## Monitoring
 

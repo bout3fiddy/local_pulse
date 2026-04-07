@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import replace
 from typing import Any
 
@@ -21,10 +20,6 @@ from local_pulse.pipeline.enrichment.repositories.copywriter_repository import (
 from local_pulse.pipeline.enrichment.utils.json_utils import safe_json_loads
 from local_pulse.pipeline.enrichment.workflow import StepKey, TargetSpec
 from local_pulse.pipeline.enrichment.workflow.compile_publish import CompilePublisher
-from local_pulse.pipeline.enrichment.workflow.entity_subjects import (
-    build_subject_lookup,
-    poster_subject_key,
-)
 from local_pulse.pipeline.enrichment.workflow.executor import (
     ArtifactComputation,
     GraphStepExecutor,
@@ -66,18 +61,16 @@ class CompileWorkflow:
         source_snapshot: EnrichmentArtifact,
         vision_result: EnrichmentArtifact,
         context_document: EnrichmentArtifact,
-        entity_set: EnrichmentArtifact,
     ) -> EnrichmentArtifact:
         result = await self._executor.execute_artifact_step(
             step_key=StepKey.RUN_COPYWRITER,
-            subject_key=poster_subject_key(poster_id),
-            dependency_artifacts=[source_snapshot, vision_result, context_document, entity_set],
+            subject_key=poster_id,
+            dependency_artifacts=[source_snapshot, vision_result, context_document],
             computer=lambda: self._run_copywriter(
                 poster_id=poster_id,
                 source_snapshot=source_snapshot.payload_json,
                 vision_payload=vision_result.payload_json.get("vision_result", {}),
                 context_payload=context_document.payload_json,
-                entity_payload=entity_set.payload_json,
             ),
         )
         await self._publisher.publish(poster_id=poster_id, artifact=result.artifact)
@@ -90,7 +83,6 @@ class CompileWorkflow:
         source_snapshot: dict[str, Any],
         vision_payload: dict[str, Any],
         context_payload: dict[str, Any],
-        entity_payload: dict[str, Any],
     ) -> ArtifactComputation:
         context_document = str(context_payload.get("context_document") or "")
         if not context_document:
@@ -104,8 +96,7 @@ class CompileWorkflow:
         )
         structured_output = _parse_structured_output(raw_output)
         event_data = structured_output.event.model_dump(mode="python")
-        entities_data = [entity.model_dump(mode="python") for entity in structured_output.entities]
-        aligned_entities = self._align_entities(entity_payload.get("entities", []), entities_data)
+
         normalized_venue_data = self._normalize_venue_data(source_snapshot.get("venue_data"))
         search_blob = self._build_search_blob(
             vision_result=vision_payload,
@@ -115,42 +106,10 @@ class CompileWorkflow:
         return ArtifactComputation(
             payload_json={
                 "event": event_data,
-                "entities": aligned_entities,
                 "search_blob": search_blob,
                 "venue_data": normalized_venue_data,
             }
         )
-
-    def _align_entities(
-        self,
-        subject_entities: list[dict[str, Any]],
-        compiled_entities: list[dict[str, Any]],
-    ) -> list[dict[str, Any]]:
-        lookup = defaultdict(list)
-        subject_lookup = build_subject_lookup(subject_entities)
-
-        for subject_key, entity in subject_lookup.items():
-            key = (
-                str(entity.get("name") or "").strip().lower(),
-                str(entity.get("entity_type") or "").strip().lower(),
-            )
-            lookup[key].append(subject_key)
-
-        aligned: list[dict[str, Any]] = []
-        for entity in compiled_entities:
-            key = (
-                str(entity.get("name") or "").strip().lower(),
-                str(entity.get("entity_type") or "").strip().lower(),
-            )
-            subject_keys = lookup.get(key)
-            if not subject_keys:
-                continue
-            subject_key = subject_keys.pop(0)
-            payload = dict(entity)
-            payload["workflow_subject_key"] = subject_key
-            aligned.append(payload)
-
-        return aligned
 
     def _build_search_blob(
         self,

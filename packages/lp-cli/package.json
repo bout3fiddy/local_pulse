@@ -1,6 +1,6 @@
 {
   "name": "@localpulse/cli",
-  "version": "0.0.5",
+  "version": "0.0.7",
   "description": "Local Pulse CLI — ingest event posters, search events, manage credentials",
   "type": "module",
   "license": "MIT",

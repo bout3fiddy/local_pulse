@@ -1,6 +1,7 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from 'solid-js';
+import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js';
 import type { PublishItem } from '@/pages/publish/publishTypes';
 import { getPosterGridItemsPerPageForViewport } from '@/components/posterGridUtils';
+import { useInfiniteScrollPagination } from '@/hooks/useInfiniteScrollPagination';
 import PublishCard from './PublishCard';
 
 interface PublishCardGridProps {
@@ -15,10 +16,6 @@ const SKELETON_COUNT = 4;
 
 function PublishCardGrid(props: PublishCardGridProps) {
   const [resizeTick, setResizeTick] = createSignal(0);
-  const [infiniteScrollEnabled, setInfiniteScrollEnabled] = createSignal(false);
-  const [visibleCount, setVisibleCount] = createSignal(0);
-  let sentinelRef: HTMLDivElement | undefined;
-  let sentinelObserver: IntersectionObserver | null = null;
 
   let resizeRaf = 0;
   const handleResize = () => {
@@ -40,50 +37,11 @@ function PublishCardGrid(props: PublishCardGridProps) {
     return getPosterGridItemsPerPageForViewport(w, landscape);
   });
 
-  createEffect(() => {
-    props.items;
-    const perPage = untrack(itemsPerPage);
-    setVisibleCount(perPage);
-    setInfiniteScrollEnabled(false);
+  const pagination = useInfiniteScrollPagination({
+    items: () => props.items,
+    itemsPerPage,
+    loading: () => props.loading,
   });
-
-  createEffect(() => {
-    const perPage = itemsPerPage();
-    setVisibleCount((prev) => {
-      if (!untrack(infiniteScrollEnabled)) return perPage;
-      return Math.max(prev, perPage);
-    });
-  });
-
-  const hasMore = createMemo(() => visibleCount() < props.items.length);
-  const showMoreButton = createMemo(() => !props.loading && hasMore() && !infiniteScrollEnabled());
-
-  const visibleItems = createMemo(() => {
-    if (props.items.length <= visibleCount()) return props.items;
-    return props.items.slice(0, visibleCount());
-  });
-
-  const loadNextPage = () => {
-    const perPage = itemsPerPage();
-    setVisibleCount((prev) => Math.min(prev + perPage, props.items.length));
-  };
-
-  const handleShowMore = () => {
-    setInfiniteScrollEnabled(true);
-    loadNextPage();
-  };
-
-  const setupSentinelObserver = () => {
-    if (!sentinelRef) return;
-    sentinelObserver?.disconnect();
-    sentinelObserver = new IntersectionObserver(
-      (entries) => { if (entries[0]?.isIntersecting) loadNextPage(); },
-      { rootMargin: '200px' },
-    );
-    sentinelObserver.observe(sentinelRef);
-  };
-
-  onCleanup(() => sentinelObserver?.disconnect());
 
   return (
     <Show
@@ -99,7 +57,7 @@ function PublishCardGrid(props: PublishCardGridProps) {
         }
       >
         <div class="flex flex-wrap gap-5">
-          <For each={visibleItems()}>
+          <For each={pagination.visibleItems()}>
             {(item) => (
               <div class={GRID_ITEM_CLASS}>
                 <PublishCard
@@ -111,22 +69,23 @@ function PublishCardGrid(props: PublishCardGridProps) {
             )}
           </For>
         </div>
-        <Show when={showMoreButton()}>
+        <Show when={pagination.showMoreButton()}>
           <div class="poster-grid-show-more">
             <button
               type="button"
               class="poster-grid-show-more-btn"
-              onClick={handleShowMore}
+              onClick={pagination.handleShowMore}
             >
               Show More
             </button>
           </div>
         </Show>
-        <Show when={infiniteScrollEnabled() && hasMore()}>
+        <Show when={pagination.infiniteScrollEnabled() && pagination.hasMore()}>
           <div
             ref={(el) => {
-              sentinelRef = el;
-              if (infiniteScrollEnabled() && hasMore()) setupSentinelObserver();
+              if (pagination.infiniteScrollEnabled() && pagination.hasMore()) {
+                pagination.setupSentinelObserver(el);
+              }
             }}
             class="h-1"
             aria-hidden="true"

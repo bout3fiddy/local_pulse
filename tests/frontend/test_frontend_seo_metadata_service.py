@@ -8,20 +8,21 @@ from datetime import datetime, timezone
 TEST_DATABASE_URL = "postgresql://test-user:test-pass@localhost:5432/test"
 os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
-from local_pulse.public_runtime.models import Entity, Event, EventDetail, Poster, PosterMedia
+from local_pulse.public_runtime.models import Event, EventDetail, Poster, PosterMedia
 from local_pulse.public_runtime.services.seo_metadata_service import build_event_page_metadata
 
 
 def _build_event_detail(
     *,
-    performers: list[str] | None,
     title: str = "Test Event",
     description: str | None = "Test description",
     location: str | None = "Amsterdam, Netherlands",
     ticketing_url: str | None = None,
     event_page_url: str | None = None,
     poster_url: str = "https://cdn.test/poster.jpg",
-    venue: Entity | None = None,
+    performers: list[str] | None = None,
+    venue_name: str | None = None,
+    venue_maps_url: str | None = None,
 ) -> EventDetail:
     return EventDetail(
         poster=Poster(
@@ -40,10 +41,10 @@ def _build_event_detail(
             event_page_url=event_page_url,
             performers=performers,
         ),
-        performers=[],
-        venue=venue,
         poster_url=poster_url,
         poster_media=[],
+        venue_name=venue_name,
+        venue_maps_url=venue_maps_url,
     )
 
 
@@ -82,36 +83,6 @@ def test_build_event_page_metadata_resolves_shared_fallback_fields() -> None:
     assert json_ld["offers"][0]["url"] == "https://tickets.test/show"
 
 
-def test_build_event_page_metadata_prefers_google_places_venue_fields() -> None:
-    venue = Entity(
-        entity_id="venue-1",
-        name="  Club Local  ",
-        entity_type="Venue",
-        google_places={
-            "address": "  Main Street 1, Amsterdam  ",
-            "google_maps_uri": "  https://maps.example/club-local  ",
-        },
-    )
-    metadata = build_event_page_metadata(
-        _build_event_detail(
-            performers=None,
-            ticketing_url=" https://tickets.primary/show ",
-            event_page_url="https://tickets.fallback/show",
-            venue=venue,
-        )
-    )
-
-    assert metadata["venue_name"] == "Club Local"
-    assert metadata["venue_address"] == "Main Street 1, Amsterdam"
-    assert metadata["ticket_url"] == "https://tickets.primary/show"
-
-    json_ld = json.loads(metadata["json_ld"])
-    assert json_ld["location"]["name"] == "Club Local"
-    assert json_ld["location"]["address"] == "Main Street 1, Amsterdam"
-    assert json_ld["location"]["url"] == "https://maps.example/club-local"
-    assert json_ld["offers"][0]["url"] == "https://tickets.primary/show"
-
-
 def test_build_event_page_metadata_includes_image_dimensions_from_poster_media() -> None:
     """Regression: og:image:width/height must be emitted for social-media previews."""
     media = PosterMedia(
@@ -134,8 +105,6 @@ def test_build_event_page_metadata_includes_image_dimensions_from_poster_media()
             event_datetime=datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc),
             location="Amsterdam",
         ),
-        performers=[],
-        venue=None,
         poster_url="https://cdn.test/poster.jpg",
         poster_media=[media],
     )
@@ -143,6 +112,23 @@ def test_build_event_page_metadata_includes_image_dimensions_from_poster_media()
 
     assert metadata["image_width"] == 1024
     assert metadata["image_height"] == 683
+
+
+def test_build_event_page_metadata_uses_event_detail_venue_fields() -> None:
+    """Regression: SEO must read venue_name and venue_maps_url from EventDetail top-level fields."""
+    metadata = build_event_page_metadata(
+        _build_event_detail(
+            location=None,
+            venue_name="Paradiso",
+            venue_maps_url="https://maps.google.com/?cid=1234",
+        )
+    )
+
+    assert metadata["venue_name"] == "Paradiso"
+
+    json_ld = json.loads(metadata["json_ld"])
+    assert json_ld["location"]["name"] == "Paradiso"
+    assert json_ld["location"]["url"] == "https://maps.google.com/?cid=1234"
 
 
 def test_build_event_page_metadata_no_dimensions_without_poster_media() -> None:
@@ -158,8 +144,6 @@ def test_build_event_page_metadata_no_dimensions_without_poster_media() -> None:
             event_datetime=datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc),
             location="Amsterdam",
         ),
-        performers=[],
-        venue=None,
         poster_url="https://cdn.test/poster.jpg",
         poster_media=[],
     )

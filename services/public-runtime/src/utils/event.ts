@@ -74,8 +74,6 @@ export function createEventSummaryFromDetail(
   options?: { published?: boolean }
 ): EventSummary {
   const title = detail.event.title?.trim() || UNTITLED_EVENT_TITLE;
-  const venueCity = detail.venue?.google_places?.city ?? null;
-  const venueMapsUrl = detail.venue?.google_places?.google_maps_uri ?? null;
 
   return {
     ...DEFAULT_EVENT_SUMMARY_FIELDS,
@@ -85,9 +83,9 @@ export function createEventSummaryFromDetail(
     event_datetime: detail.event.event_datetime ?? null,
     event_datetimes: detail.event.event_datetimes ?? null,
     location: detail.event.location ?? null,
-    venue_name: detail.venue?.name ?? null,
-    venue_city: venueCity,
-    venue_maps_url: venueMapsUrl,
+    venue_name: detail.venue_name ?? null,
+    venue_city: detail.venue_city ?? null,
+    venue_maps_url: detail.venue_maps_url ?? null,
     performers: detail.event.performers ?? null,
     genres: detail.event.genres ?? null,
     pricing: (detail.event.pricing ?? null) as EventSummary['pricing'],

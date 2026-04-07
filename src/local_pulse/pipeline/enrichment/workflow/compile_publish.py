@@ -49,7 +49,6 @@ class CompilePublisher:
 
         async def _apply(conn: Any) -> None:
             event_data = payload.get("event", {})
-            entities = payload.get("entities", [])
             await conn.execute(
                 """
                 UPDATE events
@@ -72,32 +71,6 @@ class CompilePublisher:
                 event_data.get("lineup_text"),
                 json.dumps(event_data.get("embed_urls", [])),
             )
-
-            for entity in entities:
-                subject_key = entity.get("workflow_subject_key")
-                if not subject_key:
-                    continue
-                result = await conn.execute(
-                    """
-                    UPDATE entities
-                    SET description = COALESCE($3, description),
-                        urls = COALESCE($4::jsonb, urls),
-                        updated_at = NOW()
-                    WHERE poster_id = $1
-                      AND workflow_subject_key = $2
-                    """,
-                    poster_id,
-                    subject_key,
-                    entity.get("description"),
-                    json.dumps(entity["urls"]) if entity.get("urls") else None,
-                )
-                if result == "UPDATE 0":
-                    logger.warning(
-                        "No entity row for workflow_subject_key=%s (poster_id=%s) — "
-                        "entity may have been deduplicated during persistence",
-                        subject_key,
-                        poster_id,
-                    )
 
             prepared_search_blob = self._copywriter_repository._prepare_search_blob(  # noqa: SLF001
                 payload.get("search_blob", {}),

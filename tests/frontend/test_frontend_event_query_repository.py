@@ -7,7 +7,6 @@ import pytest
 
 from local_pulse.public_runtime.constants import (
     CONFIDENCE_THRESHOLD,
-    MAX_ENTITIES_PER_EVENT,
     MAX_FILTER_POSTERS,
     TEXT_SEARCH_CONFIG,
     TRGM_SIMILARITY_LIMIT,
@@ -129,18 +128,6 @@ async def test_fetch_poster_row_uses_fetchrow(repo: EventQueryRepository, conn: 
 
 
 @pytest.mark.asyncio
-async def test_fetch_entity_rows_passes_confidence_threshold(
-    repo: EventQueryRepository, conn: AsyncMock
-) -> None:
-    conn.fetch = AsyncMock(return_value=[])
-
-    await repo.fetch_entity_rows(POSTER_ID)
-
-    args = conn.fetch.await_args.args
-    assert args[1:] == (POSTER_ID, CONFIDENCE_THRESHOLD, MAX_ENTITIES_PER_EVENT)
-
-
-@pytest.mark.asyncio
 async def test_fetch_poster_rows_batch_uses_len_limit(
     repo: EventQueryRepository, conn: AsyncMock
 ) -> None:
@@ -153,20 +140,7 @@ async def test_fetch_poster_rows_batch_uses_len_limit(
 
 
 @pytest.mark.asyncio
-async def test_fetch_entity_rows_batch_uses_max_entities_limit(
-    repo: EventQueryRepository, conn: AsyncMock
-) -> None:
-    conn.fetch = AsyncMock(return_value=[])
-
-    await repo.fetch_entity_rows_batch(POSTER_IDS)
-
-    expected_limit = max(len(POSTER_IDS) * MAX_ENTITIES_PER_EVENT, MAX_ENTITIES_PER_EVENT)
-    args = conn.fetch.await_args.args
-    assert args[1:] == (POSTER_IDS, CONFIDENCE_THRESHOLD, expected_limit)
-
-
-@pytest.mark.asyncio
-async def test_fetch_slug_candidates_uses_confidence_threshold(
+async def test_fetch_slug_candidates_passes_query_params(
     repo: EventQueryRepository, conn: AsyncMock
 ) -> None:
     conn.fetch = AsyncMock(return_value=[])
@@ -174,11 +148,11 @@ async def test_fetch_slug_candidates_uses_confidence_threshold(
     await repo.fetch_slug_candidates(title_hint="%show%", city_hint="%ams%", limit=7)
 
     args = conn.fetch.await_args.args
-    assert args[1:] == ("%show%", "%ams%", CONFIDENCE_THRESHOLD, 7)
+    assert args[1:] == ("%show%", "%ams%", 7)
 
 
 @pytest.mark.asyncio
-async def test_fetch_by_poster_prefix_uses_confidence_threshold(
+async def test_fetch_by_poster_prefix_passes_poster_prefix(
     repo: EventQueryRepository, conn: AsyncMock
 ) -> None:
     conn.fetchrow = AsyncMock(return_value=None)
@@ -186,4 +160,4 @@ async def test_fetch_by_poster_prefix_uses_confidence_threshold(
     await repo.fetch_by_poster_prefix("abc")
 
     args = conn.fetchrow.await_args.args
-    assert args[1:] == ("abc", CONFIDENCE_THRESHOLD)
+    assert args[1:] == ("abc",)

@@ -11,7 +11,6 @@ Purpose:
 import logging
 from dataclasses import dataclass
 
-from local_pulse.pipeline.enrichment.constants import ENTITY_CACHE_TTL_DAYS
 from local_pulse.shared.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -78,9 +77,6 @@ class WorkerConfig:
     openrouter_max_retries: int = settings.openrouter_max_retries
     openrouter_retry_backoff_base_seconds: float = settings.openrouter_retry_backoff_base_seconds
     openrouter_retry_backoff_max_seconds: float = settings.openrouter_retry_backoff_max_seconds
-
-    # Cache configuration
-    entity_cache_ttl_days: int = ENTITY_CACHE_TTL_DAYS
 
     soundcloud_timeout_seconds: int = 15
 

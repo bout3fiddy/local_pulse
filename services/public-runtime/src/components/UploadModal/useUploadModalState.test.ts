@@ -106,10 +106,11 @@ const baseEventDetail: EventDetail = {
     genres: null,
     moods: null,
   },
-  performers: [],
-  venue: null,
   poster_url: '/poster.jpg',
   poster_media: [],
+  venue_name: null,
+  venue_city: null,
+  venue_maps_url: null,
 };
 
 const buildEventDetail = (overrides: EventDetailOverrides = {}): EventDetail => ({
@@ -117,8 +118,6 @@ const buildEventDetail = (overrides: EventDetailOverrides = {}): EventDetail => 
   ...overrides,
   poster: { ...baseEventDetail.poster, ...(overrides.poster ?? {}) },
   event: { ...baseEventDetail.event, ...(overrides.event ?? {}) },
-  performers: overrides.performers ?? baseEventDetail.performers,
-  venue: overrides.venue ?? baseEventDetail.venue,
   poster_media: overrides.poster_media ?? baseEventDetail.poster_media,
 });
 

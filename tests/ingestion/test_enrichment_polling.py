@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from local_pulse.ingestion.api.enrichment_poller import (
+    ENRICHMENT_EVENT_DETAILS_QUERY,
     EnrichmentResult,
     wait_for_enrichment,
 )
@@ -188,3 +189,19 @@ class TestEnrichmentConstants:
     def test_timeout_is_reasonable(self):
         """Timeout should allow for enrichment to complete."""
         assert 30.0 <= settings.enrichment_timeout_seconds <= 120.0
+
+
+class TestEnrichmentEventDetailsQuery:
+    """Regression tests for the SQL query used by the enrichment poller."""
+
+    def test_query_does_not_reference_dropped_entities_table(self):
+        """The entities table was dropped; the poller must not join it."""
+        normalized = " ".join(ENRICHMENT_EVENT_DETAILS_QUERY.lower().split())
+        assert " entities " not in normalized
+        assert "join entities" not in normalized
+
+    def test_query_reads_venue_name_from_search_blob(self):
+        """Venue name should now be sourced from posters.search_blob."""
+        normalized = " ".join(ENRICHMENT_EVENT_DETAILS_QUERY.lower().split())
+        assert "search_blob" in normalized
+        assert "venue_name" in normalized

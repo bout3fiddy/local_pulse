@@ -133,8 +133,6 @@ describe('createEventSummaryFromDetail', () => {
         is_series_instance: false,
         series_name: null,
       },
-      performers: [],
-      venue: null,
       poster_url: '/poster.jpg',
       poster_media: [
         {
@@ -150,6 +148,9 @@ describe('createEventSummaryFromDetail', () => {
           preview_url: '/preview.jpg',
         },
       ],
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
     };
 
     const summary = createEventSummaryFromDetail(detail);
@@ -199,10 +200,11 @@ describe('createEventSummaryFromDetail', () => {
         series_name: null,
         type_tags: ['live_music'],
       },
-      performers: [],
-      venue: null,
       poster_url: '/poster.jpg',
       poster_media: [],
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
     };
 
     const summary = createEventSummaryFromDetail(detail);
@@ -250,10 +252,11 @@ describe('createEventSummaryFromDetail', () => {
         series_name: null,
         type_tags: [],
       },
-      performers: [],
-      venue: null,
       poster_url: '/poster.jpg',
       poster_media: [],
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
     };
 
     const summary = createEventSummaryFromDetail(detail);

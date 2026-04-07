@@ -48,7 +48,6 @@ class _DummyPreProcessor:
     def __init__(self, *, is_safe: bool) -> None:
         self.stage_name = "pre"
         self.event_repo = MagicMock()
-        self.venue_resolver = MagicMock()
         self.organizer_storage = MagicMock()
         self.content_moderator = _DummyContentModerator(is_safe=is_safe)
 
@@ -92,10 +91,6 @@ class _DummyPreProcessor:
     def _build_context_doc(self, **_kwargs):
         return "Context document"
 
-    async def _resolve_venue_pipeline(self, **_kwargs):
-        return {"name": "Warehouse"}, {"city": "Rome"}
-
-
 @pytest.mark.asyncio
 async def test_pre_enrichment_workflow_runs_safe_path_and_publishes_bundle() -> None:
     processor = _DummyPreProcessor(is_safe=True)
@@ -131,7 +126,6 @@ async def test_pre_enrichment_workflow_runs_safe_path_and_publishes_bundle() -> 
 
     assert result.pre_enrichment_bundle.payload_json["is_safe"] is True
     assert result.context_document.payload_json["context_document"] == "Context document"
-    assert result.venue_resolution.payload_json["venue_data"]["city"] == "Rome"
     assert executor.calls == [
         StepKey.CAPTURE_SOURCE_SNAPSHOT,
         StepKey.BUILD_SCRAPE_BUNDLE,
@@ -139,7 +133,6 @@ async def test_pre_enrichment_workflow_runs_safe_path_and_publishes_bundle() -> 
         StepKey.RUN_MODERATION,
         StepKey.EXTRACT_EVENT_SET,
         StepKey.BUILD_CONTEXT_DOCUMENT,
-        StepKey.RESOLVE_VENUE,
         StepKey.ASSEMBLE_PRE_ENRICHMENT_BUNDLE,
     ]
     publisher.publish.assert_awaited_once()
@@ -183,7 +176,6 @@ async def test_pre_enrichment_workflow_persists_rejected_bundle_without_safe_onl
 
     assert result.event_set is None
     assert result.context_document is None
-    assert result.venue_resolution is None
     assert result.pre_enrichment_bundle.payload_json["is_safe"] is False
     assert executor.calls == [
         StepKey.CAPTURE_SOURCE_SNAPSHOT,

@@ -1,14 +1,9 @@
-"""Context document builder and enrichment appenders."""
+"""Context document builder."""
 
 import logging
 from typing import Any
 
-from local_pulse.pipeline.enrichment.context.appenders import (
-    append_google_places_section,
-    append_soundcloud_section,
-)
 from local_pulse.pipeline.enrichment.context.sections import SECTION_REGISTRY, ContextDocumentInputs
-from local_pulse.pipeline.enrichment.context.updater import update_with_enrichment
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +19,6 @@ def build_context_document(
     user_provided_urls: list[str] | None = None,
     location_hint: str | None = None,
     extra_context: str | None = None,
-    enriched_entities: list[dict[str, Any]] | None = None,
     website_url: str | None = None,
     ticketing_url: str | None = None,
     event_page_content: str = "",
@@ -40,7 +34,6 @@ def build_context_document(
             user_provided_urls=user_provided_urls,
             location_hint=location_hint,
             extra_context=extra_context,
-            enriched_entities=enriched_entities,
             website_url=website_url,
             ticketing_url=ticketing_url,
             event_page_content=event_page_content,
@@ -64,7 +57,4 @@ def build_context_document(
 __all__ = [
     "ContextDocumentInputs",
     "build_context_document",
-    "update_with_enrichment",
-    "append_soundcloud_section",
-    "append_google_places_section",
 ]

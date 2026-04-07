@@ -30,7 +30,6 @@ class FakeRunner implements CommandRunner {
 
 interface WorkflowLogFixture {
   artifacts?: Record<string, unknown>[];
-  entities?: Record<string, unknown>[];
   events?: Record<string, unknown>[];
   latestLineage?: Record<string, unknown>;
   lineageById?: Record<string, unknown>;
@@ -94,9 +93,6 @@ function createFakeSqlFactory(validUrl: string, workflowFixture: WorkflowLogFixt
         }
         if (sql.includes("from events")) {
           return workflowFixture.events ?? [];
-        }
-        if (sql.includes("from entities")) {
-          return workflowFixture.entities ?? [];
         }
         throw new Error(`Unexpected query for ${url}: ${sql}`);
       };
@@ -390,20 +386,6 @@ describe("postgres provider", () => {
               vibe_tags: ["intimate", "serene"],
             },
           ],
-          entities: [
-            {
-              description: null,
-              entity_type: "musical_performer",
-              name: "Pitou",
-              workflow_subject_key: "musical-performer:pitou:role:1",
-            },
-            {
-              description: ":)))",
-              entity_type: "musical_performer",
-              name: "Emma Hessels",
-              workflow_subject_key: "musical-performer:emma-hessels:role:1",
-            },
-          ],
         }),
       },
     );
@@ -414,7 +396,6 @@ describe("postgres provider", () => {
     expect(execution.data.summary).toMatchObject({
       artifactCount: 3,
       durationSeconds: 11.163,
-      entityCount: 2,
       eventCount: 1,
       publicationCount: 1,
       stepCount: 3,

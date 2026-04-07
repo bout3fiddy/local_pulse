@@ -2,7 +2,7 @@
 
 ## TASK
 
-Transform the provided Context Document into a structured JSON object containing event copy and entity bios. Your output must be valid JSON conforming exactly to the schema below.
+Transform the provided Context Document into a structured JSON object containing event copy and entity structural data. Your output must be valid JSON conforming exactly to the schema below.
 
 ---
 
@@ -30,7 +30,6 @@ Transform the provided Context Document into a structured JSON object containing
     {
       "name": "Exact Name From ENTITIES List",
       "entity_type": "Artist",
-      "description": "Bio paragraph 1: WHO — identity and signature approach.\n\nBio paragraph 2: WHAT — notable works, achievements.\n\nBio paragraph 3 (optional): WHY — recognition, significance.",
       "genre_tags": ["house", "techno"],
       "origin": "City, Country",
       "urls": [
@@ -63,13 +62,11 @@ Transform the provided Context Document into a structured JSON object containing
 
 **event.embed_urls**: Media embeds for the EVENT level. Only include URLs explicitly provided in the context with valid match confidence. Platform must be "spotify", "soundcloud", or "youtube". Context describes the role ("headliner", "support", etc.). Empty array if none.
 
-**entities**: One entry per performer/participant/organization. Do NOT create entities for venues or visual credits (illustrators, designers, photographers).
+**entities**: One entry per performer/participant/organization. Entities carry structural data only (name, type, genre, origin, links) -- no narrative bios. Do NOT create entities for venues or visual credits (illustrators, designers, photographers).
 
 **entity.name**: Must exactly match a name from the ENTITIES list in the context document.
 
 **entity.entity_type**: Role from context — "Artist", "DJ", "Band", "Speaker", "Organization", "Collective", etc.
-
-**entity.description**: Bio text. Use `\n\n` to separate paragraphs within the string. Each paragraph: 2-4 sentences max. If evidence is thin, write 1-2 sentences only. Do NOT use inline markdown (`**bold**`, `*italics*`). Write plain prose only.
 
 **entity.genre_tags**: Genre/category tags relevant to this entity.
 
@@ -116,29 +113,16 @@ Never copy platform text verbatim. Paraphrase succinctly.
 - Do NOT use `*italics*` or `**bold**` — write plain text for all titles, names, and references
 - Use `\n\n` to separate paragraphs within description strings
 
-### 6. Entity Bio Rules
-
-Strong evidence (clear identity + concrete anchor):
-- 2-3 short paragraphs (2-4 sentences each), separated by `\n\n`
-- Paragraph 1: identity + signature focus
-- Paragraph 2: one concrete anchor (project, series, affiliation)
-
-Thin evidence (only program placement + basic links):
-- Single sentence or one short paragraph (1-2 sentences)
-- Do NOT mention missing info
-
-Never list more than 1-2 titles from any platform.
-
-### 7. Sound & Platform Selection
+### 6. Sound & Platform Selection
 
 If Spotify URL present and match confidence is valid: include in embed_urls.
 If Spotify absent but SoundCloud present and matches: include SoundCloud.
 If match confidence is "none" or conflicts with context: omit both.
 
-### 8. No Venue Entities
+### 7. No Venue Entities
 
 Do NOT create entity entries for venues. Venue info belongs only in the event description/context.
 
-### 9. No Visual Credit Entities
+### 8. No Visual Credit Entities
 
 Do NOT create entities for illustrators, designers, photographers, or visual artists. Those are credits only.

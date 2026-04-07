@@ -5,7 +5,6 @@ from typing import Any
 import asyncpg
 
 from local_pulse.public_runtime.constants import (
-    CONFIDENCE_THRESHOLD,
     POSTER_DELETE_QUERIES,
     POSTER_LOOKUP_LIMIT,
 )
@@ -25,22 +24,13 @@ class PosterRepository:
                 p.status,
                 p.published,
                 p.file_path,
-                p.search_blob,
-                (
-                    SELECT ent.google_places::text
-                    FROM entities ent
-                    WHERE ent.poster_id = p.poster_id
-                        AND ent.entity_type IN ('Venue', 'venue', 'VENUE')
-                        AND (ent.confidence IS NULL OR ent.confidence >= $3)
-                    ORDER BY ent.confidence DESC NULLS LAST
-                    LIMIT 1
-                ) AS venue_google_places_text
+                p.search_blob
             FROM posters p
             WHERE poster_id = $1
             LIMIT $2
         """
         async with self._pool.acquire() as conn:
-            row = await conn.fetchrow(query, poster_id, POSTER_LOOKUP_LIMIT, CONFIDENCE_THRESHOLD)
+            row = await conn.fetchrow(query, poster_id, POSTER_LOOKUP_LIMIT)
             return dict(row) if row else None
 
     async def delete_poster(self, poster_id: str) -> bool:

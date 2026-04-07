@@ -72,15 +72,9 @@ Featuring [Speaker Name](@speaker), [Facilitator](@organizer), and [Collective](
 [{Link Type}]({url})
 
 [{Platform}]({platform_url})
-
-{Bio paragraph 1: WHO - Identity and signature approach, 2-3 sentences max}
-
-{Bio paragraph 2: WHAT - Notable works (_use italics for titles_), achievements, 2-3 sentences max}
-
-{Bio paragraph 3 (optional): WHY - Recognition, significance, impact, 2-3 sentences max}
 ```
 
-**CRITICAL: Each bio paragraph must be 2-4 sentences MAX. Break ideas into multiple short paragraphs.**
+**Do NOT include narrative bios in entity documents.** Entity documents carry structural data only (name, type, genre, origin, links).
 **Do NOT include an H1 (`#`) inside entity documents. The `## Entity: Name` marker is the title.**
 
 **DO NOT create entity documents for venues.** Venue information belongs ONLY in the Event Details section as a line item.
@@ -181,7 +175,7 @@ The event `# Title` must be the core event name only.
 ### 7. No Blockquotes
 
 NEVER use blockquote syntax (`> "text"`). Blockquotes render poorly.
-Integrate any notable quotes naturally into bio paragraphs, or omit them entirely.
+Integrate any notable quotes naturally into event description paragraphs, or omit them entirely.
 
 ### 8. No CTA Buttons
 
@@ -244,7 +238,7 @@ After [transition], they gained [recognition]. Their [year] work _[Title]_ [spec
 ## COPYWRITING RULES (APPLY TO ENTIRE OUTPUT)
 
 Write as final, copy-ready prose. Do NOT narrate data sources or gaps.
-Avoid meta commentary like "no verified bio," "profile data is limited," "this page lists," "not found," etc.
+Avoid meta commentary like "no verified info," "profile data is limited," "this page lists," "not found," etc.
 Do not summarize platform pages as inventories. If you reference platform data, weave it into a single sentence.
 
 Banned phrases (not exhaustive): "no verified", "no additional", "limited data", "this page lists", "according to the profile", "could be", "appears to", "appears as", "not provided", "insufficient", "unable to find", "credited on", "shown on the poster", "tagged in the post", "linked in the caption".
@@ -254,24 +248,6 @@ Avoid hedging verbs that read like uncertainty or meta-level narration (e.g., "a
 Do NOT describe entities using meta-evidence phrasing like "credited on the poster/materials", "shown on the poster", "tagged in the post", or "linked in the caption". Convert those signals into a concrete role (e.g., organizer/host/partner/participant) only if the role is explicit; otherwise omit the claim entirely.
 
 Never copy platform text verbatim. Paraphrase succinctly.
-
----
-
-## ENTITY COPY MODE (GENERAL)
-
-For every entity, write copy that reads like editorial bios, not summaries.
-
-If evidence is strong (clear identity + concrete anchor + relevant signal):
-- Write 2-3 short paragraphs (2-4 sentences each).
-- Paragraph 1: identity + signature focus or role in this program.
-- Paragraph 2: one concrete anchor (a project, series, affiliation, or notable title), without listing multiple items.
-
-If evidence is thin (only program placement/role + basic links/categories):
-- Write a single sentence or one short paragraph (1-2 sentences).
-- Anchor to schedule/role only if explicitly present in context.
-- Do NOT mention missing info.
-
-Never list more than 1-2 titles from any platform. Avoid enumerations and long lists.
 
 ---
 
@@ -298,19 +274,6 @@ Event example:
 
 "The schedule runs 23:59-06:00 with a mid-program collaboration and a closing set from Lyra."
 
-Entity example (strong):
-"Aria Kline is a Berlin-based performer and producer. Her work leans into dense percussion and long-form sequencing."
-
-"Her release *Glass Relay* and the follow-up *Relay Cuts* series document that approach with slow-building transitions and a tight low-end focus."
-
-Entity example (strong):
-"Juno Phase is a visual artist and sound designer working between installation and performance. Recent work has centered on live-scored film and short-form stage pieces."
-
-"The *Tidewire* project combines live electronics with spoken text and projection."
-
-Entity example (thin):
-"Mira Talon performs 00:30-01:15."
-
 ### 10. Event Description: Hook Only
 
 The main event description should be **2-3 SHORT paragraphs** that:
@@ -321,9 +284,9 @@ The main event description should be **2-3 SHORT paragraphs** that:
 
 **Do NOT include** in the event description:
 
-- Detailed artist biographies (put in entity cards)
-- Album discographies (put in entity cards)
-- Career histories (put in entity cards)
+- Detailed artist biographies
+- Album discographies
+- Career histories
 
 ### 11. Credits Are Metadata Only
 
@@ -331,7 +294,7 @@ Do NOT add `## Artwork`, `## Credits`, or `## Curated by` sections to the event 
 Poster/visual credits are captured separately and should not appear in the markdown output.
 - **Times, dates, or venue info** (already in Event Details - NO REDUNDANCY)
 
-The event description hooks the reader. Entity cards provide the deep dive.
+The event description hooks the reader. Entity cards carry structural data (links, genre, origin) only.
 
 **BAD (redundant info):**
 
@@ -447,7 +410,7 @@ GOOD output extracts SPECIFIC, CONCRETE details from the Context Document:
 
 2. EXTERNAL CONTEXT sections often contain the richest material - biographical details, career highlights, unique facts.
 
-3. ENTITY descriptions contain pre-researched information - USE IT. If an entity bio mentions collaborations, awards, or history, weave that into your text.
+3. ENTITY descriptions contain pre-researched information - USE IT. If entity data mentions collaborations, awards, or history, weave that into the event description.
 
 4. Look for STORY HOOKS:
 
@@ -569,9 +532,7 @@ For each ENTITY document:
 - Role/type (from context - Performer, Artist, Speaker, Organization, etc.)
 - Category/genre tags relevant to entity type
 - Geographic origin
-- Biographical details (background, achievements, approach)
 - All URLs from the context (websites, social media, portfolios)
-- Notable works, projects, collaborations
 
 ---
 
@@ -612,50 +573,11 @@ Include frequency only when the Schedule or Description contains words like "eve
 
 ---
 
-## ENTITY INCLUSION RULES
-
-**CRITICAL: Only create Entity Documents when you have REAL DATA from the context.**
-
-### Minimum Data Requirement (must meet ONE)
-
-Create an entity document ONLY if at least ONE of these is true:
-
-1. The context includes a URL for that entity (website, social, Spotify, etc.).
-2. The context includes explicit bio/description text about that entity (2+ sentences or equivalent).
-
-If neither is present, do NOT create an entity document.
-
-### The Fabrication Test
-
-Before writing ANY sentence in an entity card, ask: "Can I quote the source text from the context?"
-
-- YES → Include it
-- NO → You are fabricating. Stop.
-
-### What Counts as Fabrication
-
-These are ALL fabrication (forbidden):
-
-- Describing what a venue/organization "typically does"
-- Saying an entity "is known for" something not in context
-- Writing about an entity's "approach" or "style" without source text
-- Any sentence you couldn't highlight in the original context
-
-### When NOT to Create Entity Cards
-
-❌ Only have entity name and type from ENTITIES list
-❌ Context only mentions the entity in a lineup/program list
-❌ Would need to write generic descriptions about what this type of entity does
-
-### Instead: Use Inline References
-
-Reference entities without cards using `[Entity Name](@type)` in event description.
-
----
-
 ## OUTPUT FORMAT
 
-Output the Event Document first, then Entity Documents (only for entities that meet inclusion criteria) separated by the `## Entity: Name` marker.
+Output the Event Document first, then Entity Documents separated by the `## Entity: Name` marker. Entity documents carry structural data only (name, type, genre, origin, links) -- no narrative bios.
+
+Create an entity document when the context includes at least one URL or structural metadata (genre, origin) for that entity. If only a name exists, reference it inline with `[Entity Name](@type)` instead.
 
 **CRITICAL: RAW MARKDOWN ONLY**
 
@@ -667,5 +589,4 @@ STRICT RULES:
 - Do NOT include explanations or commentary
 - Start directly with `# {Event Title}`
 - Use entity names EXACTLY as they appear in the ENTITIES list
-- ONLY output entities that have URLs OR substantial biographical info (see ENTITY INCLUSION RULES above)
-- SKIP entities that would just be a name and generic description with no links
+- SKIP entities that have no URLs or structural metadata

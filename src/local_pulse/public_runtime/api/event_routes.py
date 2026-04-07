@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -149,6 +150,19 @@ async def get_events_batch(request: BatchEventsRequest) -> JSONResponse:
     )
 
 
+def _parse_window_start(raw: str | None) -> datetime | None:
+    """Parse an ISO-8601 window_start string into a timezone-aware datetime."""
+    if not raw:
+        return None
+    try:
+        dt = datetime.fromisoformat(raw)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt
+    except (ValueError, TypeError):
+        return None
+
+
 @router.get("/api/events")
 async def get_spa_events(
     city: str | None = Query(None),
@@ -157,10 +171,12 @@ async def get_spa_events(
     venue: str | None = Query(None),
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    window_start: str | None = Query(None),
 ) -> JSONResponse:
     """
     Get paginated events for SPA landing page.
     """
+    parsed_window_start = _parse_window_start(window_start)
 
     async def _fetch_events() -> list[EventSummary]:
         # Fetch limit + 1 to detect pagination without full-table scans.
@@ -171,6 +187,7 @@ async def get_spa_events(
             event_type=event_type,
             genre=genre,
             venue=venue,
+            window_start=parsed_window_start,
         )
 
     def _to_events_response(events: list[EventSummary]) -> JSONResponse:

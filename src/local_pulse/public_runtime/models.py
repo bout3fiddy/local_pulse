@@ -22,57 +22,6 @@ class FrontendBaseModel(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True, extra="ignore")
 
 
-class Entity(FrontendBaseModel):
-    """
-    Entity (performer or venue) with enrichment data.
-
-    @type entity_id: Any
-    @ivar entity_id: Database entity ID (can be int or UUID)
-
-    @type name: str
-    @ivar name: Entity name
-
-    @type entity_type: str
-    @ivar entity_type: Type (Musician, Venue, DJ, Band, etc.)
-
-    @type is_musical: bool
-    @ivar is_musical: Whether entity is musical (for Spotify filtering)
-
-    @type description: Optional[str]
-    @ivar description: Event-agnostic entity biography
-
-    @type event_role: Optional[str]
-    @ivar event_role: Event-specific role (e.g., "hosting jam session", "headlining")
-
-    @type social_media: Optional[Any]
-    @ivar social_media: Social media links (JSONB - can be dict or string)
-
-    @type google_places: Optional[Any]
-    @ivar google_places: Google Places data for venues (JSONB - can be dict or string)
-
-    @type spotify: Optional[Any]
-    @ivar spotify: Spotify data for musicians (JSONB - can be dict or string)
-
-    @type soundcloud: Optional[Any]
-    @ivar soundcloud: SoundCloud data for musicians (JSONB - can be dict or string)
-    """
-
-    entity_id: Any  # Can be int or UUID
-    name: str
-    entity_type: str
-    confidence: float | None = None
-    is_musical: bool = False
-    description: str | None = None  # Event-agnostic biography
-    event_role: str | None = None  # Event-specific role
-    social_media: Any | None = None  # JSONB can come as dict or string
-    google_places: Any | None = None  # JSONB can come as dict or string
-    spotify: Any | None = None  # JSONB can come as dict or string
-    soundcloud: Any | None = None  # JSONB can come as dict or string
-    google_kg: Any | None = None  # JSONB can come as dict or string
-    enriched_at: datetime | None = None
-    urls: list[dict[str, Any]] | None = None  # Curated display links
-
-
 class Event(FrontendBaseModel):
     """
     Event information.
@@ -255,12 +204,6 @@ class EventDetail(FrontendBaseModel):
     @type event: Event
     @ivar event: Event information
 
-    @type performers: List[Entity]
-    @ivar performers: List of performers (musicians, DJs, bands)
-
-    @type venue: Optional[Entity]
-    @ivar venue: Venue entity (if exists)
-
     @type poster_url: str
     @ivar poster_url: Signed GCS URL for poster image
 
@@ -270,10 +213,11 @@ class EventDetail(FrontendBaseModel):
 
     poster: Poster
     event: Event
-    performers: list[Entity]
-    venue: Entity | None = None
     poster_url: str
     poster_media: list[PosterMedia] = _list_field()
+    venue_name: str | None = None
+    venue_city: str | None = None
+    venue_maps_url: str | None = None
 
 
 class EventSummary(FrontendBaseModel):

@@ -8,7 +8,7 @@
 import { batch, createSignal } from 'solid-js';
 import { createAdapter } from '@/lib/auth';
 import type { AuthProviderAdapter } from '@/lib/auth';
-import { api } from '@/lib/api';
+import { api } from '@/lib/api/client';
 import { buildAuthHeaders } from '@/lib/api/auth';
 import type { AuthConfig, AuthUser, AuthSession, UserProfile } from '@/types/auth';
 

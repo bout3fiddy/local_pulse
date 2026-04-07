@@ -1,8 +1,11 @@
 import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
-import type { JSX } from 'solid-js';
 import CalendarModal from './CalendarModal';
-import type { EventSummary } from '@/types/event';
+import { buildEventSummary } from '@/test-utils/events';
+
+const { MockModalHeader, MockModalShell } = await vi.hoisted(
+  () => import('@/test-utils/mockModals'),
+);
 
 const { buildCalendarEventData, openCalendar } = vi.hoisted(() => ({
   buildCalendarEventData: vi.fn(() => ({ start: '2026-01-15T20:00:00Z' })),
@@ -11,25 +14,8 @@ const { buildCalendarEventData, openCalendar } = vi.hoisted(() => ({
 
 vi.mock('@/components/ui', () => ({
   MODAL_SURFACE_MD_WARM: 'modal-surface-md modal-surface--warm',
-  ModalHeader: (props: { title: string; onClose: () => void }) => (
-    <div class="flex items-center justify-between mb-4">
-      <h2>{props.title}</h2>
-      <button type="button" onClick={props.onClose} aria-label="Close" />
-    </div>
-  ),
-  ModalShell: (props: {
-    open: boolean;
-    children: JSX.Element;
-    contentClass?: string;
-  }) => (
-    <div
-      data-testid="modal-shell"
-      data-open={props.open}
-      data-content-class={props.contentClass}
-    >
-      {props.children}
-    </div>
-  ),
+  ModalHeader: MockModalHeader,
+  ModalShell: MockModalShell,
 }));
 
 vi.mock('@/utils/calendar', () => ({
@@ -37,33 +23,13 @@ vi.mock('@/utils/calendar', () => ({
   openCalendar,
 }));
 
-const mockEvent: EventSummary = {
-  poster_id: 'test-123',
-  title: 'Test Event',
-  schedule: null,
-  event_datetime: '2026-01-15T20:00:00Z',
-  event_datetimes: null,
-  location: 'Test Venue',
+const mockEvent = buildEventSummary({
   venue_name: 'Test Venue',
   venue_city: 'Amsterdam',
-  venue_maps_url: null,
   performers: ['Artist 1'],
-  pricing: null,
-  overall_theme: null,
-  atmosphere: null,
-  atmosphere_tags: null,
   event_type: 'concert',
-  poster_url: 'https://example.com/poster.jpg',
-  poster_media: [],
-  is_recurring: false,
-  recurrence_pattern: null,
-  is_multi_day: false,
-  is_series_instance: false,
-  series_name: null,
-  is_rejected: false,
-  rejection_reason: null,
-  rejection_details: null,
-};
+  location: 'Test Venue',
+});
 
 describe('CalendarModal', () => {
   it('uses the shared warm modal surface', () => {

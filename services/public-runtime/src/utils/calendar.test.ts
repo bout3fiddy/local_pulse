@@ -112,7 +112,7 @@ describe('normalizeCalendarDateTimeInput', () => {
 });
 
 describe('buildCalendarEventData', () => {
-  it('does not duplicate the city when the address already includes it', () => {
+  it('builds location from venue name and city', () => {
     const data = buildCalendarEventData(
       {
         poster_id: 'poster-1',
@@ -125,15 +125,9 @@ describe('buildCalendarEventData', () => {
       } as never,
       {
         event: { description: null },
-        performers: [],
-        venue: {
-          google_places: {
-            address: 'Leidseplein 12, 1017 PT Amsterdam',
-          },
-        },
       } as never,
     );
 
-    expect(data.location).toBe('Paradiso, Leidseplein 12, 1017 PT Amsterdam');
+    expect(data.location).toBe('Paradiso, Amsterdam');
   });
 });

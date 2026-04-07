@@ -5,9 +5,9 @@ import { stdin, stdout } from "node:process";
 import { hasOption, parseArgv, readNumberOption, readStringArrayOption, readStringOption } from "./lib/argv";
 import { requireToken } from "./lib/auth";
 import { toFrontendBaseUrl } from "./lib/api-url";
-import { fetchDrafts, fetchEditable, patchEntity, patchEvent, searchCliEvents } from "./lib/cli-read-client";
+import { fetchDrafts, fetchEditable, patchEvent, searchCliEvents } from "./lib/cli-read-client";
 import { DRAFT_STATUSES } from "./lib/cli-read-types";
-import type { DraftListItem, DraftStatus, EditableEntity, EditableResult, SearchEventCard } from "./lib/cli-read-types";
+import type { DraftListItem, DraftStatus, EditableResult, SearchEventCard } from "./lib/cli-read-types";
 import {
   deleteCredentials,
   getCredentialsPath,
@@ -17,7 +17,7 @@ import {
 } from "./lib/credentials";
 import { loginWithToken } from "./lib/login";
 import { exitCodeForError, printError } from "./lib/output";
-import { auditResearchPayload, formatAuditFindings } from "./lib/research-audit";
+import { type AuditResult, auditResearchPayload, formatAuditFindings } from "./lib/research-audit";
 import { readResearchPayload } from "./lib/research-reader";
 import {
   generateResearchSkeleton,
@@ -25,8 +25,10 @@ import {
   stitchResearchContext,
 } from "./lib/research-schema";
 import { isLikelyCliToken } from "./lib/token";
+import type { ResearchPayload } from "./lib/research-schema";
 import {
   type UploadPosterResult,
+  type UploadDryRunResult,
   type DraftResult,
   uploadPoster,
   createDraft,
@@ -194,8 +196,38 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
 
   const payload = await readResearchPayload(researchPath);
   const jsonOutput = hasOption(parsed, "json");
+  const dryRun = hasOption(parsed, "dry-run");
+
+  const mapped = mapResearchToUploadFields(payload);
+  const uploadFields = {
+    urls: readStringArrayOption(parsed, "urls") ?? mapped.urls,
+    city: readStringOption(parsed, "city") ?? mapped.city,
+    venuePlaceId: readStringOption(parsed, "google-place-id") ?? mapped.venuePlaceId,
+    ticketUrl: readStringOption(parsed, "ticket-url") ?? mapped.ticketUrl,
+    title: readStringOption(parsed, "title") ?? mapped.title,
+    datetime: readStringOption(parsed, "date") ?? mapped.datetime,
+    venue: readStringOption(parsed, "venue") ?? mapped.venue,
+  };
 
   const audit = auditResearchPayload(payload);
+
+  if (dryRun) {
+    const result = {
+      dry_run: true as const,
+      valid: audit.pass,
+      file,
+      extra_media_count: readStringArrayOption(parsed, "extra-media")?.length ?? 0,
+      api_url: (await resolveApiUrl()),
+    };
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify(buildDryRunJsonResult(payload, uploadFields, result, audit))}\n`);
+    } else {
+      stdout.write(formatDryRunSummary(payload, uploadFields, result, audit));
+    }
+    if (!audit.pass) process.exitCode = 1;
+    return;
+  }
+
   if (!audit.pass) {
     if (jsonOutput) {
       stdout.write(`${JSON.stringify({ audit_failed: true, findings: audit.findings })}\n`);
@@ -206,41 +238,20 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
     return;
   }
 
-  const mapped = mapResearchToUploadFields(payload);
   const stitched = stitchResearchContext(payload);
   const explicitContext = readStringOption(parsed, "context");
   const context = [stitched, explicitContext].filter(Boolean).join("\n\n") || undefined;
 
   const apiUrl = await resolveApiUrl();
-  const dryRun = hasOption(parsed, "dry-run");
   const force = hasOption(parsed, "force");
-  const token = dryRun ? "" : await requireToken();
+  const token = await requireToken();
 
   const uploadOptions = {
     file,
-    urls: readStringArrayOption(parsed, "urls") ?? mapped.urls,
-    city: readStringOption(parsed, "city") ?? mapped.city,
-    venuePlaceId: readStringOption(parsed, "google-place-id") ?? mapped.venuePlaceId,
+    ...uploadFields,
     context,
-    ticketUrl: readStringOption(parsed, "ticket-url") ?? mapped.ticketUrl,
-    title: readStringOption(parsed, "title") ?? mapped.title,
-    datetime: readStringOption(parsed, "date") ?? mapped.datetime,
-    venue: readStringOption(parsed, "venue") ?? mapped.venue,
     extraMedia: readStringArrayOption(parsed, "extra-media"),
-    dryRun,
   };
-
-  if (dryRun) {
-    const result = await uploadPoster(apiUrl, token, uploadOptions);
-    if ("dry_run" in result) {
-      if (jsonOutput) {
-        stdout.write(`${JSON.stringify(result)}\n`);
-      } else {
-        stdout.write(`Dry run passed: ${result.file} (${result.extra_media_count} extra media)\n`);
-      }
-    }
-    return;
-  }
 
   if (force) {
     const result = await uploadPoster(apiUrl, token, uploadOptions);
@@ -310,6 +321,105 @@ function printIngestResult(result: UploadPosterResult): void {
   if (result.is_duplicate && result.existing_event_url) {
     stdout.write(`Duplicate of: ${result.existing_event_url}\n`);
   }
+}
+
+type DryRunUploadOptions = {
+  title?: string;
+  datetime?: string;
+  venue?: string;
+  city?: string;
+  venuePlaceId?: string;
+  urls?: string[];
+  ticketUrl?: string;
+};
+
+function countContextWords(context: string | undefined): number {
+  const trimmed = context?.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
+function formatDryRunSummary(
+  payload: ResearchPayload,
+  opts: DryRunUploadOptions,
+  result: UploadDryRunResult,
+  audit: AuditResult,
+): string {
+  const header = audit.pass
+    ? `Dry run passed: ${result.file} (${result.extra_media_count} extra media)`
+    : `Dry run failed: ${result.file} (${audit.findings.length} issue${audit.findings.length === 1 ? "" : "s"})`;
+
+  const lines: string[] = [header];
+
+  if (opts.title) lines.push(`  Title:     ${opts.title}`);
+  if (opts.datetime) lines.push(`  Date:      ${opts.datetime}`);
+
+  if (opts.venue) {
+    let venueStr = opts.venue;
+    if (opts.city) venueStr += ` (${opts.city})`;
+    if (opts.venuePlaceId) venueStr += ` [${opts.venuePlaceId}]`;
+    lines.push(`  Venue:     ${venueStr}`);
+  }
+
+  if (payload.featured?.length) {
+    lines.push(`  Featured:  ${payload.featured.length}`);
+    for (const p of payload.featured) {
+      const socialsCount = p.socials?.length ?? 0;
+      const contextWords = countContextWords(p.context);
+      lines.push(`    ${p.name} — ${socialsCount} socials, ${contextWords}w context`);
+    }
+  }
+
+  if (payload.organizer?.name) {
+    lines.push(`  Organizer: ${payload.organizer.name}`);
+  }
+
+  if (opts.urls?.length) {
+    lines.push(`  URLs:      ${opts.urls.length} source(s)`);
+  }
+
+  if (opts.ticketUrl) lines.push(`  Ticket:    ${opts.ticketUrl}`);
+
+  if (audit.pass) {
+    lines.push("  Audit:     passed (0 issues)");
+  } else {
+    lines.push("");
+    lines.push(formatAuditFindings(audit.findings));
+  }
+
+  lines.push("");
+  return lines.join("\n");
+}
+
+function buildDryRunJsonResult(
+  payload: ResearchPayload,
+  opts: DryRunUploadOptions,
+  result: UploadDryRunResult,
+  audit: AuditResult,
+): Record<string, unknown> {
+  return {
+    ...result,
+    parsed: {
+      title: opts.title ?? null,
+      datetime: opts.datetime ?? null,
+      venue: opts.venue ?? null,
+      city: opts.city ?? null,
+      venue_place_id: opts.venuePlaceId ?? null,
+      featured_count: payload.featured?.length ?? 0,
+      featured: payload.featured?.map((p) => ({
+        name: p.name,
+        socials_count: p.socials?.length ?? 0,
+        context_words: countContextWords(p.context),
+      })) ?? [],
+      organizer: payload.organizer?.name ?? null,
+      urls_count: opts.urls?.length ?? 0,
+      ticket_url: opts.ticketUrl ?? null,
+    },
+    audit: {
+      pass: audit.pass,
+      issues: audit.findings.length,
+      ...(audit.findings.length ? { findings: audit.findings } : {}),
+    },
+  };
 }
 
 async function runSearch(parsed: ReturnType<typeof parseArgv>): Promise<void> {
@@ -451,25 +561,14 @@ async function runEdit(parsed: ReturnType<typeof parseArgv>): Promise<void> {
 
   // If --set is present, this is an update; otherwise show editable fields
   const setValues = readStringArrayOption(parsed, "set");
-  const entityId = readStringOption(parsed, "entity");
 
   if (setValues && setValues.length > 0) {
     const fields = parseSetFlags(setValues);
-
-    if (entityId) {
-      const result = await patchEntity(apiUrl, token, posterId, entityId, fields);
-      if (jsonOutput) {
-        stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-      } else {
-        stdout.write(`Entity ${entityId} updated.\n`);
-      }
+    const result = await patchEvent(apiUrl, token, posterId, fields);
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     } else {
-      const result = await patchEvent(apiUrl, token, posterId, fields);
-      if (jsonOutput) {
-        stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-      } else {
-        stdout.write("Event updated.\n");
-      }
+      stdout.write("Event updated.\n");
     }
     return;
   }
@@ -515,7 +614,7 @@ function parseFieldValue(raw: string): unknown {
 }
 
 function printEditable(editable: EditableResult): void {
-  const { event, entities, media } = editable;
+  const { event, media } = editable;
 
   stdout.write(`Event: ${event.title ?? "(no title)"}\n`);
   stdout.write(`Poster: ${editable.poster_id}\n\n`);
@@ -539,14 +638,6 @@ function printEditable(editable: EditableResult): void {
     stdout.write(`  ${key}: ${truncated}\n`);
   }
 
-  if (entities.length > 0) {
-    stdout.write("\nEntities:\n");
-    for (const entity of entities) {
-      const role = entity.event_role ? ` (${entity.event_role})` : "";
-      stdout.write(`  ${entity.entity_id}  ${entity.name}${role}  [${entity.entity_type}]\n`);
-    }
-  }
-
   if (media.length > 0) {
     stdout.write("\nMedia:\n");
     for (const item of media) {
@@ -559,10 +650,6 @@ function printEditable(editable: EditableResult): void {
   stdout.write(`  localpulse edit ${editable.poster_id} --set title="New Title"\n`);
   stdout.write(`  localpulse edit ${editable.poster_id} --set is_sold_out=true\n`);
   stdout.write(`  localpulse edit ${editable.poster_id} --set 'genre_tags=["techno","house"]'\n`);
-  if (entities.length > 0) {
-    const first = entities[0];
-    stdout.write(`  localpulse edit ${editable.poster_id} --entity ${first.entity_id} --set event_role="headliner"\n`);
-  }
 }
 
 async function resolveLoginToken(explicitToken?: string): Promise<string> {
@@ -691,8 +778,9 @@ Research payload:
   2. Browse their recent posts or Reels for the event announcement.
   3. Check who is tagged in that post — these are verified performer handles.
   4. Also check the caption for @mentions, #hashtags, and links.
-  5. Visit each tagged profile: their bio contains verified links (website,
-     Spotify, Bandcamp, YouTube) and genre/context info for featured[].context.
+  5. OPEN each tagged profile in the browser. Extract every link from their bio
+     (website, Spotify, Bandcamp, YouTube, SoundCloud). This is how you populate
+     featured[].socials[] and featured[].context. Do NOT just find the URL — visit it.
   6. Check the venue's Tagged tab for posts where others tag the venue —
      artists promoting the event often tag the venue and each other.
 
@@ -705,7 +793,9 @@ Research payload:
   should appear in featured[] with a type that fits (chef, DJ, host…).
 
   Quality checklist (aim to fill as many as possible):
-  ✓ Featured person socials: Instagram (verified via tags), website, Spotify, Bandcamp, RA
+  ✓ Featured person socials: Instagram (verified via tags), website, and:
+      - Musicians/DJs: Spotify, Bandcamp, SoundCloud, RA
+      - Other types (chefs, hosts, speakers): personal website is usually enough
   ✓ Featured person context: pull from Instagram bio — genre, notable work, links
   ✓ Organizer socials: Instagram, website, RA promoter page
   ✓ Venue google_place_id (search Google Maps → share → extract place ID)
@@ -714,34 +804,41 @@ Research payload:
   ✓ All featured people as separate entries (support acts, guest chefs, co-hosts)
   ✓ Discover unlisted performers via Instagram tags (support acts, guest hosts)
 
-  featured[]              Who is featured — performers, chefs, hosts, speakers
+  featured[]              Who is featured (required, at least one)
     .name                 Full name (required per person)
-    .type                 Their role: "DJ", "chef", "band", "host", "speaker",
-                          "visual artist", "cook"
+    .type                 Their role (required per person): "DJ", "chef", "band",
+                          "host", "speaker", "visual artist", "cook"
     .genre                Style, genre, or cuisine: "techno", "jazz", "Kerala"
-    .socials[]            Profile URLs: Instagram, RA, Bandcamp, personal site
-    .context              Anything else: bio, notable work, affiliations
+    .socials[]            Profile URLs (required per person): Instagram, RA,
+                          Bandcamp, personal site
+    .context              Bio and background (required per person): notable work,
+                          affiliations, links from their profiles
 
   organizer               Who is putting on the event
     .name                 Collective, promoter, or brand name (required)
-    .socials[]            Profile URLs
+    .socials[]            Profile URLs (required)
     .context              History, reputation, previous events, affiliation
 
   venue                   Where the event happens
-    .name                 Venue name
-    .city                 City name
-    .google_place_id      Google Places ID (skips venue matching if provided)
+    .name                 Venue name (required)
+    .city                 City name (required)
+    .google_place_id      Google Places ID (required); search Google Maps for
+                          "{venue} {city}" and extract place ID from share URL
     .context              Capacity, room layout, vibe, accessibility, location tips
 
   event                   What the event is
-    .title                Event name
-    .date                 ISO 8601 datetime (e.g. "2026-03-14T22:00:00+01:00")
-    .type                 Kind of event: "club night", "festival", "exhibition",
-                          "workshop", "concert", "open air", "listening session",
-                          "pop-up dinner", "food event", "tasting", "market"
+    .title                Event name (required)
+    .date                 ISO 8601 datetime (required), e.g. "2026-03-14T22:00:00+01:00"
+    .type                 Kind of event (required): "club night", "festival",
+                          "exhibition", "workshop", "concert", "open air",
+                          "listening session", "pop-up dinner", "food event",
+                          "tasting", "market"
     .price                Ticket price info: "€15-25", "Free", "Sold out"
-    .urls[]               Source pages: RA, venue site, Facebook event
-    .ticket_url           Direct ticketing / purchase URL
+    .urls[]               Scrapeable source pages (required, 1+): venue page, artist
+                          site, event listing. These get scraped for enrichment —
+                          use publicly accessible, content-rich pages. NOT ticket URLs.
+    .ticket_url           Ticketing/purchase URL only (required unless price is "Free");
+                          do NOT duplicate in event.urls
     .context              Schedule, door policy, age restrictions, special notes
 
   context                 Anything that doesn't fit above: background on the
@@ -811,7 +908,7 @@ function editHelp(): string {
   return `Usage: localpulse edit <poster_id> [options]
 
 View and update published event fields. Without --set, prints the current
-editable values. With --set, applies partial updates to the event or entity.
+editable values. With --set, applies partial updates to the event.
 
 Arguments:
   poster_id               Poster UUID of the published event
@@ -827,10 +924,6 @@ Update event fields:
   Values are auto-parsed: true/false → boolean, null → null,
   JSON arrays/objects → parsed, everything else → string.
 
-Update entity fields:
-  --entity <entity_id>    Target a specific entity (performer/venue)
-  --set key=value         Set entity field (description, event_role, social_media)
-
 Options:
   --json                  Output structured JSON
   --help                  Show this help
@@ -841,9 +934,6 @@ Event fields:
   atmosphere_tags, genre_tags, vibe_tags, type_tags, event_type,
   overall_theme, venue_city, lineup_text, embed_urls,
   description_paragraphs
-
-Entity fields:
-  description, event_role, social_media
 
 Examples:
   # View editable fields
@@ -860,9 +950,6 @@ Examples:
 
   # Set genre tags (JSON array)
   localpulse edit abc-123 --set 'genre_tags=["techno","house"]'
-
-  # Update entity
-  localpulse edit abc-123 --entity 42 --set event_role="headliner"
 
   # JSON output for programmatic use
   localpulse edit abc-123 --json

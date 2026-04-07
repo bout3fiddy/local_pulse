@@ -11,9 +11,9 @@ const POSTER_GRID_BREAKPOINTS = {
   xl: 1500,
 } as const;
 
-export const MASONRY_ROW_HEIGHT_VAR = '--masonry-row-height';
-export const MASONRY_GAP_VAR = '--masonry-gap';
-export const MASONRY_MIN_SPAN = 1;
+const MASONRY_ROW_HEIGHT_VAR = '--masonry-row-height';
+const MASONRY_GAP_VAR = '--masonry-gap';
+const MASONRY_MIN_SPAN = 1;
 const MASONRY_FALLBACK_ROW_HEIGHT = 8;
 const MASONRY_FALLBACK_GAP = 16;
 
@@ -47,40 +47,6 @@ export function getPosterGridItemsPerPageForViewport(
   const columns = getPosterMasonryColumnCount(viewportWidth, isLandscape);
   const rows = getPosterGridRowsPerPage(viewportWidth, isLandscape);
   return columns * rows;
-}
-
-export type PaginationItem = number | 'ellipsis';
-
-export function buildPaginationItems(totalPages: number, currentPage: number): PaginationItem[] {
-  // For small page counts it's clearer to show everything.
-  if (totalPages <= 8) {
-    return Array.from({ length: totalPages }, (_, index) => index + 1);
-  }
-
-  const lastPages = [totalPages - 2, totalPages - 1, totalPages].filter((page) => page >= 1);
-  const isNearStart = currentPage <= 3;
-  const isNearEnd = currentPage >= totalPages - 2;
-
-  const leftPages = (isNearStart || isNearEnd
-    ? [1, 2, 3]
-    : [currentPage - 1, currentPage, currentPage + 1]
-  ).filter((page) => page >= 1 && page <= totalPages);
-
-  const leftEnd = leftPages[leftPages.length - 1] ?? 1;
-  const rightStart = lastPages[0] ?? totalPages;
-
-  // Overlap or adjacent: show a continuous range (no ellipsis).
-  if (leftEnd >= rightStart - 1) {
-    const start = Math.min(leftPages[0] ?? 1, rightStart);
-    return Array.from({ length: totalPages - start + 1 }, (_, index) => start + index);
-  }
-
-  // Only one page between: include it instead of "...".
-  if (leftEnd === rightStart - 2) {
-    return [...leftPages, leftEnd + 1, ...lastPages];
-  }
-
-  return [...leftPages, 'ellipsis', ...lastPages];
 }
 
 export function clampPaginationPage(page: number, totalPages: number): number {

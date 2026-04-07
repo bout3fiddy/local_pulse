@@ -81,8 +81,8 @@ describe("auditResearchPayload", () => {
     const result = auditResearchPayload({
       featured: [{ name: "Sherin Kalam" }],
     });
-    const socials = result.findings.find((f) => f.field === "featured[0].socials");
-    expect(socials!.action).toContain("Sherin Kalam");
+    const context = result.findings.find((f) => f.field === "featured[0].context");
+    expect(context!.action).toContain("Sherin Kalam");
   });
 
   // --- organizer ---
@@ -159,16 +159,7 @@ describe("auditResearchPayload", () => {
     expect(result.findings.find((f) => f.field === "event.urls")).toBeDefined();
   });
 
-  it("flags event with only 1 url", () => {
-    const result = auditResearchPayload({
-      event: { urls: ["https://example.com"] },
-    });
-    const f = result.findings.find((f) => f.field === "event.urls");
-    expect(f).toBeDefined();
-    expect(f!.message).toContain("Only 1");
-  });
-
-  it("does not flag event with 2+ urls", () => {
+  it("does not flag event with 1+ urls", () => {
     const result = auditResearchPayload({
       event: { urls: ["https://example.com", "https://ra.co/events/123"] },
     });

@@ -4,7 +4,7 @@ import html
 from collections.abc import Mapping
 from typing import Any
 
-from local_pulse.public_runtime.serializers.event_payload_normalizer import normalize_google_places
+from local_pulse.public_runtime.services.seo_url_service import get_city_slug_from_search_blob
 from local_pulse.public_runtime.services.slug_service import (
     EventSlugParts,
     is_slug_match,
@@ -12,43 +12,13 @@ from local_pulse.public_runtime.services.slug_service import (
 )
 from local_pulse.public_runtime.utils.json_utils import parse_json_field
 from local_pulse.shared.entity_limits import MIN_CITY_NAME_LENGTH as CONST_MIN_CITY_NAME_LENGTH
-from local_pulse.shared.locale_data import is_country_name
 
 
-def extract_city_from_row(row: Mapping[str, Any], search_blob: dict[str, Any] | None) -> str | None:
+def extract_city_from_search_blob(search_blob: dict[str, Any] | None) -> str | None:
     if isinstance(search_blob, dict):
         venue_city = search_blob.get("venue_city")
         if isinstance(venue_city, str) and len(venue_city.strip()) >= CONST_MIN_CITY_NAME_LENGTH:
             return venue_city.strip()
-
-    venue_google_places_raw = row.get("venue_google_places_text")
-    google_places_raw = parse_json_field(venue_google_places_raw)
-    if not isinstance(google_places_raw, dict):
-        return None
-
-    google_places = normalize_google_places(google_places_raw)
-
-    for component in google_places["addressComponents"]:
-        types = component.get("types", [])
-        if "locality" in types:
-            return component.get("longText")
-
-    address = google_places["formattedAddress"]
-    if isinstance(address, str) and address:
-        parts = [part.strip() for part in address.split(",") if part.strip()]
-        for part in parts[1:]:
-            words = part.split()
-            if words and any(char.isdigit() for char in words[0]):
-                city_words = []
-                for word in words:
-                    if any(char.isdigit() for char in word):
-                        continue
-                    if len(word) <= CONST_MIN_CITY_NAME_LENGTH and word.isupper():
-                        continue
-                    city_words.append(word)
-                if city_words and not is_country_name(city_words[0]):
-                    return " ".join(city_words)
-
     return None
 
 
@@ -81,7 +51,17 @@ def row_matches_slug(
     if not normalized_city_slug:
         return True
 
-    venue_city = extract_city_from_row(row, search_blob)
+    # Mirror the canonical URL builder: derive the row's city slug using the same
+    # venue_city → venue_address → venue_name fallback chain. Without this, legacy
+    # posters whose canonical URL was built from venue_address/venue_name fall out
+    # of `/events/<city>/e/...` lookups whenever search_blob.venue_city is empty.
+    row_city_slug = get_city_slug_from_search_blob(
+        search_blob=search_blob if isinstance(search_blob, dict) else None,
+    )
+    if row_city_slug:
+        return row_city_slug == normalized_city_slug
+
+    venue_city = extract_city_from_search_blob(search_blob)
     if not venue_city:
         return False
 

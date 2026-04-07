@@ -1,5 +1,5 @@
 import type { JSX, ValidComponent } from "solid-js"
-import { Match, Show, createSignal, onCleanup, onMount, splitProps, Switch } from "solid-js"
+import { Show, createSignal, onCleanup, onMount, splitProps } from "solid-js"
 import { Portal } from "solid-js/web"
 
 import type { PolymorphicProps } from "@kobalte/core/polymorphic"
@@ -156,29 +156,4 @@ function showToast(props: {
   ))
 }
 
-function showToastPromise<T, U>(
-  promise: Promise<T> | (() => Promise<T>),
-  options: {
-    loading?: JSX.Element
-    success?: (data: T) => JSX.Element
-    error?: (error: U) => JSX.Element
-    duration?: number
-  }
-) {
-  const variant: { [key in ToastPrimitive.ToastPromiseState]: ToastVariant } = {
-    pending: "default",
-    fulfilled: "success",
-    rejected: "error"
-  }
-  return ToastPrimitive.toaster.promise<T, U>(promise, (props) => (
-    <Toast toastId={props.toastId} variant={variant[props.state]} duration={options.duration}>
-      <Switch>
-        <Match when={props.state === "pending"}>{options.loading}</Match>
-        <Match when={props.state === "fulfilled"}>{options.success?.(props.data!)}</Match>
-        <Match when={props.state === "rejected"}>{options.error?.(props.error!)}</Match>
-      </Switch>
-    </Toast>
-  ))
-}
-
-export { Toaster, Toast, ToastClose, ToastTitle, ToastDescription, showToast, showToastPromise }
+export { Toaster, showToast }

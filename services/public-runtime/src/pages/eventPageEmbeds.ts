@@ -33,17 +33,6 @@ export function buildYouTubeEmbedUrl(url: string): string | null {
   return null;
 }
 
-/**
- * Extract the canonical (non-embed) Spotify URL from an embed or regular URL.
- * Returns e.g. "https://open.spotify.com/artist/abc123" or null.
- */
-export function extractSpotifyCanonicalUrl(url: string): string | null {
-  const m = url.match(
-    /spotify\.com\/(?:embed\/)?(artist|track|album|playlist)\/([a-zA-Z0-9]+)/,
-  );
-  return m ? `https://open.spotify.com/${m[1]}/${m[2]}` : null;
-}
-
 /** Detect platform from a raw URL. */
 export function detectEmbedPlatform(url: string): "spotify" | "soundcloud" | "youtube" | null {
   if (SPOTIFY_URL_RE.test(url)) return "spotify";
@@ -73,7 +62,6 @@ function isEmbeddable(url: string): boolean {
 
 /**
  * Extract a single headline embed URL for the event page about section.
- * Entity sheets handle per-performer embeds independently.
  */
 export function extractEmbedUrls(detail: EventDetail): string[] {
   // 1. Prefer event-level embed tagged as headliner
@@ -93,24 +81,6 @@ export function extractEmbedUrls(detail: EventDetail): string[] {
     // embed_urls is explicitly set (even if empty) — respect it as the
     // event-level embed state and do not fall back to performer data.
     return [];
-  }
-
-  // 3. Fall back to first performer with Spotify (all performers checked first)
-  const performers = detail.performers ?? [];
-  for (const performer of performers) {
-    const spotify = performer.spotify;
-    if (spotify) {
-      if (spotify.url && buildSpotifyEmbedUrl(spotify.url)) return [spotify.url];
-      if (spotify.spotify_id) {
-        return [`https://open.spotify.com/artist/${spotify.spotify_id}`];
-      }
-    }
-  }
-
-  // 4. Fall back to first performer with embeddable SoundCloud
-  for (const performer of performers) {
-    const sc = performer.soundcloud;
-    if (sc?.url && buildSoundCloudEmbedUrl(sc.url)) return [sc.url];
   }
 
   return [];

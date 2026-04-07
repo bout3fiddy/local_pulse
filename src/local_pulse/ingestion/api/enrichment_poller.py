@@ -16,13 +16,10 @@ from local_pulse.ingestion.core.enrichment_status import (
 from local_pulse.shared.settings import settings
 
 ENRICHMENT_EVENT_DETAILS_QUERY = """
-    SELECT e.title, ven.name as venue_name
+    SELECT e.title, p.search_blob->>'venue_name' AS venue_name
     FROM posters p
     LEFT JOIN events e ON p.poster_id = e.poster_id
-    LEFT JOIN entities ven ON p.poster_id = ven.poster_id
-        AND ven.entity_type IN ('Venue', 'venue', 'VENUE')
     WHERE p.poster_id = $1
-    ORDER BY ven.confidence DESC NULLS LAST
     LIMIT 1
 """
 

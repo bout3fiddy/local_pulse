@@ -121,42 +121,6 @@ export async function patchEventDetail(
   });
 }
 
-// ---- Entity CRUD ----
-
-export interface AddEntityPayload {
-  name: string;
-  entity_type: string;
-  description?: string;
-}
-
-export interface AddEntityResponse {
-  status: string;
-  entity_id: number | null;
-}
-
-export async function addEntity(
-  posterId: string,
-  payload: AddEntityPayload,
-  token: string,
-): Promise<AddEntityResponse> {
-  return api.post<AddEntityResponse>(`/events/${posterId}/entities`, payload, {
-    headers: requireAuthHeadersFromToken(token),
-  });
-}
-
-export async function removeEntity(
-  posterId: string,
-  entityId: number | string,
-  token: string,
-): Promise<{ status: string }> {
-  return api.delete<{ status: string }>(
-    `/events/${posterId}/entities/${entityId}`,
-    {
-      headers: requireAuthHeadersFromToken(token),
-    },
-  );
-}
-
 // ---- Published-poster media mutations ----
 
 export interface PosterMediaResponse {
@@ -258,26 +222,6 @@ export async function deletePosterMedia(
   token: string,
 ): Promise<void> {
   await api.delete(`/poster/${posterId}/media/${mediaId}`, {
-    headers: requireAuthHeadersFromToken(token),
-  });
-}
-
-/** Unified entity patch by ID: description, event_role, social_media. */
-export interface EntityPatchPayload {
-  description?: string;
-  event_role?: string;
-  social_media?: Record<string, string>;
-  spotify?: Record<string, unknown> | null;
-  soundcloud?: Record<string, unknown> | null;
-}
-
-export async function patchEntity(
-  posterId: string,
-  entityId: string | number,
-  patch: EntityPatchPayload,
-  token: string,
-): Promise<void> {
-  await api.patch(`/poster/${posterId}/entity/${entityId}`, patch, {
     headers: requireAuthHeadersFromToken(token),
   });
 }

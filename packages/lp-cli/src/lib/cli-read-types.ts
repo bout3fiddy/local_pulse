@@ -65,15 +65,6 @@ export type EditableEventFields = {
   embed_urls: Array<{ url: string; platform: string; context?: string }> | null;
 };
 
-export type EditableEntity = {
-  entity_id: string | number;
-  name: string;
-  entity_type: string;
-  description: string | null;
-  event_role: string | null;
-  social_media: Record<string, string> | null;
-};
-
 export type EditableMediaItem = {
   id: string;
   poster_id: string;
@@ -87,7 +78,6 @@ export type EditableMediaItem = {
 export type EditableResult = {
   poster_id: string;
   event: EditableEventFields;
-  entities: EditableEntity[];
   media: EditableMediaItem[];
   endpoints: Record<string, string>;
 };

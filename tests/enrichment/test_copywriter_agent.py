@@ -383,7 +383,7 @@ class TestCopywriterAgentWrite:
         mock_repository: MagicMock,
         mock_llm_client: MagicMock,
     ) -> None:
-        """Write should store structured output with event_data and entities_data."""
+        """Write should store structured output with event_data."""
         mock_llm_client.generate_text_async.side_effect = [VALID_JSON_OUTPUT]
 
         result = await copywriter.write("test-poster-123")
@@ -391,12 +391,10 @@ class TestCopywriterAgentWrite:
         assert result.success is True
         mock_repository.store_structured_output.assert_called_once()
         call_kwargs = mock_repository.store_structured_output.call_args
-        # Verify event_data and entities_data were passed
+        # Verify event_data was passed; entities_data is no longer used after entity drop
         assert "event_data" in call_kwargs.kwargs
-        assert "entities_data" in call_kwargs.kwargs
+        assert "entities_data" not in call_kwargs.kwargs
         assert call_kwargs.kwargs["event_data"]["title"] == "Test Event"
-        assert len(call_kwargs.kwargs["entities_data"]) == 1
-        assert call_kwargs.kwargs["entities_data"][0]["name"] == "Artist 1"
         # Verify the search blob was built from upstream vision data
         mock_repository.load_organizer_agent_data.assert_called_once_with("test-poster-123")
         mock_repository.load_venue_data.assert_called_once_with("test-poster-123")

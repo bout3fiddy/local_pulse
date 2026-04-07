@@ -15,7 +15,6 @@ os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 
 from local_pulse.public_runtime.api.edit_routes import (
     PatchEventRequest,
-    PatchEntityDescriptionRequest,
     PosterMediaSyncItem,
     PosterMediaSyncRequest,
     can_edit_poster,
@@ -23,7 +22,6 @@ from local_pulse.public_runtime.api.edit_routes import (
     delete_poster_media,
     get_my_posters,
     get_poster_status,
-    patch_entity_description,
     patch_event,
     replace_poster_media,
     require_poster_owner,
@@ -620,6 +618,9 @@ async def test_patch_event_applies_title_update() -> None:
     mock_detail.venue = None
     mock_detail.poster_url = "/test.jpg"
     mock_detail.poster_media = []
+    mock_detail.venue_name = None
+    mock_detail.venue_city = None
+    mock_detail.venue_maps_url = None
 
     with (
         patch(
@@ -684,6 +685,9 @@ async def test_patch_event_datetime_uses_timestamptz_cast() -> None:
     mock_detail.venue = None
     mock_detail.poster_url = "/test.jpg"
     mock_detail.poster_media = []
+    mock_detail.venue_name = None
+    mock_detail.venue_city = None
+    mock_detail.venue_maps_url = None
 
     with (
         patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
@@ -730,6 +734,9 @@ async def test_patch_event_description_paragraphs() -> None:
     mock_detail.venue = None
     mock_detail.poster_url = "/test.jpg"
     mock_detail.poster_media = []
+    mock_detail.venue_name = None
+    mock_detail.venue_city = None
+    mock_detail.venue_maps_url = None
 
     with (
         patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
@@ -815,33 +822,6 @@ async def test_patch_event_updates_overall_theme_only_on_posters_table() -> None
     executed_queries = [call.args[0] for call in conn.execute.await_args_list]
     assert not any("UPDATE events SET overall_theme" in query for query in executed_queries)
     assert any("UPDATE posters SET" in query for query in executed_queries)
-
-
-@pytest.mark.asyncio
-async def test_patch_entity_description_rejects_ambiguous_entity_name() -> None:
-    request = PatchEntityDescriptionRequest(
-        entity_name="Shared Name",
-        description="Updated description",
-    )
-    conn = MagicMock()
-    conn.fetch = AsyncMock(return_value=[{"entity_id": 1}, {"entity_id": 2}])
-    pool = MagicMock()
-    acquire_context = AsyncMock()
-    acquire_context.__aenter__.return_value = conn
-    acquire_context.__aexit__.return_value = None
-    pool.acquire.return_value = acquire_context
-
-    with (
-        patch(
-            "local_pulse.public_runtime.api.edit_routes.require_poster_owner",
-            new=AsyncMock(),
-        ),
-        patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
-        pytest.raises(HTTPException) as exc_info,
-    ):
-        await patch_entity_description(POSTER_ID, request, user_email=USER_EMAIL)
-
-    assert exc_info.value.status_code == 409
 
 
 # ---- Published-poster media mutation tests ----

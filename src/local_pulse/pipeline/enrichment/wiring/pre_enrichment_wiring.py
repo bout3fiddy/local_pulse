@@ -37,7 +37,6 @@ def build_pre_enrichment_processor(
     from local_pulse.pipeline.enrichment.services.organizer_agent_storage import (
         OrganizerAgentStorage,
     )
-    from local_pulse.pipeline.enrichment.services.venue_resolver import VenueResolver
     from local_pulse.shared.image_ingestor import ImageIngestor
 
     # --- repositories ---
@@ -54,13 +53,6 @@ def build_pre_enrichment_processor(
     # --- content moderation ---
     content_moderator = ContentModerator()
 
-    # --- venue resolution (disabled by design; autocomplete-only) ---
-    if config.google_places_api_key:
-        logger.info("Google Places key configured; venue resolution is disabled by design")
-    else:
-        logger.info("Google Places key not configured; venue resolution disabled")
-    venue_resolver = VenueResolver(db_pool)
-
     # --- organizer agent storage ---
     organizer_storage = OrganizerAgentStorage(db_pool)
 
@@ -71,6 +63,5 @@ def build_pre_enrichment_processor(
         event_repo=event_repo,
         organizer_processor=organizer_processor,
         content_moderator=content_moderator,
-        venue_resolver=venue_resolver,
         organizer_storage=organizer_storage,
     )

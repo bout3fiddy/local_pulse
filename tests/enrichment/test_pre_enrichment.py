@@ -138,18 +138,6 @@ def mock_content_moderator() -> MagicMock:
 
 
 @pytest.fixture
-def mock_venue_resolver() -> MagicMock:
-    """Mock venue resolver service."""
-    resolver = MagicMock()
-    resolver.find_venue_entity = MagicMock(
-        return_value={"name": "Test Venue", "entity_type": "venue", "confidence": 0.9}
-    )
-    resolver.extract_venue_from_fallbacks = MagicMock(return_value=None)
-    resolver.store_venue_entity = AsyncMock()
-    return resolver
-
-
-@pytest.fixture
 def mock_vision_storage() -> MagicMock:
     """Mock vision storage service."""
     storage = MagicMock()
@@ -198,21 +186,6 @@ class TestPreEnrichmentDIP:
 
         assert processor.content_moderator is mock_content_moderator
 
-    def test_accepts_injected_venue_resolver(
-        self,
-        mock_db_pool: MagicMock,
-        mock_config: MagicMock,
-        mock_venue_resolver: MagicMock,
-    ) -> None:
-        """PreEnrichmentProcessor should accept injected VenueResolver."""
-        processor = PreEnrichmentProcessor(
-            db_pool=mock_db_pool,
-            config=mock_config,
-            venue_resolver=mock_venue_resolver,
-        )
-
-        assert processor.venue_resolver is mock_venue_resolver
-
     def test_accepts_injected_vision_storage(
         self,
         mock_db_pool: MagicMock,
@@ -234,7 +207,6 @@ class TestPreEnrichmentDIP:
         mock_config: MagicMock,
         mock_vision_processor: MagicMock,
         mock_content_moderator: MagicMock,
-        mock_venue_resolver: MagicMock,
         mock_vision_storage: MagicMock,
     ) -> None:
         """PreEnrichmentProcessor should accept all services via DIP."""
@@ -243,13 +215,11 @@ class TestPreEnrichmentDIP:
             config=mock_config,
             organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
-            venue_resolver=mock_venue_resolver,
             organizer_storage=mock_vision_storage,
         )
 
         assert processor.organizer_processor is mock_vision_processor
         assert processor.content_moderator is mock_content_moderator
-        assert processor.venue_resolver is mock_venue_resolver
         assert processor.organizer_storage is mock_vision_storage
 
 
@@ -269,7 +239,7 @@ class TestPreEnrichmentProcessing:
         mock_poster_repo: MagicMock,
         mock_vision_processor: MagicMock,
         mock_content_moderator: MagicMock,
-        mock_venue_resolver: MagicMock,
+
         mock_vision_storage: MagicMock,
     ) -> None:
         """Processing should return error when poster metadata not found."""
@@ -280,7 +250,7 @@ class TestPreEnrichmentProcessing:
             config=mock_config,
             organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
-            venue_resolver=mock_venue_resolver,
+
             organizer_storage=mock_vision_storage,
         )
         processor.poster_repo = mock_poster_repo
@@ -298,7 +268,7 @@ class TestPreEnrichmentProcessing:
         mock_poster_repo: MagicMock,
         mock_vision_processor: MagicMock,
         mock_content_moderator: MagicMock,
-        mock_venue_resolver: MagicMock,
+
         mock_vision_storage: MagicMock,
     ) -> None:
         """Processing should return error when vision analysis fails."""
@@ -314,7 +284,7 @@ class TestPreEnrichmentProcessing:
             config=mock_config,
             organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
-            venue_resolver=mock_venue_resolver,
+
             organizer_storage=mock_vision_storage,
         )
         processor.poster_repo = mock_poster_repo
@@ -332,7 +302,7 @@ class TestPreEnrichmentProcessing:
         mock_poster_repo: MagicMock,
         mock_vision_processor: MagicMock,
         mock_content_moderator: MagicMock,
-        mock_venue_resolver: MagicMock,
+
         mock_vision_storage: MagicMock,
     ) -> None:
         """Processing should return error when content moderation rejects."""
@@ -349,7 +319,7 @@ class TestPreEnrichmentProcessing:
             config=mock_config,
             organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
-            venue_resolver=mock_venue_resolver,
+
             organizer_storage=mock_vision_storage,
         )
         processor.poster_repo = mock_poster_repo
@@ -377,7 +347,7 @@ class TestPreEnrichmentServiceDelegation:
         mock_poster_repo: MagicMock,
         mock_vision_processor: MagicMock,
         mock_content_moderator: MagicMock,
-        mock_venue_resolver: MagicMock,
+
         mock_vision_storage: MagicMock,
     ) -> None:
         """Processing should call vision processor's analyze method."""
@@ -386,7 +356,7 @@ class TestPreEnrichmentServiceDelegation:
             config=mock_config,
             organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
-            venue_resolver=mock_venue_resolver,
+
             organizer_storage=mock_vision_storage,
         )
         processor.poster_repo = mock_poster_repo
@@ -407,7 +377,7 @@ class TestPreEnrichmentServiceDelegation:
         mock_poster_repo: MagicMock,
         mock_vision_processor: MagicMock,
         mock_content_moderator: MagicMock,
-        mock_venue_resolver: MagicMock,
+
         mock_vision_storage: MagicMock,
     ) -> None:
         """Processing should call content moderator's check method."""
@@ -416,7 +386,7 @@ class TestPreEnrichmentServiceDelegation:
             config=mock_config,
             organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
-            venue_resolver=mock_venue_resolver,
+
             organizer_storage=mock_vision_storage,
         )
         processor.poster_repo = mock_poster_repo
@@ -424,34 +394,6 @@ class TestPreEnrichmentServiceDelegation:
         await processor.process("test-poster-123")
 
         mock_content_moderator.check.assert_called_once()
-
-    @pytest.mark.asyncio
-    async def test_calls_venue_resolver_find_venue_entity(
-        self,
-        mock_db_pool: MagicMock,
-        mock_config: MagicMock,
-        mock_poster_repo: MagicMock,
-        mock_event_repo: MagicMock,
-        mock_vision_processor: MagicMock,
-        mock_content_moderator: MagicMock,
-        mock_venue_resolver: MagicMock,
-        mock_vision_storage: MagicMock,
-    ) -> None:
-        """Processing should call venue resolver's find_venue_entity method."""
-        processor = PreEnrichmentProcessor(
-            db_pool=mock_db_pool,
-            config=mock_config,
-            organizer_processor=mock_vision_processor,
-            content_moderator=mock_content_moderator,
-            venue_resolver=mock_venue_resolver,
-            organizer_storage=mock_vision_storage,
-        )
-        processor.poster_repo = mock_poster_repo
-        processor.event_repo = mock_event_repo
-
-        await processor.process("test-poster-123")
-
-        mock_venue_resolver.find_venue_entity.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_calls_vision_storage_store(
@@ -462,7 +404,7 @@ class TestPreEnrichmentServiceDelegation:
         mock_event_repo: MagicMock,
         mock_vision_processor: MagicMock,
         mock_content_moderator: MagicMock,
-        mock_venue_resolver: MagicMock,
+
         mock_vision_storage: MagicMock,
     ) -> None:
         """Processing should call vision storage's store method."""
@@ -471,7 +413,7 @@ class TestPreEnrichmentServiceDelegation:
             config=mock_config,
             organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
-            venue_resolver=mock_venue_resolver,
+
             organizer_storage=mock_vision_storage,
         )
         processor.poster_repo = mock_poster_repo
@@ -491,7 +433,7 @@ class TestPreEnrichmentServiceDelegation:
         mock_event_repo: MagicMock,
         mock_vision_processor: MagicMock,
         mock_content_moderator: MagicMock,
-        mock_venue_resolver: MagicMock,
+
         mock_vision_storage: MagicMock,
     ) -> None:
         """Vision storage should persist the vision processing time."""
@@ -500,7 +442,7 @@ class TestPreEnrichmentServiceDelegation:
             config=mock_config,
             organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
-            venue_resolver=mock_venue_resolver,
+
             organizer_storage=mock_vision_storage,
         )
         processor.poster_repo = mock_poster_repo
@@ -579,7 +521,7 @@ class TestPreEnrichmentStageProperties:
         mock_config: MagicMock,
         mock_vision_processor: MagicMock,
         mock_content_moderator: MagicMock,
-        mock_venue_resolver: MagicMock,
+
         mock_vision_storage: MagicMock,
     ) -> None:
         """Stage name should be 'pre_enrichment'."""
@@ -588,7 +530,7 @@ class TestPreEnrichmentStageProperties:
             config=mock_config,
             organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
-            venue_resolver=mock_venue_resolver,
+
             organizer_storage=mock_vision_storage,
         )
 
@@ -600,7 +542,7 @@ class TestPreEnrichmentStageProperties:
         mock_config: MagicMock,
         mock_vision_processor: MagicMock,
         mock_content_moderator: MagicMock,
-        mock_venue_resolver: MagicMock,
+
         mock_vision_storage: MagicMock,
     ) -> None:
         """Final status should be 'pending_enrichment'."""
@@ -609,7 +551,7 @@ class TestPreEnrichmentStageProperties:
             config=mock_config,
             organizer_processor=mock_vision_processor,
             content_moderator=mock_content_moderator,
-            venue_resolver=mock_venue_resolver,
+
             organizer_storage=mock_vision_storage,
         )
 

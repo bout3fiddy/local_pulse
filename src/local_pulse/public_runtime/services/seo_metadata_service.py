@@ -73,16 +73,6 @@ def _first_nonempty_str(*candidates: Any) -> str | None:
     return None
 
 
-def _resolve_google_places_value(event_detail: EventDetail, *keys: str) -> str | None:
-    venue = event_detail.venue
-    if not venue or not isinstance(venue.google_places, dict):
-        return None
-    for key in keys:
-        if value := _strip_nonempty(venue.google_places.get(key)):
-            return value
-    return None
-
-
 def _normalize_nonempty_strings(values: list[str] | None) -> list[str]:
     if values is None:
         return []
@@ -123,19 +113,15 @@ def _resolve_ticket_url(event_detail: EventDetail) -> str | None:
 
 
 def _resolve_venue_name(event_detail: EventDetail) -> str | None:
-    venue_name = event_detail.venue.name if event_detail.venue else None
-    return _first_nonempty_str(venue_name, event_detail.event.location)
+    return _first_nonempty_str(event_detail.venue_name, event_detail.event.location)
 
 
 def _resolve_venue_address(event_detail: EventDetail) -> str | None:
-    return _first_nonempty_str(
-        _resolve_google_places_value(event_detail, "address"),
-        event_detail.event.location,
-    )
+    return _first_nonempty_str(event_detail.event.location)
 
 
 def _resolve_maps_url(event_detail: EventDetail) -> str | None:
-    return _resolve_google_places_value(event_detail, "google_maps_uri")
+    return _first_nonempty_str(event_detail.venue_maps_url)
 
 
 def _resolve_performer_names(event_detail: EventDetail) -> list[str]:

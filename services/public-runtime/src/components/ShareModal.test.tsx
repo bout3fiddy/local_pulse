@@ -4,21 +4,17 @@ import type { JSX } from 'solid-js';
 import ShareModal from './ShareModal';
 import type { EventSummary } from '@/types/event';
 import { resetMockToastStore, toastStoreMock } from '@/test-utils/mockToast';
+import { buildEventSummary } from '@/test-utils/events';
+
+const { MockModalHeader, MockModalShell } = await vi.hoisted(
+  () => import('@/test-utils/mockModals'),
+);
 
 vi.mock('@/components/ui', () => ({
   MODAL_SURFACE_MD: 'modal-surface-md',
   MODAL_SURFACE_MD_SCROLLABLE: 'modal-surface-md-scrollable',
-  ModalHeader: (props: { title: string; onClose: () => void }) => (
-    <div class="flex items-center justify-between mb-4">
-      <h2>{props.title}</h2>
-      <button type="button" onClick={props.onClose} aria-label="Close" />
-    </div>
-  ),
-  ModalShell: (props: { open: boolean; children: JSX.Element }) => (
-    <div data-testid="modal-shell" data-open={props.open}>
-      {props.children}
-    </div>
-  ),
+  ModalHeader: MockModalHeader,
+  ModalShell: MockModalShell,
   Button: (props: { onClick?: () => void; children: JSX.Element; variant?: string; size?: string }) => (
     <button type="button" onClick={props.onClick} data-variant={props.variant}>
       {props.children}
@@ -75,33 +71,13 @@ vi.mock('@/utils/event', () => ({
     `https://example.com/events/e/${event.poster_id}-${event.title.toLowerCase().replace(/\s+/g, '-')}/`,
 }));
 
-const mockEvent: EventSummary = {
-  poster_id: 'test-123',
-  title: 'Test Event',
-  schedule: null,
-  event_datetime: '2026-01-15T20:00:00Z',
-  event_datetimes: null,
-  location: 'Test Venue',
+const mockEvent = buildEventSummary({
   venue_name: 'Test Venue',
   venue_city: 'Amsterdam',
-  venue_maps_url: null,
   performers: ['Artist 1'],
-  pricing: null,
-  overall_theme: null,
-  atmosphere: null,
-  atmosphere_tags: null,
   event_type: 'concert',
-  poster_url: 'https://example.com/poster.jpg',
-  poster_media: [],
-  is_recurring: false,
-  recurrence_pattern: null,
-  is_multi_day: false,
-  is_series_instance: false,
-  series_name: null,
-  is_rejected: false,
-  rejection_reason: null,
-  rejection_details: null,
-};
+  location: 'Test Venue',
+});
 
 describe('ShareModal', () => {
   let originalClipboard: Clipboard;
