@@ -115,6 +115,7 @@ test_*.disabled
 # Playwright
 playwright-report/
 playwright/.cache/
+.playwright-mcp/
 
 # Vitest coverage
 services/public-runtime/coverage/
@@ -144,6 +145,7 @@ logs/
 !scripts/devcontainer/*.json
 !src/local_pulse/shared/data/locale_data.v1.json
 !tools/lp-obs/profiles/production.json
+!**/.fallowrc.json
 batch_results.json
 
 storage/
@@ -223,3 +225,6 @@ session-*.md
 incoming/
 !apps/agent/storage
 tmp/
+
+# Fallow dead-code analyzer cache
+.fallow/
