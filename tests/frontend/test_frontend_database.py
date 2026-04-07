@@ -934,6 +934,28 @@ def test_row_matches_slug_accepts_legacy_escaped_html_entity_slug(
     assert row_matches_slug(row, "amsterdam", "ruben-amp-friends") is True
 
 
+def test_row_matches_slug_falls_back_to_venue_address_when_city_missing() -> None:
+    """Legacy posters without venue_city must still resolve via venue_address.
+
+    The canonical URL builder (`get_city_slug_from_search_blob`) falls back to
+    `venue_address` and `venue_name` when `venue_city` is empty, so the slug
+    matcher must mirror that fallback or city-scoped lookups break.
+    """
+    from local_pulse.public_runtime.utils.event_slug_matcher import row_matches_slug
+
+    row = {
+        "poster_id": "poster-legacy",
+        "file_path": "storage/posters/poster-legacy.jpg",
+        "search_blob": {
+            "title": "Cool Show",
+            "venue_address": "Some Venue, Amsterdam, Netherlands",
+            "venue_name": "Some Venue",
+        },
+    }
+    assert row_matches_slug(row, "amsterdam", "cool-show") is True
+    assert row_matches_slug(row, "rotterdam", "cool-show") is False
+
+
 @pytest.mark.asyncio
 async def test_create_or_update_profile_branches(monkeypatch: pytest.MonkeyPatch) -> None:
     db = Database()

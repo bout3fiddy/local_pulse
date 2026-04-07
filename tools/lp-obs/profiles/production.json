@@ -27,7 +27,7 @@
   },
   "postgres": {
     "databaseUrlEnv": "DATABASE_URL",
-    "validationTables": ["public.posters", "public.events", "public.entities"],
+    "validationTables": ["public.posters", "public.events"],
     "bridgeProvider": "railway",
     "bridgeServiceName": "Postgres-DMF1",
     "applicationName": "lp-obs",

@@ -4,6 +4,7 @@ import html
 from collections.abc import Mapping
 from typing import Any
 
+from local_pulse.public_runtime.services.seo_url_service import get_city_slug_from_search_blob
 from local_pulse.public_runtime.services.slug_service import (
     EventSlugParts,
     is_slug_match,
@@ -49,6 +50,16 @@ def row_matches_slug(
     normalized_city_slug = normalize_slug_candidate(city_slug)
     if not normalized_city_slug:
         return True
+
+    # Mirror the canonical URL builder: derive the row's city slug using the same
+    # venue_city → venue_address → venue_name fallback chain. Without this, legacy
+    # posters whose canonical URL was built from venue_address/venue_name fall out
+    # of `/events/<city>/e/...` lookups whenever search_blob.venue_city is empty.
+    row_city_slug = get_city_slug_from_search_blob(
+        search_blob=search_blob if isinstance(search_blob, dict) else None,
+    )
+    if row_city_slug:
+        return row_city_slug == normalized_city_slug
 
     venue_city = extract_city_from_search_blob(search_blob)
     if not venue_city:
