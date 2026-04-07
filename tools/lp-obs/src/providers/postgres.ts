@@ -106,13 +106,6 @@ interface WorkflowEventRow {
   vibe_tags: unknown;
 }
 
-interface WorkflowEntityRow {
-  description: string | null;
-  entity_type: string | null;
-  name: string;
-  workflow_subject_key: string | null;
-}
-
 interface WorkflowLogEntry {
   artifactId?: string | null;
   artifactKind?: string | null;
@@ -234,7 +227,6 @@ function renderWorkflowLog(
   summary: Record<string, unknown>,
   entries: WorkflowLogEntry[],
   outputs: {
-    entities: WorkflowEntityRow[];
     events: WorkflowEventRow[];
     poster: WorkflowPosterRow | null;
   },
@@ -246,7 +238,7 @@ function renderWorkflowLog(
     `started: ${asIsoTimestamp(lineage.created_at) ?? "(unknown)"}`,
     `completed: ${asIsoTimestamp(lineage.completed_at) ?? "(in-flight)"}`,
     `duration_seconds: ${asNumber(summary.durationSeconds)?.toFixed(3) ?? "n/a"}`,
-    `poster_status: ${outputs.poster?.status ?? "unknown"} steps=${summary.stepCount} artifacts=${summary.artifactCount} publications=${summary.publicationCount} events=${summary.eventCount} entities=${summary.entityCount}`,
+    `poster_status: ${outputs.poster?.status ?? "unknown"} steps=${summary.stepCount} artifacts=${summary.artifactCount} publications=${summary.publicationCount} events=${summary.eventCount}`,
     "",
     "timeline:",
     ...entries.map((entry) => `${entry.timestamp ?? "(unknown)"} ${entry.message}`),
@@ -258,16 +250,6 @@ function renderWorkflowLog(
       ...outputs.events.map(
         (event) =>
           `${event.title} @ ${asIsoTimestamp(event.event_datetime) ?? "(unknown)"}${event.location ? ` :: ${event.location}` : ""}`,
-      ),
-    );
-  }
-
-  if (outputs.entities.length > 0) {
-    lines.push("", "entities:");
-    lines.push(
-      ...outputs.entities.map(
-        (entity) =>
-          `${entity.name}${entity.entity_type ? ` (${entity.entity_type})` : ""}`,
       ),
     );
   }
@@ -1180,7 +1162,7 @@ async function executeWorkflowLog(
         return null;
       }
 
-      const [steps, artifacts, publications, posterRows, events, entities] = await Promise.all([
+      const [steps, artifacts, publications, posterRows, events] = await Promise.all([
         client<WorkflowStepRow>`
           select
             step_key,
@@ -1249,16 +1231,6 @@ async function executeWorkflowLog(
           from events
           where poster_id = ${lineage.poster_id}
           order by event_id asc
-        `,
-        client<WorkflowEntityRow>`
-          select
-            workflow_subject_key,
-            name,
-            entity_type,
-            description
-          from entities
-          where poster_id = ${lineage.poster_id}
-          order by workflow_subject_key asc nulls last, name asc
         `,
       ]);
       const poster = posterRows[0];
@@ -1338,13 +1310,11 @@ async function executeWorkflowLog(
           type_tags: asStringArray(event.type_tags),
           vibe_tags: asStringArray(event.vibe_tags),
         })),
-        entities,
       };
 
       const summary = {
         artifactCount: artifacts.length,
         durationSeconds: durationSeconds(lineage.created_at, lineage.completed_at),
-        entityCount: entities.length,
         eventCount: events.length,
         failedSteps: steps.filter((step) => step.status === "failed").length,
         posterStatus: poster?.status ?? null,
@@ -1365,7 +1335,6 @@ async function executeWorkflowLog(
         },
         outputs,
         renderedLog: renderWorkflowLog(lineage, summary, entries, {
-          entities,
           events: outputs.events as WorkflowEventRow[],
           poster: outputs.poster as WorkflowPosterRow | null,
         }),
