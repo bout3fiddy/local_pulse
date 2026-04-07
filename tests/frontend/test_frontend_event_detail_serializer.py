@@ -53,6 +53,40 @@ def test_build_event_detail_from_search_blob_fields() -> None:
     assert detail.event.pricing == {"free": True}
 
 
+def test_build_event_detail_from_search_blob_surfaces_event_type() -> None:
+    poster_row = {
+        "poster_id": POSTER_ID,
+        "file_path": "posters/one.jpg",
+        "status": "compiled",
+        "poster_text": None,
+        "overall_theme": None,
+        "visual_style": None,
+        "atmosphere": None,
+        "target_audience": None,
+        "audience_tags": None,
+        "website_url": None,
+        "website_source": None,
+        "user_provided_urls": None,
+        "ticketing_url": None,
+        "enriched_at": None,
+        "uploaded_by": None,
+        "search_blob": {
+            "title": EVENT_TITLE,
+            "venue_address": VENUE_ADDRESS,
+            "event_type": "storytelling",
+            "is_recurring": False,
+        },
+    }
+
+    detail = build_event_detail_from_search_blob(
+        poster_row,
+        poster_url=POSTER_URL,
+    )
+
+    assert detail is not None
+    assert detail.event.event_type == "storytelling"
+
+
 def test_build_event_detail_unescapes_title_from_search_blob() -> None:
     poster_row = {
         "poster_id": POSTER_ID,

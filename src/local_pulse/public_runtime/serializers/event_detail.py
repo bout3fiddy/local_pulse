@@ -195,6 +195,7 @@ def _build_event_from_search_blob(
         is_cancelled=search_blob.get("is_cancelled", False),
         is_sold_out=search_blob.get("is_sold_out", False),
         is_postponed=search_blob.get("is_postponed", False),
+        event_type=search_blob.get("event_type"),
         description_paragraphs=row.get("description_paragraphs") if row is not None else None,
         genre_tags=row.get("genre_tags") if row is not None else None,
         vibe_tags=row.get("vibe_tags") if row is not None else None,

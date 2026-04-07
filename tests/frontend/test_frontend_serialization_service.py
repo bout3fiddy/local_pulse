@@ -67,6 +67,15 @@ def test_event_detail_serializer_excludes_uploaded_by() -> None:
     assert result["poster_media"] == []
 
 
+def test_event_detail_serializer_surfaces_event_type() -> None:
+    detail = _build_event_detail()
+    detail.event.event_type = "storytelling"
+
+    result = serialize_event_detail(detail)
+
+    assert result["event"]["event_type"] == "storytelling"
+
+
 def test_event_summary_serializer_uses_shared_datetime_helpers() -> None:
     summary = EventSummary(
         poster_id="poster-1",

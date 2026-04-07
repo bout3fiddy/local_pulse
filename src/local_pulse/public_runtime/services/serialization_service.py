@@ -138,6 +138,7 @@ def serialize_event_detail(
         "is_multi_day": event_detail.event.is_multi_day,
         "is_series_instance": event_detail.event.is_series_instance,
         "series_name": event_detail.event.series_name,
+        "event_type": event_detail.event.event_type,
         "description_paragraphs": event_detail.event.description_paragraphs,
         "genre_tags": event_detail.event.genre_tags,
         "vibe_tags": event_detail.event.vibe_tags,

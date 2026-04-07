@@ -6,7 +6,8 @@ import type { EventSummary, EventsResponse } from '@/types/event';
 export function buildLandingEvent(
   posterId: string,
   title = `Event ${posterId}`,
-  eventDate: string | null = null
+  eventDate: string | null = null,
+  eventType: string | null = null
 ): EventSummary {
   return {
     poster_id: posterId,
@@ -23,7 +24,7 @@ export function buildLandingEvent(
     overall_theme: null,
     atmosphere: null,
     atmosphere_tags: null,
-    event_type: null,
+    event_type: eventType,
     poster_url: `/api/posters/${posterId}.jpg`,
     poster_media: [],
     is_recurring: false,

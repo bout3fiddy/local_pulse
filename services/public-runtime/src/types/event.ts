@@ -27,6 +27,7 @@ export interface Event {
   is_multi_day: boolean;
   is_series_instance: boolean;
   series_name: string | null;
+  event_type?: string | null;
   overall_theme?: string | null;
   genres?: string[] | null;
   moods?: string[] | null;

@@ -656,6 +656,7 @@
     flex-shrink: 0;
     width: 290px;
     padding-top: 32px;
+    padding-bottom: 64px;
     padding-left: 40px;
     gap: 14px;
   }
@@ -738,7 +739,9 @@
     line-height: 14px;
     color: var(--color-action-primary);
     text-decoration: none;
-    padding-top: 4px;
+    margin-top: 10px;
+    padding-top: 14px;
+    border-top: 1px solid var(--color-border);
     cursor: pointer;
     transition: opacity var(--duration-fast) ease;
   }
@@ -862,7 +865,7 @@
       width: 100%;
       padding-top: 24px;
       padding-left: 0;
-      padding-bottom: 16px;
+      padding-bottom: 32px;
     }
 
     .event-page-similar-thumb {

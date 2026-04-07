@@ -110,13 +110,14 @@ vi.mock('@/components/OnboardingModal', () => ({
 vi.mock('./landing/LandingEventsSection', () => ({
   default: (props: {
     events: EventSummary[];
+    activeTab?: string;
     onTabChange?: (tab: string) => void;
     onCalendarClick?: (event: EventSummary) => void;
     search?: {
       onTimeIntentChange?: (intent: 'today' | 'weekend' | null) => void;
     };
   }) => (
-    <section>
+    <section data-testid="landing-events-section" data-active-tab={props.activeTab ?? 'all'}>
       <button
         type="button"
         data-testid="show-all-events"
@@ -380,5 +381,42 @@ describe('Landing', () => {
     expect(await screen.findByText('Past Event')).toBeInTheDocument();
     expect(screen.queryByText('Upcoming Event')).not.toBeInTheDocument();
     expect(screen.queryByText('Undated Event')).not.toBeInTheDocument();
+  });
+
+  it('scrubs ?tab= from the URL when the requested tab is not a known event_type', async () => {
+    history.replaceState({}, '', '/?tab=nonsensefoo');
+
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Some Event', null, 'music'),
+    ]);
+    mockFetchEvents.mockResolvedValue(response);
+
+    renderLandingView(() => <Landing />);
+
+    await screen.findByText('Some Event');
+
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get('tab')).toBeNull();
+    });
+  });
+
+  it('restores ?tab= from the URL when the requested tab matches a known event_type', async () => {
+    history.replaceState({}, '', '/?tab=storytelling');
+
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Grief Workshop', null, 'storytelling'),
+      buildLandingEvent('2', 'Music Show', null, 'music'),
+    ]);
+    mockFetchEvents.mockResolvedValue(response);
+
+    renderLandingView(() => <Landing />);
+
+    await screen.findByText('Grief Workshop');
+
+    await waitFor(() => {
+      const section = screen.getByTestId('landing-events-section');
+      expect(section.getAttribute('data-active-tab')).toBe('storytelling');
+    });
   });
 });

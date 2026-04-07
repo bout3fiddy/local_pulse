@@ -1,7 +1,7 @@
 import { batch, createMemo, createEffect, createSignal, on } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import type { EventSummary } from '@/types/event';
-import type { FilterTab } from '@/components/EventFilterTabs';
+import { PAST_EVENTS_TAB, WEEKEND_TAB, type FilterTab } from '@/components/EventFilterTabs';
 import OnboardingModal from '@/components/OnboardingModal';
 import CalendarModal from '@/components/CalendarModal';
 import { Footer, Header } from '@/components/layout';
@@ -180,8 +180,40 @@ function Landing() {
     if (q) search.handleSearchInput(q);
     if (time === 'today' || time === 'weekend') search.handleSearchTimeIntentChange(time);
     if (city) search.handleSearchCityChange(city);
-    // Restore non-auth tabs immediately; likes tab deferred to effect below
-    if (tab && tab !== 'all' && tab !== 'likes') setActiveTab(tab);
+    // Restore non-auth tabs once baselineEvents has loaded so we can validate the
+    // requested tab against real event_type values. The likes tab is deferred to
+    // the auth-aware effect below. The effect may run multiple times as the feed
+    // transitions from an initial (possibly cached) value to the fresh one — it
+    // only latches when a match succeeds, or when loading has completed and the
+    // tab is still unknown (at which point it scrubs the URL).
+    if (tab && tab !== 'all' && tab !== 'likes') {
+      let settled = false;
+      createEffect(() => {
+        if (settled) return;
+        const events = baselineEvents();
+        if (!events.length) return;
+        const isSpecialTab =
+          tab === PAST_EVENTS_TAB || tab === WEEKEND_TAB || tab.startsWith('city:');
+        const knownEventTypes = new Set(
+          events.map((e) => e.event_type).filter((v): v is string => Boolean(v)),
+        );
+        if (isSpecialTab || knownEventTypes.has(tab)) {
+          settled = true;
+          setActiveTab(tab);
+        } else if (!isLoading()) {
+          // Fresh data has arrived and the tab still isn't known — scrub it from
+          // the URL so nothing lingers.
+          settled = true;
+          const params = new URLSearchParams(window.location.search);
+          params.delete('tab');
+          const nextQs = params.toString();
+          const nextUrl = nextQs
+            ? `${window.location.pathname}?${nextQs}`
+            : window.location.pathname;
+          window.history.replaceState(window.history.state, '', nextUrl);
+        }
+      });
+    }
     if (q || time || city) search.handleSearchSubmit();
   }
 

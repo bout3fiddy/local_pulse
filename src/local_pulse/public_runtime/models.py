@@ -99,6 +99,8 @@ class Event(FrontendBaseModel):
     is_multi_day: bool = False
     is_series_instance: bool = False
     series_name: str | None = None
+    # Canonical event type derived from pulse script tags (same value used on the feed)
+    event_type: str | None = None
     # Structured enrichment fields (from copywriter)
     description_paragraphs: list[str] | None = None
     genre_tags: list[str] | None = None

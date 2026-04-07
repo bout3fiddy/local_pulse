@@ -729,6 +729,7 @@ function EventPage() {
   const currentEventType = createMemo(
     () =>
       editSession.draft().event_type ??
+      detail()?.event.event_type ??
       detail()?.event.type_tags?.[0] ??
       null,
   );
@@ -849,25 +850,62 @@ function EventPage() {
     if (d?.poster.poster_id) setStablePosterId(d.poster.poster_id);
   });
 
-  const [similarEvents] = createResource(
+  type SimilarEventsResult = {
+    events: EventSummary[];
+    matchedByType: boolean;
+  };
+
+  const [similarEventsResult] = createResource<
+    SimilarEventsResult,
+    { city: string; excludeId: string; eventType: string | null }
+  >(
     () => {
       const pid = stablePosterId();
       if (!pid) return null;
       const city = similarCity();
-      return city ? { city, excludeId: pid } : null;
+      if (!city) return null;
+      return { city, excludeId: pid, eventType: currentEventType() };
     },
     async (input) => {
-      if (!input) return [];
+      const windowStart = new Date().toISOString();
+      const baseQuery = { city: input.city, limit: 8, window_start: windowStart };
+
+      // Prefer events with the same event_type (real similarity). Fall back to the
+      // city-only feed when there aren't enough typed matches, and remember which
+      // mode produced the list so the sidebar label can be honest.
       try {
-        const r = await fetchEvents({ city: input.city, limit: 8, window_start: new Date().toISOString() });
-        return r.events
-          .filter((e) => e.poster_id !== input.excludeId)
-          .slice(0, 4);
+        if (input.eventType) {
+          const typed = await fetchEvents({ ...baseQuery, event_type: input.eventType });
+          const typedMatches = typed.events.filter((e) => e.poster_id !== input.excludeId);
+          if (typedMatches.length >= 2) {
+            return { events: typedMatches.slice(0, 4), matchedByType: true };
+          }
+          // Too few typed matches — top up with the city feed, preferring typed first.
+          const fallback = await fetchEvents(baseQuery);
+          const seen = new Set(typedMatches.map((e) => e.poster_id));
+          seen.add(input.excludeId);
+          const padded = [
+            ...typedMatches,
+            ...fallback.events.filter((e) => !seen.has(e.poster_id)),
+          ].slice(0, 4);
+          return { events: padded, matchedByType: false };
+        }
+
+        const r = await fetchEvents(baseQuery);
+        return {
+          events: r.events.filter((e) => e.poster_id !== input.excludeId).slice(0, 4),
+          matchedByType: false,
+        };
       } catch {
-        return [];
+        return { events: [], matchedByType: false };
       }
     },
-    { initialValue: [] },
+    { initialValue: { events: [], matchedByType: false } },
+  );
+
+  const similarEvents = createMemo(() => similarEventsResult()?.events ?? []);
+  const similarMatchedByType = createMemo(
+    () => similarEventsResult()?.matchedByType ?? false,
   );
 
   const isPreviewMode = () => !!params.posterId;
@@ -1637,7 +1675,11 @@ function EventPage() {
           {/* Sidebar */}
           <div class="event-page-sidebar">
             <Show when={similarEvents().length > 0}>
-              <span class="event-page-section-label">Similar Events</span>
+              <span class="event-page-section-label">
+                {similarMatchedByType()
+                  ? "Similar Events"
+                  : `More in ${venueCity() ?? "your city"}`}
+              </span>
               <For each={similarEvents()}>
                 {(ev) => <SimilarEventRow event={ev} />}
               </For>
