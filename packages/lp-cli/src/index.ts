@@ -172,9 +172,7 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
     return;
   }
 
-  // Positional layout (Phase 2 of "remove enrichment pipeline"):
-  //   localpulse ingest <event.json> <poster.jpg> [extra1] [extra2]
-  // No --research / --title / --date / --venue / --context flags anymore.
+  // Usage: localpulse ingest <event.json> <poster.jpg> [extra1] [extra2]
   if (parsed.positionals.length < 2) {
     throw new Error(
       "Usage: localpulse ingest <event.json> <poster.jpg> [extra1] [extra2]. Run `localpulse ingest --help` for details.",

@@ -58,9 +58,6 @@ class DraftRequest(BaseModel):
     status: str | None = Field(default=None, max_length=20)
     error_message: str | None = None
     metadata: dict[str, Any] | None = None
-    # Phase 0 of "remove enrichment pipeline": the new CreateDraftPage form
-    # autosaves the entire EventDraftData JSON to this column. PublishService
-    # reads it on /api/drafts/{id}/publish.
     event_data: dict[str, Any] | None = None
 
     @field_validator(

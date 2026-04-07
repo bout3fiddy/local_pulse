@@ -274,12 +274,10 @@ async def get_my_posters(user_email: str = Depends(verify_auth_token)) -> JSONRe
                     p.created_at,
                     p.search_blob
                 FROM posters p
-                LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
                 WHERE p.uploaded_by = $1
                     AND p.status = ANY($2)
                     AND p.search_blob IS NOT NULL
                     AND p.published = TRUE
-                    AND (v.is_safe IS NULL OR v.is_safe = true)
                 ORDER BY p.created_at DESC
                 LIMIT $3
                 """,
@@ -331,11 +329,10 @@ async def get_poster_status(
                     p.failed_reason,
                     p.published,
                     e.title,
-                    va.is_safe,
-                    va.rejection_reason
+                    e.is_safe,
+                    e.rejection_reason
                 FROM posters p
                 LEFT JOIN events e ON p.poster_id = e.poster_id
-                LEFT JOIN vision_analysis va ON p.poster_id = va.poster_id
                 WHERE p.poster_id = $1
                 LIMIT 1
                 """,

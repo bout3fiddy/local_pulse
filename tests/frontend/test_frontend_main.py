@@ -28,11 +28,17 @@ async def test_startup_event_calls_connect() -> None:
         patch.object(frontend_main, "settings", settings),
         patch.object(frontend_main.db, "connect", new=AsyncMock()) as mock_connect,
         patch.object(frontend_main.db, "pool", MagicMock()),
+        patch.object(
+            frontend_main,
+            "run_startup_migrations",
+            new=AsyncMock(return_value=()),
+        ) as mock_migrate,
         patch.object(frontend_main, "verify_schema_current", new=AsyncMock()) as mock_verify,
     ):
         await frontend_main.startup_event()
 
     mock_connect.assert_awaited_once()
+    mock_migrate.assert_awaited_once()
     mock_verify.assert_awaited_once()
 
 
@@ -50,6 +56,11 @@ async def test_startup_event_raises_on_connect_error() -> None:
             frontend_main.db,
             "connect",
             new=AsyncMock(side_effect=RuntimeError("boom")),
+        ),
+        patch.object(
+            frontend_main,
+            "run_startup_migrations",
+            new=AsyncMock(return_value=()),
         ),
         patch.object(frontend_main, "verify_schema_current", new=AsyncMock()) as mock_verify,
     ):

@@ -417,22 +417,15 @@ async def upload_poster(
     - **Returns**: UploadResponse with acceptance status and existing_event_url if duplicate
     """
     if settings.publish_v2_enabled:
-        # Phase 4 of "remove enrichment pipeline": the legacy multipart upload
-        # path no longer runs. The new flow is:
-        #   POST /api/drafts          (create draft)
-        #   POST /api/drafts/{id}/media (upload media)
-        #   PATCH /api/drafts/{id}    (set event_data)
-        #   POST /api/drafts/{id}/publish (run synchronous PublishService)
-        # The CLI and webapp both use that path; old clients should upgrade.
         raise HTTPException(
             status_code=410,
             detail={
                 "error": "endpoint_retired",
                 "message": (
-                    "POST /api/v1/upload was retired in Phase 4 of the publish-v2 "
-                    "rollout. Use POST /api/drafts + /api/drafts/{id}/media + "
-                    "PATCH /api/drafts/{id} + POST /api/drafts/{id}/publish instead. "
-                    "Upgrade @localpulse/cli to 1.0.0 or later."
+                    "POST /api/v1/upload has been retired. Use POST /api/drafts "
+                    "+ POST /api/drafts/{id}/media + PATCH /api/drafts/{id} "
+                    "+ POST /api/drafts/{id}/publish instead. Upgrade "
+                    "@localpulse/cli to 1.0.0 or later."
                 ),
             },
         )
@@ -501,11 +494,10 @@ async def get_run_status(
                     p.failed_reason,
                     p.published,
                     e.title,
-                    va.is_safe,
-                    va.rejection_reason
+                    e.is_safe,
+                    e.rejection_reason
                 FROM posters p
                 LEFT JOIN events e ON p.poster_id = e.poster_id
-                LEFT JOIN vision_analysis va ON p.poster_id = va.poster_id
                 WHERE p.poster_id = $1
                 LIMIT 1
                 """,

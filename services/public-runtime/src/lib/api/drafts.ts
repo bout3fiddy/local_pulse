@@ -17,8 +17,7 @@ export interface Draft {
   status?: 'uploading' | 'processing' | 'ready' | 'failed';
   error_message?: string | null;
   metadata?: Record<string, unknown> | null;
-  // Phase 0 of "remove enrichment pipeline": the new CreateDraftPage form
-  // autosaves the entire EventDraftData JSON into this column.
+  // The CreateDraftPage form autosaves the full EventDraftData JSON here.
   event_data?: EventDraftData | null;
   created_at: string;
   updated_at: string;

@@ -157,6 +157,8 @@ export_local_dev_env() {
     # Local poster seeding currently copies original objects only, not responsive derivatives.
     # Disable derivative URL generation so the Vite app renders the available originals.
     export VITE_POSTER_DERIVATIVES="false"
+    # Force the synchronous PublishService in local dev.
+    export PUBLISH_V2_ENABLED="true"
 
     echo -e "${GREEN}Using local Postgres at 127.0.0.1:${LOCAL_POSTGRES_PORT}${NC}"
     echo -e "${GREEN}Using local object storage at 127.0.0.1:9000${NC}"
@@ -165,12 +167,12 @@ export_local_dev_env() {
 cleanup() {
     echo ""
     echo -e "${YELLOW}Stopping app processes...${NC}"
-    for pid in "${SPA_PID:-}" "${API_PID:-}" "${MCP_PID:-}" "${INGESTION_PID:-}" "${QUEUE_PID:-}"; do
+    for pid in "${SPA_PID:-}" "${API_PID:-}" "${MCP_PID:-}" "${INGESTION_PID:-}"; do
         if [ -n "${pid}" ]; then
             kill "${pid}" 2>/dev/null || true
         fi
     done
-    for pid in "${SPA_PID:-}" "${API_PID:-}" "${MCP_PID:-}" "${INGESTION_PID:-}" "${QUEUE_PID:-}"; do
+    for pid in "${SPA_PID:-}" "${API_PID:-}" "${MCP_PID:-}" "${INGESTION_PID:-}"; do
         if [ -n "${pid}" ]; then
             wait "${pid}" 2>/dev/null || true
         fi
@@ -221,15 +223,7 @@ if ! kill -0 "${INGESTION_PID}" 2>/dev/null; then
     exit 1
 fi
 
-echo -e "${GREEN}Starting queue worker...${NC}"
-uv run python -m local_pulse.enrichment_worker.queue_consumer 2>&1 | prefix_logs "QUEUE" "$GREEN" &
-QUEUE_PID=$!
-sleep 4
-
-if ! kill -0 "${QUEUE_PID}" 2>/dev/null; then
-    echo -e "${RED}Queue worker failed to start.${NC}"
-    exit 1
-fi
+# No queue worker: publishing runs synchronously inside the API backend.
 
 echo -e "${YELLOW}Starting API backend...${NC}"
 uv run python -m uvicorn local_pulse.public_runtime.main:app --reload --host 0.0.0.0 --port 8000 2>&1 | prefix_logs "API" "$YELLOW" &

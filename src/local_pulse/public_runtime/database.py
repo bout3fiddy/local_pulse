@@ -425,7 +425,6 @@ class Database(AsyncDatabaseFacade):
                     p.created_at
                 ) AS lastmod
             FROM posters p
-            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             LEFT JOIN LATERAL (
                 SELECT MAX(dt) AS latest_event_datetime
                 FROM (
@@ -445,7 +444,6 @@ class Database(AsyncDatabaseFacade):
                 AND p.search_blob IS NOT NULL
                 AND p.search_blob->>'title' IS NOT NULL
                 AND p.published = TRUE
-                AND (v.is_safe IS NULL OR v.is_safe = true)
                 AND (
                     expiration_dates.latest_event_datetime IS NULL
                     OR expiration_dates.latest_event_datetime >= $3::timestamptz

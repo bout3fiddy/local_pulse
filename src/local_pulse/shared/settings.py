@@ -193,10 +193,9 @@ class Settings(BaseSettings):
     publish_v2_enabled: bool = Field(
         default=False,
         description=(
-            "When true, /api/drafts/{id}/publish runs the new PublishService "
-            "(text moderation + NSFW image check + structured insert) instead "
-            "of the legacy enrichment-pipeline path. Phase 1 of the enrichment "
-            "removal rollout."
+            "When true, /api/drafts/{id}/publish runs PublishService "
+            "(text moderation + NSFW image check + structured insert). "
+            "When false, falls back to the legacy multipart upload path."
         ),
         validation_alias=AliasChoices("PUBLISH_V2_ENABLED", "PUBLISH_DIRECT_JSON_ENABLED"),
     )

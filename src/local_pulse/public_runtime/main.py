@@ -52,7 +52,10 @@ from local_pulse.shared.public_runtime import (
     resolve_spa_fallback_response,
 )
 from local_pulse.shared.route_prefix import normalize_route_prefix
-from local_pulse.shared.schema_migrations import verify_schema_current
+from local_pulse.shared.schema_migrations import (
+    run_startup_migrations,
+    verify_schema_current,
+)
 
 # Configure logging with standardized format
 configure_logging()
@@ -417,6 +420,13 @@ async def startup_event() -> None:
     try:
         await db.connect()
         if db.pool is not None:
+            applied = await run_startup_migrations(db.pool, applied_by="frontend")
+            if applied:
+                logger.info(
+                    "Applied %d pending startup migration(s): %s",
+                    len(applied),
+                    ", ".join(applied),
+                )
             await verify_schema_current(db.pool, service_name="frontend")
         if _ingestion_startup is not None:
             await _ingestion_startup(db.pool)

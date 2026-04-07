@@ -198,25 +198,6 @@ class TestRepositoryIntegration:
         assert result["poster_id"] == "test-id"
         conn.fetchrow.assert_awaited_once()
 
-    @pytest.mark.asyncio
-    async def test_copywriter_repository_uses_base_methods(
-        self, mock_pool: MagicMock
-    ) -> None:
-        """CopywriterRepository should use BaseRepository methods."""
-        from local_pulse.pipeline.enrichment.repositories.copywriter_repository import CopywriterRepository
-
-        # Arrange
-        repo = CopywriterRepository(mock_pool)
-        conn = mock_pool.acquire.return_value.__aenter__.return_value
-        conn.fetchrow.return_value = {"context_document": "Event context"}
-
-        # Act
-        result = await repo.load_context_document("test-id")
-
-        # Assert - uses _fetch_one (composition equivalent of BaseRepository.fetch_one)
-        assert result == "Event context"
-        conn.fetchrow.assert_awaited_once()
-
 
 class TestStatusUpdater:
     """Tests for StatusUpdater draft status side effects."""

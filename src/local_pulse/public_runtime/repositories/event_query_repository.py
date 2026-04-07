@@ -15,13 +15,13 @@ from local_pulse.public_runtime.constants import (
 EVENT_RESULT_SELECT_COLUMNS = """
     p.poster_id,
     p.file_path,
-    p.overall_theme,
-    p.atmosphere,
+    NULL::text AS overall_theme,
+    NULL::text AS atmosphere,
     p.enriched_at,
     p.search_blob,
-    v.is_safe,
-    v.rejection_reason,
-    v.rejection_details,
+    TRUE AS is_safe,
+    NULL::text AS rejection_reason,
+    NULL::text AS rejection_details,
     event_dates.next_event_datetime,
     event_dates.last_event_datetime
 """
@@ -30,14 +30,14 @@ POSTER_DETAIL_SELECT_TEMPLATE = """
     p.poster_id,
     p.file_path,
     p.status,
-    p.poster_text,
-    p.overall_theme,
-    p.visual_style,
-    p.target_audience,
-    p.atmosphere,
-{atmosphere_tags}    p.audience_tags,
-    p.website_url,
-    p.website_source,
+    NULL::text AS poster_text,
+    NULL::text AS overall_theme,
+    NULL::text AS visual_style,
+    NULL::text AS target_audience,
+    NULL::text AS atmosphere,
+{atmosphere_tags}    NULL::text[] AS audience_tags,
+    NULL::text AS website_url,
+    NULL::text AS website_source,
     p.user_provided_urls,
     p.ticketing_url,
     p.enriched_at,
@@ -45,9 +45,9 @@ POSTER_DETAIL_SELECT_TEMPLATE = """
     p.search_blob,
     ev.description AS event_description,
     ev.description_paragraphs,
-    ev.genre_tags,
-    ev.vibe_tags,
-    ev.type_tags,
+    ev.tags AS genre_tags,
+    NULL::text[] AS vibe_tags,
+    NULL::text[] AS type_tags,
     ev.lineup_text,
     ev.embed_urls AS event_embed_urls
 """
@@ -101,7 +101,6 @@ def _build_event_filters_sql(
     return f"""
 AND p.status = 'compiled'
 AND p.search_blob IS NOT NULL
-AND (v.is_safe IS NULL OR v.is_safe = true)
 AND p.published = TRUE
 AND (${city_param}::text IS NULL OR LOWER(p.search_blob->>'venue_city') = ${city_param})
 AND (${venue_param}::text IS NULL OR LOWER(p.search_blob->>'venue_name') = ${venue_param})
@@ -125,7 +124,7 @@ AND (${window_start_param}::timestamptz IS NULL OR COALESCE(event_dates.in_windo
 
 
 def _build_poster_detail_select_sql(*, include_atmosphere_tags: bool) -> str:
-    atmosphere_tags = "    p.atmosphere_tags,\n" if include_atmosphere_tags else ""
+    atmosphere_tags = "    NULL::text[] AS atmosphere_tags,\n" if include_atmosphere_tags else ""
     return POSTER_DETAIL_SELECT_TEMPLATE.format(atmosphere_tags=atmosphere_tags)
 
 
@@ -133,7 +132,6 @@ FETCH_EVENT_ROWS_QUERY = f"""
 SELECT
 {EVENT_RESULT_SELECT_COLUMNS}
 FROM posters p
-LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
 {
     _build_event_dates_lateral_sql(
         window_start_param=5,
@@ -185,10 +183,8 @@ class EventQueryRepository:
                 p.poster_id,
                 p.search_blob
             FROM posters p
-            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.status = 'compiled'
                 AND p.search_blob IS NOT NULL
-                AND (v.is_safe IS NULL OR v.is_safe = true)
                 AND p.published = TRUE
             ORDER BY p.enriched_at DESC NULLS LAST
             LIMIT $1
@@ -271,7 +267,6 @@ fts AS (
         ) AS pos
     FROM posters p
     CROSS JOIN params
-    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
 {lateral_sql}
     WHERE TRUE
 {filters_sql}
@@ -299,7 +294,6 @@ trgm AS (
         ) AS pos
     FROM posters p
     CROSS JOIN params
-    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
 {lateral_sql}
     WHERE TRUE
 {filters_sql}
@@ -320,7 +314,6 @@ vec_context AS (
         p.search_embedding <=> $12::vector AS dist
     FROM posters p
     CROSS JOIN params
-    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
 {lateral_sql}
     WHERE TRUE
 {filters_sql}
@@ -335,7 +328,6 @@ vec_identity AS (
         p.search_embedding_identity <=> $12::vector AS dist
     FROM posters p
     CROSS JOIN params
-    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
 {lateral_sql}
     WHERE TRUE
 {filters_sql}
@@ -376,7 +368,6 @@ SELECT
 {EVENT_RESULT_SELECT_COLUMNS}
 FROM rrf
 JOIN posters p ON p.poster_id = rrf.poster_id
-LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
 {lateral_sql}
 ORDER BY
     rrf.rrf_score DESC,
@@ -431,14 +422,12 @@ LIMIT $3
             SELECT
 {_build_poster_detail_select_sql(include_atmosphere_tags=False)}
             FROM posters p
-            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             LEFT JOIN LATERAL (
                 SELECT * FROM events WHERE events.poster_id = p.poster_id LIMIT 1
             ) ev ON TRUE
             WHERE p.poster_id = $1
                 AND p.status IN ('enriched', 'compiled')
                 AND p.published = TRUE
-                AND (v.is_safe IS NULL OR v.is_safe = true)
             LIMIT 1
         """
         async with self._pool.acquire() as conn:
@@ -454,14 +443,12 @@ LIMIT $3
             SELECT
 {_build_poster_detail_select_sql(include_atmosphere_tags=False)}
             FROM posters p
-            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             LEFT JOIN LATERAL (
                 SELECT * FROM events WHERE events.poster_id = p.poster_id LIMIT 1
             ) ev ON TRUE
             WHERE p.poster_id = $1
                 AND p.uploaded_by = $2
                 AND p.status IN ('enriched', 'compiled')
-                AND (v.is_safe IS NULL OR v.is_safe = true)
             LIMIT 1
         """
         async with self._pool.acquire() as conn:
@@ -472,14 +459,12 @@ LIMIT $3
             SELECT
 {_build_poster_detail_select_sql(include_atmosphere_tags=True)}
             FROM posters p
-            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             LEFT JOIN LATERAL (
                 SELECT * FROM events WHERE events.poster_id = p.poster_id LIMIT 1
             ) ev ON TRUE
             WHERE p.poster_id = ANY($1)
                 AND p.status IN ('enriched', 'compiled')
                 AND p.published = TRUE
-                AND (v.is_safe IS NULL OR v.is_safe = true)
             LIMIT $2
         """
         async with self._pool.acquire() as conn:
@@ -500,11 +485,9 @@ LIMIT $3
                 p.search_blob,
                 p.enriched_at
             FROM posters p
-            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.status IN ('enriched', 'compiled')
                 AND p.search_blob IS NOT NULL
                 AND p.search_blob->>'title' IS NOT NULL
-                AND (v.is_safe IS NULL OR v.is_safe = true)
                 AND ($1::text IS NULL OR p.search_blob->>'title' ILIKE $1)
                 AND ($2::text IS NULL OR p.search_blob->>'venue_city' ILIKE $2)
             ORDER BY
@@ -527,10 +510,8 @@ LIMIT $3
                 p.search_blob,
                 p.enriched_at
             FROM posters p
-            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.poster_id::text LIKE $1 || '%'
                 AND p.status IN ('enriched', 'compiled')
-                AND (v.is_safe IS NULL OR v.is_safe = true)
             LIMIT 1
         """
         async with self._pool.acquire() as conn:

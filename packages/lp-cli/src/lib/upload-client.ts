@@ -109,9 +109,8 @@ export async function uploadDraftMedia(
 }
 
 // ---------------------------------------------------------------------------
-// New publish-v2 transport helpers (Phase 2 of "remove enrichment pipeline").
-// These pair with the new positional-JSON `localpulse ingest` command and the
-// new webapp "Create draft" form.
+// Publish transport helpers used by `localpulse ingest` and shared with the
+// webapp Create Draft form.
 // ---------------------------------------------------------------------------
 
 export type CreateEventDraftResult = {

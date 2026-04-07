@@ -1,7 +1,6 @@
-"""Synchronous publish service for the new "Create draft" flow.
+"""Synchronous publish service for the "Create draft" flow.
 
-Replaces the old multi-stage vision/copywriter/scrapers/ABSURD pipeline with
-a single in-process pipeline that runs while the HTTP handler is open:
+Runs inside the ``POST /api/drafts/{draft_id}/publish`` HTTP handler:
 
     1. validate ``EventDraftData`` (Pydantic)
     2. normalize tags
@@ -13,10 +12,6 @@ a single in-process pipeline that runs while the HTTP handler is open:
        - insert ``events`` row with all user-supplied fields
        - write ``posters.search_blob`` from the structured data
     6. delete the draft, return ``{poster_id, event_url}``
-
-The endpoint that calls this lives at
-``POST /api/drafts/{draft_id}/publish`` (Phase 1 wires it up). For Phase 0
-the service exists but no caller invokes it.
 """
 
 import asyncio
@@ -418,9 +413,8 @@ class PublishService:
         draft: _DraftRow,
         poster_id: str,
     ) -> None:
-        # Phase 0 strategy: rewrite ownership in the DB without copying R2
-        # objects. The path stays in the drafts bucket; a follow-up ticket
-        # will copy objects to the published bucket if isolation matters.
+        # Rewrite media ownership in the DB without copying the R2 objects:
+        # the path stays in the drafts bucket for now.
         insert_sql = f"""
             INSERT INTO poster_media (
                 {poster_media_insert_columns_sql()}

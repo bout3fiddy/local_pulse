@@ -1,3 +1,6 @@
 [install]
 # Only install package versions published at least 7 days ago (in seconds)
 minimumReleaseAge = 604800
+# Exempt vite so the GHSA-p9ff-h696-f583 security patch (vite 6.4.2, published
+# 2026-04-06) can be installed before clearing the 7-day age gate.
+minimumReleaseAgeExcludes = ["vite"]

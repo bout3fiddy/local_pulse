@@ -10,12 +10,9 @@ import CreateDraftFooter from '@/components/publish/CreateDraftFooter';
 import { useCreateDraftState } from './useCreateDraftState';
 
 /**
- * "Create draft" page (Phase 3 of "remove enrichment pipeline").
- *
- * Replaces the legacy ``UploadFlowPage`` (vision-driven flow). Users now
- * fill in the full event JSON by hand, save the draft (autosave + explicit
- * Save Draft button), and click Publish to run the synchronous PublishService
- * (text moderation + NSFW image check + dedupe + insert) on the backend.
+ * Create draft page. Users fill in the full event JSON by hand, autosave
+ * persists it to the draft, and Publish runs the synchronous
+ * PublishService (text moderation + NSFW image check + dedupe + insert).
  */
 function CreateDraftPage() {
   const navigate = useNavigate();
