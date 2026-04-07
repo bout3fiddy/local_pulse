@@ -2,18 +2,19 @@
 
 ## Repo scope
 
-- Local Pulse is an event-poster ingestion and enrichment platform.
-- Core domains: unified public runtime (`services/public-runtime`), MCP ingest tooling (`src/local_pulse/mcp`), ingestion runtime (`src/local_pulse/ingestion`), shared Python domains (`src/local_pulse/*`), and infrastructure (`platform/infra`).
+- Local Pulse is an event-poster discovery platform. Users (or CLI agents) supply structured event JSON; there is no vision/copywriter/scraper/ABSURD enrichment pipeline.
+- Core domains: unified public runtime (`services/public-runtime`), MCP read-only tooling (`src/local_pulse/mcp`), ingestion runtime (`src/local_pulse/ingestion`), shared Python domains (`src/local_pulse/*`), and infrastructure (`platform/infra`).
 - Shared cross-app UI styles and SolidUI import entrypoints live under `libs/web/design-system` (consumed by `services/public-runtime`).
 - Canonical shared font assets live under `libs/web/design-system/assets/fonts`; runtime styles should reference that source of truth.
-- MCP is read-only; event submission goes through the `localpulse` CLI (`localpulse ingest`) which posts to `POST /api/v1/upload`.
+- MCP is read-only. Event submission goes through the `localpulse` CLI (`localpulse ingest event.json poster.jpg`) or the webapp Create-draft form. Both paths POST to `/api/drafts/{id}/publish`, which runs `PublishService` synchronously (text moderation + NSFW image check + metadata-first dedupe + insert).
 
 ## Critical guardrails
 
 - Keep this root file concise; put deep domain guidance in scoped `AGENTS.md` files and `.agents/repo-context/*`.
 - Do not hardcode location/language/event-specific business logic; keep behavior general-purpose and model-driven where needed.
 - Dedupe is metadata-first in ingestion (`StructuredDedupeService`); do not reintroduce model-service or embedding-runtime dependencies.
-- Runtime topology is two app containers (`frontend` unified public runtime + `queue-worker`); the retained `enrichment-worker` package is not a live Railway service. Do not reintroduce dedicated ingestion/mcp services.
+- Runtime topology is **one** app container (`frontend` unified public runtime). The legacy `queue-worker` / `enrichment-worker` was decommissioned in Phase 4 of the "remove enrichment pipeline" refactor. Do not reintroduce a separate enrichment service — `PublishService` runs synchronously inside the frontend container.
+- Do not reintroduce vision/copywriter/scrapers/entity-enrichment/ABSURD code. The publish path is intentionally narrow: validate user JSON → safety LLM (text + NSFW image) → dedupe → insert → search blob → return event URL.
 - Boundary rule: shared domain logic belongs in `src/local_pulse/*`; `services/*` should stay as runtime adapters/entrypoints.
 - MCP clients must target the production endpoint `https://localpulse.nl/mcp`; there is no staging environment. Legacy `mcp-service-*.run.app` URLs are retired.
 - Ignore unrelated working tree changes outside the current task.
@@ -51,7 +52,7 @@
 ## Production database
 
 - Railway service **Postgres-DMF1** (`railway connect Postgres-DMF1` or use `DATABASE_PUBLIC_URL` from its variables).
-- Contains app tables (`events`, `posters`, `enrichment_*`, `mcp_*`, `user_profiles`, etc.) and analytics rollups (`analytics_*`).
+- Contains app tables (`events`, `posters`, `mcp_*`, `user_profiles`, etc.) and analytics rollups (`analytics_*`). The legacy `enrichment_*` and `vision_analysis` tables were dropped in Phase 6 of the "remove enrichment pipeline" refactor.
 - `reviewer_feedback` table stores in-app review-mode feedback: click coordinates, element selector/text, comment, user email, page URL. Query it to see outstanding UI feedback.
 
 ## Deep context index

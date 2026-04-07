@@ -190,6 +190,25 @@ class Settings(BaseSettings):
         default=None,
         description="Optional release tag for Sentry grouping.",
     )
+    publish_v2_enabled: bool = Field(
+        default=False,
+        description=(
+            "When true, /api/drafts/{id}/publish runs the new PublishService "
+            "(text moderation + NSFW image check + structured insert) instead "
+            "of the legacy enrichment-pipeline path. Phase 1 of the enrichment "
+            "removal rollout."
+        ),
+        validation_alias=AliasChoices("PUBLISH_V2_ENABLED", "PUBLISH_DIRECT_JSON_ENABLED"),
+    )
+    safety_timeout_seconds: float = Field(
+        default=5.0,
+        description=(
+            "Per-call timeout (seconds) for the publish-time safety LLM checks "
+            "(text moderation + NSFW image classification). Both checks fail "
+            "closed on timeout."
+        ),
+        gt=0,
+    )
 
     # ---------------------------------------------------------------------
     # Server binding overrides

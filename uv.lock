@@ -13,18 +13,6 @@ resolution-markers = [
 exclude-newer = "2026-04-02T00:00:00Z"
 
 [[package]]
-name = "absurd-sdk"
-version = "0.0.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "psycopg", extra = ["binary"] },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/86/8d/8b58a21b6e3d9bab11438e3f849b24b55f1238e7e7678f5345bf3cddaaf6/absurd_sdk-0.0.1.tar.gz", hash = "sha256:68f631b5526c5821d00e809c7496eff9e2369065e68df3b977ac00717cfd4d81", size = 10325, upload-time = "2026-03-26T19:13:06.831Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/cb/e4/0448656f0254aea4e4ddb4f4e585a08da8dd19040816d394ca10d0f3dfa5/absurd_sdk-0.0.1-py3-none-any.whl", hash = "sha256:fb8f5011a3c26a3a87ea7bf5181f2b99d0c1aa44638143ef10ce0c34eec26dd8", size = 10829, upload-time = "2026-03-26T19:13:04.852Z" },
-]
-
-[[package]]
 name = "aiodns"
 version = "3.6.1"
 source = { registry = "https://pypi.org/simple" }
@@ -486,18 +474,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/ac/94/2424338fb2d1875e9e83eed4c8e9c67f6905ec25afd826a911aea2b02535/black-26.3.1-cp314-cp314-win_amd64.whl", hash = "sha256:0126ae5b7c09957da2bdbd91a9ba1207453feada9e9fe51992848658c6c8e01c", size = 1445855, upload-time = "2026-03-12T03:40:35.442Z" },
     { url = "https://files.pythonhosted.org/packages/86/43/0c3338bd928afb8ee7471f1a4eec3bdbe2245ccb4a646092a222e8669840/black-26.3.1-cp314-cp314-win_arm64.whl", hash = "sha256:92c0ec1f2cc149551a2b7b47efc32c866406b6891b0ee4625e95967c8f4acfb1", size = 1258109, upload-time = "2026-03-12T03:40:36.832Z" },
     { url = "https://files.pythonhosted.org/packages/8e/0d/52d98722666d6fc6c3dd4c76df339501d6efd40e0ff95e6186a7b7f0befd/black-26.3.1-py3-none-any.whl", hash = "sha256:2bd5aa94fc267d38bb21a70d7410a89f1a1d318841855f698746f8e7f51acd1b", size = 207542, upload-time = "2026-03-12T03:36:01.668Z" },
-]
-
-[[package]]
-name = "bleach"
-version = "6.3.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "webencodings" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/07/18/3c8523962314be6bf4c8989c79ad9531c825210dd13a8669f6b84336e8bd/bleach-6.3.0.tar.gz", hash = "sha256:6f3b91b1c0a02bb9a78b5a454c92506aa0fdf197e1d5e114d2e00c6f64306d22", size = 203533, upload-time = "2025-10-27T17:57:39.211Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/cd/3a/577b549de0cc09d95f11087ee63c739bba856cd3952697eec4c4bb91350a/bleach-6.3.0-py3-none-any.whl", hash = "sha256:fe10ec77c93ddf3d13a73b035abaac7a9f5e436513864ccdad516693213c65d6", size = 164437, upload-time = "2025-10-27T17:57:37.538Z" },
 ]
 
 [[package]]
@@ -1665,11 +1641,8 @@ name = "local-pulse"
 version = "3.0.0"
 source = { editable = "." }
 dependencies = [
-    { name = "absurd-sdk" },
     { name = "aiofiles" },
     { name = "asyncpg" },
-    { name = "beautifulsoup4" },
-    { name = "bleach" },
     { name = "boto3" },
     { name = "duckdb" },
     { name = "fastapi" },
@@ -1721,11 +1694,8 @@ docs = [
 
 [package.metadata]
 requires-dist = [
-    { name = "absurd-sdk", specifier = "==0.0.1" },
     { name = "aiofiles", specifier = ">=25.1.0" },
     { name = "asyncpg", specifier = ">=0.30.0" },
-    { name = "beautifulsoup4", specifier = ">=4.12.0" },
-    { name = "bleach", specifier = ">=6.0.0" },
     { name = "boto3", specifier = ">=1.35.0" },
     { name = "duckdb", specifier = ">=1.0.0" },
     { name = "fastapi", specifier = ">=0.110.0" },

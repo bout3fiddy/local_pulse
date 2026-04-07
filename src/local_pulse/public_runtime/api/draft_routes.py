@@ -8,6 +8,10 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
+from local_pulse.ingestion.core.publish_service import (
+    PublishError,
+    PublishService,
+)
 from local_pulse.public_runtime.api._route_helpers import (
     get_current_runtime_user as get_current_user,
 )
@@ -54,6 +58,10 @@ class DraftRequest(BaseModel):
     status: str | None = Field(default=None, max_length=20)
     error_message: str | None = None
     metadata: dict[str, Any] | None = None
+    # Phase 0 of "remove enrichment pipeline": the new CreateDraftPage form
+    # autosaves the entire EventDraftData JSON to this column. PublishService
+    # reads it on /api/drafts/{id}/publish.
+    event_data: dict[str, Any] | None = None
 
     @field_validator(
         "image_storage_path",
@@ -141,6 +149,7 @@ async def list_drafts(
             """
             SELECT id, user_email, image_storage_path, urls, ticket_url,
                    location_hint, extra_context, status, error_message, metadata,
+                   event_data,
                    created_at, updated_at
             FROM poster_drafts
             WHERE user_email = $1
@@ -169,6 +178,7 @@ async def get_draft(
             """
             SELECT id, user_email, image_storage_path, urls, ticket_url,
                    location_hint, extra_context, status, error_message, metadata,
+                   event_data,
                    created_at, updated_at
             FROM poster_drafts
             WHERE id = $1
@@ -285,11 +295,19 @@ async def retry_draft(
     user: dict = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
     """
-    Retry processing for a failed draft by resetting status to processing.
+    Retry processing for a failed draft.
+
+    With ``publish_v2_enabled``, retry is an alias for publish — there is
+    no async pipeline to re-trigger, so we re-run the synchronous publish.
+    The legacy behaviour just resets ``status`` back to ``processing`` and
+    waits for the enrichment worker to pick it up.
     """
     user_email = require_user_email(user)
 
     require_db_pool()
+
+    if settings.publish_v2_enabled:
+        return await _publish_draft_v2(draft_id=draft_id, user_email=user_email)
 
     async with db.pool.acquire() as conn:
         row = await conn.fetchrow(
@@ -302,6 +320,7 @@ async def retry_draft(
               AND user_email = $2
             RETURNING id, user_email, image_storage_path, urls, ticket_url,
                       location_hint, extra_context, status, error_message, metadata,
+                      event_data,
                       created_at, updated_at
             """,
             draft_id,
@@ -320,11 +339,23 @@ async def publish_draft(
     user: dict = Depends(get_current_user),  # noqa: B008
 ) -> dict[str, Any]:
     """
-    Publish a ready draft: mark its linked poster as published, then delete the draft.
+    Publish a ready draft.
+
+    Two implementations gated by ``settings.publish_v2_enabled``:
+
+    - **Legacy** (flag off): the draft is expected to have a linked poster_id
+      in ``metadata`` (created upstream by the enrichment pipeline). We just
+      flip ``posters.published = TRUE`` and delete the draft.
+    - **v2** (flag on): the draft carries the full ``event_data`` JSON. We run
+      the new ``PublishService`` synchronously: validate → safety (text + NSFW
+      image) → dedupe → upsert poster + media + event → search blob → return.
     """
     user_email = require_user_email(user)
 
     require_db_pool()
+
+    if settings.publish_v2_enabled:
+        return await _publish_draft_v2(draft_id=draft_id, user_email=user_email)
 
     async with db.pool.acquire() as conn:
         row = await conn.fetchrow(
@@ -357,6 +388,31 @@ async def publish_draft(
         await conn.execute("DELETE FROM poster_drafts WHERE id = $1", draft_id)
 
     return {"status": "published", "poster_id": poster_id}
+
+
+async def _publish_draft_v2(*, draft_id: UUID, user_email: str) -> dict[str, Any]:
+    """v2 publish handler — calls PublishService synchronously inside the request."""
+    service = PublishService(db_pool=db.pool, storage=_storage)
+    try:
+        result = await service.publish(draft_id=draft_id, user_email=user_email)
+    except PublishError as exc:
+        detail: dict[str, Any] = {"error": exc.error_code, "message": exc.message}
+        if exc.details:
+            detail["details"] = exc.details
+        raise HTTPException(status_code=exc.status_code, detail=detail) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise_internal_error(
+            logger=logger,
+            exc=exc,
+            log_message=f"PublishService failed for draft {draft_id}",
+            detail="Failed to publish draft",
+        )
+    return {
+        "status": "published",
+        "poster_id": result.poster_id,
+        "event_url": result.event_url,
+        "is_duplicate": result.is_duplicate,
+    }
 
 
 @router.post("/api/drafts/image")

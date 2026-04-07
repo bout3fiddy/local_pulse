@@ -416,6 +416,27 @@ async def upload_poster(
     - **ticketing_url**: Optional ticketing URL (HTTP/HTTPS, max 2000 chars)
     - **Returns**: UploadResponse with acceptance status and existing_event_url if duplicate
     """
+    if settings.publish_v2_enabled:
+        # Phase 4 of "remove enrichment pipeline": the legacy multipart upload
+        # path no longer runs. The new flow is:
+        #   POST /api/drafts          (create draft)
+        #   POST /api/drafts/{id}/media (upload media)
+        #   PATCH /api/drafts/{id}    (set event_data)
+        #   POST /api/drafts/{id}/publish (run synchronous PublishService)
+        # The CLI and webapp both use that path; old clients should upgrade.
+        raise HTTPException(
+            status_code=410,
+            detail={
+                "error": "endpoint_retired",
+                "message": (
+                    "POST /api/v1/upload was retired in Phase 4 of the publish-v2 "
+                    "rollout. Use POST /api/drafts + /api/drafts/{id}/media + "
+                    "PATCH /api/drafts/{id} + POST /api/drafts/{id}/publish instead. "
+                    "Upgrade @localpulse/cli to 1.0.0 or later."
+                ),
+            },
+        )
+
     logger.info("Received upload from %s: %s", user_email, file.filename)
 
     # --- Parse HTTP request into typed command ---

@@ -40,20 +40,20 @@ def test_deploy_script_exists_and_deploys_both_services() -> None:
 
 
 def test_infra_docs_describe_cli_rollout_and_rollback() -> None:
+    # The legacy queue-worker service was decommissioned in Phase 4 of the
+    # "remove enrichment pipeline" refactor; the frontend container now
+    # owns startup migrations on its own.
     infra_readme = Path("platform/infra/README.md").read_text()
     infra_agents = Path("platform/infra/AGENTS.md").read_text()
 
-    assert "queue-worker" in infra_readme
     assert "frontend" in infra_readme
     assert "deploy.sh" in infra_readme
     assert "redeploy --service" in infra_readme
-    assert "startup migrations" in infra_readme
-    assert "not part of the production Railway topology" in infra_readme
     assert "railway environment edit --service-config" in infra_agents
     assert "git status --short" in infra_agents
     assert "merge to `main` does not trigger" in infra_agents
-    assert "queue-worker" in infra_agents
-    assert "only service that applies startup migrations" in infra_agents
+    assert "queue-worker" in infra_agents  # documents that the legacy service is gone
+    assert "frontend" in infra_agents
     assert "deploy.sh" in infra_agents
 
 
@@ -88,12 +88,12 @@ def test_mcp_requirements_include_frontend_sanitizer_dependencies() -> None:
 
 
 def test_runtime_service_requirements_include_shared_auth_dependencies() -> None:
+    # The enrichment-worker service was decommissioned in Phase 4 of the
+    # "remove enrichment pipeline" refactor; only the frontend container
+    # remains, and PublishService runs synchronously inside it.
     frontend_requirements = Path("services/public-runtime/requirements.txt").read_text()
-    enrichment_requirements = Path("services/enrichment-worker/requirements.txt").read_text()
 
     assert "joserfc" in frontend_requirements
-    assert "joserfc" in enrichment_requirements
-    assert "psycopg[binary]" in enrichment_requirements
 
 
 def test_frontend_image_includes_ingestion_and_mcp_packages() -> None:
@@ -117,17 +117,19 @@ def test_frontend_image_derives_stable_build_id_from_frontend_inputs() -> None:
     assert "process.env.FRONTEND_BUILD_ID ??" in vite_config
 
 
-def test_enrichment_image_includes_local_pulse_source_tree() -> None:
-    enrichment_dockerfile = Path("platform/infra/deploy/dockerfiles/Dockerfile.enrichment").read_text()
-
-    assert "WORKDIR /app" in enrichment_dockerfile
-    assert "useradd --create-home --shell /bin/bash --uid 1000 appuser" in enrichment_dockerfile
-    assert "COPY src/local_pulse/ ./src/local_pulse/" in enrichment_dockerfile
-    assert "COPY platform/database/postgres/migrations/ ./platform/database/postgres/migrations/" in enrichment_dockerfile
+def test_enrichment_image_is_retired() -> None:
+    # Phase 5 of "remove enrichment pipeline" deleted the queue worker and
+    # the enrichment dockerfile. The frontend container now hosts
+    # PublishService directly.
+    assert not Path("platform/infra/deploy/dockerfiles/Dockerfile.enrichment").exists()
 
 
-def test_queue_consumer_entrypoint_exists() -> None:
-    assert Path("src/local_pulse/enrichment_worker/queue_consumer.py").exists()
+def test_queue_consumer_entrypoint_does_not_exist() -> None:
+    # The queue consumer was retired in Phase 5 of the "remove enrichment pipeline"
+    # refactor. There is no longer a separate enrichment worker entrypoint —
+    # publishing runs synchronously inside the frontend container via PublishService.
+    assert not Path("src/local_pulse/enrichment_worker/queue_consumer.py").exists()
+    assert not Path("src/local_pulse/enrichment_worker").exists()
 
 
 def test_legacy_ingestion_and_mcp_dockerfiles_are_removed() -> None:

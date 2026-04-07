@@ -9,13 +9,12 @@
 # Railway with `railway environment edit --service-config ...` and read back via
 # `railway environment config --json`.
 #
-# Service contract:
-#   - frontend: Dockerfile.frontend, public HTTP service, /health check
-#   - queue-worker: Dockerfile.enrichment, private background worker,
-#     start command `python -m local_pulse.enrichment_worker.queue_consumer`,
-#     no HTTP health check
-#   - the private `/enqueue` API code remains in `src/local_pulse/enrichment_worker/api.py`
-#     but is not deployed as a standalone Railway service
+# Service contract (post Phase 4 of "remove enrichment pipeline"):
+#   - frontend: Dockerfile.frontend, public HTTP service, /health check.
+#     PublishService runs synchronously inside this container; there is
+#     no separate enrichment worker.
+#   - queue-worker: DECOMMISSIONED in Phase 4. Scale to 0 in Railway and
+#     remove from this file in Phase 5.
 #
 # See: https://docs.railway.com/reference/config-as-code
 

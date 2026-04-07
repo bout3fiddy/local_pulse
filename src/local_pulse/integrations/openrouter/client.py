@@ -476,6 +476,57 @@ class OpenRouterClient:
 
         return parsed.content
 
+    async def generate_multimodal_async(
+        self,
+        prompt: str,
+        base64_image: str,
+        max_tokens: int | None = None,
+        temperature: float = 0.7,
+        poster_id: str | None = None,
+        run_id: str | None = None,
+        stage: str | None = None,
+    ) -> str:
+        """Async variant of :meth:`generate_multimodal`.
+
+        Used by the synchronous publish path so the safety NSFW image check
+        can run alongside the text moderator via ``asyncio.gather``.
+        """
+        if not prompt or not prompt.strip():
+            logger.warning("Empty prompt provided to generate_multimodal_async")
+            return ""
+
+        if not base64_image:
+            raise OpenRouterAPIError("base64_image is required for multimodal generation")
+
+        logger.info(f"Generating multimodal response with model {self.model} (async)")
+
+        payload = build_multimodal_payload(
+            prompt, base64_image, self.model, max_tokens, temperature
+        )
+        response_data = await self._make_request_with_payload_async(
+            payload,
+            request_label="Multimodal API",
+            invalid_json_label="invalid_json",
+        )
+
+        parsed = self._response_parser.parse(response_data)
+        self._track_cost_common(
+            parsed,
+            max_tokens,
+            temperature,
+            poster_id,
+            run_id,
+            stage,
+            operation="multimodal_vision",
+            images=1,
+        )
+
+        logger.info(
+            f"Successfully generated {len(parsed.content)} characters from image "
+            f"(tokens: {parsed.input_tokens} input + {parsed.output_tokens} output)"
+        )
+        return parsed.content
+
     def _make_multimodal_request(
         self,
         prompt: str,

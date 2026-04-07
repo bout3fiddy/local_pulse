@@ -39,11 +39,6 @@ dependencies = [
     # Vision/image processing
     "numpy>=1.24.3",
     "pillow>=12.1.1",
-    # QR code reading
-    # Scraping & parsing
-    "beautifulsoup4>=4.12.0",
-    "bleach>=6.0.0",
-    # Enrichment APIs
     # Utilities
     "python-dotenv>=1.0.0",
     "python-dateutil>=2.8.2",
@@ -56,7 +51,6 @@ dependencies = [
     "sentry-sdk[fastapi]>=2.48.0",
     "aiofiles>=25.1.0",
     "tinycss2>=1.5.1",
-    "absurd-sdk==0.0.1",
 ]
 
 [dependency-groups]

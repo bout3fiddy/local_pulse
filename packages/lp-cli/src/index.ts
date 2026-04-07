@@ -15,23 +15,17 @@ import {
   resolveApiUrl,
   resolveToken,
 } from "./lib/credentials";
+import { readEventDraftDataFile, validateEventDraftData } from "./lib/event-draft-data";
 import { loginWithToken } from "./lib/login";
 import { exitCodeForError, printError } from "./lib/output";
-import { type AuditResult, auditResearchPayload, formatAuditFindings } from "./lib/research-audit";
-import { readResearchPayload } from "./lib/research-reader";
-import {
-  generateResearchSkeleton,
-  mapResearchToUploadFields,
-  stitchResearchContext,
-} from "./lib/research-schema";
 import { isLikelyCliToken } from "./lib/token";
-import type { ResearchPayload } from "./lib/research-schema";
 import {
-  type UploadPosterResult,
-  type UploadDryRunResult,
-  type DraftResult,
-  uploadPoster,
-  createDraft,
+  CliApiError,
+  createEventDraft,
+  detectMediaType,
+  patchDraftEventData,
+  publishDraft,
+  uploadDraftMedia,
   verifyCliToken,
 } from "./lib/upload-client";
 import packageJson from "../package.json";
@@ -178,248 +172,152 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
     return;
   }
 
-  if (hasOption(parsed, "generate-skeleton")) {
-    stdout.write(`${JSON.stringify(generateResearchSkeleton(), null, 2)}\n`);
-    return;
+  // Positional layout (Phase 2 of "remove enrichment pipeline"):
+  //   localpulse ingest <event.json> <poster.jpg> [extra1] [extra2]
+  // No --research / --title / --date / --venue / --context flags anymore.
+  if (parsed.positionals.length < 2) {
+    throw new Error(
+      "Usage: localpulse ingest <event.json> <poster.jpg> [extra1] [extra2]. Run `localpulse ingest --help` for details.",
+    );
+  }
+  if (parsed.positionals.length > 4) {
+    throw new Error("ingest accepts at most one event JSON + 3 media files (1 primary + 2 extras).");
   }
 
-  if (parsed.positionals.length !== 1) {
-    throw new Error("Usage: localpulse ingest <file> --research <payload.json>. Run `localpulse ingest --help` for details.");
-  }
+  const eventJsonPath = parsed.positionals[0];
+  const primaryMedia = parsed.positionals[1];
+  const extraMedia = parsed.positionals.slice(2);
 
-  const file = parsed.positionals[0];
-  const researchPath = readStringOption(parsed, "research");
-
-  if (!researchPath) {
-    throw new Error("--research <file|-> is required. Run `localpulse ingest --generate-skeleton` for the expected format.");
-  }
-
-  const payload = await readResearchPayload(researchPath);
   const jsonOutput = hasOption(parsed, "json");
   const dryRun = hasOption(parsed, "dry-run");
 
-  const mapped = mapResearchToUploadFields(payload);
-  const uploadFields = {
-    urls: readStringArrayOption(parsed, "urls") ?? mapped.urls,
-    city: readStringOption(parsed, "city") ?? mapped.city,
-    venuePlaceId: readStringOption(parsed, "google-place-id") ?? mapped.venuePlaceId,
-    ticketUrl: readStringOption(parsed, "ticket-url") ?? mapped.ticketUrl,
-    title: readStringOption(parsed, "title") ?? mapped.title,
-    datetime: readStringOption(parsed, "date") ?? mapped.datetime,
-    venue: readStringOption(parsed, "venue") ?? mapped.venue,
-  };
+  const rawPayload = await readEventDraftDataFile(eventJsonPath);
+  const validation = validateEventDraftData(rawPayload);
 
-  const audit = auditResearchPayload(payload);
-
-  if (dryRun) {
-    const result = {
-      dry_run: true as const,
-      valid: audit.pass,
-      file,
-      extra_media_count: readStringArrayOption(parsed, "extra-media")?.length ?? 0,
-      api_url: (await resolveApiUrl()),
-    };
+  if (!validation.ok) {
     if (jsonOutput) {
-      stdout.write(`${JSON.stringify(buildDryRunJsonResult(payload, uploadFields, result, audit))}\n`);
+      stdout.write(
+        `${JSON.stringify({ valid: false, file: eventJsonPath, findings: validation.findings })}\n`,
+      );
     } else {
-      stdout.write(formatDryRunSummary(payload, uploadFields, result, audit));
-    }
-    if (!audit.pass) process.exitCode = 1;
-    return;
-  }
-
-  if (!audit.pass) {
-    if (jsonOutput) {
-      stdout.write(`${JSON.stringify({ audit_failed: true, findings: audit.findings })}\n`);
-    } else {
-      process.stderr.write(formatAuditFindings(audit.findings));
+      process.stderr.write(`Event JSON failed validation: ${eventJsonPath}\n`);
+      for (const finding of validation.findings) {
+        process.stderr.write(`  ${finding.field}: ${finding.message}\n`);
+      }
     }
     process.exitCode = 1;
     return;
   }
 
-  const stitched = stitchResearchContext(payload);
-  const explicitContext = readStringOption(parsed, "context");
-  const context = [stitched, explicitContext].filter(Boolean).join("\n\n") || undefined;
+  await validateMediaFilePaths(primaryMedia, extraMedia);
 
-  const apiUrl = await resolveApiUrl();
-  const force = hasOption(parsed, "force");
-  const token = await requireToken();
-
-  const uploadOptions = {
-    file,
-    ...uploadFields,
-    context,
-    extraMedia: readStringArrayOption(parsed, "extra-media"),
-  };
-
-  if (force) {
-    const result = await uploadPoster(apiUrl, token, uploadOptions);
-    if (!("dry_run" in result)) {
-      if (jsonOutput) {
-        stdout.write(`${JSON.stringify(result)}\n`);
-      } else {
-        printIngestResult(result);
-      }
+  if (dryRun) {
+    const apiUrl = await resolveApiUrl();
+    const summary = {
+      dry_run: true as const,
+      valid: true,
+      event_json: eventJsonPath,
+      primary_media: primaryMedia,
+      extra_media_count: extraMedia.length,
+      title: validation.data!.title,
+      venue: validation.data!.venue_name,
+      api_url: apiUrl,
+    };
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify(summary)}\n`);
+    } else {
+      stdout.write(`Dry run passed: ${eventJsonPath}\n`);
+      stdout.write(`  Title:  ${summary.title}\n`);
+      stdout.write(`  Venue:  ${summary.venue}\n`);
+      stdout.write(`  Media:  ${primaryMedia}${extraMedia.length ? ` (+${extraMedia.length} extra)` : ""}\n`);
+      stdout.write(`  API:    ${summary.api_url}\n`);
     }
     return;
   }
 
-  // Default: draft flow — create draft then submit to ingestion pipeline
-  const draft = await runDraftIngest(apiUrl, token, file, uploadOptions);
-  process.stderr.write("Submitting to ingestion pipeline...\n");
-  const result = await uploadPoster(apiUrl, token, { ...uploadOptions, draftId: draft.id }) as UploadPosterResult;
-  if (jsonOutput) {
-    stdout.write(`${JSON.stringify({ draft_id: draft.id, ...result })}\n`);
-  } else {
-    printIngestResult(result);
-    const baseUrl = toFrontendBaseUrl(apiUrl);
-    stdout.write(`Draft: ${baseUrl}/publish/edit/${draft.id}\n`);
-  }
-}
-
-async function validateFilePaths(primaryFile: string, extraMedia?: string[]): Promise<void> {
-  const { access } = await import("node:fs/promises");
-
-  if (extraMedia && extraMedia.length > 2) {
-    throw new Error("`--extra-media` supports at most 2 files.");
-  }
-
-  const checkFile = async (path: string, label: string) => {
-    try { await access(path); } catch { throw new Error(`File not found: ${path} (${label})`); }
-  };
-
-  await checkFile(primaryFile, "file");
-  for (const [i, p] of (extraMedia ?? []).entries()) {
-    await checkFile(p, `extra-media[${i}]`);
-  }
-}
-
-async function runDraftIngest(
-  apiUrl: string,
-  token: string,
-  primaryFile: string,
-  options: Pick<import("./lib/upload-client").IngestUploadOptions, "extraMedia" | "urls" | "city" | "venuePlaceId" | "context" | "ticketUrl" | "title" | "datetime" | "venue">,
-): Promise<DraftResult> {
-  await validateFilePaths(primaryFile, options.extraMedia);
+  const apiUrl = await resolveApiUrl();
+  const token = await requireToken();
+  const eventData = validation.data!;
 
   process.stderr.write("Creating draft...\n");
-  const draft = await createDraft(apiUrl, token, options);
+  const draft = await createEventDraft(apiUrl, token);
   process.stderr.write(`Draft created: ${draft.id}\n`);
 
-  return draft;
-}
-
-function printIngestResult(result: UploadPosterResult): void {
-  stdout.write(`${result.message}\n`);
-  if (result.run_id) {
-    stdout.write(`Run ID: ${result.run_id}\n`);
-  }
-  if (result.event_url) {
-    stdout.write(`Event: ${result.event_url}\n`);
-  }
-  if (result.is_duplicate && result.existing_event_url) {
-    stdout.write(`Duplicate of: ${result.existing_event_url}\n`);
-  }
-}
-
-type DryRunUploadOptions = {
-  title?: string;
-  datetime?: string;
-  venue?: string;
-  city?: string;
-  venuePlaceId?: string;
-  urls?: string[];
-  ticketUrl?: string;
-};
-
-function countContextWords(context: string | undefined): number {
-  const trimmed = context?.trim();
-  return trimmed ? trimmed.split(/\s+/).length : 0;
-}
-
-function formatDryRunSummary(
-  payload: ResearchPayload,
-  opts: DryRunUploadOptions,
-  result: UploadDryRunResult,
-  audit: AuditResult,
-): string {
-  const header = audit.pass
-    ? `Dry run passed: ${result.file} (${result.extra_media_count} extra media)`
-    : `Dry run failed: ${result.file} (${audit.findings.length} issue${audit.findings.length === 1 ? "" : "s"})`;
-
-  const lines: string[] = [header];
-
-  if (opts.title) lines.push(`  Title:     ${opts.title}`);
-  if (opts.datetime) lines.push(`  Date:      ${opts.datetime}`);
-
-  if (opts.venue) {
-    let venueStr = opts.venue;
-    if (opts.city) venueStr += ` (${opts.city})`;
-    if (opts.venuePlaceId) venueStr += ` [${opts.venuePlaceId}]`;
-    lines.push(`  Venue:     ${venueStr}`);
+  const allMedia = [primaryMedia, ...extraMedia];
+  for (const [index, mediaPath] of allMedia.entries()) {
+    process.stderr.write(`Uploading media ${index + 1}/${allMedia.length}: ${mediaPath}\n`);
+    await uploadDraftMedia(apiUrl, token, draft.id, mediaPath, {
+      mediaType: detectMediaType(mediaPath),
+      sortOrder: index,
+      isPrimary: index === 0,
+    });
   }
 
-  if (payload.featured?.length) {
-    lines.push(`  Featured:  ${payload.featured.length}`);
-    for (const p of payload.featured) {
-      const socialsCount = p.socials?.length ?? 0;
-      const contextWords = countContextWords(p.context);
-      lines.push(`    ${p.name} — ${socialsCount} socials, ${contextWords}w context`);
+  process.stderr.write("Saving event data...\n");
+  await patchDraftEventData(apiUrl, token, draft.id, eventData);
+
+  process.stderr.write("Publishing...\n");
+  try {
+    const result = await publishDraft(apiUrl, token, draft.id);
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify({ draft_id: draft.id, ...result })}\n`);
+    } else {
+      stdout.write(`Published: ${result.poster_id}\n`);
+      const baseUrl = toFrontendBaseUrl(apiUrl);
+      stdout.write(`Event: ${baseUrl}${result.event_url}\n`);
+      if (result.is_duplicate) {
+        stdout.write("(Duplicate of an existing event — server returned the canonical URL.)\n");
+      }
     }
+  } catch (error) {
+    if (error instanceof CliApiError) {
+      const detail = error.body && typeof error.body === "object" ? (error.body as Record<string, unknown>).detail : undefined;
+      const detailObj = detail && typeof detail === "object" ? (detail as Record<string, unknown>) : undefined;
+      if (error.httpStatus === 409 && detailObj?.details && typeof detailObj.details === "object") {
+        const dup = detailObj.details as Record<string, unknown>;
+        if (jsonOutput) {
+          stdout.write(`${JSON.stringify({ duplicate: true, ...dup })}\n`);
+        } else {
+          stdout.write(`Duplicate event detected: poster_id=${dup.poster_id ?? "unknown"}\n`);
+        }
+        process.exitCode = 1;
+        return;
+      }
+      if (error.httpStatus === 400 && detailObj?.error === "safety_rejected") {
+        if (jsonOutput) {
+          stdout.write(`${JSON.stringify({ safety_rejected: true, ...detailObj })}\n`);
+        } else {
+          const reason = (detailObj.details as Record<string, unknown>)?.reason ?? "unsafe";
+          const explanation = (detailObj.details as Record<string, unknown>)?.explanation ?? "";
+          process.stderr.write(`Safety rejected: ${reason}\n  ${explanation}\n`);
+        }
+        process.exitCode = 1;
+        return;
+      }
+    }
+    throw error;
   }
-
-  if (payload.organizer?.name) {
-    lines.push(`  Organizer: ${payload.organizer.name}`);
-  }
-
-  if (opts.urls?.length) {
-    lines.push(`  URLs:      ${opts.urls.length} source(s)`);
-  }
-
-  if (opts.ticketUrl) lines.push(`  Ticket:    ${opts.ticketUrl}`);
-
-  if (audit.pass) {
-    lines.push("  Audit:     passed (0 issues)");
-  } else {
-    lines.push("");
-    lines.push(formatAuditFindings(audit.findings));
-  }
-
-  lines.push("");
-  return lines.join("\n");
 }
 
-function buildDryRunJsonResult(
-  payload: ResearchPayload,
-  opts: DryRunUploadOptions,
-  result: UploadDryRunResult,
-  audit: AuditResult,
-): Record<string, unknown> {
-  return {
-    ...result,
-    parsed: {
-      title: opts.title ?? null,
-      datetime: opts.datetime ?? null,
-      venue: opts.venue ?? null,
-      city: opts.city ?? null,
-      venue_place_id: opts.venuePlaceId ?? null,
-      featured_count: payload.featured?.length ?? 0,
-      featured: payload.featured?.map((p) => ({
-        name: p.name,
-        socials_count: p.socials?.length ?? 0,
-        context_words: countContextWords(p.context),
-      })) ?? [],
-      organizer: payload.organizer?.name ?? null,
-      urls_count: opts.urls?.length ?? 0,
-      ticket_url: opts.ticketUrl ?? null,
-    },
-    audit: {
-      pass: audit.pass,
-      issues: audit.findings.length,
-      ...(audit.findings.length ? { findings: audit.findings } : {}),
-    },
+async function validateMediaFilePaths(primary: string, extras: string[]): Promise<void> {
+  const { access } = await import("node:fs/promises");
+  if (extras.length > 2) {
+    throw new Error("ingest accepts at most 2 extra media files.");
+  }
+  const check = async (path: string, label: string) => {
+    if (!path?.trim()) {
+      throw new Error(`${label} path is empty`);
+    }
+    try {
+      await access(path);
+    } catch {
+      throw new Error(`File not found: ${path} (${label})`);
+    }
   };
+  await check(primary, "poster");
+  for (const [i, p] of extras.entries()) {
+    await check(p, `extra-media[${i}]`);
+  }
 }
 
 async function runSearch(parsed: ReturnType<typeof parseArgv>): Promise<void> {
@@ -711,7 +609,7 @@ Environment:
 Quick start:
   localpulse auth login --token <token>
   localpulse search "amsterdam"
-  localpulse ingest poster.jpg --research data.json
+  localpulse ingest event.json poster.jpg
   localpulse edit <poster_id>
   localpulse edit <poster_id> --set title="New Title"
 `;
@@ -752,127 +650,74 @@ Examples:
 }
 
 function ingestHelp(): string {
-  return `Usage: localpulse ingest <file> --research <payload.json> [options]
+  return `Usage: localpulse ingest <event.json> <poster.jpg> [extra1] [extra2]
 
-Ingest an event poster into Local Pulse. By default, creates a draft that
-can be reviewed on the publish dashboard before processing. Use --force
-to bypass drafts and submit directly to the ingestion pipeline.
+Submit an event to Local Pulse from a structured JSON file plus one or more
+media files. The event JSON maps 1:1 onto the rendered event page — no
+research, no scraping, no enrichment pipeline. Whatever you put in JSON is
+what shows up on the event page.
 
 Arguments:
-  file                    Path to primary poster image (JPEG, PNG, WebP)
+  event.json    Path to a JSON file matching the EventDraftData schema (or "-" for stdin).
+  poster.jpg    Primary poster image. JPEG / PNG / WebP / MP4 (video).
+  extra1..2     Up to 2 additional media files (image or video).
 
-Research payload:
-  --research <file|->     JSON research payload (required)
-  --generate-skeleton     Print an example research template and exit
+Event JSON shape (all required fields must be present):
 
-  The payload is JSON with five top-level sections. All are optional,
-  but richer research produces much better event listings.
+  {
+    "title": "Omar Souleyman",
+    "venue_name": "Melkweg",
+    "venue_city": "Amsterdam",
+    "event_type": "concert",
+    "tags": ["dabke", "techno", "energetic"],
+    "description": "The dabketechno phenomenon returns to Melkweg.",
+    "description_paragraphs": [
+      "First body paragraph...",
+      "Second body paragraph..."
+    ],
+    "performers": ["Omar Souleyman"],
+    "lineup_text": "Featuring Omar Souleyman.",
+    "ticketing_url": "https://example.com/tickets",
+    "event_datetime_ranges": [
+      {
+        "start": "2026-05-21T20:00:00+02:00",
+        "stop":  "2026-05-21T23:00:00+02:00"
+      }
+    ],
+    "pricing": { "free": false, "amount": 18, "currency": "EUR" },
+    "embed_urls": [
+      { "url": "https://open.spotify.com/artist/0wbV1wgB1IpDFvPI8jUyak", "platform": "spotify" }
+    ],
+    "is_cancelled": false,
+    "is_sold_out":  false,
+    "is_postponed": false
+  }
 
-  Research guidance:
-  The source URL is a starting point, not the finish line. After extracting
-  what the page provides, use Instagram graph traversal and web search to
-  fill gaps. Do NOT guess or fabricate profile URLs — verify every link.
-
-  Entity discovery (preferred order):
-  1. Find the venue or organizer's Instagram profile first.
-  2. Browse their recent posts or Reels for the event announcement.
-  3. Check who is tagged in that post — these are verified performer handles.
-  4. Also check the caption for @mentions, #hashtags, and links.
-  5. OPEN each tagged profile in the browser. Extract every link from their bio
-     (website, Spotify, Bandcamp, YouTube, SoundCloud). This is how you populate
-     featured[].socials[] and featured[].context. Do NOT just find the URL — visit it.
-  6. Check the venue's Tagged tab for posts where others tag the venue —
-     artists promoting the event often tag the venue and each other.
-
-  Fallback research (when Instagram doesn't surface enough):
-  - Search "{name}" to find their website and background.
-  - Search Google Maps for "{venue} {city}" and extract the google_place_id.
-  - Search for the event on RA, Facebook, or the venue's own website.
-
-  Every person mentioned on the event page or tagged in the Instagram post
-  should appear in featured[] with a type that fits (chef, DJ, host…).
-
-  Quality checklist (aim to fill as many as possible):
-  ✓ Featured person socials: Instagram (verified via tags), website, and:
-      - Musicians/DJs: Spotify, Bandcamp, SoundCloud, RA
-      - Other types (chefs, hosts, speakers): personal website is usually enough
-  ✓ Featured person context: pull from Instagram bio — genre, notable work, links
-  ✓ Organizer socials: Instagram, website, RA promoter page
-  ✓ Venue google_place_id (search Google Maps → share → extract place ID)
-  ✓ Multiple event.urls: venue page, RA, Facebook event, artist page
-  ✓ Embed URLs in context: Spotify album/track links, YouTube videos
-  ✓ All featured people as separate entries (support acts, guest chefs, co-hosts)
-  ✓ Discover unlisted performers via Instagram tags (support acts, guest hosts)
-
-  featured[]              Who is featured (required, at least one)
-    .name                 Full name (required per person)
-    .type                 Their role (required per person): "DJ", "chef", "band",
-                          "host", "speaker", "visual artist", "cook"
-    .genre                Style, genre, or cuisine: "techno", "jazz", "Kerala"
-    .socials[]            Profile URLs (required per person): Instagram, RA,
-                          Bandcamp, personal site
-    .context              Bio and background (required per person): notable work,
-                          affiliations, links from their profiles
-
-  organizer               Who is putting on the event
-    .name                 Collective, promoter, or brand name (required)
-    .socials[]            Profile URLs (required)
-    .context              History, reputation, previous events, affiliation
-
-  venue                   Where the event happens
-    .name                 Venue name (required)
-    .city                 City name (required)
-    .google_place_id      Google Places ID (required); search Google Maps for
-                          "{venue} {city}" and extract place ID from share URL
-    .context              Capacity, room layout, vibe, accessibility, location tips
-
-  event                   What the event is
-    .title                Event name (required)
-    .date                 ISO 8601 datetime (required), e.g. "2026-03-14T22:00:00+01:00"
-    .type                 Kind of event (required): "club night", "festival",
-                          "exhibition", "workshop", "concert", "open air",
-                          "listening session", "pop-up dinner", "food event",
-                          "tasting", "market"
-    .price                Ticket price info: "€15-25", "Free", "Sold out"
-    .urls[]               Scrapeable source pages (required, 1+): venue page, artist
-                          site, event listing. These get scraped for enrichment —
-                          use publicly accessible, content-rich pages. NOT ticket URLs.
-    .ticket_url           Ticketing/purchase URL only (required unless price is "Free");
-                          do NOT duplicate in event.urls
-    .context              Schedule, door policy, age restrictions, special notes
-
-  context                 Anything that doesn't fit above: background on the
-                          scene, cross-references to other events, corrections
-
-  Run \`localpulse ingest --generate-skeleton\` for a complete example.
-
-Override fields (take precedence over research values):
-  --title <text>          Override event title
-  --date <iso8601>        Override event date/time
-  --city <text>           Override city
-  --venue <text>          Override venue name
-  --google-place-id <id>  Override Google Places ID
-  --urls <url>...         Override source URLs
-  --ticket-url <url>      Override ticketing URL
-  --context <text>        Append extra context to research payload
+Required fields: title, venue_name, event_datetime_ranges (>=1 row).
+Optional but rendered: description, description_paragraphs, tags, performers,
+lineup_text, pricing, embed_urls, ticketing_url, event_type, venue_city,
+status flags. Tags are free entry — backend lowercases, slugifies, and dedupes.
 
 Modes:
-  --force                 Bypass draft and submit directly to ingestion
-  --dry-run               Check that all inputs are valid without uploading
+  --dry-run     Validate the event JSON locally and print a summary; no upload.
+  --json        Print structured JSON to stdout instead of human text.
+  --help        Show this help.
 
-Extra:
-  --extra-media <file>... Up to 2 additional poster or flyer images
+Flow:
+  1. POST /api/drafts                         (create draft)
+  2. POST /api/drafts/{id}/media (per file)   (upload primary + extras)
+  3. PATCH /api/drafts/{id}                   (set event_data = parsed JSON)
+  4. POST /api/drafts/{id}/publish            (run safety + dedupe + insert)
 
-Options:
-  --json                  Output structured JSON
-  --help                  Show this help
+On safety rejection or duplicate detection the CLI exits non-zero with the
+backend's reason in the output.
 
 Examples:
-  localpulse ingest --generate-skeleton > research.json
-  localpulse ingest poster.jpg --research research.json
-  localpulse ingest poster.jpg --research research.json --force
-  localpulse ingest poster.jpg --research research.json --json
-  cat research.json | localpulse ingest poster.jpg --research -
+  localpulse ingest event.json poster.jpg
+  localpulse ingest event.json poster.jpg flyer.png clip.mp4
+  cat event.json | localpulse ingest - poster.jpg
+  localpulse ingest event.json poster.jpg --dry-run
+  localpulse ingest event.json poster.jpg --json
 `;
 }
 

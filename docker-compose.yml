@@ -83,6 +83,7 @@ services:
       R2_PUBLIC_URL: http://localhost:9000/posters
       AWS_ENDPOINT_URL: http://minio:9000
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      PUBLISH_V2_ENABLED: "true"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/api/v1/health')"]
       interval: 10s
@@ -90,30 +91,10 @@ services:
       retries: 3
       start_period: 10s
 
-  enrichment:
-    build:
-      context: .
-      dockerfile: platform/infra/deploy/dockerfiles/Dockerfile.enrichment
-    ports:
-      - "8083:8080"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    environment:
-      PORT: "8080"
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/postgres  # gitleaks:allow
-      STORAGE_DIR: /app/storage/posters
-      BATCH_SIZE: "1"
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
-      GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
-      SOUNDCLOUD_CLIENT_ID: ${SOUNDCLOUD_CLIENT_ID:-}
-      SOUNDCLOUD_CLIENT_SECRET: ${SOUNDCLOUD_CLIENT_SECRET:-}
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
+  # The legacy `enrichment` service was decommissioned in Phase 4 of the
+  # "remove enrichment pipeline" refactor. Publishing now runs synchronously
+  # inside the frontend container via PublishService — see
+  # docs/specs/remove_enrichment/SUMMARY.md.
 
   frontend:
     build:
@@ -138,6 +119,8 @@ services:
       R2_PUBLIC_URL: http://localhost:9000/posters
       AWS_ENDPOINT_URL: http://minio:9000
       SITE_URL: http://localhost:8000
+      PUBLISH_V2_ENABLED: "true"
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
       interval: 10s
