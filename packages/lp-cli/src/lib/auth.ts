@@ -1,9 +1,11 @@
 import { resolveToken } from "./credentials";
+import type { ResolvedEnv } from "./config";
 
-export async function requireToken(): Promise<string> {
+const LOCAL_BYPASS_TOKEN = "local-auth-bypass-token";
+
+export async function requireTokenForEnv(env: ResolvedEnv): Promise<string> {
   const token = await resolveToken();
-  if (!token) {
-    throw new Error("Authentication token is missing. Run `localpulse auth login` or set LP_TOKEN.");
-  }
-  return token;
+  if (token) return token;
+  if (env.auth_optional) return LOCAL_BYPASS_TOKEN;
+  throw new Error("Authentication token is missing. Run `localpulse auth login` or set LP_TOKEN.");
 }

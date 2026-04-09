@@ -3,16 +3,15 @@ import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 
 import { hasOption, parseArgv, readNumberOption, readStringArrayOption, readStringOption } from "./lib/argv";
-import { requireToken } from "./lib/auth";
+import { requireTokenForEnv } from "./lib/auth";
 import { toFrontendBaseUrl } from "./lib/api-url";
 import { fetchDrafts, fetchEditable, patchEvent, searchCliEvents } from "./lib/cli-read-client";
 import { DRAFT_STATUSES } from "./lib/cli-read-types";
 import type { DraftListItem, DraftStatus, EditableResult, SearchEventCard } from "./lib/cli-read-types";
+import { deleteConfig, getConfigPath, loadConfig, resolveEnvContext, saveConfig, type ResolvedEnv } from "./lib/config";
 import {
   deleteCredentials,
   getCredentialsPath,
-  getDefaultApiUrl,
-  resolveApiUrl,
   resolveToken,
 } from "./lib/credentials";
 import { readEventDraftDataFile, validateEventDraftData } from "./lib/event-draft-data";
@@ -49,21 +48,28 @@ async function main(argv: string[]): Promise<void> {
   const parsed = parseArgv(rest);
 
   try {
+    if (command === "config") {
+      await runConfig(parsed);
+      return;
+    }
+
+    const env = await resolveEnvContext();
+
     switch (command) {
       case "auth":
-        await runAuth(parsed);
+        await runAuth(parsed, env);
         break;
       case "ingest":
-        await runIngest(parsed);
+        await runIngest(parsed, env);
         break;
       case "search":
-        await runSearch(parsed);
+        await runSearch(parsed, env);
         break;
       case "drafts":
-        await runDrafts(parsed);
+        await runDrafts(parsed, env);
         break;
       case "edit":
-        await runEdit(parsed);
+        await runEdit(parsed, env);
         break;
       default:
         throw new Error(`Unknown command: ${command}. Run \`localpulse --help\` for usage.`);
@@ -74,7 +80,7 @@ async function main(argv: string[]): Promise<void> {
   }
 }
 
-async function runAuth(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+async function runAuth(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
   if (hasOption(parsed, "help") && parsed.positionals.length === 0) {
     stdout.write(authHelp());
     return;
@@ -86,22 +92,22 @@ async function runAuth(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   }
 
   if (subcommand === "login") {
-    await runAuthLogin(parsed);
+    await runAuthLogin(parsed, env);
   } else if (subcommand === "status") {
-    await runAuthStatus(parsed);
+    await runAuthStatus(parsed, env);
   } else {
     await runAuthLogout(parsed);
   }
 }
 
-async function runAuthLogin(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+async function runAuthLogin(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
   if (hasOption(parsed, "help")) {
     stdout.write(authLoginHelp());
     return;
   }
 
   const jsonOutput = hasOption(parsed, "json");
-  const apiUrl = readStringOption(parsed, "api-url")?.trim() || getDefaultApiUrl();
+  const apiUrl = readStringOption(parsed, "api-url")?.trim() || env.api_url;
   const token = await resolveLoginToken(readStringOption(parsed, "token"));
   if (!isLikelyCliToken(token)) {
     throw new Error("Invalid token format. Expected lp_cli_<uuid>_<secret> or lp_mcp_<uuid>_<secret>.");
@@ -127,14 +133,83 @@ async function runAuthLogout(parsed: ReturnType<typeof parseArgv>): Promise<void
   }
 }
 
-async function runAuthStatus(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+// ---------------------------------------------------------------------------
+// config command
+// ---------------------------------------------------------------------------
+
+async function runConfig(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+  if (hasOption(parsed, "help")) {
+    stdout.write(configHelp());
+    return;
+  }
+
+  const subcommand = parsed.positionals[0];
+  const jsonOutput = hasOption(parsed, "json");
+
+  if (!subcommand) {
+    const config = await loadConfig();
+    const env = await resolveEnvContext(config);
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify({ config, resolved: { api_url: env.api_url, auth_optional: env.auth_optional } })}\n`);
+    } else {
+      stdout.write(`API URL: ${env.api_url}\n`);
+      if (env.auth_optional) {
+        stdout.write(`Auth:    not required (local server)\n`);
+      }
+      stdout.write(`Config:  ${getConfigPath()}\n`);
+    }
+    return;
+  }
+
+  if (subcommand === "set") {
+    const key = parsed.positionals[1];
+    const value = parsed.positionals[2];
+    if (key !== "api-url" || !value?.trim()) {
+      throw new Error("Usage: localpulse config set api-url <url>\n\nExample:\n  localpulse config set api-url http://localhost:8000");
+    }
+    const config = await loadConfig();
+    config.api_url = value.trim();
+    const path = await saveConfig(config);
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify({ api_url: config.api_url, config_path: path })}\n`);
+    } else {
+      stdout.write(`API URL set to ${config.api_url}\n`);
+      stdout.write(`Config saved to ${path}\n`);
+    }
+    return;
+  }
+
+  if (subcommand === "reset") {
+    const deleted = await deleteConfig();
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify({ reset: deleted })}\n`);
+    } else if (deleted) {
+      stdout.write("Config reset to defaults.\n");
+    } else {
+      stdout.write("No config file found (already using defaults).\n");
+    }
+    return;
+  }
+
+  throw new Error(`Unknown config command: ${subcommand}. Run \`localpulse config --help\` for usage.`);
+}
+
+async function runAuthStatus(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
   const jsonOutput = hasOption(parsed, "json");
   const token = await resolveToken();
-  const apiUrl = await resolveApiUrl();
+  const apiUrl = env.api_url;
   const credentialsPath = getCredentialsPath();
   const source = process.env.LP_TOKEN?.trim() ? "LP_TOKEN" : credentialsPath;
 
   if (!token) {
+    if (env.auth_optional) {
+      if (jsonOutput) {
+        stdout.write(`${JSON.stringify({ authenticated: false, auth_required: false, api_url: apiUrl })}\n`);
+      } else {
+        stdout.write(`Auth not required (local server at ${apiUrl}).\n`);
+      }
+      return;
+    }
     if (jsonOutput) {
       stdout.write(`${JSON.stringify({ authenticated: false, source: null, reason: "no_token" })}\n`);
     } else {
@@ -166,7 +241,7 @@ async function runAuthStatus(parsed: ReturnType<typeof parseArgv>): Promise<void
   }
 }
 
-async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+async function runIngest(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
   if (hasOption(parsed, "help")) {
     stdout.write(ingestHelp());
     return;
@@ -210,7 +285,7 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   await validateMediaFilePaths(primaryMedia, extraMedia);
 
   if (dryRun) {
-    const apiUrl = await resolveApiUrl();
+    const apiUrl = env.api_url;
     const summary = {
       dry_run: true as const,
       valid: true,
@@ -233,8 +308,8 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>): Promise<void> {
     return;
   }
 
-  const apiUrl = await resolveApiUrl();
-  const token = await requireToken();
+  const apiUrl = env.api_url;
+  const token = await requireTokenForEnv(env);
   const eventData = validation.data!;
 
   process.stderr.write("Creating draft...\n");
@@ -318,7 +393,7 @@ async function validateMediaFilePaths(primary: string, extras: string[]): Promis
   }
 }
 
-async function runSearch(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+async function runSearch(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
   if (hasOption(parsed, "help")) {
     stdout.write(searchHelp());
     return;
@@ -334,7 +409,7 @@ async function runSearch(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   const dateFilter = readDateFilterOption(parsed);
   const time_intent = allEvents ? undefined : (dateFilter ?? "upcoming");
 
-  const apiUrl = await resolveApiUrl();
+  const apiUrl = env.api_url;
   const result = await searchCliEvents(apiUrl, {
     query,
     city: readStringOption(parsed, "city"),
@@ -385,7 +460,7 @@ function countByStatus(drafts: DraftListItem[]): Record<DraftStatus, number> {
   return counts;
 }
 
-async function runDrafts(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+async function runDrafts(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
   if (hasOption(parsed, "help")) {
     stdout.write(draftsHelp());
     return;
@@ -400,8 +475,8 @@ async function runDrafts(parsed: ReturnType<typeof parseArgv>): Promise<void> {
     );
   }
 
-  const apiUrl = await resolveApiUrl();
-  const token = await requireToken();
+  const apiUrl = env.api_url;
+  const token = await requireTokenForEnv(env);
   const drafts = await fetchDrafts(apiUrl, token, statusFilter as DraftStatus | undefined);
   const counts = countByStatus(drafts);
 
@@ -438,7 +513,7 @@ function printDraftListItem(draft: DraftListItem, baseUrl: string): void {
 // edit command
 // ---------------------------------------------------------------------------
 
-async function runEdit(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+async function runEdit(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
   if (hasOption(parsed, "help")) {
     stdout.write(editHelp());
     return;
@@ -451,8 +526,8 @@ async function runEdit(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   }
 
   const jsonOutput = hasOption(parsed, "json");
-  const apiUrl = await resolveApiUrl();
-  const token = await requireToken();
+  const apiUrl = env.api_url;
+  const token = await requireTokenForEnv(env);
   const posterId = subcommand;
 
   // If --set is present, this is an update; otherwise show editable fields
@@ -594,6 +669,7 @@ Commands:
   drafts   List your submission drafts
   edit     View and update published event fields
   auth     Login and logout
+  config   View and change CLI configuration
 
 Options:
   --help     Show help
@@ -602,14 +678,40 @@ Options:
 
 Environment:
   LP_TOKEN    Override stored auth token
-  LP_API_URL  Override API base URL (default: https://localpulse.nl)
+  LP_API_URL  Override API base URL (highest priority)
 
 Quick start:
   localpulse auth login --token <token>
   localpulse search "amsterdam"
   localpulse ingest event.json poster.jpg
   localpulse edit <poster_id>
-  localpulse edit <poster_id> --set title="New Title"
+
+Local dev:
+  localpulse config set api-url http://localhost:8000
+  localpulse search "amsterdam"
+  localpulse config reset
+`;
+}
+
+function configHelp(): string {
+  return `Usage: localpulse config [command]
+
+Without a command, shows the current configuration.
+
+Commands:
+  set api-url <url>   Set the API base URL
+  reset               Reset config to defaults (production)
+
+Options:
+  --json              Output structured JSON
+  --help              Show this help
+
+Examples:
+  localpulse config
+  localpulse config set api-url http://localhost:8000
+  localpulse config set api-url https://localpulse.nl
+  localpulse config reset
+  localpulse config --json
 `;
 }
 
