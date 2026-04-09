@@ -4,8 +4,7 @@ Runs inside the ``POST /api/drafts/{draft_id}/publish`` HTTP handler:
 
     1. validate ``EventDraftData`` (Pydantic)
     2. normalize tags
-    3. run text safety + NSFW image safety in parallel (BEFORE the txn)
-    4. metadata-first dedupe via ``StructuredDedupeService``
+    3. metadata-first dedupe via ``StructuredDedupeService``
     5. inside one DB transaction:
        - upsert ``posters`` (text_hash on the primary media bytes)
        - re-parent ``poster_draft_media`` rows into ``poster_media``
@@ -14,7 +13,6 @@ Runs inside the ``POST /api/drafts/{draft_id}/publish`` HTTP handler:
     6. delete the draft, return ``{poster_id, event_url}``
 """
 
-import asyncio
 import hashlib
 import json
 import logging
@@ -27,8 +25,6 @@ import asyncpg
 from pydantic import ValidationError
 
 from local_pulse.ingestion.core.event_draft_data import EventDraftData
-from local_pulse.ingestion.core.nsfw_image_checker import NsfwImageChecker
-from local_pulse.ingestion.core.safety_moderator import SafetyModerator, SafetyVerdict
 from local_pulse.ingestion.core.structured_dedupe_service import StructuredDedupeService
 from local_pulse.ingestion.core.types import IngestionMetadata
 from local_pulse.pipeline.compiler.search_blob._models import SearchBlob
@@ -73,11 +69,6 @@ class MissingDraftMediaError(PublishError):
     error_code = "missing_draft_media"
 
 
-class SafetyRejectedError(PublishError):
-    status_code = 400
-    error_code = "safety_rejected"
-
-
 class DuplicateEventError(PublishError):
     status_code = 409
     error_code = "duplicate_event"
@@ -108,14 +99,10 @@ class PublishService:
         *,
         db_pool: asyncpg.Pool,
         storage,
-        safety_moderator: SafetyModerator | None = None,
-        nsfw_checker: NsfwImageChecker | None = None,
         dedupe_service: StructuredDedupeService | None = None,
     ) -> None:
         self._db_pool = db_pool
         self._storage = storage
-        self._safety_moderator = safety_moderator or SafetyModerator()
-        self._nsfw_checker = nsfw_checker or NsfwImageChecker()
         self._dedupe_service = dedupe_service or StructuredDedupeService(db_pool)
 
     # ------------------------------------------------------------------
@@ -143,12 +130,12 @@ class PublishService:
         except Exception as exc:  # noqa: BLE001
             logger.warning("Failed to load primary draft media: %s", exc)
 
-        await self._run_safety_checks(data, primary_image_bytes)
-
-        if primary_image_bytes is None:
-            raise MissingDraftMediaError("Primary draft media is unavailable")
-
-        content_hash = hashlib.sha256(primary_image_bytes).hexdigest()
+        if primary_image_bytes is not None:
+            content_hash = hashlib.sha256(primary_image_bytes).hexdigest()
+        else:
+            # Local dev without R2: derive hash from the storage path so the
+            # poster row still gets a stable unique key.
+            content_hash = hashlib.sha256(draft.primary_media_path.encode()).hexdigest()
 
         metadata = self._build_ingestion_metadata(data, draft.user_email)
         duplicate = await self._dedupe_service.find_best_match(metadata)
@@ -226,7 +213,7 @@ class PublishService:
             media_rows = await conn.fetch(
                 """
                 SELECT id, draft_id, media_type, storage_path, preview_path,
-                       sort_order, is_primary, width, height, duration_seconds
+                       sort_order, is_primary
                 FROM poster_draft_media
                 WHERE draft_id = $1
                 ORDER BY is_primary DESC, sort_order ASC, created_at ASC
@@ -289,40 +276,6 @@ class PublishService:
         except Exception as exc:  # noqa: BLE001
             logger.warning("Failed to download draft media bytes for %s: %s", storage_path, exc)
             return None
-
-    async def _run_safety_checks(
-        self,
-        data: EventDraftData,
-        image_bytes: bytes | None,
-    ) -> None:
-        text_task = asyncio.create_task(self._safety_moderator.check_text(data))
-        image_task: asyncio.Task[SafetyVerdict] | None = None
-        if image_bytes:
-            image_task = asyncio.create_task(self._nsfw_checker.check(image_bytes))
-
-        text_verdict = await text_task
-        image_verdict: SafetyVerdict | None = None
-        if image_task is not None:
-            image_verdict = await image_task
-
-        if not text_verdict.is_safe:
-            raise SafetyRejectedError(
-                "Event text failed safety moderation",
-                details={
-                    "field": "text",
-                    "reason": text_verdict.reason or "unsafe",
-                    "explanation": text_verdict.details or "",
-                },
-            )
-        if image_verdict is not None and not image_verdict.is_safe:
-            raise SafetyRejectedError(
-                "Poster image failed safety moderation",
-                details={
-                    "field": "image",
-                    "reason": image_verdict.reason or "unsafe",
-                    "explanation": image_verdict.details or "",
-                },
-            )
 
     @staticmethod
     def _build_ingestion_metadata(

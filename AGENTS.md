@@ -6,7 +6,7 @@
 - Core domains: unified public runtime (`services/public-runtime`), MCP read-only tooling (`src/local_pulse/mcp`), ingestion runtime (`src/local_pulse/ingestion`), shared Python domains (`src/local_pulse/*`), and infrastructure (`platform/infra`).
 - Shared cross-app UI styles and SolidUI import entrypoints live under `libs/web/design-system` (consumed by `services/public-runtime`).
 - Canonical shared font assets live under `libs/web/design-system/assets/fonts`; runtime styles should reference that source of truth.
-- MCP is read-only. Event submission goes through the `localpulse` CLI (`localpulse ingest event.json poster.jpg`) or the webapp Create-draft form. Both paths POST to `/api/drafts/{id}/publish`, which runs `PublishService` synchronously (text moderation + NSFW image check + metadata-first dedupe + insert).
+- MCP is read-only. Event submission goes through the `localpulse` CLI (`localpulse ingest event.json poster.jpg`) or the webapp Create-draft form. Both paths POST to `/api/drafts/{id}/publish`, which runs `PublishService` synchronously (metadata-first dedupe + insert).
 
 ## Critical guardrails
 
@@ -14,7 +14,7 @@
 - Do not hardcode location/language/event-specific business logic; keep behavior general-purpose and model-driven where needed.
 - Dedupe is metadata-first in ingestion (`StructuredDedupeService`); do not reintroduce model-service or embedding-runtime dependencies.
 - Runtime topology is **one** app container (`frontend` unified public runtime). The legacy `queue-worker` / `enrichment-worker` was decommissioned in Phase 4 of the "remove enrichment pipeline" refactor. Do not reintroduce a separate enrichment service — `PublishService` runs synchronously inside the frontend container.
-- Do not reintroduce vision/copywriter/scrapers/entity-enrichment/ABSURD code. The publish path is intentionally narrow: validate user JSON → safety LLM (text + NSFW image) → dedupe → insert → search blob → return event URL.
+- Do not reintroduce vision/copywriter/scrapers/entity-enrichment/ABSURD code. The publish path is intentionally narrow: validate user JSON → dedupe → insert → search blob → return event URL.
 - Boundary rule: shared domain logic belongs in `src/local_pulse/*`; `services/*` should stay as runtime adapters/entrypoints.
 - MCP clients must target the production endpoint `https://localpulse.nl/mcp`; there is no staging environment. Legacy `mcp-service-*.run.app` URLs are retired.
 - Ignore unrelated working tree changes outside the current task.

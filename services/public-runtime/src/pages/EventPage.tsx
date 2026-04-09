@@ -961,12 +961,7 @@ function EventPage() {
             <div style={{ display: "flex", "flex-direction": "column", gap: "16px", "flex-shrink": "0" }}>
               <div
                 class="event-page-poster"
-                style={{ position: "relative", cursor: "pointer" }}
-                onClick={() => {
-                  const primary = editSession.isEditing() ? editPrimaryMedia() : null;
-                  const src = primary?.src ?? posterMedia()[0]?.media_url ?? posterUrl();
-                  if (src) lightbox.openLightbox(src);
-                }}
+                style={{ position: "relative" }}
               >
                 <Show
                   when={detail()}

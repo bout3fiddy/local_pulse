@@ -23,9 +23,7 @@ from local_pulse.ingestion.core.publish_service import (
     DuplicateEventError,
     InvalidEventDataError,
     PublishService,
-    SafetyRejectedError,
 )
-from local_pulse.ingestion.core.safety_moderator import SafetyVerdict
 
 
 def _draft_data() -> dict[str, Any]:
@@ -141,18 +139,6 @@ class _FakeStorage:
         return self._payload
 
 
-def _safe_moderator() -> Any:
-    moderator = MagicMock()
-    moderator.check_text = AsyncMock(return_value=SafetyVerdict.safe())
-    return moderator
-
-
-def _safe_nsfw() -> Any:
-    checker = MagicMock()
-    checker.check = AsyncMock(return_value=SafetyVerdict.safe())
-    return checker
-
-
 def _no_dedupe() -> Any:
     service = MagicMock()
     service.find_best_match = AsyncMock(return_value=None)
@@ -174,8 +160,6 @@ async def test_publish_happy_path_returns_event_url() -> None:
     service = PublishService(
         db_pool=_FakePool(conn),  # type: ignore[arg-type]
         storage=_FakeStorage(),
-        safety_moderator=_safe_moderator(),
-        nsfw_checker=_safe_nsfw(),
         dedupe_service=_no_dedupe(),
     )
 
@@ -192,8 +176,6 @@ async def test_publish_raises_when_draft_missing() -> None:
     service = PublishService(
         db_pool=_FakePool(conn),  # type: ignore[arg-type]
         storage=_FakeStorage(),
-        safety_moderator=_safe_moderator(),
-        nsfw_checker=_safe_nsfw(),
         dedupe_service=_no_dedupe(),
     )
     with pytest.raises(DraftNotFoundError):
@@ -215,65 +197,10 @@ async def test_publish_raises_invalid_event_data_on_schema_failure() -> None:
     service = PublishService(
         db_pool=_FakePool(conn),  # type: ignore[arg-type]
         storage=_FakeStorage(),
-        safety_moderator=_safe_moderator(),
-        nsfw_checker=_safe_nsfw(),
         dedupe_service=_no_dedupe(),
     )
     with pytest.raises(InvalidEventDataError):
         await service.publish(draft_id=draft_id, user_email="user@example.com")
-
-
-@pytest.mark.asyncio
-async def test_publish_raises_when_text_safety_fails() -> None:
-    draft_id = uuid4()
-    conn = _FakeConnection(
-        draft_row={
-            "id": draft_id,
-            "user_email": "user@example.com",
-            "event_data": _draft_data(),
-        },
-        media_rows=[_media_row()],
-    )
-    moderator = MagicMock()
-    moderator.check_text = AsyncMock(
-        return_value=SafetyVerdict.unsafe("hate_speech", "slurs"),
-    )
-    service = PublishService(
-        db_pool=_FakePool(conn),  # type: ignore[arg-type]
-        storage=_FakeStorage(),
-        safety_moderator=moderator,
-        nsfw_checker=_safe_nsfw(),
-        dedupe_service=_no_dedupe(),
-    )
-    with pytest.raises(SafetyRejectedError) as exc_info:
-        await service.publish(draft_id=draft_id, user_email="user@example.com")
-    assert exc_info.value.details["field"] == "text"
-    assert exc_info.value.details["reason"] == "hate_speech"
-
-
-@pytest.mark.asyncio
-async def test_publish_raises_when_image_safety_fails() -> None:
-    draft_id = uuid4()
-    conn = _FakeConnection(
-        draft_row={
-            "id": draft_id,
-            "user_email": "user@example.com",
-            "event_data": _draft_data(),
-        },
-        media_rows=[_media_row()],
-    )
-    nsfw = MagicMock()
-    nsfw.check = AsyncMock(return_value=SafetyVerdict.unsafe("explicit_content", "nudity"))
-    service = PublishService(
-        db_pool=_FakePool(conn),  # type: ignore[arg-type]
-        storage=_FakeStorage(),
-        safety_moderator=_safe_moderator(),
-        nsfw_checker=nsfw,
-        dedupe_service=_no_dedupe(),
-    )
-    with pytest.raises(SafetyRejectedError) as exc_info:
-        await service.publish(draft_id=draft_id, user_email="user@example.com")
-    assert exc_info.value.details["field"] == "image"
 
 
 @pytest.mark.asyncio
@@ -295,8 +222,6 @@ async def test_publish_raises_when_dedupe_finds_match() -> None:
     service = PublishService(
         db_pool=_FakePool(conn),  # type: ignore[arg-type]
         storage=_FakeStorage(),
-        safety_moderator=_safe_moderator(),
-        nsfw_checker=_safe_nsfw(),
         dedupe_service=dedupe,
     )
     with pytest.raises(DuplicateEventError) as exc_info:
@@ -319,8 +244,6 @@ async def test_publish_handles_event_data_as_json_string() -> None:
     service = PublishService(
         db_pool=_FakePool(conn),  # type: ignore[arg-type]
         storage=_FakeStorage(),
-        safety_moderator=_safe_moderator(),
-        nsfw_checker=_safe_nsfw(),
         dedupe_service=_no_dedupe(),
     )
     result = await service.publish(draft_id=draft_id, user_email="user@example.com")

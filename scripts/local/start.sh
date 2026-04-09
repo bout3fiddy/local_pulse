@@ -303,7 +303,7 @@ fi
 # No queue worker: publishing runs synchronously inside the API backend.
 
 echo -e "${YELLOW}Starting API backend...${NC}"
-uv run "${API_UV_EXTRA_ARGS[@]}" python -m uvicorn local_pulse.public_runtime.main:app --reload --host 0.0.0.0 --port 8000 2>&1 | prefix_logs "API" "$YELLOW" &
+uv run ${API_UV_EXTRA_ARGS[@]+"${API_UV_EXTRA_ARGS[@]}"} python -m uvicorn local_pulse.public_runtime.main:app --reload --host 0.0.0.0 --port 8000 2>&1 | prefix_logs "API" "$YELLOW" &
 API_PID=$!
 sleep 2
 

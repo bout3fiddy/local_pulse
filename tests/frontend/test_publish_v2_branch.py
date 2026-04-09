@@ -19,7 +19,6 @@ os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 from local_pulse.ingestion.core.publish_service import (
     DraftNotFoundError,
     PublishResult,
-    SafetyRejectedError,
 )
 from local_pulse.public_runtime.api.draft_routes import publish_draft
 
@@ -113,30 +112,3 @@ async def test_publish_draft_v2_returns_404_when_draft_missing() -> None:
 
     assert exc_info.value.status_code == 404
     assert exc_info.value.detail["error"] == "draft_not_found"
-
-
-@pytest.mark.asyncio
-async def test_publish_draft_v2_returns_400_when_safety_rejects() -> None:
-    draft_id = uuid4()
-    fake_service = MagicMock()
-    fake_service.publish = AsyncMock(
-        side_effect=SafetyRejectedError(
-            "Event text failed safety moderation",
-            details={"field": "text", "reason": "hate_speech", "explanation": "slurs"},
-        ),
-    )
-
-    with (
-        patch("local_pulse.public_runtime.api.draft_routes.settings.publish_v2_enabled", True),
-        patch(
-            "local_pulse.public_runtime.api.draft_routes.PublishService",
-            return_value=fake_service,
-        ),
-        patch("local_pulse.public_runtime.api.draft_routes.db.pool", MagicMock()),
-    ):
-        with pytest.raises(HTTPException) as exc_info:
-            await publish_draft(draft_id=draft_id, user=_user())
-
-    assert exc_info.value.status_code == 400
-    assert exc_info.value.detail["error"] == "safety_rejected"
-    assert exc_info.value.detail["details"]["field"] == "text"
