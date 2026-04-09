@@ -44,6 +44,7 @@ import CalendarModal from "@/components/CalendarModal";
 import LikeButton from "@/components/LikeButton";
 import { AutocompleteInput, type AutocompleteSuggestion, ErrorMessage, Spinner } from "@/components/ui";
 import { showError, showSuccess } from "@/lib/toast/runtime";
+import { clearEventListCache } from "@/lib/cache/eventListCache";
 import { checkCanEdit, fetchVenueSuggestions, type VenueSuggestion } from "@/lib/api";
 import {
   normalizeRichTextParagraph,
@@ -633,6 +634,7 @@ function EventPage() {
       onSaveSuccess: async () => {
         resetEditState();
         setSkipCache(true);
+        clearEventListCache();
         await refetchDetail();
       },
       navigate,
