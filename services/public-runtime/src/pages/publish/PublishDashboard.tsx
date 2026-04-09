@@ -1,5 +1,4 @@
 import { useNavigate } from '@solidjs/router';
-import { useMobile } from '@/hooks/useMobile';
 import { Header, Footer } from '@/components/layout';
 import { Button } from '@/components/ui';
 import AuthGuard from '@/components/publish/AuthGuard';
@@ -9,7 +8,6 @@ import { usePublishDashboard } from './usePublishDashboard';
 
 function PublishDashboard() {
   const navigate = useNavigate();
-  const isMobile = useMobile();
   const dashboard = usePublishDashboard();
 
   const handleDelete = (id: string) => {
@@ -39,9 +37,10 @@ function PublishDashboard() {
             onClick={() => void navigate('/publish/new')}
           >
             <svg class="size-[13px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
             </svg>
-            {isMobile() ? 'Upload' : 'Upload Posters'}
+            Create draft
           </Button>
         </div>
 

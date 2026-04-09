@@ -81,6 +81,12 @@ class PatchEventRequest(BaseModel):
     lineup_text: str | None = Field(None, max_length=5000)
     embed_urls: list[dict[str, Any]] | None = None
 
+    # New canonical fields (matching EventDraftData)
+    venue_name: str | None = Field(None, max_length=200)
+    performers: list[str] | None = None
+    tags: list[str] | None = None
+    event_datetime_ranges: list[dict[str, Any]] | None = None
+
     @field_validator("event_datetime")
     @classmethod
     def validate_event_datetime(cls, value: str | None) -> str | None:
@@ -636,10 +642,21 @@ async def patch_event(
         if patch.get("event_datetime") == "":
             patch["event_datetime"] = None
 
+        # event_datetime_ranges → derive event_datetime + event_datetimes from ranges
+        if "event_datetime_ranges" in patch:
+            ranges = patch["event_datetime_ranges"] or []
+            starts = [r["start"] for r in ranges if r.get("start")]
+            patch["event_datetimes"] = starts if starts else None
+            patch["event_datetime"] = starts[0] if starts else None
+
         # event_datetimes takes precedence — derive event_datetime from it
-        if "event_datetimes" in patch:
+        elif "event_datetimes" in patch:
             dts = patch["event_datetimes"] or []
             patch["event_datetime"] = dts[0] if dts else None
+
+        # tags → sync to atmosphere_tags for backward compatibility
+        if "tags" in patch:
+            patch["atmosphere_tags"] = patch["tags"]
 
         if not patch:
             raise HTTPException(status_code=400, detail="No fields to update")
@@ -672,9 +689,15 @@ async def patch_event(
                     "genre_tags",
                     "vibe_tags",
                     "type_tags",
+                    "performers",
+                    "tags",
                 )
             }
-            event_json_fields = {k: v for k, v in patch.items() if k in ("embed_urls", "pricing")}
+            event_json_fields = {
+                k: v
+                for k, v in patch.items()
+                if k in ("embed_urls", "pricing", "event_datetime_ranges")
+            }
             # Fields that need SQL type casts
             event_cast_fields = {
                 "event_datetime": "::timestamptz",
@@ -735,6 +758,7 @@ async def patch_event(
                 "description": "description",
                 "event_datetime": "event_datetime",
                 "location": "venue_address",
+                "venue_name": "venue_name",
                 "ticketing_url": "ticketing_url",
                 "overall_theme": "overall_theme",
                 "venue_city": "venue_city",
