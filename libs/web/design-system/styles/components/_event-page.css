@@ -245,6 +245,7 @@
     font-weight: 400;
   }
 
+
   /* Tags */
   .event-page-tags {
     display: flex;
@@ -1268,4 +1269,33 @@
     color: var(--color-fg-tertiary);
   }
 
+}
+
+/* Venue autocomplete input — unlayered to override Tailwind utilities from Input component */
+.event-page-venue-row .event-page-venue-input {
+  font-family: 'Chivo', var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16px;
+  color: #262626;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid rgba(31, 24, 20, 0.15);
+  border-radius: 0;
+  padding: 4px 0;
+  outline: none;
+  box-shadow: none;
+  transition: border-color 0.15s ease;
+}
+
+.event-page-venue-row .event-page-venue-input:focus,
+.event-page-venue-row .event-page-venue-input:focus-visible {
+  border-bottom-color: rgba(139, 69, 19, 0.5);
+  outline: none;
+  box-shadow: none;
+}
+
+.event-page-venue-row .event-page-venue-input::placeholder {
+  color: rgba(31, 24, 20, 0.28);
+  font-weight: 400;
 }

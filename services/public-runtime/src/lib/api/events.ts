@@ -97,6 +97,7 @@ export interface EventPatchPayload {
   is_postponed?: boolean;
   atmosphere_tags?: string[];
   overall_theme?: string;
+  venue_name?: string | null;
   venue_city?: string;
   genre_tags?: string[];
   vibe_tags?: string[];

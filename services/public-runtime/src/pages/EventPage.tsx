@@ -42,9 +42,9 @@ import PosterMediaGallery from "@/components/PosterMediaGallery";
 import { shareEventLink } from "@/utils/share";
 import CalendarModal from "@/components/CalendarModal";
 import LikeButton from "@/components/LikeButton";
-import { ErrorMessage, Spinner } from "@/components/ui";
+import { AutocompleteInput, type AutocompleteSuggestion, ErrorMessage, Spinner } from "@/components/ui";
 import { showError, showSuccess } from "@/lib/toast/runtime";
-import { checkCanEdit } from "@/lib/api";
+import { checkCanEdit, fetchVenueSuggestions, type VenueSuggestion } from "@/lib/api";
 import {
   normalizeRichTextParagraph,
   renderInlineMarkdown,
@@ -374,6 +374,30 @@ function handlePlainTextDrop(e: DragEvent) {
   }
 }
 
+// ---- Venue autocomplete helpers ----
+
+function buildVenueSuggestion(s: VenueSuggestion): AutocompleteSuggestion {
+  const name = s.name?.trim() ?? "";
+  const address = s.address?.trim() ?? "";
+  const title = name || address || s.label;
+  const subtitle = name && address ? address : undefined;
+  return {
+    value: name || address || s.label,
+    title,
+    subtitle,
+    placeId: s.place_id ?? undefined,
+    mapsUrl: s.google_maps_uri ?? undefined,
+  };
+}
+
+async function fetchVenueAutocompleteSuggestions(query: string): Promise<AutocompleteSuggestion[]> {
+  try {
+    const results = await fetchVenueSuggestions(query);
+    return results.map(buildVenueSuggestion);
+  } catch {
+    return [];
+  }
+}
 
 // ---- Similar Event Row ----
 
@@ -1267,32 +1291,62 @@ function EventPage() {
                   <div class="event-page-venue-row">
                     <LocationIcon class="event-page-venue-icon" />
                     <Show
-                      when={venueMapsUrl()}
+                      when={editSession.isEditing()}
                       fallback={
-                        <>
-                          <span class="event-page-venue-name">
-                            {venueName()}
-                          </span>
+                        <Show
+                          when={venueMapsUrl()}
+                          fallback={
+                            <>
+                              <span class="event-page-venue-name">
+                                {venueName()}
+                              </span>
+                              <Show when={venueCity()}>
+                                <span>·</span>
+                                <span class="event-page-venue-city">
+                                  {venueCity()}
+                                </span>
+                              </Show>
+                            </>
+                          }
+                        >
+                          <a
+                            href={venueMapsUrl()!}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <span class="event-page-venue-name">{venueName()}</span>
+                          </a>
                           <Show when={venueCity()}>
-                            <span>·</span>
                             <span class="event-page-venue-city">
-                              {venueCity()}
+                              · {venueCity()}
                             </span>
                           </Show>
-                        </>
+                        </Show>
                       }
                     >
-                      <a
-                        href={venueMapsUrl()!}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <span class="event-page-venue-name">{venueName()}</span>
-                      </a>
+                      <AutocompleteInput
+                        value={venueName() ?? ""}
+                        onValueChange={(value) =>
+                          editSession.updateDraft("venue_name", value || null)
+                        }
+                        onSelectSuggestion={(s) => {
+                          const suggestionTitle = (s.title ?? s.value).trim();
+                          const subtitle = s.subtitle?.trim() ?? "";
+                          const cityCandidate = subtitle.split(",").slice(-2, -1)[0]?.trim();
+                          editSession.updateDraft(
+                            "venue_name",
+                            suggestionTitle || s.value,
+                          );
+                          if (cityCandidate) {
+                            editSession.updateDraft("venue_city", cityCandidate);
+                          }
+                        }}
+                        fetchSuggestions={fetchVenueAutocompleteSuggestions}
+                        placeholder="Venue name"
+                        class="event-page-venue-input"
+                      />
                       <Show when={venueCity()}>
-                        <span class="event-page-venue-city">
-                          · {venueCity()}
-                        </span>
+                        <span class="event-page-venue-city">{venueCity()}</span>
                       </Show>
                     </Show>
                   </div>
@@ -1678,17 +1732,42 @@ function EventPage() {
             </Show>
 
             {/* Program */}
-            <Show when={detail()?.event.lineup_text || (detail()?.event.performers?.length ?? 0) > 0}>
+            <Show when={detail()?.event.lineup_text || (detail()?.event.performers?.length ?? 0) > 0 || editSession.isEditing()}>
               <div class="event-page-section">
                 <span class="event-page-section-label">Program</span>
-                <div class="event-page-section-body">
-                  <p
-                    innerHTML={renderInlineMarkdown(
-                      detail()?.event.lineup_text ??
-                        `Featuring ${(detail()?.event.performers ?? []).join(", ")}${venueName() ? ` at ${venueName()}.` : "."}`,
-                    )}
-                  />
-                </div>
+                <Show
+                  when={editSession.isEditing()}
+                  fallback={
+                    <div class="event-page-section-body">
+                      <p
+                        innerHTML={renderInlineMarkdown(
+                          detail()?.event.lineup_text ??
+                            `Featuring ${(detail()?.event.performers ?? []).join(", ")}${venueName() ? ` at ${venueName()}.` : "."}`,
+                        )}
+                      />
+                    </div>
+                  }
+                >
+                  <div class="event-page-section-body event-page-about-prose">
+                    <div
+                      ref={(el) => {
+                        el.innerText = detail()?.event.lineup_text ?? "";
+                      }}
+                      class="event-page-about-editor event-page-editable"
+                      contentEditable={true}
+                      data-placeholder="Add performers and lineup details..."
+                      onPaste={handlePlainTextPaste}
+                      onDrop={handlePlainTextDrop}
+                      onBlur={(e) => {
+                        const text = e.currentTarget.innerText.trim();
+                        editSession.updateDraft(
+                          "lineup_text",
+                          text || "",
+                        );
+                      }}
+                    />
+                  </div>
+                </Show>
               </div>
             </Show>
 

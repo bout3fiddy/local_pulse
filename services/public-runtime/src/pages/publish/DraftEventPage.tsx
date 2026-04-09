@@ -426,9 +426,12 @@ function DraftEventPage() {
                     });
                   }}
                   fetchSuggestions={fetchSuggestions}
-                  placeholder="Venue name · City"
+                  placeholder="Venue name"
                   class="event-page-venue-input"
                 />
+                <Show when={flow.eventData.venue_city}>
+                  <span class="event-page-venue-city">{flow.eventData.venue_city}</span>
+                </Show>
               </div>
 
               {/* Event type */}
