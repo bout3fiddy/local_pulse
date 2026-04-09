@@ -1,7 +1,9 @@
 import {
   Show,
   For,
+  createEffect,
   createSignal,
+  onCleanup,
 } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import { Header, Footer } from '@/components/layout';
@@ -155,27 +157,68 @@ function DraftEventPage() {
   const flow = useCreateDraftState();
 
   const [addingTag, setAddingTag] = createSignal(false);
-  const [cropMediaId, setCropMediaId] = createSignal<string | null>(null);
   const [showCropDialog, setShowCropDialog] = createSignal(false);
+  const [pendingCropFiles, setPendingCropFiles] = createSignal<File[]>([]);
+  const [pendingCropUrl, setPendingCropUrl] = createSignal('');
+  const [lightboxSrc, setLightboxSrc] = createSignal<string | null>(null);
+  const [lightboxClosing, setLightboxClosing] = createSignal(false);
 
-  const cropImageUrl = () => {
-    const id = cropMediaId();
-    if (!id) return '';
-    const media = flow.mediaState().media.find((m) => m.id === id);
-    return media?.previewUrl ?? '';
+  const cropImageUrl = () => pendingCropUrl();
+
+  // Lightbox open/close
+  const openLightbox = (src: string) => setLightboxSrc(src);
+  const closeLightbox = () => {
+    setLightboxClosing(true);
+    setTimeout(() => {
+      setLightboxClosing(false);
+      setLightboxSrc(null);
+    }, 250);
   };
 
-  const handleCropRequest = (mediaId: string) => {
-    setCropMediaId(mediaId);
-    setShowCropDialog(true);
+  createEffect(() => {
+    if (!lightboxSrc()) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeLightbox();
+    };
+    document.addEventListener('keydown', onKey);
+    onCleanup(() => document.removeEventListener('keydown', onKey));
+  });
+
+  // Intercept file additions: route images through crop dialog first
+  const handleFilesWithCrop = (files: File[]) => {
+    const videos = files.filter((f) => f.type.startsWith('video/'));
+    const images = files.filter((f) => f.type.startsWith('image/'));
+
+    if (videos.length > 0) flow.handleFilesAdded(videos);
+
+    if (images.length > 0) {
+      setPendingCropFiles(images);
+      const url = URL.createObjectURL(images[0]);
+      setPendingCropUrl(url);
+      setShowCropDialog(true);
+    }
   };
 
-  const handleCropApplied = (blob: Blob) => {
-    const id = cropMediaId();
-    if (!id) return;
-    const oldItem = flow.mediaState().media.find((m) => m.id === id);
-    const file = new File([blob], oldItem?.file?.name ?? 'crop.jpg', { type: blob.type });
-    flow.handleReplaceMedia(id, file);
+  const handleCropApplied = (cropData: import('@/components/UploadModal/types').CropData) => {
+    // Add the original file (uncropped) with crop coordinates
+    const pending = pendingCropFiles();
+    const currentFile = pending[0];
+    if (currentFile) {
+      flow.handleFilesAdded([currentFile], cropData);
+    }
+    URL.revokeObjectURL(pendingCropUrl());
+
+    const remaining = pending.slice(1);
+    if (remaining.length > 0) {
+      // Open crop dialog for next image in queue
+      setPendingCropFiles(remaining);
+      const url = URL.createObjectURL(remaining[0]);
+      setPendingCropUrl(url);
+      requestAnimationFrame(() => setShowCropDialog(true));
+    } else {
+      setPendingCropFiles([]);
+      setPendingCropUrl('');
+    }
   };
 
   // ---- DateTime helpers ----
@@ -221,11 +264,32 @@ function DraftEventPage() {
     });
   };
 
-  // Primary media preview URL for poster area
-  const primaryPreview = () => {
+  // Primary media for poster area
+  const primaryMedia = () => {
     const media = flow.mediaState().media;
-    const primary = media.find((m) => m.isPrimary) ?? media[0];
-    return primary?.previewUrl ?? null;
+    return media.find((m) => m.isPrimary) ?? media[0] ?? null;
+  };
+  const primaryPreview = () => primaryMedia()?.previewUrl ?? null;
+
+  // Build CSS for crop framing (poster has overflow:clip)
+  const cropStyle = (): Record<string, string> => {
+    const media = primaryMedia();
+    const crop = media?.cropData;
+    if (!crop) return { width: '100%', height: '100%', 'object-fit': 'cover' };
+
+    // Scale image so the crop region fills the container
+    const wPct = (crop.naturalWidth / crop.width) * 100;
+    const hPct = (crop.naturalHeight / crop.height) * 100;
+    const xPct = (crop.x / crop.width) * 100;
+    const yPct = (crop.y / crop.height) * 100;
+
+    return {
+      position: 'absolute',
+      width: `${wPct}%`,
+      height: `${hPct}%`,
+      left: `${-xPct}%`,
+      top: `${-yPct}%`,
+    };
   };
 
   return (
@@ -240,32 +304,54 @@ function DraftEventPage() {
         <div class="event-page-hero">
           <div class="event-page-bound event-page-hero-inner">
             {/* Poster column */}
-            <div class="event-page-poster" style={{ position: 'relative' }}>
-              <Show
-                when={flow.mediaState().media.length > 0}
-                fallback={
-                  <DropZone
-                    onAddFiles={flow.handleFilesAdded}
-                    hasMedia={false}
-                  />
-                }
+            <div style={{ display: 'flex', 'flex-direction': 'column', gap: '16px', 'flex-shrink': '0' }}>
+              <div
+                class="event-page-poster"
+                style={{ position: 'relative', cursor: primaryPreview() ? 'pointer' : undefined }}
+                onClick={() => {
+                  const src = primaryPreview();
+                  if (src) openLightbox(src);
+                }}
               >
-                <Show when={primaryPreview()}>
-                  <img
-                    src={primaryPreview()!}
-                    alt="Event poster"
-                    style={{ width: '100%', height: '100%', 'object-fit': 'cover' }}
-                  />
+                <Show
+                  when={flow.mediaState().media.length > 0}
+                  fallback={
+                    <DropZone
+                      onAddFiles={handleFilesWithCrop}
+                      hasMedia={false}
+                    />
+                  }
+                >
+                  <Show when={primaryPreview()}>
+                    <Show
+                      when={primaryMedia()?.mediaType === 'video'}
+                      fallback={
+                        <img
+                          src={primaryPreview()!}
+                          alt="Event poster"
+                          style={cropStyle()}
+                        />
+                      }
+                    >
+                      <video
+                        src={primaryPreview()!}
+                        style={{ width: '100%', height: '100%', 'object-fit': 'cover' }}
+                        muted
+                        autoplay
+                        loop
+                        playsinline
+                      />
+                    </Show>
+                  </Show>
                 </Show>
-              </Show>
+              </div>
               <Show when={flow.mediaState().media.length > 0}>
                 <MediaThumbnailGallery
                   media={flow.mediaState().media}
                   onSetPrimary={flow.handleSetPrimary}
                   onRemove={flow.handleRemoveMedia}
-                  onAddFiles={flow.handleFilesAdded}
+                  onAddFiles={handleFilesWithCrop}
                   onReplace={flow.handleReplaceMedia}
-                  onCrop={handleCropRequest}
                 />
               </Show>
             </div>
@@ -650,6 +736,36 @@ function DraftEventPage() {
         />
 
         <Footer />
+
+        {/* Full-size media lightbox */}
+        <Show when={lightboxSrc()}>
+          {(src) => (
+            <div
+              class={`image-lightbox${lightboxClosing() ? ' image-lightbox--closing' : ''}`}
+              onClick={closeLightbox}
+            >
+              <Show
+                when={primaryMedia()?.mediaType === 'video'}
+                fallback={
+                  <img
+                    src={src()}
+                    alt="Full-size poster"
+                    class={`image-lightbox-img${lightboxClosing() ? ' image-lightbox-img--closing' : ''}`}
+                  />
+                }
+              >
+                <video
+                  src={src()}
+                  class={`image-lightbox-img${lightboxClosing() ? ' image-lightbox-img--closing' : ''}`}
+                  controls
+                  autoplay
+                  playsinline
+                  onClick={(e) => e.stopPropagation()}
+                />
+              </Show>
+            </div>
+          )}
+        </Show>
       </div>
     </AuthGuard>
   );

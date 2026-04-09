@@ -1,7 +1,7 @@
-import { createSignal, onCleanup, Show } from 'solid-js';
+import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js';
 import ModalShell from '@/components/ui/ModalShell';
-import { Button } from '@/components/ui';
 import { showError } from '@/lib/toast/runtime';
+import type { CropData } from '@/components/UploadModal/types';
 
 type CropperType = import('cropperjs').default;
 
@@ -9,7 +9,7 @@ interface CropDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   imageUrl: string;
-  onCropApplied: (blob: Blob) => void;
+  onCropApplied: (cropData: CropData) => void;
 }
 
 const POSTER_ASPECT_RATIO = 2 / 3;
@@ -19,7 +19,6 @@ function CropDialog(props: CropDialogProps) {
   let cropper: CropperType | undefined;
   let cancelled = false;
 
-  const [processing, setProcessing] = createSignal(false);
   const [ready, setReady] = createSignal(false);
 
   onCleanup(() => {
@@ -30,8 +29,8 @@ function CropDialog(props: CropDialogProps) {
     }
   });
 
-  const initCropper = async () => {
-    if (!imageRef || cropper) return;
+  const initCropper = async (img: HTMLImageElement) => {
+    if (cropper) return;
 
     try {
       const [{ default: Cropper }] = await Promise.all([
@@ -39,9 +38,9 @@ function CropDialog(props: CropDialogProps) {
         import('cropperjs/dist/cropper.css'),
       ]);
 
-      if (cancelled || !imageRef) return;
+      if (cancelled || !img) return;
 
-      cropper = new Cropper(imageRef, {
+      cropper = new Cropper(img, {
         aspectRatio: POSTER_ASPECT_RATIO,
         viewMode: 1,
         dragMode: 'move',
@@ -71,37 +70,21 @@ function CropDialog(props: CropDialogProps) {
     setReady(false);
   };
 
-  const handleApply = async () => {
-    if (!cropper) return;
-    setProcessing(true);
+  const handleApply = () => {
+    if (!cropper || !imageRef) return;
 
-    try {
-      const canvas = cropper.getCroppedCanvas({
-        maxWidth: 2000,
-        maxHeight: 3000,
-        imageSmoothingEnabled: true,
-        imageSmoothingQuality: 'high',
-      });
+    const data = cropper.getData(true);
+    const imageData = cropper.getImageData();
 
-      const blob = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob(
-          (b) => (b ? resolve(b) : reject(new Error('Failed to create cropped image'))),
-          'image/jpeg',
-          0.9,
-        );
-      });
-
-      // Free the canvas pixel buffer immediately
-      canvas.width = 0;
-      canvas.height = 0;
-
-      props.onCropApplied(blob);
-      props.onOpenChange(false);
-    } catch {
-      showError('Failed to apply crop');
-    } finally {
-      setProcessing(false);
-    }
+    props.onCropApplied({
+      x: data.x,
+      y: data.y,
+      width: data.width,
+      height: data.height,
+      naturalWidth: imageData.naturalWidth,
+      naturalHeight: imageData.naturalHeight,
+    });
+    props.onOpenChange(false);
   };
 
   const handleClose = () => {
@@ -109,54 +92,82 @@ function CropDialog(props: CropDialogProps) {
     props.onOpenChange(false);
   };
 
-  const handleOpenChange = (open: boolean) => {
-    if (open) {
-      cancelled = false;
-      // Defer init so the image element is mounted
-      requestAnimationFrame(() => void initCropper());
-    } else {
-      destroyCropper();
-    }
-    props.onOpenChange(open);
-  };
+  // Clean up cropper when dialog closes
+  createEffect(
+    on(
+      () => props.open,
+      (open) => {
+        if (!open) {
+          destroyCropper();
+        } else {
+          cancelled = false;
+        }
+      },
+    ),
+  );
 
   return (
     <ModalShell
       open={props.open}
-      onOpenChange={handleOpenChange}
-      contentClass="modal-content max-w-2xl w-full"
-      overlayClass="modal-overlay modal-overlay--dark"
+      onOpenChange={(open) => {
+        if (!open) handleClose();
+      }}
+      overlayClass="modal-overlay"
+      overlayProps={{ onClick: handleClose }}
+      contentClass="modal-content avatar-crop-dialog"
+      contentProps={{
+        'aria-label': 'Crop poster image',
+        onKeyDown: (event: KeyboardEvent) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            handleClose();
+          }
+        },
+      }}
     >
-      <div class="flex flex-col gap-4 p-6">
-        <h2 class="text-lg font-semibold text-[#1F1814] font-sans">Crop Image</h2>
+      <div class="avatar-crop-header">
+        <div class="avatar-crop-title">Crop Poster</div>
+        <button
+          type="button"
+          class="avatar-crop-close"
+          onClick={handleClose}
+          aria-label="Close"
+        >
+          ×
+        </button>
+      </div>
 
-        <div class="relative bg-[var(--color-bg-secondary)] border border-[#1F181414] rounded-lg overflow-hidden min-h-[300px] max-h-[60vh] flex items-center justify-center">
-          <img
-            ref={imageRef}
-            src={props.imageUrl}
-            alt="Crop preview"
-            class="max-h-full max-w-full object-contain"
-          />
-          <Show when={!ready() && props.open}>
-            <div class="absolute inset-0 flex flex-col items-center justify-center bg-[var(--color-bg-secondary)]/80">
-              <div class="size-6 border-2 border-[var(--color-action-primary)] border-t-transparent rounded-full animate-spin" />
-              <span class="font-mono text-[11px] text-[#857A70] mt-2">Loading cropper...</span>
-            </div>
+      <div class="avatar-crop-body">
+        <div class="avatar-crop-container">
+          <Show when={props.imageUrl}>
+            <img
+              ref={imageRef}
+              src={props.imageUrl}
+              alt="Image to crop"
+              onLoad={() => {
+                if (imageRef) void initCropper(imageRef);
+              }}
+            />
           </Show>
         </div>
+      </div>
 
-        <div class="flex items-center justify-between">
-          <Button variant="ghost" onClick={handleClose}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            onClick={() => void handleApply()}
-            disabled={!ready() || processing()}
-          >
-            {processing() ? 'Applying...' : 'Apply Crop'}
-          </Button>
-        </div>
+      <div class="avatar-crop-footer">
+        <button
+          type="button"
+          class="avatar-crop-btn avatar-crop-btn--ghost"
+          onClick={handleClose}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="avatar-crop-btn skeuo-btn-primary"
+          onClick={handleApply}
+          disabled={!ready()}
+        >
+          Apply Crop
+        </button>
       </div>
     </ModalShell>
   );

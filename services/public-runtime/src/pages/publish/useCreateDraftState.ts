@@ -27,7 +27,7 @@ import {
   revokeMediaPreview,
   syncMediaState,
 } from '@/components/UploadModal/uploadStateUtils';
-import type { UploadMediaItem } from '@/components/UploadModal/types';
+import type { CropData, UploadMediaItem } from '@/components/UploadModal/types';
 import {
   emptyEventDraftData,
   type EventDraftData,
@@ -232,7 +232,7 @@ export function useCreateDraftState() {
 
   // ---- Media handlers ----------------------------------------------------
 
-  const handleFilesAdded = (files: File[]) => {
+  const handleFilesAdded = (files: File[], cropData?: CropData | null) => {
     const current = mediaState();
     const selectionError = validateMediaSelection(
       files,
@@ -250,10 +250,15 @@ export function useCreateDraftState() {
         return;
       }
     }
-    const nextMedia = [
-      ...current.media,
-      ...files.map((file, index) => buildMediaItem(file, current.media.length + index)),
-    ];
+    const newItems = files.map((file, index) => {
+      const item = buildMediaItem(file, current.media.length + index);
+      // Apply crop data to the first file if provided
+      if (index === 0 && cropData) {
+        return { ...item, cropData };
+      }
+      return item;
+    });
+    const nextMedia = [...current.media, ...newItems];
     const { updatedMedia, nextPrimaryId } = syncMediaState(nextMedia, current.primaryMediaId);
     setMediaState({ media: updatedMedia, primaryMediaId: nextPrimaryId });
   };

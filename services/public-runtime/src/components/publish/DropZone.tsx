@@ -66,7 +66,7 @@ function DropZone(props: DropZoneProps) {
           role="button"
           tabIndex={0}
           aria-label="Drop poster media here or click to browse"
-          class="flex flex-col items-center justify-center rounded-[12px] border-2 border-dashed py-12 px-6 gap-4 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-focus-ring)] focus-visible:outline-offset-2"
+          class="flex flex-col items-center justify-center rounded-[12px] border-2 border-dashed px-6 gap-4 cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-focus-ring)] focus-visible:outline-offset-2 h-full"
           classList={{
             'border-[var(--color-accent-cyan)] bg-[var(--color-accent-cyan-10)]': isDragging(),
             'border-[#1F181429] bg-[#1F181405] hover:border-[#1F181452]': !isDragging(),
