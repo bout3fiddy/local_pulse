@@ -431,7 +431,9 @@ import {
 import MediaThumbnailGallery from "@/components/publish/MediaThumbnailGallery";
 import CropDialog from "@/components/publish/CropDialog";
 import DropZone from "@/components/publish/DropZone";
-import type { CropData, UploadMediaItem } from "@/components/UploadModal/types";
+import type { UploadMediaItem } from "@/components/UploadModal/types";
+import { useCropOnAdd } from "@/hooks/useCropOnAdd";
+import { useLightbox } from "@/hooks/useLightbox";
 
 /** Convert useMediaEditState's MediaItem to UploadMediaItem for MediaThumbnailGallery */
 function mediaItemToUpload(m: MediaItem): UploadMediaItem {
@@ -525,14 +527,10 @@ function EventPage() {
   const [showCalendarModal, setShowCalendarModal] = createSignal(false);
   const [fetchError, setFetchError] = createSignal<string | null>(null);
   const [addingTag, setAddingTag] = createSignal(false);
-  const [lightboxSrc, setLightboxSrc] = createSignal<string | null>(null);
-  const [lightboxClosing, setLightboxClosing] = createSignal(false);
+  const lightbox = useLightbox();
   const [draftEmbedUrls, setDraftEmbedUrls] = createSignal<
     Array<{ url: string; platform: string; context?: string }> | null
   >(null);
-  const [showCropDialog, setShowCropDialog] = createSignal(false);
-  const [pendingCropFiles, setPendingCropFiles] = createSignal<File[]>([]);
-  const [pendingCropUrl, setPendingCropUrl] = createSignal("");
   let originalTitleRef = "";
   let originalDescriptionRef = "";
 
@@ -596,31 +594,10 @@ function EventPage() {
     { initialValue: false },
   );
 
-  const openLightbox = (src: string) => setLightboxSrc(src);
-  const closeLightbox = () => {
-    setLightboxClosing(true);
-    setTimeout(() => {
-      setLightboxClosing(false);
-      setLightboxSrc(null);
-    }, 250);
-  };
-
-  createEffect(() => {
-    if (!lightboxSrc()) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeLightbox();
-    };
-    document.addEventListener("keydown", onKey);
-    onCleanup(() => document.removeEventListener("keydown", onKey));
-  });
-
   // Inline edit session (replaces PulseEditor overlay)
   function resetEditState() {
     setDraftEmbedUrls(null);
-    setShowCropDialog(false);
-    setPendingCropFiles([]);
-    if (pendingCropUrl()) URL.revokeObjectURL(pendingCropUrl());
-    setPendingCropUrl("");
+    crop.reset();
   }
 
   const editSession = useEventPageEditSession(
@@ -710,38 +687,10 @@ function EventPage() {
     return items.find((m) => m.is_primary) ?? items[0] ?? null;
   });
 
-  // Crop-on-add flow
-  const handleFilesWithCrop = (files: File[]) => {
-    const videos = files.filter((f) => f.type.startsWith("video/"));
-    const images = files.filter((f) => f.type.startsWith("image/"));
-    for (const v of videos) inlineMedia.addFile(v);
-    if (images.length > 0) {
-      setPendingCropFiles(images);
-      const url = URL.createObjectURL(images[0]);
-      setPendingCropUrl(url);
-      setShowCropDialog(true);
-    }
+  const crop = useCropOnAdd((files) => {
+    for (const f of files) inlineMedia.addFile(f);
     editSession.markDirty();
-  };
-
-  const handleCropApplied = (_cropData: CropData) => {
-    const pending = pendingCropFiles();
-    const currentFile = pending[0];
-    if (currentFile) inlineMedia.addFile(currentFile);
-    URL.revokeObjectURL(pendingCropUrl());
-    editSession.markDirty();
-
-    const remaining = pending.slice(1);
-    if (remaining.length > 0) {
-      setPendingCropFiles(remaining);
-      const url = URL.createObjectURL(remaining[0]);
-      setPendingCropUrl(url);
-      requestAnimationFrame(() => setShowCropDialog(true));
-    } else {
-      setPendingCropFiles([]);
-      setPendingCropUrl("");
-    }
-  };
+  });
   const datetime = createMemo(() => detail()?.event.event_datetime ?? null);
   const datetimes = createMemo(() => detail()?.event.event_datetimes ?? null);
 
@@ -992,7 +941,7 @@ function EventPage() {
                 onClick={() => {
                   const primary = editSession.isEditing() ? editPrimaryMedia() : null;
                   const src = primary?.src ?? posterMedia()[0]?.media_url ?? posterUrl();
-                  if (src) openLightbox(src);
+                  if (src) lightbox.openLightbox(src);
                 }}
               >
                 <Show
@@ -1013,7 +962,7 @@ function EventPage() {
                         showNavigation={true}
                         surface="detail"
                         eagerFirstMedia={true}
-                        onImageClick={openLightbox}
+                        onImageClick={lightbox.openLightbox}
                       />
                     }
                   >
@@ -1021,7 +970,7 @@ function EventPage() {
                       when={editPrimaryMedia()}
                       fallback={
                         <DropZone
-                          onAddFiles={handleFilesWithCrop}
+                          onAddFiles={crop.handleFilesWithCrop}
                           hasMedia={false}
                         />
                       }
@@ -1056,7 +1005,7 @@ function EventPage() {
                   media={inlineMediaItems()}
                   onSetPrimary={(id) => { inlineMedia.setPrimary(id); editSession.markDirty(); }}
                   onRemove={(id) => { inlineMedia.remove(id); editSession.markDirty(); }}
-                  onAddFiles={handleFilesWithCrop}
+                  onAddFiles={crop.handleFilesWithCrop}
                   onReplace={(id, file) => { inlineMedia.replaceItem(id, file); editSession.markDirty(); }}
                 />
               </Show>
@@ -1837,24 +1786,24 @@ function EventPage() {
         />
       </Show>
       <CropDialog
-        open={showCropDialog()}
-        onOpenChange={setShowCropDialog}
-        imageUrl={pendingCropUrl()}
-        onCropApplied={handleCropApplied}
+        open={crop.showCropDialog()}
+        onOpenChange={crop.setShowCropDialog}
+        imageUrl={crop.pendingCropUrl()}
+        onCropApplied={crop.handleCropApplied}
       />
 
       <Footer />
 
-      <Show when={lightboxSrc()}>
+      <Show when={lightbox.lightboxSrc()}>
         {(src) => (
           <div
-            class={`image-lightbox${lightboxClosing() ? " image-lightbox--closing" : ""}`}
-            onClick={closeLightbox}
+            class={`image-lightbox${lightbox.lightboxClosing() ? " image-lightbox--closing" : ""}`}
+            onClick={lightbox.closeLightbox}
           >
             <img
               src={src()}
               alt={title()}
-              class={`image-lightbox-img${lightboxClosing() ? " image-lightbox-img--closing" : ""}`}
+              class={`image-lightbox-img${lightbox.lightboxClosing() ? " image-lightbox-img--closing" : ""}`}
             />
           </div>
         )}

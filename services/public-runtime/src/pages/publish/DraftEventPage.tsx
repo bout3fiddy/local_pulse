@@ -1,9 +1,7 @@
 import {
   Show,
   For,
-  createEffect,
   createSignal,
-  onCleanup,
 } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import { Header, Footer } from '@/components/layout';
@@ -13,6 +11,8 @@ import DropZone from '@/components/publish/DropZone';
 import MediaThumbnailGallery from '@/components/publish/MediaThumbnailGallery';
 import CropDialog from '@/components/publish/CropDialog';
 import { AutocompleteInput, type AutocompleteSuggestion } from '@/components/ui';
+import { useCropOnAdd } from '@/hooks/useCropOnAdd';
+import { useLightbox } from '@/hooks/useLightbox';
 import { fetchVenueSuggestions, type VenueSuggestion } from '@/lib/api';
 import {
   toDatetimeLocalValue,
@@ -157,69 +157,8 @@ function DraftEventPage() {
   const flow = useCreateDraftState();
 
   const [addingTag, setAddingTag] = createSignal(false);
-  const [showCropDialog, setShowCropDialog] = createSignal(false);
-  const [pendingCropFiles, setPendingCropFiles] = createSignal<File[]>([]);
-  const [pendingCropUrl, setPendingCropUrl] = createSignal('');
-  const [lightboxSrc, setLightboxSrc] = createSignal<string | null>(null);
-  const [lightboxClosing, setLightboxClosing] = createSignal(false);
-
-  const cropImageUrl = () => pendingCropUrl();
-
-  // Lightbox open/close
-  const openLightbox = (src: string) => setLightboxSrc(src);
-  const closeLightbox = () => {
-    setLightboxClosing(true);
-    setTimeout(() => {
-      setLightboxClosing(false);
-      setLightboxSrc(null);
-    }, 250);
-  };
-
-  createEffect(() => {
-    if (!lightboxSrc()) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeLightbox();
-    };
-    document.addEventListener('keydown', onKey);
-    onCleanup(() => document.removeEventListener('keydown', onKey));
-  });
-
-  // Intercept file additions: route images through crop dialog first
-  const handleFilesWithCrop = (files: File[]) => {
-    const videos = files.filter((f) => f.type.startsWith('video/'));
-    const images = files.filter((f) => f.type.startsWith('image/'));
-
-    if (videos.length > 0) flow.handleFilesAdded(videos);
-
-    if (images.length > 0) {
-      setPendingCropFiles(images);
-      const url = URL.createObjectURL(images[0]);
-      setPendingCropUrl(url);
-      setShowCropDialog(true);
-    }
-  };
-
-  const handleCropApplied = (cropData: import('@/components/UploadModal/types').CropData) => {
-    // Add the original file (uncropped) with crop coordinates
-    const pending = pendingCropFiles();
-    const currentFile = pending[0];
-    if (currentFile) {
-      flow.handleFilesAdded([currentFile], cropData);
-    }
-    URL.revokeObjectURL(pendingCropUrl());
-
-    const remaining = pending.slice(1);
-    if (remaining.length > 0) {
-      // Open crop dialog for next image in queue
-      setPendingCropFiles(remaining);
-      const url = URL.createObjectURL(remaining[0]);
-      setPendingCropUrl(url);
-      requestAnimationFrame(() => setShowCropDialog(true));
-    } else {
-      setPendingCropFiles([]);
-      setPendingCropUrl('');
-    }
-  };
+  const crop = useCropOnAdd(flow.handleFilesAdded);
+  const lightbox = useLightbox();
 
   // ---- DateTime helpers ----
 
@@ -310,14 +249,14 @@ function DraftEventPage() {
                 style={{ position: 'relative', cursor: primaryPreview() ? 'pointer' : undefined }}
                 onClick={() => {
                   const src = primaryPreview();
-                  if (src) openLightbox(src);
+                  if (src) lightbox.openLightbox(src);
                 }}
               >
                 <Show
                   when={flow.mediaState().media.length > 0}
                   fallback={
                     <DropZone
-                      onAddFiles={handleFilesWithCrop}
+                      onAddFiles={crop.handleFilesWithCrop}
                       hasMedia={false}
                     />
                   }
@@ -350,7 +289,7 @@ function DraftEventPage() {
                   media={flow.mediaState().media}
                   onSetPrimary={flow.handleSetPrimary}
                   onRemove={flow.handleRemoveMedia}
-                  onAddFiles={handleFilesWithCrop}
+                  onAddFiles={crop.handleFilesWithCrop}
                   onReplace={flow.handleReplaceMedia}
                 />
               </Show>
@@ -729,20 +668,20 @@ function DraftEventPage() {
         </Show>
 
         <CropDialog
-          open={showCropDialog()}
-          onOpenChange={setShowCropDialog}
-          imageUrl={cropImageUrl()}
-          onCropApplied={handleCropApplied}
+          open={crop.showCropDialog()}
+          onOpenChange={crop.setShowCropDialog}
+          imageUrl={crop.pendingCropUrl()}
+          onCropApplied={crop.handleCropApplied}
         />
 
         <Footer />
 
         {/* Full-size media lightbox */}
-        <Show when={lightboxSrc()}>
+        <Show when={lightbox.lightboxSrc()}>
           {(src) => (
             <div
-              class={`image-lightbox${lightboxClosing() ? ' image-lightbox--closing' : ''}`}
-              onClick={closeLightbox}
+              class={`image-lightbox${lightbox.lightboxClosing() ? ' image-lightbox--closing' : ''}`}
+              onClick={lightbox.closeLightbox}
             >
               <Show
                 when={primaryMedia()?.mediaType === 'video'}
@@ -750,13 +689,13 @@ function DraftEventPage() {
                   <img
                     src={src()}
                     alt="Full-size poster"
-                    class={`image-lightbox-img${lightboxClosing() ? ' image-lightbox-img--closing' : ''}`}
+                    class={`image-lightbox-img${lightbox.lightboxClosing() ? ' image-lightbox-img--closing' : ''}`}
                   />
                 }
               >
                 <video
                   src={src()}
-                  class={`image-lightbox-img${lightboxClosing() ? ' image-lightbox-img--closing' : ''}`}
+                  class={`image-lightbox-img${lightbox.lightboxClosing() ? ' image-lightbox-img--closing' : ''}`}
                   controls
                   autoplay
                   playsinline
