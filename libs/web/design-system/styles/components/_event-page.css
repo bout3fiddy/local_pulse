@@ -221,7 +221,7 @@
     text-decoration: underline;
   }
 
-  .event-page-venue-input {
+  .event-page-venue-row .event-page-venue-input {
     font-family: 'Chivo', var(--font-sans);
     font-size: 13px;
     font-weight: 500;
@@ -229,24 +229,19 @@
     color: #262626;
     background: transparent;
     border: none;
-    border-radius: 4px;
-    padding: 2px 6px;
+    border-bottom: 1px solid rgba(31, 24, 20, 0.15);
+    border-radius: 0;
+    padding: 4px 0;
     outline: none;
-    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.10);
-    transition: box-shadow 0.15s ease;
+    transition: border-color 0.15s ease;
   }
 
-  .event-page-venue-input:hover {
-    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.20);
+  .event-page-venue-row .event-page-venue-input:focus {
+    border-bottom-color: rgba(139, 69, 19, 0.5);
   }
 
-  .event-page-venue-input:focus {
-    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.4);
-    background: rgba(139, 69, 19, 0.03);
-  }
-
-  .event-page-venue-input::placeholder {
-    color: rgba(31, 24, 20, 0.3);
+  .event-page-venue-row .event-page-venue-input::placeholder {
+    color: rgba(31, 24, 20, 0.28);
     font-weight: 400;
   }
 
@@ -939,21 +934,14 @@
   /* Inline edit mode — contentEditable styling */
   .event-page-editable {
     outline: none;
-    border-radius: 4px;
-    transition: box-shadow 0.15s ease;
     cursor: text;
-    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.10);
-    padding: 2px 5px;
-    margin: -2px -5px;
-  }
-
-  .event-page-editable:hover {
-    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.20);
+    border-bottom: 1px solid rgba(31, 24, 20, 0.15);
+    padding: 4px 0;
+    transition: border-color 0.15s ease;
   }
 
   .event-page-editable:focus {
-    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.4);
-    background: rgba(139, 69, 19, 0.03);
+    border-bottom-color: rgba(139, 69, 19, 0.5);
   }
 
   .event-page-editable[contenteditable="true"]:empty::before {
@@ -1160,25 +1148,19 @@
     color: #857A70;
     background: transparent;
     border: none;
-    border-radius: 4px;
-    padding: 2px 6px;
+    border-bottom: 1px solid rgba(31, 24, 20, 0.15);
+    padding: 4px 0;
     margin: 0 0 4px;
     outline: none;
-    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.10);
-    transition: box-shadow 0.15s ease;
-  }
-
-  .event-page-event-type-input:hover {
-    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.20);
+    transition: border-color 0.15s ease;
   }
 
   .event-page-event-type-input:focus {
-    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.4);
-    background: rgba(139, 69, 19, 0.03);
+    border-bottom-color: rgba(139, 69, 19, 0.5);
   }
 
   .event-page-event-type-input::placeholder {
-    color: rgba(31, 24, 20, 0.3);
+    color: rgba(31, 24, 20, 0.28);
   }
 
   /* ---- Pricing editor (edit mode) ---- */
