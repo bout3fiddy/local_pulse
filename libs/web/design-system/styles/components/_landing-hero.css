@@ -219,6 +219,8 @@
      ------------------------------------------ */
   .landing-page {
     @apply relative;
+    display: flex;
+    flex-direction: column;
     min-height: 100dvh;
     background: var(--color-bg-secondary);
   }
