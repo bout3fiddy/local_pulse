@@ -39,6 +39,9 @@ dependencies = [
     # Vision/image processing
     "numpy>=1.24.3",
     "pillow>=12.1.1",
+    # Semantic search embeddings (host runtime matches frontend container)
+    "onnxruntime>=1.17.0,<2.0.0",
+    "tokenizers>=0.15.0,<1.0.0",
     # Utilities
     "python-dotenv>=1.0.0",
     "python-dateutil>=2.8.2",

@@ -10,6 +10,11 @@ CYAN='\033[0;36m'
 MAGENTA='\033[0;35m'
 NC='\033[0m'
 _CLEANUP_RAN=0
+LOCAL_EMBEDDING_MODEL_DIR="$(pwd)/.local/models/minilm-onnx"
+LOCAL_HF_HOME="$(pwd)/.local/huggingface"
+UV_SYNC_STAMP=".venv/.local-pulse-sync-stamp"
+EMBEDDING_MODEL_NAME="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+API_UV_EXTRA_ARGS=()
 
 prefix_logs() {
     local prefix="$1"
@@ -115,6 +120,68 @@ ensure_bun_install() {
     fi
 }
 
+ensure_uv_sync() {
+    local needs_sync="false"
+
+    if [ ! -f "${UV_SYNC_STAMP}" ]; then
+        needs_sync="true"
+    elif [ "pyproject.toml" -nt "${UV_SYNC_STAMP}" ] || [ "uv.lock" -nt "${UV_SYNC_STAMP}" ]; then
+        needs_sync="true"
+    elif ! uv run --no-sync python -c "import onnxruntime, tokenizers" >/dev/null 2>&1; then
+        needs_sync="true"
+    fi
+
+    if [ "${needs_sync}" = "true" ]; then
+        echo -e "${CYAN}Syncing Python dependencies (uv)...${NC}"
+        uv sync --locked
+        mkdir -p "$(dirname "${UV_SYNC_STAMP}")"
+        touch "${UV_SYNC_STAMP}"
+    fi
+}
+
+ensure_local_embedding_model() {
+    local max_attempts=3
+    local attempt
+    local sleep_secs=5
+
+    export EMBEDDING_MODEL_DIR="${LOCAL_EMBEDDING_MODEL_DIR}"
+    export HF_HOME="${LOCAL_HF_HOME}"
+    export HF_HUB_CACHE="${LOCAL_HF_HOME}/hub"
+
+    if [ -f "${EMBEDDING_MODEL_DIR}/model.onnx" ] && [ -f "${EMBEDDING_MODEL_DIR}/tokenizer.json" ]; then
+        echo -e "${GREEN}Using local embedding model at ${EMBEDDING_MODEL_DIR}${NC}"
+        return 0
+    fi
+
+    echo -e "${CYAN}Bootstrapping local ONNX embedding model...${NC}"
+    mkdir -p "$(dirname "${EMBEDDING_MODEL_DIR}")" "${HF_HUB_CACHE}"
+
+    for attempt in $(seq 1 "${max_attempts}"); do
+        rm -rf "${EMBEDDING_MODEL_DIR}"
+        if uv run --with "optimum[onnxruntime]" \
+            optimum-cli export onnx \
+            --model "${EMBEDDING_MODEL_NAME}" \
+            "${EMBEDDING_MODEL_DIR}"; then
+            break
+        fi
+
+        if [ "${attempt}" -lt "${max_attempts}" ]; then
+            echo -e "${YELLOW}Embedding model export failed (attempt ${attempt}/${max_attempts}); retrying in ${sleep_secs}s...${NC}"
+            sleep "${sleep_secs}"
+            sleep_secs=$((sleep_secs * 2))
+        fi
+    done
+
+    if [ ! -f "${EMBEDDING_MODEL_DIR}/model.onnx" ] || [ ! -f "${EMBEDDING_MODEL_DIR}/tokenizer.json" ]; then
+        echo -e "${YELLOW}Failed to provision local ONNX embedding model at ${EMBEDDING_MODEL_DIR}.${NC}"
+        echo -e "${YELLOW}Falling back to sentence-transformers for this session. The ONNX model will be retried on the next start.${NC}"
+        API_UV_EXTRA_ARGS=(--with sentence-transformers)
+        return 0
+    fi
+
+    echo -e "${GREEN}Local embedding model ready at ${EMBEDDING_MODEL_DIR}${NC}"
+}
+
 check_docker() {
     if ! docker info >/dev/null 2>&1; then
         echo -e "${RED}Docker is not running. Start Docker Desktop first.${NC}"
@@ -204,6 +271,8 @@ fi
 
 check_bun
 check_uv_python
+ensure_uv_sync
+ensure_local_embedding_model
 check_docker
 resolve_local_postgres_port
 start_local_infra
@@ -234,7 +303,7 @@ fi
 # No queue worker: publishing runs synchronously inside the API backend.
 
 echo -e "${YELLOW}Starting API backend...${NC}"
-uv run python -m uvicorn local_pulse.public_runtime.main:app --reload --host 0.0.0.0 --port 8000 2>&1 | prefix_logs "API" "$YELLOW" &
+uv run "${API_UV_EXTRA_ARGS[@]}" python -m uvicorn local_pulse.public_runtime.main:app --reload --host 0.0.0.0 --port 8000 2>&1 | prefix_logs "API" "$YELLOW" &
 API_PID=$!
 sleep 2
 
