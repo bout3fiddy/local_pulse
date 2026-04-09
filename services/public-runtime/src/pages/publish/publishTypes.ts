@@ -33,13 +33,12 @@ export type PublishItem = PublishItemDraft | PublishItemPublished;
 
 export function draftToStatus(draft: Draft): PublishItemStatus {
   switch (draft.status) {
-    case 'uploading':
     case 'processing':
       return 'processing';
     case 'failed':
       return 'failed';
+    case 'uploading':
     case 'ready':
-      return 'draft';
     default:
       return 'draft';
   }
@@ -74,7 +73,7 @@ const PROCESSING_MESSAGES = [
 
 function draftStatusText(draft: Draft): string | null {
   if (draft.status === 'failed') return draft.error_message ?? 'Enrichment failed';
-  if (draft.status === 'processing' || draft.status === 'uploading') {
+  if (draft.status === 'processing') {
     // Pick a deterministic message based on draft id to avoid all cards showing the same text
     const hash = draft.id.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0);
     return PROCESSING_MESSAGES[hash % PROCESSING_MESSAGES.length];
