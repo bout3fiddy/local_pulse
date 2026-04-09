@@ -221,6 +221,35 @@
     text-decoration: underline;
   }
 
+  .event-page-venue-input {
+    font-family: 'Chivo', var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 16px;
+    color: #262626;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    padding: 2px 6px;
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.10);
+    transition: box-shadow 0.15s ease;
+  }
+
+  .event-page-venue-input:hover {
+    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.20);
+  }
+
+  .event-page-venue-input:focus {
+    box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.4);
+    background: rgba(139, 69, 19, 0.03);
+  }
+
+  .event-page-venue-input::placeholder {
+    color: rgba(31, 24, 20, 0.3);
+    font-weight: 400;
+  }
+
   /* Tags */
   .event-page-tags {
     display: flex;

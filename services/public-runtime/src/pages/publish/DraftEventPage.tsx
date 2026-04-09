@@ -422,6 +422,7 @@ function DraftEventPage() {
                   }}
                   fetchSuggestions={fetchSuggestions}
                   placeholder="Venue name · City"
+                  class="event-page-venue-input"
                 />
               </div>
 
