@@ -109,7 +109,7 @@ function safeUrl(url: string): string | null {
 
 // ---- Tags from EventDetail ----
 
-function collectEventTags(detail: EventDetail): string[] {
+export function collectEventTags(detail: EventDetail): string[] {
   const tags: string[] = [];
 
   // Prefer structured genre_tags, fall back to legacy genres
@@ -122,6 +122,12 @@ function collectEventTags(detail: EventDetail): string[] {
   const vibeTags = detail.event.vibe_tags ?? [];
   for (const v of vibeTags) {
     if (v && !tags.includes(v) && tags.length < 6) tags.push(v);
+  }
+
+  // Include atmosphere_tags from poster (shown as editable tags in edit mode)
+  const atmosphereTags = detail.poster.atmosphere_tags ?? [];
+  for (const a of atmosphereTags) {
+    if (a && !tags.includes(a) && tags.length < 6) tags.push(a);
   }
 
   return tags.slice(0, 6);
@@ -491,11 +497,7 @@ function PricingEditor(props: {
           type="checkbox"
           checked={isFree()}
           onChange={(e) => {
-            if (e.currentTarget.checked) {
-              props.onUpdate({ free: true });
-            } else {
-              props.onUpdate({ ...current(), free: false });
-            }
+            props.onUpdate({ ...current(), free: e.currentTarget.checked });
           }}
         />
         <span>Free event</span>
@@ -781,10 +783,20 @@ function EventPage() {
       !!d?.event.is_postponed
     );
   });
-  const venueName = createMemo(
-    () => eventSummary()?.venue_name ?? null,
-  );
+  // Draft-aware venue memos — prefer draft values when editing so the UI
+  // updates immediately after selecting a venue autocomplete suggestion.
+  const venueName = createMemo(() => {
+    if (editSession.isEditing()) {
+      const draftName = editSession.draft().venue_name;
+      if (draftName !== undefined) return draftName;
+    }
+    return eventSummary()?.venue_name ?? null;
+  });
   const venueCity = createMemo(() => {
+    if (editSession.isEditing()) {
+      const draftCity = editSession.draft().venue_city;
+      if (draftCity !== undefined) return draftCity;
+    }
     const s = eventSummary();
     if (s?.venue_city) return s.venue_city;
     // Use city slug from URL (clean, no postal codes) — convert hyphens to spaces and title-case
@@ -1274,7 +1286,7 @@ function EventPage() {
                     if (editSession.isEditing())
                       editSession.updateDraft(
                         "title",
-                        e.currentTarget.textContent ?? "",
+                        (e.currentTarget.textContent ?? "").trim(),
                       );
                   }}
                 >
@@ -1327,7 +1339,10 @@ function EventPage() {
                         onSelectSuggestion={(s) => {
                           const suggestionTitle = (s.title ?? s.value).trim();
                           const subtitle = s.subtitle?.trim() ?? "";
-                          const cityCandidate = subtitle.split(",").slice(-2, -1)[0]?.trim();
+                          // Extract city from address: take second-to-last comma part
+                          // and strip leading postal codes (e.g. "1017 PH Amsterdam" → "Amsterdam")
+                          const rawCity = subtitle.split(",").slice(-2, -1)[0]?.trim() ?? "";
+                          const cityCandidate = rawCity.replace(/^\d{3,5}\s*[A-Z]{0,2}\s+/, "").trim();
                           editSession.updateDraft(
                             "venue_name",
                             suggestionTitle || s.value,
@@ -1679,38 +1694,47 @@ function EventPage() {
                   }
                 >
                   <div class="event-page-section-body event-page-about-prose">
-                    <div
-                      ref={(el) => {
-                        el.innerText = aboutExtraParagraphs().join("\n\n");
-                      }}
-                      class="event-page-about-editor event-page-editable"
-                      contentEditable={true}
-                      data-placeholder="Add more details about this event..."
-                      onPaste={handlePlainTextPaste}
-                      onDrop={handlePlainTextDrop}
-                      onInput={(e) => {
-                        const text = e.currentTarget.innerText.trim();
-                        const paragraphs = text
+                    {(() => {
+                      let aboutInitial = "";
+                      const parseParagraphs = (el: HTMLElement) => {
+                        const text = el.innerText.trim();
+                        return text
                           .split(/\n\s*\n/)
                           .map((p) => p.trim())
                           .filter(Boolean);
-                        editSession.updateDraft(
-                          "description_paragraphs",
-                          paragraphs,
-                        );
-                      }}
-                      onBlur={(e) => {
-                        const text = e.currentTarget.innerText.trim();
-                        const paragraphs = text
-                          .split(/\n\s*\n/)
-                          .map((p) => p.trim())
-                          .filter(Boolean);
-                        editSession.updateDraft(
-                          "description_paragraphs",
-                          paragraphs,
-                        );
-                      }}
-                    />
+                      };
+                      return (
+                        <div
+                          ref={(el) => {
+                            aboutInitial = aboutExtraParagraphs().join("\n\n");
+                            el.innerText = aboutInitial;
+                          }}
+                          class="event-page-about-editor event-page-editable"
+                          contentEditable={true}
+                          data-placeholder="Add more details about this event..."
+                          onPaste={handlePlainTextPaste}
+                          onDrop={handlePlainTextDrop}
+                          onInput={(e) => {
+                            editSession.updateDraft(
+                              "description_paragraphs",
+                              parseParagraphs(e.currentTarget),
+                            );
+                          }}
+                          onBlur={(e) => {
+                            // Only write to draft if content actually changed —
+                            // prevents accidental focus/blur on an empty editor
+                            // from writing description_paragraphs: [] to the patch.
+                            const text = e.currentTarget.innerText.trim();
+                            if (text !== aboutInitial) {
+                              editSession.updateDraft(
+                                "description_paragraphs",
+                                parseParagraphs(e.currentTarget),
+                              );
+                            }
+                          }}
+                        />
+                      );
+                    })()}
                     <For each={displayEmbedUrls()}>
                       {(url, i) => (
                         <EditableEmbed
@@ -1744,23 +1768,31 @@ function EventPage() {
                   }
                 >
                   <div class="event-page-section-body event-page-about-prose">
-                    <div
-                      ref={(el) => {
-                        el.innerText = detail()?.event.lineup_text ?? "";
-                      }}
-                      class="event-page-about-editor event-page-editable"
-                      contentEditable={true}
-                      data-placeholder="Add performers and lineup details..."
-                      onPaste={handlePlainTextPaste}
-                      onDrop={handlePlainTextDrop}
-                      onBlur={(e) => {
-                        const text = e.currentTarget.innerText.trim();
-                        editSession.updateDraft(
-                          "lineup_text",
-                          text || "",
-                        );
-                      }}
-                    />
+                    {(() => {
+                      let lineupInitial = "";
+                      return (
+                        <div
+                          ref={(el) => {
+                            lineupInitial = detail()?.event.lineup_text ?? "";
+                            el.innerText = lineupInitial;
+                          }}
+                          class="event-page-about-editor event-page-editable"
+                          contentEditable={true}
+                          data-placeholder="Add performers and lineup details..."
+                          onPaste={handlePlainTextPaste}
+                          onDrop={handlePlainTextDrop}
+                          onBlur={(e) => {
+                            const text = e.currentTarget.innerText.trim();
+                            // Only write to draft if content actually changed — writing ""
+                            // for an untouched field would overwrite null and break the
+                            // display-mode ?? fallback ("Featuring performers at venue").
+                            if (text !== lineupInitial) {
+                              editSession.updateDraft("lineup_text", text);
+                            }
+                          }}
+                        />
+                      );
+                    })()}
                   </div>
                 </Show>
               </div>
