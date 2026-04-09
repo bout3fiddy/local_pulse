@@ -116,9 +116,15 @@ def build_event_query_filter_spec(
 
 async def _compute_query_embedding(text: str) -> list[float] | None:
     try:
-        from local_pulse.shared.embedding_service import aencode_text
+        from local_pulse.shared.embedding_service import (
+            EmbeddingBackendUnavailableError,
+            aencode_text,
+        )
 
         return await aencode_text(text)
+    except EmbeddingBackendUnavailableError as exc:
+        logger.debug("Query embedding unavailable, falling back to BM25-only: %s", exc)
+        return None
     except Exception:
         logger.warning("Query embedding failed, falling back to BM25-only", exc_info=True)
         return None

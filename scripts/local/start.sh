@@ -9,6 +9,7 @@ YELLOW='\033[0;33m'
 CYAN='\033[0;36m'
 MAGENTA='\033[0;35m'
 NC='\033[0m'
+_CLEANUP_RAN=0
 
 prefix_logs() {
     local prefix="$1"
@@ -165,6 +166,11 @@ export_local_dev_env() {
 }
 
 cleanup() {
+    if [ "${_CLEANUP_RAN}" -eq 1 ]; then
+        return
+    fi
+    _CLEANUP_RAN=1
+
     echo ""
     echo -e "${YELLOW}Stopping app processes...${NC}"
     for pid in "${SPA_PID:-}" "${API_PID:-}" "${MCP_PID:-}" "${INGESTION_PID:-}"; do
@@ -178,7 +184,9 @@ cleanup() {
         fi
     done
     echo -e "${GREEN}App processes stopped.${NC}"
-    echo -e "${YELLOW}Local infra is still running. Stop it with: docker compose down${NC}"
+    echo -e "${YELLOW}Stopping local infra...${NC}"
+    docker compose down >/dev/null 2>&1 || true
+    echo -e "${GREEN}Local infra stopped.${NC}"
     exit
 }
 trap cleanup EXIT INT TERM

@@ -437,10 +437,15 @@ async def startup_event() -> None:
 
         async def _background_preload() -> None:
             try:
-                from local_pulse.shared.embedding_service import preload_model
+                from local_pulse.shared.embedding_service import (
+                    EmbeddingBackendUnavailableError,
+                    preload_model,
+                )
 
                 await asyncio.to_thread(preload_model)
                 logger.info("Embedding model preloaded")
+            except EmbeddingBackendUnavailableError as exc:
+                logger.info("Embedding model preload skipped: %s", exc)
             except Exception:
                 logger.warning(
                     "Embedding model preload failed; will retry on first search", exc_info=True

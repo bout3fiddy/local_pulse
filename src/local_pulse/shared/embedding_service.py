@@ -32,6 +32,10 @@ _encoder: _Encoder | None = None
 _encoder_lock = threading.Lock()
 
 
+class EmbeddingBackendUnavailableError(RuntimeError):
+    """Raised when no embedding backend is installed or configured."""
+
+
 class _Encoder:
     """Thin interface so callers don't care about the backend."""
 
@@ -44,8 +48,15 @@ class _Encoder:
 
 class _OnnxEncoder(_Encoder):
     def __init__(self, model_dir: str) -> None:
-        import onnxruntime as ort
-        from tokenizers import Tokenizer
+        try:
+            import onnxruntime as ort
+            from tokenizers import Tokenizer
+        except ModuleNotFoundError as exc:
+            missing_module = exc.name or "onnxruntime"
+            raise EmbeddingBackendUnavailableError(
+                f"ONNX embedding backend is unavailable because Python package "
+                f"'{missing_module}' is not installed."
+            ) from exc
 
         self._tokenizer = Tokenizer.from_file(os.path.join(model_dir, "tokenizer.json"))
         self._tokenizer.enable_padding()
@@ -78,7 +89,14 @@ class _OnnxEncoder(_Encoder):
 
 class _SentenceTransformerEncoder(_Encoder):
     def __init__(self) -> None:
-        from sentence_transformers import SentenceTransformer
+        try:
+            from sentence_transformers import SentenceTransformer
+        except ModuleNotFoundError as exc:
+            missing_module = exc.name or "sentence_transformers"
+            raise EmbeddingBackendUnavailableError(
+                "sentence-transformers fallback is unavailable because Python "
+                f"package '{missing_module}' is not installed."
+            ) from exc
 
         self._model = SentenceTransformer(MODEL_NAME)
 
@@ -95,7 +113,12 @@ def _build_encoder() -> _Encoder:
         logger.info("ONNX embedding model loaded")
         return enc
     logger.info("ONNX model not found at %s, falling back to sentence-transformers", ONNX_MODEL_DIR)
-    enc = _SentenceTransformerEncoder()
+    try:
+        enc = _SentenceTransformerEncoder()
+    except EmbeddingBackendUnavailableError as exc:
+        raise EmbeddingBackendUnavailableError(
+            f"No embedding backend is available: ONNX model not found at {ONNX_MODEL_DIR} and {exc}"
+        ) from exc
     logger.info("sentence-transformers embedding model loaded")
     return enc
 
@@ -213,6 +236,14 @@ async def compute_and_store_embedding(
     )
 
 
+async def _clear_stale_embeddings(conn: Any, poster_id: str) -> None:
+    await conn.execute(
+        "UPDATE posters SET search_embedding = NULL, search_embedding_identity = NULL "
+        "WHERE poster_id = $1",
+        poster_id,
+    )
+
+
 async def safe_compute_and_store_embedding(
     conn: Any,
     poster_id: str,
@@ -221,15 +252,17 @@ async def safe_compute_and_store_embedding(
     """Wrapper that swallows failures so embedding never blocks ingestion/edits."""
     try:
         await compute_and_store_embedding(conn, poster_id, search_blob)
+    except EmbeddingBackendUnavailableError as exc:
+        logger.debug("Embedding backend unavailable for %s: %s", poster_id, exc)
+        try:
+            await _clear_stale_embeddings(conn, poster_id)
+        except Exception:
+            logger.warning("Failed to clear stale embeddings for %s", poster_id, exc_info=True)
     except Exception:
         logger.warning("Embedding computation failed for %s", poster_id, exc_info=True)
         # Null out stale embeddings so the row doesn't participate in semantic
         # search with outdated vectors after a search_blob change.
         try:
-            await conn.execute(
-                "UPDATE posters SET search_embedding = NULL, search_embedding_identity = NULL "
-                "WHERE poster_id = $1",
-                poster_id,
-            )
+            await _clear_stale_embeddings(conn, poster_id)
         except Exception:
             logger.warning("Failed to clear stale embeddings for %s", poster_id, exc_info=True)
