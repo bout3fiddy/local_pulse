@@ -1,6 +1,7 @@
 import {
   Show,
   For,
+  createEffect,
   createSignal,
 } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
@@ -390,6 +391,12 @@ function DraftEventPage() {
                 class="event-page-title event-page-editable"
                 contentEditable={true}
                 data-placeholder="Event title"
+                ref={(el) => {
+                  createEffect(() => {
+                    const val = flow.eventData.title || '';
+                    if (document.activeElement !== el) el.textContent = val;
+                  });
+                }}
                 onPaste={handlePlainTextPaste}
                 onDrop={handlePlainTextDrop}
                 onKeyDown={(e) => {
@@ -401,9 +408,7 @@ function DraftEventPage() {
                 onBlur={(e) =>
                   flow.updateEventData({ title: e.currentTarget.textContent ?? '' })
                 }
-              >
-                {flow.eventData.title || ''}
-              </h1>
+              />
 
               {/* Venue — inline autocomplete */}
               <div class="event-page-venue-row">
@@ -505,6 +510,12 @@ function DraftEventPage() {
                 class="event-page-description event-page-editable"
                 contentEditable={true}
                 data-placeholder="Add event description..."
+                ref={(el) => {
+                  createEffect(() => {
+                    const val = flow.eventData.description ?? '';
+                    if (document.activeElement !== el) el.textContent = val;
+                  });
+                }}
                 onPaste={handlePlainTextPaste}
                 onDrop={handlePlainTextDrop}
                 onInput={(e) =>
@@ -513,9 +524,7 @@ function DraftEventPage() {
                 onBlur={(e) =>
                   flow.updateEventData({ description: e.currentTarget.innerText.trim() || null })
                 }
-              >
-                {flow.eventData.description ?? ''}
-              </div>
+              />
 
               {/* Pricing */}
               <DraftPricingEditor
@@ -590,6 +599,12 @@ function DraftEventPage() {
                   class="event-page-about-editor event-page-editable"
                   contentEditable={true}
                   data-placeholder="Add more details about this event..."
+                  ref={(el) => {
+                    createEffect(() => {
+                      const val = flow.eventData.description_paragraphs.join('\n\n');
+                      if (document.activeElement !== el) el.textContent = val;
+                    });
+                  }}
                   onPaste={handlePlainTextPaste}
                   onDrop={handlePlainTextDrop}
                   onInput={(e) => {
@@ -608,9 +623,7 @@ function DraftEventPage() {
                       .filter(Boolean);
                     flow.updateEventData({ description_paragraphs: paragraphs });
                   }}
-                >
-                  {flow.eventData.description_paragraphs.join('\n\n')}
-                </div>
+                />
               </div>
             </div>
 
@@ -622,15 +635,19 @@ function DraftEventPage() {
                   class="event-page-about-editor event-page-editable"
                   contentEditable={true}
                   data-placeholder="Add performers and lineup details..."
+                  ref={(el) => {
+                    createEffect(() => {
+                      const val = flow.eventData.lineup_text ?? '';
+                      if (document.activeElement !== el) el.textContent = val;
+                    });
+                  }}
                   onPaste={handlePlainTextPaste}
                   onDrop={handlePlainTextDrop}
                   onBlur={(e) => {
                     const text = e.currentTarget.innerText.trim();
                     flow.updateEventData({ lineup_text: text || null });
                   }}
-                >
-                  {flow.eventData.lineup_text ?? ''}
-                </div>
+                />
               </div>
             </div>
           </div>
