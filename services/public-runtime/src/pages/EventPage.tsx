@@ -45,7 +45,6 @@ import LikeButton from "@/components/LikeButton";
 import { ErrorMessage, Spinner } from "@/components/ui";
 import { showError, showSuccess } from "@/lib/toast/runtime";
 import { checkCanEdit } from "@/lib/api";
-import { storeSignalValue } from "@/lib/storeSignalValue";
 import {
   normalizeRichTextParagraph,
   renderInlineMarkdown,
@@ -423,8 +422,30 @@ function SimilarEventRow(props: { event: EventSummary }) {
   );
 }
 
-import MediaEditModal from "@/components/MediaEditModal/MediaEditModal";
-import { POSTER_URL_SEED_PREFIX } from "@/components/MediaEditModal/useMediaEditState";
+import {
+  useMediaEditState,
+  POSTER_URL_SEED_PREFIX,
+  isSeedId,
+  type MediaItem,
+} from "@/components/MediaEditModal/useMediaEditState";
+import MediaThumbnailGallery from "@/components/publish/MediaThumbnailGallery";
+import CropDialog from "@/components/publish/CropDialog";
+import DropZone from "@/components/publish/DropZone";
+import type { CropData, UploadMediaItem } from "@/components/UploadModal/types";
+
+/** Convert useMediaEditState's MediaItem to UploadMediaItem for MediaThumbnailGallery */
+function mediaItemToUpload(m: MediaItem): UploadMediaItem {
+  return {
+    id: m.id,
+    file: null,
+    previewUrl: m.src,
+    storagePath: null,
+    mediaType: m.media_type,
+    sortOrder: m.sort_order,
+    isPrimary: m.is_primary,
+    draftMediaId: null,
+  };
+}
 
 // ---- Pricing Editor (inline form) ----
 
@@ -502,13 +523,6 @@ function EventPage() {
     if (summary) void shareEventLink(summary);
   };
   const [showCalendarModal, setShowCalendarModal] = createSignal(false);
-  const [showMediaEditModal, setShowMediaEditModal] = createSignal(false);
-  const [stagedMedia, setStagedMedia] = createSignal<PosterMedia[] | null>(
-    null,
-  );
-  const [mediaCommit, setMediaCommit] = createSignal<
-    (() => Promise<void>) | null
-  >(null);
   const [fetchError, setFetchError] = createSignal<string | null>(null);
   const [addingTag, setAddingTag] = createSignal(false);
   const [lightboxSrc, setLightboxSrc] = createSignal<string | null>(null);
@@ -516,6 +530,9 @@ function EventPage() {
   const [draftEmbedUrls, setDraftEmbedUrls] = createSignal<
     Array<{ url: string; platform: string; context?: string }> | null
   >(null);
+  const [showCropDialog, setShowCropDialog] = createSignal(false);
+  const [pendingCropFiles, setPendingCropFiles] = createSignal<File[]>([]);
+  const [pendingCropUrl, setPendingCropUrl] = createSignal("");
   let originalTitleRef = "";
   let originalDescriptionRef = "";
 
@@ -599,10 +616,11 @@ function EventPage() {
 
   // Inline edit session (replaces PulseEditor overlay)
   function resetEditState() {
-    setShowMediaEditModal(false);
-    setStagedMedia(null);
-    setMediaCommit(null);
     setDraftEmbedUrls(null);
+    setShowCropDialog(false);
+    setPendingCropFiles([]);
+    if (pendingCropUrl()) URL.revokeObjectURL(pendingCropUrl());
+    setPendingCropUrl("");
   }
 
   const editSession = useEventPageEditSession(
@@ -620,20 +638,15 @@ function EventPage() {
   );
 
   editSession.registerPreSaveHook(async () => {
-    const pendingMediaCommit = mediaCommit();
-    if (pendingMediaCommit) {
-      await pendingMediaCommit();
-      setMediaCommit(null);
+    if (inlineMedia.dirty()) {
+      const commit = inlineMedia.createCommitFn();
+      await commit();
     }
   });
 
   createEffect(() => {
     if (editSession.isEditing()) return;
-    setMediaCommit(null);
     setDraftEmbedUrls(null);
-    if (!showMediaEditModal()) {
-      setStagedMedia(null);
-    }
   });
 
   // Resolved fields from structured EventDetail — no PulseScript
@@ -664,8 +677,6 @@ function EventPage() {
   }
 
   const posterMedia = createMemo<PosterMedia[]>(() => {
-    const staged = stagedMedia();
-    if (editSession.isEditing() && staged !== null) return staged;
     const media = detail()?.poster_media ?? [];
     // Only inject seed if no real media rows exist (legacy posters without poster_media)
     if (media.length > 0) return media;
@@ -673,15 +684,64 @@ function EventPage() {
     return seed ? [seed] : [];
   });
 
-  /** Media list for the edit modal — includes seed only when no real media exists. */
-  const mediaForModal = createMemo<PosterMedia[]>(() => {
-    const staged = stagedMedia();
-    if (staged !== null) return staged;
-    const media = detail()?.poster_media ?? [];
-    if (media.length > 0) return media;
-    const seed = buildSeedItem(media);
-    return seed ? [seed] : [];
+  /** Inline media edit state — replaces MediaEditModal */
+  const inlineMedia = useMediaEditState({
+    posterId: () => detail()?.poster.poster_id ?? "",
+    media: posterMedia,
   });
+
+  // (Re)init inline media when entering edit mode; reset on exit
+  createEffect(() => {
+    if (editSession.isEditing()) {
+      inlineMedia.initFromProps();
+    } else {
+      inlineMedia.reset();
+    }
+  });
+
+  /** Gallery items adapted for MediaThumbnailGallery */
+  const inlineMediaItems = createMemo(() =>
+    inlineMedia.items().map(mediaItemToUpload),
+  );
+
+  /** Primary media item for poster rendering in edit mode */
+  const editPrimaryMedia = createMemo(() => {
+    const items = inlineMedia.items();
+    return items.find((m) => m.is_primary) ?? items[0] ?? null;
+  });
+
+  // Crop-on-add flow
+  const handleFilesWithCrop = (files: File[]) => {
+    const videos = files.filter((f) => f.type.startsWith("video/"));
+    const images = files.filter((f) => f.type.startsWith("image/"));
+    for (const v of videos) inlineMedia.addFile(v);
+    if (images.length > 0) {
+      setPendingCropFiles(images);
+      const url = URL.createObjectURL(images[0]);
+      setPendingCropUrl(url);
+      setShowCropDialog(true);
+    }
+    editSession.markDirty();
+  };
+
+  const handleCropApplied = (_cropData: CropData) => {
+    const pending = pendingCropFiles();
+    const currentFile = pending[0];
+    if (currentFile) inlineMedia.addFile(currentFile);
+    URL.revokeObjectURL(pendingCropUrl());
+    editSession.markDirty();
+
+    const remaining = pending.slice(1);
+    if (remaining.length > 0) {
+      setPendingCropFiles(remaining);
+      const url = URL.createObjectURL(remaining[0]);
+      setPendingCropUrl(url);
+      requestAnimationFrame(() => setShowCropDialog(true));
+    } else {
+      setPendingCropFiles([]);
+      setPendingCropUrl("");
+    }
+  };
   const datetime = createMemo(() => detail()?.event.event_datetime ?? null);
   const datetimes = createMemo(() => detail()?.event.event_datetimes ?? null);
 
@@ -925,67 +985,80 @@ function EventPage() {
       <Show when={detail() || detail.loading}>
         <div class="event-page-hero">
           <div class="event-page-bound event-page-hero-inner">
-            <div class="event-page-poster" style={{ position: "relative" }}>
-              <Show
-                when={detail()}
-                fallback={
-                  <div class="flex items-center justify-center w-full h-full">
-                    <Spinner size="md" />
-                  </div>
-                }
+            <div style={{ display: "flex", "flex-direction": "column", gap: "16px", "flex-shrink": "0" }}>
+              <div
+                class="event-page-poster"
+                style={{ position: "relative", cursor: "pointer" }}
+                onClick={() => {
+                  const primary = editSession.isEditing() ? editPrimaryMedia() : null;
+                  const src = primary?.src ?? posterMedia()[0]?.media_url ?? posterUrl();
+                  if (src) openLightbox(src);
+                }}
               >
-                <Show when={posterMedia().length > 0 || stagedMedia() === null}>
-                  <PosterMediaGallery
-                    media={posterMedia()}
-                    fallbackUrl={posterUrl()}
-                    title={title()}
-                    showNavigation={true}
-                    surface="detail"
-                    eagerFirstMedia={true}
-                    onImageClick={
-                      editSession.isEditing() ? undefined : openLightbox
-                    }
-                  />
-                </Show>
                 <Show
-                  when={posterMedia().length === 0 && stagedMedia() !== null}
+                  when={detail()}
+                  fallback={
+                    <div class="flex items-center justify-center w-full h-full">
+                      <Spinner size="md" />
+                    </div>
+                  }
                 >
-                  <div class="event-page-poster-empty">
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                      <circle cx="8.5" cy="8.5" r="1.5" />
-                      <polyline points="21 15 16 10 5 21" />
-                    </svg>
-                    <span>No media</span>
-                  </div>
-                </Show>
-                <Show when={editSession.isEditing()}>
-                  <button
-                    class="media-edit-trigger"
-                    onClick={() => setShowMediaEditModal(true)}
+                  <Show
+                    when={editSession.isEditing()}
+                    fallback={
+                      <PosterMediaGallery
+                        media={posterMedia()}
+                        fallbackUrl={posterUrl()}
+                        title={title()}
+                        showNavigation={true}
+                        surface="detail"
+                        eagerFirstMedia={true}
+                        onImageClick={openLightbox}
+                      />
+                    }
                   >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
+                    <Show
+                      when={editPrimaryMedia()}
+                      fallback={
+                        <DropZone
+                          onAddFiles={handleFilesWithCrop}
+                          hasMedia={false}
+                        />
+                      }
                     >
-                      <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                      <circle cx="8.5" cy="8.5" r="1.5" />
-                      <polyline points="21 15 16 10 5 21" />
-                    </svg>
-                    Edit media
-                  </button>
+                      {(primary) => (
+                        <Show
+                          when={primary().media_type === "video"}
+                          fallback={
+                            <img
+                              src={primary().src}
+                              alt="Event poster"
+                              style={{ width: "100%", height: "100%", "object-fit": "cover" }}
+                            />
+                          }
+                        >
+                          <video
+                            src={primary().src}
+                            style={{ width: "100%", height: "100%", "object-fit": "cover" }}
+                            muted
+                            autoplay
+                            loop
+                            playsinline
+                          />
+                        </Show>
+                      )}
+                    </Show>
+                  </Show>
                 </Show>
+              </div>
+              <Show when={editSession.isEditing() && inlineMediaItems().length > 0}>
+                <MediaThumbnailGallery
+                  media={inlineMediaItems()}
+                  onSetPrimary={(id) => { inlineMedia.setPrimary(id); editSession.markDirty(); }}
+                  onRemove={(id) => { inlineMedia.remove(id); editSession.markDirty(); }}
+                  onAddFiles={handleFilesWithCrop}
+                  onReplace={(id, file) => { inlineMedia.replaceItem(id, file); editSession.markDirty(); }}
+                />
               </Show>
             </div>
 
@@ -1763,21 +1836,12 @@ function EventPage() {
           detail={detail()}
         />
       </Show>
-      <Show when={detail()}>
-        <MediaEditModal
-          open={showMediaEditModal()}
-          onOpenChange={setShowMediaEditModal}
-          posterId={detail()!.poster.poster_id}
-          media={mediaForModal()}
-          onMediaDirty={() => editSession.markDirty()}
-          registerCommit={(commit) => storeSignalValue(setMediaCommit, commit)}
-          onStagePreview={setStagedMedia}
-          onClearPreview={() => {
-            setStagedMedia(null);
-            setMediaCommit(null);
-          }}
-        />
-      </Show>
+      <CropDialog
+        open={showCropDialog()}
+        onOpenChange={setShowCropDialog}
+        imageUrl={pendingCropUrl()}
+        onCropApplied={handleCropApplied}
+      />
 
       <Footer />
 
