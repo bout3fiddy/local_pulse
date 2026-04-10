@@ -107,9 +107,10 @@ jobs:
           uv run python -c "
           import local_pulse
           import local_pulse.public_runtime
-          import local_pulse.enrichment_worker
+          import local_pulse.ingestion
+          import local_pulse.mcp
           print('✅ Canonical namespaces import successfully')
-          from local_pulse.shared import image_ingestor
+          from local_pulse.shared import fastapi_app, database
           print('✅ Shared modules import successfully')
           "
 
