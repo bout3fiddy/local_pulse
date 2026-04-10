@@ -9,6 +9,10 @@
  * this exact shape.
  */
 
+const KNOWN_ENTITY_FIELDS: ReadonlySet<string> = new Set([
+  "name", "entity_type", "description", "event_role", "social_media", "urls",
+]);
+
 export type EmbedPlatform = "spotify" | "soundcloud" | "youtube";
 
 export type EventDateRange = {
@@ -216,6 +220,16 @@ export function validateEventDraftData(value: unknown): {
                 });
               }
             }
+          }
+        }
+
+        for (const key of Object.keys(ent)) {
+          if (!KNOWN_ENTITY_FIELDS.has(key)) {
+            const suggestion = key === "role" ? " Did you mean 'event_role'?" : "";
+            findings.push({
+              field: `entities[${index}].${key}`,
+              message: `unknown entity field '${key}'.${suggestion} Accepted fields: ${[...KNOWN_ENTITY_FIELDS].join(", ")}`,
+            });
           }
         }
       }

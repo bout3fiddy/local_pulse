@@ -150,6 +150,28 @@ describe("auditEventDraftData", () => {
     expect(result.findings.some((f) => f.field === "pricing.amount")).toBe(true);
   });
 
+  it("warns when free event has a non-zero amount", () => {
+    const result = auditEventDraftData(payloadWith({
+      pricing: { free: true, amount: 50, currency: "EUR" },
+    }));
+    expect(result.findings.some((f) => f.field === "pricing")).toBe(true);
+  });
+
+  it("does not warn when free event has no amount", () => {
+    const result = auditEventDraftData(payloadWith({
+      pricing: { free: true },
+      ticketing_url: null,
+    }));
+    expect(result.findings.some((f) => f.field === "pricing")).toBe(false);
+  });
+
+  it("warns when paid event has zero amount", () => {
+    const result = auditEventDraftData(payloadWith({
+      pricing: { free: false, amount: 0, currency: "EUR" },
+    }));
+    expect(result.findings.some((f) => f.field === "pricing.amount")).toBe(true);
+  });
+
   // Lineup
   it("warns when no performers and no entities", () => {
     const result = auditEventDraftData(payloadWith({

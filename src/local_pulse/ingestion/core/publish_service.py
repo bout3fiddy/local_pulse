@@ -14,6 +14,7 @@ Runs inside the ``POST /api/drafts/{draft_id}/publish`` HTTP handler:
 """
 
 import hashlib
+import html
 import json
 import logging
 from dataclasses import dataclass
@@ -507,21 +508,19 @@ class PublishService:
         tags: list[str],
         ticketing_url: str | None,
     ) -> dict[str, Any]:
-        from local_pulse.shared.entity_types import EntityType
-
         primary_start = data.primary_start()
         date_str = primary_start.date().isoformat() if primary_start else None
         time_str = primary_start.strftime("%H:%M") if primary_start else None
 
         # Collect artist/participant names from both performers and entities
-        performer_set = set(data.performers)
+        seen = set(data.performers)
         artists = list(data.performers)
         participants = list(data.performers)
         for entity in data.entities:
-            if entity.name not in performer_set:
+            if entity.name not in seen:
+                seen.add(entity.name)
+                artists.append(entity.name)
                 participants.append(entity.name)
-                if EntityType(entity.entity_type).is_performer:
-                    artists.append(entity.name)
 
         full_text_parts = [data.title]
         if data.description:
@@ -545,18 +544,21 @@ class PublishService:
             full_text_parts.append(data.event_type)
         full_text = " ".join(part for part in full_text_parts if part)
 
+        def _clean(val: str | None) -> str | None:
+            return html.unescape(val) if val else val
+
         blob = SearchBlob(
-            title=data.title,
+            title=_clean(data.title),
             date=date_str,
             time=time_str,
             event_datetime=primary_start.isoformat() if primary_start else None,
             event_datetimes=[d.isoformat() for d in data.all_starts()],
-            venue_name=data.venue_name,
-            venue_city=data.venue_city,
-            artists=artists,
-            participants=participants,
+            venue_name=_clean(data.venue_name),
+            venue_city=_clean(data.venue_city),
+            artists=[_clean(a) or a for a in artists],
+            participants=[_clean(p) or p for p in participants],
             tags=list(tags),
-            event_type=data.event_type,
+            event_type=_clean(data.event_type),
             is_recurring=False,
             recurrence_pattern=None,
             is_multi_day=len(data.event_datetime_ranges) > 1,

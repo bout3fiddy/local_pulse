@@ -31,22 +31,12 @@ export interface EventEmbedUrl {
 
 export interface EventEntityDraft {
   name: string;
-  entity_type: EntityTypeName;
+  entity_type: string;
   description?: string | null;
   event_role?: string | null;
   social_media?: Record<string, string> | null;
   urls?: Array<{ type: string; url: string }>;
 }
-
-export const ENTITY_TYPE_OPTIONS = [
-  "musical_performer",
-  "performer",
-  "venue",
-  "organization",
-  "event",
-] as const;
-
-export type EntityTypeName = (typeof ENTITY_TYPE_OPTIONS)[number];
 
 export interface EventDraftData {
   title: string;

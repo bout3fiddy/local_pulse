@@ -22,8 +22,8 @@ import {
 } from '@/utils/date';
 import { CURRENCY_SYMBOLS } from '@/utils/pricing';
 import { useCreateDraftState } from './useCreateDraftState';
-import type { EventPricing, EntityTypeName } from './eventDraftTypes';
-import { ENTITY_TYPE_OPTIONS } from './eventDraftTypes';
+import type { EventPricing } from './eventDraftTypes';
+import EntitySheet from '@/components/publish/EntitySheet';
 
 // ---- Inline helpers (duplicated from EventPage to avoid modifying it) ----
 
@@ -161,6 +161,8 @@ function DraftEventPage() {
   usePageTitle(() => flow.flowState().draftId ? 'Edit draft' : 'New draft');
 
   const [addingTag, setAddingTag] = createSignal(false);
+  const [entitySheetIndex, setEntitySheetIndex] = createSignal<number | null>(null);
+  const [creatingEntity, setCreatingEntity] = createSignal(false);
   const crop = useCropOnAdd(flow.handleFilesAdded);
   const lightbox = useLightbox();
 
@@ -664,12 +666,7 @@ function DraftEventPage() {
                 <button
                   type="button"
                   class="event-page-add-entity-btn"
-                  onClick={() => {
-                    const current = flow.eventData.entities ?? [];
-                    flow.updateEventData({
-                      entities: [...current, { name: '', entity_type: 'musical_performer' }],
-                    });
-                  }}
+                  onClick={() => setCreatingEntity(true)}
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
                     <line x1="12" y1="5" x2="12" y2="19" />
@@ -681,60 +678,31 @@ function DraftEventPage() {
               <div class="event-page-entities">
                 <For each={flow.eventData.entities ?? []}>
                   {(entity, idx) => (
-                    <div class="event-page-entity-form">
-                      <input
-                        type="text"
-                        class="event-page-entity-form-input"
-                        placeholder="Name"
-                        value={entity.name}
-                        onBlur={(e) => {
-                          const entities = [...(flow.eventData.entities ?? [])];
-                          entities[idx()] = { ...entities[idx()], name: e.currentTarget.value };
-                          flow.updateEventData({ entities });
-                        }}
-                      />
-                      <select
-                        class="event-page-entity-form-select"
-                        value={entity.entity_type}
-                        onChange={(e) => {
-                          const entities = [...(flow.eventData.entities ?? [])];
-                          entities[idx()] = { ...entities[idx()], entity_type: e.currentTarget.value as EntityTypeName };
-                          flow.updateEventData({ entities });
-                        }}
+                    <div class="event-page-entity-row-wrapper">
+                      <div
+                        class="event-page-entity-row"
+                        onClick={() => setEntitySheetIndex(idx())}
                       >
-                        <For each={ENTITY_TYPE_OPTIONS}>
-                          {(t) => (
-                            <option value={t}>
-                              {t.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase())}
-                            </option>
-                          )}
-                        </For>
-                      </select>
-                      <input
-                        type="text"
-                        class="event-page-entity-form-input"
-                        placeholder="Description (optional)"
-                        value={entity.description ?? ''}
-                        onBlur={(e) => {
-                          const entities = [...(flow.eventData.entities ?? [])];
-                          entities[idx()] = {
-                            ...entities[idx()],
-                            description: e.currentTarget.value || null,
-                          };
-                          flow.updateEventData({ entities });
-                        }}
-                      />
-                      <button
-                        type="button"
-                        class="event-page-entity-remove event-page-entity-remove--text"
-                        onClick={() => {
-                          const entities = [...(flow.eventData.entities ?? [])];
-                          entities.splice(idx(), 1);
-                          flow.updateEventData({ entities });
-                        }}
-                      >
-                        Remove
-                      </button>
+                        <div class="event-page-entity-avatar">
+                          {entity.name ? entity.name.charAt(0).toUpperCase() : '?'}
+                        </div>
+                        <div class="event-page-entity-info">
+                          <div class="event-page-entity-name-row">
+                            <span class="event-page-entity-name">{entity.name || 'Unnamed'}</span>
+                            <Show when={entity.entity_type}>
+                              <span class="event-page-entity-type">{entity.entity_type}</span>
+                            </Show>
+                          </div>
+                          <Show when={entity.description}>
+                            <span class="event-page-entity-subtitle">{entity.description}</span>
+                          </Show>
+                        </div>
+                        <div class="event-page-entity-chevron">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="9 18 15 12 9 6" />
+                          </svg>
+                        </div>
+                      </div>
                     </div>
                   )}
                 </For>
@@ -781,6 +749,47 @@ function DraftEventPage() {
           imageUrl={crop.pendingCropUrl()}
           onCropApplied={crop.handleCropApplied}
         />
+
+        {/* Entity sheet overlay — create mode */}
+        <Show when={creatingEntity()}>
+          <EntitySheet
+            mode="create"
+            onSave={(entity) => {
+              const current = flow.eventData.entities ?? [];
+              flow.updateEventData({ entities: [...current, entity] });
+              setCreatingEntity(false);
+            }}
+            onClose={() => setCreatingEntity(false)}
+          />
+        </Show>
+
+        {/* Entity sheet overlay — edit mode */}
+        <Show when={entitySheetIndex() != null}>
+          {(() => {
+            const idx = entitySheetIndex()!;
+            const entity = (flow.eventData.entities ?? [])[idx];
+            if (!entity) return null;
+            return (
+              <EntitySheet
+                mode="edit"
+                entity={entity}
+                onSave={(updated) => {
+                  const entities = [...(flow.eventData.entities ?? [])];
+                  entities[idx] = updated;
+                  flow.updateEventData({ entities });
+                  setEntitySheetIndex(null);
+                }}
+                onRemove={() => {
+                  const entities = [...(flow.eventData.entities ?? [])];
+                  entities.splice(idx, 1);
+                  flow.updateEventData({ entities });
+                  setEntitySheetIndex(null);
+                }}
+                onClose={() => setEntitySheetIndex(null)}
+              />
+            );
+          })()}
+        </Show>
 
         <Footer />
 

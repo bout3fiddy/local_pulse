@@ -5,6 +5,7 @@ Database access layer.
 """
 
 import asyncio
+import html as html_mod
 import logging
 from datetime import datetime, timedelta
 from datetime import timezone as datetime_timezone
@@ -684,11 +685,15 @@ class Database(AsyncDatabaseFacade):
         results: list[dict[str, Any]] = []
         for row in rows:
             search_blob = parse_json_field(row.get("search_blob"))
-            title = search_blob.get("title") if isinstance(search_blob, dict) else None
+            raw_title = search_blob.get("title") if isinstance(search_blob, dict) else None
+            title = html_mod.unescape(raw_title) if raw_title else None
             event_datetime = (
                 search_blob.get("event_datetime") if isinstance(search_blob, dict) else None
             )
-            location = search_blob.get("venue_address") if isinstance(search_blob, dict) else None
+            raw_location = (
+                search_blob.get("venue_address") if isinstance(search_blob, dict) else None
+            )
+            location = html_mod.unescape(raw_location) if raw_location else None
 
             results.append(
                 {

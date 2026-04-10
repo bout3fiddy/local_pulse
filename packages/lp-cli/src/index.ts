@@ -22,6 +22,7 @@ import { isLikelyCliToken } from "./lib/token";
 import {
   CliApiError,
   createEventDraft,
+  deleteDraft,
   detectMediaType,
   patchDraftEventData,
   publishDraft,
@@ -347,19 +348,30 @@ async function runCreateAndUpload(
   const draft = await createEventDraft(apiUrl, token);
   process.stderr.write(`Draft created: ${draft.id}\n`);
 
-  const allMedia = [primaryMedia, ...extraMedia];
-  for (const [index, mediaPath] of allMedia.entries()) {
-    process.stderr.write(`Uploading media ${index + 1}/${allMedia.length}: ${mediaPath}\n`);
-    await uploadDraftMedia(apiUrl, token, draft.id, mediaPath, {
-      mediaType: detectMediaType(mediaPath),
-      sortOrder: index,
-      isPrimary: index === 0,
-    });
-  }
+  try {
+    const allMedia = [primaryMedia, ...extraMedia];
+    for (const [index, mediaPath] of allMedia.entries()) {
+      process.stderr.write(`Uploading media ${index + 1}/${allMedia.length}: ${mediaPath}\n`);
+      await uploadDraftMedia(apiUrl, token, draft.id, mediaPath, {
+        mediaType: detectMediaType(mediaPath),
+        sortOrder: index,
+        isPrimary: index === 0,
+      });
+    }
 
-  process.stderr.write("Saving event data...\n");
-  await patchDraftEventData(apiUrl, token, draft.id, eventData,
-    opts.draftStatus ? { status: opts.draftStatus } : undefined);
+    process.stderr.write("Saving event data...\n");
+    await patchDraftEventData(apiUrl, token, draft.id, eventData,
+      opts.draftStatus ? { status: opts.draftStatus } : undefined);
+  } catch (err) {
+    process.stderr.write(`Upload failed, cleaning up draft ${draft.id}...\n`);
+    try {
+      await deleteDraft(apiUrl, token, draft.id);
+      process.stderr.write("Draft cleaned up.\n");
+    } catch {
+      process.stderr.write("Warning: failed to clean up draft. It may remain in 'uploading' state.\n");
+    }
+    throw err;
+  }
 
   return { draftId: draft.id, eventData, apiUrl, token };
 }
@@ -414,8 +426,10 @@ async function runPublish(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv
   }
 }
 
+const MIN_MEDIA_FILE_SIZE = 100;
+
 async function validateMediaFilePaths(primary: string, extras: string[]): Promise<void> {
-  const { access } = await import("node:fs/promises");
+  const { stat } = await import("node:fs/promises");
   if (extras.length > 2) {
     throw new Error("At most 2 extra media files allowed.");
   }
@@ -423,10 +437,14 @@ async function validateMediaFilePaths(primary: string, extras: string[]): Promis
     if (!path?.trim()) {
       throw new Error(`${label} path is empty`);
     }
+    let info;
     try {
-      await access(path);
+      info = await stat(path);
     } catch {
       throw new Error(`File not found: ${path} (${label})`);
+    }
+    if (info.size < MIN_MEDIA_FILE_SIZE) {
+      throw new Error(`${label} file is too small (${info.size} bytes, minimum ${MIN_MEDIA_FILE_SIZE}): ${path}`);
     }
   };
   await check(primary, "poster");
@@ -695,6 +713,18 @@ function printEditable(editable: EditableResult): void {
     stdout.write(`  ${key}: ${truncated}\n`);
   }
 
+  if (event.entities?.length) {
+    stdout.write("\nEntities:\n");
+    for (const ent of event.entities) {
+      const role = ent.event_role ? ` (${ent.event_role})` : "";
+      stdout.write(`  [${ent.entity_id}] ${ent.name} — ${ent.entity_type}${role}\n`);
+      if (ent.description) {
+        const desc = ent.description.length > 80 ? `${ent.description.slice(0, 77)}...` : ent.description;
+        stdout.write(`       ${desc}\n`);
+      }
+    }
+  }
+
   if (media.length > 0) {
     stdout.write("\nMedia:\n");
     for (const item of media) {
@@ -707,6 +737,7 @@ function printEditable(editable: EditableResult): void {
   stdout.write(`  localpulse edit ${editable.poster_id} --set title="New Title"\n`);
   stdout.write(`  localpulse edit ${editable.poster_id} --set is_sold_out=true\n`);
   stdout.write(`  localpulse edit ${editable.poster_id} --set 'tags=["techno","house"]'\n`);
+  stdout.write("  Entities: managed via the webapp or API (POST/PATCH/DELETE /api/events/{id}/entities)\n");
 }
 
 async function resolveLoginToken(explicitToken?: string): Promise<string> {
@@ -971,7 +1002,7 @@ Event fields:
   title, description, event_datetime, event_datetimes,
   ticketing_url, pricing, is_cancelled, is_sold_out, is_postponed,
   tags, event_type, venue_city, lineup_text, embed_urls,
-  description_paragraphs
+  description_paragraphs, entities (read-only, manage via webapp/API)
 
 Examples:
   # View editable fields

@@ -17,7 +17,11 @@ import {
   fetchEventDetail,
   fetchEventDetailBySlug,
   fetchEvents,
+  addEntity,
+  patchEntity,
+  removeEntity,
 } from "@/lib/api/events";
+import EntitySheet from "@/components/publish/EntitySheet";
 import { getAccessToken, useAuth } from "@/stores/auth";
 import {
   createEventSummaryFromDetail,
@@ -637,6 +641,11 @@ function EventPage() {
     if (editSession.isEditing()) return;
     setDraftEmbedUrls(null);
   });
+
+  // Entity sheet state
+  const [entitySheetIndex, setEntitySheetIndex] = createSignal<number | null>(null);
+  const [creatingEntity, setCreatingEntity] = createSignal(false);
+  const localEntities = createMemo(() => detail()?.entities ?? []);
 
   // Resolved fields from structured EventDetail — no PulseScript
   const title = createMemo(() => {
@@ -1781,6 +1790,128 @@ function EventPage() {
                   </div>
                 </Show>
               </div>
+            </Show>
+
+            {/* People & Places */}
+            <Show when={localEntities().length > 0 || editSession.isEditing()}>
+              <div class="event-page-section">
+                <div class="event-page-section-header-row">
+                  <span class="event-page-section-label">People & Places</span>
+                  <Show when={editSession.isEditing()}>
+                    <button
+                      type="button"
+                      class="event-page-add-entity-btn"
+                      onClick={() => setCreatingEntity(true)}
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
+                        <line x1="12" y1="5" x2="12" y2="19" />
+                        <line x1="5" y1="12" x2="19" y2="12" />
+                      </svg>
+                      <span>Add</span>
+                    </button>
+                  </Show>
+                </div>
+                <div class="event-page-entities">
+                  <For each={localEntities()}>
+                    {(entity, idx) => (
+                      <div class="event-page-entity-row-wrapper">
+                        <div
+                          class="event-page-entity-row"
+                          onClick={() => { if (editSession.isEditing()) setEntitySheetIndex(idx()); }}
+                          style={{ cursor: editSession.isEditing() ? 'pointer' : 'default' }}
+                        >
+                          <div class="event-page-entity-avatar">
+                            {entity.name ? entity.name.charAt(0).toUpperCase() : '?'}
+                          </div>
+                          <div class="event-page-entity-info">
+                            <div class="event-page-entity-name-row">
+                              <span class="event-page-entity-name">{entity.name}</span>
+                              <Show when={entity.entity_type}>
+                                <span class="event-page-entity-type">{entity.entity_type}</span>
+                              </Show>
+                            </div>
+                            <Show when={entity.event_role}>
+                              <span class="event-page-entity-subtitle">{entity.event_role}</span>
+                            </Show>
+                            <Show when={!entity.event_role && entity.description}>
+                              <span class="event-page-entity-subtitle">{entity.description}</span>
+                            </Show>
+                          </div>
+                          <Show when={editSession.isEditing()}>
+                            <div class="event-page-entity-chevron">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="9 18 15 12 9 6" />
+                              </svg>
+                            </div>
+                          </Show>
+                        </div>
+                      </div>
+                    )}
+                  </For>
+                </div>
+              </div>
+            </Show>
+
+            {/* Entity create overlay */}
+            <Show when={creatingEntity()}>
+              <EntitySheet
+                mode="create"
+                onSave={async (entity) => {
+                  const pid = detail()?.poster.poster_id;
+                  const token = getAccessToken();
+                  if (!pid || !token) return;
+                  try {
+                    await addEntity(pid, entity, token);
+                    setCreatingEntity(false);
+                    await refetchDetail();
+                  } catch (e: any) {
+                    showError(e?.message ?? "Failed to add entity");
+                  }
+                }}
+                onClose={() => setCreatingEntity(false)}
+              />
+            </Show>
+
+            {/* Entity edit overlay */}
+            <Show when={entitySheetIndex() != null}>
+              {(() => {
+                const idx = entitySheetIndex()!;
+                const entity = localEntities()[idx];
+                if (!entity) return null;
+                return (
+                  <EntitySheet
+                    mode="edit"
+                    entity={{ ...entity, urls: entity.urls ?? undefined }}
+                    onSave={async (updated) => {
+                      const pid = detail()?.poster.poster_id;
+                      const token = getAccessToken();
+                      const eid = entity.entity_id;
+                      if (!pid || !token || !eid) return;
+                      try {
+                        await patchEntity(pid, eid, updated, token);
+                        setEntitySheetIndex(null);
+                        await refetchDetail();
+                      } catch (e: any) {
+                        showError(e?.message ?? "Failed to update entity");
+                      }
+                    }}
+                    onRemove={async () => {
+                      const pid = detail()?.poster.poster_id;
+                      const token = getAccessToken();
+                      const eid = entity.entity_id;
+                      if (!pid || !token || !eid) return;
+                      try {
+                        await removeEntity(pid, eid, token);
+                        setEntitySheetIndex(null);
+                        await refetchDetail();
+                      } catch (e: any) {
+                        showError(e?.message ?? "Failed to remove entity");
+                      }
+                    }}
+                    onClose={() => setEntitySheetIndex(null)}
+                  />
+                );
+              })()}
             </Show>
 
           </div>

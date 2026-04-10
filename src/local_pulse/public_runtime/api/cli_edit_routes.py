@@ -112,6 +112,7 @@ async def get_cli_event_editable(
         **_pick(event_data, _EVENT_EDITABLE_KEYS),
         **_pick(poster_data, _POSTER_EDITABLE_KEYS),
         **_extract_blob_fields(poster_meta.get("search_blob"), poster_id),
+        "entities": event_data.get("entities", []),
     }
 
     media = [_media_view(poster_media_to_dict(m)) for m in (detail.poster_media or [])]

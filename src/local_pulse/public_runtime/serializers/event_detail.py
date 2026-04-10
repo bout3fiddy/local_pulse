@@ -21,6 +21,16 @@ from local_pulse.public_runtime.utils.search_blob import (
 )
 
 
+def _unescape(val: Any) -> str | None:
+    return html.unescape(val) if isinstance(val, str) else val
+
+
+def _unescape_list(vals: list[str] | None) -> list[str] | None:
+    if not vals:
+        return vals
+    return [html.unescape(v) for v in vals]
+
+
 def _build_mock_poster(poster_id: str, now: datetime) -> Poster:
     return Poster(
         poster_id=poster_id,
@@ -120,8 +130,8 @@ def build_event_detail_from_search_blob(
         poster_url=poster_url,
         poster_media=poster_media or [],
         entities=_build_entities(entity_rows or []),
-        venue_name=search_blob.get("venue_name"),
-        venue_city=search_blob.get("venue_city"),
+        venue_name=_unescape(search_blob.get("venue_name")),
+        venue_city=_unescape(search_blob.get("venue_city")),
         venue_maps_url=search_blob.get("venue_maps_url"),
     )
 
@@ -193,6 +203,10 @@ def _build_event_from_search_blob(
     raw_title = search_blob.get("title") or "Event"
     title = html.unescape(str(raw_title))
 
+    raw_desc = (row.get("event_description") if row is not None else None) or search_blob.get(
+        "description"
+    )
+
     # Read structured enrichment fields from the joined event row (if available)
     embed_urls_raw = row.get("event_embed_urls") if row is not None else None
     embed_urls = parse_json_field(embed_urls_raw) if embed_urls_raw is not None else None
@@ -202,12 +216,11 @@ def _build_event_from_search_blob(
     return Event(
         event_id=poster_id,
         title=title,
-        description=(row.get("event_description") if row is not None else None)
-        or search_blob.get("description"),
+        description=_unescape(raw_desc),
         schedule=None,
         event_datetime=event_datetime,
         event_datetimes=event_datetimes,
-        performers=extract_participants(search_blob),
+        performers=_unescape_list(extract_participants(search_blob)),
         pricing=pricing_value,
         event_page_url=None,
         is_recurring=search_blob.get("is_recurring", False),
@@ -218,7 +231,7 @@ def _build_event_from_search_blob(
         is_cancelled=search_blob.get("is_cancelled", False),
         is_sold_out=search_blob.get("is_sold_out", False),
         is_postponed=search_blob.get("is_postponed", False),
-        event_type=search_blob.get("event_type"),
+        event_type=_unescape(search_blob.get("event_type")),
         description_paragraphs=row.get("description_paragraphs") if row is not None else None,
         tags=row.get("tags") if row is not None else None,
         lineup_text=row.get("lineup_text") if row is not None else None,

@@ -22,7 +22,7 @@ Check current target: `localpulse config` (or `localpulse config --json`).
 | `drafts list` | List submission drafts | `--status <uploading\|ready\|failed>`, `--json` |
 | `drafts create <event.json> <poster> [extra...]` | Create draft without publishing | `--dry-run`, `--force`, `--json` |
 | `search <query>` | Search upcoming events | `--city`, `--date`, `--all`, `--limit`, `--json` |
-| `edit <poster_id>` | View/update published event | `--set key=value` (repeatable), `--json` |
+| `edit <poster_id>` | View/update published event (incl. entities) | `--set key=value` (repeatable), `--json` |
 | `auth login --token <token>` | Authenticate | `auth status`, `auth logout` |
 | `config` | Show/change config | `set api-url <url>`, `reset` |
 

@@ -211,6 +211,31 @@ export async function publishDraft(
   return payload as PublishDraftResult;
 }
 
+/**
+ * DELETE /api/drafts/{id} — removes a draft and its uploaded media.
+ * Used for cleanup when media upload or event_data patch fails.
+ */
+export async function deleteDraft(
+  apiUrl: string,
+  token: string,
+  draftId: string,
+): Promise<void> {
+  const response = await fetch(buildApiUrl(apiUrl, `/api/drafts/${draftId}`), {
+    method: "DELETE",
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: "application/json",
+    },
+  });
+  if (!response.ok) {
+    const payload = await parseApiJsonBody(response);
+    throw new CliApiError(
+      extractApiErrorMessage(payload, `Draft cleanup failed (${response.status})`),
+      { httpStatus: response.status, body: payload },
+    );
+  }
+}
+
 const VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".m4v", ".webm"]);
 
 const MIME_BY_EXTENSION: Record<string, string> = {

@@ -1,5 +1,6 @@
 """Search blob parsing utilities."""
 
+import html
 import logging
 from datetime import datetime
 from functools import lru_cache
@@ -119,15 +120,19 @@ class SearchBlobFields(TypedDict):
     is_multi_day: bool
 
 
+def _unescape(value: str | None) -> str | None:
+    return html.unescape(value) if value else value
+
+
 def extract_search_blob_fields(search_blob: dict[str, Any]) -> SearchBlobFields:
     performers = extract_participants(search_blob)
     return {
-        "title": search_blob.get("title"),
-        "venue_name": search_blob.get("venue_name"),
-        "venue_city": search_blob.get("venue_city"),
+        "title": _unescape(search_blob.get("title")),
+        "venue_name": _unescape(search_blob.get("venue_name")),
+        "venue_city": _unescape(search_blob.get("venue_city")),
         "venue_maps_url": search_blob.get("venue_maps_url"),
-        "performers": performers if performers else None,
-        "event_type": extract_event_type(search_blob),
+        "performers": [_unescape(p) or p for p in performers] if performers else None,
+        "event_type": _unescape(extract_event_type(search_blob)),
         "tags": extract_tags(search_blob),
         "is_recurring": search_blob.get("is_recurring", False),
         "recurrence_pattern": search_blob.get("recurrence_pattern"),

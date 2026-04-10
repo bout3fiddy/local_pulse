@@ -102,13 +102,6 @@ class EntityDraft(BaseModel):
     social_media: dict[str, str] | None = None
     urls: list[dict[str, str]] = Field(default_factory=list, max_length=MAX_ENTITY_URLS)
 
-    @field_validator("entity_type")
-    @classmethod
-    def _normalize_entity_type(cls, value: str) -> str:
-        from local_pulse.shared.entity_types import EntityType
-
-        return EntityType.normalize(value).value
-
 
 class EventDraftData(BaseModel):
     """Single source of truth for the event JSON the user submits."""

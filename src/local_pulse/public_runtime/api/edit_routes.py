@@ -1,5 +1,6 @@
 """Edit endpoints used by the frontend (ownership + structured event updates)."""
 
+import html
 import json
 import logging
 import os
@@ -7,6 +8,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
+import asyncpg
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -189,9 +191,15 @@ def _build_poster_summary(
     return {
         "poster_id": str(row["poster_id"]),
         "poster_url": db.get_poster_url(row["file_path"]) if row["file_path"] else None,
-        "title": search_blob.get("title") if search_blob else None,
-        "venue_name": search_blob.get("venue_name") if search_blob else None,
-        "venue_city": search_blob.get("venue_city") if search_blob else None,
+        "title": html.unescape(search_blob["title"])
+        if search_blob and search_blob.get("title")
+        else None,
+        "venue_name": html.unescape(search_blob["venue_name"])
+        if search_blob and search_blob.get("venue_name")
+        else None,
+        "venue_city": html.unescape(search_blob["venue_city"])
+        if search_blob and search_blob.get("venue_city")
+        else None,
         "event_date": event_date,
         "status": row["status"],
         "published": row.get("published", True),
@@ -1192,3 +1200,203 @@ async def delete_poster_media(
                 exc_info=True,
             )
     return JSONResponse(content={"status": "success"})
+
+
+# ---------------------------------------------------------------------------
+# Entity CRUD on published events
+# ---------------------------------------------------------------------------
+
+_ENTITY_PATCHABLE_COLS = frozenset(
+    {"name", "entity_type", "description", "event_role", "social_media", "urls"}
+)
+
+
+async def _rebuild_entity_search_fields(conn: asyncpg.Connection, poster_id: str) -> None:
+    """Recompute search_blob artists/participants/full_text after entity mutation."""
+    rows = await conn.fetch(
+        "SELECT name, entity_type FROM entities WHERE poster_id = $1 ORDER BY sort_order",
+        UUID(poster_id),
+    )
+    blob_raw = await conn.fetchval(
+        "SELECT search_blob FROM posters WHERE poster_id = $1",
+        UUID(poster_id),
+    )
+    blob = _parse_search_blob(blob_raw, poster_id=poster_id) or {}
+
+    # Read canonical performers from events table (not search_blob)
+    event_performers = await conn.fetchval(
+        "SELECT performers FROM events WHERE poster_id = $1",
+        UUID(poster_id),
+    )
+    base_names = list(event_performers) if event_performers else []
+
+    seen = set(base_names)
+    artists = list(base_names)
+    participants = list(base_names)
+    for row in rows:
+        name = row["name"]
+        if name not in seen:
+            seen.add(name)
+            artists.append(name)
+            participants.append(name)
+
+    blob["artists"] = artists
+    blob["participants"] = participants
+    blob["full_text"] = _rebuild_full_text(blob)
+
+    await conn.execute(
+        "UPDATE posters SET search_blob = $1 WHERE poster_id = $2",
+        json.dumps(blob),
+        UUID(poster_id),
+    )
+
+
+class AddEntityRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=300)
+    entity_type: str = Field(min_length=1, max_length=100)
+    description: str | None = Field(None, max_length=2000)
+    event_role: str | None = Field(None, max_length=200)
+    social_media: dict[str, str] | None = None
+    urls: list[dict[str, str]] | None = None
+
+
+class PatchEntityRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str | None = Field(None, min_length=1, max_length=300)
+    entity_type: str | None = Field(None, min_length=1, max_length=100)
+    description: str | None = Field(None, max_length=2000)
+    event_role: str | None = Field(None, max_length=200)
+    social_media: dict[str, str] | None = None
+    urls: list[dict[str, str]] | None = None
+
+
+@router.post("/api/events/{poster_id}/entities")
+async def add_entity(
+    poster_id: str,
+    request: AddEntityRequest,
+    user_email: str = Depends(verify_auth_token),
+) -> JSONResponse:
+    """Add an entity (person or place) to a published event."""
+    try:
+        await require_poster_owner(poster_id, user_email)
+
+        async with db.pool.acquire() as conn, conn.transaction():
+            next_order = await conn.fetchval(
+                "SELECT COALESCE(MAX(sort_order) + 1, 0) FROM entities WHERE poster_id = $1",
+                UUID(poster_id),
+            )
+            entity_id = await conn.fetchval(
+                """INSERT INTO entities (poster_id, name, entity_type, description,
+                   event_role, social_media, urls, sort_order)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                   ON CONFLICT (poster_id, LOWER(TRIM(name)), entity_type) DO UPDATE
+                   SET description = EXCLUDED.description,
+                       event_role = EXCLUDED.event_role,
+                       social_media = EXCLUDED.social_media,
+                       urls = EXCLUDED.urls,
+                       updated_at = now()
+                   RETURNING entity_id""",
+                UUID(poster_id),
+                request.name,
+                request.entity_type,
+                request.description,
+                request.event_role,
+                json.dumps(request.social_media or {}),
+                json.dumps(request.urls or []),
+                next_order,
+            )
+            await _rebuild_entity_search_fields(conn, poster_id)
+
+        return JSONResponse(
+            content={"status": "created", "entity_id": entity_id},
+            status_code=201,
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Failed to add entity to %s: %s", poster_id, e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to add entity") from e
+
+
+@router.patch("/api/events/{poster_id}/entities/{entity_id}")
+async def patch_entity_route(
+    poster_id: str,
+    entity_id: int,
+    request: PatchEntityRequest,
+    user_email: str = Depends(verify_auth_token),
+) -> JSONResponse:
+    """Update an entity on a published event."""
+    try:
+        await require_poster_owner(poster_id, user_email)
+
+        patch = request.model_dump(exclude_unset=True)
+        if not patch:
+            raise HTTPException(status_code=400, detail="No fields to update")
+
+        async with db.pool.acquire() as conn, conn.transaction():
+            owner = await conn.fetchval(
+                "SELECT poster_id FROM entities WHERE entity_id = $1 AND poster_id = $2",
+                entity_id,
+                UUID(poster_id),
+            )
+            if not owner:
+                raise HTTPException(status_code=404, detail="Entity not found")
+
+            sets: list[str] = []
+            params: list[Any] = []
+            idx = 1
+            for key, val in patch.items():
+                if key not in _ENTITY_PATCHABLE_COLS:
+                    continue
+                if key in ("social_media", "urls"):
+                    val = json.dumps(val or ({} if key == "social_media" else []))
+                sets.append(f"{key} = ${idx}")
+                params.append(val)
+                idx += 1
+            sets.append("updated_at = now()")
+            params.extend([entity_id, UUID(poster_id)])
+
+            await conn.execute(
+                f"UPDATE entities SET {', '.join(sets)} WHERE entity_id = ${idx} AND poster_id = ${idx + 1}",
+                *params,
+            )
+            await _rebuild_entity_search_fields(conn, poster_id)
+
+        return JSONResponse(content={"status": "updated"})
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Failed to patch entity %s on %s: %s", entity_id, poster_id, e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to update entity") from e
+
+
+@router.delete("/api/events/{poster_id}/entities/{entity_id}")
+async def remove_entity(
+    poster_id: str,
+    entity_id: int,
+    user_email: str = Depends(verify_auth_token),
+) -> JSONResponse:
+    """Remove an entity from a published event."""
+    try:
+        await require_poster_owner(poster_id, user_email)
+
+        async with db.pool.acquire() as conn, conn.transaction():
+            deleted = await conn.fetchval(
+                "DELETE FROM entities WHERE entity_id = $1 AND poster_id = $2 RETURNING entity_id",
+                entity_id,
+                UUID(poster_id),
+            )
+            if not deleted:
+                raise HTTPException(status_code=404, detail="Entity not found")
+
+            await _rebuild_entity_search_fields(conn, poster_id)
+
+        return JSONResponse(content={"status": "deleted"})
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Failed to delete entity %s on %s: %s", entity_id, poster_id, e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to delete entity") from e

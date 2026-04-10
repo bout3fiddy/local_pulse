@@ -114,7 +114,7 @@ export function getEventLocationLine(event: EventSummary): string | null {
   return null;
 }
 
-function decodeHtmlEntities(value: string): string {
+export function decodeHtmlEntities(value: string): string {
   if (!HTML_ENTITY_PATTERN.test(value)) return value;
   if (!htmlParser) {
     htmlParser = new DOMParser();

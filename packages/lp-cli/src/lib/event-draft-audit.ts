@@ -163,7 +163,26 @@ function auditPricing(data: EventDraftData): AuditFinding[] {
     return findings;
   }
 
-  if (!data.pricing.free) {
+  if (data.pricing.free) {
+    if (data.pricing.amount != null && data.pricing.amount > 0) {
+      findings.push(
+        finding(
+          "pricing",
+          "Event is marked as free but has a non-zero price amount (amount will be ignored).",
+          "Remove pricing.amount or set free: false.",
+        ),
+      );
+    }
+  } else {
+    if (data.pricing.amount != null && data.pricing.amount === 0) {
+      findings.push(
+        finding(
+          "pricing.amount",
+          "Event is marked as paid but amount is 0.",
+          "Set free: true, or set amount to the actual ticket price.",
+        ),
+      );
+    }
     if (data.pricing.amount == null) {
       findings.push(
         finding(

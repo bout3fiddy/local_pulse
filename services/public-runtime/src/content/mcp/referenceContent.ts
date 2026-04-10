@@ -476,6 +476,7 @@ export const CLI_EDIT_EVENT_FIELDS: CliEditField[] = [
   { field: "venue_city", type: "string", constraint: "max 200 chars" },
   { field: "lineup_text", type: "string", constraint: "max 5000 chars" },
   { field: "embed_urls", type: "object[]", constraint: "[{url, platform, context?}]" },
+  { field: "entities", type: "object[]", constraint: "managed via webapp or API (POST/PATCH/DELETE /api/events/{id}/entities)" },
 ];
 
 export const CLI_EDIT_EXAMPLES = {

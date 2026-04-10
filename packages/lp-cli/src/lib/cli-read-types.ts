@@ -42,6 +42,15 @@ export type DraftListItem = {
 // Edit types
 // ---------------------------------------------------------------------------
 
+export type EditableEntity = {
+  entity_id: number;
+  name: string;
+  entity_type: string;
+  description: string | null;
+  event_role: string | null;
+  social_media: Record<string, string> | null;
+};
+
 export type EditableEventFields = {
   title: string | null;
   description: string | null;
@@ -58,6 +67,7 @@ export type EditableEventFields = {
   description_paragraphs: string[] | null;
   lineup_text: string | null;
   embed_urls: Array<{ url: string; platform: string; context?: string }> | null;
+  entities: EditableEntity[] | null;
 };
 
 export type EditableMediaItem = {
