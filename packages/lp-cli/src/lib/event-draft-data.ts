@@ -12,6 +12,15 @@
 const KNOWN_ENTITY_FIELDS: ReadonlySet<string> = new Set([
   "name", "entity_type", "description", "event_role", "social_media", "urls",
 ]);
+const ACCEPTED_ENTITY_FIELDS_STR = [...KNOWN_ENTITY_FIELDS].join(", ");
+
+const KNOWN_ROOT_FIELDS: ReadonlySet<string> = new Set([
+  "title", "event_datetime_ranges", "venue_name", "venue_city",
+  "event_type", "tags", "description", "description_paragraphs",
+  "performers", "lineup_text", "pricing", "embed_urls",
+  "ticketing_url", "entities", "is_cancelled", "is_sold_out", "is_postponed",
+]);
+const ACCEPTED_ROOT_FIELDS_STR = [...KNOWN_ROOT_FIELDS].join(", ");
 
 export type EmbedPlatform = "spotify" | "soundcloud" | "youtube";
 
@@ -91,6 +100,15 @@ export function validateEventDraftData(value: unknown): {
   }
 
   const candidate = value as Record<string, unknown>;
+
+  for (const key of Object.keys(candidate)) {
+    if (!KNOWN_ROOT_FIELDS.has(key)) {
+      findings.push({
+        field: key,
+        message: `Unknown field '${key}'. Accepted fields: ${ACCEPTED_ROOT_FIELDS_STR}`,
+      });
+    }
+  }
 
   const title = candidate.title;
   if (typeof title !== "string" || title.trim().length === 0) {
@@ -225,10 +243,9 @@ export function validateEventDraftData(value: unknown): {
 
         for (const key of Object.keys(ent)) {
           if (!KNOWN_ENTITY_FIELDS.has(key)) {
-            const suggestion = key === "role" ? " Did you mean 'event_role'?" : "";
             findings.push({
               field: `entities[${index}].${key}`,
-              message: `unknown entity field '${key}'.${suggestion} Accepted fields: ${[...KNOWN_ENTITY_FIELDS].join(", ")}`,
+              message: `unknown entity field '${key}'. Accepted fields: ${ACCEPTED_ENTITY_FIELDS_STR}`,
             });
           }
         }

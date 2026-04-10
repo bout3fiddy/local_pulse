@@ -12,6 +12,7 @@
 
 - Keep this root file concise; put deep domain guidance in scoped `AGENTS.md` files and `.agents/repo-context/*`.
 - Do not hardcode location/language/event-specific business logic; keep behavior general-purpose and model-driven where needed.
+- Entity vocabulary (`entity_type`, `event_role`, performer taxonomies) is strictly free-form. Never hardcode allowlists, suggestion maps, or normalization of user-chosen classifications — pattern-matching on entity values is a bug. Validation stays structural (required fields, length limits), never semantic.
 - Dedupe is metadata-first in ingestion (`StructuredDedupeService`); do not reintroduce model-service or embedding-runtime dependencies.
 - Runtime topology is **one** app container (`frontend` unified public runtime). The legacy `queue-worker` / `enrichment-worker` was decommissioned in Phase 4 of the "remove enrichment pipeline" refactor. Do not reintroduce a separate enrichment service — `PublishService` runs synchronously inside the frontend container.
 - Do not reintroduce vision/copywriter/scrapers/entity-enrichment/ABSURD code. The publish path is intentionally narrow: validate user JSON → dedupe → insert → search blob → return event URL.
