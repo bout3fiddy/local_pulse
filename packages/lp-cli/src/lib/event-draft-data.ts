@@ -178,6 +178,46 @@ export function validateEventDraftData(value: unknown): {
             message: "entity_type is required",
           });
         }
+
+        if (ent.urls != null) {
+          if (!Array.isArray(ent.urls)) {
+            findings.push({
+              field: `entities[${index}].urls`,
+              message: "entity urls must be an array of {type, url} objects",
+            });
+          } else {
+            for (const [urlIdx, urlEntry] of (ent.urls as unknown[]).entries()) {
+              if (
+                !isPlainObject(urlEntry) ||
+                typeof (urlEntry as Record<string, unknown>).type !== "string" ||
+                typeof (urlEntry as Record<string, unknown>).url !== "string"
+              ) {
+                findings.push({
+                  field: `entities[${index}].urls[${urlIdx}]`,
+                  message: "Each entity URL must be an object with 'type' (string) and 'url' (string)",
+                });
+              }
+            }
+          }
+        }
+
+        if (ent.social_media != null) {
+          if (!isPlainObject(ent.social_media)) {
+            findings.push({
+              field: `entities[${index}].social_media`,
+              message: "social_media must be an object with string keys and string values",
+            });
+          } else {
+            for (const [key, val] of Object.entries(ent.social_media as Record<string, unknown>)) {
+              if (typeof val !== "string") {
+                findings.push({
+                  field: `entities[${index}].social_media.${key}`,
+                  message: "social_media values must be strings",
+                });
+              }
+            }
+          }
+        }
       }
     }
   }

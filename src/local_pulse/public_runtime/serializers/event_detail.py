@@ -183,6 +183,13 @@ def _build_event_from_search_blob(
         parsed_pricing = parse_raw_pricing(raw_price)
         pricing_value = parsed_pricing if parsed_pricing else None
 
+    # Prefer structured pricing column from joined events row (asyncpg
+    # returns JSONB as native dict, so no parse_json_field needed).
+    if row is not None:
+        event_pricing_raw = row.get("event_pricing")
+        if isinstance(event_pricing_raw, dict):
+            pricing_value = event_pricing_raw
+
     raw_title = search_blob.get("title") or "Event"
     title = html.unescape(str(raw_title))
 

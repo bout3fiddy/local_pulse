@@ -18,14 +18,17 @@ Check current target: `localpulse config` (or `localpulse config --json`).
 
 | Command | Purpose | Key flags |
 |---------|---------|-----------|
-| `ingest <event.json> <poster> [extra...]` | Submit event + media | `--dry-run`, `--json` |
+| `publish <event.json> <poster> [extra...]` | Publish event + media | `--dry-run`, `--force`, `--json` |
+| `drafts list` | List submission drafts | `--status <uploading\|ready\|failed>`, `--json` |
+| `drafts create <event.json> <poster> [extra...]` | Create draft without publishing | `--dry-run`, `--force`, `--json` |
 | `search <query>` | Search upcoming events | `--city`, `--date`, `--all`, `--limit`, `--json` |
-| `drafts` | List submission drafts | `--status <uploading\|processing\|ready\|failed>`, `--json` |
 | `edit <poster_id>` | View/update published event | `--set key=value` (repeatable), `--json` |
 | `auth login --token <token>` | Authenticate | `auth status`, `auth logout` |
 | `config` | Show/change config | `set api-url <url>`, `reset` |
 
 All commands accept `--json` for structured output.
+
+A quality audit runs before `publish` (blocks unless `--force`) and `drafts create` (warns only).
 
 ## Version & updates
 

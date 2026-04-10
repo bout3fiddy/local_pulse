@@ -7,7 +7,7 @@
  * and the corresponding type in
  *   packages/lp-cli/src/lib/event-draft-data.ts.
  *
- * Keep all three in sync — the CLI `ingest` command, the webapp form, and
+ * Keep all three in sync — the CLI `publish` command, the webapp form, and
  * the backend PublishService all serialize/deserialize the same JSON.
  */
 

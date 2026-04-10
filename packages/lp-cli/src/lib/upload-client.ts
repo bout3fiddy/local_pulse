@@ -161,7 +161,12 @@ export async function patchDraftEventData(
   token: string,
   draftId: string,
   eventData: EventDraftData,
+  options?: { status?: string },
 ): Promise<void> {
+  const body: Record<string, unknown> = { event_data: eventData };
+  if (options?.status) {
+    body.status = options.status;
+  }
   const response = await fetch(buildApiUrl(apiUrl, `/api/drafts/${draftId}`), {
     method: "PATCH",
     headers: {
@@ -169,7 +174,7 @@ export async function patchDraftEventData(
       "content-type": "application/json",
       accept: "application/json",
     },
-    body: JSON.stringify({ event_data: eventData }),
+    body: JSON.stringify(body),
   });
   if (!response.ok) {
     const payload = await parseApiJsonBody(response);

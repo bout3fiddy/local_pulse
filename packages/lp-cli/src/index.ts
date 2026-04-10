@@ -14,7 +14,8 @@ import {
   getCredentialsPath,
   resolveToken,
 } from "./lib/credentials";
-import { readEventDraftDataFile, validateEventDraftData } from "./lib/event-draft-data";
+import { auditEventDraftData, formatAuditFindings } from "./lib/event-draft-audit";
+import { readEventDraftDataFile, validateEventDraftData, type EventDraftData } from "./lib/event-draft-data";
 import { loginWithToken } from "./lib/login";
 import { exitCodeForError, printError } from "./lib/output";
 import { isLikelyCliToken } from "./lib/token";
@@ -59,14 +60,14 @@ async function main(argv: string[]): Promise<void> {
       case "auth":
         await runAuth(parsed, env);
         break;
-      case "ingest":
-        await runIngest(parsed, env);
+      case "publish":
+        await runPublish(parsed, env);
         break;
       case "search":
         await runSearch(parsed, env);
         break;
       case "drafts":
-        await runDrafts(parsed, env);
+        await runDraftsRouter(parsed, env);
         break;
       case "edit":
         await runEdit(parsed, env);
@@ -241,20 +242,29 @@ async function runAuthStatus(parsed: ReturnType<typeof parseArgv>, env: Resolved
   }
 }
 
-async function runIngest(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
-  if (hasOption(parsed, "help")) {
-    stdout.write(ingestHelp());
-    return;
-  }
+// ---------------------------------------------------------------------------
+// Shared helper: validate + audit + upload (used by publish & drafts create)
+// ---------------------------------------------------------------------------
 
-  // Usage: localpulse ingest <event.json> <poster.jpg> [extra1] [extra2]
+type CreateAndUploadResult = {
+  draftId: string;
+  eventData: EventDraftData;
+  apiUrl: string;
+  token: string;
+};
+
+async function runCreateAndUpload(
+  parsed: ReturnType<typeof parseArgv>,
+  env: ResolvedEnv,
+  opts: { commandName: "publish" | "drafts create"; auditBlocks: boolean; draftStatus?: string },
+): Promise<CreateAndUploadResult | null> {
   if (parsed.positionals.length < 2) {
     throw new Error(
-      "Usage: localpulse ingest <event.json> <poster.jpg> [extra1] [extra2]. Run `localpulse ingest --help` for details.",
+      `Usage: localpulse ${opts.commandName} <event.json> <poster.jpg> [extra1] [extra2]. Run \`localpulse ${opts.commandName} --help\` for details.`,
     );
   }
   if (parsed.positionals.length > 4) {
-    throw new Error("ingest accepts at most one event JSON + 3 media files (1 primary + 2 extras).");
+    throw new Error(`${opts.commandName} accepts at most one event JSON + 3 media files (1 primary + 2 extras).`);
   }
 
   const eventJsonPath = parsed.positionals[0];
@@ -263,7 +273,9 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv)
 
   const jsonOutput = hasOption(parsed, "json");
   const dryRun = hasOption(parsed, "dry-run");
+  const force = hasOption(parsed, "force");
 
+  // Schema validation
   const rawPayload = await readEventDraftDataFile(eventJsonPath);
   const validation = validateEventDraftData(rawPayload);
 
@@ -279,22 +291,42 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv)
       }
     }
     process.exitCode = 1;
-    return;
+    return null;
+  }
+
+  const eventData = validation.data!;
+
+  // Quality audit
+  if (!force) {
+    const audit = auditEventDraftData(eventData);
+    if (audit.findings.length > 0) {
+      if (jsonOutput) {
+        stdout.write(`${JSON.stringify({ audit_pass: audit.pass, findings: audit.findings })}\n`);
+      } else {
+        process.stderr.write(formatAuditFindings(audit.findings));
+      }
+      if (!audit.pass && opts.auditBlocks) {
+        if (!jsonOutput) {
+          process.stderr.write(`Use --force to bypass the audit.\n`);
+        }
+        process.exitCode = 1;
+        return null;
+      }
+    }
   }
 
   await validateMediaFilePaths(primaryMedia, extraMedia);
 
   if (dryRun) {
-    const apiUrl = env.api_url;
     const summary = {
       dry_run: true as const,
       valid: true,
       event_json: eventJsonPath,
       primary_media: primaryMedia,
       extra_media_count: extraMedia.length,
-      title: validation.data!.title,
-      venue: validation.data!.venue_name,
-      api_url: apiUrl,
+      title: eventData.title,
+      venue: eventData.venue_name,
+      api_url: env.api_url,
     };
     if (jsonOutput) {
       stdout.write(`${JSON.stringify(summary)}\n`);
@@ -305,12 +337,11 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv)
       stdout.write(`  Media:  ${primaryMedia}${extraMedia.length ? ` (+${extraMedia.length} extra)` : ""}\n`);
       stdout.write(`  API:    ${summary.api_url}\n`);
     }
-    return;
+    return null;
   }
 
   const apiUrl = env.api_url;
   const token = await requireTokenForEnv(env);
-  const eventData = validation.data!;
 
   process.stderr.write("Creating draft...\n");
   const draft = await createEventDraft(apiUrl, token);
@@ -327,18 +358,40 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv)
   }
 
   process.stderr.write("Saving event data...\n");
-  await patchDraftEventData(apiUrl, token, draft.id, eventData);
+  await patchDraftEventData(apiUrl, token, draft.id, eventData,
+    opts.draftStatus ? { status: opts.draftStatus } : undefined);
+
+  return { draftId: draft.id, eventData, apiUrl, token };
+}
+
+// ---------------------------------------------------------------------------
+// publish command
+// ---------------------------------------------------------------------------
+
+async function runPublish(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
+  if (hasOption(parsed, "help")) {
+    stdout.write(publishHelp());
+    return;
+  }
+
+  const result = await runCreateAndUpload(parsed, env, {
+    commandName: "publish",
+    auditBlocks: true,
+  });
+  if (!result) return;
+
+  const jsonOutput = hasOption(parsed, "json");
 
   process.stderr.write("Publishing...\n");
   try {
-    const result = await publishDraft(apiUrl, token, draft.id);
+    const publishResult = await publishDraft(result.apiUrl, result.token, result.draftId);
     if (jsonOutput) {
-      stdout.write(`${JSON.stringify({ draft_id: draft.id, ...result })}\n`);
+      stdout.write(`${JSON.stringify({ draft_id: result.draftId, ...publishResult })}\n`);
     } else {
-      stdout.write(`Published: ${result.poster_id}\n`);
-      const baseUrl = toFrontendBaseUrl(apiUrl);
-      stdout.write(`Event: ${baseUrl}${result.event_url}\n`);
-      if (result.is_duplicate) {
+      stdout.write(`Published: ${publishResult.poster_id}\n`);
+      const baseUrl = toFrontendBaseUrl(result.apiUrl);
+      stdout.write(`Event: ${baseUrl}${publishResult.event_url}\n`);
+      if (publishResult.is_duplicate) {
         stdout.write("(Duplicate of an existing event — server returned the canonical URL.)\n");
       }
     }
@@ -356,17 +409,6 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv)
         process.exitCode = 1;
         return;
       }
-      if (error.httpStatus === 400 && detailObj?.error === "safety_rejected") {
-        if (jsonOutput) {
-          stdout.write(`${JSON.stringify({ safety_rejected: true, ...detailObj })}\n`);
-        } else {
-          const reason = (detailObj.details as Record<string, unknown>)?.reason ?? "unsafe";
-          const explanation = (detailObj.details as Record<string, unknown>)?.explanation ?? "";
-          process.stderr.write(`Safety rejected: ${reason}\n  ${explanation}\n`);
-        }
-        process.exitCode = 1;
-        return;
-      }
     }
     throw error;
   }
@@ -375,7 +417,7 @@ async function runIngest(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv)
 async function validateMediaFilePaths(primary: string, extras: string[]): Promise<void> {
   const { access } = await import("node:fs/promises");
   if (extras.length > 2) {
-    throw new Error("ingest accepts at most 2 extra media files.");
+    throw new Error("At most 2 extra media files allowed.");
   }
   const check = async (path: string, label: string) => {
     if (!path?.trim()) {
@@ -460,9 +502,29 @@ function countByStatus(drafts: DraftListItem[]): Record<DraftStatus, number> {
   return counts;
 }
 
-async function runDrafts(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
-  if (hasOption(parsed, "help")) {
+async function runDraftsRouter(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
+  if (hasOption(parsed, "help") && parsed.positionals.length === 0) {
     stdout.write(draftsHelp());
+    return;
+  }
+
+  const subcommand = parsed.positionals[0];
+  if (subcommand === "list") {
+    parsed.positionals = parsed.positionals.slice(1);
+    await runDraftsList(parsed, env);
+  } else if (subcommand === "create") {
+    parsed.positionals = parsed.positionals.slice(1);
+    await runDraftsCreate(parsed, env);
+  } else {
+    throw new Error(
+      "Usage: localpulse drafts <list|create>. Run `localpulse drafts --help` for details.",
+    );
+  }
+}
+
+async function runDraftsList(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
+  if (hasOption(parsed, "help")) {
+    stdout.write(draftsListHelp());
     return;
   }
 
@@ -471,7 +533,7 @@ async function runDrafts(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv)
 
   if (statusFilter && !VALID_DRAFT_STATUSES.has(statusFilter)) {
     throw new Error(
-      `\`--status\` must be \`uploading\`, \`processing\`, \`ready\`, or \`failed\`.\n  localpulse drafts --status failed`,
+      `\`--status\` must be \`uploading\`, \`processing\`, \`ready\`, or \`failed\`.\n  localpulse drafts list --status failed`,
     );
   }
 
@@ -496,6 +558,31 @@ async function runDrafts(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv)
   const baseUrl = toFrontendBaseUrl(apiUrl);
   for (const draft of drafts) {
     printDraftListItem(draft, baseUrl);
+  }
+}
+
+async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
+  if (hasOption(parsed, "help")) {
+    stdout.write(draftsCreateHelp());
+    return;
+  }
+
+  const result = await runCreateAndUpload(parsed, env, {
+    commandName: "drafts create",
+    auditBlocks: false,
+    draftStatus: "ready",
+  });
+  if (!result) return;
+
+  const jsonOutput = hasOption(parsed, "json");
+  const baseUrl = toFrontendBaseUrl(result.apiUrl);
+
+  if (jsonOutput) {
+    stdout.write(`${JSON.stringify({ draft_id: result.draftId, status: "ready", edit_url: `${baseUrl}/publish/edit/${result.draftId}` })}\n`);
+  } else {
+    stdout.write(`Draft created: ${result.draftId}\n`);
+    stdout.write(`Status: ready (not published)\n`);
+    stdout.write(`Edit:   ${baseUrl}/publish/edit/${result.draftId}\n`);
   }
 }
 
@@ -663,12 +750,13 @@ function rootHelp(): string {
   return `Usage: localpulse <command> [options]
 
 Commands:
-  ingest   Ingest an event poster into Local Pulse
-  search   Search upcoming events
-  drafts   List your submission drafts
-  edit     View and update published event fields
-  auth     Login and logout
-  config   View and change CLI configuration
+  publish        Publish an event from JSON + poster
+  drafts list    List your submission drafts
+  drafts create  Create a draft without publishing
+  search         Search upcoming events
+  edit           View and update published event fields
+  auth           Login and logout
+  config         View and change CLI configuration
 
 Options:
   --help     Show help
@@ -682,7 +770,9 @@ Environment:
 Quick start:
   localpulse auth login --token <token>
   localpulse search "amsterdam"
-  localpulse ingest event.json poster.jpg
+  localpulse publish event.json poster.jpg
+  localpulse drafts create event.json poster.jpg
+  localpulse drafts list
   localpulse edit <poster_id>
 
 Local dev:
@@ -748,13 +838,15 @@ Examples:
 `;
 }
 
-function ingestHelp(): string {
-  return `Usage: localpulse ingest <event.json> <poster.jpg> [extra1] [extra2]
+function publishHelp(): string {
+  return `Usage: localpulse publish <event.json> <poster.jpg> [extra1] [extra2]
 
-Submit an event to Local Pulse from a structured JSON file plus one or more
-media files. The event JSON maps 1:1 onto the rendered event page — no
-research, no scraping, no enrichment pipeline. Whatever you put in JSON is
-what shows up on the event page.
+Publish an event to Local Pulse from a structured JSON file plus one or more
+media files. The event JSON maps 1:1 onto the rendered event page. Whatever
+you put in JSON is what shows up on the event page.
+
+A quality audit runs before publishing. If the audit finds issues, publish
+is blocked. Use --force to bypass the audit.
 
 Arguments:
   event.json    Path to a JSON file matching the EventDraftData schema (or "-" for stdin).
@@ -797,26 +889,29 @@ Optional but rendered: description, description_paragraphs, tags, performers,
 lineup_text, pricing, embed_urls, ticketing_url, event_type, venue_city,
 status flags. Tags are free entry — backend lowercases, slugifies, and dedupes.
 
-Modes:
-  --dry-run     Validate the event JSON locally and print a summary; no upload.
+Options:
+  --dry-run     Validate and audit locally; no upload.
+  --force       Bypass the quality audit.
   --json        Print structured JSON to stdout instead of human text.
   --help        Show this help.
 
 Flow:
-  1. POST /api/drafts                         (create draft)
-  2. POST /api/drafts/{id}/media (per file)   (upload primary + extras)
-  3. PATCH /api/drafts/{id}                   (set event_data = parsed JSON)
-  4. POST /api/drafts/{id}/publish            (run safety + dedupe + insert)
+  1. Validate event JSON schema
+  2. Run quality audit (blocks if issues found, unless --force)
+  3. POST /api/drafts                         (create draft)
+  4. POST /api/drafts/{id}/media (per file)   (upload primary + extras)
+  5. PATCH /api/drafts/{id}                   (set event_data = parsed JSON)
+  6. POST /api/drafts/{id}/publish            (dedupe + insert)
 
-On safety rejection or duplicate detection the CLI exits non-zero with the
-backend's reason in the output.
+On duplicate detection the CLI exits non-zero with the backend's reason.
 
 Examples:
-  localpulse ingest event.json poster.jpg
-  localpulse ingest event.json poster.jpg flyer.png clip.mp4
-  cat event.json | localpulse ingest - poster.jpg
-  localpulse ingest event.json poster.jpg --dry-run
-  localpulse ingest event.json poster.jpg --json
+  localpulse publish event.json poster.jpg
+  localpulse publish event.json poster.jpg flyer.png clip.mp4
+  cat event.json | localpulse publish - poster.jpg
+  localpulse publish event.json poster.jpg --dry-run
+  localpulse publish event.json poster.jpg --force
+  localpulse publish event.json poster.jpg --json
 `;
 }
 
@@ -901,7 +996,25 @@ Examples:
 }
 
 function draftsHelp(): string {
-  return `Usage: localpulse drafts [options]
+  return `Usage: localpulse drafts <list|create> [options]
+
+Subcommands:
+  list     List your event submission drafts
+  create   Create a draft without publishing
+
+Run \`localpulse drafts list --help\` or \`localpulse drafts create --help\`
+for subcommand details.
+
+Examples:
+  localpulse drafts list
+  localpulse drafts list --status failed
+  localpulse drafts create event.json poster.jpg
+  localpulse drafts create event.json poster.jpg --dry-run
+`;
+}
+
+function draftsListHelp(): string {
+  return `Usage: localpulse drafts list [options]
 
 List your event submission drafts and their status.
 
@@ -911,9 +1024,35 @@ Options:
   --help                Show this help
 
 Examples:
-  localpulse drafts
-  localpulse drafts --status failed
-  localpulse drafts --json
-  localpulse drafts --json | jq '.counts'
+  localpulse drafts list
+  localpulse drafts list --status failed
+  localpulse drafts list --json
+  localpulse drafts list --json | jq '.counts'
+`;
+}
+
+function draftsCreateHelp(): string {
+  return `Usage: localpulse drafts create <event.json> <poster.jpg> [extra1] [extra2]
+
+Create an event draft without publishing. The draft is uploaded and set to
+"ready" status. You can review and publish it later via the web editor.
+
+A quality audit runs and prints warnings, but does not block draft creation.
+
+Arguments:
+  event.json    Path to a JSON file matching the EventDraftData schema (or "-" for stdin).
+  poster.jpg    Primary poster image. JPEG / PNG / WebP / MP4 (video).
+  extra1..2     Up to 2 additional media files (image or video).
+
+Options:
+  --dry-run     Validate and audit locally; no upload.
+  --force       Suppress audit warnings.
+  --json        Print structured JSON to stdout instead of human text.
+  --help        Show this help.
+
+Examples:
+  localpulse drafts create event.json poster.jpg
+  localpulse drafts create event.json poster.jpg --dry-run
+  localpulse drafts create event.json poster.jpg --json
 `;
 }

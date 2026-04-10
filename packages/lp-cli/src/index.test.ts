@@ -45,7 +45,7 @@ const VALID_EVENT_PAYLOAD = {
   is_sold_out: false,
   is_postponed: false,
   event_datetime_ranges: [
-    { start: "2026-05-21T20:00:00+02:00", stop: "2026-05-21T23:00:00+02:00" },
+    { start: "2027-05-21T20:00:00+02:00", stop: "2027-05-21T23:00:00+02:00" },
   ],
 };
 
@@ -55,17 +55,29 @@ async function writeEventJson(payload: unknown): Promise<string> {
   return file;
 }
 
+const MINIMAL_EVENT_PAYLOAD = {
+  title: "Omar Souleyman",
+  venue_name: "Melkweg",
+  event_datetime_ranges: [{ start: "2027-06-01T20:00:00+02:00" }],
+};
+
+// ---------------------------------------------------------------------------
+// Root help & version
+// ---------------------------------------------------------------------------
+
 describe("localpulse", () => {
-  it("shows root help with expected commands and quick start", () => {
+  it("shows root help with publish, drafts list, drafts create", () => {
     const { exitCode, stdout } = runCli("--help");
     expect(exitCode).toBe(0);
-    expect(stdout).toContain("ingest");
+    expect(stdout).toContain("publish");
+    expect(stdout).toContain("drafts list");
+    expect(stdout).toContain("drafts create");
     expect(stdout).toContain("search");
     expect(stdout).toContain("auth");
     expect(stdout).toContain("--json");
     expect(stdout).toContain("Quick start:");
-    // Old flags must be gone:
-    expect(stdout).not.toContain("--research");
+    // ingest must be gone:
+    expect(stdout).not.toContain("ingest");
   });
 
   it("shows version", () => {
@@ -74,21 +86,90 @@ describe("localpulse", () => {
     expect(stdout.trim()).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  it("shows ingest help with new positional JSON usage", () => {
-    const { exitCode, stdout } = runCli("ingest", "--help");
+  // ---------------------------------------------------------------------------
+  // publish command
+  // ---------------------------------------------------------------------------
+
+  it("shows publish help with --force and --dry-run", () => {
+    const { exitCode, stdout } = runCli("publish", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("event.json");
     expect(stdout).toContain("poster.jpg");
     expect(stdout).toContain("event_datetime_ranges");
     expect(stdout).toContain("--dry-run");
+    expect(stdout).toContain("--force");
     expect(stdout).toContain("--json");
     expect(stdout).toContain("Examples:");
-    // Old flags must be gone:
-    expect(stdout).not.toContain("--research");
-    expect(stdout).not.toContain("--generate-skeleton");
-    expect(stdout).not.toContain("--featured");
-    expect(stdout).not.toContain("--google-place-id");
   });
+
+  it("requires both event JSON and a poster file for publish", () => {
+    const { exitCode, stderr } = runCli("publish", "event.json");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("Usage:");
+  });
+
+  it("dry-runs a valid event JSON via publish", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stdout } = runCli("publish", eventFile, "../../README.md", "--dry-run");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("Dry run passed");
+    expect(stdout).toContain("Title:  Omar Souleyman");
+    expect(stdout).toContain("Venue:  Melkweg");
+  });
+
+  it("outputs structured dry-run JSON for publish", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stdout } = runCli(
+      "publish",
+      eventFile,
+      "../../README.md",
+      "--dry-run",
+      "--json",
+    );
+    expect(exitCode).toBe(0);
+    const result = JSON.parse(stdout);
+    expect(result.dry_run).toBe(true);
+    expect(result.valid).toBe(true);
+    expect(result.title).toBe("Omar Souleyman");
+    expect(result.venue).toBe("Melkweg");
+    expect(result.extra_media_count).toBe(0);
+  });
+
+  it("rejects an invalid event JSON before any upload", async () => {
+    const eventFile = await writeEventJson({ title: "missing venue" });
+    const { exitCode, stderr } = runCli("publish", eventFile, "../../README.md");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("failed validation");
+  });
+
+  it("publish blocks on audit failure without --force", async () => {
+    const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
+    const { exitCode, stderr } = runCli("publish", eventFile, "../../README.md", "--dry-run");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("Audit:");
+    expect(stderr).toContain("--force");
+  });
+
+  it("publish --force bypasses audit", async () => {
+    const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
+    const { exitCode, stdout } = runCli("publish", eventFile, "../../README.md", "--dry-run", "--force");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("Dry run passed");
+  });
+
+  // ---------------------------------------------------------------------------
+  // ingest is removed (hard cutover)
+  // ---------------------------------------------------------------------------
+
+  it("rejects ingest as unknown command", () => {
+    const { exitCode, stderr } = runCli("ingest", "event.json", "poster.jpg");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("Unknown command: ingest");
+  });
+
+  // ---------------------------------------------------------------------------
+  // search command
+  // ---------------------------------------------------------------------------
 
   it("shows search help with --date, --all, --json, and examples", () => {
     const { exitCode, stdout } = runCli("search", "--help");
@@ -109,13 +190,59 @@ describe("localpulse", () => {
     expect(stdout).toContain("Examples:");
   });
 
-  it("shows drafts help with --status and examples", () => {
+  // ---------------------------------------------------------------------------
+  // drafts subcommands
+  // ---------------------------------------------------------------------------
+
+  it("shows drafts help with list and create subcommands", () => {
     const { exitCode, stdout } = runCli("drafts", "--help");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("list");
+    expect(stdout).toContain("create");
+  });
+
+  it("shows drafts list help with --status", () => {
+    const { exitCode, stdout } = runCli("drafts", "list", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("--status");
     expect(stdout).toContain("--json");
     expect(stdout).toContain("Examples:");
   });
+
+  it("shows drafts create help with --dry-run and --force", () => {
+    const { exitCode, stdout } = runCli("drafts", "create", "--help");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("--dry-run");
+    expect(stdout).toContain("--force");
+    expect(stdout).toContain("--json");
+    expect(stdout).toContain("Examples:");
+  });
+
+  it("bare drafts (no subcommand) errors with usage hint", () => {
+    const { exitCode, stderr } = runCli("drafts");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("localpulse drafts <list|create>");
+  });
+
+  it("drafts create dry-run validates and shows audit warnings", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stdout } = runCli("drafts", "create", eventFile, "../../README.md", "--dry-run");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("Dry run passed");
+  });
+
+  it("drafts create dry-run does not block on audit failure", async () => {
+    const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
+    const { exitCode, stdout, stderr } = runCli("drafts", "create", eventFile, "../../README.md", "--dry-run");
+    // drafts create does NOT block on audit — just warns
+    expect(exitCode).toBe(0);
+    expect(stderr).toContain("Audit:");
+    expect(stdout).toContain("Dry run passed");
+  });
+
+  // ---------------------------------------------------------------------------
+  // Other
+  // ---------------------------------------------------------------------------
 
   it("rejects unknown commands", () => {
     const { exitCode, stderr } = runCli("bogus");
@@ -123,17 +250,15 @@ describe("localpulse", () => {
     expect(stderr).toContain("Unknown command: bogus");
   });
 
-  it("requires both event JSON and a poster file", () => {
-    const { exitCode, stderr } = runCli("ingest", "event.json");
-    expect(exitCode).toBe(1);
-    expect(stderr).toContain("Usage:");
-  });
-
   it("requires a query for search", () => {
     const { exitCode, stderr } = runCli("search");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("Search query is required");
   });
+
+  // ---------------------------------------------------------------------------
+  // Schema validation (unit)
+  // ---------------------------------------------------------------------------
 
   it("validates an EventDraftData payload via the JS schema", () => {
     const validation = validateEventDraftData(VALID_EVENT_PAYLOAD);
@@ -149,37 +274,38 @@ describe("localpulse", () => {
     expect(validation.findings.some((f) => f.field === "event_datetime_ranges")).toBe(true);
   });
 
-  it("dry-runs a valid event JSON without uploading", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
-    const { exitCode, stdout } = runCli("ingest", eventFile, "../../README.md", "--dry-run");
-    expect(exitCode).toBe(0);
-    expect(stdout).toContain("Dry run passed");
-    expect(stdout).toContain("Title:  Omar Souleyman");
-    expect(stdout).toContain("Venue:  Melkweg");
+  it("rejects entities with invalid url shape", () => {
+    const payload = {
+      ...VALID_EVENT_PAYLOAD,
+      entities: [
+        { name: "DJ Test", entity_type: "artist", urls: ["not-an-object"] },
+      ],
+    };
+    const validation = validateEventDraftData(payload);
+    expect(validation.ok).toBe(false);
+    expect(validation.findings.some((f) => f.field.includes("entities[0].urls"))).toBe(true);
   });
 
-  it("outputs structured dry-run JSON when --json is set", async () => {
-    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
-    const { exitCode, stdout } = runCli(
-      "ingest",
-      eventFile,
-      "../../README.md",
-      "--dry-run",
-      "--json",
-    );
-    expect(exitCode).toBe(0);
-    const result = JSON.parse(stdout);
-    expect(result.dry_run).toBe(true);
-    expect(result.valid).toBe(true);
-    expect(result.title).toBe("Omar Souleyman");
-    expect(result.venue).toBe("Melkweg");
-    expect(result.extra_media_count).toBe(0);
+  it("accepts entities with valid url shape", () => {
+    const payload = {
+      ...VALID_EVENT_PAYLOAD,
+      entities: [
+        { name: "DJ Test", entity_type: "artist", urls: [{ type: "website", url: "https://example.com" }] },
+      ],
+    };
+    const validation = validateEventDraftData(payload);
+    expect(validation.ok).toBe(true);
   });
 
-  it("rejects an invalid event JSON before any upload", async () => {
-    const eventFile = await writeEventJson({ title: "missing venue" });
-    const { exitCode, stderr } = runCli("ingest", eventFile, "../../README.md");
-    expect(exitCode).toBe(1);
-    expect(stderr).toContain("failed validation");
+  it("rejects entities with invalid social_media shape", () => {
+    const payload = {
+      ...VALID_EVENT_PAYLOAD,
+      entities: [
+        { name: "DJ Test", entity_type: "artist", social_media: { instagram: 123 } },
+      ],
+    };
+    const validation = validateEventDraftData(payload);
+    expect(validation.ok).toBe(false);
+    expect(validation.findings.some((f) => f.field.includes("social_media"))).toBe(true);
   });
 });

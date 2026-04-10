@@ -13,7 +13,7 @@ import {
   type SnippetKey,
   CLI_NAV_ITEMS,
   type NavSectionId,
-  TOOL_DOCS,
+  buildAgentReference,
 } from "@/content/mcp/referenceContent";
 import { useCliTokenManager } from "@/pages/mcp/useMcpTokenManager";
 import { useAdvancedSettings } from "@/pages/mcp/useAdvancedSettings";
@@ -164,34 +164,7 @@ export LP_API_URL="${cliApiUrl()}"
     return idx < items.length - 1 ? items[idx + 1] : null;
   });
 
-  const agentReference = createMemo(() => {
-    const toolLines = TOOL_DOCS.map(t =>
-      `${t.name}\n  ${t.purpose}\n  Arguments: ${t.arguments.join(", ")}\n  ${t.notes.join(". ")}`
-    ).join("\n\n");
-
-    return `Local Pulse Developer Reference
-
-MCP Endpoint: ${serverUrl()}
-Transport: JSON-RPC over Streamable HTTP
-Auth: Public read-only (no token needed for MCP)
-
-Tools:
-${toolLines}
-
-CLI: localpulse
-  localpulse auth login --token <token>  Authenticate
-  localpulse ingest <file> --research <payload.json>  Submit event poster (draft by default, --force for direct)
-  localpulse search <query>  Search events
-
-  localpulse edit <poster_id>  View editable fields
-  localpulse edit <poster_id> --set key=value  Update event fields
-  localpulse edit <poster_id> --entity <id> --set key=value  Update entity
-
-Token format: lp_cli_<uuid>_<secret>
-Token TTL: 30 days, max 1 active per user
-Credentials: ~/.config/localpulse/credentials.json
-Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
-  });
+  const agentReference = createMemo(() => buildAgentReference(serverUrl()));
 
   return (
     <>
@@ -210,7 +183,7 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
               Developer Reference
             </h1>
             <p class="mcp-body text-muted-foreground">
-              Connect MCP clients for read-only event discovery, or use the <code>localpulse</code> CLI to ingest and manage event posters.
+              Connect MCP clients for read-only event discovery, or use the <code>localpulse</code> CLI to publish and manage event posters.
             </p>
           </div>
           {/* Mobile doc type + section selector — hidden on desktop */}
@@ -261,7 +234,7 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
                   CLI Token Setup
                 </h2>
                 <p class="mcp-token-dialog-description">
-                  Create and manage CLI tokens for localpulse ingest and localpulse search.
+                  Create and manage CLI tokens for localpulse publish and localpulse search.
                 </p>
               </div>
               <button
