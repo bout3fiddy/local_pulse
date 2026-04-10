@@ -4,6 +4,7 @@ Database access layer.
 @summary: PostgreSQL queries for fetching event data from Cloud SQL.
 """
 
+import asyncio
 import logging
 from datetime import datetime, timedelta
 from datetime import timezone as datetime_timezone
@@ -275,11 +276,7 @@ class Database(AsyncDatabaseFacade):
             fields=fields,
             event_datetime=event_datetime,
             event_datetimes=event_datetimes,
-            location=search_blob.get("venue_address"),
-            genres=fields["genre_tags"] or None,
             pricing=pricing_summary,
-            overall_theme=row.get("overall_theme"),
-            atmosphere=row.get("atmosphere"),
             is_rejected=is_rejected,
             rejection_reason=row.get("rejection_reason"),
             rejection_details=row.get("rejection_details"),
@@ -323,7 +320,7 @@ class Database(AsyncDatabaseFacade):
             city=filters.city,
             event_type=filters.event_type,
             venue=filters.venue,
-            genre_tags=filters.genre_tags,
+            tags=filters.tags,
             window_start=window_start,
         )
         log_timing(logger=logger, label="db.events.fetch_rows", start=rows_start)
@@ -495,9 +492,12 @@ class Database(AsyncDatabaseFacade):
             log_timing_always(logger=logger, label="db.events.detail.total", start=total_start)
             return None
 
-        media_rows = await self._poster_media_repo.fetch_for_poster(  # type: ignore[union-attr]
-            poster_id,
-            limit=settings.max_poster_media_files,
+        media_rows, entity_rows = await asyncio.gather(
+            self._poster_media_repo.fetch_for_poster(  # type: ignore[union-attr]
+                poster_id,
+                limit=settings.max_poster_media_files,
+            ),
+            self._event_queries.fetch_entities_for_poster(poster_id),  # type: ignore[union-attr]
         )
         poster_media = _group_media_by_poster(media_rows).get(poster_id, [])
         poster_url = self.get_poster_url(poster_row["file_path"])
@@ -505,6 +505,7 @@ class Database(AsyncDatabaseFacade):
             poster_row,
             poster_url=poster_url,
             poster_media=poster_media,
+            entity_rows=entity_rows,
         )
         log_timing_always(logger=logger, label="db.events.detail.total", start=total_start)
         return event_detail
@@ -533,9 +534,12 @@ class Database(AsyncDatabaseFacade):
             return {}
 
         found_poster_ids = [str(row["poster_id"]) for row in poster_rows]
-        media_rows = await self._poster_media_repo.fetch_for_posters(  # type: ignore[union-attr]
-            found_poster_ids,
-            limit_per_poster=settings.max_poster_media_files,
+        media_rows, entities_map = await asyncio.gather(
+            self._poster_media_repo.fetch_for_posters(  # type: ignore[union-attr]
+                found_poster_ids,
+                limit_per_poster=settings.max_poster_media_files,
+            ),
+            self._event_queries.fetch_entities_for_posters(found_poster_ids),  # type: ignore[union-attr]
         )
         media_map = _group_media_by_poster(media_rows)
 
@@ -548,6 +552,7 @@ class Database(AsyncDatabaseFacade):
                 poster_row,
                 poster_url=poster_url,
                 poster_media=poster_media,
+                entity_rows=entities_map.get(poster_id, []),
             )
             if event_detail:
                 results[poster_id] = event_detail

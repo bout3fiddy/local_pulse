@@ -18,10 +18,7 @@ import { vi } from 'vitest';
 /** Minimal EventDetail factory — only the fields collectEventTags touches */
 function makeDetail(
   overrides: {
-    genre_tags?: string[] | null;
-    genres?: string[] | null;
-    vibe_tags?: string[] | null;
-    atmosphere_tags?: string[] | null;
+    tags?: string[] | null;
   } = {},
 ): EventDetail {
   return {
@@ -32,7 +29,6 @@ function makeDetail(
       schedule: null,
       event_datetime: null,
       event_datetimes: null,
-      location: null,
       performers: null,
       pricing: null,
       event_page_url: null,
@@ -44,18 +40,15 @@ function makeDetail(
       is_multi_day: false,
       is_series_instance: false,
       series_name: null,
-      genre_tags: overrides.genre_tags ?? null,
-      genres: overrides.genres ?? null,
-      vibe_tags: overrides.vibe_tags ?? null,
+      tags: overrides.tags ?? null,
     },
     poster: {
       poster_id: 'p1',
       status: 'ready',
       poster_text: null,
-      overall_theme: null,
       visual_style: null,
       atmosphere: null,
-      atmosphere_tags: overrides.atmosphere_tags ?? null,
+      tags: null,
       target_audience: null,
       audience_tags: null,
       website_url: null,
@@ -68,6 +61,7 @@ function makeDetail(
     },
     poster_url: '',
     poster_media: [],
+    entities: [],
     venue_name: null,
     venue_city: null,
     venue_maps_url: null,
@@ -75,9 +69,9 @@ function makeDetail(
 }
 
 describe('collectEventTags', () => {
-  it('includes atmosphere_tags from poster when no genre/vibe tags exist', () => {
+  it('returns tags from event', () => {
     const detail = makeDetail({
-      atmosphere_tags: ['warm', 'vibrant', 'cultural'],
+      tags: ['warm', 'vibrant', 'cultural'],
     });
     const tags = collectEventTags(detail);
     expect(tags).toEqual(['warm', 'vibrant', 'cultural']);
@@ -88,39 +82,19 @@ describe('collectEventTags', () => {
     expect(collectEventTags(detail)).toEqual([]);
   });
 
-  it('combines genre, vibe, and atmosphere tags', () => {
-    const detail = makeDetail({
-      genre_tags: ['rock'],
-      vibe_tags: ['chill'],
-      atmosphere_tags: ['warm'],
-    });
-    expect(collectEventTags(detail)).toEqual(['rock', 'chill', 'warm']);
-  });
-
-  it('deduplicates across tag sources', () => {
-    const detail = makeDetail({
-      genre_tags: ['jazz'],
-      atmosphere_tags: ['jazz', 'warm'],
-    });
-    expect(collectEventTags(detail)).toEqual(['jazz', 'warm']);
-  });
-
   it('limits total tags to 6', () => {
     const detail = makeDetail({
-      genre_tags: ['a', 'b', 'c'],
-      vibe_tags: ['d', 'e'],
-      atmosphere_tags: ['f', 'g', 'h'],
+      tags: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
     });
     expect(collectEventTags(detail)).toHaveLength(6);
     expect(collectEventTags(detail)).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
   });
 
-  it('falls back to legacy genres when genre_tags is null', () => {
+  it('filters out falsy tag values', () => {
     const detail = makeDetail({
-      genres: ['electronic'],
-      atmosphere_tags: ['energetic'],
+      tags: ['jazz', '', 'warm'],
     });
-    expect(collectEventTags(detail)).toEqual(['electronic', 'energetic']);
+    expect(collectEventTags(detail)).toEqual(['jazz', 'warm']);
   });
 });
 

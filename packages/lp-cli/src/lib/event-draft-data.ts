@@ -27,6 +27,15 @@ export type EventEmbedUrl = {
   platform: EmbedPlatform;
 };
 
+export type EventEntityDraft = {
+  name: string;
+  entity_type: string;
+  description?: string | null;
+  event_role?: string | null;
+  social_media?: Record<string, string> | null;
+  urls?: Array<{ type: string; url: string }>;
+};
+
 export type EventDraftData = {
   title: string;
   event_datetime_ranges: EventDateRange[];
@@ -41,6 +50,7 @@ export type EventDraftData = {
   pricing?: EventPricing | null;
   embed_urls?: EventEmbedUrl[];
   ticketing_url?: string | null;
+  entities?: EventEntityDraft[];
   is_cancelled?: boolean;
   is_sold_out?: boolean;
   is_postponed?: boolean;
@@ -147,6 +157,29 @@ export function validateEventDraftData(value: unknown): {
 
   if (candidate.performers != null && !isStringArray(candidate.performers)) {
     findings.push({ field: "performers", message: "performers must be an array of strings" });
+  }
+
+  if (candidate.entities != null) {
+    if (!Array.isArray(candidate.entities)) {
+      findings.push({ field: "entities", message: "entities must be an array of objects" });
+    } else {
+      for (const [index, raw] of candidate.entities.entries()) {
+        if (!isPlainObject(raw)) {
+          findings.push({ field: `entities[${index}]`, message: "Each entity must be an object" });
+          continue;
+        }
+        const ent = raw as Record<string, unknown>;
+        if (typeof ent.name !== "string" || ent.name.trim().length === 0) {
+          findings.push({ field: `entities[${index}].name`, message: "entity name is required" });
+        }
+        if (typeof ent.entity_type !== "string" || ent.entity_type.trim().length === 0) {
+          findings.push({
+            field: `entities[${index}].entity_type`,
+            message: "entity_type is required",
+          });
+        }
+      }
+    }
   }
 
   if (candidate.description_paragraphs != null && !isStringArray(candidate.description_paragraphs)) {

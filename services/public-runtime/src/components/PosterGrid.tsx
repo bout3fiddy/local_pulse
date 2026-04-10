@@ -46,7 +46,6 @@ function getPosterGridItemsPerPage(): number {
 }
 
 export {
-  getPosterGridItemsPerPageForViewport,
   getPosterMasonryColumnCount,
 };
 

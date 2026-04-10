@@ -4,11 +4,9 @@ import {
   fetchBatchCached,
   fetchDetailCached,
   getCachedDetail,
-  hasFreshDetail,
   invalidateByEntity,
   invalidateByTag,
   prefetchBatch,
-  prefetchDetail,
   setCachedDetail,
   subscribeInvalidation,
   type CacheTag,
@@ -16,10 +14,6 @@ import {
 
 export function getCachedEventDetail(posterId: string, token?: string): EventDetail | null {
   return getCachedDetail(posterId, token);
-}
-
-export function hasFreshEventDetail(posterId: string, token?: string): boolean {
-  return hasFreshDetail(posterId, token);
 }
 
 export function setCachedEventDetail(
@@ -50,10 +44,6 @@ export async function fetchEventDetailCached(
   token?: string
 ): Promise<EventDetail | null> {
   return fetchDetailCached(posterId, token);
-}
-
-export async function prefetchEventDetail(posterId: string, token?: string): Promise<void> {
-  await prefetchDetail(posterId, token);
 }
 
 export async function prefetchEventDetailsBatch(posterIds: string[]): Promise<void> {

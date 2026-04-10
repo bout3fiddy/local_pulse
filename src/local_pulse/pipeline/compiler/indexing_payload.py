@@ -54,11 +54,8 @@ class IndexingPayload:
 
     # Tags
     tags: list[str] = field(default_factory=list)
-    genre_tags: list[str] = field(default_factory=list)
-    vibe_tags: list[str] = field(default_factory=list)
     style_tags: list[str] = field(default_factory=list)
     mood_tags: list[str] = field(default_factory=list)
-    type_tags: list[str] = field(default_factory=list)
 
     # Pricing
     price: str | None = None
@@ -339,11 +336,8 @@ def build_indexing_payload(
         artists=artists,
         participants=participants,
         tags=all_tags,
-        genre_tags=genre_tags,
-        vibe_tags=vibe_tags,
         style_tags=art_style_tags,
         mood_tags=movement_tags,
-        type_tags=type_tags,
         price=price,
         ticketing_url=ticketing_url if isinstance(ticketing_url, str) else None,
     )

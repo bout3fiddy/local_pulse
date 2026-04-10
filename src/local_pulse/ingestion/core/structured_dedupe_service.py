@@ -43,14 +43,14 @@ CANDIDATE_QUERY_SQL = """
         CASE
             WHEN $2::text IS NULL THEN 0.0
             ELSE similarity(
-                public.immutable_unaccent(COALESCE(LOWER(e.location), '')),
+                public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_name'), '')),
                 public.immutable_unaccent($2::text)
             )
         END AS venue_similarity,
         CASE
             WHEN $3::text IS NULL THEN 0.0
             ELSE similarity(
-                public.immutable_unaccent(COALESCE(LOWER(e.location), '')),
+                public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_city'), '')),
                 public.immutable_unaccent($3::text)
             )
         END AS city_similarity,
@@ -92,12 +92,12 @@ CANDIDATE_QUERY_SQL = """
             )
             OR (
                 $2::text IS NOT NULL
-                AND public.immutable_unaccent(COALESCE(LOWER(e.location), ''))
+                AND public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_name'), ''))
                     % public.immutable_unaccent($2::text)
             )
             OR (
                 $3::text IS NOT NULL
-                AND public.immutable_unaccent(COALESCE(LOWER(e.location), ''))
+                AND public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_city'), ''))
                     % public.immutable_unaccent($3::text)
             )
             OR (

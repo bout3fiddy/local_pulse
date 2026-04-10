@@ -8,15 +8,6 @@ interface Toast {
   duration: number;
 }
 
-const DEFAULT_TOAST_DURATION = 4000;
-
-type MockToastInput = {
-  id: string;
-  type: ToastType;
-  message: string;
-  duration?: number;
-};
-
 type ToastMessageArgs = [message: string, options?: { duration?: number }];
 
 export const toastStoreMock = {
@@ -36,13 +27,6 @@ export const mockToastStore = () => ({
   showError: (...args: ToastMessageArgs) => toastStoreMock.showError(...args),
   showInfo: (...args: ToastMessageArgs) => toastStoreMock.showInfo(...args),
 });
-
-export function setMockToasts(toasts: MockToastInput[]): void {
-  toastStoreMock.state.toasts = toasts.map((toast) => ({
-    ...toast,
-    duration: toast.duration ?? DEFAULT_TOAST_DURATION,
-  }));
-}
 
 export function resetMockToastStore(): void {
   toastStoreMock.state.toasts = [];

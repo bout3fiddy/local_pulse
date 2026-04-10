@@ -25,7 +25,7 @@ function resolveDuration(type: ToastType, options?: ToastOptions): number {
   return DEFAULT_DURATION_MS;
 }
 
-export function dispatchToast(type: ToastType, message: string, options?: ToastOptions): string {
+function dispatchToast(type: ToastType, message: string, options?: ToastOptions): string {
   const id = nextToastId();
   showToast({
     description: message,
@@ -43,9 +43,4 @@ export function showSuccess(message: string, options?: ToastOptions): string {
 /** Show an error toast. */
 export function showError(message: string, options?: ToastOptions): string {
   return dispatchToast('error', message, options);
-}
-
-/** Show an info toast. */
-export function showInfo(message: string, options?: ToastOptions): string {
-  return dispatchToast('info', message, options);
 }

@@ -28,15 +28,12 @@ _EVENT_EDITABLE_KEYS = frozenset(
         "description",
         "event_datetime",
         "event_datetimes",
-        "location",
         "pricing",
         "is_cancelled",
         "is_sold_out",
         "is_postponed",
         "description_paragraphs",
-        "genre_tags",
-        "vibe_tags",
-        "type_tags",
+        "tags",
         "lineup_text",
         "embed_urls",
     }
@@ -45,8 +42,6 @@ _EVENT_EDITABLE_KEYS = frozenset(
 _POSTER_EDITABLE_KEYS = frozenset(
     {
         "ticketing_url",
-        "atmosphere_tags",
-        "overall_theme",
     }
 )
 

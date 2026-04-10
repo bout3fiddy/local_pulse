@@ -466,12 +466,8 @@ export const CLI_EDIT_EVENT_FIELDS: CliEditField[] = [
   { field: "is_cancelled", type: "boolean", constraint: "" },
   { field: "is_sold_out", type: "boolean", constraint: "" },
   { field: "is_postponed", type: "boolean", constraint: "" },
-  { field: "atmosphere_tags", type: "string[]", constraint: "" },
-  { field: "genre_tags", type: "string[]", constraint: "" },
-  { field: "vibe_tags", type: "string[]", constraint: "" },
-  { field: "type_tags", type: "string[]", constraint: "" },
+  { field: "tags", type: "string[]", constraint: "" },
   { field: "event_type", type: "string", constraint: "max 100 chars" },
-  { field: "overall_theme", type: "string", constraint: "max 200 chars" },
   { field: "venue_city", type: "string", constraint: "max 200 chars" },
   { field: "lineup_text", type: "string", constraint: "max 5000 chars" },
   { field: "embed_urls", type: "object[]", constraint: "[{url, platform, context?}]" },
@@ -490,5 +486,5 @@ localpulse edit <poster_id> --set is_sold_out=true
 localpulse edit <poster_id> --set title="New Name" --set is_cancelled=false
 
 # Set tags (JSON array)
-localpulse edit <poster_id> --set 'genre_tags=["techno","house"]'`,
+localpulse edit <poster_id> --set 'tags=["techno","house"]'`,
 } as const;

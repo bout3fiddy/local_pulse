@@ -22,6 +22,18 @@ class FrontendBaseModel(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True, extra="ignore")
 
 
+class Entity(FrontendBaseModel):
+    """User-supplied entity (person or place) associated with an event."""
+
+    entity_id: Any
+    name: str
+    entity_type: str
+    description: str | None = None
+    event_role: str | None = None
+    social_media: Any | None = None
+    urls: list[dict[str, Any]] | None = None
+
+
 class Event(FrontendBaseModel):
     """
     Event information.
@@ -43,9 +55,6 @@ class Event(FrontendBaseModel):
 
     @type event_datetimes: Optional[List[datetime]]
     @ivar event_datetimes: All event datetimes (structured)
-
-    @type location: Optional[str]
-    @ivar location: Event location
 
     @type performers: Optional[List[str]]
     @ivar performers: List of performer names
@@ -87,7 +96,6 @@ class Event(FrontendBaseModel):
     schedule: list[str] | None = None
     event_datetime: datetime | None = None
     event_datetimes: list[datetime] | None = None
-    location: str | None = None
     performers: list[str] | None = None
     pricing: Any | None = None  # Can be dict, list, or string
     event_page_url: str | None = None
@@ -101,11 +109,9 @@ class Event(FrontendBaseModel):
     series_name: str | None = None
     # Canonical event type derived from pulse script tags (same value used on the feed)
     event_type: str | None = None
-    # Structured enrichment fields (from copywriter)
+    # Structured fields
     description_paragraphs: list[str] | None = None
-    genre_tags: list[str] | None = None
-    vibe_tags: list[str] | None = None
-    type_tags: list[str] | None = None
+    tags: list[str] | None = None
     lineup_text: str | None = None
     embed_urls: list[dict[str, Any]] | None = None
 
@@ -142,17 +148,11 @@ class Poster(FrontendBaseModel):
     @type poster_text: Optional[str]
     @ivar poster_text: Extracted text from poster
 
-    @type overall_theme: Optional[str]
-    @ivar overall_theme: AI-analyzed theme
-
     @type visual_style: Optional[str]
     @ivar visual_style: Visual style description
 
     @type atmosphere: Optional[str]
     @ivar atmosphere: Event atmosphere (legacy comma-separated)
-
-    @type atmosphere_tags: Optional[List[str]]
-    @ivar atmosphere_tags: Event atmosphere (array)
 
     @type target_audience: Optional[str]
     @ivar target_audience: Target audience (legacy comma-separated)
@@ -180,10 +180,9 @@ class Poster(FrontendBaseModel):
     file_path: str
     status: str
     poster_text: str | None = None
-    overall_theme: str | None = None
     visual_style: str | None = None
     atmosphere: str | None = None
-    atmosphere_tags: list[str] | None = None
+    tags: list[str] | None = None
     target_audience: str | None = None
     audience_tags: list[str] | None = None
     website_url: str | None = None
@@ -217,6 +216,7 @@ class EventDetail(FrontendBaseModel):
     event: Event
     poster_url: str
     poster_media: list[PosterMedia] = _list_field()
+    entities: list[Entity] = _list_field()
     venue_name: str | None = None
     venue_city: str | None = None
     venue_maps_url: str | None = None
@@ -241,9 +241,6 @@ class EventSummary(FrontendBaseModel):
     @type event_datetimes: Optional[List[datetime]]
     @ivar event_datetimes: All event datetimes for multi-day events (structured)
 
-    @type location: Optional[str]
-    @ivar location: Event location
-
     @type venue_name: Optional[str]
     @ivar venue_name: Venue name from Google Places
 
@@ -256,17 +253,11 @@ class EventSummary(FrontendBaseModel):
     @type performers: Optional[List[str]]
     @ivar performers: Performer names
 
-    @type genres: Optional[List[str]]
-    @ivar genres: Genre tags extracted from pulse script
-
     @type pricing: Optional[dict]
     @ivar pricing: Pricing summary (amount/min/max/currency/free)
 
-    @type overall_theme: Optional[str]
-    @ivar overall_theme: Theme description
-
-    @type atmosphere_tags: Optional[List[str]]
-    @ivar atmosphere_tags: Atmosphere tags
+    @type tags: Optional[List[str]]
+    @ivar tags: Event tags
 
     @type event_type: Optional[str]
     @ivar event_type: Event type derived from pulse script tags
@@ -307,16 +298,12 @@ class EventSummary(FrontendBaseModel):
     schedule: list[str] | None = None
     event_datetime: datetime | None = None
     event_datetimes: list[datetime] | None = None
-    location: str | None = None
     venue_name: str | None = None
     venue_city: str | None = None
     venue_maps_url: str | None = None
     performers: list[str] | None = None
-    genres: list[str] | None = None
     pricing: dict[str, Any] | None = None
-    overall_theme: str | None = None
-    atmosphere: str | None = None
-    atmosphere_tags: list[str] | None = None
+    tags: list[str] | None = None
     event_type: str | None = None
     poster_url: str
     poster_media: list[PosterMedia] = _list_field()

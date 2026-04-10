@@ -1,6 +1,6 @@
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
-export const TOAST_VARIANTS = [
+const TOAST_VARIANTS = [
   'default',
   'success',
   'info',

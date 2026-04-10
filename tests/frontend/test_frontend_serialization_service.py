@@ -15,10 +15,9 @@ def _build_event_detail() -> EventDetail:
         file_path="posters/one.jpg",
         status="compiled",
         poster_text=None,
-        overall_theme=None,
         visual_style=None,
         atmosphere=None,
-        atmosphere_tags=None,
+        tags=None,
         target_audience=None,
         audience_tags=None,
         website_url=None,
@@ -38,7 +37,6 @@ def _build_event_detail() -> EventDetail:
         schedule=None,
         event_datetime=datetime(2025, 1, 1, tzinfo=timezone.utc),
         event_datetimes=None,
-        location="Amsterdam",
         performers=None,
         pricing=None,
         event_page_url=None,
@@ -90,3 +88,51 @@ def test_event_summary_serializer_uses_shared_datetime_helpers() -> None:
 
     assert result["event_datetime"] == "2025-01-01T20:00:00+00:00"
     assert result["event_datetimes"] is None
+
+
+def test_event_detail_poster_payload_has_tags_not_atmosphere_tags() -> None:
+    """Poster payload uses 'tags' key, not 'atmosphere_tags' or 'overall_theme'."""
+    detail = _build_event_detail()
+    detail.poster.tags = ["electronic", "dance"]
+
+    result = serialize_event_detail(detail)
+
+    assert result["poster"]["tags"] == ["electronic", "dance"]
+    assert "atmosphere_tags" not in result["poster"]
+    assert "overall_theme" not in result["poster"]
+
+
+def test_event_detail_event_payload_has_tags_not_genre_vibe_type() -> None:
+    """Event payload uses 'tags' key, not 'genre_tags'/'vibe_tags'/'type_tags'/'location'."""
+    detail = _build_event_detail()
+    detail.event.tags = ["techno", "underground"]
+
+    result = serialize_event_detail(detail)
+
+    assert result["event"]["tags"] == ["techno", "underground"]
+    assert "genre_tags" not in result["event"]
+    assert "vibe_tags" not in result["event"]
+    assert "type_tags" not in result["event"]
+    assert "location" not in result["event"]
+
+
+def test_event_summary_to_dict_has_tags_not_old_fields() -> None:
+    """EventSummary dict uses 'tags', not 'location'/'genres'/'overall_theme'/'atmosphere'/'atmosphere_tags'."""
+    summary = EventSummary(
+        poster_id="poster-1",
+        title="Test Event",
+        poster_url="https://cdn.test/poster.jpg",
+        event_datetime=None,
+        event_datetimes=None,
+        poster_media=[],
+        tags=["ambient", "chill"],
+    )
+
+    result = event_summary_to_dict(summary)
+
+    assert result["tags"] == ["ambient", "chill"]
+    assert "location" not in result
+    assert "genres" not in result
+    assert "overall_theme" not in result
+    assert "atmosphere" not in result
+    assert "atmosphere_tags" not in result

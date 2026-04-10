@@ -44,33 +44,58 @@ def test_get_search_blob_list_filters_values() -> None:
     assert search_blob_utils.get_search_blob_list(blob, "tags") == ["one", "two"]
 
 
-def test_extract_event_type_prefers_event_type() -> None:
-    blob = {"event_type": "concert", "type_tags": ["festival"]}
+def test_extract_event_type_returns_string() -> None:
+    blob = {"event_type": "concert"}
     assert search_blob_utils.extract_event_type(blob) == "concert"
 
 
-def test_extract_event_type_uses_type_tags() -> None:
+def test_extract_event_type_returns_none_when_missing() -> None:
+    assert search_blob_utils.extract_event_type({}) is None
+
+
+def test_extract_event_type_returns_none_for_empty_string() -> None:
+    blob = {"event_type": ""}
+    assert search_blob_utils.extract_event_type(blob) is None
+
+
+def test_extract_event_type_returns_none_for_non_string() -> None:
+    blob = {"event_type": 42}
+    assert search_blob_utils.extract_event_type(blob) is None
+
+
+def test_extract_event_type_ignores_type_tags() -> None:
+    """type_tags fallback was removed; only event_type is used."""
     blob = {"type_tags": ["festival"]}
-    assert search_blob_utils.extract_event_type(blob) == "festival"
+    assert search_blob_utils.extract_event_type(blob) is None
 
 
-def test_extract_atmosphere_tags_deduplicates() -> None:
+def test_extract_tags_prefers_tags_key() -> None:
+    blob = {"tags": ["late", "night"], "vibe_tags": ["warm"]}
+    assert search_blob_utils.extract_tags(blob) == ["late", "night"]
+
+
+def test_extract_tags_falls_back_to_category_keys() -> None:
     blob = {"vibe_tags": ["warm"], "mood_tags": ["warm", "chill"]}
-    assert search_blob_utils.extract_atmosphere_tags(blob) == ["warm", "chill"]
+    assert search_blob_utils.extract_tags(blob) == ["warm", "chill"]
 
 
-def test_extract_atmosphere_tags_falls_back_to_tags() -> None:
-    blob = {"tags": ["late", "night"]}
-    assert search_blob_utils.extract_atmosphere_tags(blob) == ["late", "night"]
+def test_extract_tags_returns_empty_when_nothing() -> None:
+    assert search_blob_utils.extract_tags({}) == []
+
+
+def test_extract_tags_backward_compat_alias() -> None:
+    """extract_atmosphere_tags still works as a backward-compat alias."""
+    blob = {"tags": ["electronic"]}
+    assert search_blob_utils.extract_atmosphere_tags(blob) == ["electronic"]
 
 
 def test_extract_search_blob_fields_normalizes_artists() -> None:
-    blob = {"title": "Show", "artists": ["A", "B"], "genre_tags": ["rock"]}
+    blob = {"title": "Show", "artists": ["A", "B"], "tags": ["rock"]}
     fields = search_blob_utils.extract_search_blob_fields(blob)
 
     assert fields["title"] == "Show"
     assert fields["performers"] == ["A", "B"]
-    assert fields["genre_tags"] == ["rock"]
+    assert fields["tags"] == ["rock"]
 
 
 def test_extract_search_blob_fields_falls_back_to_participants() -> None:

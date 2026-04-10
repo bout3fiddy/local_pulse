@@ -247,12 +247,10 @@ ENTITY_FIELD_DESCRIPTORS: tuple[FieldDescriptor, ...] = (
 )
 
 ORGANIZER_AGENT_CONTEXT_FIELD_DESCRIPTORS: tuple[FieldDescriptor, ...] = (
-    _field_descriptor("overall_theme", _ensure_str),
     _field_descriptor("event_type", _ensure_str),
     _field_descriptor("visual_style", _ensure_str),
     _field_descriptor("target_audience", _ensure_str),
     _field_descriptor("search_context", _ensure_str),
-    _field_descriptor("atmosphere_tags", _ensure_list),
     _field_descriptor("audience_tags", _ensure_list),
     _field_descriptor("notable_clues", _ensure_list),
     _field_descriptor("genre_hints", _ensure_list),

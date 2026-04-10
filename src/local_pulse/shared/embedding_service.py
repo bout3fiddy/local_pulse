@@ -138,11 +138,11 @@ def preload_model() -> None:
 
 
 _CONTEXT_SCALAR_KEYS = ("title", "venue_name", "venue_city", "event_type", "date")
-_CONTEXT_LIST_KEYS = ("artists", "genre_tags", "tags")
+_CONTEXT_LIST_KEYS = ("artists", "tags")
 _FULL_TEXT_LIMIT = 500
 
 _IDENTITY_SCALAR_KEYS = ("event_type", "title")
-_IDENTITY_LIST_KEYS = ("genre_tags", "tags")
+_IDENTITY_LIST_KEYS = ("tags",)
 
 
 def _build_text(

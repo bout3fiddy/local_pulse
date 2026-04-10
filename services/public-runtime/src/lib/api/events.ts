@@ -89,19 +89,14 @@ export interface EventPatchPayload {
   description_paragraphs?: string[];
   event_datetime?: string | null;
   event_datetimes?: string[] | null;
-  location?: string;
   ticketing_url?: string;
   pricing?: Record<string, unknown>;
   is_cancelled?: boolean;
   is_sold_out?: boolean;
   is_postponed?: boolean;
-  atmosphere_tags?: string[];
-  overall_theme?: string;
+  tags?: string[];
   venue_name?: string | null;
   venue_city?: string;
-  genre_tags?: string[];
-  vibe_tags?: string[];
-  type_tags?: string[];
   event_type?: string | null;
   lineup_text?: string;
   embed_urls?: Array<{ url: string; platform: string; context?: string }> | null;
@@ -227,6 +222,53 @@ export async function deletePosterMedia(
   });
 }
 
+// ---- Entity CRUD ----
+
+import type { EventEntityDraft } from "@/pages/publish/eventDraftTypes";
+
+export type AddEntityPayload = EventEntityDraft;
+
+export interface EntityPatchPayload {
+  description?: string | null;
+  event_role?: string | null;
+  social_media?: Record<string, string> | null;
+  urls?: Array<{ type: string; url: string }>;
+}
+
+export async function addEntity(
+  posterId: string,
+  payload: AddEntityPayload,
+  token: string,
+): Promise<{ status: string; entity_id: number | null }> {
+  return api.post(`/events/${posterId}/entities`, payload, {
+    headers: requireAuthHeadersFromToken(token),
+  });
+}
+
+export async function patchEntity(
+  posterId: string,
+  entityId: string | number,
+  patch: EntityPatchPayload,
+  token: string,
+): Promise<void> {
+  await api.patch(`/events/${posterId}/entities/${entityId}`, patch, {
+    headers: requireAuthHeadersFromToken(token),
+  });
+}
+
+export async function removeEntity(
+  posterId: string,
+  entityId: string | number,
+  token: string,
+): Promise<{ status: string }> {
+  return api.delete<{ status: string }>(
+    `/events/${posterId}/entities/${entityId}`,
+    {
+      headers: requireAuthHeadersFromToken(token),
+    },
+  );
+}
+
 export interface CanEditResponse {
   can_edit: boolean;
   reason: string;
@@ -251,15 +293,6 @@ export interface PosterStatus {
   is_failed: boolean;
   failed_reason: string | null;
   title: string | null;
-}
-
-export async function fetchPosterStatus(
-  posterId: string,
-  token: string,
-): Promise<PosterStatus> {
-  return api.get<PosterStatus>(`/poster/${posterId}/status`, {
-    headers: requireAuthHeadersFromToken(token),
-  });
 }
 
 export interface UserPoster {

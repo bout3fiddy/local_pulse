@@ -4,7 +4,6 @@ export {
   fetchEvents,
   searchEvents,
   checkCanEdit,
-  fetchPosterStatus,
   type CanEditResponse,
   type PosterStatus,
 } from './events';

@@ -22,10 +22,10 @@ class SearchPlanFilters:
     city: str | None = None
     venue: str | None = None
     event_type: str | None = None
-    genre_tags: tuple[str, ...] = ()
+    tags: tuple[str, ...] = ()
 
     def has_any(self) -> bool:
-        return bool(self.city or self.venue or self.event_type or self.genre_tags)
+        return bool(self.city or self.venue or self.event_type or self.tags)
 
 
 @dataclass(frozen=True)
@@ -141,7 +141,7 @@ def extract_search_plan(query: str, dictionary: SearchDictionary) -> SearchPlan:
     venue = extraction_engine.pop_first(dictionary.venues)
     city = extraction_engine.pop_first(dictionary.cities)
     event_type = extraction_engine.pop_first(dictionary.event_types)
-    genre_tags = extraction_engine.pop_all(dictionary.genres, max_matches=3)
+    tags = extraction_engine.pop_all(dictionary.genres, max_matches=3)
 
     residual_raw = extraction_engine.residual_query()
     residual_norm = extraction_engine.residual_query_normalized()
@@ -154,7 +154,7 @@ def extract_search_plan(query: str, dictionary: SearchDictionary) -> SearchPlan:
             city=city,
             venue=venue,
             event_type=event_type,
-            genre_tags=genre_tags,
+            tags=tags,
         ),
     )
 

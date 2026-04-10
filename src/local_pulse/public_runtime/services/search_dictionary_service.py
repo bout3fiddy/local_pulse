@@ -105,10 +105,10 @@ def _extract_event_type_values(blob: Mapping[str, Any]) -> tuple[str, ...]:
 
 
 def _extract_genre_values(blob: Mapping[str, Any]) -> tuple[str, ...]:
-    genre_tags = blob.get("genre_tags")
-    if not isinstance(genre_tags, list):
+    tags = blob.get("tags")
+    if not isinstance(tags, list):
         return ()
-    return tuple(tag_value for tag in genre_tags if (tag_value := _as_nonempty_str(tag)))
+    return tuple(tag_value for tag in tags if (tag_value := _as_nonempty_str(tag)))
 
 
 DICTIONARY_CATEGORY_SPECS: tuple[DictionaryCategorySpec, ...] = (

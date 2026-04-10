@@ -115,7 +115,7 @@ async def test_get_all_events_filters_city_and_genre(db: Database) -> None:
     assert kwargs["city"] == "amsterdam"
     assert kwargs["event_type"] == "music"
     assert kwargs["venue"] == "paradiso"
-    assert kwargs["genre_tags"] == ["techno", "jazz"]
+    assert kwargs["tags"] == ["techno", "jazz"]
 
 
 @pytest.mark.asyncio
@@ -126,7 +126,7 @@ async def test_get_all_events_clears_empty_genre_tags(db: Database) -> None:
     await db.get_all_events(genre=" , ")
 
     kwargs = event_queries.fetch_event_rows.await_args.kwargs
-    assert kwargs["genre_tags"] is None
+    assert kwargs["tags"] is None
 
 
 @pytest.mark.asyncio
@@ -558,7 +558,7 @@ async def test_search_events_passes_raw_query_to_bm25(db: Database) -> None:
 
     kwargs = event_queries.fetch_search_rows.await_args.kwargs
     # No genre/event_type extracted — only API-provided filters apply
-    assert kwargs["genre_tags"] is None
+    assert kwargs["tags"] is None
     assert kwargs["event_type"] is None
     # City not extracted from query — only from explicit API param
     assert kwargs["city"] is None

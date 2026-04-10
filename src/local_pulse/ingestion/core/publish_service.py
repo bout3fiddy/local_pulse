@@ -24,7 +24,7 @@ from uuid import UUID
 import asyncpg
 from pydantic import ValidationError
 
-from local_pulse.ingestion.core.event_draft_data import EventDraftData
+from local_pulse.ingestion.core.event_draft_data import EntityDraft, EventDraftData
 from local_pulse.ingestion.core.structured_dedupe_service import StructuredDedupeService
 from local_pulse.ingestion.core.types import IngestionMetadata
 from local_pulse.pipeline.compiler.search_blob._models import SearchBlob
@@ -159,6 +159,7 @@ class PublishService:
                 data=data,
                 tags=normalized_tags,
             )
+            await self._insert_entities(conn, poster_id=poster_id, entities=data.entities)
             search_blob = self._build_search_blob(
                 data=data,
                 tags=normalized_tags,
@@ -426,7 +427,6 @@ class PublishService:
                 title,
                 description,
                 description_paragraphs,
-                location,
                 performers,
                 event_datetime,
                 event_datetimes,
@@ -441,15 +441,14 @@ class PublishService:
                 is_postponed,
                 is_safe
             ) VALUES (
-                $1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb,
-                $11, $12::jsonb, $13, $14, $15, $16, $17, TRUE
+                $1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb,
+                $10, $11::jsonb, $12, $13, $14, $15, $16, TRUE
             )
             """,
             poster_id,
             data.title,
             data.description,
             list(data.description_paragraphs),
-            data.venue_name,
             list(data.performers),
             data.primary_start(),
             data.all_starts(),
@@ -465,15 +464,65 @@ class PublishService:
         )
 
     @staticmethod
+    async def _insert_entities(
+        conn: asyncpg.Connection,
+        *,
+        poster_id: str,
+        entities: list[EntityDraft],
+    ) -> None:
+        if not entities:
+            return
+        await conn.executemany(
+            """
+            INSERT INTO entities (poster_id, name, entity_type, description,
+                event_role, social_media, urls, sort_order)
+            VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8)
+            ON CONFLICT (poster_id, LOWER(TRIM(name)), entity_type)
+            DO UPDATE SET description = EXCLUDED.description,
+                event_role = EXCLUDED.event_role,
+                social_media = EXCLUDED.social_media,
+                urls = EXCLUDED.urls,
+                sort_order = EXCLUDED.sort_order,
+                updated_at = NOW()
+            """,
+            [
+                (
+                    poster_id,
+                    entity.name,
+                    entity.entity_type,
+                    entity.description,
+                    entity.event_role,
+                    json.dumps(entity.social_media or {}),
+                    json.dumps([u for u in entity.urls if u]),
+                    idx,
+                )
+                for idx, entity in enumerate(entities)
+            ],
+        )
+
+    @staticmethod
     def _build_search_blob(
         *,
         data: EventDraftData,
         tags: list[str],
         ticketing_url: str | None,
     ) -> dict[str, Any]:
+        from local_pulse.shared.entity_types import EntityType
+
         primary_start = data.primary_start()
         date_str = primary_start.date().isoformat() if primary_start else None
         time_str = primary_start.strftime("%H:%M") if primary_start else None
+
+        # Collect artist/participant names from both performers and entities
+        performer_set = set(data.performers)
+        artists = list(data.performers)
+        participants = list(data.performers)
+        for entity in data.entities:
+            if entity.name not in performer_set:
+                participants.append(entity.name)
+                if EntityType(entity.entity_type).is_performer:
+                    artists.append(entity.name)
+
         full_text_parts = [data.title]
         if data.description:
             full_text_parts.append(data.description)
@@ -481,6 +530,10 @@ class PublishService:
             full_text_parts.append(paragraph)
         for performer in data.performers:
             full_text_parts.append(performer)
+        for entity in data.entities:
+            full_text_parts.append(entity.name)
+            if entity.description:
+                full_text_parts.append(entity.description)
         if data.lineup_text:
             full_text_parts.append(data.lineup_text)
         full_text_parts.extend(tags)
@@ -500,8 +553,8 @@ class PublishService:
             event_datetimes=[d.isoformat() for d in data.all_starts()],
             venue_name=data.venue_name,
             venue_city=data.venue_city,
-            artists=list(data.performers),
-            participants=list(data.performers),
+            artists=artists,
+            participants=participants,
             tags=list(tags),
             event_type=data.event_type,
             is_recurring=False,

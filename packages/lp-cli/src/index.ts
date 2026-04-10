@@ -593,10 +593,9 @@ function printEditable(editable: EditableResult): void {
   stdout.write("Event fields:\n");
   const fieldOrder: (keyof typeof event)[] = [
     "title", "description", "event_datetime", "event_datetimes",
-    "location", "venue_city", "ticketing_url", "pricing",
+    "venue_city", "ticketing_url", "pricing",
     "is_cancelled", "is_sold_out", "is_postponed",
-    "event_type", "overall_theme",
-    "atmosphere_tags", "genre_tags", "vibe_tags", "type_tags",
+    "event_type", "tags",
     "lineup_text", "description_paragraphs", "embed_urls",
   ];
   for (const key of fieldOrder) {
@@ -620,7 +619,7 @@ function printEditable(editable: EditableResult): void {
   stdout.write("\nTo update, use --set:\n");
   stdout.write(`  localpulse edit ${editable.poster_id} --set title="New Title"\n`);
   stdout.write(`  localpulse edit ${editable.poster_id} --set is_sold_out=true\n`);
-  stdout.write(`  localpulse edit ${editable.poster_id} --set 'genre_tags=["techno","house"]'\n`);
+  stdout.write(`  localpulse edit ${editable.poster_id} --set 'tags=["techno","house"]'\n`);
 }
 
 async function resolveLoginToken(explicitToken?: string): Promise<string> {
@@ -874,10 +873,9 @@ Options:
   --help                  Show this help
 
 Event fields:
-  title, description, event_datetime, event_datetimes, location,
+  title, description, event_datetime, event_datetimes,
   ticketing_url, pricing, is_cancelled, is_sold_out, is_postponed,
-  atmosphere_tags, genre_tags, vibe_tags, type_tags, event_type,
-  overall_theme, venue_city, lineup_text, embed_urls,
+  tags, event_type, venue_city, lineup_text, embed_urls,
   description_paragraphs
 
 Examples:
@@ -893,8 +891,8 @@ Examples:
   # Update multiple fields
   localpulse edit abc-123 --set title="New Name" --set is_cancelled=false
 
-  # Set genre tags (JSON array)
-  localpulse edit abc-123 --set 'genre_tags=["techno","house"]'
+  # Set tags (JSON array)
+  localpulse edit abc-123 --set 'tags=["techno","house"]'
 
   # JSON output for programmatic use
   localpulse edit abc-123 --json

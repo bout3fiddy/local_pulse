@@ -21,7 +21,8 @@ import {
 } from '@/utils/date';
 import { CURRENCY_SYMBOLS } from '@/utils/pricing';
 import { useCreateDraftState } from './useCreateDraftState';
-import type { EventPricing } from './eventDraftTypes';
+import type { EventPricing, EntityTypeName } from './eventDraftTypes';
+import { ENTITY_TYPE_OPTIONS } from './eventDraftTypes';
 
 // ---- Inline helpers (duplicated from EventPage to avoid modifying it) ----
 
@@ -651,6 +652,90 @@ function DraftEventPage() {
                     flow.updateEventData({ lineup_text: text || null });
                   }}
                 />
+              </div>
+            </div>
+
+            {/* People & Places */}
+            <div class="event-page-section">
+              <div class="event-page-section-header-row">
+                <span class="event-page-section-label">People & Places</span>
+                <button
+                  type="button"
+                  class="event-page-add-entity-btn"
+                  onClick={() => {
+                    const current = flow.eventData.entities ?? [];
+                    flow.updateEventData({
+                      entities: [...current, { name: '', entity_type: 'musical_performer' }],
+                    });
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
+                  <span>Add</span>
+                </button>
+              </div>
+              <div class="event-page-entities">
+                <For each={flow.eventData.entities ?? []}>
+                  {(entity, idx) => (
+                    <div class="event-page-entity-form">
+                      <input
+                        type="text"
+                        class="event-page-entity-form-input"
+                        placeholder="Name"
+                        value={entity.name}
+                        onBlur={(e) => {
+                          const entities = [...(flow.eventData.entities ?? [])];
+                          entities[idx()] = { ...entities[idx()], name: e.currentTarget.value };
+                          flow.updateEventData({ entities });
+                        }}
+                      />
+                      <select
+                        class="event-page-entity-form-select"
+                        value={entity.entity_type}
+                        onChange={(e) => {
+                          const entities = [...(flow.eventData.entities ?? [])];
+                          entities[idx()] = { ...entities[idx()], entity_type: e.currentTarget.value as EntityTypeName };
+                          flow.updateEventData({ entities });
+                        }}
+                      >
+                        <For each={ENTITY_TYPE_OPTIONS}>
+                          {(t) => (
+                            <option value={t}>
+                              {t.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase())}
+                            </option>
+                          )}
+                        </For>
+                      </select>
+                      <input
+                        type="text"
+                        class="event-page-entity-form-input"
+                        placeholder="Description (optional)"
+                        value={entity.description ?? ''}
+                        onBlur={(e) => {
+                          const entities = [...(flow.eventData.entities ?? [])];
+                          entities[idx()] = {
+                            ...entities[idx()],
+                            description: e.currentTarget.value || null,
+                          };
+                          flow.updateEventData({ entities });
+                        }}
+                      />
+                      <button
+                        type="button"
+                        class="event-page-entity-remove event-page-entity-remove--text"
+                        onClick={() => {
+                          const entities = [...(flow.eventData.entities ?? [])];
+                          entities.splice(idx(), 1);
+                          flow.updateEventData({ entities });
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
+                </For>
               </div>
             </div>
           </div>

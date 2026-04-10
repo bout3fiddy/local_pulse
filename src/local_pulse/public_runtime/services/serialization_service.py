@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
-from local_pulse.public_runtime.models import EventDetail, EventSummary, PosterMedia
+from local_pulse.public_runtime.models import Entity, EventDetail, EventSummary, PosterMedia
 
 __all__ = [
     "event_summary_to_dict",
@@ -63,15 +63,11 @@ def event_summary_to_dict(event: EventSummary) -> dict[str, Any]:
         "schedule": event.schedule,
         "event_datetime": _isoformat_or_none(event.event_datetime),
         "event_datetimes": _isoformat_list_or_none(event.event_datetimes),
-        "location": event.location,
         "venue_name": event.venue_name,
         "venue_city": event.venue_city,
         "performers": event.performers,
-        "genres": event.genres,
         "pricing": event.pricing,
-        "overall_theme": event.overall_theme,
-        "atmosphere": event.atmosphere,
-        "atmosphere_tags": event.atmosphere_tags,
+        "tags": event.tags,
         "event_type": event.event_type,
         "poster_url": event.poster_url,
         "poster_media": _serialize_poster_media_list(event.poster_media),
@@ -83,6 +79,18 @@ def event_summary_to_dict(event: EventSummary) -> dict[str, Any]:
         "is_rejected": event.is_rejected,
         "rejection_reason": event.rejection_reason,
         "rejection_details": event.rejection_details,
+    }
+
+
+def _serialize_entity(entity: Entity) -> dict[str, Any]:
+    return {
+        "entity_id": entity.entity_id,
+        "name": entity.name,
+        "entity_type": entity.entity_type,
+        "description": entity.description,
+        "event_role": entity.event_role,
+        "social_media": entity.social_media,
+        "urls": entity.urls,
     }
 
 
@@ -101,10 +109,9 @@ def serialize_event_detail(
         "poster_id": str(event_detail.poster.poster_id),
         "status": event_detail.poster.status,
         "poster_text": event_detail.poster.poster_text,
-        "overall_theme": event_detail.poster.overall_theme,
         "visual_style": event_detail.poster.visual_style,
         "atmosphere": event_detail.poster.atmosphere,
-        "atmosphere_tags": event_detail.poster.atmosphere_tags,
+        "tags": event_detail.poster.tags,
         "target_audience": event_detail.poster.target_audience,
         "audience_tags": event_detail.poster.audience_tags,
         "website_url": event_detail.poster.website_url,
@@ -126,7 +133,6 @@ def serialize_event_detail(
         "schedule": event_detail.event.schedule,
         "event_datetime": _isoformat_or_none(event_detail.event.event_datetime),
         "event_datetimes": _isoformat_list_or_none(event_detail.event.event_datetimes),
-        "location": event_detail.event.location,
         "performers": event_detail.event.performers,
         "pricing": event_detail.event.pricing,
         "event_page_url": event_detail.event.event_page_url,
@@ -140,9 +146,7 @@ def serialize_event_detail(
         "series_name": event_detail.event.series_name,
         "event_type": event_detail.event.event_type,
         "description_paragraphs": event_detail.event.description_paragraphs,
-        "genre_tags": event_detail.event.genre_tags,
-        "vibe_tags": event_detail.event.vibe_tags,
-        "type_tags": event_detail.event.type_tags,
+        "tags": event_detail.event.tags,
         "lineup_text": event_detail.event.lineup_text,
         "embed_urls": event_detail.event.embed_urls,
     }
@@ -152,6 +156,7 @@ def serialize_event_detail(
         "event": event_payload,
         "poster_url": event_detail.poster_url,
         "poster_media": _serialize_poster_media_list(event_detail.poster_media),
+        "entities": [_serialize_entity(e) for e in event_detail.entities],
         "venue_name": event_detail.venue_name,
         "venue_city": event_detail.venue_city,
         "venue_maps_url": event_detail.venue_maps_url,

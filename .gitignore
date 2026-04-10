@@ -225,6 +225,7 @@ session-*.md
 incoming/
 !apps/agent/storage
 tmp/
+.local/
 
 # Fallow dead-code analyzer cache
 .fallow/

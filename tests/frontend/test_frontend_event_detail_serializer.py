@@ -49,7 +49,6 @@ def test_build_event_detail_from_search_blob_fields() -> None:
     assert detail.poster.poster_id == POSTER_ID
     assert detail.poster.ticketing_url == "https://tickets.example.com"
     assert detail.event.title == EVENT_TITLE
-    assert detail.event.location == VENUE_ADDRESS
     assert detail.event.pricing == {"free": True}
 
 
@@ -156,9 +155,124 @@ def test_build_event_detail_from_search_blob_participants_fallback() -> None:
     assert detail.event.performers == ["Speaker A", "Host B"]
 
 
+def test_build_event_detail_poster_tags_from_search_blob() -> None:
+    """Poster tags come from search_blob tags via extract_tags."""
+    poster_row = {
+        "poster_id": POSTER_ID,
+        "file_path": "posters/one.jpg",
+        "status": "compiled",
+        "poster_text": None,
+        "visual_style": None,
+        "atmosphere": None,
+        "tags": None,
+        "target_audience": None,
+        "audience_tags": None,
+        "website_url": None,
+        "website_source": None,
+        "user_provided_urls": None,
+        "ticketing_url": None,
+        "enriched_at": None,
+        "uploaded_by": None,
+        "search_blob": {
+            "title": EVENT_TITLE,
+            "tags": ["techno", "underground"],
+            "is_recurring": False,
+        },
+    }
+
+    detail = build_event_detail_from_search_blob(
+        poster_row,
+        poster_url=POSTER_URL,
+    )
+
+    assert detail is not None
+    assert detail.poster.tags == ["techno", "underground"]
+    assert not hasattr(detail.poster, "atmosphere_tags")
+    assert not hasattr(detail.poster, "overall_theme")
+
+
+def test_build_event_detail_poster_tags_fallback_to_row() -> None:
+    """When search_blob has no tags, fall back to row tags."""
+    poster_row = {
+        "poster_id": POSTER_ID,
+        "file_path": "posters/one.jpg",
+        "status": "compiled",
+        "poster_text": None,
+        "visual_style": None,
+        "atmosphere": None,
+        "tags": ["from-row"],
+        "target_audience": None,
+        "audience_tags": None,
+        "website_url": None,
+        "website_source": None,
+        "user_provided_urls": None,
+        "ticketing_url": None,
+        "enriched_at": None,
+        "uploaded_by": None,
+        "search_blob": {
+            "title": EVENT_TITLE,
+            "is_recurring": False,
+        },
+    }
+
+    detail = build_event_detail_from_search_blob(
+        poster_row,
+        poster_url=POSTER_URL,
+    )
+
+    assert detail is not None
+    assert detail.poster.tags == ["from-row"]
+
+
+def test_build_event_detail_event_tags_from_row() -> None:
+    """Event tags come from the event row, not search_blob."""
+    poster_row = {
+        "poster_id": POSTER_ID,
+        "file_path": "posters/one.jpg",
+        "status": "compiled",
+        "poster_text": None,
+        "visual_style": None,
+        "atmosphere": None,
+        "target_audience": None,
+        "audience_tags": None,
+        "website_url": None,
+        "website_source": None,
+        "user_provided_urls": None,
+        "ticketing_url": None,
+        "enriched_at": None,
+        "uploaded_by": None,
+        "tags": ["techno", "club"],
+        "search_blob": {
+            "title": EVENT_TITLE,
+            "is_recurring": False,
+        },
+    }
+
+    detail = build_event_detail_from_search_blob(
+        poster_row,
+        poster_url=POSTER_URL,
+    )
+
+    assert detail is not None
+    assert detail.event.tags == ["techno", "club"]
+    assert not hasattr(detail.event, "genre_tags")
+    assert not hasattr(detail.event, "vibe_tags")
+    assert not hasattr(detail.event, "type_tags")
+    assert not hasattr(detail.event, "location")
+
+
 def test_build_mock_event_detail_returns_defaults() -> None:
     detail = build_mock_event_detail(POSTER_ID)
 
     assert detail.poster.poster_id == POSTER_ID
     assert detail.event.title == "Visual Test Event"
     assert detail.event.event_datetime is not None
+
+
+def test_build_mock_event_detail_poster_has_tags() -> None:
+    """Mock poster uses tags (not atmosphere_tags)."""
+    detail = build_mock_event_detail(POSTER_ID)
+
+    assert detail.poster.tags == ["electronic", "dance"]
+    assert not hasattr(detail.poster, "atmosphere_tags")
+    assert not hasattr(detail.poster, "overall_theme")

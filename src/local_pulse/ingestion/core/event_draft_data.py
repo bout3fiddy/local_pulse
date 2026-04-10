@@ -41,6 +41,11 @@ MAX_TICKETING_URL_LENGTH = 2000
 MAX_DATETIME_RANGES = 50
 MAX_EMBED_URLS = 3
 MAX_EMBED_URL_LENGTH = 2000
+MAX_ENTITIES_COUNT = 30
+MAX_ENTITY_NAME_LENGTH = 300
+MAX_ENTITY_DESCRIPTION_LENGTH = 2000
+MAX_ENTITY_ROLE_LENGTH = 200
+MAX_ENTITY_URLS = 10
 
 EmbedPlatform = Literal["spotify", "soundcloud", "youtube"]
 
@@ -85,6 +90,26 @@ class EmbedUrl(BaseModel):
     platform: EmbedPlatform
 
 
+class EntityDraft(BaseModel):
+    """A single user-supplied entity (person or place) associated with an event."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=MAX_ENTITY_NAME_LENGTH)
+    entity_type: str = Field(min_length=1, max_length=100)
+    description: str | None = Field(default=None, max_length=MAX_ENTITY_DESCRIPTION_LENGTH)
+    event_role: str | None = Field(default=None, max_length=MAX_ENTITY_ROLE_LENGTH)
+    social_media: dict[str, str] | None = None
+    urls: list[dict[str, str]] = Field(default_factory=list, max_length=MAX_ENTITY_URLS)
+
+    @field_validator("entity_type")
+    @classmethod
+    def _normalize_entity_type(cls, value: str) -> str:
+        from local_pulse.shared.entity_types import EntityType
+
+        return EntityType.normalize(value).value
+
+
 class EventDraftData(BaseModel):
     """Single source of truth for the event JSON the user submits."""
 
@@ -117,6 +142,8 @@ class EventDraftData(BaseModel):
     pricing: Pricing | None = None
     embed_urls: list[EmbedUrl] = Field(default_factory=list, max_length=MAX_EMBED_URLS)
     ticketing_url: str | None = Field(default=None, max_length=MAX_TICKETING_URL_LENGTH)
+
+    entities: list[EntityDraft] = Field(default_factory=list, max_length=MAX_ENTITIES_COUNT)
 
     is_cancelled: bool = False
     is_sold_out: bool = False
@@ -189,4 +216,8 @@ class EventDraftData(BaseModel):
             parts.append(tag)
         if self.event_type:
             parts.append(self.event_type)
+        for entity in self.entities:
+            parts.append(entity.name)
+            if entity.description:
+                parts.append(entity.description)
         return "\n".join(parts)

@@ -14,10 +14,6 @@ from uuid import uuid4
 
 import pytest
 
-from local_pulse.ingestion.core.event_draft_data import (
-    DateRange,
-    EventDraftData,
-)
 from local_pulse.ingestion.core.publish_service import (
     DraftNotFoundError,
     DuplicateEventError,
@@ -248,3 +244,42 @@ async def test_publish_handles_event_data_as_json_string() -> None:
     )
     result = await service.publish(draft_id=draft_id, user_email="user@example.com")
     assert result.poster_id
+
+
+@pytest.mark.asyncio
+async def test_insert_event_sql_does_not_include_location_column() -> None:
+    """After dropping events.location, the INSERT must not reference it."""
+    draft_id = uuid4()
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[_media_row()],
+    )
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=_no_dedupe(),
+    )
+
+    await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    # Find the INSERT INTO events statement
+    insert_stmts = [
+        (sql, args) for sql, args in conn.executed_sql if "INSERT INTO events" in sql
+    ]
+    assert len(insert_stmts) == 1, "Expected exactly one INSERT INTO events"
+    insert_sql = insert_stmts[0][0]
+    insert_args = insert_stmts[0][1]
+
+    # location column must not appear
+    # Normalize whitespace to make assertion reliable
+    normalized = " ".join(insert_sql.split())
+    assert "location," not in normalized, "INSERT still references dropped location column"
+
+    # venue_name must NOT be in the args (it was the value for the removed location column)
+    assert "Melkweg" not in insert_args, (
+        "venue_name still passed as location param value"
+    )

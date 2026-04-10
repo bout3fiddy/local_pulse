@@ -22,11 +22,8 @@ class SearchBlob:
     artists: list[str] = field(default_factory=list)
     participants: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
-    genre_tags: list[str] = field(default_factory=list)
-    vibe_tags: list[str] = field(default_factory=list)
     style_tags: list[str] = field(default_factory=list)
     mood_tags: list[str] = field(default_factory=list)
-    type_tags: list[str] = field(default_factory=list)
     event_type: str | None = None
     is_recurring: bool = False
     recurrence_pattern: str | None = None
@@ -49,11 +46,8 @@ class SearchBlob:
             "artists": self.artists,
             "participants": self.participants,
             "tags": self.tags,
-            "genre_tags": self.genre_tags,
-            "vibe_tags": self.vibe_tags,
             "style_tags": self.style_tags,
             "mood_tags": self.mood_tags,
-            "type_tags": self.type_tags,
             "event_type": self.event_type,
             "is_recurring": self.is_recurring,
             "recurrence_pattern": self.recurrence_pattern,
@@ -77,7 +71,6 @@ class SearchBlobComponents:
     participants: list[str]
     tags: list[str]
     tag_groups: dict[str, list[str]]
-    type_tags: list[str]
     event_type: str | None
     ticketing_url: str | None
     full_text: str

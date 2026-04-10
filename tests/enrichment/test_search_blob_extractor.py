@@ -282,28 +282,27 @@ Featuring Alice Johnson, Bob Smith and The Local Collective
 
         assert len(artists) == 2
 
-    def test_extract_tag_groups_and_flatten(self, sample_pulse_script: str) -> None:
-        """Tags should be extracted from configured tag fields."""
+    def test_extract_tag_groups_and_flatten(self) -> None:
+        """Tags should be extracted from configured tag fields (Style, Mood)."""
         extractor = MarkdownFieldExtractor()
-        content = extractor.extract_main_content(sample_pulse_script)
+        content = "- **Style:** Abstract, Modern\n- **Mood:** Energetic"
 
         tag_groups = extractor.extract_tag_groups(content)
         tags = extractor.flatten_tag_groups(tag_groups)
 
-        assert "jazz" in tags
-        assert "fusion" in tags
-        assert "intimate" in tags
-        assert "sophisticated" in tags
+        assert "abstract" in tags
+        assert "modern" in tags
+        assert "energetic" in tags
 
     def test_flatten_tag_groups_deduplicates(self) -> None:
         """Duplicate tags should be removed."""
         extractor = MarkdownFieldExtractor()
-        content = "- **Genre:** Jazz, jazz, JAZZ\n- **Vibe:** Smooth"
+        content = "- **Style:** Modern, modern, MODERN\n- **Mood:** Calm"
 
         tag_groups = extractor.extract_tag_groups(content)
         tags = extractor.flatten_tag_groups(tag_groups)
 
-        assert tags.count("jazz") == 1
+        assert tags.count("modern") == 1
 
     def test_extract_ticketing_url(self, sample_pulse_script: str) -> None:
         """Ticketing URL should be extracted."""
@@ -451,12 +450,8 @@ class TestSearchBlobBuilder:
         assert blob.venue_city == "Utrecht"
         assert len(blob.artists) == 2
         assert len(blob.participants) == 2
-        assert len(blob.tags) >= 4
-        assert "jazz" in blob.genre_tags
-        assert "fusion" in blob.genre_tags
-        assert "intimate" in blob.vibe_tags
-        assert "sophisticated" in blob.vibe_tags
-        assert blob.type_tags == []
+        # Genre/Vibe fields are no longer extracted as tags; only Style/Mood are
+        assert blob.tags == []
         assert blob.event_type is None
         assert blob.ticketing_url is not None
         assert blob.full_text != ""
@@ -486,7 +481,7 @@ class TestSearchBlobBuilder:
         assert "Amsterdam" in blob.full_text
 
     def test_build_extracts_event_type_field(self) -> None:
-        """Event Type field should populate event_type and type_tags."""
+        """Event Type field should populate event_type."""
         builder = SearchBlobBuilder()
 
         script = """# Art Workshop
@@ -498,7 +493,6 @@ class TestSearchBlobBuilder:
         blob = builder.build(script)
 
         assert blob.event_type == "Workshop"
-        assert "workshop" in blob.type_tags
 
     def test_build_program_participants_fallback(self) -> None:
         """Program participants should populate artists when no links exist."""
@@ -660,11 +654,8 @@ class TestSearchBlobDataclass:
         assert blob.title is None
         assert blob.artists == []
         assert blob.tags == []
-        assert blob.genre_tags == []
-        assert blob.vibe_tags == []
         assert blob.style_tags == []
         assert blob.mood_tags == []
-        assert blob.type_tags == []
         assert blob.event_type is None
         assert blob.is_recurring is False
         assert blob.is_multi_day is False
@@ -693,11 +684,8 @@ class TestSearchBlobDataclass:
             "venue_city",
             "artists",
             "tags",
-            "genre_tags",
-            "vibe_tags",
             "style_tags",
             "mood_tags",
-            "type_tags",
             "event_type",
             "is_recurring",
             "recurrence_pattern",

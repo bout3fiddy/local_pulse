@@ -111,27 +111,8 @@ function safeUrl(url: string): string | null {
 // ---- Tags from EventDetail ----
 
 export function collectEventTags(detail: EventDetail): string[] {
-  const tags: string[] = [];
-
-  // Prefer structured genre_tags, fall back to legacy genres
-  const genreTags = detail.event.genre_tags ?? detail.event.genres ?? [];
-  for (const g of genreTags) {
-    if (g && !tags.includes(g)) tags.push(g);
-  }
-
-  // Add vibe_tags
-  const vibeTags = detail.event.vibe_tags ?? [];
-  for (const v of vibeTags) {
-    if (v && !tags.includes(v) && tags.length < 6) tags.push(v);
-  }
-
-  // Include atmosphere_tags from poster (shown as editable tags in edit mode)
-  const atmosphereTags = detail.poster.atmosphere_tags ?? [];
-  for (const a of atmosphereTags) {
-    if (a && !tags.includes(a) && tags.length < 6) tags.push(a);
-  }
-
-  return tags.slice(0, 6);
+  const tags = detail.event.tags ?? [];
+  return tags.filter((t) => !!t).slice(0, 6);
 }
 
 // ---- About text: extract from structured enrichment fields ----
@@ -423,7 +404,7 @@ function SimilarEventRow(props: { event: EventSummary }) {
       tags.push(
         formatEventType(props.event.event_type) ?? props.event.event_type,
       );
-    props.event.atmosphere_tags?.slice(0, 2).forEach((t) => {
+    props.event.tags?.slice(0, 2).forEach((t) => {
       if (!tags.some((x) => x.toLowerCase() === t.toLowerCase())) tags.push(t);
     });
     return tags.slice(0, 2).join(" · ");
@@ -767,13 +748,12 @@ function EventPage() {
     () =>
       editSession.draft().event_type ??
       detail()?.event.event_type ??
-      detail()?.event.type_tags?.[0] ??
       null,
   );
   const editableTags = createMemo(
     () =>
-      editSession.draft().atmosphere_tags ??
-      detail()?.poster.atmosphere_tags ??
+      editSession.draft().tags ??
+      detail()?.event.tags ??
       [],
   );
   const hasStatusFlags = createMemo(() => {
@@ -1411,7 +1391,7 @@ function EventPage() {
                               onClick={() => {
                                 const current = editableTags();
                                 editSession.updateDraft(
-                                  "atmosphere_tags",
+                                  "tags",
                                   current.filter((t) => t !== tag),
                                 );
                               }}
@@ -1441,7 +1421,7 @@ function EventPage() {
                               new FormData(e.currentTarget).get("tag") as string
                             )?.trim();
                             if (value)
-                              editSession.updateDraft("atmosphere_tags", [
+                              editSession.updateDraft("tags", [
                                 ...editableTags(),
                                 value,
                               ]);

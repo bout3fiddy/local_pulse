@@ -29,11 +29,8 @@ SearchBlob Structure:
         "artists": ["Artist 1", "Artist 2"],
         "participants": ["Artist 1", "Artist 2"],
         "tags": ["jazz", "fusion", "intimate"],
-        "genre_tags": ["jazz", "fusion"],
-        "vibe_tags": ["intimate"],
         "style_tags": [],
         "mood_tags": [],
-        "type_tags": ["concert"],
         "event_type": "concert",
         "is_recurring": false,
         "recurrence_pattern": null,
@@ -101,7 +98,7 @@ def build_search_blob_from_payload(
     for val in (payload.title, payload.venue_name, payload.venue_city, payload.event_type):
         if val and val.strip():
             extras.append(val.strip())
-    for lst in (payload.artists, payload.genre_tags, payload.tags):
+    for lst in (payload.artists, payload.tags):
         extras.extend(s.strip() for s in lst if isinstance(s, str) and s.strip())
     if extras:
         suffix = " ".join(extras)
@@ -120,11 +117,8 @@ def build_search_blob_from_payload(
         artists=list(payload.artists),
         participants=list(payload.participants) or list(payload.artists),
         tags=list(payload.tags),
-        genre_tags=list(payload.genre_tags),
-        vibe_tags=list(payload.vibe_tags),
         style_tags=list(payload.style_tags),
         mood_tags=list(payload.mood_tags),
-        type_tags=list(payload.type_tags),
         event_type=payload.event_type,
         is_recurring=payload.is_recurring,
         recurrence_pattern=payload.recurrence_pattern,

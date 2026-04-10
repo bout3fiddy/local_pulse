@@ -49,7 +49,7 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   const isCardSurface = createMemo(() => surface() === 'card');
   const orderedMedia = createMemo(() => {
     const ordered = sortMediaByOrder(props.media ?? []);
-    return prioritizePrimaryMedia(ordered);
+    return isCardSurface() ? prioritizePrimaryMedia(ordered) : ordered;
   });
   const mediaCount = createMemo(() => orderedMedia().length);
   const [shouldLoadVideo, setShouldLoadVideo] = createSignal(false);

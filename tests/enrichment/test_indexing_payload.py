@@ -32,8 +32,6 @@ class TestIndexingPayloadDefaults:
         assert payload.artists == []
         assert payload.participants == []
         assert payload.tags == []
-        assert payload.genre_tags == []
-        assert payload.vibe_tags == []
         assert payload.is_recurring is False
         assert payload.is_multi_day is False
         assert payload.venue_name is None
@@ -134,7 +132,7 @@ class TestBuildIndexingPayload:
         assert payload.venue_address == "Weteringschans 6, 1017 SG Amsterdam"
         assert payload.venue_city == "Amsterdam"
 
-    def test_extracts_genre_and_vibe_tags(self) -> None:
+    def test_extracts_genre_and_vibe_into_tags(self) -> None:
         vision = {
             "vision_context": {
                 "genre_hints": ["jazz", "fusion"],
@@ -144,17 +142,16 @@ class TestBuildIndexingPayload:
 
         payload = build_indexing_payload(vision_result=vision)
 
-        assert payload.genre_tags == ["jazz", "fusion"]
-        assert payload.vibe_tags == ["intimate", "sophisticated"]
         assert "jazz" in payload.tags
+        assert "fusion" in payload.tags
         assert "intimate" in payload.tags
+        assert "sophisticated" in payload.tags
 
-    def test_extracts_event_type_as_type_tag(self) -> None:
+    def test_extracts_event_type_into_tags(self) -> None:
         vision = {"vision_context": {"event_type": "Workshop"}}
 
         payload = build_indexing_payload(vision_result=vision)
 
-        assert payload.type_tags == ["workshop"]
         assert "workshop" in payload.tags
 
     def test_extracts_recurrence_from_event(self) -> None:
@@ -283,7 +280,6 @@ class TestBuildSearchBlobFromPayload:
             venue_city="Utrecht",
             artists=["Chet Baker Tribute Band"],
             participants=["Chet Baker Tribute Band"],
-            genre_tags=["jazz"],
             tags=["jazz"],
         )
 
@@ -294,7 +290,6 @@ class TestBuildSearchBlobFromPayload:
         assert result["venue_name"] == "TivoliVredenburg"
         assert result["venue_city"] == "Utrecht"
         assert result["artists"] == ["Chet Baker Tribute Band"]
-        assert result["genre_tags"] == ["jazz"]
         assert result["tags"] == ["jazz"]
 
     def test_generates_full_text_from_pulse_script(self) -> None:
@@ -336,11 +331,8 @@ class TestBuildSearchBlobFromPayload:
             "artists",
             "participants",
             "tags",
-            "genre_tags",
-            "vibe_tags",
             "style_tags",
             "mood_tags",
-            "type_tags",
             "event_type",
             "is_recurring",
             "recurrence_pattern",
@@ -393,12 +385,9 @@ class TestBuildSearchBlobFromPayload:
             venue_city="Utrecht",
             artists=["Chet Baker Tribute Band", "Amsterdam Jazz Quartet"],
             participants=["Chet Baker Tribute Band", "Amsterdam Jazz Quartet"],
-            tags=["jazz", "fusion", "intimate", "sophisticated"],
-            genre_tags=["jazz", "fusion"],
-            vibe_tags=["intimate", "sophisticated"],
+            tags=["jazz", "fusion", "intimate", "sophisticated", "concert"],
             style_tags=[],
             mood_tags=[],
-            type_tags=["concert"],
             price="\u20ac15-25",
             ticketing_url="https://tickets.tivolivredenburg.nl/event/123",
         )
@@ -413,9 +402,10 @@ class TestBuildSearchBlobFromPayload:
         assert result["venue_name"] == "TivoliVredenburg"
         assert result["venue_city"] == "Utrecht"
         assert len(result["artists"]) == 2  # noqa: PLR2004
-        assert result["genre_tags"] == ["jazz", "fusion"]
-        assert result["vibe_tags"] == ["intimate", "sophisticated"]
-        assert result["type_tags"] == ["concert"]
+        assert "jazz" in result["tags"]
+        assert "fusion" in result["tags"]
+        assert "intimate" in result["tags"]
+        assert "concert" in result["tags"]
         assert result["ticketing_url"] == "https://tickets.tivolivredenburg.nl/event/123"
         assert result["price"] == "\u20ac15-25"
 
@@ -456,9 +446,9 @@ class TestFullTextEnrichment:
         assert "Chet Baker" in result["full_text"]
         assert "Miles Davis" in result["full_text"]
 
-    def test_full_text_includes_genre_tags(self) -> None:
+    def test_full_text_includes_tags(self) -> None:
         payload = IndexingPayload(
-            genre_tags=["jazz", "fusion"],
+            tags=["jazz", "fusion"],
         )
 
         result = build_search_blob_from_payload(payload)

@@ -45,7 +45,6 @@ class PatchEventRequest(BaseModel):
     description: str | None = Field(None, max_length=5000)
     event_datetime: str | None = Field(None, max_length=40)
     event_datetimes: list[str] | None = None
-    location: str | None = Field(None, max_length=500)
     ticketing_url: str | None = Field(None, max_length=2000)
     pricing: dict[str, Any] | None = None
 
@@ -69,14 +68,9 @@ class PatchEventRequest(BaseModel):
     is_cancelled: bool | None = None
     is_sold_out: bool | None = None
     is_postponed: bool | None = None
-    atmosphere_tags: list[str] | None = None
-    overall_theme: str | None = Field(None, max_length=200)
     venue_city: str | None = Field(None, max_length=200)
     # Structured enrichment fields
     description_paragraphs: list[str] | None = None
-    genre_tags: list[str] | None = None
-    vibe_tags: list[str] | None = None
-    type_tags: list[str] | None = None
     event_type: str | None = Field(None, max_length=100)
     lineup_text: str | None = Field(None, max_length=5000)
     embed_urls: list[dict[str, Any]] | None = None
@@ -166,12 +160,8 @@ def _rebuild_full_text(blob: dict[str, Any]) -> str:
         "artists",
         "participants",
         "tags",
-        "genre_tags",
-        "vibe_tags",
-        "atmosphere_tags",
         "style_tags",
         "mood_tags",
-        "type_tags",
     ):
         val = blob.get(key)
         if isinstance(val, list):
@@ -533,18 +523,8 @@ def _build_search_blob_patches(
     blob_json_keys: dict[str, str] = {}
     if "pricing" in patch:
         blob_json_keys["pricing"] = json.dumps(patch["pricing"])
-    if "atmosphere_tags" in patch:
-        blob_json_keys["atmosphere_tags"] = json.dumps(patch["atmosphere_tags"])
-    if "genre_tags" in patch:
-        blob_json_keys["genre_tags"] = json.dumps(patch["genre_tags"])
-    if "vibe_tags" in patch:
-        blob_json_keys["vibe_tags"] = json.dumps(patch["vibe_tags"])
-    if "type_tags" in patch:
-        blob_json_keys["type_tags"] = json.dumps(patch["type_tags"])
-    # Keep search_blob type_tags in sync when event_type is edited
-    if "event_type" in patch and "type_tags" not in patch:
-        et = patch["event_type"]
-        blob_json_keys["type_tags"] = json.dumps([et] if et else [])
+    if "tags" in patch:
+        blob_json_keys["tags"] = json.dumps(patch["tags"])
     # Keep event_datetime / event_datetimes in sync in search_blob
     if "event_datetimes" in patch:
         dts = patch["event_datetimes"] or []
@@ -654,10 +634,6 @@ async def patch_event(
             dts = patch["event_datetimes"] or []
             patch["event_datetime"] = dts[0] if dts else None
 
-        # tags → sync to atmosphere_tags for backward compatibility
-        if "tags" in patch:
-            patch["atmosphere_tags"] = patch["tags"]
-
         if not patch:
             raise HTTPException(status_code=400, detail="No fields to update")
 
@@ -672,7 +648,6 @@ async def patch_event(
                     "description",
                     "event_datetime",
                     "event_datetimes",
-                    "location",
                     "is_cancelled",
                     "is_sold_out",
                     "is_postponed",
@@ -686,9 +661,6 @@ async def patch_event(
                 if k
                 in (
                     "description_paragraphs",
-                    "genre_tags",
-                    "vibe_tags",
-                    "type_tags",
                     "performers",
                     "tags",
                 )
@@ -705,11 +677,6 @@ async def patch_event(
             }
 
             _coerce_event_datetimes(event_scalar_fields)
-
-            # Sync event_type → type_tags so EventDetail reflects the edit
-            if "event_type" in patch and "type_tags" not in event_array_fields:
-                et = patch["event_type"]
-                event_array_fields["type_tags"] = [et] if et else []
 
             all_event_fields = {**event_scalar_fields, **event_array_fields, **event_json_fields}
             if all_event_fields:
@@ -743,8 +710,6 @@ async def patch_event(
             # Direct column updates on posters
             poster_col_mapping: dict[str, str] = {
                 "ticketing_url": "ticketing_url",
-                "atmosphere_tags": "atmosphere_tags",
-                "overall_theme": "overall_theme",
             }
             for patch_key, col in poster_col_mapping.items():
                 if patch_key in patch:
@@ -757,10 +722,8 @@ async def patch_event(
                 "title": "title",
                 "description": "description",
                 "event_datetime": "event_datetime",
-                "location": "venue_address",
                 "venue_name": "venue_name",
                 "ticketing_url": "ticketing_url",
-                "overall_theme": "overall_theme",
                 "venue_city": "venue_city",
                 "event_type": "event_type",
             }

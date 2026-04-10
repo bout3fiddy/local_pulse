@@ -29,6 +29,25 @@ export interface EventEmbedUrl {
   platform: EmbedPlatform;
 }
 
+export interface EventEntityDraft {
+  name: string;
+  entity_type: EntityTypeName;
+  description?: string | null;
+  event_role?: string | null;
+  social_media?: Record<string, string> | null;
+  urls?: Array<{ type: string; url: string }>;
+}
+
+export const ENTITY_TYPE_OPTIONS = [
+  "musical_performer",
+  "performer",
+  "venue",
+  "organization",
+  "event",
+] as const;
+
+export type EntityTypeName = (typeof ENTITY_TYPE_OPTIONS)[number];
+
 export interface EventDraftData {
   title: string;
   event_datetime_ranges: EventDateRange[];
@@ -43,6 +62,7 @@ export interface EventDraftData {
   pricing?: EventPricing | null;
   embed_urls: EventEmbedUrl[];
   ticketing_url?: string | null;
+  entities: EventEntityDraft[];
   is_cancelled: boolean;
   is_sold_out: boolean;
   is_postponed: boolean;
@@ -85,6 +105,7 @@ export function emptyEventDraftData(): EventDraftData {
     pricing: null,
     embed_urls: [],
     ticketing_url: null,
+    entities: [],
     is_cancelled: false,
     is_sold_out: false,
     is_postponed: false,

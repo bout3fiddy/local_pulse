@@ -16,11 +16,8 @@ class MarkdownFieldExtractor:
     """
 
     TAG_FIELD_MAP = {
-        "genre_tags": "Genre",
-        "vibe_tags": "Vibe",
         "style_tags": "Style",
         "mood_tags": "Mood",
-        "type_tags": "Type",
     }
     TAG_FIELDS = tuple(TAG_FIELD_MAP.values())
 
@@ -104,8 +101,6 @@ class MarkdownFieldExtractor:
 
         for group_key, field_name in self.TAG_FIELD_MAP.items():
             value = self.extract_field(content, field_name)
-            if group_key == "genre_tags" and not value:
-                value = self.extract_field(content, "Genres")
             tag_groups[group_key] = self._split_tags(value)
 
         return tag_groups

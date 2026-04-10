@@ -32,8 +32,8 @@ def test_build_search_dictionary_normalizes_html_entities_for_matching() -> None
 
 def test_build_search_dictionary_collects_genre_tags() -> None:
     rows = [
-        {"search_blob": {"genre_tags": ["Drum and Bass", "Techno"]}},
-        {"search_blob": {"genre_tags": ["Techno"]}},
+        {"search_blob": {"tags": ["Drum and Bass", "Techno"]}},
+        {"search_blob": {"tags": ["Techno"]}},
     ]
 
     dictionary = build_search_dictionary_from_rows(rows)
