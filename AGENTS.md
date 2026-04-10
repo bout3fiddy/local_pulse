@@ -40,6 +40,7 @@
 - Shared cross-app style modules: `libs/web/design-system/AGENTS.md`
 - Infra/deploy/release workflow only: `platform/infra/AGENTS.md`
 - Observability and production status: start at `.agents/skills/observability-cli/SKILL.md`; use `.agents/observability/index.md` for concise policy and `.agents/observability/provider-fallbacks.md` only when the CLI marks a section unavailable, sampled, contradictory, or too coarse.
+- CLI (`localpulse`) — usage, API targeting, auth, versioning: `packages/lp-cli/AGENTS.md`
 - Shared backend pipeline and repo-wide deep context: `.agents/repo-context/index.md`
 
 ## Canonical commands
