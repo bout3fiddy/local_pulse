@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import { Header, Footer } from '@/components/layout';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 const CREATOR_LINKS = [
   { label: 'github.com/bout3fiddy', href: 'https://github.com/bout3fiddy' },
@@ -16,6 +17,7 @@ const POSTER_IMAGES = [
 ] as const;
 
 function About() {
+  usePageTitle(() => 'About');
   const navigate = useNavigate();
   const [lightbox, setLightbox] = createSignal<{ src: string; alt: string } | null>(null);
   const [closing, setClosing] = createSignal(false);

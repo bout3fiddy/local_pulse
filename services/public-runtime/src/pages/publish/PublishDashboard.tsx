@@ -5,8 +5,10 @@ import AuthGuard from '@/components/publish/AuthGuard';
 import PublishFilterTabs from '@/components/publish/PublishFilterTabs';
 import PublishCardGrid from '@/components/publish/PublishCardGrid';
 import { usePublishDashboard } from './usePublishDashboard';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 function PublishDashboard() {
+  usePageTitle(() => 'Publish');
   const navigate = useNavigate();
   const dashboard = usePublishDashboard();
 

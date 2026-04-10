@@ -64,6 +64,7 @@ import {
   mergeEmbedsForSave,
 } from "./eventPageEmbeds";
 import { useEventPageEditSession } from "./useEventPageEditSession";
+import { usePageTitle } from "@/hooks/usePageTitle";
 
 // ---- Date formatting (thin wrappers around utils/date) ----
 
@@ -576,6 +577,8 @@ function EventPage() {
       }
     },
   );
+
+  usePageTitle(() => detail()?.event.title);
 
   const eventSummary = createMemo<EventSummary | null>(() => {
     const d = detail();

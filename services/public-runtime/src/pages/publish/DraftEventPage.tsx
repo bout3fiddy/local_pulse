@@ -14,6 +14,7 @@ import CropDialog from '@/components/publish/CropDialog';
 import { AutocompleteInput, type AutocompleteSuggestion } from '@/components/ui';
 import { useCropOnAdd } from '@/hooks/useCropOnAdd';
 import { useLightbox } from '@/hooks/useLightbox';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import { fetchVenueSuggestions, type VenueSuggestion } from '@/lib/api';
 import {
   toDatetimeLocalValue,
@@ -157,6 +158,7 @@ async function fetchSuggestions(query: string): Promise<AutocompleteSuggestion[]
 function DraftEventPage() {
   const navigate = useNavigate();
   const flow = useCreateDraftState();
+  usePageTitle(() => flow.flowState().draftId ? 'Edit draft' : 'New draft');
 
   const [addingTag, setAddingTag] = createSignal(false);
   const crop = useCropOnAdd(flow.handleFilesAdded);

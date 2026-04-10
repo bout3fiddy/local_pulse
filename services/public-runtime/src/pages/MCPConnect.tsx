@@ -20,6 +20,7 @@ import { useAdvancedSettings } from "@/pages/mcp/useAdvancedSettings";
 import { copyMcpText } from "@/pages/mcp/copyMcpText";
 import { McpDocSections, CliDocSections, TokenSetupContent } from "@/pages/mcp/McpSections";
 import type { McpDeploymentInfo } from "@/pages/mcp/mcpDeploymentTypes";
+import { usePageTitle } from "@/hooks/usePageTitle";
 
 export { resolveActiveNavSection } from "@/pages/mcp/useMcpScrollSpy";
 export type {
@@ -74,6 +75,7 @@ export const resolveMcpDeployment = (
 };
 
 function MCPConnect() {
+  usePageTitle(() => 'Developers');
   const { session, isAuthenticated } = useAuth();
   const [activeSnippet, setActiveSnippet] =
     createSignal<SnippetKey>("initialize");

@@ -21,6 +21,7 @@ import {
   collectCityContextOptions,
   getCityLabel,
 } from '@/utils/cityContext';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import { createEventPath } from '@/utils/event';
 import { consumeAuthIntent } from '@/utils/authIntent';
 
@@ -30,6 +31,7 @@ const MAX_EVENT_TYPE_TABS = 4;
 const CITY_CONTEXT_CHIP_LIMIT = 8;
 
 function Landing() {
+  usePageTitle(() => null);
   const navigate = useNavigate();
   const { user, profile, profileLoaded, initialized, authEvent } = useAuth();
   const onboarding = useOnboardingGate({ user, profile, profileLoaded, initialized, authEvent });
