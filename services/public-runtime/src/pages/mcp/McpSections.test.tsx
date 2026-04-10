@@ -108,6 +108,8 @@ describe('McpDocSections', () => {
     return {
       activeSection: () => sectionId,
       setActiveSection: vi.fn(),
+      prevSection: () => null,
+      nextSection: () => null,
       activeSnippet,
       setActiveSnippet,
       deployment: () => deployment,

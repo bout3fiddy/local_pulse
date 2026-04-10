@@ -148,6 +148,25 @@ export LP_API_URL="${cliApiUrl()}"
       void copyMcpText(agentReference(), "Developer reference copied");
     });
 
+  function CtaButtons() {
+    return (
+      <>
+        <Button class="mcp-token-cta" onClick={handleTokenClick}>
+          {tokenButtonLabel()}
+        </Button>
+        <Button
+          class="mcp-token-cta-secondary"
+          title="Copy developer reference to clipboard"
+          aria-label="Copy developer reference to clipboard"
+          onClick={handleCopyReference}
+        >
+          <CopyIcon />
+          Copy Reference
+        </Button>
+      </>
+    );
+  }
+
   const currentNavItems = createMemo(() =>
     activeTab() === "cli" ? CLI_NAV_ITEMS : NAV_ITEMS,
   );
@@ -175,7 +194,7 @@ export LP_API_URL="${cliApiUrl()}"
       <pre class="sr-only" aria-hidden="true" data-agent-reference>{agentReference()}</pre>
       <Header />
       <div class="page-content-shell">
-      <div class="mcp-flat mx-auto max-w-7xl px-4 md:px-12 py-8" id="main-content">
+      <div class="mcp-flat w-full mx-auto max-w-7xl px-4 md:px-12 py-8" id="main-content">
 
         <header class="mb-4">
           <div class="mcp-header-top">
@@ -312,14 +331,19 @@ export LP_API_URL="${cliApiUrl()}"
                   </For>
                 </ul>
               </nav>
+              <div class="mcp-sidebar-cta-group">
+                <CtaButtons />
+              </div>
               </div>
             </aside>
 
-            <main class="mcp-doc-main min-w-0 md:p-0 flex flex-col">
+            <main class="mcp-doc-main min-w-0 sm:pt-5 flex flex-col">
               <Show when={activeTab() === "mcp"}>
                 <McpDocSections
                   activeSection={activeSection}
                   setActiveSection={setActiveSection}
+                  prevSection={prevSection}
+                  nextSection={nextSection}
                   activeSnippet={activeSnippet}
                   setActiveSnippet={setActiveSnippet}
                   deployment={deployment}
@@ -329,83 +353,24 @@ export LP_API_URL="${cliApiUrl()}"
                 />
               </Show>
               <Show when={activeTab() === "cli"}>
-                <CliDocSections activeSection={activeSection} runWithoutScrollJump={runWithoutScrollJump} />
+                <CliDocSections
+                  activeSection={activeSection}
+                  setActiveSection={setActiveSection}
+                  prevSection={prevSection}
+                  nextSection={nextSection}
+                  runWithoutScrollJump={runWithoutScrollJump}
+                />
               </Show>
 
             </main>
           </div>
 
-          {/* Bottom bar */}
-          <nav class="mcp-bottom-bar" aria-label="Section navigation">
-            {/* Desktop: two-column — left=buttons, right=prev/next */}
-            <div class="mcp-bottom-bar-left">
-              <Button
-                class="mcp-token-cta"
-                style="width: 100%;"
-                onClick={handleTokenClick}
-              >
-                {tokenButtonLabel()}
-              </Button>
-              <Button
-                class="mcp-token-cta-secondary"
-                style="width: 100%;"
-                title="Copy developer reference to clipboard"
-                aria-label="Copy developer reference to clipboard"
-                onClick={handleCopyReference}
-              >
-                {<CopyIcon />}
-                Copy Reference
-              </Button>
-            </div>
-            {/* Mobile: single column — prev/next then buttons side-by-side */}
-            <div class="mcp-bottom-bar-right">
-              <div class="mcp-prev-next">
-                <Show when={prevSection()} fallback={<span />}>
-                  {(prev) => (
-                    <button
-                      class="mcp-prev-next-btn"
-                      onClick={() => setActiveSection(prev().id)}
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" width="14" height="14"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                      {prev().label}
-                    </button>
-                  )}
-                </Show>
-                <Show when={nextSection()}>
-                  {(next) => (
-                    <button
-                      class="mcp-prev-next-btn"
-                      onClick={() => setActiveSection(next().id)}
-                    >
-                      {next().label}
-                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" width="14" height="14"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
-                    </button>
-                  )}
-                </Show>
-              </div>
-              <div class="mcp-bottom-bar-actions">
-                <Button
-                  class="mcp-token-cta"
-                  style="flex: 1;"
-                  onClick={handleTokenClick}
-                >
-                  {tokenButtonLabel()}
-                </Button>
-                <Button
-                  class="mcp-token-cta-secondary"
-                  style="flex: 1;"
-                  title="Copy developer reference to clipboard"
-                  aria-label="Copy developer reference to clipboard"
-                  onClick={handleCopyReference}
-                >
-                  {<CopyIcon />}
-                  Copy Reference
-                </Button>
-              </div>
-            </div>
-          </nav>
         </div>
       </div>
+        {/* Mobile-only sticky CTA strip — sidebar hidden on mobile */}
+        <div class="mcp-mobile-cta-strip">
+          <CtaButtons />
+        </div>
         <Footer />
       </div>
     </>

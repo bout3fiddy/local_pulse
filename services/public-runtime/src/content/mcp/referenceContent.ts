@@ -15,6 +15,7 @@ export const CLI_NAV_ITEMS = [
   { id: "cli-edit", label: "Edit" },
 ] as const;
 
+export type NavItem = { id: string; label: string };
 export type NavSectionId = (typeof NAV_ITEMS)[number]["id"] | (typeof CLI_NAV_ITEMS)[number]["id"];
 export type SnippetKey = "initialize" | "tools-list" | "search";
 export type CodeLang = "bash" | "json" | "text" | "yaml";

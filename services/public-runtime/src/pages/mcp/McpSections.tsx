@@ -35,6 +35,7 @@ import {
   LIMIT_ROWS,
   OVERVIEW_USAGE_EXAMPLES,
   QUICKSTART_SNIPPETS,
+  type NavItem,
   type SnippetKey,
   STARTUP_CHECKLIST_POINTS,
   TOOL_DOCS,
@@ -307,12 +308,49 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
 );
 
 // ---------------------------------------------------------------------------
+// SectionTitleRow — h2 title with inline prev/next navigation
+// ---------------------------------------------------------------------------
+
+type SectionTitleRowProps = {
+  title: string;
+  prevSection: NavItem | null;
+  nextSection: NavItem | null;
+  onNavigate: (id: string) => void;
+};
+
+const SectionTitleRow = (props: SectionTitleRowProps) => (
+  <div class="mcp-section-title-row">
+    <h2 class="mcp-section-title">{props.title}</h2>
+    <nav class="mcp-inline-nav" aria-label="Section navigation">
+      <Show when={props.prevSection}>
+        {(prev) => (
+          <button class="mcp-prev-next-btn" onClick={() => props.onNavigate(prev().id)}>
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" width="14" height="14"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
+            {prev().label}
+          </button>
+        )}
+      </Show>
+      <Show when={props.nextSection}>
+        {(next) => (
+          <button class="mcp-prev-next-btn" onClick={() => props.onNavigate(next().id)}>
+            {next().label}
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" width="14" height="14"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
+          </button>
+        )}
+      </Show>
+    </nav>
+  </div>
+);
+
+// ---------------------------------------------------------------------------
 // McpDocSections — the main documentation body rendered inside <main>
 // ---------------------------------------------------------------------------
 
 export type McpDocSectionsProps = {
   activeSection: Accessor<string>;
   setActiveSection: (id: string) => void;
+  prevSection: Accessor<NavItem | null>;
+  nextSection: Accessor<NavItem | null>;
   activeSnippet: Accessor<SnippetKey>;
   setActiveSnippet: (key: SnippetKey) => void;
   deployment: Accessor<McpDeploymentInfo>;
@@ -337,7 +375,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
     <>
       <Show when={props.activeSection() === "overview"}>
       <section id="overview">
-        <h2 class="mcp-section-title">Overview</h2>
+        <SectionTitleRow title="Overview" prevSection={props.prevSection()} nextSection={props.nextSection()} onNavigate={props.setActiveSection} />
         <p class="mcp-body">
           Local Pulse MCP exposes read-only event discovery
           through JSON-RPC on Streamable HTTP.
@@ -415,7 +453,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
 
       <Show when={props.activeSection() === "quickstart"}>
       <section id="quickstart">
-        <h2 class="mcp-section-title">Quickstart</h2>
+        <SectionTitleRow title="Quickstart" prevSection={props.prevSection()} nextSection={props.nextSection()} onNavigate={props.setActiveSection} />
         <p class="mcp-body">Use this order for first-time setup.</p>
         <div class="mcp-section-surface space-y-5">
           <Callout variant="default">
@@ -512,7 +550,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
 
       <Show when={props.activeSection() === "tools"}>
       <section id="tools">
-        <h2 class="mcp-section-title">Tools</h2>
+        <SectionTitleRow title="Tools" prevSection={props.prevSection()} nextSection={props.nextSection()} onNavigate={props.setActiveSection} />
         <p class="mcp-body">
           Complete MCP v1 tool catalog.
         </p>
@@ -550,7 +588,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
 
       <Show when={props.activeSection() === "workflows"}>
       <section id="workflows">
-        <h2 class="mcp-section-title">Workflow Recipes</h2>
+        <SectionTitleRow title="Workflow Recipes" prevSection={props.prevSection()} nextSection={props.nextSection()} onNavigate={props.setActiveSection} />
         <div class="mcp-section-surface space-y-4">
           <div class="grid gap-5">
             <For each={WORKFLOW_SNIPPETS}>
@@ -593,7 +631,7 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
 
       <Show when={props.activeSection() === "faq"}>
       <section id="faq">
-        <h2 class="mcp-section-title">FAQ</h2>
+        <SectionTitleRow title="FAQ" prevSection={props.prevSection()} nextSection={props.nextSection()} onNavigate={props.setActiveSection} />
         <div class="mcp-stack" style="gap: 20px;">
           <For each={FAQ_ACCORDION_ITEMS}>
             {(item) => (
@@ -632,6 +670,9 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
 
 type CliDocSectionsProps = {
   activeSection: Accessor<string>;
+  setActiveSection: (id: string) => void;
+  prevSection: Accessor<NavItem | null>;
+  nextSection: Accessor<NavItem | null>;
   runWithoutScrollJump: (action: () => void) => void;
 };
 
@@ -640,7 +681,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
     {/* Install */}
     <Show when={props.activeSection() === "cli-install"}>
     <section id="cli-install">
-      <h2 class="mcp-section-title">Install</h2>
+      <SectionTitleRow title="Install" prevSection={props.prevSection()} nextSection={props.nextSection()} onNavigate={props.setActiveSection} />
       <div class="mcp-section-surface space-y-4">
         <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
           <For each={CLI_INSTALL_POINTS}>
@@ -659,7 +700,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
     {/* Authentication */}
     <Show when={props.activeSection() === "cli-auth"}>
     <section id="cli-auth">
-      <h2 class="mcp-section-title">Authentication</h2>
+      <SectionTitleRow title="Authentication" prevSection={props.prevSection()} nextSection={props.nextSection()} onNavigate={props.setActiveSection} />
       <div class="mcp-section-surface space-y-4">
         <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
           <For each={CLI_AUTH_POINTS}>
@@ -678,7 +719,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
     {/* Publish */}
     <Show when={props.activeSection() === "cli-publish"}>
     <section id="cli-publish">
-      <h2 class="mcp-section-title">Publish</h2>
+      <SectionTitleRow title="Publish" prevSection={props.prevSection()} nextSection={props.nextSection()} onNavigate={props.setActiveSection} />
       <div class="mcp-section-surface space-y-6">
         <p class="mcp-body text-muted-foreground">
           {inlineCodeFromTicks("`localpulse publish` validates, audits, and publishes an event from a JSON file and poster image. The quality audit blocks publishing if key fields are missing — use `--force` to bypass.")}
@@ -835,7 +876,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
     {/* Search */}
     <Show when={props.activeSection() === "cli-search"}>
     <section id="cli-search">
-      <h2 class="mcp-section-title">Search</h2>
+      <SectionTitleRow title="Search" prevSection={props.prevSection()} nextSection={props.nextSection()} onNavigate={props.setActiveSection} />
       <div class="mcp-section-surface space-y-4">
         <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
           <For each={CLI_SEARCH_POINTS}>
@@ -854,7 +895,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
     {/* Drafts */}
     <Show when={props.activeSection() === "cli-drafts"}>
     <section id="cli-drafts">
-      <h2 class="mcp-section-title">Drafts</h2>
+      <SectionTitleRow title="Drafts" prevSection={props.prevSection()} nextSection={props.nextSection()} onNavigate={props.setActiveSection} />
       <div class="mcp-section-surface space-y-4">
         <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
           <For each={CLI_DRAFTS_POINTS}>
@@ -896,7 +937,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
     {/* Edit */}
     <Show when={props.activeSection() === "cli-edit"}>
     <section id="cli-edit">
-      <h2 class="mcp-section-title">Edit</h2>
+      <SectionTitleRow title="Edit" prevSection={props.prevSection()} nextSection={props.nextSection()} onNavigate={props.setActiveSection} />
       <div class="mcp-section-surface space-y-6">
         <p class="mcp-body text-muted-foreground">
           {inlineCodeFromTicks("Edit published events via the REST API using your CLI token. First fetch the editable fields to see current values, then send a `PATCH` with only the fields you want to change.")}
