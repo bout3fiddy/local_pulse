@@ -5,10 +5,13 @@ on:
     branches: [main, develop, feat/*]
   pull_request:
     # Run for all PRs (not just PRs targeting main/develop) so feature-branch PRs
-    # still get lint + test coverage.
+    # still get lint + test coverage. `ready_for_review` is required so draft PRs
+    # that are later marked ready trigger a fresh run (job-level `if` skips drafts).
+    types: [opened, synchronize, reopened, ready_for_review]
 
 jobs:
   lint-python:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -45,6 +48,7 @@ jobs:
           fi
 
   lint-frontend:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -71,6 +75,7 @@ jobs:
         run: bun run build
 
   test-python:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -116,6 +121,7 @@ jobs:
             --ignore=tests/e2e/
 
   test-frontend:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     permissions:
       contents: read
