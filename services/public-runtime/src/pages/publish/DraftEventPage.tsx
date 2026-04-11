@@ -24,50 +24,12 @@ import { CURRENCY_SYMBOLS } from '@/utils/pricing';
 import { useCreateDraftState } from './useCreateDraftState';
 import type { EventPricing } from './eventDraftTypes';
 import EntitySheet from '@/components/publish/EntitySheet';
-
-// ---- Inline helpers (duplicated from EventPage to avoid modifying it) ----
-
-function LocationIcon(props: { class?: string }) {
-  return (
-    <svg
-      class={props.class}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
-      <circle cx="12" cy="10" r="3" />
-    </svg>
-  );
-}
-
-function handlePlainTextPaste(e: ClipboardEvent) {
-  e.preventDefault();
-  const text = e.clipboardData?.getData('text/plain') ?? '';
-  if (!text) return;
-  const sel = window.getSelection();
-  if (!sel?.rangeCount) return;
-  const range = sel.getRangeAt(0);
-  range.deleteContents();
-  range.insertNode(document.createTextNode(text));
-  range.collapse(false);
-  sel.removeAllRanges();
-  sel.addRange(range);
-  (e.target as HTMLElement)?.dispatchEvent(
-    new Event('input', { bubbles: true }),
-  );
-}
-
-function handlePlainTextDrop(e: DragEvent) {
-  if (e.dataTransfer?.types.includes('Files')) {
-    e.preventDefault();
-  }
-}
-
-// ---- PricingEditor (duplicated from EventPage lines 431-488) ----
+import EntityRow from '@/components/publish/EntityRow';
+import { LocationIcon } from '@/components/publish/entityIcons';
+import {
+  handlePlainTextDrop,
+  handlePlainTextPaste,
+} from '@/utils/plainTextEditing';
 
 function DraftPricingEditor(props: {
   pricing: EventPricing | null | undefined;
@@ -127,8 +89,6 @@ function DraftPricingEditor(props: {
     </div>
   );
 }
-
-// ---- Venue autocomplete helpers (ported from CreateDraftForm) ----
 
 function buildVenueSuggestion(s: VenueSuggestion): AutocompleteSuggestion {
   const name = s.name?.trim() ?? '';
@@ -678,32 +638,15 @@ function DraftEventPage() {
               <div class="event-page-entities">
                 <For each={flow.eventData.entities ?? []}>
                   {(entity, idx) => (
-                    <div class="event-page-entity-row-wrapper">
-                      <div
-                        class="event-page-entity-row"
-                        onClick={() => setEntitySheetIndex(idx())}
-                      >
-                        <div class="event-page-entity-avatar">
-                          {entity.name ? entity.name.charAt(0).toUpperCase() : '?'}
-                        </div>
-                        <div class="event-page-entity-info">
-                          <div class="event-page-entity-name-row">
-                            <span class="event-page-entity-name">{entity.name || 'Unnamed'}</span>
-                            <Show when={entity.entity_type}>
-                              <span class="event-page-entity-type">{entity.entity_type}</span>
-                            </Show>
-                          </div>
-                          <Show when={entity.description}>
-                            <span class="event-page-entity-subtitle">{entity.description}</span>
-                          </Show>
-                        </div>
-                        <div class="event-page-entity-chevron">
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <polyline points="9 18 15 12 9 6" />
-                          </svg>
-                        </div>
-                      </div>
-                    </div>
+                    <EntityRow
+                      entity={entity}
+                      onClick={() => setEntitySheetIndex(idx())}
+                      onRemove={() => {
+                        const entities = [...(flow.eventData.entities ?? [])];
+                        entities.splice(idx(), 1);
+                        flow.updateEventData({ entities });
+                      }}
+                    />
                   )}
                 </For>
               </div>

@@ -15,7 +15,6 @@ export interface Entity {
   description: string | null;
   event_role: string | null;
   social_media: Record<string, string> | null;
-  urls: Array<{ type: string; url: string }> | null;
 }
 
 /**

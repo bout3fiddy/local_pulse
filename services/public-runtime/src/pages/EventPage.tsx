@@ -22,6 +22,16 @@ import {
   removeEntity,
 } from "@/lib/api/events";
 import EntitySheet from "@/components/publish/EntitySheet";
+import EntityRow from "@/components/publish/EntityRow";
+import {
+  ChevronRightIcon,
+  LocationIcon,
+} from "@/components/publish/entityIcons";
+import {
+  handlePlainTextDrop,
+  handlePlainTextPaste,
+} from "@/utils/plainTextEditing";
+import { safeUrl } from "@/utils/url";
 import { getAccessToken, useAuth } from "@/stores/auth";
 import {
   createEventSummaryFromDetail,
@@ -100,17 +110,6 @@ function buildGoogleMapsSearchUrl(
 ): string {
   const q = city ? `${venueName}, ${city}` : venueName;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
-}
-
-const DANGEROUS_SCHEMES = ["javascript:", "data:", "vbscript:"];
-
-function safeUrl(url: string): string | null {
-  if (!url) return null;
-  const trimmed = url.trim();
-  if (!trimmed) return null;
-  const lower = trimmed.toLowerCase().replace(/\s/g, "");
-  if (DANGEROUS_SCHEMES.some((s) => lower.startsWith(s))) return null;
-  return trimmed;
 }
 
 // ---- Tags from EventDetail ----
@@ -287,25 +286,6 @@ function EditableEmbed(props: {
   );
 }
 
-// ---- SVG icons ----
-
-function LocationIcon(props: { class?: string }) {
-  return (
-    <svg
-      class={props.class}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
-      <circle cx="12" cy="10" r="3" />
-    </svg>
-  );
-}
-
 function ShareIcon() {
   return (
     <svg
@@ -323,48 +303,6 @@ function ShareIcon() {
       <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
     </svg>
   );
-}
-
-function ChevronRightIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <polyline points="9 18 15 12 9 6" />
-    </svg>
-  );
-}
-
-/** Paste as plain text in contentEditable fields. */
-function handlePlainTextPaste(e: ClipboardEvent) {
-  e.preventDefault();
-  const text = e.clipboardData?.getData("text/plain") ?? "";
-  // Reject image-only pastes (screenshots) that carry no text
-  if (!text) return;
-  const sel = window.getSelection();
-  if (!sel?.rangeCount) return;
-  const range = sel.getRangeAt(0);
-  range.deleteContents();
-  range.insertNode(document.createTextNode(text));
-  range.collapse(false);
-  sel.removeAllRanges();
-  sel.addRange(range);
-  // Trigger input event so onInput handlers fire
-  (e.target as HTMLElement)?.dispatchEvent(
-    new Event("input", { bubbles: true }),
-  );
-}
-
-/** Block drag-and-drop of images/files into contentEditable fields */
-function handlePlainTextDrop(e: DragEvent) {
-  if (e.dataTransfer?.types.includes("Files")) {
-    e.preventDefault();
-  }
 }
 
 // ---- Venue autocomplete helpers ----
@@ -1814,38 +1752,26 @@ function EventPage() {
                 <div class="event-page-entities">
                   <For each={localEntities()}>
                     {(entity, idx) => (
-                      <div class="event-page-entity-row-wrapper">
-                        <div
-                          class="event-page-entity-row"
-                          onClick={() => { if (editSession.isEditing()) setEntitySheetIndex(idx()); }}
-                          style={{ cursor: editSession.isEditing() ? 'pointer' : 'default' }}
-                        >
-                          <div class="event-page-entity-avatar">
-                            {entity.name ? entity.name.charAt(0).toUpperCase() : '?'}
-                          </div>
-                          <div class="event-page-entity-info">
-                            <div class="event-page-entity-name-row">
-                              <span class="event-page-entity-name">{entity.name}</span>
-                              <Show when={entity.entity_type}>
-                                <span class="event-page-entity-type">{entity.entity_type}</span>
-                              </Show>
-                            </div>
-                            <Show when={entity.event_role}>
-                              <span class="event-page-entity-subtitle">{entity.event_role}</span>
-                            </Show>
-                            <Show when={!entity.event_role && entity.description}>
-                              <span class="event-page-entity-subtitle">{entity.description}</span>
-                            </Show>
-                          </div>
-                          <Show when={editSession.isEditing()}>
-                            <div class="event-page-entity-chevron">
-                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <polyline points="9 18 15 12 9 6" />
-                              </svg>
-                            </div>
-                          </Show>
-                        </div>
-                      </div>
+                      <EntityRow
+                        entity={entity}
+                        onClick={() => setEntitySheetIndex(idx())}
+                        onRemove={
+                          editSession.isEditing()
+                            ? async () => {
+                                const pid = detail()?.poster.poster_id;
+                                const token = getAccessToken();
+                                const eid = entity.entity_id;
+                                if (!pid || !token || !eid) return;
+                                try {
+                                  await removeEntity(pid, eid, token);
+                                  await refetchDetail();
+                                } catch (e: any) {
+                                  showError(e?.message ?? "Failed to remove entity");
+                                }
+                              }
+                            : undefined
+                        }
+                      />
                     )}
                   </For>
                 </div>
@@ -1872,7 +1798,7 @@ function EventPage() {
               />
             </Show>
 
-            {/* Entity edit overlay */}
+            {/* Entity view / edit overlay */}
             <Show when={entitySheetIndex() != null}>
               {(() => {
                 const idx = entitySheetIndex()!;
@@ -1880,8 +1806,8 @@ function EventPage() {
                 if (!entity) return null;
                 return (
                   <EntitySheet
-                    mode="edit"
-                    entity={{ ...entity, urls: entity.urls ?? undefined }}
+                    mode={editSession.isEditing() ? "edit" : "view"}
+                    entity={entity}
                     onSave={async (updated) => {
                       const pid = detail()?.poster.poster_id;
                       const token = getAccessToken();

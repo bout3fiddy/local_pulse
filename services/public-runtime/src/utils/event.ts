@@ -139,7 +139,7 @@ export function getEventAccentColor(event: EventSummary): string {
   return getAccentColor(getEventType(event));
 }
 
-const ACCENT_PALETTE = [
+export const ACCENT_PALETTE = [
   'var(--color-accent-cyan)',
   'var(--color-palette-teal)',
   'var(--color-palette-green)',
@@ -156,16 +156,23 @@ const ACCENT_PALETTE = [
   'var(--color-palette-blue)',
 ] as const;
 
-function getAccentColor(eventType: string | null): string {
-  if (!eventType) return 'var(--color-accent-cyan)';
-
-  const normalized = eventType.toLowerCase().trim();
+/**
+ * Deterministic palette pick from an arbitrary string key.
+ * Same key → same color across calls; same key → same index across palettes
+ * of the same length.
+ */
+export function pickFromPalette<T>(key: string, palette: readonly T[]): T {
+  const normalized = key.toLowerCase().trim();
   const hash = normalized.split('').reduce(
     (acc, char) => ((acc << 5) - acc + char.charCodeAt(0)) | 0,
     0
   );
-  const index = Math.abs(hash) % ACCENT_PALETTE.length;
-  return ACCENT_PALETTE[index];
+  return palette[Math.abs(hash) % palette.length];
+}
+
+function getAccentColor(eventType: string | null): string {
+  if (!eventType) return 'var(--color-accent-cyan)';
+  return pickFromPalette(eventType, ACCENT_PALETTE);
 }
 
 export interface EventDatePoint {

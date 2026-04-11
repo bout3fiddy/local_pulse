@@ -315,7 +315,7 @@ export const CLI_EVENT_JSON_SECTIONS: CliEventJsonSection[] = [
   {
     name: "Entities",
     fields: [
-      "entities[] — structured artist/person data with name, entity_type, description, event_role, social_media, urls",
+      "entities[] — structured artist/person data with name, entity_type, description, event_role, social_media",
     ],
   },
   {

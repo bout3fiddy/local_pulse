@@ -35,7 +35,6 @@ export interface EventEntityDraft {
   description?: string | null;
   event_role?: string | null;
   social_media?: Record<string, string> | null;
-  urls?: Array<{ type: string; url: string }>;
 }
 
 export interface EventDraftData {
