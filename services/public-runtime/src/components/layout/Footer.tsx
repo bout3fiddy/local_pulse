@@ -10,12 +10,28 @@ const FOOTER_LINKS = [
   { label: 'X', href: 'https://x.com/fiddyresearch', external: true },
 ] as const;
 
+interface FooterProps {
+  /** True while the user is in "Show More" infinite-scroll mode — sets up
+   *  sticky positioning and the hidden translateY offset so the sticky-toggle
+   *  can animate on mobile. */
+  paginating?: boolean;
+  /** True when the sticky footer should be visible at the viewport bottom
+   *  (only meaningful while `paginating` is also true). */
+  sticky?: boolean;
+}
+
 /**
  * Application footer with inline brand + link row.
  */
-function Footer() {
+function Footer(props: FooterProps = {}) {
   return (
-    <footer class="site-footer">
+    <footer
+      class="site-footer"
+      classList={{
+        'site-footer--paginating': props.paginating,
+        'site-footer--sticky': props.sticky,
+      }}
+    >
       <div class="site-footer-inner">
         <div class="site-footer-brand">
           <A href="/" class="site-footer-logo">

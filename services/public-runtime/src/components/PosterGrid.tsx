@@ -6,6 +6,7 @@ import {
   createMemo,
   createRenderEffect,
   createSignal,
+  on,
   onCleanup,
   onMount,
   untrack,
@@ -72,6 +73,7 @@ interface PosterGridProps {
   onEventHover?: (event: EventSummary) => void;
   onCalendarClick?: (event: EventSummary) => void;
   activePosterId?: string | null;
+  onInfiniteScrollChange?: (enabled: boolean) => void;
 }
 
 /**
@@ -129,6 +131,10 @@ function PosterGrid(props: PosterGridProps) {
     itemsPerPage,
     loading: () => !!props.loading,
   });
+
+  createEffect(on(pagination.infiniteScrollEnabled, (enabled) => {
+    props.onInfiniteScrollChange?.(enabled);
+  }));
 
   // Reset grid min height when list empties.
   createEffect(() => {

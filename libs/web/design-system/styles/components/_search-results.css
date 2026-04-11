@@ -1,13 +1,4 @@
 @layer components {
-  .search-results-toolbar {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 1rem;
-    margin-bottom: 1.5rem;
-  }
-
   .search-results-search-row {
     display: flex;
     align-items: center;
@@ -133,21 +124,6 @@
   .search-results-search-submit-icon {
     width: 1.25rem;
     height: 1.25rem;
-  }
-
-  .search-results-toolbar .search-results-header {
-    margin-bottom: 0;
-  }
-
-  .search-results-toolbar .search-intent-row {
-    flex-shrink: 0;
-  }
-
-  .search-results-toolbar .event-filter-tabs {
-    margin-top: 0;
-    margin-bottom: 0;
-    flex: 1 1 auto;
-    min-width: 0;
   }
 
   /* Override shared base shimmer bar with landing-specific gradient treatment. */

@@ -25,6 +25,7 @@ interface UseSlidingIndicatorOptions<T extends string> {
 interface UseSlidingIndicatorResult<T extends string> {
   indicatorPos: Accessor<IndicatorPosition>;
   isReady: Accessor<boolean>;
+  isAnimating: Accessor<boolean>;
   coveredKeys: Accessor<ReadonlySet<T>>;
   setContainerRef: (el: HTMLElement) => void;
   setIndicatorRef: (el: HTMLElement) => void;
@@ -157,7 +158,13 @@ export function useSlidingIndicator<T extends string>(
 
   const [indicatorPos, setIndicatorPos] = createSignal<IndicatorPosition>({ left: 0, width: 0 });
   const [isReady, setIsReady] = createSignal(false);
+  const [isAnimating, setIsAnimating] = createSignal(false);
   const [coveredKeys, setCoveredKeys] = createSignal<ReadonlySet<T>>(new Set<T>());
+
+  const clearSlideState = () => {
+    setCoveredKeys(new Set<T>());
+    setIsAnimating(false);
+  };
 
   const updateIndicator = () => {
     const activeItem = itemRefs.get(options.activeKey());
@@ -239,11 +246,24 @@ export function useSlidingIndicator<T extends string>(
         const hops = Math.abs(toIdx - fromIdx);
 
         if (keyframes.length > 0) {
-          // Pre-seed coverage with all pills on the hop path so there's
-          // no frame where the indicator is under a non-transparent pill.
-          const minIdx = Math.min(fromIdx, toIdx);
-          const maxIdx = Math.max(fromIdx, toIdx);
-          setCoveredKeys(new Set(keys.slice(minIdx, maxIdx + 1)));
+          // Pre-seed coverage with just the source pill and its first neighbor
+          // in the hop direction. The source needs `--covered` from frame 0 so
+          // it reads as white-text/transparent-bg while the indicator sits on
+          // it, and the first neighbor protects against a delayed first rAF
+          // tick during hop 0's expand phase. Pills beyond the first hop are
+          // left visually neutral until the droplet actually arrives — the
+          // coverage rAF loop widens the set in real time.
+          const hopDir = toIdx > fromIdx ? 1 : -1;
+          const firstNeighborIdx = fromIdx + hopDir;
+          const initialCovered = new Set<T>();
+          initialCovered.add(keys[fromIdx]!);
+          if (firstNeighborIdx >= 0 && firstNeighborIdx < keys.length) {
+            initialCovered.add(keys[firstNeighborIdx]!);
+          }
+          batch(() => {
+            setCoveredKeys(initialCovered);
+            setIsAnimating(true);
+          });
 
           const animation = indEl.animate(keyframes, {
             duration: DROPLET_HOP_MS * hops,
@@ -259,7 +279,7 @@ export function useSlidingIndicator<T extends string>(
             coverage.stop();
             batch(() => {
               updateIndicator();
-              setCoveredKeys(new Set<T>());
+              clearSlideState();
             });
             animation.cancel();
           };
@@ -268,7 +288,7 @@ export function useSlidingIndicator<T extends string>(
           onCleanup(() => {
             coverage.stop();
             animation.cancel();
-            setCoveredKeys(new Set<T>());
+            batch(clearSlideState);
             updateIndicator();
           });
         } else {
@@ -309,6 +329,7 @@ export function useSlidingIndicator<T extends string>(
   return {
     indicatorPos,
     isReady,
+    isAnimating,
     coveredKeys,
     setContainerRef,
     setIndicatorRef: setIndicatorRefFn,

@@ -19,6 +19,7 @@ interface EventGalleryProps {
   overlayLoading?: boolean;
   class?: string;
   activePosterId?: string | null;
+  onInfiniteScrollChange?: (enabled: boolean) => void;
 }
 
 /**
@@ -55,6 +56,7 @@ const EventGallery: Component<EventGalleryProps> = (props) => {
             onEventHover={props.onEventHover}
             onCalendarClick={props.onCalendarClick}
             activePosterId={props.activePosterId}
+            onInfiniteScrollChange={props.onInfiniteScrollChange}
           />
           <Show when={props.overlayLoading}>
             <div class="search-grid-overlay" aria-hidden="true">

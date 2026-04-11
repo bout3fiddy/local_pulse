@@ -1,4 +1,4 @@
-import { batch, createMemo, createEffect, createSignal, on } from 'solid-js';
+import { batch, createMemo, createEffect, createSignal, on, onCleanup, onMount } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import type { EventSummary } from '@/types/event';
 import { PAST_EVENTS_TAB, WEEKEND_TAB, type FilterTab } from '@/components/EventFilterTabs';
@@ -10,6 +10,7 @@ import { clearLikeStates, ensureLikeStates, getLikeState, mergeLikeStates } from
 import type { LikeState } from '@/stores/likes';
 import { useReadyDrafts } from '@/hooks/useReadyDrafts';
 import LandingEventsSection from './landing/LandingEventsSection';
+import LandingFilterBar from './landing/LandingFilterBar';
 import LandingHero from './landing/LandingHero';
 import { useLandingSearch, useLandingEventFilters, type SearchTimeIntent } from './landing/useLandingSearch';
 import { SEARCH_EMPTY_MESSAGE } from './landing/searchConstants';
@@ -17,10 +18,7 @@ import { useOnboardingGate } from './landing/useOnboardingGate';
 import { useLandingEventsData } from './landing/useLandingEventsData';
 import { useLandingCityContext } from './landing/useLandingCityContext';
 import { useLandingPosterEventBridge } from './landing/useLandingPosterEventBridge';
-import {
-  collectCityContextOptions,
-  getCityLabel,
-} from '@/utils/cityContext';
+import { collectCityContextOptions } from '@/utils/cityContext';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { createEventPath } from '@/utils/event';
 import { consumeAuthIntent } from '@/utils/authIntent';
@@ -38,6 +36,17 @@ function Landing() {
   const [activeTab, setActiveTab] = createSignal<FilterTab>('all');
   const [calendarEvent, setCalendarEvent] = createSignal<EventSummary | null>(null);
   const [showCalendarModal, setShowCalendarModal] = createSignal(false);
+  // Infinite-scroll mode: flipped true when the user clicks "Show More" in the
+  // PosterGrid, reset by the grid's pagination hook whenever its item list
+  // changes (search / tab / city / refetch). The sticky footer only renders
+  // when this is enabled AND the user is currently scrolling down.
+  const [infiniteScrollEnabled, setInfiniteScrollEnabled] = createSignal(false);
+  const [footerSticky, setFooterSticky] = createSignal(false);
+
+  const handleInfiniteScrollChange = (enabled: boolean) => {
+    setInfiniteScrollEnabled(enabled);
+    setFooterSticky(enabled);
+  };
 
   // Session likes (inlined from useSessionLikes)
   const [sessionLikedIds, setSessionLikedIds] = createSignal<Set<string>>(new Set());
@@ -100,9 +109,6 @@ function Landing() {
     cityOptions: () => profile()?.cities ?? [],
     cityContextCity,
   });
-  const cityContextLabel = createMemo(() =>
-    getCityLabel(cityContextSlug(), cityContextOptions())
-  );
 
   // Clear likes only when the user identity changes (not on token refreshes).
   createEffect(on(userId, () => {
@@ -346,26 +352,55 @@ function Landing() {
   const visibleSearchCount = createMemo(() =>
     search.searchActive() ? visibleEvents().length : 0
   );
+  const searchView = createMemo(() => search.searchActive() && !!trimmedQuery());
   const landingEventsSearchModel = createMemo(() => ({
     active: search.searchActive(),
-    view: search.searchActive() && !!trimmedQuery(),
+    view: searchView(),
     loading: search.searchLoading(),
     animating: search.searchAnimating(),
     query: trimmedQuery(),
-    inputValue: search.searchQuery(),
-    submitDisabled: !search.searchReady(),
-    count: visibleSearchCount(),
     errorMessage: searchErrorMessage(),
     emptyMessage: search.searchActive() ? SEARCH_EMPTY_MESSAGE : undefined,
-    onInput: search.handleSearchInput,
-    onSubmit: search.handleSearchSubmit,
     onClear: search.handleSearchClear,
-    timeIntent: search.searchTimeIntent(),
-    onTimeIntentChange: search.handleSearchTimeIntentChange,
-    city: search.searchCity(),
-    cityOptions: search.searchCityOptions(),
-    onCityChange: search.handleSearchCityChange,
   }));
+
+  // Once the user opts into infinite scroll via "Show More", the footer pins
+  // to the viewport bottom while scrolling down and unpins on the first
+  // upward scroll. Top/bottom thresholds defeat rubber-band jitter near the
+  // page edges.
+  const FOOTER_STICKY_TOP_THRESHOLD = 80;
+  const FOOTER_STICKY_BOTTOM_THRESHOLD = 120;
+  const FOOTER_STICKY_DELTA_THRESHOLD = 4;
+  if (isBrowser) {
+    let lastScrollY = 0;
+    const handleScroll = () => {
+      if (!infiniteScrollEnabled()) return;
+      const y = window.scrollY;
+      const delta = y - lastScrollY;
+      lastScrollY = y;
+      if (y <= FOOTER_STICKY_TOP_THRESHOLD) {
+        if (footerSticky()) setFooterSticky(false);
+        return;
+      }
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      if (maxScroll > 0 && maxScroll - y <= FOOTER_STICKY_BOTTOM_THRESHOLD) {
+        if (!footerSticky()) setFooterSticky(true);
+        return;
+      }
+      if (delta < -FOOTER_STICKY_DELTA_THRESHOLD && footerSticky()) {
+        setFooterSticky(false);
+      } else if (delta > FOOTER_STICKY_DELTA_THRESHOLD && !footerSticky()) {
+        setFooterSticky(true);
+      }
+    };
+    onMount(() => {
+      lastScrollY = window.scrollY;
+      window.addEventListener('scroll', handleScroll, { passive: true });
+    });
+    onCleanup(() => {
+      window.removeEventListener('scroll', handleScroll);
+    });
+  }
 
   return (
     <div class="landing-page">
@@ -379,13 +414,27 @@ function Landing() {
       />
 
       <main class="landing-main">
-        <LandingHero
-          query={search.searchQuery()}
-          onSearchInput={search.handleSearchInput}
-          onSearchSubmit={search.handleSearchSubmit}
-          onSearchClear={search.handleSearchClear}
-          searchActive={search.searchActive()}
-          submitDisabled={!search.searchReady()}
+        <LandingHero />
+
+        <LandingFilterBar
+          search={{
+            query: search.searchQuery(),
+            active: search.searchActive(),
+            submitDisabled: !search.searchReady(),
+            onInput: search.handleSearchInput,
+            onSubmit: search.handleSearchSubmit,
+            onClear: search.handleSearchClear,
+          }}
+          activeTab={activeTab()}
+          onTabChange={handleTabChange}
+          eventTypeTabs={topEventTypeTabs()}
+          isAuthenticated={isAuthenticated()}
+          searchCount={searchView() ? visibleSearchCount() : undefined}
+          searchView={searchView()}
+          city={search.searchCity()}
+          cityOptions={search.searchCityOptions()}
+          onCityChange={search.handleSearchCityChange}
+          cityDisabled={search.searchLoading()}
         />
 
         <LandingEventsSection
@@ -397,12 +446,8 @@ function Landing() {
           skeletonCount={GRID_SKELETON_COUNT}
           onEventClick={handleTrackedEventClick}
           onRetry={search.searchActive() ? search.handleSearchRetry : refetch}
-          isAuthenticated={isAuthenticated()}
-          activeTab={activeTab()}
-          onTabChange={handleTabChange}
-          eventTypeTabs={topEventTypeTabs()}
           activePosterId={null}
-          cityContextLabel={cityContextLabel()}
+          onInfiniteScrollChange={handleInfiniteScrollChange}
           onCalendarClick={(event) => {
             batch(() => {
               setCalendarEvent(event);
@@ -412,7 +457,7 @@ function Landing() {
         />
       </main>
 
-      <Footer />
+      <Footer paginating={infiniteScrollEnabled()} sticky={footerSticky()} />
       <OnboardingModal
         open={onboarding.showOnboardingModal()}
         onOpenChange={onboarding.handleOnboardingOpenChange}

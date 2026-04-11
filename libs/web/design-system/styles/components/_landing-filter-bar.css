@@ -1,0 +1,50 @@
+@layer components {
+  /* ------------------------------------------
+     LANDING FILTER BAR (sticky search + tabs)
+     ------------------------------------------
+     The sticky wrapper pins the existing hero-search pill and EventFilterTabs
+     at the top of the viewport. Styling for the search pill, filter chips, and
+     spacing is intentionally not redefined here — those primitives are reused
+     as-is from `_landing-hero.css` and `_filter-chip-track.css`. A solid page
+     background is the only visual addition so content scrolling underneath
+     does not bleed through.
+     ------------------------------------------ */
+
+  .landing-filter-bar {
+    position: sticky;
+    top: 0;
+    /* Higher than poster-card internals (max z-index: 3) so grid content stays
+       behind the sticky bar, but well below `var(--z-modal)` (9000) so open
+       modals layer above. */
+    z-index: 10;
+    width: 100%;
+    background: var(--color-bg-secondary);
+    padding: 16px 48px;
+  }
+
+  .landing-filter-bar-inner {
+    max-width: 80rem;
+    margin-inline: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+
+  /* Reset default filter-chip-track margins inside the sticky wrapper so the
+     bar tightens up to the container's own padding/gap. */
+  .landing-filter-bar .event-filter-tabs {
+    margin-top: 0;
+    margin-bottom: 0;
+  }
+
+  @media (max-width: 768px) {
+    .landing-filter-bar {
+      padding: 12px 16px;
+    }
+
+    .landing-filter-bar-inner {
+      gap: 12px;
+    }
+  }
+}
