@@ -229,9 +229,11 @@ import type { EventEntityDraft } from "@/pages/publish/eventDraftTypes";
 export type AddEntityPayload = EventEntityDraft;
 
 export interface EntityPatchPayload {
+  name?: string | null;
+  entity_type?: string | null;
   description?: string | null;
   event_role?: string | null;
-  social_media?: Record<string, string> | null;
+  links?: Array<{ type: string; url: string }> | null;
 }
 
 export async function addEntity(

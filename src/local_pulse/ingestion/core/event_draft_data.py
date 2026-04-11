@@ -45,7 +45,9 @@ MAX_ENTITIES_COUNT = 30
 MAX_ENTITY_NAME_LENGTH = 300
 MAX_ENTITY_DESCRIPTION_LENGTH = 2000
 MAX_ENTITY_ROLE_LENGTH = 200
-MAX_ENTITY_URLS = 10
+MAX_ENTITY_LINKS = 10
+MAX_ENTITY_LINK_TYPE_LENGTH = 64
+MAX_ENTITY_LINK_URL_LENGTH = 2000
 
 EmbedPlatform = Literal["spotify", "soundcloud", "youtube"]
 
@@ -90,6 +92,15 @@ class EmbedUrl(BaseModel):
     platform: EmbedPlatform
 
 
+class EntityLink(BaseModel):
+    """Freeform-typed entity link; `type` is not an enum."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    type: str = Field(min_length=1, max_length=MAX_ENTITY_LINK_TYPE_LENGTH)
+    url: str = Field(min_length=1, max_length=MAX_ENTITY_LINK_URL_LENGTH)
+
+
 class EntityDraft(BaseModel):
     """A single user-supplied entity (person or place) associated with an event."""
 
@@ -99,8 +110,7 @@ class EntityDraft(BaseModel):
     entity_type: str = Field(min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=MAX_ENTITY_DESCRIPTION_LENGTH)
     event_role: str | None = Field(default=None, max_length=MAX_ENTITY_ROLE_LENGTH)
-    social_media: dict[str, str] | None = None
-    urls: list[dict[str, str]] = Field(default_factory=list, max_length=MAX_ENTITY_URLS)
+    links: list[EntityLink] = Field(default_factory=list, max_length=MAX_ENTITY_LINKS)
 
 
 class EventDraftData(BaseModel):

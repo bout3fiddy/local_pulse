@@ -315,7 +315,7 @@ export const CLI_EVENT_JSON_SECTIONS: CliEventJsonSection[] = [
   {
     name: "Entities",
     fields: [
-      "entities[] — structured artist/person data with name, entity_type, description, event_role, social_media",
+      "entities[] — structured artist/person data with name, entity_type, description, event_role, links[] ({type, url})",
     ],
   },
   {
@@ -328,7 +328,7 @@ export const CLI_EVENT_JSON_SECTIONS: CliEventJsonSection[] = [
 ];
 
 export const CLI_PUBLISH_QUALITY_TIPS = [
-  "Include all performers as separate entities with description, event_role, and social_media.",
+  "Include all performers as separate entities with description, event_role, and links[] ({type, url}).",
   "Add venue_city — events without a city cannot be routed or discovered.",
   "Include pricing info — users expect to know the cost. Set {free: true} or {amount: 25, currency: 'EUR'}.",
   "Add at least one tag for discoverability.",
@@ -372,7 +372,7 @@ export const CLI_AUDIT_CHECKS: CliAuditCheck[] = [
   {
     section: "Lineup",
     required: "`performers` or `entities`",
-    checks: "At least one. Entities are audited for `description`, `event_role`, and `social_media`.",
+    checks: "At least one. Entities are audited for `description`, `event_role`, and `links`.",
   },
 ];
 
@@ -383,9 +383,9 @@ export const CLI_AUDIT_EXAMPLE = `  venue_city
     No venue city provided.
     -> Set venue_city to the city where the venue is located.
 
-  entities[0].social_media
-    entities[0] ('DJ Nobu') has no social media links.
-    -> Add social_media for DJ Nobu (e.g., {"instagram": "handle"}).`;
+  entities[0].links
+    entities[0] ('DJ Nobu') has no links.
+    -> Add links for DJ Nobu (e.g., [{"type": "instagram", "url": "..."}, {"type": "website", "url": "..."}]).`;
 
 export const CLI_AUDIT_JSON_NOTE =
   'With `--json`, audit findings return `{ "audit_pass": false, "findings": [...] }` so agents can parse and fix findings programmatically.';

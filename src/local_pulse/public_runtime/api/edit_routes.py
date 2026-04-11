@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from local_pulse.ingestion.core.event_draft_data import EntityLink
 from local_pulse.public_runtime.api._route_helpers import validate_media_type_or_400
 from local_pulse.public_runtime.api.auth import verify_auth_token
 from local_pulse.public_runtime.database import db
@@ -1206,9 +1207,7 @@ async def delete_poster_media(
 # Entity CRUD on published events
 # ---------------------------------------------------------------------------
 
-_ENTITY_PATCHABLE_COLS = frozenset(
-    {"name", "entity_type", "description", "event_role", "social_media", "urls"}
-)
+_ENTITY_PATCHABLE_COLS = frozenset({"name", "entity_type", "description", "event_role", "links"})
 
 
 async def _rebuild_entity_search_fields(conn: asyncpg.Connection, poster_id: str) -> None:
@@ -1252,25 +1251,23 @@ async def _rebuild_entity_search_fields(conn: asyncpg.Connection, poster_id: str
 
 
 class AddEntityRequest(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     name: str = Field(min_length=1, max_length=300)
     entity_type: str = Field(min_length=1, max_length=100)
     description: str | None = Field(None, max_length=2000)
     event_role: str | None = Field(None, max_length=200)
-    social_media: dict[str, str] | None = None
-    urls: list[dict[str, str]] | None = None
+    links: list[EntityLink] | None = None
 
 
 class PatchEntityRequest(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     name: str | None = Field(None, min_length=1, max_length=300)
     entity_type: str | None = Field(None, min_length=1, max_length=100)
     description: str | None = Field(None, max_length=2000)
     event_role: str | None = Field(None, max_length=200)
-    social_media: dict[str, str] | None = None
-    urls: list[dict[str, str]] | None = None
+    links: list[EntityLink] | None = None
 
 
 @router.post("/api/events/{poster_id}/entities")
@@ -1283,6 +1280,8 @@ async def add_entity(
     try:
         await require_poster_owner(poster_id, user_email)
 
+        links_json = json.dumps([link.model_dump() for link in (request.links or [])])
+
         async with db.pool.acquire() as conn, conn.transaction():
             next_order = await conn.fetchval(
                 "SELECT COALESCE(MAX(sort_order) + 1, 0) FROM entities WHERE poster_id = $1",
@@ -1290,13 +1289,12 @@ async def add_entity(
             )
             entity_id = await conn.fetchval(
                 """INSERT INTO entities (poster_id, name, entity_type, description,
-                   event_role, social_media, urls, sort_order)
-                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                   event_role, links, sort_order)
+                   VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
                    ON CONFLICT (poster_id, LOWER(TRIM(name)), entity_type) DO UPDATE
                    SET description = EXCLUDED.description,
                        event_role = EXCLUDED.event_role,
-                       social_media = EXCLUDED.social_media,
-                       urls = EXCLUDED.urls,
+                       links = EXCLUDED.links,
                        updated_at = now()
                    RETURNING entity_id""",
                 UUID(poster_id),
@@ -1304,8 +1302,7 @@ async def add_entity(
                 request.entity_type,
                 request.description,
                 request.event_role,
-                json.dumps(request.social_media or {}),
-                json.dumps(request.urls or []),
+                links_json,
                 next_order,
             )
             await _rebuild_entity_search_fields(conn, poster_id)
@@ -1351,10 +1348,12 @@ async def patch_entity_route(
             for key, val in patch.items():
                 if key not in _ENTITY_PATCHABLE_COLS:
                     continue
-                if key in ("social_media", "urls"):
-                    val = json.dumps(val or ({} if key == "social_media" else []))
-                sets.append(f"{key} = ${idx}")
-                params.append(val)
+                if key == "links":
+                    sets.append(f"{key} = ${idx}::jsonb")
+                    params.append(json.dumps(val or []))
+                else:
+                    sets.append(f"{key} = ${idx}")
+                    params.append(val)
                 idx += 1
             sets.append("updated_at = now()")
             params.extend([entity_id, UUID(poster_id)])

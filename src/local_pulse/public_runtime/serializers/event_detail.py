@@ -85,16 +85,15 @@ def build_mock_event_detail(poster_id: str) -> EventDetail:
 
 
 def _build_entity(row: asyncpg.Record) -> Entity:
-    social_media = parse_json_field(row.get("social_media"))
-    urls_raw = parse_json_field(row.get("urls"))
+    links_raw = parse_json_field(row.get("links"))
+    links = links_raw if isinstance(links_raw, list) else None
     return Entity(
         entity_id=row["entity_id"],
         name=row["name"],
         entity_type=row["entity_type"],
         description=row.get("description"),
         event_role=row.get("event_role"),
-        social_media=social_media if isinstance(social_media, dict) else None,
-        urls=urls_raw if isinstance(urls_raw, list) else None,
+        links=links or None,
     )
 
 

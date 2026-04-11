@@ -4,9 +4,8 @@ import { ChevronRightIcon } from "./entityIcons";
 import {
   entityAvatarColor,
   entityLinkIcon,
-  entityLinkLabel,
   getEntityInitials,
-  getEntitySocialLinks,
+  getEntityLinks,
   getEntitySubtitle,
   getEntityTypeLabel,
   isVenueEntity,
@@ -25,7 +24,7 @@ export default function EntityRow(props: EntityRowProps) {
       isVenue: isVenueEntity(e),
       typeLabel: getEntityTypeLabel(e),
       subtitle: getEntitySubtitle(e),
-      links: getEntitySocialLinks(e),
+      links: getEntityLinks(e),
       initials: getEntityInitials(e.name),
       bgColor: entityAvatarColor(e.name),
     };
@@ -60,7 +59,7 @@ export default function EntityRow(props: EntityRowProps) {
                 href={link.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                title={entityLinkLabel(link.type)}
+                title={link.label}
                 onClick={(e) => e.stopPropagation()}
               >
                 {entityLinkIcon(link.type)}

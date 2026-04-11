@@ -274,38 +274,89 @@ describe("localpulse", () => {
     expect(validation.findings.some((f) => f.field === "event_datetime_ranges")).toBe(true);
   });
 
-  it("rejects entities with invalid url shape", () => {
+  it("rejects entities with malformed links entries", () => {
     const payload = {
       ...VALID_EVENT_PAYLOAD,
       entities: [
-        { name: "DJ Test", entity_type: "artist", urls: ["not-an-object"] },
+        { name: "DJ Test", entity_type: "artist", links: ["not-an-object"] },
       ],
     };
     const validation = validateEventDraftData(payload);
     expect(validation.ok).toBe(false);
-    expect(validation.findings.some((f) => f.field.includes("entities[0].urls"))).toBe(true);
+    expect(validation.findings.some((f) => f.field.startsWith("entities[0].links"))).toBe(true);
   });
 
-  it("accepts entities with valid url shape", () => {
+  it("accepts entities with valid links array", () => {
     const payload = {
       ...VALID_EVENT_PAYLOAD,
       entities: [
-        { name: "DJ Test", entity_type: "artist", urls: [{ type: "website", url: "https://example.com" }] },
+        {
+          name: "DJ Test",
+          entity_type: "artist",
+          links: [
+            { type: "instagram", url: "https://instagram.com/dj_test" },
+            { type: "press_kit", url: "https://example.com/press.pdf" },
+          ],
+        },
       ],
     };
     const validation = validateEventDraftData(payload);
     expect(validation.ok).toBe(true);
   });
 
-  it("rejects entities with invalid social_media shape", () => {
+  it("rejects entities with link missing type", () => {
     const payload = {
       ...VALID_EVENT_PAYLOAD,
       entities: [
-        { name: "DJ Test", entity_type: "artist", social_media: { instagram: 123 } },
+        {
+          name: "DJ Test",
+          entity_type: "artist",
+          links: [{ type: "", url: "https://example.com" }],
+        },
       ],
     };
     const validation = validateEventDraftData(payload);
     expect(validation.ok).toBe(false);
-    expect(validation.findings.some((f) => f.field.includes("social_media"))).toBe(true);
+    expect(validation.findings.some((f) => f.field === "entities[0].links[0].type")).toBe(true);
+  });
+
+  it("rejects entities with link missing url", () => {
+    const payload = {
+      ...VALID_EVENT_PAYLOAD,
+      entities: [
+        {
+          name: "DJ Test",
+          entity_type: "artist",
+          links: [{ type: "instagram", url: "" }],
+        },
+      ],
+    };
+    const validation = validateEventDraftData(payload);
+    expect(validation.ok).toBe(false);
+    expect(validation.findings.some((f) => f.field === "entities[0].links[0].url")).toBe(true);
+  });
+
+  it("rejects legacy social_media field as unknown entity field", () => {
+    const payload = {
+      ...VALID_EVENT_PAYLOAD,
+      entities: [
+        { name: "DJ Test", entity_type: "artist", social_media: { instagram: "foo" } },
+      ],
+    };
+    const validation = validateEventDraftData(payload);
+    expect(validation.ok).toBe(false);
+    expect(validation.findings.some((f) => f.field === "entities[0].social_media")).toBe(true);
+  });
+
+  it("rejects legacy urls field as unknown entity field", () => {
+    const payload = {
+      ...VALID_EVENT_PAYLOAD,
+      entities: [
+        { name: "DJ Test", entity_type: "artist", urls: [{ type: "instagram", url: "https://example.com" }] },
+      ],
+    };
+    const validation = validateEventDraftData(payload);
+    expect(validation.ok).toBe(false);
+    expect(validation.findings.some((f) => f.field === "entities[0].urls")).toBe(true);
   });
 });

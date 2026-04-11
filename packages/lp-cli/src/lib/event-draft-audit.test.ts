@@ -24,7 +24,7 @@ const FULL_PAYLOAD: EventDraftData = {
       entity_type: "artist",
       description: "Syrian dabke musician",
       event_role: "headliner",
-      social_media: { instagram: "omarsouleyman" },
+      links: [{ type: "instagram", url: "https://instagram.com/omarsouleyman" }],
     },
   ],
   is_cancelled: false,
@@ -204,11 +204,26 @@ describe("auditEventDraftData", () => {
     expect(result.findings.some((f) => f.field === "entities[0].event_role")).toBe(true);
   });
 
-  it("warns when entity has no social_media", () => {
+  it("warns when entity has no links", () => {
     const result = auditEventDraftData(payloadWith({
       entities: [{ name: "DJ Test", entity_type: "artist" }],
     }));
-    expect(result.findings.some((f) => f.field === "entities[0].social_media")).toBe(true);
+    expect(result.findings.some((f) => f.field === "entities[0].links")).toBe(true);
+  });
+
+  it("does not warn when entity has at least one link", () => {
+    const result = auditEventDraftData(payloadWith({
+      entities: [
+        {
+          name: "DJ Test",
+          entity_type: "artist",
+          description: "A DJ",
+          event_role: "headliner",
+          links: [{ type: "instagram", url: "https://instagram.com/dj_test" }],
+        },
+      ],
+    }));
+    expect(result.findings.some((f) => f.field === "entities[0].links")).toBe(false);
   });
 
   it("does not warn when entity has all quality fields", () => {

@@ -8,13 +8,16 @@
 /**
  * User-supplied entity (person or place) associated with an event.
  */
+import type { EntityLink } from "@/pages/publish/eventDraftTypes";
+export type { EntityLink };
+
 export interface Entity {
   entity_id: string | number;
   name: string;
   entity_type: string;
   description: string | null;
   event_role: string | null;
-  social_media: Record<string, string> | null;
+  links: EntityLink[] | null;
 }
 
 /**

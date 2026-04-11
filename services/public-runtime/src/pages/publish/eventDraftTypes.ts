@@ -29,12 +29,17 @@ export interface EventEmbedUrl {
   platform: EmbedPlatform;
 }
 
+export interface EntityLink {
+  type: string;
+  url: string;
+}
+
 export interface EventEntityDraft {
   name: string;
   entity_type: string;
   description?: string | null;
   event_role?: string | null;
-  social_media?: Record<string, string> | null;
+  links?: EntityLink[] | null;
 }
 
 export interface EventDraftData {

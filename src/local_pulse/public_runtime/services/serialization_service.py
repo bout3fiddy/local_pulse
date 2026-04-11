@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from datetime import datetime
 from typing import Any
 
-from local_pulse.public_runtime.models import Entity, EventDetail, EventSummary, PosterMedia
+from local_pulse.public_runtime.models import EventDetail, EventSummary, PosterMedia
 
 __all__ = [
     "event_summary_to_dict",
@@ -82,18 +82,6 @@ def event_summary_to_dict(event: EventSummary) -> dict[str, Any]:
     }
 
 
-def _serialize_entity(entity: Entity) -> dict[str, Any]:
-    return {
-        "entity_id": entity.entity_id,
-        "name": entity.name,
-        "entity_type": entity.entity_type,
-        "description": entity.description,
-        "event_role": entity.event_role,
-        "social_media": entity.social_media,
-        "urls": entity.urls,
-    }
-
-
 def serialize_event_detail(
     event_detail: EventDetail,
     *,
@@ -156,7 +144,7 @@ def serialize_event_detail(
         "event": event_payload,
         "poster_url": event_detail.poster_url,
         "poster_media": _serialize_poster_media_list(event_detail.poster_media),
-        "entities": [_serialize_entity(e) for e in event_detail.entities],
+        "entities": [e.model_dump() for e in event_detail.entities],
         "venue_name": event_detail.venue_name,
         "venue_city": event_detail.venue_city,
         "venue_maps_url": event_detail.venue_maps_url,

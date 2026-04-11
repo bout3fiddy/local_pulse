@@ -1,6 +1,6 @@
 import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
 import { A } from "@solidjs/router";
-import type { EventEntityDraft } from "@/pages/publish/eventDraftTypes";
+import type { EntityLink, EventEntityDraft } from "@/pages/publish/eventDraftTypes";
 import type { EventSummary } from "@/types/event";
 import DateBadge from "@/components/ui/DateBadge";
 import ModalShell from "@/components/ui/ModalShell";
@@ -14,9 +14,9 @@ import {
   buildSpotifyEmbedUrl,
 } from "@/pages/eventPageEmbeds";
 import {
+  SOCIAL_LINK_ORDER,
   entityLinkIcon,
-  entityLinkLabel,
-  getEntitySocialLinks,
+  getEntityLinks,
   getEntityTypeLabel,
   humanizeEntityRole,
   isVenueEntity,
@@ -41,8 +41,10 @@ const EMPTY_ENTITY: EventEntityDraft = {
   entity_type: "",
   description: null,
   event_role: null,
-  social_media: null,
+  links: [],
 };
+
+const LINK_TYPE_DATALIST_ID = "entity-sheet-link-types";
 
 export default function EntitySheet(props: EntitySheetProps) {
   const initial = props.entity ?? EMPTY_ENTITY;
@@ -52,10 +54,9 @@ export default function EntitySheet(props: EntitySheetProps) {
   const [entityType, setEntityType] = createSignal(initial.entity_type);
   const [eventRole, setEventRole] = createSignal(initial.event_role ?? "");
   const [description, setDescription] = createSignal(initial.description ?? "");
-  const [socialMedia, setSocialMedia] = createSignal<Record<string, string>>(
-    { ...initial.social_media },
+  const [editLinks, setEditLinks] = createSignal<EntityLink[]>(
+    (initial.links ?? []).map((l) => ({ type: l.type, url: l.url })),
   );
-  const [addingLink, setAddingLink] = createSignal(false);
   const [nameError, setNameError] = createSignal(false);
 
   let nameRef: HTMLElement | undefined;
@@ -82,19 +83,20 @@ export default function EntitySheet(props: EntitySheetProps) {
       : getEntityTypeLabel(initial),
   );
 
-  const links = createMemo(() => {
-    const sm = socialMedia();
-    if (!sm || Object.keys(sm).length === 0) return [];
-    return getEntitySocialLinks({ ...initial, social_media: sm });
-  });
+  const resolvedLinks = createMemo(() =>
+    getEntityLinks({ ...initial, links: editLinks() }),
+  );
+
+  const resolvedUrlByType = (type: EntityLinkType): string | undefined =>
+    resolvedLinks().find((l) => l.type === type)?.url;
 
   const spotifyEmbed = createMemo(() => {
-    const url = socialMedia().spotify;
+    const url = resolvedUrlByType("spotify");
     return url ? buildSpotifyEmbedUrl(url) : null;
   });
 
   const soundcloudEmbed = createMemo(() => {
-    const url = socialMedia().soundcloud;
+    const url = resolvedUrlByType("soundcloud");
     return url ? buildSoundCloudEmbedUrl(url) : null;
   });
 
@@ -114,38 +116,30 @@ export default function EntitySheet(props: EntitySheetProps) {
       }
       return;
     }
-    const sm = socialMedia();
+    const cleaned = editLinks()
+      .map((l) => ({ type: l.type.trim(), url: l.url.trim() }))
+      .filter((l) => l.type && l.url);
     props.onSave({
       name: name().trim(),
       entity_type: entityType().trim(),
       description: description().trim() || null,
       event_role: normalizeEntityRole(eventRole()) || null,
-      social_media: Object.keys(sm).length > 0 ? sm : null,
+      links: cleaned.length > 0 ? cleaned : null,
     });
   };
 
-  const addSocialLink = (key: string, url: string) => {
-    const k = key.trim().toLowerCase();
-    const u = url.trim();
-    if (!k || !u) return;
-    setSocialMedia((prev) => ({ ...prev, [k]: u }));
-    setAddingLink(false);
+  const addLinkRow = () => {
+    setEditLinks((prev) => [...prev, { type: "", url: "" }]);
   };
 
-  const removeSocialLink = (key: string) => {
-    setSocialMedia((prev) => {
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
+  const updateLinkAt = (index: number, patch: Partial<EntityLink>) => {
+    setEditLinks((prev) =>
+      prev.map((link, i) => (i === index ? { ...link, ...patch } : link)),
+    );
   };
 
-  const updateSocialLink = (key: string, url: string) => {
-    if (!url) {
-      removeSocialLink(key);
-      return;
-    }
-    setSocialMedia((prev) => ({ ...prev, [key]: url }));
+  const removeLinkAt = (index: number) => {
+    setEditLinks((prev) => prev.filter((_, i) => i !== index));
   };
 
   return (
@@ -288,118 +282,77 @@ export default function EntitySheet(props: EntitySheetProps) {
         </Show>
       </div>
 
-      {/* Social links — view: big round buttons. Edit: editor. */}
+      {/* Links — view: big round buttons. Edit: freeform list editor. */}
       <Show
         when={isEditable}
         fallback={
-          <Show when={links().length > 0}>
+          <Show when={resolvedLinks().length > 0}>
             <div class="entity-sheet-actions">
-              <For each={links()}>
-                {(link) => {
-                  const label = entityLinkLabel(link.type);
-                  return (
-                    <a
-                      class="entity-sheet-action-btn"
-                      href={link.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={label}
-                    >
-                      {entityLinkIcon(link.type)}
-                      <span>{label}</span>
-                    </a>
-                  );
-                }}
+              <For each={resolvedLinks()}>
+                {(link) => (
+                  <a
+                    class="entity-sheet-action-btn"
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={link.label}
+                  >
+                    {entityLinkIcon(link.type)}
+                    <span>{link.label}</span>
+                  </a>
+                )}
               </For>
             </div>
           </Show>
         }
       >
         <div class="entity-sheet-links-editor">
-          <span class="entity-sheet-links-label">Social Links</span>
-          <For each={Object.keys(socialMedia())}>
-            {(key) => (
+          <span class="entity-sheet-links-label">Links</span>
+          <datalist id={LINK_TYPE_DATALIST_ID}>
+            <For each={SOCIAL_LINK_ORDER}>
+              {(type) => <option value={type} />}
+            </For>
+          </datalist>
+          <For each={editLinks()}>
+            {(link, index) => (
               <div class="entity-sheet-link-row">
-                <span class="entity-sheet-link-key">{key}</span>
+                <input
+                  type="text"
+                  class="entity-sheet-link-key"
+                  list={LINK_TYPE_DATALIST_ID}
+                  placeholder="Type (e.g. instagram, website, press_kit)"
+                  value={link.type}
+                  onInput={(e) =>
+                    updateLinkAt(index(), { type: e.currentTarget.value })
+                  }
+                />
                 <input
                   type="url"
                   class="entity-sheet-link-input"
-                  value={socialMedia()[key] ?? ""}
-                  onBlur={(e) => updateSocialLink(key, e.currentTarget.value)}
+                  placeholder="https://…"
+                  value={link.url}
+                  onInput={(e) =>
+                    updateLinkAt(index(), { url: e.currentTarget.value })
+                  }
                 />
                 <button
                   type="button"
                   class="entity-sheet-link-remove"
-                  onClick={() => removeSocialLink(key)}
-                  aria-label={`Remove ${key}`}
+                  onClick={() => removeLinkAt(index())}
+                  aria-label="Remove link"
                 >
                   &times;
                 </button>
               </div>
             )}
           </For>
-          <Show
-            when={addingLink()}
-            fallback={
-              <button
-                type="button"
-                class="entity-sheet-action-btn"
-                onClick={() => setAddingLink(true)}
-              >
-                + Add link
-              </button>
-            }
+          <button
+            type="button"
+            class="entity-sheet-action-btn"
+            onClick={addLinkRow}
           >
-            <form
-              class="entity-sheet-add-link-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const data = new FormData(e.currentTarget);
-                addSocialLink(
-                  (data.get("key") as string) ?? "",
-                  (data.get("url") as string) ?? "",
-                );
-              }}
-            >
-              <input
-                name="key"
-                type="text"
-                class="entity-sheet-link-input"
-                placeholder="Platform (e.g. instagram)"
-                autofocus
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    setAddingLink(false);
-                  }
-                }}
-              />
-              <input
-                name="url"
-                type="url"
-                class="entity-sheet-link-input"
-                placeholder="https://…"
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    setAddingLink(false);
-                  }
-                }}
-              />
-              <div class="entity-sheet-add-link-buttons">
-                <button type="submit" class="entity-sheet-action-btn">
-                  Add
-                </button>
-                <button
-                  type="button"
-                  class="entity-sheet-action-btn"
-                  onClick={() => setAddingLink(false)}
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </Show>
+            + Add link
+          </button>
         </div>
       </Show>
 

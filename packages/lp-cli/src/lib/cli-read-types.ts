@@ -48,7 +48,7 @@ export type EditableEntity = {
   entity_type: string;
   description: string | null;
   event_role: string | null;
-  social_media: Record<string, string> | null;
+  links: Array<{ type: string; url: string }> | null;
 };
 
 export type EditableEventFields = {

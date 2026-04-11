@@ -279,12 +279,12 @@ function auditSingleEntity(
     );
   }
 
-  if (!entity.social_media || Object.keys(entity.social_media).length === 0) {
+  if (!entity.links || entity.links.length === 0) {
     findings.push(
       finding(
-        `entities[${index}].social_media`,
-        `${label} has no social media links.`,
-        `Add social_media for ${entity.name} (e.g., {"instagram": "handle", "spotify": "url"}). Social links help with discovery.`,
+        `entities[${index}].links`,
+        `${label} has no links.`,
+        `Add links for ${entity.name} (e.g., [{"type": "instagram", "url": "..."}, {"type": "website", "url": "..."}]). Links help with discovery.`,
       ),
     );
   }

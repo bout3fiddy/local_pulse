@@ -476,13 +476,12 @@ class PublishService:
         await conn.executemany(
             """
             INSERT INTO entities (poster_id, name, entity_type, description,
-                event_role, social_media, urls, sort_order)
-            VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8)
+                event_role, links, sort_order)
+            VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
             ON CONFLICT (poster_id, LOWER(TRIM(name)), entity_type)
             DO UPDATE SET description = EXCLUDED.description,
                 event_role = EXCLUDED.event_role,
-                social_media = EXCLUDED.social_media,
-                urls = EXCLUDED.urls,
+                links = EXCLUDED.links,
                 sort_order = EXCLUDED.sort_order,
                 updated_at = NOW()
             """,
@@ -493,8 +492,7 @@ class PublishService:
                     entity.entity_type,
                     entity.description,
                     entity.event_role,
-                    json.dumps(entity.social_media or {}),
-                    json.dumps([u for u in entity.urls if u]),
+                    json.dumps([link.model_dump() for link in entity.links]),
                     idx,
                 )
                 for idx, entity in enumerate(entities)

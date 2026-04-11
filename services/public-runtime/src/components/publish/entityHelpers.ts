@@ -5,6 +5,7 @@ import { getInitials } from "@/utils/text";
 import { safeUrl } from "@/utils/url";
 import {
   BandcampIcon,
+  ExternalLinkIcon,
   FacebookIcon,
   GlobeIcon,
   InstagramIcon,
@@ -40,7 +41,12 @@ const ENTITY_LINK_META: Record<EntityLinkType, LinkMeta> = {
   maps: { label: "Directions", icon: LocationIcon },
 };
 
-const SOCIAL_LINK_ORDER: EntityLinkType[] = [
+const FALLBACK_LINK_META: LinkMeta = {
+  label: "Link",
+  icon: ExternalLinkIcon,
+};
+
+export const SOCIAL_LINK_ORDER: EntityLinkType[] = [
   "instagram",
   "spotify",
   "soundcloud",
@@ -49,6 +55,28 @@ const SOCIAL_LINK_ORDER: EntityLinkType[] = [
   "facebook",
   "website",
 ];
+
+const LINK_TYPE_RANK: Record<string, number> = Object.fromEntries(
+  SOCIAL_LINK_ORDER.map((type, idx) => [type, idx]),
+);
+const UNKNOWN_LINK_RANK = Number.MAX_SAFE_INTEGER;
+
+function isKnownLinkType(type: string): type is EntityLinkType {
+  return type in ENTITY_LINK_META;
+}
+
+function getLinkMeta(type: string): LinkMeta {
+  return isKnownLinkType(type) ? ENTITY_LINK_META[type] : FALLBACK_LINK_META;
+}
+
+function humanizeType(type: string): string {
+  if (!type) return "Link";
+  return type
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
 
 export function getEntityInitials(name: string): string {
   return getInitials(name);
@@ -95,23 +123,43 @@ export function getEntitySubtitle(entity: EventEntityDraft): string | null {
   return null;
 }
 
-export function getEntitySocialLinks(
-  entity: EventEntityDraft,
-): Array<{ type: EntityLinkType; url: string }> {
-  const sm = entity.social_media;
-  if (!sm) return [];
-  const out: Array<{ type: EntityLinkType; url: string }> = [];
-  for (const type of SOCIAL_LINK_ORDER) {
-    const url = safeUrl(sm[type]);
-    if (url) out.push({ type, url });
+export interface ResolvedEntityLink {
+  type: string;
+  url: string;
+  label: string;
+  known: boolean;
+}
+
+export function getEntityLinks(entity: EventEntityDraft): ResolvedEntityLink[] {
+  const src = entity.links ?? [];
+  const resolved: ResolvedEntityLink[] = [];
+  for (const raw of src) {
+    if (!raw || typeof raw.type !== "string" || typeof raw.url !== "string") continue;
+    const type = raw.type.trim();
+    if (!type) continue;
+    const url = safeUrl(raw.url);
+    if (!url) continue;
+    const known = isKnownLinkType(type);
+    resolved.push({
+      type,
+      url,
+      label: known ? ENTITY_LINK_META[type].label : humanizeType(type),
+      known,
+    });
   }
-  return out;
+  resolved.sort(
+    (a, b) =>
+      (LINK_TYPE_RANK[a.type] ?? UNKNOWN_LINK_RANK) -
+      (LINK_TYPE_RANK[b.type] ?? UNKNOWN_LINK_RANK),
+  );
+  return resolved;
 }
 
-export function entityLinkLabel(type: EntityLinkType): string {
-  return ENTITY_LINK_META[type].label;
+export function entityLinkLabel(type: string): string {
+  if (isKnownLinkType(type)) return ENTITY_LINK_META[type].label;
+  return humanizeType(type);
 }
 
-export function entityLinkIcon(type: EntityLinkType) {
-  return ENTITY_LINK_META[type].icon();
+export function entityLinkIcon(type: string) {
+  return getLinkMeta(type).icon();
 }

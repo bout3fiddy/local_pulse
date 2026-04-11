@@ -30,8 +30,7 @@ class Entity(FrontendBaseModel):
     entity_type: str
     description: str | None = None
     event_role: str | None = None
-    social_media: Any | None = None
-    urls: list[dict[str, Any]] | None = None
+    links: list[dict[str, Any]] | None = None
 
 
 class Event(FrontendBaseModel):

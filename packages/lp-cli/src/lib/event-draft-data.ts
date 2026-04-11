@@ -10,9 +10,13 @@
  */
 
 const KNOWN_ENTITY_FIELDS: ReadonlySet<string> = new Set([
-  "name", "entity_type", "description", "event_role", "social_media", "urls",
+  "name", "entity_type", "description", "event_role", "links",
 ]);
 const ACCEPTED_ENTITY_FIELDS_STR = [...KNOWN_ENTITY_FIELDS].join(", ");
+
+const MAX_ENTITY_LINKS = 10;
+const MAX_ENTITY_LINK_TYPE_LENGTH = 64;
+const MAX_ENTITY_LINK_URL_LENGTH = 2000;
 
 const KNOWN_ROOT_FIELDS: ReadonlySet<string> = new Set([
   "title", "event_datetime_ranges", "venue_name", "venue_city",
@@ -40,13 +44,17 @@ export type EventEmbedUrl = {
   platform: EmbedPlatform;
 };
 
+export type EntityLink = {
+  type: string;
+  url: string;
+};
+
 export type EventEntityDraft = {
   name: string;
   entity_type: string;
   description?: string | null;
   event_role?: string | null;
-  social_media?: Record<string, string> | null;
-  urls?: Array<{ type: string; url: string }>;
+  links?: EntityLink[] | null;
 };
 
 export type EventDraftData = {
@@ -201,41 +209,58 @@ export function validateEventDraftData(value: unknown): {
           });
         }
 
-        if (ent.urls != null) {
-          if (!Array.isArray(ent.urls)) {
+        if (ent.links != null) {
+          if (!Array.isArray(ent.links)) {
             findings.push({
-              field: `entities[${index}].urls`,
-              message: "entity urls must be an array of {type, url} objects",
+              field: `entities[${index}].links`,
+              message: "entity links must be an array of {type, url} objects",
+            });
+          } else if (ent.links.length > MAX_ENTITY_LINKS) {
+            findings.push({
+              field: `entities[${index}].links`,
+              message: `entity links must be ${MAX_ENTITY_LINKS} entries or fewer`,
             });
           } else {
-            for (const [urlIdx, urlEntry] of (ent.urls as unknown[]).entries()) {
-              if (
-                !isPlainObject(urlEntry) ||
-                typeof (urlEntry as Record<string, unknown>).type !== "string" ||
-                typeof (urlEntry as Record<string, unknown>).url !== "string"
-              ) {
+            for (const [linkIdx, linkEntry] of (ent.links as unknown[]).entries()) {
+              if (!isPlainObject(linkEntry)) {
                 findings.push({
-                  field: `entities[${index}].urls[${urlIdx}]`,
-                  message: "Each entity URL must be an object with 'type' (string) and 'url' (string)",
+                  field: `entities[${index}].links[${linkIdx}]`,
+                  message: "Each entity link must be an object with 'type' and 'url' string fields",
+                });
+                continue;
+              }
+              const link = linkEntry as Record<string, unknown>;
+              const type = link.type;
+              const url = link.url;
+              if (typeof type !== "string" || type.trim().length === 0) {
+                findings.push({
+                  field: `entities[${index}].links[${linkIdx}].type`,
+                  message: "entity link type must be a non-empty string",
+                });
+              } else if (type.length > MAX_ENTITY_LINK_TYPE_LENGTH) {
+                findings.push({
+                  field: `entities[${index}].links[${linkIdx}].type`,
+                  message: `entity link type must be ${MAX_ENTITY_LINK_TYPE_LENGTH} characters or fewer`,
                 });
               }
-            }
-          }
-        }
-
-        if (ent.social_media != null) {
-          if (!isPlainObject(ent.social_media)) {
-            findings.push({
-              field: `entities[${index}].social_media`,
-              message: "social_media must be an object with string keys and string values",
-            });
-          } else {
-            for (const [key, val] of Object.entries(ent.social_media as Record<string, unknown>)) {
-              if (typeof val !== "string") {
+              if (typeof url !== "string" || url.trim().length === 0) {
                 findings.push({
-                  field: `entities[${index}].social_media.${key}`,
-                  message: "social_media values must be strings",
+                  field: `entities[${index}].links[${linkIdx}].url`,
+                  message: "entity link url must be a non-empty string",
                 });
+              } else if (url.length > MAX_ENTITY_LINK_URL_LENGTH) {
+                findings.push({
+                  field: `entities[${index}].links[${linkIdx}].url`,
+                  message: `entity link url must be ${MAX_ENTITY_LINK_URL_LENGTH} characters or fewer`,
+                });
+              }
+              for (const extraKey of Object.keys(link)) {
+                if (extraKey !== "type" && extraKey !== "url") {
+                  findings.push({
+                    field: `entities[${index}].links[${linkIdx}].${extraKey}`,
+                    message: `unknown entity link field '${extraKey}' (accepted: type, url)`,
+                  });
+                }
               }
             }
           }

@@ -247,6 +247,127 @@ async def test_publish_handles_event_data_as_json_string() -> None:
 
 
 @pytest.mark.asyncio
+async def test_publish_inserts_entity_links_as_typed_array() -> None:
+    """Entities should be inserted with a single `links` JSONB column (typed array)."""
+    draft_id = uuid4()
+    payload = _draft_data()
+    payload["entities"] = [
+        {
+            "name": "DJ Nobu",
+            "entity_type": "artist",
+            "description": "Headliner",
+            "event_role": "headliner",
+            "links": [
+                {"type": "instagram", "url": "https://instagram.com/dj_nobu"},
+                {"type": "spotify", "url": "https://open.spotify.com/artist/abc"},
+                {"type": "press_kit", "url": "https://example.com/press.pdf"},
+            ],
+        }
+    ]
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": payload,
+        },
+        media_rows=[_media_row()],
+    )
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=_no_dedupe(),
+    )
+
+    await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    entity_stmts = [
+        (sql, args) for sql, args in conn.executemany_sql if "INSERT INTO entities" in sql
+    ]
+    assert len(entity_stmts) == 1, "Expected exactly one entity executemany"
+    sql, rows = entity_stmts[0]
+    normalized = " ".join(sql.split())
+    assert "social_media" not in normalized
+    assert "urls" not in normalized.replace("embed_urls", "")
+    assert "links" in normalized
+
+    assert len(rows) == 1
+    row_tuple = rows[0]
+    links_payload_json = row_tuple[5]
+    assert isinstance(links_payload_json, str)
+    parsed = json.loads(links_payload_json)
+    assert parsed == [
+        {"type": "instagram", "url": "https://instagram.com/dj_nobu"},
+        {"type": "spotify", "url": "https://open.spotify.com/artist/abc"},
+        {"type": "press_kit", "url": "https://example.com/press.pdf"},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_publish_inserts_entity_with_empty_links() -> None:
+    """An entity with no links should still insert successfully with an empty array."""
+    draft_id = uuid4()
+    payload = _draft_data()
+    payload["entities"] = [
+        {
+            "name": "Venue X",
+            "entity_type": "venue",
+        }
+    ]
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": payload,
+        },
+        media_rows=[_media_row()],
+    )
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=_no_dedupe(),
+    )
+
+    await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    entity_stmts = [
+        (sql, args) for sql, args in conn.executemany_sql if "INSERT INTO entities" in sql
+    ]
+    assert len(entity_stmts) == 1
+    _, rows = entity_stmts[0]
+    links_payload_json = rows[0][5]
+    assert json.loads(links_payload_json) == []
+
+
+@pytest.mark.asyncio
+async def test_publish_rejects_entity_with_legacy_social_media_field() -> None:
+    """Schema is extra='forbid' — legacy social_media/urls fields must be rejected."""
+    draft_id = uuid4()
+    payload = _draft_data()
+    payload["entities"] = [
+        {
+            "name": "DJ Nobu",
+            "entity_type": "artist",
+            "social_media": {"instagram": "https://instagram.com/dj_nobu"},
+        }
+    ]
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": payload,
+        },
+        media_rows=[_media_row()],
+    )
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=_no_dedupe(),
+    )
+    with pytest.raises(InvalidEventDataError):
+        await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+
+@pytest.mark.asyncio
 async def test_insert_event_sql_does_not_include_location_column() -> None:
     """After dropping events.location, the INSERT must not reference it."""
     draft_id = uuid4()

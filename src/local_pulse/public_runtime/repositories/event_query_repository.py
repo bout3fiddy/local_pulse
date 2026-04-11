@@ -496,7 +496,7 @@ LIMIT $3
     async def fetch_entities_for_poster(self, poster_id: str) -> list[asyncpg.Record]:
         query = """
             SELECT entity_id, name, entity_type, description, event_role,
-                   social_media, urls, sort_order
+                   links, sort_order
             FROM entities
             WHERE poster_id = $1
             ORDER BY sort_order ASC, entity_id ASC
@@ -509,7 +509,7 @@ LIMIT $3
     ) -> dict[str, list[asyncpg.Record]]:
         query = """
             SELECT poster_id, entity_id, name, entity_type, description, event_role,
-                   social_media, urls, sort_order
+                   links, sort_order
             FROM entities
             WHERE poster_id = ANY($1)
             ORDER BY sort_order ASC, entity_id ASC
