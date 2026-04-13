@@ -28,7 +28,6 @@ def _build_event_detail(
             poster_id="poster-1",
             file_path="posters/one.jpg",
             status="compiled",
-            poster_text="Poster text",
             ticketing_url=ticketing_url,
         ),
         event=Event(

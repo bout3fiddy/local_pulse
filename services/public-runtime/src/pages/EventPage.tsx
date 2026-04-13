@@ -380,7 +380,6 @@ function SimilarEventRow(props: { event: EventSummary }) {
 import {
   useMediaEditState,
   POSTER_URL_SEED_PREFIX,
-  isSeedId,
   type MediaItem,
 } from "@/components/MediaEditModal/useMediaEditState";
 import MediaThumbnailGallery from "@/components/publish/MediaThumbnailGallery";

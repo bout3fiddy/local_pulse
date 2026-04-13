@@ -55,57 +55,6 @@
     min-width: 0;
   }
 
-  .header-nav {
-    display: none;
-  }
-
-  @media (min-width: 768px) {
-    .header-nav {
-      display: flex;
-      align-items: center;
-      margin-left: 1.25rem;
-      margin-right: auto;
-    }
-  }
-
-  .header-agent-btn {
-    @apply font-mono uppercase font-semibold;
-    font-size: 0.75rem;
-    letter-spacing: 0.12em;
-    color: var(--color-fg-primary);
-    text-decoration: none;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    padding: 0.5rem 1rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: var(--btn-shadow-rest);
-    background: linear-gradient(to bottom, #ffffff 0%, #f7f2ed 100%);
-    transition:
-      transform var(--transition-bounce),
-      box-shadow var(--transition-fast),
-      border-color 0.2s ease,
-      background 0.2s ease;
-  }
-
-  .header-agent-btn:hover {
-    transform: translateY(-1px);
-    border-color: var(--color-border-hover);
-    box-shadow: var(--btn-shadow-hover);
-    background: linear-gradient(to bottom, #ffffff 0%, #efe7de 100%);
-  }
-
-  .header-agent-btn:active {
-    transform: translateY(1px);
-    box-shadow: var(--btn-shadow-active);
-  }
-
-  .header-agent-btn:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
-  }
-
   .header-logo {
     font-family: var(--font-logo);
     font-size: 1.5rem;
@@ -281,20 +230,6 @@
 
   @keyframes spin {
     to { transform: rotate(360deg); }
-  }
-
-  .header-publish-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    margin-left: 0.5rem;
-    padding: 0.15rem 0.4rem;
-    border-radius: 999px;
-    background: var(--color-badge-attention-bg);
-    color: var(--color-badge-attention-text);
-    font-size: 0.65rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
   }
 
   @keyframes pulse-subtle {

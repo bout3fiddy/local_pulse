@@ -20,14 +20,14 @@ export type NavSectionId = (typeof NAV_ITEMS)[number]["id"] | (typeof CLI_NAV_IT
 export type SnippetKey = "initialize" | "tools-list" | "search";
 export type CodeLang = "bash" | "json" | "text" | "yaml";
 
-export type ToolDoc = {
+type ToolDoc = {
   name: string;
   purpose: string;
   arguments: string[];
   notes: string[];
 };
 
-export type OverviewUsageExample = {
+type OverviewUsageExample = {
   heading: string;
   purpose: string;
   prompt: string;
@@ -247,7 +247,7 @@ export const CLI_AUTH_POINTS = [
   "Run `localpulse auth logout` to remove stored credentials.",
 ] as const;
 
-export type CliPublishMode = {
+type CliPublishMode = {
   flag: string;
   label: string;
   description: string;
@@ -274,7 +274,7 @@ export const CLI_PUBLISH_MODES: CliPublishMode[] = [
   },
 ];
 
-export type CliEventJsonSection = {
+type CliEventJsonSection = {
   name: string;
   fields: string[];
 };
@@ -340,7 +340,7 @@ export const CLI_PUBLISH_QUALITY_TIPS = [
 // Research quality audit — hard gate before upload
 // ---------------------------------------------------------------------------
 
-export type CliAuditCheck = {
+type CliAuditCheck = {
   section: string;
   required: string;
   checks: string;
@@ -454,7 +454,7 @@ export const CLI_EDIT_POINTS = [
   "All edit operations require a CLI token with `write` scope.",
 ] as const;
 
-export type CliEditField = {
+type CliEditField = {
   field: string;
   type: string;
   constraint: string;

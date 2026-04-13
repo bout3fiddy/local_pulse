@@ -51,7 +51,7 @@ def _trim_description(value: str | None) -> str:
 
 
 def _resolve_description(event_detail: EventDetail) -> str:
-    return _trim_description(event_detail.event.description or event_detail.poster.poster_text)
+    return _trim_description(event_detail.event.description)
 
 
 def _strip_nonempty(value: Any) -> str | None:

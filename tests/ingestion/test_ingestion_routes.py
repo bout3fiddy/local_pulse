@@ -1,15 +1,14 @@
 """
 Test Suite for Ingestion API Routes.
 
-Tests the route handlers in apps/ingestion/api/routes.py:
-- upload_poster: Main upload endpoint
+Tests the route handlers in src/local_pulse/ingestion/api/routes.py:
+- verify_cli_token: Token verification endpoint
+- upload_poster: Legacy upload endpoint (retired — 410)
+- get_run_status: CLI polling status endpoint
 - health_check: Health check endpoint
-- _parse_upload_metadata: Metadata parsing helper
-- _build_upload_command: Command building for UploadService
-- _upload_result_to_response: Response mapping
 
-Tests for upload orchestration (temp files, enrichment polling):
-- Moved to tests/ingestion/test_upload_service.py
+Tests for upload orchestration (temp files):
+- See tests/ingestion/test_upload_service.py
 
 Example Usage:
     uv run pytest tests/ingestion/test_ingestion_routes.py -v
@@ -18,13 +17,10 @@ Example Usage:
 import io
 import os
 from collections.abc import Iterator
-from dataclasses import dataclass
 from http import HTTPStatus
-from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -117,273 +113,6 @@ def client_no_auth_override(
     app.dependency_overrides.clear()
 
     return TestClient(app, raise_server_exceptions=False)
-
-
-# =============================================================================
-# Mock Processing Result
-# =============================================================================
-
-
-@dataclass
-class MockProcessingResult:
-    """Mock ProcessingResult for testing."""
-
-    accepted: bool = True
-    poster_id: str | None = "test-poster-id"
-    poster_url: str | None = "https://example.com/poster.jpg"
-    existing_event_url: str | None = None
-    event_title: str | None = "Test Event"
-    venue_name: str | None = "Test Venue"
-    is_duplicate: bool = False
-    duplicate_similarity: float | None = None
-    message: str = "Poster accepted"
-
-
-# =============================================================================
-# Test: _parse_upload_metadata (Item 9)
-# =============================================================================
-
-
-class TestParseUploadMetadata:
-    """Tests for _parse_upload_metadata function."""
-
-    def test_parse_upload_metadata_valid_json_urls(self) -> None:
-        """Parses JSON array correctly."""
-        from local_pulse.ingestion.api.routes import _parse_upload_metadata
-
-        # Mock the URL validation to avoid DNS resolution
-        with patch(
-            "local_pulse.ingestion.api.requests.validate_http_url", side_effect=lambda x, **_kw: x
-        ):
-            result = _parse_upload_metadata(
-                user_provided_urls='["https://example.com", "https://test.org"]',
-                location_hint="New York",
-                venue_place_id=None,
-                extra_context="Some context",
-                ticketing_url="https://tickets.com/event",
-            )
-
-        assert result.user_provided_urls == ["https://example.com", "https://test.org"]
-        assert result.location_hint == "New York"
-        assert result.extra_context == "Some context"
-        assert result.ticketing_url == "https://tickets.com/event"
-
-    def test_parse_upload_metadata_invalid_json(self) -> None:
-        """Returns 400 for invalid JSON."""
-        from local_pulse.ingestion.api.routes import _parse_upload_metadata
-
-        with pytest.raises(HTTPException) as exc_info:
-            _parse_upload_metadata(
-                user_provided_urls="not valid json",
-                location_hint=None,
-                venue_place_id=None,
-                extra_context=None,
-                ticketing_url=None,
-            )
-
-        assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
-        assert "Invalid JSON" in exc_info.value.detail
-
-    def test_parse_upload_metadata_urls_not_array(self) -> None:
-        """Returns 400 when URLs not an array."""
-        from local_pulse.ingestion.api.routes import _parse_upload_metadata
-
-        with pytest.raises(HTTPException) as exc_info:
-            _parse_upload_metadata(
-                user_provided_urls='{"url": "https://example.com"}',
-                location_hint=None,
-                venue_place_id=None,
-                extra_context=None,
-                ticketing_url=None,
-            )
-
-        assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
-        assert "must be a JSON array" in str(exc_info.value.detail)
-
-    def test_parse_upload_metadata_validation_failure(self) -> None:
-        """Returns 400 for invalid field values."""
-        from local_pulse.ingestion.api.routes import _parse_upload_metadata
-
-        # location_hint with > 255 chars should fail validation
-        long_location = "x" * 300
-
-        with pytest.raises(HTTPException) as exc_info:
-            _parse_upload_metadata(
-                user_provided_urls=None,
-                location_hint=long_location,
-                venue_place_id=None,
-                extra_context=None,
-                ticketing_url=None,
-            )
-
-        assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
-
-    def test_parse_upload_metadata_all_none(self) -> None:
-        """Accepts all None values."""
-        from local_pulse.ingestion.api.routes import _parse_upload_metadata
-
-        result = _parse_upload_metadata(
-            user_provided_urls=None,
-            location_hint=None,
-            venue_place_id=None,
-            extra_context=None,
-            ticketing_url=None,
-        )
-
-        assert result.user_provided_urls is None
-        assert result.location_hint is None
-        assert result.extra_context is None
-        assert result.ticketing_url is None
-
-    def test_parse_upload_metadata_unwraps_form_defaults(self) -> None:
-        """Reads values from FastAPI Form defaults via typed parser object."""
-        from local_pulse.ingestion.api.routes import _parse_upload_metadata
-
-        class Form:
-            def __init__(self, default: str) -> None:
-                self.default = default
-
-        with patch(
-            "local_pulse.ingestion.api.requests.validate_http_url", side_effect=lambda x, **_kw: x
-        ):
-            result = _parse_upload_metadata(
-                user_provided_urls=Form('["https://example.com"]'),
-                location_hint=Form("Berlin"),
-                venue_place_id=Form("place-123"),
-                extra_context=Form("notes"),
-                ticketing_url=Form("https://tickets.example.com"),
-            )
-
-        assert result.user_provided_urls == ["https://example.com"]
-        assert result.location_hint == "Berlin"
-        assert result.venue_place_id == "place-123"
-        assert result.extra_context == "notes"
-        assert result.ticketing_url == "https://tickets.example.com"
-
-
-# =============================================================================
-# Test: _build_processing_metadata
-# =============================================================================
-
-
-class TestBuildProcessingMetadata:
-    """Tests for _build_processing_metadata helper."""
-
-    def test_build_processing_metadata_includes_uploaded_by(self) -> None:
-        from local_pulse.ingestion.api.routes import (
-            _build_processing_metadata,
-            _parse_upload_metadata,
-        )
-
-        with patch(
-            "local_pulse.ingestion.api.requests.validate_http_url", side_effect=lambda x, **_kw: x
-        ):
-            metadata = _parse_upload_metadata(
-                user_provided_urls='["https://example.com"]',
-                location_hint="Berlin",
-                venue_place_id="place-123",
-                extra_context="extra",
-                ticketing_url="https://tickets.example.com",
-            )
-
-        result = _build_processing_metadata(metadata, user_email="User@Example.com ")
-
-        assert result["uploaded_by"] == "User@Example.com "
-        assert result["user_provided_urls"] == ["https://example.com"]
-        assert result["location_hint"] == "Berlin"
-        assert result["venue_place_id"] == "place-123"
-        assert result["extra_context"] == "extra"
-        assert result["ticketing_url"] == "https://tickets.example.com"
-
-
-# =============================================================================
-# Test: _upload_result_to_response
-# =============================================================================
-
-
-class TestUploadResultToResponse:
-    """Tests for _upload_result_to_response function."""
-
-    def test_maps_new_poster_result(self) -> None:
-        """Correct fields for new poster."""
-        from local_pulse.ingestion.api.routes import _upload_result_to_response
-        from local_pulse.ingestion.core.types import UploadResult
-
-        result = UploadResult(
-            success=True,
-            accepted=True,
-            poster_id="new-poster-123",
-            poster_url="https://example.com/poster.jpg",
-            event_url="https://example.com/event/new-poster-123/",
-            is_duplicate=False,
-            event_title="Concert Tonight",
-            venue_name="Madison Square Garden",
-            processing_time=1.5,
-            message="Poster accepted",
-        )
-
-        response = _upload_result_to_response(result)
-
-        assert response.success is True
-        assert response.accepted is True
-        assert response.run_id == "new-poster-123"
-        assert response.poster_id == "new-poster-123"
-        assert response.is_duplicate is False
-        assert response.event_title == "Concert Tonight"
-        assert response.venue_name == "Madison Square Garden"
-        expected_processing_time = 1.5
-        assert response.processing_time == expected_processing_time
-        assert response.event_url is not None
-        assert "new-poster-123" in response.event_url
-
-    def test_maps_duplicate_result(self) -> None:
-        """Correct fields for duplicate poster."""
-        from local_pulse.ingestion.api.routes import _upload_result_to_response
-        from local_pulse.ingestion.core.types import UploadResult
-
-        result = UploadResult(
-            success=True,
-            accepted=True,
-            poster_id="existing-poster-456",
-            poster_url="https://example.com/existing.jpg",
-            existing_event_url="https://example.com/event/existing",
-            is_duplicate=True,
-            duplicate_similarity=0.98,
-            message="Duplicate detected",
-        )
-
-        response = _upload_result_to_response(result)
-
-        assert response.success is True
-        assert response.accepted is True
-        assert response.is_duplicate is True
-        expected_similarity = 0.98
-        assert response.duplicate_similarity == expected_similarity
-        assert response.existing_event_url == "https://example.com/event/existing"
-
-    def test_maps_failure_result(self) -> None:
-        """Correct fields for failed processing."""
-        from local_pulse.ingestion.api.routes import _upload_result_to_response
-        from local_pulse.ingestion.core.types import UploadResult
-
-        result = UploadResult(
-            success=False,
-            accepted=False,
-            poster_id=None,
-            poster_url=None,
-            is_duplicate=False,
-            processing_time=0.1,
-            message="Processing failed",
-        )
-
-        response = _upload_result_to_response(result)
-
-        assert response.success is False
-        assert response.accepted is False
-        assert response.poster_id is None
-        assert response.event_url is None
-        assert response.event_title is None
-        assert response.venue_name is None
 
 
 # =============================================================================

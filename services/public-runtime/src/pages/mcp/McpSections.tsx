@@ -152,7 +152,7 @@ export const CodeSnippet = (props: {
 // TokenSetupContent
 // ---------------------------------------------------------------------------
 
-export type TokenSetupContentProps = {
+type TokenSetupContentProps = {
   isAuthenticated: Accessor<boolean>;
   loading: Accessor<boolean>;
   createToken: () => Promise<void>;
@@ -346,7 +346,7 @@ const SectionTitleRow = (props: SectionTitleRowProps) => (
 // McpDocSections — the main documentation body rendered inside <main>
 // ---------------------------------------------------------------------------
 
-export type McpDocSectionsProps = {
+type McpDocSectionsProps = {
   activeSection: Accessor<string>;
   setActiveSection: (id: string) => void;
   prevSection: Accessor<NavItem | null>;

@@ -283,15 +283,6 @@ async def test_toggle_like_deletes_when_liked(db: Database) -> None:
 
 
 @pytest.mark.asyncio
-async def test_create_like_returns_record(db: Database) -> None:
-    db._like_repo.create_like = AsyncMock(return_value={"id": "like-1"})
-
-    result = await db.create_like("user-1", "poster-1")
-
-    assert result == {"id": "like-1"}
-
-
-@pytest.mark.asyncio
 async def test_delete_like_returns_true(db: Database) -> None:
     db._like_repo.delete_like = AsyncMock(return_value=True)
 

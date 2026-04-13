@@ -63,7 +63,6 @@ interface SearchRequestKey {
 }
 
 interface SearchResourceResult {
-  query: string;
   results: EventSummary[];
   nonce: number;
   error: Error | null;
@@ -125,10 +124,9 @@ async function runSearchRequest(key: SearchRequestKey): Promise<SearchResourceRe
       city: key.city ?? undefined,
       timezone: key.timezone ?? undefined,
     });
-    return { query: key.query, results: response.events ?? [], nonce: key.nonce, error: null };
+    return { results: response.events ?? [], nonce: key.nonce, error: null };
   } catch (err) {
     return {
-      query: key.query,
       results: [],
       nonce: key.nonce,
       error: err instanceof Error ? err : new Error(SEARCH_ERROR_MESSAGE),

@@ -178,18 +178,9 @@ class Poster(FrontendBaseModel):
     poster_id: str
     file_path: str
     status: str
-    poster_text: str | None = None
-    visual_style: str | None = None
-    atmosphere: str | None = None
     tags: list[str] | None = None
-    target_audience: str | None = None
-    audience_tags: list[str] | None = None
-    website_url: str | None = None
-    website_source: str | None = None
     user_provided_urls: list[str] | None = None
     ticketing_url: str | None = None
-    vision_status: str | None = None
-    vision_completed_at: datetime | None = None
     enriched_at: datetime | None = None
     uploaded_by: str | None = None
 

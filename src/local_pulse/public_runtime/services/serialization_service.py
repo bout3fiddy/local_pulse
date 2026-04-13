@@ -96,18 +96,9 @@ def serialize_event_detail(
     poster_payload = {
         "poster_id": str(event_detail.poster.poster_id),
         "status": event_detail.poster.status,
-        "poster_text": event_detail.poster.poster_text,
-        "visual_style": event_detail.poster.visual_style,
-        "atmosphere": event_detail.poster.atmosphere,
         "tags": event_detail.poster.tags,
-        "target_audience": event_detail.poster.target_audience,
-        "audience_tags": event_detail.poster.audience_tags,
-        "website_url": event_detail.poster.website_url,
-        "website_source": event_detail.poster.website_source,
         "user_provided_urls": event_detail.poster.user_provided_urls,
         "ticketing_url": event_detail.poster.ticketing_url,
-        "vision_status": event_detail.poster.vision_status,
-        "vision_completed_at": _isoformat_or_none(event_detail.poster.vision_completed_at),
         "enriched_at": _isoformat_or_none(event_detail.poster.enriched_at),
     }
 

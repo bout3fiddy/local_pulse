@@ -1,7 +1,6 @@
 import { Show, createMemo, type JSX } from 'solid-js';
 import FilterChipTrack, { type FilterChipTrackItem } from './FilterChipTrack';
-
-export type SearchTimeIntent = 'today' | 'weekend';
+import type { SearchTimeIntent } from '@/pages/landing/useLandingSearch';
 
 export interface SearchIntentChipsProps {
   timeIntent: SearchTimeIntent | null;

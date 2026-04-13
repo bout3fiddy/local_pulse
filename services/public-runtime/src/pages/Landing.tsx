@@ -97,10 +97,8 @@ function Landing() {
   const isBrowser = typeof window !== 'undefined';
   const { cityContextSlug, handleCityContextChange } = useLandingCityContext(isBrowser);
   const { events, isLoading, error, refetch } = useLandingEventsData(isBrowser);
-  const baselineEvents = createMemo(() => events());
-
   const cityContextOptions = createMemo(() =>
-    collectCityContextOptions(baselineEvents(), CITY_CONTEXT_CHIP_LIMIT)
+    collectCityContextOptions(events(), CITY_CONTEXT_CHIP_LIMIT)
   );
   const cityContextCity = createMemo(
     () => cityContextOptions().find((option) => option.slug === cityContextSlug())?.city ?? null
@@ -198,12 +196,12 @@ function Landing() {
       let settled = false;
       createEffect(() => {
         if (settled) return;
-        const events = baselineEvents();
-        if (!events.length) return;
+        const loaded = events();
+        if (!loaded.length) return;
         const isSpecialTab =
           tab === PAST_EVENTS_TAB || tab === WEEKEND_TAB || tab.startsWith('city:');
         const knownEventTypes = new Set(
-          events.map((e) => e.event_type).filter((v): v is string => Boolean(v)),
+          loaded.map((e) => e.event_type).filter((v): v is string => Boolean(v)),
         );
         if (isSpecialTab || knownEventTypes.has(tab)) {
           settled = true;
@@ -271,21 +269,19 @@ function Landing() {
     topEventTypeTabs,
     visibleEvents,
   } = useLandingEventFilters(search, {
-    baselineEvents,
+    baselineEvents: events,
     cityContextSlug,
     activeTab,
     likedPosterIds,
     maxEventTypeTabs: MAX_EVENT_TYPE_TABS,
   });
 
-  const baselineLoading = createMemo(() => isLoading());
   const baselineErrorMessage = createMemo(() => {
     const currentError = error();
     if (currentError instanceof Error) return currentError.message;
     if (typeof currentError === 'string') return currentError;
     return null;
   });
-  const searchErrorMessage = createMemo(() => search.searchError());
 
   const handleTrackedEventClick = (event: EventSummary) => {
     navigate(createEventPath(event));
@@ -314,7 +310,7 @@ function Landing() {
   });
 
   const gridLoading = createMemo(() => {
-    if (!search.searchActive()) return baselineLoading();
+    if (!search.searchActive()) return isLoading();
     return search.searchLoading();
   });
 
@@ -336,7 +332,7 @@ function Landing() {
 
     // Browse mode: show empty only when loaded without error and truly empty
     if (!search.searchActive()) {
-      return !baselineLoading() && !baselineErrorMessage() && !hasResults;
+      return !isLoading() && !baselineErrorMessage() && !hasResults;
     }
 
     // Search mode: never show empty when there is an error or results exist
@@ -359,7 +355,7 @@ function Landing() {
     loading: search.searchLoading(),
     animating: search.searchAnimating(),
     query: trimmedQuery(),
-    errorMessage: searchErrorMessage(),
+    errorMessage: search.searchError(),
     emptyMessage: search.searchActive() ? SEARCH_EMPTY_MESSAGE : undefined,
     onClear: search.handleSearchClear,
   }));

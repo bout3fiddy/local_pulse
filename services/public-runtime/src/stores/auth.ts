@@ -390,7 +390,7 @@ export async function initAuth(): Promise<() => void> {
   return authService.init();
 }
 
-export async function refreshProfile(): Promise<void> {
+async function refreshProfile(): Promise<void> {
   await authService.refreshProfile();
 }
 
@@ -408,12 +408,6 @@ export function signOut(): void {
   authService.signOut();
 }
 
-/**
- * Trigger a token refresh. Used by 401 interceptors.
- */
-export async function triggerTokenRefresh(): Promise<void> {
-  await authService.triggerTokenRefresh();
-}
 
 /**
  * Get current auth state as a reactive object.

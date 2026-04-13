@@ -646,14 +646,6 @@ class Database(AsyncDatabaseFacade):
         self._ensure_repositories()
         return await self._like_repo.fetch_like(user_id, poster_id)  # type: ignore[union-attr]
 
-    async def create_like(self, user_id: str, poster_id: str) -> dict[str, Any] | None:
-        """Create a like for a poster."""
-        self._ensure_repositories()
-        like = await self._like_repo.create_like(user_id, poster_id)  # type: ignore[union-attr]
-        if like:
-            logger.info("User %s... liked poster %s...", user_id[:8], poster_id[:8])
-        return like
-
     async def toggle_like(self, user_id: str, poster_id: str) -> tuple[bool, dict[str, Any] | None]:
         """Atomically toggle like status."""
         self._ensure_repositories()

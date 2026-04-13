@@ -25,9 +25,9 @@ import {
 } from "./entityHelpers";
 import { ChevronRightIcon, CloseIcon } from "./entityIcons";
 
-export type EntitySheetMode = "view" | "edit" | "create";
+type EntitySheetMode = "view" | "edit" | "create";
 
-export interface EntitySheetProps {
+interface EntitySheetProps {
   mode: EntitySheetMode;
   entity?: EventEntityDraft;
   onSave: (entity: EventEntityDraft) => void;
@@ -446,5 +446,3 @@ export default function EntitySheet(props: EntitySheetProps) {
     </ModalShell>
   );
 }
-
-export type { EntityLinkType };
