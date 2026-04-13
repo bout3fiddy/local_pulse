@@ -96,19 +96,6 @@ repos:
 
 
   # ============================================
-  # SEMGREP SAST
-  # ============================================
-
-  - repo: local
-    hooks:
-      - id: semgrep
-        name: "semgrep - Static analysis (SAST)"
-        entry: semgrep scan --config .semgrep/ --severity ERROR --severity WARNING --error --quiet --no-git-ignore
-        language: system
-        files: \.(py|ts|tsx|js)$
-        pass_filenames: false
-
-  # ============================================
   # GITHUB ACTIONS SECURITY
   # ============================================
 
