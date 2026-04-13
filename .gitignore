@@ -221,6 +221,7 @@ session-*.md
 *.gitbundle
 *.bundle
 *.patch
+*.tar.gz
 .agentic_runs/
 incoming/
 !apps/agent/storage

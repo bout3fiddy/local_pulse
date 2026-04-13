@@ -33,6 +33,7 @@
 - In Python files, only keep `from __future__ import annotations` when runtime-safe typing depends on postponed evaluation (for example unquoted forward references or `TYPE_CHECKING`-only type imports).
 - When the user asks to release or deploy latest changes, route to `platform/infra/AGENTS.md` and use `./platform/infra/scripts/deploy.sh`. Any branch can be deployed to production — do not require merging to `main` first.
 - docs/ is git-ignored on purpose.
+- **Semgrep rule proposals during refactors:** When performing a refactor (or bugfix that reveals a recurring anti-pattern), check whether a new Semgrep rule in `.semgrep/` could prevent the class of bug from recurring. If so, propose the rule to the user before adding it. Encoding architectural and security invariants as Semgrep rules is preferred over relying on code-review memory alone.
 
 ## Task router
 

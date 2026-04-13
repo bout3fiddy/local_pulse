@@ -1,0 +1,53 @@
+rules:
+  # -- innerHTML without sanitization context --
+  - id: lp.ts-innerhtml-assignment
+    pattern: $EL.innerHTML = $VAL
+    message: >
+      Direct innerHTML assignment. Use framework-safe rendering
+      or sanitize with DOMPurify first.
+    languages: [typescript, javascript]
+    severity: WARNING
+    paths:
+      exclude:
+        - "**/coverage/**"
+        - "**/*.test.*"
+        - "**/*.spec.*"
+    metadata:
+      category: security
+      cwe: "CWE-79: Cross-site Scripting (XSS)"
+
+  # -- Hardcoded API keys / tokens --
+  - id: lp.ts-hardcoded-secret
+    pattern-regex: (api_key|apiKey|API_KEY|token|secret|SECRET)\s*[:=]\s*["'][A-Za-z0-9_\-]{20,}["']
+    message: >
+      Possible hardcoded secret or API key. Use environment
+      variables instead.
+    languages: [typescript, javascript]
+    severity: ERROR
+    paths:
+      exclude:
+        - "**/*.test.*"
+        - "**/*.spec.*"
+    metadata:
+      category: security
+      cwe: "CWE-798: Use of Hard-coded Credentials"
+
+  # -- fetch/XMLHttpRequest to non-literal URLs --
+  - id: lp.ts-fetch-non-literal
+    patterns:
+      - pattern: fetch($URL, ...)
+      - pattern-not: fetch("...", ...)
+      - pattern-not: fetch(`...`, ...)
+    message: >
+      fetch() with a fully dynamic URL. If the URL comes from user
+      input, validate or allowlist it to prevent SSRF/open-redirect.
+    languages: [typescript, javascript]
+    severity: INFO
+    paths:
+      exclude:
+        - "**/coverage/**"
+        - "**/sw.js"
+        - "**/lib/api/client.*"
+    metadata:
+      category: security
+      cwe: "CWE-918: Server-Side Request Forgery"
