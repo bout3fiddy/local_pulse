@@ -10,7 +10,6 @@ os.environ.setdefault("DATABASE_URL", TEST_DATABASE_URL)
 from local_pulse.public_runtime.services.seo_url_service import (
     build_event_path_from_detail,
     build_event_path_from_search_blob,
-    get_city_slug_from_event_detail,
     normalize_city_slug_for_lookup,
 )
 
@@ -30,16 +29,6 @@ def _build_event_detail(
     )
 
 
-def test_get_city_slug_from_event_detail_uses_venue_city() -> None:
-    event_detail = _build_event_detail(venue_city="Utrecht")
-    assert get_city_slug_from_event_detail(event_detail) == "utrecht"
-
-
-def test_get_city_slug_from_event_detail_returns_none_without_city() -> None:
-    event_detail = _build_event_detail()
-    assert get_city_slug_from_event_detail(event_detail) is None
-
-
 def test_build_event_path_from_detail_uses_venue_city() -> None:
     event_detail = _build_event_detail(venue_city="Amsterdam")
     assert build_event_path_from_detail(event_detail) == "/events/amsterdam/e/example-event--poster-1/"
@@ -54,14 +43,6 @@ def test_build_event_path_from_detail_uses_venue_name_and_city() -> None:
         build_event_path_from_detail(event_detail)
         == "/events/amsterdam/e/example-event--poster-1/"
     )
-
-
-def test_get_city_slug_from_event_detail_uses_venue_city_with_venue_name() -> None:
-    event_detail = _build_event_detail(
-        venue_city="Amsterdam",
-        venue_name="Paradiso",
-    )
-    assert get_city_slug_from_event_detail(event_detail) == "amsterdam"
 
 
 def test_build_event_path_from_search_blob_uses_venue_city() -> None:

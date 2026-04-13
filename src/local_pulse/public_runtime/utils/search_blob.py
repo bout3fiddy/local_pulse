@@ -46,29 +46,6 @@ def deduplicate_datetimes_by_date(datetimes: list[Any]) -> list[Any]:
     return sorted(date_map.values())
 
 
-def safe_int(value: Any, default: int = 0) -> int:
-    if value is None:
-        return default
-
-    if isinstance(value, int):
-        return value
-
-    if isinstance(value, float):
-        return int(value)
-
-    if isinstance(value, str):
-        value = value.strip()
-        if not value:
-            return default
-
-        try:
-            return int(float(value))
-        except (ValueError, OverflowError):
-            return default
-
-    return default
-
-
 def get_search_blob_list(search_blob: dict[str, Any], key: str) -> list[str]:
     value = search_blob.get(key)
     if isinstance(value, list):
@@ -190,7 +167,6 @@ __all__ = [
     "SearchBlobFields",
     "deduplicate_datetimes_by_date",
     "get_default_tz",
-    "safe_int",
     "get_search_blob_list",
     "extract_participants",
     "extract_event_type",

@@ -28,17 +28,6 @@ def test_deduplicate_datetimes_by_date_handles_object_with_fields() -> None:
     assert result == [obj]
 
 
-def test_safe_int_converts_inputs() -> None:
-    assert search_blob_utils.safe_int(None, default=5) == 5
-    assert search_blob_utils.safe_int(3) == 3
-    assert search_blob_utils.safe_int(3.9) == 3
-    assert search_blob_utils.safe_int(" 4 ") == 4
-    assert search_blob_utils.safe_int("3.7") == 3
-    assert search_blob_utils.safe_int("", default=2) == 2
-    assert search_blob_utils.safe_int("abc", default=7) == 7
-    assert search_blob_utils.safe_int({}, default=9) == 9
-
-
 def test_get_search_blob_list_filters_values() -> None:
     blob = {"tags": ["one", "", None, 3, "two"]}
     assert search_blob_utils.get_search_blob_list(blob, "tags") == ["one", "two"]
