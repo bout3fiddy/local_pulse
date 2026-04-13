@@ -55,37 +55,27 @@ class TestInitAppState:
     """Tests for init_app_state initialization."""
 
     @pytest.mark.asyncio
-    async def test_init_app_state_initializes_components(self) -> None:
-        """Initializes database pool and processor."""
+    async def test_init_app_state_initializes_db_pool(self) -> None:
+        """Initializes database pool."""
         from local_pulse.ingestion.api import state
 
         mock_pool = MagicMock()
-        mock_processor_class = MagicMock()
-        mock_config_class = MagicMock()
 
         original_pool = state._db_pool
-        original_processor = state._combined_processor
         original_owns_pool = state._owns_db_pool
         try:
-            with (
-                patch(
-                    "local_pulse.ingestion.api.state.get_database_pool",
-                    new_callable=AsyncMock,
-                    return_value=mock_pool,
-                ) as get_pool,
-                patch("local_pulse.ingestion.api.state.CombinedProcessor", mock_processor_class),
-                patch("local_pulse.ingestion.api.state.CombinedConfig", mock_config_class),
-            ):
+            with patch(
+                "local_pulse.ingestion.api.state.get_database_pool",
+                new_callable=AsyncMock,
+                return_value=mock_pool,
+            ) as get_pool:
                 await state.init_app_state()
 
                 get_pool.assert_awaited_once()
                 assert state._db_pool is mock_pool
                 assert state._owns_db_pool is True
-                assert state._combined_processor is not None
-                mock_processor_class.assert_called_once()
         finally:
             state._db_pool = original_pool
-            state._combined_processor = original_processor
             state._owns_db_pool = original_owns_pool
 
     @pytest.mark.asyncio
@@ -94,32 +84,21 @@ class TestInitAppState:
         from local_pulse.ingestion.api import state
 
         external_pool = MagicMock()
-        mock_processor_class = MagicMock()
-        mock_config_class = MagicMock()
 
         original_pool = state._db_pool
-        original_processor = state._combined_processor
         original_owns_pool = state._owns_db_pool
         try:
-            with (
-                patch(
-                    "local_pulse.ingestion.api.state.get_database_pool",
-                    new_callable=AsyncMock,
-                ) as get_pool,
-                patch("local_pulse.ingestion.api.state.CombinedProcessor", mock_processor_class),
-                patch("local_pulse.ingestion.api.state.CombinedConfig", mock_config_class),
-            ):
+            with patch(
+                "local_pulse.ingestion.api.state.get_database_pool",
+                new_callable=AsyncMock,
+            ) as get_pool:
                 await state.init_app_state(external_pool)
 
                 get_pool.assert_not_awaited()
                 assert state._db_pool is external_pool
                 assert state._owns_db_pool is False
-                mock_processor_class.assert_called_once_with(
-                    db_pool=external_pool, config=mock_config_class.return_value
-                )
         finally:
             state._db_pool = original_pool
-            state._combined_processor = original_processor
             state._owns_db_pool = original_owns_pool
 
 
@@ -132,11 +111,9 @@ class TestShutdownAppState:
         from local_pulse.ingestion.api import state
 
         original_pool = state._db_pool
-        original_processor = state._combined_processor
         original_owns_pool = state._owns_db_pool
         try:
             state._db_pool = MagicMock()
-            state._combined_processor = MagicMock()
             state._owns_db_pool = True
             with patch(
                 "local_pulse.ingestion.api.state.close_database_pool",
@@ -146,11 +123,9 @@ class TestShutdownAppState:
 
             close_pool.assert_awaited_once()
             assert state._db_pool is None
-            assert state._combined_processor is None
             assert state._owns_db_pool is False
         finally:
             state._db_pool = original_pool
-            state._combined_processor = original_processor
             state._owns_db_pool = original_owns_pool
 
     @pytest.mark.asyncio
@@ -159,11 +134,9 @@ class TestShutdownAppState:
         from local_pulse.ingestion.api import state
 
         original_pool = state._db_pool
-        original_processor = state._combined_processor
         original_owns_pool = state._owns_db_pool
         try:
             state._db_pool = MagicMock()
-            state._combined_processor = MagicMock()
             state._owns_db_pool = False
             with patch(
                 "local_pulse.ingestion.api.state.close_database_pool",
@@ -173,11 +146,9 @@ class TestShutdownAppState:
 
             close_pool.assert_not_awaited()
             assert state._db_pool is None
-            assert state._combined_processor is None
             assert state._owns_db_pool is False
         finally:
             state._db_pool = original_pool
-            state._combined_processor = original_processor
             state._owns_db_pool = original_owns_pool
 
     @pytest.mark.asyncio
@@ -186,20 +157,16 @@ class TestShutdownAppState:
         from local_pulse.ingestion.api import state
 
         original_pool = state._db_pool
-        original_processor = state._combined_processor
         original_owns_pool = state._owns_db_pool
         try:
             state._db_pool = None
-            state._combined_processor = MagicMock()
             state._owns_db_pool = True
             # Should not raise any exception
             await state.shutdown_app_state()
             assert state._db_pool is None
-            assert state._combined_processor is None
             assert state._owns_db_pool is False
         finally:
             state._db_pool = original_pool
-            state._combined_processor = original_processor
             state._owns_db_pool = original_owns_pool
 
 
@@ -211,7 +178,3 @@ class TestStateErrorMessages:
         from local_pulse.ingestion.api.state import StateErrorMessages
 
         assert StateErrorMessages.DB_NOT_CONNECTED == "Database not connected"
-        assert (
-            StateErrorMessages.COMBINED_PROCESSOR_NOT_INITIALIZED
-            == "Combined processor not initialized"
-        )

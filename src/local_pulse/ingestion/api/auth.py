@@ -1,10 +1,10 @@
 """
-Authentication and Authorization
+Authentication
 
 Purpose:
-    JWT token verification and upload authorization.
+    JWT token verification for ingestion API callers.
 
-@summary: Authentication and authorization dependencies
+@summary: Authentication dependencies
 """
 
 import logging
@@ -21,7 +21,6 @@ from local_pulse.shared.cli.tokens import (
     authenticate_cli_bearer_token,
     is_cli_plaintext_token,
 )
-from local_pulse.shared.email_allowlist import require_allowed_email
 
 logger = logging.getLogger(__name__)
 
@@ -69,23 +68,3 @@ async def authenticate_token(
         authorization,
         allow_case_insensitive_scheme=True,
     )
-
-
-async def verify_upload_token(
-    authorization: str | None = Header(None, alias="Authorization"),
-    db_pool: Pool | None = Depends(get_db_pool),  # noqa: B008
-) -> str:
-    """Authenticate the caller and enforce the upload allowlist."""
-    email = await authenticate_token(authorization, db_pool)
-    return authorize_upload(email)
-
-
-def authorize_upload(
-    email: str,
-) -> str:
-    """
-    Restrict uploads to an explicit authenticated email allowlist.
-
-    @param email: Authenticated user's email
-    """
-    return require_allowed_email(email)

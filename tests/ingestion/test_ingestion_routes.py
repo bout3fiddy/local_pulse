@@ -7,15 +7,11 @@ Tests the route handlers in src/local_pulse/ingestion/api/routes.py:
 - get_run_status: CLI polling status endpoint
 - health_check: Health check endpoint
 
-Tests for upload orchestration (temp files):
-- See tests/ingestion/test_upload_service.py
-
 Example Usage:
     uv run pytest tests/ingestion/test_ingestion_routes.py -v
 """
 
 import io
-import os
 from collections.abc import Iterator
 from http import HTTPStatus
 from unittest.mock import AsyncMock, MagicMock
@@ -44,14 +40,6 @@ def mock_db_pool() -> MagicMock:
 
 
 @pytest.fixture
-def mock_processor() -> MagicMock:
-    """Create a mock CombinedProcessor."""
-    processor = MagicMock()
-    processor.storage_backend = MagicMock()
-    return processor
-
-
-@pytest.fixture
 def valid_image_bytes() -> bytes:
     """Create a valid JPEG image for testing."""
     img = Image.new("RGB", (100, 100), color="red")
@@ -62,27 +50,23 @@ def valid_image_bytes() -> bytes:
 
 @pytest.fixture
 def client_with_mocked_auth(
-    mock_db_pool: MagicMock, mock_processor: MagicMock, monkeypatch: pytest.MonkeyPatch
+    mock_db_pool: MagicMock, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[TestClient]:
     """Create a TestClient with mocked auth and dependencies."""
     from local_pulse.ingestion.api import state
-    from local_pulse.ingestion.api.auth import authenticate_token, verify_upload_token
-    from local_pulse.ingestion.core.upload_service import UploadService
+    from local_pulse.ingestion.api.auth import authenticate_token
     from local_pulse.ingestion.main import app
 
     monkeypatch.setenv("LOCAL_MODE", "false")
 
     # Mock the app state
     state._db_pool = mock_db_pool
-    state._combined_processor = mock_processor
-    state._upload_service = UploadService(processor=mock_processor, db_pool=mock_db_pool)
 
     # Override the auth dependency
-    async def mock_verify_upload_token() -> str:
+    async def mock_authenticate_token() -> str:
         return "test@example.com"
 
-    app.dependency_overrides[authenticate_token] = mock_verify_upload_token
-    app.dependency_overrides[verify_upload_token] = mock_verify_upload_token
+    app.dependency_overrides[authenticate_token] = mock_authenticate_token
 
     client = TestClient(app, raise_server_exceptions=False)
     yield client
@@ -94,86 +78,21 @@ def client_with_mocked_auth(
 @pytest.fixture
 def client_no_auth_override(
     mock_db_pool: MagicMock,
-    mock_processor: MagicMock,
     monkeypatch: pytest.MonkeyPatch,
 ) -> TestClient:
     """Create a TestClient without mocked auth for auth testing."""
     from local_pulse.ingestion.api import state
-    from local_pulse.ingestion.core.upload_service import UploadService
     from local_pulse.ingestion.main import app
 
     monkeypatch.setenv("LOCAL_MODE", "false")
 
     # Mock the app state
     state._db_pool = mock_db_pool
-    state._combined_processor = mock_processor
-    state._upload_service = UploadService(processor=mock_processor, db_pool=mock_db_pool)
 
     # Clear any overrides
     app.dependency_overrides.clear()
 
     return TestClient(app, raise_server_exceptions=False)
-
-
-# =============================================================================
-# Test: _temp_file_context (now in upload_service)
-# =============================================================================
-
-
-class TestTempFileContext:
-    """Tests for _temp_file_context async context manager."""
-
-    @pytest.mark.asyncio
-    async def test_temp_file_context_creates_file(self) -> None:
-        """Creates temp file with content."""
-        from local_pulse.ingestion.core.upload_service import _temp_file_context
-
-        test_content = b"test image content"
-
-        async with _temp_file_context(".jpg", test_content) as temp_path:
-            assert os.path.exists(temp_path)
-            with open(temp_path, "rb") as f:
-                assert f.read() == test_content
-            assert temp_path.endswith(".jpg")
-
-    @pytest.mark.asyncio
-    async def test_temp_file_context_cleanup(self) -> None:
-        """Deletes file after context exits."""
-        from local_pulse.ingestion.core.upload_service import _temp_file_context
-
-        test_content = b"test image content"
-        saved_path: str = ""
-
-        async with _temp_file_context(".png", test_content) as temp_path:
-            saved_path = temp_path
-            assert os.path.exists(temp_path)
-
-        # After exiting context, file should be deleted
-        assert saved_path != ""
-        assert not os.path.exists(saved_path)
-
-    @pytest.mark.asyncio
-    async def test_temp_file_context_cleanup_on_exception(self) -> None:
-        """Deletes file even on error."""
-        from local_pulse.ingestion.core.upload_service import _temp_file_context
-
-        test_content = b"test image content"
-        saved_path: str = ""
-
-        with pytest.raises(ValueError, match="intentional error"):
-            async with _temp_file_context(".webp", test_content) as temp_path:
-                saved_path = temp_path
-                assert os.path.exists(temp_path)
-                raise ValueError("intentional error")
-
-        # Even after exception, file should be deleted
-        assert saved_path != ""
-        assert not os.path.exists(saved_path)
-
-
-# =============================================================================
-# Test: _poll_enrichment_if_local_mode (now in upload_service)
-# =============================================================================
 
 
 # =============================================================================
@@ -249,19 +168,15 @@ class TestUploadPoster:
     def test_verify_cli_token_returns_authenticated_email(
         self,
         mock_db_pool: MagicMock,
-        mock_processor: MagicMock,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """Valid tokens can be probed without the upload allowlist."""
         from local_pulse.ingestion.api import state
         from local_pulse.ingestion.api.auth import authenticate_token
-        from local_pulse.ingestion.core.upload_service import UploadService
         from local_pulse.ingestion.main import app
 
         monkeypatch.setenv("LOCAL_MODE", "false")
         state._db_pool = mock_db_pool
-        state._combined_processor = mock_processor
-        state._upload_service = UploadService(processor=mock_processor, db_pool=mock_db_pool)
 
         async def mock_authenticate_token() -> str:
             return "test@example.com"

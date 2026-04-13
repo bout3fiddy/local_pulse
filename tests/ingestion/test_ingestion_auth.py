@@ -1,12 +1,11 @@
 """
-Tests for Ingestion Service Authentication and Authorization
+Tests for Ingestion Service Authentication
 
 Purpose:
     Tests for ingestion/api/auth.py covering:
     - authenticate_token: JWT token verification
-    - authorize_upload / verify_upload_token: authenticated email allowlist enforcement
 
-@summary: Authentication and authorization tests for ingestion service
+@summary: Authentication tests for ingestion service
 """
 
 from types import SimpleNamespace
@@ -294,52 +293,6 @@ async def test_authenticate_token_mcp_bearer_token_without_db_pool(
 
     assert exc_info.value.status_code == 500
     assert exc_info.value.detail == "Database unavailable"
-
-
-# =============================================================================
-# authorize_upload / verify_upload_token Tests
-# =============================================================================
-
-
-def test_authorize_upload_allows_allowlisted_email(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Allowlisted authenticated email passes authorization."""
-    from local_pulse.ingestion.api.auth import authorize_upload
-    from local_pulse.shared.settings import settings
-
-    monkeypatch.setattr(settings, "upload_allowed_emails", "allowed@example.com")
-
-    assert authorize_upload("allowed@example.com") == "allowed@example.com"
-
-
-def test_authorize_upload_rejects_non_allowlisted_email(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from local_pulse.ingestion.api.auth import authorize_upload
-    from local_pulse.shared.settings import settings
-
-    monkeypatch.setattr(settings, "upload_allowed_emails", "allowed@example.com")
-
-    with pytest.raises(HTTPException) as exc_info:
-        authorize_upload("other@example.com")
-
-    assert exc_info.value.status_code == 403
-
-
-@pytest.mark.asyncio
-async def test_verify_upload_token_applies_allowlist(monkeypatch: pytest.MonkeyPatch) -> None:
-    from local_pulse.ingestion.api.auth import verify_upload_token
-    from local_pulse.shared.settings import settings
-
-    monkeypatch.setattr(settings, "upload_allowed_emails", "allowed@example.com")
-
-    with patch(
-        "local_pulse.ingestion.api.auth.authenticate_token",
-        new_callable=AsyncMock,
-        return_value="allowed@example.com",
-    ):
-        result = await verify_upload_token("Bearer header.payload.sig", AsyncMock())
-
-    assert result == "allowed@example.com"
 
 
 # =============================================================================

@@ -16,8 +16,7 @@ Security Features:
 Usage:
     from local_pulse.shared.image_validator import validate_image_upload, ImageValidationError
 
-    @router.post("/upload")
-    async def upload_image(file: UploadFile = File(...)):
+    async def handle_image(file: UploadFile):
         try:
             suffix, content = await validate_image_upload(file)
         except ImageValidationError as e:

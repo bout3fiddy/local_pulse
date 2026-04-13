@@ -2,7 +2,7 @@
 Application State Management
 
 Purpose:
-    Lifecycle management for database pool and processors.
+    Lifecycle management for the database pool.
 
 @summary: App state initialization and shutdown
 """
@@ -15,10 +15,7 @@ from typing import TypeVar
 from asyncpg import Pool
 from fastapi import HTTPException
 
-from local_pulse.ingestion.api.config import CombinedConfig
-from local_pulse.ingestion.core.combined_processor import CombinedProcessor
 from local_pulse.ingestion.core.database import close_database_pool, get_database_pool
-from local_pulse.ingestion.core.upload_service import UploadService
 from local_pulse.shared.fastapi_app import run_lifecycle_registry
 
 logger = logging.getLogger(__name__)
@@ -28,8 +25,6 @@ class StateErrorMessages:
     """Centralized error messages for state management."""
 
     DB_NOT_CONNECTED = "Database not connected"
-    COMBINED_PROCESSOR_NOT_INITIALIZED = "Combined processor not initialized"
-    UPLOAD_SERVICE_NOT_INITIALIZED = "Upload service not initialized"
 
 
 @dataclass(frozen=True)
@@ -37,8 +32,6 @@ class AppStateResources:
     """Runtime resources tracked for ingestion lifecycle orchestration."""
 
     db_pool: Pool | None
-    combined_processor: CombinedProcessor | None
-    upload_service: UploadService | None = None
     pool_externally_owned: bool = False
 
     @property
@@ -52,25 +45,19 @@ LifecycleStep = Callable[[AppStateResources], Awaitable[AppStateResources]]
 
 # Global database pool (initialized on startup)
 _db_pool: Pool | None = None
-_combined_processor: CombinedProcessor | None = None
-_upload_service: UploadService | None = None
 _owns_db_pool: bool = False
 
 
 def _current_resources() -> AppStateResources:
     return AppStateResources(
         db_pool=_db_pool,
-        combined_processor=_combined_processor,
-        upload_service=_upload_service,
         pool_externally_owned=not _owns_db_pool and _db_pool is not None,
     )
 
 
 def _apply_resources(resources: AppStateResources) -> None:
-    global _db_pool, _combined_processor, _upload_service, _owns_db_pool
+    global _db_pool, _owns_db_pool
     _db_pool = resources.db_pool
-    _combined_processor = resources.combined_processor
-    _upload_service = resources.upload_service
     _owns_db_pool = resources.owns_db_pool
 
 
@@ -84,21 +71,6 @@ async def _initialize_db_pool_step(resources: AppStateResources) -> AppStateReso
     return replace(resources, db_pool=db_pool, pool_externally_owned=False)
 
 
-async def _initialize_processor_step(resources: AppStateResources) -> AppStateResources:
-    if resources.db_pool is None:
-        raise RuntimeError("Database pool must be initialized before processor setup")
-
-    config = CombinedConfig()
-    combined_processor = CombinedProcessor(db_pool=resources.db_pool, config=config)
-    upload_service = UploadService(processor=combined_processor, db_pool=resources.db_pool)
-    logger.info("✅ Stage 1 processor initialized (structured dedupe)")
-    return replace(
-        resources,
-        combined_processor=combined_processor,
-        upload_service=upload_service,
-    )
-
-
 async def _shutdown_db_pool_step(resources: AppStateResources) -> AppStateResources:
     if resources.db_pool and resources.owns_db_pool:
         await close_database_pool()
@@ -109,16 +81,11 @@ async def _shutdown_db_pool_step(resources: AppStateResources) -> AppStateResour
 async def _reset_resources_step(_: AppStateResources) -> AppStateResources:
     return AppStateResources(
         db_pool=None,
-        combined_processor=None,
-        upload_service=None,
         pool_externally_owned=False,
     )
 
 
-INIT_LIFECYCLE_REGISTRY: tuple[LifecycleStep, ...] = (
-    _initialize_db_pool_step,
-    _initialize_processor_step,
-)
+INIT_LIFECYCLE_REGISTRY: tuple[LifecycleStep, ...] = (_initialize_db_pool_step,)
 
 SHUTDOWN_LIFECYCLE_REGISTRY: tuple[LifecycleStep, ...] = (
     _shutdown_db_pool_step,
@@ -128,14 +95,13 @@ SHUTDOWN_LIFECYCLE_REGISTRY: tuple[LifecycleStep, ...] = (
 
 async def init_app_state(db_pool: Pool | None = None) -> None:
     """
-    Initialize application state (database, services).
+    Initialize application state (database).
 
     Call this on FastAPI startup event.
     """
     logger.info("Initializing application state...")
     resources = AppStateResources(
         db_pool=db_pool,
-        combined_processor=None,
         pool_externally_owned=db_pool is not None,
     )
     initialized_resources = await run_lifecycle_registry(resources, steps=INIT_LIFECYCLE_REGISTRY)
@@ -168,12 +134,4 @@ async def get_db_pool() -> Pool:
     return _require_initialized_resource(
         _db_pool,
         detail=StateErrorMessages.DB_NOT_CONNECTED,
-    )
-
-
-async def get_upload_service() -> UploadService:
-    """Dependency injection for upload service."""
-    return _require_initialized_resource(
-        _upload_service,
-        detail=StateErrorMessages.UPLOAD_SERVICE_NOT_INITIALIZED,
     )
