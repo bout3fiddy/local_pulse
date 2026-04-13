@@ -57,6 +57,22 @@
 - Contains app tables (`events`, `posters`, `mcp_*`, `user_profiles`, etc.) and analytics rollups (`analytics_*`). The legacy `enrichment_*` and `vision_analysis` tables were dropped in Phase 6 of the "remove enrichment pipeline" refactor.
 - `reviewer_feedback` table stores in-app review-mode feedback: click coordinates, element selector/text, comment, user email, page URL. Query it to see outstanding UI feedback.
 
+## Workflows
+
+### "Fresh LOC analysis"
+
+When the user asks for a **fresh LOC analysis**, run a parallel per-domain line count of all source files (excluding tests, node_modules, .venv, dist, __pycache__) and report a table with these columns: **Domain | LOC | Subdirectory breakdown**.
+
+Domains to count:
+- **Webapp**: `services/public-runtime/src/` (*.ts, *.tsx, *.css, *.html) + root config files — break down by `pages/`, `components/`, `lib/`, `hooks/`, `utils/`, `stores/`, `styles/`, `content/`, `types/`, config.
+- **Shared Backend**: `src/local_pulse/` excluding `src/local_pulse/mcp/` (*.py) — break down by `public_runtime/`, `shared/`, `ingestion/`, `pipeline/`, `integrations/`, `backend/`.
+- **Design System**: `libs/web/design-system/` (*.ts, *.tsx, *.css).
+- **CLI**: `packages/lp-cli/src/` (*.ts) — list each file.
+- **MCP**: `src/local_pulse/mcp/` (*.py).
+- **Infra**: `platform/infra/` (*.sh, *.py, Dockerfile*).
+
+Use `wc -l` via bash, launched as parallel Explore subagents (1 for frontend domains, 1 for backend domains). Report a summary table plus per-domain breakdowns. For files >300 LOC, add a one-line semantic note only if the user explicitly asks for it.
+
 ## Deep context index
 
 - `.agents/repo-context/index.md`
