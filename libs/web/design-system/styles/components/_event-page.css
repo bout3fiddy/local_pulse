@@ -129,7 +129,7 @@
   }
 
   .event-page-date-badge .date-badge-day {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-size: 20px;
     font-weight: 600;
     line-height: 24px;
@@ -170,7 +170,7 @@
 
   /* Title */
   .event-page-title {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-size: 40px;
     font-weight: 700;
     line-height: 105%;
@@ -195,7 +195,7 @@
 
   .event-page-venue-name,
   .event-page-venue-city {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-size: 13px;
     line-height: 16px;
   }
@@ -222,7 +222,7 @@
   }
 
   .event-page-venue-row .event-page-venue-input {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-size: 13px;
     font-weight: 500;
     line-height: 16px;
@@ -270,7 +270,7 @@
 
   /* Description (desktop hero only) */
   .event-page-description {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-size: 15px;
     font-weight: 400;
     line-height: 170%;
@@ -532,14 +532,8 @@
     color: var(--color-action-primary);
   }
 
-  .event-page-section-header-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
   .event-page-section-body {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-size: 15px;
     font-weight: 400;
     line-height: 170%;
@@ -710,7 +704,7 @@
   }
 
   .event-page-similar-title {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-size: 14px;
     font-weight: 600;
     line-height: 130%;
@@ -721,7 +715,7 @@
   }
 
   .event-page-similar-meta {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-size: 12px;
     font-weight: 400;
     line-height: 130%;
@@ -764,133 +758,6 @@
   .event-page-explore-link svg {
     width: 14px;
     height: 14px;
-  }
-
-  /* ---- Mobile layout (< 768px) ---- */
-  @media (max-width: 767px) {
-    .event-page-bound {
-      padding-inline: 16px;
-    }
-
-    .event-page-hero {
-      padding-top: 0;
-      padding-bottom: 0;
-    }
-
-    .event-page-hero-inner {
-      flex-direction: column;
-    }
-
-    .event-page-poster {
-      width: 100%;
-      height: 280px;
-      border-radius: 0;
-      box-shadow: none;
-    }
-
-    .event-page-info {
-      padding: 24px 0 16px;
-      gap: 14px;
-    }
-
-
-    .event-page-title {
-      font-size: 24px;
-      line-height: 110%;
-    }
-
-    .event-page-actions {
-      gap: 8px;
-      align-self: stretch;
-    }
-
-    .event-page-btn-primary {
-      flex-grow: 1;
-      height: 38px;
-    }
-
-    .event-page-btn-secondary {
-      width: 38px;
-      height: 38px;
-      padding: 0;
-    }
-
-    .event-page-btn-secondary span {
-      display: none;
-    }
-
-    /* Sticky bottom bar for Save/Cancel on mobile */
-    .event-page-edit-actions {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      z-index: 50;
-      padding: 12px 16px;
-      padding-bottom: max(12px, env(safe-area-inset-bottom));
-      background: rgba(250, 245, 240, 0.95);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      box-shadow: 0 -1px 0 rgba(31, 24, 20, 0.08);
-    }
-
-    .event-page-edit-actions .event-page-btn-primary,
-    .event-page-edit-actions .event-page-btn-secondary {
-      flex: 1;
-    }
-
-    .event-page-edit-actions .event-page-btn-secondary {
-      width: auto;
-      padding: 0 16px;
-    }
-
-    .event-page-edit-actions .event-page-btn-secondary span {
-      display: inline;
-    }
-
-    /* Content stacks vertically, each section gets its own padding */
-    .event-page-content-inner {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 0;
-      padding-bottom: 0;
-    }
-
-    .event-page-main {
-      padding-top: 0;
-      padding-bottom: 0;
-      gap: 0;
-      max-width: none;
-    }
-
-    .event-page-section {
-      padding-top: 20px;
-      padding-bottom: 24px;
-    }
-
-    .event-page-section:first-child {
-      padding-top: 16px;
-    }
-
-    .event-page-sidebar {
-      width: 100%;
-      padding-top: 24px;
-      padding-left: 0;
-      padding-bottom: 32px;
-    }
-
-    .event-page-similar-thumb {
-      width: 52px;
-      height: 52px;
-    }
-
-    .event-page-description {
-      text-align: left;
-    }
-
-    .event-page-section-body {
-      text-align: left;
-    }
   }
 
   /* ---- Tablet breakpoint (768-1024px) ---- */
@@ -1185,7 +1052,7 @@
 
   /* ---- Ticketing URL underline input (edit mode) ---- */
   .event-page-ticketing-underline {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-size: 14px;
     color: #5A524A;
     background: transparent;
@@ -1210,7 +1077,7 @@
 
 /* Venue autocomplete input — unlayered to override Tailwind utilities from Input component */
 .event-page-venue-row .event-page-venue-input {
-  font-family: 'Chivo', var(--font-sans);
+  font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 500;
   line-height: 16px;
@@ -1244,6 +1111,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 12px;
   }
 
   /* Add-entity circle → pill button (animated expand on hover) */
@@ -1342,7 +1210,7 @@
     justify-content: center;
     background: #8A7E74;
     color: #FFFFFF;
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-size: 16px;
     font-weight: 600;
     line-height: 20px;
@@ -1376,7 +1244,7 @@
   }
 
   .event-page-entity-name {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-size: 15px;
     font-weight: 600;
     line-height: 18px;
@@ -1468,24 +1336,6 @@
     color: var(--color-action-primary);
   }
 
-  /* Mobile responsive entity rows */
-  @media (max-width: 767px) {
-    .event-page-entity-row {
-      padding: 10px 4px;
-    }
-    .event-page-entity-avatar {
-      width: 38px;
-      height: 38px;
-      font-size: 14px;
-    }
-    .event-page-entity-actions {
-      display: none;
-    }
-    .event-page-entity-chevron {
-      display: block;
-    }
-  }
-
   /* Entity sheet — backdrop, centering container, and card */
   .entity-sheet-overlay {
     position: fixed;
@@ -1518,7 +1368,148 @@
     outline: none;
   }
 
+  /* ---- Mobile layout (< 768px) — consolidated ---- */
   @media (max-width: 767px) {
+    .event-page-bound {
+      padding-inline: 16px;
+    }
+
+    .event-page-hero {
+      padding-top: 0;
+      padding-bottom: 0;
+    }
+
+    .event-page-hero-inner {
+      flex-direction: column;
+    }
+
+    .event-page-poster {
+      width: 100%;
+      height: 280px;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    .event-page-info {
+      padding: 24px 0 16px;
+      gap: 14px;
+    }
+
+    .event-page-title {
+      font-size: 24px;
+      line-height: 110%;
+    }
+
+    .event-page-actions {
+      gap: 8px;
+      align-self: stretch;
+    }
+
+    .event-page-btn-primary {
+      flex-grow: 1;
+      height: 38px;
+    }
+
+    .event-page-btn-secondary {
+      width: 38px;
+      height: 38px;
+      padding: 0;
+    }
+
+    .event-page-btn-secondary span {
+      display: none;
+    }
+
+    /* Sticky bottom bar for Save/Cancel on mobile */
+    .event-page-edit-actions {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 50;
+      padding: 12px 16px;
+      padding-bottom: max(12px, env(safe-area-inset-bottom));
+      background: rgba(250, 245, 240, 0.95);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      box-shadow: 0 -1px 0 rgba(31, 24, 20, 0.08);
+    }
+
+    .event-page-edit-actions .event-page-btn-primary,
+    .event-page-edit-actions .event-page-btn-secondary {
+      flex: 1;
+    }
+
+    .event-page-edit-actions .event-page-btn-secondary {
+      width: auto;
+      padding: 0 16px;
+    }
+
+    .event-page-edit-actions .event-page-btn-secondary span {
+      display: inline;
+    }
+
+    /* Content stacks vertically, each section gets its own padding */
+    .event-page-content-inner {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+      padding-bottom: 0;
+    }
+
+    .event-page-main {
+      padding-top: 0;
+      padding-bottom: 0;
+      gap: 0;
+      max-width: none;
+    }
+
+    .event-page-section {
+      padding-top: 20px;
+      padding-bottom: 24px;
+    }
+
+    .event-page-section:first-child {
+      padding-top: 16px;
+    }
+
+    .event-page-sidebar {
+      width: 100%;
+      padding-top: 24px;
+      padding-left: 0;
+      padding-bottom: 32px;
+    }
+
+    .event-page-similar-thumb {
+      width: 52px;
+      height: 52px;
+    }
+
+    .event-page-description {
+      text-align: left;
+    }
+
+    .event-page-section-body {
+      text-align: left;
+    }
+
+    /* Mobile responsive entity rows */
+    .event-page-entity-row {
+      padding: 10px 4px;
+    }
+    .event-page-entity-avatar {
+      width: 38px;
+      height: 38px;
+      font-size: 14px;
+    }
+    .event-page-entity-actions {
+      display: none;
+    }
+    .event-page-entity-chevron {
+      display: block;
+    }
+
+    /* Entity sheet — bottom-sheet on mobile */
     .entity-sheet-container {
       align-items: flex-end;
     }
@@ -1598,7 +1589,7 @@
   }
 
   .entity-sheet-name {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-size: 28px;
     font-weight: 900;
     line-height: 36px;
@@ -1644,7 +1635,7 @@
   }
 
   .entity-sheet-role-input {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-size: 14px;
     color: #1F1814;
     background: transparent;
@@ -1662,7 +1653,7 @@
   }
 
   .entity-sheet-description {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-size: 15px;
     font-weight: 400;
     line-height: 24px;
@@ -1948,7 +1939,7 @@
   }
 
   .entity-sheet-event-title {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-size: 13px;
     font-weight: 600;
     line-height: 16px;
@@ -1997,7 +1988,7 @@
     justify-content: center;
   }
   .entity-sheet-date-badge .date-badge-day {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-size: 12px;
     font-weight: 700;
     height: 18px;
