@@ -218,7 +218,7 @@
   }
 
   .poster-card-title {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-size: 14px;
     font-weight: 600;
     color: #262626;

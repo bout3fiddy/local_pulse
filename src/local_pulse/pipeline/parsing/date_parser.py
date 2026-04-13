@@ -1,12 +1,8 @@
 """
-Date Parser Service - Unified date parsing utilities for enrichment pipeline.
+Date parsing utilities for event datetime extraction.
 
-Consolidates duplicate date parsing logic from:
-- event_repository.py (~60 lines)
-- search_blob.py (~60 lines)
-- pre_enrichment.py (~95 lines - duplicate of event_repository)
-
-Total reduction: ~155 lines of duplicated code → single source of truth.
+Provides safe wrappers around ``dateutil.parser``, multi-day range expansion,
+Dutch month-name normalisation, and next-occurrence logic for recurring events.
 
 Design Philosophy:
 - Pure functions with no side effects
@@ -215,31 +211,18 @@ def parse_date_to_iso(
     return dt.isoformat()
 
 
+# Only Dutch aliases — dateutil.parser already handles English natively.
 MONTH_NAME_ALIASES = {
-    "jan": "January",
     "januari": "January",
-    "feb": "February",
     "februari": "February",
     "mrt": "March",
     "maart": "March",
-    "apr": "April",
-    "april": "April",
     "mei": "May",
-    "jun": "June",
     "juni": "June",
-    "jul": "July",
     "juli": "July",
-    "aug": "August",
     "augustus": "August",
-    "sep": "September",
-    "sept": "September",
-    "september": "September",
     "okt": "October",
     "oktober": "October",
-    "nov": "November",
-    "november": "November",
-    "dec": "December",
-    "december": "December",
 }
 
 
@@ -455,8 +438,6 @@ def parse_event_datetimes(
 
 # Export all functions
 __all__ = [
-    "safe_date_parse",
-    "normalize_to_next_occurrence",
     "parse_date_to_iso",
     "parse_multi_day_dates",
     "parse_event_datetime",

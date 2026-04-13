@@ -35,7 +35,11 @@ router = APIRouter()
 
 def _build_run_status_response(row: dict[str, Any], run_id: str) -> RunStatusResponse:
     status = str(row["status"])
+    # Legacy rows may carry "enriched" (pre-Phase 4 decommission); new events go
+    # straight to "compiled" via PublishService.
     is_ready = status in ("enriched", "compiled")
+    # No new posters enter "pending_enrichment" after the enrichment pipeline
+    # removal, but legacy CLI clients may still poll rows with this status.
     is_processing = status == "pending_enrichment"
     is_rejected = row["is_safe"] is False
     is_failed = status == "failed"

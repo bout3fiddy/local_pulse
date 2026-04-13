@@ -7,7 +7,7 @@
   }
 
   .hero-title {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-weight: 600;
     font-size: 40px;
     color: var(--color-fg-secondary);

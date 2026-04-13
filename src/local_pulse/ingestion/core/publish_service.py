@@ -118,10 +118,7 @@ class PublishService:
     ) -> PublishResult:
         """Run the full publish pipeline for the given draft."""
         draft = await self._load_and_lock_draft(draft_id=draft_id, user_email=user_email)
-        try:
-            data = self._validate_event_data(draft.event_data)
-        except InvalidEventDataError:
-            raise
+        data = self._validate_event_data(draft.event_data)
 
         normalized_tags = normalize_tags(data.tags)
 
@@ -147,11 +144,13 @@ class PublishService:
             )
 
         async with self._db_pool.acquire() as conn, conn.transaction():
+            user_urls = [e.url for e in data.embed_urls if e.url] or None
             poster_id = await self._upsert_poster(
                 conn,
                 draft=draft,
                 content_hash=content_hash,
                 tags=normalized_tags,
+                user_provided_urls=user_urls,
             )
             await self._reparent_media(conn, draft=draft, poster_id=poster_id)
             await self._insert_event(
@@ -308,6 +307,7 @@ class PublishService:
         draft: _DraftRow,
         content_hash: str,
         tags: list[str],
+        user_provided_urls: list[str] | None,
     ) -> str:
         from local_pulse.shared.status_constants import POSTER_STATUS_COMPILED
 
@@ -340,7 +340,7 @@ class PublishService:
             draft.primary_media_path,
             timedelta(seconds=0),
             POSTER_STATUS_COMPILED,
-            self._distinct_urls(draft) or None,
+            user_provided_urls,
             draft.event_data.get("venue_city") or draft.event_data.get("venue_name"),
             draft.event_data.get("ticketing_url"),
             draft.user_email,
@@ -350,16 +350,6 @@ class PublishService:
         # Tags are stored on the events table, not the poster row.
         _ = tags
         return str(row["poster_id"])
-
-    @staticmethod
-    def _distinct_urls(draft: _DraftRow) -> list[str]:
-        urls: list[str] = []
-        embeds = draft.event_data.get("embed_urls") or []
-        if isinstance(embeds, list):
-            for embed in embeds:
-                if isinstance(embed, dict) and embed.get("url"):
-                    urls.append(str(embed["url"]))
-        return urls
 
     async def _reparent_media(
         self,
@@ -513,12 +503,11 @@ class PublishService:
         # Collect artist/participant names from both performers and entities
         seen = set(data.performers)
         artists = list(data.performers)
-        participants = list(data.performers)
         for entity in data.entities:
             if entity.name not in seen:
                 seen.add(entity.name)
                 artists.append(entity.name)
-                participants.append(entity.name)
+        participants = artists
 
         full_text_parts = [data.title]
         if data.description:

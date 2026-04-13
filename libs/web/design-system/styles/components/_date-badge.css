@@ -147,7 +147,7 @@
   }
 
   .date-badge--sm .date-badge-day {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-size: 14px;
     font-weight: 700;
     color: #1F1814;
