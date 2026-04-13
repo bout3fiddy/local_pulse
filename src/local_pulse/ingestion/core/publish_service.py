@@ -28,7 +28,7 @@ from pydantic import ValidationError
 from local_pulse.ingestion.core.event_draft_data import EntityDraft, EventDraftData
 from local_pulse.ingestion.core.structured_dedupe_service import StructuredDedupeService
 from local_pulse.ingestion.core.types import IngestionMetadata
-from local_pulse.pipeline.compiler.search_blob._models import SearchBlob
+from local_pulse.pipeline.search_blob_models import SearchBlob
 from local_pulse.shared.poster_media_columns import (
     poster_media_insert_columns_sql,
     poster_media_insert_placeholders_sql,

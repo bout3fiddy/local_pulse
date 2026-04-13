@@ -1,9 +1,12 @@
-"""Data models for search blob extraction."""
+"""Data models for search blob construction.
+
+Relocated from the deleted ``pipeline.compiler.search_blob`` package.
+Only the ``SearchBlob`` dataclass is retained -- it is the sole type
+imported by live production code (``PublishService``).
+"""
 
 from dataclasses import dataclass, field
 from typing import Any
-
-from ._venue import VenueInfo
 
 
 @dataclass
@@ -55,22 +58,3 @@ class SearchBlob:
             "ticketing_url": self.ticketing_url,
             "full_text": self.full_text,
         }
-
-
-@dataclass
-class SearchBlobComponents:
-    """Intermediate extraction components for SearchBlob assembly."""
-
-    title: str | None
-    date: str | None
-    time: str | None
-    price: str | None
-    venue_info: VenueInfo
-    venue_city: str | None
-    artists: list[str]
-    participants: list[str]
-    tags: list[str]
-    tag_groups: dict[str, list[str]]
-    event_type: str | None
-    ticketing_url: str | None
-    full_text: str
