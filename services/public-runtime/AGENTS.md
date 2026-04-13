@@ -20,7 +20,6 @@ Use this file for work in `services/public-runtime`.
 - Keep design-system component CSS single-sourced in `libs/web/design-system/styles/components/*`; do not reintroduce frontend-local copies under `services/public-runtime/src/styles/design-system/components/`.
 - Do not reintroduce app-local copies for shared styles (`_auth`, `_autocomplete`, `_profile-menu`); keep those canonical in `libs/web/design-system/styles/components/`.
 - Keep toast styling canonical in `libs/web/design-system/styles/components/_toast.css`; do not reintroduce app-local `src/styles/design-system/components/_toast.css`.
-- Keep shared search-results base primitives canonical in `libs/web/design-system/styles/components/_search-results-base.css`; keep frontend search input/shimmer overrides in `libs/web/design-system/styles/components/_search-results.css`.
 - Keep modal-shell primitives canonical in `libs/web/design-system/styles/components/_modal-shell.css`; do not reintroduce app-local `_modal-shell.css` copies.
 - Keep onboarding/avatar-crop primitives canonical in `libs/web/design-system/styles/components/_onboarding-modal.css` and `libs/web/design-system/styles/components/_avatar-crop-modal.css`; do not reintroduce app-local `_onboarding-modal.css` or `_avatar-crop-modal.css` copies.
 - Keep legal long-form view styling canonical in `libs/web/design-system/styles/views/_legal.css`; do not reintroduce app-local `src/styles/design-system/views/_legal.css`.
@@ -29,7 +28,6 @@ Use this file for work in `services/public-runtime`.
 - Keep `services/public-runtime/src/components/ui/ModalShell.tsx` aligned with Kobalte-managed scroll locking (`preventScroll`); do not reintroduce manual `document.body.style.paddingRight` compensation logic.
 - Keep mobile sheet behavior aligned with the app mobile breakpoint: `services/public-runtime/src/hooks/useMobile.ts` uses `768px`, so shared modal-sheet CSS must not drift to a narrower breakpoint without an explicit UX decision.
 - Keep `services/public-runtime/src/components/AuthModal.tsx` directly composed on `ModalShell` (`Dialog` header primitives) rather than reintroducing a `BaseModal` wrapper for auth-only modal flow.
-- Keep `services/public-runtime/src/components/ShareModal.tsx` directly composed on `ModalShell` rather than routing through `BaseModal`; preserve existing share-option action wiring and copy-link feedback behavior.
 - Keep `services/public-runtime/src/components/OnboardingModal.tsx` directly composed on `ModalShell` rather than routing through `BaseModal`; preserve crop-modal close-guard behavior and onboarding footer action layout.
 - Keep pure UploadModal media/draft state normalization helpers in `services/public-runtime/src/components/UploadModal/uploadStateUtils.ts`; keep `useUploadModalState.ts` focused on orchestration.
 - Keep UploadModal published-poster optimistic-delete state in `services/public-runtime/src/components/UploadModal/usePublishedPostersState.ts`; keep `useUploadModalState.ts` orchestration-focused.
@@ -46,8 +44,6 @@ Use this file for work in `services/public-runtime`.
 - Keep API client URL/header/response parsing helpers in `services/public-runtime/src/lib/api/clientRequestUtils.ts`; keep `services/public-runtime/src/lib/api/client.ts` focused on request orchestration, in-flight dedupe, and error mapping.
 - Do not reintroduce frontend telemetry, GA, cookie-banner, or privacy-settings UI without an explicit product decision and a matching backend/schema plan.
 - Keep event-detail cache state/batch-fetch/invalidation primitives consolidated in `services/public-runtime/src/lib/cache/eventDetailCache.ts`; keep `eventDetails.ts` as the public facade. Do not reintroduce separate `eventDetailCacheState.ts`, `eventDetailBatchFetcher.ts`, or `eventDetailInvalidationBus.ts` files.
-- Keep ShareModal styling colocated in `services/public-runtime/src/components/ShareModal.tsx`; do not reintroduce detached `_share-modal.css` selectors.
-- Keep ShareModal platform metadata and static copy in `services/public-runtime/src/content/share/shareModalContent.ts`; keep `ShareModal.tsx` focused on interaction handlers.
 - Keep landing event-list state single-sourced in `useLandingEventsData` (`services/public-runtime/src/pages/landing/useLandingEventsData.ts`) via `createResource`; do not reintroduce parallel `createStore` mirrors for the same payload.
 - Keep landing city-context state/navigation in `services/public-runtime/src/pages/landing/useLandingCityContext.ts`; keep `Landing.tsx` focused on orchestration.
 - Keep landing poster-event bridge (publish/delete refetch deferral, like/unlike forwarding) in `services/public-runtime/src/pages/landing/useLandingPosterEventBridge.ts`; keep `Landing.tsx` focused on orchestration.
