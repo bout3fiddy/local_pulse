@@ -9,6 +9,7 @@ import {
   handlePlainTextDrop,
   handlePlainTextPaste,
 } from "@/utils/plainTextEditing";
+import ContentEditableField from "@/components/editors/ContentEditableField";
 import {
   buildSoundCloudEmbedUrl,
   buildSpotifyEmbedUrl,
@@ -60,8 +61,6 @@ export default function EntitySheet(props: EntitySheetProps) {
   const [nameError, setNameError] = createSignal(false);
 
   let nameRef: HTMLElement | undefined;
-  let originalRoleText = "";
-  let originalDescText = initial.description ?? "";
   let errorTimeoutId: number | undefined;
   let focusTimeoutId: number | undefined;
 
@@ -162,31 +161,13 @@ export default function EntitySheet(props: EntitySheetProps) {
             </Show>
           }
         >
-          <span
+          <ContentEditableField
             class="entity-sheet-type"
-            contentEditable={true}
-            data-placeholder="Type (e.g. dj, venue, artist)"
-            onPaste={handlePlainTextPaste}
-            onDrop={handlePlainTextDrop}
-            onFocus={(e) => {
-              originalRoleText = e.currentTarget.textContent ?? "";
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                e.currentTarget.blur();
-              }
-              if (e.key === "Escape") {
-                e.preventDefault();
-                e.stopPropagation();
-                e.currentTarget.textContent = originalRoleText;
-                e.currentTarget.blur();
-              }
-            }}
-            onInput={(e) => setEntityType(e.currentTarget.textContent ?? "")}
-            ref={(el) => {
-              if (initial.entity_type) el.textContent = initial.entity_type;
-            }}
+            placeholder="Type (e.g. dj, venue, artist)"
+            value={initial.entity_type || undefined}
+            enterBlurs
+            escapeReverts
+            onInput={(text) => setEntityType(text)}
           />
         </Show>
         <button
@@ -256,27 +237,12 @@ export default function EntitySheet(props: EntitySheetProps) {
               </div>
             }
           >
-            <div
-              ref={(el) => {
-                if (initial.description) el.innerText = initial.description;
-              }}
+            <ContentEditableField
               class="entity-sheet-description entity-sheet-description-editable"
-              contentEditable={true}
-              data-placeholder="Add a description..."
-              onPaste={handlePlainTextPaste}
-              onDrop={handlePlainTextDrop}
-              onFocus={(e) => {
-                originalDescText = e.currentTarget.innerText;
-              }}
-              onInput={(e) => setDescription(e.currentTarget.innerText)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  e.currentTarget.innerText = originalDescText;
-                  e.currentTarget.blur();
-                }
-              }}
+              placeholder="Add a description..."
+              value={initial.description || undefined}
+              escapeReverts
+              onInput={(text) => setDescription(text)}
             />
           </Show>
         </Show>

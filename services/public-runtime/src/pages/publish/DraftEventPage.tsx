@@ -11,107 +11,20 @@ import DateBadge from '@/components/ui/DateBadge';
 import DropZone from '@/components/publish/DropZone';
 import MediaThumbnailGallery from '@/components/publish/MediaThumbnailGallery';
 import CropDialog from '@/components/publish/CropDialog';
-import { AutocompleteInput, type AutocompleteSuggestion } from '@/components/ui';
+import { AutocompleteInput } from '@/components/ui';
 import { useCropOnAdd } from '@/hooks/useCropOnAdd';
 import { useLightbox } from '@/hooks/useLightbox';
 import { usePageTitle } from '@/hooks/usePageTitle';
-import { fetchVenueSuggestions, type VenueSuggestion } from '@/lib/api';
-import {
-  toDatetimeLocalValue,
-  fromDatetimeLocalValue,
-} from '@/utils/date';
-import { CURRENCY_SYMBOLS } from '@/utils/pricing';
+import { fetchVenueAutocompleteSuggestions } from '@/utils/venueAutocomplete';
+import DateTimeRangeEditor from '@/components/editors/DateTimeRangeEditor';
+import StatusFlagsEditor from '@/components/editors/StatusFlagsEditor';
+import TagEditor from '@/components/editors/TagEditor';
+import PricingEditor from '@/components/editors/PricingEditor';
 import { useCreateDraftState } from './useCreateDraftState';
-import type { EventPricing } from './eventDraftTypes';
 import EntitySheet from '@/components/publish/EntitySheet';
 import EntityRow from '@/components/publish/EntityRow';
 import { LocationIcon } from '@/components/publish/entityIcons';
-import {
-  handlePlainTextDrop,
-  handlePlainTextPaste,
-} from '@/utils/plainTextEditing';
-
-function DraftPricingEditor(props: {
-  pricing: EventPricing | null | undefined;
-  onUpdate: (p: EventPricing) => void;
-}) {
-  const current = (): EventPricing => props.pricing ?? {};
-  const isFree = () => current().free === true;
-
-  return (
-    <div class="event-page-pricing-editor">
-      <label class="event-page-pricing-toggle">
-        <input
-          type="checkbox"
-          checked={isFree()}
-          onChange={(e) => {
-            if (e.currentTarget.checked) {
-              props.onUpdate({ free: true });
-            } else {
-              props.onUpdate({ ...current(), free: false });
-            }
-          }}
-        />
-        <span>Free event</span>
-      </label>
-      <Show when={!isFree()}>
-        <div class="event-page-pricing-fields">
-          <input
-            type="number"
-            class="event-page-pricing-input"
-            placeholder="Price"
-            min="0"
-            step="0.01"
-            value={
-              current().amount !== undefined && current().amount !== null
-                ? String(current().amount)
-                : ''
-            }
-            onInput={(e) => {
-              const val = e.currentTarget.value;
-              const amount = val ? Number(val) : undefined;
-              props.onUpdate({ ...current(), amount: amount ?? null, free: false });
-            }}
-          />
-          <select
-            class="event-page-pricing-currency"
-            value={current().currency ?? 'EUR'}
-            onChange={(e) =>
-              props.onUpdate({ ...current(), currency: e.currentTarget.value })
-            }
-          >
-            <For each={Object.keys(CURRENCY_SYMBOLS)}>
-              {(code) => <option value={code}>{code}</option>}
-            </For>
-          </select>
-        </div>
-      </Show>
-    </div>
-  );
-}
-
-function buildVenueSuggestion(s: VenueSuggestion): AutocompleteSuggestion {
-  const name = s.name?.trim() ?? '';
-  const address = s.address?.trim() ?? '';
-  const title = name || address || s.label;
-  const subtitle = name && address ? address : undefined;
-  return {
-    value: name || address || s.label,
-    title,
-    subtitle,
-    placeId: s.place_id ?? undefined,
-    mapsUrl: s.google_maps_uri ?? undefined,
-  };
-}
-
-async function fetchSuggestions(query: string): Promise<AutocompleteSuggestion[]> {
-  try {
-    const results = await fetchVenueSuggestions(query);
-    return results.map(buildVenueSuggestion);
-  } catch {
-    return [];
-  }
-}
+import ContentEditableField from '@/components/editors/ContentEditableField';
 
 // ---- Main component ----
 
@@ -120,7 +33,6 @@ function DraftEventPage() {
   const flow = useCreateDraftState();
   usePageTitle(() => flow.flowState().draftId ? 'Edit draft' : 'New draft');
 
-  const [addingTag, setAddingTag] = createSignal(false);
   const [entitySheetIndex, setEntitySheetIndex] = createSignal<number | null>(null);
   const [creatingEntity, setCreatingEntity] = createSignal(false);
   const crop = useCropOnAdd(flow.handleFilesAdded);
@@ -272,106 +184,44 @@ function DraftEventPage() {
                     showTba={true}
                   />
                 </div>
-                <div class="event-page-datetime-edit-fields">
-                  <div class="event-page-datetime-edit-row">
-                    <input
-                      type="datetime-local"
-                      class="event-page-datetime-input"
-                      value={toDatetimeLocalValue(startVal())}
-                      onInput={(e) =>
-                        updateStart(fromDatetimeLocalValue(e.currentTarget.value))
-                      }
-                    />
-                  </div>
-                  <Show
-                    when={hasEnd()}
-                    fallback={
-                      <button
-                        type="button"
-                        class="event-page-datetime-add-end"
-                        onClick={addEndDate}
-                      >
-                        + End date
-                      </button>
-                    }
-                  >
-                    <div class="event-page-datetime-edit-row">
-                      <input
-                        type="datetime-local"
-                        class="event-page-datetime-input"
-                        value={toDatetimeLocalValue(endVal())}
-                        onInput={(e) =>
-                          updateEnd(fromDatetimeLocalValue(e.currentTarget.value))
-                        }
-                      />
-                      <button
-                        type="button"
-                        class="event-page-datetime-remove-end"
-                        onClick={removeEndDate}
-                        aria-label="Remove end date"
-                      >
-                        &times;
-                      </button>
-                    </div>
-                  </Show>
-                </div>
+                <DateTimeRangeEditor
+                  start={startVal}
+                  end={endVal}
+                  hasEnd={hasEnd}
+                  onStartChange={updateStart}
+                  onEndChange={updateEnd}
+                  onAddEnd={addEndDate}
+                  onRemoveEnd={removeEndDate}
+                />
               </div>
 
               {/* Status flags */}
               <div class="event-page-status-flags">
-                <button
-                  type="button"
-                  class="event-page-status-toggle"
-                  classList={{ active: flow.eventData.is_cancelled }}
-                  onClick={() =>
-                    flow.updateEventData({ is_cancelled: !flow.eventData.is_cancelled })
-                  }
-                >
-                  Cancelled
-                </button>
-                <button
-                  type="button"
-                  class="event-page-status-toggle"
-                  classList={{ active: flow.eventData.is_sold_out }}
-                  onClick={() =>
-                    flow.updateEventData({ is_sold_out: !flow.eventData.is_sold_out })
-                  }
-                >
-                  Sold Out
-                </button>
-                <button
-                  type="button"
-                  class="event-page-status-toggle"
-                  classList={{ active: flow.eventData.is_postponed }}
-                  onClick={() =>
-                    flow.updateEventData({ is_postponed: !flow.eventData.is_postponed })
-                  }
-                >
-                  Postponed
-                </button>
+                <StatusFlagsEditor
+                  cancelled={() => flow.eventData.is_cancelled}
+                  soldOut={() => flow.eventData.is_sold_out}
+                  postponed={() => flow.eventData.is_postponed}
+                  onToggle={(flag) => {
+                    if (flag === 'cancelled') flow.updateEventData({ is_cancelled: !flow.eventData.is_cancelled });
+                    else if (flag === 'soldOut') flow.updateEventData({ is_sold_out: !flow.eventData.is_sold_out });
+                    else flow.updateEventData({ is_postponed: !flow.eventData.is_postponed });
+                  }}
+                />
               </div>
 
               {/* Title */}
-              <h1
+              <ContentEditableField
                 class="event-page-title event-page-editable"
-                contentEditable={true}
-                data-placeholder="Event title"
+                placeholder="Event title"
+                enterBlurs
                 ref={(el) => {
                   createEffect(() => {
                     const val = flow.eventData.title || '';
                     if (document.activeElement !== el) el.textContent = val;
                   });
                 }}
-                onPaste={handlePlainTextPaste}
-                onDrop={handlePlainTextDrop}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    e.currentTarget.blur();
-                  }
-                }}
-                onBlur={(e) =>
-                  flow.updateEventData({ title: e.currentTarget.textContent ?? '' })
+                onCommit={(text) =>
+                  flow.updateEventData({ title: text })
                 }
               />
 
@@ -390,7 +240,7 @@ function DraftEventPage() {
                       venue_city: cityCandidate || flow.eventData.venue_city || null,
                     });
                   }}
-                  fetchSuggestions={fetchSuggestions}
+                  fetchSuggestions={fetchVenueAutocompleteSuggestions}
                   placeholder="Venue name"
                   class="event-page-venue-input"
                 />
@@ -413,91 +263,35 @@ function DraftEventPage() {
 
               {/* Tags */}
               <div class="event-page-tags">
-                <For each={flow.eventData.tags}>
-                  {(tag) => (
-                    <span class="event-page-tag event-page-tag--editable">
-                      {tag}
-                      <button
-                        type="button"
-                        class="event-page-tag-remove"
-                        onClick={() =>
-                          flow.updateEventData({
-                            tags: flow.eventData.tags.filter((t) => t !== tag),
-                          })
-                        }
-                      >
-                        &times;
-                      </button>
-                    </span>
-                  )}
-                </For>
-                <Show
-                  when={addingTag()}
-                  fallback={
-                    <button
-                      type="button"
-                      class="event-page-tag event-page-tag--add"
-                      onClick={() => setAddingTag(true)}
-                    >
-                      + Add tag
-                    </button>
-                  }
-                >
-                  <form
-                    class="event-page-tag-form"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const value = (
-                        new FormData(e.currentTarget).get('tag') as string
-                      )?.trim();
-                      if (value)
-                        flow.updateEventData({ tags: [...flow.eventData.tags, value] });
-                      setAddingTag(false);
-                    }}
-                  >
-                    <input
-                      name="tag"
-                      type="text"
-                      class="event-page-tag-input"
-                      placeholder="Add tag…"
-                      autofocus
-                      onKeyDown={(e) => {
-                        if (e.key === 'Escape') {
-                          e.preventDefault();
-                          setAddingTag(false);
-                        }
-                      }}
-                      onBlur={() => setAddingTag(false)}
-                    />
-                  </form>
-                </Show>
+                <TagEditor
+                  tags={() => flow.eventData.tags}
+                  onAdd={(tag) => flow.updateEventData({ tags: [...flow.eventData.tags, tag] })}
+                  onRemove={(tag) => flow.updateEventData({ tags: flow.eventData.tags.filter((t) => t !== tag) })}
+                />
               </div>
 
               {/* Description */}
-              <div
+              <ContentEditableField
                 class="event-page-description event-page-editable"
-                contentEditable={true}
-                data-placeholder="Add event description..."
+                placeholder="Add event description..."
                 ref={(el) => {
                   createEffect(() => {
                     const val = flow.eventData.description ?? '';
                     if (document.activeElement !== el) el.textContent = val;
                   });
                 }}
-                onPaste={handlePlainTextPaste}
-                onDrop={handlePlainTextDrop}
-                onInput={(e) =>
-                  flow.updateEventData({ description: e.currentTarget.innerText })
+                onInput={(text) =>
+                  flow.updateEventData({ description: text })
                 }
-                onBlur={(e) =>
-                  flow.updateEventData({ description: e.currentTarget.innerText.trim() || null })
+                onCommit={(text) =>
+                  flow.updateEventData({ description: text.trim() || null })
                 }
               />
 
               {/* Pricing */}
-              <DraftPricingEditor
-                pricing={flow.eventData.pricing ?? null}
-                onUpdate={(p) => flow.updateEventData({ pricing: p })}
+              <PricingEditor
+                pricing={() => flow.eventData.pricing ?? { }}
+                onUpdate={(p) => flow.updateEventData({ pricing: { ...p, amount: typeof p.amount === 'string' ? parseFloat(p.amount) || null : p.amount } })}
               />
 
               {/* Ticketing URL */}
@@ -563,29 +357,24 @@ function DraftEventPage() {
             <div class="event-page-section">
               <span class="event-page-section-label">About this event</span>
               <div class="event-page-section-body event-page-about-prose">
-                <div
+                <ContentEditableField
                   class="event-page-about-editor event-page-editable"
-                  contentEditable={true}
-                  data-placeholder="Add more details about this event..."
+                  placeholder="Add more details about this event..."
                   ref={(el) => {
                     createEffect(() => {
                       const val = flow.eventData.description_paragraphs.join('\n\n');
                       if (document.activeElement !== el) el.textContent = val;
                     });
                   }}
-                  onPaste={handlePlainTextPaste}
-                  onDrop={handlePlainTextDrop}
-                  onInput={(e) => {
-                    const text = e.currentTarget.innerText.trim();
-                    const paragraphs = text
+                  onInput={(text) => {
+                    const paragraphs = text.trim()
                       .split(/\n\s*\n/)
                       .map((p: string) => p.trim())
                       .filter(Boolean);
                     flow.updateEventData({ description_paragraphs: paragraphs });
                   }}
-                  onBlur={(e) => {
-                    const text = e.currentTarget.innerText.trim();
-                    const paragraphs = text
+                  onCommit={(text) => {
+                    const paragraphs = text.trim()
                       .split(/\n\s*\n/)
                       .map((p: string) => p.trim())
                       .filter(Boolean);
@@ -599,21 +388,17 @@ function DraftEventPage() {
             <div class="event-page-section">
               <span class="event-page-section-label">Program</span>
               <div class="event-page-section-body">
-                <div
+                <ContentEditableField
                   class="event-page-about-editor event-page-editable"
-                  contentEditable={true}
-                  data-placeholder="Add performers and lineup details..."
+                  placeholder="Add performers and lineup details..."
                   ref={(el) => {
                     createEffect(() => {
                       const val = flow.eventData.lineup_text ?? '';
                       if (document.activeElement !== el) el.textContent = val;
                     });
                   }}
-                  onPaste={handlePlainTextPaste}
-                  onDrop={handlePlainTextDrop}
-                  onBlur={(e) => {
-                    const text = e.currentTarget.innerText.trim();
-                    flow.updateEventData({ lineup_text: text || null });
+                  onCommit={(text) => {
+                    flow.updateEventData({ lineup_text: text.trim() || null });
                   }}
                 />
               </div>

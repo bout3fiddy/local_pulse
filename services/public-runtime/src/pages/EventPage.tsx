@@ -31,6 +31,7 @@ import {
   handlePlainTextDrop,
   handlePlainTextPaste,
 } from "@/utils/plainTextEditing";
+import ContentEditableField from "@/components/editors/ContentEditableField";
 import { safeUrl } from "@/utils/url";
 import { getAccessToken, useAuth } from "@/stores/auth";
 import {
@@ -39,13 +40,11 @@ import {
   formatEventType,
 } from "@/utils/event";
 import { createCitySlug } from "@/utils/eventSlug";
-import { formatPricingPayload, CURRENCY_SYMBOLS } from "@/utils/pricing";
+import { formatPricingPayload } from "@/utils/pricing";
 import type { PricingPayload } from "@/utils/pricing";
 import {
   formatFullDate as formatFullDateUtil,
-  fromDatetimeLocalValue,
   formatShortDate as formatShortDateUtil,
-  toDatetimeLocalValue,
 } from "@/utils/date";
 import { Header, Footer } from "@/components/layout";
 import CompassIcon from "@/components/ui/CompassIcon";
@@ -56,10 +55,15 @@ import PosterMediaGallery from "@/components/PosterMediaGallery";
 import { shareEventLink } from "@/utils/share";
 import CalendarModal from "@/components/CalendarModal";
 import LikeButton from "@/components/LikeButton";
-import { AutocompleteInput, type AutocompleteSuggestion, ErrorMessage, Spinner } from "@/components/ui";
+import { AutocompleteInput, ErrorMessage, Spinner } from "@/components/ui";
 import { showError, showSuccess } from "@/lib/toast/runtime";
 import { clearEventListCache } from "@/lib/cache/eventListCache";
-import { checkCanEdit, fetchVenueSuggestions, type VenueSuggestion } from "@/lib/api";
+import { checkCanEdit } from "@/lib/api";
+import { fetchVenueAutocompleteSuggestions } from "@/utils/venueAutocomplete";
+import DateTimeRangeEditor from "@/components/editors/DateTimeRangeEditor";
+import StatusFlagsEditor from "@/components/editors/StatusFlagsEditor";
+import TagEditor from "@/components/editors/TagEditor";
+import PricingEditor from "@/components/editors/PricingEditor";
 import {
   normalizeRichTextParagraph,
   renderInlineMarkdown,
@@ -305,31 +309,6 @@ function ShareIcon() {
   );
 }
 
-// ---- Venue autocomplete helpers ----
-
-function buildVenueSuggestion(s: VenueSuggestion): AutocompleteSuggestion {
-  const name = s.name?.trim() ?? "";
-  const address = s.address?.trim() ?? "";
-  const title = name || address || s.label;
-  const subtitle = name && address ? address : undefined;
-  return {
-    value: name || address || s.label,
-    title,
-    subtitle,
-    placeId: s.place_id ?? undefined,
-    mapsUrl: s.google_maps_uri ?? undefined,
-  };
-}
-
-async function fetchVenueAutocompleteSuggestions(query: string): Promise<AutocompleteSuggestion[]> {
-  try {
-    const results = await fetchVenueSuggestions(query);
-    return results.map(buildVenueSuggestion);
-  } catch {
-    return [];
-  }
-}
-
 // ---- Similar Event Row ----
 
 function SimilarEventRow(props: { event: EventSummary }) {
@@ -403,63 +382,6 @@ function mediaItemToUpload(m: MediaItem): UploadMediaItem {
   };
 }
 
-// ---- Pricing Editor (inline form) ----
-
-function PricingEditor(props: {
-  pricing: PricingPayload | null;
-  draft: PricingPayload | undefined;
-  onUpdate: (p: PricingPayload) => void;
-}) {
-  const current = (): PricingPayload =>
-    props.draft ?? (props.pricing as PricingPayload) ?? {};
-  const isFree = () => current().free === true;
-
-  return (
-    <div class="event-page-pricing-editor">
-      <label class="event-page-pricing-toggle">
-        <input
-          type="checkbox"
-          checked={isFree()}
-          onChange={(e) => {
-            props.onUpdate({ ...current(), free: e.currentTarget.checked });
-          }}
-        />
-        <span>Free event</span>
-      </label>
-      <Show when={!isFree()}>
-        <div class="event-page-pricing-fields">
-          <input
-            type="number"
-            class="event-page-pricing-input"
-            placeholder="Price"
-            min="0"
-            step="0.01"
-            value={
-              current().amount !== undefined ? String(current().amount) : ""
-            }
-            onInput={(e) => {
-              const val = e.currentTarget.value;
-              const amount = val ? Number(val) : undefined;
-              props.onUpdate({ ...current(), amount, free: false });
-            }}
-          />
-          <select
-            class="event-page-pricing-currency"
-            value={current().currency ?? "EUR"}
-            onChange={(e) =>
-              props.onUpdate({ ...current(), currency: e.currentTarget.value })
-            }
-          >
-            <For each={Object.keys(CURRENCY_SYMBOLS)}>
-              {(code) => <option value={code}>{code}</option>}
-            </For>
-          </select>
-        </div>
-      </Show>
-    </div>
-  );
-}
-
 // ---- Main EventPage ----
 
 function EventPage() {
@@ -476,13 +398,11 @@ function EventPage() {
   };
   const [showCalendarModal, setShowCalendarModal] = createSignal(false);
   const [fetchError, setFetchError] = createSignal<string | null>(null);
-  const [addingTag, setAddingTag] = createSignal(false);
   const lightbox = useLightbox();
   const [draftEmbedUrls, setDraftEmbedUrls] = createSignal<
     Array<{ url: string; platform: string; context?: string }> | null
   >(null);
   let originalTitleRef = "";
-  let originalDescriptionRef = "";
 
   const [skipCache, setSkipCache] = createSignal(false);
   const [detail, { refetch: refetchDetail }] = createResource(
@@ -1056,55 +976,15 @@ function EventPage() {
                       };
 
                       return (
-                        <div class="event-page-datetime-edit-fields">
-                          <div class="event-page-datetime-edit-row">
-                            <input
-                              type="datetime-local"
-                              class="event-page-datetime-input"
-                              value={toDatetimeLocalValue(startVal())}
-                              onInput={(e) =>
-                                updateStart(
-                                  fromDatetimeLocalValue(e.currentTarget.value),
-                                )
-                              }
-                            />
-                          </div>
-                          <Show
-                            when={hasEnd()}
-                            fallback={
-                              <button
-                                type="button"
-                                class="event-page-datetime-add-end"
-                                onClick={addEndDate}
-                              >
-                                + End date
-                              </button>
-                            }
-                          >
-                            <div class="event-page-datetime-edit-row">
-                              <input
-                                type="datetime-local"
-                                class="event-page-datetime-input"
-                                value={toDatetimeLocalValue(endVal())}
-                                onInput={(e) =>
-                                  updateEnd(
-                                    fromDatetimeLocalValue(
-                                      e.currentTarget.value,
-                                    ),
-                                  )
-                                }
-                              />
-                              <button
-                                type="button"
-                                class="event-page-datetime-remove-end"
-                                onClick={removeEndDate}
-                                aria-label="Remove end date"
-                              >
-                                &times;
-                              </button>
-                            </div>
-                          </Show>
-                        </div>
+                        <DateTimeRangeEditor
+                          start={startVal}
+                          end={endVal}
+                          hasEnd={hasEnd}
+                          onStartChange={updateStart}
+                          onEndChange={updateEnd}
+                          onAddEnd={addEndDate}
+                          onRemoveEnd={removeEndDate}
+                        />
                       );
                     })()}
                   </Show>
@@ -1114,63 +994,35 @@ function EventPage() {
                 <Show when={hasStatusFlags()}>
                   <div class="event-page-status-flags">
                     <Show when={editSession.isEditing()}>
-                      {(() => {
-                        const cancelled = () =>
+                      <StatusFlagsEditor
+                        cancelled={() =>
                           editSession.draft().is_cancelled ??
                           detail()?.event.is_cancelled ??
-                          false;
-                        const soldOut = () =>
+                          false
+                        }
+                        soldOut={() =>
                           editSession.draft().is_sold_out ??
                           detail()?.event.is_sold_out ??
-                          false;
-                        const postponed = () =>
+                          false
+                        }
+                        postponed={() =>
                           editSession.draft().is_postponed ??
                           detail()?.event.is_postponed ??
-                          false;
-                        return (
-                          <>
-                            <button
-                              type="button"
-                              class="event-page-status-toggle"
-                              classList={{ active: cancelled() }}
-                              onClick={() =>
-                                editSession.updateDraft(
-                                  "is_cancelled",
-                                  !cancelled(),
-                                )
-                              }
-                            >
-                              Cancelled
-                            </button>
-                            <button
-                              type="button"
-                              class="event-page-status-toggle"
-                              classList={{ active: soldOut() }}
-                              onClick={() =>
-                                editSession.updateDraft(
-                                  "is_sold_out",
-                                  !soldOut(),
-                                )
-                              }
-                            >
-                              Sold Out
-                            </button>
-                            <button
-                              type="button"
-                              class="event-page-status-toggle"
-                              classList={{ active: postponed() }}
-                              onClick={() =>
-                                editSession.updateDraft(
-                                  "is_postponed",
-                                  !postponed(),
-                                )
-                              }
-                            >
-                              Postponed
-                            </button>
-                          </>
-                        );
-                      })()}
+                          false
+                        }
+                        onToggle={(flag) => {
+                          if (flag === "cancelled") {
+                            const v = editSession.draft().is_cancelled ?? detail()?.event.is_cancelled ?? false;
+                            editSession.updateDraft("is_cancelled", !v);
+                          } else if (flag === "soldOut") {
+                            const v = editSession.draft().is_sold_out ?? detail()?.event.is_sold_out ?? false;
+                            editSession.updateDraft("is_sold_out", !v);
+                          } else {
+                            const v = editSession.draft().is_postponed ?? detail()?.event.is_postponed ?? false;
+                            editSession.updateDraft("is_postponed", !v);
+                          }
+                        }}
+                      />
                     </Show>
                     <Show when={!editSession.isEditing()}>
                       <Show when={detail()?.event.is_cancelled}>
@@ -1330,69 +1182,21 @@ function EventPage() {
                         </For>
                       }
                     >
-                      <For each={editableTags()}>
-                        {(tag) => (
-                          <span class="event-page-tag event-page-tag--editable">
-                            {tag}
-                            <button
-                              type="button"
-                              class="event-page-tag-remove"
-                              onClick={() => {
-                                const current = editableTags();
-                                editSession.updateDraft(
-                                  "tags",
-                                  current.filter((t) => t !== tag),
-                                );
-                              }}
-                            >
-                              &times;
-                            </button>
-                          </span>
-                        )}
-                      </For>
-                      <Show
-                        when={addingTag()}
-                        fallback={
-                          <button
-                            type="button"
-                            class="event-page-tag event-page-tag--add"
-                            onClick={() => setAddingTag(true)}
-                          >
-                            + Add tag
-                          </button>
+                      <TagEditor
+                        tags={editableTags}
+                        onAdd={(tag) =>
+                          editSession.updateDraft("tags", [
+                            ...editableTags(),
+                            tag,
+                          ])
                         }
-                      >
-                        <form
-                          class="event-page-tag-form"
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            const value = (
-                              new FormData(e.currentTarget).get("tag") as string
-                            )?.trim();
-                            if (value)
-                              editSession.updateDraft("tags", [
-                                ...editableTags(),
-                                value,
-                              ]);
-                            setAddingTag(false);
-                          }}
-                        >
-                          <input
-                            name="tag"
-                            type="text"
-                            class="event-page-tag-input"
-                            placeholder="Add tag…"
-                            autofocus
-                            onKeyDown={(e) => {
-                              if (e.key === "Escape") {
-                                e.preventDefault();
-                                setAddingTag(false);
-                              }
-                            }}
-                            onBlur={() => setAddingTag(false)}
-                          />
-                        </form>
-                      </Show>
+                        onRemove={(tag) =>
+                          editSession.updateDraft(
+                            "tags",
+                            editableTags().filter((t) => t !== tag),
+                          )
+                        }
+                      />
                     </Show>
                   </div>
                 </Show>
@@ -1419,38 +1223,18 @@ function EventPage() {
                     </Show>
                   }
                 >
-                  <div
+                  <ContentEditableField
                     ref={(el) => {
                       el.innerText = descriptionEditorValue();
-                      originalDescriptionRef = el.innerText;
                     }}
                     class="event-page-description event-page-editable"
-                    contentEditable={true}
-                    data-placeholder="Add event description..."
-                    onPaste={handlePlainTextPaste}
-                    onDrop={handlePlainTextDrop}
-                    onFocus={(e) => {
-                      originalDescriptionRef = e.currentTarget.innerText;
-                    }}
-                    onInput={(e) =>
-                      editSession.updateDraft(
-                        "description",
-                        e.currentTarget.innerText,
-                      )
+                    placeholder="Add event description..."
+                    escapeReverts
+                    onInput={(text) =>
+                      editSession.updateDraft("description", text)
                     }
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape") {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        e.currentTarget.innerText = originalDescriptionRef;
-                        e.currentTarget.blur();
-                      }
-                    }}
-                    onBlur={(e) =>
-                      editSession.updateDraft(
-                        "description",
-                        e.currentTarget.innerText.trim(),
-                      )
+                    onCommit={(text) =>
+                      editSession.updateDraft("description", text.trim())
                     }
                   />
                 </Show>
@@ -1465,10 +1249,10 @@ function EventPage() {
                   }
                 >
                   <PricingEditor
-                    pricing={detail()?.event.pricing as PricingPayload | null}
-                    draft={
-                      editSession.draft().pricing as PricingPayload | undefined
-                    }
+                    pricing={() => {
+                      const draft = editSession.draft().pricing as PricingPayload | undefined;
+                      return draft ?? (detail()?.event.pricing as PricingPayload) ?? {};
+                    }}
                     onUpdate={(p) =>
                       editSession.updateDraft(
                         "pricing",
@@ -1627,39 +1411,34 @@ function EventPage() {
                   <div class="event-page-section-body event-page-about-prose">
                     {(() => {
                       let aboutInitial = "";
-                      const parseParagraphs = (el: HTMLElement) => {
-                        const text = el.innerText.trim();
-                        return text
+                      const parseParagraphs = (text: string) =>
+                        text
+                          .trim()
                           .split(/\n\s*\n/)
                           .map((p) => p.trim())
                           .filter(Boolean);
-                      };
                       return (
-                        <div
+                        <ContentEditableField
                           ref={(el) => {
                             aboutInitial = aboutExtraParagraphs().join("\n\n");
                             el.innerText = aboutInitial;
                           }}
                           class="event-page-about-editor event-page-editable"
-                          contentEditable={true}
-                          data-placeholder="Add more details about this event..."
-                          onPaste={handlePlainTextPaste}
-                          onDrop={handlePlainTextDrop}
-                          onInput={(e) => {
+                          placeholder="Add more details about this event..."
+                          onInput={(text) => {
                             editSession.updateDraft(
                               "description_paragraphs",
-                              parseParagraphs(e.currentTarget),
+                              parseParagraphs(text),
                             );
                           }}
-                          onBlur={(e) => {
+                          onCommit={(text) => {
                             // Only write to draft if content actually changed —
                             // prevents accidental focus/blur on an empty editor
                             // from writing description_paragraphs: [] to the patch.
-                            const text = e.currentTarget.innerText.trim();
-                            if (text !== aboutInitial) {
+                            if (text.trim() !== aboutInitial) {
                               editSession.updateDraft(
                                 "description_paragraphs",
-                                parseParagraphs(e.currentTarget),
+                                parseParagraphs(text),
                               );
                             }
                           }}
@@ -1702,23 +1481,19 @@ function EventPage() {
                     {(() => {
                       let lineupInitial = "";
                       return (
-                        <div
+                        <ContentEditableField
                           ref={(el) => {
                             lineupInitial = detail()?.event.lineup_text ?? "";
                             el.innerText = lineupInitial;
                           }}
                           class="event-page-about-editor event-page-editable"
-                          contentEditable={true}
-                          data-placeholder="Add performers and lineup details..."
-                          onPaste={handlePlainTextPaste}
-                          onDrop={handlePlainTextDrop}
-                          onBlur={(e) => {
-                            const text = e.currentTarget.innerText.trim();
+                          placeholder="Add performers and lineup details..."
+                          onCommit={(text) => {
                             // Only write to draft if content actually changed — writing ""
                             // for an untouched field would overwrite null and break the
                             // display-mode ?? fallback ("Featuring performers at venue").
-                            if (text !== lineupInitial) {
-                              editSession.updateDraft("lineup_text", text);
+                            if (text.trim() !== lineupInitial) {
+                              editSession.updateDraft("lineup_text", text.trim());
                             }
                           }}
                         />
