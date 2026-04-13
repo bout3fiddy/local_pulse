@@ -1,0 +1,170 @@
+import { stdout } from "node:process";
+
+import { hasOption, type parseArgv } from "../lib/argv";
+import { requireTokenForEnv } from "../lib/auth";
+import { auditEventDraftData, formatAuditFindings } from "../lib/event-draft-audit";
+import { readEventDraftDataFile, validateEventDraftData, type EventDraftData } from "../lib/event-draft-data";
+import {
+  createEventDraft,
+  deleteDraft,
+  detectMediaType,
+  patchDraftEventData,
+  uploadDraftMedia,
+} from "../lib/upload-client";
+import type { ResolvedEnv } from "../lib/config";
+
+export type CreateAndUploadResult = {
+  draftId: string;
+  eventData: EventDraftData;
+  apiUrl: string;
+  token: string;
+};
+
+const MIN_MEDIA_FILE_SIZE = 100;
+
+export async function validateMediaFilePaths(primary: string, extras: string[]): Promise<void> {
+  const { stat } = await import("node:fs/promises");
+  if (extras.length > 2) {
+    throw new Error("At most 2 extra media files allowed.");
+  }
+  const check = async (path: string, label: string) => {
+    if (!path?.trim()) {
+      throw new Error(`${label} path is empty`);
+    }
+    let info;
+    try {
+      info = await stat(path);
+    } catch {
+      throw new Error(`File not found: ${path} (${label})`);
+    }
+    if (info.size < MIN_MEDIA_FILE_SIZE) {
+      throw new Error(`${label} file is too small (${info.size} bytes, minimum ${MIN_MEDIA_FILE_SIZE}): ${path}`);
+    }
+  };
+  await check(primary, "poster");
+  for (const [i, p] of extras.entries()) {
+    await check(p, `extra-media[${i}]`);
+  }
+}
+
+export async function runCreateAndUpload(
+  parsed: ReturnType<typeof parseArgv>,
+  env: ResolvedEnv,
+  opts: { commandName: "publish" | "drafts create"; auditBlocks: boolean; draftStatus?: string },
+): Promise<CreateAndUploadResult | null> {
+  if (parsed.positionals.length < 2) {
+    throw new Error(
+      `Usage: localpulse ${opts.commandName} <event.json> <poster.jpg> [extra1] [extra2]. Run \`localpulse ${opts.commandName} --help\` for details.`,
+    );
+  }
+  if (parsed.positionals.length > 4) {
+    throw new Error(`${opts.commandName} accepts at most one event JSON + 3 media files (1 primary + 2 extras).`);
+  }
+
+  const eventJsonPath = parsed.positionals[0];
+  const primaryMedia = parsed.positionals[1];
+  const extraMedia = parsed.positionals.slice(2);
+
+  const jsonOutput = hasOption(parsed, "json");
+  const dryRun = hasOption(parsed, "dry-run");
+  const force = hasOption(parsed, "force");
+
+  // Schema validation
+  const rawPayload = await readEventDraftDataFile(eventJsonPath);
+  const validation = validateEventDraftData(rawPayload);
+
+  if (!validation.ok) {
+    if (jsonOutput) {
+      stdout.write(
+        `${JSON.stringify({ valid: false, file: eventJsonPath, findings: validation.findings })}\n`,
+      );
+    } else {
+      process.stderr.write(`Event JSON failed validation: ${eventJsonPath}\n`);
+      for (const finding of validation.findings) {
+        process.stderr.write(`  ${finding.field}: ${finding.message}\n`);
+      }
+    }
+    process.exitCode = 1;
+    return null;
+  }
+
+  const eventData = validation.data!;
+
+  // Quality audit
+  if (!force) {
+    const audit = auditEventDraftData(eventData);
+    if (audit.findings.length > 0) {
+      if (jsonOutput) {
+        stdout.write(`${JSON.stringify({ audit_pass: audit.pass, findings: audit.findings })}\n`);
+      } else {
+        process.stderr.write(formatAuditFindings(audit.findings));
+      }
+      if (!audit.pass && opts.auditBlocks) {
+        if (!jsonOutput) {
+          process.stderr.write(`Use --force to bypass the audit.\n`);
+        }
+        process.exitCode = 1;
+        return null;
+      }
+    }
+  }
+
+  await validateMediaFilePaths(primaryMedia, extraMedia);
+
+  if (dryRun) {
+    const summary = {
+      dry_run: true as const,
+      valid: true,
+      event_json: eventJsonPath,
+      primary_media: primaryMedia,
+      extra_media_count: extraMedia.length,
+      title: eventData.title,
+      venue: eventData.venue_name,
+      api_url: env.api_url,
+    };
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify(summary)}\n`);
+    } else {
+      stdout.write(`Dry run passed: ${eventJsonPath}\n`);
+      stdout.write(`  Title:  ${summary.title}\n`);
+      stdout.write(`  Venue:  ${summary.venue}\n`);
+      stdout.write(`  Media:  ${primaryMedia}${extraMedia.length ? ` (+${extraMedia.length} extra)` : ""}\n`);
+      stdout.write(`  API:    ${summary.api_url}\n`);
+    }
+    return null;
+  }
+
+  const apiUrl = env.api_url;
+  const token = await requireTokenForEnv(env);
+
+  process.stderr.write("Creating draft...\n");
+  const draft = await createEventDraft(apiUrl, token);
+  process.stderr.write(`Draft created: ${draft.id}\n`);
+
+  try {
+    const allMedia = [primaryMedia, ...extraMedia];
+    for (const [index, mediaPath] of allMedia.entries()) {
+      process.stderr.write(`Uploading media ${index + 1}/${allMedia.length}: ${mediaPath}\n`);
+      await uploadDraftMedia(apiUrl, token, draft.id, mediaPath, {
+        mediaType: detectMediaType(mediaPath),
+        sortOrder: index,
+        isPrimary: index === 0,
+      });
+    }
+
+    process.stderr.write("Saving event data...\n");
+    await patchDraftEventData(apiUrl, token, draft.id, eventData,
+      opts.draftStatus ? { status: opts.draftStatus } : undefined);
+  } catch (err) {
+    process.stderr.write(`Upload failed, cleaning up draft ${draft.id}...\n`);
+    try {
+      await deleteDraft(apiUrl, token, draft.id);
+      process.stderr.write("Draft cleaned up.\n");
+    } catch {
+      process.stderr.write("Warning: failed to clean up draft. It may remain in 'uploading' state.\n");
+    }
+    throw err;
+  }
+
+  return { draftId: draft.id, eventData, apiUrl, token };
+}
