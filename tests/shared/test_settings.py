@@ -5,7 +5,7 @@ Tests for shared settings behavior and alias handling.
 import os
 from unittest.mock import patch
 
-from local_pulse.shared.settings import DEFAULT_SENTRY_API_TOKEN, get_settings
+from local_pulse.shared.settings import get_settings
 
 
 def test_database_url_field_accepts_database_url_env() -> None:
@@ -32,81 +32,12 @@ def test_poster_storage_dir_falls_back_to_storage_dir() -> None:
     with patch.dict(os.environ, {"STORAGE_DIR": "/app/storage/posters"}, clear=True):
         settings = get_settings()
         assert settings.poster_storage_dir == "/app/storage/posters"
-        assert settings.storage_dir == "/app/storage/posters"
 
 
 def test_multimodal_model_accepts_vision_model_alias() -> None:
     with patch.dict(os.environ, {"VISION_MODEL": "vision-alias-model"}, clear=True):
         settings = get_settings()
         assert settings.multimodal_model == "vision-alias-model"
-
-
-def test_settings_do_not_eagerly_fetch_optional_analytics_tokens() -> None:
-    requested: list[str] = []
-
-    def _fake_get_secret(name: str, *_args: object, **_kwargs: object) -> str | None:
-        requested.append(name)
-        return None
-
-    with patch("local_pulse.shared.settings.get_secret", side_effect=_fake_get_secret):
-        with patch.dict(os.environ, {}, clear=True):
-            settings = get_settings()
-
-    assert settings.sentry_api_token == DEFAULT_SENTRY_API_TOKEN
-    assert "SENTRY_API_TOKEN" not in requested
-    assert "GA4_ACCESS_TOKEN" not in requested
-
-
-def test_settings_domains_facade_maps_runtime_and_url_values() -> None:
-    with patch.dict(
-        os.environ,
-        {
-            "APP_NAME": "Local Pulse Staging",
-            "ENVIRONMENT": "staging",
-            "SITE_URL": "https://staging.localpulse.nl",
-            "INGESTION_API_URL": "https://staging.localpulse.nl/ingestion",
-            "HOST": "0.0.0.0",
-            "PORT": "8080",
-        },
-        clear=True,
-    ):
-        settings = get_settings()
-
-    assert settings.domains.runtime.app_name == "Local Pulse Staging"
-    assert settings.domains.runtime.environment == "staging"
-    assert settings.domains.runtime.host_override == "0.0.0.0"
-    assert settings.domains.runtime.port_override == 8080
-    assert settings.domains.urls.site_url == "https://staging.localpulse.nl"
-    assert settings.domains.urls.ingestion_api_url == "https://staging.localpulse.nl/ingestion"
-    assert settings.app_name == settings.domains.runtime.app_name
-    assert settings.site_url == settings.domains.urls.site_url
-
-
-def test_settings_domains_facade_maps_media_and_auth_values() -> None:
-    with patch.dict(
-        os.environ,
-        {
-            "AUTH_BYPASS": "true",
-            "AUTH_BYPASS_IN_TESTS": "true",
-            "AUTH_BYPASS_USER_EMAIL": "tester@example.com",
-            "AUTH_BYPASS_USER_ID": "11111111-1111-1111-1111-111111111111",
-            "AUTH_BYPASS_TOKEN": "test-token",
-            "AVATAR_BUCKET_NAME": "avatars-bucket",
-            "DRAFTS_BUCKET_NAME": "drafts-bucket",
-            "MAX_POSTER_MEDIA_FILES": "5",
-        },
-        clear=True,
-    ):
-        settings = get_settings()
-
-    assert settings.domains.auth.auth_bypass is True
-    assert settings.domains.auth.auth_bypass_in_tests is True
-    assert settings.domains.auth.auth_bypass_user_email == "tester@example.com"
-    assert settings.domains.media.avatar_bucket_name == "avatars-bucket"
-    assert settings.domains.media.drafts_bucket_name == "drafts-bucket"
-    assert settings.domains.media.max_poster_media_files == 5
-    assert settings.auth_bypass == settings.domains.auth.auth_bypass
-    assert settings.avatar_bucket_name == settings.domains.media.avatar_bucket_name
 
 
 def test_r2_settings_strip_wrapping_quotes_from_environment() -> None:
@@ -141,5 +72,3 @@ def test_auth_provider_settings_strip_wrapping_quotes_from_environment() -> None
 
     assert settings.auth_provider == "hanko"
     assert settings.hanko_api_url == "https://test-uuid.hanko.io"
-    assert settings.domains.auth.auth_provider == "hanko"
-    assert settings.domains.auth.hanko_api_url == "https://test-uuid.hanko.io"

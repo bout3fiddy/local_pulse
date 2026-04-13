@@ -11,18 +11,6 @@ import sys
 from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from local_pulse.shared.config.domains import (
-    AnalyticsDomain,
-    AuthDomain,
-    DedupeDomain,
-    ExternalApiDomain,
-    LocaleDomain,
-    MediaDomain,
-    RuntimeSettingsDomain,
-    ServiceUrlsDomain,
-    SettingsDomains,
-    StorageDomain,
-)
 from local_pulse.shared.secrets import get_secret
 from local_pulse.shared.text_utils import strip_wrapping_quotes as _strip_wrapping_quotes_impl
 
@@ -44,18 +32,8 @@ DEFAULT_SITE_URL = "http://localhost:8000"
 DEFAULT_INGESTION_API_URL = "http://localhost:8001"
 
 # External API base URLs.
-DEFAULT_GOOGLE_PLACES_API_URL = "https://places.googleapis.com/v1/places:searchText"
 DEFAULT_GOOGLE_PLACES_AUTOCOMPLETE_API_URL = "https://places.googleapis.com/v1/places:autocomplete"
-DEFAULT_SENTRY_API_BASE_URL = "https://sentry.io/api/0"
-DEFAULT_SOUNDCLOUD_WEB_BASE_URL = "https://soundcloud.com"
-DEFAULT_SOUNDCLOUD_API_BASE_URL = "https://api.soundcloud.com"
-DEFAULT_SOUNDCLOUD_OAUTH_URL = "https://secure.soundcloud.com/oauth/token"
-DEFAULT_SOUNDCLOUD_OEMBED_URL = "https://soundcloud.com/oembed"
-DEFAULT_GOOGLE_MAPS_BASE_URL = "https://maps.google.com/maps"
 DEFAULT_GOOGLE_MAPS_SEARCH_BASE_URL = "https://www.google.com/maps/search"
-DEFAULT_GOOGLE_MAPS_API_BASE_URL = "https://maps.googleapis.com/maps/api"
-DEFAULT_WIKIPEDIA_API_URL = "https://en.wikipedia.org/api/rest_v1/page/summary"
-DEFAULT_ECB_FX_RATES_URL = "https://api.frankfurter.app/latest?from=EUR&to=USD"
 
 # Storage defaults.
 DEFAULT_POSTER_STORAGE_DIR_LOCAL = "storage/posters"
@@ -63,17 +41,6 @@ DEFAULT_AVATAR_BUCKET_NAME = "user-avatars"
 DEFAULT_AVATAR_STORAGE_PREFIX = "avatars"
 DEFAULT_DRAFTS_BUCKET_NAME = "drafts"
 DEFAULT_FRONTEND_DIST_DIR = "services/public-runtime/dist"
-DEFAULT_ANALYTICS_RAW_RETENTION_DAYS = 90
-DEFAULT_ANALYTICS_ROLLUP_RETENTION_DAYS = 365
-DEFAULT_ANALYTICS_DASHBOARD_MIN_DAYS = 7
-DEFAULT_ANALYTICS_DASHBOARD_MAX_DAYS = 90
-DEFAULT_ANALYTICS_CHURN_WINDOW_MAX_DAYS = 30
-DEFAULT_ANALYTICS_ROLLUP_DAYS_BACK = 30
-DEFAULT_ANALYTICS_USER_DAY_RETENTION_DAYS = 90
-DEFAULT_ANALYTICS_TOP_QUERIES_LIMIT = 500
-DEFAULT_ANALYTICS_TOP_POSTERS_LIMIT = 200
-DEFAULT_ANALYTICS_SENTRY_TOP_ISSUES_LIMIT = 20
-DEFAULT_ANALYTICS_SYNC_STALE_MINUTES = 30
 DEFAULT_MAX_POSTER_MEDIA_FILES = 3
 DEFAULT_MAX_POSTER_VIDEO_FILES = 1
 DEFAULT_MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -100,13 +67,6 @@ DEFAULT_INGESTION_PATH_PREFIX = "/ingestion"
 # Other defaults.
 DEFAULT_TIMEZONE = "UTC"
 DEFAULT_CURRENCY = "USD"
-DEFAULT_ANALYTICS_TIMEZONE = "Europe/Amsterdam"
-DEFAULT_SENTRY_ORG_SLUG = "sentry-org-placeholder"
-DEFAULT_SENTRY_PROJECT_SLUG = "sentry-project-placeholder"
-DEFAULT_SENTRY_API_TOKEN = "sentry-token-placeholder"  # nosec B105
-DEFAULT_FIXED_COST_OPENAI_CODEX_MONTHLY_EUR = 229.0
-DEFAULT_FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD = 60.0
-QUOTED_VALUE_MIN_LENGTH = 2
 
 
 def _default_poster_storage_dir() -> str:
@@ -168,15 +128,6 @@ class Settings(BaseSettings):
         default=None,
         description="Optional release tag for Sentry grouping.",
     )
-    safety_timeout_seconds: float = Field(
-        default=5.0,
-        description=(
-            "Per-call timeout (seconds) for the publish-time safety LLM checks "
-            "(text moderation + NSFW image classification). Both checks fail "
-            "closed on timeout."
-        ),
-        gt=0,
-    )
 
     # ---------------------------------------------------------------------
     # Server binding overrides
@@ -219,184 +170,17 @@ class Settings(BaseSettings):
     )
 
     # ---------------------------------------------------------------------
-    # Analytics platform settings
-    # ---------------------------------------------------------------------
-
-    analytics_raw_retention_days: int = Field(
-        DEFAULT_ANALYTICS_RAW_RETENTION_DAYS,
-        ge=1,
-        description="Retention window for raw telemetry (days).",
-        validation_alias=AliasChoices(
-            "ANALYTICS_RAW_RETENTION_DAYS",
-            "ANALYTICS_RAW_RETENTION",
-        ),
-    )
-    analytics_dashboard_min_days: int = Field(
-        DEFAULT_ANALYTICS_DASHBOARD_MIN_DAYS,
-        ge=1,
-        description="Minimum dashboard window (days).",
-        validation_alias=AliasChoices(
-            "ANALYTICS_DASHBOARD_MIN_DAYS",
-            "ANALYTICS_MIN_DAYS",
-        ),
-    )
-    analytics_dashboard_max_days: int = Field(
-        DEFAULT_ANALYTICS_DASHBOARD_MAX_DAYS,
-        ge=1,
-        description="Maximum dashboard window (days).",
-        validation_alias=AliasChoices(
-            "ANALYTICS_DASHBOARD_MAX_DAYS",
-            "ANALYTICS_MAX_DAYS",
-        ),
-    )
-    analytics_churn_window_max_days: int = Field(
-        DEFAULT_ANALYTICS_CHURN_WINDOW_MAX_DAYS,
-        ge=1,
-        description="Maximum churn comparison window (days).",
-        validation_alias=AliasChoices(
-            "ANALYTICS_CHURN_WINDOW_MAX_DAYS",
-            "ANALYTICS_CHURN_MAX_DAYS",
-        ),
-    )
-    analytics_rollup_days_back: int = Field(
-        DEFAULT_ANALYTICS_ROLLUP_DAYS_BACK,
-        ge=1,
-        description="How many days back to recompute analytics rollups.",
-        validation_alias=AliasChoices(
-            "ANALYTICS_ROLLUP_DAYS_BACK",
-            "ANALYTICS_SYNC_DAYS_BACK",
-        ),
-    )
-    analytics_sync_stale_minutes: int = Field(
-        DEFAULT_ANALYTICS_SYNC_STALE_MINUTES,
-        ge=1,
-        description="Minutes after which a running analytics sync is treated as stale.",
-        validation_alias=AliasChoices(
-            "ANALYTICS_SYNC_STALE_MINUTES",
-            "ANALYTICS_SYNC_STALE",
-        ),
-    )
-    analytics_top_queries_limit: int = Field(
-        DEFAULT_ANALYTICS_TOP_QUERIES_LIMIT,
-        ge=1,
-        description="Top query limit for analytics rollups/exports.",
-        validation_alias=AliasChoices(
-            "ANALYTICS_TOP_QUERIES_LIMIT",
-            "ANALYTICS_TOP_QUERIES_MAX",
-        ),
-    )
-    analytics_top_posters_limit: int = Field(
-        DEFAULT_ANALYTICS_TOP_POSTERS_LIMIT,
-        ge=1,
-        description="Top poster limit for analytics rollups/exports.",
-        validation_alias=AliasChoices(
-            "ANALYTICS_TOP_POSTERS_LIMIT",
-            "ANALYTICS_TOP_POSTERS_MAX",
-        ),
-    )
-    analytics_rollup_retention_days: int = Field(
-        DEFAULT_ANALYTICS_ROLLUP_RETENTION_DAYS,
-        ge=1,
-        description="Retention window for rollup tables (days).",
-        validation_alias=AliasChoices(
-            "ANALYTICS_ROLLUP_RETENTION_DAYS",
-            "ANALYTICS_ROLLUP_RETENTION",
-        ),
-    )
-    analytics_user_day_retention_days: int = Field(
-        DEFAULT_ANALYTICS_USER_DAY_RETENTION_DAYS,
-        ge=1,
-        description="Retention window for analytics_user_day (days).",
-        validation_alias=AliasChoices(
-            "ANALYTICS_USER_DAY_RETENTION_DAYS",
-            "ANALYTICS_USER_DAY_RETENTION",
-        ),
-    )
-    analytics_time_zone: str = Field(
-        DEFAULT_ANALYTICS_TIMEZONE,
-        description="Time zone for analytics display (compute in UTC).",
-        validation_alias=AliasChoices("ANALYTICS_TIMEZONE", "ANALYTICS_TIME_ZONE"),
-    )
-    sentry_api_base_url: str = Field(
-        DEFAULT_SENTRY_API_BASE_URL,
-        description="Base URL for Sentry API (no trailing slash).",
-        validation_alias=AliasChoices("SENTRY_API_BASE_URL", "SENTRY_BASE_URL"),
-    )
-    sentry_org_slug: str = Field(
-        DEFAULT_SENTRY_ORG_SLUG,
-        description="Sentry organization slug.",
-        validation_alias=AliasChoices("SENTRY_ORG_SLUG", "SENTRY_ORG"),
-    )
-    sentry_project_slug: str = Field(
-        DEFAULT_SENTRY_PROJECT_SLUG,
-        description="Sentry project slug.",
-        validation_alias=AliasChoices("SENTRY_PROJECT_SLUG", "SENTRY_PROJECT"),
-    )
-    sentry_api_token: str | None = Field(
-        DEFAULT_SENTRY_API_TOKEN,
-        description="Sentry API token (Secret Manager).",
-        validation_alias=AliasChoices("SENTRY_API_TOKEN"),
-    )
-    analytics_sentry_top_issues_limit: int = Field(
-        DEFAULT_ANALYTICS_SENTRY_TOP_ISSUES_LIMIT,
-        ge=1,
-        description="Top issues limit for Sentry daily ingest.",
-        validation_alias=AliasChoices(
-            "ANALYTICS_SENTRY_TOP_ISSUES_LIMIT",
-            "SENTRY_TOP_ISSUES_LIMIT",
-        ),
-    )
-    # ---------------------------------------------------------------------
     # External API endpoints
     # ---------------------------------------------------------------------
 
-    google_places_api_url: str = Field(
-        DEFAULT_GOOGLE_PLACES_API_URL,
-        description="Google Places searchText API endpoint.",
-    )
     google_places_autocomplete_api_url: str = Field(
         DEFAULT_GOOGLE_PLACES_AUTOCOMPLETE_API_URL,
         description="Google Places autocomplete API endpoint.",
-    )
-    ecb_fx_rates_url: str = Field(
-        DEFAULT_ECB_FX_RATES_URL,
-        validation_alias="ECB_FX_RATES_URL",
-        description="ECB daily FX rates feed for EUR->USD conversions.",
-    )
-    soundcloud_web_base_url: str = Field(
-        DEFAULT_SOUNDCLOUD_WEB_BASE_URL,
-        description="SoundCloud web base URL used for link generation.",
-    )
-    soundcloud_api_base_url: str = Field(
-        DEFAULT_SOUNDCLOUD_API_BASE_URL,
-        description="SoundCloud API base URL.",
-    )
-    soundcloud_oauth_url: str = Field(
-        DEFAULT_SOUNDCLOUD_OAUTH_URL,
-        description="SoundCloud OAuth token endpoint URL.",
-    )
-    soundcloud_oembed_url: str = Field(
-        DEFAULT_SOUNDCLOUD_OEMBED_URL,
-        description="SoundCloud oEmbed endpoint URL.",
-    )
-    google_maps_base_url: str = Field(
-        DEFAULT_GOOGLE_MAPS_BASE_URL,
-        description="Google Maps base URL used for link generation.",
     )
     google_maps_search_base_url: str = Field(
         DEFAULT_GOOGLE_MAPS_SEARCH_BASE_URL,
         description="Google Maps search base URL used for place links.",
     )
-    google_maps_api_base_url: str = Field(
-        DEFAULT_GOOGLE_MAPS_API_BASE_URL,
-        description="Google Maps API base URL for static maps/requests.",
-    )
-    wikipedia_api_url: str = Field(
-        DEFAULT_WIKIPEDIA_API_URL,
-        description="Wikipedia REST summary API base URL.",
-        validation_alias="WIKIPEDIA_API_URL",
-    )
-
     # ---------------------------------------------------------------------
     # Storage configuration
     # ---------------------------------------------------------------------
@@ -404,15 +188,6 @@ class Settings(BaseSettings):
     poster_storage_dir: str = Field(
         default_factory=_poster_storage_dir_default,
         description="Local poster storage directory (absolute or relative path).",
-    )
-    storage_dir: str = Field(
-        default_factory=_default_poster_storage_dir,
-        description="Generic storage directory for enrichment worker (path).",
-    )
-    s3_bucket_name: str | None = Field(
-        default=None,
-        validation_alias="S3_BUCKET",
-        description="Optional S3 bucket name for storage backend.",
     )
 
     # ---------------------------------------------------------------------
@@ -518,18 +293,6 @@ class Settings(BaseSettings):
         min_length=3,
         max_length=3,
     )
-    fixed_cost_openai_codex_monthly_eur: float = Field(
-        DEFAULT_FIXED_COST_OPENAI_CODEX_MONTHLY_EUR,
-        validation_alias="FIXED_COST_OPENAI_CODEX_MONTHLY_EUR",
-        description="Monthly EUR cost for the OpenAI Codex subscription.",
-        ge=0,
-    )
-    fixed_cost_cursor_bugbot_monthly_usd: float = Field(
-        DEFAULT_FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD,
-        validation_alias="FIXED_COST_CURSOR_BUGBOT_MONTHLY_USD",
-        description="Monthly USD cost for the Cursor Bugbot subscription.",
-        ge=0,
-    )
 
     # ---------------------------------------------------------------------
     # Upload/auth configuration
@@ -588,16 +351,6 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_auth_provider_strings(cls, value: object) -> object:
         return _strip_wrapping_quotes(value)
-
-    # ---------------------------------------------------------------------
-    # LLM provider configuration
-    # ---------------------------------------------------------------------
-
-    llm_provider: str = Field(
-        default="openrouter",
-        validation_alias="LLM_PROVIDER",
-        description="LLM provider identifier (e.g. 'openrouter').",
-    )
 
     # ---------------------------------------------------------------------
     # Observability provider configuration
@@ -693,110 +446,6 @@ class Settings(BaseSettings):
         DEFAULT_FFPROBE_PATH,
         description="FFprobe binary path.",
     )
-
-    @property
-    def domains(self) -> SettingsDomains:
-        """Domain-scoped facade over the monolithic settings fields."""
-        return SettingsDomains(
-            runtime=RuntimeSettingsDomain(
-                app_name=self.app_name,
-                environment=self.environment,
-                local_mode=self.local_mode,
-                debug=self.debug,
-                visual_test_mode=self.visual_test_mode,
-                allow_local_urls=self.allow_local_urls,
-                sentry_release=self.sentry_release,
-                host_override=self.host_override,
-                port_override=self.port_override,
-            ),
-            urls=ServiceUrlsDomain(
-                site_url=self.site_url,
-                ingestion_api_url=self.ingestion_api_url,
-                ingestion_path_prefix=self.ingestion_path_prefix,
-                frontend_dist_dir=self.frontend_dist_dir,
-            ),
-            analytics=AnalyticsDomain(
-                analytics_raw_retention_days=self.analytics_raw_retention_days,
-                analytics_dashboard_min_days=self.analytics_dashboard_min_days,
-                analytics_dashboard_max_days=self.analytics_dashboard_max_days,
-                analytics_churn_window_max_days=self.analytics_churn_window_max_days,
-                analytics_rollup_days_back=self.analytics_rollup_days_back,
-                analytics_sync_stale_minutes=self.analytics_sync_stale_minutes,
-                analytics_top_queries_limit=self.analytics_top_queries_limit,
-                analytics_top_posters_limit=self.analytics_top_posters_limit,
-                analytics_rollup_retention_days=self.analytics_rollup_retention_days,
-                analytics_user_day_retention_days=self.analytics_user_day_retention_days,
-                analytics_time_zone=self.analytics_time_zone,
-                sentry_api_base_url=self.sentry_api_base_url,
-                sentry_org_slug=self.sentry_org_slug,
-                sentry_project_slug=self.sentry_project_slug,
-                sentry_api_token=self.sentry_api_token,
-                analytics_sentry_top_issues_limit=self.analytics_sentry_top_issues_limit,
-            ),
-            external_apis=ExternalApiDomain(
-                google_places_api_url=self.google_places_api_url,
-                google_places_autocomplete_api_url=self.google_places_autocomplete_api_url,
-                google_places_api_key=self.google_places_api_key,
-                ecb_fx_rates_url=self.ecb_fx_rates_url,
-                soundcloud_web_base_url=self.soundcloud_web_base_url,
-                soundcloud_api_base_url=self.soundcloud_api_base_url,
-                soundcloud_oauth_url=self.soundcloud_oauth_url,
-                soundcloud_oembed_url=self.soundcloud_oembed_url,
-                google_maps_base_url=self.google_maps_base_url,
-                google_maps_search_base_url=self.google_maps_search_base_url,
-                google_maps_api_base_url=self.google_maps_api_base_url,
-                wikipedia_api_url=self.wikipedia_api_url,
-            ),
-            storage=StorageDomain(
-                poster_storage_dir=self.poster_storage_dir,
-                storage_dir=self.storage_dir,
-                s3_bucket_name=self.s3_bucket_name,
-                r2_account_id=self.r2_account_id,
-                r2_access_key_id=self.r2_access_key_id,
-                r2_secret_access_key=self.r2_secret_access_key,
-                r2_bucket_name=self.r2_bucket_name,
-                r2_public_url=self.r2_public_url,
-                poster_cdn_public_url=self.poster_cdn_public_url,
-            ),
-            dedupe=DedupeDomain(
-                dedup_strong_match_threshold=self.dedup_strong_match_threshold,
-                dedup_max_candidates=self.dedup_max_candidates,
-                dedup_date_window_hours=self.dedup_date_window_hours,
-            ),
-            locale=LocaleDomain(
-                default_timezone=self.default_timezone,
-                default_region=self.default_region,
-                default_currency=self.default_currency,
-                fixed_cost_openai_codex_monthly_eur=self.fixed_cost_openai_codex_monthly_eur,
-                fixed_cost_cursor_bugbot_monthly_usd=self.fixed_cost_cursor_bugbot_monthly_usd,
-            ),
-            auth=AuthDomain(
-                auth_bypass=self.auth_bypass,
-                auth_bypass_in_tests=self.auth_bypass_in_tests,
-                auth_bypass_user_email=self.auth_bypass_user_email,
-                auth_bypass_user_id=self.auth_bypass_user_id,
-                auth_bypass_token=self.auth_bypass_token,
-                auth_provider=self.auth_provider,
-                hanko_api_url=self.hanko_api_url,
-            ),
-            media=MediaDomain(
-                avatar_bucket_name=self.avatar_bucket_name,
-                avatar_storage_prefix=self.avatar_storage_prefix,
-                drafts_bucket_name=self.drafts_bucket_name,
-                max_poster_media_files=self.max_poster_media_files,
-                max_poster_video_files=self.max_poster_video_files,
-                max_video_upload_bytes=self.max_video_upload_bytes,
-                video_transcode_max_width=self.video_transcode_max_width,
-                video_transcode_max_height=self.video_transcode_max_height,
-                video_transcode_crf=self.video_transcode_crf,
-                video_transcode_preset=self.video_transcode_preset,
-                video_transcode_audio_bitrate=self.video_transcode_audio_bitrate,
-                video_poster_frame_offset_seconds=self.video_poster_frame_offset_seconds,
-                poster_media_prefix=self.poster_media_prefix,
-                ffmpeg_path=self.ffmpeg_path,
-                ffprobe_path=self.ffprobe_path,
-            ),
-        )
 
     @property
     def is_test_env(self) -> bool:
