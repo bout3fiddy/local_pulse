@@ -241,7 +241,7 @@ export const CLI_INSTALL_POINTS = [
 export const CLI_AUTH_POINTS = [
   "Create a CLI token on this page using the token setup button above.",
   "Run `localpulse auth login --token <token>` to store it. Without `--token`, the CLI prompts interactively. Pass `--api-url <url>` to override the API base URL.",
-  "Tokens follow the format `lp_cli_<uuid>_<secret>` or `lp_mcp_<uuid>_<secret>` and are stored at `~/.config/localpulse/credentials.json`.",
+  "Tokens follow the format `lp_cli_<uuid>_<secret>` and are stored at `~/.config/localpulse/credentials.json`.",
   "Set `LP_TOKEN` as an environment variable to skip stored credentials (useful in CI).",
   "Run `localpulse auth status` to verify your token is valid and see which account is authenticated.",
   "Run `localpulse auth logout` to remove stored credentials.",
@@ -570,7 +570,7 @@ Editable fields (localpulse edit --set):
 ${editFields}
 
 Auth:
-  Token format: lp_cli_<uuid>_<secret> or lp_mcp_<uuid>_<secret>
+  Token format: lp_cli_<uuid>_<secret>
   Credentials: ~/.config/localpulse/credentials.json
   Env vars: LP_TOKEN (auth override), LP_API_URL (endpoint override)
 

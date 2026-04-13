@@ -97,10 +97,7 @@ cp .env.example .env
 Create a `.env` file in the project root (copy from `.env.example`).
 
 ```bash
-OPENROUTER_API_KEY=your_openrouter_key
 GOOGLE_PLACES_API_KEY=your_google_places_key
-SOUNDCLOUD_CLIENT_ID=your_soundcloud_client_id
-SOUNDCLOUD_CLIENT_SECRET=your_soundcloud_client_secret
 
 # Optional local overrides when not using docker-compose managed services
 DATABASE_URL=postgresql://localhost:5432/local_pulse
@@ -230,10 +227,7 @@ All sensitive credentials are configured as environment variables in Railway:
 
 - `DATABASE_URL`: Railway Postgres connection string
 - `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_PUBLIC_URL`
-- `WORKOS_API_KEY`, `WORKOS_CLIENT_ID`, `WORKOS_COOKIE_PASSWORD`, `WORKOS_REDIRECT_URI`
-- `OPENROUTER_API_KEY`: OpenRouter API key
 - `GOOGLE_PLACES_API_KEY`: Google Places API key
-- `SOUNDCLOUD_CLIENT_ID` / `SOUNDCLOUD_CLIENT_SECRET`
 - `SENTRY_DSN`
 
 ## API Endpoints
@@ -282,7 +276,7 @@ In development, Vite proxies `/api/*` requests to FastAPI. In production, both a
 - Bun 1.3+
 - Python 3.11+
 - Docker Desktop (for local Postgres + MinIO)
-- Optional API keys in `.env` such as `OPENROUTER_API_KEY`
+- Optional API keys in `.env` such as `GOOGLE_PLACES_API_KEY`
 
 **Start the full local web stack:**
 

@@ -13,10 +13,10 @@ from typing import Any
 from uuid import UUID
 
 from asyncpg import Pool
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
 
 from local_pulse.ingestion import __version__
-from local_pulse.ingestion.api.auth import authenticate_token, verify_upload_token
+from local_pulse.ingestion.api.auth import authenticate_token
 from local_pulse.ingestion.api.requests import UploadRequest
 from local_pulse.ingestion.api.responses import (
     HealthResponse,
@@ -24,10 +24,8 @@ from local_pulse.ingestion.api.responses import (
     TokenVerificationResponse,
     UploadResponse,
 )
-from local_pulse.ingestion.api.state import get_db_pool, get_upload_service
+from local_pulse.ingestion.api.state import get_db_pool
 from local_pulse.ingestion.core.types import UploadCommand, UploadResult, ValidatedMedia
-from local_pulse.ingestion.core.upload_service import UploadService
-from local_pulse.ingestion.core.video_processor import VideoProcessingError
 from local_pulse.shared.image_validator import ImageValidationError, validate_image_upload
 from local_pulse.shared.settings import settings
 from local_pulse.shared.video_validator import VideoValidationError, validate_video_upload
@@ -329,7 +327,6 @@ def _upload_result_to_response(result: UploadResult) -> UploadResponse:
         is_duplicate=result.is_duplicate,
         duplicate_similarity=result.duplicate_similarity,
         processing_time=result.processing_time,
-        vision_completed=result.vision_completed,
         message=result.message,
     )
 
@@ -374,103 +371,21 @@ async def verify_cli_token(
     return TokenVerificationResponse(email=user_email)
 
 
-@router.post("/upload", response_model=UploadResponse)
-async def upload_poster(
-    file: UploadFile = File(...),  # noqa: B008
-    user_provided_urls: str = Form(None),
-    location_hint: str = Form(None),
-    venue_place_id: str = Form(None),
-    extra_context: str = Form(None),
-    ticketing_url: str = Form(None),
-    event_title: str | None = Form(None),
-    event_datetime: str | None = Form(None),
-    venue_name: str | None = Form(None),
-    venue_city: str | None = Form(None),
-    draft_id: str | None = Form(None),
-    primary_media_type: str | None = Form(None),
-    primary_sort_order: int | None = Form(None),
-    media_files: list[UploadFile] | None = File(None),  # noqa: B008
-    media_types: str | None = Form(None),
-    media_order: str | None = Form(None),
-    service: UploadService = Depends(get_upload_service),  # noqa: B008
-    user_email: str = Depends(verify_upload_token),  # noqa: B008
-) -> UploadResponse:
-    """
-    Upload and process a poster through Stage 1 ingestion pipeline.
-
-    Requires Supabase authentication.
-
-    Stage 1 Pipeline: structured dedupe (when hints exist) -> store -> enrichment trigger
-
-    - **Authorization**: Bearer <supabase_jwt_token>
-    - **file**: Primary media file (JPEG, PNG, WebP, or MP4)
-    - **primary_media_type**: Optional "image" or "video" to disambiguate primary media
-    - **primary_sort_order**: Optional sort order index for primary media
-    - **media_files**: Optional additional media files (max 2)
-    - **media_types**: Optional JSON array of media types for additional files
-    - **media_order**: Optional JSON array of sort orders for additional files
-    - **user_provided_urls**: Optional JSON array of website URLs (HTTP/HTTPS, max 2000 chars each)
-    - **location_hint**: Optional location hint for venue resolution (max 255 chars)
-    - **venue_place_id**: Optional Google Places place ID from autocomplete (max 255 chars)
-    - **extra_context**: Optional additional context (max 20000 chars)
-    - **ticketing_url**: Optional ticketing URL (HTTP/HTTPS, max 2000 chars)
-    - **Returns**: UploadResponse with acceptance status and existing_event_url if duplicate
-    """
-    if settings.publish_v2_enabled:
-        raise HTTPException(
-            status_code=410,
-            detail={
-                "error": "endpoint_retired",
-                "message": (
-                    "POST /api/v1/upload has been retired. Use POST /api/drafts "
-                    "+ POST /api/drafts/{id}/media + PATCH /api/drafts/{id} "
-                    "+ POST /api/drafts/{id}/publish instead. Upgrade "
-                    "@localpulse/cli to 1.0.0 or later."
-                ),
-            },
-        )
-
-    logger.info("Received upload from %s: %s", user_email, file.filename)
-
-    # --- Parse HTTP request into typed command ---
-    media_input = UploadMediaInput(
-        primary_file=file,
-        primary_media_type=primary_media_type,
-        primary_sort_order=primary_sort_order,
-        additional_files=media_files,
-        media_types=media_types,
-        media_order=media_order,
+@router.post("/upload")
+async def upload_poster() -> None:
+    """Legacy upload endpoint — permanently retired."""
+    raise HTTPException(
+        status_code=410,
+        detail={
+            "error": "endpoint_retired",
+            "message": (
+                "POST /api/v1/upload has been retired. Use POST /api/drafts "
+                "+ POST /api/drafts/{id}/media + PATCH /api/drafts/{id} "
+                "+ POST /api/drafts/{id}/publish instead. Upgrade "
+                "@localpulse/cli to 1.0.0 or later."
+            ),
+        },
     )
-    metadata_input = UploadMetadataInput(
-        user_provided_urls=user_provided_urls,
-        location_hint=location_hint,
-        venue_place_id=venue_place_id,
-        extra_context=extra_context,
-        ticketing_url=ticketing_url,
-        event_title=event_title,
-        event_datetime=event_datetime,
-        venue_name=venue_name,
-        venue_city=venue_city,
-    )
-
-    command = await _build_upload_command(
-        media_input=media_input,
-        metadata_input=metadata_input,
-        draft_id=draft_id,
-        user_email=user_email,
-    )
-
-    # --- Delegate to service, translate errors to HTTP ---
-    try:
-        result = await service.execute(command)
-        return _upload_result_to_response(result)
-    except HTTPException:
-        raise
-    except VideoProcessingError as exc:
-        raise HTTPException(status_code=500, detail="Video processing failed") from exc
-    except Exception as e:
-        logger.exception("Upload pipeline failed")
-        raise HTTPException(status_code=500, detail="Pipeline failed") from e
 
 
 @router.get("/runs/{run_id}/status", response_model=RunStatusResponse)

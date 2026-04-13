@@ -114,22 +114,12 @@ async def _attach_internal_user_id(
     )
     provider_user_id = str(claims.get("user_id") or "").strip()
     if not provider_user_id:
-        result: dict[str, Any] = {"id": "", "email": normalized_email or ""}
-        return result
+        return {"id": "", "email": normalized_email or ""}
+
+    if not normalized_email:
+        return {"id": provider_user_id, "email": ""}
 
     pool = await _get_auth_db_pool()
-    if not normalized_email:
-        mapped_identity = await _get_identity_map_entry(pool, provider_user_id)
-        if not mapped_identity:
-            return {"id": provider_user_id, "email": ""}
-
-        mapped_user_id = mapped_identity.get("legacy_user_id")
-        mapped_email = mapped_identity.get("email")
-        return {
-            "id": str(mapped_user_id) if mapped_user_id else provider_user_id,
-            "email": mapped_email or "",
-        }
-
     internal_user_id = await _resolve_internal_user_id(pool, provider_user_id, normalized_email)
     return {"id": str(internal_user_id), "email": normalized_email}
 
@@ -280,13 +270,9 @@ async def _resolve_internal_user_id(
     """
     Resolve the internal user ID for a provider user.
 
-    If the user has a legacy account (matched by email), return the legacy UUID.
-    Otherwise, generate a new UUID. Creates or updates the mapping row.
-
-    Handles provider migration: if an existing row has the same email but a
-    different provider_user_id (e.g. old WorkOS ID), update it to the new ID.
+    Looks up user_identity_map by provider_user_id. If found, returns the
+    stored internal UUID. Otherwise generates a new UUID and inserts a row.
     """
-    # Fast path: exact provider_user_id match (no transaction needed)
     row = await pool.fetchrow(
         "SELECT legacy_user_id FROM user_identity_map WHERE provider_user_id = $1",
         provider_user_id,
@@ -295,66 +281,27 @@ async def _resolve_internal_user_id(
         return str(row["legacy_user_id"])
 
     normalized_email = normalize_email_claim(email) or email.lower().strip()
+    internal_id = uuid.uuid4()
 
-    # Wrap the multi-step migration in a transaction to prevent race conditions
-    # and unique constraint violations from concurrent first-login requests.
-    async with pool.acquire() as conn, conn.transaction():
-        # Sequential queries — asyncpg doesn't support concurrent ops on one connection.
-        email_row = await conn.fetchrow(
-            "SELECT provider_user_id, legacy_user_id FROM user_identity_map WHERE email = $1",
-            normalized_email,
-        )
-        legacy_row = await conn.fetchrow(
-            "SELECT id FROM user_profiles WHERE email = $1",
-            normalized_email,
-        )
+    await pool.execute(
+        """
+        INSERT INTO user_identity_map (provider_user_id, legacy_user_id, email)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (provider_user_id) DO UPDATE
+        SET legacy_user_id = COALESCE(user_identity_map.legacy_user_id, EXCLUDED.legacy_user_id),
+            email = EXCLUDED.email
+        """,
+        provider_user_id,
+        internal_id,
+        normalized_email,
+    )
 
-        if email_row:
-            # Provider migration: update the row to the new provider's user ID
-            legacy_id = email_row["legacy_user_id"]
-            await conn.execute(
-                "UPDATE user_identity_map SET provider_user_id = $1 WHERE email = $2",
-                provider_user_id,
-                normalized_email,
-            )
-            if legacy_id:
-                return str(legacy_id)
-
-        legacy_id = legacy_row["id"] if legacy_row else None
-
-        if not legacy_id:
-            legacy_id = uuid.uuid4()
-
-        if email_row:
-            # Row exists (just updated provider_user_id above), set legacy_user_id
-            await conn.execute(
-                "UPDATE user_identity_map SET legacy_user_id = $1 WHERE provider_user_id = $2",
-                legacy_id,
-                provider_user_id,
-            )
-        elif row:
-            # Row exists by provider_user_id but had no legacy_user_id
-            await conn.execute(
-                "UPDATE user_identity_map SET legacy_user_id = $1, email = $2 WHERE provider_user_id = $3",
-                legacy_id,
-                normalized_email,
-                provider_user_id,
-            )
-        else:
-            # New user, no existing mapping
-            await conn.execute(
-                """
-                    INSERT INTO user_identity_map (provider_user_id, legacy_user_id, email)
-                    VALUES ($1, $2, $3)
-                    ON CONFLICT (provider_user_id) DO UPDATE
-                    SET legacy_user_id = EXCLUDED.legacy_user_id, email = EXCLUDED.email
-                    """,
-                provider_user_id,
-                legacy_id,
-                normalized_email,
-            )
-
-    return str(legacy_id)
+    # Re-read in case a concurrent insert won the race
+    row = await pool.fetchrow(
+        "SELECT legacy_user_id FROM user_identity_map WHERE provider_user_id = $1",
+        provider_user_id,
+    )
+    return str(row["legacy_user_id"]) if row and row["legacy_user_id"] else str(internal_id)
 
 
 async def _get_identity_map_entry(
@@ -369,11 +316,11 @@ async def _get_identity_map_entry(
     if not row:
         return None
 
-    legacy_user_id = row["legacy_user_id"]
+    internal_id = row["legacy_user_id"]
     email = row["email"]
     result: dict[str, str] = {}
-    if legacy_user_id:
-        result["legacy_user_id"] = str(legacy_user_id)
+    if internal_id:
+        result["legacy_user_id"] = str(internal_id)
     normalized = normalize_email_claim(email)
     if normalized:
         result["email"] = normalized

@@ -136,7 +136,6 @@ class MockProcessingResult:
     venue_name: str | None = "Test Venue"
     is_duplicate: bool = False
     duplicate_similarity: float | None = None
-    vision_completed: bool = True
     message: str = "Poster accepted"
 
 
@@ -320,7 +319,6 @@ class TestUploadResultToResponse:
             event_title="Concert Tonight",
             venue_name="Madison Square Garden",
             processing_time=1.5,
-            vision_completed=True,
             message="Poster accepted",
         )
 
@@ -374,7 +372,6 @@ class TestUploadResultToResponse:
             poster_id=None,
             poster_url=None,
             is_duplicate=False,
-            vision_completed=False,
             processing_time=0.1,
             message="Processing failed",
         )
@@ -450,82 +447,6 @@ class TestTempFileContext:
 # =============================================================================
 
 
-class TestPollEnrichmentIfLocalMode:
-    """Tests for _poll_enrichment_if_local_mode function."""
-
-    @pytest.mark.asyncio
-    async def test_poll_enrichment_skips_in_production(self) -> None:
-        """Returns immediately when not LOCAL_MODE."""
-        from local_pulse.ingestion.core.upload_service import _poll_enrichment_if_local_mode
-
-        with patch.dict(os.environ, {"LOCAL_MODE": "false"}, clear=False):
-            result = await _poll_enrichment_if_local_mode(
-                poster_id="test-id",
-                event_title="Original Title",
-                venue_name="Original Venue",
-            )
-
-        assert result.event_title == "Original Title"
-        assert result.venue_name == "Original Venue"
-
-    @pytest.mark.asyncio
-    async def test_poll_enrichment_returns_original_when_not_local(self) -> None:
-        """Returns original values when LOCAL_MODE is not set."""
-        from local_pulse.ingestion.core.upload_service import _poll_enrichment_if_local_mode
-
-        # Ensure LOCAL_MODE is not "true"
-        with (
-            patch.dict(os.environ, {}, clear=False),
-            patch("local_pulse.ingestion.core.upload_service.settings.local_mode", new=False),
-        ):
-            os.environ.pop("LOCAL_MODE", None)
-            result = await _poll_enrichment_if_local_mode(
-                poster_id="test-id",
-                event_title="My Event",
-                venue_name="My Venue",
-            )
-
-        assert result.event_title == "My Event"
-        assert result.venue_name == "My Venue"
-
-    @pytest.mark.asyncio
-    async def test_poll_enrichment_polls_in_local_mode(self) -> None:
-        """Waits for enrichment when LOCAL_MODE=true."""
-        from local_pulse.ingestion.core.upload_service import _poll_enrichment_if_local_mode
-
-        from local_pulse.ingestion.api.enrichment_poller import EnrichmentResult
-
-        mock_enrichment_result = EnrichmentResult(
-            completed=True,
-            event_title="Enriched Title",
-            venue_name="Enriched Venue",
-            wait_time=1.0,
-        )
-
-        with (
-            patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
-            patch(
-                "local_pulse.ingestion.core.upload_service.get_database_pool",
-                new_callable=AsyncMock,
-            ) as mock_get_pool,
-            patch(
-                "local_pulse.ingestion.core.upload_service.wait_for_enrichment",
-                new_callable=AsyncMock,
-                return_value=mock_enrichment_result,
-            ),
-        ):
-            mock_get_pool.return_value = MagicMock()
-
-            result = await _poll_enrichment_if_local_mode(
-                poster_id="test-id",
-                event_title="Original Title",
-                venue_name="Original Venue",
-            )
-
-        assert result.event_title == "Enriched Title"
-        assert result.venue_name == "Enriched Venue"
-
-
 # =============================================================================
 # Test: health_check (Item 13)
 # =============================================================================
@@ -594,7 +515,7 @@ class TestHealthCheck:
 
 
 class TestUploadPoster:
-    """Tests for upload_poster endpoint."""
+    """Tests for upload_poster endpoint (retired — always 410)."""
 
     def test_verify_cli_token_returns_authenticated_email(
         self,
@@ -629,34 +550,20 @@ class TestUploadPoster:
             "email": "test@example.com",
         }
 
-    def test_upload_poster_success(
+    def test_upload_endpoint_returns_410(
         self,
         client_with_mocked_auth: TestClient,
-        mock_processor: MagicMock,
         valid_image_bytes: bytes,
     ) -> None:
-        """Valid poster upload and processing."""
-        mock_result = MockProcessingResult(
-            accepted=True,
-            poster_id="new-poster-id",
-            poster_url="https://example.com/poster.jpg",
-            event_title="Test Event",
-            venue_name="Test Venue",
-        )
-        mock_processor.process_image = AsyncMock(return_value=mock_result)
-
+        """POST /api/v1/upload is permanently retired."""
         response = client_with_mocked_auth.post(
             "/api/v1/upload",
             files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
             headers={"Authorization": "Bearer valid-token"},
         )
 
-        assert response.status_code == HTTPStatus.OK
-        data = response.json()
-        assert data["success"] is True
-        assert data["accepted"] is True
-        assert data["run_id"] == "new-poster-id"
-        assert data["poster_id"] == "new-poster-id"
+        assert response.status_code == HTTPStatus.GONE
+        assert response.json()["detail"]["error"] == "endpoint_retired"
 
     def test_get_run_status_rejects_non_owner(
         self,
@@ -683,379 +590,6 @@ class TestUploadPoster:
         )
 
         assert response.status_code == HTTPStatus.FORBIDDEN
-
-    def test_upload_poster_persists_primary_media_row(
-        self,
-        client_with_mocked_auth: TestClient,
-        mock_db_pool: MagicMock,
-        mock_processor: MagicMock,
-        valid_image_bytes: bytes,
-    ) -> None:
-        """Persists canonical primary media row payload for accepted image uploads."""
-        mock_result = MockProcessingResult(
-            accepted=True,
-            poster_id="new-poster-id",
-            poster_url="https://example.com/poster.jpg",
-            event_title="Test Event",
-            venue_name="Test Venue",
-        )
-        mock_processor.process_image = AsyncMock(return_value=mock_result)
-
-        response = client_with_mocked_auth.post(
-            "/api/v1/upload",
-            files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
-            headers={"Authorization": "Bearer valid-token"},
-        )
-
-        assert response.status_code == HTTPStatus.OK
-        conn = mock_db_pool.acquire.return_value.__aenter__.return_value
-        assert conn.executemany.await_count == 1
-        _, rows = conn.executemany.await_args.args
-        assert len(rows) == 1
-        primary_row = rows[0]
-        assert primary_row[0] == "new-poster-id"
-        assert primary_row[1] == "image"
-        assert primary_row[2] == "https://example.com/poster.jpg"
-        assert primary_row[3] is None
-        assert primary_row[4] == 0
-        assert primary_row[5] is True
-        assert primary_row[6] is None
-        assert primary_row[7] is None
-        assert primary_row[8] is None
-
-    def test_upload_poster_persists_additional_media_row(
-        self,
-        client_with_mocked_auth: TestClient,
-        mock_db_pool: MagicMock,
-        mock_processor: MagicMock,
-        valid_image_bytes: bytes,
-    ) -> None:
-        """Persists canonical additional media rows with configured ordering."""
-        mock_processor.process_image = AsyncMock(
-            return_value=MockProcessingResult(
-                accepted=True,
-                poster_id="poster-123",
-                poster_url="https://example.com/poster.jpg",
-            )
-        )
-        mock_processor.storage_backend.store_file = MagicMock(
-            return_value="https://example.com/extra-media.jpg"
-        )
-
-        response = client_with_mocked_auth.post(
-            "/api/v1/upload",
-            files=[
-                ("file", ("test.jpg", valid_image_bytes, "image/jpeg")),
-                ("media_files", ("extra.jpg", valid_image_bytes, "image/jpeg")),
-            ],
-            data={"media_types": '["image"]', "media_order": "[5]"},
-            headers={"Authorization": "Bearer valid-token"},
-        )
-
-        assert response.status_code == HTTPStatus.OK
-        conn = mock_db_pool.acquire.return_value.__aenter__.return_value
-        assert conn.executemany.await_count == 1
-        _, rows = conn.executemany.await_args.args
-        expected_media_rows = 2
-        additional_media_sort_order = 5
-
-        assert len(rows) == expected_media_rows
-        primary_row, additional_row = rows
-        assert primary_row[4] == 0
-        assert primary_row[5] is True
-        assert additional_row[1] == "image"
-        assert additional_row[2] == "https://example.com/extra-media.jpg"
-        assert additional_row[4] == additional_media_sort_order
-        assert additional_row[5] is False
-
-    def test_upload_poster_missing_auth_header(
-        self, client_no_auth_override: TestClient, valid_image_bytes: bytes
-    ) -> None:
-        """Returns 401 when no Authorization header."""
-        response = client_no_auth_override.post(
-            "/api/v1/upload",
-            files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
-        )
-
-        # Should get 401 for missing auth
-        assert response.status_code == HTTPStatus.UNAUTHORIZED
-
-    def test_upload_poster_invalid_token(
-        self, client_no_auth_override: TestClient, valid_image_bytes: bytes
-    ) -> None:
-        """Returns 401 when JWT token is invalid."""
-        response = client_no_auth_override.post(
-            "/api/v1/upload",
-            files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
-            headers={"Authorization": "Bearer invalid-token"},
-        )
-
-        assert response.status_code == HTTPStatus.UNAUTHORIZED
-
-    def test_upload_poster_accepts_mcp_token(
-        self,
-        client_no_auth_override: TestClient,
-        mock_processor: MagicMock,
-        monkeypatch: pytest.MonkeyPatch,
-        valid_image_bytes: bytes,
-    ) -> None:
-        """Accepts lp_mcp bearer tokens on the upload route."""
-        from local_pulse.ingestion.core.upload_service import _EnrichmentOutcome
-        from local_pulse.shared.settings import settings
-
-        mock_processor.process_image = AsyncMock(return_value=MockProcessingResult())
-        monkeypatch.setattr(settings, "upload_allowed_emails", "mcp@example.com")
-
-        with (
-            patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
-            patch(
-                "local_pulse.ingestion.core.upload_service._poll_enrichment_if_local_mode",
-                new=AsyncMock(
-                    return_value=_EnrichmentOutcome(
-                        event_title="Test Event", venue_name="Test Venue"
-                    )
-                ),
-            ),
-            patch(
-                "local_pulse.ingestion.api.auth.get_cli_token_settings",
-                lambda: SimpleNamespace(write_scope="write"),
-            ),
-            patch(
-                "local_pulse.ingestion.api.auth.authenticate_cli_bearer_token",
-                new=AsyncMock(return_value=SimpleNamespace(user_email="mcp@example.com")),
-            ),
-        ):
-            response = client_no_auth_override.post(
-                "/api/v1/upload",
-                files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
-                headers={
-                    "Authorization": "Bearer lp_cli_00000000-0000-0000-0000-000000000001_secret"
-                },
-            )
-
-        assert response.status_code == HTTPStatus.OK
-
-    def test_upload_poster_no_account_quota_gate(
-        self,
-        client_with_mocked_auth: TestClient,
-        mock_processor: MagicMock,
-        valid_image_bytes: bytes,
-    ) -> None:
-        """Uploads are no longer blocked by per-account quota checks."""
-        from local_pulse.ingestion.core.upload_service import _EnrichmentOutcome
-
-        mock_processor.process_image = AsyncMock(return_value=MockProcessingResult())
-
-        with (
-            patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
-            patch(
-                "local_pulse.ingestion.core.upload_service._poll_enrichment_if_local_mode",
-                new=AsyncMock(
-                    return_value=_EnrichmentOutcome(
-                        event_title="Test Event", venue_name="Test Venue"
-                    )
-                ),
-            ),
-        ):
-            response = client_with_mocked_auth.post(
-                "/api/v1/upload",
-                files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
-                headers={"Authorization": "Bearer valid-token"},
-            )
-
-        assert response.status_code == HTTPStatus.OK
-        assert response.json()["accepted"] is True
-        mock_processor.process_image.assert_called_once()
-
-    def test_upload_poster_invalid_image_type(self, client_with_mocked_auth: TestClient) -> None:
-        """Returns 400 for non-image files."""
-        response = client_with_mocked_auth.post(
-            "/api/v1/upload",
-            files={"file": ("test.txt", b"not an image", "text/plain")},
-            headers={"Authorization": "Bearer valid-token"},
-        )
-
-        assert response.status_code == HTTPStatus.BAD_REQUEST
-        detail = response.json()["detail"].lower()
-        assert "not allowed" in detail or "extension" in detail or "type" in detail
-
-    def test_upload_poster_file_too_large(self, client_with_mocked_auth: TestClient) -> None:
-        """Returns 400 for files > 20MB."""
-        # Create a file that's too large (>20MB)
-        large_content = b"x" * (21 * 1024 * 1024)
-
-        response = client_with_mocked_auth.post(
-            "/api/v1/upload",
-            files={"file": ("large.jpg", large_content, "image/jpeg")},
-            headers={"Authorization": "Bearer valid-token"},
-        )
-
-        assert response.status_code == HTTPStatus.BAD_REQUEST
-        detail = response.json()["detail"].lower()
-        assert "large" in detail or "size" in detail
-
-    def test_upload_poster_corrupt_image(self, client_with_mocked_auth: TestClient) -> None:
-        """Returns 400 for invalid image content."""
-        # Valid extension but corrupt content
-        corrupt_content = b"not a valid image file content"
-
-        response = client_with_mocked_auth.post(
-            "/api/v1/upload",
-            files={"file": ("corrupt.jpg", corrupt_content, "image/jpeg")},
-            headers={"Authorization": "Bearer valid-token"},
-        )
-
-        assert response.status_code == HTTPStatus.BAD_REQUEST
-        detail = response.json()["detail"].lower()
-        assert "image" in detail or "small" in detail or "valid" in detail
-
-    def test_upload_poster_invalid_json_urls(
-        self, client_with_mocked_auth: TestClient, valid_image_bytes: bytes
-    ) -> None:
-        """Returns 400 for malformed user_provided_urls."""
-        response = client_with_mocked_auth.post(
-            "/api/v1/upload",
-            files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
-            data={"user_provided_urls": "not valid json"},
-            headers={"Authorization": "Bearer valid-token"},
-        )
-
-        assert response.status_code == HTTPStatus.BAD_REQUEST
-        assert "json" in response.json()["detail"].lower()
-
-    def test_upload_poster_rejects_mismatched_media_types(
-        self, client_with_mocked_auth: TestClient, valid_image_bytes: bytes
-    ) -> None:
-        """Returns 400 when media_types does not match the number of extra media files."""
-        response = client_with_mocked_auth.post(
-            "/api/v1/upload",
-            files=[
-                ("file", ("test.jpg", valid_image_bytes, "image/jpeg")),
-                ("media_files", ("extra.jpg", valid_image_bytes, "image/jpeg")),
-            ],
-            data={"media_types": '["image","video"]'},
-            headers={"Authorization": "Bearer valid-token"},
-        )
-
-        assert response.status_code == HTTPStatus.BAD_REQUEST
-        assert "media_types length mismatch" in response.json()["detail"]
-
-    def test_upload_poster_rejects_negative_primary_sort_order(
-        self, client_with_mocked_auth: TestClient, valid_image_bytes: bytes
-    ) -> None:
-        """Returns 400 when primary_sort_order is negative."""
-        response = client_with_mocked_auth.post(
-            "/api/v1/upload",
-            files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
-            data={"primary_sort_order": "-1"},
-            headers={"Authorization": "Bearer valid-token"},
-        )
-
-        assert response.status_code == HTTPStatus.BAD_REQUEST
-        assert response.json()["detail"] == "primary_sort_order must be >= 0"
-
-    def test_upload_poster_pipeline_failure(
-        self,
-        client_with_mocked_auth: TestClient,
-        mock_processor: MagicMock,
-        valid_image_bytes: bytes,
-    ) -> None:
-        """Returns 500 when processing pipeline fails."""
-        mock_processor.process_image = AsyncMock(side_effect=Exception("Pipeline crashed"))
-
-        response = client_with_mocked_auth.post(
-            "/api/v1/upload",
-            files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
-            headers={"Authorization": "Bearer valid-token"},
-        )
-
-        assert response.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
-        assert "pipeline" in response.json()["detail"].lower()
-
-    @pytest.mark.asyncio
-    async def test_upload_poster_local_mode_polls_enrichment(self) -> None:
-        """Polls for completion in LOCAL_MODE."""
-        from local_pulse.ingestion.core.upload_service import _poll_enrichment_if_local_mode
-
-        from local_pulse.ingestion.api.enrichment_poller import EnrichmentResult
-
-        mock_enrichment_result = EnrichmentResult(
-            completed=True,
-            event_title="Polled Title",
-            venue_name="Polled Venue",
-            wait_time=2.0,
-        )
-
-        mock_wait = AsyncMock(return_value=mock_enrichment_result)
-
-        with (
-            patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
-            patch(
-                "local_pulse.ingestion.core.upload_service.get_database_pool",
-                new_callable=AsyncMock,
-            ),
-            patch(
-                "local_pulse.ingestion.core.upload_service.wait_for_enrichment",
-                new=mock_wait,
-            ),
-        ):
-            result = await _poll_enrichment_if_local_mode(
-                poster_id="test-id",
-                event_title="Original",
-                venue_name="Original",
-            )
-
-            assert result.event_title == "Polled Title"
-            assert result.venue_name == "Polled Venue"
-            mock_wait.assert_called_once()
-
-    def test_upload_poster_returns_enrichment_result_in_local_mode(
-        self,
-        client_with_mocked_auth: TestClient,
-        mock_processor: MagicMock,
-        valid_image_bytes: bytes,
-    ) -> None:
-        """Upload endpoint returns enriched title/venue when LOCAL_MODE is enabled."""
-        mock_processor.process_image = AsyncMock(
-            return_value=MockProcessingResult(
-                accepted=True,
-                poster_id="poster-123",
-                event_title="Original Title",
-                venue_name="Original Venue",
-            )
-        )
-
-        from local_pulse.ingestion.api.enrichment_poller import EnrichmentResult
-
-        mock_enrichment_result = EnrichmentResult(
-            completed=True,
-            event_title="Enriched Title",
-            venue_name="Enriched Venue",
-            wait_time=1.0,
-        )
-
-        with (
-            patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
-            patch(
-                "local_pulse.ingestion.core.upload_service.get_database_pool",
-                new_callable=AsyncMock,
-            ),
-            patch(
-                "local_pulse.ingestion.core.upload_service.wait_for_enrichment",
-                new_callable=AsyncMock,
-                return_value=mock_enrichment_result,
-            ),
-        ):
-            response = client_with_mocked_auth.post(
-                "/api/v1/upload",
-                files={"file": ("test.jpg", valid_image_bytes, "image/jpeg")},
-                headers={"Authorization": "Bearer valid-token"},
-            )
-
-        assert response.status_code == HTTPStatus.OK
-        payload = response.json()
-        assert payload["event_title"] == "Enriched Title"
-        assert payload["venue_name"] == "Enriched Venue"
 
 
 class TestRunStatus:

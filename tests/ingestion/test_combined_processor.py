@@ -35,9 +35,6 @@ def processor(mock_config: SimpleNamespace, mock_storage_backend: MagicMock) -> 
     poster_repository.get_public_url = AsyncMock()
     poster_repository.mark_failed = AsyncMock()
 
-    enrichment_trigger = MagicMock()
-    enrichment_trigger.trigger = AsyncMock()
-
     return CombinedProcessor(
         db_pool=MagicMock(),
         config=mock_config,
@@ -45,7 +42,6 @@ def processor(mock_config: SimpleNamespace, mock_storage_backend: MagicMock) -> 
         structured_dedupe_service=structured_dedupe_service,
         storage_writer=storage_writer,
         poster_repository=poster_repository,
-        enrichment_trigger=enrichment_trigger,
     )
 
 
@@ -61,7 +57,6 @@ async def test_process_image_success(processor: CombinedProcessor, tmp_path) -> 
         is_new=True,
         should_skip_enrichment=False,
     )
-    processor.enrichment_trigger.trigger.return_value = True
 
     result = await processor.process_image(str(image_path))
 
@@ -108,30 +103,6 @@ async def test_process_image_returns_existing_on_structured_duplicate(
 
 
 @pytest.mark.asyncio
-async def test_process_image_enrichment_failure_deletes_poster(
-    processor: CombinedProcessor, tmp_path
-) -> None:
-    image_path = tmp_path / "poster.jpg"
-    image_path.write_bytes(b"fake")
-
-    processor.storage_writer.store.return_value = "https://storage.example.com/poster.jpg"
-    processor.poster_repository.insert_poster.return_value = InsertPosterResult(
-        poster_id="poster-123",
-        status="pending",
-        is_new=True,
-        should_skip_enrichment=False,
-    )
-    processor.enrichment_trigger.trigger.return_value = False
-
-    result = await processor.process_image(str(image_path))
-
-    assert result.accepted is False
-    assert "enrichment failed" in result.message.lower()
-    assert processor.poster_repository.mark_failed.called
-    assert processor.storage_backend.delete_file.called
-
-
-@pytest.mark.asyncio
 async def test_process_image_skips_enrichment_on_hash_duplicate(
     processor: CombinedProcessor, tmp_path
 ) -> None:
@@ -152,4 +123,3 @@ async def test_process_image_skips_enrichment_on_hash_duplicate(
     assert result.accepted is True
     assert result.is_duplicate is True
     assert result.poster_id == "poster-123"
-    processor.enrichment_trigger.trigger.assert_not_called()

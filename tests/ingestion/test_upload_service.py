@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from local_pulse.ingestion.core.types import UploadCommand, UploadResult, ValidatedMedia
-from local_pulse.ingestion.core.upload_service import UploadService, _EnrichmentOutcome
+from local_pulse.ingestion.core.upload_service import UploadService
 
 
 # =============================================================================
@@ -31,7 +31,6 @@ class MockProcessingResult:
     venue_name: str | None = "Mock Venue"
     is_duplicate: bool = False
     duplicate_similarity: float | None = None
-    vision_completed: bool = True
     message: str = "Poster accepted"
 
 
@@ -242,32 +241,6 @@ class TestUploadServiceExecute:
         conn.executemany.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_enrichment_polling_in_local_mode(self) -> None:
-        """LOCAL_MODE triggers enrichment polling and returns enriched values."""
-        service = _make_service()
-
-        with (
-            patch.dict(os.environ, {"LOCAL_MODE": "true"}, clear=False),
-            patch(
-                "local_pulse.ingestion.core.upload_service._temp_file_context",
-                new=dummy_temp_context,
-            ),
-            patch(
-                "local_pulse.ingestion.core.upload_service._poll_enrichment_if_local_mode",
-                new=AsyncMock(
-                    return_value=_EnrichmentOutcome(
-                        event_title="Enriched Title",
-                        venue_name="Enriched Venue",
-                    )
-                ),
-            ),
-        ):
-            result = await service.execute(_make_command())
-
-        assert result.event_title == "Enriched Title"
-        assert result.venue_name == "Enriched Venue"
-
-    @pytest.mark.asyncio
     async def test_propagates_exception_on_processing_failure(self) -> None:
         """Raises RuntimeError when processor.process_image crashes."""
         processor = MagicMock()
@@ -308,10 +281,6 @@ class TestUploadServiceDraftHandling:
             patch(
                 "local_pulse.ingestion.core.upload_service._mark_draft_status",
                 new=mark_draft,
-            ),
-            patch(
-                "local_pulse.ingestion.core.upload_service._is_poster_ready",
-                new=AsyncMock(return_value=False),
             ),
         ):
             await service.execute(
@@ -406,7 +375,6 @@ class TestUploadCommandConstruction:
             venue_name="Venue",
             is_duplicate=False,
             processing_time=1.23,
-            vision_completed=True,
             message="ok",
         )
 

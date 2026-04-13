@@ -15,7 +15,6 @@ from local_pulse.shared.config.domains import (
     AnalyticsDomain,
     AuthDomain,
     DedupeDomain,
-    EnrichmentDomain,
     ExternalApiDomain,
     LocaleDomain,
     MediaDomain,
@@ -47,9 +46,6 @@ DEFAULT_INGESTION_API_URL = "http://localhost:8001"
 # External API base URLs.
 DEFAULT_GOOGLE_PLACES_API_URL = "https://places.googleapis.com/v1/places:searchText"
 DEFAULT_GOOGLE_PLACES_AUTOCOMPLETE_API_URL = "https://places.googleapis.com/v1/places:autocomplete"
-DEFAULT_OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions"
-DEFAULT_OPENROUTER_ANALYTICS_BASE_URL = "https://openrouter.ai/api/v1"
-DEFAULT_OPENROUTER_ANALYTICS_DAYS = 30
 DEFAULT_SENTRY_API_BASE_URL = "https://sentry.io/api/0"
 DEFAULT_SOUNDCLOUD_WEB_BASE_URL = "https://soundcloud.com"
 DEFAULT_SOUNDCLOUD_API_BASE_URL = "https://api.soundcloud.com"
@@ -96,27 +92,9 @@ DEFAULT_DEDUP_STRONG_MATCH_THRESHOLD = 0.82
 DEFAULT_DEDUP_MAX_CANDIDATES = 25
 DEFAULT_DEDUP_DATE_WINDOW_HOURS = 48
 
-# Enrichment defaults.
-DEFAULT_TEXT_MODEL = "google/gemini-3.1-flash-lite-preview"
+# Model defaults.
 DEFAULT_MULTIMODAL_MODEL = "google/gemini-3.1-flash-lite-preview"
-DEFAULT_SCRAPER_MODEL = "google/gemini-3.1-flash-lite-preview"
-DEFAULT_MATCHER_MODEL = "google/gemini-3.1-flash-lite-preview"
-DEFAULT_BATCH_SIZE = 40
-DEFAULT_POLLING_INTERVAL_SECONDS = 60
-DEFAULT_SOUNDCLOUD_TIMEOUT_SECONDS = 15
-DEFAULT_COPYWRITER_MAX_TOKENS = 3000
-DEFAULT_SCRAPER_MAX_TOKENS = 1200
-DEFAULT_ORGANIZER_AGENT_MAX_TOKENS = 2500
-DEFAULT_WIKIPEDIA_TIMEOUT_SECONDS = 6.0
-DEFAULT_WEBSITE_METADATA_TIMEOUT_SECONDS = 6.0
 
-# OpenRouter retry defaults.
-DEFAULT_OPENROUTER_MAX_RETRIES = 2
-DEFAULT_OPENROUTER_RETRY_BACKOFF_BASE_SECONDS = 0.5
-DEFAULT_OPENROUTER_RETRY_BACKOFF_MAX_SECONDS = 4.0
-
-DEFAULT_ENRICHMENT_POLL_INTERVAL_SECONDS = 0.5
-DEFAULT_ENRICHMENT_TIMEOUT_SECONDS = 60.0
 DEFAULT_INGESTION_PATH_PREFIX = "/ingestion"
 
 # Other defaults.
@@ -189,15 +167,6 @@ class Settings(BaseSettings):
     sentry_release: str | None = Field(
         default=None,
         description="Optional release tag for Sentry grouping.",
-    )
-    publish_v2_enabled: bool = Field(
-        default=False,
-        description=(
-            "When true, /api/drafts/{id}/publish runs PublishService "
-            "(text moderation + NSFW image check + structured insert). "
-            "When false, falls back to the legacy multipart upload path."
-        ),
-        validation_alias=AliasChoices("PUBLISH_V2_ENABLED", "PUBLISH_DIRECT_JSON_ENABLED"),
     )
     safety_timeout_seconds: float = Field(
         default=5.0,
@@ -389,10 +358,6 @@ class Settings(BaseSettings):
         DEFAULT_GOOGLE_PLACES_AUTOCOMPLETE_API_URL,
         description="Google Places autocomplete API endpoint.",
     )
-    openrouter_api_url: str = Field(
-        DEFAULT_OPENROUTER_API_URL,
-        description="OpenRouter chat completions endpoint.",
-    )
     ecb_fx_rates_url: str = Field(
         DEFAULT_ECB_FX_RATES_URL,
         validation_alias="ECB_FX_RATES_URL",
@@ -499,154 +464,18 @@ class Settings(BaseSettings):
         description="PostgreSQL connection string.",
     )
     # ---------------------------------------------------------------------
-    # Enrichment configuration
+    # Model defaults
     # ---------------------------------------------------------------------
 
-    enrichment_poll_interval_seconds: float = Field(
-        DEFAULT_ENRICHMENT_POLL_INTERVAL_SECONDS,
-        description="Enrichment poll interval in seconds (>0).",
-        gt=0,
-        validation_alias="ENRICHMENT_POLL_INTERVAL",
-    )
-    enrichment_timeout_seconds: float = Field(
-        DEFAULT_ENRICHMENT_TIMEOUT_SECONDS,
-        description="Enrichment poll timeout in seconds (>0).",
-        gt=0,
-        validation_alias="ENRICHMENT_TIMEOUT",
-    )
-
-    # ---------------------------------------------------------------------
-    # Models / enrichment configuration
-    # ---------------------------------------------------------------------
-
-    openrouter_api_key: str | None = Field(
-        default_factory=lambda: get_secret("OPENROUTER_API_KEY"),
-        description="OpenRouter API key for LLM calls.",
-    )
-    openrouter_analytics_api_key: str | None = Field(
-        None,
-        description=("OpenRouter provisioning key for activity API (OPENROUTER_PROVISIONING_KEY)."),
-        validation_alias="OPENROUTER_PROVISIONING_KEY",
-    )
-    openrouter_analytics_base_url: str = Field(
-        DEFAULT_OPENROUTER_ANALYTICS_BASE_URL,
-        description="OpenRouter analytics API base URL.",
-        validation_alias=AliasChoices("OPENROUTER_ANALYTICS_BASE_URL", "OPENROUTER_ACTIVITY_URL"),
-    )
-    openrouter_analytics_days: int = Field(
-        DEFAULT_OPENROUTER_ANALYTICS_DAYS,
-        ge=1,
-        le=30,
-        description="Days of OpenRouter activity to ingest (max 30).",
-        validation_alias=AliasChoices("OPENROUTER_ANALYTICS_DAYS", "OPENROUTER_ACTIVITY_DAYS"),
-    )
-    text_model: str | None = Field(
-        default_factory=lambda: get_secret("TEXT_MODEL") or DEFAULT_TEXT_MODEL,
-        description="Text model for synthesis/compilation.",
-    )
-    scraper_model: str | None = Field(
-        default_factory=lambda: get_secret("SCRAPER_MODEL") or DEFAULT_SCRAPER_MODEL,
-        description="Cheap model for scraper consolidation.",
-    )
-    matcher_model: str | None = Field(
-        default_factory=lambda: get_secret("MATCHER_MODEL")
-        or get_secret("SELECTOR_MODEL")
-        or DEFAULT_MATCHER_MODEL,
-        description="Optional model for provider candidate selection experiments.",
-    )
     multimodal_model: str | None = Field(
         default_factory=lambda: get_secret("MULTIMODAL_MODEL") or DEFAULT_MULTIMODAL_MODEL,
-        description="Organizer agent model for poster analysis.",
+        description="Default multimodal model identifier (used as poster metadata).",
         validation_alias=AliasChoices("MULTIMODAL_MODEL", "VISION_MODEL"),
-    )
-    copywriter_max_tokens: int = Field(
-        DEFAULT_COPYWRITER_MAX_TOKENS,
-        description="Max output tokens for copywriter LLM calls (>=1).",
-        ge=1,
-        # COMPILER_MAX_TOKENS / MAX_COMPILER_TOKENS: legacy aliases, remove after env vars are migrated
-        validation_alias=AliasChoices(
-            "COPYWRITER_MAX_TOKENS",
-            "COMPILER_MAX_TOKENS",
-            "MAX_COMPILER_TOKENS",
-        ),
-    )
-    scraper_max_tokens: int = Field(
-        DEFAULT_SCRAPER_MAX_TOKENS,
-        description="Max output tokens for scraper consolidation LLM calls (>=1).",
-        ge=1,
-        validation_alias=AliasChoices("SCRAPER_MAX_TOKENS", "MAX_SCRAPER_TOKENS"),
-    )
-    organizer_agent_max_tokens: int = Field(
-        DEFAULT_ORGANIZER_AGENT_MAX_TOKENS,
-        description="Max output tokens for organizer agent LLM calls (>=1).",
-        ge=1,
-        validation_alias=AliasChoices(
-            "ORGANIZER_AGENT_MAX_TOKENS", "VISION_MAX_TOKENS", "MAX_VISION_TOKENS"
-        ),
-    )
-    openrouter_max_retries: int = Field(
-        DEFAULT_OPENROUTER_MAX_RETRIES,
-        description="Max retries for OpenRouter API calls (>=0).",
-        ge=0,
-        validation_alias=AliasChoices("OPENROUTER_MAX_RETRIES", "MAX_OPENROUTER_RETRIES"),
-    )
-    openrouter_retry_backoff_base_seconds: float = Field(
-        DEFAULT_OPENROUTER_RETRY_BACKOFF_BASE_SECONDS,
-        description="Base backoff seconds for OpenRouter retries (>=0).",
-        ge=0,
-        validation_alias=AliasChoices(
-            "OPENROUTER_RETRY_BACKOFF_BASE_SECONDS", "OPENROUTER_RETRY_BACKOFF_BASE"
-        ),
-    )
-    openrouter_retry_backoff_max_seconds: float = Field(
-        DEFAULT_OPENROUTER_RETRY_BACKOFF_MAX_SECONDS,
-        description="Max backoff seconds for OpenRouter retries (>=0).",
-        ge=0,
-        validation_alias=AliasChoices(
-            "OPENROUTER_RETRY_BACKOFF_MAX_SECONDS", "OPENROUTER_RETRY_BACKOFF_MAX"
-        ),
     )
     google_places_api_key: str | None = Field(
         default_factory=lambda: get_secret("GOOGLE_PLACES_API_KEY"),
         description="Google Places API key for venue enrichment.",
     )
-    soundcloud_client_id: str | None = Field(
-        default_factory=lambda: get_secret("SOUNDCLOUD_CLIENT_ID"),
-        description="SoundCloud API client ID for artist enrichment.",
-    )
-    soundcloud_client_secret: str | None = Field(
-        default_factory=lambda: get_secret("SOUNDCLOUD_CLIENT_SECRET"),
-        description="SoundCloud API client secret for artist enrichment.",
-    )
-    soundcloud_timeout_seconds: int = Field(
-        DEFAULT_SOUNDCLOUD_TIMEOUT_SECONDS,
-        description="SoundCloud API timeout in seconds (>0).",
-        gt=0,
-    )
-    website_metadata_timeout_seconds: float = Field(
-        DEFAULT_WEBSITE_METADATA_TIMEOUT_SECONDS,
-        description="Website metadata request timeout in seconds (>0).",
-        gt=0,
-        validation_alias="WEBSITE_METADATA_TIMEOUT_SECONDS",
-    )
-    wikipedia_timeout_seconds: float = Field(
-        DEFAULT_WIKIPEDIA_TIMEOUT_SECONDS,
-        description="Wikipedia summary request timeout in seconds (>0).",
-        gt=0,
-        validation_alias="WIKIPEDIA_TIMEOUT_SECONDS",
-    )
-    batch_size: int = Field(
-        DEFAULT_BATCH_SIZE,
-        description="Batch size for enrichment pipelines (>=1).",
-        ge=1,
-    )
-    polling_interval_seconds: int = Field(
-        DEFAULT_POLLING_INTERVAL_SECONDS,
-        description="Polling interval for enrichment workers in seconds (>0).",
-        gt=0,
-        validation_alias="POLLING_INTERVAL",
-    )
-
     # ---------------------------------------------------------------------
     # Structured dedupe parameters
     # ---------------------------------------------------------------------
@@ -907,7 +736,7 @@ class Settings(BaseSettings):
             external_apis=ExternalApiDomain(
                 google_places_api_url=self.google_places_api_url,
                 google_places_autocomplete_api_url=self.google_places_autocomplete_api_url,
-                openrouter_api_url=self.openrouter_api_url,
+                google_places_api_key=self.google_places_api_key,
                 ecb_fx_rates_url=self.ecb_fx_rates_url,
                 soundcloud_web_base_url=self.soundcloud_web_base_url,
                 soundcloud_api_base_url=self.soundcloud_api_base_url,
@@ -928,30 +757,6 @@ class Settings(BaseSettings):
                 r2_bucket_name=self.r2_bucket_name,
                 r2_public_url=self.r2_public_url,
                 poster_cdn_public_url=self.poster_cdn_public_url,
-            ),
-            enrichment=EnrichmentDomain(
-                openrouter_api_key=self.openrouter_api_key,
-                openrouter_analytics_api_key=self.openrouter_analytics_api_key,
-                openrouter_analytics_base_url=self.openrouter_analytics_base_url,
-                openrouter_analytics_days=self.openrouter_analytics_days,
-                text_model=self.text_model,
-                scraper_model=self.scraper_model,
-                matcher_model=self.matcher_model,
-                multimodal_model=self.multimodal_model,
-                copywriter_max_tokens=self.copywriter_max_tokens,
-                scraper_max_tokens=self.scraper_max_tokens,
-                organizer_agent_max_tokens=self.organizer_agent_max_tokens,
-                openrouter_max_retries=self.openrouter_max_retries,
-                openrouter_retry_backoff_base_seconds=self.openrouter_retry_backoff_base_seconds,
-                openrouter_retry_backoff_max_seconds=self.openrouter_retry_backoff_max_seconds,
-                google_places_api_key=self.google_places_api_key,
-                soundcloud_client_id=self.soundcloud_client_id,
-                soundcloud_client_secret=self.soundcloud_client_secret,
-                soundcloud_timeout_seconds=self.soundcloud_timeout_seconds,
-                website_metadata_timeout_seconds=self.website_metadata_timeout_seconds,
-                wikipedia_timeout_seconds=self.wikipedia_timeout_seconds,
-                batch_size=self.batch_size,
-                polling_interval_seconds=self.polling_interval_seconds,
             ),
             dedupe=DedupeDomain(
                 dedup_strong_match_threshold=self.dedup_strong_match_threshold,

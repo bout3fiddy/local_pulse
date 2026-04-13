@@ -7,10 +7,10 @@
 
 ## Guardrails
 
-- `PublishService` (`core/publish_service.py`) is the only writer for new events. It runs synchronously inside `POST /api/drafts/{id}/publish` (gated by `settings.publish_v2_enabled`, on by default in Phase 4+). Pipeline: validate `EventDraftData` → normalize tags → `StructuredDedupeService` → upsert posters/events/poster_media → build search_blob → return canonical event URL.
+- `PublishService` (`core/publish_service.py`) is the only writer for new events. It runs synchronously inside `POST /api/drafts/{id}/publish`. Pipeline: validate `EventDraftData` → normalize tags → `StructuredDedupeService` → upsert posters/events/poster_media → build search_blob → return canonical event URL.
 - Safety moderation (text + NSFW image) was removed. It will be re-implemented properly in a future iteration.
 - Tags are free entry. `shared/tag_normalizer.py` lowercases, slugifies, and dedupes them; the result lands in `events.tags TEXT[]`. Do not reintroduce `genre_tags`/`vibe_tags`/`type_tags` columns.
-- The legacy `POST /api/v1/upload` multipart route returns 410 Gone when `publish_v2_enabled` is on. The route is preserved only for the test mode where the flag is off; do not add new functionality to it.
+- `POST /api/v1/upload` is permanently retired (410 Gone). All new event creation goes through the drafts API.
 - Draft state machine is `uploading → ready | failed`. There is no `processing` state in new code; legacy rows were swept by Migration 3.
 - Reuse shared validators (`validate_image_upload`, `validate_video_upload`) and storage key validation (`validate_destination_key`) instead of duplicating boundary logic.
 - Keep dedupe metadata-first and do not introduce embedding-runtime or model-service dependencies back into ingestion paths.

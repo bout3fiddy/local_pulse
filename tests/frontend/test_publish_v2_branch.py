@@ -1,12 +1,6 @@
-"""Tests for the Phase 1 publish_v2 branch in draft_routes.
-
-These confirm the route correctly delegates to ``PublishService`` when the
-``publish_v2_enabled`` flag is on, while leaving the legacy path unchanged
-when it is off.
-"""
+"""Tests for publish route calling PublishService."""
 
 import os
-from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -31,35 +25,8 @@ def _user() -> dict[str, str]:
 
 
 @pytest.mark.asyncio
-async def test_publish_draft_returns_legacy_payload_when_flag_off() -> None:
-    """When the v2 flag is off, we keep using the existing pipeline-based path."""
-    draft_id = uuid4()
-    poster_id = "poster-legacy"
-    conn = AsyncMock()
-    conn.fetchrow.return_value = {
-        "id": draft_id,
-        "status": "ready",
-        "metadata": {"poster_id": poster_id},
-    }
-
-    pool = MagicMock()
-    acquire_context = AsyncMock()
-    acquire_context.__aenter__.return_value = conn
-    acquire_context.__aexit__.return_value = None
-    pool.acquire.return_value = acquire_context
-
-    with (
-        patch("local_pulse.public_runtime.api.draft_routes.settings.publish_v2_enabled", False),
-        patch("local_pulse.public_runtime.api.draft_routes.db.pool", pool),
-    ):
-        result = await publish_draft(draft_id=draft_id, user=_user())
-
-    assert result == {"status": "published", "poster_id": poster_id}
-
-
-@pytest.mark.asyncio
-async def test_publish_draft_calls_publish_service_when_flag_on() -> None:
-    """When the v2 flag is on, the route delegates to PublishService."""
+async def test_publish_draft_calls_publish_service() -> None:
+    """The route delegates to PublishService."""
     draft_id = uuid4()
     fake_result = PublishResult(
         poster_id="poster-v2",
@@ -71,7 +38,6 @@ async def test_publish_draft_calls_publish_service_when_flag_on() -> None:
     fake_service.publish = AsyncMock(return_value=fake_result)
 
     with (
-        patch("local_pulse.public_runtime.api.draft_routes.settings.publish_v2_enabled", True),
         patch(
             "local_pulse.public_runtime.api.draft_routes.PublishService",
             return_value=fake_service,
@@ -92,7 +58,7 @@ async def test_publish_draft_calls_publish_service_when_flag_on() -> None:
 
 
 @pytest.mark.asyncio
-async def test_publish_draft_v2_returns_404_when_draft_missing() -> None:
+async def test_publish_draft_returns_404_when_draft_missing() -> None:
     draft_id = uuid4()
     fake_service = MagicMock()
     fake_service.publish = AsyncMock(
@@ -100,7 +66,6 @@ async def test_publish_draft_v2_returns_404_when_draft_missing() -> None:
     )
 
     with (
-        patch("local_pulse.public_runtime.api.draft_routes.settings.publish_v2_enabled", True),
         patch(
             "local_pulse.public_runtime.api.draft_routes.PublishService",
             return_value=fake_service,

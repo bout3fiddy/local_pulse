@@ -849,6 +849,7 @@ async def test_get_events_batch_limits_to_ten(monkeypatch: pytest.MonkeyPatch) -
 
     event_queries = MagicMock()
     event_queries.fetch_poster_rows_batch = AsyncMock(return_value=poster_rows[:10])
+    event_queries.fetch_entities_for_posters = AsyncMock(return_value={})
     db._event_queries = event_queries
     poster_media_repo = MagicMock()
     poster_media_repo.fetch_for_posters = AsyncMock(return_value=[])
@@ -859,7 +860,8 @@ async def test_get_events_batch_limits_to_ten(monkeypatch: pytest.MonkeyPatch) -
         "build_event_detail_from_search_blob",
         lambda poster_row,
         poster_url=None,
-        poster_media=None: {"id": poster_row["poster_id"]},
+        poster_media=None,
+        entity_rows=None: {"id": poster_row["poster_id"]},
     )
 
     results = await db.get_events_batch([str(i) for i in range(12)])
@@ -879,6 +881,7 @@ async def test_get_event_detail_uses_owner_fallback(monkeypatch: pytest.MonkeyPa
     event_queries.fetch_owner_poster_row = AsyncMock(
         return_value={"poster_id": POSTER_ID, "file_path": "p.jpg", "search_blob": {"title": "T"}}
     )
+    event_queries.fetch_entities_for_poster = AsyncMock(return_value=[])
     db._event_queries = event_queries
     poster_media_repo = MagicMock()
     poster_media_repo.fetch_for_poster = AsyncMock(return_value=[])
@@ -890,7 +893,8 @@ async def test_get_event_detail_uses_owner_fallback(monkeypatch: pytest.MonkeyPa
         "build_event_detail_from_search_blob",
         lambda poster_row,
         poster_url=None,
-        poster_media=None: {"id": poster_row["poster_id"]},
+        poster_media=None,
+        entity_rows=None: {"id": poster_row["poster_id"]},
     )
 
     result = await db.get_event_detail(POSTER_ID, owner_email=USER_EMAIL)

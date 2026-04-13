@@ -270,40 +270,6 @@ TYPE_KEYWORD_MAPPINGS: dict[EntityType, tuple[str, ...]] = {
 }
 
 
-def _legacy_keyword_label(keyword: str) -> str:
-    return keyword.upper() if len(keyword) <= KEYWORD_ABBREVIATION_MAX_LENGTH else keyword.title()
-
-
-def _collect_keywords(*entity_types: EntityType) -> set[str]:
-    keywords: set[str] = set()
-    for entity_type in entity_types:
-        keywords.update(TYPE_KEYWORD_MAPPINGS[entity_type])
-    return keywords
-
-
-def _build_legacy_venue_labels() -> tuple[str, str, str]:
-    venue_keyword = TYPE_KEYWORD_MAPPINGS[EntityType.VENUE][0]
-    return (
-        _legacy_keyword_label(venue_keyword),
-        venue_keyword,
-        venue_keyword.upper(),
-    )
-
-
-def _build_legacy_performer_labels() -> tuple[str, ...]:
-    performer_keywords = _collect_keywords(EntityType.MUSICAL_PERFORMER, EntityType.PERFORMER)
-    ordered_keywords = ("performer", "musician", "dj", "band")
-    return tuple(
-        _legacy_keyword_label(keyword)
-        for keyword in ordered_keywords
-        if keyword in performer_keywords
-    )
-
-
-VENUE_ENTITY_TYPE_LABELS = _build_legacy_venue_labels()
-PERFORMER_ENTITY_TYPE_LABELS = _build_legacy_performer_labels()
-
-
 def _track_unknown_entity_type(raw_type: str) -> None:
     _UNKNOWN_ENTITY_TYPE_TRACKER.track(raw_type)
 
@@ -369,8 +335,6 @@ class PosterResultBase:
 __all__ = [
     "EntityType",
     "TYPE_KEYWORD_MAPPINGS",
-    "VENUE_ENTITY_TYPE_LABELS",
-    "PERFORMER_ENTITY_TYPE_LABELS",
     "PosterResultBase",
     "EntityNormalizationResult",
     "UnknownEntityTypeError",

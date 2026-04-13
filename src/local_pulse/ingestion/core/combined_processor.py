@@ -11,7 +11,6 @@ from typing import Any
 import asyncpg
 
 from local_pulse.ingestion.core.duplicate_checker import DuplicateMatch
-from local_pulse.ingestion.core.enrichment_trigger import EnrichmentTrigger
 from local_pulse.ingestion.core.poster_repository import InsertPosterResult, PosterRepository
 from local_pulse.ingestion.core.storage_protocols import StorageBackendProtocol
 from local_pulse.ingestion.core.storage_registry import get_storage_backend
@@ -46,7 +45,6 @@ class CombinedProcessor:
         structured_dedupe_service: StructuredDedupeService | None = None,
         storage_writer: StorageWriter | None = None,
         poster_repository: PosterRepository | None = None,
-        enrichment_trigger: EnrichmentTrigger | None = None,
     ) -> None:
         self.db_pool = db_pool
         self.config = config
@@ -63,7 +61,6 @@ class CombinedProcessor:
         self.structured_dedupe_service = structured_dedupe_service or StructuredDedupeService(
             db_pool=db_pool
         )
-        self.enrichment_trigger = enrichment_trigger or EnrichmentTrigger(db_pool=db_pool)
 
         logger.info("Stage 1 processor initialized")
         logger.info("   Structured dedupe threshold: %s", settings.dedup_strong_match_threshold)
@@ -105,14 +102,6 @@ class CombinedProcessor:
                     persisted.insert_result.status,
                     start_time,
                 )
-
-            enrichment_failure = await self._run_enrichment_stage(
-                poster_id=persisted.poster_id,
-                stored_path=persisted.stored_path,
-                start_time=start_time,
-            )
-            if enrichment_failure is not None:
-                return enrichment_failure
 
             return self._build_success_result(
                 poster_id=persisted.poster_id,
@@ -204,23 +193,6 @@ class CombinedProcessor:
             stored_path=stored_path,
             insert_result=insert_result,
         )
-
-    async def _run_enrichment_stage(
-        self,
-        *,
-        poster_id: str,
-        stored_path: str,
-        start_time: float,
-    ) -> ProcessingResult | None:
-        if await self.enrichment_trigger.trigger(poster_id):
-            return None
-
-        await self.poster_repository.mark_failed(
-            poster_id,
-            "Enrichment failed - poster not processed",
-        )
-        await self._cleanup_failed_upload(stored_path)
-        return self._failure_result("Enrichment failed - poster not saved", start_time)
 
     def _build_success_result(
         self,

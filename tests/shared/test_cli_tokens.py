@@ -48,10 +48,9 @@ def test_parse_plaintext_token_rejects_empty_secret() -> None:
     assert str(exc_info.value) == "Invalid CLI token format"
 
 
-def test_parse_plaintext_token_accepts_legacy_prefix() -> None:
-    token_id, secret = tokens.parse_plaintext_token(_build_token(prefix="lp_mcp"))
-    assert token_id == TOKEN_ID
-    assert secret == VALID_SECRET
+def test_parse_plaintext_token_rejects_legacy_prefix() -> None:
+    with pytest.raises(tokens.CLITokenAuthError):
+        tokens.parse_plaintext_token(_build_token(prefix="lp_mcp"))
 
 
 @pytest.mark.asyncio
@@ -72,8 +71,6 @@ async def test_authenticate_cli_bearer_token_returns_principal_and_touches_usage
     pool.fetchval.assert_awaited_once()
     email_query = pool.fetchval.await_args.args[0]
     assert "user_profiles" in email_query
-    assert "user_identity_map" in email_query
-    assert "auth.users" not in email_query
 
 
 @pytest.mark.asyncio

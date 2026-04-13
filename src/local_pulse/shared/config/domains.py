@@ -51,7 +51,7 @@ class AnalyticsDomain(BaseModel):
 class ExternalApiDomain(BaseModel):
     google_places_api_url: str
     google_places_autocomplete_api_url: str
-    openrouter_api_url: str
+    google_places_api_key: str | None
     ecb_fx_rates_url: str
     soundcloud_web_base_url: str
     soundcloud_api_base_url: str
@@ -73,31 +73,6 @@ class StorageDomain(BaseModel):
     r2_bucket_name: str | None
     r2_public_url: str | None
     poster_cdn_public_url: str | None
-
-
-class EnrichmentDomain(BaseModel):
-    openrouter_api_key: str | None
-    openrouter_analytics_api_key: str | None
-    openrouter_analytics_base_url: str
-    openrouter_analytics_days: int
-    text_model: str | None
-    scraper_model: str | None
-    matcher_model: str | None
-    multimodal_model: str | None
-    copywriter_max_tokens: int
-    scraper_max_tokens: int
-    organizer_agent_max_tokens: int
-    openrouter_max_retries: int
-    openrouter_retry_backoff_base_seconds: float
-    openrouter_retry_backoff_max_seconds: float
-    google_places_api_key: str | None
-    soundcloud_client_id: str | None
-    soundcloud_client_secret: str | None
-    soundcloud_timeout_seconds: int
-    website_metadata_timeout_seconds: float
-    wikipedia_timeout_seconds: float
-    batch_size: int
-    polling_interval_seconds: int
 
 
 class DedupeDomain(BaseModel):
@@ -148,7 +123,6 @@ class SettingsDomains(BaseModel):
     analytics: AnalyticsDomain
     external_apis: ExternalApiDomain
     storage: StorageDomain
-    enrichment: EnrichmentDomain
     dedupe: DedupeDomain
     locale: LocaleDomain
     auth: AuthDomain

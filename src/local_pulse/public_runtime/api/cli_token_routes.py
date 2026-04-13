@@ -83,22 +83,8 @@ async def _resolve_auth_user_id_for_cli(
 ) -> UUID:
     user_id = _require_user_id(user)
 
-    # Resolve user by ID only (profiles then identity map).
-    # Email fallback was removed: if the UUID from the JWT doesn't match
-    # either table, the user hasn't completed sign-in properly. An email
-    # fallback could resolve to a different user's account.
     resolved = await conn.fetchval(
-        """
-        SELECT user_id FROM (
-            SELECT id AS user_id, 1 AS priority
-            FROM user_profiles WHERE id = $1
-            UNION ALL
-            SELECT legacy_user_id, 2
-            FROM user_identity_map WHERE legacy_user_id = $1
-        ) AS candidates
-        ORDER BY priority
-        LIMIT 1
-        """,
+        "SELECT id FROM user_profiles WHERE id = $1",
         user_id,
     )
 

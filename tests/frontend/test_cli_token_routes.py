@@ -100,30 +100,9 @@ async def test_resolve_auth_user_id_uses_claim_user_id_when_present(
     )
 
     assert user_id == expected
-    # Single UNION ALL query covering profiles + identity lookups
     assert len(conn.calls) == 1
     query = conn.calls[0][0]
-    assert "UNION ALL" in query
     assert "user_profiles" in query
-    assert "user_identity_map" in query
-
-
-@pytest.mark.asyncio
-async def test_resolve_auth_user_id_resolves_identity_map_user(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Users without a user_profiles row but with an identity_map entry should resolve."""
-    cli_token_routes = _import_cli_token_routes(monkeypatch)
-    claimed = UUID("00000000-0000-0000-0000-000000000000")
-    conn = _FakeConn(responses=[claimed])
-
-    user_id = await cli_token_routes._resolve_auth_user_id_for_cli(
-        conn,
-        user={"id": str(claimed), "email": "new-user@example.com"},
-    )
-
-    assert user_id == claimed
-    assert len(conn.calls) == 1
 
 
 @pytest.mark.asyncio

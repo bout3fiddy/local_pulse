@@ -41,29 +41,6 @@ def test_multimodal_model_accepts_vision_model_alias() -> None:
         assert settings.multimodal_model == "vision-alias-model"
 
 
-def test_openrouter_analytics_key_uses_provisioning_only() -> None:
-    with patch.dict(
-        os.environ,
-        {
-            "OPENROUTER_API_KEY": "or-api-key",
-            "OPENROUTER_ANALYTICS_API_KEY": "or-analytics-key",
-        },
-        clear=True,
-    ):
-        settings = get_settings()
-        assert settings.openrouter_analytics_api_key is None
-
-
-def test_openrouter_analytics_key_uses_provisioning_key() -> None:
-    with patch.dict(
-        os.environ,
-        {"OPENROUTER_PROVISIONING_KEY": "or-provisioning-key"},
-        clear=True,
-    ):
-        settings = get_settings()
-        assert settings.openrouter_analytics_api_key == "or-provisioning-key"
-
-
 def test_settings_do_not_eagerly_fetch_optional_analytics_tokens() -> None:
     requested: list[str] = []
 
@@ -76,9 +53,7 @@ def test_settings_do_not_eagerly_fetch_optional_analytics_tokens() -> None:
             settings = get_settings()
 
     assert settings.sentry_api_token == DEFAULT_SENTRY_API_TOKEN
-    assert settings.openrouter_analytics_api_key is None
     assert "SENTRY_API_TOKEN" not in requested
-    assert "OPENROUTER_PROVISIONING_KEY" not in requested
     assert "GA4_ACCESS_TOKEN" not in requested
 
 

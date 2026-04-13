@@ -12,8 +12,6 @@ from asyncpg import Pool
 from local_pulse.shared.text_utils import normalize_email
 
 CLI_TOKEN_PREFIX = "lp_cli"
-LEGACY_CLI_TOKEN_PREFIXES = ("lp_mcp",)
-SUPPORTED_CLI_TOKEN_PREFIXES = (CLI_TOKEN_PREFIX, *LEGACY_CLI_TOKEN_PREFIXES)
 BEARER_PARTS = 2
 
 
@@ -83,10 +81,9 @@ def parse_plaintext_token(token: str) -> tuple[UUID, str]:
 
 
 def is_cli_plaintext_token(token: str) -> bool:
-    """Return whether a plaintext token uses a supported CLI token prefix."""
+    """Return whether a plaintext token uses the CLI token prefix."""
 
-    stripped = token.strip()
-    return any(stripped.startswith(f"{prefix}_") for prefix in SUPPORTED_CLI_TOKEN_PREFIXES)
+    return token.strip().startswith(f"{CLI_TOKEN_PREFIX}_")
 
 
 def generate_token_secret() -> str:
@@ -107,10 +104,9 @@ def _extract_bearer_token(authorization: str | None) -> str:
 
 def _strip_supported_token_prefix(token: str) -> str:
     stripped = token.strip()
-    for prefix in SUPPORTED_CLI_TOKEN_PREFIXES:
-        prefix_with_separator = f"{prefix}_"
-        if stripped.startswith(prefix_with_separator):
-            return stripped[len(prefix_with_separator) :]
+    prefix_with_separator = f"{CLI_TOKEN_PREFIX}_"
+    if stripped.startswith(prefix_with_separator):
+        return stripped[len(prefix_with_separator) :]
     raise CLITokenAuthError("Invalid CLI token format")
 
 
@@ -216,23 +212,11 @@ async def _resolve_user_email(pool: Pool, user_id: str) -> str:
     parsed_user_id = _coerce_user_id(user_id)
     email = await pool.fetchval(
         """
-        SELECT email
-        FROM (
-            SELECT lower(trim(email)) AS email, 0 AS source_rank
-            FROM user_profiles
-            WHERE id = $1
-              AND email IS NOT NULL
-              AND btrim(email) <> ''
-
-            UNION ALL
-
-            SELECT lower(trim(email)) AS email, 1 AS source_rank
-            FROM user_identity_map
-            WHERE legacy_user_id = $1
-              AND email IS NOT NULL
-              AND btrim(email) <> ''
-        ) AS candidate_emails
-        ORDER BY source_rank
+        SELECT lower(trim(email))
+        FROM user_profiles
+        WHERE id = $1
+          AND email IS NOT NULL
+          AND btrim(email) <> ''
         LIMIT 1
         """,
         parsed_user_id,

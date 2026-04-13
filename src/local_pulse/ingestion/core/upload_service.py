@@ -23,7 +23,6 @@ from uuid import uuid4
 import aiofiles
 from asyncpg import Pool
 
-from local_pulse.ingestion.api.enrichment_poller import wait_for_enrichment
 from local_pulse.ingestion.core.combined_processor import CombinedProcessor
 from local_pulse.ingestion.core.database import get_database_pool
 from local_pulse.ingestion.core.poster_media_repository import (
@@ -40,7 +39,6 @@ from local_pulse.ingestion.core.video_processor import (
 )
 from local_pulse.shared.settings import settings
 from local_pulse.shared.status_constants import (
-    DRAFT_READY_POSTER_STATUSES,
     DRAFT_STATUS_FAILED,
     DRAFT_STATUS_PROCESSING,
     DRAFT_STATUS_READY,
@@ -356,33 +354,6 @@ async def _process_additional_media(
 # =============================================================================
 
 
-async def _poll_enrichment_if_local_mode(
-    poster_id: str, event_title: str | None, venue_name: str | None
-) -> _EnrichmentOutcome:
-    """Poll for enrichment completion in LOCAL_MODE."""
-    if not settings.local_mode:
-        return _EnrichmentOutcome(event_title=event_title, venue_name=venue_name)
-
-    db_pool = await get_database_pool()
-    enrichment_result = await wait_for_enrichment(db_pool, poster_id)
-
-    if enrichment_result.completed:
-        logger.info(
-            f"Enrichment completed for {poster_id} (waited {enrichment_result.wait_time:.1f}s)"
-        )
-        return _EnrichmentOutcome(
-            event_title=enrichment_result.event_title,
-            venue_name=enrichment_result.venue_name,
-        )
-
-    logger.warning(
-        "Enrichment timeout for %s after %.1fs",
-        poster_id,
-        settings.enrichment_timeout_seconds,
-    )
-    return _EnrichmentOutcome(event_title=event_title, venue_name=venue_name)
-
-
 async def _mark_draft_status(
     draft_id: str,
     *,
@@ -407,15 +378,6 @@ async def _mark_draft_status(
             json.dumps(metadata) if metadata is not None else None,
             draft_id,
         )
-
-
-async def _is_poster_ready(db_pool: Pool, poster_id: str) -> bool:
-    async with db_pool.acquire() as conn:
-        status = await conn.fetchval(
-            "SELECT status FROM posters WHERE poster_id = $1 LIMIT 1",
-            poster_id,
-        )
-    return status in DRAFT_READY_POSTER_STATUSES
 
 
 # =============================================================================
@@ -476,19 +438,8 @@ class UploadService:
             if all_media_items:
                 await insert_poster_media(self._db_pool, all_media_items)
 
-            # --- Enrichment polling ---
-            result = primary_outcome.result
-            enrichment = _EnrichmentOutcome(
-                event_title=result.event_title, venue_name=result.venue_name
-            )
-            if result.accepted and result.poster_id:
-                enrichment = await _poll_enrichment_if_local_mode(
-                    result.poster_id,
-                    result.event_title,
-                    result.venue_name,
-                )
-
             # --- Build upload result ---
+            result = primary_outcome.result
             event_url = (
                 f"{settings.site_url}/event/{result.poster_id}/" if result.poster_id else None
             )
@@ -499,13 +450,16 @@ class UploadService:
                 poster_url=result.poster_url,
                 event_url=event_url,
                 existing_event_url=result.existing_event_url,
-                event_title=enrichment.event_title,
-                venue_name=enrichment.venue_name,
+                event_title=result.event_title,
+                venue_name=result.venue_name,
                 is_duplicate=result.is_duplicate,
                 duplicate_similarity=result.duplicate_similarity,
                 processing_time=primary_outcome.processing_time,
-                vision_completed=result.vision_completed,
                 message=result.message,
+            )
+
+            enrichment = _EnrichmentOutcome(
+                event_title=result.event_title, venue_name=result.venue_name
             )
 
             # --- Draft status completion ---
@@ -553,9 +507,7 @@ class UploadService:
 
         draft_status = DRAFT_STATUS_FAILED
         if result.accepted:
-            draft_status = DRAFT_STATUS_PROCESSING
-            if result.poster_id and await _is_poster_ready(self._db_pool, result.poster_id):
-                draft_status = DRAFT_STATUS_READY
+            draft_status = DRAFT_STATUS_READY
 
         await _mark_draft_status(
             draft_id,

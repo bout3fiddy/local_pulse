@@ -81,7 +81,6 @@ jobs:
       contents: read
 
     env:
-      OPENROUTER_API_KEY: test-openrouter-key
       REPLICATE_API_KEY: test-replicate-key
       DATABASE_URL: postgresql://test:test@localhost:5432/test
 

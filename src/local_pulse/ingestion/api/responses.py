@@ -33,7 +33,6 @@ class UploadResponse(BaseModel):
     @param is_duplicate: Whether duplicate detected
     @param duplicate_similarity: Match score if duplicate is detected
     @param processing_time: Total processing time in seconds
-    @param vision_completed: Whether vision analysis succeeded
     @param message: Human-readable status message
     """
 
@@ -49,7 +48,6 @@ class UploadResponse(BaseModel):
     is_duplicate: bool = False
     duplicate_similarity: float | None = None
     processing_time: float = 0.0
-    vision_completed: bool = False
     message: str = ""
 
 
