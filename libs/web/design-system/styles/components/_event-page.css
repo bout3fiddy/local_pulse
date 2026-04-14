@@ -872,6 +872,66 @@
     color: rgba(139, 69, 19, 0.8);
   }
 
+  /* ---- Multi-range editor (DateTimeRangesEditor) ---- */
+  .event-page-datetime-ranges {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .event-page-datetime-range-row {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .event-page-datetime-range-row .event-page-datetime-edit-fields {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .event-page-datetime-remove-range {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    line-height: 1;
+    color: rgba(139, 69, 19, 0.4);
+    background: none;
+    border: none;
+    padding: 2px 6px;
+    cursor: pointer;
+    transition: color 0.15s ease;
+    align-self: center;
+  }
+
+  .event-page-datetime-remove-range:hover {
+    color: rgba(139, 69, 19, 0.8);
+  }
+
+  .event-page-datetime-add-range {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: rgba(139, 69, 19, 0.5);
+    background: none;
+    border: none;
+    padding: 4px 0;
+    cursor: pointer;
+    align-self: flex-start;
+    transition: color 0.15s ease;
+  }
+
+  .event-page-datetime-add-range:hover:not(:disabled) {
+    color: rgba(139, 69, 19, 0.85);
+  }
+
+  .event-page-datetime-add-range:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
   /* ---- Status flags ---- */
   .event-page-status-flags {
     display: flex;

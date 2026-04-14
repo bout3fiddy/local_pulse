@@ -3,7 +3,19 @@ import { describe, expect, it } from 'vitest';
 import DateBadge from './DateBadge';
 
 describe('DateBadge', () => {
-  it('renders a single month header bar for multi-date ranges across months (no visual gap)', () => {
+  it('renders a single primary date for a one-off event (no pip)', () => {
+    const { container } = render(() => (
+      <DateBadge datetime="2025-03-15T20:00:00Z" datetimes={null} />
+    ));
+
+    const month = container.querySelector('.date-badge-month');
+    const day = container.querySelector('.date-badge-day');
+    expect(month?.textContent).toMatch(/MAR/i);
+    expect(day?.textContent).toBe('15');
+    expect(container.querySelector('.date-badge-pip')).toBeNull();
+  });
+
+  it('always shows the primary date — never morphs into a range — for multi-date events', () => {
     const { container } = render(() => (
       <DateBadge
         datetime={null}
@@ -11,29 +23,44 @@ describe('DateBadge', () => {
       />
     ));
 
-    expect(container.querySelector('.has-multiple-dates')).not.toBeNull();
-    expect(container.querySelector('.date-badge--same-month')).toBeNull();
-
-    // One full-width red month header containing both month labels.
+    // Single month header + single day number. No range split.
     expect(container.querySelectorAll('.date-badge-month')).toHaveLength(1);
-    expect(container.querySelectorAll('.date-badge-month-label')).toHaveLength(2);
-    expect(container.querySelector('.date-badge-month-row')?.textContent).toContain('MAR');
-    expect(container.querySelector('.date-badge-month-row')?.textContent).toContain('APR');
+    expect(container.querySelectorAll('.date-badge-day')).toHaveLength(1);
+    expect(container.querySelector('.date-badge-month')?.textContent).toMatch(/MAR/i);
+    expect(container.querySelector('.date-badge-day')?.textContent).toBe('15');
 
-    // Day range renders as a single row.
-    expect(container.querySelector('.date-badge-day-range--split')).not.toBeNull();
+    // Legacy range classes must not exist anymore.
+    expect(container.querySelector('.date-badge-month-row')).toBeNull();
+    expect(container.querySelector('.date-badge-day-range')).toBeNull();
+    expect(container.querySelector('.date-badge-day-range--split')).toBeNull();
+    expect(container.querySelector('.has-multiple-dates')).toBeNull();
+    expect(container.querySelector('.date-badge--same-month')).toBeNull();
   });
 
-  it('uses a single month header for same-month ranges', () => {
+  it('surfaces a "+N" pip when extra dates exist', () => {
     const { container } = render(() => (
       <DateBadge
         datetime={null}
-        datetimes={['2025-03-01T20:00:00Z', '2025-03-12T20:00:00Z']}
+        datetimes={[
+          '2025-03-15T20:00:00Z',
+          '2025-03-16T20:00:00Z',
+          '2025-03-17T20:00:00Z',
+        ]}
       />
     ));
 
-    expect(container.querySelector('.date-badge--same-month')).not.toBeNull();
-    expect(container.querySelector('.date-badge-day-range')).not.toBeNull();
-    expect(container.querySelectorAll('.date-badge-month')).toHaveLength(1);
+    const pip = container.querySelector('.date-badge-pip');
+    expect(pip).not.toBeNull();
+    expect(pip?.textContent).toBe('+2');
+  });
+
+  it('renders the TBA variant when no dates are provided', () => {
+    const { container } = render(() => (
+      <DateBadge datetime={null} datetimes={null} showTba />
+    ));
+
+    expect(container.querySelector('.date-badge-tba')).not.toBeNull();
+    expect(container.querySelector('.date-badge-tba-label')?.textContent).toBe('TBA');
+    expect(container.querySelector('.date-badge-pip')).toBeNull();
   });
 });

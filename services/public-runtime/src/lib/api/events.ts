@@ -89,6 +89,12 @@ export interface EventPatchPayload {
   description_paragraphs?: string[];
   event_datetime?: string | null;
   event_datetimes?: string[] | null;
+  /**
+   * Canonical list of (start, stop?) occurrence tuples. Preferred over
+   * event_datetime / event_datetimes — when present the backend re-derives
+   * those legacy fields from the ranges on write.
+   */
+  event_datetime_ranges?: Array<{ start: string; stop?: string | null }> | null;
   ticketing_url?: string;
   pricing?: Record<string, unknown>;
   is_cancelled?: boolean;

@@ -42,13 +42,11 @@ import {
 import { createCitySlug } from "@/utils/eventSlug";
 import { formatPricingPayload } from "@/utils/pricing";
 import type { PricingPayload } from "@/utils/pricing";
-import {
-  formatFullDate as formatFullDateUtil,
-  formatShortDate as formatShortDateUtil,
-} from "@/utils/date";
+import { formatShortDate as formatShortDateUtil } from "@/utils/date";
 import { Header, Footer } from "@/components/layout";
 import CompassIcon from "@/components/ui/CompassIcon";
 import DateBadge from "@/components/ui/DateBadge";
+import ScheduleModule from "@/components/ui/ScheduleModule";
 import TodayBadge from "@/components/ui/TodayBadge";
 import { createTodayStatus } from "@/hooks/createTodayStatus";
 import PosterMediaGallery from "@/components/PosterMediaGallery";
@@ -60,7 +58,7 @@ import { showError, showSuccess } from "@/lib/toast/runtime";
 import { clearEventListCache } from "@/lib/cache/eventListCache";
 import { checkCanEdit } from "@/lib/api";
 import { fetchVenueAutocompleteSuggestions } from "@/utils/venueAutocomplete";
-import DateTimeRangeEditor from "@/components/editors/DateTimeRangeEditor";
+import DateTimeRangesEditor from "@/components/editors/DateTimeRangesEditor";
 import StatusFlagsEditor from "@/components/editors/StatusFlagsEditor";
 import TagEditor from "@/components/editors/TagEditor";
 import PricingEditor from "@/components/editors/PricingEditor";
@@ -68,7 +66,6 @@ import {
   normalizeRichTextParagraph,
   renderInlineMarkdown,
 } from "./eventPageRichText";
-import { formatEventTimeRange } from "./eventPageTime";
 import {
   SPOTIFY_URL_RE,
   SOUNDCLOUD_URL_RE,
@@ -85,19 +82,6 @@ import { useEventPageEditSession } from "./useEventPageEditSession";
 import { usePageTitle } from "@/hooks/usePageTitle";
 
 // ---- Date formatting (thin wrappers around utils/date) ----
-
-function formatFullDate(datetime: string | null): string | null {
-  if (!datetime) return null;
-  try {
-    return formatFullDateUtil(datetime);
-  } catch {
-    return null;
-  }
-}
-
-function formatTimeRange(datetime: string | null): string | null {
-  return formatEventTimeRange(datetime);
-}
 
 function formatShortDate(datetime: string | null): string | null {
   if (!datetime) return null;
@@ -571,10 +555,35 @@ function EventPage() {
   });
   const datetime = createMemo(() => detail()?.event.event_datetime ?? null);
   const datetimes = createMemo(() => detail()?.event.event_datetimes ?? null);
+  const detailRanges = createMemo(() => detail()?.event.event_datetime_ranges ?? null);
 
-  // Draft-aware date memos — prefer draft values when editing for instant DateBadge feedback
+  /**
+   * Canonical ranges for edit/display: prefers draft edits, falls back to API
+   * ranges, and synthesises ranges from the legacy event_datetime /
+   * event_datetimes fields so legacy events still open in the range editor.
+   */
+  const effectiveRanges = createMemo<Array<{ start: string; stop?: string | null }>>(() => {
+    const draftRanges = editSession.draft().event_datetime_ranges;
+    if (draftRanges !== undefined) return draftRanges ?? [];
+    const api = detailRanges();
+    if (api && api.length > 0) return api;
+    const dts = datetimes();
+    if (dts && dts.length > 0) return dts.map((start) => ({ start }));
+    const dt = datetime();
+    if (dt) return [{ start: dt }];
+    return [];
+  });
+
+  // Draft-aware date memos — prefer draft ranges (then legacy flat fields)
+  // when editing, for instant DateBadge feedback.
   const effectiveDatetimes = createMemo<string[] | null>(() => {
     if (!editSession.isEditing()) return datetimes();
+    const draftRanges = editSession.draft().event_datetime_ranges;
+    if (draftRanges !== undefined) {
+      return draftRanges && draftRanges.length > 0
+        ? draftRanges.map((r) => r.start).filter((s): s is string => !!s)
+        : null;
+    }
     const draftDts = editSession.draft().event_datetimes;
     if (draftDts !== undefined) return draftDts;
     const draftDt = editSession.draft().event_datetime;
@@ -583,6 +592,8 @@ function EventPage() {
   });
   const effectiveDatetime = createMemo<string | null>(() => {
     if (!editSession.isEditing()) return datetime();
+    const draftRanges = editSession.draft().event_datetime_ranges;
+    if (draftRanges !== undefined) return draftRanges?.[0]?.start ?? null;
     const draftDts = editSession.draft().event_datetimes;
     if (draftDts !== undefined) return draftDts?.[0] ?? null;
     const draftDt = editSession.draft().event_datetime;
@@ -659,8 +670,6 @@ function EventPage() {
     }
     return null;
   });
-  const fullDate = createMemo(() => formatFullDate(datetime()));
-  const timeRange = createMemo(() => formatTimeRange(datetime()));
   const aboutParagraphs = createMemo(() =>
     detail() ? extractAboutParagraphs(detail()!) : [],
   );
@@ -910,16 +919,11 @@ function EventPage() {
                           />
                         </div>
                         <div class="event-page-datetime-text">
-                          <Show when={fullDate()}>
-                            <span class="event-page-datetime-primary">
-                              {fullDate()}
-                            </span>
-                          </Show>
-                          <Show when={timeRange()}>
-                            <span class="event-page-datetime-secondary">
-                              {timeRange()}
-                            </span>
-                          </Show>
+                          <ScheduleModule
+                            ranges={detail()?.event.event_datetime_ranges ?? null}
+                            datetimeFallback={datetime()}
+                            datetimesFallback={datetimes()}
+                          />
                         </div>
                       </>
                     }
@@ -931,62 +935,13 @@ function EventPage() {
                         showTba={true}
                       />
                     </div>
-                    {(() => {
-                      const currentDatetimes = () => {
-                        const draftDts = editSession.draft().event_datetimes;
-                        if (draftDts !== undefined) return draftDts ?? [];
-                        return datetimes() ?? (datetime() ? [datetime()!] : []);
-                      };
-                      const startVal = () => currentDatetimes()[0] ?? null;
-                      const endVal = () =>
-                        currentDatetimes().length > 1
-                          ? currentDatetimes()[1]
-                          : null;
-                      const hasEnd = () => endVal() !== null;
+                    <DateTimeRangesEditor
+                      ranges={effectiveRanges}
+                      onChange={(ranges) =>
+                        editSession.updateDraft("event_datetime_ranges", ranges)
+                      }
+                    />
 
-                      const updateStart = (val: string | null) => {
-                        const end = endVal();
-                        editSession.updateDraft(
-                          "event_datetimes",
-                          val ? (end ? [val, end] : [val]) : [],
-                        );
-                      };
-                      const updateEnd = (val: string | null) => {
-                        const start = startVal();
-                        if (!start) return;
-                        editSession.updateDraft(
-                          "event_datetimes",
-                          val ? [start, val] : [start],
-                        );
-                      };
-                      const addEndDate = () => {
-                        const start = startVal();
-                        if (!start) return;
-                        editSession.updateDraft("event_datetimes", [
-                          start,
-                          start,
-                        ]);
-                      };
-                      const removeEndDate = () => {
-                        const start = startVal();
-                        editSession.updateDraft(
-                          "event_datetimes",
-                          start ? [start] : [],
-                        );
-                      };
-
-                      return (
-                        <DateTimeRangeEditor
-                          start={startVal}
-                          end={endVal}
-                          hasEnd={hasEnd}
-                          onStartChange={updateStart}
-                          onEndChange={updateEnd}
-                          onAddEnd={addEndDate}
-                          onRemoveEnd={removeEndDate}
-                        />
-                      );
-                    })()}
                   </Show>
                 </div>
 

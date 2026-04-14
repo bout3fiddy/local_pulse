@@ -21,6 +21,15 @@ export interface Entity {
 }
 
 /**
+ * A single (start, stop?) occurrence tuple. Multi-date events are multiple ranges.
+ * Mirrors src/local_pulse/ingestion/core/event_draft_data.py:DateRange.
+ */
+export interface EventDateRange {
+  start: string;
+  stop?: string | null;
+}
+
+/**
  * Event information.
  */
 export interface Event {
@@ -30,6 +39,12 @@ export interface Event {
   schedule: string[] | null;
   event_datetime: string | null;
   event_datetimes: string[] | null;
+  /**
+   * Canonical (start, stop?) occurrence list. event_datetime and event_datetimes
+   * above are derived projections (first start, all starts) that lose stop times.
+   * May be null for legacy events stored before the ranges column was populated.
+   */
+  event_datetime_ranges?: EventDateRange[] | null;
   performers: string[] | null;
   pricing: unknown;
   event_page_url: string | null;

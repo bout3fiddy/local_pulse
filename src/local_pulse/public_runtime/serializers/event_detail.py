@@ -205,6 +205,15 @@ def _build_event_from_search_blob(
     if embed_urls is not None and not isinstance(embed_urls, list):
         embed_urls = None
 
+    # Canonical event_datetime_ranges from the events row (JSONB). event_datetime /
+    # event_datetimes above are derived projections and lose stop times.
+    event_datetime_ranges = None
+    if row is not None:
+        ranges_raw = row.get("event_datetime_ranges")
+        parsed_ranges = parse_json_field(ranges_raw) if ranges_raw is not None else None
+        if isinstance(parsed_ranges, list):
+            event_datetime_ranges = parsed_ranges
+
     return Event(
         event_id=poster_id,
         title=title,
@@ -212,6 +221,7 @@ def _build_event_from_search_blob(
         schedule=None,
         event_datetime=event_datetime,
         event_datetimes=event_datetimes,
+        event_datetime_ranges=event_datetime_ranges,
         performers=_unescape_list(extract_participants(search_blob)),
         pricing=pricing_value,
         event_page_url=None,

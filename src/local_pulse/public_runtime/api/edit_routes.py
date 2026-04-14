@@ -534,7 +534,10 @@ def _build_search_blob_patches(
         blob_json_keys["pricing"] = json.dumps(patch["pricing"])
     if "tags" in patch:
         blob_json_keys["tags"] = json.dumps(patch["tags"])
-    # Keep event_datetime / event_datetimes in sync in search_blob
+    # Keep event_datetime / event_datetimes / event_datetime_ranges in sync in search_blob
+    if "event_datetime_ranges" in patch:
+        ranges = patch["event_datetime_ranges"] or []
+        blob_json_keys["event_datetime_ranges"] = json.dumps(ranges)
     if "event_datetimes" in patch:
         dts = patch["event_datetimes"] or []
         # Serialize original ISO strings for the blob (not native datetime objects)

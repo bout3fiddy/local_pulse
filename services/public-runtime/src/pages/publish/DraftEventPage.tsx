@@ -16,7 +16,7 @@ import { useCropOnAdd } from '@/hooks/useCropOnAdd';
 import { useLightbox } from '@/hooks/useLightbox';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { fetchVenueAutocompleteSuggestions } from '@/utils/venueAutocomplete';
-import DateTimeRangeEditor from '@/components/editors/DateTimeRangeEditor';
+import DateTimeRangesEditor from '@/components/editors/DateTimeRangesEditor';
 import StatusFlagsEditor from '@/components/editors/StatusFlagsEditor';
 import TagEditor from '@/components/editors/TagEditor';
 import PricingEditor from '@/components/editors/PricingEditor';
@@ -40,46 +40,12 @@ function DraftEventPage() {
 
   // ---- DateTime helpers ----
 
-  const startVal = () => {
+  /** Flat list of all range starts — drives the live badge preview (pip for N>1). */
+  const rangeStarts = () => {
     const ranges = flow.eventData.event_datetime_ranges;
-    return ranges.length > 0 ? ranges[0].start : null;
+    return ranges.map((r) => r.start).filter((s): s is string => !!s);
   };
-  const endVal = () => {
-    const ranges = flow.eventData.event_datetime_ranges;
-    return ranges.length > 0 ? (ranges[0].stop ?? null) : null;
-  };
-  const hasEnd = () => endVal() !== null;
-
-  const updateStart = (val: string | null) => {
-    const end = endVal();
-    if (!val) {
-      flow.updateEventData({ event_datetime_ranges: [] });
-      return;
-    }
-    flow.updateEventData({
-      event_datetime_ranges: [{ start: val, stop: end }],
-    });
-  };
-  const updateEnd = (val: string | null) => {
-    const start = startVal();
-    if (!start) return;
-    flow.updateEventData({
-      event_datetime_ranges: [{ start, stop: val }],
-    });
-  };
-  const addEndDate = () => {
-    const start = startVal();
-    if (!start) return;
-    flow.updateEventData({
-      event_datetime_ranges: [{ start, stop: start }],
-    });
-  };
-  const removeEndDate = () => {
-    const start = startVal();
-    flow.updateEventData({
-      event_datetime_ranges: start ? [{ start, stop: null }] : [],
-    });
-  };
+  const primaryStart = () => rangeStarts()[0] ?? null;
 
   // Primary media for poster area
   const primaryMedia = () => {
@@ -179,19 +145,14 @@ function DraftEventPage() {
               <div class="event-page-datetime-group">
                 <div class="event-page-date-badge">
                   <DateBadge
-                    datetime={startVal()}
-                    datetimes={startVal() ? [startVal()!] : null}
+                    datetime={primaryStart()}
+                    datetimes={rangeStarts().length > 0 ? rangeStarts() : null}
                     showTba={true}
                   />
                 </div>
-                <DateTimeRangeEditor
-                  start={startVal}
-                  end={endVal}
-                  hasEnd={hasEnd}
-                  onStartChange={updateStart}
-                  onEndChange={updateEnd}
-                  onAddEnd={addEndDate}
-                  onRemoveEnd={removeEndDate}
+                <DateTimeRangesEditor
+                  ranges={() => flow.eventData.event_datetime_ranges}
+                  onChange={(ranges) => flow.updateEventData({ event_datetime_ranges: ranges })}
                 />
               </div>
 

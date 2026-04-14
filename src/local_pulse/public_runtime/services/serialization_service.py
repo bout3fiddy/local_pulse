@@ -112,6 +112,7 @@ def serialize_event_detail(
         "schedule": event_detail.event.schedule,
         "event_datetime": _isoformat_or_none(event_detail.event.event_datetime),
         "event_datetimes": _isoformat_list_or_none(event_detail.event.event_datetimes),
+        "event_datetime_ranges": event_detail.event.event_datetime_ranges,
         "performers": event_detail.event.performers,
         "pricing": event_detail.event.pricing,
         "event_page_url": event_detail.event.event_page_url,

@@ -22,7 +22,6 @@ function CalHint() {
 
 function DateBadge(props: DateBadgeProps) {
   const data = createMemo(() => getDateBadgeData(props.datetime, props.datetimes));
-  const isSameMonthRange = createMemo(() => data().isMultiDate && data().isSameMonthRange);
   const isSm = () => props.size === 'sm';
   const isClickable = () => !!props.onClick;
 
@@ -55,40 +54,19 @@ function DateBadge(props: DateBadgeProps) {
 
   const badgeContent = () => (
     <div class="date-badge-inner">
-      <Show
-        when={isSameMonthRange()}
-        fallback={
-          <Show
-            when={data().isMultiDate}
-            fallback={
-              <div class="date-badge-column">
-                <span class="date-badge-month">{data().dates[0]?.month}</span>
-                <span class="date-badge-day">{data().dates[0]?.day}</span>
-              </div>
-            }
-          >
-            <div class="date-badge-month date-badge-month-row">
-              <span class="date-badge-month-label">{data().dates[0]?.month}</span>
-              <span class="date-badge-month-separator">-</span>
-              <span class="date-badge-month-label">{data().dates[1]?.month}</span>
-            </div>
-
-            <div class="date-badge-day-range date-badge-day-range--split">
-              <span class="date-badge-day">{data().dates[0]?.day}</span>
-              <span class="date-badge-separator">-</span>
-              <span class="date-badge-day">{data().dates[1]?.day}</span>
-            </div>
-          </Show>
-        }
-      >
-        <span class="date-badge-month">{data().dates[0]?.month}</span>
-        <div class="date-badge-day-range">
-          <span class="date-badge-day">{data().dates[0]?.day}</span>
-          <span class="date-badge-separator">-</span>
-          <span class="date-badge-day">{data().dates[1]?.day}</span>
-        </div>
-      </Show>
+      <div class="date-badge-column">
+        <span class="date-badge-month">{data().date?.month}</span>
+        <span class="date-badge-day">{data().date?.day}</span>
+      </div>
     </div>
+  );
+
+  const pip = () => (
+    <Show when={data().extraCount > 0}>
+      <div class="date-badge-pip" aria-label={`${data().extraCount} more date${data().extraCount === 1 ? '' : 's'}`}>
+        +{data().extraCount}
+      </div>
+    </Show>
   );
 
   return (
@@ -112,7 +90,8 @@ function DateBadge(props: DateBadgeProps) {
       }
     >
       {/* SM clickable: wrap in a relative container so the (+) hint
-          can overflow without touching the badge's own overflow:clip */}
+          and the "+N" pip can overflow without touching the badge's
+          own overflow:clip. */}
       <Show
         when={isSm() && isClickable()}
         fallback={
@@ -120,9 +99,8 @@ function DateBadge(props: DateBadgeProps) {
             class="date-badge"
             classList={{
               'date-badge--sm': isSm(),
-              'has-multiple-dates': data().isMultiDate,
-              'date-badge--same-month': isSameMonthRange(),
               'date-badge--interactive': isClickable(),
+              'date-badge--has-pip': data().extraCount > 0,
             }}
             {...interactiveProps()}
           >
@@ -130,20 +108,19 @@ function DateBadge(props: DateBadgeProps) {
             <Show when={isClickable()}>
               <CalHint />
             </Show>
+            {pip()}
           </div>
         }
       >
         <div class="date-badge-sm-wrap" {...interactiveProps()}>
           <div
             class="date-badge date-badge--sm"
-            classList={{
-              'has-multiple-dates': data().isMultiDate,
-              'date-badge--same-month': isSameMonthRange(),
-            }}
+            classList={{ 'date-badge--has-pip': data().extraCount > 0 }}
           >
             {badgeContent()}
           </div>
           <CalHint />
+          {pip()}
         </div>
       </Show>
     </Show>

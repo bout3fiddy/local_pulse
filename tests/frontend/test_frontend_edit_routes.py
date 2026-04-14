@@ -636,6 +636,7 @@ async def test_patch_event_applies_title_update() -> None:
         tags=None,
         lineup_text=None,
         embed_urls=None,
+        event_datetime_ranges=None,
     )
     mock_detail.performers = []
     mock_detail.venue = None
@@ -718,6 +719,7 @@ async def test_patch_event_datetime_uses_timestamptz_cast() -> None:
         tags=None,
         lineup_text=None,
         embed_urls=None,
+        event_datetime_ranges=None,
     )
     mock_detail.performers = []
     mock_detail.venue = None
@@ -788,6 +790,7 @@ async def test_patch_event_description_paragraphs() -> None:
         tags=None,
         lineup_text=None,
         embed_urls=None,
+        event_datetime_ranges=None,
     )
     mock_detail.performers = []
     mock_detail.venue = None
@@ -1473,3 +1476,23 @@ def test_build_search_blob_patches_no_event_type_to_type_tags_sync() -> None:
     result = _build_search_blob_patches(patch_dict, blob_str_mapping)
     assert "type_tags" not in result
     assert "event_type" in result
+
+
+def test_build_search_blob_patches_syncs_event_datetime_ranges() -> None:
+    """event_datetime_ranges in the patch gets mirrored into search_blob."""
+    ranges = [
+        {"start": "2026-05-23T23:00:00+00:00", "stop": "2026-05-24T06:00:00+00:00"},
+        {"start": "2026-05-24T23:00:00+00:00", "stop": None},
+    ]
+    patch_dict = {"event_datetime_ranges": ranges}
+    result = _build_search_blob_patches(patch_dict, {})
+    assert "event_datetime_ranges" in result
+    assert json.loads(result["event_datetime_ranges"]) == ranges
+
+
+def test_build_search_blob_patches_empty_ranges_clears_blob_field() -> None:
+    """Empty ranges patch writes an empty array into the blob (not a missing key)."""
+    patch_dict: dict[str, object] = {"event_datetime_ranges": []}
+    result = _build_search_blob_patches(patch_dict, {})
+    assert "event_datetime_ranges" in result
+    assert json.loads(result["event_datetime_ranges"]) == []

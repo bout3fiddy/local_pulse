@@ -223,3 +223,88 @@ def test_build_mock_event_detail_poster_has_tags() -> None:
     assert detail.poster.tags == ["electronic", "dance"]
     assert not hasattr(detail.poster, "atmosphere_tags")
     assert not hasattr(detail.poster, "overall_theme")
+
+
+def test_build_event_detail_surfaces_event_datetime_ranges_from_row() -> None:
+    """event_datetime_ranges column value from the joined events row is exposed."""
+    ranges = [
+        {"start": "2026-05-23T23:00:00+00:00", "stop": "2026-05-24T06:00:00+00:00"},
+        {"start": "2026-05-24T23:00:00+00:00", "stop": "2026-05-25T06:00:00+00:00"},
+    ]
+    poster_row = {
+        "poster_id": POSTER_ID,
+        "file_path": "posters/one.jpg",
+        "status": "compiled",
+        "user_provided_urls": None,
+        "ticketing_url": None,
+        "enriched_at": None,
+        "uploaded_by": None,
+        "event_datetime_ranges": ranges,
+        "search_blob": {
+            "title": EVENT_TITLE,
+            "is_recurring": False,
+        },
+    }
+
+    detail = build_event_detail_from_search_blob(
+        poster_row,
+        poster_url=POSTER_URL,
+    )
+
+    assert detail is not None
+    assert detail.event.event_datetime_ranges == ranges
+
+
+def test_build_event_detail_handles_event_datetime_ranges_as_json_string() -> None:
+    """asyncpg can surface JSONB as string; parser should decode it."""
+    import json as _json
+
+    ranges = [{"start": "2026-05-23T23:00:00+00:00", "stop": None}]
+    poster_row = {
+        "poster_id": POSTER_ID,
+        "file_path": "posters/one.jpg",
+        "status": "compiled",
+        "user_provided_urls": None,
+        "ticketing_url": None,
+        "enriched_at": None,
+        "uploaded_by": None,
+        "event_datetime_ranges": _json.dumps(ranges),
+        "search_blob": {
+            "title": EVENT_TITLE,
+            "is_recurring": False,
+        },
+    }
+
+    detail = build_event_detail_from_search_blob(
+        poster_row,
+        poster_url=POSTER_URL,
+    )
+
+    assert detail is not None
+    assert detail.event.event_datetime_ranges == ranges
+
+
+def test_build_event_detail_without_ranges_is_none() -> None:
+    """Old events with no ranges column still work — field is None, no crash."""
+    poster_row = {
+        "poster_id": POSTER_ID,
+        "file_path": "posters/one.jpg",
+        "status": "compiled",
+        "user_provided_urls": None,
+        "ticketing_url": None,
+        "enriched_at": None,
+        "uploaded_by": None,
+        "event_datetime_ranges": None,
+        "search_blob": {
+            "title": EVENT_TITLE,
+            "is_recurring": False,
+        },
+    }
+
+    detail = build_event_detail_from_search_blob(
+        poster_row,
+        poster_url=POSTER_URL,
+    )
+
+    assert detail is not None
+    assert detail.event.event_datetime_ranges is None

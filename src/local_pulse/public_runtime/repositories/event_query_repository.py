@@ -38,7 +38,8 @@ POSTER_DETAIL_SELECT_TEMPLATE = """
     ev.tags,
     ev.lineup_text,
     ev.embed_urls AS event_embed_urls,
-    ev.pricing AS event_pricing
+    ev.pricing AS event_pricing,
+    ev.event_datetime_ranges
 """
 
 

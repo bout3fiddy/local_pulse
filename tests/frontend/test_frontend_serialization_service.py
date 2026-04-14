@@ -127,3 +127,28 @@ def test_event_summary_to_dict_has_tags_not_old_fields() -> None:
     assert "overall_theme" not in result
     assert "atmosphere" not in result
     assert "atmosphere_tags" not in result
+
+
+def test_event_detail_serializer_includes_event_datetime_ranges() -> None:
+    """event_datetime_ranges round-trips through the detail serializer."""
+    detail = _build_event_detail()
+    detail.event.event_datetime_ranges = [
+        {"start": "2026-05-23T23:00:00+00:00", "stop": "2026-05-24T06:00:00+00:00"},
+        {"start": "2026-05-24T23:00:00+00:00", "stop": None},
+    ]
+
+    result = serialize_event_detail(detail)
+
+    assert result["event"]["event_datetime_ranges"] == [
+        {"start": "2026-05-23T23:00:00+00:00", "stop": "2026-05-24T06:00:00+00:00"},
+        {"start": "2026-05-24T23:00:00+00:00", "stop": None},
+    ]
+
+
+def test_event_detail_serializer_event_datetime_ranges_defaults_to_none() -> None:
+    """Legacy events without ranges serialize with event_datetime_ranges=None."""
+    detail = _build_event_detail()
+
+    result = serialize_event_detail(detail)
+
+    assert result["event"]["event_datetime_ranges"] is None

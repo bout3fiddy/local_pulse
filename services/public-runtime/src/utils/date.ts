@@ -3,11 +3,15 @@ export interface FormattedDate {
   day: number;
 }
 
+/**
+ * Badge display data — always a single primary date plus a count of extra
+ * occurrences. The badge never morphs into a range; multi-occurrence events
+ * are indicated by the "+N" pip and elaborated in the schedule module.
+ */
 export interface DateBadgeData {
   isTba: boolean;
-  isMultiDate: boolean;
-  isSameMonthRange: boolean;
-  dates: FormattedDate[];
+  date: FormattedDate | null;
+  extraCount: number;
 }
 
 function parseIsoDateParts(isoString: string): { year: number; month: number; day: number } | null {
@@ -59,39 +63,31 @@ function sortDateStrings(values: string[]): string[] {
   return parsed.map((item) => item.value);
 }
 
+/**
+ * Build the badge render data from the primary datetime plus optional
+ * additional starts. Always returns a single primary date; `extraCount` is
+ * used to render the "+N" pip for multi-occurrence events.
+ *
+ * The primary date is either the provided `datetime` or the earliest entry in
+ * `datetimes` when `datetime` is absent. `extraCount` is `datetimes.length - 1`
+ * whenever `datetimes` has more than one entry.
+ */
 export function getDateBadgeData(
   datetime: string | null,
   datetimes: string[] | null
 ): DateBadgeData {
-  if (datetimes && datetimes.length > 1) {
-    const sorted = sortDateStrings(datetimes);
-    if (sorted.length > 1) {
-      const first = formatSingleDate(sorted[0]);
-      const last = formatSingleDate(sorted[sorted.length - 1]);
-      return {
-        isTba: false,
-        isMultiDate: true,
-        isSameMonthRange: first.month === last.month,
-        dates: [first, last],
-      };
-    }
+  const sortedDatetimes = datetimes && datetimes.length > 0 ? sortDateStrings(datetimes) : [];
+  const primaryIso = datetime ?? sortedDatetimes[0] ?? null;
+
+  if (!primaryIso) {
+    return { isTba: true, date: null, extraCount: 0 };
   }
 
-  if (datetime) {
-    const date = formatSingleDate(datetime);
-    return {
-      isTba: false,
-      isMultiDate: false,
-      isSameMonthRange: false,
-      dates: [date],
-    };
-  }
-
+  const extraCount = Math.max(0, sortedDatetimes.length - 1);
   return {
-    isTba: true,
-    isMultiDate: false,
-    isSameMonthRange: false,
-    dates: [],
+    isTba: false,
+    date: formatSingleDate(primaryIso),
+    extraCount,
   };
 }
 
@@ -137,6 +133,56 @@ export function formatShortDate(dateStr: string | null): string {
   if (!dateStr) return '';
   const date = toUtcDateForDisplay(dateStr);
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+/**
+ * "23:00" — 24-hour HH:MM in UTC. Used by the schedule module where times
+ * need a mono-friendly compact rendering independent of the user's locale.
+ */
+export function formatTime24h(isoString: string): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
+}
+
+export interface FormattedTimeRange {
+  startTime: string;
+  endTime: string;
+  /** true when the stop falls on a later UTC calendar day than the start. */
+  crossesMidnight: boolean;
+}
+
+export function formatTimeRange24h(start: string, stop: string): FormattedTimeRange {
+  const startDate = new Date(start);
+  const stopDate = new Date(stop);
+  const startDay = Math.floor(startDate.getTime() / 86_400_000);
+  const stopDay = Math.floor(stopDate.getTime() / 86_400_000);
+  return {
+    startTime: formatTime24h(start),
+    endTime: formatTime24h(stop),
+    crossesMidnight: Number.isFinite(startDay) && Number.isFinite(stopDay) && stopDay > startDay,
+  };
+}
+
+/**
+ * Human-friendly relative label for an ISO datetime against a reference date.
+ * Returns "Today", "Tomorrow", "In N days", "In N weeks", or "Past" for earlier dates.
+ */
+export function formatRelativeDate(iso: string, now: Date = new Date()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const startDay = Math.floor(date.getTime() / 86_400_000);
+  const nowDay = Math.floor(now.getTime() / 86_400_000);
+  const diff = startDay - nowDay;
+  if (diff < 0) return 'Past';
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Tomorrow';
+  if (diff < 14) return `In ${diff} days`;
+  const weeks = Math.round(diff / 7);
+  if (weeks < 8) return `In ${weeks} weeks`;
+  const months = Math.round(diff / 30);
+  return `In ${months} months`;
 }
 
 /** Convert an ISO datetime string to the YYYY-MM-DDTHH:mm format expected by <input type="datetime-local">. */

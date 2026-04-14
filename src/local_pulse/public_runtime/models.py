@@ -95,6 +95,9 @@ class Event(FrontendBaseModel):
     schedule: list[str] | None = None
     event_datetime: datetime | None = None
     event_datetimes: list[datetime] | None = None
+    # Canonical (start, stop?) pairs from events.event_datetime_ranges JSONB column.
+    # event_datetime/event_datetimes above are derived projections (first start, all starts).
+    event_datetime_ranges: list[dict[str, Any]] | None = None
     performers: list[str] | None = None
     pricing: Any | None = None  # Can be dict, list, or string
     event_page_url: str | None = None
