@@ -196,6 +196,91 @@ export function formatRelativeDate(iso: string, now: Date = new Date()): string 
   return `In ${months} months`;
 }
 
+/**
+ * "Sat Dec 5" — 3-letter weekday + 3-letter month + unpadded day, in UTC. No
+ * year, no comma. Used in the schedule summary line for single-date shapes.
+ */
+export function formatWeekdayMonthDay(iso: string): string {
+  const date = toUtcDateForDisplay(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const weekday = date.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+  const month = date.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+  return `${weekday} ${month} ${date.getUTCDate()}`;
+}
+
+/**
+ * "Wed 9" — 3-letter weekday + unpadded day of month, in UTC. No year, no
+ * month; the caller supplies those elsewhere (typically the schedule's
+ * summary line). Pass `includeMonth: true` for clusters that span months.
+ */
+export function formatShortDayLabel(
+  iso: string,
+  opts?: { includeMonth?: boolean },
+): string {
+  const date = toUtcDateForDisplay(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const weekday = date.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+  const day = date.getUTCDate();
+  if (opts?.includeMonth) {
+    const month = date.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+    return `${weekday} ${day} ${month}`;
+  }
+  return `${weekday} ${day}`;
+}
+
+/**
+ * Weekday-range label for a uniform multi-day run. Short form ("Wed – Sat")
+ * when the span is ≤ 7 days; long form ("Wed 9 – Tue 15") when longer, so the
+ * reader can still orient.
+ */
+export function formatDayRangeLabel(firstIso: string, lastIso: string): string {
+  const first = toUtcDateForDisplay(firstIso);
+  const last = toUtcDateForDisplay(lastIso);
+  if (Number.isNaN(first.getTime()) || Number.isNaN(last.getTime())) return '';
+  const firstWday = first.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+  const lastWday = last.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+  const firstDay = utcDayIndex(firstIso);
+  const lastDay = utcDayIndex(lastIso);
+  const span = Number.isFinite(firstDay) && Number.isFinite(lastDay) ? lastDay - firstDay : 0;
+  if (span > 6) {
+    return `${firstWday} ${first.getUTCDate()} – ${lastWday} ${last.getUTCDate()}`;
+  }
+  return `${firstWday} – ${lastWday}`;
+}
+
+/**
+ * "Dec 9 – 13" when single-month, "Nov 29 – Dec 3" when the range crosses a
+ * month boundary. Used by the summary line for multi-date shapes.
+ */
+export function formatMonthDayRange(firstIso: string, lastIso: string): string {
+  const first = toUtcDateForDisplay(firstIso);
+  const last = toUtcDateForDisplay(lastIso);
+  if (Number.isNaN(first.getTime()) || Number.isNaN(last.getTime())) return '';
+  const firstMonth = first.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+  const lastMonth = last.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+  if (firstMonth === lastMonth) {
+    return `${firstMonth} ${first.getUTCDate()} – ${last.getUTCDate()}`;
+  }
+  return `${firstMonth} ${first.getUTCDate()} – ${lastMonth} ${last.getUTCDate()}`;
+}
+
+/**
+ * "+3 days" / "+2 weeks" / "+N months" — positive offset from `referenceIso`
+ * to `iso`. Used on cluster rows to express "how far in the future this
+ * occurrence is relative to the next-up one". Returns empty string for
+ * negative or zero offsets (caller should choose a different label for those).
+ */
+export function formatRelativeOffset(iso: string, referenceIso: string): string {
+  const target = utcDayIndex(iso);
+  const reference = utcDayIndex(referenceIso);
+  if (!Number.isFinite(target) || !Number.isFinite(reference)) return '';
+  const diff = target - reference;
+  if (diff <= 0) return '';
+  if (diff < 14) return `+${diff} days`;
+  if (diff < 60) return `+${Math.round(diff / 7)} weeks`;
+  return `+${Math.round(diff / 30)} months`;
+}
+
 /** Convert an ISO datetime string to the YYYY-MM-DDTHH:mm format expected by <input type="datetime-local">. */
 export function toDatetimeLocalValue(iso: string | null | undefined): string {
   if (!iso) return '';

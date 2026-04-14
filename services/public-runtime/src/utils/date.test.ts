@@ -5,6 +5,11 @@ import {
   formatTime24h,
   formatTimeRange24h,
   formatRelativeDate,
+  formatRelativeOffset,
+  formatShortDayLabel,
+  formatDayRangeLabel,
+  formatMonthDayRange,
+  formatWeekdayMonthDay,
   getDateBadgeData,
   formatShortDate,
   formatFullDate,
@@ -164,6 +169,76 @@ describe('date utils', () => {
     });
     it('returns "Past" for earlier dates', () => {
       expect(formatRelativeDate('2026-04-12T00:00:00Z', ref)).toBe('Past');
+    });
+  });
+
+  describe('formatWeekdayMonthDay', () => {
+    it('returns "Wday Mon D" without comma or year', () => {
+      expect(formatWeekdayMonthDay('2026-12-05T20:00:00Z')).toBe('Sat Dec 5');
+    });
+
+    it('returns empty string for invalid input', () => {
+      expect(formatWeekdayMonthDay('not-a-date')).toBe('');
+    });
+  });
+
+  describe('formatShortDayLabel', () => {
+    it('returns "Wday D" by default', () => {
+      expect(formatShortDayLabel('2026-12-09T13:00:00Z')).toBe('Wed 9');
+    });
+
+    it('includes month when requested', () => {
+      expect(formatShortDayLabel('2026-12-02T19:00:00Z', { includeMonth: true })).toBe('Wed 2 Dec');
+    });
+  });
+
+  describe('formatDayRangeLabel', () => {
+    it('short form for spans ≤ 7 days', () => {
+      expect(
+        formatDayRangeLabel('2026-12-09T13:00:00Z', '2026-12-12T13:00:00Z'),
+      ).toBe('Wed – Sat');
+    });
+
+    it('long form with days for spans > 7 days', () => {
+      expect(
+        formatDayRangeLabel('2026-12-09T13:00:00Z', '2026-12-17T13:00:00Z'),
+      ).toBe('Wed 9 – Thu 17');
+    });
+  });
+
+  describe('formatMonthDayRange', () => {
+    it('collapses months when the range stays within one', () => {
+      expect(
+        formatMonthDayRange('2026-12-09T13:00:00Z', '2026-12-13T22:00:00Z'),
+      ).toBe('Dec 9 – 13');
+    });
+
+    it('prints both months when the range crosses a month boundary', () => {
+      expect(
+        formatMonthDayRange('2026-11-29T22:00:00Z', '2026-12-03T05:00:00Z'),
+      ).toBe('Nov 29 – Dec 3');
+    });
+  });
+
+  describe('formatRelativeOffset', () => {
+    const ref = '2026-12-02T19:00:00Z';
+
+    it('returns empty for same-day or negative offsets', () => {
+      expect(formatRelativeOffset(ref, ref)).toBe('');
+      expect(formatRelativeOffset('2026-11-30T19:00:00Z', ref)).toBe('');
+    });
+
+    it('returns "+N days" for <14 day diff', () => {
+      expect(formatRelativeOffset('2026-12-05T19:00:00Z', ref)).toBe('+3 days');
+    });
+
+    it('returns "+N weeks" for 14 ≤ diff < 60', () => {
+      expect(formatRelativeOffset('2026-12-16T19:00:00Z', ref)).toBe('+2 weeks');
+      expect(formatRelativeOffset('2026-12-30T19:00:00Z', ref)).toBe('+4 weeks');
+    });
+
+    it('returns "+N months" for ≥ 60 day diff', () => {
+      expect(formatRelativeOffset('2027-02-15T19:00:00Z', ref)).toBe('+3 months');
     });
   });
 

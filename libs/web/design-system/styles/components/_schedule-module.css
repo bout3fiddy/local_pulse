@@ -1,16 +1,24 @@
 @layer components {
   /* ------------------------------------------
-     SCHEDULE MODULE
-     Read-only date/time display on the event page. Adapts layout to the
-     derived date shape (single, time-range, multi-day, cluster, TBA).
+     SCHEDULE
+     Two components share this file:
+       · ScheduleSummary — compact mono line above the title
+       · ScheduleRows    — flat row list below the tags
+     Plus supporting styles for the time-range strip and TBA.
      ------------------------------------------ */
-  .schedule-module {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    color: var(--color-fg-primary, #1F1814);
+
+  /* ---- ScheduleSummary (compact mono line) ------- */
+  .schedule-summary {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-fg-secondary, #6B6058);
   }
 
+  /* ---- TBA (used by ScheduleSummary's TBA branch) ---- */
   .schedule-module-tba {
     font-family: var(--font-sans);
     font-size: 14px;
@@ -18,59 +26,9 @@
     color: var(--color-fg-secondary, #6B6058);
   }
 
-  .schedule-module-row {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .schedule-module-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .schedule-module-header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 10px;
-  }
-
-  .schedule-module-heading,
-  .schedule-module-date {
-    font-family: var(--font-sans);
-    font-size: 16px;
-    font-weight: 500;
-    line-height: 1.25;
-    color: var(--color-fg-primary, #1F1814);
-  }
-
-  .schedule-module-time {
-    font-family: var(--font-mono);
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--color-fg-secondary, #6B6058);
-  }
-
-  .schedule-module-chip {
-    font-family: var(--font-mono);
-    font-size: 10px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    padding: 2px 8px;
-    border-radius: 10px;
-    background: rgba(31, 24, 20, 0.05);
-    color: var(--color-fg-secondary, #6B6058);
-  }
-
-  .schedule-module-chip--accent {
-    background: rgba(194, 24, 43, 0.08);
-    color: var(--color-accent-red, #C2182B);
-  }
-
-  /* Start/end time strip used by the time-range shape. */
+  /* ---- START/END time strip (used by ScheduleSummary time-range shape
+          when we want a rich inline strip — currently unused in v3 but
+          retained for future use in edit previews). ---- */
   .schedule-module-time-strip {
     display: inline-flex;
     align-items: center;
@@ -104,14 +62,6 @@
     color: var(--color-fg-primary, #1F1814);
   }
 
-  .schedule-module-time-overflow {
-    font-family: var(--font-mono);
-    font-size: 10px;
-    font-weight: 500;
-    color: var(--color-fg-secondary, #8C8178);
-    margin-left: 2px;
-  }
-
   .schedule-module-time-sep {
     display: block;
     width: 20px;
@@ -120,60 +70,74 @@
     margin-top: 14px;
   }
 
-  /* List-style rows used by multi-day and cluster shapes. */
-  .schedule-module-list {
+  /* ---- ScheduleRows (flat row list) ---- */
+  .schedule-rows {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    list-style: none;
-    padding: 0;
-    margin: 0;
+    margin-top: 12px;
   }
 
-  .schedule-module-list-row {
+  .schedule-rows-row {
     display: flex;
     flex-direction: row;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
     gap: 16px;
-    padding: 10px 14px;
-    background: rgba(31, 24, 20, 0.03);
-    border-radius: 8px;
+    padding: 10px 0;
   }
 
-  .schedule-module-list-row--next {
-    background: rgba(194, 24, 43, 0.05);
-    border: 1px solid rgba(194, 24, 43, 0.18);
+  .schedule-rows-past .schedule-rows-label,
+  .schedule-rows-past .schedule-rows-time {
+    opacity: 0.5;
   }
 
-  .schedule-module-list-label {
+  .schedule-rows-label {
     font-family: var(--font-sans);
     font-size: 13px;
     font-weight: 500;
     color: var(--color-fg-primary, #1F1814);
+    display: inline-flex;
+    align-items: baseline;
+    gap: 10px;
   }
 
-  .schedule-module-list-date,
-  .schedule-module-list-relative {
-    font-family: var(--font-sans);
-    font-size: 12px;
-    font-weight: 400;
-    color: var(--color-fg-secondary, #8C8178);
-  }
-
-  .schedule-module-list-row--next .schedule-module-list-relative {
+  .schedule-rows-sub-chip {
     font-family: var(--font-mono);
-    font-size: 9px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--color-accent-red, #C2182B);
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--color-fg-tertiary, #A89C92);
   }
 
-  .schedule-module-list-time {
+  .schedule-rows-time {
     font-family: var(--font-mono);
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 500;
     color: var(--color-fg-primary, #1F1814);
+    white-space: nowrap;
+  }
+
+  .schedule-rows-time-overflow {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--color-fg-tertiary, #A89C92);
+    margin-left: 2px;
+  }
+
+  .schedule-rows-show-more {
+    align-self: flex-start;
+    margin-top: 4px;
+    padding: 6px 0;
+    background: none;
+    border: none;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-accent-red, #C2182B);
+    cursor: pointer;
+  }
+
+  .schedule-rows-show-more:hover {
+    text-decoration: underline;
   }
 }

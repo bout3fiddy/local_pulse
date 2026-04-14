@@ -80,3 +80,54 @@ export function extraDateCount(
   }
   return 0;
 }
+
+/**
+ * A group of consecutive multi-day ranges that share the same wall-clock time
+ * signature (same UTC start HH:MM, same stop HH:MM, same overnight-or-not).
+ * Groups of size >= 2 collapse into a single "uniform" row in the display;
+ * groups of size 1 render as their own row and naturally stand out as the
+ * "different" night — no red text or chip required.
+ */
+export interface MultiDayGroup {
+  ranges: EventDateRange[];
+  kind: "uniform" | "single";
+}
+
+function timeSignature(range: EventDateRange): string {
+  const start = new Date(range.start);
+  if (Number.isNaN(start.getTime())) return "invalid";
+  const startKey = `${start.getUTCHours()}:${start.getUTCMinutes()}`;
+  if (!range.stop) return `${startKey}|open`;
+  const stop = new Date(range.stop);
+  if (Number.isNaN(stop.getTime())) return `${startKey}|invalid`;
+  const stopKey = `${stop.getUTCHours()}:${stop.getUTCMinutes()}`;
+  const overnight = utcDayIndex(range.stop) > utcDayIndex(range.start);
+  return `${startKey}|${stopKey}|${overnight ? "o" : "s"}`;
+}
+
+/**
+ * Fold consecutive multi-day ranges with identical time signatures into
+ * groups. Caller passes sorted ranges (deriveDateShape's multi-day branch
+ * already guarantees sort order).
+ */
+export function groupMultiDayRuns(ranges: EventDateRange[]): MultiDayGroup[] {
+  const groups: MultiDayGroup[] = [];
+  let current: EventDateRange[] = [];
+  let currentSig: string | null = null;
+  for (const range of ranges) {
+    const sig = timeSignature(range);
+    if (sig === currentSig) {
+      current.push(range);
+    } else {
+      if (current.length > 0) {
+        groups.push({ ranges: current, kind: current.length > 1 ? "uniform" : "single" });
+      }
+      current = [range];
+      currentSig = sig;
+    }
+  }
+  if (current.length > 0) {
+    groups.push({ ranges: current, kind: current.length > 1 ? "uniform" : "single" });
+  }
+  return groups;
+}

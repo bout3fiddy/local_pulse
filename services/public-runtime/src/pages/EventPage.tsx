@@ -46,7 +46,8 @@ import { formatShortDate as formatShortDateUtil } from "@/utils/date";
 import { Header, Footer } from "@/components/layout";
 import CompassIcon from "@/components/ui/CompassIcon";
 import DateBadge from "@/components/ui/DateBadge";
-import ScheduleModule from "@/components/ui/ScheduleModule";
+import ScheduleSummary from "@/components/ui/ScheduleSummary";
+import ScheduleRows from "@/components/ui/ScheduleRows";
 import TodayBadge from "@/components/ui/TodayBadge";
 import { createTodayStatus } from "@/hooks/createTodayStatus";
 import PosterMediaGallery from "@/components/PosterMediaGallery";
@@ -919,7 +920,7 @@ function EventPage() {
                           />
                         </div>
                         <div class="event-page-datetime-text">
-                          <ScheduleModule ranges={effectiveRanges()} />
+                          <ScheduleSummary ranges={effectiveRanges()} />
                         </div>
                       </>
                     }
@@ -1150,6 +1151,11 @@ function EventPage() {
                       />
                     </Show>
                   </div>
+                </Show>
+
+                {/* Schedule rows — flat list below tags for multi-day / cluster shapes */}
+                <Show when={!editSession.isEditing()}>
+                  <ScheduleRows ranges={effectiveRanges()} />
                 </Show>
 
                 {/* Description (first paragraph from about text) — editable in-place in edit mode */}

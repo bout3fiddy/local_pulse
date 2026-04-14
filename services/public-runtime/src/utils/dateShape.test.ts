@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveDateShape, extraDateCount } from "./dateShape";
+import { deriveDateShape, extraDateCount, groupMultiDayRuns } from "./dateShape";
 
 describe("deriveDateShape", () => {
   it("returns tba for null/empty ranges", () => {
@@ -114,5 +114,72 @@ describe("extraDateCount", () => {
     expect(
       extraDateCount([{ start: "2026-06-14T22:00:00Z" }], ["a", "b", "c"]),
     ).toBe(0);
+  });
+});
+
+describe("groupMultiDayRuns", () => {
+  it("returns one uniform group when all ranges share a time signature", () => {
+    const groups = groupMultiDayRuns([
+      { start: "2026-06-14T22:00:00Z", stop: "2026-06-15T05:00:00Z" },
+      { start: "2026-06-15T22:00:00Z", stop: "2026-06-16T05:00:00Z" },
+      { start: "2026-06-16T22:00:00Z", stop: "2026-06-17T05:00:00Z" },
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].kind).toBe("uniform");
+    expect(groups[0].ranges).toHaveLength(3);
+  });
+
+  it("splits a uniform run followed by a single anomaly into two groups", () => {
+    const groups = groupMultiDayRuns([
+      { start: "2026-12-09T13:00:00Z", stop: "2026-12-10T01:00:00Z" },
+      { start: "2026-12-10T13:00:00Z", stop: "2026-12-11T01:00:00Z" },
+      { start: "2026-12-11T13:00:00Z", stop: "2026-12-12T01:00:00Z" },
+      { start: "2026-12-12T13:00:00Z", stop: "2026-12-13T01:00:00Z" },
+      { start: "2026-12-13T11:00:00Z", stop: "2026-12-13T22:00:00Z" },
+    ]);
+    expect(groups).toHaveLength(2);
+    expect(groups[0].kind).toBe("uniform");
+    expect(groups[0].ranges).toHaveLength(4);
+    expect(groups[1].kind).toBe("single");
+    expect(groups[1].ranges).toHaveLength(1);
+  });
+
+  it("returns one single-kind group per range when all time signatures differ", () => {
+    const groups = groupMultiDayRuns([
+      { start: "2026-06-14T10:00:00Z", stop: "2026-06-14T12:00:00Z" },
+      { start: "2026-06-15T14:00:00Z", stop: "2026-06-15T16:00:00Z" },
+      { start: "2026-06-16T18:00:00Z", stop: "2026-06-16T20:00:00Z" },
+    ]);
+    expect(groups).toHaveLength(3);
+    expect(groups.every((g) => g.kind === "single")).toBe(true);
+  });
+
+  it("merges two uniform runs separated by an anomaly", () => {
+    const groups = groupMultiDayRuns([
+      { start: "2026-06-14T10:00:00Z", stop: "2026-06-14T12:00:00Z" },
+      { start: "2026-06-15T10:00:00Z", stop: "2026-06-15T12:00:00Z" },
+      { start: "2026-06-16T18:00:00Z", stop: "2026-06-16T22:00:00Z" },
+      { start: "2026-06-17T10:00:00Z", stop: "2026-06-17T12:00:00Z" },
+      { start: "2026-06-18T10:00:00Z", stop: "2026-06-18T12:00:00Z" },
+    ]);
+    expect(groups).toHaveLength(3);
+    expect(groups[0].kind).toBe("uniform");
+    expect(groups[0].ranges).toHaveLength(2);
+    expect(groups[1].kind).toBe("single");
+    expect(groups[2].kind).toBe("uniform");
+    expect(groups[2].ranges).toHaveLength(2);
+  });
+
+  it("handles start-only ranges (no stop) by signature", () => {
+    const groups = groupMultiDayRuns([
+      { start: "2026-06-14T10:00:00Z" },
+      { start: "2026-06-15T10:00:00Z" },
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].kind).toBe("uniform");
+  });
+
+  it("returns empty for empty input", () => {
+    expect(groupMultiDayRuns([])).toEqual([]);
   });
 });
