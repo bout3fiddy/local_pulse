@@ -19,7 +19,7 @@ DATABASE_URL = "postgresql://user:pass@host/db"
 
 
 @pytest.mark.asyncio
-async def test_startup_event_calls_connect() -> None:
+async def test_lifespan_startup_calls_connect() -> None:
     settings = SimpleNamespace(
         app_name=APP_NAME,
         visual_test_mode=True,
@@ -29,6 +29,7 @@ async def test_startup_event_calls_connect() -> None:
     with (
         patch.object(frontend_main, "settings", settings),
         patch.object(frontend_main.db, "connect", new=AsyncMock()) as mock_connect,
+        patch.object(frontend_main.db, "disconnect", new=AsyncMock()),
         patch.object(frontend_main.db, "pool", MagicMock()),
         patch.object(
             frontend_main,
@@ -37,7 +38,8 @@ async def test_startup_event_calls_connect() -> None:
         ) as mock_migrate,
         patch.object(frontend_main, "verify_schema_current", new=AsyncMock()) as mock_verify,
     ):
-        await frontend_main.startup_event()
+        async with frontend_main.lifespan(MagicMock()):
+            pass
 
     mock_connect.assert_awaited_once()
     mock_migrate.assert_awaited_once()
@@ -45,7 +47,7 @@ async def test_startup_event_calls_connect() -> None:
 
 
 @pytest.mark.asyncio
-async def test_startup_event_raises_on_connect_error() -> None:
+async def test_lifespan_startup_raises_on_connect_error() -> None:
     settings = SimpleNamespace(
         app_name=APP_NAME,
         visual_test_mode=False,
@@ -67,13 +69,14 @@ async def test_startup_event_raises_on_connect_error() -> None:
         patch.object(frontend_main, "verify_schema_current", new=AsyncMock()) as mock_verify,
         pytest.raises(RuntimeError, match="boom"),
     ):
-        await frontend_main.startup_event()
+        async with frontend_main.lifespan(MagicMock()):
+            pass
 
     mock_verify.assert_not_called()
 
 
 @pytest.mark.asyncio
-async def test_startup_event_skips_embedding_preload_when_backend_unavailable(
+async def test_lifespan_startup_skips_embedding_preload_when_backend_unavailable(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     settings = SimpleNamespace(
@@ -90,6 +93,7 @@ async def test_startup_event_skips_embedding_preload_when_backend_unavailable(
     with (
         patch.object(frontend_main, "settings", settings),
         patch.object(frontend_main.db, "connect", new=AsyncMock()),
+        patch.object(frontend_main.db, "disconnect", new=AsyncMock()),
         patch.object(frontend_main.db, "pool", MagicMock()),
         patch.object(
             frontend_main,
@@ -104,17 +108,31 @@ async def test_startup_event_skips_embedding_preload_when_backend_unavailable(
         patch("asyncio.create_task", side_effect=_capture_task),
         caplog.at_level("INFO"),
     ):
-        await frontend_main.startup_event()
-        assert len(background_tasks) == 1
-        await background_tasks[0]
+        async with frontend_main.lifespan(MagicMock()):
+            assert len(background_tasks) == 1
+            await background_tasks[0]
 
     assert "Embedding model preload skipped: no local embedding backend" in caplog.text
     assert "Embedding model preload failed; will retry on first search" not in caplog.text
 
 
 @pytest.mark.asyncio
-async def test_shutdown_event_calls_disconnect() -> None:
-    with patch.object(frontend_main.db, "disconnect", new=AsyncMock()) as mock_disconnect:
-        await frontend_main.shutdown_event()
+async def test_lifespan_shutdown_calls_disconnect() -> None:
+    settings = SimpleNamespace(
+        app_name=APP_NAME,
+        visual_test_mode=True,
+        database_url=DATABASE_URL,
+    )
+
+    with (
+        patch.object(frontend_main, "settings", settings),
+        patch.object(frontend_main.db, "connect", new=AsyncMock()),
+        patch.object(frontend_main.db, "pool", MagicMock()),
+        patch.object(frontend_main, "run_startup_migrations", new=AsyncMock(return_value=())),
+        patch.object(frontend_main, "verify_schema_current", new=AsyncMock()),
+        patch.object(frontend_main.db, "disconnect", new=AsyncMock()) as mock_disconnect,
+    ):
+        async with frontend_main.lifespan(MagicMock()):
+            pass
 
     mock_disconnect.assert_awaited_once()

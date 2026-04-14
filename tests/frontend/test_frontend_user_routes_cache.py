@@ -4,7 +4,7 @@
 import importlib
 import sys
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -50,8 +50,10 @@ def test_users_me_has_no_cache_control(monkeypatch: pytest.MonkeyPatch) -> None:
         "get_user_profile",
         AsyncMock(return_value={"display_name": "Test User", "avatar_url": None}),
     )
-    monkeypatch.setattr(user_routes.db, "get_user_likes", AsyncMock(return_value=[]))
 
+    fake_like_service = MagicMock()
+    fake_like_service.get_user_likes = AsyncMock(return_value=[])
+    client.app.dependency_overrides[user_routes.get_like_service] = lambda: fake_like_service
     client.app.dependency_overrides[user_routes.get_current_user] = lambda: {
         "id": "user-1",
         "email": "test@example.com",

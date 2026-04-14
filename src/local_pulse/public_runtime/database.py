@@ -5,7 +5,6 @@ Database access layer.
 """
 
 import asyncio
-import html as html_mod
 import logging
 from datetime import datetime, timedelta
 from datetime import timezone as datetime_timezone
@@ -14,13 +13,9 @@ from typing import Any, TypedDict, cast
 import asyncpg
 
 from local_pulse.public_runtime.config import get_settings
-from local_pulse.public_runtime.constants import (
-    EVENT_SLUG_LOOKUP_LIMIT,
-    MAX_LIKE_STATUS_BATCH,
-)
+from local_pulse.public_runtime.constants import EVENT_SLUG_LOOKUP_LIMIT
 from local_pulse.public_runtime.models import EventDetail, EventSummary, PosterMedia
 from local_pulse.public_runtime.repositories.event_query_repository import EventQueryRepository
-from local_pulse.public_runtime.repositories.like_repository import LikeRepository
 from local_pulse.public_runtime.repositories.poster_media_repository import PosterMediaRepository
 from local_pulse.public_runtime.repositories.poster_repository import PosterRepository
 from local_pulse.public_runtime.repositories.profile_repository import ProfileRepository
@@ -95,7 +90,6 @@ class _FrontendRepositories(TypedDict):
     event_queries: EventQueryRepository
     poster_repo: PosterRepository
     poster_media_repo: PosterMediaRepository
-    like_repo: LikeRepository
     profile_repo: ProfileRepository
 
 
@@ -103,7 +97,6 @@ FRONTEND_REPOSITORY_REGISTRY: ServiceRegistry = {
     "event_queries": EventQueryRepository,
     "poster_repo": PosterRepository,
     "poster_media_repo": PosterMediaRepository,
-    "like_repo": LikeRepository,
     "profile_repo": ProfileRepository,
 }
 
@@ -123,7 +116,6 @@ class Database(AsyncDatabaseFacade):
         self._event_queries: EventQueryRepository | None = None
         self._poster_repo: PosterRepository | None = None
         self._poster_media_repo: PosterMediaRepository | None = None
-        self._like_repo: LikeRepository | None = None
         self._profile_repo: ProfileRepository | None = None
         self._search_service: SearchService | None = None
 
@@ -137,7 +129,6 @@ class Database(AsyncDatabaseFacade):
         self._event_queries = repositories["event_queries"]
         self._poster_repo = repositories["poster_repo"]
         self._poster_media_repo = repositories["poster_media_repo"]
-        self._like_repo = repositories["like_repo"]
         self._profile_repo = repositories["profile_repo"]
         self._search_service = SearchService(self._event_queries)
 
@@ -148,7 +139,6 @@ class Database(AsyncDatabaseFacade):
             self._event_queries is None
             or self._poster_repo is None
             or self._poster_media_repo is None
-            or self._like_repo is None
             or self._profile_repo is None
         ):
             self._initialize_repositories()
@@ -189,7 +179,6 @@ class Database(AsyncDatabaseFacade):
         self._event_queries = None
         self._poster_repo = None
         self._poster_media_repo = None
-        self._like_repo = None
         self._profile_repo = None
         self._search_service = None
         logger.info("Database connection pool closed")
@@ -640,97 +629,6 @@ class Database(AsyncDatabaseFacade):
                 return await self.get_event_detail(str(row["poster_id"]), owner_email=owner_email)
 
         return None
-
-    async def get_like(self, user_id: str, poster_id: str) -> dict[str, Any] | None:
-        """Check if user has liked a poster."""
-        self._ensure_repositories()
-        return await self._like_repo.fetch_like(user_id, poster_id)  # type: ignore[union-attr]
-
-    async def toggle_like(self, user_id: str, poster_id: str) -> tuple[bool, dict[str, Any] | None]:
-        """Atomically toggle like status."""
-        self._ensure_repositories()
-        liked, record = await self._like_repo.toggle_like(  # type: ignore[union-attr]
-            user_id,
-            poster_id,
-        )
-        if liked:
-            logger.info("User %s... liked poster %s...", user_id[:8], poster_id[:8])
-        else:
-            logger.info("User %s... unliked poster %s...", user_id[:8], poster_id[:8])
-        return liked, record
-
-    async def delete_like(self, user_id: str, poster_id: str) -> bool:
-        """Delete a like for a poster."""
-        self._ensure_repositories()
-        deleted = await self._like_repo.delete_like(user_id, poster_id)  # type: ignore[union-attr]
-        if deleted:
-            logger.info("User %s... unliked poster %s...", user_id[:8], poster_id[:8])
-        return deleted
-
-    async def get_user_likes(self, user_id: str) -> list[dict[str, Any]]:
-        """Get all posters liked by a user."""
-        self._ensure_repositories()
-        rows_start = start_timer()
-        rows = await self._like_repo.fetch_user_likes(user_id)  # type: ignore[union-attr]
-        log_timing(logger=logger, label="db.users.likes.rows", start=rows_start)
-
-        results: list[dict[str, Any]] = []
-        for row in rows:
-            search_blob = parse_json_field(row.get("search_blob"))
-            raw_title = search_blob.get("title") if isinstance(search_blob, dict) else None
-            title = html_mod.unescape(raw_title) if raw_title else None
-            event_datetime = (
-                search_blob.get("event_datetime") if isinstance(search_blob, dict) else None
-            )
-            raw_location = (
-                search_blob.get("venue_address") if isinstance(search_blob, dict) else None
-            )
-            location = html_mod.unescape(raw_location) if raw_location else None
-
-            results.append(
-                {
-                    "poster_id": row["poster_id"],
-                    "title": title,
-                    "event_datetime": event_datetime,
-                    "location": location,
-                    "liked_at": row["liked_at"],
-                }
-            )
-
-        return results
-
-    async def get_poster_like_count(self, poster_id: str) -> int:
-        """Get total number of likes for a poster."""
-        self._ensure_repositories()
-        return await self._like_repo.fetch_like_count(poster_id)  # type: ignore[union-attr]
-
-    async def get_like_status_batch(
-        self,
-        poster_ids: list[str],
-        *,
-        user_id: str | None,
-    ) -> dict[str, dict[str, Any]]:
-        """Fetch like status + counts for a batch of posters."""
-        if not poster_ids:
-            return {}
-
-        self._ensure_repositories()
-        unique_ids = list(dict.fromkeys(poster_ids))[:MAX_LIKE_STATUS_BATCH]
-
-        counts = await self._like_repo.fetch_like_counts(unique_ids)  # type: ignore[union-attr]
-        liked_ids = (
-            await self._like_repo.fetch_user_like_ids(user_id, unique_ids)  # type: ignore[union-attr]
-            if user_id
-            else set()
-        )
-
-        return {
-            poster_id: {
-                "liked": poster_id in liked_ids,
-                "count": counts.get(poster_id, 0),
-            }
-            for poster_id in unique_ids
-        }
 
     async def get_user_profile(self, user_id: str) -> dict[str, Any] | None:
         """Get user profile from database."""

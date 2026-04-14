@@ -4,11 +4,13 @@ Local Pulse Frontend Web Application.
 @summary: FastAPI server for displaying enriched event data from PostgreSQL.
 """
 
+import asyncio
 import html
 import json
 import logging
 import os
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -44,8 +46,7 @@ from local_pulse.public_runtime.api.route_constants import (
 from local_pulse.public_runtime.config import get_settings
 from local_pulse.public_runtime.database import db
 from local_pulse.shared.db_utils import mask_database_url
-from local_pulse.shared.fastapi_app import configure_logging
-from local_pulse.shared.observability import get_observability_provider
+from local_pulse.shared.fastapi_app import configure_logging, create_app
 from local_pulse.shared.public_runtime import (
     CanonicalHostMiddleware,
     SecurityHeadersMiddleware,
@@ -60,9 +61,6 @@ from local_pulse.shared.schema_migrations import (
 # Configure logging with standardized format
 configure_logging()
 logger = logging.getLogger(__name__)
-
-# Initialize observability (error tracking, APM)
-get_observability_provider().init(service_name="frontend")
 
 settings = get_settings()
 dist_dir = Path(settings.frontend_dist_dir)
@@ -144,14 +142,75 @@ def _frontend_security_headers(_request: Request) -> dict[str, str]:
     return headers
 
 
-# Initialize FastAPI app
-app = FastAPI(
+_ingestion_startup: Callable[[object | None], Awaitable[None]] | None = None
+_ingestion_shutdown: Callable[[], Awaitable[None]] | None = None
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Manage frontend app startup and shutdown."""
+    logger.info("Starting %s...", settings.app_name)
+
+    if settings.visual_test_mode:
+        logger.info("VISUAL_TEST_MODE: Starting without database (mock data)")
+    else:
+        logger.info("Database: %s", mask_database_url(settings.database_url))
+
+    try:
+        await db.connect()
+        if db.pool is not None:
+            applied = await run_startup_migrations(db.pool, applied_by="frontend")
+            if applied:
+                logger.info(
+                    "Applied %d pending startup migration(s): %s",
+                    len(applied),
+                    ", ".join(applied),
+                )
+            await verify_schema_current(db.pool, service_name="frontend")
+        if _ingestion_startup is not None:
+            await _ingestion_startup(db.pool)
+
+        # Preload embedding model in the background so startup isn't blocked.
+        # Health checks pass immediately; first search may be slower if still loading.
+        async def _background_preload() -> None:
+            try:
+                from local_pulse.shared.embedding_service import (
+                    EmbeddingBackendUnavailableError,
+                    preload_model,
+                )
+
+                await asyncio.to_thread(preload_model)
+                logger.info("Embedding model preloaded")
+            except EmbeddingBackendUnavailableError as exc:
+                logger.info("Embedding model preload skipped: %s", exc)
+            except Exception:
+                logger.warning(
+                    "Embedding model preload failed; will retry on first search", exc_info=True
+                )
+
+        asyncio.create_task(_background_preload())
+
+        logger.info("Startup complete")
+    except Exception as exc:
+        logger.error("Startup failed: %s", exc)
+        raise
+
+    yield
+
+    logger.info("Shutting down...")
+    if _ingestion_shutdown is not None:
+        await _ingestion_shutdown()
+    await db.disconnect()
+    logger.info("Shutdown complete")
+
+
+# Initialize FastAPI app via shared factory (handles observability + docs gating).
+app = create_app(
     title=settings.app_name,
     description="Event discovery platform",
     version="1.0.0",
-    docs_url="/docs" if settings.local_mode else None,
-    redoc_url="/redoc" if settings.local_mode else None,
-    openapi_url="/openapi.json" if settings.local_mode else None,
+    service_name="frontend",
+    lifespan=lifespan,
 )
 
 
@@ -188,9 +247,6 @@ app.include_router(health_routes.router)
 app.include_router(seo_routes.router)
 app.include_router(reviewer_routes.router)
 
-
-_ingestion_startup: Callable[[object | None], Awaitable[None]] | None = None
-_ingestion_shutdown: Callable[[], Awaitable[None]] | None = None
 
 if UNIFIED_PUBLIC_RUNTIME:
     from local_pulse.ingestion.api.routes import router as ingestion_router
@@ -401,78 +457,3 @@ async def frontend_spa_fallback(full_path: str) -> Response:
         not_found_detail="Not found",
         reject_missing_dotted_paths=True,
     )
-
-
-@app.on_event("startup")
-async def startup_event() -> None:
-    """
-    Initialize database connection on startup.
-
-    In visual test mode, skips database connection and uses mock data.
-    """
-    logger.info("Starting %s...", settings.app_name)
-
-    if settings.visual_test_mode:
-        logger.info("VISUAL_TEST_MODE: Starting without database (mock data)")
-    else:
-        logger.info("Database: %s", mask_database_url(settings.database_url))
-
-    try:
-        await db.connect()
-        if db.pool is not None:
-            applied = await run_startup_migrations(db.pool, applied_by="frontend")
-            if applied:
-                logger.info(
-                    "Applied %d pending startup migration(s): %s",
-                    len(applied),
-                    ", ".join(applied),
-                )
-            await verify_schema_current(db.pool, service_name="frontend")
-        if _ingestion_startup is not None:
-            await _ingestion_startup(db.pool)
-
-        # Preload embedding model in the background so startup isn't blocked.
-        # Health checks pass immediately; first search may be slower if still loading.
-        import asyncio
-
-        async def _background_preload() -> None:
-            try:
-                from local_pulse.shared.embedding_service import (
-                    EmbeddingBackendUnavailableError,
-                    preload_model,
-                )
-
-                await asyncio.to_thread(preload_model)
-                logger.info("Embedding model preloaded")
-            except EmbeddingBackendUnavailableError as exc:
-                logger.info("Embedding model preload skipped: %s", exc)
-            except Exception:
-                logger.warning(
-                    "Embedding model preload failed; will retry on first search", exc_info=True
-                )
-
-        asyncio.create_task(_background_preload())
-
-        logger.info("Startup complete")
-    except Exception as exc:
-        logger.error("Startup failed: %s", exc)
-        raise
-
-
-@app.on_event("shutdown")
-async def shutdown_event() -> None:
-    """Close database connection on shutdown."""
-    logger.info("Shutting down...")
-    if _ingestion_shutdown is not None:
-        await _ingestion_shutdown()
-    await db.disconnect()
-    logger.info("Shutdown complete")
-
-
-if __name__ == "__main__":
-    import uvicorn
-
-    # Bind to all interfaces for container deployment (required for Docker/Railway)
-    host = settings.resolve_host("0.0.0.0")  # nosec B104
-    port = settings.resolve_port(8000)
-    uvicorn.run("main:app", host=host, port=port, reload=settings.debug, log_level="info")
