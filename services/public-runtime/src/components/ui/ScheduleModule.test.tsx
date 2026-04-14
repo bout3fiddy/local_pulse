@@ -46,8 +46,8 @@ describe('ScheduleModule', () => {
     expect(container.querySelector('.schedule-module-chip')?.textContent).toBe('2 days');
     const rows = container.querySelectorAll('.schedule-module-list-row');
     expect(rows.length).toBe(2);
-    expect(rows[0]?.querySelector('.schedule-module-list-label')?.textContent).toContain('Day 1');
-    expect(rows[1]?.querySelector('.schedule-module-list-label')?.textContent).toContain('Day 2');
+    expect(rows[0]?.querySelector('.schedule-module-list-label')?.textContent).toContain('Jun 14');
+    expect(rows[1]?.querySelector('.schedule-module-list-label')?.textContent).toContain('Jun 15');
   });
 
   it('renders a cluster with a "Next up" highlight for non-consecutive series', () => {

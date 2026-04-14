@@ -89,14 +89,10 @@ export default function ScheduleModule(props: ScheduleModuleProps) {
                 </div>
                 <ul class="schedule-module-list" aria-label="Daily schedule">
                   <For each={node().ranges}>
-                    {(range, i) => (
+                    {(range) => (
                       <li class="schedule-module-list-row">
                         <span class="schedule-module-list-label">
-                          Day {i() + 1}
-                          <span class="schedule-module-list-date">
-                            {' · '}
-                            {formatCompactDate(range.start)}
-                          </span>
+                          {formatCompactDate(range.start)}
                         </span>
                         <span class="schedule-module-list-time">
                           <DayRowTime start={range.start} stop={range.stop} />
