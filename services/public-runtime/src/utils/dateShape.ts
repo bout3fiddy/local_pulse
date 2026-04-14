@@ -1,4 +1,5 @@
 import type { EventDateRange } from "@/types/event";
+import { utcDayIndex } from "./date";
 
 /**
  * Classification of how an event's date data should be displayed.
@@ -10,19 +11,8 @@ export type DateShape =
   | { kind: "tba" }
   | { kind: "single"; start: string }
   | { kind: "time-range"; start: string; stop: string }
-  | { kind: "multi-day"; ranges: EventDateRange[]; dayCount: number }
+  | { kind: "multi-day"; ranges: EventDateRange[] }
   | { kind: "cluster"; ranges: EventDateRange[] };
-
-/**
- * Convert an ISO datetime string into a UTC calendar day index
- * (days since the Unix epoch in UTC). Two datetimes on the same UTC calendar
- * day yield the same index.
- */
-function utcDayIndex(iso: string): number {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return Number.NaN;
-  return Math.floor(date.getTime() / 86_400_000);
-}
 
 function sortByStart(ranges: EventDateRange[]): EventDateRange[] {
   return [...ranges]
@@ -45,10 +35,6 @@ function areConsecutiveCalendarDays(ranges: EventDateRange[]): boolean {
   return true;
 }
 
-/**
- * Classify the ranges array into one of the display shapes. Returns `tba`
- * when ranges is null/empty.
- */
 export function deriveDateShape(
   ranges: EventDateRange[] | null | undefined,
 ): DateShape {
@@ -69,12 +55,7 @@ export function deriveDateShape(
   if (sorted.length === 0) return { kind: "tba" };
 
   if (areConsecutiveCalendarDays(sorted)) {
-    const firstDay = utcDayIndex(sorted[0].start);
-    const lastDay = utcDayIndex(sorted[sorted.length - 1].start);
-    const dayCount = Number.isFinite(firstDay) && Number.isFinite(lastDay)
-      ? lastDay - firstDay + 1
-      : sorted.length;
-    return { kind: "multi-day", ranges: sorted, dayCount };
+    return { kind: "multi-day", ranges: sorted };
   }
 
   return { kind: "cluster", ranges: sorted };

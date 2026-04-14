@@ -3,10 +3,8 @@ import { describe, expect, it } from 'vitest';
 import ScheduleModule from './ScheduleModule';
 
 describe('ScheduleModule', () => {
-  it('renders TBA when no ranges and no fallbacks are provided', () => {
-    const { container } = render(() => (
-      <ScheduleModule ranges={null} datetimeFallback={null} datetimesFallback={null} />
-    ));
+  it('renders TBA when ranges is null or empty', () => {
+    const { container } = render(() => <ScheduleModule ranges={null} />);
     expect(container.querySelector('.schedule-module-tba')?.textContent).toBe(
       'Date to be announced',
     );
@@ -75,17 +73,5 @@ describe('ScheduleModule', () => {
     expect(nextRow?.querySelector('.schedule-module-list-relative')?.textContent).toContain(
       'Next up',
     );
-  });
-
-  it('falls back to datetime + datetimes when ranges are null (legacy events)', () => {
-    const { container } = render(() => (
-      <ScheduleModule
-        ranges={null}
-        datetimeFallback="2026-05-21T22:00:00Z"
-        datetimesFallback={['2026-05-21T22:00:00Z']}
-      />
-    ));
-    expect(container.querySelector('.schedule-module-tba')).toBeNull();
-    expect(container.querySelector('.schedule-module-date')?.textContent).toContain('May 21');
   });
 });

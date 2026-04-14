@@ -76,18 +76,23 @@ export function getDateBadgeData(
   datetime: string | null,
   datetimes: string[] | null
 ): DateBadgeData {
-  const sortedDatetimes = datetimes && datetimes.length > 0 ? sortDateStrings(datetimes) : [];
-  const primaryIso = datetime ?? sortedDatetimes[0] ?? null;
+  const datetimesLength = datetimes?.length ?? 0;
+  // Sort only when it actually matters — datetimes with 2+ entries AND no
+  // explicit primary datetime to anchor on. Avoids the O(n log n) parse+sort
+  // on the common single-date path.
+  const primaryIso =
+    datetime
+    ?? (datetimesLength > 1 ? sortDateStrings(datetimes!)[0] : datetimes?.[0])
+    ?? null;
 
   if (!primaryIso) {
     return { isTba: true, date: null, extraCount: 0 };
   }
 
-  const extraCount = Math.max(0, sortedDatetimes.length - 1);
   return {
     isTba: false,
     date: formatSingleDate(primaryIso),
-    extraCount,
+    extraCount: Math.max(0, datetimesLength - 1),
   };
 }
 
@@ -135,6 +140,19 @@ export function formatShortDate(dateStr: string | null): string {
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
+const MS_PER_DAY = 86_400_000;
+
+/**
+ * "Which UTC calendar day is this instant on?" Two datetimes on the same UTC
+ * day yield the same index. Shared by consecutive-day detection in dateShape
+ * and the crosses-midnight / relative-date checks below.
+ */
+export function utcDayIndex(iso: string): number {
+  const ts = new Date(iso).getTime();
+  if (Number.isNaN(ts)) return Number.NaN;
+  return Math.floor(ts / MS_PER_DAY);
+}
+
 /**
  * "23:00" — 24-hour HH:MM in UTC. Used by the schedule module where times
  * need a mono-friendly compact rendering independent of the user's locale.
@@ -154,10 +172,8 @@ export interface FormattedTimeRange {
 }
 
 export function formatTimeRange24h(start: string, stop: string): FormattedTimeRange {
-  const startDate = new Date(start);
-  const stopDate = new Date(stop);
-  const startDay = Math.floor(startDate.getTime() / 86_400_000);
-  const stopDay = Math.floor(stopDate.getTime() / 86_400_000);
+  const startDay = utcDayIndex(start);
+  const stopDay = utcDayIndex(stop);
   return {
     startTime: formatTime24h(start),
     endTime: formatTime24h(stop),
@@ -165,15 +181,10 @@ export function formatTimeRange24h(start: string, stop: string): FormattedTimeRa
   };
 }
 
-/**
- * Human-friendly relative label for an ISO datetime against a reference date.
- * Returns "Today", "Tomorrow", "In N days", "In N weeks", or "Past" for earlier dates.
- */
 export function formatRelativeDate(iso: string, now: Date = new Date()): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  const startDay = Math.floor(date.getTime() / 86_400_000);
-  const nowDay = Math.floor(now.getTime() / 86_400_000);
+  const startDay = utcDayIndex(iso);
+  if (!Number.isFinite(startDay)) return '';
+  const nowDay = Math.floor(now.getTime() / MS_PER_DAY);
   const diff = startDay - nowDay;
   if (diff < 0) return 'Past';
   if (diff === 0) return 'Today';

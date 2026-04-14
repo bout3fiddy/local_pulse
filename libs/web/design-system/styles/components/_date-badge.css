@@ -217,10 +217,9 @@
     z-index: 2;
   }
 
-  /* SM pip — in the sm-wrap layout the pip lives on the wrapper (not the
-     clipped badge), so target both wrapper and direct sm selectors. */
-  .date-badge-sm-wrap .date-badge-pip,
-  .date-badge.date-badge--sm .date-badge-pip {
+  /* SM pip — in the sm-wrap layout the pip is a sibling of the badge (so the
+     badge's overflow:clip inner doesn't eat it). */
+  .date-badge-sm-wrap .date-badge-pip {
     top: -5px;
     right: -6px;
     min-width: 16px;

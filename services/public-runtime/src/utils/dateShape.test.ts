@@ -41,7 +41,7 @@ describe("deriveDateShape", () => {
     ]);
     expect(shape.kind).toBe("multi-day");
     if (shape.kind === "multi-day") {
-      expect(shape.dayCount).toBe(3);
+      expect(shape.ranges.length).toBe(3);
     }
   });
 

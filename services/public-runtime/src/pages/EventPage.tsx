@@ -919,11 +919,7 @@ function EventPage() {
                           />
                         </div>
                         <div class="event-page-datetime-text">
-                          <ScheduleModule
-                            ranges={detail()?.event.event_datetime_ranges ?? null}
-                            datetimeFallback={datetime()}
-                            datetimesFallback={datetimes()}
-                          />
+                          <ScheduleModule ranges={effectiveRanges()} />
                         </div>
                       </>
                     }

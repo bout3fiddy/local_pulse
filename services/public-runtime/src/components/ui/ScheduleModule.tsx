@@ -7,45 +7,19 @@ import {
   formatRelativeDate,
   formatTime24h,
   formatTimeRange24h,
+  utcDayIndex,
 } from '@/utils/date';
 import { formatEventTimeRange } from '@/pages/eventPageTime';
 
 interface ScheduleModuleProps {
-  /** Canonical (start, stop?) occurrences. Preferred when available. */
+  /** Canonical (start, stop?) occurrences. Callers reconcile legacy fallbacks. */
   ranges: EventDateRange[] | null | undefined;
-  /**
-   * Fallbacks for legacy events whose API payload predates the
-   * event_datetime_ranges rollout. When `ranges` is present, these are ignored.
-   */
-  datetimeFallback?: string | null;
-  datetimesFallback?: string[] | null;
   /** Optional reference date for relative labels (testing hook). */
   now?: Date;
 }
 
-/**
- * Build ranges from the legacy flat fields when the API hasn't populated
- * event_datetime_ranges yet. Stop times are unknown — each entry becomes a
- * bare start.
- */
-function rangesFromFallback(
-  datetime: string | null | undefined,
-  datetimes: string[] | null | undefined,
-): EventDateRange[] {
-  if (datetimes && datetimes.length > 0) {
-    return datetimes.map((start) => ({ start }));
-  }
-  if (datetime) return [{ start: datetime }];
-  return [];
-}
-
 export default function ScheduleModule(props: ScheduleModuleProps) {
-  const effectiveRanges = createMemo<EventDateRange[]>(() => {
-    if (props.ranges && props.ranges.length > 0) return props.ranges;
-    return rangesFromFallback(props.datetimeFallback, props.datetimesFallback);
-  });
-
-  const shape = createMemo(() => deriveDateShape(effectiveRanges()));
+  const shape = createMemo(() => deriveDateShape(props.ranges));
 
   return (
     <div class="schedule-module">
@@ -96,14 +70,22 @@ export default function ScheduleModule(props: ScheduleModuleProps) {
         <Match when={shape().kind === 'multi-day' && shape()}>
           {(s) => {
             const node = () =>
-              s() as { kind: 'multi-day'; ranges: EventDateRange[]; dayCount: number };
+              s() as { kind: 'multi-day'; ranges: EventDateRange[] };
+            const dayCount = () => {
+              const r = node().ranges;
+              const first = utcDayIndex(r[0].start);
+              const last = utcDayIndex(r[r.length - 1].start);
+              return Number.isFinite(first) && Number.isFinite(last)
+                ? last - first + 1
+                : r.length;
+            };
             return (
               <div class="schedule-module-stack">
                 <div class="schedule-module-header">
                   <span class="schedule-module-heading">
                     {formatCompactDate(node().ranges[0].start)} – {formatCompactDate(node().ranges[node().ranges.length - 1].start)}
                   </span>
-                  <span class="schedule-module-chip">{node().dayCount} days</span>
+                  <span class="schedule-module-chip">{dayCount()} days</span>
                 </div>
                 <ul class="schedule-module-list" aria-label="Daily schedule">
                   <For each={node().ranges}>
