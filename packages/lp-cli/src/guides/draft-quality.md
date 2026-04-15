@@ -72,9 +72,15 @@ collaboration, origin city) over a long generic claim.
 
 `description_paragraphs` is body copy, not a dumping ground.
 
+- **Prefer 2 or 3 paragraphs.** One is usually too thin — if all you
+  have is one, either merge it into `description` and omit the
+  paragraphs, or find a second angle (programme, context, lineage,
+  experience) and write two. Four or more is usually too much.
 - **2 to 3 sentences per paragraph.** Aim for ≤60 words, hard warn
   above 80 words or 200 characters.
-- One idea per paragraph.
+- One idea per paragraph. Each paragraph earns its place by adding
+  information that is not already in `description` or in another
+  paragraph.
 - Prefer more, shorter paragraphs over a few dense ones. A wall
   that passes the sentence count is still a wall.
 - Open each paragraph with a concrete hook — not a tagline, not a
@@ -117,6 +123,51 @@ collaboration, origin city) over a long generic claim.
 - This is what shows in feed cards and SEO snippets. Make it
   concrete: who is performing, what kind of evening, one specific
   detail.
+
+### Description paragraphs must add new information
+
+`description_paragraphs` **are not a longer version of the hook.**
+If a paragraph's facts are already in `description`, delete the
+paragraph or rewrite it around something new. The hook compresses;
+paragraphs earn their space by expanding — programme, room, context,
+lineage, what the evening is like to sit through. If you cannot find
+a second angle that is not already in the hook, omit the paragraphs
+list and let the hook stand alone.
+
+**BAD — hook + "about" paragraph restating the same facts:**
+
+> **description**: American husband-and-wife duo Ordinary Elephant
+> play Club Nine on a rescheduled Roots-programma date, drawing from
+> their self-titled 2024 third album of banjo, guitar, mandolin and
+> tightly braided vocals.
+>
+> **description_paragraphs[0]**: Ordinary Elephant, the duo of Peter
+> and Crystal Dalmore, draw from their self-titled 2024 third album.
+> Fourteen short songs built around banjo, guitar, mandolin and two
+> voices that lock together. The husband-and-wife pair work in the
+> lineage of Gillian Welch and David Rawlings.
+
+The second block repeats "husband-and-wife duo", "2024 third album",
+"banjo, guitar, mandolin" — everything the hook already carries. The
+reader reads the same sentence twice.
+
+**GOOD — hook carries identity, paragraphs expand around it:**
+
+> **description**: Ordinary Elephant play Club Nine on a rescheduled
+> Roots-programma date, touring their 2024 self-titled third album.
+>
+> **description_paragraphs[0]**: The record collects fourteen short
+> songs with tight two-voice harmony, written in the Gillian Welch
+> and David Rawlings lineage — narrative lyrics, sparse instrumental
+> beds, hymnlike pacing.
+>
+> **description_paragraphs[1]**: The Utrecht date is the rescheduled
+> 13 May 2026 show. Existing ticket holders were notified by email.
+> Seated, acoustic, no support act.
+
+Each paragraph in the GOOD version introduces something the hook
+does not: the sound of the record, the lineage context, the reschedule
+mechanics and the experience shape.
 
 ## rhythm
 

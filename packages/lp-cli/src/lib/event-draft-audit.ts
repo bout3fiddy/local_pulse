@@ -45,6 +45,8 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditTagEchoes(data),
     ...auditSeparatorCharacters(data),
     ...auditBiographicalDensity(data),
+    ...auditThinParagraphs(data),
+    ...auditDescriptionParagraphSemanticOverlap(data),
   ];
   return { pass: findings.length === 0, findings };
 }
@@ -314,6 +316,8 @@ const MAX_PARAGRAPH_WORDS = 80;
 const MAX_PARAGRAPH_CHARS = 200;
 const LOGISTICS_OVERLAP_THRESHOLD = 0.4;
 const DESCRIPTION_OVERLAP_THRESHOLD = 0.85;
+const DESCRIPTION_PARAGRAPH_SEMANTIC_OVERLAP_THRESHOLD = 0.5;
+const MIN_PARAGRAPH_COUNT_WHEN_DESCRIPTION_SET = 2;
 const MAX_BIO_YEAR_TOKENS = 2;
 const SEPARATOR_REGEX = / [·|–—•] /;
 const YEAR_REGEX = /\b(?:19|20)\d{2}\b/g;
@@ -606,6 +610,47 @@ function auditTagEchoes(data: EventDraftData): AuditFinding[] {
           `tags[${index}]`,
           `Tag "${tagRaw}" echoes the event title.`,
           "Event titles pollute discovery. Drop the tag. See `localpulse drafts guide --section tags`.",
+        ),
+      );
+    }
+  }
+  return findings;
+}
+
+function auditThinParagraphs(data: EventDraftData): AuditFinding[] {
+  const paragraphs = data.description_paragraphs ?? [];
+  const hasDescription = !!data.description?.trim();
+  if (!hasDescription) return [];
+  if (paragraphs.length >= MIN_PARAGRAPH_COUNT_WHEN_DESCRIPTION_SET) return [];
+  if (paragraphs.length === 0) return [];
+  return [
+    finding(
+      "description_paragraphs",
+      "Only one description paragraph — usually too thin alongside a hook.",
+      "Either merge the paragraph into `description` and drop the paragraphs list, or find a second angle (programme, room, context, experience) and write two. See `localpulse drafts guide --section paragraphs`.",
+    ),
+  ];
+}
+
+function auditDescriptionParagraphSemanticOverlap(data: EventDraftData): AuditFinding[] {
+  const description = data.description?.trim();
+  const paragraphs = data.description_paragraphs ?? [];
+  if (!description || paragraphs.length === 0) return [];
+  const descTokens = new Set(tokenize(description));
+  if (descTokens.size === 0) return [];
+  const findings: AuditFinding[] = [];
+  for (const [index, paragraph] of paragraphs.entries()) {
+    const paraTokens = new Set(tokenize(paragraph));
+    if (paraTokens.size === 0) continue;
+    let intersection = 0;
+    for (const token of paraTokens) if (descTokens.has(token)) intersection += 1;
+    const overlap = intersection / Math.min(descTokens.size, paraTokens.size);
+    if (overlap >= DESCRIPTION_PARAGRAPH_SEMANTIC_OVERLAP_THRESHOLD) {
+      findings.push(
+        finding(
+          `description_paragraphs[${index}]`,
+          `Paragraph shares ${(overlap * 100).toFixed(0)}% of its content tokens with \`description\`.`,
+          "Paragraphs must add information the hook doesn't already carry. Rewrite around a new angle (programme, lineage, room, experience) or delete the paragraph. See `localpulse drafts guide --section description`.",
         ),
       );
     }

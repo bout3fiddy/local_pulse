@@ -613,4 +613,77 @@ describe("auditEventDraftData", () => {
       result.findings.filter((f) => f.field.startsWith("tags[")),
     ).toHaveLength(0);
   });
+
+  // Thin paragraphs
+  it("warns when description is set and paragraphs has only one entry", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "Syrian dabke returns to Melkweg.",
+      description_paragraphs: ["A single body paragraph."],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description_paragraphs" && /too thin/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not warn on thin paragraphs when description is absent", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: null,
+      description_paragraphs: ["Just one paragraph is fine when there's no hook."],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description_paragraphs" && /too thin/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  it("does not warn on thin paragraphs when paragraphs list is empty", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "Syrian dabke returns to Melkweg.",
+      description_paragraphs: [],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description_paragraphs" && /too thin/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  // Description / paragraph semantic overlap
+  it("flags paragraph that semantically repeats description", () => {
+    const result = auditEventDraftData(payloadWith({
+      description:
+        "American husband-and-wife duo Ordinary Elephant play Club Nine on a rescheduled Roots date, drawing from their self-titled 2024 third album of banjo, guitar, mandolin and tightly braided vocals.",
+      description_paragraphs: [
+        "Ordinary Elephant, the husband-and-wife duo, draw from their self-titled 2024 third album with banjo, guitar, mandolin and braided vocals. The rescheduled Roots date opens the touring cycle.",
+        "Second distinct paragraph about programme shape.",
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /shares .* of its content tokens with `description`/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag paragraph that expands on a distinct angle", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "Ordinary Elephant play Club Nine touring their 2024 self-titled third album.",
+      description_paragraphs: [
+        "The record collects fourteen short songs with tight two-voice harmony, in the Gillian Welch and David Rawlings lineage — narrative lyrics and sparse instrumental beds.",
+        "The Utrecht date is the rescheduled 13 May show; existing ticket holders were notified by email.",
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field.startsWith("description_paragraphs[") &&
+          /of its content tokens with `description`/.test(f.message),
+      ),
+    ).toBe(false);
+  });
 });
