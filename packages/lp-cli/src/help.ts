@@ -2,7 +2,7 @@ export function rootHelp(): string {
   return `Usage: localpulse <command> [options]
 
 Commands:
-  publish        Publish an event from JSON + poster
+  publish        Publish an event (audit-blocking; run \`drafts lint\` first)
   drafts list    List your submission drafts
   drafts create  Create a draft without publishing
   drafts guide   Print the editorial charter agents should write to
@@ -151,6 +151,24 @@ Options:
   --force       Bypass the quality audit.
   --json        Print structured JSON to stdout instead of human text.
   --help        Show this help.
+
+Quality checklist (see \`localpulse drafts guide\` for the full charter):
+  - description: 1–2 sentence hook, not a copy of paragraph[0].
+  - description_paragraphs: 2–3 sentences, ≤60 words, ≤200 chars.
+    Event copy is about the EVENT, not the performer's biography.
+    No logistics (doors/start/end) — those live in lineup_text.
+    No inline separators (·, |, –, —, •) — use sentences or newlines.
+  - entities: only create one when there's a canonical link. Venues,
+    venue rooms, absent actors, dead composers, and redundant band
+    members do NOT get entities.
+  - embed_urls: music events carry at least one Spotify / SoundCloud
+    / YouTube link. Never invent URLs — omit if uncertain.
+  - ticketing_url: the real buy flow, not the event detail page.
+  - tags: no venue names / rooms / event titles.
+
+Audit BLOCKS publish on warnings (unlike \`drafts create\` which only
+warns). Run \`localpulse drafts lint event.json\` until clean first.
+\`--force\` bypasses the audit — use only when you're sure.
 
 Flow:
   1. Validate event JSON schema
@@ -347,14 +365,19 @@ Print the editorial quality charter — the rules great event drafts
 follow. The CLI audit and \`drafts lint\` warn against these rules.
 
 Options:
-  --section <name>   Print only one section (paragraphs, description,
-                     voice, entities, embeds, performers, lineup, tags,
-                     pricing, translation, workflow).
+  --section <name>   Print only one section. Names:
+                     architecture, specificity, paragraphs, description,
+                     rhythm, mining, voice, entities, embeds, performers,
+                     lineup, tags, pricing, translation, integrity, workflow.
   --help             Show this help.
+
+Start with \`architecture\` — it's the single most important rule
+(event description is about the event, not the performer).
 
 Examples:
   localpulse drafts guide
-  localpulse drafts guide --section entities
+  localpulse drafts guide --section architecture
+  localpulse drafts guide --section specificity
   localpulse drafts guide --section voice
 `;
 }

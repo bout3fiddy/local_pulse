@@ -218,6 +218,34 @@ describe("localpulse", () => {
     expect(stdout).toContain("Examples:");
   });
 
+  it("publish --help contains the Quality checklist and points at drafts lint", () => {
+    const { exitCode, stdout } = runCli("publish", "--help");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("Quality checklist");
+    expect(stdout).toContain("localpulse drafts lint");
+    expect(stdout).toContain("BLOCKS publish");
+  });
+
+  it("root --help publish line mentions audit-blocking", () => {
+    const { exitCode, stdout } = runCli("--help");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("audit-blocking");
+  });
+
+  it("drafts guide exposes the new architecture section", () => {
+    const { exitCode, stdout } = runCli("drafts", "guide", "--section", "architecture");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("## architecture");
+    expect(stdout).toContain("about the event, not the performer");
+  });
+
+  it("drafts guide exposes the new specificity section", () => {
+    const { exitCode, stdout } = runCli("drafts", "guide", "--section", "specificity");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("## specificity");
+    expect(stdout).toContain("Specificity Test");
+  });
+
   it("bare drafts (no subcommand) errors with usage hint", () => {
     const { exitCode, stderr } = runCli("drafts");
     expect(exitCode).toBe(1);

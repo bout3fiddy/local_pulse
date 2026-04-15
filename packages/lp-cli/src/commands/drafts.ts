@@ -22,8 +22,8 @@ import type { AuditFinding } from "../lib/event-draft-audit";
 import {
   readEventDraftDataFile,
   validateEventDraftData,
-  type EventDraftData,
 } from "../lib/event-draft-data";
+import { buildSummaryCard, formatSummaryCard } from "../lib/summary-card";
 import { deleteDraft } from "../lib/upload-client";
 import { runCreateAndUpload } from "./_shared";
 
@@ -301,70 +301,6 @@ function listGuideSections(markdown: string): string[] {
   return sections;
 }
 
-// ---------------------------------------------------------------------------
-// Summary card
-// ---------------------------------------------------------------------------
-
-export type DraftSummaryCard = {
-  paragraphs: {
-    count: number;
-    max_sentences: number;
-    max_words: number;
-  };
-  entities: {
-    count: number;
-    with_links: number;
-  };
-  embeds: number;
-  top_suggestions: AuditFinding[];
-};
-
-function buildSummaryCard(data: EventDraftData): DraftSummaryCard {
-  const paragraphs = data.description_paragraphs ?? [];
-  const entities = data.entities ?? [];
-  const embeds = data.embed_urls ?? [];
-
-  const sentences = paragraphs.map(countSentences);
-  const words = paragraphs.map(countWords);
-  const withLinks = entities.filter((e) => (e.links?.length ?? 0) > 0).length;
-  const audit = auditEventDraftData(data);
-
-  return {
-    paragraphs: {
-      count: paragraphs.length,
-      max_sentences: sentences.length ? Math.max(...sentences) : 0,
-      max_words: words.length ? Math.max(...words) : 0,
-    },
-    entities: {
-      count: entities.length,
-      with_links: withLinks,
-    },
-    embeds: embeds.length,
-    top_suggestions: audit.findings.slice(0, 3),
-  };
-}
-
-function formatSummaryCard(card: DraftSummaryCard): string {
-  const lines: string[] = ["", "Summary:"];
-  lines.push(
-    `  Paragraphs: ${card.paragraphs.count}` +
-      (card.paragraphs.count > 0
-        ? ` (max ${card.paragraphs.max_sentences} sentences / ${card.paragraphs.max_words} words)`
-        : ""),
-  );
-  lines.push(`  Entities:   ${card.entities.count} (${card.entities.with_links}/${card.entities.count} have links)`);
-  lines.push(`  Embeds:     ${card.embeds}`);
-  if (card.top_suggestions.length > 0) {
-    lines.push("Top suggestions:");
-    for (const f of card.top_suggestions) {
-      lines.push(`  • ${f.field}: ${f.action}`);
-    }
-    lines.push("Run `localpulse drafts guide` for the full charter.");
-  }
-  lines.push("");
-  return lines.join("\n");
-}
-
 function formatAllFindings(findings: AuditFinding[]): string {
   const count = findings.length;
   const lines: string[] = [`Audit: ${count} issue${count === 1 ? "" : "s"} found:`];
@@ -375,14 +311,4 @@ function formatAllFindings(findings: AuditFinding[]): string {
   }
   lines.push("");
   return lines.join("\n");
-}
-
-function countSentences(paragraph: string): number {
-  const matches = paragraph.match(/[.!?]+/g);
-  return matches ? matches.length : 0;
-}
-
-function countWords(paragraph: string): number {
-  const tokens = paragraph.trim().split(/\s+/).filter(Boolean);
-  return tokens.length;
 }

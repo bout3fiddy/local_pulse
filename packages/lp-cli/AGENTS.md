@@ -225,6 +225,10 @@ A quality audit runs before `publish` (blocks unless `--force`) and `drafts crea
 - The CLI runs directly from repo source via the Bun symlink. To get the latest version: `cd packages/lp-cli && git pull && bun install` (only needed if dependencies changed; code changes are picked up automatically).
 - Build standalone binaries: `cd packages/lp-cli && bun run build` (current platform) or `bun run build:all` (darwin-arm64, darwin-x64, linux-x64) → outputs to `packages/lp-cli/dist/`.
 
+### Stale global symlink gotcha
+
+`~/.bun/bin/localpulse` can end up pointing at the npm-published tarball (`~/.bun/install/global/node_modules/@localpulse/cli`) instead of this repo — for example if someone previously ran `bun install -g @localpulse/cli`. When that happens, locally-added commands (`drafts guide`, `drafts lint`, `drafts delete`, newer audit rules, updated help text) silently go missing and `localpulse --help` shows an older surface than `src/index.ts`. Symptoms: agents report "CLI missing command" and fall back to `bun run src/index.ts` or reading `src/guides/draft-quality.md` directly. Fix: `cd packages/lp-cli && bun link` — re-registers the local package into the same global slot so edits to `src/` apply immediately. Re-check with `localpulse --help` (should list `drafts guide | lint | delete`) and `ls -la ~/.bun/bin/localpulse` (should resolve into `~/.bun/install/global/node_modules/@localpulse/cli → packages/lp-cli`). No automation enforces this today; run `bun link` when in doubt.
+
 ## Auth
 
 - Production requires a token: `localpulse auth login --token lp_cli_...`.

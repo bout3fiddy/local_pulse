@@ -43,6 +43,8 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditEntityPerformerRatio(data),
     ...auditEmbedPresence(data),
     ...auditTagEchoes(data),
+    ...auditSeparatorCharacters(data),
+    ...auditBiographicalDensity(data),
   ];
   return { pass: findings.length === 0, findings };
 }
@@ -307,10 +309,14 @@ function auditSingleEntity(
 // values (see root AGENTS.md guardrail). They check counts, length, ratios,
 // and string equality against fields the draft already declares.
 
-const MAX_PARAGRAPH_SENTENCES = 4;
+const MAX_PARAGRAPH_SENTENCES = 3;
 const MAX_PARAGRAPH_WORDS = 80;
+const MAX_PARAGRAPH_CHARS = 200;
 const LOGISTICS_OVERLAP_THRESHOLD = 0.4;
 const DESCRIPTION_OVERLAP_THRESHOLD = 0.85;
+const MAX_BIO_YEAR_TOKENS = 2;
+const SEPARATOR_REGEX = / [·|–—•] /;
+const YEAR_REGEX = /\b(?:19|20)\d{2}\b/g;
 
 // Marketing-voice phrases. This list targets **prose style**, not classification
 // values. It does NOT pattern-match `entity_type`, `event_role`, or `tags`.
@@ -362,12 +368,13 @@ function auditParagraphShape(data: EventDraftData): AuditFinding[] {
   for (const [index, paragraph] of paragraphs.entries()) {
     const sentences = countTerminalPunctuation(paragraph);
     const words = wordCount(paragraph);
+    const chars = paragraph.trim().length;
     if (sentences > MAX_PARAGRAPH_SENTENCES) {
       findings.push(
         finding(
           `description_paragraphs[${index}]`,
           `Paragraph has ${sentences} sentences (max ${MAX_PARAGRAPH_SENTENCES}).`,
-          "Split into smaller paragraphs. One idea per paragraph, 2–4 sentences.",
+          "Split into smaller paragraphs. One idea per paragraph, 2–3 sentences. Run `localpulse drafts guide --section paragraphs`.",
         ),
       );
     }
@@ -376,9 +383,82 @@ function auditParagraphShape(data: EventDraftData): AuditFinding[] {
         finding(
           `description_paragraphs[${index}]`,
           `Paragraph has ${words} words (max ${MAX_PARAGRAPH_WORDS}).`,
-          "Split into smaller paragraphs. Run `localpulse drafts guide --section paragraphs`.",
+          "Split into smaller paragraphs. Aim for ≤60 words. Run `localpulse drafts guide --section paragraphs`.",
         ),
       );
+    }
+    if (chars > MAX_PARAGRAPH_CHARS) {
+      findings.push(
+        finding(
+          `description_paragraphs[${index}]`,
+          `Paragraph has ${chars} characters (max ${MAX_PARAGRAPH_CHARS}).`,
+          "Dense paragraphs read as walls even when sentence count is fine. Split into smaller paragraphs. Prefer more, shorter paragraphs over a few dense ones.",
+        ),
+      );
+    }
+  }
+  return findings;
+}
+
+function auditSeparatorCharacters(data: EventDraftData): AuditFinding[] {
+  const findings: AuditFinding[] = [];
+  const paragraphs = data.description_paragraphs ?? [];
+  for (const [index, paragraph] of paragraphs.entries()) {
+    if (SEPARATOR_REGEX.test(paragraph)) {
+      findings.push(
+        finding(
+          `description_paragraphs[${index}]`,
+          "Inline separator character (·, |, –, —, •) detected.",
+          "Write sentences instead of separator-delimited fragments. Run `localpulse drafts guide --section paragraphs`.",
+        ),
+      );
+    }
+  }
+  const lineup = data.lineup_text;
+  if (lineup && SEPARATOR_REGEX.test(lineup)) {
+    findings.push(
+      finding(
+        "lineup_text",
+        "Inline separator character (·, |, –, —, •) detected.",
+        "Use one item per line (newline-separated) or compact sentences. Never middle-dots or pipes. Run `localpulse drafts guide --section lineup`.",
+      ),
+    );
+  }
+  return findings;
+}
+
+function auditBiographicalDensity(data: EventDraftData): AuditFinding[] {
+  const findings: AuditFinding[] = [];
+  const paragraphs = data.description_paragraphs ?? [];
+  const performers = (data.performers ?? [])
+    .map((performer) => performer.trim())
+    .filter((performer) => performer.length >= 3);
+  for (const [index, paragraph] of paragraphs.entries()) {
+    const yearMatches = paragraph.match(YEAR_REGEX) ?? [];
+    if (yearMatches.length >= 3) {
+      findings.push(
+        finding(
+          `description_paragraphs[${index}]`,
+          `Paragraph contains ${yearMatches.length} year tokens — reads as a biography.`,
+          "Event description is about the event, not the performer's career history. Move biography to `entity.description` (short, structural). Run `localpulse drafts guide --section architecture`.",
+        ),
+      );
+      continue;
+    }
+    for (const performer of performers) {
+      const escaped = performer.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const pattern = new RegExp(`\\b${escaped}\\b`, "gi");
+      const hits = paragraph.match(pattern) ?? [];
+      if (hits.length >= 2) {
+        findings.push(
+          finding(
+            `description_paragraphs[${index}]`,
+            `Performer name "${performer}" appears ${hits.length} times — paragraph reads as a bio.`,
+            "Event description is about the event, not a performer bio. Mention the performer once and focus on the night. Run `localpulse drafts guide --section architecture`.",
+          ),
+        );
+        break;
+      }
     }
   }
   return findings;

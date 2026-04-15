@@ -232,9 +232,9 @@ describe("auditEventDraftData", () => {
   });
 
   // Paragraph shape
-  it("flags paragraphs with more than 4 sentences", () => {
+  it("flags paragraphs with more than 3 sentences", () => {
     const longParagraph =
-      "One. Two. Three. Four. Five. Six sentences in a wall of text.";
+      "One. Two. Three. Four sentences in a wall of text.";
     const result = auditEventDraftData(payloadWith({
       description_paragraphs: [longParagraph],
     }));
@@ -242,9 +242,142 @@ describe("auditEventDraftData", () => {
       result.findings.some(
         (f) =>
           f.field === "description_paragraphs[0]" &&
-          /sentences \(max 4\)/.test(f.message),
+          /sentences \(max 3\)/.test(f.message),
       ),
     ).toBe(true);
+  });
+
+  it("does not flag paragraphs at or below 3 sentences", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "One idea here. Another sentence. A closing thought.",
+      ],
+    }));
+    expect(
+      result.findings.filter(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /sentences \(max 3\)/.test(f.message),
+      ),
+    ).toHaveLength(0);
+  });
+
+  it("flags paragraphs exceeding the character cap", () => {
+    const dense = "A".repeat(250);
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [dense],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /characters \(max 200\)/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag paragraphs under the character cap", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: ["Short body paragraph. Another sentence."],
+    }));
+    expect(
+      result.findings.filter(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /characters \(max 200\)/.test(f.message),
+      ),
+    ).toHaveLength(0);
+  });
+
+  // Separator characters
+  it("flags middle-dot separator in a paragraph", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: ["Doors 19:30 · Start 20:30 · End 22:15."],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /Inline separator character/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags middle-dot separator in lineup_text", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "Doors 19:30 · Start 20:30 · Expected end 22:00",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /Inline separator character/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags pipe separator in lineup_text", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "Doors 19:30 | Start 20:30 | End 22:00",
+    }));
+    expect(
+      result.findings.some((f) => f.field === "lineup_text"),
+    ).toBe(true);
+  });
+
+  it("does not flag clean lineup_text using sentences", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "Doors at 19:30. Start 20:30. End 22:00. No support act.",
+    }));
+    expect(
+      result.findings.filter(
+        (f) => f.field === "lineup_text" && /Inline separator character/.test(f.message),
+      ),
+    ).toHaveLength(0);
+  });
+
+  // Biographical density
+  it("flags a paragraph with 3+ year tokens", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "Formed in 2008, signed in 2011, first UK tour in 2015.",
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /year tokens/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags a paragraph that mentions a performer's name 2+ times", () => {
+    const result = auditEventDraftData(payloadWith({
+      performers: ["Sona Jobarteh"],
+      description_paragraphs: [
+        "Sona Jobarteh plays the kora. Sona Jobarteh grew up in London.",
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /reads as a bio/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag paragraphs that mention a performer once", () => {
+    const result = auditEventDraftData(payloadWith({
+      performers: ["Omar Souleyman"],
+      description_paragraphs: [
+        "Omar Souleyman returns to Melkweg for a 75-minute dabke set.",
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description_paragraphs[0]" && /reads as a bio/.test(f.message),
+      ),
+    ).toBe(false);
   });
 
   it("flags paragraphs with more than 80 words", () => {
