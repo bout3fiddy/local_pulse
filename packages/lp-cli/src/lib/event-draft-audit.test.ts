@@ -734,4 +734,28 @@ describe("auditEventDraftData", () => {
       ),
     ).toBe(false);
   });
+
+  // Multiple embeds
+  it("flags more than one embed entry", () => {
+    const result = auditEventDraftData(payloadWith({
+      embed_urls: [
+        { url: "https://open.spotify.com/artist/aaa", platform: "spotify" },
+        { url: "https://soundcloud.com/support", platform: "soundcloud" },
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "embed_urls" && /has 2 embeds/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag a single embed", () => {
+    const result = auditEventDraftData(FULL_PAYLOAD);
+    expect(
+      result.findings.some(
+        (f) => f.field === "embed_urls" && /has \d+ embeds/.test(f.message),
+      ),
+    ).toBe(false);
+  });
 });

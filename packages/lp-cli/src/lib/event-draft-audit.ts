@@ -48,6 +48,7 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditThinParagraphs(data),
     ...auditDescriptionParagraphSemanticOverlap(data),
     ...auditPricingInLineup(data),
+    ...auditMultipleEmbeds(data),
   ];
   return { pass: findings.length === 0, findings };
 }
@@ -630,6 +631,18 @@ function auditThinParagraphs(data: EventDraftData): AuditFinding[] {
       "description_paragraphs",
       "Only one description paragraph — usually too thin alongside a hook.",
       "Either merge the paragraph into `description` and drop the paragraphs list, or find a second angle (programme, room, context, experience) and write two. See `localpulse drafts guide --section paragraphs`.",
+    ),
+  ];
+}
+
+function auditMultipleEmbeds(data: EventDraftData): AuditFinding[] {
+  const embeds = data.embed_urls ?? [];
+  if (embeds.length <= 1) return [];
+  return [
+    finding(
+      "embed_urls",
+      `Draft has ${embeds.length} embeds.`,
+      "Only the headliner's embed belongs here — exactly one entry. No support-act embeds, no second platform for the same artist. Pick Spotify or SoundCloud based on which carries richer, more recent material. See `localpulse drafts guide --section embeds`.",
     ),
   ];
 }

@@ -301,16 +301,27 @@ to name things.
 
 ## embeds
 
-`embed_urls` attach canonical sound to the event.
+`embed_urls` attach one canonical piece of the headliner's sound to
+the event page — nothing else.
 
-- For music events, include at least one entry for the headliner.
+- **Exactly one entry.** The headliner's. Not two, not a list of
+  every act on the bill.
+- **No support-act embeds.** Even if they have great canonical
+  pages, they do not go here.
 - Platforms: `spotify`, `soundcloud`, `youtube`.
-- Prefer Spotify (artist page or top track), then SoundCloud, then
-  YouTube (official channel or official clip).
+- **Spotify vs SoundCloud — pick whichever has richer, more recent
+  material.** If the headliner is primarily a Spotify artist (many
+  recent releases, active monthly listeners) use Spotify. If they
+  are more of a SoundCloud artist (club-DJ mixes, regularly
+  updated, SoundCloud is their primary distribution) use
+  SoundCloud. Use YouTube only when neither Spotify nor SoundCloud
+  has a usable canonical page (rare).
+- **Never both Spotify and SoundCloud for the same artist.** Pick
+  one.
+- Prefer the artist page over a single track — it renders a richer
+  embed and does not go stale.
 - **Do not invent URLs.** If the match for the headliner is
   uncertain, omit the embed. See the integrity section.
-- Support acts may have embeds too; keep the list focused on acts
-  that actually play the event.
 
 Non-music events (talks, philosophy nights, markets, screenings) do
 not need embeds. Dismiss the audit warning when it does not apply.
