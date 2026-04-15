@@ -229,9 +229,9 @@ export function formatShortDayLabel(
 }
 
 /**
- * Weekday-range label for a uniform multi-day run. Short form ("Wed – Sat")
- * when the span is ≤ 7 days; long form ("Wed 9 – Tue 15") when longer, so the
- * reader can still orient.
+ * Weekday + date range label for a uniform multi-day run, e.g. "Thu 10 – Sat 12".
+ * Dates are always included so the label stays unambiguous when it sits
+ * between anomaly rows that already show their day number.
  */
 export function formatDayRangeLabel(firstIso: string, lastIso: string): string {
   const first = toUtcDateForDisplay(firstIso);
@@ -239,13 +239,7 @@ export function formatDayRangeLabel(firstIso: string, lastIso: string): string {
   if (Number.isNaN(first.getTime()) || Number.isNaN(last.getTime())) return '';
   const firstWday = first.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
   const lastWday = last.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
-  const firstDay = utcDayIndex(firstIso);
-  const lastDay = utcDayIndex(lastIso);
-  const span = Number.isFinite(firstDay) && Number.isFinite(lastDay) ? lastDay - firstDay : 0;
-  if (span > 6) {
-    return `${firstWday} ${first.getUTCDate()} – ${lastWday} ${last.getUTCDate()}`;
-  }
-  return `${firstWday} – ${lastWday}`;
+  return `${firstWday} ${first.getUTCDate()} – ${lastWday} ${last.getUTCDate()}`;
 }
 
 /**

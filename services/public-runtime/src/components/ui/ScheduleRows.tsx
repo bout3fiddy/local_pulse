@@ -50,7 +50,7 @@ export default function ScheduleRows(props: ScheduleRowsProps) {
   /**
    * Collapse rule: when there are 2+ rows, render nothing unless `expanded`
    * is true. The toggle lives in ScheduleSummary. A single-row schedule
-   * (e.g. a fully-uniform multi-day collapsed to "Fri – Sat") renders
+   * (e.g. a fully-uniform multi-day collapsed to "Fri 18 – Sat 19") renders
    * unconditionally — no toggle needed for one row.
    */
   const shouldRender = () =>

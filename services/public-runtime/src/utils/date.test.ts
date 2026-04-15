@@ -193,13 +193,10 @@ describe('date utils', () => {
   });
 
   describe('formatDayRangeLabel', () => {
-    it('short form for spans ≤ 7 days', () => {
+    it('always includes day numbers alongside the weekday range', () => {
       expect(
         formatDayRangeLabel('2026-12-09T13:00:00Z', '2026-12-12T13:00:00Z'),
-      ).toBe('Wed – Sat');
-    });
-
-    it('long form with days for spans > 7 days', () => {
+      ).toBe('Wed 9 – Sat 12');
       expect(
         formatDayRangeLabel('2026-12-09T13:00:00Z', '2026-12-17T13:00:00Z'),
       ).toBe('Wed 9 – Thu 17');

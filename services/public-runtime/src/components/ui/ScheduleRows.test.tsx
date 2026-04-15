@@ -35,7 +35,7 @@ describe('ScheduleRows', () => {
     ));
     const rows = container.querySelectorAll('.schedule-rows-row');
     expect(rows).toHaveLength(1);
-    expect(rows[0].querySelector('.schedule-rows-label')?.textContent).toContain('Fri – Sat');
+    expect(rows[0].querySelector('.schedule-rows-label')?.textContent).toContain('Fri 18 – Sat 19');
   });
 
   it('renders nothing when expanded=false for 2+ row schedules', () => {
@@ -69,7 +69,7 @@ describe('ScheduleRows', () => {
     ));
     const rows = container.querySelectorAll('.schedule-rows-row');
     expect(rows).toHaveLength(2);
-    expect(rows[0].querySelector('.schedule-rows-label')?.textContent).toContain('Wed – Sat');
+    expect(rows[0].querySelector('.schedule-rows-label')?.textContent).toContain('Wed 9 – Sat 12');
     expect(rows[1].querySelector('.schedule-rows-label')?.textContent).toContain('Sun 13');
   });
 
