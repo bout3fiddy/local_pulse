@@ -5,6 +5,9 @@ Commands:
   publish        Publish an event from JSON + poster
   drafts list    List your submission drafts
   drafts create  Create a draft without publishing
+  drafts guide   Print the editorial charter agents should write to
+  drafts lint    Schema + quality audit on a local JSON (no network)
+  drafts delete  Delete a draft by ID
   search         Search upcoming events
   edit           View and update published event fields
   auth           Login and logout
@@ -25,6 +28,8 @@ Quick start:
   localpulse publish event.json poster.jpg
   localpulse drafts create event.json poster.jpg
   localpulse drafts list
+  localpulse drafts guide
+  localpulse drafts lint event.json
   localpulse edit <poster_id>
 
 Local dev:
@@ -248,20 +253,31 @@ Examples:
 }
 
 export function draftsHelp(): string {
-  return `Usage: localpulse drafts <list|create> [options]
+  return `Usage: localpulse drafts <list|create|guide|lint|delete> [options]
 
 Subcommands:
   list     List your event submission drafts
   create   Create a draft without publishing
+  guide    Print the editorial quality charter (see \`--section\` for subset)
+  lint     Schema validate + quality audit on a local JSON (no network)
+  delete   Delete a draft by ID
 
-Run \`localpulse drafts list --help\` or \`localpulse drafts create --help\`
-for subcommand details.
+Run \`localpulse drafts <subcommand> --help\` for subcommand details.
+
+Iteration loop:
+  1. Write event.json.
+  2. \`localpulse drafts lint event.json\` — fix until clean.
+  3. \`localpulse drafts create event.json poster.jpg\` — read the
+     post-create summary card; refine the draft in the web editor.
 
 Examples:
   localpulse drafts list
   localpulse drafts list --status failed
+  localpulse drafts guide
+  localpulse drafts guide --section entities
+  localpulse drafts lint event.json
   localpulse drafts create event.json poster.jpg
-  localpulse drafts create event.json poster.jpg --dry-run
+  localpulse drafts delete abc-123
 `;
 }
 
@@ -302,9 +318,88 @@ Options:
   --json        Print structured JSON to stdout instead of human text.
   --help        Show this help.
 
+Quality checklist (see \`localpulse drafts guide\` for the full charter):
+  - description: 1–2 sentence hook, not a copy of paragraph[0].
+  - description_paragraphs: 2–4 sentences and ≤80 words per paragraph.
+    No logistics (doors / start / end) — those live in lineup_text.
+  - entities: only create one when there's a link or real structural
+    data. Venues, venue rooms, absent actors, dead composers, and
+    redundant band members do NOT get entities.
+  - embed_urls: music events should carry at least one Spotify /
+    SoundCloud / YouTube link for the headliner.
+  - ticketing_url: the real buy flow, not the event detail page.
+  - tags: no venue names / rooms / event titles.
+
+Iteration tip: run \`localpulse drafts lint event.json\` offline until
+the audit is clean before calling \`drafts create\`.
+
 Examples:
   localpulse drafts create event.json poster.jpg
   localpulse drafts create event.json poster.jpg --dry-run
   localpulse drafts create event.json poster.jpg --json
+`;
+}
+
+export function draftsGuideHelp(): string {
+  return `Usage: localpulse drafts guide [--section <name>]
+
+Print the editorial quality charter — the rules great event drafts
+follow. The CLI audit and \`drafts lint\` warn against these rules.
+
+Options:
+  --section <name>   Print only one section (paragraphs, description,
+                     voice, entities, embeds, performers, lineup, tags,
+                     pricing, translation, workflow).
+  --help             Show this help.
+
+Examples:
+  localpulse drafts guide
+  localpulse drafts guide --section entities
+  localpulse drafts guide --section voice
+`;
+}
+
+export function draftsLintHelp(): string {
+  return `Usage: localpulse drafts lint <event.json>
+
+Schema validate and run the quality audit on a local event JSON file,
+offline (no network, no poster required). Use this to iterate on your
+draft JSON before calling \`drafts create\`.
+
+Arguments:
+  event.json    Path to a JSON file matching the EventDraftData schema
+                (or "-" for stdin).
+
+Exit codes:
+  0    Schema valid. Audit may have warnings (printed but non-fatal).
+  1    Schema invalid or file unreadable.
+
+Options:
+  --json        Print a structured JSON report to stdout.
+  --help        Show this help.
+
+Examples:
+  localpulse drafts lint event.json
+  cat event.json | localpulse drafts lint -
+  localpulse drafts lint event.json --json | jq '.findings'
+`;
+}
+
+export function draftsDeleteHelp(): string {
+  return `Usage: localpulse drafts delete <draft_id>
+
+Delete an event draft by ID. Useful for clearing test drafts while
+iterating locally. Backed by DELETE /api/drafts/<id>.
+
+Arguments:
+  draft_id      UUID of the draft to delete.
+
+Options:
+  --json        Output structured JSON.
+  --help        Show this help.
+
+Examples:
+  localpulse drafts delete 9c55138b-67bd-4e58-bbfe-42fd3624c645
+  localpulse drafts list --json | jq -r '.drafts[].id' | xargs -n1 localpulse drafts delete
 `;
 }

@@ -230,4 +230,254 @@ describe("auditEventDraftData", () => {
     const result = auditEventDraftData(FULL_PAYLOAD);
     expect(result.findings.filter((f) => f.field.startsWith("entities["))).toHaveLength(0);
   });
+
+  // Paragraph shape
+  it("flags paragraphs with more than 4 sentences", () => {
+    const longParagraph =
+      "One. Two. Three. Four. Five. Six sentences in a wall of text.";
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [longParagraph],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /sentences \(max 4\)/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags paragraphs with more than 80 words", () => {
+    const wordy = `${"word ".repeat(90)}. Short close.`;
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [wordy],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /words \(max 80\)/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag paragraph shape on a clean paragraph", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "The duo performs at the venue. Short, focused songs with harmonies.",
+      ],
+    }));
+    expect(
+      result.findings.filter(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /sentences \(max 4\)|words \(max 80\)/.test(f.message),
+      ),
+    ).toHaveLength(0);
+  });
+
+  // Description duplication
+  it("flags when description duplicates paragraph[0]", () => {
+    const hook = "The Syrian dabke master returns to Melkweg with a new band.";
+    const result = auditEventDraftData(payloadWith({
+      description: hook,
+      description_paragraphs: [hook],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description" &&
+          /overlaps/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag when description is a distinct hook", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "Syrian dabke-techno returns to Melkweg.",
+      description_paragraphs: [
+        "The band arrives fresh off a European tour. The set spans 75 minutes.",
+      ],
+    }));
+    expect(
+      result.findings.filter(
+        (f) => f.field === "description" && /overlaps/.test(f.message),
+      ),
+    ).toHaveLength(0);
+  });
+
+  // Logistics duplication
+  it("flags paragraph that duplicates lineup_text tokens", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "Doors 19:30, start 20:30, end 22:15. Room: Club Nine. No support act.",
+      description_paragraphs: [
+        "Doors 19:30, start 20:30, end 22:15, room Club Nine, no support act.",
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /tokens with `lineup_text`/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag paragraph unrelated to lineup_text", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "Doors 19:30, start 20:30. Room: Cloud Nine.",
+      description_paragraphs: [
+        "Ordinary Elephant are an American duo from Louisiana. Their third album captures fourteen small songs.",
+      ],
+    }));
+    expect(
+      result.findings.filter(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /tokens with `lineup_text`/.test(f.message),
+      ),
+    ).toHaveLength(0);
+  });
+
+  // Banned voice
+  it("flags banned marketing phrase in a paragraph", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: ["Get ready to have the time of your life."],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /Marketing phrase/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags banned adjective in description", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "A celebrated artist returns for an unforgettable evening.",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description" && /Marketing phrase/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag clean prose as marketing voice", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "Syrian dabke returns to Melkweg for a 75-minute set.",
+      description_paragraphs: [
+        "The band arrives fresh from a European tour. Expect percussion-led dabke with synthesised keys.",
+      ],
+    }));
+    expect(
+      result.findings.filter((f) => /Marketing phrase/.test(f.message)),
+    ).toHaveLength(0);
+  });
+
+  // Underlinked entities
+  it("flags entity with no links and no description", () => {
+    const result = auditEventDraftData(payloadWith({
+      entities: [{ name: "Grote Zaal", entity_type: "venue", event_role: "host" }],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities[0]" && /no links and no description/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag entity with description but no links", () => {
+    const result = auditEventDraftData(payloadWith({
+      entities: [
+        {
+          name: "Grote Zaal",
+          entity_type: "venue",
+          event_role: "host",
+          description: "Main hall at TivoliVredenburg, 2000 capacity.",
+        },
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities[0]" && /no links and no description/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  // Entity / performer ratio
+  it("flags entity count far exceeding performer count", () => {
+    const result = auditEventDraftData(payloadWith({
+      performers: ["Headliner"],
+      entities: [
+        { name: "a", entity_type: "x", event_role: "y", description: "bio", links: [{ type: "w", url: "https://a" }] },
+        { name: "b", entity_type: "x", event_role: "y", description: "bio", links: [{ type: "w", url: "https://b" }] },
+        { name: "c", entity_type: "x", event_role: "y", description: "bio", links: [{ type: "w", url: "https://c" }] },
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities" && /entities vs .* performers/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag balanced entity/performer ratio", () => {
+    const result = auditEventDraftData(FULL_PAYLOAD);
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities" && /entities vs .* performers/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  // Embed presence
+  it("warns when embed_urls is empty", () => {
+    const result = auditEventDraftData(payloadWith({ embed_urls: [] }));
+    expect(
+      result.findings.some((f) => f.field === "embed_urls"),
+    ).toBe(true);
+  });
+
+  it("does not warn when embed_urls has entries", () => {
+    const result = auditEventDraftData(FULL_PAYLOAD);
+    expect(
+      result.findings.some((f) => f.field === "embed_urls"),
+    ).toBe(false);
+  });
+
+  // Tag echoes
+  it("flags tag that echoes venue_name", () => {
+    const result = auditEventDraftData(payloadWith({
+      venue_name: "Melkweg",
+      tags: ["techno", "melkweg"],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "tags[1]" && /echoes the venue name/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags tag that echoes title exactly", () => {
+    const result = auditEventDraftData(payloadWith({
+      title: "Omar Souleyman",
+      tags: ["techno", "omar souleyman"],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "tags[1]" && /echoes the event title/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag normal tags", () => {
+    const result = auditEventDraftData(payloadWith({
+      tags: ["dabke", "techno", "energetic"],
+    }));
+    expect(
+      result.findings.filter((f) => f.field.startsWith("tags[")),
+    ).toHaveLength(0);
+  });
 });

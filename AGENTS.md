@@ -1,5 +1,11 @@
 # Local Pulse Agent Router
 
+## Current branch focus
+
+- **Main objective on this branch:** improve the `localpulse` CLI so that it actively guides agents (CLI callers) toward writing **high-quality, richly-populated event drafts**. The CLI is the surface where editorial discipline lives now that the copywriter/enrichment pipeline has been removed.
+- We do **not** reintroduce the deleted copywriter agent or any model-driven enrichment pipeline. Instead, the *spirit* of the old `copywriter_agent_prompt.md` is being pushed into agent-facing surfaces: CLI help text, the draft-audit output, a (planned) `drafts guide` / `drafts template` surface, and the CLI AGENTS.md charter.
+- The draft-quality charter, a concrete audit of the latest real-world drafts, and the CLI improvement roadmap live in `packages/lp-cli/AGENTS.md`. Route any CLI-ergonomics, copy-quality, audit, or draft-template task there first.
+
 ## Repo scope
 
 - Local Pulse is an event-poster discovery platform. Users (or CLI agents) supply structured event JSON; there is no vision/copywriter/scraper/ABSURD enrichment pipeline.

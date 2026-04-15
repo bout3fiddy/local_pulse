@@ -35,6 +35,14 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditPricing(data),
     ...auditLineup(data),
     ...auditEntities(data),
+    ...auditParagraphShape(data),
+    ...auditDescriptionDuplication(data),
+    ...auditLogisticsDuplication(data),
+    ...auditBannedVoice(data),
+    ...auditUnderlinkedEntities(data),
+    ...auditEntityPerformerRatio(data),
+    ...auditEmbedPresence(data),
+    ...auditTagEchoes(data),
   ];
   return { pass: findings.length === 0, findings };
 }
@@ -288,6 +296,241 @@ function auditSingleEntity(
       ),
     );
   }
+}
+
+// ---------------------------------------------------------------------------
+// Editorial structural audits — charter-derived, value-free
+// ---------------------------------------------------------------------------
+//
+// These rules implement the charter in `src/guides/draft-quality.md` without
+// hardcoding any semantic allowlists on `entity_type`, `event_role`, or tag
+// values (see root AGENTS.md guardrail). They check counts, length, ratios,
+// and string equality against fields the draft already declares.
+
+const MAX_PARAGRAPH_SENTENCES = 4;
+const MAX_PARAGRAPH_WORDS = 80;
+const LOGISTICS_OVERLAP_THRESHOLD = 0.4;
+const DESCRIPTION_OVERLAP_THRESHOLD = 0.85;
+
+// Marketing-voice phrases. This list targets **prose style**, not classification
+// values. It does NOT pattern-match `entity_type`, `event_role`, or `tags`.
+const BANNED_VOICE_REGEX =
+  /\b(get ready|don't miss|do not miss|join us|experience the|prepare to be|mark your calendars?|a night to remember|not to be missed|the ultimate|a celebration of|unforgettable|incredible|amazing|magical|world-class|legendary|iconic|renowned|prestigious|electrifying|mesmerizing|captivating|stunning|breathtaking|phenomenal|spectacular|magnificent|sublime|exquisite|celebrated|illustrious|extraordinary)\b/i;
+
+function countTerminalPunctuation(paragraph: string): number {
+  const matches = paragraph.match(/[.!?]+/g);
+  return matches ? matches.length : 0;
+}
+
+function tokenize(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((token) => token.length > 2);
+}
+
+function wordCount(text: string): number {
+  return text.trim().split(/\s+/).filter(Boolean).length;
+}
+
+function tokenOverlap(a: string, b: string): number {
+  const aTokens = new Set(tokenize(a));
+  const bTokens = new Set(tokenize(b));
+  if (aTokens.size === 0 || bTokens.size === 0) return 0;
+  let intersection = 0;
+  for (const token of aTokens) if (bTokens.has(token)) intersection += 1;
+  return intersection / Math.min(aTokens.size, bTokens.size);
+}
+
+function characterOverlap(a: string, b: string): number {
+  const shortA = a.replace(/\s+/g, " ").trim().toLowerCase();
+  const shortB = b.replace(/\s+/g, " ").trim().toLowerCase();
+  if (!shortA || !shortB) return 0;
+  const shorter = shortA.length <= shortB.length ? shortA : shortB;
+  const longer = shortA.length <= shortB.length ? shortB : shortA;
+  // Prefix overlap is a cheap, structural proxy for substring similarity.
+  let prefix = 0;
+  const limit = Math.min(shorter.length, longer.length);
+  while (prefix < limit && shorter[prefix] === longer[prefix]) prefix += 1;
+  return prefix / shorter.length;
+}
+
+function auditParagraphShape(data: EventDraftData): AuditFinding[] {
+  const paragraphs = data.description_paragraphs ?? [];
+  const findings: AuditFinding[] = [];
+  for (const [index, paragraph] of paragraphs.entries()) {
+    const sentences = countTerminalPunctuation(paragraph);
+    const words = wordCount(paragraph);
+    if (sentences > MAX_PARAGRAPH_SENTENCES) {
+      findings.push(
+        finding(
+          `description_paragraphs[${index}]`,
+          `Paragraph has ${sentences} sentences (max ${MAX_PARAGRAPH_SENTENCES}).`,
+          "Split into smaller paragraphs. One idea per paragraph, 2–4 sentences.",
+        ),
+      );
+    }
+    if (words > MAX_PARAGRAPH_WORDS) {
+      findings.push(
+        finding(
+          `description_paragraphs[${index}]`,
+          `Paragraph has ${words} words (max ${MAX_PARAGRAPH_WORDS}).`,
+          "Split into smaller paragraphs. Run `localpulse drafts guide --section paragraphs`.",
+        ),
+      );
+    }
+  }
+  return findings;
+}
+
+function auditDescriptionDuplication(data: EventDraftData): AuditFinding[] {
+  const desc = data.description?.trim();
+  const first = data.description_paragraphs?.[0]?.trim();
+  if (!desc || !first) return [];
+  const overlap = characterOverlap(desc, first);
+  if (overlap >= DESCRIPTION_OVERLAP_THRESHOLD) {
+    return [
+      finding(
+        "description",
+        `\`description\` overlaps ${(overlap * 100).toFixed(0)}% with \`description_paragraphs[0]\`.`,
+        "`description` is a 1–2 sentence hook for feed cards and SEO snippets. Make it distinct from the paragraphs, or omit the paragraphs if you only have the hook.",
+      ),
+    ];
+  }
+  return [];
+}
+
+function auditLogisticsDuplication(data: EventDraftData): AuditFinding[] {
+  const lineup = data.lineup_text?.trim();
+  if (!lineup) return [];
+  const paragraphs = data.description_paragraphs ?? [];
+  const findings: AuditFinding[] = [];
+  for (const [index, paragraph] of paragraphs.entries()) {
+    const overlap = tokenOverlap(paragraph, lineup);
+    if (overlap >= LOGISTICS_OVERLAP_THRESHOLD) {
+      findings.push(
+        finding(
+          `description_paragraphs[${index}]`,
+          `Paragraph shares ${(overlap * 100).toFixed(0)}% of its tokens with \`lineup_text\`.`,
+          "Logistics (doors / start / end / room) belong in `lineup_text` and `event_datetime_ranges`, not in body paragraphs. Move or drop.",
+        ),
+      );
+    }
+  }
+  return findings;
+}
+
+function auditBannedVoice(data: EventDraftData): AuditFinding[] {
+  const findings: AuditFinding[] = [];
+  const paragraphs = data.description_paragraphs ?? [];
+  for (const [index, paragraph] of paragraphs.entries()) {
+    const match = paragraph.match(BANNED_VOICE_REGEX);
+    if (match) {
+      findings.push(
+        finding(
+          `description_paragraphs[${index}]`,
+          `Marketing phrase detected: "${match[0]}".`,
+          "Replace with a concrete fact from the source (album title, year, festival, collaboration). See `localpulse drafts guide --section voice`.",
+        ),
+      );
+    }
+  }
+  const desc = data.description;
+  if (desc) {
+    const match = desc.match(BANNED_VOICE_REGEX);
+    if (match) {
+      findings.push(
+        finding(
+          "description",
+          `Marketing phrase detected: "${match[0]}".`,
+          "Replace with a specific detail. `description` is a hook shown in feed cards — make it concrete.",
+        ),
+      );
+    }
+  }
+  return findings;
+}
+
+function auditUnderlinkedEntities(data: EventDraftData): AuditFinding[] {
+  const entities = data.entities ?? [];
+  const findings: AuditFinding[] = [];
+  for (const [index, entity] of entities.entries()) {
+    const hasLinks = (entity.links?.length ?? 0) > 0;
+    const hasDescription = !!entity.description?.trim();
+    if (!hasLinks && !hasDescription) {
+      findings.push(
+        finding(
+          `entities[${index}]`,
+          `entities[${index}] ('${entity.name}') has no links and no description.`,
+          `Either add a canonical link (official site, Spotify, Instagram, …) and a short structural description, or move '${entity.name}' to \`performers\` / \`lineup_text\`. See \`localpulse drafts guide --section entities\`.`,
+        ),
+      );
+    }
+  }
+  return findings;
+}
+
+function auditEntityPerformerRatio(data: EventDraftData): AuditFinding[] {
+  const entities = data.entities ?? [];
+  const performers = data.performers ?? [];
+  const cap = Math.max(2, performers.length * 2);
+  if (entities.length > cap) {
+    return [
+      finding(
+        "entities",
+        `Draft has ${entities.length} entities vs ${performers.length} performers.`,
+        "Entities should track performers/organisers/presenters with canonical URLs — not venue rooms, source material, dead composers, or absent actors. See `localpulse drafts guide --section entities`.",
+      ),
+    ];
+  }
+  return [];
+}
+
+function auditEmbedPresence(data: EventDraftData): AuditFinding[] {
+  const embeds = data.embed_urls ?? [];
+  if (embeds.length === 0) {
+    return [
+      finding(
+        "embed_urls",
+        "No Spotify / SoundCloud / YouTube embeds.",
+        "For music events, add at least one headliner embed (prefer Spotify artist page or top track; then SoundCloud; then YouTube). Dismiss this warning for non-music events (talks, markets, screenings). See `localpulse drafts guide --section embeds`.",
+      ),
+    ];
+  }
+  return [];
+}
+
+function auditTagEchoes(data: EventDraftData): AuditFinding[] {
+  const tags = data.tags ?? [];
+  if (tags.length === 0) return [];
+  const venue = data.venue_name.trim().toLowerCase();
+  const title = data.title.trim().toLowerCase();
+  const findings: AuditFinding[] = [];
+  for (const [index, tagRaw] of tags.entries()) {
+    const tag = tagRaw.trim().toLowerCase();
+    if (!tag) continue;
+    if (venue && (tag === venue || venue.includes(tag) && tag.length >= 6)) {
+      findings.push(
+        finding(
+          `tags[${index}]`,
+          `Tag "${tagRaw}" echoes the venue name ("${data.venue_name}").`,
+          "Venue names pollute discovery. Drop the tag. See `localpulse drafts guide --section tags`.",
+        ),
+      );
+      continue;
+    }
+    if (title && tag === title) {
+      findings.push(
+        finding(
+          `tags[${index}]`,
+          `Tag "${tagRaw}" echoes the event title.`,
+          "Event titles pollute discovery. Drop the tag. See `localpulse drafts guide --section tags`.",
+        ),
+      );
+    }
+  }
+  return findings;
 }
 
 // ---------------------------------------------------------------------------

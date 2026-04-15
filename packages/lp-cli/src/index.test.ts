@@ -221,7 +221,7 @@ describe("localpulse", () => {
   it("bare drafts (no subcommand) errors with usage hint", () => {
     const { exitCode, stderr } = runCli("drafts");
     expect(exitCode).toBe(1);
-    expect(stderr).toContain("localpulse drafts <list|create>");
+    expect(stderr).toContain("localpulse drafts <list|create|guide|lint|delete>");
   });
 
   it("drafts create dry-run validates and shows audit warnings", async () => {
@@ -238,6 +238,69 @@ describe("localpulse", () => {
     expect(exitCode).toBe(0);
     expect(stderr).toContain("Audit:");
     expect(stdout).toContain("Dry run passed");
+  });
+
+  // ---------------------------------------------------------------------------
+  // drafts guide
+  // ---------------------------------------------------------------------------
+
+  it("drafts guide prints the charter", () => {
+    const { exitCode, stdout } = runCli("drafts", "guide");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("# Local Pulse draft quality charter");
+    expect(stdout).toContain("## entities");
+    expect(stdout).toContain("## voice");
+  });
+
+  it("drafts guide --section entities prints only one section", () => {
+    const { exitCode, stdout } = runCli("drafts", "guide", "--section", "entities");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("## entities");
+    expect(stdout).not.toContain("## voice");
+    expect(stdout).not.toContain("## pricing");
+  });
+
+  it("drafts guide --section <unknown> errors with hint", () => {
+    const { exitCode, stderr } = runCli("drafts", "guide", "--section", "bogus");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("Unknown guide section");
+  });
+
+  // ---------------------------------------------------------------------------
+  // drafts lint
+  // ---------------------------------------------------------------------------
+
+  it("drafts lint on a clean payload reports no findings", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stdout } = runCli("drafts", "lint", eventFile);
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("Schema: valid");
+    expect(stdout).toContain("Audit: clean");
+  });
+
+  it("drafts lint on a minimal payload surfaces audit findings", async () => {
+    const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
+    const { exitCode, stdout } = runCli("drafts", "lint", eventFile);
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("Audit:");
+  });
+
+  it("drafts lint on an invalid JSON exits 1", async () => {
+    const eventFile = await writeEventJson({ title: "" });
+    const { exitCode, stderr } = runCli("drafts", "lint", eventFile);
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("failed validation");
+  });
+
+  it("drafts lint --json emits structured output", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stdout } = runCli("drafts", "lint", eventFile, "--json");
+    expect(exitCode).toBe(0);
+    const parsed = JSON.parse(stdout);
+    expect(parsed.ok).toBe(true);
+    expect(parsed.audit_pass).toBe(true);
+    expect(parsed.summary).toBeDefined();
+    expect(parsed.summary.paragraphs).toBeDefined();
   });
 
   // ---------------------------------------------------------------------------
