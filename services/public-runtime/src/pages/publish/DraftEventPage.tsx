@@ -11,7 +11,7 @@ import DateBadge from '@/components/ui/DateBadge';
 import DropZone from '@/components/publish/DropZone';
 import MediaThumbnailGallery from '@/components/publish/MediaThumbnailGallery';
 import CropDialog from '@/components/publish/CropDialog';
-import { AutocompleteInput } from '@/components/ui';
+import { AutocompleteInput, ErrorMessage } from '@/components/ui';
 import { useCropOnAdd } from '@/hooks/useCropOnAdd';
 import { useLightbox } from '@/hooks/useLightbox';
 import { usePageTitle } from '@/hooks/usePageTitle';
@@ -53,6 +53,42 @@ function DraftEventPage() {
     return media.find((m) => m.isPrimary) ?? media[0] ?? null;
   };
   const primaryPreview = () => primaryMedia()?.previewUrl ?? null;
+
+  const rejectionMessage = () => {
+    const r = flow.flowState().rejection;
+    if (!r) return null;
+    const headline = `Publish was rejected (${r.reason}).`;
+    return r.explanation ? `${headline}\n${r.explanation}` : headline;
+  };
+
+  // Rendered twice — inline slot for desktop, sticky slot for mobile —
+  // so `position: sticky` on mobile has `.event-page` as its containing block.
+  const actionBar = (variant: 'inline' | 'mobile') => (
+    <div class={`event-page-actions event-page-actions--${variant}`}>
+      <div class="event-page-edit-actions">
+        <ErrorMessage
+          message={rejectionMessage()}
+          variant="banner"
+          class="event-page-save-error rounded-lg whitespace-pre-line"
+        />
+        <button
+          type="button"
+          class="event-page-btn-primary"
+          disabled={!flow.canPublish() || flow.flowState().publishing}
+          onClick={() => void flow.handlePublish()}
+        >
+          {flow.flowState().publishing ? 'Publishing…' : 'Publish'}
+        </button>
+        <button
+          type="button"
+          class="event-page-btn-secondary"
+          onClick={flow.handleCancel}
+        >
+          <span>Cancel</span>
+        </button>
+      </div>
+    </div>
+  );
 
   // Build CSS for crop framing (poster has overflow:clip)
   const cropStyle = (): Record<string, string> => {
@@ -266,47 +302,7 @@ function DraftEventPage() {
                 }
               />
 
-              {/* Actions */}
-              <div class="event-page-actions">
-                <div class="event-page-edit-actions">
-                  {/* Rejection banner */}
-                  <Show when={flow.flowState().rejection}>
-                    <div class="event-page-save-error" style={{ width: '100%' }}>
-                      <div style={{
-                        'border-radius': '8px',
-                        border: '1px solid #C9302C',
-                        background: '#FFF5F5',
-                        padding: '8px 12px',
-                        'font-family': 'var(--font-mono)',
-                        'font-size': '12px',
-                        color: '#5A1F1F',
-                      }}>
-                        Publish was rejected ({flow.flowState().rejection?.reason}).
-                        <Show when={flow.flowState().rejection?.explanation}>
-                          <div style={{ 'margin-top': '4px' }}>
-                            {flow.flowState().rejection?.explanation}
-                          </div>
-                        </Show>
-                      </div>
-                    </div>
-                  </Show>
-                  <button
-                    type="button"
-                    class="event-page-btn-primary"
-                    disabled={!flow.canPublish() || flow.flowState().publishing}
-                    onClick={() => void flow.handlePublish()}
-                  >
-                    {flow.flowState().publishing ? 'Publishing…' : 'Publish'}
-                  </button>
-                  <button
-                    type="button"
-                    class="event-page-btn-secondary"
-                    onClick={flow.handleCancel}
-                  >
-                    <span>Cancel</span>
-                  </button>
-                </div>
-              </div>
+              {actionBar('inline')}
             </div>
           </div>
         </div>
@@ -479,6 +475,8 @@ function DraftEventPage() {
             );
           })()}
         </Show>
+
+        {actionBar('mobile')}
 
         <Footer />
 

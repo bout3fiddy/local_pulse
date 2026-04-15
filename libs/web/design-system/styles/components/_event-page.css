@@ -8,7 +8,7 @@
   .event-page {
     display: flex;
     flex-direction: column;
-    min-height: 100vh;
+    min-height: 100dvh;
     background: var(--color-bg-secondary);
   }
 
@@ -301,6 +301,10 @@
     align-items: center;
     gap: 10px;
     flex-wrap: wrap;
+  }
+
+  .event-page-actions--mobile {
+    display: none;
   }
 
   .event-page-save-error {
@@ -1470,32 +1474,35 @@
       display: none;
     }
 
-    /* Sticky bottom bar for Save/Cancel on mobile */
-    .event-page-edit-actions {
-      position: fixed;
+    .event-page-actions--inline {
+      display: none;
+    }
+
+    /* `position: sticky` (not `fixed`) tracks the iOS visual viewport so the
+       bar doesn't float mid-page while the on-screen keyboard is open.
+       Opaque page-matching background so the bar blends into the page at its
+       natural position above the footer, instead of reading as a separate panel. */
+    .event-page-actions--mobile {
+      display: block;
+      position: sticky;
       bottom: 0;
-      left: 0;
-      right: 0;
       z-index: 50;
       padding: 12px 16px;
       padding-bottom: max(12px, env(safe-area-inset-bottom));
-      background: rgba(250, 245, 240, 0.95);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      box-shadow: 0 -1px 0 rgba(31, 24, 20, 0.08);
+      background: var(--color-bg-secondary);
     }
 
-    .event-page-edit-actions .event-page-btn-primary,
-    .event-page-edit-actions .event-page-btn-secondary {
+    .event-page-actions--mobile .event-page-btn-primary,
+    .event-page-actions--mobile .event-page-btn-secondary {
       flex: 1;
     }
 
-    .event-page-edit-actions .event-page-btn-secondary {
+    .event-page-actions--mobile .event-page-btn-secondary {
       width: auto;
       padding: 0 16px;
     }
 
-    .event-page-edit-actions .event-page-btn-secondary span {
+    .event-page-actions--mobile .event-page-btn-secondary span {
       display: inline;
     }
 
