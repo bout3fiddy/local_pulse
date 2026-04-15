@@ -77,8 +77,14 @@ class _FakeConnection:
         self._upsert_poster_id = upsert_poster_id
         self.executed_sql: list[tuple[str, tuple[Any, ...]]] = []
         self.executemany_sql: list[tuple[str, list[tuple[Any, ...]]]] = []
+        self.call_log: list[dict[str, Any]] = []
+        self.tx_depth = 0
+
+    def _record(self, kind: str, sql: str) -> None:
+        self.call_log.append({"kind": kind, "sql": sql, "in_tx": self.tx_depth > 0})
 
     async def fetchrow(self, sql: str, *args: Any) -> Any:
+        self._record("fetchrow", sql)
         if "FROM poster_drafts" in sql and "FOR UPDATE" in sql:
             return self._draft_row
         if "INSERT INTO posters" in sql:
@@ -86,25 +92,33 @@ class _FakeConnection:
         return None
 
     async def fetch(self, sql: str, *args: Any) -> list[dict[str, Any]]:
+        self._record("fetch", sql)
         if "FROM poster_draft_media" in sql:
             return list(self._media_rows)
         return []
 
     async def execute(self, sql: str, *args: Any) -> None:
+        self._record("execute", sql)
         self.executed_sql.append((sql, args))
 
     async def executemany(self, sql: str, args: list[tuple[Any, ...]]) -> None:
+        self._record("executemany", sql)
         self.executemany_sql.append((sql, args))
 
     def transaction(self) -> "_FakeTxn":
-        return _FakeTxn()
+        return _FakeTxn(self)
 
 
 class _FakeTxn:
+    def __init__(self, conn: _FakeConnection) -> None:
+        self._conn = conn
+
     async def __aenter__(self) -> None:
+        self._conn.tx_depth += 1
         return None
 
     async def __aexit__(self, *_args: Any) -> None:
+        self._conn.tx_depth -= 1
         return None
 
 
@@ -404,3 +418,123 @@ async def test_insert_event_sql_does_not_include_location_column() -> None:
     assert "Melkweg" not in insert_args, (
         "venue_name still passed as location param value"
     )
+
+
+@pytest.mark.asyncio
+async def test_upsert_poster_preserves_uploaded_by_on_conflict() -> None:
+    """On text_hash conflict, the ON CONFLICT clause must not overwrite
+    ``uploaded_by``. Otherwise a second user publishing an identical image
+    would transfer ownership of the existing poster (and its edit/delete
+    authorization) to themselves.
+    """
+    draft_id = uuid4()
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "second@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[_media_row()],
+    )
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=_no_dedupe(),
+    )
+
+    await service.publish(draft_id=draft_id, user_email="second@example.com")
+
+    upsert_stmts = [
+        entry["sql"] for entry in conn.call_log if "INSERT INTO posters" in entry["sql"]
+    ]
+    assert len(upsert_stmts) == 1, "Expected exactly one INSERT INTO posters"
+    normalized = " ".join(upsert_stmts[0].split())
+    # Find the ON CONFLICT clause and assert uploaded_by is not in it.
+    conflict_idx = normalized.find("ON CONFLICT")
+    assert conflict_idx != -1
+    conflict_clause = normalized[conflict_idx:]
+    assert "uploaded_by" not in conflict_clause, (
+        "ON CONFLICT clause still updates uploaded_by — would transfer "
+        "poster ownership on text_hash collision"
+    )
+
+
+@pytest.mark.asyncio
+async def test_publish_locks_draft_inside_write_transaction() -> None:
+    """The ``SELECT ... FOR UPDATE`` on poster_drafts must run inside the
+    write transaction so the lock is held through every subsequent write.
+    Otherwise a concurrent publish of the same draft can race and duplicate
+    the event + poster_media rows.
+    """
+    draft_id = uuid4()
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[_media_row()],
+    )
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=_no_dedupe(),
+    )
+
+    await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    # The write tx must contain both a FOR UPDATE lock on poster_drafts and
+    # the INSERT INTO posters, in that order.
+    in_tx = [entry for entry in conn.call_log if entry["in_tx"]]
+    lock_idx = next(
+        (i for i, e in enumerate(in_tx)
+         if "FROM poster_drafts" in e["sql"] and "FOR UPDATE" in e["sql"]),
+        None,
+    )
+    insert_idx = next(
+        (i for i, e in enumerate(in_tx) if "INSERT INTO posters" in e["sql"]),
+        None,
+    )
+    assert lock_idx is not None, "No SELECT FOR UPDATE on poster_drafts inside write tx"
+    assert insert_idx is not None, "No INSERT INTO posters inside write tx"
+    assert lock_idx < insert_idx, (
+        "Draft lock acquired after poster insert — does not serialize concurrent publishes"
+    )
+
+
+@pytest.mark.asyncio
+async def test_publish_runs_dedupe_inside_write_transaction() -> None:
+    """Dedupe must run on the write-transaction connection so any concurrent
+    publish that committed before us is visible. Running dedupe before the
+    transaction widens the TOCTOU window for duplicate inserts.
+    """
+    draft_id = uuid4()
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[_media_row()],
+    )
+
+    dedupe = MagicMock()
+    calls: list[dict[str, Any]] = []
+
+    async def _find(metadata: Any, *, conn: Any = None) -> None:  # type: ignore[override]
+        calls.append({"has_conn": conn is not None, "in_tx": getattr(conn, "tx_depth", 0) > 0})
+        return None
+
+    dedupe.find_best_match = _find
+
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=dedupe,
+    )
+
+    await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    assert len(calls) == 1
+    assert calls[0]["has_conn"] is True, "Dedupe was not passed the write-tx connection"
+    assert calls[0]["in_tx"] is True, "Dedupe connection was not inside an active transaction"

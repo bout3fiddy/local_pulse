@@ -116,8 +116,13 @@ class PublishService:
         draft_id: UUID,
         user_email: str,
     ) -> PublishResult:
-        """Run the full publish pipeline for the given draft."""
-        draft = await self._load_and_lock_draft(draft_id=draft_id, user_email=user_email)
+        """Run the full publish pipeline for the given draft.
+
+        The write transaction acquires ``SELECT ... FOR UPDATE`` on the draft
+        row and holds it through the dedupe read and every write, so two
+        concurrent publishes of the same draft cannot both succeed.
+        """
+        draft = await self._load_draft(draft_id=draft_id, user_email=user_email)
         data = self._validate_event_data(draft.event_data)
 
         normalized_tags = normalize_tags(data.tags)
@@ -136,14 +141,36 @@ class PublishService:
             content_hash = hashlib.sha256(draft.primary_media_path.encode()).hexdigest()
 
         metadata = self._build_ingestion_metadata(data, draft.user_email)
-        duplicate = await self._dedupe_service.find_best_match(metadata)
-        if duplicate is not None:
-            raise DuplicateEventError(
-                "Duplicate event detected",
-                details={"poster_id": duplicate.poster_id, "similarity": duplicate.similarity},
-            )
 
         async with self._db_pool.acquire() as conn, conn.transaction():
+            # Re-acquire and lock the draft row inside the write transaction.
+            # Holding the lock through the dedupe read and all writes is what
+            # serializes concurrent publishes of the same draft.
+            locked = await conn.fetchrow(
+                """
+                SELECT id
+                FROM poster_drafts
+                WHERE id = $1 AND user_email = $2
+                FOR UPDATE
+                """,
+                draft.draft_id,
+                draft.user_email,
+            )
+            if not locked:
+                raise DraftNotFoundError("Draft not found")
+
+            # Dedupe is read inside the same transaction so any publish that
+            # committed since the pre-flight read is visible and wins.
+            duplicate = await self._dedupe_service.find_best_match(metadata, conn=conn)
+            if duplicate is not None:
+                raise DuplicateEventError(
+                    "Duplicate event detected",
+                    details={
+                        "poster_id": duplicate.poster_id,
+                        "similarity": duplicate.similarity,
+                    },
+                )
+
             user_urls = [e.url for e in data.embed_urls if e.url] or None
             poster_id = await self._upsert_poster(
                 conn,
@@ -190,13 +217,18 @@ class PublishService:
     # Internal helpers
     # ------------------------------------------------------------------
 
-    async def _load_and_lock_draft(
+    async def _load_draft(
         self,
         *,
         draft_id: UUID,
         user_email: str,
     ) -> _DraftRow:
-        async with self._db_pool.acquire() as conn, conn.transaction():
+        """Pre-flight read of the draft row + media rows (no lock).
+
+        The row lock is taken later, inside the write transaction in
+        ``publish``, so it is actually held through the writes.
+        """
+        async with self._db_pool.acquire() as conn:
             row = await conn.fetchrow(
                 """
                 SELECT id, user_email, event_data
@@ -331,7 +363,6 @@ class PublishService:
                 location_hint = EXCLUDED.location_hint,
                 ticketing_url = EXCLUDED.ticketing_url,
                 status = EXCLUDED.status,
-                uploaded_by = COALESCE(EXCLUDED.uploaded_by, posters.uploaded_by),
                 published = TRUE,
                 updated_at = NOW()
             RETURNING poster_id
