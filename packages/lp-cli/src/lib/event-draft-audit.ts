@@ -47,6 +47,7 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditBiographicalDensity(data),
     ...auditThinParagraphs(data),
     ...auditDescriptionParagraphSemanticOverlap(data),
+    ...auditPricingInLineup(data),
   ];
   return { pass: findings.length === 0, findings };
 }
@@ -319,8 +320,9 @@ const DESCRIPTION_OVERLAP_THRESHOLD = 0.85;
 const DESCRIPTION_PARAGRAPH_SEMANTIC_OVERLAP_THRESHOLD = 0.5;
 const MIN_PARAGRAPH_COUNT_WHEN_DESCRIPTION_SET = 2;
 const MAX_BIO_YEAR_TOKENS = 2;
-const SEPARATOR_REGEX = / [·|–—•] /;
+const SEPARATOR_REGEX = / [·|–—•/] /;
 const YEAR_REGEX = /\b(?:19|20)\d{2}\b/g;
+const LINEUP_PRICING_REGEX = /[€$£¥]\s?\d|\b\d+[.,]\d{2}\s?(?:EUR|USD|GBP|eur|usd|gbp)\b/;
 
 // Marketing-voice phrases. This list targets **prose style**, not classification
 // values. It does NOT pattern-match `entity_type`, `event_role`, or `tags`.
@@ -628,6 +630,20 @@ function auditThinParagraphs(data: EventDraftData): AuditFinding[] {
       "description_paragraphs",
       "Only one description paragraph — usually too thin alongside a hook.",
       "Either merge the paragraph into `description` and drop the paragraphs list, or find a second angle (programme, room, context, experience) and write two. See `localpulse drafts guide --section paragraphs`.",
+    ),
+  ];
+}
+
+function auditPricingInLineup(data: EventDraftData): AuditFinding[] {
+  const lineup = data.lineup_text?.trim();
+  if (!lineup) return [];
+  const match = lineup.match(LINEUP_PRICING_REGEX);
+  if (!match) return [];
+  return [
+    finding(
+      "lineup_text",
+      `Pricing detected in \`lineup_text\` ("${match[0]}").`,
+      "`lineup_text` is programme content only. `pricing.amount` carries the cheapest tier; other tiers are not displayed on the event page anywhere — the ticketing URL is where users see the breakdown. Remove the price line. See `localpulse drafts guide --section pricing`.",
     ),
   ];
 }

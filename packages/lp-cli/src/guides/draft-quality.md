@@ -93,8 +93,8 @@ collaboration, origin city) over a long generic claim.
 - Drop venue boilerplate (discount-card clauses, favourites toasts,
   login nudges). Keep the voice of the event, not the venue CMS.
 - **No inline separator characters** in prose: no middle-dot (`·`),
-  pipe (`|`), en-dash (`–`), em-dash (`—`), or bullet (`•`). Use
-  sentences.
+  pipe (`|`), en-dash (`–`), em-dash (`—`), bullet (`•`), or slash
+  (` / ` as list separator). Use sentences.
 
 **BAD — wall of text, 2 sentences but 242 characters:**
 
@@ -327,18 +327,36 @@ not need embeds. Dismiss the audit warning when it does not apply.
 
 ## lineup
 
-`lineup_text` carries programme structure.
+`lineup_text` is **programme content only — who plays, what they
+play, in what order.** It is not a logistics-and-pricing dump.
 
-- Doors, start, end times. Room or sub-venue name.
-- Support acts with their roles.
+- For music concerts: support acts with their roles, headliner set
+  position, any special guests.
 - For classical or chamber: composer — work (year) list.
 - For philosophy or panel nights: speaker — topic list.
 - For club nights: set times per performer.
+
+Things that do **not** belong in `lineup_text`:
+
+- Doors / start / end times. Those live in `event_datetime_ranges`.
+  A one-sentence room/stage note at the top is fine if no other
+  field carries it — otherwise omit.
+- **Pricing, in any form.** `pricing` carries one amount; tier
+  enumerations are not displayed (see pricing section).
+- Venue policy boilerplate (U-pas, membership, age restrictions).
+- U-pas reservation terms. They are venue-level, not event copy.
+
+Formatting:
+
+- Short, compact sentences. Rendering may ignore newlines, so do
+  not rely on line breaks as paragraph separators.
+- **No inline separator characters**: no middle-dot (`·`), pipe
+  (`|`), en-dash (`–`), em-dash (`—`), bullet (`•`), or slash (` /
+  `) as list separators. If you find yourself reaching for a
+  separator symbol, you have overloaded the field — remove content
+  until sentences suffice.
 - Do not repeat `lineup_text` content verbatim in
   `description_paragraphs`.
-- **No inline separator characters**: no `·`, `|`, `–`, `—`, `•`.
-  One item per line (newline-separated) or compact sentences. If
-  the rendering flattens newlines, prefer sentences over symbols.
 
 ## tags
 
@@ -355,9 +373,14 @@ Tags drive discovery. Keep them clean.
 
 - `pricing.free: true` only when the page says explicitly free.
   Sold-out does not change `free`; add `is_sold_out: true`.
-- For paid events, `amount` is the cheapest real ticket tier. Tier
-  differences (rang 1 / rang 2, early bird, door) belong in
-  `lineup_text`, not in `description_paragraphs`.
+- For paid events, `pricing.amount` is the cheapest real ticket
+  tier.
+- **Ticket tier details are not displayed on the event page,
+  anywhere.** Rang 1/2/3, Regular/Under-30, early bird/door — none
+  of these have a rendering surface. Do NOT pack tier differences
+  into `lineup_text`, `description_paragraphs`, or `description`
+  as a workaround. The `ticketing_url` is where users see the full
+  tier breakdown.
 - `ticketing_url` must point at the real buy flow (not the event
   detail page, not a cart/login URL).
 - For free or sold-out events without a buy flow, pointing

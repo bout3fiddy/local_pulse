@@ -686,4 +686,52 @@ describe("auditEventDraftData", () => {
       ),
     ).toBe(false);
   });
+
+  // Slash separator
+  it("flags slash separator in lineup_text", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "Doors 19:30 / Start 20:30 / End 22:15",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /Inline separator character/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  // Pricing in lineup_text
+  it("flags a Euro amount in lineup_text", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text:
+        "Programme: Janáček SQ No. 1. Regular €24.65 / Under-30 €13.50.",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /Pricing detected/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags a currency amount in lineup_text with ISO code", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "Programme TBA. Door 25.00 EUR.",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /Pricing detected/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag lineup_text without pricing", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text:
+        "Programme: Leoš Janáček String Quartet No. 1 'Kreutzer Sonata' (1923). Ludwig van Beethoven, two movements from Violin Sonata No. 9 Op. 47.",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /Pricing detected/.test(f.message),
+      ),
+    ).toBe(false);
+  });
 });
