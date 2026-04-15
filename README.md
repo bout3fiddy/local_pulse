@@ -6,28 +6,20 @@ A cloud-native platform for event poster ingestion, AI-powered analysis, and mul
 
 ### System Overview
 
-Local Pulse runs as a two-service Railway deployment backed by Railway Postgres and Cloudflare R2:
+Local Pulse runs as a single-service Railway deployment backed by Railway Postgres and Cloudflare R2:
 
 ```
    +-------------------+      +----------------------+
    |     frontend      |----->|   Railway Postgres   |
-   | public runtime    |      | schema + workflows   |
+   | public runtime    |      | schema + app tables  |
    | ingestion + MCP   |      +----------------------+
-   +---------+---------+                 ^
-             |                           |
-             v                           |
-   +-------------------+                 |
-   | SolidJS SPA       |                 |
-   | served by FastAPI |                 |
-   +-------------------+                 |
-                                         ^
-                                         |
-                              +----------------------+
-                              |     queue-worker     |
-                              | startup migrations + |
-                              | Absurd workflow      |
-                              | worker               |
-                              +----------------------+
+   +---------+---------+
+             |
+             v
+   +-------------------+
+   | SolidJS SPA       |
+   | served by FastAPI |
+   +-------------------+
 
    Object storage: Cloudflare R2
    Auth: WorkOS
@@ -38,18 +30,8 @@ Local Pulse runs as a two-service Railway deployment backed by Railway Postgres 
 **Frontend** (`services/public-runtime`, `src/local_pulse/public_runtime`)
 - Public FastAPI runtime serving the SolidJS SPA and unified APIs
 - Hosts ingestion endpoints, MCP endpoints, and public runtime routes
-- Spawns durable enrichment workflows directly during ingestion
-- Verifies schema head on startup before serving traffic
-
-**Queue Worker** (`src/local_pulse/enrichment_worker/queue_consumer.py`)
-- Dedicated background process that runs the Absurd workflow worker
-- Applies startup migrations before it begins workflow consumption
-- Uses the same Docker image as the retained enqueue API code with a different start command
-
-**Retained Enqueue API Code** (`src/local_pulse/enrichment_worker/api.py`)
-- Private FastAPI `/enqueue` surface kept in-repo for manual or local use
-- Shares the enrichment image and worker package
-- Not deployed as a standalone Railway service in production
+- Applies startup migrations on boot
+- Runs `PublishService` synchronously inside the request handler — there is no separate enrichment worker
 
 ### Why Python + TypeScript?
 
@@ -168,25 +150,17 @@ python scripts/validate_setup.py
 
 ## Deployment
 
-Production runs on Railway with two app services:
+Production runs on Railway with a single app service:
 
-- `queue-worker`: startup migrations and Absurd workflow worker
-- `frontend`: public runtime and SPA
-
-The private `/enqueue` API code remains in the repo, but it is not deployed as a standalone Railway service.
+- `frontend`: public runtime, SPA, ingestion APIs, MCP. Applies startup migrations on boot and runs `PublishService` synchronously in the request handler.
 
 Dockerfiles live in `platform/infra/deploy/dockerfiles/`. `railway.toml` owns shared checked-in defaults only. Per-service Dockerfile paths, watch patterns, start commands, domains, and HTTP health checks are managed on Railway and should be changed with Railway CLI.
 
 ### Canonical Release Path
 
-Deploy from the repo root with Railway CLI. Roll out services in this order so migrations land before HTTP services start:
-
 ```bash
-railway up --service queue-worker --detach -m "<summary>"
-railway up --service frontend --detach -m "<summary>"
+./platform/infra/scripts/deploy.sh "<summary>"
 ```
-
-`queue-worker` is the only service that runs startup migrations and other DDL on startup. `frontend` fails fast if the database schema does not match the repo migration head.
 
 ### Live Config Management
 
@@ -196,9 +170,6 @@ railway environment config --json
 
 # Update per-service config
 railway environment edit --service-config frontend build.dockerfilePath platform/infra/deploy/dockerfiles/Dockerfile.frontend
-railway environment edit --service-config queue-worker build.dockerfilePath platform/infra/deploy/dockerfiles/Dockerfile.enrichment
-railway environment edit --service-config queue-worker deploy.startCommand "python -m local_pulse.enrichment_worker.queue_consumer"
-railway variable set --service queue-worker --environment production ENVIRONMENT=production STORAGE_DIR=/app/storage/posters --skip-deploys
 
 # Manage secrets
 railway variable list --service <service> --json
@@ -210,7 +181,6 @@ railway variable set KEY=value --service <service>
 Validate a release after each deploy:
 
 - `railway service status --all --json`
-- `railway logs --service queue-worker --lines 200 --json`
 - `railway logs --service frontend --lines 200 --json`
 - `curl https://localpulse.nl/health`
 
@@ -288,8 +258,7 @@ This script starts:
 
 - local Postgres on `localhost:55432` by default
 - local MinIO on `localhost:9000`
-- queue worker for startup migrations and Postgres job polling
-- FastAPI API on `localhost:8000`
+- FastAPI API on `localhost:8000` (applies startup migrations on boot)
 - ingestion API on `localhost:8001`
 - MCP API on `localhost:8004`
 - Vite dev server on `localhost:3000`
@@ -410,7 +379,6 @@ local_pulse/
 Use Railway CLI for routine inspection and the Railway dashboard for visual history:
 
 - `railway service status --all --json`
-- `railway logs --service queue-worker --lines 200 --json`
 - `railway logs --service frontend --lines 200 --json`
 
 ## Contributing

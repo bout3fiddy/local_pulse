@@ -5,7 +5,7 @@ Uses paraphrase-multilingual-MiniLM-L12-v2 (384 dims, 50+ languages).
 Two backends are supported, chosen automatically based on available packages:
 - **ONNX** (preferred for frontend): ``onnxruntime`` + ``tokenizers`` only,
   ~150 MB RSS, ~1-2 s cold start, ~20 ms per query.
-- **PyTorch** (fallback / queue-worker): full ``sentence-transformers``,
+- **PyTorch** (fallback): full ``sentence-transformers``,
   ~500 MB RSS, ~6 s cold start, ~10 ms per query.
 
 The ONNX model is downloaded at Docker build time via ``optimum-cli`` and

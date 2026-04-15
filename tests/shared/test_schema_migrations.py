@@ -57,7 +57,7 @@ async def test_run_startup_migrations_applies_missing_files(
     conn.transaction.return_value = _TransactionContext()
     pool = _build_pool(conn)
 
-    applied = await schema_migrations.run_startup_migrations(pool, applied_by="queue-worker")
+    applied = await schema_migrations.run_startup_migrations(pool, applied_by="frontend")
 
     assert applied == (second.filename,)
     execute_calls = conn.execute.await_args_list
@@ -66,7 +66,7 @@ async def test_run_startup_migrations_applies_missing_files(
     assert any(args.args[0] == "SELECT 2" for args in execute_calls)
     assert any(
         "INSERT INTO public.schema_migrations" in args.args[0]
-        and args.args[1:] == (second.filename, second.checksum, "queue-worker")
+        and args.args[1:] == (second.filename, second.checksum, "frontend")
         for args in execute_calls
     )
 
@@ -85,7 +85,7 @@ async def test_run_startup_migrations_records_comment_only_files_without_executi
     conn.transaction.return_value = _TransactionContext()
     pool = _build_pool(conn)
 
-    applied = await schema_migrations.run_startup_migrations(pool, applied_by="queue-worker")
+    applied = await schema_migrations.run_startup_migrations(pool, applied_by="frontend")
 
     assert applied == (noop.filename,)
     execute_calls = conn.execute.await_args_list
@@ -93,7 +93,7 @@ async def test_run_startup_migrations_records_comment_only_files_without_executi
     assert not any(args.args[0] == noop.sql for args in execute_calls)
     assert any(
         "INSERT INTO public.schema_migrations" in args.args[0]
-        and args.args[1:] == (noop.filename, noop.checksum, "queue-worker")
+        and args.args[1:] == (noop.filename, noop.checksum, "frontend")
         for args in execute_calls
     )
 
@@ -124,7 +124,7 @@ async def test_run_startup_migrations_executes_multi_statement_files_in_order(
     conn.transaction.return_value = _TransactionContext()
     pool = _build_pool(conn)
 
-    await schema_migrations.run_startup_migrations(pool, applied_by="queue-worker")
+    await schema_migrations.run_startup_migrations(pool, applied_by="frontend")
 
     execute_calls = [args.args[0] for args in conn.execute.await_args_list]
     search_path_index = execute_calls.index("SET search_path TO public, extensions")

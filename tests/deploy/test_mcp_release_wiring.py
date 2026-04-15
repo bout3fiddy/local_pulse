@@ -22,37 +22,34 @@ def test_railway_config_declares_runtime_service_defaults() -> None:
 
     assert 'builder = "DOCKERFILE"' in railway_config
     assert 'restartPolicyType = "ON_FAILURE"' in railway_config
-    assert "railway up --service queue-worker" in railway_config
-    assert "railway up --service frontend" in railway_config
-    assert "railway environment edit --service-config" in railway_config
     assert "frontend" in railway_config
-    assert "queue-worker" in railway_config
-    assert "railway up --service enrichment-worker" not in railway_config
+    assert "queue-worker" not in railway_config
+    assert "enrichment-worker" not in railway_config
     assert "healthcheckPath" not in railway_config
 
 
-def test_deploy_script_exists_and_deploys_both_services() -> None:
+def test_deploy_script_exists_and_deploys_frontend_only() -> None:
     deploy_script = Path("platform/infra/scripts/deploy.sh").read_text()
 
-    assert "queue-worker" in deploy_script
-    assert "frontend" in deploy_script
-    assert "railway up" in deploy_script
+    assert "railway up --service frontend" in deploy_script
+    assert "queue-worker" not in deploy_script
+    assert "enrichment-worker" not in deploy_script
 
 
 def test_infra_docs_describe_cli_rollout_and_rollback() -> None:
-    # The legacy queue-worker service was decommissioned in Phase 4 of the
-    # "remove enrichment pipeline" refactor; the frontend container now
-    # owns startup migrations on its own.
+    # The queue-worker / enrichment-worker service has been fully
+    # decommissioned and deleted. Docs must describe the single-service
+    # frontend topology and never reinstate the legacy service.
     infra_readme = Path("platform/infra/README.md").read_text()
     infra_agents = Path("platform/infra/AGENTS.md").read_text()
 
     assert "frontend" in infra_readme
     assert "deploy.sh" in infra_readme
     assert "redeploy --service" in infra_readme
+    assert "queue-worker" not in infra_readme
     assert "railway environment edit --service-config" in infra_agents
     assert "git status --short" in infra_agents
     assert "merge to `main` does not trigger" in infra_agents
-    assert "queue-worker" in infra_agents  # documents that the legacy service is gone
     assert "frontend" in infra_agents
     assert "deploy.sh" in infra_agents
 
