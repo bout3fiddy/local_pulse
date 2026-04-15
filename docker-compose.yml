@@ -82,7 +82,6 @@ services:
       R2_BUCKET_NAME: posters
       R2_PUBLIC_URL: http://localhost:9000/posters
       AWS_ENDPOINT_URL: http://minio:9000
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
       PUBLISH_V2_ENABLED: "true"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/api/v1/health')"]
@@ -120,7 +119,6 @@ services:
       AWS_ENDPOINT_URL: http://minio:9000
       SITE_URL: http://localhost:8000
       PUBLISH_V2_ENABLED: "true"
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
       interval: 10s
