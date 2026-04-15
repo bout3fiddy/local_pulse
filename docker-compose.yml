@@ -119,6 +119,7 @@ services:
       AWS_ENDPOINT_URL: http://minio:9000
       SITE_URL: http://localhost:8000
       PUBLISH_V2_ENABLED: "true"
+      GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
       interval: 10s
