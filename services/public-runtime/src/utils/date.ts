@@ -204,7 +204,7 @@ export function formatWeekdayMonthDay(iso: string): string {
   const date = toUtcDateForDisplay(iso);
   if (Number.isNaN(date.getTime())) return '';
   const weekday = date.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
-  const month = date.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+  const month = date.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
   return `${weekday} ${month} ${date.getUTCDate()}`;
 }
 
@@ -222,7 +222,7 @@ export function formatShortDayLabel(
   const weekday = date.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
   const day = date.getUTCDate();
   if (opts?.includeMonth) {
-    const month = date.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+    const month = date.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
     return `${weekday} ${day} ${month}`;
   }
   return `${weekday} ${day}`;
@@ -256,8 +256,8 @@ export function formatMonthDayRange(firstIso: string, lastIso: string): string {
   const first = toUtcDateForDisplay(firstIso);
   const last = toUtcDateForDisplay(lastIso);
   if (Number.isNaN(first.getTime()) || Number.isNaN(last.getTime())) return '';
-  const firstMonth = first.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
-  const lastMonth = last.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+  const firstMonth = first.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+  const lastMonth = last.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
   if (firstMonth === lastMonth) {
     return `${firstMonth} ${first.getUTCDate()} – ${last.getUTCDate()}`;
   }

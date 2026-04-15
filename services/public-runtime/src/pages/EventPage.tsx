@@ -382,6 +382,7 @@ function EventPage() {
     if (summary) void shareEventLink(summary);
   };
   const [showCalendarModal, setShowCalendarModal] = createSignal(false);
+  const [scheduleExpanded, setScheduleExpanded] = createSignal(false);
   const [fetchError, setFetchError] = createSignal<string | null>(null);
   const lightbox = useLightbox();
   const [draftEmbedUrls, setDraftEmbedUrls] = createSignal<
@@ -920,7 +921,11 @@ function EventPage() {
                           />
                         </div>
                         <div class="event-page-datetime-text">
-                          <ScheduleSummary ranges={effectiveRanges()} />
+                          <ScheduleSummary
+                            ranges={effectiveRanges()}
+                            expanded={scheduleExpanded()}
+                            onToggle={() => setScheduleExpanded((x) => !x)}
+                          />
                         </div>
                       </>
                     }
@@ -1155,7 +1160,10 @@ function EventPage() {
 
                 {/* Schedule rows — flat list below tags for multi-day / cluster shapes */}
                 <Show when={!editSession.isEditing()}>
-                  <ScheduleRows ranges={effectiveRanges()} />
+                  <ScheduleRows
+                    ranges={effectiveRanges()}
+                    expanded={scheduleExpanded()}
+                  />
                 </Show>
 
                 {/* Description (first paragraph from about text) — editable in-place in edit mode */}

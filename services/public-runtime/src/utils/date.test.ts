@@ -173,8 +173,8 @@ describe('date utils', () => {
   });
 
   describe('formatWeekdayMonthDay', () => {
-    it('returns "Wday Mon D" without comma or year', () => {
-      expect(formatWeekdayMonthDay('2026-12-05T20:00:00Z')).toBe('Sat Dec 5');
+    it('returns "Wday Month D" with full month name', () => {
+      expect(formatWeekdayMonthDay('2026-12-05T20:00:00Z')).toBe('Sat December 5');
     });
 
     it('returns empty string for invalid input', () => {
@@ -187,8 +187,8 @@ describe('date utils', () => {
       expect(formatShortDayLabel('2026-12-09T13:00:00Z')).toBe('Wed 9');
     });
 
-    it('includes month when requested', () => {
-      expect(formatShortDayLabel('2026-12-02T19:00:00Z', { includeMonth: true })).toBe('Wed 2 Dec');
+    it('includes full month when requested', () => {
+      expect(formatShortDayLabel('2026-12-02T19:00:00Z', { includeMonth: true })).toBe('Wed 2 December');
     });
   });
 
@@ -207,16 +207,16 @@ describe('date utils', () => {
   });
 
   describe('formatMonthDayRange', () => {
-    it('collapses months when the range stays within one', () => {
+    it('collapses months when the range stays within one, using full month name', () => {
       expect(
         formatMonthDayRange('2026-12-09T13:00:00Z', '2026-12-13T22:00:00Z'),
-      ).toBe('Dec 9 – 13');
+      ).toBe('December 9 – 13');
     });
 
     it('prints both months when the range crosses a month boundary', () => {
       expect(
         formatMonthDayRange('2026-11-29T22:00:00Z', '2026-12-03T05:00:00Z'),
-      ).toBe('Nov 29 – Dec 3');
+      ).toBe('November 29 – December 3');
     });
   });
 

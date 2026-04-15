@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal } from 'solid-js';
+import { For, Show, createMemo } from 'solid-js';
 import type { JSX } from 'solid-js';
 import type { EventDateRange } from '@/types/event';
 import {
@@ -18,6 +18,10 @@ import { formatEventTimeRange } from '@/pages/eventPageTime';
 
 interface ScheduleRowsProps {
   ranges: EventDateRange[] | null | undefined;
+  /** Expanded state is driven by the show-dates toggle in ScheduleSummary.
+   * When there's only 1 row (a fully-collapsed uniform multi-day), we render
+   * it unconditionally regardless of this flag. */
+  expanded?: boolean;
   /** Override "now" for deterministic tests. */
   now?: Date;
 }
@@ -28,8 +32,6 @@ interface Row {
   time: JSX.Element;
   isPast?: boolean;
 }
-
-const DEFAULT_VISIBLE = 2;
 
 export default function ScheduleRows(props: ScheduleRowsProps) {
   const shape = createMemo(() => deriveDateShape(props.ranges));
@@ -45,14 +47,19 @@ export default function ScheduleRows(props: ScheduleRowsProps) {
     return [];
   });
 
-  const [expanded, setExpanded] = createSignal(false);
-  const hiddenCount = () => Math.max(0, rows().length - DEFAULT_VISIBLE);
-  const visibleRows = () => (expanded() ? rows() : rows().slice(0, DEFAULT_VISIBLE));
+  /**
+   * Collapse rule: when there are 2+ rows, render nothing unless `expanded`
+   * is true. The toggle lives in ScheduleSummary. A single-row schedule
+   * (e.g. a fully-uniform multi-day collapsed to "Fri – Sat") renders
+   * unconditionally — no toggle needed for one row.
+   */
+  const shouldRender = () =>
+    rows().length === 1 || (rows().length >= 2 && !!props.expanded);
 
   return (
-    <Show when={rows().length > 0}>
+    <Show when={shouldRender()}>
       <div class="schedule-rows">
-        <For each={visibleRows()}>
+        <For each={rows()}>
           {(row) => (
             <div
               class="schedule-rows-row"
@@ -63,17 +70,6 @@ export default function ScheduleRows(props: ScheduleRowsProps) {
             </div>
           )}
         </For>
-        <Show when={hiddenCount() > 0}>
-          <button
-            type="button"
-            class="schedule-rows-show-more"
-            onClick={() => setExpanded((x) => !x)}
-          >
-            {expanded()
-              ? 'Hide dates ↑'
-              : `Show ${hiddenCount()} more date${hiddenCount() === 1 ? '' : 's'} ↓`}
-          </button>
-        </Show>
       </div>
     </Show>
   );

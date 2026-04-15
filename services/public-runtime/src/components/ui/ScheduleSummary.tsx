@@ -1,6 +1,9 @@
 import { Match, Show, Switch, createMemo } from 'solid-js';
 import type { EventDateRange } from '@/types/event';
-import { deriveDateShape } from '@/utils/dateShape';
+import {
+  deriveDateShape,
+  groupMultiDayRuns,
+} from '@/utils/dateShape';
 import {
   formatMonthDayRange,
   formatTime24h,
@@ -11,20 +14,40 @@ import { hasSourceMidnightTime } from '@/pages/eventPageTime';
 
 interface ScheduleSummaryProps {
   ranges: EventDateRange[] | null | undefined;
+  /** Whether the rows block is expanded. Drives the show-dates button label. */
+  expanded?: boolean;
+  /** Optional toggle — when provided together with a row count >= 2, the
+   * summary renders a "Show N dates ↓" / "Hide dates ↑" button beside the
+   * mono text. */
+  onToggle?: () => void;
+  /** For deterministic tests (cluster needs a now reference for row count). */
+  now?: Date;
 }
 
 /**
  * Compact mono summary line that sits next to the date badge, above the event
- * title. One line per shape — no prose, no chips, only data-derivable text.
+ * title. One line per shape plus an inline show-dates button when there are
+ * 2+ rows behind it.
  *
- *   Single      Sat Dec 5 · 20:00
- *   Time range  Sat Dec 12 · 22:00 → 05:00 +1d
- *   Multi-day   Dec 9 – 13 · 5 nights
- *   Cluster     5 dates · Dec 2 – 30
+ *   Single      Sat December 5  19:00
+ *   Time range  Sat December 12  22:00 → 05:00 +1d
+ *   Multi-day   December 9 – 13  (5 nights)
+ *   Cluster     December 2 – 30  (3 dates)
  *   TBA         Date TBA
  */
 export default function ScheduleSummary(props: ScheduleSummaryProps) {
   const shape = createMemo(() => deriveDateShape(props.ranges));
+
+  /** Row count in the same counting rules ScheduleRows uses. Determines
+   * whether the toggle button appears. */
+  const rowCount = createMemo(() => {
+    const s = shape();
+    if (s.kind === 'multi-day') return groupMultiDayRuns(s.ranges).length;
+    if (s.kind === 'cluster') return s.ranges.length;
+    return 0;
+  });
+
+  const showToggle = () => !!props.onToggle && rowCount() >= 2;
 
   return (
     <span class="schedule-summary">
@@ -36,7 +59,7 @@ export default function ScheduleSummary(props: ScheduleSummaryProps) {
               <>
                 {formatWeekdayMonthDay(start())}
                 <Show when={!hasSourceMidnightTime(start())}>
-                  {' · '}
+                  {'  '}
                   {formatTime24h(start())}
                 </Show>
               </>
@@ -51,7 +74,7 @@ export default function ScheduleSummary(props: ScheduleSummaryProps) {
             const range = () => formatTimeRange24h(node().start, node().stop);
             return (
               <>
-                {formatWeekdayMonthDay(node().start)} · {formatTime24h(node().start)} → {formatTime24h(node().stop)}
+                {formatWeekdayMonthDay(node().start)}  {formatTime24h(node().start)} → {formatTime24h(node().stop)}
                 <Show when={range().crossesMidnight}>{' +1d'}</Show>
               </>
             );
@@ -68,8 +91,8 @@ export default function ScheduleSummary(props: ScheduleSummaryProps) {
                   node().ranges[0].start,
                   node().ranges[node().ranges.length - 1].start,
                 )}
-                {' · '}
-                {node().ranges.length} nights
+                {'  ('}
+                {node().ranges.length} nights)
               </>
             );
           }}
@@ -80,16 +103,26 @@ export default function ScheduleSummary(props: ScheduleSummaryProps) {
             const node = () => s() as { kind: 'cluster'; ranges: EventDateRange[] };
             return (
               <>
-                {node().ranges.length} dates ·{' '}
                 {formatMonthDayRange(
                   node().ranges[0].start,
                   node().ranges[node().ranges.length - 1].start,
                 )}
+                {'  ('}
+                {node().ranges.length} dates)
               </>
             );
           }}
         </Match>
       </Switch>
+      <Show when={showToggle()}>
+        <button
+          type="button"
+          class="schedule-summary-toggle"
+          onClick={props.onToggle}
+        >
+          {props.expanded ? 'Hide dates ↑' : 'Show dates ↓'}
+        </button>
+      </Show>
     </span>
   );
 }
