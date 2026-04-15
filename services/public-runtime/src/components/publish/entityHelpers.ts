@@ -1,5 +1,5 @@
 import type { JSX } from "solid-js";
-import type { EventEntityDraft } from "@/pages/publish/eventDraftTypes";
+import type { EntityLink, EventEntityDraft } from "@/pages/publish/eventDraftTypes";
 import { ACCENT_PALETTE, pickFromPalette } from "@/utils/event";
 import { getInitials } from "@/utils/text";
 import { safeUrl } from "@/utils/url";
@@ -90,8 +90,26 @@ export function humanizeEntityRole(role: string): string {
   return role.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 }
 
-export function normalizeEntityRole(value: string): string {
-  return value.trim().toLowerCase().replace(/\s+/g, "_");
+export interface BuildEntityDraftInput {
+  name: string;
+  entityType: string;
+  eventRole: string;
+  description: string;
+  links: EntityLink[];
+}
+
+export function buildEntityDraft(input: BuildEntityDraftInput): EventEntityDraft {
+  const cleanedLinks = input.links
+    .map((l) => ({ type: l.type.trim(), url: l.url.trim() }))
+    .filter((l) => l.type && l.url);
+  return {
+    name: input.name.trim(),
+    entity_type: input.entityType.trim(),
+    description: input.description.trim() || null,
+    // event_role is free-form per AGENTS.md — persisted verbatim (trimmed only).
+    event_role: input.eventRole.trim() || null,
+    links: cleanedLinks.length > 0 ? cleanedLinks : null,
+  };
 }
 
 const VENUE_TYPE_KEYWORDS = [

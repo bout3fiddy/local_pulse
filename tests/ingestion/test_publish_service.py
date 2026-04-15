@@ -538,3 +538,47 @@ async def test_publish_runs_dedupe_inside_write_transaction() -> None:
     assert len(calls) == 1
     assert calls[0]["has_conn"] is True, "Dedupe was not passed the write-tx connection"
     assert calls[0]["in_tx"] is True, "Dedupe connection was not inside an active transaction"
+
+
+@pytest.mark.asyncio
+async def test_publish_reads_draft_payload_under_the_lock() -> None:
+    """The draft row + media rows + event_data must be read *inside* the
+    write transaction (after the FOR UPDATE lock). Reading the payload
+    outside the lock lets a concurrent draft edit race with publish and
+    produce a published event that reflects stale data (the patched copy
+    gets deleted by the DELETE-draft step).
+    """
+    draft_id = uuid4()
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[_media_row()],
+    )
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=_no_dedupe(),
+    )
+
+    await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    # Every read against poster_drafts or poster_draft_media must occur
+    # inside the transaction — no pre-flight "read before lock" is allowed.
+    out_of_tx_reads = [
+        entry
+        for entry in conn.call_log
+        if not entry["in_tx"]
+        and entry["kind"] in {"fetchrow", "fetch"}
+        and (
+            "FROM poster_drafts" in entry["sql"]
+            or "FROM poster_draft_media" in entry["sql"]
+        )
+    ]
+    assert out_of_tx_reads == [], (
+        "Draft payload was read outside the write transaction, "
+        "so a concurrent PATCH can race the publish:\n"
+        + "\n".join(e["sql"].strip().split("\n")[0] for e in out_of_tx_reads)
+    )

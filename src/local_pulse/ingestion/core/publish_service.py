@@ -118,49 +118,37 @@ class PublishService:
     ) -> PublishResult:
         """Run the full publish pipeline for the given draft.
 
-        The write transaction acquires ``SELECT ... FOR UPDATE`` on the draft
-        row and holds it through the dedupe read and every write, so two
-        concurrent publishes of the same draft cannot both succeed.
+        The write transaction opens first, takes ``SELECT ... FOR UPDATE`` on
+        the draft row, and reads the draft payload + media rows under that
+        lock. Dedupe and all writes then run inside the same transaction, so
+        two concurrent publishes of the same draft cannot both succeed and
+        a PATCH to the draft racing with publish cannot cause us to publish
+        stale data.
         """
-        draft = await self._load_draft(draft_id=draft_id, user_email=user_email)
-        data = self._validate_event_data(draft.event_data)
-
-        normalized_tags = normalize_tags(data.tags)
-
-        primary_image_bytes: bytes | None = None
-        try:
-            primary_image_bytes = await self._fetch_primary_media_bytes(draft.primary_media_path)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("Failed to load primary draft media: %s", exc)
-
-        if primary_image_bytes is not None:
-            content_hash = hashlib.sha256(primary_image_bytes).hexdigest()
-        else:
-            # Local dev without R2: derive hash from the storage path so the
-            # poster row still gets a stable unique key.
-            content_hash = hashlib.sha256(draft.primary_media_path.encode()).hexdigest()
-
-        metadata = self._build_ingestion_metadata(data, draft.user_email)
-
         async with self._db_pool.acquire() as conn, conn.transaction():
-            # Re-acquire and lock the draft row inside the write transaction.
-            # Holding the lock through the dedupe read and all writes is what
-            # serializes concurrent publishes of the same draft.
-            locked = await conn.fetchrow(
-                """
-                SELECT id
-                FROM poster_drafts
-                WHERE id = $1 AND user_email = $2
-                FOR UPDATE
-                """,
-                draft.draft_id,
-                draft.user_email,
-            )
-            if not locked:
-                raise DraftNotFoundError("Draft not found")
+            draft = await self._load_locked_draft(conn, draft_id=draft_id, user_email=user_email)
+            data = self._validate_event_data(draft.event_data)
+            normalized_tags = normalize_tags(data.tags)
 
-            # Dedupe is read inside the same transaction so any publish that
-            # committed since the pre-flight read is visible and wins.
+            # R2 download happens under the draft lock. The lock scope is
+            # one row of ``poster_drafts`` so it only blocks concurrent
+            # publishes of the same draft, not unrelated traffic.
+            primary_image_bytes: bytes | None = None
+            try:
+                primary_image_bytes = await self._fetch_primary_media_bytes(
+                    draft.primary_media_path
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Failed to load primary draft media: %s", exc)
+
+            if primary_image_bytes is not None:
+                content_hash = hashlib.sha256(primary_image_bytes).hexdigest()
+            else:
+                # Local dev without R2: derive hash from the storage path so
+                # the poster row still gets a stable unique key.
+                content_hash = hashlib.sha256(draft.primary_media_path.encode()).hexdigest()
+
+            metadata = self._build_ingestion_metadata(data, draft.user_email)
             duplicate = await self._dedupe_service.find_best_match(metadata, conn=conn)
             if duplicate is not None:
                 raise DuplicateEventError(
@@ -217,42 +205,45 @@ class PublishService:
     # Internal helpers
     # ------------------------------------------------------------------
 
-    async def _load_draft(
+    async def _load_locked_draft(
         self,
+        conn: asyncpg.Connection,
         *,
         draft_id: UUID,
         user_email: str,
     ) -> _DraftRow:
-        """Pre-flight read of the draft row + media rows (no lock).
+        """Acquire ``SELECT ... FOR UPDATE`` on the draft and read its state
+        through the given transaction connection.
 
-        The row lock is taken later, inside the write transaction in
-        ``publish``, so it is actually held through the writes.
+        Must be called inside an open transaction on ``conn``; the lock is
+        held until the surrounding transaction commits or rolls back. Reading
+        ``event_data`` + media rows under the same lock is what makes publish
+        atomic with concurrent draft edits.
         """
-        async with self._db_pool.acquire() as conn:
-            row = await conn.fetchrow(
-                """
-                SELECT id, user_email, event_data
-                FROM poster_drafts
-                WHERE id = $1
-                  AND user_email = $2
-                FOR UPDATE
-                """,
-                draft_id,
-                user_email,
-            )
-            if not row:
-                raise DraftNotFoundError("Draft not found")
+        row = await conn.fetchrow(
+            """
+            SELECT id, user_email, event_data
+            FROM poster_drafts
+            WHERE id = $1
+              AND user_email = $2
+            FOR UPDATE
+            """,
+            draft_id,
+            user_email,
+        )
+        if not row:
+            raise DraftNotFoundError("Draft not found")
 
-            media_rows = await conn.fetch(
-                """
-                SELECT id, draft_id, media_type, storage_path, preview_path,
-                       sort_order, is_primary
-                FROM poster_draft_media
-                WHERE draft_id = $1
-                ORDER BY is_primary DESC, sort_order ASC, created_at ASC
-                """,
-                draft_id,
-            )
+        media_rows = await conn.fetch(
+            """
+            SELECT id, draft_id, media_type, storage_path, preview_path,
+                   sort_order, is_primary
+            FROM poster_draft_media
+            WHERE draft_id = $1
+            ORDER BY is_primary DESC, sort_order ASC, created_at ASC
+            """,
+            draft_id,
+        )
 
         if not media_rows:
             raise MissingDraftMediaError("Draft has no media")

@@ -16,12 +16,12 @@ import {
 } from "@/pages/eventPageEmbeds";
 import {
   SOCIAL_LINK_ORDER,
+  buildEntityDraft,
   entityLinkIcon,
   getEntityLinks,
   getEntityTypeLabel,
   humanizeEntityRole,
   isVenueEntity,
-  normalizeEntityRole,
   type EntityLinkType,
 } from "./entityHelpers";
 import { ChevronRightIcon, CloseIcon } from "./entityIcons";
@@ -115,16 +115,15 @@ export default function EntitySheet(props: EntitySheetProps) {
       }
       return;
     }
-    const cleaned = editLinks()
-      .map((l) => ({ type: l.type.trim(), url: l.url.trim() }))
-      .filter((l) => l.type && l.url);
-    props.onSave({
-      name: name().trim(),
-      entity_type: entityType().trim(),
-      description: description().trim() || null,
-      event_role: normalizeEntityRole(eventRole()) || null,
-      links: cleaned.length > 0 ? cleaned : null,
-    });
+    props.onSave(
+      buildEntityDraft({
+        name: name(),
+        entityType: entityType(),
+        eventRole: eventRole(),
+        description: description(),
+        links: editLinks(),
+      }),
+    );
   };
 
   const addLinkRow = () => {

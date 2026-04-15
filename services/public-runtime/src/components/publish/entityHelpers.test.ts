@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EventEntityDraft } from "@/pages/publish/eventDraftTypes";
 import {
   SOCIAL_LINK_ORDER,
+  buildEntityDraft,
   entityLinkLabel,
   getEntityLinks,
 } from "./entityHelpers";
@@ -102,6 +103,43 @@ describe("getEntityLinks", () => {
     );
     expect(result).toHaveLength(1);
     expect(result[0].type).toBe("instagram");
+  });
+});
+
+describe("buildEntityDraft", () => {
+  it("persists event_role verbatim — no lowercasing, underscoring, or slugification", () => {
+    // AGENTS.md: entity_type / event_role are strictly free-form. Normalizing
+    // them (e.g. "Guest DJ" -> "guest_dj") makes the round-trip lossy.
+    const draft = buildEntityDraft({
+      name: "DJ Test",
+      entityType: "artist",
+      eventRole: "Guest DJ",
+      description: "",
+      links: [],
+    });
+    expect(draft.event_role).toBe("Guest DJ");
+  });
+
+  it("preserves mixed-case entity_type verbatim (only trims)", () => {
+    const draft = buildEntityDraft({
+      name: "DJ Test",
+      entityType: "  Headliner  ",
+      eventRole: "",
+      description: "",
+      links: [],
+    });
+    expect(draft.entity_type).toBe("Headliner");
+  });
+
+  it("returns null event_role when empty/whitespace only", () => {
+    const draft = buildEntityDraft({
+      name: "DJ Test",
+      entityType: "artist",
+      eventRole: "   ",
+      description: "",
+      links: [],
+    });
+    expect(draft.event_role).toBeNull();
   });
 });
 

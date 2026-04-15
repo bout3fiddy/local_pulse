@@ -85,7 +85,7 @@ check_uv_python() {
     fi
 
     local candidate
-    for candidate in python3.14 python3.12 python3.11 python3.10; do
+    for candidate in python3.14 python3.12 python3.11; do
         if command -v "${candidate}" >/dev/null 2>&1; then
             export UV_PYTHON="${candidate}"
             echo -e "${GREEN}Using ${candidate} for uv run${NC}"
@@ -93,7 +93,7 @@ check_uv_python() {
         fi
     done
 
-    echo -e "${RED}Compatible Python not found (3.10-3.14).${NC}"
+    echo -e "${RED}Compatible Python not found (3.11-3.14).${NC}"
     echo "  brew install python@3.14"
     echo "  uv python install 3.14"
     exit 1
