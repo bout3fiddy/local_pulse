@@ -94,4 +94,66 @@
       gap: 16px;
     }
   }
+
+  /* Reachable-footer mode: after the user opts into infinite scroll via
+     "Show More", pin the footer to the viewport bottom so navigation links
+     remain reachable no matter how many pages load. Visual design is
+     intentionally unchanged from the default footer — only position, opacity
+     (solid page background to avoid content bleeding through), stacking and
+     (on mobile) a slide-in/out transform are touched.
+
+     Two-class pattern:
+       .site-footer--paginating       => sticky positioned, hidden offscreen
+       .site-footer--paginating
+           .site-footer--sticky       => visible at viewport bottom
+
+     Mobile viewports slide between the two states; desktop snaps instantly. */
+  .site-footer--paginating {
+    position: sticky;
+    bottom: 0;
+    /* Same layering as `.landing-filter-bar`: above poster-card internals,
+       below `var(--z-modal)`. */
+    z-index: 10;
+    background: var(--color-bg-secondary);
+    transform: translateY(100%);
+  }
+
+  .site-footer--paginating.site-footer--sticky {
+    transform: translateY(0);
+  }
+
+  @media (max-width: 768px) {
+    .site-footer--paginating {
+      animation: footer-slide-down 260ms var(--ease-smooth) both;
+    }
+
+    .site-footer--paginating.site-footer--sticky {
+      animation: footer-slide-up 260ms var(--ease-smooth) both;
+    }
+  }
+
+  @keyframes footer-slide-up {
+    from {
+      transform: translateY(100%);
+    }
+    to {
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes footer-slide-down {
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(100%);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .site-footer--paginating,
+    .site-footer--paginating.site-footer--sticky {
+      animation: none;
+    }
+  }
 }

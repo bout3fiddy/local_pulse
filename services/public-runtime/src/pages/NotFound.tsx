@@ -1,11 +1,13 @@
 import { A } from '@solidjs/router';
 import CompassIcon from '@/components/ui/CompassIcon';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 /**
  * 404 Not Found page.
  * Displayed when no route matches the current URL.
  */
 function NotFound() {
+  usePageTitle(() => 'Not found');
   return (
     <div class="event-page-empty">
       <div class="event-page-empty-icon">

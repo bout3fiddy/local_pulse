@@ -3,11 +3,15 @@ export interface FormattedDate {
   day: number;
 }
 
+/**
+ * Badge display data — always a single primary date plus a count of extra
+ * occurrences. The badge never morphs into a range; multi-occurrence events
+ * are indicated by the "+N" pip and elaborated in the schedule module.
+ */
 export interface DateBadgeData {
   isTba: boolean;
-  isMultiDate: boolean;
-  isSameMonthRange: boolean;
-  dates: FormattedDate[];
+  date: FormattedDate | null;
+  extraCount: number;
 }
 
 function parseIsoDateParts(isoString: string): { year: number; month: number; day: number } | null {
@@ -59,39 +63,36 @@ function sortDateStrings(values: string[]): string[] {
   return parsed.map((item) => item.value);
 }
 
+/**
+ * Build the badge render data from the primary datetime plus optional
+ * additional starts. Always returns a single primary date; `extraCount` is
+ * used to render the "+N" pip for multi-occurrence events.
+ *
+ * The primary date is either the provided `datetime` or the earliest entry in
+ * `datetimes` when `datetime` is absent. `extraCount` is `datetimes.length - 1`
+ * whenever `datetimes` has more than one entry.
+ */
 export function getDateBadgeData(
   datetime: string | null,
   datetimes: string[] | null
 ): DateBadgeData {
-  if (datetimes && datetimes.length > 1) {
-    const sorted = sortDateStrings(datetimes);
-    if (sorted.length > 1) {
-      const first = formatSingleDate(sorted[0]);
-      const last = formatSingleDate(sorted[sorted.length - 1]);
-      return {
-        isTba: false,
-        isMultiDate: true,
-        isSameMonthRange: first.month === last.month,
-        dates: [first, last],
-      };
-    }
-  }
+  const datetimesLength = datetimes?.length ?? 0;
+  // Sort only when it actually matters — datetimes with 2+ entries AND no
+  // explicit primary datetime to anchor on. Avoids the O(n log n) parse+sort
+  // on the common single-date path.
+  const primaryIso =
+    datetime
+    ?? (datetimesLength > 1 ? sortDateStrings(datetimes!)[0] : datetimes?.[0])
+    ?? null;
 
-  if (datetime) {
-    const date = formatSingleDate(datetime);
-    return {
-      isTba: false,
-      isMultiDate: false,
-      isSameMonthRange: false,
-      dates: [date],
-    };
+  if (!primaryIso) {
+    return { isTba: true, date: null, extraCount: 0 };
   }
 
   return {
-    isTba: true,
-    isMultiDate: false,
-    isSameMonthRange: false,
-    dates: [],
+    isTba: false,
+    date: formatSingleDate(primaryIso),
+    extraCount: Math.max(0, datetimesLength - 1),
   };
 }
 
@@ -137,6 +138,141 @@ export function formatShortDate(dateStr: string | null): string {
   if (!dateStr) return '';
   const date = toUtcDateForDisplay(dateStr);
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
+
+const MS_PER_DAY = 86_400_000;
+
+/**
+ * "Which UTC calendar day is this instant on?" Two datetimes on the same UTC
+ * day yield the same index. Shared by consecutive-day detection in dateShape
+ * and the crosses-midnight / relative-date checks below.
+ */
+export function utcDayIndex(iso: string): number {
+  const ts = new Date(iso).getTime();
+  if (Number.isNaN(ts)) return Number.NaN;
+  return Math.floor(ts / MS_PER_DAY);
+}
+
+/**
+ * "23:00" — 24-hour HH:MM in UTC. Used by the schedule module where times
+ * need a mono-friendly compact rendering independent of the user's locale.
+ */
+export function formatTime24h(isoString: string): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
+}
+
+export interface FormattedTimeRange {
+  startTime: string;
+  endTime: string;
+  /** true when the stop falls on a later UTC calendar day than the start. */
+  crossesMidnight: boolean;
+}
+
+export function formatTimeRange24h(start: string, stop: string): FormattedTimeRange {
+  const startDay = utcDayIndex(start);
+  const stopDay = utcDayIndex(stop);
+  return {
+    startTime: formatTime24h(start),
+    endTime: formatTime24h(stop),
+    crossesMidnight: Number.isFinite(startDay) && Number.isFinite(stopDay) && stopDay > startDay,
+  };
+}
+
+export function formatRelativeDate(iso: string, now: Date = new Date()): string {
+  const startDay = utcDayIndex(iso);
+  if (!Number.isFinite(startDay)) return '';
+  const nowDay = Math.floor(now.getTime() / MS_PER_DAY);
+  const diff = startDay - nowDay;
+  if (diff < 0) return 'Past';
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Tomorrow';
+  if (diff < 14) return `In ${diff} days`;
+  const weeks = Math.round(diff / 7);
+  if (weeks < 8) return `In ${weeks} weeks`;
+  const months = Math.round(diff / 30);
+  return `In ${months} months`;
+}
+
+/**
+ * "Sat Dec 5" — 3-letter weekday + 3-letter month + unpadded day, in UTC. No
+ * year, no comma. Used in the schedule summary line for single-date shapes.
+ */
+export function formatWeekdayMonthDay(iso: string): string {
+  const date = toUtcDateForDisplay(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const weekday = date.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+  const month = date.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+  return `${weekday} ${month} ${date.getUTCDate()}`;
+}
+
+/**
+ * "Wed 9" — 3-letter weekday + unpadded day of month, in UTC. No year, no
+ * month; the caller supplies those elsewhere (typically the schedule's
+ * summary line). Pass `includeMonth: true` for clusters that span months.
+ */
+export function formatShortDayLabel(
+  iso: string,
+  opts?: { includeMonth?: boolean },
+): string {
+  const date = toUtcDateForDisplay(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const weekday = date.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+  const day = date.getUTCDate();
+  if (opts?.includeMonth) {
+    const month = date.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+    return `${weekday} ${day} ${month}`;
+  }
+  return `${weekday} ${day}`;
+}
+
+/**
+ * Weekday + date range label for a uniform multi-day run, e.g. "Thu 10 – Sat 12".
+ * Dates are always included so the label stays unambiguous when it sits
+ * between anomaly rows that already show their day number.
+ */
+export function formatDayRangeLabel(firstIso: string, lastIso: string): string {
+  const first = toUtcDateForDisplay(firstIso);
+  const last = toUtcDateForDisplay(lastIso);
+  if (Number.isNaN(first.getTime()) || Number.isNaN(last.getTime())) return '';
+  const firstWday = first.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+  const lastWday = last.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+  return `${firstWday} ${first.getUTCDate()} – ${lastWday} ${last.getUTCDate()}`;
+}
+
+/**
+ * "Dec 9 – 13" when single-month, "Nov 29 – Dec 3" when the range crosses a
+ * month boundary. Used by the summary line for multi-date shapes.
+ */
+export function formatMonthDayRange(firstIso: string, lastIso: string): string {
+  const first = toUtcDateForDisplay(firstIso);
+  const last = toUtcDateForDisplay(lastIso);
+  if (Number.isNaN(first.getTime()) || Number.isNaN(last.getTime())) return '';
+  const firstMonth = first.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+  const lastMonth = last.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+  if (firstMonth === lastMonth) {
+    return `${firstMonth} ${first.getUTCDate()} – ${last.getUTCDate()}`;
+  }
+  return `${firstMonth} ${first.getUTCDate()} – ${lastMonth} ${last.getUTCDate()}`;
+}
+
+/**
+ * "+3 days" / "+2 weeks" / "+N months" — positive offset from `referenceIso`
+ * to `iso`. Used on cluster rows to express "how far in the future this
+ * occurrence is relative to the next-up one". Returns empty string for
+ * negative or zero offsets (caller should choose a different label for those).
+ */
+export function formatRelativeOffset(iso: string, referenceIso: string): string {
+  const target = utcDayIndex(iso);
+  const reference = utcDayIndex(referenceIso);
+  if (!Number.isFinite(target) || !Number.isFinite(reference)) return '';
+  const diff = target - reference;
+  if (diff <= 0) return '';
+  if (diff < 14) return `+${diff} days`;
+  if (diff < 60) return `+${Math.round(diff / 7)} weeks`;
+  return `+${Math.round(diff / 30)} months`;
 }
 
 /** Convert an ISO datetime string to the YYYY-MM-DDTHH:mm format expected by <input type="datetime-local">. */

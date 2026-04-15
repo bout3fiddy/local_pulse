@@ -194,24 +194,3 @@ async def _submit_with_retries(urls: list[str]) -> None:
             payload=payload,
             url_count=len(urls),
         )
-
-
-def notify_url_published(url: str) -> None:
-    """Fire-and-forget publish notification for IndexNow-enabled engines."""
-    normalized = url.strip()
-    if not normalized or not _is_indexnow_enabled():
-        return
-
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        logger.warning("IndexNow notify skipped (no running event loop) url=%s", normalized)
-        return
-
-    task = loop.create_task(_submit_with_retries([normalized]))
-    task.add_done_callback(lambda done: _log_submit_task_result(done, url=normalized))
-
-
-def notify_path_published(path: str) -> None:
-    """Notify publish for a canonical site-relative path."""
-    notify_url_published(to_absolute_url(path))

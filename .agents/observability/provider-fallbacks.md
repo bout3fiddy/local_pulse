@@ -45,11 +45,7 @@ Raw checks:
 ```bash
 railway service status --all --json | jq
 railway deployment list --service frontend --environment production --limit 10 --json | jq
-railway deployment list --service enrichment-worker --environment production --limit 10 --json | jq
-railway deployment list --service queue-worker --environment production --limit 10 --json | jq
 railway logs --service frontend --environment production --lines 200 --json | jq
-railway logs --service enrichment-worker --environment production --lines 200 --json | jq
-railway logs --service queue-worker --environment production --lines 200 --json | jq
 ```
 
 Database bridge:

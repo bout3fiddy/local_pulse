@@ -43,14 +43,14 @@ CANDIDATE_QUERY_SQL = """
         CASE
             WHEN $2::text IS NULL THEN 0.0
             ELSE similarity(
-                public.immutable_unaccent(COALESCE(LOWER(e.location), '')),
+                public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_name'), '')),
                 public.immutable_unaccent($2::text)
             )
         END AS venue_similarity,
         CASE
             WHEN $3::text IS NULL THEN 0.0
             ELSE similarity(
-                public.immutable_unaccent(COALESCE(LOWER(e.location), '')),
+                public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_city'), '')),
                 public.immutable_unaccent($3::text)
             )
         END AS city_similarity,
@@ -92,12 +92,12 @@ CANDIDATE_QUERY_SQL = """
             )
             OR (
                 $2::text IS NOT NULL
-                AND public.immutable_unaccent(COALESCE(LOWER(e.location), ''))
+                AND public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_name'), ''))
                     % public.immutable_unaccent($2::text)
             )
             OR (
                 $3::text IS NOT NULL
-                AND public.immutable_unaccent(COALESCE(LOWER(e.location), ''))
+                AND public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_city'), ''))
                     % public.immutable_unaccent($3::text)
             )
             OR (
@@ -310,12 +310,17 @@ class StructuredDedupeService:
     ) -> None:
         self._db_pool = db_pool
 
-    async def find_best_match(self, metadata: IngestionMetadata) -> DuplicateMatch | None:
+    async def find_best_match(
+        self,
+        metadata: IngestionMetadata,
+        *,
+        conn: asyncpg.Connection | None = None,
+    ) -> DuplicateMatch | None:
         dedupe_input = _build_dedupe_input(metadata)
         if not dedupe_input.has_signals:
             return None
 
-        rows = await self._fetch_candidates(dedupe_input)
+        rows = await self._fetch_candidates(dedupe_input, conn=conn)
         if not rows:
             return None
 
@@ -348,21 +353,30 @@ class StructuredDedupeService:
         )
         return best_match
 
-    async def _fetch_candidates(self, dedupe_input: DedupeInput) -> list[DedupeCandidate]:
+    async def _fetch_candidates(
+        self,
+        dedupe_input: DedupeInput,
+        *,
+        conn: asyncpg.Connection | None = None,
+    ) -> list[DedupeCandidate]:
         date_window_hours = int(settings.dedup_date_window_hours)
         max_candidates = int(settings.dedup_max_candidates)
-        async with self._db_pool.acquire() as conn:
-            rows = await conn.fetch(
-                CANDIDATE_QUERY_SQL,
-                dedupe_input.event_title,
-                dedupe_input.venue_name,
-                dedupe_input.venue_city,
-                dedupe_input.location_hint,
-                dedupe_input.urls,
-                dedupe_input.event_datetime,
-                date_window_hours,
-                max_candidates,
-            )
+        args = (
+            CANDIDATE_QUERY_SQL,
+            dedupe_input.event_title,
+            dedupe_input.venue_name,
+            dedupe_input.venue_city,
+            dedupe_input.location_hint,
+            dedupe_input.urls,
+            dedupe_input.event_datetime,
+            date_window_hours,
+            max_candidates,
+        )
+        if conn is not None:
+            rows = await conn.fetch(*args)
+        else:
+            async with self._db_pool.acquire() as pool_conn:
+                rows = await pool_conn.fetch(*args)
         return [DedupeCandidate.from_row(row) for row in rows]
 
     @staticmethod

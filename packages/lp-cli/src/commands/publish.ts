@@ -1,0 +1,54 @@
+import { stdout } from "node:process";
+
+import { hasOption, type parseArgv } from "../lib/argv";
+import { toFrontendBaseUrl } from "../lib/api-url";
+import { CliApiError, publishDraft } from "../lib/upload-client";
+import type { ResolvedEnv } from "../lib/config";
+import { publishHelp } from "../help";
+import { runCreateAndUpload } from "./_shared";
+
+export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
+  if (hasOption(parsed, "help")) {
+    stdout.write(publishHelp());
+    return;
+  }
+
+  const result = await runCreateAndUpload(parsed, env, {
+    commandName: "publish",
+    auditBlocks: true,
+  });
+  if (!result) return;
+
+  const jsonOutput = hasOption(parsed, "json");
+
+  process.stderr.write("Publishing...\n");
+  try {
+    const publishResult = await publishDraft(result.apiUrl, result.token, result.draftId);
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify({ draft_id: result.draftId, ...publishResult })}\n`);
+    } else {
+      stdout.write(`Published: ${publishResult.poster_id}\n`);
+      const baseUrl = toFrontendBaseUrl(result.apiUrl);
+      stdout.write(`Event: ${baseUrl}${publishResult.event_url}\n`);
+      if (publishResult.is_duplicate) {
+        stdout.write("(Duplicate of an existing event — server returned the canonical URL.)\n");
+      }
+    }
+  } catch (error) {
+    if (error instanceof CliApiError) {
+      const detail = error.body && typeof error.body === "object" ? (error.body as Record<string, unknown>).detail : undefined;
+      const detailObj = detail && typeof detail === "object" ? (detail as Record<string, unknown>) : undefined;
+      if (error.httpStatus === 409 && detailObj?.details && typeof detailObj.details === "object") {
+        const dup = detailObj.details as Record<string, unknown>;
+        if (jsonOutput) {
+          stdout.write(`${JSON.stringify({ duplicate: true, ...dup })}\n`);
+        } else {
+          stdout.write(`Duplicate event detected: poster_id=${dup.poster_id ?? "unknown"}\n`);
+        }
+        process.exitCode = 1;
+        return;
+      }
+    }
+    throw error;
+  }
+}

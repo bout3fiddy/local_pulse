@@ -55,7 +55,6 @@ vi.mock('@/lib/api/events', () => ({
 
 vi.mock('@/lib/cache/eventDetails', () => ({
   prefetchEventDetailsBatch: vi.fn(),
-  prefetchEventDetail: vi.fn(),
   fetchEventDetailsBatchCached: vi.fn().mockResolvedValue({}),
   fetchEventDetailCached: vi.fn().mockResolvedValue(null),
   getCachedEventDetail: vi.fn(() => null),

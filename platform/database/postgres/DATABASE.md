@@ -581,14 +581,14 @@ When a poster is deleted, these are automatically deleted:
 ./scripts/local/start.sh
 ```
 
-This boots the local Docker services, exports the local `DATABASE_URL`, and starts the queue-worker that applies startup migrations.
+This boots the local Docker services, exports the local `DATABASE_URL`, and starts the frontend runtime which applies startup migrations on boot.
 
 ### Option 2: Manual PostgreSQL setup
 
 1. Provision a PostgreSQL database with the required extensions.
 2. Apply the SQL migrations under `platform/database/postgres/migrations/` in order.
 3. Point the runtime at that database with `DATABASE_URL`.
-4. Start the queue-worker first so startup migration verification runs before the other services.
+4. Start the frontend runtime; it applies startup migrations on boot before serving traffic.
 
 ### Required Environment Variables
 

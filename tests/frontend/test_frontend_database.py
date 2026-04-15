@@ -41,7 +41,6 @@ def db() -> Database:
     poster_media_repo.fetch_for_posters = AsyncMock(return_value=[])
     poster_media_repo.fetch_for_poster = AsyncMock(return_value=[])
     database._poster_media_repo = poster_media_repo
-    database._like_repo = MagicMock()
     database._profile_repo = MagicMock()
     return database
 
@@ -71,7 +70,6 @@ def test_initialize_repositories_sets_instances() -> None:
     assert database._event_queries is not None
     assert database._poster_repo is not None
     assert database._poster_media_repo is not None
-    assert database._like_repo is not None
     assert database._profile_repo is not None
 
 
@@ -81,7 +79,6 @@ def test_ensure_repositories_initializes_missing() -> None:
     database._event_queries = None
     database._poster_repo = None
     database._poster_media_repo = None
-    database._like_repo = None
     database._profile_repo = None
     called = {"initialized": False}
 
@@ -115,7 +112,7 @@ async def test_get_all_events_filters_city_and_genre(db: Database) -> None:
     assert kwargs["city"] == "amsterdam"
     assert kwargs["event_type"] == "music"
     assert kwargs["venue"] == "paradiso"
-    assert kwargs["genre_tags"] == ["techno", "jazz"]
+    assert kwargs["tags"] == ["techno", "jazz"]
 
 
 @pytest.mark.asyncio
@@ -126,7 +123,7 @@ async def test_get_all_events_clears_empty_genre_tags(db: Database) -> None:
     await db.get_all_events(genre=" , ")
 
     kwargs = event_queries.fetch_event_rows.await_args.kwargs
-    assert kwargs["genre_tags"] is None
+    assert kwargs["tags"] is None
 
 
 @pytest.mark.asyncio
@@ -256,57 +253,6 @@ async def test_get_event_by_slug_returns_none_when_not_found(db: Database) -> No
     result = await db.get_event_by_slug("utrecht", "missing-event")
 
     assert result is None
-
-
-@pytest.mark.asyncio
-async def test_toggle_like_inserts_when_not_liked(db: Database) -> None:
-    like_repo = MagicMock()
-    like_repo.toggle_like = AsyncMock(return_value=(True, {"poster_id": "p1"}))
-    db._like_repo = like_repo
-
-    liked, record = await db.toggle_like("user-1", "p1")
-
-    assert liked is True
-    assert record == {"poster_id": "p1"}
-
-
-@pytest.mark.asyncio
-async def test_toggle_like_deletes_when_liked(db: Database) -> None:
-    like_repo = MagicMock()
-    like_repo.toggle_like = AsyncMock(return_value=(False, None))
-    db._like_repo = like_repo
-
-    liked, record = await db.toggle_like("user-2", "p2")
-
-    assert liked is False
-    assert record is None
-
-
-@pytest.mark.asyncio
-async def test_create_like_returns_record(db: Database) -> None:
-    db._like_repo.create_like = AsyncMock(return_value={"id": "like-1"})
-
-    result = await db.create_like("user-1", "poster-1")
-
-    assert result == {"id": "like-1"}
-
-
-@pytest.mark.asyncio
-async def test_delete_like_returns_true(db: Database) -> None:
-    db._like_repo.delete_like = AsyncMock(return_value=True)
-
-    result = await db.delete_like("user-1", "poster-1")
-
-    assert result is True
-
-
-@pytest.mark.asyncio
-async def test_get_poster_like_count_returns_value(db: Database) -> None:
-    db._like_repo.fetch_like_count = AsyncMock(return_value=4)
-
-    result = await db.get_poster_like_count("poster-1")
-
-    assert result == 4
 
 
 @pytest.mark.asyncio
@@ -558,7 +504,7 @@ async def test_search_events_passes_raw_query_to_bm25(db: Database) -> None:
 
     kwargs = event_queries.fetch_search_rows.await_args.kwargs
     # No genre/event_type extracted — only API-provided filters apply
-    assert kwargs["genre_tags"] is None
+    assert kwargs["tags"] is None
     assert kwargs["event_type"] is None
     # City not extracted from query — only from explicit API param
     assert kwargs["city"] is None
@@ -823,7 +769,6 @@ async def test_disconnect_resets_repositories() -> None:
     database._event_queries = object()
     database._poster_repo = object()
     database._poster_media_repo = object()
-    database._like_repo = object()
     database._profile_repo = object()
     database._consent_repo = object()
 
@@ -849,6 +794,7 @@ async def test_get_events_batch_limits_to_ten(monkeypatch: pytest.MonkeyPatch) -
 
     event_queries = MagicMock()
     event_queries.fetch_poster_rows_batch = AsyncMock(return_value=poster_rows[:10])
+    event_queries.fetch_entities_for_posters = AsyncMock(return_value={})
     db._event_queries = event_queries
     poster_media_repo = MagicMock()
     poster_media_repo.fetch_for_posters = AsyncMock(return_value=[])
@@ -859,7 +805,8 @@ async def test_get_events_batch_limits_to_ten(monkeypatch: pytest.MonkeyPatch) -
         "build_event_detail_from_search_blob",
         lambda poster_row,
         poster_url=None,
-        poster_media=None: {"id": poster_row["poster_id"]},
+        poster_media=None,
+        entity_rows=None: {"id": poster_row["poster_id"]},
     )
 
     results = await db.get_events_batch([str(i) for i in range(12)])
@@ -879,6 +826,7 @@ async def test_get_event_detail_uses_owner_fallback(monkeypatch: pytest.MonkeyPa
     event_queries.fetch_owner_poster_row = AsyncMock(
         return_value={"poster_id": POSTER_ID, "file_path": "p.jpg", "search_blob": {"title": "T"}}
     )
+    event_queries.fetch_entities_for_poster = AsyncMock(return_value=[])
     db._event_queries = event_queries
     poster_media_repo = MagicMock()
     poster_media_repo.fetch_for_poster = AsyncMock(return_value=[])
@@ -890,7 +838,8 @@ async def test_get_event_detail_uses_owner_fallback(monkeypatch: pytest.MonkeyPa
         "build_event_detail_from_search_blob",
         lambda poster_row,
         poster_url=None,
-        poster_media=None: {"id": poster_row["poster_id"]},
+        poster_media=None,
+        entity_rows=None: {"id": poster_row["poster_id"]},
     )
 
     result = await db.get_event_detail(POSTER_ID, owner_email=USER_EMAIL)
@@ -981,29 +930,3 @@ async def test_create_or_update_profile_branches(monkeypatch: pytest.MonkeyPatch
     assert captured[0][3] == "path.jpg"
     assert captured[1][3] is None
     assert captured[2][3] is _UNSET
-
-
-@pytest.mark.asyncio
-async def test_get_user_likes_formats_rows(db: Database) -> None:
-    db._ensure_repositories = lambda: None  # type: ignore[assignment]
-    db._like_repo.fetch_user_likes = AsyncMock(
-        return_value=[
-            {
-                "poster_id": "p1",
-                "search_blob": {"title": "Title", "event_datetime": "2024-01-01", "venue_address": "Addr"},
-                "liked_at": "2024-01-02",
-            }
-        ]
-    )
-
-    results = await db.get_user_likes("user-1")
-
-    assert results == [
-        {
-            "poster_id": "p1",
-            "title": "Title",
-            "event_datetime": "2024-01-01",
-            "location": "Addr",
-            "liked_at": "2024-01-02",
-        }
-    ]

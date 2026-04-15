@@ -6,6 +6,15 @@ export type ViewMode = 'empty' | 'new' | 'draft';
 
 export type UploadMediaType = 'image' | 'video';
 
+export interface CropData {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  naturalWidth: number;
+  naturalHeight: number;
+}
+
 export interface UploadMediaItem {
   id: string;
   file: File | null;
@@ -15,6 +24,7 @@ export interface UploadMediaItem {
   sortOrder: number;
   isPrimary: boolean;
   draftMediaId: string | null;
+  cropData?: CropData | null;
 }
 
 export interface UploadModalProps {

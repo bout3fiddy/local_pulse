@@ -19,6 +19,7 @@ from local_pulse.public_runtime.api.route_constants import (
 )
 from local_pulse.public_runtime.database import db
 from local_pulse.public_runtime.services.avatar_service import process_avatar_upload
+from local_pulse.public_runtime.services.like_service import LikeService, get_like_service
 from local_pulse.public_runtime.utils.json_utils import parse_json_field
 from local_pulse.public_runtime.utils.perf_logging import log_timing, log_timing_always, start_timer
 from local_pulse.shared.entity_limits import (
@@ -197,6 +198,7 @@ async def _sign_avatar_url(
 @router.get("/api/users/me")
 async def get_current_user_profile(
     user: dict = Depends(get_current_user),  # noqa: B008
+    like_service: LikeService = Depends(get_like_service),  # noqa: B008
 ) -> dict[str, Any]:
     """
     Get current user's profile.
@@ -207,7 +209,7 @@ async def get_current_user_profile(
     log_timing(logger=logger, label="api.users.me.profile", start=profile_start)
 
     likes_start = start_timer()
-    likes = await db.get_user_likes(user["id"])
+    likes = await like_service.get_user_likes(user["id"])
     log_timing(logger=logger, label="api.users.me.likes", start=likes_start)
     response_cities = _extract_cities(profile)
 

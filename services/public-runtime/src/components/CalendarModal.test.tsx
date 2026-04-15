@@ -28,7 +28,6 @@ const mockEvent = buildEventSummary({
   venue_city: 'Amsterdam',
   performers: ['Artist 1'],
   event_type: 'concert',
-  location: 'Test Venue',
 });
 
 describe('CalendarModal', () => {

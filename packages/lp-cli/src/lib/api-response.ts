@@ -23,7 +23,114 @@ export function extractApiErrorMessage(payload: ApiResponseBody, fallback: strin
   if (typeof payload.error === "string") {
     return payload.error;
   }
+
+  if (isPlainObject(payload.detail)) {
+    const detail = payload.detail;
+    const details = detail.details;
+    if (isPlainObject(details) && Array.isArray(details.errors) && details.errors.length > 0) {
+      const formatted = formatPydanticErrors(details.errors);
+      if (formatted) {
+        const header = typeof detail.message === "string" ? detail.message : "Validation failed";
+        return `${header}:\n${formatted}`;
+      }
+    }
+    if (typeof detail.message === "string") {
+      return detail.message;
+    }
+  }
+
   return fallback;
+}
+
+// Never adds "did you mean X?" suggestions — entity vocabulary is free-form
+// (see root AGENTS.md "Critical guardrails").
+export function formatPydanticErrors(errors: unknown[]): string | null {
+  const lines: string[] = [];
+  for (const raw of errors) {
+    if (!isPlainObject(raw)) continue;
+    const locPath = formatLoc(raw.loc);
+    const type = typeof raw.type === "string" ? raw.type : "";
+    const msg = typeof raw.msg === "string" ? raw.msg : "";
+    const ctx = isPlainObject(raw.ctx) ? raw.ctx : undefined;
+
+    lines.push(`  ${locPath}: ${describePydanticError(type, msg, ctx)}`);
+  }
+  return lines.length > 0 ? lines.join("\n") : null;
+}
+
+function describePydanticError(
+  type: string,
+  msg: string,
+  ctx: Record<string, unknown> | undefined,
+): string {
+  switch (type) {
+    case "extra_forbidden":
+      return "unknown field (not accepted by the schema)";
+    case "missing":
+      return "missing required field";
+    case "string_too_long": {
+      const max = ctx?.max_length;
+      return typeof max === "number"
+        ? `string exceeds maximum length of ${max}`
+        : "string exceeds maximum length";
+    }
+    case "string_too_short": {
+      const min = ctx?.min_length;
+      return typeof min === "number"
+        ? `string shorter than minimum length of ${min}`
+        : "string is empty or too short";
+    }
+    case "string_type":
+      return "expected a string";
+    case "int_parsing":
+    case "int_type":
+      return "expected an integer";
+    case "float_parsing":
+    case "float_type":
+      return "expected a number";
+    case "bool_parsing":
+    case "bool_type":
+      return "expected a boolean";
+    case "list_type":
+      return "expected an array";
+    case "dict_type":
+    case "model_type":
+      return "expected an object";
+    case "datetime_parsing":
+    case "datetime_from_date_parsing":
+      return "expected a valid ISO 8601 datetime";
+    case "greater_than_equal": {
+      const ge = ctx?.ge;
+      return ge !== undefined ? `must be >= ${String(ge)}` : "value too low";
+    }
+    case "less_than_equal": {
+      const le = ctx?.le;
+      return le !== undefined ? `must be <= ${String(le)}` : "value too high";
+    }
+    case "too_long": {
+      const max = ctx?.max_length;
+      return typeof max === "number"
+        ? `too many items (max ${max})`
+        : "too many items";
+    }
+    case "value_error":
+      return msg || "invalid value";
+    default:
+      return msg || (type ? `invalid (${type})` : "invalid");
+  }
+}
+
+function formatLoc(loc: unknown): string {
+  if (!Array.isArray(loc) || loc.length === 0) return "(root)";
+  let out = "";
+  for (const segment of loc) {
+    if (typeof segment === "number") {
+      out += `[${segment}]`;
+    } else {
+      out += out.length === 0 ? String(segment) : `.${String(segment)}`;
+    }
+  }
+  return out || "(root)";
 }
 
 export async function parseApiJsonBody(response: Response): Promise<ApiResponseBody> {
@@ -59,5 +166,9 @@ export async function parseApiJsonBody(response: Response): Promise<ApiResponseB
 }
 
 export function isApiResponseBody(value: unknown): value is ApiResponseBody {
+  return isPlainObject(value);
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

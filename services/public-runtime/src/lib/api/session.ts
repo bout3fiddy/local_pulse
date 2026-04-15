@@ -1,21 +1,5 @@
 import { getAccessToken } from '@/stores/auth';
-import { showError } from '@/lib/toast/runtime';
 import { buildAuthHeaders } from './auth';
-
-/**
- * Get the current access token or show a sign-in error toast.
- *
- * @param action - describes the action requiring auth (used in the toast message)
- * @returns the access token string, or null if not authenticated
- */
-export function requireTokenOrToast(action: string): string | null {
-  const token = getAccessToken();
-  if (!token) {
-    showError(`Please sign in to ${action}`);
-    return null;
-  }
-  return token;
-}
 
 export function requireAccessToken(): string {
   const token = getAccessToken();

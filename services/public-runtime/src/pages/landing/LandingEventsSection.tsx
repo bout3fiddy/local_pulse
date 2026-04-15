@@ -1,9 +1,7 @@
 import { Show } from 'solid-js';
 import type { Component } from 'solid-js';
 import { EmptyState, ErrorState } from '@/components/PosterGrid';
-import EventFilterTabs, { type FilterTab, type EventTypeTab } from '@/components/EventFilterTabs';
 import EventGallery from '@/components/EventGallery';
-import type { SearchTimeIntent } from './useLandingSearch';
 import type { EventSummary } from '@/types/event';
 import type { ExpansionOpenOptions } from '@/types/expansion';
 
@@ -13,19 +11,9 @@ interface LandingEventsSectionSearchModel {
   loading: boolean;
   animating: boolean;
   query: string;
-  inputValue: string;
-  submitDisabled: boolean;
-  count: number;
   errorMessage: string | null;
   emptyMessage?: string;
-  onInput?: (value: string) => void;
-  onSubmit?: () => void;
   onClear?: () => void;
-  timeIntent?: SearchTimeIntent | null;
-  onTimeIntentChange?: (intent: SearchTimeIntent | null) => void;
-  city?: string | null;
-  cityOptions?: string[];
-  onCityChange?: (city: string | null) => void;
 }
 
 interface LandingEventsSectionProps {
@@ -39,12 +27,8 @@ interface LandingEventsSectionProps {
   onEventHover?: (event: EventSummary) => void;
   onCalendarClick?: (event: EventSummary) => void;
   onRetry: () => void;
-  isAuthenticated?: boolean;
-  activeTab?: FilterTab;
-  onTabChange?: (tab: FilterTab) => void;
-  eventTypeTabs?: EventTypeTab[];
+  onInfiniteScrollChange?: (enabled: boolean) => void;
   activePosterId?: string | null;
-  cityContextLabel?: string | null;
 }
 
 const SearchMessage: Component<{ message: string; loading?: boolean }> = (props) => (
@@ -61,36 +45,9 @@ const SearchMessage: Component<{ message: string; loading?: boolean }> = (props)
 const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
   const search = () => props.search;
 
-  const renderFilterTabs = () => (
-    <Show when={props.activeTab && props.onTabChange}>
-      <EventFilterTabs
-        activeTab={props.activeTab!}
-        onTabChange={props.onTabChange!}
-        eventTypeTabs={props.eventTypeTabs}
-        showLikesTab={props.isAuthenticated}
-        searchCount={props.gridLoading ? undefined : props.events.length}
-        city={search().view ? (search().city ?? null) : undefined}
-        cityOptions={search().view ? (search().cityOptions ?? []) : undefined}
-        onCityChange={search().view ? search().onCityChange : undefined}
-        cityDisabled={search().view ? search().loading : undefined}
-      />
-    </Show>
-  );
-
   return (
     <section id="events" class="landing-events">
-      <div
-        class="landing-events-inner"
-        classList={{ 'landing-events-inner--search': search().view }}
-      >
-        <Show when={!search().view}>
-          {renderFilterTabs()}
-        </Show>
-        <Show when={search().view}>
-          <div class="search-results-toolbar">
-            {renderFilterTabs()}
-          </div>
-        </Show>
+      <div class="landing-events-inner">
         <Show when={search().active && search().errorMessage}>
           <SearchMessage message={search().errorMessage ?? 'Search failed.'} />
         </Show>
@@ -118,6 +75,7 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
                 overlayLoading={search().active && search().loading}
                 animate={search().animating}
                 activePosterId={props.activePosterId}
+                onInfiniteScrollChange={props.onInfiniteScrollChange}
               />
             </Show>
           )}

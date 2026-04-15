@@ -1,6 +1,6 @@
 const DEFAULT_STORAGE_TEST_KEY = 'localpulse.storage-test';
 
-export function storageAvailable(testKey = DEFAULT_STORAGE_TEST_KEY): boolean {
+function storageAvailable(testKey = DEFAULT_STORAGE_TEST_KEY): boolean {
   if (typeof localStorage === 'undefined') {
     return false;
   }

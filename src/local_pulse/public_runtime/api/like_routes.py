@@ -14,7 +14,7 @@ from local_pulse.public_runtime.api._route_helpers import (
     get_optional_runtime_user as get_optional_user,
 )
 from local_pulse.public_runtime.constants import MAX_LIKE_STATUS_BATCH
-from local_pulse.public_runtime.database import db
+from local_pulse.public_runtime.services.like_service import LikeService, get_like_service
 from local_pulse.public_runtime.utils.perf_logging import log_timing, log_timing_always, start_timer
 
 router = APIRouter()
@@ -39,10 +39,10 @@ async def _run_timed(label: str, operation: Callable[[], Awaitable[T]]) -> T:
     return result
 
 
-async def _fetch_like_count(poster_id: str) -> int:
+async def _fetch_like_count(svc: LikeService, poster_id: str) -> int:
     return await _run_timed(
         "api.events.like.count",
-        lambda: db.get_poster_like_count(poster_id),
+        lambda: svc.get_poster_like_count(poster_id),
     )
 
 
@@ -73,18 +73,19 @@ def _build_batch_items(
 async def check_like(
     poster_id: str,
     user: dict | None = Depends(get_optional_user),  # noqa: B008
+    svc: LikeService = Depends(get_like_service),  # noqa: B008
 ) -> dict[str, Any]:
     """
     Check if current user has liked an event.
     """
     total_start = start_timer()
-    like_count = await _fetch_like_count(poster_id)
+    like_count = await _fetch_like_count(svc, poster_id)
     liked = False
 
     if user:
         like = await _run_timed(
             "api.events.like.status",
-            lambda: db.get_like(user["id"], poster_id),
+            lambda: svc.get_like(user["id"], poster_id),
         )
         liked = like is not None
 
@@ -96,12 +97,13 @@ async def check_like(
 async def batch_like_status(
     request: BatchLikeStatusRequest,
     user: dict | None = Depends(get_optional_user),  # noqa: B008
+    svc: LikeService = Depends(get_like_service),  # noqa: B008
 ) -> dict[str, Any]:
     """Batch fetch like status + counts for posters in view."""
     total_start = start_timer()
     statuses = await _run_timed(
         "api.events.likes.batch.db",
-        lambda: db.get_like_status_batch(
+        lambda: svc.get_like_status_batch(
             request.poster_ids,
             user_id=user["id"] if user else None,
         ),
@@ -116,6 +118,7 @@ async def batch_like_status(
 async def toggle_like(
     poster_id: str,
     user: dict = Depends(get_current_user),  # noqa: B008
+    svc: LikeService = Depends(get_like_service),  # noqa: B008
 ) -> dict[str, Any]:
     """
     Toggle like on an event (like if not liked, unlike if already liked).
@@ -125,9 +128,9 @@ async def toggle_like(
     total_start = start_timer()
     liked, _ = await _run_timed(
         "api.events.like.toggle",
-        lambda: db.toggle_like(user["id"], poster_id),
+        lambda: svc.toggle_like(user["id"], poster_id),
     )
-    count = await _fetch_like_count(poster_id)
+    count = await _fetch_like_count(svc, poster_id)
     _finalize_total_timing("api.events.like.toggle.total", total_start)
     return _like_count_response(liked=liked, count=count)
 
@@ -136,13 +139,14 @@ async def toggle_like(
 async def remove_like(
     poster_id: str,
     user: dict = Depends(get_current_user),  # noqa: B008
+    svc: LikeService = Depends(get_like_service),  # noqa: B008
 ) -> dict[str, Any]:
     """Remove like from an event."""
     total_start = start_timer()
     deleted = await _run_timed(
         "api.events.like.delete",
-        lambda: db.delete_like(user["id"], poster_id),
+        lambda: svc.delete_like(user["id"], poster_id),
     )
-    count = await _fetch_like_count(poster_id)
+    count = await _fetch_like_count(svc, poster_id)
     _finalize_total_timing("api.events.like.delete.total", total_start)
     return _delete_count_response(deleted=deleted, count=count)

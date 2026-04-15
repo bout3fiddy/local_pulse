@@ -9,24 +9,25 @@ export const NAV_ITEMS = [
 export const CLI_NAV_ITEMS = [
   { id: "cli-install", label: "Install" },
   { id: "cli-auth", label: "Authentication" },
-  { id: "cli-ingest", label: "Ingest" },
+  { id: "cli-publish", label: "Publish" },
   { id: "cli-search", label: "Search" },
   { id: "cli-drafts", label: "Drafts" },
   { id: "cli-edit", label: "Edit" },
 ] as const;
 
+export type NavItem = { id: string; label: string };
 export type NavSectionId = (typeof NAV_ITEMS)[number]["id"] | (typeof CLI_NAV_ITEMS)[number]["id"];
 export type SnippetKey = "initialize" | "tools-list" | "search";
 export type CodeLang = "bash" | "json" | "text" | "yaml";
 
-export type ToolDoc = {
+type ToolDoc = {
   name: string;
   purpose: string;
   arguments: string[];
   notes: string[];
 };
 
-export type OverviewUsageExample = {
+type OverviewUsageExample = {
   heading: string;
   purpose: string;
   prompt: string;
@@ -113,11 +114,11 @@ export const WORKFLOW_SNIPPETS = [
     code: `# 1) Authenticate the CLI once
 localpulse auth login --token "$LP_TOKEN"
 
-# 2) Generate a research template and fill it in
-localpulse ingest --generate-skeleton > research.json
+# 2) Publish an event from JSON + poster
+localpulse publish event.json poster.jpg
 
-# 3) Submit a poster with the research payload
-localpulse ingest ./poster.jpg --research research.json`,
+# Or create a draft without publishing
+localpulse drafts create event.json poster.jpg`,
   },
 ] as const;
 
@@ -138,7 +139,7 @@ Then fetch one deeper detail view per shortlisted event and summarize each in on
   {
     heading: "Research + submit",
     purpose:
-      "Ask an AI Agent to use read-only MCP for context gathering, then produce a structured research payload for CLI submission.",
+      "Ask an AI Agent to use read-only MCP for context gathering, then produce an EventDraftData JSON for CLI submission.",
     prompt: `Prepare a Local Pulse submission for https://example.com/event.
 Use Local Pulse MCP for read-only discovery of existing events and venues.
 Run web search to collect entity context:
@@ -147,13 +148,13 @@ Run web search to collect entity context:
 - Prefer scrapeable canonical URLs (avoid shorteners, login-only pages, or blocked pages).
 
 Then produce:
-- a \`--research\` JSON payload with performers, organizer, venue, event, and context sections
-- a \`localpulse ingest\` command referencing the research file
+- an EventDraftData JSON file with title, venue, datetimes, entities, pricing, tags, and description
+- a \`localpulse publish event.json poster.jpg\` command
 - a short rationale for every supplied field`,
     agentActions: [
       "Uses `localpulse.search.events` and `localpulse.events.get_detail` to gather adjacent event context and compare naming, venue, and date patterns.",
-      "Builds a structured research payload with performers, organizer, venue, and event metadata.",
-      "Returns a ready-to-run `localpulse ingest ... --research research.json` command instead of attempting any MCP write.",
+      "Builds an EventDraftData JSON with title, venue, entities (with bios, roles, social links), pricing, tags, and description.",
+      "Returns a ready-to-run `localpulse publish event.json poster.jpg` command instead of attempting any MCP write.",
     ],
     aftermath:
       "MCP stays read-only. Submission goes through the CLI.",
@@ -199,7 +200,7 @@ export const CLI_EXIT_CODES = [
 ] as const;
 
 export const STARTUP_CHECKLIST_POINTS = [
-  "Missing CLI token: run `localpulse auth login --token ...` or set `LP_TOKEN` before calling `localpulse ingest`.",
+  "Missing CLI token: run `localpulse auth login --token ...` or set `LP_TOKEN` before calling `localpulse publish`.",
   "Endpoint mismatch: ensure client `url` points to `https://localpulse.nl/mcp`.",
   "If `initialize` returns `text/html`, your client is pointed at a webpage or retired host; use the production endpoint `https://localpulse.nl/mcp`.",
   "Service unavailable: verify the website runtime is reachable from your client network.",
@@ -222,7 +223,7 @@ export const FAQ_ACCORDION_ITEMS = [
     id: "faq-json",
     question: "Can I get structured output from the CLI?",
     answer:
-      "Yes. Pass `--json` to any command (`search`, `ingest`, `drafts`, `auth login`, `auth status`, `auth logout`) for machine-parseable JSON output.",
+      "Yes. Pass `--json` to any command (`search`, `publish`, `drafts list`, `drafts create`, `edit`, `auth login`, `auth status`, `auth logout`) for machine-parseable JSON output.",
   },
 ] as const;
 
@@ -240,106 +241,106 @@ export const CLI_INSTALL_POINTS = [
 export const CLI_AUTH_POINTS = [
   "Create a CLI token on this page using the token setup button above.",
   "Run `localpulse auth login --token <token>` to store it. Without `--token`, the CLI prompts interactively. Pass `--api-url <url>` to override the API base URL.",
-  "Tokens follow the format `lp_cli_<uuid>_<secret>` or `lp_mcp_<uuid>_<secret>` and are stored at `~/.config/localpulse/credentials.json`.",
+  "Tokens follow the format `lp_cli_<uuid>_<secret>` and are stored at `~/.config/localpulse/credentials.json`.",
   "Set `LP_TOKEN` as an environment variable to skip stored credentials (useful in CI).",
   "Run `localpulse auth status` to verify your token is valid and see which account is authenticated.",
   "Run `localpulse auth logout` to remove stored credentials.",
 ] as const;
 
-export type CliIngestMode = {
+type CliPublishMode = {
   flag: string;
   label: string;
   description: string;
 };
 
-export const CLI_INGEST_MODES: CliIngestMode[] = [
+export const CLI_PUBLISH_MODES: CliPublishMode[] = [
   {
     flag: "(default)",
-    label: "Draft",
+    label: "Publish",
     description:
-      "Creates a draft and uploads media. Review on the publish dashboard before processing.",
+      "Validates, audits, uploads media, and publishes the event in one step.",
   },
   {
     flag: "--force",
-    label: "Direct",
+    label: "Skip audit",
     description:
-      "Bypasses drafts and submits directly to the ingestion pipeline. Use for automated workflows.",
+      "Bypasses the quality audit. Use when the audit flags optional fields you intentionally omitted.",
   },
   {
     flag: "--dry-run",
     label: "Validate",
     description:
-      "Checks that all inputs are valid without uploading anything.",
+      "Runs schema validation and quality audit locally without uploading anything.",
   },
 ];
 
-export type CliResearchSection = {
+type CliEventJsonSection = {
   name: string;
   fields: string[];
 };
 
-export const CLI_INGEST_RESEARCH_SECTIONS: CliResearchSection[] = [
+export const CLI_EVENT_JSON_SECTIONS: CliEventJsonSection[] = [
   {
-    name: "featured[]",
+    name: "Core (required)",
     fields: [
-      ".name — full name (required per person)",
-      ".type — their role: DJ, chef, band, host, speaker, visual artist",
-      ".genre — style, genre, or cuisine: techno, jazz, Kerala",
-      ".socials[] — profile URLs: Instagram, Spotify, Bandcamp, SoundCloud, RA, YouTube, personal site",
-      ".context — bio, residencies, notable releases, labels, recent albums",
+      "title — event name (1-200 chars)",
+      "venue_name — venue name (1-200 chars)",
+      'event_datetime_ranges[] — at least one {start, stop?} with ISO 8601 datetimes',
     ],
   },
   {
-    name: "organizer",
+    name: "Discovery",
     fields: [
-      ".name — collective, promoter, or brand name (required)",
-      ".socials[] — profile URLs: Instagram, website, RA promoter page",
-      ".context — history, reputation, previous events, affiliation",
+      "venue_city — city where the venue is located",
+      "event_type — concert, club night, festival, exhibition, market, etc.",
+      "tags[] — free-text tags for discoverability (e.g., techno, jazz, food)",
     ],
   },
   {
-    name: "venue",
+    name: "Content",
     fields: [
-      ".name — venue name",
-      ".city — city name",
-      ".google_place_id — Google Places ID (skips venue matching)",
-      ".context — capacity, room layout, vibe, sound system, accessibility",
+      "description — short event summary (max 1000 chars)",
+      "description_paragraphs[] — detailed body text (up to 10 paragraphs)",
+      "performers[] — artist/performer names",
+      "lineup_text — formatted lineup text",
     ],
   },
   {
-    name: "event",
+    name: "Pricing & tickets",
     fields: [
-      ".title — event name",
-      '.date — ISO 8601 datetime (e.g. "2026-03-14T22:00:00+01:00")',
-      ".type — club night, festival, exhibition, workshop, concert, open air",
-      '.price — ticket price info: "€15-25", "Free", "Sold out"',
-      ".urls[] — source pages: RA, venue site, Facebook event, artist page",
-      ".ticket_url — direct ticketing / purchase URL",
-      ".context — schedule, door policy, age restrictions, Spotify/YouTube embed URLs",
+      "pricing — {free: boolean, amount?: number, currency?: string}",
+      "ticketing_url — direct link to buy tickets",
     ],
   },
   {
-    name: "context",
+    name: "Entities",
     fields: [
-      "Free-form text for anything that doesn't fit above: scene background, cross-references, corrections.",
+      "entities[] — structured artist/person data with name, entity_type, description, event_role, links[] ({type, url})",
+    ],
+  },
+  {
+    name: "Embeds & status",
+    fields: [
+      'embed_urls[] — up to 3 embeds with {url, platform} where platform is "spotify", "soundcloud", or "youtube"',
+      "is_cancelled, is_sold_out, is_postponed — boolean status flags",
     ],
   },
 ];
 
-export const CLI_INGEST_QUALITY_TIPS = [
-  "Include all performers as separate entries, including support acts.",
-  "Add as many social/music profiles as you can find per performer: Instagram, Spotify, Bandcamp, SoundCloud, RA, YouTube.",
-  "Include Spotify album/track links or YouTube video URLs in the event context for richer listings.",
-  "Look up the venue's Google Place ID (Google Maps → share → extract place ID) for accurate venue matching.",
-  "Provide multiple event.urls from different sources (venue page, RA, Facebook event) for better cross-referencing.",
-  "Add performer context with recent releases, labels, and tour info — not just a one-line bio.",
+export const CLI_PUBLISH_QUALITY_TIPS = [
+  "Include all performers as separate entities with description, event_role, and links[] ({type, url}).",
+  "Add venue_city — events without a city cannot be routed or discovered.",
+  "Include pricing info — users expect to know the cost. Set {free: true} or {amount: 25, currency: 'EUR'}.",
+  "Add at least one tag for discoverability.",
+  "Include a description or description_paragraphs — event pages need body text.",
+  "For paid events, always include a ticketing_url.",
 ] as const;
 
 // ---------------------------------------------------------------------------
 // Research quality audit — hard gate before upload
 // ---------------------------------------------------------------------------
 
-export type CliAuditCheck = {
+type CliAuditCheck = {
   section: string;
   required: string;
   checks: string;
@@ -347,67 +348,66 @@ export type CliAuditCheck = {
 
 export const CLI_AUDIT_CHECKS: CliAuditCheck[] = [
   {
-    section: "featured[]",
-    required: "At least one person",
+    section: "Core fields",
+    required: "`title`, `venue_name`, `event_datetime_ranges`",
     checks:
-      "Each person must have `type`, `socials[]`, and `context`.",
+      "Title and venue must be non-trivial (not placeholders). Datetimes must be in the future.",
   },
   {
-    section: "organizer",
-    required: "`name`",
-    checks: "Must have `socials[]`.",
+    section: "Discovery",
+    required: "`venue_city`, `event_type`, `tags`",
+    checks: "All recommended for routing and discoverability.",
   },
   {
-    section: "venue",
-    required: "`name`, `city`",
-    checks: "Must have `google_place_id`.",
+    section: "Content",
+    required: "`description` or `description_paragraphs`",
+    checks: "At least one body text source for the event page.",
   },
   {
-    section: "event",
-    required: "`title`, `date`, `type`",
+    section: "Pricing",
+    required: "`pricing`",
     checks:
-      "At least 2 `urls`; `ticket_url` required unless `price` is \"Free\".",
+      "If not free, must include `amount` + `currency` + `ticketing_url`.",
+  },
+  {
+    section: "Lineup",
+    required: "`performers` or `entities`",
+    checks: "At least one. Entities are audited for `description`, `event_role`, and `links`.",
   },
 ];
 
 export const CLI_AUDIT_DESCRIPTION =
-  "Before uploading, the CLI runs a research quality audit. If the payload doesn't pass, the CLI exits with code 1 and prints each finding with the field path, what's missing, and a concrete action to fix it. The agent (or human) must resolve all findings before the ingest can proceed.";
+  "Before uploading, the CLI runs a quality audit. For `publish`, audit failures block (exit code 1) unless `--force` is used. For `drafts create`, findings print as warnings but never block. Each finding includes the field path, what's missing, and a concrete action to fix it.";
 
-export const CLI_AUDIT_EXAMPLE = `  featured[0].socials
-    featured[0] ('DJ Nobu') has no social profiles.
-    -> Search 'DJ Nobu instagram' and 'DJ Nobu website'. Add URLs to featured[0].socials[].
+export const CLI_AUDIT_EXAMPLE = `  venue_city
+    No venue city provided.
+    -> Set venue_city to the city where the venue is located.
 
-  venue.google_place_id
-    No google_place_id for venue 'Shelter'.
-    -> Search Google Maps for 'Shelter Amsterdam' and extract the place ID from the share URL.`;
+  entities[0].links
+    entities[0] ('DJ Nobu') has no links.
+    -> Add links for DJ Nobu (e.g., [{"type": "instagram", "url": "..."}, {"type": "website", "url": "..."}]).`;
 
 export const CLI_AUDIT_JSON_NOTE =
-  'With `--json`, audit failures return `{ "audit_failed": true, "findings": [...] }` so agents can parse and fix findings programmatically.';
+  'With `--json`, audit findings return `{ "audit_pass": false, "findings": [...] }` so agents can parse and fix findings programmatically.';
 
-export const CLI_INGEST_FLAGS = [
-  { flag: "--title <text>", description: "Override event title" },
-  { flag: "--date <iso8601>", description: "Override event date/time" },
-  { flag: "--city <text>", description: "Override city" },
-  { flag: "--venue <text>", description: "Override venue name" },
-  { flag: "--google-place-id <id>", description: "Override Google Places ID" },
-  { flag: "--urls <url>...", description: "Override source URLs" },
-  { flag: "--ticket-url <url>", description: "Override ticketing URL" },
-  { flag: "--context <text>", description: "Append extra context" },
-  { flag: "--extra-media <file>...", description: "Up to 2 additional media files" },
+export const CLI_PUBLISH_FLAGS = [
+  { flag: "--dry-run", description: "Validate and audit locally without uploading" },
+  { flag: "--force", description: "Bypass the quality audit" },
+  { flag: "--json", description: "Output structured JSON to stdout" },
 ] as const;
 
-export const CLI_INGEST_MEDIA_TYPES = [
+export const CLI_PUBLISH_MEDIA_TYPES = [
   "Images: `.jpg`, `.jpeg`, `.png`, `.webp`",
   "Videos: `.mp4`, `.mov`, `.m4v`, `.webm`",
 ] as const;
 
-export const CLI_INGEST_EXAMPLES = {
-  skeleton: `localpulse ingest --generate-skeleton > research.json`,
-  draft: `localpulse ingest ./poster.jpg --research research.json`,
-  force: `localpulse ingest ./poster.jpg --research research.json --force`,
-  dryRun: `localpulse ingest ./poster.jpg --research research.json --dry-run`,
-  json: `localpulse ingest ./poster.jpg --research research.json --json`,
-  pipe: `cat research.json | localpulse ingest ./poster.jpg --research -`,
+export const CLI_PUBLISH_EXAMPLES = {
+  publish: `localpulse publish event.json poster.jpg`,
+  extras: `localpulse publish event.json poster.jpg flyer.png clip.mp4`,
+  force: `localpulse publish event.json poster.jpg --force`,
+  dryRun: `localpulse publish event.json poster.jpg --dry-run`,
+  json: `localpulse publish event.json poster.jpg --json`,
+  pipe: `cat event.json | localpulse publish - poster.jpg`,
 } as const;
 
 export const CLI_SEARCH_POINTS = [
@@ -428,14 +428,19 @@ export const CLI_SEARCH_EXAMPLE = `localpulse search "techno amsterdam" --city A
 // ---------------------------------------------------------------------------
 
 export const CLI_DRAFTS_POINTS = [
-  "Usage: `localpulse drafts` — list your event submission drafts and their status.",
-  "`--status <uploading|processing|ready|failed>` — filter drafts by status.",
-  "`--json` — output structured JSON with draft details and status counts.",
-  "Each draft shows its ID, status, last updated time, event title (if set), and a link to the publish dashboard.",
-  "Failed drafts include an error message to help diagnose submission issues.",
+  "Usage: `localpulse drafts list` — list your event submission drafts and their status.",
+  "Usage: `localpulse drafts create <event.json> <poster.jpg>` — create a draft without publishing.",
+  "`drafts list --status <uploading|ready|failed>` — filter drafts by status.",
+  "`drafts list --json` — output structured JSON with draft details and status counts.",
+  "`drafts create` uploads media and sets the draft to \"ready\" status. Audit warnings print but don't block.",
+  "Each draft shows its ID, status, last updated time, event title (if set), and a link to the web editor.",
 ] as const;
 
-export const CLI_DRAFTS_EXAMPLE = `localpulse drafts --status ready --json`;
+export const CLI_DRAFTS_EXAMPLE = `# List drafts
+localpulse drafts list --status ready --json
+
+# Create a draft without publishing
+localpulse drafts create event.json poster.jpg`;
 
 // ---------------------------------------------------------------------------
 // CLI Edit documentation content
@@ -449,7 +454,7 @@ export const CLI_EDIT_POINTS = [
   "All edit operations require a CLI token with `write` scope.",
 ] as const;
 
-export type CliEditField = {
+type CliEditField = {
   field: string;
   type: string;
   constraint: string;
@@ -466,15 +471,12 @@ export const CLI_EDIT_EVENT_FIELDS: CliEditField[] = [
   { field: "is_cancelled", type: "boolean", constraint: "" },
   { field: "is_sold_out", type: "boolean", constraint: "" },
   { field: "is_postponed", type: "boolean", constraint: "" },
-  { field: "atmosphere_tags", type: "string[]", constraint: "" },
-  { field: "genre_tags", type: "string[]", constraint: "" },
-  { field: "vibe_tags", type: "string[]", constraint: "" },
-  { field: "type_tags", type: "string[]", constraint: "" },
+  { field: "tags", type: "string[]", constraint: "" },
   { field: "event_type", type: "string", constraint: "max 100 chars" },
-  { field: "overall_theme", type: "string", constraint: "max 200 chars" },
   { field: "venue_city", type: "string", constraint: "max 200 chars" },
   { field: "lineup_text", type: "string", constraint: "max 5000 chars" },
   { field: "embed_urls", type: "object[]", constraint: "[{url, platform, context?}]" },
+  { field: "entities", type: "object[]", constraint: "managed via webapp or API (POST/PATCH/DELETE /api/events/{id}/entities)" },
 ];
 
 export const CLI_EDIT_EXAMPLES = {
@@ -490,5 +492,88 @@ localpulse edit <poster_id> --set is_sold_out=true
 localpulse edit <poster_id> --set title="New Name" --set is_cancelled=false
 
 # Set tags (JSON array)
-localpulse edit <poster_id> --set 'genre_tags=["techno","house"]'`,
+localpulse edit <poster_id> --set 'tags=["techno","house"]'`,
 } as const;
+
+// ---------------------------------------------------------------------------
+// Agent-readable reference builder — single source for the "Copy Reference"
+// button and the hidden DOM <pre>. Assembled from the same data the page
+// renders so it can never drift.
+// ---------------------------------------------------------------------------
+
+function stripBackticks(s: string): string {
+  return s.replace(/`/g, "");
+}
+
+export function buildAgentReference(serverUrl: string): string {
+  const toolLines = TOOL_DOCS.map(t =>
+    `${t.name}\n  ${t.purpose}\n  Args: ${t.arguments.join(", ")}\n  ${t.notes.join(". ")}`,
+  ).join("\n\n");
+
+  const publishFlags = CLI_PUBLISH_FLAGS.map(f => `  ${f.flag}  ${f.description}`).join("\n");
+
+  const editFields = CLI_EDIT_EVENT_FIELDS.map(f =>
+    `  ${f.field}: ${f.type}${f.constraint ? ` (${f.constraint})` : ""}`,
+  ).join("\n");
+
+  const eventSchema = CLI_EVENT_JSON_SECTIONS.map(s =>
+    `  ${s.name}:\n${s.fields.map(f => `    ${stripBackticks(f)}`).join("\n")}`,
+  ).join("\n");
+
+  const auditChecks = CLI_AUDIT_CHECKS.map(c =>
+    `  ${c.section}: required ${stripBackticks(c.required)} — ${stripBackticks(c.checks)}`,
+  ).join("\n");
+
+  return `Local Pulse Developer Reference
+
+MCP Endpoint: ${serverUrl}
+Transport: JSON-RPC over Streamable HTTP
+Auth: Public read-only (no token needed for MCP)
+
+Tools:
+${toolLines}
+
+CLI: localpulse
+
+  Publish:
+    localpulse publish <event.json> <poster.jpg> [extra1] [extra2]
+${publishFlags}
+
+  Drafts:
+    localpulse drafts list [--status <uploading|ready|failed>] [--json]
+    localpulse drafts create <event.json> <poster.jpg> [--dry-run] [--force] [--json]
+
+  Search:
+    localpulse search <query> [--city] [--date today|weekend|upcoming] [--tz] [--all] [--json]
+
+  Edit:
+    localpulse edit <poster_id>  View editable fields
+    localpulse edit <poster_id> --set key=value  Update fields (repeatable)
+
+  Auth:
+    localpulse auth login --token <token>
+    localpulse auth status
+    localpulse auth logout
+
+  Config:
+    localpulse config
+    localpulse config set api-url <url>
+    localpulse config reset
+
+Event JSON schema (EventDraftData):
+${eventSchema}
+
+Quality audit (blocks publish unless --force; warns on drafts create):
+${auditChecks}
+
+Editable fields (localpulse edit --set):
+${editFields}
+
+Auth:
+  Token format: lp_cli_<uuid>_<secret>
+  Credentials: ~/.config/localpulse/credentials.json
+  Env vars: LP_TOKEN (auth override), LP_API_URL (endpoint override)
+
+Exit codes: 0=success, 1=validation/general error, 2=auth error, 3=server error
+All commands accept --json for structured output.`;
+}

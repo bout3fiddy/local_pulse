@@ -16,12 +16,11 @@ def _build_event_detail(
     *,
     title: str = "Test Event",
     description: str | None = "Test description",
-    location: str | None = "Amsterdam, Netherlands",
     ticketing_url: str | None = None,
     event_page_url: str | None = None,
     poster_url: str = "https://cdn.test/poster.jpg",
     performers: list[str] | None = None,
-    venue_name: str | None = None,
+    venue_name: str | None = "Amsterdam, Netherlands",
     venue_maps_url: str | None = None,
 ) -> EventDetail:
     return EventDetail(
@@ -29,7 +28,6 @@ def _build_event_detail(
             poster_id="poster-1",
             file_path="posters/one.jpg",
             status="compiled",
-            poster_text="Poster text",
             ticketing_url=ticketing_url,
         ),
         event=Event(
@@ -37,7 +35,6 @@ def _build_event_detail(
             title=title,
             description=description,
             event_datetime=datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc),
-            location=location,
             event_page_url=event_page_url,
             performers=performers,
         ),
@@ -62,7 +59,7 @@ def test_build_event_page_metadata_resolves_shared_fallback_fields() -> None:
             performers=[" ", "  Artist One  "],
             title="  ",
             description=None,
-            location="Leidseplein 1, Amsterdam",
+            venue_name="Leidseplein 1, Amsterdam",
             event_page_url="  https://tickets.test/show  ",
             poster_url="/media/poster.jpg",
         )
@@ -103,10 +100,10 @@ def test_build_event_page_metadata_includes_image_dimensions_from_poster_media()
             event_id="event-1",
             title="Test Event",
             event_datetime=datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc),
-            location="Amsterdam",
         ),
         poster_url="https://cdn.test/poster.jpg",
         poster_media=[media],
+        venue_name="Amsterdam",
     )
     metadata = build_event_page_metadata(detail)
 
@@ -118,7 +115,6 @@ def test_build_event_page_metadata_uses_event_detail_venue_fields() -> None:
     """Regression: SEO must read venue_name and venue_maps_url from EventDetail top-level fields."""
     metadata = build_event_page_metadata(
         _build_event_detail(
-            location=None,
             venue_name="Paradiso",
             venue_maps_url="https://maps.google.com/?cid=1234",
         )
@@ -142,10 +138,10 @@ def test_build_event_page_metadata_no_dimensions_without_poster_media() -> None:
             event_id="event-1",
             title="Test Event",
             event_datetime=datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc),
-            location="Amsterdam",
         ),
         poster_url="https://cdn.test/poster.jpg",
         poster_media=[],
+        venue_name="Amsterdam",
     )
     metadata = build_event_page_metadata(detail)
 

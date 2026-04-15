@@ -86,6 +86,10 @@ def serialize_draft_row(row: dict[str, Any]) -> dict[str, Any]:
     payload = dict(row)
     payload["urls"] = normalize_urls_output(row.get("urls"), draft_id=draft_id)
     payload["metadata"] = normalize_metadata(row.get("metadata"), draft_id=draft_id)
+    if "event_data" in row:
+        payload["event_data"] = parse_json_field(
+            row.get("event_data"), field_name="event_data", draft_id=draft_id
+        )
     return payload
 
 
@@ -97,6 +101,8 @@ def build_draft_update_fields(request: DraftRequestLike, _user_id: str) -> dict[
         data["ticket_url"] = str(data["ticket_url"])
     if "metadata" in data and data.get("metadata") is not None:
         data["metadata"] = json.dumps(data["metadata"])
+    if "event_data" in data and data.get("event_data") is not None:
+        data["event_data"] = json.dumps(data["event_data"])
     return data
 
 
@@ -132,6 +138,8 @@ def build_update_params(
         value("error_message"),
         provided("metadata"),
         value("metadata"),
+        provided("event_data"),
+        value("event_data"),
         draft_id,
         user_email,
     ]
@@ -153,11 +161,18 @@ class DraftService:
             INSERT INTO poster_drafts (
                 user_email, urls, ticket_url,
                 location_hint, extra_context, status, error_message, metadata,
+                event_data,
                 created_at, updated_at
             )
-            VALUES ($1, $2::jsonb, $3, $4, $5, $6, $7, COALESCE($8::jsonb, '{}'::jsonb), NOW(), NOW())
+            VALUES (
+                $1, $2::jsonb, $3, $4, $5, $6, $7,
+                COALESCE($8::jsonb, '{}'::jsonb),
+                $9::jsonb,
+                NOW(), NOW()
+            )
             RETURNING id, user_email, urls, ticket_url,
                       location_hint, extra_context, status, error_message, metadata,
+                      event_data,
                       created_at, updated_at
             """,
             user_email,
@@ -168,6 +183,7 @@ class DraftService:
             data.get("status", "uploading"),
             data.get("error_message"),
             data.get("metadata"),
+            data.get("event_data"),
         )
         if not row:
             return None
@@ -211,11 +227,13 @@ class DraftService:
                 status = CASE WHEN $9 THEN $10 ELSE status END,
                 error_message = CASE WHEN $11 THEN $12 ELSE error_message END,
                 metadata = CASE WHEN $13 THEN $14::jsonb ELSE metadata END,
+                event_data = CASE WHEN $15 THEN $16::jsonb ELSE event_data END,
                 updated_at = NOW()
-            WHERE id = $15
-              AND user_email = $16
+            WHERE id = $17
+              AND user_email = $18
             RETURNING id, user_email, urls, ticket_url,
                       location_hint, extra_context, status, error_message, metadata,
+                      event_data,
                       created_at, updated_at
             """,
             *params,

@@ -103,6 +103,103 @@ describe('FilterChipTrack', () => {
     expect(screen.queryByText(/events?$/)).toBeNull();
   });
 
+  it('suppresses active class on the target while the droplet is animating', async () => {
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const rafSpy = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((cb) => {
+        rafCallbacks.push(cb);
+        return rafCallbacks.length;
+      });
+
+    type MockAnimation = {
+      onfinish: (() => void) | null;
+      cancel: () => void;
+      playbackRate: number;
+    };
+    let latestAnimation: MockAnimation | null = null;
+    const animateSpy = vi.fn(() => {
+      latestAnimation = { onfinish: null, cancel: vi.fn(), playbackRate: 1 };
+      return latestAnimation;
+    });
+    const protoAnimate = HTMLElement.prototype as unknown as { animate?: unknown };
+    const hadAnimate = 'animate' in protoAnimate;
+    const originalAnimate = protoAnimate.animate;
+    protoAnimate.animate = animateSpy;
+
+    try {
+      let setActiveTab!: (value: string) => void;
+
+      render(() => {
+        const [activeTab, setActiveTabSignal] = createSignal('all');
+        setActiveTab = setActiveTabSignal;
+
+        return (
+          <FilterChipTrack
+            variant="event-filter"
+            showIndicator
+            items={[
+              {
+                key: 'all',
+                label: 'All',
+                active: activeTab() === 'all',
+                onClick: vi.fn(),
+              },
+              {
+                key: 'weekend',
+                label: 'Weekend',
+                active: activeTab() === 'weekend',
+                onClick: vi.fn(),
+              },
+            ]}
+          />
+        );
+      });
+
+      const allTab = screen.getByRole('button', { name: /all/i });
+      const weekendTab = screen.getByRole('button', { name: /weekend/i });
+
+      Object.defineProperty(allTab, 'offsetLeft', { value: 0, configurable: true });
+      Object.defineProperty(allTab, 'offsetWidth', { value: 88, configurable: true });
+      Object.defineProperty(weekendTab, 'offsetLeft', { value: 112, configurable: true });
+      Object.defineProperty(weekendTab, 'offsetWidth', { value: 124, configurable: true });
+
+      rafCallbacks.splice(0).forEach((cb) => cb(0));
+
+      expect(allTab).toHaveClass('event-filter-tab--active');
+
+      setActiveTab('weekend');
+      const animatingWeekend = screen.getByRole('button', { name: /weekend/i });
+      const animatingAll = screen.getByRole('button', { name: /all/i });
+
+      expect(animateSpy).toHaveBeenCalled();
+      expect(latestAnimation).not.toBeNull();
+
+      // Regression guard: while the droplet is mid-flight, no pill owns
+      // `--active`, otherwise the target flashes transparent/white before the
+      // orange indicator arrives.
+      expect(animatingWeekend).not.toHaveClass('event-filter-tab--active');
+      expect(animatingAll).not.toHaveClass('event-filter-tab--active');
+      expect(animatingAll).toHaveClass('event-filter-tab--covered');
+
+      latestAnimation!.onfinish?.();
+      rafCallbacks.splice(0).forEach((cb) => cb(0));
+
+      const finishedWeekend = screen.getByRole('button', { name: /weekend/i });
+      const finishedAll = screen.getByRole('button', { name: /all/i });
+      expect(finishedWeekend).toHaveClass('event-filter-tab--active');
+      expect(finishedAll).not.toHaveClass('event-filter-tab--active');
+      expect(finishedAll).not.toHaveClass('event-filter-tab--covered');
+    } finally {
+      if (hadAnimate) {
+        protoAnimate.animate = originalAnimate;
+      } else {
+        delete protoAnimate.animate;
+      }
+      rafSpy.mockRestore();
+    }
+  });
+
   it('reveals the indicator on first paint and snaps position on active change', async () => {
     const rafCallbacks: FrameRequestCallback[] = [];
     const rafSpy = vi

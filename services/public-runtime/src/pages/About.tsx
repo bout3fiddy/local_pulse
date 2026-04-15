@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import { Header, Footer } from '@/components/layout';
+import { usePageTitle } from '@/hooks/usePageTitle';
 
 const CREATOR_LINKS = [
   { label: 'github.com/bout3fiddy', href: 'https://github.com/bout3fiddy' },
@@ -16,6 +17,7 @@ const POSTER_IMAGES = [
 ] as const;
 
 function About() {
+  usePageTitle(() => 'About');
   const navigate = useNavigate();
   const [lightbox, setLightbox] = createSignal<{ src: string; alt: string } | null>(null);
   const [closing, setClosing] = createSignal(false);
@@ -111,7 +113,7 @@ function About() {
               <div class="about-columns">
                 <p class="about-text">
                   Local culture has no index; it lives on physical surfaces. It is hidden in plain sight,
-                  plastered onto cafe walls, relegated to underpasses, taped to light poles, and tucked into
+                  plastered onto cafe walls, taped to light poles, and tucked into
                   untrodden alleyways of invisible city corners.
                 </p>
               </div>
@@ -133,7 +135,7 @@ function About() {
 
               <div class="about-columns">
                 <p class="about-text">
-                  To the initiated, these physical walls are a living map that illuminate a fluorishing
+                  To the initiated, these physical walls are a living map illuminating a fluorishing
                   local substratum: a gathering of like-minded activists, a clandestine album launch,
                   a storytelling evening... serendipity in abundance, waiting to be harvested.
                 </p>
@@ -143,9 +145,6 @@ function About() {
                   their beaten paths, a great distance away from familiarity.
                 </p>
 
-                <p class="about-text about-text--emphasis">
-                  To many, a city's best events are hidden.
-                </p>
               </div>
 
               <hr class="about-divider" />
@@ -157,12 +156,7 @@ function About() {
                   maximum value for their cost function. Meetup rents us back our own
                   community. Eventbrite is a ticketing machine that happens to have a
                   search bar. Instagram could surface our neighborhood's best events,
-                  but they think you're better off doom-scrolling.
-                </p>
-
-                <p class="about-text">
-                  Truth be told, today's internet is built for the broadcast, not the whisper;
-                  it would rather sell you a stadium than show you a sanctuary.
+                  but they think we're better off doom-scrolling.
                 </p>
 
                 <p class="about-text">

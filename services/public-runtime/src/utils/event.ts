@@ -5,23 +5,19 @@ const UNTITLED_EVENT_TITLE = 'Untitled';
 const EMPTY_POSTER_URL = '';
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const HTML_ENTITY_PATTERN = /&[a-zA-Z0-9#]+;/;
-export const MS_IN_DAY = 24 * 60 * 60 * 1000;
+const MS_IN_DAY = 24 * 60 * 60 * 1000;
 let htmlParser: DOMParser | null = null;
 
 const DEFAULT_EVENT_SUMMARY_FIELDS = {
   schedule: null,
   event_datetime: null,
   event_datetimes: null,
-  location: null,
   venue_name: null,
   venue_city: null,
   venue_maps_url: null,
   performers: null,
-  genres: null,
   pricing: null,
-  overall_theme: null,
-  atmosphere: null,
-  atmosphere_tags: null,
+  tags: null,
   event_type: null,
   poster_media: [],
   is_recurring: false,
@@ -35,7 +31,7 @@ const DEFAULT_EVENT_SUMMARY_FIELDS = {
   published: true,
 } satisfies Omit<EventSummary, 'poster_id' | 'title' | 'poster_url'>;
 
-export function createEventSummaryFallback(input: {
+function createEventSummaryFallback(input: {
   posterId: string;
   title?: string | null;
   posterUrl?: string | null;
@@ -82,17 +78,13 @@ export function createEventSummaryFromDetail(
     schedule: detail.event.schedule ?? null,
     event_datetime: detail.event.event_datetime ?? null,
     event_datetimes: detail.event.event_datetimes ?? null,
-    location: detail.event.location ?? null,
     venue_name: detail.venue_name ?? null,
     venue_city: detail.venue_city ?? null,
     venue_maps_url: detail.venue_maps_url ?? null,
     performers: detail.event.performers ?? null,
-    genres: detail.event.genres ?? null,
     pricing: (detail.event.pricing ?? null) as EventSummary['pricing'],
-    overall_theme: detail.poster.overall_theme ?? null,
-    atmosphere: detail.poster.atmosphere ?? null,
-    atmosphere_tags: detail.poster.atmosphere_tags ?? null,
-    event_type: detail.event.type_tags?.[0] ?? null,
+    tags: detail.poster.tags ?? null,
+    event_type: detail.event.event_type ?? null,
     poster_url: detail.poster_url,
     poster_media: detail.poster_media ?? [],
     is_recurring: detail.event.is_recurring ?? false,
@@ -110,11 +102,6 @@ export function createEventSummaryFromDetail(
 export function getDisplayLocation(event: EventSummary): string | null {
   if (event.venue_city) return decodeHtmlEntities(event.venue_city).toUpperCase();
   if (event.venue_name) return decodeHtmlEntities(event.venue_name).toUpperCase();
-  if (event.location) {
-    const parts = decodeHtmlEntities(event.location).split(',');
-    const city = parts.length > 1 ? parts[parts.length - 1].trim() : parts[0].trim();
-    return city.toUpperCase();
-  }
   return null;
 }
 
@@ -124,11 +111,10 @@ export function getEventLocationLine(event: EventSummary): string | null {
   }
   if (event.venue_name) return decodeHtmlEntities(event.venue_name);
   if (event.venue_city) return decodeHtmlEntities(event.venue_city);
-  if (event.location) return decodeHtmlEntities(event.location);
   return null;
 }
 
-function decodeHtmlEntities(value: string): string {
+export function decodeHtmlEntities(value: string): string {
   if (!HTML_ENTITY_PATTERN.test(value)) return value;
   if (!htmlParser) {
     htmlParser = new DOMParser();
@@ -137,7 +123,7 @@ function decodeHtmlEntities(value: string): string {
   return decoded ?? value;
 }
 
-export function getEventType(event: EventSummary): string | null {
+function getEventType(event: EventSummary): string | null {
   return event.event_type || null;
 }
 
@@ -153,7 +139,7 @@ export function getEventAccentColor(event: EventSummary): string {
   return getAccentColor(getEventType(event));
 }
 
-const ACCENT_PALETTE = [
+export const ACCENT_PALETTE = [
   'var(--color-accent-cyan)',
   'var(--color-palette-teal)',
   'var(--color-palette-green)',
@@ -170,16 +156,23 @@ const ACCENT_PALETTE = [
   'var(--color-palette-blue)',
 ] as const;
 
-export function getAccentColor(eventType: string | null): string {
-  if (!eventType) return 'var(--color-accent-cyan)';
-
-  const normalized = eventType.toLowerCase().trim();
+/**
+ * Deterministic palette pick from an arbitrary string key.
+ * Same key → same color across calls; same key → same index across palettes
+ * of the same length.
+ */
+export function pickFromPalette<T>(key: string, palette: readonly T[]): T {
+  const normalized = key.toLowerCase().trim();
   const hash = normalized.split('').reduce(
     (acc, char) => ((acc << 5) - acc + char.charCodeAt(0)) | 0,
     0
   );
-  const index = Math.abs(hash) % ACCENT_PALETTE.length;
-  return ACCENT_PALETTE[index];
+  return palette[Math.abs(hash) % palette.length];
+}
+
+function getAccentColor(eventType: string | null): string {
+  if (!eventType) return 'var(--color-accent-cyan)';
+  return pickFromPalette(eventType, ACCENT_PALETTE);
 }
 
 export interface EventDatePoint {
@@ -228,7 +221,7 @@ function parseEventDatePoint(value: string): EventDatePoint | null {
   };
 }
 
-export function collectEventDatePoints(event: EventSummary): EventDatePoint[] {
+function collectEventDatePoints(event: EventSummary): EventDatePoint[] {
   const dates: EventDatePoint[] = [];
   if (event.event_datetime) {
     const parsed = parseEventDatePoint(event.event_datetime);
@@ -320,13 +313,6 @@ export function getNextTodayTransitionMs(
     }
   }
   return nearest;
-}
-
-export function filterUpcomingEvents(
-  events: EventSummary[],
-  referenceDate: Date = new Date()
-): EventSummary[] {
-  return events.filter((event) => isEventUpcoming(event, referenceDate));
 }
 
 export function filterPastEvents(

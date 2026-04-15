@@ -1,7 +1,6 @@
 import { screen, fireEvent, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { PAST_EVENTS_TAB, WEEKEND_TAB } from '@/components/EventFilterTabs';
 import type { EventSummary, EventsResponse } from '@/types/event';
 import { buildLandingEvent, buildLandingEventsResponse, renderLandingView } from '@/test-utils/landing';
 import Landing from './Landing';
@@ -43,7 +42,6 @@ vi.mock('@/lib/cache/eventList', () => ({
 
 vi.mock('@/lib/cache/eventDetails', () => ({
   prefetchEventDetailsBatch: vi.fn(),
-  prefetchEventDetail: vi.fn(),
   fetchEventDetailCached: vi.fn().mockResolvedValue(null),
   getCachedEventDetail: vi.fn(() => null),
 }));
@@ -100,7 +98,13 @@ vi.mock('@/components/layout', () => ({
       </button>
     </header>
   ),
-  Footer: () => <footer data-testid="footer" />,
+  Footer: (props: { paginating?: boolean; sticky?: boolean }) => (
+    <footer
+      data-testid="footer"
+      data-paginating={props.paginating ? 'true' : 'false'}
+      data-sticky={props.sticky ? 'true' : 'false'}
+    />
+  ),
 }));
 
 vi.mock('@/components/OnboardingModal', () => ({
@@ -110,40 +114,30 @@ vi.mock('@/components/OnboardingModal', () => ({
 vi.mock('./landing/LandingEventsSection', () => ({
   default: (props: {
     events: EventSummary[];
-    onTabChange?: (tab: string) => void;
     onCalendarClick?: (event: EventSummary) => void;
-    search?: {
-      onTimeIntentChange?: (intent: 'today' | 'weekend' | null) => void;
-    };
+    onInfiniteScrollChange?: (enabled: boolean) => void;
   }) => (
-    <section>
-      <button
-        type="button"
-        data-testid="show-all-events"
-        onClick={() => props.onTabChange?.('all')}
-      >
-        Show all events
-      </button>
-      <button
-        type="button"
-        data-testid="show-past-events"
-        onClick={() => props.onTabChange?.(PAST_EVENTS_TAB)}
-      >
-        Show past events
-      </button>
-      <button
-        type="button"
-        data-testid="show-weekend-events"
-        onClick={() => props.onTabChange?.(WEEKEND_TAB)}
-      >
-        Show weekend events
-      </button>
+    <section data-testid="landing-events-section">
       <button
         type="button"
         data-testid="open-calendar-modal"
         onClick={() => props.events[0] && props.onCalendarClick?.(props.events[0])}
       >
         Open calendar modal
+      </button>
+      <button
+        type="button"
+        data-testid="enable-infinite-scroll"
+        onClick={() => props.onInfiniteScrollChange?.(true)}
+      >
+        Enable infinite scroll
+      </button>
+      <button
+        type="button"
+        data-testid="disable-infinite-scroll"
+        onClick={() => props.onInfiniteScrollChange?.(false)}
+      >
+        Disable infinite scroll
       </button>
       <ul>
         {props.events.map((event) => (
@@ -338,7 +332,7 @@ describe('Landing', () => {
     expect(screen.getByText('Monday Meeting')).toBeInTheDocument();
     expect(screen.getByText('Sunday Brunch')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('show-weekend-events'));
+    fireEvent.click(screen.getByRole('tab', { name: /weekends/i }));
 
     await waitFor(() => {
       expect(screen.getByText('Saturday Gig')).toBeInTheDocument();
@@ -350,7 +344,7 @@ describe('Landing', () => {
     expect(mockSearchEvents).not.toHaveBeenCalled();
 
     // Switching back to All restores all events
-    fireEvent.click(screen.getByTestId('show-all-events'));
+    fireEvent.click(screen.getByRole('tab', { name: /^all$/i }));
 
     await waitFor(() => {
       expect(screen.getByText('Monday Meeting')).toBeInTheDocument();
@@ -375,10 +369,190 @@ describe('Landing', () => {
     expect(screen.getByText('Undated Event')).toBeInTheDocument();
     expect(screen.queryByText('Past Event')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('show-past-events'));
+    fireEvent.click(screen.getByRole('tab', { name: /past events/i }));
 
     expect(await screen.findByText('Past Event')).toBeInTheDocument();
     expect(screen.queryByText('Upcoming Event')).not.toBeInTheDocument();
     expect(screen.queryByText('Undated Event')).not.toBeInTheDocument();
+  });
+
+  it('marks the footer sticky after infinite scroll is enabled', async () => {
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
+    mockFetchEvents.mockResolvedValue(response);
+
+    renderLandingView(() => <Landing />);
+
+    await screen.findByText('Event One');
+
+    const footer = screen.getByTestId('footer');
+    expect(footer.getAttribute('data-sticky')).toBe('false');
+
+    fireEvent.click(screen.getByTestId('enable-infinite-scroll'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('footer').getAttribute('data-sticky')).toBe('true');
+    });
+  });
+
+  it('unsticks the footer when the user scrolls up', async () => {
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
+    mockFetchEvents.mockResolvedValue(response);
+
+    renderLandingView(() => <Landing />);
+
+    await screen.findByText('Event One');
+
+    fireEvent.click(screen.getByTestId('enable-infinite-scroll'));
+    await waitFor(() => {
+      expect(screen.getByTestId('footer').getAttribute('data-sticky')).toBe('true');
+    });
+
+    // Simulate scrolling down then back up.
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 500 });
+    window.dispatchEvent(new Event('scroll'));
+    await waitFor(() => {
+      expect(screen.getByTestId('footer').getAttribute('data-sticky')).toBe('true');
+    });
+
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 300 });
+    window.dispatchEvent(new Event('scroll'));
+    await waitFor(() => {
+      expect(screen.getByTestId('footer').getAttribute('data-sticky')).toBe('false');
+    });
+
+    // Scrolling back down re-sticks while infinite scroll is still enabled.
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 500 });
+    window.dispatchEvent(new Event('scroll'));
+    await waitFor(() => {
+      expect(screen.getByTestId('footer').getAttribute('data-sticky')).toBe('true');
+    });
+  });
+
+  it('force-sticks the footer near the bottom of the page', async () => {
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
+    mockFetchEvents.mockResolvedValue(response);
+
+    renderLandingView(() => <Landing />);
+
+    await screen.findByText('Event One');
+
+    fireEvent.click(screen.getByTestId('enable-infinite-scroll'));
+    await waitFor(() => {
+      expect(screen.getByTestId('footer').getAttribute('data-sticky')).toBe('true');
+    });
+
+    // Fake a tall document so (scrollHeight - innerHeight) is known.
+    Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, value: 2000 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
+    // maxScroll = 1200. Park within BOTTOM_THRESHOLD (120) of the end.
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 1150 });
+    window.dispatchEvent(new Event('scroll'));
+    await waitFor(() => {
+      expect(screen.getByTestId('footer').getAttribute('data-sticky')).toBe('true');
+    });
+
+    // Overscroll rebound: scrollY briefly ticks down by 20px — still within
+    // bottom threshold, footer must remain stuck (not slide away).
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 1130 });
+    window.dispatchEvent(new Event('scroll'));
+    await waitFor(() => {
+      expect(screen.getByTestId('footer').getAttribute('data-sticky')).toBe('true');
+    });
+  });
+
+  it('force-unsticks the footer near the top of the page', async () => {
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
+    mockFetchEvents.mockResolvedValue(response);
+
+    renderLandingView(() => <Landing />);
+
+    await screen.findByText('Event One');
+
+    fireEvent.click(screen.getByTestId('enable-infinite-scroll'));
+    await waitFor(() => {
+      expect(screen.getByTestId('footer').getAttribute('data-sticky')).toBe('true');
+    });
+
+    // User scrolls back toward the top — even a tiny positive delta (rubber-band
+    // jitter) must NOT re-emerge the footer below the top threshold.
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 50 });
+    window.dispatchEvent(new Event('scroll'));
+    await waitFor(() => {
+      expect(screen.getByTestId('footer').getAttribute('data-sticky')).toBe('false');
+    });
+
+    // Simulated jitter: scrollY ticks up by 2px (below delta threshold, inside
+    // top threshold) — still should not stick.
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 52 });
+    window.dispatchEvent(new Event('scroll'));
+    await waitFor(() => {
+      expect(screen.getByTestId('footer').getAttribute('data-sticky')).toBe('false');
+    });
+  });
+
+  it('resets footer sticky when pagination mode disables', async () => {
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
+    mockFetchEvents.mockResolvedValue(response);
+
+    renderLandingView(() => <Landing />);
+
+    await screen.findByText('Event One');
+
+    fireEvent.click(screen.getByTestId('enable-infinite-scroll'));
+    await waitFor(() => {
+      expect(screen.getByTestId('footer').getAttribute('data-sticky')).toBe('true');
+    });
+
+    fireEvent.click(screen.getByTestId('disable-infinite-scroll'));
+    await waitFor(() => {
+      expect(screen.getByTestId('footer').getAttribute('data-sticky')).toBe('false');
+    });
+  });
+
+  it('scrubs ?tab= from the URL when the requested tab is not a known event_type', async () => {
+    history.replaceState({}, '', '/?tab=nonsensefoo');
+
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Some Event', null, 'music'),
+    ]);
+    mockFetchEvents.mockResolvedValue(response);
+
+    renderLandingView(() => <Landing />);
+
+    await screen.findByText('Some Event');
+
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get('tab')).toBeNull();
+    });
+  });
+
+  it('restores ?tab= from the URL when the requested tab matches a known event_type', async () => {
+    history.replaceState({}, '', '/?tab=storytelling');
+
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Grief Workshop', null, 'storytelling'),
+      buildLandingEvent('2', 'Music Show', null, 'music'),
+    ]);
+    mockFetchEvents.mockResolvedValue(response);
+
+    renderLandingView(() => <Landing />);
+
+    await screen.findByText('Grief Workshop');
+
+    await waitFor(() => {
+      const storytellingTab = screen.getByRole('tab', { name: /storytelling/i });
+      expect(storytellingTab.getAttribute('aria-selected')).toBe('true');
+    });
   });
 });

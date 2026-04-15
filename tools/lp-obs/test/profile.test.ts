@@ -76,7 +76,6 @@ describe("profile loading", () => {
 
     expect(profile.config.railway.defaultServices).toEqual([
       "frontend",
-      "queue-worker",
     ]);
     expect(profile.missingEnvRefs).toHaveLength(1);
     expect(profile.missingEnvRefs[0]?.key).toBe("sentry.apiBaseUrl");

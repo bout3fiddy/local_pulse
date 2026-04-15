@@ -5,6 +5,7 @@ import {
   SAFE_FILENAME_FALLBACK,
   sanitizeFilename,
 } from './draftNormalization';
+import type { EventDraftData } from '@/pages/publish/eventDraftTypes';
 
 export interface Draft {
   id: string;
@@ -16,6 +17,8 @@ export interface Draft {
   status?: 'uploading' | 'processing' | 'ready' | 'failed';
   error_message?: string | null;
   metadata?: Record<string, unknown> | null;
+  // The CreateDraftPage form autosaves the full EventDraftData JSON here.
+  event_data?: EventDraftData | null;
   created_at: string;
   updated_at: string;
 }
@@ -40,6 +43,14 @@ export interface DraftInput {
   status?: Draft['status'];
   error_message?: string | null;
   metadata?: Record<string, unknown> | null;
+  event_data?: EventDraftData | null;
+}
+
+export interface PublishDraftResult {
+  status: string;
+  poster_id: string;
+  event_url: string;
+  is_duplicate: boolean;
 }
 
 const DEFAULT_UPLOAD_CONTENT_TYPE = 'application/octet-stream';
@@ -77,6 +88,19 @@ export async function retryDraft(id: string): Promise<Draft> {
     headers: requireAuthHeaders(),
   });
   return normalizeDraft(draft);
+}
+
+/**
+ * POST /api/drafts/{id}/publish — runs the synchronous PublishService
+ * (validate JSON → safety → dedupe → store → return event URL).
+ *
+ * Returns the canonical event URL on success. The caller should navigate
+ * the browser to ``result.event_url`` and toast a success message.
+ */
+export async function publishDraft(id: string): Promise<PublishDraftResult> {
+  return api.post<PublishDraftResult>(`/drafts/${id}/publish`, null, {
+    headers: requireAuthHeaders(),
+  });
 }
 
 export async function deleteDraft(id: string): Promise<void> {

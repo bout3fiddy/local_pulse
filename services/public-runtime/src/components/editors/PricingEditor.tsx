@@ -1,0 +1,73 @@
+import { Show, For, type Accessor } from "solid-js";
+import { CURRENCY_SYMBOLS } from "@/utils/pricing";
+
+export interface PricingEditorValue {
+  free?: boolean;
+  amount?: string | number | null;
+  currency?: string | null;
+}
+
+interface PricingEditorProps {
+  pricing: Accessor<PricingEditorValue>;
+  onUpdate: (patch: PricingEditorValue) => void;
+}
+
+export default function PricingEditor(props: PricingEditorProps) {
+  const current = () => props.pricing();
+  const isFree = () => current().free === true;
+
+  return (
+    <div class="event-page-pricing-editor">
+      <label class="event-page-pricing-toggle">
+        <input
+          type="checkbox"
+          checked={isFree()}
+          onChange={(e) => {
+            if (e.currentTarget.checked) {
+              props.onUpdate({ free: true });
+            } else {
+              props.onUpdate({ ...current(), free: false });
+            }
+          }}
+        />
+        <span>Free event</span>
+      </label>
+      <Show when={!isFree()}>
+        <div class="event-page-pricing-fields">
+          <input
+            type="number"
+            class="event-page-pricing-input"
+            placeholder="Price"
+            min="0"
+            step="0.01"
+            value={
+              current().amount !== undefined && current().amount !== null
+                ? String(current().amount)
+                : ""
+            }
+            onInput={(e) => {
+              const val = e.currentTarget.value;
+              const amount = val ? Number(val) : undefined;
+              props.onUpdate({
+                ...current(),
+                amount: amount ?? null,
+                free: false,
+              });
+            }}
+          />
+          <select
+            class="event-page-pricing-currency"
+            value={current().currency ?? "EUR"}
+            onChange={(e) =>
+              props.onUpdate({ ...current(), currency: e.currentTarget.value })
+            }
+          >
+            <For each={Object.keys(CURRENCY_SYMBOLS)}>
+              {(code) => <option value={code}>{code}</option>}
+            </For>
+          </select>
+        </div>
+      </Show>
+    </div>
+  );
+}

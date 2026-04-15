@@ -170,6 +170,28 @@ class _FakePool:
 
 
 @pytest.mark.asyncio
+async def test_candidate_query_uses_search_blob_not_event_location() -> None:
+    """After dropping events.location, venue/city similarity must use p.search_blob."""
+    conn = _FakeConn()
+    service = StructuredDedupeService(db_pool=_FakePool(conn))
+
+    await service.find_best_match(
+        IngestionMetadata(
+            event_title="Test",
+            venue_name="Melkweg",
+            venue_city="Amsterdam",
+        )
+    )
+
+    assert conn.query is not None
+    # Must NOT reference e.location anywhere
+    assert "e.location" not in conn.query, "SQL still references dropped e.location column"
+    # Must use search_blob for venue_name and venue_city
+    assert "p.search_blob->>'venue_name'" in conn.query
+    assert "p.search_blob->>'venue_city'" in conn.query
+
+
+@pytest.mark.asyncio
 async def test_fetch_candidates_url_filter_checks_user_provided_urls() -> None:
     conn = _FakeConn()
     service = StructuredDedupeService(db_pool=_FakePool(conn))

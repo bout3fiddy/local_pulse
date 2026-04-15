@@ -11,7 +11,6 @@ os.environ.setdefault("DATABASE_URL", "postgresql://user:pass@localhost:5432/loc
 os.environ.setdefault("VISUAL_TEST_MODE", "true")
 
 from local_pulse.public_runtime.database import Database
-from local_pulse.public_runtime.services.search_dictionary_service import SearchDictionary
 
 
 @pytest.mark.asyncio
@@ -30,11 +29,6 @@ async def test_search_events_uses_text_search_when_dictionary_empty_and_filters_
     )
     db._event_queries = event_queries  # type: ignore[assignment]
     db._poster_media_repo = SimpleNamespace(fetch_for_posters=AsyncMock(return_value=[]))  # type: ignore[assignment]
-    db._search_dictionary_service = SimpleNamespace(
-        get_dictionary=AsyncMock(
-            return_value=SearchDictionary(cities=(), venues=(), event_types=(), genres=())
-        )
-    )  # type: ignore[assignment]
 
     await db.search_events("dance", 10, city="Amsterdam")
 

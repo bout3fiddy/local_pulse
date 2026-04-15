@@ -130,4 +130,49 @@ describe('buildCalendarEventData', () => {
 
     expect(data.location).toBe('Paradiso, Amsterdam');
   });
+
+  it('uses event_datetime_ranges[0].stop as the end time when available', () => {
+    const data = buildCalendarEventData(
+      {
+        poster_id: 'poster-2',
+        title: 'Club Night',
+        event_datetime: '2026-05-23T23:00:00Z',
+        event_datetimes: ['2026-05-23T23:00:00Z'],
+        venue_name: 'Shelter',
+        venue_city: 'Amsterdam',
+        performers: [],
+      } as never,
+      {
+        event: {
+          description: null,
+          event_datetime_ranges: [
+            { start: '2026-05-23T23:00:00Z', stop: '2026-05-24T06:00:00Z' },
+          ],
+        },
+      } as never,
+    );
+
+    expect(data.endDate.toISOString()).toBe('2026-05-24T06:00:00.000Z');
+    expect(data.isAllDay).toBe(false);
+  });
+
+  it('falls back to default duration when no stop is provided', () => {
+    const data = buildCalendarEventData(
+      {
+        poster_id: 'poster-3',
+        title: 'Talk',
+        event_datetime: '2026-03-20T19:00:00Z',
+        event_datetimes: ['2026-03-20T19:00:00Z'],
+        venue_name: 'Hall',
+        venue_city: 'Rotterdam',
+        performers: [],
+      } as never,
+      {
+        event: { description: null, event_datetime_ranges: null },
+      } as never,
+    );
+
+    // 3-hour default
+    expect(data.endDate.getTime() - data.startDate.getTime()).toBe(3 * 60 * 60 * 1000);
+  });
 });

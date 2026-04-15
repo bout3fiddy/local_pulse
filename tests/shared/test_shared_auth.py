@@ -299,33 +299,17 @@ async def test_resolve_user_from_access_token_uses_fallback_email() -> None:
 
 
 @pytest.mark.asyncio
-async def test_resolve_user_from_access_token_uses_mapped_email_when_claim_missing() -> None:
-    pool = object()
-
+async def test_resolve_user_from_access_token_returns_provider_id_when_email_missing() -> None:
     with (
         patch(
             "local_pulse.shared.auth._verify_token",
             new_callable=AsyncMock,
             return_value=_mock_claims(user_id="provider-user-123", email=""),
         ),
-        patch(
-            "local_pulse.shared.auth._get_auth_db_pool",
-            new_callable=AsyncMock,
-            return_value=pool,
-        ),
-        patch(
-            "local_pulse.shared.auth._get_identity_map_entry",
-            new_callable=AsyncMock,
-            return_value={
-                "legacy_user_id": "550e8400-e29b-41d4-a716-446655440000",
-                "email": TEST_EMAIL,
-            },
-        ) as mock_get_identity_map_entry,
     ):
         from local_pulse.shared.auth import resolve_user_from_access_token
 
         result = await resolve_user_from_access_token(f"{TEST_TOKEN}.jwt.value")
 
-    assert result["id"] == "550e8400-e29b-41d4-a716-446655440000"
-    assert result["email"] == TEST_EMAIL
-    mock_get_identity_map_entry.assert_awaited_once_with(pool, "provider-user-123")
+    assert result["id"] == "provider-user-123"
+    assert result["email"] == ""

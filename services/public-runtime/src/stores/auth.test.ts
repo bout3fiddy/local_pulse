@@ -37,10 +37,8 @@ import {
   initAuth,
   signIn,
   signOut,
-  refreshProfile,
   useAuth,
   getAccessToken,
-  triggerTokenRefresh,
 } from './auth';
 
 describe('auth store', () => {
@@ -110,20 +108,15 @@ describe('auth store', () => {
     });
   });
 
-  describe('triggerTokenRefresh', () => {
-    it('is exported as a function', () => {
-      expect(triggerTokenRefresh).toBeTypeOf('function');
-    });
-  });
-
   describe('refreshProfile', () => {
-    it('is exported as a function', () => {
-      expect(refreshProfile).toBeTypeOf('function');
+    it('is accessible via useAuth()', () => {
+      const auth = useAuth();
+      expect(auth.refreshProfile).toBeTypeOf('function');
     });
 
     it('can be called without error when no session exists', async () => {
-      // When no session exists, refreshProfile should complete without throwing
-      await expect(refreshProfile()).resolves.toBeUndefined();
+      const auth = useAuth();
+      await expect(auth.refreshProfile()).resolves.toBeUndefined();
     });
   });
 

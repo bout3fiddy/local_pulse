@@ -6,6 +6,30 @@
  */
 
 /**
+ * User-supplied entity (person or place) associated with an event.
+ */
+import type { EntityLink } from "@/pages/publish/eventDraftTypes";
+export type { EntityLink };
+
+export interface Entity {
+  entity_id: string | number;
+  name: string;
+  entity_type: string;
+  description: string | null;
+  event_role: string | null;
+  links: EntityLink[] | null;
+}
+
+/**
+ * A single (start, stop?) occurrence tuple. Multi-date events are multiple ranges.
+ * Mirrors src/local_pulse/ingestion/core/event_draft_data.py:DateRange.
+ */
+export interface EventDateRange {
+  start: string;
+  stop?: string | null;
+}
+
+/**
  * Event information.
  */
 export interface Event {
@@ -15,7 +39,12 @@ export interface Event {
   schedule: string[] | null;
   event_datetime: string | null;
   event_datetimes: string[] | null;
-  location: string | null;
+  /**
+   * Canonical (start, stop?) occurrence list. event_datetime and event_datetimes
+   * above are derived projections (first start, all starts) that lose stop times.
+   * May be null for legacy events stored before the ranges column was populated.
+   */
+  event_datetime_ranges?: EventDateRange[] | null;
   performers: string[] | null;
   pricing: unknown;
   event_page_url: string | null;
@@ -27,13 +56,10 @@ export interface Event {
   is_multi_day: boolean;
   is_series_instance: boolean;
   series_name: string | null;
-  overall_theme?: string | null;
-  genres?: string[] | null;
+  event_type?: string | null;
   moods?: string[] | null;
   description_paragraphs?: string[] | null;
-  genre_tags?: string[] | null;
-  vibe_tags?: string[] | null;
-  type_tags?: string[] | null;
+  tags?: string[] | null;
   lineup_text?: string | null;
   embed_urls?: Array<{ url: string; platform: string; context?: string }> | null;
 }
@@ -54,10 +80,9 @@ export interface Poster {
   file_path?: string | null;
   status: string;
   poster_text: string | null;
-  overall_theme: string | null;
   visual_style: string | null;
   atmosphere: string | null;
-  atmosphere_tags: string[] | null;
+  tags: string[] | null;
   target_audience: string | null;
   audience_tags: string[] | null;
   website_url: string | null;
@@ -90,6 +115,7 @@ export interface EventDetail {
   event: Event;
   poster_url: string;
   poster_media: PosterMedia[];
+  entities: Entity[];
   venue_name: string | null;
   venue_city: string | null;
   venue_maps_url: string | null;
@@ -101,16 +127,12 @@ export interface EventSummary {
   schedule: string[] | null;
   event_datetime: string | null;
   event_datetimes: string[] | null;
-  location: string | null;
   venue_name: string | null;
   venue_city: string | null;
   venue_maps_url: string | null;
   performers: string[] | null;
-  genres?: string[] | null;
   pricing: PricingSummary | null;
-  overall_theme: string | null;
-  atmosphere: string | null;
-  atmosphere_tags: string[] | null;
+  tags: string[] | null;
   event_type: string | null;
   poster_url: string;
   poster_media: PosterMedia[];

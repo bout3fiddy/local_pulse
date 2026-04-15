@@ -1,0 +1,62 @@
+import { stdout } from "node:process";
+
+import { hasOption, type parseArgv } from "../lib/argv";
+import { deleteConfig, getConfigPath, loadConfig, resolveEnvContext, saveConfig } from "../lib/config";
+import { configHelp } from "../help";
+
+export async function runConfig(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+  if (hasOption(parsed, "help")) {
+    stdout.write(configHelp());
+    return;
+  }
+
+  const subcommand = parsed.positionals[0];
+  const jsonOutput = hasOption(parsed, "json");
+
+  if (!subcommand) {
+    const config = await loadConfig();
+    const env = await resolveEnvContext(config);
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify({ config, resolved: { api_url: env.api_url, auth_optional: env.auth_optional } })}\n`);
+    } else {
+      stdout.write(`API URL: ${env.api_url}\n`);
+      if (env.auth_optional) {
+        stdout.write(`Auth:    not required (local server)\n`);
+      }
+      stdout.write(`Config:  ${getConfigPath()}\n`);
+    }
+    return;
+  }
+
+  if (subcommand === "set") {
+    const key = parsed.positionals[1];
+    const value = parsed.positionals[2];
+    if (key !== "api-url" || !value?.trim()) {
+      throw new Error("Usage: localpulse config set api-url <url>\n\nExample:\n  localpulse config set api-url http://localhost:8000");
+    }
+    const config = await loadConfig();
+    config.api_url = value.trim();
+    const path = await saveConfig(config);
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify({ api_url: config.api_url, config_path: path })}\n`);
+    } else {
+      stdout.write(`API URL set to ${config.api_url}\n`);
+      stdout.write(`Config saved to ${path}\n`);
+    }
+    return;
+  }
+
+  if (subcommand === "reset") {
+    const deleted = await deleteConfig();
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify({ reset: deleted })}\n`);
+    } else if (deleted) {
+      stdout.write("Config reset to defaults.\n");
+    } else {
+      stdout.write("No config file found (already using defaults).\n");
+    }
+    return;
+  }
+
+  throw new Error(`Unknown config command: ${subcommand}. Run \`localpulse config --help\` for usage.`);
+}

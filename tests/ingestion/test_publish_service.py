@@ -1,0 +1,584 @@
+"""Unit tests for the new PublishService.
+
+These exercise the orchestration logic against fakes for the database, the
+storage backend, the safety modules, and the dedupe service. End-to-end
+coverage against a real Postgres lives in tests/ingestion/test_publish_e2e.py
+(added in Phase 1 once the route is wired).
+"""
+
+import json
+from datetime import datetime, timezone
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock
+from uuid import uuid4
+
+import pytest
+
+from local_pulse.ingestion.core.publish_service import (
+    DraftNotFoundError,
+    DuplicateEventError,
+    InvalidEventDataError,
+    PublishService,
+)
+
+
+def _draft_data() -> dict[str, Any]:
+    return {
+        "title": "Omar Souleyman",
+        "venue_name": "Melkweg",
+        "venue_city": "Amsterdam",
+        "event_type": "concert",
+        "tags": ["dabke", "techno", "ENERGETIC"],
+        "description": "The dabketechno phenomenon returns.",
+        "description_paragraphs": [],
+        "performers": ["Omar Souleyman"],
+        "lineup_text": "Featuring Omar Souleyman.",
+        "ticketing_url": "https://example.com/tickets",
+        "embed_urls": [],
+        "is_cancelled": False,
+        "is_sold_out": False,
+        "is_postponed": False,
+        "event_datetime_ranges": [
+            {
+                "start": datetime(2026, 5, 21, 20, 0, tzinfo=timezone.utc).isoformat(),
+                "stop": datetime(2026, 5, 21, 23, 0, tzinfo=timezone.utc).isoformat(),
+            }
+        ],
+    }
+
+
+def _media_row(*, is_primary: bool = True) -> dict[str, Any]:
+    return {
+        "id": uuid4(),
+        "draft_id": uuid4(),
+        "media_type": "image",
+        "storage_path": "users/abc/poster.jpg",
+        "preview_path": None,
+        "sort_order": 0,
+        "is_primary": is_primary,
+        "width": 800,
+        "height": 1200,
+        "duration_seconds": None,
+    }
+
+
+class _FakeConnection:
+    """Mimics asyncpg connection methods used by PublishService."""
+
+    def __init__(
+        self,
+        *,
+        draft_row: dict[str, Any] | None,
+        media_rows: list[dict[str, Any]],
+        upsert_poster_id: str = "11111111-1111-1111-1111-111111111111",
+    ) -> None:
+        self._draft_row = draft_row
+        self._media_rows = media_rows
+        self._upsert_poster_id = upsert_poster_id
+        self.executed_sql: list[tuple[str, tuple[Any, ...]]] = []
+        self.executemany_sql: list[tuple[str, list[tuple[Any, ...]]]] = []
+        self.call_log: list[dict[str, Any]] = []
+        self.tx_depth = 0
+
+    def _record(self, kind: str, sql: str) -> None:
+        self.call_log.append({"kind": kind, "sql": sql, "in_tx": self.tx_depth > 0})
+
+    async def fetchrow(self, sql: str, *args: Any) -> Any:
+        self._record("fetchrow", sql)
+        if "FROM poster_drafts" in sql and "FOR UPDATE" in sql:
+            return self._draft_row
+        if "INSERT INTO posters" in sql:
+            return {"poster_id": self._upsert_poster_id}
+        return None
+
+    async def fetch(self, sql: str, *args: Any) -> list[dict[str, Any]]:
+        self._record("fetch", sql)
+        if "FROM poster_draft_media" in sql:
+            return list(self._media_rows)
+        return []
+
+    async def execute(self, sql: str, *args: Any) -> None:
+        self._record("execute", sql)
+        self.executed_sql.append((sql, args))
+
+    async def executemany(self, sql: str, args: list[tuple[Any, ...]]) -> None:
+        self._record("executemany", sql)
+        self.executemany_sql.append((sql, args))
+
+    def transaction(self) -> "_FakeTxn":
+        return _FakeTxn(self)
+
+
+class _FakeTxn:
+    def __init__(self, conn: _FakeConnection) -> None:
+        self._conn = conn
+
+    async def __aenter__(self) -> None:
+        self._conn.tx_depth += 1
+        return None
+
+    async def __aexit__(self, *_args: Any) -> None:
+        self._conn.tx_depth -= 1
+        return None
+
+
+class _FakePool:
+    def __init__(self, conn: _FakeConnection) -> None:
+        self._conn = conn
+
+    def acquire(self) -> "_AcquireCtx":
+        return _AcquireCtx(self._conn)
+
+
+class _AcquireCtx:
+    def __init__(self, conn: _FakeConnection) -> None:
+        self._conn = conn
+
+    async def __aenter__(self) -> _FakeConnection:
+        return self._conn
+
+    async def __aexit__(self, *_args: Any) -> None:
+        return None
+
+
+class _FakeStorage:
+    def __init__(self, payload: bytes | None = b"poster image bytes") -> None:
+        self._payload = payload
+
+    async def download_object(self, _bucket: str, _path: str) -> bytes | None:
+        return self._payload
+
+
+def _no_dedupe() -> Any:
+    service = MagicMock()
+    service.find_best_match = AsyncMock(return_value=None)
+    return service
+
+
+@pytest.mark.asyncio
+async def test_publish_happy_path_returns_event_url() -> None:
+    draft_id = uuid4()
+    user_email = "user@example.com"
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": user_email,
+            "event_data": _draft_data(),
+        },
+        media_rows=[_media_row()],
+    )
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=_no_dedupe(),
+    )
+
+    result = await service.publish(draft_id=draft_id, user_email=user_email)
+
+    assert result.poster_id
+    assert "/events/" in result.event_url
+    assert result.event_url.endswith("/")
+
+
+@pytest.mark.asyncio
+async def test_publish_raises_when_draft_missing() -> None:
+    conn = _FakeConnection(draft_row=None, media_rows=[])
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=_no_dedupe(),
+    )
+    with pytest.raises(DraftNotFoundError):
+        await service.publish(draft_id=uuid4(), user_email="user@example.com")
+
+
+@pytest.mark.asyncio
+async def test_publish_raises_invalid_event_data_on_schema_failure() -> None:
+    bad_payload = {"title": "", "venue_name": "Melkweg"}  # title required
+    draft_id = uuid4()
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": bad_payload,
+        },
+        media_rows=[_media_row()],
+    )
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=_no_dedupe(),
+    )
+    with pytest.raises(InvalidEventDataError):
+        await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+
+@pytest.mark.asyncio
+async def test_publish_raises_when_dedupe_finds_match() -> None:
+    draft_id = uuid4()
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[_media_row()],
+    )
+    dedupe = MagicMock()
+    duplicate = MagicMock()
+    duplicate.poster_id = "existing-poster"
+    duplicate.similarity = 0.95
+    dedupe.find_best_match = AsyncMock(return_value=duplicate)
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=dedupe,
+    )
+    with pytest.raises(DuplicateEventError) as exc_info:
+        await service.publish(draft_id=draft_id, user_email="user@example.com")
+    assert exc_info.value.details["poster_id"] == "existing-poster"
+
+
+@pytest.mark.asyncio
+async def test_publish_handles_event_data_as_json_string() -> None:
+    """The poster_drafts.event_data column is JSONB; asyncpg may surface it as a string."""
+    draft_id = uuid4()
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": json.dumps(_draft_data()),
+        },
+        media_rows=[_media_row()],
+    )
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=_no_dedupe(),
+    )
+    result = await service.publish(draft_id=draft_id, user_email="user@example.com")
+    assert result.poster_id
+
+
+@pytest.mark.asyncio
+async def test_publish_inserts_entity_links_as_typed_array() -> None:
+    """Entities should be inserted with a single `links` JSONB column (typed array)."""
+    draft_id = uuid4()
+    payload = _draft_data()
+    payload["entities"] = [
+        {
+            "name": "DJ Nobu",
+            "entity_type": "artist",
+            "description": "Headliner",
+            "event_role": "headliner",
+            "links": [
+                {"type": "instagram", "url": "https://instagram.com/dj_nobu"},
+                {"type": "spotify", "url": "https://open.spotify.com/artist/abc"},
+                {"type": "press_kit", "url": "https://example.com/press.pdf"},
+            ],
+        }
+    ]
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": payload,
+        },
+        media_rows=[_media_row()],
+    )
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=_no_dedupe(),
+    )
+
+    await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    entity_stmts = [
+        (sql, args) for sql, args in conn.executemany_sql if "INSERT INTO entities" in sql
+    ]
+    assert len(entity_stmts) == 1, "Expected exactly one entity executemany"
+    sql, rows = entity_stmts[0]
+    normalized = " ".join(sql.split())
+    assert "social_media" not in normalized
+    assert "urls" not in normalized.replace("embed_urls", "")
+    assert "links" in normalized
+
+    assert len(rows) == 1
+    row_tuple = rows[0]
+    links_payload_json = row_tuple[5]
+    assert isinstance(links_payload_json, str)
+    parsed = json.loads(links_payload_json)
+    assert parsed == [
+        {"type": "instagram", "url": "https://instagram.com/dj_nobu"},
+        {"type": "spotify", "url": "https://open.spotify.com/artist/abc"},
+        {"type": "press_kit", "url": "https://example.com/press.pdf"},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_publish_inserts_entity_with_empty_links() -> None:
+    """An entity with no links should still insert successfully with an empty array."""
+    draft_id = uuid4()
+    payload = _draft_data()
+    payload["entities"] = [
+        {
+            "name": "Venue X",
+            "entity_type": "venue",
+        }
+    ]
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": payload,
+        },
+        media_rows=[_media_row()],
+    )
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=_no_dedupe(),
+    )
+
+    await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    entity_stmts = [
+        (sql, args) for sql, args in conn.executemany_sql if "INSERT INTO entities" in sql
+    ]
+    assert len(entity_stmts) == 1
+    _, rows = entity_stmts[0]
+    links_payload_json = rows[0][5]
+    assert json.loads(links_payload_json) == []
+
+
+@pytest.mark.asyncio
+async def test_publish_rejects_entity_with_legacy_social_media_field() -> None:
+    """Schema is extra='forbid' — legacy social_media/urls fields must be rejected."""
+    draft_id = uuid4()
+    payload = _draft_data()
+    payload["entities"] = [
+        {
+            "name": "DJ Nobu",
+            "entity_type": "artist",
+            "social_media": {"instagram": "https://instagram.com/dj_nobu"},
+        }
+    ]
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": payload,
+        },
+        media_rows=[_media_row()],
+    )
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=_no_dedupe(),
+    )
+    with pytest.raises(InvalidEventDataError):
+        await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+
+@pytest.mark.asyncio
+async def test_insert_event_sql_does_not_include_location_column() -> None:
+    """After dropping events.location, the INSERT must not reference it."""
+    draft_id = uuid4()
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[_media_row()],
+    )
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=_no_dedupe(),
+    )
+
+    await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    # Find the INSERT INTO events statement
+    insert_stmts = [
+        (sql, args) for sql, args in conn.executed_sql if "INSERT INTO events" in sql
+    ]
+    assert len(insert_stmts) == 1, "Expected exactly one INSERT INTO events"
+    insert_sql = insert_stmts[0][0]
+    insert_args = insert_stmts[0][1]
+
+    # location column must not appear
+    # Normalize whitespace to make assertion reliable
+    normalized = " ".join(insert_sql.split())
+    assert "location," not in normalized, "INSERT still references dropped location column"
+
+    # venue_name must NOT be in the args (it was the value for the removed location column)
+    assert "Melkweg" not in insert_args, (
+        "venue_name still passed as location param value"
+    )
+
+
+@pytest.mark.asyncio
+async def test_upsert_poster_preserves_uploaded_by_on_conflict() -> None:
+    """On text_hash conflict, the ON CONFLICT clause must not overwrite
+    ``uploaded_by``. Otherwise a second user publishing an identical image
+    would transfer ownership of the existing poster (and its edit/delete
+    authorization) to themselves.
+    """
+    draft_id = uuid4()
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "second@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[_media_row()],
+    )
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=_no_dedupe(),
+    )
+
+    await service.publish(draft_id=draft_id, user_email="second@example.com")
+
+    upsert_stmts = [
+        entry["sql"] for entry in conn.call_log if "INSERT INTO posters" in entry["sql"]
+    ]
+    assert len(upsert_stmts) == 1, "Expected exactly one INSERT INTO posters"
+    normalized = " ".join(upsert_stmts[0].split())
+    # Find the ON CONFLICT clause and assert uploaded_by is not in it.
+    conflict_idx = normalized.find("ON CONFLICT")
+    assert conflict_idx != -1
+    conflict_clause = normalized[conflict_idx:]
+    assert "uploaded_by" not in conflict_clause, (
+        "ON CONFLICT clause still updates uploaded_by — would transfer "
+        "poster ownership on text_hash collision"
+    )
+
+
+@pytest.mark.asyncio
+async def test_publish_locks_draft_inside_write_transaction() -> None:
+    """The ``SELECT ... FOR UPDATE`` on poster_drafts must run inside the
+    write transaction so the lock is held through every subsequent write.
+    Otherwise a concurrent publish of the same draft can race and duplicate
+    the event + poster_media rows.
+    """
+    draft_id = uuid4()
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[_media_row()],
+    )
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=_no_dedupe(),
+    )
+
+    await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    # The write tx must contain both a FOR UPDATE lock on poster_drafts and
+    # the INSERT INTO posters, in that order.
+    in_tx = [entry for entry in conn.call_log if entry["in_tx"]]
+    lock_idx = next(
+        (i for i, e in enumerate(in_tx)
+         if "FROM poster_drafts" in e["sql"] and "FOR UPDATE" in e["sql"]),
+        None,
+    )
+    insert_idx = next(
+        (i for i, e in enumerate(in_tx) if "INSERT INTO posters" in e["sql"]),
+        None,
+    )
+    assert lock_idx is not None, "No SELECT FOR UPDATE on poster_drafts inside write tx"
+    assert insert_idx is not None, "No INSERT INTO posters inside write tx"
+    assert lock_idx < insert_idx, (
+        "Draft lock acquired after poster insert — does not serialize concurrent publishes"
+    )
+
+
+@pytest.mark.asyncio
+async def test_publish_runs_dedupe_inside_write_transaction() -> None:
+    """Dedupe must run on the write-transaction connection so any concurrent
+    publish that committed before us is visible. Running dedupe before the
+    transaction widens the TOCTOU window for duplicate inserts.
+    """
+    draft_id = uuid4()
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[_media_row()],
+    )
+
+    dedupe = MagicMock()
+    calls: list[dict[str, Any]] = []
+
+    async def _find(metadata: Any, *, conn: Any = None) -> None:  # type: ignore[override]
+        calls.append({"has_conn": conn is not None, "in_tx": getattr(conn, "tx_depth", 0) > 0})
+        return None
+
+    dedupe.find_best_match = _find
+
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=dedupe,
+    )
+
+    await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    assert len(calls) == 1
+    assert calls[0]["has_conn"] is True, "Dedupe was not passed the write-tx connection"
+    assert calls[0]["in_tx"] is True, "Dedupe connection was not inside an active transaction"
+
+
+@pytest.mark.asyncio
+async def test_publish_reads_draft_payload_under_the_lock() -> None:
+    """The draft row + media rows + event_data must be read *inside* the
+    write transaction (after the FOR UPDATE lock). Reading the payload
+    outside the lock lets a concurrent draft edit race with publish and
+    produce a published event that reflects stale data (the patched copy
+    gets deleted by the DELETE-draft step).
+    """
+    draft_id = uuid4()
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[_media_row()],
+    )
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=_FakeStorage(),
+        dedupe_service=_no_dedupe(),
+    )
+
+    await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    # Every read against poster_drafts or poster_draft_media must occur
+    # inside the transaction — no pre-flight "read before lock" is allowed.
+    out_of_tx_reads = [
+        entry
+        for entry in conn.call_log
+        if not entry["in_tx"]
+        and entry["kind"] in {"fetchrow", "fetch"}
+        and (
+            "FROM poster_drafts" in entry["sql"]
+            or "FROM poster_draft_media" in entry["sql"]
+        )
+    ]
+    assert out_of_tx_reads == [], (
+        "Draft payload was read outside the write transaction, "
+        "so a concurrent PATCH can race the publish:\n"
+        + "\n".join(e["sql"].strip().split("\n")[0] for e in out_of_tx_reads)
+    )

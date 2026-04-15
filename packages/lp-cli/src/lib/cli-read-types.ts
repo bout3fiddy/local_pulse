@@ -42,27 +42,32 @@ export type DraftListItem = {
 // Edit types
 // ---------------------------------------------------------------------------
 
+export type EditableEntity = {
+  entity_id: number;
+  name: string;
+  entity_type: string;
+  description: string | null;
+  event_role: string | null;
+  links: Array<{ type: string; url: string }> | null;
+};
+
 export type EditableEventFields = {
   title: string | null;
   description: string | null;
   event_datetime: string | null;
   event_datetimes: string[] | null;
-  location: string | null;
   ticketing_url: string | null;
   pricing: Record<string, unknown> | null;
   is_cancelled: boolean;
   is_sold_out: boolean;
   is_postponed: boolean;
-  atmosphere_tags: string[] | null;
-  genre_tags: string[] | null;
-  vibe_tags: string[] | null;
-  type_tags: string[] | null;
+  tags: string[] | null;
   event_type: string | null;
-  overall_theme: string | null;
   venue_city: string | null;
   description_paragraphs: string[] | null;
   lineup_text: string | null;
   embed_urls: Array<{ url: string; platform: string; context?: string }> | null;
+  entities: EditableEntity[] | null;
 };
 
 export type EditableMediaItem = {

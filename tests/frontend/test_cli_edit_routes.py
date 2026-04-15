@@ -2,7 +2,7 @@
 
 import json
 import os
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 os.environ.setdefault("DATABASE_URL", "postgresql://user:pass@localhost:5432/localpulse")
 os.environ.setdefault("VISUAL_TEST_MODE", "true")
@@ -27,29 +27,41 @@ def _mock_poster_metadata(*, status: str = "compiled") -> dict:
 
 def _mock_event_detail():
     """Return a minimal EventDetail-like object for serialize_event_detail."""
-    from local_pulse.public_runtime.models import Event, EventDetail, Poster, PosterMedia
+    from local_pulse.public_runtime.models import PosterMedia
 
-    poster = Poster(
+    poster = MagicMock(
         poster_id=POSTER_ID,
         file_path="gs://bucket/poster.jpg",
         status="compiled",
-        overall_theme="Electronic night",
-        atmosphere_tags=["dark", "intense"],
+        tags=["dark", "intense"],
         ticketing_url="https://tickets.example.com",
+        user_provided_urls=None,
+        enriched_at=None,
+        uploaded_by=None,
     )
-    event = Event(
+    event = MagicMock(
         event_id="evt-1",
         title="Test Event",
         description="A great event",
-        location="Club XYZ",
+        schedule=None,
+        event_datetime=None,
+        event_datetimes=None,
+        performers=None,
+        pricing=None,
+        event_page_url=None,
+        is_recurring=False,
+        recurrence_pattern=None,
         is_cancelled=False,
         is_sold_out=False,
         is_postponed=False,
+        is_multi_day=False,
+        is_series_instance=False,
+        series_name=None,
+        event_type=None,
         description_paragraphs=["A great event"],
-        genre_tags=["techno"],
-        vibe_tags=["underground"],
-        type_tags=["club night"],
+        tags=["techno"],
         lineup_text="DJ A, DJ B",
+        embed_urls=None,
     )
     media = PosterMedia(
         id="media-1",
@@ -59,14 +71,17 @@ def _mock_event_detail():
         is_primary=True,
         media_url="https://cdn.example.com/img.jpg",
     )
-    return EventDetail(
-        poster=poster,
-        event=event,
-        performers=[],
-        venue=None,
-        poster_url="https://cdn.example.com/poster.jpg",
-        poster_media=[media],
-    )
+    detail = MagicMock()
+    detail.poster = poster
+    detail.event = event
+    detail.performers = []
+    detail.venue = None
+    detail.poster_url = "https://cdn.example.com/poster.jpg"
+    detail.poster_media = [media]
+    detail.venue_name = None
+    detail.venue_city = None
+    detail.venue_maps_url = None
+    return detail
 
 
 @pytest.mark.asyncio
@@ -87,10 +102,14 @@ async def test_editable_returns_event_fields(monkeypatch: pytest.MonkeyPatch) ->
     event = body["event"]
     assert event["title"] == "Test Event"
     assert event["description"] == "A great event"
-    assert event["genre_tags"] == ["techno"]
-    assert event["atmosphere_tags"] == ["dark", "intense"]
     assert event["ticketing_url"] == "https://tickets.example.com"
-    assert event["overall_theme"] == "Electronic night"
+    # Dropped fields should not appear in the editable surface
+    assert "genre_tags" not in event
+    assert "vibe_tags" not in event
+    assert "type_tags" not in event
+    assert "atmosphere_tags" not in event
+    assert "overall_theme" not in event
+    assert "location" not in event
     # Blob-only fields
     assert event["venue_city"] == "Amsterdam"
     assert event["event_type"] == "club night"
@@ -180,3 +199,21 @@ async def test_editable_rejects_non_publishable_status(monkeypatch: pytest.Monke
         await cli_edit_routes.get_cli_event_editable(POSTER_ID, user_email=USER_EMAIL)
 
     assert exc_info.value.status_code == 409
+
+
+def test_event_editable_keys_contains_tags() -> None:
+    """tags should be in the event editable keys."""
+    assert "tags" in cli_edit_routes._EVENT_EDITABLE_KEYS
+
+
+def test_event_editable_keys_omits_dropped_fields() -> None:
+    """Dropped fields should not be in the editable surface."""
+    for field in ("location", "genre_tags", "vibe_tags", "type_tags"):
+        assert field not in cli_edit_routes._EVENT_EDITABLE_KEYS
+
+
+def test_poster_editable_keys_omits_dropped_fields() -> None:
+    """atmosphere_tags and overall_theme were removed from poster editable keys."""
+    assert "atmosphere_tags" not in cli_edit_routes._POSTER_EDITABLE_KEYS
+    assert "overall_theme" not in cli_edit_routes._POSTER_EDITABLE_KEYS
+    assert "ticketing_url" in cli_edit_routes._POSTER_EDITABLE_KEYS

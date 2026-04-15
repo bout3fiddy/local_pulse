@@ -291,7 +291,7 @@ async def verify_schema_current(pool: asyncpg.Pool, *, service_name: str) -> Non
         if not await _table_exists(conn, MIGRATION_TABLE_FQN):
             raise SchemaVerificationError(
                 f"{service_name} cannot start because {MIGRATION_TABLE_FQN} is missing. "
-                "Deploy queue-worker first so startup migrations can run."
+                "Startup migrations did not complete; check the frontend boot logs."
             )
 
         applied = await _fetch_applied_migrations(conn)

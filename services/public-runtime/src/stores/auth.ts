@@ -238,11 +238,23 @@ function createAuthService(state: AuthStateStore): AuthService {
         authBypassEnabled = true;
         setAuthBypassed(true);
 
-        // Don't auto-sign-in — let MockHankoAuth render the mock UI flow.
-        // signIn() will apply the bypass session after the user completes the mock flow.
-        state.setProfileLoaded(true);
-        state.setInitialized(true);
-        state.setLoading(false);
+        // Auto-sign-in as the bypass user in local mode.
+        batch(() => {
+          state.applySession({ access_token: bypass.token, expires_at: Infinity });
+          state.setUser(bypass.user);
+          state.setAuthEvent('SIGNED_IN');
+          state.setInitialized(true);
+          state.setLoading(false);
+        });
+        void fetchProfile().then((p) => {
+          if (p) {
+            batch(() => {
+              state.mergeProfile(p);
+              state.setUser(mergeUserProfile(bypass.user, p));
+            });
+          }
+          state.setProfileLoaded(true);
+        });
         return NOOP_CLEANUP;
       }
 
@@ -378,7 +390,7 @@ export async function initAuth(): Promise<() => void> {
   return authService.init();
 }
 
-export async function refreshProfile(): Promise<void> {
+async function refreshProfile(): Promise<void> {
   await authService.refreshProfile();
 }
 
@@ -396,12 +408,6 @@ export function signOut(): void {
   authService.signOut();
 }
 
-/**
- * Trigger a token refresh. Used by 401 interceptors.
- */
-export async function triggerTokenRefresh(): Promise<void> {
-  await authService.triggerTokenRefresh();
-}
 
 /**
  * Get current auth state as a reactive object.

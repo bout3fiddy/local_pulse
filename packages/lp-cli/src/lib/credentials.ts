@@ -9,10 +9,6 @@ export type StoredCredentials = {
   api_url: string;
 };
 
-export function getDefaultApiUrl(): string {
-  return normalizeApiUrl(process.env.LP_API_URL?.trim());
-}
-
 export function getCredentialsPath(): string {
   return join(process.env.XDG_CONFIG_HOME?.trim() || join(homedir(), ".config"), "localpulse", "credentials.json");
 }
@@ -108,6 +104,6 @@ export async function resolveToken(): Promise<string | undefined> {
   return stored?.token?.trim() || undefined;
 }
 
-function isMissingFileError(error: unknown): error is NodeJS.ErrnoException {
+export function isMissingFileError(error: unknown): error is NodeJS.ErrnoException {
   return Boolean(error && typeof error === "object" && "code" in error && error.code === "ENOENT");
 }

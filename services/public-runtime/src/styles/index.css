@@ -9,18 +9,17 @@
 @import '../../../../libs/web/design-system/styles/components/_filter-chip-track.css';
 @import '../../../../libs/web/design-system/styles/components/_profile-menu.css';
 @import '../../../../libs/web/design-system/styles/components/_onboarding-modal.css';
-@import '../../../../libs/web/design-system/styles/components/_search-results-base.css';
 @import '../../../../libs/web/design-system/styles/components/_empty-state.css';
-@import '../../../../libs/web/design-system/styles/components/_search-results.css';
 @import '../../../../libs/web/design-system/styles/components/_toast.css';
 @import '../../../../libs/web/design-system/styles/components/_date-badge.css';
+@import '../../../../libs/web/design-system/styles/components/_schedule-module.css';
 @import '../../../../libs/web/design-system/styles/components/_footer.css';
 @import '../../../../libs/web/design-system/styles/components/_site-header.css';
 @import '../../../../libs/web/design-system/styles/components/_landing-hero.css';
+@import '../../../../libs/web/design-system/styles/components/_landing-filter-bar.css';
 @import '../../../../libs/web/design-system/styles/components/_poster-surfaces.css';
 @import '../../../../libs/web/design-system/styles/components/_today-badge.css';
 @import '../../../../libs/web/design-system/styles/components/_event-page.css';
-@import '../../../../libs/web/design-system/styles/components/_media-edit-modal.css';
 @import '../../../../libs/web/design-system/styles/components/_image-lightbox.css';
 @import '../../../../libs/web/design-system/styles/components/_shared-typography.css';
 @import '../../../../libs/web/design-system/styles/views/_legal.css';
@@ -85,6 +84,8 @@
 
   /* Shared warm-bg page shell used by legal, publish, upload, and dev pages */
   .page-content-shell {
+    display: flex;
+    flex-direction: column;
     background-color: var(--color-bg-secondary);
     min-height: calc(100vh - 64px);
   }
@@ -1555,42 +1556,60 @@ body {
   gap: 8px;
 }
 
-/* Bottom bar — disjointed hlines, two-column actions below */
-.mcp-flat .mcp-bottom-bar {
-  margin-top: 24px;
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 16px 24px;
+/* Section title row: h2 + inline prev/next */
+.mcp-flat .mcp-section-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
-/* Mobile: hide desktop buttons column, show mobile layout */
-.mcp-flat .mcp-bottom-bar-left {
-  display: none;
+.mcp-flat .mcp-inline-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
-.mcp-flat .mcp-bottom-bar-right {
+/* Sidebar CTA group — sits below nav links inside sticky container */
+.mcp-flat .mcp-sidebar-cta-group {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  border-top: 1px solid hsl(var(--border));
+  gap: 8px;
+  margin-top: 24px;
   padding-top: 12px;
+  border-top: 1px solid hsl(var(--border));
 }
 
-.mcp-flat .mcp-prev-next {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.mcp-flat .mcp-sidebar-cta-group > * {
+  height: 32px;
+  font-size: 10px;
 }
 
-.mcp-flat .mcp-bottom-bar-actions {
+/* Mobile sticky CTA strip */
+.mcp-mobile-cta-strip {
   display: flex;
   gap: 8px;
+  position: sticky;
+  bottom: 0;
+  padding: 10px 16px;
+  background: var(--color-bg-secondary);
+  border-top: 1px solid hsl(var(--border));
+  z-index: 10;
 }
 
-.mcp-flat .mcp-bottom-bar-actions > * {
+.mcp-mobile-cta-strip > * {
+  flex: 1;
   height: 34px;
   font-size: 10px;
   min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .mcp-mobile-cta-strip {
+    display: none;
+  }
 }
 
 /* Mobile section text tabs */
@@ -1599,7 +1618,6 @@ body {
   gap: 16px;
   border-bottom: 1px solid hsl(var(--border));
   overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
 }
 
@@ -1630,35 +1648,6 @@ body {
   color: var(--color-action-primary);
   font-weight: 600;
   border-bottom-color: var(--color-action-primary);
-}
-
-@media (min-width: 768px) {
-  .mcp-flat .mcp-bottom-bar {
-    grid-template-columns: 13rem minmax(0, 1fr);
-  }
-
-  .mcp-flat .mcp-bottom-bar-left {
-    display: flex;
-  }
-
-  .mcp-flat .mcp-bottom-bar-left > * {
-    height: 32px;
-    font-size: 10px;
-  }
-
-  .mcp-flat .mcp-bottom-bar-right {
-    border-top: 1px solid hsl(var(--border));
-  }
-
-  .mcp-flat .mcp-bottom-bar-actions {
-    display: none;
-  }
-}
-
-@media (min-width: 1024px) {
-  .mcp-flat .mcp-bottom-bar {
-    grid-template-columns: 14rem minmax(0, 1fr);
-  }
 }
 
 /* Mobile doc type selector + section chips */

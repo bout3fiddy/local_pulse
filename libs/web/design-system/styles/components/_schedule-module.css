@@ -1,0 +1,100 @@
+@layer components {
+  /* ------------------------------------------
+     SCHEDULE
+     Two components share this file:
+       · ScheduleSummary — compact mono line above the title
+       · ScheduleRows    — flat row list below the tags
+     ------------------------------------------ */
+
+  /* ---- ScheduleSummary (compact mono line) ------- */
+  .schedule-summary {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 14px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 400;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-fg-secondary, #6B6058);
+  }
+
+  .schedule-summary-toggle {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--color-accent-red, #C2182B);
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .schedule-summary-toggle:hover {
+    text-decoration: underline;
+  }
+
+  /* ---- ScheduleRows (flat row list) ---- */
+  .schedule-rows {
+    display: flex;
+    flex-direction: column;
+    margin-top: 12px;
+  }
+
+  /* Compact pair — label and time hug each other, with a consistent label
+     column width so times align between rows. The row itself is only as
+     wide as content demands, not stretched across the full content area. */
+  .schedule-rows-row {
+    display: flex;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 32px;
+    padding: 10px 0;
+  }
+
+  .schedule-rows-row > .schedule-rows-label {
+    flex-shrink: 0;
+    min-width: 120px;
+  }
+
+  .schedule-rows-past .schedule-rows-label,
+  .schedule-rows-past .schedule-rows-time {
+    opacity: 0.5;
+  }
+
+  .schedule-rows-label {
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--color-fg-primary, #1F1814);
+    display: inline-flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .schedule-rows-sub-chip {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--color-fg-tertiary, #A89C92);
+  }
+
+  .schedule-rows-time {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--color-fg-primary, #1F1814);
+    white-space: nowrap;
+  }
+
+  .schedule-rows-time-overflow {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--color-fg-tertiary, #A89C92);
+    margin-left: 2px;
+  }
+}

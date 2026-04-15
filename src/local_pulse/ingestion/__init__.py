@@ -1,17 +1,14 @@
 """
-Ingestion Service - Upload and Structured Deduplication
+Ingestion Service - Drafts/Publish Pipeline
 
-Handles poster upload, structured metadata deduplication, and storage.
-Part of the two-container topology (frontend + queue-worker); enrichment
-is triggered asynchronously via Absurd task spawn after upload.
-
-Provides endpoint:
-    - /upload: Structured dedupe pipeline (no vision)
+Provides the drafts/publish API, CLI token verification, and legacy run-status
+polling. The upload endpoint is permanently retired (410 Gone); new event
+creation goes through the drafts API backed by PublishService.
 
 Structure:
     - main.py: FastAPI application entry point
-    - api/: Web layer (routes, models, dependencies, migrations)
-    - core/: Business logic (pipeline, combined_processor, database, storage)
+    - api/: Web layer (routes, auth, state, response models)
+    - core/: Business logic (publish_service, database, storage, dedupe)
 """
 
 __version__ = "2.0.0"

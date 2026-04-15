@@ -7,7 +7,7 @@
   }
 
   .hero-title {
-    font-family: 'Chivo', var(--font-sans);
+    font-family: var(--font-sans);
     font-weight: 600;
     font-size: 40px;
     color: var(--color-fg-secondary);
@@ -219,6 +219,8 @@
      ------------------------------------------ */
   .landing-page {
     @apply relative;
+    display: flex;
+    flex-direction: column;
     min-height: 100dvh;
     background: var(--color-bg-secondary);
   }
@@ -230,13 +232,13 @@
   .landing-hero {
     @apply relative w-full flex flex-col justify-end overflow-hidden;
     padding-top: 56px;
-    padding-bottom: 40px;
+    padding-bottom: 16px;
   }
 
   @media (max-width: 768px) {
     .landing-hero {
       padding-top: 32px;
-      padding-bottom: 24px;
+      padding-bottom: 10px;
     }
   }
 
@@ -276,13 +278,21 @@
     }
 
     .hero-search-input {
+      /* Keep the input itself at 16px so iOS Safari does not auto-zoom into
+         the field on focus. Only the placeholder is visually shrunk so the
+         empty search bar harmonises with the EXPLORE button and filter tabs
+         below. Typed text stays at 16px for legibility. */
       font-size: 16px;
+    }
+
+    .hero-search-input::placeholder {
+      font-size: 12px;
     }
 
     .hero-btn-explore {
       height: 30px;
       padding: 0 16px;
-      font-size: 11px;
+      font-size: 12px;
     }
 
     .hero-search-icon svg {
@@ -305,10 +315,6 @@
       padding-left: 3rem;
       padding-right: 3rem;
     }
-  }
-
-  .landing-events-inner--search {
-    padding-top: 2rem;
   }
 
   .events-section-header {

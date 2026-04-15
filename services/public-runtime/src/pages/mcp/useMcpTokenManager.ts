@@ -15,7 +15,6 @@ import { ApiError } from "@/lib/api/client";
 import { showToast } from "@design-system/components/solidui/toast";
 import { showErrorWithFallback } from "@/lib/toast/showErrorWithFallback";
 
-const LEGACY_MCP_TOKEN_LOCAL_STORAGE_KEY = "lp_mcp_token_value";
 const CLI_TOKEN_LOCAL_STORAGE_KEY = "lp_cli_token_value";
 
 type UseMcpTokenManagerOptions = {
@@ -194,8 +193,8 @@ export LP_TOKEN="${visibleTokenValue()}"`,
 
   createEffect(() => {
     if (typeof window === "undefined") return;
-    const savedToken = migrateLegacyTokenValue(window.localStorage);
-    if (savedToken && savedToken.trim().length > 0) {
+    const savedToken = window.localStorage.getItem(CLI_TOKEN_LOCAL_STORAGE_KEY);
+    if (savedToken?.trim()) {
       setCachedTokenValue(savedToken.trim());
     }
   });
@@ -233,21 +232,4 @@ export LP_TOKEN="${visibleTokenValue()}"`,
 
 function getApiErrorDetail(error: ApiError): string {
   return typeof error.body === "string" ? "" : error.body?.detail ?? "";
-}
-
-function migrateLegacyTokenValue(storage: Storage): string | null {
-  const cliToken = storage.getItem(CLI_TOKEN_LOCAL_STORAGE_KEY);
-  if (cliToken?.trim()) {
-    return cliToken.trim();
-  }
-
-  const legacyToken = storage.getItem(LEGACY_MCP_TOKEN_LOCAL_STORAGE_KEY);
-  if (!legacyToken?.trim()) {
-    return null;
-  }
-
-  const migratedToken = legacyToken.trim();
-  storage.setItem(CLI_TOKEN_LOCAL_STORAGE_KEY, migratedToken);
-  storage.removeItem(LEGACY_MCP_TOKEN_LOCAL_STORAGE_KEY);
-  return migratedToken;
 }

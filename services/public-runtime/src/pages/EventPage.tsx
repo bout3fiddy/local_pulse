@@ -17,7 +17,22 @@ import {
   fetchEventDetail,
   fetchEventDetailBySlug,
   fetchEvents,
+  addEntity,
+  patchEntity,
+  removeEntity,
 } from "@/lib/api/events";
+import EntitySheet from "@/components/publish/EntitySheet";
+import EntityRow from "@/components/publish/EntityRow";
+import {
+  ChevronRightIcon,
+  LocationIcon,
+} from "@/components/publish/entityIcons";
+import {
+  handlePlainTextDrop,
+  handlePlainTextPaste,
+} from "@/utils/plainTextEditing";
+import ContentEditableField from "@/components/editors/ContentEditableField";
+import { safeUrl } from "@/utils/url";
 import { getAccessToken, useAuth } from "@/stores/auth";
 import {
   createEventSummaryFromDetail,
@@ -25,32 +40,33 @@ import {
   formatEventType,
 } from "@/utils/event";
 import { createCitySlug } from "@/utils/eventSlug";
-import { formatPricingPayload, CURRENCY_SYMBOLS } from "@/utils/pricing";
+import { formatPricingPayload } from "@/utils/pricing";
 import type { PricingPayload } from "@/utils/pricing";
-import {
-  formatFullDate as formatFullDateUtil,
-  fromDatetimeLocalValue,
-  formatShortDate as formatShortDateUtil,
-  toDatetimeLocalValue,
-} from "@/utils/date";
+import { formatShortDate as formatShortDateUtil } from "@/utils/date";
 import { Header, Footer } from "@/components/layout";
 import CompassIcon from "@/components/ui/CompassIcon";
 import DateBadge from "@/components/ui/DateBadge";
+import ScheduleSummary from "@/components/ui/ScheduleSummary";
+import ScheduleRows from "@/components/ui/ScheduleRows";
 import TodayBadge from "@/components/ui/TodayBadge";
 import { createTodayStatus } from "@/hooks/createTodayStatus";
 import PosterMediaGallery from "@/components/PosterMediaGallery";
 import { shareEventLink } from "@/utils/share";
 import CalendarModal from "@/components/CalendarModal";
 import LikeButton from "@/components/LikeButton";
-import { ErrorMessage, Spinner } from "@/components/ui";
+import { AutocompleteInput, ErrorMessage, Spinner } from "@/components/ui";
 import { showError, showSuccess } from "@/lib/toast/runtime";
+import { clearEventListCache } from "@/lib/cache/eventListCache";
 import { checkCanEdit } from "@/lib/api";
-import { storeSignalValue } from "@/lib/storeSignalValue";
+import { fetchVenueAutocompleteSuggestions } from "@/utils/venueAutocomplete";
+import DateTimeRangesEditor from "@/components/editors/DateTimeRangesEditor";
+import StatusFlagsEditor from "@/components/editors/StatusFlagsEditor";
+import TagEditor from "@/components/editors/TagEditor";
+import PricingEditor from "@/components/editors/PricingEditor";
 import {
   normalizeRichTextParagraph,
   renderInlineMarkdown,
 } from "./eventPageRichText";
-import { formatEventTimeRange } from "./eventPageTime";
 import {
   SPOTIFY_URL_RE,
   SOUNDCLOUD_URL_RE,
@@ -64,21 +80,9 @@ import {
   mergeEmbedsForSave,
 } from "./eventPageEmbeds";
 import { useEventPageEditSession } from "./useEventPageEditSession";
+import { usePageTitle } from "@/hooks/usePageTitle";
 
 // ---- Date formatting (thin wrappers around utils/date) ----
-
-function formatFullDate(datetime: string | null): string | null {
-  if (!datetime) return null;
-  try {
-    return formatFullDateUtil(datetime);
-  } catch {
-    return null;
-  }
-}
-
-function formatTimeRange(datetime: string | null): string | null {
-  return formatEventTimeRange(datetime);
-}
 
 function formatShortDate(datetime: string | null): string | null {
   if (!datetime) return null;
@@ -97,35 +101,11 @@ function buildGoogleMapsSearchUrl(
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
 }
 
-const DANGEROUS_SCHEMES = ["javascript:", "data:", "vbscript:"];
-
-function safeUrl(url: string): string | null {
-  if (!url) return null;
-  const trimmed = url.trim();
-  if (!trimmed) return null;
-  const lower = trimmed.toLowerCase().replace(/\s/g, "");
-  if (DANGEROUS_SCHEMES.some((s) => lower.startsWith(s))) return null;
-  return trimmed;
-}
-
 // ---- Tags from EventDetail ----
 
-function collectEventTags(detail: EventDetail): string[] {
-  const tags: string[] = [];
-
-  // Prefer structured genre_tags, fall back to legacy genres
-  const genreTags = detail.event.genre_tags ?? detail.event.genres ?? [];
-  for (const g of genreTags) {
-    if (g && !tags.includes(g)) tags.push(g);
-  }
-
-  // Add vibe_tags
-  const vibeTags = detail.event.vibe_tags ?? [];
-  for (const v of vibeTags) {
-    if (v && !tags.includes(v) && tags.length < 6) tags.push(v);
-  }
-
-  return tags.slice(0, 6);
+export function collectEventTags(detail: EventDetail): string[] {
+  const tags = detail.event.tags ?? [];
+  return tags.filter((t) => !!t).slice(0, 6);
 }
 
 // ---- About text: extract from structured enrichment fields ----
@@ -295,25 +275,6 @@ function EditableEmbed(props: {
   );
 }
 
-// ---- SVG icons ----
-
-function LocationIcon(props: { class?: string }) {
-  return (
-    <svg
-      class={props.class}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z" />
-      <circle cx="12" cy="10" r="3" />
-    </svg>
-  );
-}
-
 function ShareIcon() {
   return (
     <svg
@@ -333,49 +294,6 @@ function ShareIcon() {
   );
 }
 
-function ChevronRightIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <polyline points="9 18 15 12 9 6" />
-    </svg>
-  );
-}
-
-/** Paste as plain text in contentEditable fields. */
-function handlePlainTextPaste(e: ClipboardEvent) {
-  e.preventDefault();
-  const text = e.clipboardData?.getData("text/plain") ?? "";
-  // Reject image-only pastes (screenshots) that carry no text
-  if (!text) return;
-  const sel = window.getSelection();
-  if (!sel?.rangeCount) return;
-  const range = sel.getRangeAt(0);
-  range.deleteContents();
-  range.insertNode(document.createTextNode(text));
-  range.collapse(false);
-  sel.removeAllRanges();
-  sel.addRange(range);
-  // Trigger input event so onInput handlers fire
-  (e.target as HTMLElement)?.dispatchEvent(
-    new Event("input", { bubbles: true }),
-  );
-}
-
-/** Block drag-and-drop of images/files into contentEditable fields */
-function handlePlainTextDrop(e: DragEvent) {
-  if (e.dataTransfer?.types.includes("Files")) {
-    e.preventDefault();
-  }
-}
-
-
 // ---- Similar Event Row ----
 
 function SimilarEventRow(props: { event: EventSummary }) {
@@ -393,7 +311,7 @@ function SimilarEventRow(props: { event: EventSummary }) {
       tags.push(
         formatEventType(props.event.event_type) ?? props.event.event_type,
       );
-    props.event.atmosphere_tags?.slice(0, 2).forEach((t) => {
+    props.event.tags?.slice(0, 2).forEach((t) => {
       if (!tags.some((x) => x.toLowerCase() === t.toLowerCase())) tags.push(t);
     });
     return tags.slice(0, 2).join(" · ");
@@ -423,68 +341,30 @@ function SimilarEventRow(props: { event: EventSummary }) {
   );
 }
 
-import MediaEditModal from "@/components/MediaEditModal/MediaEditModal";
-import { POSTER_URL_SEED_PREFIX } from "@/components/MediaEditModal/useMediaEditState";
+import {
+  useMediaEditState,
+  POSTER_URL_SEED_PREFIX,
+  type MediaItem,
+} from "@/components/MediaEditModal/useMediaEditState";
+import MediaThumbnailGallery from "@/components/publish/MediaThumbnailGallery";
+import CropDialog from "@/components/publish/CropDialog";
+import DropZone from "@/components/publish/DropZone";
+import type { UploadMediaItem } from "@/components/UploadModal/types";
+import { useCropOnAdd } from "@/hooks/useCropOnAdd";
+import { useLightbox } from "@/hooks/useLightbox";
 
-// ---- Pricing Editor (inline form) ----
-
-function PricingEditor(props: {
-  pricing: PricingPayload | null;
-  draft: PricingPayload | undefined;
-  onUpdate: (p: PricingPayload) => void;
-}) {
-  const current = (): PricingPayload =>
-    props.draft ?? (props.pricing as PricingPayload) ?? {};
-  const isFree = () => current().free === true;
-
-  return (
-    <div class="event-page-pricing-editor">
-      <label class="event-page-pricing-toggle">
-        <input
-          type="checkbox"
-          checked={isFree()}
-          onChange={(e) => {
-            if (e.currentTarget.checked) {
-              props.onUpdate({ free: true });
-            } else {
-              props.onUpdate({ ...current(), free: false });
-            }
-          }}
-        />
-        <span>Free event</span>
-      </label>
-      <Show when={!isFree()}>
-        <div class="event-page-pricing-fields">
-          <input
-            type="number"
-            class="event-page-pricing-input"
-            placeholder="Price"
-            min="0"
-            step="0.01"
-            value={
-              current().amount !== undefined ? String(current().amount) : ""
-            }
-            onInput={(e) => {
-              const val = e.currentTarget.value;
-              const amount = val ? Number(val) : undefined;
-              props.onUpdate({ ...current(), amount, free: false });
-            }}
-          />
-          <select
-            class="event-page-pricing-currency"
-            value={current().currency ?? "EUR"}
-            onChange={(e) =>
-              props.onUpdate({ ...current(), currency: e.currentTarget.value })
-            }
-          >
-            <For each={Object.keys(CURRENCY_SYMBOLS)}>
-              {(code) => <option value={code}>{code}</option>}
-            </For>
-          </select>
-        </div>
-      </Show>
-    </div>
-  );
+/** Convert useMediaEditState's MediaItem to UploadMediaItem for MediaThumbnailGallery */
+function mediaItemToUpload(m: MediaItem): UploadMediaItem {
+  return {
+    id: m.id,
+    file: null,
+    previewUrl: m.src,
+    storagePath: null,
+    mediaType: m.media_type,
+    sortOrder: m.sort_order,
+    isPrimary: m.is_primary,
+    draftMediaId: null,
+  };
 }
 
 // ---- Main EventPage ----
@@ -502,22 +382,13 @@ function EventPage() {
     if (summary) void shareEventLink(summary);
   };
   const [showCalendarModal, setShowCalendarModal] = createSignal(false);
-  const [showMediaEditModal, setShowMediaEditModal] = createSignal(false);
-  const [stagedMedia, setStagedMedia] = createSignal<PosterMedia[] | null>(
-    null,
-  );
-  const [mediaCommit, setMediaCommit] = createSignal<
-    (() => Promise<void>) | null
-  >(null);
+  const [scheduleExpanded, setScheduleExpanded] = createSignal(false);
   const [fetchError, setFetchError] = createSignal<string | null>(null);
-  const [addingTag, setAddingTag] = createSignal(false);
-  const [lightboxSrc, setLightboxSrc] = createSignal<string | null>(null);
-  const [lightboxClosing, setLightboxClosing] = createSignal(false);
+  const lightbox = useLightbox();
   const [draftEmbedUrls, setDraftEmbedUrls] = createSignal<
     Array<{ url: string; platform: string; context?: string }> | null
   >(null);
   let originalTitleRef = "";
-  let originalDescriptionRef = "";
 
   const [skipCache, setSkipCache] = createSignal(false);
   const [detail, { refetch: refetchDetail }] = createResource(
@@ -554,6 +425,8 @@ function EventPage() {
     },
   );
 
+  usePageTitle(() => detail()?.event.title);
+
   const eventSummary = createMemo<EventSummary | null>(() => {
     const d = detail();
     return d ? createEventSummaryFromDetail(d) : null;
@@ -579,30 +452,10 @@ function EventPage() {
     { initialValue: false },
   );
 
-  const openLightbox = (src: string) => setLightboxSrc(src);
-  const closeLightbox = () => {
-    setLightboxClosing(true);
-    setTimeout(() => {
-      setLightboxClosing(false);
-      setLightboxSrc(null);
-    }, 250);
-  };
-
-  createEffect(() => {
-    if (!lightboxSrc()) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeLightbox();
-    };
-    document.addEventListener("keydown", onKey);
-    onCleanup(() => document.removeEventListener("keydown", onKey));
-  });
-
   // Inline edit session (replaces PulseEditor overlay)
   function resetEditState() {
-    setShowMediaEditModal(false);
-    setStagedMedia(null);
-    setMediaCommit(null);
     setDraftEmbedUrls(null);
+    crop.reset();
   }
 
   const editSession = useEventPageEditSession(
@@ -612,6 +465,7 @@ function EventPage() {
       onSaveSuccess: async () => {
         resetEditState();
         setSkipCache(true);
+        clearEventListCache();
         await refetchDetail();
       },
       navigate,
@@ -620,21 +474,21 @@ function EventPage() {
   );
 
   editSession.registerPreSaveHook(async () => {
-    const pendingMediaCommit = mediaCommit();
-    if (pendingMediaCommit) {
-      await pendingMediaCommit();
-      setMediaCommit(null);
+    if (inlineMedia.dirty()) {
+      const commit = inlineMedia.createCommitFn();
+      await commit();
     }
   });
 
   createEffect(() => {
     if (editSession.isEditing()) return;
-    setMediaCommit(null);
     setDraftEmbedUrls(null);
-    if (!showMediaEditModal()) {
-      setStagedMedia(null);
-    }
   });
+
+  // Entity sheet state
+  const [entitySheetIndex, setEntitySheetIndex] = createSignal<number | null>(null);
+  const [creatingEntity, setCreatingEntity] = createSignal(false);
+  const localEntities = createMemo(() => detail()?.entities ?? []);
 
   // Resolved fields from structured EventDetail — no PulseScript
   const title = createMemo(() => {
@@ -664,8 +518,6 @@ function EventPage() {
   }
 
   const posterMedia = createMemo<PosterMedia[]>(() => {
-    const staged = stagedMedia();
-    if (editSession.isEditing() && staged !== null) return staged;
     const media = detail()?.poster_media ?? [];
     // Only inject seed if no real media rows exist (legacy posters without poster_media)
     if (media.length > 0) return media;
@@ -673,21 +525,67 @@ function EventPage() {
     return seed ? [seed] : [];
   });
 
-  /** Media list for the edit modal — includes seed only when no real media exists. */
-  const mediaForModal = createMemo<PosterMedia[]>(() => {
-    const staged = stagedMedia();
-    if (staged !== null) return staged;
-    const media = detail()?.poster_media ?? [];
-    if (media.length > 0) return media;
-    const seed = buildSeedItem(media);
-    return seed ? [seed] : [];
+  /** Inline media edit state — replaces MediaEditModal */
+  const inlineMedia = useMediaEditState({
+    posterId: () => detail()?.poster.poster_id ?? "",
+    media: posterMedia,
+  });
+
+  // (Re)init inline media when entering edit mode; reset on exit
+  createEffect(() => {
+    if (editSession.isEditing()) {
+      inlineMedia.initFromProps();
+    } else {
+      inlineMedia.reset();
+    }
+  });
+
+  /** Gallery items adapted for MediaThumbnailGallery */
+  const inlineMediaItems = createMemo(() =>
+    inlineMedia.items().map(mediaItemToUpload),
+  );
+
+  /** Primary media item for poster rendering in edit mode */
+  const editPrimaryMedia = createMemo(() => {
+    const items = inlineMedia.items();
+    return items.find((m) => m.is_primary) ?? items[0] ?? null;
+  });
+
+  const crop = useCropOnAdd((files) => {
+    for (const f of files) inlineMedia.addFile(f);
+    editSession.markDirty();
   });
   const datetime = createMemo(() => detail()?.event.event_datetime ?? null);
   const datetimes = createMemo(() => detail()?.event.event_datetimes ?? null);
+  const detailRanges = createMemo(() => detail()?.event.event_datetime_ranges ?? null);
 
-  // Draft-aware date memos — prefer draft values when editing for instant DateBadge feedback
+  /**
+   * Canonical ranges for edit/display: prefers draft edits, falls back to API
+   * ranges, and synthesises ranges from the legacy event_datetime /
+   * event_datetimes fields so legacy events still open in the range editor.
+   */
+  const effectiveRanges = createMemo<Array<{ start: string; stop?: string | null }>>(() => {
+    const draftRanges = editSession.draft().event_datetime_ranges;
+    if (draftRanges !== undefined) return draftRanges ?? [];
+    const api = detailRanges();
+    if (api && api.length > 0) return api;
+    const dts = datetimes();
+    if (dts && dts.length > 0) return dts.map((start) => ({ start }));
+    const dt = datetime();
+    if (dt) return [{ start: dt }];
+    return [];
+  });
+
+  // Draft-aware date memos — prefer draft ranges (then legacy flat fields)
+  // when editing, for instant DateBadge feedback.
   const effectiveDatetimes = createMemo<string[] | null>(() => {
     if (!editSession.isEditing()) return datetimes();
+    const draftRanges = editSession.draft().event_datetime_ranges;
+    if (draftRanges !== undefined) {
+      return draftRanges && draftRanges.length > 0
+        ? draftRanges.map((r) => r.start).filter((s): s is string => !!s)
+        : null;
+    }
     const draftDts = editSession.draft().event_datetimes;
     if (draftDts !== undefined) return draftDts;
     const draftDt = editSession.draft().event_datetime;
@@ -696,6 +594,8 @@ function EventPage() {
   });
   const effectiveDatetime = createMemo<string | null>(() => {
     if (!editSession.isEditing()) return datetime();
+    const draftRanges = editSession.draft().event_datetime_ranges;
+    if (draftRanges !== undefined) return draftRanges?.[0]?.start ?? null;
     const draftDts = editSession.draft().event_datetimes;
     if (draftDts !== undefined) return draftDts?.[0] ?? null;
     const draftDt = editSession.draft().event_datetime;
@@ -729,13 +629,13 @@ function EventPage() {
   const currentEventType = createMemo(
     () =>
       editSession.draft().event_type ??
-      detail()?.event.type_tags?.[0] ??
+      detail()?.event.event_type ??
       null,
   );
   const editableTags = createMemo(
     () =>
-      editSession.draft().atmosphere_tags ??
-      detail()?.poster.atmosphere_tags ??
+      editSession.draft().tags ??
+      detail()?.event.tags ??
       [],
   );
   const hasStatusFlags = createMemo(() => {
@@ -747,10 +647,20 @@ function EventPage() {
       !!d?.event.is_postponed
     );
   });
-  const venueName = createMemo(
-    () => eventSummary()?.venue_name ?? null,
-  );
+  // Draft-aware venue memos — prefer draft values when editing so the UI
+  // updates immediately after selecting a venue autocomplete suggestion.
+  const venueName = createMemo(() => {
+    if (editSession.isEditing()) {
+      const draftName = editSession.draft().venue_name;
+      if (draftName !== undefined) return draftName;
+    }
+    return eventSummary()?.venue_name ?? null;
+  });
   const venueCity = createMemo(() => {
+    if (editSession.isEditing()) {
+      const draftCity = editSession.draft().venue_city;
+      if (draftCity !== undefined) return draftCity;
+    }
     const s = eventSummary();
     if (s?.venue_city) return s.venue_city;
     // Use city slug from URL (clean, no postal codes) — convert hyphens to spaces and title-case
@@ -762,8 +672,6 @@ function EventPage() {
     }
     return null;
   });
-  const fullDate = createMemo(() => formatFullDate(datetime()));
-  const timeRange = createMemo(() => formatTimeRange(datetime()));
   const aboutParagraphs = createMemo(() =>
     detail() ? extractAboutParagraphs(detail()!) : [],
   );
@@ -849,25 +757,62 @@ function EventPage() {
     if (d?.poster.poster_id) setStablePosterId(d.poster.poster_id);
   });
 
-  const [similarEvents] = createResource(
+  type SimilarEventsResult = {
+    events: EventSummary[];
+    matchedByType: boolean;
+  };
+
+  const [similarEventsResult] = createResource<
+    SimilarEventsResult,
+    { city: string; excludeId: string; eventType: string | null }
+  >(
     () => {
       const pid = stablePosterId();
       if (!pid) return null;
       const city = similarCity();
-      return city ? { city, excludeId: pid } : null;
+      if (!city) return null;
+      return { city, excludeId: pid, eventType: currentEventType() };
     },
     async (input) => {
-      if (!input) return [];
+      const windowStart = new Date().toISOString();
+      const baseQuery = { city: input.city, limit: 8, window_start: windowStart };
+
+      // Prefer events with the same event_type (real similarity). Fall back to the
+      // city-only feed when there aren't enough typed matches, and remember which
+      // mode produced the list so the sidebar label can be honest.
       try {
-        const r = await fetchEvents({ city: input.city, limit: 8, window_start: new Date().toISOString() });
-        return r.events
-          .filter((e) => e.poster_id !== input.excludeId)
-          .slice(0, 4);
+        if (input.eventType) {
+          const typed = await fetchEvents({ ...baseQuery, event_type: input.eventType });
+          const typedMatches = typed.events.filter((e) => e.poster_id !== input.excludeId);
+          if (typedMatches.length >= 2) {
+            return { events: typedMatches.slice(0, 4), matchedByType: true };
+          }
+          // Too few typed matches — top up with the city feed, preferring typed first.
+          const fallback = await fetchEvents(baseQuery);
+          const seen = new Set(typedMatches.map((e) => e.poster_id));
+          seen.add(input.excludeId);
+          const padded = [
+            ...typedMatches,
+            ...fallback.events.filter((e) => !seen.has(e.poster_id)),
+          ].slice(0, 4);
+          return { events: padded, matchedByType: false };
+        }
+
+        const r = await fetchEvents(baseQuery);
+        return {
+          events: r.events.filter((e) => e.poster_id !== input.excludeId).slice(0, 4),
+          matchedByType: false,
+        };
       } catch {
-        return [];
+        return { events: [], matchedByType: false };
       }
     },
-    { initialValue: [] },
+    { initialValue: { events: [], matchedByType: false } },
+  );
+
+  const similarEvents = createMemo(() => similarEventsResult()?.events ?? []);
+  const similarMatchedByType = createMemo(
+    () => similarEventsResult()?.matchedByType ?? false,
   );
 
   const isPreviewMode = () => !!params.posterId;
@@ -887,67 +832,75 @@ function EventPage() {
       <Show when={detail() || detail.loading}>
         <div class="event-page-hero">
           <div class="event-page-bound event-page-hero-inner">
-            <div class="event-page-poster" style={{ position: "relative" }}>
-              <Show
-                when={detail()}
-                fallback={
-                  <div class="flex items-center justify-center w-full h-full">
-                    <Spinner size="md" />
-                  </div>
-                }
+            <div style={{ display: "flex", "flex-direction": "column", gap: "16px", "flex-shrink": "0" }}>
+              <div
+                class="event-page-poster"
+                style={{ position: "relative" }}
               >
-                <Show when={posterMedia().length > 0 || stagedMedia() === null}>
-                  <PosterMediaGallery
-                    media={posterMedia()}
-                    fallbackUrl={posterUrl()}
-                    title={title()}
-                    showNavigation={true}
-                    surface="detail"
-                    eagerFirstMedia={true}
-                    onImageClick={
-                      editSession.isEditing() ? undefined : openLightbox
-                    }
-                  />
-                </Show>
                 <Show
-                  when={posterMedia().length === 0 && stagedMedia() !== null}
+                  when={detail()}
+                  fallback={
+                    <div class="flex items-center justify-center w-full h-full">
+                      <Spinner size="md" />
+                    </div>
+                  }
                 >
-                  <div class="event-page-poster-empty">
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                      <circle cx="8.5" cy="8.5" r="1.5" />
-                      <polyline points="21 15 16 10 5 21" />
-                    </svg>
-                    <span>No media</span>
-                  </div>
-                </Show>
-                <Show when={editSession.isEditing()}>
-                  <button
-                    class="media-edit-trigger"
-                    onClick={() => setShowMediaEditModal(true)}
+                  <Show
+                    when={editSession.isEditing()}
+                    fallback={
+                      <PosterMediaGallery
+                        media={posterMedia()}
+                        fallbackUrl={posterUrl()}
+                        title={title()}
+                        showNavigation={true}
+                        surface="detail"
+                        eagerFirstMedia={true}
+                        onImageClick={lightbox.openLightbox}
+                      />
+                    }
                   >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
+                    <Show
+                      when={editPrimaryMedia()}
+                      fallback={
+                        <DropZone
+                          onAddFiles={crop.handleFilesWithCrop}
+                          hasMedia={false}
+                        />
+                      }
                     >
-                      <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                      <circle cx="8.5" cy="8.5" r="1.5" />
-                      <polyline points="21 15 16 10 5 21" />
-                    </svg>
-                    Edit media
-                  </button>
+                      {(primary) => (
+                        <Show
+                          when={primary().media_type === "video"}
+                          fallback={
+                            <img
+                              src={primary().src}
+                              alt="Event poster"
+                              style={{ width: "100%", height: "100%", "object-fit": "cover" }}
+                            />
+                          }
+                        >
+                          <video
+                            src={primary().src}
+                            style={{ width: "100%", height: "100%", "object-fit": "cover" }}
+                            muted
+                            autoplay
+                            loop
+                            playsinline
+                          />
+                        </Show>
+                      )}
+                    </Show>
+                  </Show>
                 </Show>
+              </div>
+              <Show when={editSession.isEditing() && inlineMediaItems().length > 0}>
+                <MediaThumbnailGallery
+                  media={inlineMediaItems()}
+                  onSetPrimary={(id) => { inlineMedia.setPrimary(id); editSession.markDirty(); }}
+                  onRemove={(id) => { inlineMedia.remove(id); editSession.markDirty(); }}
+                  onAddFiles={crop.handleFilesWithCrop}
+                  onReplace={(id, file) => { inlineMedia.replaceItem(id, file); editSession.markDirty(); }}
+                />
               </Show>
             </div>
 
@@ -968,16 +921,11 @@ function EventPage() {
                           />
                         </div>
                         <div class="event-page-datetime-text">
-                          <Show when={fullDate()}>
-                            <span class="event-page-datetime-primary">
-                              {fullDate()}
-                            </span>
-                          </Show>
-                          <Show when={timeRange()}>
-                            <span class="event-page-datetime-secondary">
-                              {timeRange()}
-                            </span>
-                          </Show>
+                          <ScheduleSummary
+                            ranges={effectiveRanges()}
+                            expanded={scheduleExpanded()}
+                            onToggle={() => setScheduleExpanded((x) => !x)}
+                          />
                         </div>
                       </>
                     }
@@ -989,102 +937,13 @@ function EventPage() {
                         showTba={true}
                       />
                     </div>
-                    {(() => {
-                      const currentDatetimes = () => {
-                        const draftDts = editSession.draft().event_datetimes;
-                        if (draftDts !== undefined) return draftDts ?? [];
-                        return datetimes() ?? (datetime() ? [datetime()!] : []);
-                      };
-                      const startVal = () => currentDatetimes()[0] ?? null;
-                      const endVal = () =>
-                        currentDatetimes().length > 1
-                          ? currentDatetimes()[1]
-                          : null;
-                      const hasEnd = () => endVal() !== null;
+                    <DateTimeRangesEditor
+                      ranges={effectiveRanges}
+                      onChange={(ranges) =>
+                        editSession.updateDraft("event_datetime_ranges", ranges)
+                      }
+                    />
 
-                      const updateStart = (val: string | null) => {
-                        const end = endVal();
-                        editSession.updateDraft(
-                          "event_datetimes",
-                          val ? (end ? [val, end] : [val]) : [],
-                        );
-                      };
-                      const updateEnd = (val: string | null) => {
-                        const start = startVal();
-                        if (!start) return;
-                        editSession.updateDraft(
-                          "event_datetimes",
-                          val ? [start, val] : [start],
-                        );
-                      };
-                      const addEndDate = () => {
-                        const start = startVal();
-                        if (!start) return;
-                        editSession.updateDraft("event_datetimes", [
-                          start,
-                          start,
-                        ]);
-                      };
-                      const removeEndDate = () => {
-                        const start = startVal();
-                        editSession.updateDraft(
-                          "event_datetimes",
-                          start ? [start] : [],
-                        );
-                      };
-
-                      return (
-                        <div class="event-page-datetime-edit-fields">
-                          <div class="event-page-datetime-edit-row">
-                            <input
-                              type="datetime-local"
-                              class="event-page-datetime-input"
-                              value={toDatetimeLocalValue(startVal())}
-                              onInput={(e) =>
-                                updateStart(
-                                  fromDatetimeLocalValue(e.currentTarget.value),
-                                )
-                              }
-                            />
-                          </div>
-                          <Show
-                            when={hasEnd()}
-                            fallback={
-                              <button
-                                type="button"
-                                class="event-page-datetime-add-end"
-                                onClick={addEndDate}
-                              >
-                                + End date
-                              </button>
-                            }
-                          >
-                            <div class="event-page-datetime-edit-row">
-                              <input
-                                type="datetime-local"
-                                class="event-page-datetime-input"
-                                value={toDatetimeLocalValue(endVal())}
-                                onInput={(e) =>
-                                  updateEnd(
-                                    fromDatetimeLocalValue(
-                                      e.currentTarget.value,
-                                    ),
-                                  )
-                                }
-                              />
-                              <button
-                                type="button"
-                                class="event-page-datetime-remove-end"
-                                onClick={removeEndDate}
-                                aria-label="Remove end date"
-                              >
-                                &times;
-                              </button>
-                            </div>
-                          </Show>
-                        </div>
-                      );
-                    })()}
                   </Show>
                 </div>
 
@@ -1092,63 +951,35 @@ function EventPage() {
                 <Show when={hasStatusFlags()}>
                   <div class="event-page-status-flags">
                     <Show when={editSession.isEditing()}>
-                      {(() => {
-                        const cancelled = () =>
+                      <StatusFlagsEditor
+                        cancelled={() =>
                           editSession.draft().is_cancelled ??
                           detail()?.event.is_cancelled ??
-                          false;
-                        const soldOut = () =>
+                          false
+                        }
+                        soldOut={() =>
                           editSession.draft().is_sold_out ??
                           detail()?.event.is_sold_out ??
-                          false;
-                        const postponed = () =>
+                          false
+                        }
+                        postponed={() =>
                           editSession.draft().is_postponed ??
                           detail()?.event.is_postponed ??
-                          false;
-                        return (
-                          <>
-                            <button
-                              type="button"
-                              class="event-page-status-toggle"
-                              classList={{ active: cancelled() }}
-                              onClick={() =>
-                                editSession.updateDraft(
-                                  "is_cancelled",
-                                  !cancelled(),
-                                )
-                              }
-                            >
-                              Cancelled
-                            </button>
-                            <button
-                              type="button"
-                              class="event-page-status-toggle"
-                              classList={{ active: soldOut() }}
-                              onClick={() =>
-                                editSession.updateDraft(
-                                  "is_sold_out",
-                                  !soldOut(),
-                                )
-                              }
-                            >
-                              Sold Out
-                            </button>
-                            <button
-                              type="button"
-                              class="event-page-status-toggle"
-                              classList={{ active: postponed() }}
-                              onClick={() =>
-                                editSession.updateDraft(
-                                  "is_postponed",
-                                  !postponed(),
-                                )
-                              }
-                            >
-                              Postponed
-                            </button>
-                          </>
-                        );
-                      })()}
+                          false
+                        }
+                        onToggle={(flag) => {
+                          if (flag === "cancelled") {
+                            const v = editSession.draft().is_cancelled ?? detail()?.event.is_cancelled ?? false;
+                            editSession.updateDraft("is_cancelled", !v);
+                          } else if (flag === "soldOut") {
+                            const v = editSession.draft().is_sold_out ?? detail()?.event.is_sold_out ?? false;
+                            editSession.updateDraft("is_sold_out", !v);
+                          } else {
+                            const v = editSession.draft().is_postponed ?? detail()?.event.is_postponed ?? false;
+                            editSession.updateDraft("is_postponed", !v);
+                          }
+                        }}
+                      />
                     </Show>
                     <Show when={!editSession.isEditing()}>
                       <Show when={detail()?.event.is_cancelled}>
@@ -1195,7 +1026,7 @@ function EventPage() {
                     if (editSession.isEditing())
                       editSession.updateDraft(
                         "title",
-                        e.currentTarget.textContent ?? "",
+                        (e.currentTarget.textContent ?? "").trim(),
                       );
                   }}
                 >
@@ -1207,32 +1038,65 @@ function EventPage() {
                   <div class="event-page-venue-row">
                     <LocationIcon class="event-page-venue-icon" />
                     <Show
-                      when={venueMapsUrl()}
+                      when={editSession.isEditing()}
                       fallback={
-                        <>
-                          <span class="event-page-venue-name">
-                            {venueName()}
-                          </span>
+                        <Show
+                          when={venueMapsUrl()}
+                          fallback={
+                            <>
+                              <span class="event-page-venue-name">
+                                {venueName()}
+                              </span>
+                              <Show when={venueCity()}>
+                                <span>·</span>
+                                <span class="event-page-venue-city">
+                                  {venueCity()}
+                                </span>
+                              </Show>
+                            </>
+                          }
+                        >
+                          <a
+                            href={venueMapsUrl()!}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <span class="event-page-venue-name">{venueName()}</span>
+                          </a>
                           <Show when={venueCity()}>
-                            <span>·</span>
                             <span class="event-page-venue-city">
-                              {venueCity()}
+                              · {venueCity()}
                             </span>
                           </Show>
-                        </>
+                        </Show>
                       }
                     >
-                      <a
-                        href={venueMapsUrl()!}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <span class="event-page-venue-name">{venueName()}</span>
-                      </a>
+                      <AutocompleteInput
+                        value={venueName() ?? ""}
+                        onValueChange={(value) =>
+                          editSession.updateDraft("venue_name", value || null)
+                        }
+                        onSelectSuggestion={(s) => {
+                          const suggestionTitle = (s.title ?? s.value).trim();
+                          const subtitle = s.subtitle?.trim() ?? "";
+                          // Extract city from address: take second-to-last comma part
+                          // and strip leading postal codes (e.g. "1017 PH Amsterdam" → "Amsterdam")
+                          const rawCity = subtitle.split(",").slice(-2, -1)[0]?.trim() ?? "";
+                          const cityCandidate = rawCity.replace(/^\d{3,5}\s*[A-Z]{0,2}\s+/, "").trim();
+                          editSession.updateDraft(
+                            "venue_name",
+                            suggestionTitle || s.value,
+                          );
+                          if (cityCandidate) {
+                            editSession.updateDraft("venue_city", cityCandidate);
+                          }
+                        }}
+                        fetchSuggestions={fetchVenueAutocompleteSuggestions}
+                        placeholder="Venue name"
+                        class="event-page-venue-input"
+                      />
                       <Show when={venueCity()}>
-                        <span class="event-page-venue-city">
-                          · {venueCity()}
-                        </span>
+                        <span class="event-page-venue-city">{venueCity()}</span>
                       </Show>
                     </Show>
                   </div>
@@ -1275,71 +1139,31 @@ function EventPage() {
                         </For>
                       }
                     >
-                      <For each={editableTags()}>
-                        {(tag) => (
-                          <span class="event-page-tag event-page-tag--editable">
-                            {tag}
-                            <button
-                              type="button"
-                              class="event-page-tag-remove"
-                              onClick={() => {
-                                const current = editableTags();
-                                editSession.updateDraft(
-                                  "atmosphere_tags",
-                                  current.filter((t) => t !== tag),
-                                );
-                              }}
-                            >
-                              &times;
-                            </button>
-                          </span>
-                        )}
-                      </For>
-                      <Show
-                        when={addingTag()}
-                        fallback={
-                          <button
-                            type="button"
-                            class="event-page-tag event-page-tag--add"
-                            onClick={() => setAddingTag(true)}
-                          >
-                            + Add tag
-                          </button>
+                      <TagEditor
+                        tags={editableTags}
+                        onAdd={(tag) =>
+                          editSession.updateDraft("tags", [
+                            ...editableTags(),
+                            tag,
+                          ])
                         }
-                      >
-                        <form
-                          class="event-page-tag-form"
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            const value = (
-                              new FormData(e.currentTarget).get("tag") as string
-                            )?.trim();
-                            if (value)
-                              editSession.updateDraft("atmosphere_tags", [
-                                ...editableTags(),
-                                value,
-                              ]);
-                            setAddingTag(false);
-                          }}
-                        >
-                          <input
-                            name="tag"
-                            type="text"
-                            class="event-page-tag-input"
-                            placeholder="Add tag…"
-                            autofocus
-                            onKeyDown={(e) => {
-                              if (e.key === "Escape") {
-                                e.preventDefault();
-                                setAddingTag(false);
-                              }
-                            }}
-                            onBlur={() => setAddingTag(false)}
-                          />
-                        </form>
-                      </Show>
+                        onRemove={(tag) =>
+                          editSession.updateDraft(
+                            "tags",
+                            editableTags().filter((t) => t !== tag),
+                          )
+                        }
+                      />
                     </Show>
                   </div>
+                </Show>
+
+                {/* Schedule rows — flat list below tags for multi-day / cluster shapes */}
+                <Show when={!editSession.isEditing()}>
+                  <ScheduleRows
+                    ranges={effectiveRanges()}
+                    expanded={scheduleExpanded()}
+                  />
                 </Show>
 
                 {/* Description (first paragraph from about text) — editable in-place in edit mode */}
@@ -1364,38 +1188,18 @@ function EventPage() {
                     </Show>
                   }
                 >
-                  <div
+                  <ContentEditableField
                     ref={(el) => {
                       el.innerText = descriptionEditorValue();
-                      originalDescriptionRef = el.innerText;
                     }}
                     class="event-page-description event-page-editable"
-                    contentEditable={true}
-                    data-placeholder="Add event description..."
-                    onPaste={handlePlainTextPaste}
-                    onDrop={handlePlainTextDrop}
-                    onFocus={(e) => {
-                      originalDescriptionRef = e.currentTarget.innerText;
-                    }}
-                    onInput={(e) =>
-                      editSession.updateDraft(
-                        "description",
-                        e.currentTarget.innerText,
-                      )
+                    placeholder="Add event description..."
+                    escapeReverts
+                    onInput={(text) =>
+                      editSession.updateDraft("description", text)
                     }
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape") {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        e.currentTarget.innerText = originalDescriptionRef;
-                        e.currentTarget.blur();
-                      }
-                    }}
-                    onBlur={(e) =>
-                      editSession.updateDraft(
-                        "description",
-                        e.currentTarget.innerText.trim(),
-                      )
+                    onCommit={(text) =>
+                      editSession.updateDraft("description", text.trim())
                     }
                   />
                 </Show>
@@ -1410,10 +1214,10 @@ function EventPage() {
                   }
                 >
                   <PricingEditor
-                    pricing={detail()?.event.pricing as PricingPayload | null}
-                    draft={
-                      editSession.draft().pricing as PricingPayload | undefined
-                    }
+                    pricing={() => {
+                      const draft = editSession.draft().pricing as PricingPayload | undefined;
+                      return draft ?? (detail()?.event.pricing as PricingPayload) ?? {};
+                    }}
                     onUpdate={(p) =>
                       editSession.updateDraft(
                         "pricing",
@@ -1570,38 +1374,42 @@ function EventPage() {
                   }
                 >
                   <div class="event-page-section-body event-page-about-prose">
-                    <div
-                      ref={(el) => {
-                        el.innerText = aboutExtraParagraphs().join("\n\n");
-                      }}
-                      class="event-page-about-editor event-page-editable"
-                      contentEditable={true}
-                      data-placeholder="Add more details about this event..."
-                      onPaste={handlePlainTextPaste}
-                      onDrop={handlePlainTextDrop}
-                      onInput={(e) => {
-                        const text = e.currentTarget.innerText.trim();
-                        const paragraphs = text
+                    {(() => {
+                      let aboutInitial = "";
+                      const parseParagraphs = (text: string) =>
+                        text
+                          .trim()
                           .split(/\n\s*\n/)
                           .map((p) => p.trim())
                           .filter(Boolean);
-                        editSession.updateDraft(
-                          "description_paragraphs",
-                          paragraphs,
-                        );
-                      }}
-                      onBlur={(e) => {
-                        const text = e.currentTarget.innerText.trim();
-                        const paragraphs = text
-                          .split(/\n\s*\n/)
-                          .map((p) => p.trim())
-                          .filter(Boolean);
-                        editSession.updateDraft(
-                          "description_paragraphs",
-                          paragraphs,
-                        );
-                      }}
-                    />
+                      return (
+                        <ContentEditableField
+                          ref={(el) => {
+                            aboutInitial = aboutExtraParagraphs().join("\n\n");
+                            el.innerText = aboutInitial;
+                          }}
+                          class="event-page-about-editor event-page-editable"
+                          placeholder="Add more details about this event..."
+                          onInput={(text) => {
+                            editSession.updateDraft(
+                              "description_paragraphs",
+                              parseParagraphs(text),
+                            );
+                          }}
+                          onCommit={(text) => {
+                            // Only write to draft if content actually changed —
+                            // prevents accidental focus/blur on an empty editor
+                            // from writing description_paragraphs: [] to the patch.
+                            if (text.trim() !== aboutInitial) {
+                              editSession.updateDraft(
+                                "description_paragraphs",
+                                parseParagraphs(text),
+                              );
+                            }
+                          }}
+                        />
+                      );
+                    })()}
                     <For each={displayEmbedUrls()}>
                       {(url, i) => (
                         <EditableEmbed
@@ -1618,18 +1426,157 @@ function EventPage() {
             </Show>
 
             {/* Program */}
-            <Show when={detail()?.event.lineup_text || (detail()?.event.performers?.length ?? 0) > 0}>
+            <Show when={detail()?.event.lineup_text || (detail()?.event.performers?.length ?? 0) > 0 || editSession.isEditing()}>
               <div class="event-page-section">
                 <span class="event-page-section-label">Program</span>
-                <div class="event-page-section-body">
-                  <p
-                    innerHTML={renderInlineMarkdown(
-                      detail()?.event.lineup_text ??
-                        `Featuring ${(detail()?.event.performers ?? []).join(", ")}${venueName() ? ` at ${venueName()}.` : "."}`,
+                <Show
+                  when={editSession.isEditing()}
+                  fallback={
+                    <div class="event-page-section-body">
+                      <p
+                        innerHTML={renderInlineMarkdown(
+                          detail()?.event.lineup_text ??
+                            `Featuring ${(detail()?.event.performers ?? []).join(", ")}${venueName() ? ` at ${venueName()}.` : "."}`,
+                        )}
+                      />
+                    </div>
+                  }
+                >
+                  <div class="event-page-section-body event-page-about-prose">
+                    {(() => {
+                      let lineupInitial = "";
+                      return (
+                        <ContentEditableField
+                          ref={(el) => {
+                            lineupInitial = detail()?.event.lineup_text ?? "";
+                            el.innerText = lineupInitial;
+                          }}
+                          class="event-page-about-editor event-page-editable"
+                          placeholder="Add performers and lineup details..."
+                          onCommit={(text) => {
+                            // Only write to draft if content actually changed — writing ""
+                            // for an untouched field would overwrite null and break the
+                            // display-mode ?? fallback ("Featuring performers at venue").
+                            if (text.trim() !== lineupInitial) {
+                              editSession.updateDraft("lineup_text", text.trim());
+                            }
+                          }}
+                        />
+                      );
+                    })()}
+                  </div>
+                </Show>
+              </div>
+            </Show>
+
+            {/* People & Places */}
+            <Show when={localEntities().length > 0 || editSession.isEditing()}>
+              <div class="event-page-section">
+                <div class="event-page-section-header-row">
+                  <span class="event-page-section-label">People & Places</span>
+                  <Show when={editSession.isEditing()}>
+                    <button
+                      type="button"
+                      class="event-page-add-entity-btn"
+                      onClick={() => setCreatingEntity(true)}
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="14" height="14">
+                        <line x1="12" y1="5" x2="12" y2="19" />
+                        <line x1="5" y1="12" x2="19" y2="12" />
+                      </svg>
+                      <span>Add</span>
+                    </button>
+                  </Show>
+                </div>
+                <div class="event-page-entities">
+                  <For each={localEntities()}>
+                    {(entity, idx) => (
+                      <EntityRow
+                        entity={entity}
+                        onClick={() => setEntitySheetIndex(idx())}
+                        onRemove={
+                          editSession.isEditing()
+                            ? async () => {
+                                const pid = detail()?.poster.poster_id;
+                                const token = getAccessToken();
+                                const eid = entity.entity_id;
+                                if (!pid || !token || !eid) return;
+                                try {
+                                  await removeEntity(pid, eid, token);
+                                  await refetchDetail();
+                                } catch (e: any) {
+                                  showError(e?.message ?? "Failed to remove entity");
+                                }
+                              }
+                            : undefined
+                        }
+                      />
                     )}
-                  />
+                  </For>
                 </div>
               </div>
+            </Show>
+
+            {/* Entity create overlay */}
+            <Show when={creatingEntity()}>
+              <EntitySheet
+                mode="create"
+                onSave={async (entity) => {
+                  const pid = detail()?.poster.poster_id;
+                  const token = getAccessToken();
+                  if (!pid || !token) return;
+                  try {
+                    await addEntity(pid, entity, token);
+                    setCreatingEntity(false);
+                    await refetchDetail();
+                  } catch (e: any) {
+                    showError(e?.message ?? "Failed to add entity");
+                  }
+                }}
+                onClose={() => setCreatingEntity(false)}
+              />
+            </Show>
+
+            {/* Entity view / edit overlay */}
+            <Show when={entitySheetIndex() != null}>
+              {(() => {
+                const idx = entitySheetIndex()!;
+                const entity = localEntities()[idx];
+                if (!entity) return null;
+                return (
+                  <EntitySheet
+                    mode={editSession.isEditing() ? "edit" : "view"}
+                    entity={entity}
+                    onSave={async (updated) => {
+                      const pid = detail()?.poster.poster_id;
+                      const token = getAccessToken();
+                      const eid = entity.entity_id;
+                      if (!pid || !token || !eid) return;
+                      try {
+                        await patchEntity(pid, eid, updated, token);
+                        setEntitySheetIndex(null);
+                        await refetchDetail();
+                      } catch (e: any) {
+                        showError(e?.message ?? "Failed to update entity");
+                      }
+                    }}
+                    onRemove={async () => {
+                      const pid = detail()?.poster.poster_id;
+                      const token = getAccessToken();
+                      const eid = entity.entity_id;
+                      if (!pid || !token || !eid) return;
+                      try {
+                        await removeEntity(pid, eid, token);
+                        setEntitySheetIndex(null);
+                        await refetchDetail();
+                      } catch (e: any) {
+                        showError(e?.message ?? "Failed to remove entity");
+                      }
+                    }}
+                    onClose={() => setEntitySheetIndex(null)}
+                  />
+                );
+              })()}
             </Show>
 
           </div>
@@ -1637,7 +1584,11 @@ function EventPage() {
           {/* Sidebar */}
           <div class="event-page-sidebar">
             <Show when={similarEvents().length > 0}>
-              <span class="event-page-section-label">Similar Events</span>
+              <span class="event-page-section-label">
+                {similarMatchedByType()
+                  ? "Similar Events"
+                  : `More in ${venueCity() ?? "your city"}`}
+              </span>
               <For each={similarEvents()}>
                 {(ev) => <SimilarEventRow event={ev} />}
               </For>
@@ -1721,34 +1672,25 @@ function EventPage() {
           detail={detail()}
         />
       </Show>
-      <Show when={detail()}>
-        <MediaEditModal
-          open={showMediaEditModal()}
-          onOpenChange={setShowMediaEditModal}
-          posterId={detail()!.poster.poster_id}
-          media={mediaForModal()}
-          onMediaDirty={() => editSession.markDirty()}
-          registerCommit={(commit) => storeSignalValue(setMediaCommit, commit)}
-          onStagePreview={setStagedMedia}
-          onClearPreview={() => {
-            setStagedMedia(null);
-            setMediaCommit(null);
-          }}
-        />
-      </Show>
+      <CropDialog
+        open={crop.showCropDialog()}
+        onOpenChange={crop.setShowCropDialog}
+        imageUrl={crop.pendingCropUrl()}
+        onCropApplied={crop.handleCropApplied}
+      />
 
       <Footer />
 
-      <Show when={lightboxSrc()}>
+      <Show when={lightbox.lightboxSrc()}>
         {(src) => (
           <div
-            class={`image-lightbox${lightboxClosing() ? " image-lightbox--closing" : ""}`}
-            onClick={closeLightbox}
+            class={`image-lightbox${lightbox.lightboxClosing() ? " image-lightbox--closing" : ""}`}
+            onClick={lightbox.closeLightbox}
           >
             <img
               src={src()}
               alt={title()}
-              class={`image-lightbox-img${lightboxClosing() ? " image-lightbox-img--closing" : ""}`}
+              class={`image-lightbox-img${lightbox.lightboxClosing() ? " image-lightbox-img--closing" : ""}`}
             />
           </div>
         )}

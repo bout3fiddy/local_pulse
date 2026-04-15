@@ -59,16 +59,3 @@ export interface UserProfile {
   likes_count: number;
   likes: LikedPoster[];
 }
-
-/**
- * Auth state for the application.
- */
-export interface AuthState {
-  user: AuthUser | null;
-  session: AuthSession | null;
-  profile: UserProfile | null;
-  profileLoaded: boolean;
-  loading: boolean;
-  initialized: boolean;
-  error: string | null;
-}

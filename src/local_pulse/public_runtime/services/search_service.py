@@ -35,7 +35,7 @@ class EventQueryFilterSpec:
     city: str | None = None
     event_type: str | None = None
     venue: str | None = None
-    genre_tags: list[str] | None = None
+    tags: list[str] | None = None
     window_start: datetime | None = None
     window_end: datetime | None = None
     weekend_only: bool = False
@@ -47,7 +47,7 @@ class EventQueryFilterSpec:
             self.city
             or self.event_type
             or self.venue
-            or self.genre_tags
+            or self.tags
             or has_window
             or self.weekend_only
         )
@@ -106,7 +106,7 @@ def build_event_query_filter_spec(
         city=_normalize_filter_value(city),
         event_type=_normalize_filter_value(event_type),
         venue=_normalize_filter_value(venue),
-        genre_tags=_normalize_filter_tags(genre),
+        tags=_normalize_filter_tags(genre),
         window_start=window_start,
         window_end=window_end,
         weekend_only=weekend_only,
@@ -116,9 +116,15 @@ def build_event_query_filter_spec(
 
 async def _compute_query_embedding(text: str) -> list[float] | None:
     try:
-        from local_pulse.shared.embedding_service import aencode_text
+        from local_pulse.shared.embedding_service import (
+            EmbeddingBackendUnavailableError,
+            aencode_text,
+        )
 
         return await aencode_text(text)
+    except EmbeddingBackendUnavailableError as exc:
+        logger.debug("Query embedding unavailable, falling back to BM25-only: %s", exc)
+        return None
     except Exception:
         logger.warning("Query embedding failed, falling back to BM25-only", exc_info=True)
         return None
@@ -158,7 +164,7 @@ class SearchService:
                 city=filters.city,
                 venue=filters.venue,
                 event_type=filters.event_type,
-                genre_tags=filters.genre_tags,
+                tags=filters.tags,
                 window_start=filters.window_start,
                 window_end=filters.window_end,
                 weekend_only=filters.weekend_only,
@@ -172,7 +178,7 @@ class SearchService:
                 city=filters.city,
                 event_type=filters.event_type,
                 venue=filters.venue,
-                genre_tags=filters.genre_tags,
+                tags=filters.tags,
                 window_start=filters.window_start,
                 window_end=filters.window_end,
                 weekend_only=filters.weekend_only,

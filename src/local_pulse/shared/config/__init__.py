@@ -6,29 +6,23 @@ instances via constructor injection — not import the global ``settings`` proxy
 """
 
 from local_pulse.shared.config.domains import (
-    AnalyticsDomain,
     AuthDomain,
     DedupeDomain,
-    EnrichmentDomain,
     ExternalApiDomain,
     LocaleDomain,
     MediaDomain,
     RuntimeSettingsDomain,
     ServiceUrlsDomain,
-    SettingsDomains,
     StorageDomain,
 )
 
 __all__ = [
-    "AnalyticsDomain",
     "AuthDomain",
     "DedupeDomain",
-    "EnrichmentDomain",
     "ExternalApiDomain",
     "LocaleDomain",
     "MediaDomain",
     "RuntimeSettingsDomain",
     "ServiceUrlsDomain",
-    "SettingsDomains",
     "StorageDomain",
 ]

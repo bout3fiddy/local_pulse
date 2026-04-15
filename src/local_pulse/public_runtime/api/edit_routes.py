@@ -1,5 +1,6 @@
 """Edit endpoints used by the frontend (ownership + structured event updates)."""
 
+import html
 import json
 import logging
 import os
@@ -7,10 +8,12 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
+import asyncpg
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from local_pulse.ingestion.core.event_draft_data import EntityLink
 from local_pulse.public_runtime.api._route_helpers import validate_media_type_or_400
 from local_pulse.public_runtime.api.auth import verify_auth_token
 from local_pulse.public_runtime.database import db
@@ -45,7 +48,6 @@ class PatchEventRequest(BaseModel):
     description: str | None = Field(None, max_length=5000)
     event_datetime: str | None = Field(None, max_length=40)
     event_datetimes: list[str] | None = None
-    location: str | None = Field(None, max_length=500)
     ticketing_url: str | None = Field(None, max_length=2000)
     pricing: dict[str, Any] | None = None
 
@@ -69,17 +71,18 @@ class PatchEventRequest(BaseModel):
     is_cancelled: bool | None = None
     is_sold_out: bool | None = None
     is_postponed: bool | None = None
-    atmosphere_tags: list[str] | None = None
-    overall_theme: str | None = Field(None, max_length=200)
     venue_city: str | None = Field(None, max_length=200)
     # Structured enrichment fields
     description_paragraphs: list[str] | None = None
-    genre_tags: list[str] | None = None
-    vibe_tags: list[str] | None = None
-    type_tags: list[str] | None = None
     event_type: str | None = Field(None, max_length=100)
     lineup_text: str | None = Field(None, max_length=5000)
     embed_urls: list[dict[str, Any]] | None = None
+
+    # New canonical fields (matching EventDraftData)
+    venue_name: str | None = Field(None, max_length=200)
+    performers: list[str] | None = None
+    tags: list[str] | None = None
+    event_datetime_ranges: list[dict[str, Any]] | None = None
 
     @field_validator("event_datetime")
     @classmethod
@@ -160,12 +163,8 @@ def _rebuild_full_text(blob: dict[str, Any]) -> str:
         "artists",
         "participants",
         "tags",
-        "genre_tags",
-        "vibe_tags",
-        "atmosphere_tags",
         "style_tags",
         "mood_tags",
-        "type_tags",
     ):
         val = blob.get(key)
         if isinstance(val, list):
@@ -193,9 +192,15 @@ def _build_poster_summary(
     return {
         "poster_id": str(row["poster_id"]),
         "poster_url": db.get_poster_url(row["file_path"]) if row["file_path"] else None,
-        "title": search_blob.get("title") if search_blob else None,
-        "venue_name": search_blob.get("venue_name") if search_blob else None,
-        "venue_city": search_blob.get("venue_city") if search_blob else None,
+        "title": html.unescape(search_blob["title"])
+        if search_blob and search_blob.get("title")
+        else None,
+        "venue_name": html.unescape(search_blob["venue_name"])
+        if search_blob and search_blob.get("venue_name")
+        else None,
+        "venue_city": html.unescape(search_blob["venue_city"])
+        if search_blob and search_blob.get("venue_city")
+        else None,
         "event_date": event_date,
         "status": row["status"],
         "published": row.get("published", True),
@@ -274,12 +279,10 @@ async def get_my_posters(user_email: str = Depends(verify_auth_token)) -> JSONRe
                     p.created_at,
                     p.search_blob
                 FROM posters p
-                LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
                 WHERE p.uploaded_by = $1
                     AND p.status = ANY($2)
                     AND p.search_blob IS NOT NULL
                     AND p.published = TRUE
-                    AND (v.is_safe IS NULL OR v.is_safe = true)
                 ORDER BY p.created_at DESC
                 LIMIT $3
                 """,
@@ -331,11 +334,10 @@ async def get_poster_status(
                     p.failed_reason,
                     p.published,
                     e.title,
-                    va.is_safe,
-                    va.rejection_reason
+                    e.is_safe,
+                    e.rejection_reason
                 FROM posters p
                 LEFT JOIN events e ON p.poster_id = e.poster_id
-                LEFT JOIN vision_analysis va ON p.poster_id = va.poster_id
                 WHERE p.poster_id = $1
                 LIMIT 1
                 """,
@@ -530,19 +532,12 @@ def _build_search_blob_patches(
     blob_json_keys: dict[str, str] = {}
     if "pricing" in patch:
         blob_json_keys["pricing"] = json.dumps(patch["pricing"])
-    if "atmosphere_tags" in patch:
-        blob_json_keys["atmosphere_tags"] = json.dumps(patch["atmosphere_tags"])
-    if "genre_tags" in patch:
-        blob_json_keys["genre_tags"] = json.dumps(patch["genre_tags"])
-    if "vibe_tags" in patch:
-        blob_json_keys["vibe_tags"] = json.dumps(patch["vibe_tags"])
-    if "type_tags" in patch:
-        blob_json_keys["type_tags"] = json.dumps(patch["type_tags"])
-    # Keep search_blob type_tags in sync when event_type is edited
-    if "event_type" in patch and "type_tags" not in patch:
-        et = patch["event_type"]
-        blob_json_keys["type_tags"] = json.dumps([et] if et else [])
-    # Keep event_datetime / event_datetimes in sync in search_blob
+    if "tags" in patch:
+        blob_json_keys["tags"] = json.dumps(patch["tags"])
+    # Keep event_datetime / event_datetimes / event_datetime_ranges in sync in search_blob
+    if "event_datetime_ranges" in patch:
+        ranges = patch["event_datetime_ranges"] or []
+        blob_json_keys["event_datetime_ranges"] = json.dumps(ranges)
     if "event_datetimes" in patch:
         dts = patch["event_datetimes"] or []
         # Serialize original ISO strings for the blob (not native datetime objects)
@@ -639,8 +634,15 @@ async def patch_event(
         if patch.get("event_datetime") == "":
             patch["event_datetime"] = None
 
+        # event_datetime_ranges → derive event_datetime + event_datetimes from ranges
+        if "event_datetime_ranges" in patch:
+            ranges = patch["event_datetime_ranges"] or []
+            starts = [r["start"] for r in ranges if r.get("start")]
+            patch["event_datetimes"] = starts if starts else None
+            patch["event_datetime"] = starts[0] if starts else None
+
         # event_datetimes takes precedence — derive event_datetime from it
-        if "event_datetimes" in patch:
+        elif "event_datetimes" in patch:
             dts = patch["event_datetimes"] or []
             patch["event_datetime"] = dts[0] if dts else None
 
@@ -658,7 +660,6 @@ async def patch_event(
                     "description",
                     "event_datetime",
                     "event_datetimes",
-                    "location",
                     "is_cancelled",
                     "is_sold_out",
                     "is_postponed",
@@ -672,12 +673,15 @@ async def patch_event(
                 if k
                 in (
                     "description_paragraphs",
-                    "genre_tags",
-                    "vibe_tags",
-                    "type_tags",
+                    "performers",
+                    "tags",
                 )
             }
-            event_json_fields = {k: v for k, v in patch.items() if k in ("embed_urls", "pricing")}
+            event_json_fields = {
+                k: v
+                for k, v in patch.items()
+                if k in ("embed_urls", "pricing", "event_datetime_ranges")
+            }
             # Fields that need SQL type casts
             event_cast_fields = {
                 "event_datetime": "::timestamptz",
@@ -685,11 +689,6 @@ async def patch_event(
             }
 
             _coerce_event_datetimes(event_scalar_fields)
-
-            # Sync event_type → type_tags so EventDetail reflects the edit
-            if "event_type" in patch and "type_tags" not in event_array_fields:
-                et = patch["event_type"]
-                event_array_fields["type_tags"] = [et] if et else []
 
             all_event_fields = {**event_scalar_fields, **event_array_fields, **event_json_fields}
             if all_event_fields:
@@ -723,8 +722,6 @@ async def patch_event(
             # Direct column updates on posters
             poster_col_mapping: dict[str, str] = {
                 "ticketing_url": "ticketing_url",
-                "atmosphere_tags": "atmosphere_tags",
-                "overall_theme": "overall_theme",
             }
             for patch_key, col in poster_col_mapping.items():
                 if patch_key in patch:
@@ -737,9 +734,8 @@ async def patch_event(
                 "title": "title",
                 "description": "description",
                 "event_datetime": "event_datetime",
-                "location": "venue_address",
+                "venue_name": "venue_name",
                 "ticketing_url": "ticketing_url",
-                "overall_theme": "overall_theme",
                 "venue_city": "venue_city",
                 "event_type": "event_type",
             }
@@ -1208,3 +1204,201 @@ async def delete_poster_media(
                 exc_info=True,
             )
     return JSONResponse(content={"status": "success"})
+
+
+# ---------------------------------------------------------------------------
+# Entity CRUD on published events
+# ---------------------------------------------------------------------------
+
+_ENTITY_PATCHABLE_COLS = frozenset({"name", "entity_type", "description", "event_role", "links"})
+
+
+async def _rebuild_entity_search_fields(conn: asyncpg.Connection, poster_id: str) -> None:
+    """Recompute search_blob artists/participants/full_text after entity mutation."""
+    rows = await conn.fetch(
+        "SELECT name, entity_type FROM entities WHERE poster_id = $1 ORDER BY sort_order",
+        UUID(poster_id),
+    )
+    blob_raw = await conn.fetchval(
+        "SELECT search_blob FROM posters WHERE poster_id = $1",
+        UUID(poster_id),
+    )
+    blob = _parse_search_blob(blob_raw, poster_id=poster_id) or {}
+
+    # Read canonical performers from events table (not search_blob)
+    event_performers = await conn.fetchval(
+        "SELECT performers FROM events WHERE poster_id = $1",
+        UUID(poster_id),
+    )
+    base_names = list(event_performers) if event_performers else []
+
+    seen = set(base_names)
+    artists = list(base_names)
+    participants = list(base_names)
+    for row in rows:
+        name = row["name"]
+        if name not in seen:
+            seen.add(name)
+            artists.append(name)
+            participants.append(name)
+
+    blob["artists"] = artists
+    blob["participants"] = participants
+    blob["full_text"] = _rebuild_full_text(blob)
+
+    await conn.execute(
+        "UPDATE posters SET search_blob = $1 WHERE poster_id = $2",
+        json.dumps(blob),
+        UUID(poster_id),
+    )
+
+
+class AddEntityRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=300)
+    entity_type: str = Field(min_length=1, max_length=100)
+    description: str | None = Field(None, max_length=2000)
+    event_role: str | None = Field(None, max_length=200)
+    links: list[EntityLink] | None = None
+
+
+class PatchEntityRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    name: str | None = Field(None, min_length=1, max_length=300)
+    entity_type: str | None = Field(None, min_length=1, max_length=100)
+    description: str | None = Field(None, max_length=2000)
+    event_role: str | None = Field(None, max_length=200)
+    links: list[EntityLink] | None = None
+
+
+@router.post("/api/events/{poster_id}/entities")
+async def add_entity(
+    poster_id: str,
+    request: AddEntityRequest,
+    user_email: str = Depends(verify_auth_token),
+) -> JSONResponse:
+    """Add an entity (person or place) to a published event."""
+    try:
+        await require_poster_owner(poster_id, user_email)
+
+        links_json = json.dumps([link.model_dump() for link in (request.links or [])])
+
+        async with db.pool.acquire() as conn, conn.transaction():
+            next_order = await conn.fetchval(
+                "SELECT COALESCE(MAX(sort_order) + 1, 0) FROM entities WHERE poster_id = $1",
+                UUID(poster_id),
+            )
+            entity_id = await conn.fetchval(
+                """INSERT INTO entities (poster_id, name, entity_type, description,
+                   event_role, links, sort_order)
+                   VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
+                   ON CONFLICT (poster_id, LOWER(TRIM(name)), entity_type) DO UPDATE
+                   SET description = EXCLUDED.description,
+                       event_role = EXCLUDED.event_role,
+                       links = EXCLUDED.links,
+                       updated_at = now()
+                   RETURNING entity_id""",
+                UUID(poster_id),
+                request.name,
+                request.entity_type,
+                request.description,
+                request.event_role,
+                links_json,
+                next_order,
+            )
+            await _rebuild_entity_search_fields(conn, poster_id)
+
+        return JSONResponse(
+            content={"status": "created", "entity_id": entity_id},
+            status_code=201,
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Failed to add entity to %s: %s", poster_id, e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to add entity") from e
+
+
+@router.patch("/api/events/{poster_id}/entities/{entity_id}")
+async def patch_entity_route(
+    poster_id: str,
+    entity_id: int,
+    request: PatchEntityRequest,
+    user_email: str = Depends(verify_auth_token),
+) -> JSONResponse:
+    """Update an entity on a published event."""
+    try:
+        await require_poster_owner(poster_id, user_email)
+
+        patch = request.model_dump(exclude_unset=True)
+        if not patch:
+            raise HTTPException(status_code=400, detail="No fields to update")
+
+        async with db.pool.acquire() as conn, conn.transaction():
+            owner = await conn.fetchval(
+                "SELECT poster_id FROM entities WHERE entity_id = $1 AND poster_id = $2",
+                entity_id,
+                UUID(poster_id),
+            )
+            if not owner:
+                raise HTTPException(status_code=404, detail="Entity not found")
+
+            sets: list[str] = []
+            params: list[Any] = []
+            idx = 1
+            for key, val in patch.items():
+                if key not in _ENTITY_PATCHABLE_COLS:
+                    continue
+                if key == "links":
+                    sets.append(f"{key} = ${idx}::jsonb")
+                    params.append(json.dumps(val or []))
+                else:
+                    sets.append(f"{key} = ${idx}")
+                    params.append(val)
+                idx += 1
+            sets.append("updated_at = now()")
+            params.extend([entity_id, UUID(poster_id)])
+
+            await conn.execute(
+                f"UPDATE entities SET {', '.join(sets)} WHERE entity_id = ${idx} AND poster_id = ${idx + 1}",
+                *params,
+            )
+            await _rebuild_entity_search_fields(conn, poster_id)
+
+        return JSONResponse(content={"status": "updated"})
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Failed to patch entity %s on %s: %s", entity_id, poster_id, e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to update entity") from e
+
+
+@router.delete("/api/events/{poster_id}/entities/{entity_id}")
+async def remove_entity(
+    poster_id: str,
+    entity_id: int,
+    user_email: str = Depends(verify_auth_token),
+) -> JSONResponse:
+    """Remove an entity from a published event."""
+    try:
+        await require_poster_owner(poster_id, user_email)
+
+        async with db.pool.acquire() as conn, conn.transaction():
+            deleted = await conn.fetchval(
+                "DELETE FROM entities WHERE entity_id = $1 AND poster_id = $2 RETURNING entity_id",
+                entity_id,
+                UUID(poster_id),
+            )
+            if not deleted:
+                raise HTTPException(status_code=404, detail="Entity not found")
+
+            await _rebuild_entity_search_fields(conn, poster_id)
+
+        return JSONResponse(content={"status": "deleted"})
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Failed to delete entity %s on %s: %s", entity_id, poster_id, e, exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to delete entity") from e

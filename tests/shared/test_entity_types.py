@@ -3,10 +3,8 @@
 import pytest
 
 from local_pulse.shared.entity_types import (
-    PERFORMER_ENTITY_TYPE_LABELS,
     UNKNOWN_ENTITY_TYPE_OVERFLOW_LABEL,
     UNKNOWN_ENTITY_TYPE_TRACKING_MAX_LABELS,
-    VENUE_ENTITY_TYPE_LABELS,
     EntityType,
     TYPE_KEYWORD_MAPPINGS,
     get_unknown_entity_type_counts,
@@ -36,21 +34,6 @@ class TestTypeKeywordMappings:
 
         duplicates = [k for k in all_keywords if all_keywords.count(k) > 1]
         assert not duplicates, f"Duplicate keywords found: {set(duplicates)}"
-
-    def test_legacy_labels_derive_from_canonical_keywords(self):
-        venue_keywords = TYPE_KEYWORD_MAPPINGS[EntityType.VENUE]
-        performer_keywords = (
-            set(TYPE_KEYWORD_MAPPINGS[EntityType.MUSICAL_PERFORMER])
-            | set(TYPE_KEYWORD_MAPPINGS[EntityType.PERFORMER])
-        )
-
-        assert VENUE_ENTITY_TYPE_LABELS == ("Venue", venue_keywords[0], venue_keywords[0].upper())
-        assert PERFORMER_ENTITY_TYPE_LABELS == ("Performer", "Musician", "DJ", "Band")
-        assert "performer" in performer_keywords
-        assert "musician" in performer_keywords
-        assert "dj" in performer_keywords
-        assert "band" in performer_keywords
-
 
 class TestEntityTypeNormalize:
     """Tests for EntityType.normalize() method."""

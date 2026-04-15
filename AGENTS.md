@@ -2,18 +2,20 @@
 
 ## Repo scope
 
-- Local Pulse is an event-poster ingestion and enrichment platform.
-- Core domains: unified public runtime (`services/public-runtime`), MCP ingest tooling (`src/local_pulse/mcp`), ingestion runtime (`src/local_pulse/ingestion`), shared Python domains (`src/local_pulse/*`), and infrastructure (`platform/infra`).
+- Local Pulse is an event-poster discovery platform. Users (or CLI agents) supply structured event JSON; there is no vision/copywriter/scraper/ABSURD enrichment pipeline.
+- Core domains: unified public runtime (`services/public-runtime`), MCP read-only tooling (`src/local_pulse/mcp`), ingestion runtime (`src/local_pulse/ingestion`), shared Python domains (`src/local_pulse/*`), and infrastructure (`platform/infra`).
 - Shared cross-app UI styles and SolidUI import entrypoints live under `libs/web/design-system` (consumed by `services/public-runtime`).
 - Canonical shared font assets live under `libs/web/design-system/assets/fonts`; runtime styles should reference that source of truth.
-- MCP is read-only; event submission goes through the `localpulse` CLI (`localpulse ingest`) which posts to `POST /api/v1/upload`.
+- MCP is read-only. Event submission goes through the `localpulse` CLI (`localpulse ingest event.json poster.jpg`) or the webapp Create-draft form. Both paths POST to `/api/drafts/{id}/publish`, which runs `PublishService` synchronously (metadata-first dedupe + insert).
 
 ## Critical guardrails
 
 - Keep this root file concise; put deep domain guidance in scoped `AGENTS.md` files and `.agents/repo-context/*`.
 - Do not hardcode location/language/event-specific business logic; keep behavior general-purpose and model-driven where needed.
+- Entity vocabulary (`entity_type`, `event_role`, performer taxonomies) is strictly free-form. Never hardcode allowlists, suggestion maps, or normalization of user-chosen classifications — pattern-matching on entity values is a bug. Validation stays structural (required fields, length limits), never semantic.
 - Dedupe is metadata-first in ingestion (`StructuredDedupeService`); do not reintroduce model-service or embedding-runtime dependencies.
-- Runtime topology is two app containers (`frontend` unified public runtime + `queue-worker`); the retained `enrichment-worker` package is not a live Railway service. Do not reintroduce dedicated ingestion/mcp services.
+- Runtime topology is **one** app container (`frontend` unified public runtime). The legacy `queue-worker` / `enrichment-worker` was decommissioned in Phase 4 of the "remove enrichment pipeline" refactor. Do not reintroduce a separate enrichment service — `PublishService` runs synchronously inside the frontend container.
+- Do not reintroduce vision/copywriter/scrapers/entity-enrichment/ABSURD code. The publish path is intentionally narrow: validate user JSON → dedupe → insert → search blob → return event URL.
 - Boundary rule: shared domain logic belongs in `src/local_pulse/*`; `services/*` should stay as runtime adapters/entrypoints.
 - MCP clients must target the production endpoint `https://localpulse.nl/mcp`; there is no staging environment. Legacy `mcp-service-*.run.app` URLs are retired.
 - Ignore unrelated working tree changes outside the current task.
@@ -39,6 +41,7 @@
 - Shared cross-app style modules: `libs/web/design-system/AGENTS.md`
 - Infra/deploy/release workflow only: `platform/infra/AGENTS.md`
 - Observability and production status: start at `.agents/skills/observability-cli/SKILL.md`; use `.agents/observability/index.md` for concise policy and `.agents/observability/provider-fallbacks.md` only when the CLI marks a section unavailable, sampled, contradictory, or too coarse.
+- CLI (`localpulse`) — usage, API targeting, auth, versioning: `packages/lp-cli/AGENTS.md`
 - Shared backend pipeline and repo-wide deep context: `.agents/repo-context/index.md`
 
 ## Canonical commands
@@ -51,8 +54,24 @@
 ## Production database
 
 - Railway service **Postgres-DMF1** (`railway connect Postgres-DMF1` or use `DATABASE_PUBLIC_URL` from its variables).
-- Contains app tables (`events`, `posters`, `enrichment_*`, `mcp_*`, `user_profiles`, etc.) and analytics rollups (`analytics_*`).
+- Contains app tables (`events`, `posters`, `mcp_*`, `user_profiles`, etc.) and analytics rollups (`analytics_*`). The legacy `enrichment_*` and `vision_analysis` tables were dropped in Phase 6 of the "remove enrichment pipeline" refactor.
 - `reviewer_feedback` table stores in-app review-mode feedback: click coordinates, element selector/text, comment, user email, page URL. Query it to see outstanding UI feedback.
+
+## Workflows
+
+### "Fresh LOC analysis"
+
+When the user asks for a **fresh LOC analysis**, run a parallel per-domain line count of all source files (excluding tests, node_modules, .venv, dist, __pycache__) and report a table with these columns: **Domain | LOC | Subdirectory breakdown**.
+
+Domains to count:
+- **Webapp**: `services/public-runtime/src/` (*.ts, *.tsx, *.css, *.html) + root config files — break down by `pages/`, `components/`, `lib/`, `hooks/`, `utils/`, `stores/`, `styles/`, `content/`, `types/`, config.
+- **Shared Backend**: `src/local_pulse/` excluding `src/local_pulse/mcp/` (*.py) — break down by `public_runtime/`, `shared/`, `ingestion/`, `pipeline/`, `integrations/`, `backend/`.
+- **Design System**: `libs/web/design-system/` (*.ts, *.tsx, *.css).
+- **CLI**: `packages/lp-cli/src/` (*.ts) — list each file.
+- **MCP**: `src/local_pulse/mcp/` (*.py).
+- **Infra**: `platform/infra/` (*.sh, *.py, Dockerfile*).
+
+Use `wc -l` via bash, launched as parallel Explore subagents (1 for frontend domains, 1 for backend domains). Report a summary table plus per-domain breakdowns. For files >300 LOC, add a one-line semantic note only if the user explicitly asks for it.
 
 ## Deep context index
 

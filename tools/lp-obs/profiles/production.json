@@ -14,7 +14,7 @@
   "railway": {
     "projectName": "local-pulse",
     "environmentName": "production",
-    "defaultServices": ["frontend", "queue-worker"],
+    "defaultServices": ["frontend"],
     "healthcheckServices": ["frontend"],
     "databaseServiceName": "Postgres-DMF1",
     "apiTokenEnv": "RAILWAY_API_TOKEN"

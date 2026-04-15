@@ -1,0 +1,79 @@
+import { stdout } from "node:process";
+
+import { hasOption, readNumberOption, readStringOption, type parseArgv } from "../lib/argv";
+import { searchCliEvents } from "../lib/cli-read-client";
+import type { SearchEventCard } from "../lib/cli-read-types";
+import type { ResolvedEnv } from "../lib/config";
+import { searchHelp } from "../help";
+
+export async function runSearch(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
+  if (hasOption(parsed, "help")) {
+    stdout.write(searchHelp());
+    return;
+  }
+
+  const query = parsed.positionals.join(" ").trim();
+  if (!query) {
+    throw new Error("Search query is required.\n  localpulse search \"amsterdam\"\n  localpulse search --help");
+  }
+
+  const jsonOutput = hasOption(parsed, "json");
+  const allEvents = hasOption(parsed, "all");
+  const dateFilter = readDateFilterOption(parsed);
+  const time_intent = allEvents ? undefined : (dateFilter ?? "upcoming");
+
+  const apiUrl = env.api_url;
+  const result = await searchCliEvents(apiUrl, {
+    query,
+    city: readStringOption(parsed, "city"),
+    time_intent,
+    timezone: readStringOption(parsed, "tz"),
+    limit: readNumberOption(parsed, "limit") ?? 10,
+    cursor: readNumberOption(parsed, "cursor") ?? 0,
+  });
+
+  if (jsonOutput) {
+    stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    return;
+  }
+
+  if (result.results.length === 0) {
+    stdout.write("No events found.\n");
+    return;
+  }
+
+  for (const card of result.results) {
+    printSearchCard(card);
+  }
+
+  if (result.next_cursor !== null) {
+    stdout.write(`\n(more results: localpulse search "${query}" --cursor ${result.next_cursor})\n`);
+  }
+}
+
+function printSearchCard(card: SearchEventCard): void {
+  const parts = [card.title ?? "Untitled"];
+  if (card.event_datetime) {
+    parts.push(card.event_datetime);
+  }
+  if (card.venue_name && card.venue_city) {
+    parts.push(`${card.venue_name}, ${card.venue_city}`);
+  } else if (card.location) {
+    parts.push(card.location);
+  }
+  stdout.write(`${parts.join(" — ")}\n`);
+  stdout.write(`  ${card.frontend_url}\n`);
+}
+
+function readDateFilterOption(
+  parsed: ReturnType<typeof parseArgv>,
+): "today" | "weekend" | "upcoming" | undefined {
+  const value = readStringOption(parsed, "date");
+  if (!value) {
+    return undefined;
+  }
+  if (value === "today" || value === "weekend" || value === "upcoming") {
+    return value;
+  }
+  throw new Error("`--date` must be `today`, `weekend`, or `upcoming`.\n  localpulse search \"amsterdam\" --date today --tz Europe/Amsterdam");
+}

@@ -1,0 +1,16 @@
+{
+  "entry": [
+    "src/index.tsx",
+    "public/sw.js",
+    "src/styles/critical-inline.css",
+    "src/test/setup.ts",
+    "src/components/solidui/**"
+  ],
+  "ignorePatterns": [
+    "src/test-utils/**"
+  ],
+  "rules": {
+    "unused-files": "error",
+    "unused-exports": "warn"
+  }
+}

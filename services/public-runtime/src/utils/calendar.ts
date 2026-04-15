@@ -90,15 +90,23 @@ const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Compute the calendar end date.  For all-day events the end is the day
- * after the last date (multi-day aware); for timed events it uses the
- * default duration.
+ * after the last date (multi-day aware); for timed events it prefers the
+ * authoritative `stop` ISO from the first event_datetime_ranges entry, and
+ * falls back to the default duration only when no stop is known.
  */
 function buildCalendarEndDate(
   startDate: Date,
   isAllDay: boolean,
   datetimes: string[] | null | undefined,
+  stopIso?: string | null,
 ): Date {
   if (!isAllDay) {
+    if (stopIso) {
+      const parsed = new Date(stopIso);
+      if (!Number.isNaN(parsed.getTime()) && parsed.getTime() > startDate.getTime()) {
+        return parsed;
+      }
+    }
     return new Date(startDate.getTime() + DEFAULT_EVENT_DURATION_HOURS * 60 * 60 * 1000);
   }
   if (datetimes && datetimes.length > 1) {
@@ -143,7 +151,13 @@ export function buildCalendarEventData(
   const url = `${EVENT_BASE_URL}${eventPath}`;
 
   const { date: startDate, isAllDay } = parseCalendarStartDate(event.event_datetime);
-  const endDate = buildCalendarEndDate(startDate, isAllDay, event.event_datetimes);
+  const firstRangeStop = detail?.event.event_datetime_ranges?.[0]?.stop ?? null;
+  const endDate = buildCalendarEndDate(
+    startDate,
+    isAllDay,
+    event.event_datetimes,
+    firstRangeStop,
+  );
   const location = buildCalendarLocation(event, detail);
 
   // Build rich description

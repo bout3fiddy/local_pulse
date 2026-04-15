@@ -4,7 +4,7 @@ version = "3.0.0"
 description = "Simple, database-free event poster analysis module using OpenRouter and Replicate APIs"
 readme = "README.md"
 license = "MIT"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [
     { name = "Local Pulse Team", email = "team@localpulse.ai" }
 ]
@@ -14,7 +14,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
@@ -39,11 +38,9 @@ dependencies = [
     # Vision/image processing
     "numpy>=1.24.3",
     "pillow>=12.1.1",
-    # QR code reading
-    # Scraping & parsing
-    "beautifulsoup4>=4.12.0",
-    "bleach>=6.0.0",
-    # Enrichment APIs
+    # Semantic search embeddings (host runtime matches frontend container)
+    "onnxruntime>=1.17.0,<2.0.0",
+    "tokenizers>=0.15.0,<1.0.0",
     # Utilities
     "python-dotenv>=1.0.0",
     "python-dateutil>=2.8.2",
@@ -56,7 +53,6 @@ dependencies = [
     "sentry-sdk[fastapi]>=2.48.0",
     "aiofiles>=25.1.0",
     "tinycss2>=1.5.1",
-    "absurd-sdk==0.0.1",
 ]
 
 [dependency-groups]
@@ -213,7 +209,7 @@ ignore_names = ["_*", "test_*", "setUp", "tearDown", "kwargs"]
 
 # MyPy configuration
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 exclude = "(^\\.devcontainer/)"
 check_untyped_defs = true
 disallow_any_generics = true

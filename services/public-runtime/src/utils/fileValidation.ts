@@ -6,7 +6,7 @@ export const MAX_VIDEO_FILE_SIZE_MB = 50;
 export const MAX_IMAGE_FILE_SIZE_BYTES = MAX_IMAGE_FILE_SIZE_MB * 1024 * 1024;
 const MAX_VIDEO_FILE_SIZE_BYTES = MAX_VIDEO_FILE_SIZE_MB * 1024 * 1024;
 export const MAX_MEDIA_FILES = 3;
-export const MAX_VIDEO_FILES = 1;
+const MAX_VIDEO_FILES = 1;
 export const ACCEPTED_TYPES_STRING = ACCEPTED_MEDIA_TYPES.join(',');
 
 export type MediaType = 'image' | 'video';

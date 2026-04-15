@@ -34,7 +34,6 @@ class ProcessingResult:
     processing_time: float = 0.0
     event_title: str | None = None
     venue_name: str | None = None
-    vision_completed: bool = False
     message: str = ""
 
 
@@ -82,5 +81,4 @@ class UploadResult:
     is_duplicate: bool = False
     duplicate_similarity: float | None = None
     processing_time: float = 0.0
-    vision_completed: bool = False
     message: str = ""

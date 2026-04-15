@@ -1,6 +1,7 @@
 import type { Draft } from '@/lib/api/drafts';
 import type { UserPoster } from '@/lib/api/events';
 import { formatShortDate } from '@/utils/date';
+import { decodeHtmlEntities } from '@/utils/event';
 
 export type PublishFilter = 'all' | 'drafts' | 'processing' | 'published' | 'failed';
 
@@ -33,13 +34,12 @@ export type PublishItem = PublishItemDraft | PublishItemPublished;
 
 export function draftToStatus(draft: Draft): PublishItemStatus {
   switch (draft.status) {
-    case 'uploading':
     case 'processing':
       return 'processing';
     case 'failed':
       return 'failed';
+    case 'uploading':
     case 'ready':
-      return 'draft';
     default:
       return 'draft';
   }
@@ -74,7 +74,7 @@ const PROCESSING_MESSAGES = [
 
 function draftStatusText(draft: Draft): string | null {
   if (draft.status === 'failed') return draft.error_message ?? 'Enrichment failed';
-  if (draft.status === 'processing' || draft.status === 'uploading') {
+  if (draft.status === 'processing') {
     // Pick a deterministic message based on draft id to avoid all cards showing the same text
     const hash = draft.id.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0);
     return PROCESSING_MESSAGES[hash % PROCESSING_MESSAGES.length];
@@ -90,7 +90,8 @@ function draftTimeText(draft: Draft): string {
 
 export function draftToPublishItem(draft: Draft): PublishItemDraft {
   const metadata = draft.metadata as Record<string, unknown> | null | undefined;
-  const title = (metadata?.title as string) ?? (metadata?.event_title as string) ?? null;
+  const rawTitle = (metadata?.title as string) ?? (metadata?.event_title as string) ?? null;
+  const title = rawTitle ? decodeHtmlEntities(rawTitle) : null;
   const posterUrl = (metadata?.poster_url as string) ?? null;
   const posterId = (metadata?.poster_id as string) ?? null;
 
@@ -109,7 +110,7 @@ export function draftToPublishItem(draft: Draft): PublishItemDraft {
 
 export function posterToPublishItem(poster: UserPoster): PublishItemPublished {
   const parts: string[] = [];
-  if (poster.venue_name) parts.push(poster.venue_name);
+  if (poster.venue_name) parts.push(decodeHtmlEntities(poster.venue_name));
   if (poster.event_date) {
     const formatted = formatShortDate(poster.event_date);
     if (formatted) parts.push(formatted);
@@ -119,7 +120,7 @@ export function posterToPublishItem(poster: UserPoster): PublishItemPublished {
     kind: 'published',
     id: poster.poster_id,
     status: 'published',
-    title: poster.title,
+    title: poster.title ? decodeHtmlEntities(poster.title) : null,
     statusText: parts.length > 0 ? parts.join(' \u00b7 ') : null,
     timeText: '',
     posterUrl: poster.poster_url,

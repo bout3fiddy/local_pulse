@@ -14,7 +14,6 @@ import httpx
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, ValidationError
 
 from local_pulse.integrations.extractors.base import APIRequestError, BaseAPIExtractor
-from local_pulse.pipeline.metrics.cost_calculator_core import APIProvider
 from local_pulse.pipeline.venues.venue_data_builder import normalize_place_to_venue_summary
 from local_pulse.shared.http_client import async_http_client
 from local_pulse.shared.settings import settings
@@ -75,7 +74,7 @@ class GooglePlacesAutocompleteExtractor(BaseAPIExtractor):
         timeout: float = GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS,
         api_url: str | None = None,
     ) -> None:
-        super().__init__(provider=APIProvider.GOOGLE_PLACES, timeout=timeout)
+        super().__init__(provider="google_places", timeout=timeout)
         self.api_key = api_key or settings.google_places_api_key
         self.api_url = api_url or settings.google_places_autocomplete_api_url
         self._validate_config()
@@ -114,7 +113,7 @@ class GooglePlacesAutocompleteExtractor(BaseAPIExtractor):
                 "displayName": {"text": name} if name else None,
                 "formattedAddress": address,
             },
-            provider=self.provider.value,
+            provider=self.provider,
         )
 
     def _parse_predictions(self, payload: AutocompleteResponsePayload) -> list[dict[str, Any]]:
@@ -129,9 +128,6 @@ class GooglePlacesAutocompleteExtractor(BaseAPIExtractor):
         query: str,
         max_results: int | None = None,
         field_mask: str = DEFAULT_FIELD_MASK,
-        poster_id: str | None = None,
-        run_id: str | None = None,
-        stage: str | None = None,
     ) -> list[dict[str, Any]]:
         """
         Fetch autocomplete predictions for a query.
@@ -148,19 +144,11 @@ class GooglePlacesAutocompleteExtractor(BaseAPIExtractor):
         payload = self._build_payload(query)
 
         try:
-            with self._cost_tracking_context(
-                operation="autocomplete",
-                cost_calculator=self.cost_tracker.calculate_google_places_cost,
-                api_calls=1,
-                poster_id=poster_id,
-                run_id=run_id,
-                stage=stage,
-            ):
-                headers = self._build_headers(field_mask)
-                async with async_http_client(timeout=self.timeout) as client:
-                    response = await client.post(self.api_url, headers=headers, json=payload)
-                    response.raise_for_status()
-                    data = response.json()
+            headers = self._build_headers(field_mask)
+            async with async_http_client(timeout=self.timeout) as client:
+                response = await client.post(self.api_url, headers=headers, json=payload)
+                response.raise_for_status()
+                data = response.json()
 
             try:
                 validated = AutocompleteResponsePayload.model_validate(data)

@@ -3,8 +3,8 @@
 import json
 import os
 from datetime import datetime
-from uuid import UUID
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import UUID
 
 import pytest
 from fastapi import HTTPException
@@ -17,6 +17,8 @@ from local_pulse.public_runtime.api.edit_routes import (
     PatchEventRequest,
     PosterMediaSyncItem,
     PosterMediaSyncRequest,
+    _build_search_blob_patches,
+    _rebuild_full_text,
     can_edit_poster,
     delete_poster,
     delete_poster_media,
@@ -95,12 +97,14 @@ def _build_edit_pool() -> tuple[MagicMock, MagicMock]:
 
 @pytest.mark.asyncio
 async def test_require_poster_owner_blocks_non_owner() -> None:
-    with patch(
-        "local_pulse.public_runtime.api.edit_routes.db.verify_poster_ownership",
-        new=AsyncMock(return_value=False),
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.verify_poster_ownership",
+            new=AsyncMock(return_value=False),
+        ),
+        pytest.raises(HTTPException) as exc_info,
     ):
-        with pytest.raises(HTTPException) as exc_info:
-            await require_poster_owner("poster-1", "user@example.com")
+        await require_poster_owner("poster-1", "user@example.com")
 
     assert exc_info.value.status_code == 403
 
@@ -116,12 +120,14 @@ async def test_require_poster_owner_allows_owner() -> None:
 
 @pytest.mark.asyncio
 async def test_can_edit_poster_returns_generic_error_on_failure() -> None:
-    with patch(
-        "local_pulse.public_runtime.api.edit_routes.db.verify_poster_ownership",
-        new=AsyncMock(side_effect=RuntimeError("boom")),
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.verify_poster_ownership",
+            new=AsyncMock(side_effect=RuntimeError("boom")),
+        ),
+        pytest.raises(HTTPException) as exc_info,
     ):
-        with pytest.raises(HTTPException) as exc_info:
-            await can_edit_poster("poster-1", user_email="user@example.com")
+        await can_edit_poster("poster-1", user_email="user@example.com")
 
     assert exc_info.value.status_code == 500
     assert exc_info.value.detail == "Failed to check edit permission"
@@ -180,7 +186,10 @@ async def test_get_my_posters_uses_event_datetimes_when_event_datetime_missing()
 
     with (
         patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
-        patch("local_pulse.public_runtime.api.edit_routes.db.get_poster_url", return_value="/poster.jpg"),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_url",
+            return_value="/poster.jpg",
+        ),
     ):
         response = await get_my_posters(user_email="user@example.com")
 
@@ -205,7 +214,10 @@ async def test_get_my_posters_includes_published_flag() -> None:
 
     with (
         patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
-        patch("local_pulse.public_runtime.api.edit_routes.db.get_poster_url", return_value="/poster.jpg"),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_url",
+            return_value="/poster.jpg",
+        ),
     ):
         response = await get_my_posters(user_email="user@example.com")
 
@@ -255,15 +267,17 @@ async def test_get_poster_status_returns_failed_reason() -> None:
 
 @pytest.mark.asyncio
 async def test_delete_poster_returns_generic_error_on_failure() -> None:
-    with patch(
-        "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
-        new=AsyncMock(side_effect=RuntimeError("boom")),
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(side_effect=RuntimeError("boom")),
+        ),
+        pytest.raises(HTTPException) as exc_info,
     ):
-        with pytest.raises(HTTPException) as exc_info:
-            await delete_poster(
-                UUID("00000000-0000-0000-0000-000000000000"),
-                user_email="user@example.com",
-            )
+        await delete_poster(
+            UUID("00000000-0000-0000-0000-000000000000"),
+            user_email="user@example.com",
+        )
 
     assert exc_info.value.status_code == 500
     assert exc_info.value.detail == "Failed to delete poster"
@@ -306,7 +320,10 @@ async def test_get_my_posters_handles_invalid_search_blob_json() -> None:
 
     with (
         patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
-        patch("local_pulse.public_runtime.api.edit_routes.db.get_poster_url", return_value="/poster.jpg"),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_url",
+            return_value="/poster.jpg",
+        ),
     ):
         response = await get_my_posters(user_email=USER_EMAIL)
 
@@ -357,12 +374,14 @@ async def test_get_poster_status_blocks_non_owner() -> None:
 async def test_delete_poster_returns_not_found() -> None:
     poster_uuid = UUID(POSTER_ID)
 
-    with patch(
-        "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
-        new=AsyncMock(return_value=None),
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value=None),
+        ),
+        pytest.raises(HTTPException) as exc_info,
     ):
-        with pytest.raises(HTTPException) as exc_info:
-            await delete_poster(poster_uuid, user_email=USER_EMAIL)
+        await delete_poster(poster_uuid, user_email=USER_EMAIL)
 
     assert exc_info.value.status_code == 404
 
@@ -376,12 +395,14 @@ async def test_delete_poster_blocks_non_owner() -> None:
         "file_path": None,
     }
 
-    with patch(
-        "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
-        new=AsyncMock(return_value=metadata),
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value=metadata),
+        ),
+        pytest.raises(HTTPException) as exc_info,
     ):
-        with pytest.raises(HTTPException) as exc_info:
-            await delete_poster(poster_uuid, user_email=USER_EMAIL)
+        await delete_poster(poster_uuid, user_email=USER_EMAIL)
 
     assert exc_info.value.status_code == 403
 
@@ -395,12 +416,14 @@ async def test_delete_poster_rejects_unpublished_status() -> None:
         "file_path": None,
     }
 
-    with patch(
-        "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
-        new=AsyncMock(return_value=metadata),
+    with (
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value=metadata),
+        ),
+        pytest.raises(HTTPException) as exc_info,
     ):
-        with pytest.raises(HTTPException) as exc_info:
-            await delete_poster(poster_uuid, user_email=USER_EMAIL)
+        await delete_poster(poster_uuid, user_email=USER_EMAIL)
 
     assert exc_info.value.status_code == 409
 
@@ -425,7 +448,10 @@ async def test_delete_poster_deletes_file_and_record() -> None:
             "local_pulse.public_runtime.api.edit_routes.db.delete_poster",
             new=AsyncMock(return_value=True),
         ),
-        patch("local_pulse.ingestion.core.storage_registry.get_storage_backend", return_value=storage_backend),
+        patch(
+            "local_pulse.ingestion.core.storage_registry.get_storage_backend",
+            return_value=storage_backend,
+        ),
     ):
         response = await delete_poster(poster_uuid, user_email=USER_EMAIL)
 
@@ -456,7 +482,10 @@ async def test_delete_poster_marks_cleanup_failed_when_primary_file_delete_retur
             new=AsyncMock(return_value=True),
         ),
         patch("local_pulse.public_runtime.api.edit_routes.db.pool", media_pool),
-        patch("local_pulse.ingestion.core.storage_registry.get_storage_backend", return_value=storage_backend),
+        patch(
+            "local_pulse.ingestion.core.storage_registry.get_storage_backend",
+            return_value=storage_backend,
+        ),
     ):
         response = await delete_poster(poster_uuid, user_email=USER_EMAIL)
 
@@ -489,7 +518,10 @@ async def test_delete_poster_marks_cleanup_failed_when_media_delete_returns_fals
             new=AsyncMock(return_value=True),
         ),
         patch("local_pulse.public_runtime.api.edit_routes.db.pool", media_pool),
-        patch("local_pulse.ingestion.core.storage_registry.get_storage_backend", return_value=storage_backend),
+        patch(
+            "local_pulse.ingestion.core.storage_registry.get_storage_backend",
+            return_value=storage_backend,
+        ),
     ):
         response = await delete_poster(poster_uuid, user_email=USER_EMAIL)
 
@@ -518,7 +550,10 @@ async def test_delete_poster_raises_when_delete_fails() -> None:
             "local_pulse.public_runtime.api.edit_routes.db.delete_poster",
             new=AsyncMock(return_value=False),
         ),
-        patch("local_pulse.ingestion.core.storage_registry.get_storage_backend", return_value=storage_backend),
+        patch(
+            "local_pulse.ingestion.core.storage_registry.get_storage_backend",
+            return_value=storage_backend,
+        ),
     ):
         with pytest.raises(HTTPException) as exc_info:
             await delete_poster(poster_uuid, user_email=USER_EMAIL)
@@ -572,19 +607,9 @@ async def test_patch_event_applies_title_update() -> None:
     mock_detail.poster = MagicMock(
         poster_id=POSTER_ID,
         status="compiled",
-        poster_text=None,
-        overall_theme=None,
-        visual_style=None,
-        atmosphere=None,
-        atmosphere_tags=None,
-        target_audience=None,
-        audience_tags=None,
-        website_url=None,
-        website_source=None,
+        tags=None,
         user_provided_urls=None,
         ticketing_url=None,
-        vision_status=None,
-        vision_completed_at=None,
         enriched_at=None,
         uploaded_by=None,
     )
@@ -595,7 +620,6 @@ async def test_patch_event_applies_title_update() -> None:
         schedule=None,
         event_datetime=None,
         event_datetimes=None,
-        location=None,
         performers=None,
         pricing=None,
         event_page_url=None,
@@ -607,12 +631,12 @@ async def test_patch_event_applies_title_update() -> None:
         is_multi_day=False,
         is_series_instance=False,
         series_name=None,
+        event_type=None,
         description_paragraphs=None,
-        genre_tags=None,
-        vibe_tags=None,
-        type_tags=None,
+        tags=None,
         lineup_text=None,
         embed_urls=None,
+        event_datetime_ranges=None,
     )
     mock_detail.performers = []
     mock_detail.venue = None
@@ -664,22 +688,38 @@ async def test_patch_event_datetime_uses_timestamptz_cast() -> None:
 
     mock_detail = MagicMock()
     mock_detail.poster = MagicMock(
-        poster_id=POSTER_ID, status="compiled",
-        poster_text=None, overall_theme=None, visual_style=None, atmosphere=None,
-        atmosphere_tags=None, target_audience=None, audience_tags=None,
-        website_url=None, website_source=None, user_provided_urls=None,
-        ticketing_url=None, vision_status=None, vision_completed_at=None,
-        enriched_at=None, uploaded_by=None,
+        poster_id=POSTER_ID,
+        status="compiled",
+        tags=None,
+        user_provided_urls=None,
+        ticketing_url=None,
+        enriched_at=None,
+        uploaded_by=None,
     )
     mock_detail.event = MagicMock(
-        event_id=POSTER_ID, title="Test", description=None, schedule=None,
-        event_datetime=datetime(2026, 8, 30, 12, 0), event_datetimes=None,
-        location=None, performers=None, pricing=None, event_page_url=None,
-        is_recurring=False, recurrence_pattern=None, is_cancelled=False,
-        is_sold_out=False, is_postponed=False, is_multi_day=False,
-        is_series_instance=False, series_name=None, description_paragraphs=None,
-        genre_tags=None, vibe_tags=None, type_tags=None, lineup_text=None,
+        event_id=POSTER_ID,
+        title="Test",
+        description=None,
+        schedule=None,
+        event_datetime=datetime(2026, 8, 30, 12, 0),
+        event_datetimes=None,
+        performers=None,
+        pricing=None,
+        event_page_url=None,
+        is_recurring=False,
+        recurrence_pattern=None,
+        is_cancelled=False,
+        is_sold_out=False,
+        is_postponed=False,
+        is_multi_day=False,
+        is_series_instance=False,
+        series_name=None,
+        event_type=None,
+        description_paragraphs=None,
+        tags=None,
+        lineup_text=None,
         embed_urls=None,
+        event_datetime_ranges=None,
     )
     mock_detail.performers = []
     mock_detail.venue = None
@@ -691,9 +731,15 @@ async def test_patch_event_datetime_uses_timestamptz_cast() -> None:
 
     with (
         patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
-        patch("local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata", new=AsyncMock(return_value={"status": STATUS_COMPILED})),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value={"status": STATUS_COMPILED}),
+        ),
         patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
-        patch("local_pulse.public_runtime.api.edit_routes.db.get_event_detail", new=AsyncMock(return_value=mock_detail)),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.get_event_detail",
+            new=AsyncMock(return_value=mock_detail),
+        ),
     ):
         response = await patch_event(POSTER_ID, request, user_email=USER_EMAIL)
 
@@ -713,22 +759,38 @@ async def test_patch_event_description_paragraphs() -> None:
 
     mock_detail = MagicMock()
     mock_detail.poster = MagicMock(
-        poster_id=POSTER_ID, status="compiled",
-        poster_text=None, overall_theme=None, visual_style=None, atmosphere=None,
-        atmosphere_tags=None, target_audience=None, audience_tags=None,
-        website_url=None, website_source=None, user_provided_urls=None,
-        ticketing_url=None, vision_status=None, vision_completed_at=None,
-        enriched_at=None, uploaded_by=None,
+        poster_id=POSTER_ID,
+        status="compiled",
+        tags=None,
+        user_provided_urls=None,
+        ticketing_url=None,
+        enriched_at=None,
+        uploaded_by=None,
     )
     mock_detail.event = MagicMock(
-        event_id=POSTER_ID, title="Test", description=None, schedule=None,
-        event_datetime=None, event_datetimes=None, location=None, performers=None,
-        pricing=None, event_page_url=None, is_recurring=False, recurrence_pattern=None,
-        is_cancelled=False, is_sold_out=False, is_postponed=False, is_multi_day=False,
-        is_series_instance=False, series_name=None,
+        event_id=POSTER_ID,
+        title="Test",
+        description=None,
+        schedule=None,
+        event_datetime=None,
+        event_datetimes=None,
+        performers=None,
+        pricing=None,
+        event_page_url=None,
+        is_recurring=False,
+        recurrence_pattern=None,
+        is_cancelled=False,
+        is_sold_out=False,
+        is_postponed=False,
+        is_multi_day=False,
+        is_series_instance=False,
+        series_name=None,
         description_paragraphs=["Para 1", "Para 2"],
-        genre_tags=None, vibe_tags=None, type_tags=None, lineup_text=None,
+        event_type=None,
+        tags=None,
+        lineup_text=None,
         embed_urls=None,
+        event_datetime_ranges=None,
     )
     mock_detail.performers = []
     mock_detail.venue = None
@@ -740,9 +802,15 @@ async def test_patch_event_description_paragraphs() -> None:
 
     with (
         patch("local_pulse.public_runtime.api.edit_routes.require_poster_owner", new=AsyncMock()),
-        patch("local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata", new=AsyncMock(return_value={"status": STATUS_COMPILED})),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.get_poster_metadata",
+            new=AsyncMock(return_value={"status": STATUS_COMPILED}),
+        ),
         patch("local_pulse.public_runtime.api.edit_routes.db.pool", pool),
-        patch("local_pulse.public_runtime.api.edit_routes.db.get_event_detail", new=AsyncMock(return_value=mock_detail)),
+        patch(
+            "local_pulse.public_runtime.api.edit_routes.db.get_event_detail",
+            new=AsyncMock(return_value=mock_detail),
+        ),
     ):
         response = await patch_event(POSTER_ID, request, user_email=USER_EMAIL)
 
@@ -798,9 +866,10 @@ def test_patch_event_request_rejects_invalid_event_datetime() -> None:
 
 
 @pytest.mark.asyncio
-async def test_patch_event_updates_overall_theme_only_on_posters_table() -> None:
+async def test_patch_event_tags_updates_events_and_search_blob() -> None:
+    """Tags should be written to the events table as an array field and to search_blob."""
     conn, pool = _build_edit_pool()
-    request = PatchEventRequest(overall_theme="Industrial")
+    request = PatchEventRequest(tags=["electronic", "dance"])
 
     with (
         patch(
@@ -820,8 +889,10 @@ async def test_patch_event_updates_overall_theme_only_on_posters_table() -> None
         await patch_event(POSTER_ID, request, user_email=USER_EMAIL)
 
     executed_queries = [call.args[0] for call in conn.execute.await_args_list]
-    assert not any("UPDATE events SET overall_theme" in query for query in executed_queries)
-    assert any("UPDATE posters SET" in query for query in executed_queries)
+    # tags goes to the events table as an array field
+    assert any("UPDATE events SET tags" in query for query in executed_queries)
+    # tags also goes to search_blob
+    assert any("jsonb_set" in query for query in executed_queries)
 
 
 # ---- Published-poster media mutation tests ----
@@ -1054,7 +1125,9 @@ async def test_upload_poster_media_cleans_up_uploaded_object_after_insert_failur
             delete_storage_object_mock,
         ),
         patch.object(
-            __import__("local_pulse.public_runtime.api.edit_routes", fromlist=["shared_settings"]).shared_settings,
+            __import__(
+                "local_pulse.public_runtime.api.edit_routes", fromlist=["shared_settings"]
+            ).shared_settings,
             "local_mode",
             False,
         ),
@@ -1076,7 +1149,9 @@ async def test_upload_poster_media_cleans_up_uploaded_object_after_insert_failur
 @pytest.mark.asyncio
 async def test_replace_poster_media_updates_row_without_deleting_first() -> None:
     media_id = UUID("00000000-0000-0000-0000-000000000012")
-    module = __import__("local_pulse.public_runtime.api.edit_routes", fromlist=["POSTER_MEDIA_BUCKET"])
+    module = __import__(
+        "local_pulse.public_runtime.api.edit_routes", fromlist=["POSTER_MEDIA_BUCKET"]
+    )
     conn = MagicMock()
     conn.execute = AsyncMock()
     conn.fetchrow = AsyncMock(
@@ -1134,7 +1209,9 @@ async def test_replace_poster_media_updates_row_without_deleting_first() -> None
             delete_storage_object_mock,
         ),
         patch.object(
-            __import__("local_pulse.public_runtime.api.edit_routes", fromlist=["shared_settings"]).shared_settings,
+            __import__(
+                "local_pulse.public_runtime.api.edit_routes", fromlist=["shared_settings"]
+            ).shared_settings,
             "local_mode",
             False,
         ),
@@ -1153,7 +1230,9 @@ async def test_replace_poster_media_updates_row_without_deleting_first() -> None
     assert payload["id"] == str(media_id)
     upload_storage_object_mock.assert_awaited_once()
     delete_storage_object_mock.assert_any_await(module.POSTER_MEDIA_BUCKET, "media/original.jpg")
-    delete_storage_object_mock.assert_any_await(module.POSTER_MEDIA_BUCKET, "media/original-preview.jpg")
+    delete_storage_object_mock.assert_any_await(
+        module.POSTER_MEDIA_BUCKET, "media/original-preview.jpg"
+    )
     assert delete_storage_object_mock.await_count == 2
 
 
@@ -1205,12 +1284,16 @@ async def test_replace_poster_media_rejects_video_quota_overflow() -> None:
             delete_storage_object_mock,
         ),
         patch.object(
-            __import__("local_pulse.public_runtime.api.edit_routes", fromlist=["shared_settings"]).shared_settings,
+            __import__(
+                "local_pulse.public_runtime.api.edit_routes", fromlist=["shared_settings"]
+            ).shared_settings,
             "local_mode",
             False,
         ),
         patch.object(
-            __import__("local_pulse.public_runtime.api.edit_routes", fromlist=["MAX_POSTER_VIDEO_FILES"]),
+            __import__(
+                "local_pulse.public_runtime.api.edit_routes", fromlist=["MAX_POSTER_VIDEO_FILES"]
+            ),
             "MAX_POSTER_VIDEO_FILES",
             1,
         ),
@@ -1270,7 +1353,9 @@ async def test_replace_poster_media_cleans_up_new_upload_when_target_missing() -
             delete_storage_object_mock,
         ),
         patch.object(
-            __import__("local_pulse.public_runtime.api.edit_routes", fromlist=["shared_settings"]).shared_settings,
+            __import__(
+                "local_pulse.public_runtime.api.edit_routes", fromlist=["shared_settings"]
+            ).shared_settings,
             "local_mode",
             False,
         ),
@@ -1288,3 +1373,126 @@ async def test_replace_poster_media_cleans_up_new_upload_when_target_missing() -
 
     assert exc_info.value.status_code == 404
     delete_storage_object_mock.assert_awaited_once()
+
+
+# ---- Dropped-field and tags rename regression tests ----
+
+
+def test_patch_event_request_does_not_accept_location() -> None:
+    """location was dropped from PatchEventRequest; verify it is silently ignored."""
+    req = PatchEventRequest.model_validate({"location": "Club XYZ", "title": "T"})
+    dump = req.model_dump(exclude_unset=True)
+    assert "location" not in dump
+
+
+def test_patch_event_request_does_not_accept_atmosphere_tags() -> None:
+    req = PatchEventRequest.model_validate({"atmosphere_tags": ["dark"], "title": "T"})
+    dump = req.model_dump(exclude_unset=True)
+    assert "atmosphere_tags" not in dump
+
+
+def test_patch_event_request_does_not_accept_overall_theme() -> None:
+    req = PatchEventRequest.model_validate({"overall_theme": "Industrial", "title": "T"})
+    dump = req.model_dump(exclude_unset=True)
+    assert "overall_theme" not in dump
+
+
+def test_patch_event_request_does_not_accept_genre_tags() -> None:
+    req = PatchEventRequest.model_validate({"genre_tags": ["techno"], "title": "T"})
+    dump = req.model_dump(exclude_unset=True)
+    assert "genre_tags" not in dump
+
+
+def test_patch_event_request_does_not_accept_vibe_tags() -> None:
+    req = PatchEventRequest.model_validate({"vibe_tags": ["underground"], "title": "T"})
+    dump = req.model_dump(exclude_unset=True)
+    assert "vibe_tags" not in dump
+
+
+def test_patch_event_request_does_not_accept_type_tags() -> None:
+    req = PatchEventRequest.model_validate({"type_tags": ["party"], "title": "T"})
+    dump = req.model_dump(exclude_unset=True)
+    assert "type_tags" not in dump
+
+
+def test_patch_event_request_accepts_tags() -> None:
+    req = PatchEventRequest(tags=["electronic", "dance"])
+    dump = req.model_dump(exclude_unset=True)
+    assert dump["tags"] == ["electronic", "dance"]
+
+
+def test_rebuild_full_text_uses_tags_not_old_tag_fields() -> None:
+    blob = {
+        "title": "Party",
+        "tags": ["electronic", "dance"],
+        # Legacy fields that might linger in existing blobs
+        "genre_tags": ["techno"],
+        "atmosphere_tags": ["dark"],
+        "vibe_tags": ["underground"],
+        "type_tags": ["club"],
+    }
+    result = _rebuild_full_text(blob)
+    assert "electronic" in result
+    assert "dance" in result
+    # Legacy tag lists should NOT be included in full text any more
+    assert "techno" not in result
+    assert "dark" not in result
+    assert "underground" not in result
+    assert "club" not in result
+
+
+def test_rebuild_full_text_handles_empty_tags() -> None:
+    blob = {"title": "Quiet Event", "tags": []}
+    result = _rebuild_full_text(blob)
+    assert result == "Quiet Event"
+
+
+def test_build_search_blob_patches_includes_tags() -> None:
+    patch_dict = {"tags": ["jazz", "live"]}
+    result = _build_search_blob_patches(patch_dict, {})
+    assert "tags" in result
+    assert json.loads(result["tags"]) == ["jazz", "live"]
+
+
+def test_build_search_blob_patches_omits_dropped_tag_fields() -> None:
+    """Ensure atmosphere_tags, genre_tags, vibe_tags, type_tags are NOT written to blob."""
+    patch_dict = {
+        "atmosphere_tags": ["dark"],
+        "genre_tags": ["techno"],
+        "vibe_tags": ["underground"],
+        "type_tags": ["club"],
+    }
+    result = _build_search_blob_patches(patch_dict, {})
+    assert "atmosphere_tags" not in result
+    assert "genre_tags" not in result
+    assert "vibe_tags" not in result
+    assert "type_tags" not in result
+
+
+def test_build_search_blob_patches_no_event_type_to_type_tags_sync() -> None:
+    """event_type should no longer auto-sync to type_tags in search_blob."""
+    patch_dict = {"event_type": "concert"}
+    blob_str_mapping = {"event_type": "event_type"}
+    result = _build_search_blob_patches(patch_dict, blob_str_mapping)
+    assert "type_tags" not in result
+    assert "event_type" in result
+
+
+def test_build_search_blob_patches_syncs_event_datetime_ranges() -> None:
+    """event_datetime_ranges in the patch gets mirrored into search_blob."""
+    ranges = [
+        {"start": "2026-05-23T23:00:00+00:00", "stop": "2026-05-24T06:00:00+00:00"},
+        {"start": "2026-05-24T23:00:00+00:00", "stop": None},
+    ]
+    patch_dict = {"event_datetime_ranges": ranges}
+    result = _build_search_blob_patches(patch_dict, {})
+    assert "event_datetime_ranges" in result
+    assert json.loads(result["event_datetime_ranges"]) == ranges
+
+
+def test_build_search_blob_patches_empty_ranges_clears_blob_field() -> None:
+    """Empty ranges patch writes an empty array into the blob (not a missing key)."""
+    patch_dict: dict[str, object] = {"event_datetime_ranges": []}
+    result = _build_search_blob_patches(patch_dict, {})
+    assert "event_datetime_ranges" in result
+    assert json.loads(result["event_datetime_ranges"]) == []

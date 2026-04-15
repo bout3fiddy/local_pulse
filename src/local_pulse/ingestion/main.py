@@ -2,7 +2,9 @@
 Ingestion API Service
 
 Purpose:
-    FastAPI service exposing poster ingestion pipeline via REST API.
+    FastAPI service for the drafts/publish pipeline and legacy CLI polling.
+    The upload endpoint is permanently retired (410 Gone); new event creation
+    goes through the drafts API backed by PublishService.
 
 Usage:
     Local development:
@@ -50,7 +52,7 @@ async def lifespan(_app: FastAPI):
 # Create FastAPI app with Sentry and CORS
 app = create_app(
     title="Local Pulse Ingestion API",
-    description="Poster ingestion service with structured metadata deduplication. Provides /upload endpoint for authenticated poster uploads.",
+    description="Ingestion service for the drafts/publish pipeline, CLI token verification, and legacy run-status polling.",
     version=__version__,
     service_name="ingestion-api",
     enable_cors=True,
@@ -79,7 +81,7 @@ async def root() -> dict[str, object]:
         "service": "Local Pulse Ingestion API",
         "version": __version__,
         "endpoints": {
-            "upload": "POST /api/v1/upload - Stage 1 pipeline (structured dedupe)",
             "health": "GET /api/v1/health",
+            "token_verify": "GET /api/v1/token/verify",
         },
     }

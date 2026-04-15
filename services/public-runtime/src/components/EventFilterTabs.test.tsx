@@ -279,6 +279,54 @@ describe('EventFilterTabs', () => {
     const tabs = screen.getAllByRole('tab');
     expect(tabs).toHaveLength(3); // "All" + "Past Events" + "Weekends"
   });
+
+    it('renders an overflow chip for an activeTab that is not in the top-N event type tabs', () => {
+      const onTabChange = vi.fn();
+      render(() => (
+        <EventFilterTabs
+          activeTab="storytelling"
+          onTabChange={onTabChange}
+          eventTypeTabs={eventTypeTabs}
+        />
+      ));
+
+      const storytellingTab = screen.getByRole('tab', { name: /storytelling/i });
+      const allTab = screen.getByRole('tab', { name: /all/i });
+
+      expect(storytellingTab).toHaveAttribute('aria-selected', 'true');
+      expect(storytellingTab.className).toContain('event-filter-tab--active');
+      expect(allTab).toHaveAttribute('aria-selected', 'false');
+      expect(allTab.className).not.toContain('event-filter-tab--active');
+    });
+
+    it('does not add a duplicate overflow chip when activeTab is already in eventTypeTabs', () => {
+      const onTabChange = vi.fn();
+      render(() => (
+        <EventFilterTabs
+          activeTab="dj_set"
+          onTabChange={onTabChange}
+          eventTypeTabs={eventTypeTabs}
+        />
+      ));
+
+      const djSetTabs = screen.getAllByRole('tab', { name: 'DJ Set' });
+      expect(djSetTabs).toHaveLength(1);
+    });
+
+    it('does not add an overflow chip for special tabs (all/past/weekend/likes)', () => {
+      const onTabChange = vi.fn();
+      render(() => (
+        <EventFilterTabs
+          activeTab={PAST_EVENTS_TAB}
+          onTabChange={onTabChange}
+          eventTypeTabs={eventTypeTabs}
+        />
+      ));
+
+      // Only All + eventTypeTabs (DJ Set, Concert) + Past Events + Weekends = 5 tabs
+      const tabs = screen.getAllByRole('tab');
+      expect(tabs).toHaveLength(5);
+    });
   });
 
   it('positions the indicator using layout offsets', () => {

@@ -15,13 +15,11 @@ from local_pulse.public_runtime.constants import (
 EVENT_RESULT_SELECT_COLUMNS = """
     p.poster_id,
     p.file_path,
-    p.overall_theme,
-    p.atmosphere,
     p.enriched_at,
     p.search_blob,
-    v.is_safe,
-    v.rejection_reason,
-    v.rejection_details,
+    TRUE AS is_safe,
+    NULL::text AS rejection_reason,
+    NULL::text AS rejection_details,
     event_dates.next_event_datetime,
     event_dates.last_event_datetime
 """
@@ -30,14 +28,6 @@ POSTER_DETAIL_SELECT_TEMPLATE = """
     p.poster_id,
     p.file_path,
     p.status,
-    p.poster_text,
-    p.overall_theme,
-    p.visual_style,
-    p.target_audience,
-    p.atmosphere,
-{atmosphere_tags}    p.audience_tags,
-    p.website_url,
-    p.website_source,
     p.user_provided_urls,
     p.ticketing_url,
     p.enriched_at,
@@ -45,11 +35,11 @@ POSTER_DETAIL_SELECT_TEMPLATE = """
     p.search_blob,
     ev.description AS event_description,
     ev.description_paragraphs,
-    ev.genre_tags,
-    ev.vibe_tags,
-    ev.type_tags,
+    ev.tags,
     ev.lineup_text,
-    ev.embed_urls AS event_embed_urls
+    ev.embed_urls AS event_embed_urls,
+    ev.pricing AS event_pricing,
+    ev.event_datetime_ranges
 """
 
 
@@ -95,45 +85,38 @@ def _build_event_filters_sql(
     city_param: int,
     venue_param: int,
     event_type_param: int,
-    genre_tags_param: int,
+    tags_param: int,
     window_start_param: int,
 ) -> str:
     return f"""
 AND p.status = 'compiled'
 AND p.search_blob IS NOT NULL
-AND (v.is_safe IS NULL OR v.is_safe = true)
 AND p.published = TRUE
 AND (${city_param}::text IS NULL OR LOWER(p.search_blob->>'venue_city') = ${city_param})
 AND (${venue_param}::text IS NULL OR LOWER(p.search_blob->>'venue_name') = ${venue_param})
 AND (${event_type_param}::text IS NULL OR LOWER(p.search_blob->>'event_type') = ${event_type_param})
 AND (
-    ${genre_tags_param}::text[] IS NULL
+    ${tags_param}::text[] IS NULL
     OR EXISTS (
         SELECT 1
         FROM jsonb_array_elements_text(
             CASE
-                WHEN jsonb_typeof(p.search_blob->'genre_tags') = 'array'
-                THEN p.search_blob->'genre_tags'
+                WHEN jsonb_typeof(p.search_blob->'tags') = 'array'
+                THEN p.search_blob->'tags'
                 ELSE '[]'::jsonb
             END
         ) AS tag
-        WHERE LOWER(tag) = ANY(${genre_tags_param})
+        WHERE LOWER(tag) = ANY(${tags_param})
     )
 )
 AND (${window_start_param}::timestamptz IS NULL OR COALESCE(event_dates.in_window, FALSE))
 """
 
 
-def _build_poster_detail_select_sql(*, include_atmosphere_tags: bool) -> str:
-    atmosphere_tags = "    p.atmosphere_tags,\n" if include_atmosphere_tags else ""
-    return POSTER_DETAIL_SELECT_TEMPLATE.format(atmosphere_tags=atmosphere_tags)
-
-
 FETCH_EVENT_ROWS_QUERY = f"""
 SELECT
 {EVENT_RESULT_SELECT_COLUMNS}
 FROM posters p
-LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
 {
     _build_event_dates_lateral_sql(
         window_start_param=5,
@@ -148,7 +131,7 @@ WHERE TRUE
         city_param=1,
         venue_param=2,
         event_type_param=3,
-        genre_tags_param=4,
+        tags_param=4,
         window_start_param=5,
     )
 }
@@ -185,10 +168,8 @@ class EventQueryRepository:
                 p.poster_id,
                 p.search_blob
             FROM posters p
-            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.status = 'compiled'
                 AND p.search_blob IS NOT NULL
-                AND (v.is_safe IS NULL OR v.is_safe = true)
                 AND p.published = TRUE
             ORDER BY p.enriched_at DESC NULLS LAST
             LIMIT $1
@@ -204,7 +185,7 @@ class EventQueryRepository:
         city: str | None,
         event_type: str | None,
         venue: str | None,
-        genre_tags: list[str] | None,
+        tags: list[str] | None,
         window_start: datetime | None = None,
         window_end: datetime | None = None,
         weekend_only: bool = False,
@@ -216,7 +197,7 @@ class EventQueryRepository:
                 city,
                 venue,
                 event_type,
-                genre_tags,
+                tags,
                 window_start,
                 window_end,
                 weekend_only,
@@ -233,7 +214,7 @@ class EventQueryRepository:
         city: str | None = None,
         venue: str | None = None,
         event_type: str | None = None,
-        genre_tags: list[str] | None = None,
+        tags: list[str] | None = None,
         window_start: datetime | None = None,
         window_end: datetime | None = None,
         weekend_only: bool = False,
@@ -251,7 +232,7 @@ class EventQueryRepository:
             city_param=4,
             venue_param=5,
             event_type_param=6,
-            genre_tags_param=7,
+            tags_param=7,
             window_start_param=8,
         )
 
@@ -271,7 +252,6 @@ fts AS (
         ) AS pos
     FROM posters p
     CROSS JOIN params
-    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
 {lateral_sql}
     WHERE TRUE
 {filters_sql}
@@ -299,7 +279,6 @@ trgm AS (
         ) AS pos
     FROM posters p
     CROSS JOIN params
-    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
 {lateral_sql}
     WHERE TRUE
 {filters_sql}
@@ -320,7 +299,6 @@ vec_context AS (
         p.search_embedding <=> $12::vector AS dist
     FROM posters p
     CROSS JOIN params
-    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
 {lateral_sql}
     WHERE TRUE
 {filters_sql}
@@ -335,7 +313,6 @@ vec_identity AS (
         p.search_embedding_identity <=> $12::vector AS dist
     FROM posters p
     CROSS JOIN params
-    LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
 {lateral_sql}
     WHERE TRUE
 {filters_sql}
@@ -376,7 +353,6 @@ SELECT
 {EVENT_RESULT_SELECT_COLUMNS}
 FROM rrf
 JOIN posters p ON p.poster_id = rrf.poster_id
-LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
 {lateral_sql}
 ORDER BY
     rrf.rrf_score DESC,
@@ -418,7 +394,7 @@ LIMIT $3
                 city,
                 venue,
                 event_type,
-                genre_tags,
+                tags,
                 window_start,
                 window_end,
                 weekend_only,
@@ -429,16 +405,14 @@ LIMIT $3
     async def fetch_poster_row(self, poster_id: str) -> asyncpg.Record | None:
         query = f"""
             SELECT
-{_build_poster_detail_select_sql(include_atmosphere_tags=False)}
+{POSTER_DETAIL_SELECT_TEMPLATE}
             FROM posters p
-            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             LEFT JOIN LATERAL (
                 SELECT * FROM events WHERE events.poster_id = p.poster_id LIMIT 1
             ) ev ON TRUE
             WHERE p.poster_id = $1
                 AND p.status IN ('enriched', 'compiled')
                 AND p.published = TRUE
-                AND (v.is_safe IS NULL OR v.is_safe = true)
             LIMIT 1
         """
         async with self._pool.acquire() as conn:
@@ -452,16 +426,14 @@ LIMIT $3
         """
         query = f"""
             SELECT
-{_build_poster_detail_select_sql(include_atmosphere_tags=False)}
+{POSTER_DETAIL_SELECT_TEMPLATE}
             FROM posters p
-            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             LEFT JOIN LATERAL (
                 SELECT * FROM events WHERE events.poster_id = p.poster_id LIMIT 1
             ) ev ON TRUE
             WHERE p.poster_id = $1
                 AND p.uploaded_by = $2
                 AND p.status IN ('enriched', 'compiled')
-                AND (v.is_safe IS NULL OR v.is_safe = true)
             LIMIT 1
         """
         async with self._pool.acquire() as conn:
@@ -470,16 +442,14 @@ LIMIT $3
     async def fetch_poster_rows_batch(self, poster_ids: list[str]) -> list[asyncpg.Record]:
         query = f"""
             SELECT
-{_build_poster_detail_select_sql(include_atmosphere_tags=True)}
+{POSTER_DETAIL_SELECT_TEMPLATE}
             FROM posters p
-            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             LEFT JOIN LATERAL (
                 SELECT * FROM events WHERE events.poster_id = p.poster_id LIMIT 1
             ) ev ON TRUE
             WHERE p.poster_id = ANY($1)
                 AND p.status IN ('enriched', 'compiled')
                 AND p.published = TRUE
-                AND (v.is_safe IS NULL OR v.is_safe = true)
             LIMIT $2
         """
         async with self._pool.acquire() as conn:
@@ -500,11 +470,9 @@ LIMIT $3
                 p.search_blob,
                 p.enriched_at
             FROM posters p
-            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.status IN ('enriched', 'compiled')
                 AND p.search_blob IS NOT NULL
                 AND p.search_blob->>'title' IS NOT NULL
-                AND (v.is_safe IS NULL OR v.is_safe = true)
                 AND ($1::text IS NULL OR p.search_blob->>'title' ILIKE $1)
                 AND ($2::text IS NULL OR p.search_blob->>'venue_city' ILIKE $2)
             ORDER BY
@@ -518,6 +486,35 @@ LIMIT $3
         async with self._pool.acquire() as conn:
             return await conn.fetch(query, title_hint, city_hint, limit)
 
+    async def fetch_entities_for_poster(self, poster_id: str) -> list[asyncpg.Record]:
+        query = """
+            SELECT entity_id, name, entity_type, description, event_role,
+                   links, sort_order
+            FROM entities
+            WHERE poster_id = $1
+            ORDER BY sort_order ASC, entity_id ASC
+        """
+        async with self._pool.acquire() as conn:
+            return await conn.fetch(query, poster_id)
+
+    async def fetch_entities_for_posters(
+        self, poster_ids: list[str]
+    ) -> dict[str, list[asyncpg.Record]]:
+        query = """
+            SELECT poster_id, entity_id, name, entity_type, description, event_role,
+                   links, sort_order
+            FROM entities
+            WHERE poster_id = ANY($1)
+            ORDER BY sort_order ASC, entity_id ASC
+        """
+        async with self._pool.acquire() as conn:
+            rows = await conn.fetch(query, poster_ids)
+        result: dict[str, list[asyncpg.Record]] = {}
+        for row in rows:
+            pid = str(row["poster_id"])
+            result.setdefault(pid, []).append(row)
+        return result
+
     async def fetch_by_poster_prefix(self, poster_prefix: str) -> asyncpg.Record | None:
         query = """
             SELECT
@@ -527,10 +524,8 @@ LIMIT $3
                 p.search_blob,
                 p.enriched_at
             FROM posters p
-            LEFT JOIN vision_analysis v ON p.poster_id = v.poster_id
             WHERE p.poster_id::text LIKE $1 || '%'
                 AND p.status IN ('enriched', 'compiled')
-                AND (v.is_safe IS NULL OR v.is_safe = true)
             LIMIT 1
         """
         async with self._pool.acquire() as conn:

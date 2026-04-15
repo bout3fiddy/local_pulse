@@ -51,12 +51,7 @@ def _trim_description(value: str | None) -> str:
 
 
 def _resolve_description(event_detail: EventDetail) -> str:
-    return _trim_description(
-        event_detail.event.description
-        or event_detail.poster.poster_text
-        or event_detail.poster.overall_theme
-        or event_detail.event.location
-    )
+    return _trim_description(event_detail.event.description)
 
 
 def _strip_nonempty(value: Any) -> str | None:
@@ -113,11 +108,11 @@ def _resolve_ticket_url(event_detail: EventDetail) -> str | None:
 
 
 def _resolve_venue_name(event_detail: EventDetail) -> str | None:
-    return _first_nonempty_str(event_detail.venue_name, event_detail.event.location)
+    return _first_nonempty_str(event_detail.venue_name)
 
 
 def _resolve_venue_address(event_detail: EventDetail) -> str | None:
-    return _first_nonempty_str(event_detail.event.location)
+    return _first_nonempty_str(event_detail.venue_name)
 
 
 def _resolve_maps_url(event_detail: EventDetail) -> str | None:

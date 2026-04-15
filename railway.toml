@@ -1,8 +1,7 @@
 # Railway deployment defaults for Local Pulse.
 #
-# Routine production deploys are executed from the repo root with Railway CLI:
-#   railway up --service queue-worker --detach -m "<summary>"
-#   railway up --service frontend --detach -m "<summary>"
+# Routine production deploys are executed from the repo root with:
+#   ./platform/infra/scripts/deploy.sh "<summary>"
 #
 # This file owns only checked-in defaults that are shared by every service.
 # Per-service build/start/watch/domain/healthcheck settings are managed on
@@ -10,12 +9,9 @@
 # `railway environment config --json`.
 #
 # Service contract:
-#   - frontend: Dockerfile.frontend, public HTTP service, /health check
-#   - queue-worker: Dockerfile.enrichment, private background worker,
-#     start command `python -m local_pulse.enrichment_worker.queue_consumer`,
-#     no HTTP health check
-#   - the private `/enqueue` API code remains in `src/local_pulse/enrichment_worker/api.py`
-#     but is not deployed as a standalone Railway service
+#   - frontend: Dockerfile.frontend, public HTTP service, /health check.
+#     PublishService and startup migrations both run inside this container;
+#     there is no separate enrichment worker.
 #
 # See: https://docs.railway.com/reference/config-as-code
 
@@ -24,7 +20,6 @@
 builder = "DOCKERFILE"
 
 [deploy]
-# Shared restart policy. HTTP health checks are configured per service because
-# queue-worker does not expose an HTTP endpoint.
+# Shared restart policy.
 restartPolicyType = "ON_FAILURE"
 restartPolicyMaxRetries = 3

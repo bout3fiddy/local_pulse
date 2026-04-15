@@ -1,10 +1,10 @@
-import type { Draft, DraftMedia } from '@/lib/api/drafts';
+import type { DraftMedia } from '@/lib/api/drafts';
 import { fetchDraftMedia } from '@/lib/api/drafts';
 import { revokeObjectUrl } from '@/utils/objectUrl';
 import { getMediaType } from '@/utils/fileValidation';
 import type { UploadMediaItem, UploadState } from './types';
 
-export const createMediaId = () =>
+const createMediaId = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `media-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -40,7 +40,7 @@ export const revokeMediaPreview = (media: UploadMediaItem) => {
   }
 };
 
-export const resolvePrimaryMedia = (media: UploadMediaItem[], primaryMediaId: string | null) => {
+const resolvePrimaryMedia = (media: UploadMediaItem[], primaryMediaId: string | null) => {
   if (primaryMediaId) {
     const found = media.find((item) => item.id === primaryMediaId);
     if (found) return found;
@@ -48,7 +48,7 @@ export const resolvePrimaryMedia = (media: UploadMediaItem[], primaryMediaId: st
   return media.find((item) => item.isPrimary) ?? media[0] ?? null;
 };
 
-export const buildPrimaryState = (
+const buildPrimaryState = (
   media: UploadMediaItem[],
   primaryMediaId: string | null
 ): Pick<UploadState, 'primaryMediaId' | 'file' | 'previewUrl' | 'imageStoragePath'> => {
@@ -72,40 +72,6 @@ export const syncMediaState = (media: UploadMediaItem[], primaryMediaId: string 
   const primaryState = buildPrimaryState(updatedMedia, nextPrimaryId);
   return { updatedMedia, primaryState, nextPrimaryId };
 };
-
-/**
- * Extract valid URL strings from a draft's urls field.
- */
-export function extractDraftUrls(urls: string[] | null | undefined): string[] {
-  if (!urls || !Array.isArray(urls)) return [];
-  return urls.filter((url): url is string => typeof url === 'string' && url.trim().length > 0);
-}
-
-export function buildDraftState(
-  draft: Draft,
-  media: UploadMediaItem[],
-  initialState: UploadState
-): UploadState {
-  const primaryState = buildPrimaryState(media, null);
-  return {
-    ...initialState,
-    ...primaryState,
-    media,
-    urls: extractDraftUrls(draft.urls),
-    ticketUrl: draft.ticket_url ?? '',
-    locationHint: draft.location_hint ?? '',
-    venuePlaceId: null,
-    extraContext: draft.extra_context ?? '',
-    draftId: draft.id,
-    draftStatus: draft.status ?? null,
-    draftError: draft.error_message ?? null,
-    draftMetadata: draft.metadata ?? null,
-  };
-}
-
-export function findNextReviewDraftId(drafts: Draft[], excludedDraftId: string): string | null {
-  return drafts.find((draft) => draft.id !== excludedDraftId && draft.status === 'ready')?.id ?? null;
-}
 
 /**
  * Load media items for a draft from the multi-media endpoint.

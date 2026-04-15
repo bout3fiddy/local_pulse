@@ -1,6 +1,7 @@
 import { batch, createMemo } from 'solid-js';
 import type { Component } from 'solid-js';
 import FilterChipTrack, { type FilterChipTrackItem } from './FilterChipTrack';
+import { formatEventType } from '@/utils/event';
 
 export const PAST_EVENTS_TAB = 'past';
 export const WEEKEND_TAB = 'weekend';
@@ -105,7 +106,8 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
     }
 
     // Event type tabs (Music, Workshops, Community, etc.)
-    for (const eventTypeTab of props.eventTypeTabs ?? []) {
+    const eventTypeTabs = props.eventTypeTabs ?? [];
+    for (const eventTypeTab of eventTypeTabs) {
       next.push({
         key: eventTypeTab.type,
         label: eventTypeTab.label,
@@ -113,6 +115,27 @@ const EventFilterTabs: Component<EventFilterTabsProps> = (props) => {
         role: 'tab',
         ariaSelected: isActive(eventTypeTab.type),
         onClick: () => selectTab(eventTypeTab.type),
+      });
+    }
+
+    // Overflow chip: if activeTab is a non-special string that didn't make it
+    // into the top-N event-type tabs, surface it as an extra active chip so
+    // deep-links (e.g. `?tab=storytelling`) always show a selected chip.
+    const isSpecialTab =
+      currentTab === 'all' ||
+      currentTab === 'likes' ||
+      currentTab === PAST_EVENTS_TAB ||
+      currentTab === WEEKEND_TAB ||
+      currentTab.startsWith('city:');
+    const isInEventTypeTabs = eventTypeTabs.some((t) => t.type === currentTab);
+    if (!isSpecialTab && !isInEventTypeTabs) {
+      next.push({
+        key: currentTab,
+        label: formatEventType(currentTab) ?? currentTab,
+        active: true,
+        role: 'tab',
+        ariaSelected: true,
+        onClick: () => selectTab(currentTab),
       });
     }
 

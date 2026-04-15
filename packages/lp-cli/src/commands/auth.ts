@@ -1,0 +1,134 @@
+import { createInterface } from "node:readline/promises";
+import { stdin, stdout } from "node:process";
+
+import { hasOption, readStringOption, type parseArgv } from "../lib/argv";
+import { getCredentialsPath, deleteCredentials, resolveToken } from "../lib/credentials";
+import { loginWithToken } from "../lib/login";
+import { isLikelyCliToken } from "../lib/token";
+import { verifyCliToken } from "../lib/upload-client";
+import type { ResolvedEnv } from "../lib/config";
+import { authHelp, authLoginHelp } from "../help";
+
+export async function runAuth(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
+  if (hasOption(parsed, "help") && parsed.positionals.length === 0) {
+    stdout.write(authHelp());
+    return;
+  }
+
+  const subcommand = parsed.positionals[0];
+  if (!subcommand || !["login", "logout", "status"].includes(subcommand)) {
+    throw new Error("Usage: localpulse auth <login|logout|status>. Run `localpulse auth --help` for details.");
+  }
+
+  if (subcommand === "login") {
+    await runAuthLogin(parsed, env);
+  } else if (subcommand === "status") {
+    await runAuthStatus(parsed, env);
+  } else {
+    await runAuthLogout(parsed);
+  }
+}
+
+async function runAuthLogin(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
+  if (hasOption(parsed, "help")) {
+    stdout.write(authLoginHelp());
+    return;
+  }
+
+  const jsonOutput = hasOption(parsed, "json");
+  const apiUrl = readStringOption(parsed, "api-url")?.trim() || env.api_url;
+  const token = await resolveLoginToken(readStringOption(parsed, "token"));
+  if (!isLikelyCliToken(token)) {
+    throw new Error("Invalid token format. Expected lp_cli_<uuid>_<secret> or lp_mcp_<uuid>_<secret>.");
+  }
+
+  const result = await loginWithToken(apiUrl, token);
+  if (jsonOutput) {
+    stdout.write(`${JSON.stringify({ authenticated: true, credentials_path: result.credentials_path })}\n`);
+  } else {
+    stdout.write(`Authenticated. Credentials saved to ${result.credentials_path}\n`);
+  }
+}
+
+async function runAuthLogout(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+  const jsonOutput = hasOption(parsed, "json");
+  const deleted = await deleteCredentials();
+  if (jsonOutput) {
+    stdout.write(`${JSON.stringify({ logged_out: deleted })}\n`);
+  } else if (deleted) {
+    stdout.write("Logged out. Credentials removed.\n");
+  } else {
+    stdout.write("No credentials found.\n");
+  }
+}
+
+async function runAuthStatus(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
+  const jsonOutput = hasOption(parsed, "json");
+  const token = await resolveToken();
+  const apiUrl = env.api_url;
+  const credentialsPath = getCredentialsPath();
+  const source = process.env.LP_TOKEN?.trim() ? "LP_TOKEN" : credentialsPath;
+
+  if (!token) {
+    if (env.auth_optional) {
+      if (jsonOutput) {
+        stdout.write(`${JSON.stringify({ authenticated: false, auth_required: false, api_url: apiUrl })}\n`);
+      } else {
+        stdout.write(`Auth not required (local server at ${apiUrl}).\n`);
+      }
+      return;
+    }
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify({ authenticated: false, source: null, reason: "no_token" })}\n`);
+    } else {
+      stdout.write("Not authenticated. Run `localpulse auth login` or set LP_TOKEN.\n");
+    }
+    process.exitCode = 1;
+    return;
+  }
+
+  try {
+    const result = await verifyCliToken(apiUrl, token);
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify({ authenticated: true, email: result.email, api_url: apiUrl, source })}\n`);
+    } else {
+      stdout.write(`Authenticated as ${result.email}\n`);
+      stdout.write(`  API:         ${apiUrl}\n`);
+      stdout.write(`  Credentials: ${source}\n`);
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Token verification failed";
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify({ authenticated: false, api_url: apiUrl, source, error: message })}\n`);
+    } else {
+      stdout.write(`Authentication failed: ${message}\n`);
+      stdout.write(`  API:         ${apiUrl}\n`);
+      stdout.write(`  Credentials: ${source}\n`);
+    }
+    process.exitCode = 1;
+  }
+}
+
+async function resolveLoginToken(explicitToken?: string): Promise<string> {
+  if (explicitToken?.trim()) {
+    return explicitToken.trim();
+  }
+
+  if (!stdin.isTTY || !stdout.isTTY) {
+    throw new Error(
+      `No token provided. Visit https://localpulse.nl/dev and rerun with --token, or set LP_TOKEN. Credentials path: ${getCredentialsPath()}`,
+    );
+  }
+
+  stdout.write("Create or copy a token from https://localpulse.nl/dev\n");
+  const readline = createInterface({ input: stdin, output: stdout });
+  try {
+    const token = await readline.question("Paste token: ");
+    if (!token.trim()) {
+      throw new Error("Token is required.");
+    }
+    return token.trim();
+  } finally {
+    readline.close();
+  }
+}

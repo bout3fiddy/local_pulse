@@ -1,5 +1,6 @@
 """Search blob parsing utilities."""
 
+import html
 import logging
 from datetime import datetime
 from functools import lru_cache
@@ -45,29 +46,6 @@ def deduplicate_datetimes_by_date(datetimes: list[Any]) -> list[Any]:
     return sorted(date_map.values())
 
 
-def safe_int(value: Any, default: int = 0) -> int:
-    if value is None:
-        return default
-
-    if isinstance(value, int):
-        return value
-
-    if isinstance(value, float):
-        return int(value)
-
-    if isinstance(value, str):
-        value = value.strip()
-        if not value:
-            return default
-
-        try:
-            return int(float(value))
-        except (ValueError, OverflowError):
-            return default
-
-    return default
-
-
 def get_search_blob_list(search_blob: dict[str, Any], key: str) -> list[str]:
     value = search_blob.get(key)
     if isinstance(value, list):
@@ -86,17 +64,24 @@ def extract_event_type(search_blob: dict[str, Any]) -> str | None:
     event_type = search_blob.get("event_type")
     if isinstance(event_type, str) and event_type:
         return event_type
-    type_tags = get_search_blob_list(search_blob, "type_tags")
-    return type_tags[0] if type_tags else None
+    return None
 
 
-def extract_atmosphere_tags(search_blob: dict[str, Any]) -> list[str]:
-    atmosphere_tags: list[str] = []
+def extract_tags(search_blob: dict[str, Any]) -> list[str]:
+    tags = get_search_blob_list(search_blob, "tags")
+    if tags:
+        return tags
+    # Backward compat: old blobs stored tags in separate category keys
+    merged: list[str] = []
     for key in ("vibe_tags", "mood_tags", "style_tags"):
-        atmosphere_tags.extend(get_search_blob_list(search_blob, key))
-    if atmosphere_tags:
-        return list(dict.fromkeys(atmosphere_tags))
-    return get_search_blob_list(search_blob, "tags")
+        merged.extend(get_search_blob_list(search_blob, key))
+    if merged:
+        return list(dict.fromkeys(merged))
+    return []
+
+
+# Backward-compat alias so existing imports keep working.
+extract_atmosphere_tags = extract_tags
 
 
 class SearchBlobFields(TypedDict):
@@ -105,25 +90,27 @@ class SearchBlobFields(TypedDict):
     venue_city: str | None
     venue_maps_url: str | None
     performers: list[str] | None
-    genre_tags: list[str]
     event_type: str | None
-    atmosphere_tags: list[str]
+    tags: list[str]
     is_recurring: bool
     recurrence_pattern: str | None
     is_multi_day: bool
 
 
+def _unescape(value: str | None) -> str | None:
+    return html.unescape(value) if value else value
+
+
 def extract_search_blob_fields(search_blob: dict[str, Any]) -> SearchBlobFields:
     performers = extract_participants(search_blob)
     return {
-        "title": search_blob.get("title"),
-        "venue_name": search_blob.get("venue_name"),
-        "venue_city": search_blob.get("venue_city"),
+        "title": _unescape(search_blob.get("title")),
+        "venue_name": _unescape(search_blob.get("venue_name")),
+        "venue_city": _unescape(search_blob.get("venue_city")),
         "venue_maps_url": search_blob.get("venue_maps_url"),
-        "performers": performers if performers else None,
-        "genre_tags": get_search_blob_list(search_blob, "genre_tags"),
-        "event_type": extract_event_type(search_blob),
-        "atmosphere_tags": extract_atmosphere_tags(search_blob),
+        "performers": [_unescape(p) or p for p in performers] if performers else None,
+        "event_type": _unescape(extract_event_type(search_blob)),
+        "tags": extract_tags(search_blob),
         "is_recurring": search_blob.get("is_recurring", False),
         "recurrence_pattern": search_blob.get("recurrence_pattern"),
         "is_multi_day": search_blob.get("is_multi_day", False),
@@ -180,10 +167,10 @@ __all__ = [
     "SearchBlobFields",
     "deduplicate_datetimes_by_date",
     "get_default_tz",
-    "safe_int",
     "get_search_blob_list",
     "extract_participants",
     "extract_event_type",
+    "extract_tags",
     "extract_atmosphere_tags",
     "extract_search_blob_fields",
     "parse_event_datetime",

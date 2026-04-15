@@ -13,13 +13,14 @@ import {
   type SnippetKey,
   CLI_NAV_ITEMS,
   type NavSectionId,
-  TOOL_DOCS,
+  buildAgentReference,
 } from "@/content/mcp/referenceContent";
 import { useCliTokenManager } from "@/pages/mcp/useMcpTokenManager";
 import { useAdvancedSettings } from "@/pages/mcp/useAdvancedSettings";
 import { copyMcpText } from "@/pages/mcp/copyMcpText";
 import { McpDocSections, CliDocSections, TokenSetupContent } from "@/pages/mcp/McpSections";
 import type { McpDeploymentInfo } from "@/pages/mcp/mcpDeploymentTypes";
+import { usePageTitle } from "@/hooks/usePageTitle";
 
 export { resolveActiveNavSection } from "@/pages/mcp/useMcpScrollSpy";
 export type {
@@ -74,6 +75,7 @@ export const resolveMcpDeployment = (
 };
 
 function MCPConnect() {
+  usePageTitle(() => 'Developers');
   const { session, isAuthenticated } = useAuth();
   const [activeSnippet, setActiveSnippet] =
     createSignal<SnippetKey>("initialize");
@@ -146,6 +148,25 @@ export LP_API_URL="${cliApiUrl()}"
       void copyMcpText(agentReference(), "Developer reference copied");
     });
 
+  function CtaButtons() {
+    return (
+      <>
+        <Button class="mcp-token-cta" onClick={handleTokenClick}>
+          {tokenButtonLabel()}
+        </Button>
+        <Button
+          class="mcp-token-cta-secondary"
+          title="Copy developer reference to clipboard"
+          aria-label="Copy developer reference to clipboard"
+          onClick={handleCopyReference}
+        >
+          <CopyIcon />
+          Copy Reference
+        </Button>
+      </>
+    );
+  }
+
   const currentNavItems = createMemo(() =>
     activeTab() === "cli" ? CLI_NAV_ITEMS : NAV_ITEMS,
   );
@@ -162,34 +183,7 @@ export LP_API_URL="${cliApiUrl()}"
     return idx < items.length - 1 ? items[idx + 1] : null;
   });
 
-  const agentReference = createMemo(() => {
-    const toolLines = TOOL_DOCS.map(t =>
-      `${t.name}\n  ${t.purpose}\n  Arguments: ${t.arguments.join(", ")}\n  ${t.notes.join(". ")}`
-    ).join("\n\n");
-
-    return `Local Pulse Developer Reference
-
-MCP Endpoint: ${serverUrl()}
-Transport: JSON-RPC over Streamable HTTP
-Auth: Public read-only (no token needed for MCP)
-
-Tools:
-${toolLines}
-
-CLI: localpulse
-  localpulse auth login --token <token>  Authenticate
-  localpulse ingest <file> --research <payload.json>  Submit event poster (draft by default, --force for direct)
-  localpulse search <query>  Search events
-
-  localpulse edit <poster_id>  View editable fields
-  localpulse edit <poster_id> --set key=value  Update event fields
-  localpulse edit <poster_id> --entity <id> --set key=value  Update entity
-
-Token format: lp_cli_<uuid>_<secret>
-Token TTL: 30 days, max 1 active per user
-Credentials: ~/.config/localpulse/credentials.json
-Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
-  });
+  const agentReference = createMemo(() => buildAgentReference(serverUrl()));
 
   return (
     <>
@@ -200,7 +194,7 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
       <pre class="sr-only" aria-hidden="true" data-agent-reference>{agentReference()}</pre>
       <Header />
       <div class="page-content-shell">
-      <div class="mcp-flat mx-auto max-w-7xl px-4 md:px-12 py-8" id="main-content">
+      <div class="mcp-flat w-full mx-auto max-w-7xl px-4 md:px-12 py-8" id="main-content">
 
         <header class="mb-4">
           <div class="mcp-header-top">
@@ -208,7 +202,7 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
               Developer Reference
             </h1>
             <p class="mcp-body text-muted-foreground">
-              Connect MCP clients for read-only event discovery, or use the <code>localpulse</code> CLI to ingest and manage event posters.
+              Connect MCP clients for read-only event discovery, or use the <code>localpulse</code> CLI to publish and manage event posters.
             </p>
           </div>
           {/* Mobile doc type + section selector — hidden on desktop */}
@@ -259,7 +253,7 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
                   CLI Token Setup
                 </h2>
                 <p class="mcp-token-dialog-description">
-                  Create and manage CLI tokens for localpulse ingest and localpulse search.
+                  Create and manage CLI tokens for localpulse publish and localpulse search.
                 </p>
               </div>
               <button
@@ -337,14 +331,19 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
                   </For>
                 </ul>
               </nav>
+              <div class="mcp-sidebar-cta-group">
+                <CtaButtons />
+              </div>
               </div>
             </aside>
 
-            <main class="mcp-doc-main min-w-0 md:p-0 flex flex-col">
+            <main class="mcp-doc-main min-w-0 sm:pt-5 flex flex-col">
               <Show when={activeTab() === "mcp"}>
                 <McpDocSections
                   activeSection={activeSection}
                   setActiveSection={setActiveSection}
+                  prevSection={prevSection}
+                  nextSection={nextSection}
                   activeSnippet={activeSnippet}
                   setActiveSnippet={setActiveSnippet}
                   deployment={deployment}
@@ -354,83 +353,24 @@ Env vars: LP_TOKEN (auth), LP_API_URL (endpoint override)`;
                 />
               </Show>
               <Show when={activeTab() === "cli"}>
-                <CliDocSections activeSection={activeSection} runWithoutScrollJump={runWithoutScrollJump} />
+                <CliDocSections
+                  activeSection={activeSection}
+                  setActiveSection={setActiveSection}
+                  prevSection={prevSection}
+                  nextSection={nextSection}
+                  runWithoutScrollJump={runWithoutScrollJump}
+                />
               </Show>
 
             </main>
           </div>
 
-          {/* Bottom bar */}
-          <nav class="mcp-bottom-bar" aria-label="Section navigation">
-            {/* Desktop: two-column — left=buttons, right=prev/next */}
-            <div class="mcp-bottom-bar-left">
-              <Button
-                class="mcp-token-cta"
-                style="width: 100%;"
-                onClick={handleTokenClick}
-              >
-                {tokenButtonLabel()}
-              </Button>
-              <Button
-                class="mcp-token-cta-secondary"
-                style="width: 100%;"
-                title="Copy developer reference to clipboard"
-                aria-label="Copy developer reference to clipboard"
-                onClick={handleCopyReference}
-              >
-                {<CopyIcon />}
-                Copy Reference
-              </Button>
-            </div>
-            {/* Mobile: single column — prev/next then buttons side-by-side */}
-            <div class="mcp-bottom-bar-right">
-              <div class="mcp-prev-next">
-                <Show when={prevSection()} fallback={<span />}>
-                  {(prev) => (
-                    <button
-                      class="mcp-prev-next-btn"
-                      onClick={() => setActiveSection(prev().id)}
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" width="14" height="14"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                      {prev().label}
-                    </button>
-                  )}
-                </Show>
-                <Show when={nextSection()}>
-                  {(next) => (
-                    <button
-                      class="mcp-prev-next-btn"
-                      onClick={() => setActiveSection(next().id)}
-                    >
-                      {next().label}
-                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" width="14" height="14"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
-                    </button>
-                  )}
-                </Show>
-              </div>
-              <div class="mcp-bottom-bar-actions">
-                <Button
-                  class="mcp-token-cta"
-                  style="flex: 1;"
-                  onClick={handleTokenClick}
-                >
-                  {tokenButtonLabel()}
-                </Button>
-                <Button
-                  class="mcp-token-cta-secondary"
-                  style="flex: 1;"
-                  title="Copy developer reference to clipboard"
-                  aria-label="Copy developer reference to clipboard"
-                  onClick={handleCopyReference}
-                >
-                  {<CopyIcon />}
-                  Copy Reference
-                </Button>
-              </div>
-            </div>
-          </nav>
         </div>
       </div>
+        {/* Mobile-only sticky CTA strip — sidebar hidden on mobile */}
+        <div class="mcp-mobile-cta-strip">
+          <CtaButtons />
+        </div>
         <Footer />
       </div>
     </>

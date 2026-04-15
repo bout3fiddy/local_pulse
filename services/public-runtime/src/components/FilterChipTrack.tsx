@@ -68,7 +68,7 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
   const orderedKeys = createMemo(() =>
     props.items.filter(i => i.indicatorGroup !== false).map(i => i.key)
   );
-  const { indicatorPos, isReady, coveredKeys, setContainerRef, setIndicatorRef, setItemRef } = useSlidingIndicator<string>({
+  const { indicatorPos, isReady, isAnimating, coveredKeys, setContainerRef, setIndicatorRef, setItemRef } = useSlidingIndicator<string>({
     activeKey,
     orderedKeys,
     layoutDependency: () => resolvedLayoutDependency()(),
@@ -127,10 +127,13 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
                 class={cn(
                   VARIANT_CHIP_CLASS[props.variant],
                   item.class,
-                  !item.active && coveredKeys().has(item.key) && 'event-filter-tab--covered',
+                  coveredKeys().has(item.key) && 'event-filter-tab--covered',
                 )}
                 active={item.active}
-                activeClass={cn(item.indicatorGroup !== false && activeClass(), item.activeClass)}
+                activeClass={cn(
+                  !isAnimating() && item.indicatorGroup !== false && activeClass(),
+                  item.activeClass,
+                )}
                 onClick={item.onClick}
                 aria-current={item.ariaCurrent}
                 role={item.role}
@@ -145,10 +148,13 @@ function FilterChipTrack(props: FilterChipTrackProps): JSX.Element {
                 class={cn(
                   VARIANT_CHIP_CLASS[props.variant],
                   item.class,
-                  !item.active && coveredKeys().has(item.key) && 'event-filter-tab--covered',
+                  coveredKeys().has(item.key) && 'event-filter-tab--covered',
                 )}
                 active={item.active}
-                activeClass={cn(item.indicatorGroup !== false && activeClass(), item.activeClass)}
+                activeClass={cn(
+                  !isAnimating() && item.indicatorGroup !== false && activeClass(),
+                  item.activeClass,
+                )}
                 onClick={item.onClick}
                 disabled={item.disabled}
                 role={item.role}

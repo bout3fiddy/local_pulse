@@ -1,0 +1,149 @@
+import type { EventDateRange } from "@/types/event";
+import { utcDayIndex } from "./date";
+
+const MS_PER_DAY = 86_400_000;
+
+/**
+ * Classification of how an event's date data should be displayed.
+ *
+ * Derived purely from the shape of `event_datetime_ranges`; no user
+ * classification. The display layer (ScheduleModule) picks a layout per shape.
+ */
+export type DateShape =
+  | { kind: "tba" }
+  | { kind: "single"; start: string }
+  | { kind: "time-range"; start: string; stop: string }
+  | { kind: "multi-day"; ranges: EventDateRange[] }
+  | { kind: "cluster"; ranges: EventDateRange[] };
+
+function sortByStart(ranges: EventDateRange[]): EventDateRange[] {
+  return [...ranges]
+    .filter((r) => typeof r?.start === "string" && r.start.length > 0)
+    .sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
+}
+
+/**
+ * Whether the provided ranges form a contiguous run of calendar days
+ * (each adjacent pair differs by exactly 1 calendar day in UTC).
+ */
+function areConsecutiveCalendarDays(ranges: EventDateRange[]): boolean {
+  if (ranges.length < 2) return true;
+  for (let i = 1; i < ranges.length; i++) {
+    const prev = utcDayIndex(ranges[i - 1].start);
+    const curr = utcDayIndex(ranges[i].start);
+    if (!Number.isFinite(prev) || !Number.isFinite(curr)) return false;
+    if (curr - prev !== 1) return false;
+  }
+  return true;
+}
+
+export function deriveDateShape(
+  ranges: EventDateRange[] | null | undefined,
+): DateShape {
+  if (!ranges || ranges.length === 0) {
+    return { kind: "tba" };
+  }
+
+  if (ranges.length === 1) {
+    const only = ranges[0];
+    if (!only?.start) return { kind: "tba" };
+    if (only.stop && only.stop !== only.start) {
+      return { kind: "time-range", start: only.start, stop: only.stop };
+    }
+    return { kind: "single", start: only.start };
+  }
+
+  const sorted = sortByStart(ranges);
+  if (sorted.length === 0) return { kind: "tba" };
+
+  if (areConsecutiveCalendarDays(sorted)) {
+    return { kind: "multi-day", ranges: sorted };
+  }
+
+  return { kind: "cluster", ranges: sorted };
+}
+
+/**
+ * Count of additional occurrences beyond the primary one (for the "+N" pip).
+ *
+ * Prefers `event_datetime_ranges.length - 1` when ranges are available.
+ * Falls back to `event_datetimes.length - 1` for consumers (poster cards)
+ * that only receive the flat datetimes array.
+ */
+export function extraDateCount(
+  ranges: EventDateRange[] | null | undefined,
+  fallbackDatetimes?: string[] | null,
+): number {
+  if (ranges && ranges.length > 0) {
+    return Math.max(0, ranges.length - 1);
+  }
+  if (fallbackDatetimes && fallbackDatetimes.length > 0) {
+    return Math.max(0, fallbackDatetimes.length - 1);
+  }
+  return 0;
+}
+
+/**
+ * A group of consecutive multi-day ranges that share the same wall-clock time
+ * signature (same UTC start HH:MM, same stop HH:MM, same overnight-or-not).
+ * Groups of size >= 2 collapse into a single "uniform" row in the display;
+ * groups of size 1 render as their own row and naturally stand out as the
+ * "different" night — no red text or chip required.
+ */
+export interface MultiDayGroup {
+  ranges: EventDateRange[];
+  kind: "uniform" | "single";
+}
+
+function timeSignature(range: EventDateRange): string {
+  const start = new Date(range.start);
+  if (Number.isNaN(start.getTime())) return "invalid";
+  const startKey = `${start.getUTCHours()}:${start.getUTCMinutes()}`;
+  if (!range.stop) return `${startKey}|open`;
+  const stop = new Date(range.stop);
+  if (Number.isNaN(stop.getTime())) return `${startKey}|invalid`;
+  const stopKey = `${stop.getUTCHours()}:${stop.getUTCMinutes()}`;
+  const overnight =
+    Math.floor(stop.getTime() / MS_PER_DAY) >
+    Math.floor(start.getTime() / MS_PER_DAY);
+  return `${startKey}|${stopKey}|${overnight ? "o" : "s"}`;
+}
+
+/**
+ * How many rows a ScheduleRows render of `ranges` would produce — multi-day
+ * uses grouped count, cluster uses raw range count, everything else is zero.
+ * Used by ScheduleSummary to decide whether to show the Show-dates toggle.
+ */
+export function countScheduleRows(ranges: EventDateRange[] | null | undefined): number {
+  const shape = deriveDateShape(ranges);
+  if (shape.kind === "multi-day") return groupMultiDayRuns(shape.ranges).length;
+  if (shape.kind === "cluster") return shape.ranges.length;
+  return 0;
+}
+
+/**
+ * Fold consecutive multi-day ranges with identical time signatures into
+ * groups. Caller passes sorted ranges (deriveDateShape's multi-day branch
+ * already guarantees sort order).
+ */
+export function groupMultiDayRuns(ranges: EventDateRange[]): MultiDayGroup[] {
+  const groups: MultiDayGroup[] = [];
+  let current: EventDateRange[] = [];
+  let currentSig: string | null = null;
+  for (const range of ranges) {
+    const sig = timeSignature(range);
+    if (sig === currentSig) {
+      current.push(range);
+    } else {
+      if (current.length > 0) {
+        groups.push({ ranges: current, kind: current.length > 1 ? "uniform" : "single" });
+      }
+      current = [range];
+      currentSig = sig;
+    }
+  }
+  if (current.length > 0) {
+    groups.push({ ranges: current, kind: current.length > 1 ? "uniform" : "single" });
+  }
+  return groups;
+}

@@ -24,15 +24,12 @@ const BASE_EVENT: EventSummary = {
   schedule: null,
   event_datetime: null,
   event_datetimes: null,
-  location: null,
   venue_name: null,
   venue_city: null,
   venue_maps_url: null,
   performers: null,
   pricing: null,
-  overall_theme: null,
-  atmosphere: null,
-  atmosphere_tags: null,
+  tags: null,
   event_type: null,
   poster_url: '/poster.jpg',
   poster_media: [],
@@ -99,10 +96,9 @@ describe('createEventSummaryFromDetail', () => {
         poster_id: 'poster-9',
         status: 'compiled',
         poster_text: null,
-        overall_theme: 'Neon',
         visual_style: null,
         atmosphere: 'Late-night',
-        atmosphere_tags: null,
+        tags: null,
         target_audience: null,
         audience_tags: null,
         website_url: null,
@@ -120,7 +116,6 @@ describe('createEventSummaryFromDetail', () => {
         schedule: null,
         event_datetime: null,
         event_datetimes: null,
-        location: null,
         performers: null,
         pricing: null,
         event_page_url: null,
@@ -148,6 +143,7 @@ describe('createEventSummaryFromDetail', () => {
           preview_url: '/preview.jpg',
         },
       ],
+      entities: [],
       venue_name: null,
       venue_city: null,
       venue_maps_url: null,
@@ -159,16 +155,15 @@ describe('createEventSummaryFromDetail', () => {
     expect(summary.poster_media[0]?.media_url).toBe('/media.jpg');
   });
 
-  it('derives event_type from type_tags', () => {
+  it('uses event_type directly from event', () => {
     const detail: EventDetail = {
       poster: {
         poster_id: 'poster-10',
         status: 'compiled',
         poster_text: null,
-        overall_theme: null,
         visual_style: null,
         atmosphere: null,
-        atmosphere_tags: null,
+        tags: null,
         target_audience: null,
         audience_tags: null,
         website_url: null,
@@ -186,7 +181,6 @@ describe('createEventSummaryFromDetail', () => {
         schedule: null,
         event_datetime: null,
         event_datetimes: null,
-        location: null,
         performers: null,
         pricing: null,
         event_page_url: null,
@@ -198,10 +192,11 @@ describe('createEventSummaryFromDetail', () => {
         is_multi_day: false,
         is_series_instance: false,
         series_name: null,
-        type_tags: ['live_music'],
+        event_type: 'live_music',
       },
       poster_url: '/poster.jpg',
       poster_media: [],
+      entities: [],
       venue_name: null,
       venue_city: null,
       venue_maps_url: null,
@@ -211,16 +206,15 @@ describe('createEventSummaryFromDetail', () => {
     expect(summary.event_type).toBe('live_music');
   });
 
-  it('returns null event_type when type_tags is empty', () => {
+  it('returns null event_type when event_type is not set', () => {
     const detail: EventDetail = {
       poster: {
         poster_id: 'poster-11',
         status: 'compiled',
         poster_text: null,
-        overall_theme: null,
         visual_style: null,
         atmosphere: null,
-        atmosphere_tags: null,
+        tags: null,
         target_audience: null,
         audience_tags: null,
         website_url: null,
@@ -238,7 +232,6 @@ describe('createEventSummaryFromDetail', () => {
         schedule: null,
         event_datetime: null,
         event_datetimes: null,
-        location: null,
         performers: null,
         pricing: null,
         event_page_url: null,
@@ -250,10 +243,10 @@ describe('createEventSummaryFromDetail', () => {
         is_multi_day: false,
         is_series_instance: false,
         series_name: null,
-        type_tags: [],
       },
       poster_url: '/poster.jpg',
       poster_media: [],
+      entities: [],
       venue_name: null,
       venue_city: null,
       venue_maps_url: null,
