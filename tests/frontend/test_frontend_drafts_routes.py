@@ -127,6 +127,55 @@ async def test_list_drafts_includes_primary_media_signed_url() -> None:
         result = await list_drafts(user={"email": USER_EMAIL, "id": USER_ID})
 
     assert result[0]["primary_media_url"] == signed_url
+    # When no preview was generated, the thumb URL falls back to the full-res original.
+    assert result[0]["primary_media_preview_url"] == signed_url
+
+
+@pytest.mark.asyncio
+async def test_list_drafts_splits_primary_media_url_from_preview() -> None:
+    """Regression: ``primary_media_url`` must stay pinned to the full-res original
+    even when a WebP preview exists. Consumers that render the full image (lightbox,
+    click-through) would get a blurry 480px thumb if this field silently carried
+    the preview URL.
+    """
+    conn = AsyncMock()
+    conn.fetch.return_value = [
+        {
+            "id": "draft-1",
+            "user_email": USER_EMAIL,
+            "image_storage_path": None,
+            "urls": json.dumps([]),
+            "ticket_url": None,
+            "location_hint": None,
+            "extra_context": None,
+            "metadata": None,
+            "event_data": None,
+            "status": "ready",
+            "error_message": None,
+            "created_at": "2025-01-01",
+            "updated_at": "2025-01-01",
+            "primary_media_storage_path": f"{USER_ID}/poster.jpg",
+            "primary_media_preview_path": f"{USER_ID}/poster_preview.webp",
+            "primary_media_type": "image",
+        }
+    ]
+
+    async def _fake_signed(_bucket: str, path: str) -> str:
+        if path.endswith("_preview.webp"):
+            return "https://signed.example/preview.webp"
+        return "https://signed.example/poster.jpg"
+
+    with (
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
+        patch(
+            "local_pulse.public_runtime.api.draft_routes._storage.create_signed_url",
+            new=AsyncMock(side_effect=_fake_signed),
+        ),
+    ):
+        result = await list_drafts(user={"email": USER_EMAIL, "id": USER_ID})
+
+    assert result[0]["primary_media_url"] == "https://signed.example/poster.jpg"
+    assert result[0]["primary_media_preview_url"] == "https://signed.example/preview.webp"
 
 
 @pytest.mark.asyncio

@@ -113,8 +113,10 @@ def build_published_poster_url(
     """
     Resolve a stored poster path into a public URL or runtime route.
 
-    Hosted URLs must match one of the allowlisted public bases. Local paths are
-    converted into ``/api/posters/<key>`` paths.
+    Hosted URLs must match one of the allowlisted public bases. Bare object
+    keys become ``{public_base}/<key>`` when a public base is configured (the
+    posters bucket is served by the CDN); otherwise they fall back to
+    ``/api/posters/<key>`` for local development.
     """
     if not file_path:
         return ""
@@ -143,6 +145,9 @@ def build_published_poster_url(
         if logger is not None:
             logger.warning("Invalid poster path for URL generation: %s", exc)
         return ""
+
+    if allowed_public_base_urls:
+        return build_public_storage_url(allowed_public_base_urls[0], safe_key)
 
     return f"{local_route_prefix}/{safe_key}"
 

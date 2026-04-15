@@ -138,6 +138,36 @@ async def delete_storage_object(
     await asyncio.to_thread(client.delete_object, Bucket=bucket, Key=safe_path)
 
 
+async def copy_storage_object(
+    src_bucket: str,
+    src_object_path: str,
+    dst_bucket: str,
+    dst_object_path: str,
+) -> None:
+    """Server-side copy of one R2 object to another bucket/key (no bytes transit our process)."""
+    safe_src = normalize_storage_key(src_object_path)
+    safe_dst = normalize_storage_key(dst_object_path)
+    client = _get_r2_client()
+    await asyncio.to_thread(
+        client.copy_object,
+        Bucket=dst_bucket,
+        Key=safe_dst,
+        CopySource={"Bucket": src_bucket, "Key": safe_src},
+    )
+
+
+async def download_storage_object(bucket: str, object_path: str) -> bytes:
+    """Download raw bytes for an object."""
+    safe_path = normalize_storage_key(object_path)
+    client = _get_r2_client()
+    response = await asyncio.to_thread(client.get_object, Bucket=bucket, Key=safe_path)
+    body = response["Body"]
+    try:
+        return await asyncio.to_thread(body.read)
+    finally:
+        body.close()
+
+
 async def get_storage_object_info(bucket: str, object_path: str) -> dict[str, Any]:
     """
     Fetch object metadata from R2.

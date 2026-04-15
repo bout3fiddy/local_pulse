@@ -176,7 +176,11 @@ async def _serialize_draft_row_with_primary_media(row: dict[str, Any]) -> dict[s
 
     media_url, preview_url = await _signed_media_url_pair(storage_path, preview_path, media_type)
     payload = serialize_draft_row(row)
-    payload["primary_media_url"] = preview_url or media_url
+    # ``primary_media_url`` is the full-resolution original (for lightbox / click-through).
+    # ``primary_media_preview_url`` is the 480px WebP thumb (for fast dashboard cards),
+    # falling back to the original when no preview was generated.
+    payload["primary_media_url"] = media_url
+    payload["primary_media_preview_url"] = preview_url or media_url
     return payload
 
 

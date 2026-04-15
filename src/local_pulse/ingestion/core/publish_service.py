@@ -13,10 +13,12 @@ Runs inside the ``POST /api/drafts/{draft_id}/publish`` HTTP handler:
     6. delete the draft, return ``{poster_id, event_url}``
 """
 
+import asyncio
 import hashlib
 import html
 import json
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -33,6 +35,7 @@ from local_pulse.shared.poster_media_columns import (
     poster_media_insert_columns_sql,
     poster_media_insert_placeholders_sql,
 )
+from local_pulse.shared.settings import settings
 from local_pulse.shared.tag_normalizer import normalize_tags
 
 logger = logging.getLogger(__name__)
@@ -195,6 +198,8 @@ class PublishService:
                 draft.draft_id,
             )
 
+        await self._cleanup_promoted_draft_originals(draft.media_rows)
+
         event_url = self._build_event_url(
             poster_id=poster_id,
             data=data,
@@ -287,8 +292,6 @@ class PublishService:
             ) from exc
 
     async def _fetch_primary_media_bytes(self, storage_path: str) -> bytes | None:
-        from local_pulse.shared.settings import settings
-
         # The drafts bucket holds raw bytes; the storage backend exposes
         # ``download_object`` for retrieval. Fall back to None if the backend
         # cannot serve the bytes (e.g. local dev mode without R2).
@@ -380,8 +383,16 @@ class PublishService:
         draft: _DraftRow,
         poster_id: str,
     ) -> None:
-        # Rewrite media ownership in the DB without copying the R2 objects:
-        # the path stays in the drafts bucket for now.
+        # The drafts bucket is private (signed URLs only). Promote each draft
+        # object into the public posters bucket under the same key so the URL
+        # builder can serve it via the CDN. The key in the DB stays bare —
+        # ``build_poster_url`` knows to prefix the public base when configured.
+        await self._promote_draft_media_objects(
+            draft.media_rows,
+            src_bucket=settings.drafts_bucket_name,
+            dst_bucket=settings.r2_bucket_name,
+        )
+
         insert_sql = f"""
             INSERT INTO poster_media (
                 {poster_media_insert_columns_sql()}
@@ -410,6 +421,81 @@ class PublishService:
             "DELETE FROM poster_draft_media WHERE draft_id = $1",
             draft.draft_id,
         )
+
+    @staticmethod
+    def _iter_media_keys(media_rows: Iterable[asyncpg.Record]) -> list[str]:
+        return [
+            key
+            for row in media_rows
+            for key in (row.get("storage_path"), row.get("preview_path"))
+            if key
+        ]
+
+    async def _promote_draft_media_objects(
+        self,
+        media_rows: tuple[asyncpg.Record, ...],
+        *,
+        src_bucket: str | None,
+        dst_bucket: str | None,
+    ) -> None:
+        """Copy each draft media object (original + preview) into the posters bucket.
+
+        No-op when buckets are missing (local/test environments) or when the
+        backend does not expose ``copy_object``. Copies run in parallel so
+        the draft-row transaction lock is not held sequentially across N R2
+        round-trips.
+        """
+        copy_object = getattr(self._storage, "copy_object", None)
+        if copy_object is None or not src_bucket or not dst_bucket or src_bucket == dst_bucket:
+            return
+
+        keys = self._iter_media_keys(media_rows)
+        if not keys:
+            return
+
+        try:
+            await asyncio.gather(*[copy_object(src_bucket, key, dst_bucket, key) for key in keys])
+        except Exception:
+            logger.warning(
+                "Failed to promote draft media objects %s from %s to %s",
+                keys,
+                src_bucket,
+                dst_bucket,
+                exc_info=True,
+            )
+            raise
+
+    async def _cleanup_promoted_draft_originals(
+        self,
+        media_rows: tuple[asyncpg.Record, ...],
+    ) -> None:
+        """Best-effort delete of drafts-bucket originals after successful publish.
+
+        Runs outside the publish transaction — failures here are logged and
+        swallowed because the DB and posters bucket are already consistent.
+        """
+        delete_object = getattr(self._storage, "delete_object", None)
+        src_bucket = settings.drafts_bucket_name
+        dst_bucket = settings.r2_bucket_name
+        if delete_object is None or not src_bucket or src_bucket == dst_bucket:
+            return
+
+        keys = self._iter_media_keys(media_rows)
+        if not keys:
+            return
+
+        results = await asyncio.gather(
+            *[delete_object(src_bucket, key) for key in keys],
+            return_exceptions=True,
+        )
+        for key, outcome in zip(keys, results, strict=True):
+            if isinstance(outcome, BaseException):
+                logger.warning(
+                    "Failed to delete promoted draft original %s/%s: %s",
+                    src_bucket,
+                    key,
+                    outcome,
+                )
 
     async def _insert_event(
         self,

@@ -48,10 +48,21 @@ describe('draftToPublishItem', () => {
     expect(item.statusText).toBeNull();
   });
 
-  it('uses primary_media_url for posterUrl when present', () => {
-    // Regression: drafts created via the new /publish/edit flow store media in
-    // poster_draft_media (not metadata.poster_url). Without reading
-    // primary_media_url, dashboard cards render as empty white tiles.
+  it('prefers primary_media_preview_url (the small WebP thumb) for dashboard cards', () => {
+    // The dashboard renders 80-px cards; prefer the tiny WebP preview so the
+    // grid stays fast. Falls through to the full-res primary_media_url and
+    // legacy metadata.poster_url otherwise.
+    const item = draftToPublishItem(
+      makeDraft({
+        status: 'ready',
+        primary_media_preview_url: 'https://signed.example/poster.webp',
+        primary_media_url: 'https://signed.example/poster.jpg',
+      }),
+    );
+    expect(item.posterUrl).toBe('https://signed.example/poster.webp');
+  });
+
+  it('falls back to primary_media_url when no preview was generated', () => {
     const item = draftToPublishItem(
       makeDraft({
         status: 'ready',
@@ -61,7 +72,7 @@ describe('draftToPublishItem', () => {
     expect(item.posterUrl).toBe('https://signed.example/poster.jpg');
   });
 
-  it('falls back to metadata.poster_url when primary_media_url is missing', () => {
+  it('falls back to metadata.poster_url when no draft media is present', () => {
     const item = draftToPublishItem(
       makeDraft({
         status: 'ready',
@@ -69,16 +80,5 @@ describe('draftToPublishItem', () => {
       }),
     );
     expect(item.posterUrl).toBe('https://legacy.example/poster.jpg');
-  });
-
-  it('prefers primary_media_url over legacy metadata.poster_url', () => {
-    const item = draftToPublishItem(
-      makeDraft({
-        status: 'ready',
-        primary_media_url: 'https://signed.example/poster.jpg',
-        metadata: { poster_url: 'https://legacy.example/poster.jpg' },
-      }),
-    );
-    expect(item.posterUrl).toBe('https://signed.example/poster.jpg');
   });
 });

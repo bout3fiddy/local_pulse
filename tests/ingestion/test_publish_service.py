@@ -144,9 +144,23 @@ class _AcquireCtx:
 class _FakeStorage:
     def __init__(self, payload: bytes | None = b"poster image bytes") -> None:
         self._payload = payload
+        self.copied: list[tuple[str, str, str, str]] = []
+        self.deleted: list[tuple[str, str]] = []
 
     async def download_object(self, _bucket: str, _path: str) -> bytes | None:
         return self._payload
+
+    async def copy_object(
+        self,
+        src_bucket: str,
+        src_key: str,
+        dst_bucket: str,
+        dst_key: str,
+    ) -> None:
+        self.copied.append((src_bucket, src_key, dst_bucket, dst_key))
+
+    async def delete_object(self, bucket: str, key: str) -> None:
+        self.deleted.append((bucket, key))
 
 
 def _no_dedupe() -> Any:
@@ -538,6 +552,54 @@ async def test_publish_runs_dedupe_inside_write_transaction() -> None:
     assert len(calls) == 1
     assert calls[0]["has_conn"] is True, "Dedupe was not passed the write-tx connection"
     assert calls[0]["in_tx"] is True, "Dedupe connection was not inside an active transaction"
+
+
+@pytest.mark.asyncio
+async def test_publish_promotes_draft_media_to_posters_bucket(monkeypatch) -> None:
+    """Regression: draft bytes live in the private drafts bucket, but the public
+    event page serves media via the posters-bucket CDN. Publish must copy each
+    original and preview object into the posters bucket and best-effort delete
+    the drafts-bucket originals — otherwise poster_media URLs 404 in prod.
+    """
+    from local_pulse.shared.settings import settings
+
+    monkeypatch.setattr(settings, "drafts_bucket_name", "drafts", raising=False)
+    monkeypatch.setattr(settings, "r2_bucket_name", "localpulse-posters", raising=False)
+
+    draft_id = uuid4()
+    media = _media_row()
+    media["preview_path"] = "users/abc/poster_preview.webp"
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[media],
+    )
+    storage = _FakeStorage()
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=storage,
+        dedupe_service=_no_dedupe(),
+    )
+
+    await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    src_bucket = "drafts"
+    dst_bucket = "localpulse-posters"
+    # Copies go drafts -> posters, same bare key, for both original and preview.
+    copied_keys = {(src, key, dst) for (src, key, dst, _dst_key) in storage.copied}
+    assert (src_bucket, media["storage_path"], dst_bucket) in copied_keys
+    assert (src_bucket, media["preview_path"], dst_bucket) in copied_keys
+    # Destination key == source key (bare), so build_poster_url can prefix the CDN.
+    for _src, key, _dst, dst_key in storage.copied:
+        assert key == dst_key, "Destination key drifted from the draft key"
+
+    # Drafts-bucket originals are cleaned up best-effort after commit.
+    deleted = {(bucket, key) for (bucket, key) in storage.deleted}
+    assert (src_bucket, media["storage_path"]) in deleted
+    assert (src_bucket, media["preview_path"]) in deleted
 
 
 @pytest.mark.asyncio
