@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { deriveDateShape, extraDateCount, groupMultiDayRuns } from "./dateShape";
+import {
+  countScheduleRows,
+  deriveDateShape,
+  extraDateCount,
+  groupMultiDayRuns,
+} from "./dateShape";
 
 describe("deriveDateShape", () => {
   it("returns tba for null/empty ranges", () => {
@@ -181,5 +186,48 @@ describe("groupMultiDayRuns", () => {
 
   it("returns empty for empty input", () => {
     expect(groupMultiDayRuns([])).toEqual([]);
+  });
+});
+
+describe("countScheduleRows", () => {
+  it("returns 0 for null/empty/single/time-range shapes", () => {
+    expect(countScheduleRows(null)).toBe(0);
+    expect(countScheduleRows([])).toBe(0);
+    expect(countScheduleRows([{ start: "2026-12-05T20:00:00Z" }])).toBe(0);
+    expect(
+      countScheduleRows([
+        { start: "2026-12-12T22:00:00Z", stop: "2026-12-13T05:00:00Z" },
+      ]),
+    ).toBe(0);
+  });
+
+  it("returns grouped count for multi-day shapes", () => {
+    // Two days, same time signature → one uniform group → 1 row
+    expect(
+      countScheduleRows([
+        { start: "2026-12-18T13:00:00Z", stop: "2026-12-19T01:00:00Z" },
+        { start: "2026-12-19T13:00:00Z", stop: "2026-12-20T01:00:00Z" },
+      ]),
+    ).toBe(1);
+    // Five days, uniform + anomaly → 2 rows
+    expect(
+      countScheduleRows([
+        { start: "2026-12-09T13:00:00Z", stop: "2026-12-10T01:00:00Z" },
+        { start: "2026-12-10T13:00:00Z", stop: "2026-12-11T01:00:00Z" },
+        { start: "2026-12-11T13:00:00Z", stop: "2026-12-12T01:00:00Z" },
+        { start: "2026-12-12T13:00:00Z", stop: "2026-12-13T01:00:00Z" },
+        { start: "2026-12-13T11:00:00Z", stop: "2026-12-13T22:00:00Z" },
+      ]),
+    ).toBe(2);
+  });
+
+  it("returns raw range count for cluster shapes", () => {
+    expect(
+      countScheduleRows([
+        { start: "2026-12-02T19:00:00Z" },
+        { start: "2026-12-16T19:00:00Z" },
+        { start: "2026-12-30T19:00:00Z" },
+      ]),
+    ).toBe(3);
   });
 });

@@ -1,8 +1,8 @@
 import { Match, Show, Switch, createMemo } from 'solid-js';
 import type { EventDateRange } from '@/types/event';
 import {
+  countScheduleRows,
   deriveDateShape,
-  groupMultiDayRuns,
 } from '@/utils/dateShape';
 import {
   formatMonthDayRange,
@@ -38,16 +38,8 @@ interface ScheduleSummaryProps {
 export default function ScheduleSummary(props: ScheduleSummaryProps) {
   const shape = createMemo(() => deriveDateShape(props.ranges));
 
-  /** Row count in the same counting rules ScheduleRows uses. Determines
-   * whether the toggle button appears. */
-  const rowCount = createMemo(() => {
-    const s = shape();
-    if (s.kind === 'multi-day') return groupMultiDayRuns(s.ranges).length;
-    if (s.kind === 'cluster') return s.ranges.length;
-    return 0;
-  });
-
-  const showToggle = () => !!props.onToggle && rowCount() >= 2;
+  const showToggle = () =>
+    !!props.onToggle && countScheduleRows(props.ranges) >= 2;
 
   return (
     <span class="schedule-summary">

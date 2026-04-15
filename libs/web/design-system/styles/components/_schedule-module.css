@@ -4,7 +4,6 @@
      Two components share this file:
        · ScheduleSummary — compact mono line above the title
        · ScheduleRows    — flat row list below the tags
-     Plus supporting styles for the time-range strip and TBA.
      ------------------------------------------ */
 
   /* ---- ScheduleSummary (compact mono line) ------- */
@@ -36,58 +35,6 @@
 
   .schedule-summary-toggle:hover {
     text-decoration: underline;
-  }
-
-  /* ---- TBA (used by ScheduleSummary's TBA branch) ---- */
-  .schedule-module-tba {
-    font-family: var(--font-sans);
-    font-size: 14px;
-    font-weight: 500;
-    color: var(--color-fg-secondary, #6B6058);
-  }
-
-  /* ---- START/END time strip (used by ScheduleSummary time-range shape
-          when we want a rich inline strip — currently unused in v3 but
-          retained for future use in edit previews). ---- */
-  .schedule-module-time-strip {
-    display: inline-flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 14px;
-    background: rgba(31, 24, 20, 0.03);
-    border-radius: 8px;
-    align-self: flex-start;
-  }
-
-  .schedule-module-time-cell {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    min-width: 48px;
-  }
-
-  .schedule-module-time-label {
-    font-family: var(--font-mono);
-    font-size: 9px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--color-fg-tertiary, #A89C92);
-  }
-
-  .schedule-module-time-value {
-    font-family: var(--font-mono);
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--color-fg-primary, #1F1814);
-  }
-
-  .schedule-module-time-sep {
-    display: block;
-    width: 20px;
-    height: 1px;
-    background: rgba(31, 24, 20, 0.2);
-    margin-top: 14px;
   }
 
   /* ---- ScheduleRows (flat row list) ---- */
@@ -150,5 +97,4 @@
     color: var(--color-fg-tertiary, #A89C92);
     margin-left: 2px;
   }
-
 }

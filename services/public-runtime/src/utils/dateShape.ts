@@ -1,6 +1,8 @@
 import type { EventDateRange } from "@/types/event";
 import { utcDayIndex } from "./date";
 
+const MS_PER_DAY = 86_400_000;
+
 /**
  * Classification of how an event's date data should be displayed.
  *
@@ -101,8 +103,22 @@ function timeSignature(range: EventDateRange): string {
   const stop = new Date(range.stop);
   if (Number.isNaN(stop.getTime())) return `${startKey}|invalid`;
   const stopKey = `${stop.getUTCHours()}:${stop.getUTCMinutes()}`;
-  const overnight = utcDayIndex(range.stop) > utcDayIndex(range.start);
+  const overnight =
+    Math.floor(stop.getTime() / MS_PER_DAY) >
+    Math.floor(start.getTime() / MS_PER_DAY);
   return `${startKey}|${stopKey}|${overnight ? "o" : "s"}`;
+}
+
+/**
+ * How many rows a ScheduleRows render of `ranges` would produce — multi-day
+ * uses grouped count, cluster uses raw range count, everything else is zero.
+ * Used by ScheduleSummary to decide whether to show the Show-dates toggle.
+ */
+export function countScheduleRows(ranges: EventDateRange[] | null | undefined): number {
+  const shape = deriveDateShape(ranges);
+  if (shape.kind === "multi-day") return groupMultiDayRuns(shape.ranges).length;
+  if (shape.kind === "cluster") return shape.ranges.length;
+  return 0;
 }
 
 /**
