@@ -23,6 +23,7 @@ from local_pulse.public_runtime.api._route_helpers import (
 )
 from local_pulse.public_runtime.api.error_responses import raise_internal_error
 from local_pulse.public_runtime.database import db
+from local_pulse.public_runtime.services.draft_media_preview import build_draft_image_preview
 from local_pulse.public_runtime.services.draft_service import (
     DraftService,
     build_draft_update_fields,
@@ -537,7 +538,8 @@ async def upload_draft_media(
     except (ImageValidationError, VideoValidationError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    object_path = f"{user_id}/{uuid4().hex}{suffix}"
+    object_key = uuid4().hex
+    object_path = f"{user_id}/{object_key}{suffix}"
     content_type = file.content_type or "application/octet-stream"
 
     try:
@@ -555,13 +557,32 @@ async def upload_draft_media(
             detail="Failed to upload draft media",
         )
 
+    preview_path: str | None = None
+    if media_type == "image":
+        preview = await asyncio.to_thread(build_draft_image_preview, content)
+        if preview is not None:
+            candidate = f"{user_id}/{object_key}_preview{preview.suffix}"
+            try:
+                await _storage.upload_object(
+                    settings.drafts_bucket_name,
+                    candidate,
+                    preview.content,
+                    preview.content_type,
+                )
+                preview_path = candidate
+            except Exception as exc:
+                logger.warning("Failed to upload draft media preview: %s", exc)
+
     async def _cleanup_orphaned_object() -> None:
+        paths = [object_path] + ([preview_path] if preview_path else [])
         try:
-            await _storage.delete_object(settings.drafts_bucket_name, object_path)
+            await asyncio.gather(
+                *[_storage.delete_object(settings.drafts_bucket_name, path) for path in paths]
+            )
         except Exception as exc:
             logger.error(
-                "Failed to delete orphaned draft media object %s: %s",
-                object_path,
+                "Failed to delete orphaned draft media objects %s: %s",
+                paths,
                 exc,
                 exc_info=True,
             )
@@ -618,15 +639,17 @@ async def upload_draft_media(
                         draft_id,
                         media_type,
                         storage_path,
+                        preview_path,
                         sort_order,
                         is_primary
-                    ) VALUES ($1, $2, $3, $4, $5)
+                    ) VALUES ($1, $2, $3, $4, $5, $6)
                     RETURNING id, draft_id, media_type, storage_path, preview_path,
                               sort_order, is_primary
                     """,
                 draft_id,
                 media_type,
                 object_path,
+                preview_path,
                 sort_order,
                 is_primary,
             )

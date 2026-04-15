@@ -393,6 +393,71 @@ async def test_list_draft_media_returns_not_found_when_missing() -> None:
 
 
 @pytest.mark.asyncio
+async def test_upload_draft_media_persists_preview_path_when_preview_built() -> None:
+    """Regression: uploading an image draft media should generate and persist
+    a small WebP preview so the /publish dashboard serves thumbnails instead
+    of the full-size signed URL."""
+    conn = AsyncMock()
+    draft_id = uuid4()
+    conn.fetchrow.side_effect = [
+        {"id": str(draft_id)},
+        {"total": 0, "videos": 0},
+        {"total": 0, "videos": 0},
+        {
+            "id": str(uuid4()),
+            "draft_id": str(draft_id),
+            "media_type": "image",
+            "storage_path": IMAGE_PATH,
+            "preview_path": f"{USER_ID}/abc_preview.webp",
+            "sort_order": 0,
+            "is_primary": True,
+        },
+    ]
+    conn.fetchval.return_value = 1
+    conn.transaction = MagicMock()
+    conn.transaction.return_value.__aenter__.return_value = None
+    conn.transaction.return_value.__aexit__.return_value = None
+
+    file = UploadFile(filename="poster.png", file=io.BytesIO(b"fake"))
+    upload_mock = AsyncMock()
+
+    with (
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
+        patch(
+            "local_pulse.public_runtime.api.draft_routes.validate_image_upload",
+            new=AsyncMock(return_value=(".png", b"data")),
+        ),
+        patch(
+            "local_pulse.public_runtime.api.draft_routes.build_draft_image_preview",
+            return_value=type("P", (), {"content": b"webp", "content_type": "image/webp", "suffix": ".webp"})(),
+        ),
+        patch("local_pulse.public_runtime.api.draft_routes._storage.upload_object", new=upload_mock),
+        patch(
+            "local_pulse.public_runtime.api.draft_routes._storage.create_signed_url",
+            new=AsyncMock(return_value=SIGNED_URL),
+        ),
+    ):
+        result = await upload_draft_media(
+            draft_id=draft_id,
+            file=file,
+            media_type="image",
+            sort_order=0,
+            is_primary=True,
+            user={"email": USER_EMAIL, "id": USER_ID},
+        )
+
+    assert upload_mock.await_count == 2
+    preview_upload = upload_mock.await_args_list[1]
+    assert preview_upload.args[1].endswith("_preview.webp")
+    assert preview_upload.args[2] == b"webp"
+    assert preview_upload.args[3] == "image/webp"
+
+    insert_call = conn.fetchrow.await_args_list[-1]
+    assert insert_call.args[4] == preview_upload.args[1]
+    assert result["preview_url"] == SIGNED_URL
+
+
+@pytest.mark.asyncio
 async def test_upload_draft_media_uploads_and_returns_payload() -> None:
     conn = AsyncMock()
     draft_id = uuid4()
