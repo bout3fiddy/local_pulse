@@ -144,20 +144,48 @@ async def list_drafts(
     async with db.pool.acquire() as conn:
         rows = await conn.fetch(
             """
-            SELECT id, user_email, image_storage_path, urls, ticket_url,
-                   location_hint, extra_context, status, error_message, metadata,
-                   event_data,
-                   created_at, updated_at
-            FROM poster_drafts
-            WHERE user_email = $1
-            ORDER BY updated_at DESC
+            SELECT d.id, d.user_email, d.image_storage_path, d.urls, d.ticket_url,
+                   d.location_hint, d.extra_context, d.status, d.error_message, d.metadata,
+                   d.event_data,
+                   d.created_at, d.updated_at,
+                   pm.storage_path AS primary_media_storage_path,
+                   pm.preview_path AS primary_media_preview_path,
+                   pm.media_type   AS primary_media_type
+            FROM poster_drafts d
+            LEFT JOIN LATERAL (
+                SELECT m.storage_path, m.preview_path, m.media_type
+                FROM poster_draft_media m
+                WHERE m.draft_id = d.id
+                ORDER BY m.is_primary DESC, m.sort_order ASC, m.created_at ASC
+                LIMIT 1
+            ) pm ON TRUE
+            WHERE d.user_email = $1
+            ORDER BY d.updated_at DESC
             LIMIT $2
             """,
             user_email,
             DRAFTS_PAGE_LIMIT,
         )
 
-    return [serialize_draft_row(dict(row)) for row in rows]
+    return await asyncio.gather(
+        *[_serialize_draft_row_with_primary_media(dict(row)) for row in rows]
+    )
+
+
+async def _serialize_draft_row_with_primary_media(row: dict[str, Any]) -> dict[str, Any]:
+    """Serialize a draft row and attach a signed URL for its primary media."""
+    preview_path = row.pop("primary_media_preview_path", None)
+    storage_path = row.pop("primary_media_storage_path", None)
+    media_type = row.pop("primary_media_type", None)
+
+    preview_url = await _build_signed_media_url(preview_path) if preview_path else None
+    media_url = await _build_signed_media_url(storage_path) if storage_path else None
+    if not preview_url and media_type == "image":
+        preview_url = media_url
+
+    payload = serialize_draft_row(row)
+    payload["primary_media_url"] = preview_url or media_url
+    return payload
 
 
 @router.get("/api/drafts/{draft_id}")
@@ -173,13 +201,23 @@ async def get_draft(
     async with db.pool.acquire() as conn:
         row = await conn.fetchrow(
             """
-            SELECT id, user_email, image_storage_path, urls, ticket_url,
-                   location_hint, extra_context, status, error_message, metadata,
-                   event_data,
-                   created_at, updated_at
-            FROM poster_drafts
-            WHERE id = $1
-              AND user_email = $2
+            SELECT d.id, d.user_email, d.image_storage_path, d.urls, d.ticket_url,
+                   d.location_hint, d.extra_context, d.status, d.error_message, d.metadata,
+                   d.event_data,
+                   d.created_at, d.updated_at,
+                   pm.storage_path AS primary_media_storage_path,
+                   pm.preview_path AS primary_media_preview_path,
+                   pm.media_type   AS primary_media_type
+            FROM poster_drafts d
+            LEFT JOIN LATERAL (
+                SELECT m.storage_path, m.preview_path, m.media_type
+                FROM poster_draft_media m
+                WHERE m.draft_id = d.id
+                ORDER BY m.is_primary DESC, m.sort_order ASC, m.created_at ASC
+                LIMIT 1
+            ) pm ON TRUE
+            WHERE d.id = $1
+              AND d.user_email = $2
             LIMIT 1
             """,
             draft_id,
@@ -189,7 +227,7 @@ async def get_draft(
     if not row:
         raise HTTPException(status_code=404, detail="Draft not found")
 
-    return serialize_draft_row(dict(row))
+    return await _serialize_draft_row_with_primary_media(dict(row))
 
 
 @router.post("/api/drafts")

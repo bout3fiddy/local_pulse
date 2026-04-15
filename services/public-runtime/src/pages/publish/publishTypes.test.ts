@@ -47,4 +47,38 @@ describe('draftToPublishItem', () => {
     const item = draftToPublishItem(makeDraft({ status: 'uploading' }));
     expect(item.statusText).toBeNull();
   });
+
+  it('uses primary_media_url for posterUrl when present', () => {
+    // Regression: drafts created via the new /publish/edit flow store media in
+    // poster_draft_media (not metadata.poster_url). Without reading
+    // primary_media_url, dashboard cards render as empty white tiles.
+    const item = draftToPublishItem(
+      makeDraft({
+        status: 'ready',
+        primary_media_url: 'https://signed.example/poster.jpg',
+      }),
+    );
+    expect(item.posterUrl).toBe('https://signed.example/poster.jpg');
+  });
+
+  it('falls back to metadata.poster_url when primary_media_url is missing', () => {
+    const item = draftToPublishItem(
+      makeDraft({
+        status: 'ready',
+        metadata: { poster_url: 'https://legacy.example/poster.jpg' },
+      }),
+    );
+    expect(item.posterUrl).toBe('https://legacy.example/poster.jpg');
+  });
+
+  it('prefers primary_media_url over legacy metadata.poster_url', () => {
+    const item = draftToPublishItem(
+      makeDraft({
+        status: 'ready',
+        primary_media_url: 'https://signed.example/poster.jpg',
+        metadata: { poster_url: 'https://legacy.example/poster.jpg' },
+      }),
+    );
+    expect(item.posterUrl).toBe('https://signed.example/poster.jpg');
+  });
 });

@@ -92,7 +92,8 @@ export function draftToPublishItem(draft: Draft): PublishItemDraft {
   const metadata = draft.metadata as Record<string, unknown> | null | undefined;
   const rawTitle = (metadata?.title as string) ?? (metadata?.event_title as string) ?? null;
   const title = rawTitle ? decodeHtmlEntities(rawTitle) : null;
-  const posterUrl = (metadata?.poster_url as string) ?? null;
+  const metadataPosterUrl = (metadata?.poster_url as string) ?? null;
+  const posterUrl = draft.primary_media_url ?? metadataPosterUrl;
   const posterId = (metadata?.poster_id as string) ?? null;
 
   return {

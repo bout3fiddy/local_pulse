@@ -70,6 +70,9 @@ async def test_list_drafts_scopes_to_user() -> None:
             "metadata": json.dumps({"poster_id": "poster-1"}),
             "created_at": "2025-01-01",
             "updated_at": "2025-01-01",
+            "primary_media_storage_path": None,
+            "primary_media_preview_path": None,
+            "primary_media_type": None,
         }
     ]
 
@@ -80,9 +83,50 @@ async def test_list_drafts_scopes_to_user() -> None:
     assert result[0]["user_email"] == USER_EMAIL
     assert result[0]["urls"] == URL_LIST
     assert result[0]["metadata"] == {"poster_id": "poster-1"}
+    assert result[0]["primary_media_url"] is None
     args = conn.fetch.await_args.args
     assert USER_EMAIL in args
     assert DRAFTS_PAGE_LIMIT in args
+
+
+@pytest.mark.asyncio
+async def test_list_drafts_includes_primary_media_signed_url() -> None:
+    """Regression: drafts list must expose a primary_media_url so the
+    publish dashboard cards render the poster. Without this, drafts in
+    production appear as empty white cards on the /publish page."""
+    conn = AsyncMock()
+    conn.fetch.return_value = [
+        {
+            "id": "draft-1",
+            "user_email": USER_EMAIL,
+            "image_storage_path": None,
+            "urls": json.dumps([]),
+            "ticket_url": None,
+            "location_hint": None,
+            "extra_context": None,
+            "metadata": None,
+            "event_data": None,
+            "status": "ready",
+            "error_message": None,
+            "created_at": "2025-01-01",
+            "updated_at": "2025-01-01",
+            "primary_media_storage_path": f"{USER_ID}/poster.jpg",
+            "primary_media_preview_path": None,
+            "primary_media_type": "image",
+        }
+    ]
+    signed_url = "https://signed.example/poster.jpg"
+
+    with (
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
+        patch(
+            "local_pulse.public_runtime.api.draft_routes._storage.create_signed_url",
+            new=AsyncMock(return_value=signed_url),
+        ),
+    ):
+        result = await list_drafts(user={"email": USER_EMAIL, "id": USER_ID})
+
+    assert result[0]["primary_media_url"] == signed_url
 
 
 @pytest.mark.asyncio
@@ -111,6 +155,9 @@ async def test_get_draft_returns_row() -> None:
         "metadata": json.dumps({"poster_id": "poster-1"}),
         "created_at": "2025-01-01",
         "updated_at": "2025-01-01",
+        "primary_media_storage_path": None,
+        "primary_media_preview_path": None,
+        "primary_media_type": None,
     }
 
     with patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)):
@@ -120,6 +167,7 @@ async def test_get_draft_returns_row() -> None:
     assert result["user_email"] == USER_EMAIL
     assert result["urls"] == URL_LIST
     assert result["metadata"] == {"poster_id": "poster-1"}
+    assert result["primary_media_url"] is None
 
 
 @pytest.mark.asyncio

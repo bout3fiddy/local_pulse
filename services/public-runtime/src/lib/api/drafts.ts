@@ -19,6 +19,8 @@ export interface Draft {
   metadata?: Record<string, unknown> | null;
   // The CreateDraftPage form autosaves the full EventDraftData JSON here.
   event_data?: EventDraftData | null;
+  // Signed URL to the primary draft media, populated by the list/get draft endpoints.
+  primary_media_url?: string | null;
   created_at: string;
   updated_at: string;
 }
