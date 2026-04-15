@@ -46,7 +46,6 @@ function areDraftsEqual(previous: Draft, next: Draft): boolean {
     (previous.status ?? null) === (next.status ?? null) &&
     (previous.error_message ?? null) === (next.error_message ?? null) &&
     areMetadataEqual(previous.metadata, next.metadata) &&
-    (previous.primary_media_url ?? null) === (next.primary_media_url ?? null) &&
     previous.created_at === next.created_at &&
     previous.updated_at === next.updated_at
   );

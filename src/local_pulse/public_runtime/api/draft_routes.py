@@ -120,15 +120,62 @@ async def _build_signed_media_url(path: str | None) -> str | None:
         )
 
 
-async def _serialize_draft_media_row(row: dict[str, Any]) -> dict[str, Any]:
-    media_url = await _build_signed_media_url(row.get("storage_path"))
-    preview_path = row.get("preview_path")
+async def _signed_media_url_pair(
+    storage_path: str | None,
+    preview_path: str | None,
+    media_type: str | None,
+) -> tuple[str | None, str | None]:
+    """Return ``(media_url, preview_url)`` for a media row, with the image
+    fallback of reusing ``media_url`` as the preview when no preview path exists."""
+    media_url = await _build_signed_media_url(storage_path) if storage_path else None
     preview_url = await _build_signed_media_url(preview_path) if preview_path else None
-    if not preview_url and row.get("media_type") == "image":
+    if not preview_url and media_type == "image":
         preview_url = media_url
+    return media_url, preview_url
+
+
+async def _serialize_draft_media_row(row: dict[str, Any]) -> dict[str, Any]:
+    media_url, preview_url = await _signed_media_url_pair(
+        row.get("storage_path"),
+        row.get("preview_path"),
+        row.get("media_type"),
+    )
     payload = dict(row)
     payload["media_url"] = media_url
     payload["preview_url"] = preview_url
+    return payload
+
+
+_DRAFT_COLUMNS = """
+    d.id, d.user_email, d.image_storage_path, d.urls, d.ticket_url,
+    d.location_hint, d.extra_context, d.status, d.error_message, d.metadata,
+    d.event_data,
+    d.created_at, d.updated_at,
+    pm.storage_path AS primary_media_storage_path,
+    pm.preview_path AS primary_media_preview_path,
+    pm.media_type   AS primary_media_type
+"""
+
+_PRIMARY_MEDIA_JOIN = """
+    LEFT JOIN LATERAL (
+        SELECT m.storage_path, m.preview_path, m.media_type
+        FROM poster_draft_media m
+        WHERE m.draft_id = d.id
+        ORDER BY m.is_primary DESC, m.sort_order ASC, m.created_at ASC
+        LIMIT 1
+    ) pm ON TRUE
+"""
+
+
+async def _serialize_draft_row_with_primary_media(row: dict[str, Any]) -> dict[str, Any]:
+    # Strip the query-alias columns before delegating, so they never leak to the client.
+    storage_path = row.pop("primary_media_storage_path", None)
+    preview_path = row.pop("primary_media_preview_path", None)
+    media_type = row.pop("primary_media_type", None)
+
+    media_url, preview_url = await _signed_media_url_pair(storage_path, preview_path, media_type)
+    payload = serialize_draft_row(row)
+    payload["primary_media_url"] = preview_url or media_url
     return payload
 
 
@@ -143,22 +190,10 @@ async def list_drafts(
 
     async with db.pool.acquire() as conn:
         rows = await conn.fetch(
-            """
-            SELECT d.id, d.user_email, d.image_storage_path, d.urls, d.ticket_url,
-                   d.location_hint, d.extra_context, d.status, d.error_message, d.metadata,
-                   d.event_data,
-                   d.created_at, d.updated_at,
-                   pm.storage_path AS primary_media_storage_path,
-                   pm.preview_path AS primary_media_preview_path,
-                   pm.media_type   AS primary_media_type
+            f"""
+            SELECT {_DRAFT_COLUMNS}
             FROM poster_drafts d
-            LEFT JOIN LATERAL (
-                SELECT m.storage_path, m.preview_path, m.media_type
-                FROM poster_draft_media m
-                WHERE m.draft_id = d.id
-                ORDER BY m.is_primary DESC, m.sort_order ASC, m.created_at ASC
-                LIMIT 1
-            ) pm ON TRUE
+            {_PRIMARY_MEDIA_JOIN}
             WHERE d.user_email = $1
             ORDER BY d.updated_at DESC
             LIMIT $2
@@ -170,22 +205,6 @@ async def list_drafts(
     return await asyncio.gather(
         *[_serialize_draft_row_with_primary_media(dict(row)) for row in rows]
     )
-
-
-async def _serialize_draft_row_with_primary_media(row: dict[str, Any]) -> dict[str, Any]:
-    """Serialize a draft row and attach a signed URL for its primary media."""
-    preview_path = row.pop("primary_media_preview_path", None)
-    storage_path = row.pop("primary_media_storage_path", None)
-    media_type = row.pop("primary_media_type", None)
-
-    preview_url = await _build_signed_media_url(preview_path) if preview_path else None
-    media_url = await _build_signed_media_url(storage_path) if storage_path else None
-    if not preview_url and media_type == "image":
-        preview_url = media_url
-
-    payload = serialize_draft_row(row)
-    payload["primary_media_url"] = preview_url or media_url
-    return payload
 
 
 @router.get("/api/drafts/{draft_id}")
@@ -200,22 +219,10 @@ async def get_draft(
 
     async with db.pool.acquire() as conn:
         row = await conn.fetchrow(
-            """
-            SELECT d.id, d.user_email, d.image_storage_path, d.urls, d.ticket_url,
-                   d.location_hint, d.extra_context, d.status, d.error_message, d.metadata,
-                   d.event_data,
-                   d.created_at, d.updated_at,
-                   pm.storage_path AS primary_media_storage_path,
-                   pm.preview_path AS primary_media_preview_path,
-                   pm.media_type   AS primary_media_type
+            f"""
+            SELECT {_DRAFT_COLUMNS}
             FROM poster_drafts d
-            LEFT JOIN LATERAL (
-                SELECT m.storage_path, m.preview_path, m.media_type
-                FROM poster_draft_media m
-                WHERE m.draft_id = d.id
-                ORDER BY m.is_primary DESC, m.sort_order ASC, m.created_at ASC
-                LIMIT 1
-            ) pm ON TRUE
+            {_PRIMARY_MEDIA_JOIN}
             WHERE d.id = $1
               AND d.user_email = $2
             LIMIT 1
