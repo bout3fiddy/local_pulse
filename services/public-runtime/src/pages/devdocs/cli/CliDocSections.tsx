@@ -6,7 +6,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@design-system/components/solidui/table';
+} from '@/design-system/primitives/Table';
 import {
   CLI_AUDIT_CHECKS,
   CLI_AUDIT_DESCRIPTION,

@@ -1,0 +1,683 @@
+@layer components {
+  .auth-popover-content {
+    position: relative;
+    background: var(--color-bg-primary);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    padding: 0;
+    width: 340px;
+    box-shadow: var(--shadow-soft-md), var(--skeuo-panel-rim);
+    z-index: var(--z-dropdown);
+    animation: popover-enter var(--duration-fast) ease-out;
+    transform-origin: top right;
+  }
+
+  /* Scale down inside the popover dropdown (Paper spec is 440px/40px standalone) */
+  .auth-popover-content .auth-panel {
+    padding: 20px;
+  }
+
+  .auth-popover-content .mock-hanko .hanko_button {
+    height: 40px;
+  }
+
+  .auth-popover-content .mock-hanko .hanko_input {
+    height: 40px;
+  }
+
+  .auth-popover-content .mock-hanko .hanko_passcodeDigitWrapper .hanko_input {
+    height: 44px;
+  }
+
+  /* Hide any default arrow */
+  .auth-popover-content::before,
+  .auth-popover-content::after {
+    display: none;
+  }
+
+  /* Remove focus ring from trigger (button handles its own styling) */
+  .auth-popover-trigger:focus,
+  .auth-popover-trigger:focus-visible {
+    outline: none;
+  }
+
+  .auth-panel {
+    display: flex;
+    flex-direction: column;
+    padding: 40px;
+  }
+
+  /* Mobile modal: everything must fit without scrolling */
+  @media (max-width: 767px) {
+    .auth-panel {
+      padding: 0 20px 12px;
+    }
+
+    .mock-hanko .hanko_button {
+      height: 36px;
+      font-size: 11px;
+    }
+
+    .mock-hanko .hanko_input {
+      height: 36px;
+      font-size: 14px;
+    }
+
+    .mock-hanko .hanko_passcodeDigitWrapper .hanko_input {
+      height: 44px;
+      font-size: 20px;
+    }
+
+    .mock-hanko .hanko_headline {
+      font-size: 20px;
+      margin: 0 0 2px 0;
+    }
+
+    .mock-hanko .hanko_headline::after {
+      font-size: 13px;
+      margin-top: 2px;
+    }
+
+    .mock-hanko .hanko_headline + .hanko_errorBox + .hanko_form,
+    .mock-hanko .hanko_headline + .hanko_form {
+      margin-top: 10px;
+    }
+
+    .mock-hanko .hanko_ul {
+      gap: 10px;
+    }
+
+    .mock-hanko .hanko_divider {
+      margin: 6px 0;
+    }
+
+    .mock-hanko .hanko_footer {
+      padding-top: 10px;
+    }
+
+    .mock-hanko .hanko_content:has(.hanko_passcodeInputWrapper) ~ .hanko_footer {
+      padding-top: 10px;
+    }
+
+    .mock-hanko .hanko_passcodeInputWrapper {
+      gap: 6px;
+    }
+
+    .mock-hanko .hanko_paragraph {
+      font-size: 13px;
+    }
+
+    .mock-hanko .hanko_paragraph + .hanko_paragraph + .hanko_form {
+      padding-top: 8px;
+    }
+
+    .mock-hanko .hanko_inputWrapper::before {
+      font-size: 10px;
+      margin-bottom: 3px;
+    }
+
+    .auth-legal {
+      margin-top: 0.75rem;
+      font-size: 0.6875rem;
+    }
+  }
+
+  .auth-popover-header {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 1;
+  }
+
+  .auth-intro {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-caps-xl);
+    color: var(--color-fg-tertiary);
+    text-align: center;
+    margin-bottom: 0.5rem;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Mock Hanko – base layout resets (local dev only)                    */
+  /* The real Hanko SDK provides these internally. The .mock-hanko class */
+  /* is only added by MockHankoAuth so these never affect production.    */
+  /* ------------------------------------------------------------------ */
+
+  .mock-hanko {
+    display: block;
+  }
+
+  .mock-hanko .hanko_ul {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .mock-hanko .hanko_li {
+    list-style: none;
+  }
+
+  .mock-hanko .hanko_inputWrapper {
+    display: flex;
+  }
+
+  .mock-hanko .hanko_input {
+    height: 48px;
+    width: 100%;
+  }
+
+  .mock-hanko .hanko_button {
+    width: 100%;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .mock-hanko .hanko_divider {
+    display: flex;
+    align-items: center;
+  }
+
+  .mock-hanko .hanko_divider .hanko_line {
+    flex: 1;
+    border-bottom: 1px solid;
+  }
+
+}
+
+/* ====================================================================== */
+/* Hanko Elements – UNLAYERED overrides                                   */
+/* Must be outside @layer to beat Hanko SDK's own unlayered styles.        */
+/* shadow: false in register() gives full light-DOM CSS control.           */
+/* ====================================================================== */
+
+hanko-auth,
+  hanko-profile {
+    --background-color: var(--color-bg-primary);
+    --color: var(--color-fg-secondary);
+    --color-shade-1: var(--color-border);
+    --brand-color: var(--color-action-primary);
+    --brand-color-shade-1: var(--color-action-primary-hover);
+    --brand-contrast-color: var(--color-action-primary-inverse);
+    --font-family: var(--font-sans);
+    --font-size: 15px;
+    --font-weight: 400;
+    --border-radius: var(--radius-default);
+    --item-height: 48px;
+    --item-margin: 0 0;
+    --container-padding: 0;
+    --container-max-width: 100%;
+    --input-min-width: 100%;
+    --headline1-font-size: 22px;
+    --headline1-font-weight: 600;
+    --headline2-font-size: 16px;
+    --headline2-font-weight: 600;
+    --link-color: var(--color-action-primary);
+    --link-text-decoration: underline;
+    --link-text-decoration-hover: underline;
+    --error-color: var(--color-accent-red);
+    --border-width: 1px;
+    --border-style: solid;
+    --divider-padding: 0 0;
+    --button-min-width: 100%;
+    --line-height: 1.3;
+  }
+
+  /* Headline */
+  hanko-auth .hanko_headline {
+    font-family: var(--font-sans);
+    font-size: 22px;
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-fg-secondary);
+    line-height: var(--line-height-snug);
+    margin: 0 0 4px 0;
+  }
+
+  /* Subtitle via pseudo-element */
+  /* Subtitle — only visible on views with an email input */
+  hanko-auth .hanko_headline::after {
+    content: 'Enter your email to continue';
+    display: none;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: var(--font-weight-regular);
+    color: #78716c;
+    line-height: var(--line-height-relaxed);
+    margin-top: 4px;
+  }
+
+  /* Show subtitle only on sign-in view (has email input) */
+  hanko-auth .hanko_content:has(.hanko_inputWrapper) .hanko_headline::after {
+    display: block;
+  }
+
+  /* EMAIL label above input */
+  hanko-auth .hanko_inputWrapper {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  hanko-auth .hanko_inputWrapper::before {
+    content: 'EMAIL';
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: var(--font-weight-semibold);
+    color: #78716c;
+    letter-spacing: var(--tracking-caps-lg);
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  /* Spacing between headline group and form */
+  hanko-auth .hanko_headline + .hanko_errorBox + .hanko_form,
+  hanko-auth .hanko_headline + .hanko_form {
+    margin-top: 24px;
+  }
+
+  /* Form list (input + button gap) */
+  hanko-auth .hanko_ul {
+    margin: 0;
+    padding: 0;
+    gap: 16px;
+  }
+
+  /* Form wrapper */
+  hanko-auth .hanko_form {
+    margin: 0;
+    padding: 0;
+  }
+
+  /* Primary CTA — gradient matched from Paper oklab export */
+  hanko-auth .hanko_button.hanko_primary {
+    background: linear-gradient(135deg, #bc451a 0%, #943614 100%);
+    border: none;
+    color: var(--color-action-primary-inverse);
+    font-family: var(--font-mono);
+    font-weight: var(--font-weight-semibold);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-wider-05);
+    border-radius: var(--radius-default);
+    box-shadow: 0 1px 2px var(--color-shadow-a05), 0 2px 4px var(--color-shadow-a06),
+      inset 0 1px 0 var(--color-highlight-15), inset 0 -1px 2px var(--color-shadow-a12);
+  }
+
+  hanko-auth .hanko_button.hanko_primary:hover {
+    background: linear-gradient(135deg, #d34d1d 0%, #a63d17 100%);
+    box-shadow: 0 2px 4px var(--color-shadow-a06), 0 4px 8px var(--color-shadow-a08),
+      inset 0 1px 0 var(--color-highlight-15), inset 0 -1px 2px var(--color-shadow-a12);
+  }
+
+  hanko-auth .hanko_button.hanko_primary:active {
+    box-shadow: 0 1px 2px var(--color-shadow-a08), inset 0 2px 4px var(--color-shadow-a20);
+  }
+
+  /* Secondary button (passkey) */
+  hanko-auth .hanko_button.hanko_secondary {
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-secondary);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: var(--tracking-wider-05);
+    text-transform: uppercase;
+    color: var(--color-fg-secondary);
+    border-radius: var(--radius-default);
+    box-shadow: 0 2px 6px var(--color-ink-a08);
+  }
+
+  hanko-auth .hanko_button.hanko_secondary:hover {
+    border-color: var(--color-border-hover);
+    background: var(--color-bg-tertiary);
+    color: var(--color-fg-primary);
+  }
+
+  /* Text inputs */
+  hanko-auth .hanko_input {
+    border: 1px solid var(--color-border);
+    background: var(--color-input-bg);
+    border-radius: var(--radius-default);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    color: var(--color-fg-primary);
+    box-shadow: inset 0 2px 4px var(--color-ink-a05),
+      inset 0 -1px 0 var(--color-highlight-60);
+    padding: 0 14px;
+  }
+
+  hanko-auth .hanko_input:focus {
+    border-color: var(--color-accent-cyan);
+    box-shadow: inset 0 2px 4px var(--color-ink-a08),
+      inset 0 -1px 0 var(--color-highlight-40);
+    outline: none;
+  }
+
+  /* Divider ("or") */
+  hanko-auth .hanko_divider {
+    margin: 12px 0;
+    padding: 0;
+  }
+
+  hanko-auth .hanko_divider .hanko_line {
+    border-bottom-color: var(--color-border);
+  }
+
+  hanko-auth .hanko_divider .hanko_text {
+    background: var(--color-bg-primary);
+    color: var(--color-fg-disabled);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-caps-xl);
+    padding: 0 12px;
+  }
+
+  /* Second form (passkey) — after divider on email screen */
+  hanko-auth .hanko_form + .hanko_divider + .hanko_form {
+    padding-top: 0;
+  }
+
+  /* Method-chooser: gap between stacked form buttons (no divider between them) */
+  hanko-auth .hanko_form + .hanko_form {
+    margin-top: 16px;
+  }
+
+  /* Paragraphs (description text) */
+  hanko-auth .hanko_paragraph {
+    color: #78716c;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: var(--line-height-relaxed);
+    margin: 2px 0;
+    text-align: left;
+    display: block;
+  }
+
+  hanko-auth .hanko_paragraph b {
+    color: var(--color-fg-secondary);
+    font-weight: var(--font-weight-semibold);
+  }
+
+  /* Footer ("Don't have an account?" + "Create account") */
+  hanko-auth .hanko_footer {
+    padding-top: 24px;
+    display: flex;
+    justify-content: space-between;
+    clear: none;
+  }
+
+  hanko-auth .hanko_footer .hanko_paragraph {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: #78716c;
+    width: 100%;
+    text-align: center;
+  }
+
+  /* Footer links — text links, not buttons */
+  hanko-auth .hanko_footer button,
+  hanko-auth .hanko_footer .hanko_link {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: var(--font-weight-semibold);
+    line-height: 16px;
+    color: var(--color-action-primary);
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0;
+    height: auto;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 2px;
+    text-transform: none;
+    letter-spacing: normal;
+    cursor: pointer;
+    float: none;
+  }
+
+  hanko-auth .hanko_footer button:hover,
+  hanko-auth .hanko_footer .hanko_link:hover {
+    color: var(--color-action-primary-hover);
+    background: transparent;
+    border: none;
+    box-shadow: none;
+  }
+
+  /* --- Passcode-specific --- */
+
+  /* Hide EMAIL label on passcode view */
+  hanko-auth .hanko_content:has(.hanko_passcodeInputWrapper) .hanko_inputWrapper::before {
+    display: none;
+  }
+
+  /* Passcode content — flex column for CSS order reordering */
+  hanko-auth .hanko_content:has(.hanko_passcodeInputWrapper) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  hanko-auth .hanko_content:has(.hanko_passcodeInputWrapper) .hanko_headline { order: 1; }
+  hanko-auth .hanko_content:has(.hanko_passcodeInputWrapper) .hanko_paragraph { order: 2; }
+  hanko-auth .hanko_content:has(.hanko_passcodeInputWrapper) .hanko_form { order: 5; }
+  hanko-auth .hanko_content:has(.hanko_passcodeInputWrapper) .hanko_errorBox { order: 10; }
+  hanko-auth .hanko_content:has(.hanko_passcodeInputWrapper) .hanko_noticeBox { order: 10; }
+
+  /* Spacing: paragraph to form = 20px (passkey view, etc.) */
+  hanko-auth .hanko_paragraph + .hanko_form {
+    margin-top: 20px;
+  }
+
+  /* Spacing: email to digits = 24px (passcode view — two paragraphs before form) */
+  hanko-auth .hanko_paragraph + .hanko_paragraph + .hanko_form {
+    padding-top: 24px;
+  }
+
+  /* Passcode UL — column so digits take full width */
+  hanko-auth .hanko_ul:has(.hanko_passcodeInputWrapper) {
+    flex-direction: column;
+  }
+
+  hanko-auth .hanko_li:has(.hanko_passcodeInputWrapper) {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  /* Hide Continue on passcode — doubled selectors beat Hanko SDK defaults */
+  hanko-auth .hanko_li:has(.hanko_passcodeInputWrapper) ~ .hanko_li.hanko_li {
+    display: none;
+  }
+  hanko-auth .hanko_ul:has(.hanko_passcodeInputWrapper) .hanko_button.hanko_button {
+    display: none;
+  }
+
+  /* Digit wrapper — full width, 8px gap */
+  hanko-auth .hanko_passcodeInputWrapper {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    display: flex;
+    gap: 8px;
+  }
+
+  /* Digit boxes — equal width, no margin */
+  hanko-auth .hanko_passcodeDigitWrapper {
+    flex: 1 1 0%;
+    display: flex;
+    min-width: 0;
+    margin: 0;
+  }
+
+  /* Digit inputs — underscore style with subtle warm background */
+  hanko-auth .hanko_passcodeDigitWrapper .hanko_input.hanko_input {
+    padding: 10px 0 8px;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: 22px;
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-fg-secondary);
+    border: none;
+    border-bottom: 2px solid #b8a99a;
+    border-radius: 0;
+    background: var(--color-action-primary-04);
+    height: 52px;
+    min-width: 0;
+    width: 100%;
+    flex: 1;
+    line-height: var(--line-height-none);
+    box-shadow: none;
+    outline: none;
+    transition: border-color var(--transition-fast), background-color var(--transition-fast);
+  }
+
+  hanko-auth .hanko_passcodeDigitWrapper .hanko_input.hanko_input:focus {
+    border-bottom-color: var(--color-action-primary);
+    background: var(--color-action-primary-08);
+  }
+
+  /* Passcode footer — 24px gap from digits (Paper H4X-0) */
+  hanko-auth .hanko_content:has(.hanko_passcodeInputWrapper) ~ .hanko_footer {
+    padding-top: 24px;
+  }
+
+  /* --- Error state --- */
+
+  hanko-auth .hanko_errorBox[hidden] {
+    display: none;
+  }
+
+  hanko-auth .hanko_errorBox:not([hidden]) {
+    border: 1px solid var(--color-accent-red);
+    border-radius: var(--radius-default);
+    background: color-mix(in srgb, var(--color-accent-red) 6%, transparent);
+    padding: 16px 14px;
+    margin: 16px 0 0 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Hide exclamation icon (Paper has no icon) */
+  hanko-auth .hanko_errorBox svg,
+  hanko-auth .hanko_exclamationMark {
+    display: none;
+  }
+
+  hanko-auth .hanko_errorBox span {
+    color: var(--color-accent-red);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: var(--line-height-normal);
+  }
+
+  /* Red digit underline when error visible */
+  hanko-auth .hanko_content:has(.hanko_errorBox:not([hidden])) .hanko_passcodeDigitWrapper .hanko_input.hanko_input {
+    border-bottom-color: var(--color-accent-red);
+  }
+
+  /* --- Notice state (resend code confirmation) --- */
+
+  hanko-auth .hanko_noticeBox[hidden] {
+    display: none;
+  }
+
+  hanko-auth .hanko_noticeBox:not([hidden]) {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-default);
+    background: var(--color-action-primary-04);
+    padding: 16px 14px;
+    margin: 16px 0 0 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  hanko-auth .hanko_noticeBox span {
+    color: #78716c;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: var(--line-height-normal);
+  }
+
+/* ====================================================================== */
+/* Firefox < 121 / no :has() — graceful degradation for Hanko auth        */
+/* Without :has(), the passcode view layout relies on these base rules.   */
+/* The email-input view also works correctly with these because both       */
+/* views naturally stack vertically.                                       */
+/* ====================================================================== */
+@supports not selector(:has(*)) {
+  /* Content: always flex column (safe for both email and passcode views) */
+  hanko-auth .hanko_content {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Form list: column direction (safe for both views) */
+  hanko-auth .hanko_ul {
+    flex-direction: column;
+  }
+
+  /* Passcode li: full width when inside the column layout */
+  hanko-auth .hanko_li {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  /* Consistent footer spacing */
+  hanko-auth .hanko_footer {
+    padding-top: 24px;
+  }
+
+  /* Passcode digits — underscore style (mirrors :has()-gated rules above) */
+  hanko-auth .hanko_passcodeDigitWrapper .hanko_input.hanko_input {
+    border: none;
+    border-bottom: 2px solid #b8a99a;
+    border-radius: 0;
+    background: var(--color-action-primary-04);
+    box-shadow: none;
+    height: 52px;
+    aspect-ratio: unset;
+  }
+
+  /* Hide email label on passcode view */
+  hanko-auth .hanko_passcodeInputWrapper ~ .hanko_inputWrapper::before {
+    display: none;
+  }
+}
+
+/* ====================================================================== */
+/* App-owned shared classes (back inside @layer)                           */
+/* ====================================================================== */
+
+@layer components {
+  .auth-legal {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: var(--tracking-snug);
+    color: var(--color-fg-disabled);
+    text-align: center;
+    margin-top: 2rem;
+  }
+
+  .auth-intro-link {
+    color: var(--color-link-primary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    transition: color var(--transition-fast);
+  }
+
+  .auth-intro-link:hover {
+    color: var(--color-link-primary-hover);
+  }
+}

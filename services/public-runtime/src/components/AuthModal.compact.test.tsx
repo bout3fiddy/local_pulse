@@ -19,7 +19,7 @@ vi.mock('@solidjs/router', () => ({
   ),
 }));
 
-vi.mock('@/hooks/useMobile', () => ({
+vi.mock('@/design-system/hooks/useMobile', () => ({
   useMobile: () => () => isMobileValue,
 }));
 

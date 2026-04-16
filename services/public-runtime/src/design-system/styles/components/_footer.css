@@ -1,0 +1,159 @@
+@layer components {
+  .site-footer {
+    margin-top: auto;
+    border-top: none;
+    box-shadow: inset 0 1px 0 var(--color-ink-a08), inset 0 2px 0 var(--color-highlight-50);
+  }
+
+  .site-footer-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    max-width: var(--layout-container-max);
+    margin-inline: auto;
+    padding: 1.5rem 3rem;
+  }
+
+  .site-footer-brand {
+    display: flex;
+    align-items: center;
+  }
+
+  .site-footer-logo {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.1rem;
+    letter-spacing: var(--tracking-tight);
+    text-decoration: none;
+  }
+
+  .site-footer-logo-primary {
+    font-family: var(--font-mono), monospace;
+    font-size: 18px;
+    font-weight: var(--font-weight-regular);
+    color: var(--color-action-primary);
+  }
+
+  .site-footer-logo-accent {
+    font-family: var(--font-logo), sans-serif;
+    font-size: 20px;
+    font-weight: var(--font-weight-bold);
+    color: var(--color-hero-bg);
+  }
+
+  .site-footer-links {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    flex-wrap: wrap;
+  }
+
+  .site-footer-link {
+    font-family: var(--font-mono), monospace;
+    font-size: 0.6875rem;
+    font-weight: var(--font-weight-regular);
+    color: var(--color-fg-muted);
+    text-decoration: none;
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    transition: color var(--transition-fast);
+  }
+
+  .site-footer-link:hover,
+  .site-footer-link:focus-visible {
+    color: var(--color-fg-primary);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  @media (max-width: 767px) {
+    .site-footer-inner {
+      flex-direction: column;
+      gap: 0.5rem;
+      padding: 20px 16px 24px;
+      align-items: center;
+      text-align: center;
+    }
+
+    .site-footer-logo-primary {
+      font-size: 15px;
+    }
+
+    .site-footer-logo-accent {
+      font-size: 17px;
+    }
+
+    .site-footer-link {
+      font-size: 10px;
+    }
+
+    .site-footer-links {
+      justify-content: center;
+      gap: 16px;
+    }
+  }
+
+  /* Reachable-footer mode: after the user opts into infinite scroll via
+     "Show More", pin the footer to the viewport bottom so navigation links
+     remain reachable no matter how many pages load. Visual design is
+     intentionally unchanged from the default footer — only position, opacity
+     (solid page background to avoid content bleeding through), stacking and
+     (on mobile) a slide-in/out transform are touched.
+
+     Two-class pattern:
+       .site-footer--paginating       => sticky positioned, hidden offscreen
+       .site-footer--paginating
+           .site-footer--sticky       => visible at viewport bottom
+
+     Mobile viewports slide between the two states; desktop snaps instantly. */
+  .site-footer--paginating {
+    position: sticky;
+    bottom: 0;
+    /* Same layering as `.landing-filter-bar`: above poster-card internals,
+       below `var(--z-modal)`. */
+    z-index: 10;
+    background: var(--color-bg-secondary);
+    transform: translateY(100%);
+  }
+
+  .site-footer--paginating.site-footer--sticky {
+    transform: translateY(0);
+  }
+
+  @media (max-width: 767px) {
+    .site-footer--paginating {
+      animation: footer-slide-down var(--duration-snappy) var(--ease-smooth) both;
+    }
+
+    .site-footer--paginating.site-footer--sticky {
+      animation: footer-slide-up var(--duration-snappy) var(--ease-smooth) both;
+    }
+  }
+
+  @keyframes footer-slide-up {
+    from {
+      transform: translateY(100%);
+    }
+    to {
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes footer-slide-down {
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(100%);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .site-footer--paginating,
+    .site-footer--paginating.site-footer--sticky {
+      animation: none;
+    }
+  }
+}

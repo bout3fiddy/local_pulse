@@ -7,7 +7,7 @@ import CityList from '@/components/CityList';
 import CityPickerPopover from '@/components/CityPickerPopover';
 import OnboardingModal from '@/components/OnboardingModal';
 import ProfileMenu from '@/components/ProfileMenu';
-import { useMobile } from '@/hooks/useMobile';
+import { useMobile } from '@/design-system/hooks/useMobile';
 import { useReadyDrafts, type ReadyDraftsResult } from '@/hooks/useReadyDrafts';
 import { setAuthIntent, clearAuthIntent } from '@/utils/authIntent';
 import { getInitials } from '@/utils/text';

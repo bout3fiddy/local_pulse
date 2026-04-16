@@ -1,0 +1,67 @@
+@layer components {
+  /* ------------------------------------------
+     IMAGE LIGHTBOX — shared zoom overlay
+     ------------------------------------------ */
+  .image-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-lightbox);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--color-overlay-scrim-85);
+    backdrop-filter: blur(8px);
+    cursor: zoom-out;
+    animation: image-lightbox-in 0.3s var(--ease-smooth) both;
+  }
+
+  .image-lightbox-img {
+    max-width: 90vw;
+    max-height: 90vh;
+    object-fit: contain;
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lightbox);
+    animation: image-lightbox-img-in 0.35s var(--ease-smooth) both;
+  }
+
+  @keyframes image-lightbox-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes image-lightbox-img-in {
+    from {
+      opacity: 0;
+      transform: scale(0.85) translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
+
+  /* Exit */
+  .image-lightbox--closing {
+    animation: image-lightbox-out 0.25s var(--ease-smooth) both;
+  }
+
+  .image-lightbox-img--closing {
+    animation: image-lightbox-img-out 0.25s var(--ease-smooth) both;
+  }
+
+  @keyframes image-lightbox-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+
+  @keyframes image-lightbox-img-out {
+    from {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+    to {
+      opacity: 0;
+      transform: scale(0.85) translateY(12px);
+    }
+  }
+}

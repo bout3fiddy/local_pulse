@@ -1,0 +1,60 @@
+/*
+ * Critical inline CSS — prevents FOUC while main stylesheet loads async.
+ *
+ * This file is read at build time by deferCssPlugin (vite.config.ts) and
+ * injected as <style> in the HTML <head>. It is NOT processed by Tailwind.
+ *
+ * Keep in sync with:
+ *   - @theme tokens  → src/design-system/tokens/index.css
+ *   - @font-face     → src/design-system/tokens/fonts.css
+ *   - body class     → index.html            (<body class="...">)
+ *
+ * The parity test in `scripts/check-critical-parity.ts` asserts that every
+ * duplicated hex token value here matches the canonical token in tokens/index.css.
+ * Run it via `bun run lint:tokens` (which chains both the drift scan and the
+ * critical-parity check).
+ *
+ * Font URLs use __FONT:Name__ placeholders resolved by the plugin against
+ * the Vite bundle so they track content-hashed filenames automatically.
+ */
+
+/* Minimal reset (matches Tailwind v4 preflight subset) */
+*, *::before, *::after { box-sizing: border-box; border: 0 solid }
+body { margin: 0 }
+img, video { display: block; max-width: 100% }
+
+/* Design tokens used in above-fold homepage rendering */
+:root {
+  --color-bg-primary: #fffaf5;
+  --color-bg-secondary: #f5efe7;
+  --color-bg-tertiary: #ebe6e1;
+  --color-fg-primary: #000000;
+  --color-fg-secondary: #262626;
+  --color-fg-tertiary: #404040;
+  --color-border: #d8cfc2;
+  --color-accent-primary: #2c75c3;
+  --color-accent-cyan: #0d98ba;
+  --font-mono: 'Geist Mono', monospace;
+  --font-sans: 'Chivo', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --color-hero-bg: #1f1814;
+  --color-action-primary: #b2491f;
+}
+
+/* Font faces */
+@font-face { font-family: 'Geist Mono'; src: url('__FONT:GeistMono-Regular__') format('woff2'); font-weight: 400; font-style: normal; font-display: swap }
+@font-face { font-family: 'Geist Mono'; src: url('__FONT:GeistMono-Bold__') format('woff2'); font-weight: 700; font-style: normal; font-display: swap }
+@font-face { font-family: 'Chivo'; src: url('__FONT:Chivo-Regular__') format('woff2'); font-weight: 400; font-style: normal; font-display: swap }
+@font-face { font-family: 'Chivo'; src: url('__FONT:Chivo-SemiBold__') format('woff2'); font-weight: 600; font-style: normal; font-display: swap }
+
+/* Body base — matches <body class="bg-bg-primary text-fg-primary font-mono antialiased"> */
+body {
+  background-color: var(--color-bg-primary);
+  color: var(--color-fg-primary);
+  font-family: var(--font-mono);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Poster image skeleton — prevents layout shift while images load */
+.poster-card-img,
+.poster-media-item-image { aspect-ratio: 2/3; width: 100%; object-fit: cover }

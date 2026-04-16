@@ -22,11 +22,6 @@ let profileValue: { display_name: string; cities: string[]; avatar_url: string |
 };
 
 vi.mock('@/components/ui', () => ({
-  ModalShell: (props: { open: boolean; children: JSX.Element }) => (
-    <div data-testid="modal-shell" data-open={props.open}>
-      {props.children}
-    </div>
-  ),
   Button: (props: {
     onClick?: () => void;
     children: JSX.Element;
@@ -36,7 +31,18 @@ vi.mock('@/components/ui', () => ({
       {props.children}
     </button>
   ),
-  ErrorMessage: (props: { message?: string | null }) => <>{props.message ? <p>{props.message}</p> : null}</>,
+}));
+
+vi.mock('@/design-system/primitives/ModalShell', () => ({
+  default: (props: { open: boolean; children: JSX.Element }) => (
+    <div data-testid="modal-shell" data-open={props.open}>
+      {props.children}
+    </div>
+  ),
+}));
+
+vi.mock('@/design-system/primitives/ErrorMessage', () => ({
+  default: (props: { message?: string | null }) => <>{props.message ? <p>{props.message}</p> : null}</>,
 }));
 
 vi.mock('@/components/onboarding/AvatarPicker', () => ({

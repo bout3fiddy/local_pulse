@@ -1,6 +1,6 @@
 import { For, Show, createMemo, type JSX } from 'solid-js';
-import { cn } from '@/lib/solidui-utils';
-import { FilterChipButton, FilterChipLink } from './ui/FilterChip';
+import { cn } from '@/design-system/lib/cn';
+import { FilterChipButton, FilterChipLink } from '@/design-system/primitives/FilterChip';
 import { useSlidingIndicator } from './useSlidingIndicator';
 
 export type ChipVariant = 'event-filter' | 'city-context' | 'search-intent';

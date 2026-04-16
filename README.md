@@ -344,7 +344,7 @@ local_pulse/
 ├── src/local_pulse/ingestion/               # Poster ingestion pipeline
 ├── src/local_pulse/mcp/                     # MCP endpoints and tool handlers
 ├── src/local_pulse/shared/                  # Shared DB/auth/storage/runtime utilities
-├── libs/web/design-system/                  # Shared fonts and cross-app styles
+├── services/public-runtime/src/design-system/  # Design system — tokens, primitives, fonts, CSS
 ├── platform/database/postgres/migrations/   # Canonical SQL migrations
 ├── platform/infra/deploy/dockerfiles/       # Railway build images
 ├── scripts/                                 # Utility scripts

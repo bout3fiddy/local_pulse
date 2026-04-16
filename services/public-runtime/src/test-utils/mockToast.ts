@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { ToastType } from '@/lib/toast/variants';
+import type { ToastType } from '@/design-system/lib/toast/variants';
 
 interface Toast {
   id: string;

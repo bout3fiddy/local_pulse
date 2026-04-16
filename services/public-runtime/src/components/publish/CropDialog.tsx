@@ -1,5 +1,5 @@
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js';
-import ModalShell from '@/components/ui/ModalShell';
+import ModalShell from '@/design-system/primitives/ModalShell';
 import { showError } from '@/lib/toast/runtime';
 import type { CropData } from '@/components/UploadModal/types';
 

@@ -2,7 +2,7 @@ import { Show, type Accessor, type Resource } from 'solid-js';
 import type { EventDetail, PosterMedia } from '@/types/event';
 import type { UploadMediaItem } from '@/components/UploadModal/types';
 import type { MediaItem } from '@/components/MediaEditModal/useMediaEditState';
-import { Spinner } from '@/components/ui';
+import Spinner from '@/design-system/primitives/Spinner';
 import PosterMediaGallery from '@/components/PosterMediaGallery';
 import MediaThumbnailGallery from '@/components/publish/MediaThumbnailGallery';
 import DropZone from '@/components/publish/DropZone';

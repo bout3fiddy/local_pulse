@@ -3,7 +3,6 @@ import solidPlugin from 'vite-plugin-solid';
 import tailwindcss from '@tailwindcss/vite';
 import { resolve } from 'path';
 import { readFileSync } from 'fs';
-import { designSystemRoot } from './designSystemRoot';
 
 /** Inject <link rel="preload"> for .woff2 font assets discovered at build time. */
 function fontPreloadPlugin(): Plugin {
@@ -26,7 +25,7 @@ function fontPreloadPlugin(): Plugin {
 /**
  * Inline critical CSS and defer the full stylesheet to eliminate render-blocking.
  *
- * Reads src/styles/critical-inline.css at build time, resolves __FONT:Name__
+ * Reads src/design-system/tokens/critical.css at build time, resolves __FONT:Name__
  * placeholders against hashed font filenames in the bundle, and replaces the
  * blocking CSS <link> with:
  *   <style>{critical CSS}</style>
@@ -41,7 +40,7 @@ function deferCssPlugin(): Plugin {
       if (!ctx.bundle) return html;
 
       // Read and minify the critical CSS source
-      const criticalPath = resolve(__dirname, 'src/styles/critical-inline.css');
+      const criticalPath = resolve(__dirname, 'src/design-system/tokens/critical.css');
       let css = readFileSync(criticalPath, 'utf-8')
         .replace(/\/\*[\s\S]*?\*\//g, '') // strip comments
         .replace(/\s+/g, ' ')            // collapse whitespace
@@ -94,7 +93,7 @@ export default defineConfig({
     port: 3000,
     allowedHosts: ['host.docker.internal'],
     fs: {
-      allow: [resolve(__dirname, '../..'), designSystemRoot],
+      allow: [resolve(__dirname, '../..')],
     },
     // Proxy API requests to FastAPI backend
     proxy: {
@@ -134,10 +133,6 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^@\//, replacement: `${resolve(__dirname, 'src')}/` },
-      {
-        find: /^@design-system\/(.*)$/,
-        replacement: `${designSystemRoot}/$1`,
-      },
       {
         find: /^@localpulse\/cli\/(.*)$/,
         replacement: `${resolve(__dirname, '../../packages/lp-cli/src')}/$1`,

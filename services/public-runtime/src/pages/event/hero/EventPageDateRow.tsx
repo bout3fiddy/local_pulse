@@ -1,6 +1,6 @@
 import { Show, createSignal, type Accessor } from 'solid-js';
 import type { EventDateRange } from '@/types/event';
-import DateBadge from '@/components/ui/DateBadge';
+import DateBadge from '@/design-system/primitives/DateBadge';
 import ScheduleSummary from '@/components/ui/ScheduleSummary';
 import ScheduleRows from '@/components/ui/ScheduleRows';
 import DateTimeRangesEditor from '@/components/editors/DateTimeRangesEditor';

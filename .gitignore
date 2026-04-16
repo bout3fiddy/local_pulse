@@ -165,13 +165,9 @@ fonts/
 *.woff2
 *.otf
 *.ttf
-!libs/web/design-system/assets/
-!libs/web/design-system/assets/fonts/
-!libs/web/design-system/assets/fonts/*.woff2
-!libs/web/design-system/assets/fonts/Chivo-Regular.woff2
-!libs/web/design-system/assets/fonts/Chivo-SemiBold.woff2
-!libs/web/design-system/assets/fonts/GeistMono-Regular.woff2
-!libs/web/design-system/assets/fonts/GeistMono-Bold.woff2
+!services/public-runtime/src/design-system/assets/
+!services/public-runtime/src/design-system/assets/fonts/
+!services/public-runtime/src/design-system/assets/fonts/*.woff2
 !services/public-runtime/public/images/
 !services/public-runtime/public/images/about/
 !services/public-runtime/public/images/about/*

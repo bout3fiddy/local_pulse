@@ -1,0 +1,10 @@
+@layer utilities {
+
+  /* Shared warm-bg page shell used by legal, publish, upload, and dev pages */
+  .page-content-shell {
+    display: flex;
+    flex-direction: column;
+    background-color: var(--color-bg-secondary);
+    min-height: calc(100vh - var(--layout-header-height));
+  }
+}

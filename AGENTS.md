@@ -11,8 +11,8 @@
 
 - Local Pulse is an event-poster discovery platform. Users (or CLI agents) supply structured event JSON; there is no vision/copywriter/scraper/ABSURD enrichment pipeline.
 - Core domains: unified public runtime (`services/public-runtime`), MCP read-only tooling (`src/local_pulse/mcp`), ingestion runtime (`src/local_pulse/ingestion`), shared Python domains (`src/local_pulse/*`), and infrastructure (`platform/infra`).
-- Shared cross-app UI styles and SolidUI import entrypoints live under `libs/web/design-system` (consumed by `services/public-runtime`).
-- Canonical shared font assets live under `libs/web/design-system/assets/fonts`; runtime styles should reference that source of truth.
+- Design-system tokens, primitives, hooks, utilities, fonts, and component CSS live under `services/public-runtime/src/design-system/` (co-located with the only consumer). If a second frontend service ever appears, extract to `libs/` then — not before.
+- Canonical font assets live under `services/public-runtime/src/design-system/assets/fonts`; runtime styles reference that source of truth via `src/design-system/tokens/fonts.css`.
 - MCP is read-only. Event submission goes through the `localpulse` CLI (`localpulse ingest event.json poster.jpg`) or the webapp Create-draft form. Both paths POST to `/api/drafts/{id}/publish`, which runs `PublishService` synchronously (metadata-first dedupe + insert).
 
 ## Critical guardrails
@@ -47,7 +47,7 @@
 
 - Frontend/UI/SEO/MCP docs page: `services/public-runtime/AGENTS.md`
 - Ingestion API/upload orchestration/core services: `src/local_pulse/ingestion/AGENTS.md`
-- Shared cross-app style modules: `libs/web/design-system/AGENTS.md`
+- Design system (tokens, primitives, hooks, fonts, CSS): `services/public-runtime/src/design-system/AGENTS.md`
 - Infra/deploy/release workflow only: `platform/infra/AGENTS.md`
 - Observability and production status: start at `.agents/skills/observability-cli/SKILL.md`; use `.agents/observability/index.md` for concise policy and `.agents/observability/provider-fallbacks.md` only when the CLI marks a section unavailable, sampled, contradictory, or too coarse.
 - CLI (`localpulse`) — usage, API targeting, auth, versioning: `packages/lp-cli/AGENTS.md`
@@ -75,7 +75,7 @@ When the user asks for a **fresh LOC analysis**, run a parallel per-domain line 
 Domains to count:
 - **Webapp**: `services/public-runtime/src/` (*.ts, *.tsx, *.css, *.html) + root config files — break down by `pages/`, `components/`, `lib/`, `hooks/`, `utils/`, `stores/`, `styles/`, `content/`, `types/`, config.
 - **Shared Backend**: `src/local_pulse/` excluding `src/local_pulse/mcp/` (*.py) — break down by `public_runtime/`, `shared/`, `ingestion/`, `pipeline/`, `integrations/`, `backend/`.
-- **Design System**: `libs/web/design-system/` (*.ts, *.tsx, *.css).
+- **Design System**: `services/public-runtime/src/design-system/` (*.ts, *.tsx, *.css).
 - **CLI**: `packages/lp-cli/src/` (*.ts) — list each file.
 - **MCP**: `src/local_pulse/mcp/` (*.py).
 - **Infra**: `platform/infra/` (*.sh, *.py, Dockerfile*).

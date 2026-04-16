@@ -1,0 +1,73 @@
+@layer components {
+  .search-intent-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .search-intent-label {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-caps-xl);
+    color: var(--color-fg-tertiary);
+    white-space: nowrap;
+    opacity: 0.8;
+  }
+
+  .search-intent-chips {
+    --event-filter-chip-height: 34px;
+    --event-filter-chip-radius: var(--radius-full);
+    --event-filter-chip-padding-inline: 0.9rem;
+    position: relative;
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    align-items: center;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .search-intent-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .search-intent-divider {
+    width: 1px;
+    height: 20px;
+    background: var(--color-border);
+    opacity: 0.8;
+    margin: 0 0.25rem;
+  }
+
+  .search-intent-chip {
+    --event-filter-bg: transparent;
+    --event-filter-fg: var(--color-fg-secondary);
+    --event-filter-border: var(--color-border);
+    --event-filter-hover-border: var(--color-action-primary);
+    --event-filter-hover-fg: var(--color-action-primary);
+    --event-filter-active-border: transparent;
+    --event-filter-active-bg: transparent;
+    --event-filter-active-fg: white;
+    flex: 0 0 auto;
+    min-width: 0;
+    padding: 0 0.9rem;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-widest);
+  }
+
+  .search-intent-chips .event-filter-indicator {
+    height: var(--event-filter-chip-height);
+  }
+
+  .search-intent-chip--active {
+    box-shadow: var(--shadow-soft-sm);
+  }
+
+  .search-intent-chip--active:hover:not(:disabled) {
+    box-shadow: var(--shadow-soft-sm);
+  }
+}

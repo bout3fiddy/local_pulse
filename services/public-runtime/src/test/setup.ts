@@ -44,19 +44,6 @@ if (typeof URL.revokeObjectURL !== 'function') {
   URL.revokeObjectURL = vi.fn();
 }
 
-// Simplified UI component mocks to avoid client-only APIs in SSR
-const MockBadge = (props: { children?: unknown }) => props.children;
-const MockSpinner = () => null;
-
-vi.mock('@/components/ui', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/ui')>();
-  return {
-    ...actual,
-    Badge: MockBadge,
-    Spinner: MockSpinner,
-  };
-});
-
 // Clean up after each test
 afterEach(() => {
   vi.clearAllMocks();

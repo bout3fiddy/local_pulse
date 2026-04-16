@@ -1,0 +1,43 @@
+@layer components {
+  /* Modal/section header — accent-blue mono uppercase label used across
+     AuthModal, OnboardingModal, ShareModal, UploadFlow. */
+  .modal-section-title {
+    font-family: var(--font-mono), monospace;
+    font-size: 0.875rem; /* text-sm */
+    font-weight: var(--font-weight-bold); /* font-bold */
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-wider-05); /* tracking-wider */
+    color: var(--color-action-primary);
+  }
+
+  /* Modal subtitle — tertiary hint text below modal headers,
+     used in AuthModal and OnboardingModal. */
+  .modal-subtitle {
+    padding-inline: 1.25rem; /* px-5 */
+    padding-bottom: 0.5rem; /* pb-2 */
+    font-family: var(--font-mono), monospace;
+    font-size: 0.8125rem; /* 13px — clear step below title (14px) */
+    line-height: var(--line-height-relaxed);
+    color: var(--color-fg-tertiary);
+  }
+
+  /* Inline field-level error text — red mono hint below inputs,
+     used in Input, StepMetadata. */
+  .field-error-hint {
+    margin-top: 0.25rem; /* mt-1 */
+    font-family: var(--font-mono), monospace;
+    font-size: 0.75rem; /* text-xs */
+    color: var(--color-accent-red);
+  }
+
+  /* Form field label — primary mono label above inputs,
+     used in StepMetadata for venue/context/URL fields. */
+  .form-field-label {
+    display: block;
+    font-family: var(--font-mono), monospace;
+    font-size: 0.875rem; /* text-sm */
+    font-weight: var(--font-weight-medium); /* font-medium */
+    color: var(--color-fg-primary);
+    margin-bottom: 0.25rem; /* mb-1 */
+  }
+}

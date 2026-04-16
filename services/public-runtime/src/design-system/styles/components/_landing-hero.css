@@ -1,0 +1,343 @@
+@layer components {
+  /* ------------------------------------------
+     HERO SECTION (Warm minimal)
+     ------------------------------------------ */
+  .hero-block {
+    background: transparent;
+  }
+
+  .hero-title {
+    font-family: var(--font-sans);
+    font-weight: var(--font-weight-semibold);
+    font-size: 40px;
+    color: var(--color-fg-secondary);
+    line-height: 1.1;
+    text-align: center;
+    text-shadow: var(--skeuo-text-emboss);
+  }
+
+  @media (max-width: 640px) {
+    .hero-title {
+      font-size: 26px;
+      color: var(--color-hero-bg);
+    }
+  }
+
+  .hero-subtitle {
+    font-family: var(--font-mono), monospace;
+    font-weight: var(--font-weight-regular);
+    font-size: 14px;
+    color: var(--color-fg-muted);
+    line-height: 18px;
+    text-align: center;
+    max-width: 600px;
+  }
+
+  .hero-subtitle-short {
+    display: none;
+  }
+
+  @media (max-width: 640px) {
+    .hero-subtitle {
+      font-size: 12px;
+      line-height: 16px;
+    }
+
+    .hero-subtitle-full {
+      display: none;
+    }
+
+    .hero-subtitle-short {
+      display: inline;
+    }
+  }
+
+  .hero-search-row {
+    @apply flex items-center justify-center w-full;
+  }
+
+  .hero-city-context {
+    width: 100%;
+    max-width: var(--hero-content-max-width);
+    margin-top: 1rem;
+  }
+
+  .hero-search-pill {
+    @apply flex items-center;
+    width: 580px;
+    max-width: 100%;
+    height: 46px;
+    background: var(--gradient-surface-card);
+    border: none;
+    border-radius: var(--radius-full);
+    overflow: hidden;
+    padding: 0 8px 0 20px;
+    gap: 12px;
+    box-shadow:
+      0 2px 8px var(--color-ink-a08),
+      0 0 0 1px var(--color-ink-a05),
+      inset 0 1px 1px var(--color-highlight-70),
+      inset 0 -1px 2px var(--color-ink-a05);
+    transition:
+      border-color var(--transition-fast),
+      box-shadow var(--transition-fast);
+  }
+
+  .hero-search-pill:focus-within {
+    box-shadow:
+      0 2px 8px var(--color-ink-a08),
+      0 0 0 1px var(--color-action-primary-30),
+      0 0 0 3px var(--color-action-primary-15),
+      inset 0 1px 1px var(--color-highlight-70),
+      inset 0 -1px 2px var(--color-ink-a05);
+  }
+
+  .hero-search-icon {
+    @apply flex items-center justify-center;
+    flex-shrink: 0;
+    color: var(--color-fg-tertiary);
+  }
+
+  button.hero-search-icon {
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    transition: color var(--transition-fast);
+  }
+
+  button.hero-search-icon:hover {
+    color: var(--color-fg-primary);
+  }
+
+  button.hero-search-icon:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+    border-radius: var(--radius-full);
+  }
+
+  .hero-search-icon svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .hero-search-input {
+    @apply flex-1 h-full bg-transparent border-none outline-none;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    color: var(--color-fg-primary);
+    padding-right: 0.5rem;
+    min-width: 0;
+  }
+
+  .hero-search-input::placeholder {
+    color: var(--color-fg-muted);
+  }
+
+  .hero-search-input::-webkit-search-decoration,
+  .hero-search-input::-webkit-search-cancel-button,
+  .hero-search-input::-webkit-search-results-button,
+  .hero-search-input::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+  }
+
+  .hero-btn-explore {
+    @apply inline-flex items-center justify-center font-mono font-semibold uppercase cursor-pointer;
+    height: 36px;
+    padding: 0 20px;
+    background: radial-gradient(
+        90% 7% at 50% 8%,
+        var(--color-highlight-30) 25%,
+        transparent 50%
+      ),
+      var(--gradient-action-primary-vertical);
+    color: white;
+    border: none;
+    border-radius: var(--radius-full);
+    font-size: 12px;
+    letter-spacing: var(--tracking-widest);
+    box-shadow:
+      0 2px 6px var(--color-ink-a16),
+      inset 0 1px 0 var(--color-highlight-20),
+      inset 0 -1px 2px var(--color-shadow-a15);
+    transition:
+      transform var(--transition-bounce),
+      box-shadow var(--transition-fast),
+      filter var(--transition-fast);
+    flex-shrink: 0;
+  }
+
+  .hero-btn-explore:hover {
+    filter: brightness(1.08);
+    box-shadow:
+      0 3px 10px var(--color-ink-a24),
+      inset 0 1px 0 var(--color-highlight-20),
+      inset 0 -1px 2px var(--color-shadow-a15);
+  }
+
+  .hero-btn-explore:active {
+    filter: brightness(0.92);
+    box-shadow:
+      0 1px 3px var(--color-ink-a12),
+      inset 0 2px 4px var(--color-shadow-a20);
+  }
+
+  .hero-btn-explore:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+  }
+
+  .hero-btn-publish {
+    @apply inline-flex items-center justify-center font-mono font-semibold uppercase tracking-wider cursor-pointer;
+    height: var(--hero-search-height);
+    padding: 0 1.5rem;
+    background: white;
+    color: var(--color-action-primary);
+    border: none;
+    border-radius: var(--radius-default);
+    font-size: 0.8rem;
+    transition:
+      background var(--transition-normal),
+      transform 0.1s ease;
+    flex-shrink: 0;
+  }
+
+  .hero-btn-publish:hover {
+    background: var(--color-highlight-90);
+  }
+
+  .hero-btn-publish:active {
+    transform: scale(0.98);
+  }
+
+  .hero-btn-publish:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+  }
+
+  /* ------------------------------------------
+     LANDING PAGE LAYOUT
+     ------------------------------------------ */
+  .landing-page {
+    @apply relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    background: var(--color-bg-secondary);
+  }
+
+  .landing-main {
+    @apply relative;
+  }
+
+  .landing-hero {
+    @apply relative w-full flex flex-col justify-end overflow-hidden;
+    padding-top: 56px;
+    padding-bottom: 16px;
+  }
+
+  @media (max-width: 767px) {
+    .landing-hero {
+      padding-top: 32px;
+      padding-bottom: 10px;
+    }
+  }
+
+  /* Covered by mobile override above */
+
+  .landing-hero-content {
+    @apply relative z-10 flex flex-col items-center text-center w-full;
+    max-width: var(--layout-container-max);
+    margin-inline: auto;
+    padding-inline: 48px;
+    gap: 20px;
+  }
+
+  @media (max-width: 640px) {
+    .landing-hero-content {
+      padding-inline: 1rem;
+      gap: 16px;
+    }
+  }
+
+  @supports (animation-timeline: view()) {
+    .landing-hero-content {
+      animation: hero-reveal 1s var(--ease-smooth) both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 30%;
+    }
+  }
+
+  /* Mobile stacking for search row */
+  @media (max-width: 640px) {
+    .hero-search-pill {
+      width: 100%;
+      height: 38px;
+      padding: 4px 4px 4px 14px;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .hero-search-input {
+      /* Keep the input itself at 16px so iOS Safari does not auto-zoom into
+         the field on focus. Only the placeholder is visually shrunk so the
+         empty search bar harmonises with the EXPLORE button and filter tabs
+         below. Typed text stays at 16px for legibility. */
+      font-size: 16px;
+    }
+
+    .hero-search-input::placeholder {
+      font-size: 12px;
+    }
+
+    .hero-btn-explore {
+      height: 30px;
+      padding: 0 16px;
+      font-size: 12px;
+    }
+
+    .hero-search-icon svg {
+      width: 15px;
+      height: 15px;
+    }
+  }
+
+  .landing-events {
+    @apply w-full;
+  }
+
+  .landing-events-inner {
+    @apply max-w-7xl mx-auto px-4 pb-8;
+    padding-top: 0;
+  }
+
+  @media (min-width: 768px) {
+    .landing-events-inner {
+      padding-left: 3rem;
+      padding-right: 3rem;
+    }
+  }
+
+  .events-section-header {
+    display: none;
+  }
+
+  .events-section-title {
+    font-family: var(--font-mono);
+    font-size: 1.75rem;
+    font-weight: var(--font-weight-bold);
+    color: var(--color-fg-primary);
+    line-height: 1.2;
+    margin-bottom: 0.5rem;
+  }
+
+  .events-section-subtitle {
+    font-family: var(--font-mono);
+    font-size: 1rem;
+    font-weight: var(--font-weight-regular);
+    color: var(--color-fg-secondary);
+    line-height: var(--line-height-relaxed);
+  }
+}

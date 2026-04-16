@@ -12,7 +12,7 @@ vi.mock('@/components/AuthPanel', () => ({
   },
 }));
 
-vi.mock('@/components/ui/ModalShell', () => ({
+vi.mock('@/design-system/primitives/ModalShell', () => ({
   default: (props: { children: JSX.Element }) => <div>{props.children}</div>,
 }));
 

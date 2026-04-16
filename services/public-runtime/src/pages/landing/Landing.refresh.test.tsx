@@ -122,7 +122,7 @@ vi.mock('@/components/ProfileMenu', () => ({
   default: () => <div data-testid="profile-menu" />,
 }));
 
-vi.mock('@/hooks/useMobile', () => ({
+vi.mock('@/design-system/hooks/useMobile', () => ({
   useMobile: () => () => false,
 }));
 

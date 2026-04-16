@@ -2,8 +2,8 @@ import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
 import { A } from "@solidjs/router";
 import type { EntityLink, EventEntityDraft } from "@/types/eventDraft";
 import type { EventSummary } from "@/types/event";
-import DateBadge from "@/components/ui/DateBadge";
-import ModalShell from "@/components/ui/ModalShell";
+import DateBadge from "@/design-system/primitives/DateBadge";
+import ModalShell from "@/design-system/primitives/ModalShell";
 import { createEventPath } from "@/utils/event";
 import {
   handlePlainTextDrop,

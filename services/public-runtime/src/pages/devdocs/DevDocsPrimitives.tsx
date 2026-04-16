@@ -14,7 +14,7 @@ import {
   type JSX,
 } from "solid-js";
 import { codeToHtml } from "shiki";
-import { Button } from "@design-system/components/solidui/button";
+import { Button } from "@/design-system/primitives/Button";
 import {
   type CodeLang,
   type NavItem,
