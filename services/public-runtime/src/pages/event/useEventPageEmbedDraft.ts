@@ -1,4 +1,4 @@
-import { type Accessor, createSignal } from 'solid-js';
+import { type Accessor, createEffect, createSignal } from 'solid-js';
 import type { EventDetail } from '@/types/event';
 import {
   detectEmbedPlatform,
@@ -20,12 +20,18 @@ export type EmbedDraftEntry = {
  * (what `extractEmbedUrls` returns) and hidden per-performer entries.
  * We only promote the visible entries to an editable list, then merge back
  * with the hidden ones at save time so nothing is accidentally lost.
+ *
+ * When `isEditing` is passed, the hook also clears its draft whenever the
+ * session exits edit mode — belt-and-suspenders for cases (navigation, route
+ * change) where the explicit Cancel path is bypassed.
  */
 export function useEventPageEmbedDraft(args: {
   detail: Accessor<EventDetail | null | undefined>;
   embedUrls: Accessor<string[]>;
   /** Writes the new embed list into the parent's edit session. */
   onChange: (next: EmbedDraftEntry[]) => void;
+  /** Optional edit-mode signal; when provided, exits drop the draft. */
+  isEditing?: Accessor<boolean>;
 }) {
   const [draftEmbedUrls, setDraftEmbedUrls] = createSignal<EmbedDraftEntry[] | null>(null);
 
@@ -73,6 +79,13 @@ export function useEventPageEmbedDraft(args: {
 
   function resetDraft() {
     setDraftEmbedUrls(null);
+  }
+
+  if (args.isEditing) {
+    const isEditing = args.isEditing;
+    createEffect(() => {
+      if (!isEditing()) resetDraft();
+    });
   }
 
   return {
