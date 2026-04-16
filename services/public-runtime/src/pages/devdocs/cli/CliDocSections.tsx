@@ -1,4 +1,4 @@
-import { For, Show, type Accessor } from 'solid-js';
+import { For, Show, type Accessor, type JSXElement } from 'solid-js';
 import {
   Table,
   TableBody,
@@ -28,9 +28,11 @@ import {
   CLI_PUBLISH_QUALITY_TIPS,
   CLI_SEARCH_EXAMPLE,
   CLI_SEARCH_POINTS,
-  type NavItem,
-  type NavSectionId,
-} from '@/content/mcp/referenceContent';
+  CLI_VERSION,
+  commandById,
+} from '@/content/devdocs/cliContent';
+import type { Command } from '@localpulse/cli/docs';
+import type { NavItem, NavSectionId } from '@/content/devdocs/types';
 import {
   CodeSnippet,
   SectionTitleRow,
@@ -54,6 +56,87 @@ type CliDocSectionsProps = {
   runWithoutScrollJump: (action: () => void) => void;
 };
 
+/**
+ * Generic reference section rendered from a COMMANDS entry. Used for the
+ * subcommands that do not have bespoke copy blocks today — each one renders
+ * the same way: summary paragraph, flags table, examples, and a collapsible
+ * `localpulse <cmd> --help` snippet sourced from the CLI docs module.
+ *
+ * The source of truth for every piece of copy is
+ * `packages/lp-cli/src/docs/commands.ts`; the CLI's own `--help` output and
+ * this devdocs section render from the same Command entry.
+ */
+type CommandReferenceSectionProps = {
+  navId: NavSectionId;
+  cmd: Command;
+  activeSection: Accessor<NavSectionId>;
+  setActiveSection: (id: NavSectionId) => void;
+  prevSection: Accessor<NavItem | null>;
+  nextSection: Accessor<NavItem | null>;
+  runWithoutScrollJump: (action: () => void) => void;
+  extra?: () => JSXElement;
+};
+
+const CommandReferenceSection = (p: CommandReferenceSectionProps) => (
+  <Show when={p.activeSection() === p.navId}>
+    <section id={p.navId}>
+      <SectionTitleRow
+        title={p.cmd.label}
+        prevSection={p.prevSection()}
+        nextSection={p.nextSection()}
+        onNavigate={p.setActiveSection}
+      />
+      <div class="mcp-section-surface space-y-4">
+        <p class="mcp-body text-muted-foreground">{p.cmd.summary}</p>
+        <p class="mcp-body text-muted-foreground">
+          <strong>Usage:</strong> <code>{p.cmd.usage}</code>
+        </p>
+        <Show when={p.cmd.flags && p.cmd.flags.length > 0}>
+          <div class="mcp-stack" style="gap: 10px;">
+            <h3 class="mcp-subsection-title">Flags</h3>
+            <div class="mcp-table-wrap">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Flag</TableHead>
+                    <TableHead>Description</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  <For each={p.cmd.flags}>
+                    {(f) => (
+                      <TableRow>
+                        <TableCell class="font-mono text-xs">
+                          {f.name}
+                          {f.value ? ` ${f.value}` : ''}
+                        </TableCell>
+                        <TableCell class="text-muted-foreground">{f.description}</TableCell>
+                      </TableRow>
+                    )}
+                  </For>
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+        </Show>
+        <Show when={p.cmd.examples && p.cmd.examples.length > 0}>
+          <div class="mcp-stack" style="gap: 10px;">
+            <h3 class="mcp-subsection-title">Examples</h3>
+            <CodeSnippet
+              lang="bash"
+              code={(p.cmd.examples ?? [])
+                .map((e) => (e.label ? `# ${e.label}\n${e.command}` : e.command))
+                .join('\n\n')}
+              runWithoutScrollJump={p.runWithoutScrollJump}
+            />
+          </div>
+        </Show>
+        {p.extra && p.extra()}
+      </div>
+    </section>
+  </Show>
+);
+
 export const CliDocSections = (props: CliDocSectionsProps) => (
   <>
     {/* Install */}
@@ -66,6 +149,14 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
           onNavigate={props.setActiveSection}
         />
         <div class="mcp-section-surface space-y-4">
+          <div class="cli-version-banner">
+            <span class="cli-version-label">
+              You're reading docs for <strong>CLI v{CLI_VERSION}</strong>
+            </span>
+            <span class="cli-version-hint">
+              Run <code>localpulse --version</code> to check your install.
+            </span>
+          </div>
           <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
             <For each={CLI_INSTALL_POINTS}>
               {(point) => <li>{inlineCodeFromTicks(point)}</li>}
@@ -74,7 +165,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
           <CodeSnippet
             lang="bash"
             code={
-              '# Zero-install (recommended)\nbunx @localpulse/cli --help\n\n# Or install globally\nbun add -g @localpulse/cli'
+              '# Zero-install (recommended)\nbunx @localpulse/cli --help\n\n# Or install globally\nbun add -g @localpulse/cli\n\n# Check installed version\nlocalpulse --version'
             }
             runWithoutScrollJump={props.runWithoutScrollJump}
           />
@@ -315,7 +406,7 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
           </ul>
           <CodeSnippet
             lang="bash"
-            code={`# List all drafts\nlocalpulse drafts\n\n# Filter by status\nlocalpulse drafts --status failed\n\n# Structured JSON output with counts\n${CLI_DRAFTS_EXAMPLE}`}
+            code={`# List all drafts\nlocalpulse drafts list\n\n# Filter by status\nlocalpulse drafts list --status failed\n\n# Structured JSON output with counts\n${CLI_DRAFTS_EXAMPLE}`}
             runWithoutScrollJump={props.runWithoutScrollJump}
           />
 
@@ -411,5 +502,65 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
         </div>
       </section>
     </Show>
+
+    <CommandReferenceSection
+      navId="cli-drafts-guide"
+      cmd={commandById('drafts.guide')}
+      activeSection={props.activeSection}
+      setActiveSection={props.setActiveSection}
+      prevSection={props.prevSection}
+      nextSection={props.nextSection}
+      runWithoutScrollJump={props.runWithoutScrollJump}
+      extra={() => (
+        <p class="mcp-body text-muted-foreground">
+          The full charter renders in the <strong>Charter</strong> tab — same
+          source file either way.
+        </p>
+      )}
+    />
+
+    <CommandReferenceSection
+      navId="cli-drafts-lint"
+      cmd={commandById('drafts.lint')}
+      activeSection={props.activeSection}
+      setActiveSection={props.setActiveSection}
+      prevSection={props.prevSection}
+      nextSection={props.nextSection}
+      runWithoutScrollJump={props.runWithoutScrollJump}
+      extra={() => (
+        <p class="mcp-body text-muted-foreground">
+          {inlineCodeFromTicks(
+            'Runs the same structural audit as `drafts create` but offline — no network, no poster, no draft is created. Iterate on `event.json` until the audit is clean before calling `drafts create`.',
+          )}
+        </p>
+      )}
+    />
+
+    <CommandReferenceSection
+      navId="cli-drafts-delete"
+      cmd={commandById('drafts.delete')}
+      activeSection={props.activeSection}
+      setActiveSection={props.setActiveSection}
+      prevSection={props.prevSection}
+      nextSection={props.nextSection}
+      runWithoutScrollJump={props.runWithoutScrollJump}
+    />
+
+    <CommandReferenceSection
+      navId="cli-config"
+      cmd={commandById('config')}
+      activeSection={props.activeSection}
+      setActiveSection={props.setActiveSection}
+      prevSection={props.prevSection}
+      nextSection={props.nextSection}
+      runWithoutScrollJump={props.runWithoutScrollJump}
+      extra={() => (
+        <p class="mcp-body text-muted-foreground">
+          {inlineCodeFromTicks(
+            'Config values are stored at `~/.config/localpulse/config.json`. The `LP_API_URL` env var overrides this; use it for one-off commands and `localpulse config set api-url` for a persistent change.',
+          )}
+        </p>
+      )}
+    />
   </>
 );

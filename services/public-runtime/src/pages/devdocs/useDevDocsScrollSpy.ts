@@ -1,10 +1,11 @@
 /**
- * Page-wide scroll-spy helper for the `/dev` developer docs page. Resolves
- * the active nav section across the combined MCP + CLI nav catalog.
- * Consumer: `./DevDocs.tsx` (re-exports `resolveActiveNavSection`).
+ * Page-wide scroll-spy helper for /dev. Resolves the active nav section
+ * across the combined MCP + CLI + Charter nav catalog.
  */
 
-import { NAV_ITEMS, CLI_NAV_ITEMS, type NavSectionId } from '@/content/mcp/referenceContent';
+import { CHARTER_NAV_ITEMS, CLI_NAV_ITEMS } from '@/content/devdocs/cliContent';
+import { NAV_ITEMS } from '@/content/devdocs/mcpContent';
+import type { NavSectionId } from '@/content/devdocs/types';
 
 type NavSectionSnapshot = {
   id: NavSectionId;
@@ -17,6 +18,7 @@ const NAV_SCROLL_OFFSET = 176;
 const ALL_NAV_IDS = new Set<string>([
   ...NAV_ITEMS.map((item) => item.id),
   ...CLI_NAV_ITEMS.map((item) => item.id),
+  ...CHARTER_NAV_ITEMS.map((item) => item.id),
 ]);
 
 const isNavSectionId = (value: string): value is NavSectionId =>

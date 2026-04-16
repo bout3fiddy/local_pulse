@@ -1,0 +1,263 @@
+import { describe, expect, test } from "bun:test";
+
+import { CHARTER_SECTIONS } from "./charter";
+import { extractCharterSection } from "./charter-text";
+import {
+  AUTH_LOGIN_COMMAND,
+  AUTH_PARENT_COMMAND,
+  COMMANDS,
+  commandById,
+  commandsSupportingJson,
+  CONFIG_PARENT_COMMAND,
+  DRAFTS_PARENT_COMMAND,
+  maybeCommandById,
+  PUBLISH_COMMAND,
+  TOP_LEVEL_COMMANDS,
+} from "./commands";
+import { EXIT_CODES, GLOBAL_FLAGS } from "./flags";
+import { HELP_TEXTS } from "./help-texts";
+
+import type { Command } from "./types";
+
+const GLOBAL_FLAG_NAMES = new Set(GLOBAL_FLAGS.map((f) => f.name));
+
+// Help text for a command, falling through to its parent (auth.status/logout,
+// config.set/reset inherit from auth/config).
+const helpTextFor = (cmd: Command): string =>
+  HELP_TEXTS[cmd.id] ?? (cmd.parentId ? HELP_TEXTS[cmd.parentId] ?? "" : "");
+
+describe("COMMANDS registry", () => {
+  test("every command has a non-empty id, label, summary, usage, helpText", () => {
+    for (const cmd of COMMANDS) {
+      expect(cmd.id.length).toBeGreaterThan(0);
+      expect(cmd.label.length).toBeGreaterThan(0);
+      expect(cmd.summary.length).toBeGreaterThan(0);
+      expect(cmd.usage.length).toBeGreaterThan(0);
+      expect(helpTextFor(cmd).length).toBeGreaterThan(0);
+    }
+  });
+
+  test("ids are unique", () => {
+    const ids = COMMANDS.map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  test("every parentId resolves to an existing command", () => {
+    for (const cmd of COMMANDS) {
+      if (!cmd.parentId) continue;
+      expect(maybeCommandById(cmd.parentId)).toBeDefined();
+    }
+  });
+
+  test("every subcommand id in subcommands[] resolves", () => {
+    for (const cmd of COMMANDS) {
+      for (const childId of cmd.subcommands ?? []) {
+        expect(maybeCommandById(childId)).toBeDefined();
+      }
+    }
+  });
+
+  test("TOP_LEVEL_COMMANDS contains every non-subcommand except root", () => {
+    const tops = COMMANDS.filter((c) => !c.parentId && c.id !== "root");
+    expect(new Set(TOP_LEVEL_COMMANDS.map((c) => c.id))).toEqual(
+      new Set(tops.map((c) => c.id)),
+    );
+  });
+
+  test("commandById throws for unknown id", () => {
+    expect(() => commandById("nonexistent")).toThrow();
+  });
+});
+
+describe("flag drift guards", () => {
+  // These are the commands whose `flags[]` fully enumerates their options
+  // (excluding parent-dispatcher commands and subcommands whose help text is
+  // inherited from the parent).
+  const FULLY_ENUMERATED_COMMANDS: Command[] = COMMANDS.filter(
+    (c) => !c.subcommands && helpTextFor(c) !== (c.parentId ? HELP_TEXTS[c.parentId] : "")
+      ? true
+      : false,
+  );
+
+  test("every structured flag appears as a token in the command's helpText", () => {
+    for (const cmd of COMMANDS) {
+      for (const flag of cmd.flags ?? []) {
+        expect(helpTextFor(cmd)).toContain(flag.name);
+      }
+    }
+  });
+
+  test("every --flag token in helpText is declared in flags[] or is a global flag", () => {
+    // Commands whose helpText is inherited from a parent (auth.status, auth.logout,
+    // config.set, config.reset) declare only the flags that actually apply to
+    // them; the parent help text lists more. Skip those in this direction.
+    const skipInheritedHelp = new Set(["auth.status", "auth.logout", "config.set", "config.reset"]);
+    // Root help lists flags across every subcommand in its quickstart block.
+    const allKnownFlags = new Set<string>();
+    for (const cmd of COMMANDS) {
+      for (const flag of cmd.flags ?? []) allKnownFlags.add(flag.name);
+    }
+    for (const flag of GLOBAL_FLAGS) allKnownFlags.add(flag.name);
+
+    for (const cmd of COMMANDS) {
+      if (skipInheritedHelp.has(cmd.id)) continue;
+      const flagsDeclared = new Set((cmd.flags ?? []).map((f) => f.name));
+      const tokens = extractFlagTokens(helpTextFor(cmd));
+      for (const token of tokens) {
+        if (GLOBAL_FLAG_NAMES.has(token)) continue;
+        if (flagsDeclared.has(token)) continue;
+        // Root help and parent dispatchers (drafts, auth, config) legitimately
+        // mention flags from their subcommands.
+        if (cmd.id === "root" || cmd.subcommands) {
+          if (allKnownFlags.has(token)) continue;
+        }
+        throw new Error(
+          `Command '${cmd.id}' helpText mentions flag '${token}' but it is not declared in flags[] or GLOBAL_FLAGS. Add it to commands.ts.`,
+        );
+      }
+    }
+  });
+});
+
+describe("onboarding order", () => {
+  test("ROOT_COMMAND helpText lists commands in onboarding order", () => {
+    const rootHelp = helpTextFor(commandById("root"));
+    const lines = rootHelp.split("\n");
+    const commandsBlockStart = lines.findIndex((l) => l.startsWith("Commands:"));
+    expect(commandsBlockStart).toBeGreaterThan(-1);
+    const commandLines = lines.slice(commandsBlockStart + 1, commandsBlockStart + 11);
+    const firstWord = commandLines
+      .map((l) => l.trim().split(/\s+/)[0])
+      .filter((w) => w && w.length > 0);
+    // Onboarding order: publish → drafts list/create/guide/lint/delete → search → edit → auth → config
+    expect(firstWord).toEqual([
+      "publish",
+      "drafts",
+      "drafts",
+      "drafts",
+      "drafts",
+      "drafts",
+      "search",
+      "edit",
+      "auth",
+      "config",
+    ]);
+  });
+});
+
+describe("exit codes", () => {
+  test("EXIT_CODES cover the categories returned by lib/output.ts#exitCodeForError", () => {
+    // 0 = success (printed by commands themselves, not output.ts)
+    // 1 = general/validation
+    // 2 = auth (401/403 or Error.message.includes("token"))
+    // 3 = server (5xx)
+    const codes = EXIT_CODES.map((e) => e.code).sort();
+    expect(codes).toEqual(["0", "1", "2", "3"]);
+  });
+});
+
+describe("charter sections", () => {
+  test("CHARTER_SECTIONS count matches ## heading count in draft-quality.md", () => {
+    // Independent parse: ask for every known section by name and confirm each
+    // exists in the raw markdown.
+    const known = [
+      "architecture",
+      "venue",
+      "specificity",
+      "paragraphs",
+      "description",
+      "rhythm",
+      "mining",
+      "voice",
+      "entities",
+      "embeds",
+      "performers",
+      "lineup",
+      "tags",
+      "pricing",
+      "translation",
+      "integrity",
+      "workflow",
+    ];
+    for (const name of known) {
+      expect(extractCharterSection(name)).toBeTruthy();
+    }
+    expect(CHARTER_SECTIONS.length).toBe(known.length);
+  });
+
+  test("DRAFTS_GUIDE_COMMAND.helpText references every charter section", () => {
+    const help = helpTextFor(commandById("drafts.guide"));
+    for (const section of CHARTER_SECTIONS) {
+      expect(help.toLowerCase()).toContain(section.id);
+    }
+  });
+});
+
+describe("JSON output coverage", () => {
+  test("every command that supports --json is discoverable via commandsSupportingJson()", () => {
+    const ids = new Set(commandsSupportingJson().map((c) => c.id));
+    // Every command we ship today advertises --json in its flags (except the
+    // pure parent dispatchers `drafts` and `auth`, which list --json via their
+    // subcommands, and ROOT which lists it as a global).
+    expect(ids.has("publish")).toBe(true);
+    expect(ids.has("drafts.list")).toBe(true);
+    expect(ids.has("drafts.create")).toBe(true);
+    expect(ids.has("drafts.lint")).toBe(true);
+    expect(ids.has("drafts.delete")).toBe(true);
+    expect(ids.has("search")).toBe(true);
+    expect(ids.has("edit")).toBe(true);
+    expect(ids.has("auth.login")).toBe(true);
+    expect(ids.has("auth.status")).toBe(true);
+    expect(ids.has("auth.logout")).toBe(true);
+    expect(ids.has("config")).toBe(true);
+  });
+});
+
+describe("key command shape", () => {
+  test("PUBLISH_COMMAND declares audit-blocking and schema+audit refs", () => {
+    expect(PUBLISH_COMMAND.auditBlocks).toBe(true);
+    expect(PUBLISH_COMMAND.schemaRef).toBe(true);
+    expect(PUBLISH_COMMAND.auditRef).toBe(true);
+    expect(PUBLISH_COMMAND.charterRef).toBe(true);
+  });
+
+  test("DRAFTS_PARENT_COMMAND.subcommands covers list/create/guide/lint/delete", () => {
+    expect(DRAFTS_PARENT_COMMAND.subcommands).toEqual([
+      "drafts.list",
+      "drafts.create",
+      "drafts.guide",
+      "drafts.lint",
+      "drafts.delete",
+    ]);
+  });
+
+  test("AUTH_PARENT_COMMAND.subcommands covers login/status/logout", () => {
+    expect(AUTH_PARENT_COMMAND.subcommands).toEqual([
+      "auth.login",
+      "auth.status",
+      "auth.logout",
+    ]);
+  });
+
+  test("CONFIG_PARENT_COMMAND.subcommands covers set/reset", () => {
+    expect(CONFIG_PARENT_COMMAND.subcommands).toEqual(["config.set", "config.reset"]);
+  });
+
+  test("AUTH_LOGIN_COMMAND declares --token, --api-url, --json, --help", () => {
+    const names = new Set((AUTH_LOGIN_COMMAND.flags ?? []).map((f) => f.name));
+    expect(names).toEqual(new Set(["--token", "--api-url", "--json", "--help"]));
+  });
+});
+
+/** Extract bare `--flag` tokens from prose — excludes flags inside URLs/JSON. */
+function extractFlagTokens(text: string): Set<string> {
+  const out = new Set<string>();
+  // Match --word sequences that start at a word boundary and end before a
+  // non-flag character. Stops at spaces, punctuation, angle brackets, quotes,
+  // parens, commas.
+  const re = /(?<![/\w])--[a-z][a-z0-9-]*/g;
+  for (const match of text.matchAll(re)) {
+    out.add(match[0]);
+  }
+  return out;
+}

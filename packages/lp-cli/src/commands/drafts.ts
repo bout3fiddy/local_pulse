@@ -1,7 +1,6 @@
 import { stdout } from "node:process";
 
-import guideMarkdown from "../guides/draft-quality.md" with { type: "text" };
-
+import { CHARTER_MD, CHARTER_SECTIONS, extractCharterSection } from "../docs/charter-text";
 import { hasOption, readStringOption, type parseArgv } from "../lib/argv";
 import { requireTokenForEnv } from "../lib/auth";
 import { toFrontendBaseUrl } from "../lib/api-url";
@@ -144,14 +143,14 @@ function runDraftsGuide(parsed: ReturnType<typeof parseArgv>): void {
 
   const section = readStringOption(parsed, "section");
   if (!section) {
-    stdout.write(guideMarkdown);
-    if (!guideMarkdown.endsWith("\n")) stdout.write("\n");
+    stdout.write(CHARTER_MD);
+    if (!CHARTER_MD.endsWith("\n")) stdout.write("\n");
     return;
   }
 
-  const extracted = extractGuideSection(guideMarkdown, section);
+  const extracted = extractCharterSection(section);
   if (!extracted) {
-    const available = listGuideSections(guideMarkdown).join(", ");
+    const available = CHARTER_SECTIONS.map((s) => s.id).join(", ");
     throw new Error(
       `Unknown guide section: \`${section}\`. Available: ${available}. Run \`localpulse drafts guide\` for the full charter.`,
     );
@@ -265,37 +264,4 @@ function printDraftListItem(draft: DraftListItem, baseUrl: string): void {
     stdout.write(`  Error: ${draft.error_message}\n`);
   }
   stdout.write(`  ${baseUrl}/publish/edit/${draft.id}\n`);
-}
-
-// ---------------------------------------------------------------------------
-// Guide section extraction
-// ---------------------------------------------------------------------------
-
-function extractGuideSection(markdown: string, name: string): string | null {
-  const normalized = name.trim().toLowerCase();
-  const lines = markdown.split("\n");
-  let start = -1;
-  let end = lines.length;
-  for (let i = 0; i < lines.length; i += 1) {
-    const match = /^##\s+(.+?)\s*$/.exec(lines[i] ?? "");
-    if (!match) continue;
-    const heading = match[1]!.trim().toLowerCase();
-    if (start === -1) {
-      if (heading === normalized) start = i;
-    } else {
-      end = i;
-      break;
-    }
-  }
-  if (start === -1) return null;
-  return lines.slice(start, end).join("\n").trimEnd() + "\n";
-}
-
-function listGuideSections(markdown: string): string[] {
-  const sections: string[] = [];
-  for (const line of markdown.split("\n")) {
-    const match = /^##\s+(.+?)\s*$/.exec(line);
-    if (match) sections.push(match[1]!.trim().toLowerCase());
-  }
-  return sections;
 }

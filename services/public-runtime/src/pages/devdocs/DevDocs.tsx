@@ -15,18 +15,19 @@ import { Button } from "@design-system/components/solidui/button";
 import ModalShell from "@/components/ui/ModalShell";
 import { Header, Footer } from "@/components/layout";
 import {
-  NAV_ITEMS,
-  type SnippetKey,
-  CLI_NAV_ITEMS,
-  type NavSectionId,
   buildAgentReference,
-} from "@/content/mcp/referenceContent";
+  CHARTER_NAV_ITEMS,
+  CLI_NAV_ITEMS,
+} from "@/content/devdocs/cliContent";
+import { NAV_ITEMS } from "@/content/devdocs/mcpContent";
+import type { DevDocsTab, NavItem, NavSectionId, SnippetKey } from "@/content/devdocs/types";
 import { useCliTokenManager } from "@/pages/devdocs/mcp/useMcpTokenManager";
 import { useAdvancedSettings } from "@/pages/devdocs/useAdvancedSettings";
 import { copyMcpText } from "@/pages/devdocs/mcp/copyMcpText";
 import { TokenSetupContent } from "@/pages/devdocs/DevDocsPrimitives";
 import { McpDocSections } from "@/pages/devdocs/mcp/McpDocSections";
 import { CliDocSections } from "@/pages/devdocs/cli/CliDocSections";
+import { CharterSection } from "@/pages/devdocs/cli/CharterSection";
 import type { McpDeploymentInfo } from "@/pages/devdocs/mcp/mcpDeploymentTypes";
 import { usePageTitle } from "@/hooks/usePageTitle";
 
@@ -88,8 +89,28 @@ function DevDocs() {
   const [activeSnippet, setActiveSnippet] =
     createSignal<SnippetKey>("initialize");
   const [tokenDialogOpen, setTokenDialogOpen] = createSignal(false);
-  const [activeTab, setActiveTab] = createSignal<"mcp" | "cli">("mcp");
+  const [activeTab, setActiveTab] = createSignal<DevDocsTab>("mcp");
   const [activeSection, setActiveSection] = createSignal<NavSectionId>("overview");
+
+  const TAB_DEFAULT_SECTION: Record<DevDocsTab, NavSectionId> = {
+    mcp: "overview",
+    cli: "cli-install",
+    charter: CHARTER_NAV_ITEMS[0]?.id ?? "architecture",
+  };
+  const switchTab = (tab: DevDocsTab) => {
+    setActiveTab(tab);
+    setActiveSection(TAB_DEFAULT_SECTION[tab]);
+  };
+  const tabNavItems: Record<DevDocsTab, readonly NavItem[]> = {
+    mcp: NAV_ITEMS,
+    cli: CLI_NAV_ITEMS,
+    charter: CHARTER_NAV_ITEMS,
+  };
+  const tabLabel: Record<DevDocsTab, string> = {
+    mcp: "MCP API",
+    cli: "CLI",
+    charter: "Charter",
+  };
 
   const {
     runWithoutScrollJump,
@@ -173,9 +194,7 @@ export LP_API_URL="${cliApiUrl()}"
     );
   }
 
-  const currentNavItems = createMemo(() =>
-    activeTab() === "cli" ? CLI_NAV_ITEMS : NAV_ITEMS,
-  );
+  const currentNavItems = createMemo(() => tabNavItems[activeTab()]);
 
   const prevSection = createMemo(() => {
     const items = currentNavItems();
@@ -214,20 +233,17 @@ export LP_API_URL="${cliApiUrl()}"
           {/* Mobile doc type + section selector — hidden on desktop */}
           <div class="mcp-mobile-doc-selector">
             <div class="mcp-mobile-doc-tabs">
-              <button
-                class="mcp-mobile-doc-tab"
-                data-active={activeTab() === "mcp"}
-                onClick={() => { setActiveTab("mcp"); setActiveSection("overview"); }}
-              >
-                MCP API
-              </button>
-              <button
-                class="mcp-mobile-doc-tab"
-                data-active={activeTab() === "cli"}
-                onClick={() => { setActiveTab("cli"); setActiveSection("cli-install"); }}
-              >
-                CLI
-              </button>
+              <For each={Object.keys(tabLabel) as DevDocsTab[]}>
+                {(tab) => (
+                  <button
+                    class="mcp-mobile-doc-tab"
+                    data-active={activeTab() === tab}
+                    onClick={() => switchTab(tab)}
+                  >
+                    {tabLabel[tab]}
+                  </button>
+                )}
+              </For>
             </div>
             <div class="mcp-mobile-section-tabs">
               <For each={currentNavItems()}>
@@ -298,22 +314,19 @@ export LP_API_URL="${cliApiUrl()}"
             <aside class="mcp-doc-left hidden pt-4 pr-4 sm:pt-5 sm:pr-5">
               <div class="mcp-sidebar-nav-sticky">
               <div class="mcp-sidebar-switcher">
-                <button
-                  class="mcp-sidebar-switcher-tab"
-                  data-active={activeTab() === "mcp"}
-                  onClick={() => { setActiveTab("mcp"); setActiveSection("overview"); }}
-                >
-                  MCP API
-                </button>
-                <button
-                  class="mcp-sidebar-switcher-tab"
-                  data-active={activeTab() === "cli"}
-                  onClick={() => { setActiveTab("cli"); setActiveSection("cli-install"); }}
-                >
-                  CLI
-                </button>
+                <For each={Object.keys(tabLabel) as DevDocsTab[]}>
+                  {(tab) => (
+                    <button
+                      class="mcp-sidebar-switcher-tab"
+                      data-active={activeTab() === tab}
+                      onClick={() => switchTab(tab)}
+                    >
+                      {tabLabel[tab]}
+                    </button>
+                  )}
+                </For>
               </div>
-              <nav aria-label={`${activeTab() === "cli" ? "CLI" : "MCP"} contents`} class="mt-4">
+              <nav aria-label={`${tabLabel[activeTab()]} contents`} class="mt-4">
                 <ul class="space-y-1">
                   <For each={currentNavItems()}>
                     {(item) => (
@@ -366,6 +379,9 @@ export LP_API_URL="${cliApiUrl()}"
                   nextSection={nextSection}
                   runWithoutScrollJump={runWithoutScrollJump}
                 />
+              </Show>
+              <Show when={activeTab() === "charter"}>
+                <CharterSection />
               </Show>
 
             </main>

@@ -118,7 +118,7 @@ describe("DevDocs", () => {
       screen.getByRole("heading", { name: /^overview$/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("navigation", { name: /mcp contents/i }),
+      screen.getByRole("navigation", { name: /mcp api contents/i }),
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole("button", { name: /^mcp api$/i }).length,

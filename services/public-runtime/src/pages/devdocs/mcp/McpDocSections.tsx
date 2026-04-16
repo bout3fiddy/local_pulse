@@ -28,13 +28,11 @@ import {
   LIMIT_ROWS,
   OVERVIEW_USAGE_EXAMPLES,
   QUICKSTART_SNIPPETS,
-  type NavItem,
-  type NavSectionId,
-  type SnippetKey,
   STARTUP_CHECKLIST_POINTS,
   TOOL_DOCS,
   WORKFLOW_SNIPPETS,
-} from "@/content/mcp/referenceContent";
+} from "@/content/devdocs/mcpContent";
+import type { NavItem, NavSectionId, SnippetKey } from "@/content/devdocs/types";
 import {
   asYamlList,
   CodeSnippet,

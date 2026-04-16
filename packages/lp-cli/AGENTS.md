@@ -19,9 +19,21 @@ Inspiration (read-only reference):
 
 ## Where the charter lives
 
-- Canonical charter: `packages/lp-cli/src/guides/draft-quality.md`. **Single source of truth.** Do not duplicate its content into AGENTS.md or help strings — the CLI reads this file at runtime via `import … with { type: "text" }` and `drafts guide` prints it verbatim.
+- Canonical charter: `packages/lp-cli/src/guides/draft-quality.md`. **Single source of truth.** Do not duplicate its content into AGENTS.md or help strings — the CLI reads this file at runtime via `import … with { type: "text" }` (see `src/docs/charter-text.ts`), `drafts guide` prints it verbatim, and `/dev` renders the same file via Vite `?raw`.
 - Agents read it via `localpulse drafts guide` (full) or `localpulse drafts guide --section <name>` (one section). Section names live in the header of the charter itself and are re-listed in `draftsGuideHelp()`.
 - When tightening a rule, edit the charter + (if structural) add a matching rule in `src/lib/event-draft-audit.ts`. Keep the audit action line pointing back at the right section via `--section`.
+
+## Single source of truth for docs
+
+The CLI's shipping surface has three rendered outputs: `localpulse <cmd> --help`, the `/dev` devdocs page in the frontend, and the `buildAgentReference()` text agents copy from `/dev`. All three render from `src/docs/` plus `src/guides/draft-quality.md`. When adding or renaming a subcommand, flag, exit code, schema section, or charter heading:
+
+1. Edit `src/docs/commands.ts` (or `schema.ts` / `audit.ts` / `flags.ts` / `guides/draft-quality.md`). **Never edit `src/help.ts`** — it is a thin renderer over `renderHelpById()`.
+2. `cd packages/lp-cli && bun test` — shape tests (`src/docs/commands.test.ts`) + render-help snapshot tests (`src/docs/render-help.test.ts`) must pass. The snapshot locks `renderHelp` output byte-for-byte against each command's `helpText`.
+3. If you changed user-visible behavior, bump `packages/lp-cli/package.json#version` in the same commit. `/dev` reads that version via `@localpulse/cli/docs#CLI_VERSION` and displays it in the Install section.
+4. Start the frontend dev server and load `/dev`. Confirm the new section/flag renders and `CLI_VERSION` matches the new value.
+5. Charter section headings (`## <name>` in `draft-quality.md`) are the contract with `drafts guide --section` and with the `/dev` Charter sub-nav (`CHARTER_SECTIONS`). Renaming one is a cross-surface change — update the shape tests.
+
+Frontend imports this metadata via a workspace path alias (`@localpulse/cli/*`) configured in `services/public-runtime/{tsconfig.json,vite.config.ts,vitest.config.ts}`. Keep `src/docs/` free of Bun-only syntax (no `with { type: "text" }`, no `node:` imports) — `src/docs/charter-text.ts` is the one Bun-specific file and it is not imported by the frontend. The frontend loads the charter markdown directly via `@localpulse/cli/guides/draft-quality.md?raw`.
 
 ## Shipped surfaces
 

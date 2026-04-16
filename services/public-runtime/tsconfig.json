@@ -15,7 +15,8 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["src/*"],
-      "@design-system/*": ["../../libs/web/design-system/*", "../design-system/*"]
+      "@design-system/*": ["../../libs/web/design-system/*", "../design-system/*"],
+      "@localpulse/cli/*": ["../../packages/lp-cli/src/*"]
     }
   },
   "include": [
@@ -24,7 +25,13 @@
     "../../libs/web/design-system/**/*.ts",
     "../../libs/web/design-system/**/*.tsx",
     "../design-system/**/*.ts",
-    "../design-system/**/*.tsx"
+    "../design-system/**/*.tsx",
+    "../../packages/lp-cli/src/docs/**/*.ts"
   ],
-  "exclude": ["node_modules", "dist"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "../../packages/lp-cli/src/docs/**/*.test.ts",
+    "../../packages/lp-cli/src/docs/charter-text.ts"
+  ]
 }

@@ -17,6 +17,8 @@
 
 ## Critical guardrails
 
+- **CLI ↔ devdocs share one source of truth.** Structured CLI metadata lives in `packages/lp-cli/src/docs/` (commands, flags, schema, audit checks, exit codes, env vars, CLI version). The editorial charter lives in `packages/lp-cli/src/guides/draft-quality.md`. `localpulse --help`, the `/dev` devdocs page, and the "Copy Reference" payload all render from those files. **Any change to a CLI flag, subcommand, exit code, schema field, or charter section MUST flow through `packages/lp-cli/src/docs/` or `draft-quality.md` — never through `services/public-runtime/src/content/devdocs/*` or through `packages/lp-cli/src/help.ts`** (which is a thin renderer). The devdocs page is part of the CLI's shipping surface; a CLI change without the matching docs render is incomplete.
+- **CLI version is load-bearing.** `packages/lp-cli/package.json#version` is the sole version source, surfaced on `/dev` via `CLI_VERSION` (imported from `@localpulse/cli/docs`). Bump it in the same commit that changes CLI behavior.
 - Keep this root file concise; put deep domain guidance in scoped `AGENTS.md` files and `.agents/repo-context/*`.
 - Do not hardcode location/language/event-specific business logic; keep behavior general-purpose and model-driven where needed.
 - Entity vocabulary (`entity_type`, `event_role`, performer taxonomies) is strictly free-form. Never hardcode allowlists, suggestion maps, or normalization of user-chosen classifications — pattern-matching on entity values is a bug. Validation stays structural (required fields, length limits), never semantic.

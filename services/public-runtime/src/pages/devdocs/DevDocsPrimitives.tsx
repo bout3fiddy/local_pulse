@@ -19,7 +19,7 @@ import {
   type CodeLang,
   type NavItem,
   type NavSectionId,
-} from "@/content/mcp/referenceContent";
+} from "@/content/devdocs/types";
 import type { CliTokenRecord } from "@/lib/api/mcp";
 import { copyMcpText } from "./mcp/copyMcpText";
 

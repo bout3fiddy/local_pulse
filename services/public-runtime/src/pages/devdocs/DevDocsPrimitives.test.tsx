@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { asYamlList, inlineCodeFromTicks, CodeSnippet } from './DevDocsPrimitives';
 import { McpDocSections } from './mcp/McpDocSections';
 import type { McpDeploymentInfo } from './mcp/mcpDeploymentTypes';
-import type { NavSectionId, SnippetKey } from '@/content/mcp/referenceContent';
+import type { NavSectionId, SnippetKey } from '@/content/devdocs/types';
 
 vi.mock('@/stores/auth', () => ({
   useAuth: () => ({
