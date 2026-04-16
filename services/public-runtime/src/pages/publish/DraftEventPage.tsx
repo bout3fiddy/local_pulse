@@ -8,7 +8,9 @@ import { useNavigate } from '@solidjs/router';
 import { Header, Footer } from '@/components/layout';
 import AuthGuard from '@/components/publish/AuthGuard';
 import DateBadge from '@/components/ui/DateBadge';
-import EmbedIframe from '@/components/ui/EmbedIframe';
+import EditableEmbed from '@/components/ui/EditableEmbed';
+import { resolveToEmbedUrl } from '@/pages/eventPageEmbeds';
+import type { EventEmbedUrl } from './eventDraftTypes';
 import DropZone from '@/components/publish/DropZone';
 import MediaThumbnailGallery from '@/components/publish/MediaThumbnailGallery';
 import CropDialog from '@/components/publish/CropDialog';
@@ -340,7 +342,25 @@ function DraftEventPage() {
                   }}
                 />
                 <For each={flow.eventData.embed_urls ?? []}>
-                  {(embed) => <EmbedIframe url={embed.url} />}
+                  {(embed, index) => (
+                    <EditableEmbed
+                      url={embed.url}
+                      index={index()}
+                      onDelete={(idx) => {
+                        const next = (flow.eventData.embed_urls ?? []).filter((_, i) => i !== idx);
+                        flow.updateEventData({ embed_urls: next });
+                      }}
+                      onChange={(idx, newUrl) => {
+                        const resolved = resolveToEmbedUrl(newUrl);
+                        if (!resolved) return 'Not a valid Spotify, SoundCloud, or YouTube URL';
+                        const next: EventEmbedUrl[] = (flow.eventData.embed_urls ?? []).map((entry, i) =>
+                          i === idx ? { ...entry, ...(resolved as EventEmbedUrl) } : entry,
+                        );
+                        flow.updateEventData({ embed_urls: next });
+                        return null;
+                      }}
+                    />
+                  )}
                 </For>
               </div>
             </div>
