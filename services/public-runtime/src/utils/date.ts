@@ -118,19 +118,58 @@ export function formatCompactDate(isoString: string): string {
   });
 }
 
+/**
+ * Current venue timezone. Every live Local Pulse venue is in Amsterdam; a
+ * per-venue timezone field is a future improvement. Time formatters use this
+ * as their default so wall-clock output matches what authors/agents wrote
+ * in `event_datetime_ranges` (ISO strings with `+01:00` / `+02:00` offsets).
+ */
+export const VENUE_TIMEZONE = 'Europe/Amsterdam';
+
+function getZonedDate(
+  isoString: string,
+  timeZone: string = VENUE_TIMEZONE,
+): { year: number; month: number; day: number; hour: number; minute: number } | null {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return null;
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(date).map((p) => [p.type, p.value]),
+  );
+  const hour = parts.hour === '24' ? 0 : Number(parts.hour);
+  return {
+    year: Number(parts.year),
+    month: Number(parts.month),
+    day: Number(parts.day),
+    hour,
+    minute: Number(parts.minute),
+  };
+}
+
 export function formatTime(isoString: string): string {
   const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleTimeString('en-US', {
     hour: 'numeric',
     minute: '2-digit',
+    timeZone: VENUE_TIMEZONE,
   });
 }
 
 export function formatTime2Digit(isoString: string): string {
   const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
   return date.toLocaleTimeString('en-US', {
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: VENUE_TIMEZONE,
   });
 }
 
@@ -154,14 +193,26 @@ export function utcDayIndex(iso: string): number {
 }
 
 /**
- * "23:00" — 24-hour HH:MM in UTC. Used by the schedule module where times
- * need a mono-friendly compact rendering independent of the user's locale.
+ * "23:00" — 24-hour HH:MM in the venue's local timezone. Used by the
+ * schedule module where times need a mono-friendly compact rendering.
+ * Default timezone: Europe/Amsterdam (see VENUE_TIMEZONE).
  */
 export function formatTime24h(isoString: string): string {
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return '';
+  const parts = getZonedDate(isoString);
+  if (!parts) return '';
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
+  return `${pad(parts.hour)}:${pad(parts.minute)}`;
+}
+
+/**
+ * Day index (days since the epoch) for an instant's calendar day in the
+ * given timezone. Two instants on the same Amsterdam day share an index,
+ * even if they straddle midnight UTC.
+ */
+export function zonedDayIndex(iso: string, timeZone: string = VENUE_TIMEZONE): number {
+  const parts = getZonedDate(iso, timeZone);
+  if (!parts) return Number.NaN;
+  return Math.floor(Date.UTC(parts.year, parts.month - 1, parts.day) / MS_PER_DAY);
 }
 
 export interface FormattedTimeRange {
@@ -172,8 +223,8 @@ export interface FormattedTimeRange {
 }
 
 export function formatTimeRange24h(start: string, stop: string): FormattedTimeRange {
-  const startDay = utcDayIndex(start);
-  const stopDay = utcDayIndex(stop);
+  const startDay = zonedDayIndex(start);
+  const stopDay = zonedDayIndex(stop);
   return {
     startTime: formatTime24h(start),
     endTime: formatTime24h(stop),
@@ -275,31 +326,61 @@ export function formatRelativeOffset(iso: string, referenceIso: string): string 
   return `+${Math.round(diff / 30)} months`;
 }
 
-/** Convert an ISO datetime string to the YYYY-MM-DDTHH:mm format expected by <input type="datetime-local">. */
+/**
+ * Convert an ISO datetime string to the YYYY-MM-DDTHH:mm format expected by
+ * <input type="datetime-local">, expressed in the venue's local timezone
+ * (Europe/Amsterdam by default). Round-trips with `fromDatetimeLocalValue`
+ * so authors edit wall-clock times and never see UTC drift.
+ */
 export function toDatetimeLocalValue(iso: string | null | undefined): string {
   if (!iso) return '';
-  try {
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return '';
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
-  } catch { return ''; }
+  const parts = getZonedDate(iso);
+  if (!parts) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}T${pad(parts.hour)}:${pad(parts.minute)}`;
 }
 
-/** Interpret a datetime-local value as UTC and return an ISO-8601 string. */
+/**
+ * Interpret a datetime-local value as Europe/Amsterdam wall-clock and return
+ * the equivalent UTC instant as an ISO-8601 `Z`-suffixed string. DST-aware:
+ * computes the real offset at the given wall-clock instant via
+ * `Intl.DateTimeFormat`, so CET and CEST both round-trip correctly.
+ */
 export function fromDatetimeLocalValue(value: string | null | undefined): string | null {
   if (!value) return null;
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(value);
   if (!match) return null;
 
-  const [, year, month, day, hour, minute] = match;
-  return new Date(
-    Date.UTC(
-      Number(year),
-      Number(month) - 1,
-      Number(day),
-      Number(hour),
-      Number(minute),
-    ),
-  ).toISOString();
+  const [, y, m, d, h, min] = match;
+  const year = Number(y);
+  const month = Number(m);
+  const day = Number(d);
+  const hour = Number(h);
+  const minute = Number(min);
+
+  // Treat the input first as UTC, then measure how far that instant's
+  // wall-clock is from the intended wall-clock in the venue timezone, and
+  // subtract that offset to get the real UTC instant.
+  const asUtc = Date.UTC(year, month - 1, day, hour, minute);
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: VENUE_TIMEZONE,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(new Date(asUtc)).map((p) => [p.type, p.value]),
+  );
+  const zonedHour = parts.hour === '24' ? 0 : Number(parts.hour);
+  const zonedUtcMs = Date.UTC(
+    Number(parts.year),
+    Number(parts.month) - 1,
+    Number(parts.day),
+    zonedHour,
+    Number(parts.minute),
+  );
+  const offsetMs = zonedUtcMs - asUtc;
+  return new Date(asUtc - offsetMs).toISOString();
 }

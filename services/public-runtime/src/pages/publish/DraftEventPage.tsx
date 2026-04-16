@@ -8,6 +8,7 @@ import { useNavigate } from '@solidjs/router';
 import { Header, Footer } from '@/components/layout';
 import AuthGuard from '@/components/publish/AuthGuard';
 import DateBadge from '@/components/ui/DateBadge';
+import EmbedIframe from '@/components/ui/EmbedIframe';
 import DropZone from '@/components/publish/DropZone';
 import MediaThumbnailGallery from '@/components/publish/MediaThumbnailGallery';
 import CropDialog from '@/components/publish/CropDialog';
@@ -338,6 +339,9 @@ function DraftEventPage() {
                     flow.updateEventData({ description_paragraphs: paragraphs });
                   }}
                 />
+                <For each={flow.eventData.embed_urls ?? []}>
+                  {(embed) => <EmbedIframe url={embed.url} />}
+                </For>
               </div>
             </div>
 

@@ -46,6 +46,7 @@ import { formatShortDate as formatShortDateUtil } from "@/utils/date";
 import { Header, Footer } from "@/components/layout";
 import CompassIcon from "@/components/ui/CompassIcon";
 import DateBadge from "@/components/ui/DateBadge";
+import EmbedIframe from "@/components/ui/EmbedIframe";
 import ScheduleSummary from "@/components/ui/ScheduleSummary";
 import ScheduleRows from "@/components/ui/ScheduleRows";
 import TodayBadge from "@/components/ui/TodayBadge";
@@ -68,12 +69,6 @@ import {
   renderInlineMarkdown,
 } from "./eventPageRichText";
 import {
-  SPOTIFY_URL_RE,
-  SOUNDCLOUD_URL_RE,
-  YOUTUBE_URL_RE,
-  buildSpotifyEmbedUrl,
-  buildSoundCloudEmbedUrl,
-  buildYouTubeEmbedUrl,
   extractEmbedUrls,
   detectEmbedPlatform,
   resolveToEmbedUrl,
@@ -132,41 +127,8 @@ function extractAboutParagraphs(detail: EventDetail): string[] {
   return paragraphs;
 }
 
-/** Lightweight embed iframe for Spotify/SoundCloud/YouTube URLs. */
-function EmbedIframe(props: { url: string }) {
-  const embed = () => {
-    if (SPOTIFY_URL_RE.test(props.url)) {
-      const src = buildSpotifyEmbedUrl(props.url);
-      return src ? { src, height: "352" } : null;
-    }
-    if (SOUNDCLOUD_URL_RE.test(props.url)) {
-      const src = buildSoundCloudEmbedUrl(props.url);
-      return src ? { src, height: "166" } : null;
-    }
-    if (YOUTUBE_URL_RE.test(props.url)) {
-      const src = buildYouTubeEmbedUrl(props.url);
-      return src ? { src, height: "315" } : null;
-    }
-    return null;
-  };
-
-  return (
-    <Show when={embed()} keyed>
-      {(e) => (
-        <div class="event-page-embed">
-          <iframe
-            src={e.src}
-            width="100%"
-            height={e.height}
-            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-            loading="lazy"
-            style="border-radius: 12px; border: 0;"
-          />
-        </div>
-      )}
-    </Show>
-  );
-}
+// EmbedIframe extracted to `components/ui/EmbedIframe.tsx` so the draft
+// edit page can reuse it. See the import above.
 
 /** Embed with Change/Delete controls for edit mode. */
 function EditableEmbed(props: {

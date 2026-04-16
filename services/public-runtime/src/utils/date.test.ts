@@ -126,12 +126,35 @@ describe('date utils', () => {
       expect(time).toMatch(/\d{1,2}:\d{2}/);
       expect(time2).toMatch(/\d{2}:\d{2}/);
     });
+
+    it('renders formatTime in Europe/Amsterdam wall-clock', () => {
+      // 2026-04-15T20:00:00+02:00 is CEST wall-clock 20:00 in Amsterdam.
+      expect(formatTime('2026-04-15T20:00:00+02:00')).toMatch(/^8:00\b/);
+    });
+
+    it('renders formatTime2Digit in Europe/Amsterdam wall-clock', () => {
+      expect(formatTime2Digit('2026-04-15T20:00:00+02:00')).toMatch(/^08:00\b/);
+    });
   });
 
   describe('formatTime24h', () => {
-    it('renders UTC hours/minutes as HH:MM', () => {
-      expect(formatTime24h('2026-05-23T23:00:00Z')).toBe('23:00');
-      expect(formatTime24h('2026-05-23T06:05:00Z')).toBe('06:05');
+    it('renders HH:MM in Europe/Amsterdam wall-clock', () => {
+      // CEST (+02:00) input — wall-clock hours/minutes preserved.
+      expect(formatTime24h('2026-05-23T23:00:00+02:00')).toBe('23:00');
+      expect(formatTime24h('2026-05-23T06:05:00+02:00')).toBe('06:05');
+    });
+
+    it('converts UTC input to Europe/Amsterdam wall-clock', () => {
+      // 23:00 UTC on 2026-05-23 = 01:00 CEST on 2026-05-24.
+      expect(formatTime24h('2026-05-23T23:00:00Z')).toBe('01:00');
+    });
+
+    it('matches what an agent writes for the Tonic Walter doors time', () => {
+      // Regression for the date-badge/lineup_text mismatch: +02:00 ISO
+      // string from the agent should render as the wall-clock the source
+      // page shows.
+      expect(formatTime24h('2026-04-15T20:00:00+02:00')).toBe('20:00');
+      expect(formatTime24h('2026-04-15T22:30:00+02:00')).toBe('22:30');
     });
 
     it('returns empty string for invalid input', () => {
@@ -140,15 +163,28 @@ describe('date utils', () => {
   });
 
   describe('formatTimeRange24h', () => {
-    it('flags crossesMidnight when stop falls on a later UTC day', () => {
-      const result = formatTimeRange24h('2026-05-23T23:00:00Z', '2026-05-24T06:00:00Z');
+    it('flags crossesMidnight when stop falls on a later Amsterdam day', () => {
+      const result = formatTimeRange24h(
+        '2026-05-23T23:00:00+02:00',
+        '2026-05-24T06:00:00+02:00',
+      );
       expect(result.startTime).toBe('23:00');
       expect(result.endTime).toBe('06:00');
       expect(result.crossesMidnight).toBe(true);
     });
 
-    it('does not flag crossesMidnight for same-day ranges', () => {
-      const result = formatTimeRange24h('2026-05-23T10:00:00Z', '2026-05-23T12:00:00Z');
+    it('does not flag crossesMidnight for same-day Amsterdam ranges', () => {
+      const result = formatTimeRange24h(
+        '2026-05-23T10:00:00+02:00',
+        '2026-05-23T12:00:00+02:00',
+      );
+      expect(result.crossesMidnight).toBe(false);
+    });
+
+    it('does not flag crossesMidnight when UTC crosses but Amsterdam does not', () => {
+      // 23:00 UTC = 01:00 Amsterdam next day; 06:00 UTC next day = 08:00
+      // Amsterdam same day. Same Amsterdam day — no crossing.
+      const result = formatTimeRange24h('2026-05-23T23:00:00Z', '2026-05-24T06:00:00Z');
       expect(result.crossesMidnight).toBe(false);
     });
   });
@@ -240,16 +276,35 @@ describe('date utils', () => {
   });
 
   describe('datetime-local helpers', () => {
-    it('formats UTC datetimes without applying the local timezone offset', () => {
-      expect(toDatetimeLocalValue('2025-06-15T12:34:00Z')).toBe('2025-06-15T12:34');
-      expect(toDatetimeLocalValue('2025-06-15T12:34:00+02:00')).toBe('2025-06-15T10:34');
+    it('formats ISO instants as Europe/Amsterdam wall-clock', () => {
+      // 12:34 UTC on 2025-06-15 is 14:34 CEST (Amsterdam, UTC+2 in summer).
+      expect(toDatetimeLocalValue('2025-06-15T12:34:00Z')).toBe('2025-06-15T14:34');
+      // 12:34 CEST with explicit +02:00 is the same wall-clock Amsterdam time.
+      expect(toDatetimeLocalValue('2025-06-15T12:34:00+02:00')).toBe('2025-06-15T12:34');
     });
 
-    it('parses datetime-local values back to UTC ISO strings', () => {
-      expect(fromDatetimeLocalValue('2025-06-15T12:34')).toBe('2025-06-15T12:34:00.000Z');
-      expect(fromDatetimeLocalValue('2025-06-15T12:34:00')).toBe('2025-06-15T12:34:00.000Z');
-      expect(fromDatetimeLocalValue('2025-06-15T12:34:00.000')).toBe('2025-06-15T12:34:00.000Z');
+    it('formats winter (CET) ISO instants as Europe/Amsterdam wall-clock', () => {
+      // 12:34 UTC on 2026-01-15 is 13:34 CET (Amsterdam, UTC+1 in winter).
+      expect(toDatetimeLocalValue('2026-01-15T12:34:00Z')).toBe('2026-01-15T13:34');
+    });
+
+    it('parses datetime-local values as Europe/Amsterdam wall-clock and returns UTC', () => {
+      // 12:34 Amsterdam in June = 10:34 UTC.
+      expect(fromDatetimeLocalValue('2025-06-15T12:34')).toBe('2025-06-15T10:34:00.000Z');
+      // Seconds / fractional seconds are accepted and ignored.
+      expect(fromDatetimeLocalValue('2025-06-15T12:34:00')).toBe('2025-06-15T10:34:00.000Z');
+      expect(fromDatetimeLocalValue('2025-06-15T12:34:00.000')).toBe('2025-06-15T10:34:00.000Z');
       expect(fromDatetimeLocalValue('')).toBeNull();
+    });
+
+    it('parses winter datetime-local values as Amsterdam wall-clock and returns UTC', () => {
+      // 12:34 Amsterdam in January = 11:34 UTC.
+      expect(fromDatetimeLocalValue('2026-01-15T12:34')).toBe('2026-01-15T11:34:00.000Z');
+    });
+
+    it('round-trips Amsterdam wall-clock through datetime-local helpers', () => {
+      const roundTripped = toDatetimeLocalValue(fromDatetimeLocalValue('2026-04-15T20:30') as string);
+      expect(roundTripped).toBe('2026-04-15T20:30');
     });
   });
 });
