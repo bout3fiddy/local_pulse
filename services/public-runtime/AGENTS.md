@@ -57,7 +57,7 @@ Use this file for work in `services/public-runtime`.
 - Keep landing-page test fixtures/render setup in `services/public-runtime/src/test-utils/landing.ts` to avoid duplicate test builders.
 - Keep `useCityInput` focused on city-state mutations; keep keyboard/DOM event handlers in consuming view components.
 - Keep onboarding avatar modal/picker view pieces in `services/public-runtime/src/components/onboarding/*` and keep `OnboardingModal.tsx` orchestration-focused.
-- Keep legal long-form static copy in `services/public-runtime/src/content/legal/*`; keep `src/pages/Privacy.tsx` and `src/pages/Terms.tsx` as thin route wrappers.
+- Keep legal long-form static copy in `services/public-runtime/src/content/legal/*`; keep `src/pages/legal/Privacy.tsx` and `src/pages/legal/Terms.tsx` as thin route wrappers.
 - Keep MCP documentation copy/tables/snippet catalogs in `services/public-runtime/src/content/mcp/referenceContent.ts`; keep `src/pages/devdocs/DevDocs.tsx` focused on route orchestration and interactions.
 - Keep MCP token lifecycle and metadata formatting in `services/public-runtime/src/pages/devdocs/mcp/useMcpTokenManager.ts`; keep `src/pages/devdocs/DevDocs.tsx` focused on orchestration and rendering.
 - Keep page-wide scrollspy/hash-section orchestration for the `/dev` page in `services/public-runtime/src/pages/devdocs/useDevDocsScrollSpy.ts`; keep `src/pages/devdocs/DevDocs.tsx` focused on route composition.
