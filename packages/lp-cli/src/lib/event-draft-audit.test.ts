@@ -735,6 +735,72 @@ describe("auditEventDraftData", () => {
     ).toBe(false);
   });
 
+  // Missing lineup_text
+  it("flags a draft with no lineup_text", () => {
+    const result = auditEventDraftData(payloadWith({ lineup_text: undefined }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /No `lineup_text`/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags a draft with empty lineup_text", () => {
+    const result = auditEventDraftData(payloadWith({ lineup_text: "   " }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /No `lineup_text`/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag a draft with a lineup_text line", () => {
+    const result = auditEventDraftData(FULL_PAYLOAD);
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /No `lineup_text`/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  // Headliner entity coverage
+  it("flags a performer + embed but no entity", () => {
+    const result = auditEventDraftData(payloadWith({
+      performers: ["Ordinary Elephant"],
+      embed_urls: [
+        { url: "https://open.spotify.com/artist/4KDRZ2NwxT9UZ0RyG8gHFs", platform: "spotify" },
+      ],
+      entities: [],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities" && /has an `embed_urls` entry but no matching `entities`/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag when performers exist but embed_urls is empty", () => {
+    const result = auditEventDraftData(payloadWith({
+      performers: ["Solo Act"],
+      embed_urls: [],
+      entities: [],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities" && /has an `embed_urls` entry/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  it("does not flag when an entity is already present", () => {
+    const result = auditEventDraftData(FULL_PAYLOAD);
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities" && /no matching `entities`/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
   // Multiple embeds
   it("flags more than one embed entry", () => {
     const result = auditEventDraftData(payloadWith({

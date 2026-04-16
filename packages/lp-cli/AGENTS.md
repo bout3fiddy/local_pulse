@@ -4,10 +4,12 @@
 
 The CLI is the primary surface through which agents create event drafts on Local Pulse. All editorial discipline is communicated through the CLI itself — help text, the audit output, the `drafts guide` surface, and the `drafts lint` iteration loop. North star:
 
-> An agent invoking `localpulse drafts create` for the first time, with only the CLI's own output to learn from, should produce an event draft that is editorially clean, structurally rich, and matches the voice/discipline that the deleted `copywriter_agent_prompt.md` used to enforce — without us bringing that pipeline back.
+> A Haiku agent invoked with a two-sentence task ("ingest this URL as a draft on Local Pulse") and no briefing about the product, schema, or charter should produce an editorially clean, structurally rich draft using **only** the CLI's own output (`--help`, `drafts guide`, `drafts lint` findings). The user is a human in a rush; the CLI is the tutor.
 
 Guardrails:
 - **Do not reintroduce the copywriter agent or enrichment pipeline.**
+- Minimal user prompt, CLI as the source of directives. If an agent needs extra context to produce a good draft, the gap is in the CLI (guide section, help string, audit action line), not in the prompt. Never patch around a teaching gap by lengthening the agent brief — tighten the CLI instead.
+- Default agent model for ingest runs is **Haiku**, not Opus. If a Haiku run fails to hit quality, the CLI is under-teaching — fix the CLI surface, don't escalate the model.
 - Keep validation **structural** (field shape, length caps, counts, regex on prose). Entity vocabulary stays free-form (see root AGENTS.md guardrail) — never pattern-match on `entity_type`, `event_role`, or tag values.
 - Treat audit warnings as the primary teaching surface: if an agent did something the charter prohibits, the audit should say so concretely, with a pointer like `see \`localpulse drafts guide --section <name>\``.
 - Publish-time audit **blocks**; draft-create audit **warns**. Do not change that split.

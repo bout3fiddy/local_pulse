@@ -35,6 +35,17 @@ const VALID_EVENT_PAYLOAD = {
   lineup_text: "Featuring Omar Souleyman.",
   ticketing_url: "https://example.com/tickets",
   pricing: { free: false, amount: 18, currency: "EUR" },
+  entities: [
+    {
+      name: "Omar Souleyman",
+      entity_type: "musician",
+      event_role: "headliner",
+      description: "Syrian dabke vocalist.",
+      links: [
+        { url: "https://open.spotify.com/artist/0wbV1wgB1IpDFvPI8jUyak", type: "spotify" },
+      ],
+    },
+  ],
   embed_urls: [
     {
       url: "https://open.spotify.com/artist/0wbV1wgB1IpDFvPI8jUyak",

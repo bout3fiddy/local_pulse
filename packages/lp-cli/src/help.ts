@@ -368,9 +368,10 @@ follow. The CLI audit and \`drafts lint\` warn against these rules.
 
 Options:
   --section <name>   Print only one section. Names:
-                     architecture, specificity, paragraphs, description,
-                     rhythm, mining, voice, entities, embeds, performers,
-                     lineup, tags, pricing, translation, integrity, workflow.
+                     architecture, venue, specificity, paragraphs,
+                     description, rhythm, mining, voice, entities, embeds,
+                     performers, lineup, tags, pricing, translation,
+                     integrity, workflow.
   --help             Show this help.
 
 Start with \`architecture\` — it's the single most important rule

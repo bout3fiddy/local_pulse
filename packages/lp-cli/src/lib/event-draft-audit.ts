@@ -23,7 +23,7 @@ export type AuditResult = {
 
 const PLACEHOLDER_PATTERNS = /^(test|tbd|untitled|placeholder|todo|xxx|asdf|temp)$/i;
 
-function finding(field: string, message: string, action: string): AuditFinding {
+export function finding(field: string, message: string, action: string): AuditFinding {
   return { field, message, action };
 }
 
@@ -48,7 +48,9 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditThinParagraphs(data),
     ...auditDescriptionParagraphSemanticOverlap(data),
     ...auditPricingInLineup(data),
+    ...auditLineupPresence(data),
     ...auditMultipleEmbeds(data),
+    ...auditHeadlinerEntityCoverage(data),
   ];
   return { pass: findings.length === 0, findings };
 }
@@ -648,6 +650,37 @@ function auditMultipleEmbeds(data: EventDraftData): AuditFinding[] {
       "embed_urls",
       `Draft has ${embeds.length} embeds.`,
       "Only the headliner's embed belongs here — exactly one entry. No support-act embeds, no second platform for the same artist. Pick Spotify or SoundCloud based on which carries richer, more recent material. See `localpulse drafts guide --section embeds`.",
+    ),
+  ];
+}
+
+function auditHeadlinerEntityCoverage(data: EventDraftData): AuditFinding[] {
+  const performers = (data.performers ?? []).map((p) => p.trim()).filter(Boolean);
+  const embeds = data.embed_urls ?? [];
+  const entities = data.entities ?? [];
+  if (performers.length === 0) return [];
+  if (entities.length > 0) return [];
+  if (embeds.length === 0) return [];
+
+  const headliner = performers[0] ?? "the headliner";
+  const embedUrl = embeds[0]?.url;
+  const embedHint = embedUrl ? ` (like the embed URL \`${embedUrl}\`)` : "";
+  return [
+    finding(
+      "entities",
+      `Headliner "${headliner}" has an \`embed_urls\` entry but no matching \`entities\` row.`,
+      `The People & Places section on the event page is driven by \`entities\`. If you have a canonical link for a performer${embedHint}, promote them to an entity with that link — entities carry richer metadata than a bare \`performers\` name. See \`localpulse drafts guide --section entities\`.`,
+    ),
+  ];
+}
+
+function auditLineupPresence(data: EventDraftData): AuditFinding[] {
+  if (data.lineup_text?.trim()) return [];
+  return [
+    finding(
+      "lineup_text",
+      "No `lineup_text` provided.",
+      "`lineup_text` renders as the Program section on the event page. Add a short programme line — running order, set times, support acts, or composer/work list. Keep logistics minimal and never fold in pricing. See `localpulse drafts guide --section lineup`.",
     ),
   ];
 }

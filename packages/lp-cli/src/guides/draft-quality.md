@@ -51,6 +51,30 @@ The second version has one biographical sentence, in service of
 explaining why *this* concert is distinct. Everything else is about
 the night itself.
 
+## venue
+
+`venue_name` is the top-level, publicly-indexed venue — what Google
+Maps / Google Places would return if you typed the venue name and
+city into search. The CLI verifies this during `drafts create` and
+`publish` by asking the backend to resolve `venue_name + venue_city`
+through Google Places.
+
+- If Places returns no match: you probably have a typo, or the name
+  you used is a **room** (sub-venue, stage, hall) inside a larger
+  venue. Rooms are not indexed by Places.
+- If Places returns a different canonical name: Places is usually
+  right. Use the returned name as `venue_name`.
+
+Rooms / sub-venues / stages go in `lineup_text` as a short note:
+
+- `venue_name`: the parent venue that Places indexes.
+- `venue_city`: the city.
+- `lineup_text`: includes the room / stage / hall name, alongside
+  running order and set times.
+
+This check is network-dependent and silently skips on failures; it
+never runs during `drafts lint` (which stays offline).
+
 ## specificity
 
 Before you commit a sentence, ask: **could this sentence describe a
@@ -265,6 +289,12 @@ Write like an informed local, not a marketing department.
 
 ## entities
 
+Entities render as the **People & Places** section on the event
+page. A draft with performers but no entities leaves that section
+empty, even when you already have a canonical link (an `embed_urls`
+URL, for instance) you could attach. If the headliner has a link,
+promote them to an entity and carry the link there.
+
 Entities are structural data, not a place for bios.
 
 Create an entity only when at least one holds:
@@ -338,14 +368,19 @@ not need embeds. Dismiss the audit warning when it does not apply.
 
 ## lineup
 
-`lineup_text` is **programme content only — who plays, what they
-play, in what order.** It is not a logistics-and-pricing dump.
+`lineup_text` renders as the **Program** section on the event page.
+Missing `lineup_text` leaves Program empty — always provide one.
+
+It is **programme content only — who plays, what they play, in
+what order.** It is not a logistics-and-pricing dump.
 
 - For music concerts: support acts with their roles, headliner set
   position, any special guests.
 - For classical or chamber: composer — work (year) list.
-- For philosophy or panel nights: speaker — topic list.
+- For talks or panels: speaker — topic list.
 - For club nights: set times per performer.
+- For single-artist shows with no support: one short line noting
+  set length or format ("~90 min, no support") still beats empty.
 
 Things that do **not** belong in `lineup_text`:
 
@@ -354,8 +389,9 @@ Things that do **not** belong in `lineup_text`:
   field carries it — otherwise omit.
 - **Pricing, in any form.** `pricing` carries one amount; tier
   enumerations are not displayed (see pricing section).
-- Venue policy boilerplate (U-pas, membership, age restrictions).
-- U-pas reservation terms. They are venue-level, not event copy.
+- Venue policy boilerplate (discount cards, membership programmes,
+  age restrictions, reservation terms). They are venue-level, not
+  event copy.
 
 Formatting:
 
