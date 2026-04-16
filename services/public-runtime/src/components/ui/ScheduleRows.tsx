@@ -12,7 +12,7 @@ import {
   formatShortDayLabel,
   formatTime24h,
   formatTimeRange24h,
-  utcDayIndex,
+  zonedDayIndex,
 } from '@/utils/date';
 import { formatEventTimeRange } from '@/utils/eventTime';
 
@@ -155,7 +155,7 @@ function RowTime(props: RowTimeProps) {
       {(() => {
         const range = formatTimeRange24h(props.start, props.stop!);
         const overnight = range.crossesMidnight
-          ? utcDayIndex(props.stop!) > utcDayIndex(props.start)
+          ? zonedDayIndex(props.stop!) > zonedDayIndex(props.start)
           : false;
         const separator = overnight ? '→' : '–';
         return (

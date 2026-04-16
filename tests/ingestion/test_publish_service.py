@@ -603,6 +603,105 @@ async def test_publish_promotes_draft_media_to_posters_bucket(monkeypatch) -> No
 
 
 @pytest.mark.asyncio
+async def test_publish_does_not_delete_draft_originals_when_dst_bucket_missing(
+    monkeypatch,
+) -> None:
+    """Regression: if ``r2_bucket_name`` (destination) is unset but
+    ``drafts_bucket_name`` is set, promotion is a no-op and the cleanup step
+    must also be a no-op. Previously the cleanup guard only checked
+    ``not src_bucket`` and ``src_bucket == dst_bucket``, so the drafts-bucket
+    originals were deleted even though nothing was promoted — leaving
+    ``poster_media`` rows pointing at keys that no longer existed.
+    """
+    from local_pulse.shared.settings import settings
+
+    monkeypatch.setattr(settings, "drafts_bucket_name", "drafts", raising=False)
+    monkeypatch.setattr(settings, "r2_bucket_name", None, raising=False)
+
+    draft_id = uuid4()
+    media = _media_row()
+    media["preview_path"] = "users/abc/poster_preview.webp"
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[media],
+    )
+    storage = _FakeStorage()
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=storage,
+        dedupe_service=_no_dedupe(),
+    )
+
+    await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    assert storage.copied == [], "Copy ran despite missing destination bucket"
+    assert storage.deleted == [], (
+        "Cleanup deleted drafts-bucket objects that were never promoted"
+    )
+
+
+@pytest.mark.asyncio
+async def test_publish_cleans_up_partial_copies_on_promotion_failure(
+    monkeypatch,
+) -> None:
+    """Regression: when ``asyncio.gather`` over ``copy_object`` raises after
+    one copy already succeeded, the successfully-copied object must be
+    deleted from the destination bucket. Otherwise the rolled-back publish
+    leaves an orphan in the posters bucket that no ``poster_media`` row
+    points at (and no future cleanup touches).
+    """
+    from local_pulse.shared.settings import settings
+
+    monkeypatch.setattr(settings, "drafts_bucket_name", "drafts", raising=False)
+    monkeypatch.setattr(settings, "r2_bucket_name", "localpulse-posters", raising=False)
+
+    draft_id = uuid4()
+    media = _media_row()
+    media["preview_path"] = "users/abc/poster_preview.webp"
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[media],
+    )
+
+    class _FailingStorage(_FakeStorage):
+        async def copy_object(
+            self,
+            src_bucket: str,
+            src_key: str,
+            dst_bucket: str,
+            dst_key: str,
+        ) -> None:
+            if src_key == media["preview_path"]:
+                raise RuntimeError("simulated R2 failure on preview copy")
+            await super().copy_object(src_bucket, src_key, dst_bucket, dst_key)
+
+    storage = _FailingStorage()
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=storage,
+        dedupe_service=_no_dedupe(),
+    )
+
+    with pytest.raises(RuntimeError, match="simulated R2 failure"):
+        await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    # The successful copy of the primary original must be cleaned up from the
+    # destination bucket so a rolled-back publish leaves no orphans.
+    deleted = {(bucket, key) for (bucket, key) in storage.deleted}
+    assert ("localpulse-posters", media["storage_path"]) in deleted, (
+        "Partially-copied object in posters bucket was not cleaned up after failure"
+    )
+
+
+@pytest.mark.asyncio
 async def test_publish_reads_draft_payload_under_the_lock() -> None:
     """The draft row + media rows + event_data must be read *inside* the
     write transaction (after the FOR UPDATE lock). Reading the payload

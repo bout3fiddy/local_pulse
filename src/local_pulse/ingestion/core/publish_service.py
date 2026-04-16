@@ -453,17 +453,50 @@ class PublishService:
         if not keys:
             return
 
-        try:
-            await asyncio.gather(*[copy_object(src_bucket, key, dst_bucket, key) for key in keys])
-        except Exception:
-            logger.warning(
-                "Failed to promote draft media objects %s from %s to %s",
-                keys,
-                src_bucket,
-                dst_bucket,
-                exc_info=True,
+        results = await asyncio.gather(
+            *[copy_object(src_bucket, key, dst_bucket, key) for key in keys],
+            return_exceptions=True,
+        )
+        failures = [
+            (key, outcome)
+            for key, outcome in zip(keys, results, strict=True)
+            if isinstance(outcome, BaseException)
+        ]
+        if not failures:
+            return
+
+        # Partial-success cleanup: drop the already-copied objects from the
+        # destination bucket so a rolled-back publish does not leave orphans.
+        # Best-effort — failures here are logged and swallowed because the DB
+        # transaction is about to roll back anyway.
+        promoted_keys = [
+            key
+            for key, outcome in zip(keys, results, strict=True)
+            if not isinstance(outcome, BaseException)
+        ]
+        delete_object = getattr(self._storage, "delete_object", None)
+        if delete_object is not None and promoted_keys:
+            cleanup_results = await asyncio.gather(
+                *[delete_object(dst_bucket, key) for key in promoted_keys],
+                return_exceptions=True,
             )
-            raise
+            for key, outcome in zip(promoted_keys, cleanup_results, strict=True):
+                if isinstance(outcome, BaseException):
+                    logger.warning(
+                        "Failed to clean up partially-promoted object %s/%s after copy failure: %s",
+                        dst_bucket,
+                        key,
+                        outcome,
+                    )
+
+        logger.warning(
+            "Failed to promote draft media objects %s from %s to %s",
+            [key for key, _ in failures],
+            src_bucket,
+            dst_bucket,
+            exc_info=failures[0][1],
+        )
+        raise failures[0][1]
 
     async def _cleanup_promoted_draft_originals(
         self,
@@ -477,7 +510,7 @@ class PublishService:
         delete_object = getattr(self._storage, "delete_object", None)
         src_bucket = settings.drafts_bucket_name
         dst_bucket = settings.r2_bucket_name
-        if delete_object is None or not src_bucket or src_bucket == dst_bucket:
+        if delete_object is None or not src_bucket or not dst_bucket or src_bucket == dst_bucket:
             return
 
         keys = self._iter_media_keys(media_rows)

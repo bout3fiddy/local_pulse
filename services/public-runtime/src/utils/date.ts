@@ -197,17 +197,6 @@ export function formatShortDate(dateStr: string | null): string {
 const MS_PER_DAY = 86_400_000;
 
 /**
- * "Which UTC calendar day is this instant on?" Two datetimes on the same UTC
- * day yield the same index. Shared by consecutive-day detection in dateShape
- * and the crosses-midnight / relative-date checks below.
- */
-export function utcDayIndex(iso: string): number {
-  const ts = new Date(iso).getTime();
-  if (Number.isNaN(ts)) return Number.NaN;
-  return Math.floor(ts / MS_PER_DAY);
-}
-
-/**
  * "23:00" — 24-hour HH:MM in the venue's local timezone. Used by the
  * schedule module where times need a mono-friendly compact rendering.
  * Default timezone: Europe/Amsterdam (see VENUE_TIMEZONE).
@@ -223,11 +212,40 @@ export function formatTime24h(isoString: string): string {
  * Day index (days since the epoch) for an instant's calendar day in the
  * given timezone. Two instants on the same Amsterdam day share an index,
  * even if they straddle midnight UTC.
+ *
+ * All schedule/day-label helpers in this module share this basis so that
+ * "23:00" on day X always pairs with the day-X weekday/date label — no
+ * off-by-one for late-night or overnight events (see the `formatTime24h`
+ * alignment issue flagged in review).
  */
 export function zonedDayIndex(iso: string, timeZone: string = VENUE_TIMEZONE): number {
   const parts = getZonedDate(iso, timeZone);
   if (!parts) return Number.NaN;
   return Math.floor(Date.UTC(parts.year, parts.month - 1, parts.day) / MS_PER_DAY);
+}
+
+const ZONED_LABEL_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+
+function zonedLabelFormatter(
+  timeZone: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  const key = `${timeZone}:${JSON.stringify(options)}`;
+  const cached = ZONED_LABEL_FORMATTERS.get(key);
+  if (cached) return cached;
+  const fmt = new Intl.DateTimeFormat('en-US', { ...options, timeZone });
+  ZONED_LABEL_FORMATTERS.set(key, fmt);
+  return fmt;
+}
+
+function zonedPartLabel(
+  iso: string,
+  options: Intl.DateTimeFormatOptions,
+  timeZone: string = VENUE_TIMEZONE,
+): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return zonedLabelFormatter(timeZone, options).format(date);
 }
 
 export interface FormattedTimeRange {
@@ -254,9 +272,10 @@ export function formatTimeRange24h(start: string, stop: string): FormattedTimeRa
 }
 
 export function formatRelativeDate(iso: string, now: Date = new Date()): string {
-  const startDay = utcDayIndex(iso);
+  const startDay = zonedDayIndex(iso);
   if (!Number.isFinite(startDay)) return '';
-  const nowDay = Math.floor(now.getTime() / MS_PER_DAY);
+  const nowDay = zonedDayIndex(now.toISOString());
+  if (!Number.isFinite(nowDay)) return '';
   const diff = startDay - nowDay;
   if (diff < 0) return 'Past';
   if (diff === 0) return 'Today';
@@ -269,65 +288,69 @@ export function formatRelativeDate(iso: string, now: Date = new Date()): string 
 }
 
 /**
- * "Sat Dec 5" — 3-letter weekday + 3-letter month + unpadded day, in UTC. No
- * year, no comma. Used in the schedule summary line for single-date shapes.
+ * "Sat December 5" — 3-letter weekday + full month + unpadded day in the
+ * venue timezone. No year, no comma. Used in the schedule summary line for
+ * single-date shapes; the day/weekday match `formatTime24h` so late-night
+ * events never show a previous-day label with next-day local time.
  */
 export function formatWeekdayMonthDay(iso: string): string {
-  const date = toUtcDateForDisplay(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  const weekday = date.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
-  const month = date.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
-  return `${weekday} ${month} ${date.getUTCDate()}`;
+  const parts = getZonedDate(iso);
+  if (!parts) return '';
+  const weekday = zonedPartLabel(iso, { weekday: 'short' });
+  const month = zonedPartLabel(iso, { month: 'long' });
+  return `${weekday} ${month} ${parts.day}`;
 }
 
 /**
- * "Wed 9" — 3-letter weekday + unpadded day of month, in UTC. No year, no
- * month; the caller supplies those elsewhere (typically the schedule's
- * summary line). Pass `includeMonth: true` for clusters that span months.
+ * "Wed 9" — 3-letter weekday + unpadded day of month in the venue timezone.
+ * No year, no month; the caller supplies those elsewhere (typically the
+ * schedule's summary line). Pass `includeMonth: true` for clusters that
+ * span months.
  */
 export function formatShortDayLabel(
   iso: string,
   opts?: { includeMonth?: boolean },
 ): string {
-  const date = toUtcDateForDisplay(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  const weekday = date.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
-  const day = date.getUTCDate();
+  const parts = getZonedDate(iso);
+  if (!parts) return '';
+  const weekday = zonedPartLabel(iso, { weekday: 'short' });
   if (opts?.includeMonth) {
-    const month = date.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
-    return `${weekday} ${day} ${month}`;
+    const month = zonedPartLabel(iso, { month: 'long' });
+    return `${weekday} ${parts.day} ${month}`;
   }
-  return `${weekday} ${day}`;
+  return `${weekday} ${parts.day}`;
 }
 
 /**
  * Weekday + date range label for a uniform multi-day run, e.g. "Thu 10 – Sat 12".
  * Dates are always included so the label stays unambiguous when it sits
- * between anomaly rows that already show their day number.
+ * between anomaly rows that already show their day number. Both ends are
+ * computed in the venue timezone.
  */
 export function formatDayRangeLabel(firstIso: string, lastIso: string): string {
-  const first = toUtcDateForDisplay(firstIso);
-  const last = toUtcDateForDisplay(lastIso);
-  if (Number.isNaN(first.getTime()) || Number.isNaN(last.getTime())) return '';
-  const firstWday = first.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
-  const lastWday = last.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
-  return `${firstWday} ${first.getUTCDate()} – ${lastWday} ${last.getUTCDate()}`;
+  const firstParts = getZonedDate(firstIso);
+  const lastParts = getZonedDate(lastIso);
+  if (!firstParts || !lastParts) return '';
+  const firstWday = zonedPartLabel(firstIso, { weekday: 'short' });
+  const lastWday = zonedPartLabel(lastIso, { weekday: 'short' });
+  return `${firstWday} ${firstParts.day} – ${lastWday} ${lastParts.day}`;
 }
 
 /**
  * "Dec 9 – 13" when single-month, "Nov 29 – Dec 3" when the range crosses a
- * month boundary. Used by the summary line for multi-date shapes.
+ * month boundary. Used by the summary line for multi-date shapes. Both ends
+ * are computed in the venue timezone.
  */
 export function formatMonthDayRange(firstIso: string, lastIso: string): string {
-  const first = toUtcDateForDisplay(firstIso);
-  const last = toUtcDateForDisplay(lastIso);
-  if (Number.isNaN(first.getTime()) || Number.isNaN(last.getTime())) return '';
-  const firstMonth = first.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
-  const lastMonth = last.toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+  const firstParts = getZonedDate(firstIso);
+  const lastParts = getZonedDate(lastIso);
+  if (!firstParts || !lastParts) return '';
+  const firstMonth = zonedPartLabel(firstIso, { month: 'long' });
+  const lastMonth = zonedPartLabel(lastIso, { month: 'long' });
   if (firstMonth === lastMonth) {
-    return `${firstMonth} ${first.getUTCDate()} – ${last.getUTCDate()}`;
+    return `${firstMonth} ${firstParts.day} – ${lastParts.day}`;
   }
-  return `${firstMonth} ${first.getUTCDate()} – ${lastMonth} ${last.getUTCDate()}`;
+  return `${firstMonth} ${firstParts.day} – ${lastMonth} ${lastParts.day}`;
 }
 
 /**
@@ -335,10 +358,12 @@ export function formatMonthDayRange(firstIso: string, lastIso: string): string {
  * to `iso`. Used on cluster rows to express "how far in the future this
  * occurrence is relative to the next-up one". Returns empty string for
  * negative or zero offsets (caller should choose a different label for those).
+ * Calendar-day basis is the venue timezone so the offset matches what the
+ * row's day label shows.
  */
 export function formatRelativeOffset(iso: string, referenceIso: string): string {
-  const target = utcDayIndex(iso);
-  const reference = utcDayIndex(referenceIso);
+  const target = zonedDayIndex(iso);
+  const reference = zonedDayIndex(referenceIso);
   if (!Number.isFinite(target) || !Number.isFinite(reference)) return '';
   const diff = target - reference;
   if (diff <= 0) return '';

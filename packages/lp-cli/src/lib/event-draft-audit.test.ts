@@ -380,8 +380,8 @@ describe("auditEventDraftData", () => {
     ).toBe(false);
   });
 
-  it("flags paragraphs with more than 80 words", () => {
-    const wordy = `${"word ".repeat(90)}. Short close.`;
+  it("flags paragraphs with more than 60 words", () => {
+    const wordy = `${"word ".repeat(70)}. Short close.`;
     const result = auditEventDraftData(payloadWith({
       description_paragraphs: [wordy],
     }));
@@ -389,7 +389,7 @@ describe("auditEventDraftData", () => {
       result.findings.some(
         (f) =>
           f.field === "description_paragraphs[0]" &&
-          /words \(max 80\)/.test(f.message),
+          /words \(max 60\)/.test(f.message),
       ),
     ).toBe(true);
   });

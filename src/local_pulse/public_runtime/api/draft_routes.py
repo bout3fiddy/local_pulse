@@ -212,6 +212,42 @@ async def list_drafts(
     )
 
 
+@router.get("/api/drafts/by-poster/{poster_id}")
+async def get_draft_by_poster_id(
+    poster_id: str,
+    user: dict = Depends(get_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """Fetch the draft whose ``metadata->>'poster_id'`` matches.
+
+    Used by ``/publish/preview/:posterId`` in the frontend so older drafts
+    (past the ``DRAFTS_PAGE_LIMIT`` window) can still be published from the
+    preview route without scanning the full list.
+    """
+    user_email = require_user_email(user)
+
+    require_db_pool()
+
+    async with db.pool.acquire() as conn:
+        row = await conn.fetchrow(
+            f"""
+            SELECT {_DRAFT_COLUMNS}
+            FROM poster_drafts d
+            {_PRIMARY_MEDIA_JOIN}
+            WHERE d.metadata ->> 'poster_id' = $1
+              AND d.user_email = $2
+            ORDER BY d.updated_at DESC
+            LIMIT 1
+            """,
+            poster_id,
+            user_email,
+        )
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Draft not found")
+
+    return await _serialize_draft_row_with_primary_media(dict(row))
+
+
 @router.get("/api/drafts/{draft_id}")
 async def get_draft(
     draft_id: UUID,

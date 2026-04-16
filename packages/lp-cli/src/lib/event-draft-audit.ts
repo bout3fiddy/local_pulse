@@ -316,7 +316,7 @@ function auditSingleEntity(
 // and string equality against fields the draft already declares.
 
 const MAX_PARAGRAPH_SENTENCES = 3;
-const MAX_PARAGRAPH_WORDS = 80;
+const MAX_PARAGRAPH_WORDS = 60;
 const MAX_PARAGRAPH_CHARS = 200;
 const LOGISTICS_OVERLAP_THRESHOLD = 0.4;
 const DESCRIPTION_OVERLAP_THRESHOLD = 0.85;

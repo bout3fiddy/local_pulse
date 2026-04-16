@@ -19,6 +19,11 @@ export type CreateAndUploadResult = {
   eventData: EventDraftData;
   apiUrl: string;
   token: string;
+  /** Pre-upload audit findings (schema audit + venue check). Empty when
+   * `--force` bypasses the audit, or when every check passed. Plumbed
+   * through so `buildSummaryCard(eventData, findings)` surfaces venue
+   * issues that the internal `auditEventDraftData` call cannot see. */
+  findings: AuditFinding[];
 };
 
 const MIN_MEDIA_FILE_SIZE = 100;
@@ -143,6 +148,7 @@ export async function runCreateAndUpload(
 
   const token = await requireTokenForEnv(env);
 
+  let findings: AuditFinding[] = [];
   if (!force) {
     const audit = auditEventDraftData(eventData);
     const venueFindings = await checkVenueWithPlaces(
@@ -151,7 +157,7 @@ export async function runCreateAndUpload(
       apiUrl,
       token,
     );
-    const findings = [...audit.findings, ...venueFindings];
+    findings = [...audit.findings, ...venueFindings];
     if (reportFindings(findings, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
       return null;
     }
@@ -186,5 +192,5 @@ export async function runCreateAndUpload(
     throw err;
   }
 
-  return { draftId: draft.id, eventData, apiUrl, token };
+  return { draftId: draft.id, eventData, apiUrl, token, findings };
 }

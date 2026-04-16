@@ -100,8 +100,8 @@ collaboration, origin city) over a long generic claim.
   have is one, either merge it into `description` and omit the
   paragraphs, or find a second angle (programme, context, lineage,
   experience) and write two. Four or more is usually too much.
-- **2 to 3 sentences per paragraph.** Aim for ≤60 words, hard warn
-  above 80 words or 200 characters.
+- **2 to 3 sentences per paragraph.** Hard warn above 60 words or
+  200 characters.
 - One idea per paragraph. Each paragraph earns its place by adding
   information that is not already in `description` or in another
   paragraph.

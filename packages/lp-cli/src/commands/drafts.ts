@@ -116,7 +116,7 @@ async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env: Resolv
 
   const jsonOutput = hasOption(parsed, "json");
   const baseUrl = toFrontendBaseUrl(result.apiUrl);
-  const summary = buildSummaryCard(result.eventData);
+  const summary = buildSummaryCard(result.eventData, result.findings);
 
   if (jsonOutput) {
     stdout.write(

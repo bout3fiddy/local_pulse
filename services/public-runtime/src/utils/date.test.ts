@@ -213,6 +213,12 @@ describe('date utils', () => {
       expect(formatWeekdayMonthDay('2026-12-05T20:00:00Z')).toBe('Sat December 5');
     });
 
+    it('labels the venue-local day when UTC rolls into the next Amsterdam day', () => {
+      // 2026-04-15T22:30:00Z = Apr 16 00:30 CEST — the Amsterdam-local day.
+      // Regression guard for UTC-vs-zoned label drift on late-night events.
+      expect(formatWeekdayMonthDay('2026-04-15T22:30:00Z')).toBe('Thu April 16');
+    });
+
     it('returns empty string for invalid input', () => {
       expect(formatWeekdayMonthDay('not-a-date')).toBe('');
     });
@@ -272,6 +278,15 @@ describe('date utils', () => {
 
     it('returns "+N months" for ≥ 60 day diff', () => {
       expect(formatRelativeOffset('2027-02-15T19:00:00Z', ref)).toBe('+3 months');
+    });
+
+    it('counts days against the venue-local day, not UTC', () => {
+      // Reference 2026-04-15T22:30:00Z = Apr 16 00:30 CEST → Apr 16 venue day.
+      // Target 2026-04-17T10:00:00Z = Apr 17 12:00 CEST → Apr 17 venue day.
+      // Venue diff = 1 day; UTC diff = 2 days. Zoned semantics must prevail.
+      expect(
+        formatRelativeOffset('2026-04-17T10:00:00Z', '2026-04-15T22:30:00Z'),
+      ).toBe('+1 days');
     });
   });
 

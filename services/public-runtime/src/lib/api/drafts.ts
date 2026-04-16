@@ -74,6 +74,13 @@ export async function fetchDraft(id: string): Promise<Draft> {
   return normalizeDraft(draft);
 }
 
+export async function fetchDraftByPosterId(posterId: string): Promise<Draft> {
+  const draft = await api.get<Draft>(`/drafts/by-poster/${encodeURIComponent(posterId)}`, {
+    headers: requireAuthHeaders(),
+  });
+  return normalizeDraft(draft);
+}
+
 export async function createDraft(input: DraftInput): Promise<Draft> {
   const draft = await api.post<Draft>('/drafts', input, {
     headers: requireAuthHeaders(),
@@ -116,19 +123,13 @@ export async function publishDraft(id: string): Promise<PublishDraftResult> {
  * needs a reverse lookup from poster_id → draft_id before the standard
  * `publishDraft(draftId)` call.
  *
- * Throws when no matching draft exists so the caller can surface a toast.
+ * Delegates the lookup to the backend (`/api/drafts/by-poster/{posterId}`)
+ * so drafts past the list-endpoint page limit are still publishable.
  */
 export async function publishDraftByPosterId(
   posterId: string,
 ): Promise<PublishDraftResult> {
-  const drafts = await fetchDrafts();
-  const draft = drafts.find((d) => {
-    const meta = d.metadata ?? null;
-    return (meta as { poster_id?: string } | null)?.poster_id === posterId;
-  });
-  if (!draft) {
-    throw new Error('Draft not found');
-  }
+  const draft = await fetchDraftByPosterId(posterId);
   return publishDraft(draft.id);
 }
 
