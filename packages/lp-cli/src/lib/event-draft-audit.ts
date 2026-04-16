@@ -330,7 +330,7 @@ const LINEUP_PRICING_REGEX = /[€$£¥]\s?\d|\b\d+[.,]\d{2}\s?(?:EUR|USD|GBP|eu
 // Marketing-voice phrases. This list targets **prose style**, not classification
 // values. It does NOT pattern-match `entity_type`, `event_role`, or `tags`.
 const BANNED_VOICE_REGEX =
-  /\b(get ready|don't miss|do not miss|join us|experience the|prepare to be|mark your calendars?|a night to remember|not to be missed|the ultimate|a celebration of|unforgettable|incredible|amazing|magical|world-class|legendary|iconic|renowned|prestigious|electrifying|mesmerizing|captivating|stunning|breathtaking|phenomenal|spectacular|magnificent|sublime|exquisite|celebrated|illustrious|extraordinary)\b/i;
+  /\b(get ready|don't miss|do not miss|join us|experience the|prepare to be|mark your calendars?|a night to remember|not to be missed|the ultimate|a celebration of|unforgettable|incredible|amazing|magical|world-class|legendary|iconic|renowned|prestigious|electrifying|mesmerizing|captivating|stunning|breathtaking|phenomenal|spectacular|magnificent|sublime|exquisite|celebrated|elegant|illustrious|extraordinary)\b/i;
 
 export function countTerminalPunctuation(paragraph: string): number {
   const matches = paragraph.match(/[.!?]+/g);
@@ -451,11 +451,11 @@ function auditBiographicalDensity(data: EventDraftData): AuditFinding[] {
     }));
   for (const [index, paragraph] of paragraphs.entries()) {
     const yearMatches = paragraph.match(YEAR_REGEX) ?? [];
-    if (yearMatches.length >= 3) {
+    if (yearMatches.length > MAX_BIO_YEAR_TOKENS) {
       findings.push(
         finding(
           `description_paragraphs[${index}]`,
-          `Paragraph contains ${yearMatches.length} year tokens — reads as a biography.`,
+          `Paragraph contains ${yearMatches.length} year tokens (max ${MAX_BIO_YEAR_TOKENS}) — reads as a biography.`,
           "Event description is about the event, not the performer's career history. Move biography to `entity.description` (short, structural). Run `localpulse drafts guide --section architecture`.",
         ),
       );

@@ -335,7 +335,7 @@ describe("auditEventDraftData", () => {
   });
 
   // Biographical density
-  it("flags a paragraph with 3+ year tokens", () => {
+  it("flags a paragraph with more than MAX_BIO_YEAR_TOKENS (2) year tokens", () => {
     const result = auditEventDraftData(payloadWith({
       description_paragraphs: [
         "Formed in 2008, signed in 2011, first UK tour in 2015.",
@@ -345,9 +345,27 @@ describe("auditEventDraftData", () => {
       result.findings.some(
         (f) =>
           f.field === "description_paragraphs[0]" &&
-          /year tokens/.test(f.message),
+          /year tokens \(max 2\)/.test(f.message),
       ),
     ).toBe(true);
+  });
+
+  it("does not flag a paragraph with exactly 2 year tokens", () => {
+    // Regression: the threshold is `> MAX_BIO_YEAR_TOKENS`, not `>=`, so a
+    // paragraph at the boundary must stay clean. Guards against the
+    // constant being out of sync with the check (bugbot flagged this).
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "The festival ran from 2022 to 2024 at the harbour stage.",
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /year tokens/.test(f.message),
+      ),
+    ).toBe(false);
   });
 
   it("flags a paragraph that mentions a performer's name 2+ times", () => {
@@ -404,7 +422,7 @@ describe("auditEventDraftData", () => {
       result.findings.filter(
         (f) =>
           f.field === "description_paragraphs[0]" &&
-          /sentences \(max 4\)|words \(max 80\)/.test(f.message),
+          /sentences \(max 3\)|words \(max 60\)/.test(f.message),
       ),
     ).toHaveLength(0);
   });
@@ -489,6 +507,19 @@ describe("auditEventDraftData", () => {
   it("flags banned adjective in description", () => {
     const result = auditEventDraftData(payloadWith({
       description: "A celebrated artist returns for an unforgettable evening.",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description" && /Marketing phrase/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags 'elegant' as banned adjective", () => {
+    // Regression: the charter lists 'elegant' as banned, so the voice regex
+    // must catch it alongside the other adjectives.
+    const result = auditEventDraftData(payloadWith({
+      description: "An elegant set from the trio on the main stage.",
     }));
     expect(
       result.findings.some(

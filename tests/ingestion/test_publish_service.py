@@ -603,6 +603,61 @@ async def test_publish_promotes_draft_media_to_posters_bucket(monkeypatch) -> No
 
 
 @pytest.mark.asyncio
+async def test_publish_cleans_up_promoted_media_on_transaction_rollback(
+    monkeypatch,
+) -> None:
+    """Regression: ``_promote_draft_media_objects`` runs inside the publish
+    transaction but its side effects (R2 copies) do not roll back when the
+    transaction rolls back. If a later statement in ``publish()`` raises —
+    for example ``_insert_event`` — the posters-bucket copies would leak
+    unless ``publish()`` explicitly deletes them. Locks in the rollback
+    cleanup so a failure after promotion does not leave orphan objects
+    with no ``poster_media`` row pointing at them.
+    """
+    from local_pulse.shared.settings import settings
+
+    monkeypatch.setattr(settings, "drafts_bucket_name", "drafts", raising=False)
+    monkeypatch.setattr(settings, "r2_bucket_name", "localpulse-posters", raising=False)
+
+    draft_id = uuid4()
+    media = _media_row()
+    media["preview_path"] = "users/abc/poster_preview.webp"
+
+    # Force ``_insert_event`` to fail so the transaction rolls back after
+    # the media copies have already succeeded.
+    class _FailOnInsertEventConnection(_FakeConnection):
+        async def execute(self, sql: str, *args: Any) -> str:  # type: ignore[override]
+            if "INSERT INTO events" in sql:
+                raise RuntimeError("simulated event insert failure")
+            return await super().execute(sql, *args)
+
+    conn = _FailOnInsertEventConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[media],
+    )
+    storage = _FakeStorage()
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=storage,
+        dedupe_service=_no_dedupe(),
+    )
+
+    with pytest.raises(RuntimeError, match="simulated event insert failure"):
+        await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    # Both copies succeeded before the event insert blew up. Both must now be
+    # deleted from the posters bucket so the rolled-back publish leaves no
+    # orphan objects behind.
+    deleted = {(bucket, key) for (bucket, key) in storage.deleted}
+    assert ("localpulse-posters", media["storage_path"]) in deleted
+    assert ("localpulse-posters", media["preview_path"]) in deleted
+
+
+@pytest.mark.asyncio
 async def test_publish_does_not_delete_draft_originals_when_dst_bucket_missing(
     monkeypatch,
 ) -> None:

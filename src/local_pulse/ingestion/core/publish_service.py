@@ -128,75 +128,98 @@ class PublishService:
         a PATCH to the draft racing with publish cannot cause us to publish
         stale data.
         """
-        async with self._db_pool.acquire() as conn, conn.transaction():
-            draft = await self._load_locked_draft(conn, draft_id=draft_id, user_email=user_email)
-            data = self._validate_event_data(draft.event_data)
-            normalized_tags = normalize_tags(data.tags)
-
-            # R2 download happens under the draft lock. The lock scope is
-            # one row of ``poster_drafts`` so it only blocks concurrent
-            # publishes of the same draft, not unrelated traffic.
-            primary_image_bytes: bytes | None = None
-            try:
-                primary_image_bytes = await self._fetch_primary_media_bytes(
-                    draft.primary_media_path
+        # Destination-bucket keys successfully promoted from the drafts
+        # bucket. The outer try/except uses this as a cleanup ledger so a
+        # rolled-back publish does not leave orphan objects in the posters
+        # bucket pointing at no ``poster_media`` row.
+        promoted_keys: list[str] = []
+        try:
+            async with self._db_pool.acquire() as conn, conn.transaction():
+                draft = await self._load_locked_draft(
+                    conn, draft_id=draft_id, user_email=user_email
                 )
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("Failed to load primary draft media: %s", exc)
+                data = self._validate_event_data(draft.event_data)
+                normalized_tags = normalize_tags(data.tags)
 
-            if primary_image_bytes is not None:
-                content_hash = hashlib.sha256(primary_image_bytes).hexdigest()
-            else:
-                # Local dev without R2: derive hash from the storage path so
-                # the poster row still gets a stable unique key.
-                content_hash = hashlib.sha256(draft.primary_media_path.encode()).hexdigest()
+                # R2 download happens under the draft lock. The lock scope is
+                # one row of ``poster_drafts`` so it only blocks concurrent
+                # publishes of the same draft, not unrelated traffic.
+                primary_image_bytes: bytes | None = None
+                try:
+                    primary_image_bytes = await self._fetch_primary_media_bytes(
+                        draft.primary_media_path
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Failed to load primary draft media: %s", exc)
 
-            metadata = self._build_ingestion_metadata(data, draft.user_email)
-            duplicate = await self._dedupe_service.find_best_match(metadata, conn=conn)
-            if duplicate is not None:
-                raise DuplicateEventError(
-                    "Duplicate event detected",
-                    details={
-                        "poster_id": duplicate.poster_id,
-                        "similarity": duplicate.similarity,
-                    },
+                if primary_image_bytes is not None:
+                    content_hash = hashlib.sha256(primary_image_bytes).hexdigest()
+                else:
+                    # Local dev without R2: derive hash from the storage path so
+                    # the poster row still gets a stable unique key.
+                    content_hash = hashlib.sha256(draft.primary_media_path.encode()).hexdigest()
+
+                metadata = self._build_ingestion_metadata(data, draft.user_email)
+                duplicate = await self._dedupe_service.find_best_match(metadata, conn=conn)
+                if duplicate is not None:
+                    raise DuplicateEventError(
+                        "Duplicate event detected",
+                        details={
+                            "poster_id": duplicate.poster_id,
+                            "similarity": duplicate.similarity,
+                        },
+                    )
+
+                user_urls = [e.url for e in data.embed_urls if e.url] or None
+                poster_id = await self._upsert_poster(
+                    conn,
+                    draft=draft,
+                    content_hash=content_hash,
+                    tags=normalized_tags,
+                    user_provided_urls=user_urls,
                 )
-
-            user_urls = [e.url for e in data.embed_urls if e.url] or None
-            poster_id = await self._upsert_poster(
-                conn,
-                draft=draft,
-                content_hash=content_hash,
-                tags=normalized_tags,
-                user_provided_urls=user_urls,
-            )
-            await self._reparent_media(conn, draft=draft, poster_id=poster_id)
-            await self._insert_event(
-                conn,
-                poster_id=poster_id,
-                data=data,
-                tags=normalized_tags,
-            )
-            await self._insert_entities(conn, poster_id=poster_id, entities=data.entities)
-            search_blob = self._build_search_blob(
-                data=data,
-                tags=normalized_tags,
-                ticketing_url=data.ticketing_url,
-            )
-            await conn.execute(
-                """
-                UPDATE posters
-                SET search_blob = $1::jsonb,
-                    updated_at = NOW()
-                WHERE poster_id = $2
-                """,
-                json.dumps(search_blob),
-                poster_id,
-            )
-            await conn.execute(
-                "DELETE FROM poster_drafts WHERE id = $1",
-                draft.draft_id,
-            )
+                await self._reparent_media(
+                    conn,
+                    draft=draft,
+                    poster_id=poster_id,
+                    promoted_sink=promoted_keys,
+                )
+                await self._insert_event(
+                    conn,
+                    poster_id=poster_id,
+                    data=data,
+                    tags=normalized_tags,
+                )
+                await self._insert_entities(conn, poster_id=poster_id, entities=data.entities)
+                search_blob = self._build_search_blob(
+                    data=data,
+                    tags=normalized_tags,
+                    ticketing_url=data.ticketing_url,
+                )
+                await conn.execute(
+                    """
+                    UPDATE posters
+                    SET search_blob = $1::jsonb,
+                        updated_at = NOW()
+                    WHERE poster_id = $2
+                    """,
+                    json.dumps(search_blob),
+                    poster_id,
+                )
+                await conn.execute(
+                    "DELETE FROM poster_drafts WHERE id = $1",
+                    draft.draft_id,
+                )
+        except BaseException:
+            # The transaction either rolled back or never reached commit, but
+            # the object-storage copies already finished — clean up the
+            # destination bucket so we do not leak orphan objects. R2
+            # ``delete_object`` is idempotent, so re-running this on a key
+            # that was never promoted (or already deleted) is safe.
+            dst_bucket = settings.r2_bucket_name
+            if promoted_keys and dst_bucket:
+                await self._best_effort_delete_objects(dst_bucket, promoted_keys)
+            raise
 
         await self._cleanup_promoted_draft_originals(draft.media_rows)
 
@@ -382,15 +405,20 @@ class PublishService:
         *,
         draft: _DraftRow,
         poster_id: str,
+        promoted_sink: list[str],
     ) -> None:
         # The drafts bucket is private (signed URLs only). Promote each draft
         # object into the public posters bucket under the same key so the URL
         # builder can serve it via the CDN. The key in the DB stays bare —
         # ``build_poster_url`` knows to prefix the public base when configured.
+        # ``promoted_sink`` collects the successfully-copied keys so the
+        # ``publish`` caller can roll back destination-bucket objects if the
+        # enclosing transaction fails.
         await self._promote_draft_media_objects(
             draft.media_rows,
             src_bucket=settings.drafts_bucket_name,
             dst_bucket=settings.r2_bucket_name,
+            promoted_sink=promoted_sink,
         )
 
         insert_sql = f"""
@@ -437,6 +465,7 @@ class PublishService:
         *,
         src_bucket: str | None,
         dst_bucket: str | None,
+        promoted_sink: list[str],
     ) -> None:
         """Copy each draft media object (original + preview) into the posters bucket.
 
@@ -444,6 +473,11 @@ class PublishService:
         backend does not expose ``copy_object``. Copies run in parallel so
         the draft-row transaction lock is not held sequentially across N R2
         round-trips.
+
+        Each successfully-copied key is appended to ``promoted_sink`` so the
+        ``publish`` caller can roll back the destination-bucket objects if
+        the enclosing transaction later fails (e.g. an ``executemany``, an
+        event insert, or the draft delete raises).
         """
         copy_object = getattr(self._storage, "copy_object", None)
         if copy_object is None or not src_bucket or not dst_bucket or src_bucket == dst_bucket:
@@ -457,46 +491,49 @@ class PublishService:
             *[copy_object(src_bucket, key, dst_bucket, key) for key in keys],
             return_exceptions=True,
         )
-        failures = [
-            (key, outcome)
-            for key, outcome in zip(keys, results, strict=True)
-            if isinstance(outcome, BaseException)
-        ]
-        if not failures:
+        failures: list[BaseException] = []
+        for key, outcome in zip(keys, results, strict=True):
+            if isinstance(outcome, BaseException):
+                failures.append(outcome)
+            else:
+                promoted_sink.append(key)
+
+        if failures:
+            logger.warning(
+                "Failed to promote draft media objects from %s to %s (%d of %d failed)",
+                src_bucket,
+                dst_bucket,
+                len(failures),
+                len(keys),
+                exc_info=failures[0],
+            )
+            raise failures[0]
+
+    async def _best_effort_delete_objects(self, bucket: str, keys: list[str]) -> None:
+        """Best-effort delete ``keys`` from ``bucket``.
+
+        Swallows per-key failures because the caller is already rolling back
+        a transaction — we do not want a cleanup failure to mask the original
+        error. R2 ``delete_object`` is idempotent, so re-deleting a key that
+        was already removed (for example by the inline gather handler) is
+        safe.
+        """
+        delete_object = getattr(self._storage, "delete_object", None)
+        if delete_object is None or not keys:
             return
 
-        # Partial-success cleanup: drop the already-copied objects from the
-        # destination bucket so a rolled-back publish does not leave orphans.
-        # Best-effort — failures here are logged and swallowed because the DB
-        # transaction is about to roll back anyway.
-        promoted_keys = [
-            key
-            for key, outcome in zip(keys, results, strict=True)
-            if not isinstance(outcome, BaseException)
-        ]
-        delete_object = getattr(self._storage, "delete_object", None)
-        if delete_object is not None and promoted_keys:
-            cleanup_results = await asyncio.gather(
-                *[delete_object(dst_bucket, key) for key in promoted_keys],
-                return_exceptions=True,
-            )
-            for key, outcome in zip(promoted_keys, cleanup_results, strict=True):
-                if isinstance(outcome, BaseException):
-                    logger.warning(
-                        "Failed to clean up partially-promoted object %s/%s after copy failure: %s",
-                        dst_bucket,
-                        key,
-                        outcome,
-                    )
-
-        logger.warning(
-            "Failed to promote draft media objects %s from %s to %s",
-            [key for key, _ in failures],
-            src_bucket,
-            dst_bucket,
-            exc_info=failures[0][1],
+        results = await asyncio.gather(
+            *[delete_object(bucket, key) for key in keys],
+            return_exceptions=True,
         )
-        raise failures[0][1]
+        for key, outcome in zip(keys, results, strict=True):
+            if isinstance(outcome, BaseException):
+                logger.warning(
+                    "Failed to clean up promoted media object %s/%s: %s",
+                    bucket,
+                    key,
+                    outcome,
+                )
 
     async def _cleanup_promoted_draft_originals(
         self,
