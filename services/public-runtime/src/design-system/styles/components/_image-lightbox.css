@@ -9,6 +9,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    /* lint-tokens-ignore: lightbox backdrop intentionally opaque, outside the 0.03–0.30 ink-alpha scale */
     background: rgba(31, 24, 20, 0.85);
     backdrop-filter: blur(8px);
     cursor: zoom-out;

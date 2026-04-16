@@ -101,7 +101,7 @@
     height: 24px;
     border-radius: var(--radius-full);
     border: none;
-    background: #C8BFB2;
+    background: var(--color-border-hover);
     cursor: pointer;
     padding: 2px;
     box-shadow: inset 0 1px 3px var(--color-ink-a16), inset 0 -1px 0 rgba(255, 255, 255, 0.3);

@@ -120,6 +120,7 @@
   }
 
   .poster-media-item-video {
+    /* lint-tokens-ignore: pure black is a neutral video fallback, not a semantic brand color */
     background: #000;
   }
 

@@ -1,3 +1,24 @@
+/*
+ * =============================================================================
+ * DESIGN SYSTEM TOKENS — Single source of truth
+ * =============================================================================
+ *
+ * Before adding a literal (hex, rgba, px, ms, cubic-bezier, gradient) in any
+ * consuming CSS file, SEARCH THIS FILE for an existing scale that covers it.
+ *
+ * Before adding a new token here, SEARCH THIS FILE for an existing match.
+ * Duplicate tokens are bugs — they produce silent drift.
+ *
+ * Adding a new scale (e.g. `--space-*`, `--text-*`)? Migrate all existing
+ * consumers in the same commit. A token with no call sites is speculative.
+ *
+ * `bun run lint:tokens` enforces the high-traffic drift categories (hex
+ * duplication, ink-alpha, font-weight). See `scripts/colorTokenGuardrails.ts`.
+ *
+ * Read `design-system/AGENTS.md` ("Token discipline") for the full contract.
+ * =============================================================================
+ */
+
 @layer base {
   :root {
     --background: 30 100% 98%;
