@@ -1,10 +1,11 @@
 # Local Pulse Agent Router
 
-## Current branch focus
+## CLI teaches editorial discipline
 
-- **Main objective on this branch:** improve the `localpulse` CLI so that it actively guides agents (CLI callers) toward writing **high-quality, richly-populated event drafts**. The CLI is the surface where editorial discipline lives now that the copywriter/enrichment pipeline has been removed.
-- We do **not** reintroduce the deleted copywriter agent or any model-driven enrichment pipeline. Instead, the *spirit* of the old `copywriter_agent_prompt.md` is being pushed into agent-facing surfaces: CLI help text, the draft-audit output, a (planned) `drafts guide` / `drafts template` surface, and the CLI AGENTS.md charter.
-- The draft-quality charter, a concrete audit of the latest real-world drafts, and the CLI improvement roadmap live in `packages/lp-cli/AGENTS.md`. Route any CLI-ergonomics, copy-quality, audit, or draft-template task there first.
+- The `localpulse` CLI is the single surface where editorial discipline lives now that the copywriter/enrichment pipeline is removed. It exposes a bundled charter (`localpulse drafts guide`), an offline schema + audit linter (`localpulse drafts lint`), a stricter audit that runs before every draft write, and a post-create / post-publish summary card. Publish audit blocks; drafts create warns.
+- Do **not** reintroduce the deleted copywriter agent or any model-driven enrichment pipeline.
+- The charter, audit rules, and draft-authoring workflow live in `packages/lp-cli/AGENTS.md`. Route any CLI-ergonomics, copy-quality, audit, or draft-template task there.
+- Time rendering is venue-local (`Europe/Amsterdam`) across the frontend; embed rendering is shared between live event view and draft edit view. Route any time-format or embed-rendering task to `services/public-runtime/AGENTS.md`.
 
 ## Repo scope
 
