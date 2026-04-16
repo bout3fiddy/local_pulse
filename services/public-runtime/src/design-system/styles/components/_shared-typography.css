@@ -4,9 +4,9 @@
   .modal-section-title {
     font-family: var(--font-mono), monospace;
     font-size: 0.875rem; /* text-sm */
-    font-weight: 700; /* font-bold */
+    font-weight: var(--font-weight-bold); /* font-bold */
     text-transform: uppercase;
-    letter-spacing: 0.05em; /* tracking-wider */
+    letter-spacing: var(--tracking-wider-05); /* tracking-wider */
     color: var(--color-action-primary);
   }
 
@@ -17,7 +17,7 @@
     padding-bottom: 0.5rem; /* pb-2 */
     font-family: var(--font-mono), monospace;
     font-size: 0.8125rem; /* 13px — clear step below title (14px) */
-    line-height: 1.5;
+    line-height: var(--line-height-relaxed);
     color: hsl(var(--fg-tertiary));
   }
 
@@ -36,7 +36,7 @@
     display: block;
     font-family: var(--font-mono), monospace;
     font-size: 0.875rem; /* text-sm */
-    font-weight: 500; /* font-medium */
+    font-weight: var(--font-weight-medium); /* font-medium */
     color: hsl(var(--fg-primary));
     margin-bottom: 0.25rem; /* mb-1 */
   }

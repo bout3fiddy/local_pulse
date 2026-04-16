@@ -8,7 +8,7 @@
 
   .hero-title {
     font-family: var(--font-sans);
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
     font-size: 40px;
     color: var(--color-fg-secondary);
     line-height: 1.1;
@@ -19,15 +19,15 @@
   @media (max-width: 640px) {
     .hero-title {
       font-size: 26px;
-      color: #1F1814;
+      color: var(--color-hero-bg);
     }
   }
 
   .hero-subtitle {
     font-family: var(--font-mono), monospace;
-    font-weight: 400;
+    font-weight: var(--font-weight-regular);
     font-size: 14px;
-    color: #857A70;
+    color: var(--color-fg-muted);
     line-height: 18px;
     text-align: center;
     max-width: 600px;
@@ -67,17 +67,17 @@
     width: 580px;
     max-width: 100%;
     height: 46px;
-    background: linear-gradient(to bottom, #ffffff 0%, #f7f2ed 100%);
+    background: var(--gradient-surface-card);
     border: none;
-    border-radius: 9999px;
+    border-radius: var(--radius-full);
     overflow: hidden;
     padding: 0 8px 0 20px;
     gap: 12px;
     box-shadow:
-      0 2px 8px rgba(31, 24, 20, 0.10),
-      0 0 0 1px rgba(31, 24, 20, 0.06),
+      0 2px 8px var(--color-ink-a08),
+      0 0 0 1px var(--color-ink-a05),
       inset 0 1px 1px rgba(255, 255, 255, 0.7),
-      inset 0 -1px 2px rgba(31, 24, 20, 0.05);
+      inset 0 -1px 2px var(--color-ink-a05);
     transition:
       border-color var(--transition-fast),
       box-shadow var(--transition-fast);
@@ -85,11 +85,11 @@
 
   .hero-search-pill:focus-within {
     box-shadow:
-      0 2px 8px rgba(31, 24, 20, 0.10),
+      0 2px 8px var(--color-ink-a08),
       0 0 0 1px rgba(178, 73, 31, 0.3),
       0 0 0 3px rgba(178, 73, 31, 0.15),
       inset 0 1px 1px rgba(255, 255, 255, 0.7),
-      inset 0 -1px 2px rgba(31, 24, 20, 0.05);
+      inset 0 -1px 2px var(--color-ink-a05);
   }
 
   .hero-search-icon {
@@ -103,7 +103,7 @@
     border: none;
     padding: 0;
     cursor: pointer;
-    transition: color 0.15s ease;
+    transition: color var(--transition-fast);
   }
 
   button.hero-search-icon:hover {
@@ -113,7 +113,7 @@
   button.hero-search-icon:focus-visible {
     outline: 2px solid var(--color-focus-ring);
     outline-offset: 2px;
-    border-radius: 999px;
+    border-radius: var(--radius-full);
   }
 
   .hero-search-icon svg {
@@ -131,7 +131,7 @@
   }
 
   .hero-search-input::placeholder {
-    color: #857A70;
+    color: var(--color-fg-muted);
   }
 
   .hero-search-input::-webkit-search-decoration,
@@ -147,17 +147,20 @@
     @apply inline-flex items-center justify-center font-mono font-semibold uppercase cursor-pointer;
     height: 36px;
     padding: 0 20px;
-    background:
-      radial-gradient(90% 7% at 50% 8%, rgba(255, 255, 255, 0.30) 25%, transparent 50%),
-      linear-gradient(180deg, #B2491F 0%, #993006 100%);
+    background: radial-gradient(
+        90% 7% at 50% 8%,
+        rgba(255, 255, 255, 0.3) 25%,
+        transparent 50%
+      ),
+      var(--gradient-action-primary-vertical);
     color: white;
     border: none;
-    border-radius: 9999px;
+    border-radius: var(--radius-full);
     font-size: 12px;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-widest);
     box-shadow:
-      0 2px 6px rgba(31, 24, 20, 0.18),
-      inset 0 1px 0 rgba(255, 255, 255, 0.20),
+      0 2px 6px var(--color-ink-a16),
+      inset 0 1px 0 rgba(255, 255, 255, 0.2),
       inset 0 -1px 2px rgba(0, 0, 0, 0.15);
     transition:
       transform var(--transition-bounce),
@@ -169,16 +172,16 @@
   .hero-btn-explore:hover {
     filter: brightness(1.08);
     box-shadow:
-      0 3px 10px rgba(31, 24, 20, 0.22),
-      inset 0 1px 0 rgba(255, 255, 255, 0.20),
+      0 3px 10px var(--color-ink-a24),
+      inset 0 1px 0 rgba(255, 255, 255, 0.2),
       inset 0 -1px 2px rgba(0, 0, 0, 0.15);
   }
 
   .hero-btn-explore:active {
     filter: brightness(0.92);
     box-shadow:
-      0 1px 3px rgba(31, 24, 20, 0.14),
-      inset 0 2px 4px rgba(0, 0, 0, 0.20);
+      0 1px 3px var(--color-ink-a12),
+      inset 0 2px 4px rgba(0, 0, 0, 0.2);
   }
 
   .hero-btn-explore:focus-visible {
@@ -196,7 +199,7 @@
     border-radius: var(--radius-default);
     font-size: 0.8rem;
     transition:
-      background 0.2s ease,
+      background var(--transition-normal),
       transform 0.1s ease;
     flex-shrink: 0;
   }
@@ -235,7 +238,7 @@
     padding-bottom: 16px;
   }
 
-  @media (max-width: 768px) {
+  @media (max-width: 767px) {
     .landing-hero {
       padding-top: 32px;
       padding-bottom: 10px;
@@ -246,7 +249,7 @@
 
   .landing-hero-content {
     @apply relative z-10 flex flex-col items-center text-center w-full;
-    max-width: 80rem;
+    max-width: var(--layout-container-max);
     margin-inline: auto;
     padding-inline: 48px;
     gap: 20px;
@@ -324,7 +327,7 @@
   .events-section-title {
     font-family: var(--font-mono);
     font-size: 1.75rem;
-    font-weight: 700;
+    font-weight: var(--font-weight-bold);
     color: var(--color-fg-primary);
     line-height: 1.2;
     margin-bottom: 0.5rem;
@@ -333,8 +336,8 @@
   .events-section-subtitle {
     font-family: var(--font-mono);
     font-size: 1rem;
-    font-weight: 400;
+    font-weight: var(--font-weight-regular);
     color: var(--color-fg-secondary);
-    line-height: 1.5;
+    line-height: var(--line-height-relaxed);
   }
 }

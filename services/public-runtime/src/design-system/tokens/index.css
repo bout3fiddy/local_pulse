@@ -235,6 +235,26 @@
   --modal-shadow: 0 0 0 1px rgba(0, 0, 0, 0.03), 0 2px 4px rgba(0, 0, 0, 0.04),
     0 8px 16px rgba(0, 0, 0, 0.06), 0 24px 48px rgba(0, 0, 0, 0.08), 0 48px 96px rgba(0, 0, 0, 0.06);
 
+  /* Hairline inset rings — collapses ~15 hand-rolled
+     `inset 0 0 0 1px rgba(31, 24, 20, α)` sites drifting 0.08 → 0.28 */
+  --ring-inset-subtle: inset 0 0 0 1px var(--color-ink-a08);
+  --ring-inset-standard: inset 0 0 0 1px var(--color-ink-a12);
+  --ring-inset-strong: inset 0 0 0 1px var(--color-ink-a24);
+
+  /* Brand (action-primary orange) focus rings */
+  --focus-ring-sm: 0 0 0 2px var(--color-action-primary-15);
+  --focus-ring-md: 0 0 0 3px var(--color-action-primary-15);
+  --focus-ring-lg: 0 0 0 1px var(--color-action-primary-30), 0 0 0 3px var(--color-action-primary-15);
+
+  /* Warm-editorial flat drops (collapses several 0 1–3 px / 0.08–0.16 α shadows) */
+  --shadow-flat-xs: 0 1px 2px var(--color-ink-a08);
+  --shadow-flat-sm: 0 1px 3px var(--color-ink-a12);
+  --shadow-elevated-sm: 0 2px 6px var(--color-ink-a12);
+  --shadow-elevated-md: 0 4px 12px var(--color-ink-a16);
+
+  /* Lightbox depth (single strong diffuse) */
+  --shadow-lightbox: 0 24px 64px rgba(0, 0, 0, 0.4);
+
   /* Skeuomorphic materiality tokens — print-shop editorial */
   --skeuo-frame-inner: inset 0 1px 2px rgba(31, 24, 20, 0.06);
   --skeuo-frame-inner-hover: inset 0 2px 4px rgba(31, 24, 20, 0.10);
@@ -255,21 +275,47 @@
   --modal-backdrop-blur: 8px;
 
   /* ============================================
+     GRADIENTS (named, reusable across components)
+     ============================================ */
+  /* Action-primary (orange CTA) dome — vertical for landing / event page. */
+  --gradient-action-primary-vertical:
+    linear-gradient(180deg, var(--color-action-primary) 0%, var(--color-action-primary-hover) 100%);
+  /* Action-primary dome — 135° angle used in buttons (site-header, skeuo-btn). */
+  --gradient-action-primary-rest:
+    linear-gradient(135deg, var(--color-action-primary) 0%, var(--color-action-primary-hover) 100%);
+  --gradient-action-primary-hover:
+    linear-gradient(135deg, hsl(16, 76%, 47%) 0%, hsl(16, 76%, 37%) 100%);
+
+  /* Paper / glass surface gradients for floating cards. */
+  --gradient-surface-card: linear-gradient(to bottom, #ffffff 0%, #f7f2ed 100%);
+  --gradient-surface-glass-top:
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0) 50%);
+
+  /* Loading shimmer sweeps. */
+  --gradient-shimmer-light:
+    linear-gradient(90deg, transparent 0%, var(--color-highlight-15) 50%, transparent 100%);
+  --gradient-shimmer-dark:
+    linear-gradient(110deg, rgba(43, 42, 40, 0.03) 8%, rgba(43, 42, 40, 0.08) 18%, rgba(43, 42, 40, 0.03) 33%);
+
+  /* ============================================
      TRANSITIONS
      ============================================ */
   --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
   --ease-in-out-smooth: cubic-bezier(0.455, 0.03, 0.515, 0.955);
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* Duration tokens */
   --duration-fast: 150ms;
   --duration-normal: 200ms;
   --duration-slow: 300ms;
+  --duration-pulse: 1.5s;
 
   /* Composite transitions */
   --transition-fast: 150ms ease;
   --transition-normal: 200ms ease;
+  --transition-slow: 300ms var(--ease-smooth);
   --transition-bounce: 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
   --transition-spring: 220ms var(--ease-spring);
 
@@ -280,24 +326,168 @@
   --z-sticky: 100;
   --z-modal: 9000;
   --z-modal-nested: 9100; /* For dialogs that appear on top of modals (e.g., ConfirmDialog) */
+  --z-lightbox: 9500; /* Above modals, below toasts so toasts can interrupt a lightbox */
   --z-toast: 9999;
+
+  /* ============================================
+     SPACING SCALE (rem-based, base=16px)
+     Tokenise repeated padding/margin/gap values so the rhythm of the UI
+     can be tuned from one place. Use px literals only for pixel-perfect
+     alignment (e.g. 1px borders) or where the value encodes physical
+     geometry (touch targets, icon sizes) already covered by dedicated
+     tokens below.
+     ============================================ */
+  --space-3xs: 0.125rem; /*  2px */
+  --space-2xs: 0.25rem;  /*  4px */
+  --space-xs: 0.375rem;  /*  6px */
+  --space-sm: 0.5rem;    /*  8px */
+  --space-sm-plus: 0.625rem; /* 10px — phase-out, snap to sm or md */
+  --space-md: 0.75rem;   /* 12px */
+  --space-md-plus: 0.875rem; /* 14px — phase-out, snap to md or lg */
+  --space-lg: 1rem;      /* 16px */
+  --space-lg-plus: 1.25rem; /* 20px — phase-out, snap to lg or xl */
+  --space-xl: 1.5rem;    /* 24px */
+  --space-2xl: 2rem;     /* 32px */
+  --space-3xl: 3rem;     /* 48px */
+  --space-4xl: 4rem;     /* 64px */
+
+  /* ============================================
+     TYPOGRAPHY SCALE
+     ============================================ */
+  --text-3xs: 0.5rem;    /*  8px */
+  --text-2xs: 0.625rem;  /* 10px */
+  --text-xs: 0.6875rem;  /* 11px */
+  --text-sm: 0.75rem;    /* 12px */
+  --text-md: 0.8125rem;  /* 13px */
+  --text-base: 0.875rem; /* 14px */
+  --text-lg: 0.9375rem;  /* 15px */
+  --text-xl: 1rem;       /* 16px */
+  --text-2xl: 1.125rem;  /* 18px */
+  --text-3xl: 1.25rem;   /* 20px */
+  --text-4xl: 1.375rem;  /* 22px */
+  --text-5xl: 1.5rem;    /* 24px */
+  --text-6xl: 1.75rem;   /* 28px */
+  --text-7xl: 2rem;      /* 32px */
+  --text-8xl: 2.5rem;    /* 40px */
+
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* Unitless so line-height scales with font-size. */
+  --line-height-none: 1;
+  --line-height-tight: 1.15;
+  --line-height-snug: 1.3;
+  --line-height-normal: 1.4;
+  --line-height-relaxed: 1.5;
+  --line-height-loose: 1.7;
+
+  --tracking-snug: 0.02em;
+  --tracking-wide: 0.03em;
+  --tracking-wider: 0.04em;
+  --tracking-wider-05: 0.05em;
+  --tracking-widest: 0.06em;
+  --tracking-caps-sm: 0.08em;
+  --tracking-caps: 0.1em;
+  --tracking-caps-lg: 0.12em;
+  --tracking-caps-xl: 0.18em;
+
+  /* ============================================
+     INK ALPHA SCALE (editorial warm-black overlays)
+     Collapses ~60 hand-rolled rgba(31, 24, 20, α) and #1F1814XX hex
+     alpha values drifting between 0.03 and 0.30 into a 7-step scale.
+     Used for: shadows, hairline borders, overlay tints.
+     ============================================ */
+  --color-ink-a03: rgba(31, 24, 20, 0.03);
+  --color-ink-a05: rgba(31, 24, 20, 0.05);
+  --color-ink-a08: rgba(31, 24, 20, 0.08);
+  --color-ink-a12: rgba(31, 24, 20, 0.12);
+  --color-ink-a16: rgba(31, 24, 20, 0.16);
+  --color-ink-a24: rgba(31, 24, 20, 0.24);
+  --color-ink-a30: rgba(31, 24, 20, 0.30);
+
+  /* Warm-grey foreground ramp (editorial body text palette) */
+  --color-fg-placeholder: #b8ada3;
+  --color-fg-muted: #857a70;
+  --color-fg-body: #5a524a;
+
+  /* White highlight alphas (skeuo glass / dome highlights) */
+  --color-highlight-15: rgba(255, 255, 255, 0.15);
+  --color-highlight-30: rgba(255, 255, 255, 0.30);
+  --color-highlight-50: rgba(255, 255, 255, 0.50);
+  --color-highlight-70: rgba(255, 255, 255, 0.70);
+
+  /* Action-primary (orange CTA) alpha ramp beyond the existing -10 */
+  --color-action-primary-04: rgba(178, 73, 31, 0.04);
+  --color-action-primary-06: rgba(178, 73, 31, 0.06);
+  --color-action-primary-15: rgba(178, 73, 31, 0.15);
+  --color-action-primary-20: rgba(178, 73, 31, 0.20);
+  --color-action-primary-25: rgba(178, 73, 31, 0.25);
+  --color-action-primary-30: rgba(178, 73, 31, 0.30);
 
   /* ============================================
      COMPONENT TOKENS
      ============================================ */
   --aspect-poster: 2 / 3;
+  --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-default: 10px;
   --radius-lg: 16px;
   --radius-full: 9999px;
+  --radius-circle: 50%;
   --masonry-gap: 12px;
   --masonry-row-height: 8px;
   --masonry-column-min: 220px;
   --masonry-column-max: 320px;
+
+  /* Control heights (button / input / chip) — rationalises 24/28/32/36/44 scale */
+  --control-height-xs: 1.5rem;   /* 24px — badge, mini chip */
+  --control-height-sm: 1.75rem;  /* 28px — small chip */
+  --control-height-md: 2rem;     /* 32px — filter chip, small button */
+  --control-height-lg: 2.25rem;  /* 36px — default button, input */
+  --control-height-xl: 2.75rem;  /* 44px — primary CTA, a11y touch target */
+  --touch-target-min: 2.75rem;   /* 44px — WCAG AAA minimum */
+
+  /* Icon glyph sizes */
+  --icon-size-sm: 0.875rem; /* 14px */
+  --icon-size-md: 1rem;     /* 16px */
+  --icon-size-lg: 1.25rem;  /* 20px */
+
+  /* Layout constants */
+  --layout-container-max: 80rem;
+  --layout-container-narrow: 64rem;
+  --layout-container-pad: clamp(1rem, 4vw, 3rem);
+  --layout-header-height: 4rem;
+
+  /* Modal / popover widths */
+  --modal-width-sm: 420px;
+  --modal-width-md: 640px;
+  --popover-width-sm: 280px;
+  --popover-width-md: 400px;
+
   --hero-min-height-desktop: 36vh;
   --hero-min-height-mobile: 36vh;
   --hero-padding: clamp(32px, 4vw, 56px);
   --hero-content-max-width: 820px;
   --hero-search-height: 44px;
+}
+
+/* ============================================
+   SHARED KEYFRAMES
+   Consolidated across components; consume via
+   `animation: <name> var(--duration-fast) var(--ease-smooth)`
+   ============================================ */
+
+/* Popover enter — auth, city-picker, profile-menu */
+@keyframes popover-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }

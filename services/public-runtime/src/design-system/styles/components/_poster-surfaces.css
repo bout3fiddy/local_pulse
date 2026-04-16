@@ -12,8 +12,10 @@
     overflow: clip;
     cursor: pointer;
     background: var(--color-bg-primary);
-    border-radius: 10px;
-    box-shadow: #1F18140F 0px 1px 2px, #1F18140A 0px 4px 12px;
+    border-radius: var(--radius-default);
+    box-shadow:
+      var(--color-ink-a05) 0px 1px 2px,
+      var(--color-ink-a05) 0px 4px 12px;
     transition:
       transform var(--transition-bounce),
       box-shadow var(--transition-normal);
@@ -25,7 +27,9 @@
 
   .poster-card:hover {
     transform: translateY(-3px);
-    box-shadow: 0 4px 12px rgba(140, 70, 30, 0.08), 0 8px 24px rgba(140, 70, 30, 0.06);
+    box-shadow:
+      0 4px 12px rgba(140, 70, 30, 0.08),
+      0 8px 24px rgba(140, 70, 30, 0.06);
   }
 
   .poster-card:active {
@@ -59,7 +63,7 @@
   }
 
   .poster-image-frame::after {
-    content: '';
+    content: "";
     position: absolute;
     inset: 0;
     box-shadow: var(--skeuo-frame-inner);
@@ -110,7 +114,9 @@
     height: 100%;
     object-fit: cover;
     display: block;
-    transition: transform var(--transition-normal), filter var(--transition-normal);
+    transition:
+      transform var(--transition-normal),
+      filter var(--transition-normal);
   }
 
   .poster-media-item-video {
@@ -155,14 +161,13 @@
     display: block;
   }
 
-
   .poster-card-img {
     @apply w-full h-full;
     object-fit: cover;
     object-position: var(--poster-focus-x, 50%) var(--poster-focus-y, 35%);
     transition:
       transform 0.3s var(--ease-smooth),
-      opacity 0.2s ease,
+      opacity var(--transition-normal),
       filter 0.3s var(--ease-smooth);
   }
 
@@ -173,15 +178,10 @@
   }
 
   .poster-loading::after {
-    content: '';
+    content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(
-      110deg,
-      rgba(43, 42, 40, 0.03) 8%,
-      rgba(43, 42, 40, 0.08) 18%,
-      rgba(43, 42, 40, 0.03) 33%
-    );
+    background: var(--gradient-shimmer-dark);
     animation: poster-loading-shimmer 1.5s infinite;
   }
 
@@ -198,7 +198,11 @@
     width: 100%;
     height: 2px;
     flex-shrink: 0;
-    background: linear-gradient(90deg, oklab(53.9% 0.112 0.095 / 20%) 0%, oklab(53.9% 0.112 0.095 / 5%) 100%);
+    background: linear-gradient(
+      90deg,
+      oklab(53.9% 0.112 0.095 / 20%) 0%,
+      oklab(53.9% 0.112 0.095 / 5%) 100%
+    );
   }
 
   .poster-card-footer {
@@ -220,8 +224,8 @@
   .poster-card-title {
     font-family: var(--font-sans);
     font-size: 14px;
-    font-weight: 600;
-    color: #262626;
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-fg-secondary);
     line-height: 18px;
     min-height: 0;
   }
@@ -251,8 +255,8 @@
   .poster-card-venue {
     font-family: var(--font-mono);
     font-size: 11px;
-    font-weight: 400;
-    color: #857A70;
+    font-weight: var(--font-weight-regular);
+    color: var(--color-fg-muted);
     line-height: 14px;
     white-space: nowrap;
     overflow: hidden;
@@ -262,10 +266,10 @@
   .poster-card-type {
     font-family: var(--font-mono);
     font-size: 10px;
-    font-weight: 400;
-    color: #B8ADA3;
+    font-weight: var(--font-weight-regular);
+    color: var(--color-fg-placeholder);
     line-height: 12px;
-    letter-spacing: 0.02em;
+    letter-spacing: var(--tracking-snug);
   }
 
   /* Like button overlay on poster cards (booking.com style) */
@@ -324,32 +328,32 @@
   .poster-grid-show-more-btn {
     @apply font-mono uppercase;
     font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: var(--tracking-widest);
     height: 44px;
     padding: 0 36px;
-    border-radius: 999px;
+    border-radius: var(--radius-full);
     border: none;
     background: var(--color-action-primary);
-    color: #FFFAF5;
+    color: var(--color-bg-primary);
     cursor: pointer;
-    box-shadow: 0 1px 3px rgba(31, 24, 20, 0.12);
+    box-shadow: 0 1px 3px var(--color-ink-a12);
     transition:
       transform var(--transition-bounce),
       box-shadow var(--transition-fast),
-      background 0.2s ease,
-      opacity 0.2s ease;
+      background var(--transition-normal),
+      opacity var(--transition-normal);
   }
 
   .poster-grid-show-more-btn:hover {
     transform: translateY(-1px);
-    background: var(--color-action-primary-hover, #9a3f1a);
-    box-shadow: 0 3px 8px rgba(31, 24, 20, 0.18);
+    background: var(--color-action-primary-hover);
+    box-shadow: 0 3px 8px var(--color-ink-a16);
   }
 
   .poster-grid-show-more-btn:active {
     transform: translateY(1px);
-    box-shadow: 0 1px 2px rgba(31, 24, 20, 0.1);
+    box-shadow: 0 1px 2px var(--color-ink-a08);
   }
 
   .poster-grid-sentinel {
@@ -397,5 +401,4 @@
     border-radius: var(--radius-default);
     box-shadow: var(--shadow-soft-sm);
   }
-
 }

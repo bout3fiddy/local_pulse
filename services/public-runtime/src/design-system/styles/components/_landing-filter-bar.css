@@ -23,7 +23,7 @@
   }
 
   .landing-filter-bar-inner {
-    max-width: 80rem;
+    max-width: var(--layout-container-max);
     margin-inline: auto;
     display: flex;
     flex-direction: column;
@@ -38,7 +38,7 @@
     margin-bottom: 0;
   }
 
-  @media (max-width: 768px) {
+  @media (max-width: 767px) {
     .landing-filter-bar {
       padding: 12px 16px;
     }

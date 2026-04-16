@@ -8,7 +8,7 @@
     width: 340px;
     box-shadow: var(--shadow-soft-md), var(--skeuo-panel-rim);
     z-index: var(--z-dropdown);
-    animation: auth-popover-enter 0.15s ease-out;
+    animation: popover-enter var(--duration-fast) ease-out;
     transform-origin: top right;
   }
 
@@ -27,17 +27,6 @@
 
   .auth-popover-content .mock-hanko .hanko_passcodeDigitWrapper .hanko_input {
     height: 44px;
-  }
-
-  @keyframes auth-popover-enter {
-    from {
-      opacity: 0;
-      transform: translateY(-4px) scale(0.98);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
   }
 
   /* Hide any default arrow */
@@ -144,7 +133,7 @@
     font-family: var(--font-mono);
     font-size: 0.65rem;
     text-transform: uppercase;
-    letter-spacing: 0.18em;
+    letter-spacing: var(--tracking-caps-xl);
     color: var(--color-fg-tertiary);
     text-align: center;
     margin-bottom: 0.5rem;
@@ -230,7 +219,7 @@ hanko-auth,
     --link-color: var(--color-action-primary);
     --link-text-decoration: underline;
     --link-text-decoration-hover: underline;
-    --error-color: #c2182b;
+    --error-color: var(--color-accent-red);
     --border-width: 1px;
     --border-style: solid;
     --divider-padding: 0 0;
@@ -242,9 +231,9 @@ hanko-auth,
   hanko-auth .hanko_headline {
     font-family: var(--font-sans);
     font-size: 22px;
-    font-weight: 600;
-    color: #262626;
-    line-height: 1.3;
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-fg-secondary);
+    line-height: var(--line-height-snug);
     margin: 0 0 4px 0;
   }
 
@@ -255,9 +244,9 @@ hanko-auth,
     display: none;
     font-family: var(--font-sans);
     font-size: 14px;
-    font-weight: 400;
+    font-weight: var(--font-weight-regular);
     color: #78716c;
-    line-height: 1.5;
+    line-height: var(--line-height-relaxed);
     margin-top: 4px;
   }
 
@@ -277,9 +266,9 @@ hanko-auth,
     display: block;
     font-family: var(--font-mono);
     font-size: 11px;
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
     color: #78716c;
-    letter-spacing: 0.12em;
+    letter-spacing: var(--tracking-caps-lg);
     text-transform: uppercase;
     margin-bottom: 4px;
   }
@@ -309,11 +298,11 @@ hanko-auth,
     border: none;
     color: #ffffff;
     font-family: var(--font-mono);
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
     font-size: 12px;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
-    border-radius: 10px;
+    letter-spacing: var(--tracking-wider-05);
+    border-radius: var(--radius-default);
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 2px 4px rgba(0, 0, 0, 0.06),
       inset 0 1px 0 rgba(255, 255, 255, 0.15), inset 0 -1px 2px rgba(0, 0, 0, 0.12);
   }
@@ -330,15 +319,15 @@ hanko-auth,
 
   /* Secondary button (passkey) */
   hanko-auth .hanko_button.hanko_secondary {
-    border: 1px solid #d8cfc2;
-    background: #f5efe7;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-secondary);
     font-family: var(--font-mono);
     font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.05em;
+    font-weight: var(--font-weight-semibold);
+    letter-spacing: var(--tracking-wider-05);
     text-transform: uppercase;
-    color: #262626;
-    border-radius: 10px;
+    color: var(--color-fg-secondary);
+    border-radius: var(--radius-default);
     box-shadow: 0 2px 6px rgba(43, 42, 40, 0.08);
   }
 
@@ -350,20 +339,20 @@ hanko-auth,
 
   /* Text inputs */
   hanko-auth .hanko_input {
-    border: 1px solid #d8cfc2;
+    border: 1px solid var(--color-border);
     background: #ffffff;
-    border-radius: 10px;
+    border-radius: var(--radius-default);
     font-family: var(--font-sans);
     font-size: 15px;
     color: #000000;
-    box-shadow: inset 0 2px 4px rgba(31, 24, 20, 0.06),
+    box-shadow: inset 0 2px 4px var(--color-ink-a05),
       inset 0 -1px 0 rgba(255, 255, 255, 0.6);
     padding: 0 14px;
   }
 
   hanko-auth .hanko_input:focus {
-    border-color: #0d98ba;
-    box-shadow: inset 0 2px 4px rgba(31, 24, 20, 0.1),
+    border-color: var(--color-accent-cyan);
+    box-shadow: inset 0 2px 4px var(--color-ink-a08),
       inset 0 -1px 0 rgba(255, 255, 255, 0.4);
     outline: none;
   }
@@ -375,11 +364,11 @@ hanko-auth,
   }
 
   hanko-auth .hanko_divider .hanko_line {
-    border-bottom-color: #d8cfc2;
+    border-bottom-color: var(--color-border);
   }
 
   hanko-auth .hanko_divider .hanko_text {
-    background: #fffaf5;
+    background: var(--color-bg-primary);
     color: #a8a29e;
     font-family: var(--font-mono);
     font-size: 10px;
@@ -403,15 +392,15 @@ hanko-auth,
     color: #78716c;
     font-family: var(--font-sans);
     font-size: 14px;
-    line-height: 1.5;
+    line-height: var(--line-height-relaxed);
     margin: 2px 0;
     text-align: left;
     display: block;
   }
 
   hanko-auth .hanko_paragraph b {
-    color: #262626;
-    font-weight: 600;
+    color: var(--color-fg-secondary);
+    font-weight: var(--font-weight-semibold);
   }
 
   /* Footer ("Don't have an account?" + "Create account") */
@@ -440,9 +429,9 @@ hanko-auth,
   hanko-auth .hanko_footer .hanko_link {
     font-family: var(--font-mono);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
     line-height: 16px;
-    color: #b2491f;
+    color: var(--color-action-primary);
     background: transparent;
     border: none;
     border-radius: 0;
@@ -460,7 +449,7 @@ hanko-auth,
 
   hanko-auth .hanko_footer button:hover,
   hanko-auth .hanko_footer .hanko_link:hover {
-    color: #993006;
+    color: var(--color-action-primary-hover);
     background: transparent;
     border: none;
     box-shadow: none;
@@ -536,8 +525,8 @@ hanko-auth,
     text-align: center;
     font-family: var(--font-mono);
     font-size: 22px;
-    font-weight: 600;
-    color: #262626;
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-fg-secondary);
     border: none;
     border-bottom: 2px solid #b8a99a;
     border-radius: 0;
@@ -546,10 +535,10 @@ hanko-auth,
     min-width: 0;
     width: 100%;
     flex: 1;
-    line-height: 1;
+    line-height: var(--line-height-none);
     box-shadow: none;
     outline: none;
-    transition: border-color 0.15s ease, background-color 0.15s ease;
+    transition: border-color var(--transition-fast), background-color var(--transition-fast);
   }
 
   hanko-auth .hanko_passcodeDigitWrapper .hanko_input.hanko_input:focus {
@@ -569,8 +558,8 @@ hanko-auth,
   }
 
   hanko-auth .hanko_errorBox:not([hidden]) {
-    border: 1px solid #c2182b;
-    border-radius: 10px;
+    border: 1px solid var(--color-accent-red);
+    border-radius: var(--radius-default);
     background: rgba(194, 24, 43, 0.06);
     padding: 16px 14px;
     margin: 16px 0 0 0;
@@ -586,15 +575,15 @@ hanko-auth,
   }
 
   hanko-auth .hanko_errorBox span {
-    color: #c2182b;
+    color: var(--color-accent-red);
     font-family: var(--font-sans);
     font-size: 13px;
-    line-height: 1.4;
+    line-height: var(--line-height-normal);
   }
 
   /* Red digit underline when error visible */
   hanko-auth .hanko_content:has(.hanko_errorBox:not([hidden])) .hanko_passcodeDigitWrapper .hanko_input.hanko_input {
-    border-bottom-color: #c2182b;
+    border-bottom-color: var(--color-accent-red);
   }
 
   /* --- Notice state (resend code confirmation) --- */
@@ -604,8 +593,8 @@ hanko-auth,
   }
 
   hanko-auth .hanko_noticeBox:not([hidden]) {
-    border: 1px solid #d8cfc2;
-    border-radius: 10px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-default);
     background: rgba(178, 73, 31, 0.04);
     padding: 16px 14px;
     margin: 16px 0 0 0;
@@ -618,7 +607,7 @@ hanko-auth,
     color: #78716c;
     font-family: var(--font-sans);
     font-size: 13px;
-    line-height: 1.4;
+    line-height: var(--line-height-normal);
   }
 
 /* ====================================================================== */
@@ -675,7 +664,7 @@ hanko-auth,
   .auth-legal {
     font-family: var(--font-mono);
     font-size: 0.75rem;
-    letter-spacing: 0.02em;
+    letter-spacing: var(--tracking-snug);
     color: var(--color-fg-disabled);
     text-align: center;
     margin-top: 2rem;
@@ -685,7 +674,7 @@ hanko-auth,
     color: var(--color-link-primary);
     text-decoration: underline;
     text-underline-offset: 2px;
-    transition: color 0.15s ease;
+    transition: color var(--transition-fast);
   }
 
   .auth-intro-link:hover {

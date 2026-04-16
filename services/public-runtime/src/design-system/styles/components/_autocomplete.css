@@ -26,7 +26,7 @@
     padding: 0.65rem 0.85rem;
     font-family: var(--font-mono);
     font-size: 0.75rem;
-    letter-spacing: 0.02em;
+    letter-spacing: var(--tracking-snug);
     color: var(--color-fg-secondary);
     background: transparent;
     border: none;
@@ -46,7 +46,7 @@
   }
 
   .autocomplete-title {
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
     color: var(--color-fg-primary);
   }
 

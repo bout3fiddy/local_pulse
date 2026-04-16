@@ -23,9 +23,9 @@
   .onboarding-tab {
     font-family: var(--font-mono);
     font-size: 0.6875rem;
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
     text-transform: uppercase;
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-caps);
     color: var(--color-fg-tertiary);
     background: none;
     border: none;
@@ -33,7 +33,7 @@
     cursor: pointer;
     border-bottom: 2px solid transparent;
     margin-bottom: -1px;
-    transition: color 0.15s ease, border-color 0.15s ease;
+    transition: color var(--transition-fast), border-color var(--transition-fast);
   }
 
   .onboarding-tab:hover {
@@ -64,9 +64,9 @@
   .onboarding-title {
     font-family: var(--font-mono);
     font-size: 0.6875rem;
-    font-weight: 700;
+    font-weight: var(--font-weight-bold);
     text-transform: uppercase;
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-caps);
     color: var(--color-action-primary);
     line-height: 14px;
   }
@@ -75,18 +75,18 @@
   .onboarding-desc {
     font-family: var(--font-sans);
     font-size: 0.8125rem;
-    font-weight: 400;
-    line-height: 1.5;
-    color: #857A70;
+    font-weight: var(--font-weight-regular);
+    line-height: var(--line-height-relaxed);
+    color: var(--color-fg-muted);
   }
 
   /* Privacy description: 14px Chivo 400 #5A524A */
   .onboarding-privacy-desc {
     font-family: var(--font-sans);
     font-size: 0.875rem;
-    font-weight: 400;
+    font-weight: var(--font-weight-regular);
     line-height: 1.6;
-    color: #5A524A;
+    color: var(--color-fg-body);
     padding-bottom: 24px;
   }
 
@@ -112,9 +112,9 @@
   .onboarding-label {
     font-family: var(--font-mono);
     font-size: 0.6875rem;
-    font-weight: 700;
+    font-weight: var(--font-weight-bold);
     text-transform: uppercase;
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-caps);
     color: var(--color-action-primary);
     line-height: 14px;
   }
@@ -124,7 +124,7 @@
   }
 
   .onboarding-hint {
-    font-weight: 400;
+    font-weight: var(--font-weight-regular);
     color: var(--color-fg-tertiary);
   }
 
@@ -132,18 +132,18 @@
   .onboarding-input {
     height: 44px;
     padding: 12px 14px;
-    border: 1px solid rgba(31, 24, 20, 0.12);
+    border: 1px solid var(--color-ink-a12);
     border-radius: 8px;
     background: var(--color-bg-primary);
     font-family: var(--font-sans);
     font-size: 0.9375rem;
     color: var(--color-fg-primary);
     line-height: 18px;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
   }
 
   .onboarding-input::placeholder {
-    color: #B8ADA3;
+    color: var(--color-fg-placeholder);
   }
 
   .onboarding-input:focus {
@@ -165,10 +165,10 @@
     gap: 8px;
     min-height: 44px;
     padding: 8px 14px;
-    border: 1px solid rgba(31, 24, 20, 0.12);
+    border: 1px solid var(--color-ink-a12);
     border-radius: 8px;
     background: var(--color-bg-primary);
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
   }
 
   .onboarding-tags-input:focus-within {
@@ -185,10 +185,10 @@
     padding: 5px 12px;
     background: transparent;
     border: 1px solid var(--color-action-primary);
-    border-radius: 999px;
+    border-radius: var(--radius-full);
     font-family: var(--font-sans);
     font-size: 0.8125rem;
-    font-weight: 400;
+    font-weight: var(--font-weight-regular);
     color: var(--color-action-primary);
     line-height: 16px;
     max-width: 100%;
@@ -203,14 +203,14 @@
     height: 16px;
     padding: 0;
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: transparent;
     color: var(--color-action-primary);
     font-size: 13px;
-    line-height: 1;
+    line-height: var(--line-height-none);
     cursor: pointer;
     flex-shrink: 0;
-    transition: opacity 0.15s ease;
+    transition: opacity var(--transition-fast);
   }
 
   .onboarding-tag-remove:hover {
@@ -232,7 +232,7 @@
   }
 
   .onboarding-tags-field::placeholder {
-    color: #B8ADA3;
+    color: var(--color-fg-placeholder);
   }
 
   /* Centered avatar container */
@@ -255,21 +255,21 @@
   .onboarding-avatar-clickable:focus-visible {
     outline: 2px solid var(--color-focus-ring);
     outline-offset: 2px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
   }
 
   /* 64px dashed circle */
   .onboarding-avatar-preview {
     width: 64px;
     height: 64px;
-    border: 2px dashed rgba(31, 24, 20, 0.2);
-    border-radius: 50%;
+    border: 2px dashed var(--color-ink-a16);
+    border-radius: var(--radius-circle);
     overflow: hidden;
     background: transparent;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: border-color 0.15s ease;
+    transition: border-color var(--transition-fast);
   }
 
   .onboarding-avatar-preview:has(.onboarding-avatar-image) {
@@ -283,7 +283,7 @@
       /* Negative outline covers the parent's dashed border */
       outline: 3px solid var(--color-bg-primary);
       outline-offset: -1px;
-      border-radius: 50%;
+      border-radius: var(--radius-circle);
     }
   }
 
@@ -295,8 +295,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    color: rgba(31, 24, 20, 0.3);
-    transition: color 0.15s ease;
+    color: var(--color-ink-a30);
+    transition: color var(--transition-fast);
   }
 
   .onboarding-avatar-placeholder svg {
@@ -327,8 +327,8 @@
     justify-content: center;
     background: rgba(0, 0, 0, 0.4);
     opacity: 0;
-    transition: opacity 0.15s ease;
-    border-radius: 50%;
+    transition: opacity var(--transition-fast);
+    border-radius: var(--radius-circle);
   }
 
   .onboarding-avatar-overlay svg {
@@ -349,16 +349,16 @@
     height: 20px;
     padding: 0;
     border: 2px solid var(--color-bg-primary);
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: var(--color-action-primary);
     color: white;
     font-size: 11px;
-    line-height: 1;
+    line-height: var(--line-height-none);
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: transform 0.15s ease;
+    transition: transform var(--transition-fast);
     z-index: 2;
   }
 
@@ -384,12 +384,12 @@
      Uses doubled class specificity to beat Tailwind utility layer */
   .onboarding-actions.onboarding-actions button,
   .consent-actions.consent-actions button {
-    border-radius: 999px;
+    border-radius: var(--radius-full);
   }
 
   /* Ghost button: subtle border per design (1px #1F181429) */
   .onboarding-actions.onboarding-actions button[class*="ghost"] {
-    border-color: rgba(31, 24, 20, 0.16);
+    border-color: var(--color-ink-a16);
     box-shadow: none;
   }
 
@@ -397,8 +397,8 @@
   .onboarding-actions.onboarding-actions button,
   .consent-actions.consent-actions button:not(.consent-delete-btn) {
     font-size: 0.75rem;
-    font-weight: 500;
-    letter-spacing: 0.05em;
+    font-weight: var(--font-weight-medium);
+    letter-spacing: var(--tracking-wider-05);
   }
 
   /* ── Consent overrides for privacy tab (match 28px modal padding) ── */
@@ -414,13 +414,13 @@
   /* Analytics label: terracotta, not black */
   .onboarding-tabs ~ * .consent-title {
     color: var(--color-action-primary);
-    font-weight: 700;
+    font-weight: var(--font-weight-bold);
   }
 
   /* Analytics description: Chivo */
   .onboarding-tabs ~ * .consent-description {
     font-family: var(--font-sans);
-    color: #857A70;
+    color: var(--color-fg-muted);
   }
 
   /* Toggle row: 12px radius per design */

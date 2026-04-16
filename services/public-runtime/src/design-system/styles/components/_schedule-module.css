@@ -14,19 +14,19 @@
     gap: 14px;
     font-family: var(--font-mono);
     font-size: 12px;
-    font-weight: 400;
+    font-weight: var(--font-weight-regular);
     text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--color-fg-secondary, #6B6058);
+    letter-spacing: var(--tracking-widest);
+    color: var(--color-fg-secondary);
   }
 
   .schedule-summary-toggle {
     font-family: var(--font-mono);
     font-size: 11px;
-    font-weight: 500;
+    font-weight: var(--font-weight-medium);
     text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--color-accent-red, #C2182B);
+    letter-spacing: var(--tracking-widest);
+    color: var(--color-accent-red);
     background: none;
     border: none;
     padding: 0;
@@ -68,8 +68,8 @@
   .schedule-rows-label {
     font-family: var(--font-sans);
     font-size: 13px;
-    font-weight: 500;
-    color: var(--color-fg-primary, #1F1814);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-fg-primary);
     display: inline-flex;
     align-items: baseline;
     gap: 10px;
@@ -78,23 +78,23 @@
   .schedule-rows-sub-chip {
     font-family: var(--font-mono);
     font-size: 10px;
-    font-weight: 500;
-    color: var(--color-fg-tertiary, #A89C92);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-fg-tertiary);
   }
 
   .schedule-rows-time {
     font-family: var(--font-mono);
     font-size: 13px;
-    font-weight: 500;
-    color: var(--color-fg-primary, #1F1814);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-fg-primary);
     white-space: nowrap;
   }
 
   .schedule-rows-time-overflow {
     font-family: var(--font-mono);
     font-size: 10px;
-    font-weight: 500;
-    color: var(--color-fg-tertiary, #A89C92);
+    font-weight: var(--font-weight-medium);
+    color: var(--color-fg-tertiary);
     margin-left: 2px;
   }
 }

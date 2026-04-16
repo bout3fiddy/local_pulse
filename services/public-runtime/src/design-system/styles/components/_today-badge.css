@@ -9,14 +9,14 @@
     background: var(--color-accent-red);
     border-radius: 3px;
     white-space: nowrap;
-    line-height: 1;
+    line-height: var(--line-height-none);
     vertical-align: middle;
   }
 
   .today-badge-dot {
     width: 6px;
     height: 6px;
-    border-radius: 50%;
+    border-radius: var(--radius-circle);
     background: #ffffff;
     animation: today-badge-pulse 1.5s ease-in-out infinite;
     flex-shrink: 0;
@@ -25,8 +25,8 @@
   .today-badge-label {
     font-family: var(--font-mono);
     font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
+    font-weight: var(--font-weight-bold);
+    letter-spacing: var(--tracking-caps-sm);
     text-transform: uppercase;
     color: #ffffff;
   }
@@ -58,7 +58,7 @@
 
   .poster-card-venue .today-badge-label {
     font-size: 8px;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--tracking-widest);
   }
 
   @media (prefers-reduced-motion: reduce) {

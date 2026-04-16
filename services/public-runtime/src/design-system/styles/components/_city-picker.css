@@ -18,19 +18,8 @@
     overflow: hidden;
     box-shadow: var(--shadow-soft-md), var(--skeuo-panel-rim);
     z-index: var(--z-dropdown);
-    animation: city-picker-popover-enter 0.15s ease-out;
+    animation: popover-enter var(--duration-fast) ease-out;
     transform-origin: top right;
-  }
-
-  @keyframes city-picker-popover-enter {
-    from {
-      opacity: 0;
-      transform: translateY(-4px) scale(0.98);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
   }
 
   /* ------------------------------------------
@@ -46,9 +35,9 @@
   .city-list-label {
     font-family: var(--font-mono);
     font-size: 11px;
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
     text-transform: uppercase;
-    letter-spacing: 0.1em;
+    letter-spacing: var(--tracking-caps);
     color: var(--color-action-primary);
     padding: 12px 16px 8px;
   }
@@ -80,7 +69,7 @@
     font-family: var(--font-mono);
     font-size: 13px;
     color: var(--color-fg-primary);
-    transition: border-color 150ms ease, box-shadow 150ms ease;
+    transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
   }
 
   .city-list-search-input::placeholder {
@@ -134,7 +123,7 @@
 
   .city-list-option--active {
     color: var(--color-action-primary);
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
     background: rgba(178, 73, 31, 0.06);
   }
 
