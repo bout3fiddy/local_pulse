@@ -12,7 +12,7 @@
     /* Outer stays visible so the +N pip can overflow the badge corner;
        the inner handles the skeuomorphic corner clipping. */
     overflow: visible;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    box-shadow: 0 2px 8px var(--color-shadow-a15);
     transition: transform var(--transition-normal);
     cursor: pointer;
   }
@@ -43,7 +43,7 @@
     color: white;
     background: var(--color-accent-red);
     border-radius: 0;
-    box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.1);
+    box-shadow: inset 0 -1px 0 var(--color-shadow-a10);
   }
 
   /* Day number section */
@@ -53,7 +53,7 @@
     padding: 6px 14px 10px 14px;
     color: var(--color-fg-primary);
     border-top: 1px solid var(--color-ink-a05);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+    box-shadow: inset 0 1px 0 var(--color-highlight-60);
     background-image: var(--skeuo-convex-surface);
     background-color: var(--color-bg-primary);
   }
@@ -64,7 +64,7 @@
     width: 36px;
     flex-shrink: 0;
     border-radius: var(--radius-sm);
-    box-shadow: rgba(0, 0, 0, 0.08) 0px 1px 3px;
+    box-shadow: var(--color-shadow-a08) 0px 1px 3px;
   }
 
   .date-badge--sm .date-badge-inner {
@@ -99,7 +99,7 @@
     padding: 0;
     line-height: var(--line-height-none);
     border-top: 1px solid var(--color-ink-a03);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    box-shadow: inset 0 1px 0 var(--color-highlight-40);
   }
 
   /* Interactive variant (add-to-calendar).
@@ -112,7 +112,7 @@
 
   .date-badge--interactive:hover {
     transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+    box-shadow: 0 4px 12px var(--color-shadow-a18);
   }
 
   .date-badge--interactive:active {

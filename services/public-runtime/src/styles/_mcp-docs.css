@@ -2,7 +2,7 @@
 
   /* Doc surfaces — Paper design radius */
   .mcp-flat :is(.mcp-code, .mcp-table-wrap, .mcp-connected-accordion, .mcp-connected-group) {
-    border-radius: 8px;
+    border-radius: var(--radius-sm-plus);
     overflow: hidden;
   }
 
@@ -27,7 +27,7 @@
     --mcp-section-space: 1.5rem;
     font-size: var(--mcp-fs-base);
     line-height: var(--mcp-lh-copy);
-    color: hsl(var(--foreground));
+    color: var(--color-fg-primary);
     font-family: var(--font-sans), sans-serif;
   }
 
@@ -40,20 +40,20 @@
     font-size: var(--mcp-fs-h1);
     line-height: 1.15;
     font-family: var(--font-sans), sans-serif;
-    font-weight: 700;
+    font-weight: var(--font-weight-bold);
   }
 
   .mcp-flat .mcp-section-title {
     font-size: var(--mcp-fs-h2);
     line-height: var(--mcp-lh-heading);
     font-family: var(--font-sans), sans-serif;
-    font-weight: 700;
+    font-weight: var(--font-weight-bold);
     text-wrap: balance;
   }
 
   .mcp-flat .mcp-subsection-title {
     font-size: var(--mcp-fs-h3);
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
     line-height: 1.25;
     font-family: var(--font-sans), sans-serif;
     text-wrap: balance;
@@ -196,7 +196,7 @@
     max-width: 100%;
     overflow-x: auto;
     overflow-y: hidden;
-    border: 1px solid hsl(var(--border));
+    border: 1px solid var(--color-border);
   }
 
   .mcp-flat .mcp-table-wrap table {
@@ -206,28 +206,28 @@
   }
 
   .mcp-flat .mcp-table-wrap {
-    background: hsl(var(--card));
+    background: var(--color-bg-primary);
     box-shadow: var(--shadow-soft-sm);
   }
 
   .mcp-flat .mcp-doc-main table th {
     font-size: var(--mcp-fs-sm);
     line-height: 1.35;
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
     letter-spacing: 0.04em;
     text-transform: uppercase;
     background: var(--color-bg-secondary);
-    color: hsl(var(--foreground));
+    color: var(--color-fg-primary);
   }
 
   .mcp-flat .mcp-doc-main table td {
     font-size: var(--mcp-fs-sm);
     line-height: 1.5;
-    font-weight: 400;
+    font-weight: var(--font-weight-regular);
   }
 
   .mcp-flat .mcp-doc-main table td.font-semibold {
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
   }
 
   .mcp-flat .mcp-doc-main table tbody tr {
@@ -235,7 +235,7 @@
   }
 
   .mcp-flat .mcp-doc-main table tbody tr:hover {
-    background: rgba(31, 24, 20, 0.02);
+    background: var(--color-ink-a03);
   }
 
   .mcp-flat .mcp-doc-main :is(button, [role='button'], [role='tab']) {
@@ -246,12 +246,12 @@
 
   .mcp-token-cta {
     background: linear-gradient(180deg, var(--color-action-primary) 0%, var(--color-action-primary-hover) 100%);
-    color: #ffffff;
+    color: var(--color-action-primary-inverse);
     border: none;
     border-radius: 9999px;
     font-family: var(--font-mono), monospace;
     font-size: 0.6875rem;
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
     text-transform: uppercase;
     letter-spacing: 0.06em;
     height: 38px;
@@ -275,23 +275,23 @@
   }
 
   .mcp-token-cta-secondary {
-    background: rgba(31, 24, 20, 0.03);
-    color: #1F1814;
+    background: var(--color-ink-a03);
+    color: var(--color-hero-bg);
     border: none;
     border-radius: 9999px;
     font-family: var(--font-mono), monospace;
     font-size: 0.6875rem;
-    font-weight: 500;
+    font-weight: var(--font-weight-medium);
     text-transform: uppercase;
     letter-spacing: 0.06em;
     height: 38px;
     padding: 0 1.25rem;
-    box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.14);
+    box-shadow: inset 0 0 0 1px var(--color-ink-a16);
     transition: background-color 200ms ease;
   }
 
   .mcp-token-cta-secondary:hover {
-    background: rgba(31, 24, 20, 0.07);
+    background: var(--color-ink-a08);
   }
 
   .mcp-token-cta-secondary:focus-visible {
@@ -323,16 +323,16 @@
   .mcp-token-dialog-title {
     font-family: var(--font-sans), sans-serif;
     font-size: 17px;
-    font-weight: 700;
+    font-weight: var(--font-weight-bold);
     line-height: 1.25;
-    color: #1F1814;
+    color: var(--color-hero-bg);
   }
 
   .mcp-token-dialog-description {
     font-family: var(--font-sans), sans-serif;
     font-size: 13px;
     line-height: 1.45;
-    color: #5A524A;
+    color: var(--color-fg-body);
   }
 
   .mcp-token-dialog-close {
@@ -343,10 +343,10 @@
     border: none;
     border-radius: 9999px;
     background: transparent;
-    color: #1F1814;
+    color: var(--color-hero-bg);
     font-family: var(--font-sans), sans-serif;
     font-size: 13px;
-    font-weight: 500;
+    font-weight: var(--font-weight-medium);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -355,7 +355,7 @@
   }
 
   .mcp-token-dialog-close:hover {
-    background: rgba(31, 24, 20, 0.06);
+    background: var(--color-ink-a05);
   }
 
   .mcp-token-dialog-body {
@@ -392,8 +392,8 @@
   }
 
   .mcp-token-dialog .mcp-code {
-    border: 1px solid rgba(31, 24, 20, 0.08);
-    border-radius: 6px;
+    border: 1px solid var(--color-ink-a08);
+    border-radius: var(--radius-sm);
     background: #F0EBE4;
   }
 
@@ -404,19 +404,19 @@
     z-index: 1;
     padding: 4px 10px;
     min-height: 0;
-    border: 1px solid #D8CFC2;
+    border: 1px solid var(--color-border);
     background: rgba(255, 250, 245, 0.94);
-    color: #5A524A;
+    color: var(--color-fg-body);
     font-family: var(--font-sans), sans-serif;
     font-size: 11px;
-    font-weight: 500;
+    font-weight: var(--font-weight-medium);
     line-height: 14px;
-    border-radius: 6px;
+    border-radius: var(--radius-sm);
     box-shadow: none;
   }
 
   .mcp-token-dialog .mcp-code-copy-button:hover {
-    background: #FFFAF5;
+    background: var(--color-bg-primary);
     border-color: #8A7E74;
   }
 
@@ -434,10 +434,10 @@
   .mcp-token-create-button {
     border: none;
     background: linear-gradient(180deg, var(--color-action-primary) 0%, var(--color-action-primary-hover) 100%);
-    color: #ffffff;
+    color: var(--color-action-primary-inverse);
     font-family: var(--font-mono), monospace;
     font-size: 11px;
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
     letter-spacing: 0.05em;
     text-transform: uppercase;
     border-radius: 9999px;
@@ -455,8 +455,8 @@
 
   .mcp-token-surface {
     border: 1px solid #E8E0D6;
-    background: #FFFAF5;
-    border-radius: 10px;
+    background: var(--color-bg-primary);
+    border-radius: var(--radius-default);
     padding: 0.875rem;
     min-width: 0;
     overflow: hidden;
@@ -472,8 +472,8 @@
 
   .mcp-token-meta-card {
     border: 1px solid #E8E0D6;
-    background: #FFFAF5;
-    border-radius: 10px;
+    background: var(--color-bg-primary);
+    border-radius: var(--radius-default);
   }
 
   .mcp-token-meta-content {
@@ -486,9 +486,9 @@
   .mcp-token-meta-name {
     font-family: var(--font-sans), sans-serif;
     font-size: 13px;
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
     line-height: 1;
-    color: #1F1814;
+    color: var(--color-hero-bg);
   }
 
   .mcp-token-meta-list {
@@ -506,7 +506,7 @@
     font-family: var(--font-sans), sans-serif;
     font-size: 12px;
     line-height: 1;
-    color: #5A524A;
+    color: var(--color-fg-body);
   }
 
   .mcp-token-meta-row dd {
@@ -514,7 +514,7 @@
     font-family: var(--font-sans), sans-serif;
     font-size: 12px;
     line-height: 1;
-    color: #5A524A;
+    color: var(--color-fg-body);
     overflow-wrap: anywhere;
     word-break: break-word;
   }
@@ -523,8 +523,8 @@
   .mcp-faq-heading {
     font-family: var(--font-sans), sans-serif;
     font-size: 14px;
-    font-weight: 600;
-    color: #1F1814;
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-hero-bg);
   }
 
   /* Token body text (13px, regular weight) */
@@ -532,25 +532,25 @@
     font-family: var(--font-sans), sans-serif;
     font-size: 13px;
     line-height: 1.5;
-    color: #5A524A;
+    color: var(--color-fg-body);
   }
 
   /* Token label text (12px, medium weight) */
   .mcp-token-label {
     font-family: var(--font-sans), sans-serif;
     font-size: 12px;
-    font-weight: 500;
-    color: #5A524A;
+    font-weight: var(--font-weight-medium);
+    color: var(--color-fg-body);
   }
 
   /* Small show/hide toggle button on token surface */
   .mcp-token-small-btn {
     font-family: var(--font-sans), sans-serif;
     font-size: 11px;
-    font-weight: 500;
-    color: #5A524A;
-    border: 1px solid #D8CFC2;
-    border-radius: 6px;
+    font-weight: var(--font-weight-medium);
+    color: var(--color-fg-body);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
     padding: 4px 10px;
     background: transparent;
     cursor: pointer;
@@ -562,10 +562,10 @@
     margin-top: 4px;
     font-family: var(--font-sans), sans-serif;
     font-size: 12px;
-    font-weight: 500;
-    color: #C2182B;
-    border: 1px solid #C2182B;
-    border-radius: 6px;
+    font-weight: var(--font-weight-medium);
+    color: var(--color-accent-red);
+    border: 1px solid var(--color-accent-red);
+    border-radius: var(--radius-sm);
     padding: 6px 14px;
     background: transparent;
     cursor: pointer;
@@ -574,8 +574,8 @@
   /* Research schema section name */
   .mcp-schema-name {
     font-size: 13px;
-    font-weight: 600;
-    color: #1F1814;
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-hero-bg);
   }
 
   /* Research schema field list */
@@ -585,8 +585,8 @@
 
   /* Active-status green badge text */
   .mcp-token-status-active {
-    color: #337B35;
-    font-weight: 500;
+    color: var(--color-accent-green);
+    font-weight: var(--font-weight-medium);
   }
 
   /* Flex column stack with variable gap */
@@ -598,7 +598,7 @@
   .mcp-flat .mcp-quickstart-tabs {
     background: transparent;
     border: none;
-    border-bottom: 1px solid hsl(var(--border));
+    border-bottom: 1px solid var(--color-border);
     border-radius: 0;
     height: auto;
     display: inline-flex;
@@ -624,9 +624,9 @@
   .mcp-flat .mcp-quickstart-step-index {
     text-align: right;
     font-variant-numeric: tabular-nums;
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
     line-height: 1.5;
-    color: hsl(var(--foreground));
+    color: var(--color-fg-primary);
   }
 
   .mcp-flat .mcp-quickstart-step-content {
@@ -643,10 +643,10 @@
     border-radius: 0;
     background: transparent;
     box-shadow: none;
-    color: hsl(var(--muted-foreground));
+    color: var(--color-fg-secondary);
     font-family: var(--font-sans), sans-serif;
     font-size: 13px;
-    font-weight: 500;
+    font-weight: var(--font-weight-medium);
     text-transform: none;
     letter-spacing: 0;
     height: auto;
@@ -657,14 +657,14 @@
   }
 
   .mcp-flat .mcp-quickstart-tab:hover:not([data-selected]) {
-    color: hsl(var(--foreground));
+    color: var(--color-fg-primary);
   }
 
   .mcp-flat .mcp-quickstart-tab[aria-selected='true'],
   .mcp-flat .mcp-quickstart-tab[data-selected] {
     border-bottom-color: var(--color-action-primary);
     color: var(--color-action-primary);
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
   }
 
   .mcp-flat main :is(code, pre code) {
@@ -682,7 +682,7 @@
     display: block;
     width: 100%;
     max-width: 100%;
-    background: hsl(var(--card));
+    background: var(--color-bg-primary);
   }
 
   .mcp-flat .mcp-code-content {
@@ -714,23 +714,23 @@
   }
 
   .mcp-flat .mcp-code {
-    border: 1px solid rgba(31, 24, 20, 0.06);
-    background: #FFFAF5;
+    border: 1px solid var(--color-ink-a05);
+    background: var(--color-bg-primary);
     box-shadow: none;
-    border-radius: 8px;
+    border-radius: var(--radius-sm-plus);
   }
 
   .mcp-flat .mcp-code-content .shiki {
-    background: #FFFAF5;
+    background: var(--color-bg-primary);
   }
 
   /* Override SolidUI callout — no left accent, warm bg */
   .mcp-flat .rounded-md.border-l-4 {
     border-left: none;
-    background: #FFFAF5;
-    color: #5A524A;
-    border-radius: 8px;
-    border: 1px solid rgba(31, 24, 20, 0.08);
+    background: var(--color-bg-primary);
+    color: var(--color-fg-body);
+    border-radius: var(--radius-sm-plus);
+    border: 1px solid var(--color-ink-a08);
   }
 
   .mcp-flat .grid>* {
@@ -759,10 +759,10 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid rgba(31, 24, 20, 0.1);
+    border: 1px solid var(--color-ink-a12);
     background: rgba(255, 250, 245, 0.9);
-    color: #5A524A;
-    border-radius: 6px;
+    color: var(--color-fg-body);
+    border-radius: var(--radius-sm);
     box-shadow: none;
     opacity: 0;
     transition: opacity 150ms ease-out, background 150ms ease-out;
@@ -781,8 +781,8 @@
   }
 
   .mcp-flat .mcp-code-copy-button:hover {
-    background: hsl(var(--muted));
-    color: hsl(var(--foreground));
+    background: var(--color-bg-secondary);
+    color: var(--color-fg-primary);
   }
 
   .mcp-flat .mcp-code-copy-button:active {
@@ -801,13 +801,13 @@
     gap: 16px;
     padding-bottom: 10px;
     margin-bottom: 12px;
-    border-bottom: 1px solid hsl(var(--border));
+    border-bottom: 1px solid var(--color-border);
   }
 
   .mcp-flat .mcp-sidebar-switcher-tab {
     font-family: var(--font-mono), monospace;
     font-size: 11px;
-    font-weight: 500;
+    font-weight: var(--font-weight-medium);
     color: #8A7E74;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -819,36 +819,36 @@
   }
 
   .mcp-flat .mcp-sidebar-switcher-tab:hover {
-    color: hsl(var(--foreground));
+    color: var(--color-fg-primary);
   }
 
   .mcp-flat .mcp-sidebar-switcher-tab[data-active="true"] {
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
     color: var(--color-action-primary);
   }
 
   .mcp-flat .mcp-sidebar-link {
     border: none;
-    color: hsl(var(--sidebar-foreground));
+    color: var(--color-fg-secondary);
     background: transparent;
-    border-radius: 8px;
+    border-radius: var(--radius-sm-plus);
     padding: 6px 10px;
     transition: background-color 150ms ease-out, color 150ms ease-out;
   }
 
   .mcp-flat .mcp-sidebar-link:hover {
-    color: hsl(var(--foreground));
-    background: rgba(31, 24, 20, 0.03);
+    color: var(--color-fg-primary);
+    background: var(--color-ink-a03);
   }
 
   .mcp-flat .mcp-sidebar-link-active,
   .mcp-flat .mcp-doc-left a[aria-current='location'] {
     border: none;
     padding: 6px 10px;
-    border-radius: 8px;
-    background: rgba(178, 73, 31, 0.06);
+    border-radius: var(--radius-sm-plus);
+    background: var(--color-action-primary-06);
     color: var(--color-action-primary);
-    font-weight: 600;
+    font-weight: var(--font-weight-semibold);
   }
 
   .mcp-flat .mcp-callout-content {
@@ -866,16 +866,16 @@
     [role='dialog']) {
     border-radius: 0;
     box-shadow: none;
-    background: hsl(var(--background));
+    background: var(--color-bg-primary);
   }
 
   .mcp-flat .mcp-toast-layer>li,
   .mcp-flat [aria-label='Notifications (alt+T)'] li {
     border-radius: 0;
     box-shadow: none;
-    background: hsl(var(--background));
-    border: 1px solid hsl(var(--border));
-    color: hsl(var(--foreground));
+    background: var(--color-bg-primary);
+    border: 1px solid var(--color-border);
+    color: var(--color-fg-primary);
     backdrop-filter: none;
     background-image: none;
   }
@@ -884,30 +884,30 @@
   .mcp-flat [aria-label='Notifications (alt+T)'] li.success {
     background: var(--color-action-primary);
     border-color: var(--color-action-primary);
-    color: #ffffff;
+    color: var(--color-action-primary-inverse);
   }
 
   .mcp-flat .mcp-toast-layer>li.info,
   .mcp-flat [aria-label='Notifications (alt+T)'] li.info {
-    background: hsl(var(--info));
-    border-color: hsl(var(--info-foreground) / 0.5);
-    color: hsl(var(--info-foreground));
+    background: var(--color-info);
+    border-color: color-mix(in srgb, var(--color-info-foreground) 50%, transparent);
+    color: var(--color-info-foreground);
   }
 
   .mcp-flat .mcp-toast-layer>li.warning,
   .mcp-flat [aria-label='Notifications (alt+T)'] li.warning {
-    background: hsl(var(--warning));
-    border-color: hsl(var(--warning-foreground) / 0.5);
-    color: hsl(var(--warning-foreground));
+    background: var(--color-warning);
+    border-color: color-mix(in srgb, var(--color-warning-foreground) 50%, transparent);
+    color: var(--color-warning-foreground);
   }
 
   .mcp-flat .mcp-toast-layer>li.error,
   .mcp-flat .mcp-toast-layer>li.destructive,
   .mcp-flat [aria-label='Notifications (alt+T)'] li.error,
   .mcp-flat [aria-label='Notifications (alt+T)'] li.destructive {
-    background: hsl(var(--error));
-    border-color: hsl(var(--error-foreground) / 0.5);
-    color: hsl(var(--error-foreground));
+    background: var(--color-error);
+    border-color: color-mix(in srgb, var(--color-error-foreground) 50%, transparent);
+    color: var(--color-error-foreground);
   }
 
   .mcp-flat .mcp-toast-layer>li.success :is(button, svg),
@@ -935,9 +935,9 @@
 
   .mcp-token-dialog {
     border-radius: 14px;
-    background: #FFFAF5;
+    background: var(--color-bg-primary);
     border: none;
-    box-shadow: rgba(31, 24, 20, 0.16) 0px 16px 48px, rgba(31, 24, 20, 0.08) 0px 4px 12px;
+    box-shadow: var(--color-ink-a16) 0px 16px 48px, var(--color-ink-a08) 0px 4px 12px;
     overflow: hidden;
   }
 

@@ -9,8 +9,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    /* lint-tokens-ignore: lightbox backdrop intentionally opaque, outside the 0.03–0.30 ink-alpha scale */
-    background: rgba(31, 24, 20, 0.85);
+    background: var(--color-overlay-scrim-85);
     backdrop-filter: blur(8px);
     cursor: zoom-out;
     animation: image-lightbox-in 0.3s var(--ease-smooth) both;
@@ -21,7 +20,7 @@
     max-height: 90vh;
     object-fit: contain;
     border-radius: var(--radius-lg);
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--shadow-lightbox);
     animation: image-lightbox-img-in 0.35s var(--ease-smooth) both;
   }
 

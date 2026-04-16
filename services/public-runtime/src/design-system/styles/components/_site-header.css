@@ -5,7 +5,7 @@
   .site-header {
     background: linear-gradient(
         to bottom,
-        rgba(255, 255, 255, 0.3) 0%,
+        var(--color-highlight-30) 0%,
         rgba(255, 255, 255, 0) 50%
       ),
       var(--color-bg-primary);
@@ -14,7 +14,7 @@
       inset 0 -1px 0 var(--color-ink-a05);
     position: relative;
     z-index: var(--z-sticky);
-    transition: border-radius 220ms var(--ease-out-expo);
+    transition: border-radius var(--duration-normal) var(--ease-out-expo);
   }
 
   .site-header:has(.header-mobile-panel[data-open="true"]) {
@@ -65,7 +65,7 @@
   .header-logo {
     font-family: var(--font-logo);
     font-size: 1.5rem;
-    letter-spacing: 0.01em;
+    letter-spacing: var(--tracking-tight);
     display: inline-flex;
     align-items: baseline;
     gap: 0.1rem;
@@ -106,8 +106,8 @@
   }
 
   .header-logo:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
   }
 
   .header-actions {
@@ -150,8 +150,8 @@
   }
 
   .header-publish-btn:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
   }
 
   /* Strong CTA styling when there are drafts ready for review */
@@ -186,7 +186,7 @@
     );
   }
 
-  /* Shimmer animation overlay */
+  /* Shimmer animation overlay — keyframes live in tokens/motion.css */
   .header-publish-btn--processing::after {
     content: "";
     position: absolute;
@@ -196,15 +196,6 @@
     height: 100%;
     background: var(--gradient-shimmer-light);
     animation: shimmer 1.5s ease-in-out infinite;
-  }
-
-  @keyframes shimmer {
-    0% {
-      left: -100%;
-    }
-    100% {
-      left: 100%;
-    }
   }
 
   /* Processing text styling */
@@ -225,7 +216,7 @@
     border-radius: var(--radius-circle);
     background: conic-gradient(
       white 0deg 90deg,
-      rgba(255, 255, 255, 0.3) 90deg 360deg
+      var(--color-highlight-30) 90deg 360deg
     );
     /* lint-tokens-ignore: mask opacity source, #000 is placeholder for "fully opaque" not a brand color */
     -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 2px));
@@ -236,21 +227,7 @@
     z-index: 1;
   }
 
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  @keyframes pulse-subtle {
-    0%,
-    100% {
-      box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4);
-    }
-    50% {
-      box-shadow: 0 0 0 4px rgba(34, 197, 94, 0);
-    }
-  }
+  /* `spin` and `pulse-subtle` keyframes live in tokens/motion.css */
 
   .header-city-btn {
     display: flex;
@@ -259,11 +236,11 @@
     border-radius: var(--radius-full);
     padding: 8px 16px;
     gap: 6px;
-    background: rgba(255, 255, 255, 0.5);
+    background: var(--color-highlight-50);
     border: none;
     box-shadow:
-      inset 0 0 0 1px var(--color-ink-a08),
-      inset 0 1px 0 rgba(255, 255, 255, 0.6),
+      var(--ring-inset-subtle),
+      inset 0 1px 0 var(--color-highlight-60),
       inset 0 -1px 0 var(--color-ink-a05),
       0 1px 2px var(--color-ink-a05);
     cursor: pointer;
@@ -276,15 +253,15 @@
     transition:
       background var(--transition-fast),
       box-shadow var(--transition-fast),
-      transform 100ms ease;
+      transform var(--duration-instant) ease;
     flex-shrink: 0;
   }
 
   .header-city-btn:hover {
-    background: rgba(255, 255, 255, 0.7);
+    background: var(--color-highlight-70);
     box-shadow:
-      inset 0 0 0 1px var(--color-ink-a12),
-      inset 0 1px 0 rgba(255, 255, 255, 0.7),
+      var(--ring-inset-standard),
+      inset 0 1px 0 var(--color-highlight-70),
       inset 0 -1px 0 var(--color-ink-a05),
       0 1px 3px var(--color-ink-a05);
   }
@@ -292,14 +269,14 @@
   .header-city-btn:active {
     transform: scale(0.98);
     box-shadow:
-      inset 0 0 0 1px var(--color-ink-a12),
+      var(--ring-inset-standard),
       inset 0 2px 3px var(--color-ink-a08),
-      inset 0 -1px 0 rgba(255, 255, 255, 0.3);
+      inset 0 -1px 0 var(--color-highlight-30);
   }
 
   .header-city-btn:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
   }
 
   .header-city-icon {
@@ -336,8 +313,8 @@
   }
 
   .header-cta:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
   }
 
   .header-cta:disabled {
@@ -425,8 +402,8 @@
       width: 20px;
       height: 20px;
       transition:
-        opacity 200ms var(--ease-out-expo),
-        transform 200ms var(--ease-out-expo);
+        opacity var(--duration-normal) var(--ease-out-expo),
+        transform var(--duration-normal) var(--ease-out-expo);
     }
 
     .header-burger-icon-hamburger {
@@ -456,8 +433,8 @@
     grid-template-rows: 0fr;
     opacity: 0;
     transition:
-      grid-template-rows 220ms var(--ease-out-expo),
-      opacity 180ms var(--ease-out-expo);
+      grid-template-rows var(--duration-normal) var(--ease-out-expo),
+      opacity var(--duration-normal) var(--ease-out-expo);
   }
 
   .header-mobile-panel[data-open="true"] {
@@ -598,7 +575,7 @@
     transition:
       background var(--transition-fast),
       box-shadow var(--transition-fast),
-      transform 100ms ease;
+      transform var(--duration-instant) ease;
   }
 
   .header-mobile-publish:active {
@@ -617,8 +594,8 @@
     border-radius: var(--radius-full);
     background: transparent;
     box-shadow:
-      inset 0 0 0 1px var(--color-ink-a16),
-      inset 0 1px 0 rgba(255, 255, 255, 0.4);
+      var(--ring-inset-medium),
+      inset 0 1px 0 var(--color-highlight-40);
     color: var(--color-fg-body);
     font-size: 10px;
     letter-spacing: var(--tracking-wider-05);
@@ -626,20 +603,20 @@
     transition:
       background var(--transition-fast),
       box-shadow var(--transition-fast),
-      transform 100ms ease;
+      transform var(--duration-instant) ease;
   }
 
   .header-mobile-ghost:hover {
     background: var(--color-ink-a03);
     box-shadow:
-      inset 0 0 0 1px var(--color-ink-a24),
-      inset 0 1px 0 rgba(255, 255, 255, 0.5);
+      var(--ring-inset-strong),
+      inset 0 1px 0 var(--color-highlight-50);
   }
 
   .header-mobile-ghost:active {
     transform: scale(0.98);
     box-shadow:
-      inset 0 0 0 1px var(--color-ink-a24),
+      var(--ring-inset-strong),
       inset 0 2px 4px var(--color-ink-a12);
   }
 

@@ -11,7 +11,7 @@
    * search/city chips.
    */
   :root {
-    --event-filter-indicator-motion-duration: 280ms;
+    --event-filter-indicator-motion-duration: var(--duration-snappy);
     --event-filter-indicator-motion-easing: var(--ease-spring);
     --event-filter-active-fallback-bg: var(--color-action-primary);
     --event-filter-active-fallback-fg: white;

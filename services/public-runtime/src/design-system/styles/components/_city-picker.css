@@ -78,7 +78,7 @@
 
   .city-list-search-input:focus {
     border-color: var(--color-action-primary);
-    box-shadow: 0 0 0 3px rgba(178, 73, 31, 0.15);
+    box-shadow: 0 0 0 3px var(--color-action-primary-15);
   }
 
   .city-list-options {
@@ -100,6 +100,7 @@
   }
 
   .city-list-option:focus-visible {
+    /* lint-tokens-ignore: intentional inner-outline (negative offset differs from the standard --focus-outline contract) */
     outline: 2px solid var(--color-focus-ring);
     outline-offset: -2px;
   }
@@ -113,7 +114,7 @@
     font-size: 13px;
     color: var(--color-fg-primary);
     cursor: pointer;
-    transition: background 100ms ease;
+    transition: background var(--duration-instant) ease;
   }
 
   .city-list-option:hover,
@@ -124,11 +125,11 @@
   .city-list-option--active {
     color: var(--color-action-primary);
     font-weight: var(--font-weight-semibold);
-    background: rgba(178, 73, 31, 0.06);
+    background: var(--color-action-primary-06);
   }
 
   .city-list-option--active:hover {
-    background: rgba(178, 73, 31, 0.10);
+    background: var(--color-action-primary-10);
   }
 
   .city-list-option-count {

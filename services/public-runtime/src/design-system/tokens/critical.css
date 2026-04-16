@@ -2,12 +2,17 @@
  * Critical inline CSS — prevents FOUC while main stylesheet loads async.
  *
  * This file is read at build time by deferCssPlugin (vite.config.ts) and
- * injected as <style> in the HTML <head>.  It is NOT processed by Tailwind.
+ * injected as <style> in the HTML <head>. It is NOT processed by Tailwind.
  *
  * Keep in sync with:
- *   - @theme tokens  → src/styles/index.css  (lines ~1093-1340)
- *   - @font-face     → src/styles/index.css  (lines ~1346-1376)
+ *   - @theme tokens  → src/design-system/tokens/index.css
+ *   - @font-face     → src/design-system/tokens/fonts.css
  *   - body class     → index.html            (<body class="...">)
+ *
+ * The parity test in `scripts/check-critical-parity.ts` asserts that every
+ * duplicated hex token value here matches the canonical token in tokens/index.css.
+ * Run it via `bun run lint:tokens` (which chains both the drift scan and the
+ * critical-parity check).
  *
  * Font URLs use __FONT:Name__ placeholders resolved by the plugin against
  * the Vite bundle so they track content-hashed filenames automatically.

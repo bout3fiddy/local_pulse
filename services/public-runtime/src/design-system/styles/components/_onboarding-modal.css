@@ -133,7 +133,7 @@
     height: 44px;
     padding: 12px 14px;
     border: 1px solid var(--color-ink-a12);
-    border-radius: 8px;
+    border-radius: var(--radius-sm-plus);
     background: var(--color-bg-primary);
     font-family: var(--font-sans);
     font-size: 0.9375rem;
@@ -149,12 +149,12 @@
   .onboarding-input:focus {
     outline: none;
     border-color: var(--color-action-primary);
-    box-shadow: 0 0 0 2px rgba(178, 73, 31, 0.1);
+    box-shadow: 0 0 0 2px var(--color-action-primary-10);
   }
 
   .onboarding-input:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
   }
 
   /* Tags input: 8px radius, same padding as input */
@@ -166,14 +166,14 @@
     min-height: 44px;
     padding: 8px 14px;
     border: 1px solid var(--color-ink-a12);
-    border-radius: 8px;
+    border-radius: var(--radius-sm-plus);
     background: var(--color-bg-primary);
     transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
   }
 
   .onboarding-tags-input:focus-within {
     border-color: var(--color-action-primary);
-    box-shadow: 0 0 0 2px rgba(178, 73, 31, 0.1);
+    box-shadow: 0 0 0 2px var(--color-action-primary-10);
   }
 
   /* Tag pill: outlined, 999px radius, Chivo 13px */
@@ -253,8 +253,8 @@
   }
 
   .onboarding-avatar-clickable:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
     border-radius: var(--radius-circle);
   }
 
@@ -325,7 +325,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(0, 0, 0, 0.4);
+    background: var(--color-overlay-scrim-40);
     opacity: 0;
     transition: opacity var(--transition-fast);
     border-radius: var(--radius-circle);
@@ -367,8 +367,8 @@
   }
 
   .onboarding-avatar-remove:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
   }
 
   /* Footer: flex-end, 24px top padding, 10px gap, 999px pill buttons */
@@ -425,7 +425,7 @@
 
   /* Toggle row: 12px radius per design */
   .onboarding-tabs ~ * .consent-row {
-    border-radius: 12px;
+    border-radius: var(--radius-md-plus);
   }
 
   /* ==========================================

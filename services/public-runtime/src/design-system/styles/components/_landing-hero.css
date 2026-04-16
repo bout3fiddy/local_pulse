@@ -76,7 +76,7 @@
     box-shadow:
       0 2px 8px var(--color-ink-a08),
       0 0 0 1px var(--color-ink-a05),
-      inset 0 1px 1px rgba(255, 255, 255, 0.7),
+      inset 0 1px 1px var(--color-highlight-70),
       inset 0 -1px 2px var(--color-ink-a05);
     transition:
       border-color var(--transition-fast),
@@ -86,9 +86,9 @@
   .hero-search-pill:focus-within {
     box-shadow:
       0 2px 8px var(--color-ink-a08),
-      0 0 0 1px rgba(178, 73, 31, 0.3),
-      0 0 0 3px rgba(178, 73, 31, 0.15),
-      inset 0 1px 1px rgba(255, 255, 255, 0.7),
+      0 0 0 1px var(--color-action-primary-30),
+      0 0 0 3px var(--color-action-primary-15),
+      inset 0 1px 1px var(--color-highlight-70),
       inset 0 -1px 2px var(--color-ink-a05);
   }
 
@@ -111,8 +111,8 @@
   }
 
   button.hero-search-icon:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
     border-radius: var(--radius-full);
   }
 
@@ -149,7 +149,7 @@
     padding: 0 20px;
     background: radial-gradient(
         90% 7% at 50% 8%,
-        rgba(255, 255, 255, 0.3) 25%,
+        var(--color-highlight-30) 25%,
         transparent 50%
       ),
       var(--gradient-action-primary-vertical);
@@ -160,8 +160,8 @@
     letter-spacing: var(--tracking-widest);
     box-shadow:
       0 2px 6px var(--color-ink-a16),
-      inset 0 1px 0 rgba(255, 255, 255, 0.2),
-      inset 0 -1px 2px rgba(0, 0, 0, 0.15);
+      inset 0 1px 0 var(--color-highlight-20),
+      inset 0 -1px 2px var(--color-shadow-a15);
     transition:
       transform var(--transition-bounce),
       box-shadow var(--transition-fast),
@@ -173,20 +173,20 @@
     filter: brightness(1.08);
     box-shadow:
       0 3px 10px var(--color-ink-a24),
-      inset 0 1px 0 rgba(255, 255, 255, 0.2),
-      inset 0 -1px 2px rgba(0, 0, 0, 0.15);
+      inset 0 1px 0 var(--color-highlight-20),
+      inset 0 -1px 2px var(--color-shadow-a15);
   }
 
   .hero-btn-explore:active {
     filter: brightness(0.92);
     box-shadow:
       0 1px 3px var(--color-ink-a12),
-      inset 0 2px 4px rgba(0, 0, 0, 0.2);
+      inset 0 2px 4px var(--color-shadow-a20);
   }
 
   .hero-btn-explore:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
   }
 
   .hero-btn-publish {
@@ -205,7 +205,7 @@
   }
 
   .hero-btn-publish:hover {
-    background: rgba(255, 255, 255, 0.9);
+    background: var(--color-highlight-90);
   }
 
   .hero-btn-publish:active {
@@ -213,8 +213,8 @@
   }
 
   .hero-btn-publish:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
   }
 
   /* ------------------------------------------

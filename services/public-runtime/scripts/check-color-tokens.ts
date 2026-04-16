@@ -1,4 +1,5 @@
 import { scanColorTokens, scanTokenDrift, type DriftViolation } from './colorTokenGuardrails';
+import { checkCriticalParity } from './criticalParity';
 
 function formatViolation(violation: DriftViolation): string {
   return `  ${violation.file}:${violation.line}:${violation.column}  [${violation.rule}]
@@ -7,8 +8,11 @@ function formatViolation(violation: DriftViolation): string {
 }
 
 async function main(): Promise<void> {
-  const { missing } = await scanColorTokens();
-  const drift = await scanTokenDrift();
+  const [{ missing }, drift, parityIssues] = await Promise.all([
+    scanColorTokens(),
+    scanTokenDrift(),
+    checkCriticalParity(),
+  ]);
 
   let failed = false;
 
@@ -39,6 +43,29 @@ async function main(): Promise<void> {
         console.error(formatViolation(violation));
       });
       console.error('');
+    }
+    failed = true;
+  }
+
+  if (parityIssues.length > 0) {
+    if (failed) console.error('');
+    console.error(
+      `Critical CSS parity: ${parityIssues.length} token(s) drift between critical.css and tokens/index.css.`,
+    );
+    console.error(
+      'Keep every token duplicated in critical.css byte-identical to its canonical definition in tokens/index.css.',
+    );
+    console.error('');
+    for (const issue of parityIssues) {
+      if (issue.kind === 'missing-in-canonical') {
+        console.error(
+          `  ${issue.token}  — critical.css has "${issue.critical}" but tokens/index.css does not define this token.`,
+        );
+      } else {
+        console.error(
+          `  ${issue.token}  — tokens/index.css: "${issue.canonical}"  !=  critical.css: "${issue.critical}"`,
+        );
+      }
     }
     failed = true;
   }

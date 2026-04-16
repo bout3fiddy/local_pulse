@@ -12,6 +12,7 @@
     "test": "vitest",
     "test:coverage": "vitest run --coverage",
     "lint:tokens": "bun run scripts/check-color-tokens.ts",
+    "tokens:json": "bun run scripts/generate-tokens-json.ts",
     "lint:ui": "bun run scripts/check-ui-guardrails.ts",
     "lint": "oxlint",
     "lint:all": "oxlint \"src/**/*.{ts,tsx}\"",

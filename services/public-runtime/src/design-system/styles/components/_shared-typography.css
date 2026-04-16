@@ -18,7 +18,7 @@
     font-family: var(--font-mono), monospace;
     font-size: 0.8125rem; /* 13px — clear step below title (14px) */
     line-height: var(--line-height-relaxed);
-    color: hsl(var(--fg-tertiary));
+    color: var(--color-fg-tertiary);
   }
 
   /* Inline field-level error text — red mono hint below inputs,
@@ -27,7 +27,7 @@
     margin-top: 0.25rem; /* mt-1 */
     font-family: var(--font-mono), monospace;
     font-size: 0.75rem; /* text-xs */
-    color: hsl(var(--accent-red));
+    color: var(--color-accent-red);
   }
 
   /* Form field label — primary mono label above inputs,
@@ -37,7 +37,7 @@
     font-family: var(--font-mono), monospace;
     font-size: 0.875rem; /* text-sm */
     font-weight: var(--font-weight-medium); /* font-medium */
-    color: hsl(var(--fg-primary));
+    color: var(--color-fg-primary);
     margin-bottom: 0.25rem; /* mb-1 */
   }
 }

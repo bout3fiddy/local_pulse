@@ -38,8 +38,8 @@
   }
 
   .poster-card:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
   }
 
   .poster-card:hover .poster-card-img,
@@ -283,11 +283,11 @@
 
   .like-button-heart {
     transform-origin: center;
-    transition: transform 0.2s var(--ease-spring);
+    transition: transform var(--duration-normal) var(--ease-spring);
   }
 
   .like-button-heart--pop {
-    animation: heart-pop 260ms var(--ease-spring);
+    animation: heart-pop var(--duration-snappy) var(--ease-spring);
   }
 
   /* ------------------------------------------
@@ -338,7 +338,7 @@
     background: var(--color-action-primary);
     color: var(--color-bg-primary);
     cursor: pointer;
-    box-shadow: 0 1px 3px var(--color-ink-a12);
+    box-shadow: var(--shadow-flat-sm);
     transition:
       transform var(--transition-bounce),
       box-shadow var(--transition-fast),
@@ -354,7 +354,7 @@
 
   .poster-grid-show-more-btn:active {
     transform: translateY(1px);
-    box-shadow: 0 1px 2px var(--color-ink-a08);
+    box-shadow: var(--shadow-flat-xs);
   }
 
   .poster-grid-sentinel {

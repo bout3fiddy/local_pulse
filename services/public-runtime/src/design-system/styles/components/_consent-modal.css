@@ -38,8 +38,8 @@
   }
 
   .consent-delete-btn:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
   }
 
   /* ==========================================
@@ -104,7 +104,7 @@
     background: var(--color-border-hover);
     cursor: pointer;
     padding: 2px;
-    box-shadow: inset 0 1px 3px var(--color-ink-a16), inset 0 -1px 0 rgba(255, 255, 255, 0.3);
+    box-shadow: inset 0 1px 3px var(--color-ink-a16), inset 0 -1px 0 var(--color-highlight-30);
     transition: background var(--transition-normal);
   }
 
@@ -118,7 +118,7 @@
     height: 20px;
     border-radius: var(--radius-full);
     background: white;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 1px 3px var(--color-shadow-a25);
     transition: transform var(--transition-normal);
     transform: translateX(0);
   }
@@ -128,8 +128,8 @@
   }
 
   .consent-toggle:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
   }
 
   .consent-row input[type='radio'] {
@@ -142,8 +142,8 @@
   }
 
   .consent-row input[type='radio']:focus-visible {
-    outline: 2px solid var(--color-focus-ring);
-    outline-offset: 2px;
+    outline: var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
   }
 
   .consent-options {

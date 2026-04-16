@@ -6,8 +6,8 @@
     color: white;
     box-shadow:
       var(--btn-shadow-rest),
-      inset 0 1px 0 rgba(255, 255, 255, 0.15),
-      inset 0 -1px 2px rgba(0, 0, 0, 0.12);
+      inset 0 1px 0 var(--color-highlight-15),
+      inset 0 -1px 2px var(--color-shadow-a12);
   }
 
   .skeuo-btn-primary:hover {
@@ -19,6 +19,6 @@
   .skeuo-btn-primary:active {
     box-shadow:
       var(--btn-shadow-active),
-      inset 0 2px 4px rgba(0, 0, 0, 0.2);
+      inset 0 2px 4px var(--color-shadow-a20);
   }
 }
