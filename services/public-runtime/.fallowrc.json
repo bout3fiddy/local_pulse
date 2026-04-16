@@ -2,9 +2,9 @@
   "entry": [
     "src/index.tsx",
     "public/sw.js",
-    "src/styles/critical-inline.css",
+    "src/design-system/tokens/critical.css",
     "src/test/setup.ts",
-    "src/components/solidui/**"
+    "src/design-system/primitives/**"
   ],
   "ignorePatterns": [
     "src/test-utils/**"

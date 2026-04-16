@@ -1,6 +1,6 @@
 import { Show, type Accessor } from 'solid-js';
 import ContentEditableField from '@/components/editors/ContentEditableField';
-import TodayBadge from '@/components/ui/TodayBadge';
+import TodayBadge from '@/design-system/primitives/TodayBadge';
 import { renderInlineMarkdown } from '../richText';
 
 interface EventPageDescriptionFieldProps {

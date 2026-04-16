@@ -12,11 +12,11 @@ import type { JSX } from 'solid-js';
 // ---------------------------------------------------------------------------
 // Shared mocks
 // ---------------------------------------------------------------------------
-vi.mock('@/components/ui/ModalShell', () => ({
+vi.mock('@/design-system/primitives/ModalShell', () => ({
   default: (props: { children: JSX.Element }) => <div data-testid="modal-shell">{props.children}</div>,
 }));
 
-vi.mock('@/components/ui/modalPrimitives', () => ({
+vi.mock('@/design-system/primitives/modalPrimitives', () => ({
   buildModalSurfaceClass: () => 'mock-surface',
 }));
 

@@ -12,10 +12,13 @@ const { buildCalendarEventData, openCalendar } = vi.hoisted(() => ({
   openCalendar: vi.fn(),
 }));
 
-vi.mock('@/components/ui', () => ({
+vi.mock('@/design-system/primitives/ModalShell', () => ({
+  default: MockModalShell,
+}));
+
+vi.mock('@/design-system/primitives/modalPrimitives', () => ({
   MODAL_SURFACE_MD_WARM: 'modal-surface-md modal-surface--warm',
   ModalHeader: MockModalHeader,
-  ModalShell: MockModalShell,
 }));
 
 vi.mock('@/utils/calendar', () => ({

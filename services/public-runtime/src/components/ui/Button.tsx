@@ -1,7 +1,7 @@
 import { Show, type JSX, splitProps } from 'solid-js';
-import { Button as SolidButton } from '@design-system/components/solidui/button';
-import { cn } from '../../lib/solidui-utils';
-import Spinner from './Spinner';
+import { Button as SolidButton } from '@/design-system/primitives/Button';
+import { cn } from '@/design-system/lib/cn';
+import Spinner from '@/design-system/primitives/Spinner';
 import { FLOATING_ICON_BUTTON_CLASS } from './buttonStyles';
 
 type ButtonVariant =

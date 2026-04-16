@@ -1,5 +1,5 @@
 import { Show } from 'solid-js';
-import ModalShell from '@/components/ui/ModalShell';
+import ModalShell from '@/design-system/primitives/ModalShell';
 import { useAvatarCrop } from '@/hooks/useAvatarCrop';
 
 type AvatarCropState = ReturnType<typeof useAvatarCrop>;

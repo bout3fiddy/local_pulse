@@ -1,8 +1,8 @@
 import { Dialog } from '@kobalte/core/dialog';
 import { Show } from 'solid-js';
 import Button from './Button';
-import ModalShell from './ModalShell';
-import { MODAL_SIZE_CLASS, MODAL_SURFACE_BASE_CLASS } from './modalPrimitives';
+import ModalShell from '@/design-system/primitives/ModalShell';
+import { MODAL_SIZE_CLASS, MODAL_SURFACE_BASE_CLASS } from '@/design-system/primitives/modalPrimitives';
 
 interface ConfirmDialogProps {
   open: boolean;

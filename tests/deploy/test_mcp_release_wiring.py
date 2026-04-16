@@ -98,7 +98,9 @@ def test_frontend_image_includes_ingestion_and_mcp_packages() -> None:
 
     assert "WORKDIR /app" in dockerfile
     assert "useradd --create-home --shell /bin/bash --uid 1000 appuser" in dockerfile
-    assert "COPY libs/web/design-system/ ../../libs/web/design-system/" in dockerfile
+    # Design-system now lives inside services/public-runtime/src/ and is copied
+    # as part of the service tree — no separate libs/ COPY.
+    assert "COPY services/public-runtime/ ./" in dockerfile
     assert "COPY src/local_pulse/ ./src/local_pulse/" in dockerfile
 
 
@@ -108,7 +110,6 @@ def test_frontend_image_derives_stable_build_id_from_frontend_inputs() -> None:
 
     assert "ARG FRONTEND_BUILD_ID" in dockerfile
     assert 'find src public -type f -print0' in dockerfile
-    assert 'find ../../libs/web/design-system -type f -print0' in dockerfile
     assert 'sha256sum | sha256sum' in dockerfile
     assert 'FRONTEND_BUILD_ID="${FRONTEND_BUILD_ID}" bun run build' in dockerfile
     assert "process.env.FRONTEND_BUILD_ID ??" in vite_config

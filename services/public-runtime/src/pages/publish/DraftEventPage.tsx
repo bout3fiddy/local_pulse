@@ -7,7 +7,7 @@ import {
 import { useNavigate } from '@solidjs/router';
 import { Header, Footer } from '@/components/layout';
 import AuthGuard from '@/components/publish/AuthGuard';
-import DateBadge from '@/components/ui/DateBadge';
+import DateBadge from '@/design-system/primitives/DateBadge';
 import EditableEmbed from '@/components/ui/EditableEmbed';
 import MediaLightbox from '@/components/ui/MediaLightbox';
 import { resolveToEmbedUrl } from '@/lib/embeds';

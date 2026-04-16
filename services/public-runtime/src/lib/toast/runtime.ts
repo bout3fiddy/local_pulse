@@ -1,5 +1,5 @@
-import { showToast } from '@design-system/components/solidui/toast';
-import { toSolidToastVariant, type ToastType } from './variants';
+import { showToast } from '@/design-system/primitives/Toast';
+import { toSolidToastVariant, type ToastType } from '@/design-system/lib/toast/variants';
 
 export interface ToastOptions {
   duration?: number;

@@ -1,4 +1,4 @@
-import { ErrorMessage } from '@/components/ui';
+import ErrorMessage from '@/design-system/primitives/ErrorMessage';
 
 /**
  * Shared "editing an event — save or cancel" action row.

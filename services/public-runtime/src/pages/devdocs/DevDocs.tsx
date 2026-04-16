@@ -11,8 +11,8 @@ import {
   Show,
 } from "solid-js";
 import { useAuth } from "@/stores/auth";
-import { Button } from "@design-system/components/solidui/button";
-import ModalShell from "@/components/ui/ModalShell";
+import { Button } from "@/design-system/primitives/Button";
+import ModalShell from "@/design-system/primitives/ModalShell";
 import { Header, Footer } from "@/components/layout";
 import {
   buildAgentReference,

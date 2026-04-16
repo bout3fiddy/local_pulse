@@ -1,7 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import solidPlugin from 'vite-plugin-solid';
 import { resolve } from 'path';
-import { designSystemRoot } from './designSystemRoot';
 
 export default defineConfig({
   mode: 'development',
@@ -59,10 +58,6 @@ export default defineConfig({
     conditions: ['development', 'browser'],
     alias: [
       { find: /^@\//, replacement: `${resolve(__dirname, 'src')}/` },
-      {
-        find: /^@design-system\/(.*)$/,
-        replacement: `${designSystemRoot}/$1`,
-      },
       {
         find: /^@localpulse\/cli\/(.*)$/,
         replacement: `${resolve(__dirname, '../../packages/lp-cli/src')}/$1`,

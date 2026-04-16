@@ -2,7 +2,7 @@ import { Show, type Component } from 'solid-js';
 import { SearchIcon, XIcon } from '@/components/icons';
 import EventFilterTabs, { type EventTypeTab, type FilterTab } from '@/components/EventFilterTabs';
 import SearchInputField from '@/components/ui/SearchInputField';
-import { useMobile } from '@/hooks/useMobile';
+import { useMobile } from '@/design-system/hooks/useMobile';
 import { SEARCH_PLACEHOLDER, SEARCH_PLACEHOLDER_MOBILE } from './searchConstants';
 
 export interface LandingFilterBarSearchModel {

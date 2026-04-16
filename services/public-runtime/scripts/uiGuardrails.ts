@@ -1,11 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { pathExists, toPosixRelativePath, walkFiles } from './fsUtils';
-import {
-  FRONTEND_SOURCE_DIR,
-  PROJECT_ROOT,
-  SHARED_DESIGN_SYSTEM_STYLES_DIR,
-} from './scriptPaths';
+import { FRONTEND_SOURCE_DIR, PROJECT_ROOT } from './scriptPaths';
 
 const CSS_EXTENSIONS = new Set(['.css']);
 const CODE_EXTENSIONS = new Set(['.ts', '.tsx']);
@@ -13,7 +9,7 @@ const TEST_FILE_REGEX = /\.test\.(ts|tsx)$/;
 const DIALOG_IMPORT = '@kobalte/core/dialog';
 
 const ALLOWED_DIALOG_IMPORTS = new Set([
-  'components/ui/ModalShell.tsx',
+  'design-system/primitives/ModalShell.tsx',
   'components/ui/ConfirmDialog.tsx',
   'components/UploadModal/UploadModalHeader.tsx',
 ]);
@@ -47,7 +43,6 @@ export type UiGuardrailIssues = {
 type UiGuardrailConfig = {
   projectRoot: string;
   sourceDir: string;
-  sharedStylesDir: string;
 };
 
 function findImportantLines(content: string): number[] {
@@ -93,11 +88,9 @@ export async function scanUiGuardrails(
 ): Promise<UiGuardrailIssues> {
   const projectRoot = config.projectRoot ?? PROJECT_ROOT;
   const sourceDir = config.sourceDir ?? FRONTEND_SOURCE_DIR;
-  const sharedStylesDir = config.sharedStylesDir ?? SHARED_DESIGN_SYSTEM_STYLES_DIR;
-  const cssFiles = (
-    await Promise.all([walkFiles(sourceDir), walkFiles(sharedStylesDir)])
-  ).flat();
-  const codeFiles = await walkFiles(sourceDir);
+  const allFiles = await walkFiles(sourceDir);
+  const cssFiles = allFiles;
+  const codeFiles = allFiles;
 
   const importantIssues: string[] = [];
   const dialogIssues: string[] = [];

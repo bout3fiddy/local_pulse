@@ -21,7 +21,7 @@ import {
   type CliTokenRecord,
 } from "@/lib/api/mcp";
 import { ApiError } from "@/lib/api/client";
-import { showToast } from "@design-system/components/solidui/toast";
+import { showToast } from "@/design-system/primitives/Toast";
 import { showErrorWithFallback } from "@/lib/toast/showErrorWithFallback";
 
 const CLI_TOKEN_LOCAL_STORAGE_KEY = "lp_cli_token_value";

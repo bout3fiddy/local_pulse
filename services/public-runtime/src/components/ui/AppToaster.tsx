@@ -1,4 +1,4 @@
-import { Toaster } from '@design-system/components/solidui/toast';
+import { Toaster } from '@/design-system/primitives/Toast';
 
 function AppToaster() {
   return <Toaster class="mcp-toast-layer" />;

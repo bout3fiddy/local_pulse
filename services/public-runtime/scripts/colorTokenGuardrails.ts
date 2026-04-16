@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { walkFiles } from './fsUtils';
-import { FRONTEND_SOURCE_DIR, SHARED_DESIGN_SYSTEM_STYLES_DIR } from './scriptPaths';
+import { FRONTEND_SOURCE_DIR } from './scriptPaths';
 
 const SCAN_EXTENSIONS = new Set(['.css', '.ts', '.tsx', '.js', '.jsx']);
 const COLOR_USAGE_REGEX = /var\((--color-[a-z0-9-]+)(?:\s*,[^)]*)?\)/gi;
@@ -30,7 +30,7 @@ function extractMatches(regex: RegExp, text: string): string[] {
 export async function scanColorTokens(
   config: Partial<ColorTokenScanConfig> = {},
 ): Promise<ColorTokenScanResult> {
-  const roots = config.roots ?? [FRONTEND_SOURCE_DIR, SHARED_DESIGN_SYSTEM_STYLES_DIR];
+  const roots = config.roots ?? [FRONTEND_SOURCE_DIR];
   const files = (await Promise.all(roots.map((root) => walkFiles(root)))).flat();
 
   const defined = new Set<string>();

@@ -1,6 +1,8 @@
 import { For, Show, createEffect, createSignal, on } from 'solid-js';
-import { Button, ErrorMessage, ModalShell } from '@/components/ui';
-import { buildModalSurfaceClass } from '@/components/ui/modalPrimitives';
+import { Button } from '@/components/ui';
+import ErrorMessage from '@/design-system/primitives/ErrorMessage';
+import ModalShell from '@/design-system/primitives/ModalShell';
+import { buildModalSurfaceClass } from '@/design-system/primitives/modalPrimitives';
 import AvatarCropModal from '@/components/onboarding/AvatarCropModal';
 import AvatarPicker from '@/components/onboarding/AvatarPicker';
 import { MAX_CITIES, MIN_CITIES } from '@/constants/onboarding';

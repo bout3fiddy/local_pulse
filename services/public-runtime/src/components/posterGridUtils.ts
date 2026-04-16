@@ -1,4 +1,4 @@
-import { MOBILE_BREAKPOINT } from '@/hooks/useMobile';
+import { MOBILE_BREAKPOINT } from '@/design-system/hooks/useMobile';
 
 const DEFAULT_MAX_ROWS_PER_PAGE = 3;
 const MOBILE_PORTRAIT_MAX_ROWS_PER_PAGE = 10;

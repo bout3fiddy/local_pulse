@@ -1,8 +1,8 @@
 import { Show } from 'solid-js';
 import AuthPanel from '@/components/AuthPanel';
-import { useMobile } from '@/hooks/useMobile';
-import ModalShell from '@/components/ui/ModalShell';
-import { buildModalSurfaceClass } from '@/components/ui/modalPrimitives';
+import { useMobile } from '@/design-system/hooks/useMobile';
+import ModalShell from '@/design-system/primitives/ModalShell';
+import { buildModalSurfaceClass } from '@/design-system/primitives/modalPrimitives';
 
 interface AuthModalProps {
   open: boolean;

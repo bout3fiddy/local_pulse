@@ -4,7 +4,7 @@
  * (inside `CodeSnippet`) and `../DevDocs.tsx`.
  */
 
-import { showToast } from "@design-system/components/solidui/toast";
+import { showToast } from "@/design-system/primitives/Toast";
 
 import { copyWithToast } from "@/lib/clipboard/copyWithToast";
 

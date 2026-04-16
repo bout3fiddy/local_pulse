@@ -1,0 +1,19 @@
+@layer components {
+  /**
+   * Shared filter-chip tokens consumed by three tracks:
+   *   - `.event-filter-tabs`        (_filter-chip-track.css)
+   *   - `.city-context-track`       (_city-context-chips.css)
+   *   - `.search-intent-chips`      (_search-intent-chips.css)
+   *
+   * Only tokens that are genuinely identical across all three live here.
+   * Per-track variants (chip height, inline padding) stay local because they
+   * are intentional visual differences — compact app filters vs. more padded
+   * search/city chips.
+   */
+  :root {
+    --event-filter-indicator-motion-duration: 280ms;
+    --event-filter-indicator-motion-easing: var(--ease-spring);
+    --event-filter-active-fallback-bg: var(--color-action-primary);
+    --event-filter-active-fallback-fg: white;
+  }
+}

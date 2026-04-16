@@ -4,7 +4,8 @@ import { createEventPath, createEventSlug, getEventAccentColor, formatEventType 
 import { isActivationKey, isInteractiveElement } from '@/utils/keyboard';
 import { createTodayStatus } from '@/hooks/createTodayStatus';
 import PosterImage from '@/components/PosterImage';
-import { DateBadge, TodayBadge } from '@/components/ui';
+import DateBadge from '@/design-system/primitives/DateBadge';
+import TodayBadge from '@/design-system/primitives/TodayBadge';
 import type { ExpansionOpenOptions } from '@/types/expansion';
 
 interface PosterCardProps {

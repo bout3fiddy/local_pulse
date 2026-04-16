@@ -1,8 +1,6 @@
 import { For, type JSX } from 'solid-js';
-import {
-  MODAL_SURFACE_MD_WARM,
-  ModalShell,
-} from '@/components/ui';
+import ModalShell from '@/design-system/primitives/ModalShell';
+import { MODAL_SURFACE_MD_WARM } from '@/design-system/primitives/modalPrimitives';
 import {
   CALENDAR_MODAL_COPY,
   CALENDAR_OPTIONS,

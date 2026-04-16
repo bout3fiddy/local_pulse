@@ -1,6 +1,6 @@
 import { Show } from 'solid-js';
 import { A } from '@solidjs/router';
-import { ErrorMessage } from '@/components/ui';
+import ErrorMessage from '@/design-system/primitives/ErrorMessage';
 import { useAuth, isAuthBypassed } from '@/stores/auth';
 import MockHankoAuth from '@/components/MockHankoAuth';
 

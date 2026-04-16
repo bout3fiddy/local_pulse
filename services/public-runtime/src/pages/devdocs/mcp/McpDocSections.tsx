@@ -15,13 +15,13 @@ import {
 import {
   Callout,
   CalloutContent,
-} from "@design-system/components/solidui/callout";
+} from "@/design-system/primitives/Callout";
 import {
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
-} from "@design-system/components/solidui/tabs";
+} from "@/design-system/primitives/Tabs";
 import {
   ERROR_POINTS,
   FAQ_ACCORDION_ITEMS,

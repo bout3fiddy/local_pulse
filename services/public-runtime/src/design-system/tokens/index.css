@@ -1,0 +1,303 @@
+@layer base {
+  :root {
+    --background: 30 100% 98%;
+    --foreground: 0 0% 0%;
+
+    --muted: 30 24% 94%;
+    --muted-foreground: 0 0% 25%;
+
+    --popover: 30 100% 98%;
+    --popover-foreground: 0 0% 0%;
+
+    --border: 30 12% 83%;
+    --input: 30 12% 83%;
+
+    --card: 30 100% 98%;
+    --card-foreground: 0 0% 0%;
+
+    --primary: 210 63% 47%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 30 24% 94%;
+    --secondary-foreground: 0 0% 15%;
+
+    --accent: 193 87% 39%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 76% 43%;
+    --destructive-foreground: 0 0% 100%;
+
+    --info: 193 87% 96%;
+    --info-foreground: 193 87% 32%;
+
+    --success: 123 41% 92%;
+    --success-foreground: 123 41% 31%;
+
+    --warning: 38 92% 92%;
+    --warning-foreground: 38 92% 34%;
+
+    --error: 0 76% 94%;
+    --error-foreground: 0 76% 43%;
+
+    --ring: 210 63% 47%;
+
+    --radius: 0;
+
+    --sidebar-background: 30 24% 94%;
+    --sidebar-foreground: 0 0% 15%;
+    --sidebar-primary: 210 63% 47%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 30 15% 90%;
+    --sidebar-accent-foreground: 0 0% 0%;
+    --sidebar-border: 30 12% 83%;
+    --sidebar-ring: 210 63% 47%;
+  }
+}
+
+@theme {
+  /* ============================================
+     COLOR SYSTEM - LIGHT MODE (Warm Editorial)
+     ============================================ */
+
+  /* Background colors */
+  --color-bg-primary: #fffaf5;
+  --color-bg-secondary: #f5efe7;
+  --color-bg-tertiary: #ebe6e1;
+  --color-bg-disabled: #e5eaea;
+
+  /* Foreground colors */
+  --color-fg-primary: #000000;
+  --color-fg-secondary: #262626;
+  --color-fg-tertiary: #404040;
+  --color-fg-disabled: #a8a29e;
+
+  /* Primary accent: Blue */
+  --color-accent-primary: #2c75c3;
+  --color-accent-blue: #2c75c3;
+  --color-accent-blue-hover: #1a5fa8;
+  --color-accent-blue-active: #0d4a8d;
+  --color-accent-blue-10: color-mix(in srgb, var(--color-accent-blue) 10%, transparent);
+  --color-accent-blue-20: color-mix(in srgb, var(--color-accent-blue) 20%, transparent);
+
+  /* Secondary accent: Cyan */
+  --color-accent-cyan: #0d98ba;
+  --color-accent-cyan-hover: #0a7a95;
+  --color-accent-cyan-active: #086278;
+  --color-accent-cyan-disabled: #a8d4de;
+  --color-accent-cyan-text: #0a7a95;
+  --color-accent-cyan-10: rgba(13, 152, 186, 0.1);
+  --color-accent-cyan-20: rgba(13, 152, 186, 0.2);
+
+  /* Semantic: Red (Error/Destructive) */
+  --color-accent-red: #c2182b;
+  --color-accent-red-hover: #a01523;
+  --color-accent-red-active: #7e101b;
+  --color-accent-red-disabled: #e8b0b6;
+  --color-accent-red-text: #a01523;
+  --color-accent-red-10: rgba(194, 24, 43, 0.1);
+
+  /* Semantic: Green (Success) */
+  --color-accent-green: #337b35;
+  --color-accent-green-hover: #2a6429;
+  --color-accent-green-active: #224f21;
+  --color-accent-green-text: #2a6429;
+  --color-accent-green-10: rgba(51, 123, 53, 0.1);
+
+  /* Functional accents (avoid color-named tokens for semantic roles) */
+  --color-label-accent: #8b6914;
+  --color-badge-attention-bg: rgba(200, 137, 26, 0.2);
+  --color-badge-attention-text: #8b6914;
+
+  /* Semantic: Warning/Info */
+  --color-warning: #d97706;
+  --color-warning-10: rgba(217, 119, 6, 0.1);
+  --color-info: #0d98ba;
+  --color-info-10: rgba(13, 152, 186, 0.1);
+  --color-error: var(--color-accent-red);
+  --color-error-10: var(--color-accent-red-10);
+
+  /* Borders */
+  --color-border: #d8cfc2;
+  --color-border-hover: #c8bfb2;
+
+  /* Tag/Badge palette */
+  --color-tag-blue: #2c75c3;
+  --color-tag-blue-bg: rgba(44, 117, 195, 0.12);
+  --color-tag-red: #c2182b;
+  --color-tag-red-bg: rgba(194, 24, 43, 0.12);
+  --color-tag-green: #337b35;
+  --color-tag-green-bg: rgba(51, 123, 53, 0.12);
+  --color-tag-amber: #d97706;
+  --color-tag-amber-bg: rgba(217, 119, 6, 0.12);
+  --color-tag-teal: #0f766e;
+  --color-tag-teal-bg: rgba(15, 118, 110, 0.12);
+
+  /* Dynamic palette (for event types, tags) */
+  --color-palette-blue: #2c75c3;
+  --color-palette-cyan: #0d98ba;
+  --color-palette-red: #c2182b;
+  --color-palette-green: #337b35;
+  --color-palette-amber: #d97706;
+  --color-palette-teal: #0f766e;
+  --color-palette-orange: #f97316;
+  --color-palette-rose: #f43f5e;
+  --color-palette-pink: #ec4899;
+  --color-palette-sky: #0ea5e9;
+  --color-palette-lime: #84cc16;
+  --color-palette-violet: #8b5cf6;
+  --color-palette-indigo: #6366f1;
+  --color-palette-emerald: #10b981;
+  --color-palette-fuchsia: #d946ef;
+
+  /* Input states */
+  --color-input-bg: #ffffff;
+  --color-input-border: #d8cfc2;
+  --color-input-border-hover: #c8bfb2;
+  --color-input-border-focus: #0d98ba;
+  --color-input-border-error: #c2182b;
+
+  /* Focus */
+  --color-focus-ring: #0d98ba;
+
+  /* Scrollbar */
+  --color-scrollbar-thumb: #2c75c3;
+  --color-scrollbar-thumb-hover: #1a5fa8;
+  --color-scrollbar-track: var(--color-bg-tertiary);
+
+  /* ============================================
+     TYPOGRAPHY
+     ============================================ */
+  --font-family-mono: 'Geist Mono', monospace;
+  --font-mono: 'Geist Mono', monospace;
+  --font-sans: 'Chivo', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-serif: 'Chivo', Georgia, 'Times New Roman', serif;
+  --font-logo: 'Chivo', Georgia, serif;
+
+  /* ============================================
+     HERO TOKENS
+     ============================================ */
+  --color-hero-bg: #1f1814;
+  --color-hero-bg-hover: #0f0a08;
+  --color-action-primary: #b2491f;
+  --color-action-primary-hover: #993006;
+  --color-action-primary-active: #7f1600;
+  --color-action-primary-inverse: #ffffff;
+  --color-action-primary-10: rgba(178, 73, 31, 0.1);
+  --color-link-primary: var(--color-action-primary);
+  --color-link-primary-hover: var(--color-action-primary-hover);
+  --color-control-accent: var(--color-accent-cyan);
+  --color-control-accent-hover: var(--color-accent-cyan-hover);
+  --color-control-accent-20: var(--color-accent-cyan-20);
+
+  /* ============================================
+     SHADOWS (Soft Editorial)
+     ============================================ */
+  --shadow-soft-sm: 0 2px 6px rgba(43, 42, 40, 0.08);
+  --shadow-soft-md: 0 8px 20px rgba(43, 42, 40, 0.1);
+  --shadow-soft-lg: 0 12px 28px rgba(43, 42, 40, 0.12);
+  --shadow-soft-inset: inset 0 2px 4px rgba(43, 42, 40, 0.06);
+
+  /* ============================================
+     DEPTH SYSTEM (Multi-Layer Shadows)
+     ============================================ */
+  /* Individual shadow layers */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-sm: 0 2px 4px rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 4px 8px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 8px 16px rgba(0, 0, 0, 0.1);
+  --shadow-xl: 0 16px 32px rgba(0, 0, 0, 0.1);
+  --shadow-2xl: 0 32px 64px rgba(0, 0, 0, 0.12);
+
+  /* Inner highlights/shadows */
+  --highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  --highlight-top-strong: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  --inset-sm: inset 0 1px 2px rgba(0, 0, 0, 0.08);
+  --inset-md: inset 0 2px 4px rgba(0, 0, 0, 0.1);
+
+  /* Composite shadows for buttons */
+  --btn-shadow-rest: 0 1px 2px rgba(0, 0, 0, 0.05), 0 2px 4px rgba(0, 0, 0, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25), inset 0 -1px 1px rgba(0, 0, 0, 0.06);
+  --btn-shadow-hover: 0 2px 4px rgba(0, 0, 0, 0.06), 0 4px 8px rgba(0, 0, 0, 0.08),
+    0 8px 16px rgba(0, 0, 0, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  --btn-shadow-active: 0 1px 2px rgba(0, 0, 0, 0.08),
+    inset 0 1px 2px rgba(0, 0, 0, 0.10), inset 0 2px 4px rgba(0, 0, 0, 0.06);
+
+  /* Input shadows (recessed) */
+  --input-shadow: var(--skeuo-field-well);
+
+  /* Card shadows - hover uses softer, more diffuse shadows to avoid clipping */
+  --card-shadow-rest: 0 1px 2px rgba(0, 0, 0, 0.05), 0 2px 4px rgba(0, 0, 0, 0.06),
+    0 4px 8px rgba(0, 0, 0, 0.08);
+  --card-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.08),
+    0 12px 48px rgba(0, 0, 0, 0.06);
+
+  /* Modal shadows */
+  --modal-shadow: 0 0 0 1px rgba(0, 0, 0, 0.03), 0 2px 4px rgba(0, 0, 0, 0.04),
+    0 8px 16px rgba(0, 0, 0, 0.06), 0 24px 48px rgba(0, 0, 0, 0.08), 0 48px 96px rgba(0, 0, 0, 0.06);
+
+  /* Skeuomorphic materiality tokens — print-shop editorial */
+  --skeuo-frame-inner: inset 0 1px 2px rgba(31, 24, 20, 0.06);
+  --skeuo-frame-inner-hover: inset 0 2px 4px rgba(31, 24, 20, 0.10);
+  --skeuo-text-emboss: 0 1px 0 rgba(255, 255, 255, 0.5);
+  --skeuo-convex-surface: linear-gradient(to bottom, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0) 40%, rgba(31, 24, 20, 0.03) 100%);
+  --skeuo-modal-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+
+  /* Paper edge light for floating panels — overhead light catches the top edge of a card lifted off the desk */
+  --skeuo-panel-rim: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  /* Recessed input well — letterpress impression for input fields */
+  --skeuo-field-well: inset 0 2px 4px rgba(31, 24, 20, 0.06), inset 0 -1px 0 rgba(255, 255, 255, 0.6);
+  --skeuo-field-well-focus: inset 0 2px 4px rgba(31, 24, 20, 0.10), inset 0 -1px 0 rgba(255, 255, 255, 0.4);
+  /* Dome highlight for CTA buttons — light catching the top of a raised surface */
+  --skeuo-dome-highlight: radial-gradient(90% 6% at 50% 8%, rgba(255, 255, 255, 0.25) 0%, transparent 45%);
+
+  /* Modal/Overlay */
+  --color-modal-backdrop: rgba(255, 248, 240, 0.6);
+  --modal-backdrop-blur: 8px;
+
+  /* ============================================
+     TRANSITIONS
+     ============================================ */
+  --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring: cubic-bezier(0.34, 1.3, 0.64, 1);
+  --ease-in-out-smooth: cubic-bezier(0.455, 0.03, 0.515, 0.955);
+
+  /* Duration tokens */
+  --duration-fast: 150ms;
+  --duration-normal: 200ms;
+  --duration-slow: 300ms;
+
+  /* Composite transitions */
+  --transition-fast: 150ms ease;
+  --transition-normal: 200ms ease;
+  --transition-bounce: 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  --transition-spring: 220ms var(--ease-spring);
+
+  /* ============================================
+     Z-INDEX SCALE
+     ============================================ */
+  --z-dropdown: 50;
+  --z-sticky: 100;
+  --z-modal: 9000;
+  --z-modal-nested: 9100; /* For dialogs that appear on top of modals (e.g., ConfirmDialog) */
+  --z-toast: 9999;
+
+  /* ============================================
+     COMPONENT TOKENS
+     ============================================ */
+  --aspect-poster: 2 / 3;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-default: 10px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+  --masonry-gap: 12px;
+  --masonry-row-height: 8px;
+  --masonry-column-min: 220px;
+  --masonry-column-max: 320px;
+  --hero-min-height-desktop: 36vh;
+  --hero-min-height-mobile: 36vh;
+  --hero-padding: clamp(32px, 4vw, 56px);
+  --hero-content-max-width: 820px;
+  --hero-search-height: 44px;
+}
