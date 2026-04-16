@@ -275,7 +275,16 @@ function auditSingleEntity(
   label: string,
   findings: AuditFinding[],
 ): void {
-  if (!entity.description?.trim()) {
+  const hasNoDescription = !entity.description?.trim();
+  const hasNoLinks = !entity.links || entity.links.length === 0;
+  // When an entity has neither a description nor any links,
+  // `auditUnderlinkedEntities` emits a single stronger finding on
+  // `entities[i]` covering both gaps. Skip the per-field findings in
+  // that case so a single issue doesn't produce three redundant
+  // findings (description + links + combined).
+  const bothMissing = hasNoDescription && hasNoLinks;
+
+  if (hasNoDescription && !bothMissing) {
     findings.push(
       finding(
         `entities[${index}].description`,
@@ -295,7 +304,7 @@ function auditSingleEntity(
     );
   }
 
-  if (!entity.links || entity.links.length === 0) {
+  if (hasNoLinks && !bothMissing) {
     findings.push(
       finding(
         `entities[${index}].links`,

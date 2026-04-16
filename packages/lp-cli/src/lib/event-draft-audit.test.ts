@@ -190,13 +190,6 @@ describe("auditEventDraftData", () => {
   });
 
   // Entity quality
-  it("warns when entity has no description", () => {
-    const result = auditEventDraftData(payloadWith({
-      entities: [{ name: "DJ Test", entity_type: "artist" }],
-    }));
-    expect(result.findings.some((f) => f.field === "entities[0].description")).toBe(true);
-  });
-
   it("warns when entity has no event_role", () => {
     const result = auditEventDraftData(payloadWith({
       entities: [{ name: "DJ Test", entity_type: "artist" }],
@@ -204,11 +197,51 @@ describe("auditEventDraftData", () => {
     expect(result.findings.some((f) => f.field === "entities[0].event_role")).toBe(true);
   });
 
-  it("warns when entity has no links", () => {
+  it("warns on entities[0].description when only description is missing", () => {
+    // With links present, the combined `entities[0]` finding does not fire
+    // so the individual description finding is the signal the user sees.
     const result = auditEventDraftData(payloadWith({
-      entities: [{ name: "DJ Test", entity_type: "artist" }],
+      entities: [{
+        name: "DJ Test",
+        entity_type: "artist",
+        event_role: "headliner",
+        links: [{ type: "instagram", url: "https://instagram.com/dj_test" }],
+      }],
+    }));
+    expect(result.findings.some((f) => f.field === "entities[0].description")).toBe(true);
+  });
+
+  it("warns on entities[0].links when only links are missing", () => {
+    const result = auditEventDraftData(payloadWith({
+      entities: [{
+        name: "DJ Test",
+        entity_type: "artist",
+        event_role: "headliner",
+        description: "A touring DJ.",
+      }],
     }));
     expect(result.findings.some((f) => f.field === "entities[0].links")).toBe(true);
+  });
+
+  it("emits a single combined finding when an entity has neither description nor links", () => {
+    // Regression: the per-field findings (`entities[i].description`,
+    // `entities[i].links`) used to fire alongside the combined
+    // `entities[i]` finding, so one under-linked entity produced three
+    // findings. Suppress the per-field ones when both are missing so
+    // the stronger combined finding stands alone.
+    const result = auditEventDraftData(payloadWith({
+      entities: [{
+        name: "DJ Test",
+        entity_type: "artist",
+        event_role: "headliner",
+      }],
+    }));
+    const entityFindings = result.findings.filter((f) =>
+      f.field.startsWith("entities["),
+    );
+    // event_role is set, so the only entity finding should be the
+    // combined one — no stray description/links per-field findings.
+    expect(entityFindings.map((f) => f.field)).toEqual(["entities[0]"]);
   });
 
   it("does not warn when entity has at least one link", () => {
