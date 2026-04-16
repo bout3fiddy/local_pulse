@@ -71,7 +71,10 @@ export function formatSummaryCard(
         : ""),
   );
   lines.push(
-    `  Entities:   ${card.entities.count} (${card.entities.with_links}/${card.entities.count} have links)`,
+    `  Entities:   ${card.entities.count}` +
+      (card.entities.count > 0
+        ? ` (${card.entities.with_links}/${card.entities.count} have links)`
+        : ""),
   );
   lines.push(`  Embeds:     ${card.embeds}`);
   if (card.top_suggestions.length > 0) {
