@@ -604,7 +604,7 @@ function auditTagEchoes(data: EventDraftData): AuditFinding[] {
   for (const [index, tagRaw] of tags.entries()) {
     const tag = tagRaw.trim().toLowerCase();
     if (!tag) continue;
-    if (venue && (tag === venue || venue.includes(tag) && tag.length >= 6)) {
+    if (venue && (tag === venue || (venue.includes(tag) && tag.length >= 6))) {
       findings.push(
         finding(
           `tags[${index}]`,
