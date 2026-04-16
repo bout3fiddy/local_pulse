@@ -128,8 +128,6 @@ function extractAboutParagraphs(detail: EventDetail): string[] {
   return paragraphs;
 }
 
-// EmbedIframe + EditableEmbed extracted to `components/ui/` so the draft
-// edit page can reuse them. See imports above.
 
 function ShareIcon() {
   return (

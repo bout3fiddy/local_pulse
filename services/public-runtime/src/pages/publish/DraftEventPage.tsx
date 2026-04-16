@@ -10,7 +10,6 @@ import AuthGuard from '@/components/publish/AuthGuard';
 import DateBadge from '@/components/ui/DateBadge';
 import EditableEmbed from '@/components/ui/EditableEmbed';
 import { resolveToEmbedUrl } from '@/pages/eventPageEmbeds';
-import type { EventEmbedUrl } from './eventDraftTypes';
 import DropZone from '@/components/publish/DropZone';
 import MediaThumbnailGallery from '@/components/publish/MediaThumbnailGallery';
 import CropDialog from '@/components/publish/CropDialog';
@@ -353,8 +352,8 @@ function DraftEventPage() {
                       onChange={(idx, newUrl) => {
                         const resolved = resolveToEmbedUrl(newUrl);
                         if (!resolved) return 'Not a valid Spotify, SoundCloud, or YouTube URL';
-                        const next: EventEmbedUrl[] = (flow.eventData.embed_urls ?? []).map((entry, i) =>
-                          i === idx ? { ...entry, ...(resolved as EventEmbedUrl) } : entry,
+                        const next = (flow.eventData.embed_urls ?? []).map((entry, i) =>
+                          i === idx ? { ...entry, ...resolved } : entry,
                         );
                         flow.updateEventData({ embed_urls: next });
                         return null;

@@ -1,4 +1,7 @@
 import type { EventDetail } from "@/types/event";
+import type { EmbedPlatform } from "@/pages/publish/eventDraftTypes";
+
+export type ResolvedEmbed = { url: string; platform: EmbedPlatform };
 
 export const SPOTIFY_URL_RE = /https?:\/\/(?:open\.)?spotify\.com\/(?:embed\/)?(?:artist|track|album|playlist)\/[a-zA-Z0-9]+/;
 export const SOUNDCLOUD_URL_RE = /https?:\/\/(?:w\.|www\.)?soundcloud\.com\/[^\s]+/;
@@ -34,7 +37,7 @@ export function buildYouTubeEmbedUrl(url: string): string | null {
 }
 
 /** Detect platform from a raw URL. */
-export function detectEmbedPlatform(url: string): "spotify" | "soundcloud" | "youtube" | null {
+export function detectEmbedPlatform(url: string): EmbedPlatform | null {
   if (SPOTIFY_URL_RE.test(url)) return "spotify";
   if (SOUNDCLOUD_URL_RE.test(url)) return "soundcloud";
   if (YOUTUBE_URL_RE.test(url)) return "youtube";
@@ -42,7 +45,7 @@ export function detectEmbedPlatform(url: string): "spotify" | "soundcloud" | "yo
 }
 
 /** Validate a raw URL and return normalized `{ url, platform }` or null. */
-export function resolveToEmbedUrl(rawUrl: string): { url: string; platform: string } | null {
+export function resolveToEmbedUrl(rawUrl: string): ResolvedEmbed | null {
   const platform = detectEmbedPlatform(rawUrl);
   if (!platform) return null;
   const builder = platform === "spotify" ? buildSpotifyEmbedUrl

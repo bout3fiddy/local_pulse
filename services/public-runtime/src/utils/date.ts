@@ -126,31 +126,46 @@ export function formatCompactDate(isoString: string): string {
  */
 export const VENUE_TIMEZONE = 'Europe/Amsterdam';
 
-function getZonedDate(
-  isoString: string,
-  timeZone: string = VENUE_TIMEZONE,
-): { year: number; month: number; day: number; hour: number; minute: number } | null {
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return null;
+const ZONED_PART_FORMATTERS = new Map<string, Intl.DateTimeFormat>();
+
+function zonedPartFormatter(timeZone: string): Intl.DateTimeFormat {
+  const cached = ZONED_PART_FORMATTERS.get(timeZone);
+  if (cached) return cached;
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  ZONED_PART_FORMATTERS.set(timeZone, fmt);
+  return fmt;
+}
+
+type ZonedDate = { year: number; month: number; day: number; hour: number; minute: number };
+
+function decodeZonedDate(date: Date, timeZone: string): ZonedDate {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).formatToParts(date).map((p) => [p.type, p.value]),
+    zonedPartFormatter(timeZone).formatToParts(date).map((p) => [p.type, p.value]),
   );
-  const hour = parts.hour === '24' ? 0 : Number(parts.hour);
   return {
     year: Number(parts.year),
     month: Number(parts.month),
     day: Number(parts.day),
-    hour,
+    hour: parts.hour === '24' ? 0 : Number(parts.hour),
     minute: Number(parts.minute),
   };
+}
+
+function getZonedDate(
+  isoString: string,
+  timeZone: string = VENUE_TIMEZONE,
+): ZonedDate | null {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return null;
+  return decodeZonedDate(date, timeZone);
 }
 
 export function formatTime(isoString: string): string {
@@ -223,11 +238,17 @@ export interface FormattedTimeRange {
 }
 
 export function formatTimeRange24h(start: string, stop: string): FormattedTimeRange {
-  const startDay = zonedDayIndex(start);
-  const stopDay = zonedDayIndex(stop);
+  const startParts = getZonedDate(start);
+  const stopParts = getZonedDate(stop);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const hhmm = (p: ZonedDate | null) => (p ? `${pad(p.hour)}:${pad(p.minute)}` : '');
+  const dayIndex = (p: ZonedDate | null) =>
+    p ? Math.floor(Date.UTC(p.year, p.month - 1, p.day) / MS_PER_DAY) : Number.NaN;
+  const startDay = dayIndex(startParts);
+  const stopDay = dayIndex(stopParts);
   return {
-    startTime: formatTime24h(start),
-    endTime: formatTime24h(stop),
+    startTime: hhmm(startParts),
+    endTime: hhmm(stopParts),
     crossesMidnight: Number.isFinite(startDay) && Number.isFinite(stopDay) && stopDay > startDay,
   };
 }
@@ -352,35 +373,11 @@ export function fromDatetimeLocalValue(value: string | null | undefined): string
   if (!match) return null;
 
   const [, y, m, d, h, min] = match;
-  const year = Number(y);
-  const month = Number(m);
-  const day = Number(d);
-  const hour = Number(h);
-  const minute = Number(min);
-
   // Treat the input first as UTC, then measure how far that instant's
   // wall-clock is from the intended wall-clock in the venue timezone, and
   // subtract that offset to get the real UTC instant.
-  const asUtc = Date.UTC(year, month - 1, day, hour, minute);
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-US', {
-      timeZone: VENUE_TIMEZONE,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).formatToParts(new Date(asUtc)).map((p) => [p.type, p.value]),
-  );
-  const zonedHour = parts.hour === '24' ? 0 : Number(parts.hour);
-  const zonedUtcMs = Date.UTC(
-    Number(parts.year),
-    Number(parts.month) - 1,
-    Number(parts.day),
-    zonedHour,
-    Number(parts.minute),
-  );
-  const offsetMs = zonedUtcMs - asUtc;
-  return new Date(asUtc - offsetMs).toISOString();
+  const asUtc = Date.UTC(Number(y), Number(m) - 1, Number(d), Number(h), Number(min));
+  const parts = decodeZonedDate(new Date(asUtc), VENUE_TIMEZONE);
+  const zonedUtcMs = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
+  return new Date(asUtc - (zonedUtcMs - asUtc)).toISOString();
 }

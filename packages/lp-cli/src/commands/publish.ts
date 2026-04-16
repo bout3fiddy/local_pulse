@@ -25,7 +25,7 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
   process.stderr.write("Publishing...\n");
   try {
     const publishResult = await publishDraft(result.apiUrl, result.token, result.draftId);
-    const summary = buildSummaryCard(result.eventData, { withSuggestions: false });
+    const summary = buildSummaryCard(result.eventData, []);
     if (jsonOutput) {
       stdout.write(
         `${JSON.stringify({ draft_id: result.draftId, ...publishResult, summary })}\n`,

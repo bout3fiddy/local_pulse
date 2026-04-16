@@ -330,9 +330,13 @@ const LINEUP_PRICING_REGEX = /[€$£¥]\s?\d|\b\d+[.,]\d{2}\s?(?:EUR|USD|GBP|eu
 const BANNED_VOICE_REGEX =
   /\b(get ready|don't miss|do not miss|join us|experience the|prepare to be|mark your calendars?|a night to remember|not to be missed|the ultimate|a celebration of|unforgettable|incredible|amazing|magical|world-class|legendary|iconic|renowned|prestigious|electrifying|mesmerizing|captivating|stunning|breathtaking|phenomenal|spectacular|magnificent|sublime|exquisite|celebrated|illustrious|extraordinary)\b/i;
 
-function countTerminalPunctuation(paragraph: string): number {
+export function countTerminalPunctuation(paragraph: string): number {
   const matches = paragraph.match(/[.!?]+/g);
   return matches ? matches.length : 0;
+}
+
+export function wordCount(text: string): number {
+  return text.trim().split(/\s+/).filter(Boolean).length;
 }
 
 function tokenize(text: string): string[] {
@@ -341,10 +345,6 @@ function tokenize(text: string): string[] {
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
     .filter((token) => token.length > 2);
-}
-
-function wordCount(text: string): number {
-  return text.trim().split(/\s+/).filter(Boolean).length;
 }
 
 function tokenOverlap(a: string, b: string): number {
@@ -439,7 +439,14 @@ function auditBiographicalDensity(data: EventDraftData): AuditFinding[] {
   const paragraphs = data.description_paragraphs ?? [];
   const performers = (data.performers ?? [])
     .map((performer) => performer.trim())
-    .filter((performer) => performer.length >= 3);
+    .filter((performer) => performer.length >= 3)
+    .map((performer) => ({
+      name: performer,
+      pattern: new RegExp(
+        `\\b${performer.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`,
+        "gi",
+      ),
+    }));
   for (const [index, paragraph] of paragraphs.entries()) {
     const yearMatches = paragraph.match(YEAR_REGEX) ?? [];
     if (yearMatches.length >= 3) {
@@ -452,15 +459,13 @@ function auditBiographicalDensity(data: EventDraftData): AuditFinding[] {
       );
       continue;
     }
-    for (const performer of performers) {
-      const escaped = performer.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const pattern = new RegExp(`\\b${escaped}\\b`, "gi");
+    for (const { name, pattern } of performers) {
       const hits = paragraph.match(pattern) ?? [];
       if (hits.length >= 2) {
         findings.push(
           finding(
             `description_paragraphs[${index}]`,
-            `Performer name "${performer}" appears ${hits.length} times — paragraph reads as a bio.`,
+            `Performer name "${name}" appears ${hits.length} times — paragraph reads as a bio.`,
             "Event description is about the event, not a performer bio. Mention the performer once and focus on the night. Run `localpulse drafts guide --section architecture`.",
           ),
         );
@@ -665,15 +670,9 @@ function auditDescriptionParagraphSemanticOverlap(data: EventDraftData): AuditFi
   const description = data.description?.trim();
   const paragraphs = data.description_paragraphs ?? [];
   if (!description || paragraphs.length === 0) return [];
-  const descTokens = new Set(tokenize(description));
-  if (descTokens.size === 0) return [];
   const findings: AuditFinding[] = [];
   for (const [index, paragraph] of paragraphs.entries()) {
-    const paraTokens = new Set(tokenize(paragraph));
-    if (paraTokens.size === 0) continue;
-    let intersection = 0;
-    for (const token of paraTokens) if (descTokens.has(token)) intersection += 1;
-    const overlap = intersection / Math.min(descTokens.size, paraTokens.size);
+    const overlap = tokenOverlap(description, paragraph);
     if (overlap >= DESCRIPTION_PARAGRAPH_SEMANTIC_OVERLAP_THRESHOLD) {
       findings.push(
         finding(

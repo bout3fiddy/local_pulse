@@ -1,6 +1,12 @@
-import { auditEventDraftData } from "./event-draft-audit";
+import {
+  auditEventDraftData,
+  countTerminalPunctuation,
+  wordCount,
+} from "./event-draft-audit";
 import type { AuditFinding } from "./event-draft-audit";
 import type { EventDraftData } from "./event-draft-data";
+
+const TOP_SUGGESTIONS_LIMIT = 3;
 
 export type DraftSummaryCard = {
   paragraphs: {
@@ -17,27 +23,25 @@ export type DraftSummaryCard = {
   top_suggestions: AuditFinding[];
 };
 
-export type SummaryCardOptions = {
-  withSuggestions?: boolean;
-  suggestionLimit?: number;
-};
-
+/**
+ * Build a summary card for a draft. If `findings` is supplied, we reuse it
+ * instead of re-running the audit — callers that already audited (create,
+ * lint) should pass it. `publish.ts` passes `[]` to suppress post-publish
+ * suggestions since the event is already live.
+ */
 export function buildSummaryCard(
   data: EventDraftData,
-  options: SummaryCardOptions = {},
+  findings?: AuditFinding[],
 ): DraftSummaryCard {
-  const { withSuggestions = true, suggestionLimit = 3 } = options;
   const paragraphs = data.description_paragraphs ?? [];
   const entities = data.entities ?? [];
   const embeds = data.embed_urls ?? [];
 
-  const sentences = paragraphs.map(countSentences);
-  const words = paragraphs.map(countWords);
+  const sentences = paragraphs.map(countTerminalPunctuation);
+  const words = paragraphs.map(wordCount);
   const chars = paragraphs.map((paragraph) => paragraph.trim().length);
   const withLinks = entities.filter((e) => (e.links?.length ?? 0) > 0).length;
-  const suggestions = withSuggestions
-    ? auditEventDraftData(data).findings.slice(0, suggestionLimit)
-    : [];
+  const resolvedFindings = findings ?? auditEventDraftData(data).findings;
 
   return {
     paragraphs: {
@@ -51,17 +55,13 @@ export function buildSummaryCard(
       with_links: withLinks,
     },
     embeds: embeds.length,
-    top_suggestions: suggestions,
+    top_suggestions: resolvedFindings.slice(0, TOP_SUGGESTIONS_LIMIT),
   };
 }
 
-export type FormatSummaryCardOptions = {
-  closer?: string;
-};
-
 export function formatSummaryCard(
   card: DraftSummaryCard,
-  options: FormatSummaryCardOptions = {},
+  options: { closer?: string } = {},
 ): string {
   const lines: string[] = ["", "Summary:"];
   lines.push(
@@ -86,14 +86,4 @@ export function formatSummaryCard(
   }
   lines.push("");
   return lines.join("\n");
-}
-
-function countSentences(paragraph: string): number {
-  const matches = paragraph.match(/[.!?]+/g);
-  return matches ? matches.length : 0;
-}
-
-function countWords(paragraph: string): number {
-  const tokens = paragraph.trim().split(/\s+/).filter(Boolean);
-  return tokens.length;
 }

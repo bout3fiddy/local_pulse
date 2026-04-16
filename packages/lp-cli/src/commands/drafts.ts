@@ -17,8 +17,7 @@ import {
   draftsLintHelp,
   draftsDeleteHelp,
 } from "../help";
-import { auditEventDraftData } from "../lib/event-draft-audit";
-import type { AuditFinding } from "../lib/event-draft-audit";
+import { auditEventDraftData, formatAuditFindings } from "../lib/event-draft-audit";
 import {
   readEventDraftDataFile,
   validateEventDraftData,
@@ -208,7 +207,7 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
 
   const eventData = validation.data!;
   const audit = auditEventDraftData(eventData);
-  const card = buildSummaryCard(eventData);
+  const card = buildSummaryCard(eventData, audit.findings);
 
   if (jsonOutput) {
     stdout.write(
@@ -231,7 +230,7 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
     stdout.write(`Audit: clean\n`);
     return;
   }
-  stdout.write(formatAllFindings(audit.findings));
+  stdout.write(formatAuditFindings(audit.findings));
 }
 
 async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
@@ -299,16 +298,4 @@ function listGuideSections(markdown: string): string[] {
     if (match) sections.push(match[1]!.trim().toLowerCase());
   }
   return sections;
-}
-
-function formatAllFindings(findings: AuditFinding[]): string {
-  const count = findings.length;
-  const lines: string[] = [`Audit: ${count} issue${count === 1 ? "" : "s"} found:`];
-  for (const f of findings) {
-    lines.push(`  ${f.field}`);
-    lines.push(`    ${f.message}`);
-    lines.push(`    -> ${f.action}`);
-  }
-  lines.push("");
-  return lines.join("\n");
 }

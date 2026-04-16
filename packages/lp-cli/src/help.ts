@@ -338,13 +338,15 @@ Options:
 
 Quality checklist (see \`localpulse drafts guide\` for the full charter):
   - description: 1–2 sentence hook, not a copy of paragraph[0].
-  - description_paragraphs: 2–4 sentences and ≤80 words per paragraph.
-    No logistics (doors / start / end) — those live in lineup_text.
-  - entities: only create one when there's a link or real structural
-    data. Venues, venue rooms, absent actors, dead composers, and
-    redundant band members do NOT get entities.
-  - embed_urls: music events should carry at least one Spotify /
-    SoundCloud / YouTube link for the headliner.
+  - description_paragraphs: 2–3 sentences, ≤60 words, ≤200 chars.
+    Event copy is about the EVENT, not the performer's biography.
+    No logistics (doors/start/end) — those live in lineup_text.
+    No inline separators (·, |, –, —, •, /) — use sentences or newlines.
+  - entities: only create one when there's a canonical link. Venues,
+    venue rooms, absent actors, dead composers, and redundant band
+    members do NOT get entities.
+  - embed_urls: music events carry exactly ONE Spotify / SoundCloud /
+    YouTube link — the headliner's. Never invent URLs — omit if uncertain.
   - ticketing_url: the real buy flow, not the event detail page.
   - tags: no venue names / rooms / event titles.
 
