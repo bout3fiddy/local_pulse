@@ -23,6 +23,7 @@
 @import '../design-system/styles/components/_event-page.css';
 @import '../design-system/styles/components/_image-lightbox.css';
 @import '../design-system/styles/components/_shared-typography.css';
+@import '../design-system/styles/components/_page-content-shell.css';
 @import '../design-system/styles/views/_legal.css';
 @import '../design-system/styles/views/_about.css';
 @import '../design-system/tokens/fonts.css';
