@@ -321,5 +321,36 @@ describe('date utils', () => {
       const roundTripped = toDatetimeLocalValue(fromDatetimeLocalValue('2026-04-15T20:30') as string);
       expect(roundTripped).toBe('2026-04-15T20:30');
     });
+
+    it('round-trips wall-clock instants on the DST autumn-fallback day', () => {
+      // Oct 25 2026 02:00 CEST → 03:00 is the fallback ambiguity day.
+      // A wall-clock of 23:00 on that date is unambiguously pre-fallback
+      // (CEST) and must round-trip losslessly.
+      const roundTripped = toDatetimeLocalValue(
+        fromDatetimeLocalValue('2026-10-25T23:00') as string,
+      );
+      expect(roundTripped).toBe('2026-10-25T23:00');
+    });
+
+    it('round-trips wall-clock instants after a DST spring-forward', () => {
+      // Mar 29 2026 02:00 CET → 03:00 CEST is the spring-forward transition.
+      // A wall-clock of 04:30 is unambiguously post-transition (CEST) and
+      // must round-trip losslessly under the two-pass offset solver.
+      // Regression guard: a single-pass offset sample produced a drift of
+      // one hour around DST edges.
+      const roundTripped = toDatetimeLocalValue(
+        fromDatetimeLocalValue('2026-03-29T04:30') as string,
+      );
+      expect(roundTripped).toBe('2026-03-29T04:30');
+    });
+
+    it('round-trips wall-clock instants the night before spring-forward', () => {
+      // 23:30 on Mar 28 2026 is plain CET — checks we did not regress
+      // the pre-DST evening path while fixing the gap day.
+      const roundTripped = toDatetimeLocalValue(
+        fromDatetimeLocalValue('2026-03-28T23:30') as string,
+      );
+      expect(roundTripped).toBe('2026-03-28T23:30');
+    });
   });
 });

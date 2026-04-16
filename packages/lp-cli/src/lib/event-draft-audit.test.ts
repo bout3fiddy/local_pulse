@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { auditEventDraftData } from "./event-draft-audit";
+import { auditEventDraftData, countTerminalPunctuation } from "./event-draft-audit";
 import type { EventDraftData } from "./event-draft-data";
 
 const FULL_PAYLOAD: EventDraftData = {
@@ -262,6 +262,40 @@ describe("auditEventDraftData", () => {
     ).toHaveLength(0);
   });
 
+  // URL-aware sentence counting
+  it("does not count dots inside URLs as sentence terminators", () => {
+    // Regression: bugbot+codex flagged that dots inside URLs inflate the
+    // sentence count and block legitimate two-sentence paragraphs from
+    // passing publish. A paragraph with one URL and two sentences must
+    // count 2 sentences, not 2 + (dots-in-URL).
+    expect(
+      countTerminalPunctuation(
+        "Details at https://venue.example/events.html. See you there.",
+      ),
+    ).toBe(2);
+    // www. prefix URLs are also stripped.
+    expect(
+      countTerminalPunctuation(
+        "Go to www.venue.example/page.html. Then come back.",
+      ),
+    ).toBe(2);
+  });
+
+  it("does not flag a 2-sentence paragraph that contains a URL", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "Details at https://venue.example/events.html. See you there.",
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /sentences \(max/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
   it("flags paragraphs exceeding the character cap", () => {
     const dense = "A".repeat(250);
     const result = auditEventDraftData(payloadWith({
@@ -492,6 +526,27 @@ describe("auditEventDraftData", () => {
       lineup_text: "Doors 19:30, start 20:30. Room: Cloud Nine.",
       description_paragraphs: [
         "Ordinary Elephant are an American duo from Louisiana. Their third album captures fourteen small songs.",
+      ],
+    }));
+    expect(
+      result.findings.filter(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /tokens with `lineup_text`/.test(f.message),
+      ),
+    ).toHaveLength(0);
+  });
+
+  it("does not false-positive on short lineup_text with a single token", () => {
+    // Regression: `lineup_text: "DJ Sets"` tokenizes to `["sets"]` (one
+    // significant token after length-3 filter). The old min-denominator
+    // overlap would report 100% overlap for any paragraph containing
+    // "sets" and block publish. Require a minimum token count before
+    // trusting the overlap signal.
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "DJ Sets",
+      description_paragraphs: [
+        "Three producers play back-to-back sets across the club floor and the garden stage, running without interruptions from midnight until close.",
       ],
     }));
     expect(

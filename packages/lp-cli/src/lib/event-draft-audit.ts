@@ -333,7 +333,16 @@ const BANNED_VOICE_REGEX =
   /\b(get ready|don't miss|do not miss|join us|experience the|prepare to be|mark your calendars?|a night to remember|not to be missed|the ultimate|a celebration of|unforgettable|incredible|amazing|magical|world-class|legendary|iconic|renowned|prestigious|electrifying|mesmerizing|captivating|stunning|breathtaking|phenomenal|spectacular|magnificent|sublime|exquisite|celebrated|elegant|illustrious|extraordinary)\b/i;
 
 export function countTerminalPunctuation(paragraph: string): number {
-  const matches = paragraph.match(/[.!?]+/g);
+  // Strip URLs before counting so dots inside links like
+  // `https://venue.example/events.html` don't inflate the sentence count.
+  // The lazy `\S*?` + lookahead stops the URL match before a sentence
+  // terminator followed by whitespace / end-of-string, so a URL-adjacent
+  // period survives and still counts as a real sentence boundary.
+  const withoutUrls = paragraph.replace(
+    /\b(?:https?:\/\/|www\.)\S*?(?=[.!?]?(?:\s|$))/gi,
+    "",
+  );
+  const matches = withoutUrls.match(/[.!?]+/g);
   return matches ? matches.length : 0;
 }
 
@@ -349,10 +358,20 @@ function tokenize(text: string): string[] {
     .filter((token) => token.length > 2);
 }
 
+const MIN_OVERLAP_TOKENS = 3;
+
 function tokenOverlap(a: string, b: string): number {
   const aTokens = new Set(tokenize(a));
   const bTokens = new Set(tokenize(b));
   if (aTokens.size === 0 || bTokens.size === 0) return 0;
+  // Min-denominator overlap is unreliable when either side has only a
+  // handful of significant tokens: a `lineup_text` of "DJ Sets" tokenizes
+  // to `["sets"]` and reports 100% overlap with any paragraph containing
+  // that word. Require at least MIN_OVERLAP_TOKENS on both sides before
+  // trusting the signal.
+  if (aTokens.size < MIN_OVERLAP_TOKENS || bTokens.size < MIN_OVERLAP_TOKENS) {
+    return 0;
+  }
   let intersection = 0;
   for (const token of aTokens) if (bTokens.has(token)) intersection += 1;
   return intersection / Math.min(aTokens.size, bTokens.size);

@@ -398,11 +398,23 @@ export function fromDatetimeLocalValue(value: string | null | undefined): string
   if (!match) return null;
 
   const [, y, m, d, h, min] = match;
-  // Treat the input first as UTC, then measure how far that instant's
-  // wall-clock is from the intended wall-clock in the venue timezone, and
-  // subtract that offset to get the real UTC instant.
-  const asUtc = Date.UTC(Number(y), Number(m) - 1, Number(d), Number(h), Number(min));
-  const parts = decodeZonedDate(new Date(asUtc), VENUE_TIMEZONE);
-  const zonedUtcMs = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute);
-  return new Date(asUtc - (zonedUtcMs - asUtc)).toISOString();
+  const targetWallclockUtcMs = Date.UTC(
+    Number(y), Number(m) - 1, Number(d), Number(h), Number(min),
+  );
+  // Converge on the correct UTC instant in two passes. A single offset
+  // sample is wrong around DST transitions because the offset used to
+  // compute the first guess differs from the offset at the computed
+  // instant. Two passes give the exact answer for any non-gap input;
+  // for gap inputs (e.g. 02:30 on spring-forward day in Amsterdam), the
+  // result snaps to a valid wall-clock instead of drifting by an hour.
+  let utcGuess = targetWallclockUtcMs;
+  for (let pass = 0; pass < 2; pass++) {
+    const parts = decodeZonedDate(new Date(utcGuess), VENUE_TIMEZONE);
+    const zonedAsUtcMs = Date.UTC(
+      parts.year, parts.month - 1, parts.day, parts.hour, parts.minute,
+    );
+    const offsetMs = zonedAsUtcMs - utcGuess;
+    utcGuess = targetWallclockUtcMs - offsetMs;
+  }
+  return new Date(utcGuess).toISOString();
 }
