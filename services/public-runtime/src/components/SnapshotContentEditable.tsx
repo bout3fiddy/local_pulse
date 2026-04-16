@@ -30,8 +30,12 @@ export default function SnapshotContentEditable(
   return (
     <ContentEditableField
       ref={(el) => {
-        initialSnapshot = props.initial;
-        el.innerText = initialSnapshot;
+        // Trim on capture so the onCommit comparison is symmetric. Server
+        // values with trailing whitespace otherwise looked "changed" when
+        // the user only trimmed it — a spurious commit that wrote back
+        // what was effectively the same text.
+        initialSnapshot = props.initial.trim();
+        el.innerText = props.initial;
       }}
       class={props.class}
       placeholder={props.placeholder}

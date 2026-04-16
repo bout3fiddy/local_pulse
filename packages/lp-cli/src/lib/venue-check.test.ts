@@ -31,10 +31,21 @@ describe("checkVenueWithPlaces", () => {
     expect(findings).toEqual([]);
   });
 
-  it("returns no findings when venue_name is a case-insensitive substring of top hit", async () => {
+  it("returns no findings when venue_name is a whole-word of top hit", async () => {
     mockSuggestions([{ name: "The Paradiso Main Hall" }]);
     const findings = await checkVenueWithPlaces("Paradiso", "Amsterdam", "http://localhost:8000", "t");
     expect(findings).toEqual([]);
+  });
+
+  it("flags mismatch when a short venue name is merely a letter substring of a Places word", async () => {
+    // Regression: bugbot flagged that the old substring match would claim
+    // "Bar" matches any venue with those letters inside a longer word
+    // (e.g. "Barcelona Hotel"). Word-level match requires the tokens to
+    // line up as standalone words.
+    mockSuggestions([{ name: "Barcelona Hotel" }]);
+    const findings = await checkVenueWithPlaces("Bar", "Utrecht", "http://localhost:8000", "t");
+    expect(findings).toHaveLength(1);
+    expect(findings[0]!.field).toBe("venue_name");
   });
 
   it("flags a mismatch when Places returns a different canonical name", async () => {

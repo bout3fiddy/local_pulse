@@ -45,4 +45,16 @@ describe('SnapshotContentEditable', () => {
     fireEvent.blur(el);
     expect(onCommit).not.toHaveBeenCalled();
   });
+
+  it('does not fire when server text has trailing whitespace and user types nothing', () => {
+    // Regression: `initialSnapshot` used to store `props.initial` verbatim
+    // while the blur handler compared `text.trim()` against it, so a
+    // server value like `"original  "` looked changed even on focus + blur
+    // with no edits — producing a spurious commit.
+    const onCommit = vi.fn();
+    const { el } = mountField('original  ', onCommit);
+    fireEvent.focus(el);
+    fireEvent.blur(el);
+    expect(onCommit).not.toHaveBeenCalled();
+  });
 });

@@ -65,16 +65,23 @@ async function fetchSuggestions(
   }
 }
 
-const MIN_MATCH_LENGTH = 3;
-
 function venueMatchesPlace(venueName: string, placeName: string): boolean {
   const v = normalize(venueName);
   const p = normalize(placeName);
   if (!v || !p) return false;
   if (v === p) return true;
-  const shorter = v.length <= p.length ? v : p;
-  if (shorter.length < MIN_MATCH_LENGTH) return false;
-  return v.includes(p) || p.includes(v);
+  // Word-level containment: the shorter name's tokens must all appear as
+  // standalone words in the longer name. That catches "paradiso" inside
+  // "paradiso amsterdam" but does not flag short venue names like "Bar"
+  // or "Art" as matching every Places result that happens to contain
+  // those letters as a substring.
+  const vWords = new Set(v.split(/\s+/).filter(Boolean));
+  const pWords = new Set(p.split(/\s+/).filter(Boolean));
+  const [shorter, longer] =
+    vWords.size <= pWords.size ? [vWords, pWords] : [pWords, vWords];
+  if (shorter.size === 0) return false;
+  for (const token of shorter) if (!longer.has(token)) return false;
+  return true;
 }
 
 function normalize(s: string): string {

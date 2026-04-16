@@ -22,7 +22,7 @@ import {
   validateEventDraftData,
 } from "../lib/event-draft-data";
 import { buildSummaryCard, formatSummaryCard } from "../lib/summary-card";
-import { deleteDraft } from "../lib/upload-client";
+import { CliApiError, deleteDraft } from "../lib/upload-client";
 import { runCreateAndUpload } from "./_shared";
 
 const VALID_DRAFT_STATUSES: ReadonlySet<string> = new Set<DraftStatus>(DRAFT_STATUSES);
@@ -247,7 +247,28 @@ async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: Resolv
   const apiUrl = env.api_url;
   const token = await requireTokenForEnv(env);
 
-  await deleteDraft(apiUrl, token, draftId);
+  try {
+    await deleteDraft(apiUrl, token, draftId);
+  } catch (err) {
+    if (err instanceof CliApiError) {
+      const message =
+        err.httpStatus === 404
+          ? `Draft not found: ${draftId}`
+          : err.httpStatus === 403
+            ? `Not authorised to delete this draft (status ${err.httpStatus}).`
+            : `Delete failed (status ${err.httpStatus}): ${err.message}`;
+      if (jsonOutput) {
+        stdout.write(
+          `${JSON.stringify({ ok: false, draft_id: draftId, status: err.httpStatus, error: message })}\n`,
+        );
+      } else {
+        process.stderr.write(`${message}\n`);
+      }
+      process.exitCode = 1;
+      return;
+    }
+    throw err;
+  }
 
   if (jsonOutput) {
     stdout.write(`${JSON.stringify({ deleted: draftId, api_url: apiUrl })}\n`);
