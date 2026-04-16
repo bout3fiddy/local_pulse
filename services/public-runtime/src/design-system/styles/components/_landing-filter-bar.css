@@ -19,6 +19,10 @@
     z-index: 10;
     width: 100%;
     background: var(--color-bg-secondary);
+    /* Paints the bar's background 4px above `top: 0` so mobile address-bar
+       animation lag and sub-pixel rounding can't expose a seam of content
+       scrolling between the bar and the browser chrome. */
+    box-shadow: 0 -4px 0 var(--color-bg-secondary);
     padding: 16px 48px;
   }
 
