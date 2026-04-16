@@ -16,7 +16,7 @@ last_verified: 2026-02-19
 - Keep canonical event URL behavior aligned between backend builders and frontend slug helpers.
 - Preserve JSON-LD escaping in SEO HTML responses.
 - `/dev` is the canonical MCP onboarding page and uses SolidUI wrappers; avoid introducing direct Kobalte dialog usage outside allowed wrappers.
-- `/dev` click-state handlers that can cause scroll jumps should use the existing no-jump helper pattern in `MCPConnect.tsx`.
+- `/dev` click-state handlers that can cause scroll jumps should use the existing no-jump helper pattern in `pages/devdocs/DevDocs.tsx` (shared via `useAdvancedSettings`).
 - For modal behavior, avoid `forceMount` on Kobalte dialogs unless close/unmount behavior is guaranteed.
 
 ## Frontend tests and checks

@@ -2,6 +2,7 @@ import { stdout } from "node:process";
 
 import { hasOption, type parseArgv } from "../lib/argv";
 import { toFrontendBaseUrl } from "../lib/api-url";
+import { buildSummaryCard, formatSummaryCard } from "../lib/summary-card";
 import { CliApiError, publishDraft } from "../lib/upload-client";
 import type { ResolvedEnv } from "../lib/config";
 import { publishHelp } from "../help";
@@ -24,8 +25,11 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
   process.stderr.write("Publishing...\n");
   try {
     const publishResult = await publishDraft(result.apiUrl, result.token, result.draftId);
+    const summary = buildSummaryCard(result.eventData, []);
     if (jsonOutput) {
-      stdout.write(`${JSON.stringify({ draft_id: result.draftId, ...publishResult })}\n`);
+      stdout.write(
+        `${JSON.stringify({ draft_id: result.draftId, ...publishResult, summary })}\n`,
+      );
     } else {
       stdout.write(`Published: ${publishResult.poster_id}\n`);
       const baseUrl = toFrontendBaseUrl(result.apiUrl);
@@ -33,6 +37,11 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
       if (publishResult.is_duplicate) {
         stdout.write("(Duplicate of an existing event — server returned the canonical URL.)\n");
       }
+      stdout.write(
+        formatSummaryCard(summary, {
+          closer: "Event is live. Refine in the web editor if anything looks off.",
+        }),
+      );
     }
   } catch (error) {
     if (error instanceof CliApiError) {

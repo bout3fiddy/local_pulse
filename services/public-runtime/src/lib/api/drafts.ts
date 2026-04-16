@@ -5,7 +5,7 @@ import {
   SAFE_FILENAME_FALLBACK,
   sanitizeFilename,
 } from './draftNormalization';
-import type { EventDraftData } from '@/pages/publish/eventDraftTypes';
+import type { EventDraftData } from '@/types/eventDraft';
 
 export interface Draft {
   id: string;
@@ -19,6 +19,11 @@ export interface Draft {
   metadata?: Record<string, unknown> | null;
   // The CreateDraftPage form autosaves the full EventDraftData JSON here.
   event_data?: EventDraftData | null;
+  // Signed URL to the full-resolution primary draft media (for lightbox / click-through).
+  primary_media_url?: string | null;
+  // Signed URL to the small 480px WebP thumb (for dashboard cards). Falls back
+  // to the full-res URL when no preview was generated.
+  primary_media_preview_url?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -69,6 +74,13 @@ export async function fetchDraft(id: string): Promise<Draft> {
   return normalizeDraft(draft);
 }
 
+export async function fetchDraftByPosterId(posterId: string): Promise<Draft> {
+  const draft = await api.get<Draft>(`/drafts/by-poster/${encodeURIComponent(posterId)}`, {
+    headers: requireAuthHeaders(),
+  });
+  return normalizeDraft(draft);
+}
+
 export async function createDraft(input: DraftInput): Promise<Draft> {
   const draft = await api.post<Draft>('/drafts', input, {
     headers: requireAuthHeaders(),
@@ -101,6 +113,24 @@ export async function publishDraft(id: string): Promise<PublishDraftResult> {
   return api.post<PublishDraftResult>(`/drafts/${id}/publish`, null, {
     headers: requireAuthHeaders(),
   });
+}
+
+/**
+ * Publish the draft whose `metadata.poster_id` matches `posterId`.
+ *
+ * The `/publish/preview/:posterId` route renders the live `EventPage` against
+ * a poster that still lives behind a draft record; publishing from there
+ * needs a reverse lookup from poster_id → draft_id before the standard
+ * `publishDraft(draftId)` call.
+ *
+ * Delegates the lookup to the backend (`/api/drafts/by-poster/{posterId}`)
+ * so drafts past the list-endpoint page limit are still publishable.
+ */
+export async function publishDraftByPosterId(
+  posterId: string,
+): Promise<PublishDraftResult> {
+  const draft = await fetchDraftByPosterId(posterId);
+  return publishDraft(draft.id);
 }
 
 export async function deleteDraft(id: string): Promise<void> {

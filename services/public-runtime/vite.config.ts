@@ -138,6 +138,10 @@ export default defineConfig({
         find: /^@design-system\/(.*)$/,
         replacement: `${designSystemRoot}/$1`,
       },
+      {
+        find: /^@localpulse\/cli\/(.*)$/,
+        replacement: `${resolve(__dirname, '../../packages/lp-cli/src')}/$1`,
+      },
     ],
   },
 });

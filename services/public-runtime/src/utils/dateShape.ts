@@ -1,7 +1,22 @@
 import type { EventDateRange } from "@/types/event";
-import { utcDayIndex } from "./date";
+import { VENUE_TIMEZONE, zonedDayIndex } from "./date";
 
 const MS_PER_DAY = 86_400_000;
+
+const ZONED_HM_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  timeZone: VENUE_TIMEZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+function zonedHourMinute(date: Date): string {
+  const parts = Object.fromEntries(
+    ZONED_HM_FORMATTER.formatToParts(date).map((p) => [p.type, p.value]),
+  );
+  const hour = parts.hour === '24' ? '00' : parts.hour;
+  return `${hour}:${parts.minute}`;
+}
 
 /**
  * Classification of how an event's date data should be displayed.
@@ -24,13 +39,14 @@ function sortByStart(ranges: EventDateRange[]): EventDateRange[] {
 
 /**
  * Whether the provided ranges form a contiguous run of calendar days
- * (each adjacent pair differs by exactly 1 calendar day in UTC).
+ * (each adjacent pair differs by exactly 1 calendar day in the venue
+ * timezone — matches how the schedule labels render the days).
  */
 function areConsecutiveCalendarDays(ranges: EventDateRange[]): boolean {
   if (ranges.length < 2) return true;
   for (let i = 1; i < ranges.length; i++) {
-    const prev = utcDayIndex(ranges[i - 1].start);
-    const curr = utcDayIndex(ranges[i].start);
+    const prev = zonedDayIndex(ranges[i - 1].start);
+    const curr = zonedDayIndex(ranges[i].start);
     if (!Number.isFinite(prev) || !Number.isFinite(curr)) return false;
     if (curr - prev !== 1) return false;
   }
@@ -98,14 +114,15 @@ export interface MultiDayGroup {
 function timeSignature(range: EventDateRange): string {
   const start = new Date(range.start);
   if (Number.isNaN(start.getTime())) return "invalid";
-  const startKey = `${start.getUTCHours()}:${start.getUTCMinutes()}`;
+  const startKey = zonedHourMinute(start);
   if (!range.stop) return `${startKey}|open`;
   const stop = new Date(range.stop);
   if (Number.isNaN(stop.getTime())) return `${startKey}|invalid`;
-  const stopKey = `${stop.getUTCHours()}:${stop.getUTCMinutes()}`;
+  const stopKey = zonedHourMinute(stop);
+  const startDay = zonedDayIndex(range.start);
+  const stopDay = zonedDayIndex(range.stop);
   const overnight =
-    Math.floor(stop.getTime() / MS_PER_DAY) >
-    Math.floor(start.getTime() / MS_PER_DAY);
+    Number.isFinite(startDay) && Number.isFinite(stopDay) && stopDay > startDay;
   return `${startKey}|${stopKey}|${overnight ? "o" : "s"}`;
 }
 

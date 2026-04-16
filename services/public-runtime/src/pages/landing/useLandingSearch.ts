@@ -1,17 +1,28 @@
 import { createEffect, createMemo, createResource, createSignal, on } from 'solid-js';
 import type { Accessor } from 'solid-js';
-import { searchEvents } from '@/lib/api';
 import type { EventSummary } from '@/types/event';
-export type SearchTimeIntent = 'today' | 'weekend';
 import { PAST_EVENTS_TAB, WEEKEND_TAB, type EventTypeTab, type FilterTab } from '@/components/EventFilterTabs';
 import { filterPastEvents, formatEventType, isEventPast, isEventWeekend } from '@/utils/event';
 import {
   SEARCH_ERROR_MESSAGE,
-  SEARCH_QUERY_MIN_LENGTH,
   SEARCH_RESULTS_ANIMATION_DURATION_MS,
-  SEARCH_RESULTS_LIMIT,
 } from './searchConstants';
 import { resolveSourceEvents } from './sourceEvents';
+import {
+  buildSearchRequestKey,
+  hasQuickFilters,
+  hasSearchableQuery,
+  isSearchRequestValid,
+  normalizeSearchQuery,
+  resolveEffectiveSearchCity,
+  runSearchRequest,
+  type SearchRequestKey,
+  type SearchTimeIntent,
+} from './searchCriteria';
+
+// Re-export so existing callers that import `SearchTimeIntent` from this
+// module keep working; the canonical home is `./searchCriteria`.
+export type { SearchTimeIntent };
 
 interface UseLandingSearchOptions {
   cityOptions?: Accessor<string[]>;
@@ -52,86 +63,6 @@ export interface LandingEventFiltersState {
   pastEvents: () => EventSummary[];
   topEventTypeTabs: () => EventTypeTab[];
   visibleEvents: () => EventSummary[];
-}
-
-interface SearchRequestKey {
-  query: string;
-  nonce: number;
-  timeIntent: SearchTimeIntent | null;
-  city: string | null;
-  timezone: string | null;
-}
-
-interface SearchResourceResult {
-  results: EventSummary[];
-  nonce: number;
-  error: Error | null;
-}
-
-function normalizeSearchQuery(query: string): string {
-  return query.trim();
-}
-
-function hasSearchableQuery(query: string): boolean {
-  return normalizeSearchQuery(query).length >= SEARCH_QUERY_MIN_LENGTH;
-}
-
-function hasQuickFilters(timeIntent: SearchTimeIntent | null, city: string | null): boolean {
-  return Boolean(timeIntent || city);
-}
-
-function isSearchRequestValid(
-  query: string,
-  timeIntent: SearchTimeIntent | null,
-  city: string | null
-): boolean {
-  if (hasSearchableQuery(query)) return true;
-  return Boolean(timeIntent || (city && normalizeSearchQuery(city)));
-}
-
-function resolveEffectiveSearchCity(
-  explicitCity: string | null,
-  cityContextCity: string | null
-): string | null {
-  const normalizedExplicitCity = normalizeSearchQuery(explicitCity ?? '');
-  if (normalizedExplicitCity) return normalizedExplicitCity;
-  const normalizedContextCity = normalizeSearchQuery(cityContextCity ?? '');
-  return normalizedContextCity || null;
-}
-
-function buildSearchRequestKey(params: {
-  query: string;
-  previousNonce: number;
-  timeIntent: SearchTimeIntent | null;
-  city: string | null;
-  timezone: string | null;
-}): SearchRequestKey {
-  return {
-    query: params.query,
-    nonce: params.previousNonce + 1,
-    timeIntent: params.timeIntent,
-    city: params.city,
-    timezone: params.timezone,
-  };
-}
-
-async function runSearchRequest(key: SearchRequestKey): Promise<SearchResourceResult> {
-  try {
-    const response = await searchEvents({
-      query: key.query,
-      limit: SEARCH_RESULTS_LIMIT,
-      time_intent: key.timeIntent ?? undefined,
-      city: key.city ?? undefined,
-      timezone: key.timezone ?? undefined,
-    });
-    return { results: response.events ?? [], nonce: key.nonce, error: null };
-  } catch (err) {
-    return {
-      results: [],
-      nonce: key.nonce,
-      error: err instanceof Error ? err : new Error(SEARCH_ERROR_MESSAGE),
-    };
-  }
 }
 
 export function useLandingSearch(options: UseLandingSearchOptions): LandingSearchState {
@@ -344,8 +275,6 @@ export function useLandingSearch(options: UseLandingSearchOptions): LandingSearc
     handleSearchRetry,
   };
 }
-
-// --- Event filters (inlined from useLandingEventFilters) ---
 
 function buildEventTypeTabs(events: EventSummary[], limit: number): EventTypeTab[] {
   const counts = new Map<string, number>();

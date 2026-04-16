@@ -10,7 +10,7 @@ import {
   formatTimeRange24h,
   formatWeekdayMonthDay,
 } from '@/utils/date';
-import { hasSourceMidnightTime } from '@/pages/eventPageTime';
+import { hasSourceMidnightTime } from '@/utils/eventTime';
 
 interface ScheduleSummaryProps {
   ranges: EventDateRange[] | null | undefined;

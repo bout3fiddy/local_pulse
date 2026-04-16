@@ -1,5 +1,12 @@
 # Local Pulse Agent Router
 
+## CLI teaches editorial discipline
+
+- The `localpulse` CLI is the single surface where editorial discipline lives now that the copywriter/enrichment pipeline is removed. It exposes a bundled charter (`localpulse drafts guide`), an offline schema + audit linter (`localpulse drafts lint`), a stricter audit that runs before every draft write, and a post-create / post-publish summary card. Publish audit blocks; drafts create warns.
+- Do **not** reintroduce the deleted copywriter agent or any model-driven enrichment pipeline.
+- The charter, audit rules, and draft-authoring workflow live in `packages/lp-cli/AGENTS.md`. Route any CLI-ergonomics, copy-quality, audit, or draft-template task there.
+- Time rendering is venue-local (`Europe/Amsterdam`) across the frontend; embed rendering is shared between live event view and draft edit view. Route any time-format or embed-rendering task to `services/public-runtime/AGENTS.md`.
+
 ## Repo scope
 
 - Local Pulse is an event-poster discovery platform. Users (or CLI agents) supply structured event JSON; there is no vision/copywriter/scraper/ABSURD enrichment pipeline.
@@ -10,6 +17,8 @@
 
 ## Critical guardrails
 
+- **CLI ↔ devdocs share one source of truth.** Structured CLI metadata lives in `packages/lp-cli/src/docs/` (commands, flags, schema, audit checks, exit codes, env vars, CLI version). The editorial charter lives in `packages/lp-cli/src/guides/draft-quality.md`. `localpulse --help`, the `/dev` devdocs page, and the "Copy Reference" payload all render from those files. **Any change to a CLI flag, subcommand, exit code, schema field, or charter section MUST flow through `packages/lp-cli/src/docs/` or `draft-quality.md` — never through `services/public-runtime/src/content/devdocs/*` or through `packages/lp-cli/src/help.ts`** (which is a thin renderer). The devdocs page is part of the CLI's shipping surface; a CLI change without the matching docs render is incomplete.
+- **CLI version is load-bearing.** `packages/lp-cli/package.json#version` is the sole version source, surfaced on `/dev` via `CLI_VERSION` (imported from `@localpulse/cli/docs`). Bump it in the same commit that changes CLI behavior.
 - Keep this root file concise; put deep domain guidance in scoped `AGENTS.md` files and `.agents/repo-context/*`.
 - Do not hardcode location/language/event-specific business logic; keep behavior general-purpose and model-driven where needed.
 - Entity vocabulary (`entity_type`, `event_role`, performer taxonomies) is strictly free-form. Never hardcode allowlists, suggestion maps, or normalization of user-chosen classifications — pattern-matching on entity values is a bug. Validation stays structural (required fields, length limits), never semantic.

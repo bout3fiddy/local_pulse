@@ -30,6 +30,33 @@ function coerceNumber(value: unknown): number | null {
   return null;
 }
 
+/**
+ * Display-ready pricing label used by every read-only event-page surface
+ * (live `EventPage`, draft preview). Wraps `formatPricingPayload` and applies
+ * the shared conventions:
+ *   - `"Free"` when the payload is flagged free
+ *   - `"From €15"` / `"From CHF 15"` when a single price leads with a symbol
+ *     or ISO code (heuristic keeps prose like "U-pas tickets: €5" as-is)
+ *   - ranges (`"€10 - €20"`) pass through unchanged
+ *   - prose details pass through unchanged
+ *
+ * Returns `null` when there is nothing display-worthy so callers can render a
+ * `<Show when={pricingLabel()}>` guard.
+ */
+export function formatPricingLabel(
+  raw: PricingPayload | null | undefined,
+): string | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const formatted = formatPricingPayload(raw);
+  if (!formatted) return null;
+  if (formatted === 'FREE') return 'Free';
+  if (formatted.includes(' - ')) return formatted;
+  // Prepend "From" only for price-like strings (leading symbol or ISO code).
+  // Prose like "U-pas tickets: €5" keeps its own copy.
+  if (/^[\d€$£¥]|^[A-Z]{3}\s*\d/.test(formatted)) return `From ${formatted}`;
+  return formatted;
+}
+
 export function formatPricingPayload(payload: PricingPayload): string | null {
   const currencyPrefix = getCurrencyPrefix(payload.currency ?? null);
 

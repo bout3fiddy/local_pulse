@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { auditEventDraftData } from "./event-draft-audit";
+import { auditEventDraftData, countTerminalPunctuation } from "./event-draft-audit";
 import type { EventDraftData } from "./event-draft-data";
 
 const FULL_PAYLOAD: EventDraftData = {
@@ -190,13 +190,6 @@ describe("auditEventDraftData", () => {
   });
 
   // Entity quality
-  it("warns when entity has no description", () => {
-    const result = auditEventDraftData(payloadWith({
-      entities: [{ name: "DJ Test", entity_type: "artist" }],
-    }));
-    expect(result.findings.some((f) => f.field === "entities[0].description")).toBe(true);
-  });
-
   it("warns when entity has no event_role", () => {
     const result = auditEventDraftData(payloadWith({
       entities: [{ name: "DJ Test", entity_type: "artist" }],
@@ -204,11 +197,51 @@ describe("auditEventDraftData", () => {
     expect(result.findings.some((f) => f.field === "entities[0].event_role")).toBe(true);
   });
 
-  it("warns when entity has no links", () => {
+  it("warns on entities[0].description when only description is missing", () => {
+    // With links present, the combined `entities[0]` finding does not fire
+    // so the individual description finding is the signal the user sees.
     const result = auditEventDraftData(payloadWith({
-      entities: [{ name: "DJ Test", entity_type: "artist" }],
+      entities: [{
+        name: "DJ Test",
+        entity_type: "artist",
+        event_role: "headliner",
+        links: [{ type: "instagram", url: "https://instagram.com/dj_test" }],
+      }],
+    }));
+    expect(result.findings.some((f) => f.field === "entities[0].description")).toBe(true);
+  });
+
+  it("warns on entities[0].links when only links are missing", () => {
+    const result = auditEventDraftData(payloadWith({
+      entities: [{
+        name: "DJ Test",
+        entity_type: "artist",
+        event_role: "headliner",
+        description: "A touring DJ.",
+      }],
     }));
     expect(result.findings.some((f) => f.field === "entities[0].links")).toBe(true);
+  });
+
+  it("emits a single combined finding when an entity has neither description nor links", () => {
+    // Regression: the per-field findings (`entities[i].description`,
+    // `entities[i].links`) used to fire alongside the combined
+    // `entities[i]` finding, so one under-linked entity produced three
+    // findings. Suppress the per-field ones when both are missing so
+    // the stronger combined finding stands alone.
+    const result = auditEventDraftData(payloadWith({
+      entities: [{
+        name: "DJ Test",
+        entity_type: "artist",
+        event_role: "headliner",
+      }],
+    }));
+    const entityFindings = result.findings.filter((f) =>
+      f.field.startsWith("entities["),
+    );
+    // event_role is set, so the only entity finding should be the
+    // combined one — no stray description/links per-field findings.
+    expect(entityFindings.map((f) => f.field)).toEqual(["entities[0]"]);
   });
 
   it("does not warn when entity has at least one link", () => {
@@ -229,5 +262,730 @@ describe("auditEventDraftData", () => {
   it("does not warn when entity has all quality fields", () => {
     const result = auditEventDraftData(FULL_PAYLOAD);
     expect(result.findings.filter((f) => f.field.startsWith("entities["))).toHaveLength(0);
+  });
+
+  // Paragraph shape
+  it("flags paragraphs with more than 3 sentences", () => {
+    const longParagraph =
+      "One. Two. Three. Four sentences in a wall of text.";
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [longParagraph],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /sentences \(max 3\)/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag paragraphs at or below 3 sentences", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "One idea here. Another sentence. A closing thought.",
+      ],
+    }));
+    expect(
+      result.findings.filter(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /sentences \(max 3\)/.test(f.message),
+      ),
+    ).toHaveLength(0);
+  });
+
+  // URL-aware sentence counting
+  it("does not count dots inside URLs as sentence terminators", () => {
+    // Regression: bugbot+codex flagged that dots inside URLs inflate the
+    // sentence count and block legitimate two-sentence paragraphs from
+    // passing publish. A paragraph with one URL and two sentences must
+    // count 2 sentences, not 2 + (dots-in-URL).
+    expect(
+      countTerminalPunctuation(
+        "Details at https://venue.example/events.html. See you there.",
+      ),
+    ).toBe(2);
+    // www. prefix URLs are also stripped.
+    expect(
+      countTerminalPunctuation(
+        "Go to www.venue.example/page.html. Then come back.",
+      ),
+    ).toBe(2);
+  });
+
+  it("does not flag a 2-sentence paragraph that contains a URL", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "Details at https://venue.example/events.html. See you there.",
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /sentences \(max/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  it("flags paragraphs exceeding the character cap", () => {
+    const dense = "A".repeat(250);
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [dense],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /characters \(max 200\)/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag paragraphs under the character cap", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: ["Short body paragraph. Another sentence."],
+    }));
+    expect(
+      result.findings.filter(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /characters \(max 200\)/.test(f.message),
+      ),
+    ).toHaveLength(0);
+  });
+
+  // Separator characters
+  it("flags middle-dot separator in a paragraph", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: ["Doors 19:30 · Start 20:30 · End 22:15."],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /Inline separator character/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags middle-dot separator in lineup_text", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "Doors 19:30 · Start 20:30 · Expected end 22:00",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /Inline separator character/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags pipe separator in lineup_text", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "Doors 19:30 | Start 20:30 | End 22:00",
+    }));
+    expect(
+      result.findings.some((f) => f.field === "lineup_text"),
+    ).toBe(true);
+  });
+
+  it("flags slash separator and lists '/' in the finding message", () => {
+    // Regression: SEPARATOR_REGEX catches `/` but the finding message used
+    // to omit it, so users had no way to tell which character triggered.
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "Doors 19:30 / Start 20:30 / End 22:00",
+    }));
+    const slashFinding = result.findings.find(
+      (f) => f.field === "lineup_text" && /Inline separator character/.test(f.message),
+    );
+    expect(slashFinding).toBeDefined();
+    expect(slashFinding!.message).toContain("/");
+  });
+
+  it("does not flag clean lineup_text using sentences", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "Doors at 19:30. Start 20:30. End 22:00. No support act.",
+    }));
+    expect(
+      result.findings.filter(
+        (f) => f.field === "lineup_text" && /Inline separator character/.test(f.message),
+      ),
+    ).toHaveLength(0);
+  });
+
+  // Biographical density
+  it("flags a paragraph with more than MAX_BIO_YEAR_TOKENS (2) year tokens", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "Formed in 2008, signed in 2011, first UK tour in 2015.",
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /year tokens \(max 2\)/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag a paragraph with exactly 2 year tokens", () => {
+    // Regression: the threshold is `> MAX_BIO_YEAR_TOKENS`, not `>=`, so a
+    // paragraph at the boundary must stay clean. Guards against the
+    // constant being out of sync with the check (bugbot flagged this).
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "The festival ran from 2022 to 2024 at the harbour stage.",
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /year tokens/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  it("flags a paragraph that mentions a performer's name 2+ times", () => {
+    const result = auditEventDraftData(payloadWith({
+      performers: ["Sona Jobarteh"],
+      description_paragraphs: [
+        "Sona Jobarteh plays the kora. Sona Jobarteh grew up in London.",
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /reads as a bio/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag paragraphs that mention a performer once", () => {
+    const result = auditEventDraftData(payloadWith({
+      performers: ["Omar Souleyman"],
+      description_paragraphs: [
+        "Omar Souleyman returns to Melkweg for a 75-minute dabke set.",
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description_paragraphs[0]" && /reads as a bio/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  it("flags paragraphs with more than 60 words", () => {
+    const wordy = `${"word ".repeat(70)}. Short close.`;
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [wordy],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /words \(max 60\)/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag paragraph shape on a clean paragraph", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "The duo performs at the venue. Short, focused songs with harmonies.",
+      ],
+    }));
+    expect(
+      result.findings.filter(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /sentences \(max 3\)|words \(max 60\)/.test(f.message),
+      ),
+    ).toHaveLength(0);
+  });
+
+  // Description duplication
+  it("flags when description duplicates paragraph[0]", () => {
+    const hook = "The Syrian dabke master returns to Melkweg with a new band.";
+    const result = auditEventDraftData(payloadWith({
+      description: hook,
+      description_paragraphs: [hook],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description" &&
+          /overlaps/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag when description is a distinct hook", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "Syrian dabke-techno returns to Melkweg.",
+      description_paragraphs: [
+        "The band arrives fresh off a European tour. The set spans 75 minutes.",
+      ],
+    }));
+    expect(
+      result.findings.filter(
+        (f) => f.field === "description" && /overlaps/.test(f.message),
+      ),
+    ).toHaveLength(0);
+  });
+
+  // Logistics duplication
+  it("flags paragraph that duplicates lineup_text tokens", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "Doors 19:30, start 20:30, end 22:15. Room: Club Nine. No support act.",
+      description_paragraphs: [
+        "Doors 19:30, start 20:30, end 22:15, room Club Nine, no support act.",
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /tokens with `lineup_text`/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag paragraph unrelated to lineup_text", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "Doors 19:30, start 20:30. Room: Cloud Nine.",
+      description_paragraphs: [
+        "Ordinary Elephant are an American duo from Louisiana. Their third album captures fourteen small songs.",
+      ],
+    }));
+    expect(
+      result.findings.filter(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /tokens with `lineup_text`/.test(f.message),
+      ),
+    ).toHaveLength(0);
+  });
+
+  it("does not false-positive on short lineup_text with a single token", () => {
+    // Regression: `lineup_text: "DJ Sets"` tokenizes to `["sets"]` (one
+    // significant token after length-3 filter). The old min-denominator
+    // overlap would report 100% overlap for any paragraph containing
+    // "sets" and block publish. Require a minimum token count before
+    // trusting the overlap signal.
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "DJ Sets",
+      description_paragraphs: [
+        "Three producers play back-to-back sets across the club floor and the garden stage, running without interruptions from midnight until close.",
+      ],
+    }));
+    expect(
+      result.findings.filter(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /tokens with `lineup_text`/.test(f.message),
+      ),
+    ).toHaveLength(0);
+  });
+
+  // Banned voice
+  it("flags banned marketing phrase in a paragraph", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: ["Get ready to have the time of your life."],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /Marketing phrase/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags banned adjective in description", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "A celebrated artist returns for an unforgettable evening.",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description" && /Marketing phrase/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags 'elegant' as banned adjective", () => {
+    // Regression: the charter lists 'elegant' as banned, so the voice regex
+    // must catch it alongside the other adjectives.
+    const result = auditEventDraftData(payloadWith({
+      description: "An elegant set from the trio on the main stage.",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description" && /Marketing phrase/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag clean prose as marketing voice", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "Syrian dabke returns to Melkweg for a 75-minute set.",
+      description_paragraphs: [
+        "The band arrives fresh from a European tour. Expect percussion-led dabke with synthesised keys.",
+      ],
+    }));
+    expect(
+      result.findings.filter((f) => /Marketing phrase/.test(f.message)),
+    ).toHaveLength(0);
+  });
+
+  // Underlinked entities
+  it("flags entity with no links and no description", () => {
+    const result = auditEventDraftData(payloadWith({
+      entities: [{ name: "Grote Zaal", entity_type: "venue", event_role: "host" }],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities[0]" && /no links and no description/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag entity with description but no links", () => {
+    const result = auditEventDraftData(payloadWith({
+      entities: [
+        {
+          name: "Grote Zaal",
+          entity_type: "venue",
+          event_role: "host",
+          description: "Main hall at TivoliVredenburg, 2000 capacity.",
+        },
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities[0]" && /no links and no description/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  // Entity / performer ratio
+  it("flags entity count far exceeding performer count", () => {
+    const result = auditEventDraftData(payloadWith({
+      performers: ["Headliner"],
+      entities: [
+        { name: "a", entity_type: "x", event_role: "y", description: "bio", links: [{ type: "w", url: "https://a" }] },
+        { name: "b", entity_type: "x", event_role: "y", description: "bio", links: [{ type: "w", url: "https://b" }] },
+        { name: "c", entity_type: "x", event_role: "y", description: "bio", links: [{ type: "w", url: "https://c" }] },
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities" && /entities vs .* performers/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag balanced entity/performer ratio", () => {
+    const result = auditEventDraftData(FULL_PAYLOAD);
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities" && /entities vs .* performers/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  // Embed presence
+  it("warns when embed_urls is empty", () => {
+    const result = auditEventDraftData(payloadWith({ embed_urls: [] }));
+    expect(
+      result.findings.some((f) => f.field === "embed_urls"),
+    ).toBe(true);
+  });
+
+  it("does not warn when embed_urls has entries", () => {
+    const result = auditEventDraftData(FULL_PAYLOAD);
+    expect(
+      result.findings.some((f) => f.field === "embed_urls"),
+    ).toBe(false);
+  });
+
+  // Tag echoes
+  it("flags tag that echoes venue_name", () => {
+    const result = auditEventDraftData(payloadWith({
+      venue_name: "Melkweg",
+      tags: ["techno", "melkweg"],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "tags[1]" && /echoes the venue name/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags tag that matches a venue-name word", () => {
+    // Word-boundary match: tag "melkweg" is a word inside
+    // "melkweg amsterdam" → flagged as venue echo.
+    const result = auditEventDraftData(payloadWith({
+      venue_name: "Melkweg Amsterdam",
+      tags: ["techno", "melkweg"],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "tags[1]" && /echoes the venue name/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag a tag that is only a substring of a venue-name word", () => {
+    // Regression: the old `venue.includes(tag) && tag.length >= 6` branch
+    // flagged tag="knight" inside "the knight hotel" (OK) but also
+    // flagged taxonomy tags whose letters happened to appear inside a
+    // venue word (e.g. tag="garden" inside "The Gardens" → "gardens"
+    // contains "garden" as a substring → false positive). Word-boundary
+    // match cleans that up.
+    const result = auditEventDraftData(payloadWith({
+      venue_name: "The Gardens",
+      tags: ["techno", "garden"],
+    }));
+    expect(
+      result.findings.filter(
+        (f) => f.field === "tags[1]" && /echoes the venue name/.test(f.message),
+      ),
+    ).toHaveLength(0);
+  });
+
+  it("flags tag that echoes title exactly", () => {
+    const result = auditEventDraftData(payloadWith({
+      title: "Omar Souleyman",
+      tags: ["techno", "omar souleyman"],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "tags[1]" && /echoes the event title/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag normal tags", () => {
+    const result = auditEventDraftData(payloadWith({
+      tags: ["dabke", "techno", "energetic"],
+    }));
+    expect(
+      result.findings.filter((f) => f.field.startsWith("tags[")),
+    ).toHaveLength(0);
+  });
+
+  // Thin paragraphs
+  it("warns when description is set and paragraphs has only one entry", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "Syrian dabke returns to Melkweg.",
+      description_paragraphs: ["A single body paragraph."],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description_paragraphs" && /too thin/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not warn on thin paragraphs when description is absent", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: null,
+      description_paragraphs: ["Just one paragraph is fine when there's no hook."],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description_paragraphs" && /too thin/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  it("does not warn on thin paragraphs when paragraphs list is empty", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "Syrian dabke returns to Melkweg.",
+      description_paragraphs: [],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "description_paragraphs" && /too thin/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  // Description / paragraph semantic overlap
+  it("flags paragraph that semantically repeats description", () => {
+    const result = auditEventDraftData(payloadWith({
+      description:
+        "American husband-and-wife duo Ordinary Elephant play Club Nine on a rescheduled Roots date, drawing from their self-titled 2024 third album of banjo, guitar, mandolin and tightly braided vocals.",
+      description_paragraphs: [
+        "Ordinary Elephant, the husband-and-wife duo, draw from their self-titled 2024 third album with banjo, guitar, mandolin and braided vocals. The rescheduled Roots date opens the touring cycle.",
+        "Second distinct paragraph about programme shape.",
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /shares .* of its content tokens with `description`/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag paragraph that expands on a distinct angle", () => {
+    const result = auditEventDraftData(payloadWith({
+      description: "Ordinary Elephant play Club Nine touring their 2024 self-titled third album.",
+      description_paragraphs: [
+        "The record collects fourteen short songs with tight two-voice harmony, in the Gillian Welch and David Rawlings lineage — narrative lyrics and sparse instrumental beds.",
+        "The Utrecht date is the rescheduled 13 May show; existing ticket holders were notified by email.",
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field.startsWith("description_paragraphs[") &&
+          /of its content tokens with `description`/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  // Slash separator
+  it("flags slash separator in lineup_text", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "Doors 19:30 / Start 20:30 / End 22:15",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /Inline separator character/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  // Pricing in lineup_text
+  it("flags a Euro amount in lineup_text", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text:
+        "Programme: Janáček SQ No. 1. Regular €24.65 / Under-30 €13.50.",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /Pricing detected/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags a currency amount in lineup_text with ISO code", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "Programme TBA. Door 25.00 EUR.",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /Pricing detected/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag lineup_text without pricing", () => {
+    const result = auditEventDraftData(payloadWith({
+      lineup_text:
+        "Programme: Leoš Janáček String Quartet No. 1 'Kreutzer Sonata' (1923). Ludwig van Beethoven, two movements from Violin Sonata No. 9 Op. 47.",
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /Pricing detected/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  // Missing lineup_text
+  it("flags a draft with no lineup_text", () => {
+    const result = auditEventDraftData(payloadWith({ lineup_text: undefined }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /No `lineup_text`/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags a draft with empty lineup_text", () => {
+    const result = auditEventDraftData(payloadWith({ lineup_text: "   " }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /No `lineup_text`/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag a draft with a lineup_text line", () => {
+    const result = auditEventDraftData(FULL_PAYLOAD);
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /No `lineup_text`/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  // Headliner entity coverage
+  it("flags a performer + embed but no entity", () => {
+    const result = auditEventDraftData(payloadWith({
+      performers: ["Ordinary Elephant"],
+      embed_urls: [
+        { url: "https://open.spotify.com/artist/4KDRZ2NwxT9UZ0RyG8gHFs", platform: "spotify" },
+      ],
+      entities: [],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities" && /has an `embed_urls` entry but no matching `entities`/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag when performers exist but embed_urls is empty", () => {
+    const result = auditEventDraftData(payloadWith({
+      performers: ["Solo Act"],
+      embed_urls: [],
+      entities: [],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities" && /has an `embed_urls` entry/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  it("does not flag when an entity is already present", () => {
+    const result = auditEventDraftData(FULL_PAYLOAD);
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities" && /no matching `entities`/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  // Multiple embeds
+  it("flags more than one embed entry", () => {
+    const result = auditEventDraftData(payloadWith({
+      embed_urls: [
+        { url: "https://open.spotify.com/artist/aaa", platform: "spotify" },
+        { url: "https://soundcloud.com/support", platform: "soundcloud" },
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "embed_urls" && /has 2 embeds/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag a single embed", () => {
+    const result = auditEventDraftData(FULL_PAYLOAD);
+    expect(
+      result.findings.some(
+        (f) => f.field === "embed_urls" && /has \d+ embeds/.test(f.message),
+      ),
+    ).toBe(false);
   });
 });

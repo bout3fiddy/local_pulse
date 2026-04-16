@@ -23,6 +23,7 @@ from local_pulse.public_runtime.api._route_helpers import (
 )
 from local_pulse.public_runtime.api.error_responses import raise_internal_error
 from local_pulse.public_runtime.database import db
+from local_pulse.public_runtime.services.draft_media_preview import build_draft_image_preview
 from local_pulse.public_runtime.services.draft_service import (
     DraftService,
     build_draft_update_fields,
@@ -120,15 +121,69 @@ async def _build_signed_media_url(path: str | None) -> str | None:
         )
 
 
-async def _serialize_draft_media_row(row: dict[str, Any]) -> dict[str, Any]:
-    media_url = await _build_signed_media_url(row.get("storage_path"))
-    preview_path = row.get("preview_path")
+async def _signed_media_url_pair(
+    storage_path: str | None,
+    preview_path: str | None,
+    media_type: str | None,
+) -> tuple[str | None, str | None]:
+    """Return ``(media_url, preview_url)`` for a media row, with the image
+    fallback of reusing ``media_url`` as the preview when no preview path exists."""
+    media_url = await _build_signed_media_url(storage_path) if storage_path else None
     preview_url = await _build_signed_media_url(preview_path) if preview_path else None
-    if not preview_url and row.get("media_type") == "image":
+    if not preview_url and media_type == "image":
         preview_url = media_url
+    return media_url, preview_url
+
+
+async def _serialize_draft_media_row(row: dict[str, Any]) -> dict[str, Any]:
+    media_url, preview_url = await _signed_media_url_pair(
+        row.get("storage_path"),
+        row.get("preview_path"),
+        row.get("media_type"),
+    )
     payload = dict(row)
     payload["media_url"] = media_url
     payload["preview_url"] = preview_url
+    return payload
+
+
+_DRAFT_COLUMNS = """
+    d.id, d.user_email, d.image_storage_path, d.urls, d.ticket_url,
+    d.location_hint, d.extra_context, d.status, d.error_message, d.metadata,
+    d.event_data,
+    d.created_at, d.updated_at,
+    pm.storage_path AS primary_media_storage_path,
+    pm.preview_path AS primary_media_preview_path,
+    pm.media_type   AS primary_media_type
+"""
+
+_PRIMARY_MEDIA_JOIN = """
+    LEFT JOIN LATERAL (
+        SELECT m.storage_path, m.preview_path, m.media_type
+        FROM poster_draft_media m
+        WHERE m.draft_id = d.id
+        ORDER BY m.is_primary DESC, m.sort_order ASC, m.created_at ASC
+        LIMIT 1
+    ) pm ON TRUE
+"""
+
+
+async def _serialize_draft_row_with_primary_media(row: dict[str, Any]) -> dict[str, Any]:
+    # Strip the query-alias columns before delegating, so they never leak to the client.
+    storage_path = row.pop("primary_media_storage_path", None)
+    preview_path = row.pop("primary_media_preview_path", None)
+    media_type = row.pop("primary_media_type", None)
+
+    media_url, preview_url = await _signed_media_url_pair(storage_path, preview_path, media_type)
+    payload = serialize_draft_row(row)
+    # ``primary_media_url`` is the full-resolution original (for lightbox / click-through).
+    # ``primary_media_preview_url`` is the 480px WebP thumb (for fast dashboard cards).
+    # Fall back to the original only for image media — video drafts without
+    # a generated preview would otherwise expose the MP4 URL as a "preview"
+    # image, which the dashboard renders via ``<img>`` and breaks.
+    is_image_media = media_type is None or media_type == "image"
+    payload["primary_media_url"] = media_url
+    payload["primary_media_preview_url"] = preview_url or (media_url if is_image_media else None)
     return payload
 
 
@@ -143,21 +198,57 @@ async def list_drafts(
 
     async with db.pool.acquire() as conn:
         rows = await conn.fetch(
-            """
-            SELECT id, user_email, image_storage_path, urls, ticket_url,
-                   location_hint, extra_context, status, error_message, metadata,
-                   event_data,
-                   created_at, updated_at
-            FROM poster_drafts
-            WHERE user_email = $1
-            ORDER BY updated_at DESC
+            f"""
+            SELECT {_DRAFT_COLUMNS}
+            FROM poster_drafts d
+            {_PRIMARY_MEDIA_JOIN}
+            WHERE d.user_email = $1
+            ORDER BY d.updated_at DESC
             LIMIT $2
             """,
             user_email,
             DRAFTS_PAGE_LIMIT,
         )
 
-    return [serialize_draft_row(dict(row)) for row in rows]
+    return await asyncio.gather(
+        *[_serialize_draft_row_with_primary_media(dict(row)) for row in rows]
+    )
+
+
+@router.get("/api/drafts/by-poster/{poster_id}")
+async def get_draft_by_poster_id(
+    poster_id: str,
+    user: dict = Depends(get_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """Fetch the draft whose ``metadata->>'poster_id'`` matches.
+
+    Used by ``/publish/preview/:posterId`` in the frontend so older drafts
+    (past the ``DRAFTS_PAGE_LIMIT`` window) can still be published from the
+    preview route without scanning the full list.
+    """
+    user_email = require_user_email(user)
+
+    require_db_pool()
+
+    async with db.pool.acquire() as conn:
+        row = await conn.fetchrow(
+            f"""
+            SELECT {_DRAFT_COLUMNS}
+            FROM poster_drafts d
+            {_PRIMARY_MEDIA_JOIN}
+            WHERE d.metadata ->> 'poster_id' = $1
+              AND d.user_email = $2
+            ORDER BY d.updated_at DESC
+            LIMIT 1
+            """,
+            poster_id,
+            user_email,
+        )
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Draft not found")
+
+    return await _serialize_draft_row_with_primary_media(dict(row))
 
 
 @router.get("/api/drafts/{draft_id}")
@@ -172,14 +263,12 @@ async def get_draft(
 
     async with db.pool.acquire() as conn:
         row = await conn.fetchrow(
-            """
-            SELECT id, user_email, image_storage_path, urls, ticket_url,
-                   location_hint, extra_context, status, error_message, metadata,
-                   event_data,
-                   created_at, updated_at
-            FROM poster_drafts
-            WHERE id = $1
-              AND user_email = $2
+            f"""
+            SELECT {_DRAFT_COLUMNS}
+            FROM poster_drafts d
+            {_PRIMARY_MEDIA_JOIN}
+            WHERE d.id = $1
+              AND d.user_email = $2
             LIMIT 1
             """,
             draft_id,
@@ -189,7 +278,7 @@ async def get_draft(
     if not row:
         raise HTTPException(status_code=404, detail="Draft not found")
 
-    return serialize_draft_row(dict(row))
+    return await _serialize_draft_row_with_primary_media(dict(row))
 
 
 @router.post("/api/drafts")
@@ -492,7 +581,8 @@ async def upload_draft_media(
     except (ImageValidationError, VideoValidationError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    object_path = f"{user_id}/{uuid4().hex}{suffix}"
+    object_key = uuid4().hex
+    object_path = f"{user_id}/{object_key}{suffix}"
     content_type = file.content_type or "application/octet-stream"
 
     try:
@@ -510,13 +600,32 @@ async def upload_draft_media(
             detail="Failed to upload draft media",
         )
 
+    preview_path: str | None = None
+    if media_type == "image":
+        preview = await asyncio.to_thread(build_draft_image_preview, content)
+        if preview is not None:
+            candidate = f"{user_id}/{object_key}_preview{preview.suffix}"
+            try:
+                await _storage.upload_object(
+                    settings.drafts_bucket_name,
+                    candidate,
+                    preview.content,
+                    preview.content_type,
+                )
+                preview_path = candidate
+            except Exception as exc:
+                logger.warning("Failed to upload draft media preview: %s", exc)
+
     async def _cleanup_orphaned_object() -> None:
+        paths = [object_path] + ([preview_path] if preview_path else [])
         try:
-            await _storage.delete_object(settings.drafts_bucket_name, object_path)
+            await asyncio.gather(
+                *[_storage.delete_object(settings.drafts_bucket_name, path) for path in paths]
+            )
         except Exception as exc:
             logger.error(
-                "Failed to delete orphaned draft media object %s: %s",
-                object_path,
+                "Failed to delete orphaned draft media objects %s: %s",
+                paths,
                 exc,
                 exc_info=True,
             )
@@ -573,15 +682,17 @@ async def upload_draft_media(
                         draft_id,
                         media_type,
                         storage_path,
+                        preview_path,
                         sort_order,
                         is_primary
-                    ) VALUES ($1, $2, $3, $4, $5)
+                    ) VALUES ($1, $2, $3, $4, $5, $6)
                     RETURNING id, draft_id, media_type, storage_path, preview_path,
                               sort_order, is_primary
                     """,
                 draft_id,
                 media_type,
                 object_path,
+                preview_path,
                 sort_order,
                 is_primary,
             )

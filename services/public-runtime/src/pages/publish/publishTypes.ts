@@ -92,7 +92,13 @@ export function draftToPublishItem(draft: Draft): PublishItemDraft {
   const metadata = draft.metadata as Record<string, unknown> | null | undefined;
   const rawTitle = (metadata?.title as string) ?? (metadata?.event_title as string) ?? null;
   const title = rawTitle ? decodeHtmlEntities(rawTitle) : null;
-  const posterUrl = (metadata?.poster_url as string) ?? null;
+  // Dashboard cards use the small WebP preview; fall back through the full-res
+  // primary URL, then legacy metadata.poster_url so older drafts still render.
+  const posterUrl =
+    draft.primary_media_preview_url
+    ?? draft.primary_media_url
+    ?? (metadata?.poster_url as string)
+    ?? null;
   const posterId = (metadata?.poster_id as string) ?? null;
 
   return {

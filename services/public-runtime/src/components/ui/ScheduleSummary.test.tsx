@@ -24,11 +24,13 @@ describe('ScheduleSummary', () => {
         ranges={[{ start: '2026-12-12T22:00:00Z', stop: '2026-12-13T05:00:00Z' }]}
       />
     ));
+    // 22:00 UTC in December is 23:00 Europe/Amsterdam (CET = UTC+1);
+    // 05:00 UTC next day is 06:00 Amsterdam — still crosses midnight locally.
     const text = container.querySelector('.schedule-summary')?.textContent ?? '';
     expect(text).toContain('Sat December 12');
-    expect(text).toContain('22:00');
+    expect(text).toContain('23:00');
     expect(text).toContain('→');
-    expect(text).toContain('05:00');
+    expect(text).toContain('06:00');
     expect(text).toContain('+1d');
   });
 

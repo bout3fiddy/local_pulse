@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { EventEntityDraft } from "@/pages/publish/eventDraftTypes";
+import type { EventEntityDraft } from "@/types/eventDraft";
 import {
   SOCIAL_LINK_ORDER,
   buildEntityDraft,

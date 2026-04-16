@@ -1,0 +1,478 @@
+# Local Pulse draft quality charter
+
+This charter is what a great event draft looks like. The CLI audit
+surfaces warnings against these rules; `drafts lint` runs them
+offline. The structural JSON schema is enforced elsewhere — this
+file is about editorial craft.
+
+Run `localpulse drafts guide --section <name>` to print one section.
+Section names: architecture, specificity, paragraphs, description,
+rhythm, mining, voice, entities, embeds, performers, lineup, tags,
+pricing, translation, integrity, workflow.
+
+## architecture
+
+This is the most important rule in the charter: **the event
+description is about the event, not the performer.** Biographical
+context — where an artist was born, their family lineage, their
+touring history, their film credits — does not belong in
+`description_paragraphs`. It belongs (when it belongs anywhere) in a
+short, structural `entity.description` attached to the performer.
+
+Event description answers: what is happening on this night, at this
+venue, for this audience? It is the copy that tells a reader why
+they might come.
+
+Entity description answers: what is the canonical one-line identity
+of this performer (role, origin, instrument)? It is not a press bio
+and never runs more than two sentences.
+
+**BAD — four paragraphs of artist biography in event description:**
+
+> Sona Jobarteh is the first woman to become a professional kora
+> player from the West African griot dynasties. Her family carries
+> an unbroken line of kora masters, including her grandfather Amadu
+> Bansang Jobarteh. (…three more paragraphs about Hollywood Bowl,
+> WOMAD tours, Mandela soundtrack, etc.)
+
+**GOOD — two paragraphs about the event, with context woven in:**
+
+> Sona Jobarteh plays her first Utrecht show in Grote zaal,
+> performing material from *Fasiya* (2011) and the 2024 touring
+> band. She is the first woman to work professionally in the griot
+> kora tradition, and the evening leans on the Mandinka song forms
+> that shape her writing.
+>
+> The programme runs roughly ninety minutes with no support act.
+> Expect acoustic kora and vocals foregrounded against a small
+> rhythm section.
+
+The second version has one biographical sentence, in service of
+explaining why *this* concert is distinct. Everything else is about
+the night itself.
+
+## venue
+
+`venue_name` is the top-level, publicly-indexed venue — what Google
+Maps / Google Places would return if you typed the venue name and
+city into search. The CLI verifies this during `drafts create` and
+`publish` by asking the backend to resolve `venue_name + venue_city`
+through Google Places.
+
+- If Places returns no match: you probably have a typo, or the name
+  you used is a **room** (sub-venue, stage, hall) inside a larger
+  venue. Rooms are not indexed by Places.
+- If Places returns a different canonical name: Places is usually
+  right. Use the returned name as `venue_name`.
+
+Rooms / sub-venues / stages go in `lineup_text` as a short note:
+
+- `venue_name`: the parent venue that Places indexes.
+- `venue_city`: the city.
+- `lineup_text`: includes the room / stage / hall name, alongside
+  running order and set times.
+
+This check is network-dependent and silently skips on failures; it
+never runs during `drafts lint` (which stays offline).
+
+## specificity
+
+Before you commit a sentence, ask: **could this sentence describe a
+different event?** If yes, delete it or make it specific.
+
+- "Intricate kora lines with a distinctive singing voice" — could
+  describe any kora player. Cut or replace.
+- "*Fasiya* (2011) is the record the current tour draws most from" —
+  specific to this performer, this tour, this evening. Keep.
+- "A celebrated artist returns for an unforgettable evening" — could
+  describe any returning touring act. Delete.
+- "Her first Utrecht date since 2019" — specific. Keep.
+
+Each paragraph should pass the Specificity Test at least once.
+Prefer a short concrete fact (album title, year, festival name,
+collaboration, origin city) over a long generic claim.
+
+## paragraphs
+
+`description_paragraphs` is body copy, not a dumping ground.
+
+- **Prefer 2 or 3 paragraphs.** One is usually too thin — if all you
+  have is one, either merge it into `description` and omit the
+  paragraphs, or find a second angle (programme, context, lineage,
+  experience) and write two. Four or more is usually too much.
+- **2 to 3 sentences per paragraph.** Hard warn above 60 words or
+  200 characters.
+- One idea per paragraph. Each paragraph earns its place by adding
+  information that is not already in `description` or in another
+  paragraph.
+- Prefer more, shorter paragraphs over a few dense ones. A wall
+  that passes the sentence count is still a wall.
+- Open each paragraph with a concrete hook — not a tagline, not a
+  subtitle fragment, not a logistics line.
+- Never put logistics ("Doors 19:30, start 20:30, end 22:15") in
+  `description_paragraphs`. That belongs in `event_datetime_ranges`
+  and `lineup_text`. Structural data appears once.
+- If the source page has more than 10 paragraphs, merge and condense
+  the tail. Compress, don't drop.
+- Drop venue boilerplate (discount-card clauses, favourites toasts,
+  login nudges). Keep the voice of the event, not the venue CMS.
+- **No inline separator characters** in prose: no middle-dot (`·`),
+  pipe (`|`), en-dash (`–`), em-dash (`—`), bullet (`•`), or slash
+  (` / ` as list separator). Use sentences.
+
+**BAD — wall of text, 2 sentences but 242 characters:**
+
+> Sona Jobarteh is the first woman to become a professional kora
+> player from the West African griot dynasties. Her family carries
+> an unbroken line of kora masters, including her grandfather Amadu
+> Bansang Jobarteh and her cousin Toumani Diabaté.
+
+**GOOD — two short paragraphs, each a scene:**
+
+> Sona Jobarteh plays her first Utrecht show at TivoliVredenburg.
+> The set draws on *Fasiya* (2011) and the 2024 touring band.
+>
+> She is the first woman to work professionally in the griot kora
+> tradition — a lineage that includes her grandfather Amadu Bansang
+> Jobarteh and her cousin Toumani Diabaté.
+
+## description
+
+`description` is a hook, not a paragraph replica.
+
+- 1 to 2 sentences. Aim for roughly 250 characters.
+- Do not copy `description_paragraphs[0]` verbatim. If you only
+  have enough material for the hook, omit the paragraphs list
+  rather than padding.
+- This is what shows in feed cards and SEO snippets. Make it
+  concrete: who is performing, what kind of evening, one specific
+  detail.
+
+### Description paragraphs must add new information
+
+`description_paragraphs` **are not a longer version of the hook.**
+If a paragraph's facts are already in `description`, delete the
+paragraph or rewrite it around something new. The hook compresses;
+paragraphs earn their space by expanding — programme, room, context,
+lineage, what the evening is like to sit through. If you cannot find
+a second angle that is not already in the hook, omit the paragraphs
+list and let the hook stand alone.
+
+**BAD — hook + "about" paragraph restating the same facts:**
+
+> **description**: American husband-and-wife duo Ordinary Elephant
+> play Club Nine on a rescheduled Roots-programma date, drawing from
+> their self-titled 2024 third album of banjo, guitar, mandolin and
+> tightly braided vocals.
+>
+> **description_paragraphs[0]**: Ordinary Elephant, the duo of Peter
+> and Crystal Dalmore, draw from their self-titled 2024 third album.
+> Fourteen short songs built around banjo, guitar, mandolin and two
+> voices that lock together. The husband-and-wife pair work in the
+> lineage of Gillian Welch and David Rawlings.
+
+The second block repeats "husband-and-wife duo", "2024 third album",
+"banjo, guitar, mandolin" — everything the hook already carries. The
+reader reads the same sentence twice.
+
+**GOOD — hook carries identity, paragraphs expand around it:**
+
+> **description**: Ordinary Elephant play Club Nine on a rescheduled
+> Roots-programma date, touring their 2024 self-titled third album.
+>
+> **description_paragraphs[0]**: The record collects fourteen short
+> songs with tight two-voice harmony, written in the Gillian Welch
+> and David Rawlings lineage — narrative lyrics, sparse instrumental
+> beds, hymnlike pacing.
+>
+> **description_paragraphs[1]**: The Utrecht date is the rescheduled
+> 13 May 2026 show. Existing ticket holders were notified by email.
+> Seated, acoustic, no support act.
+
+Each paragraph in the GOOD version introduces something the hook
+does not: the sound of the record, the lineage context, the reschedule
+mechanics and the experience shape.
+
+## rhythm
+
+Paragraphs flow in a sequence, not a loop. For most events:
+
+1. **Paragraph 1 — Hook**: what makes *this* event distinct right
+   now. Who is on stage, what are they playing, what is the angle.
+2. **Paragraph 2 — Context**: the background needed to understand
+   why the hook matters. One biographical sentence per key performer
+   is plenty.
+3. **Paragraph 3 — Experience** (optional): what the evening is like
+   to sit through. Programme shape, pacing, atmosphere.
+
+Per-format templates:
+
+- **Music concert**: P1 who plays + what + why now; P2 one sentence
+  of performer context; P3 set shape or standout piece.
+- **Chamber / classical**: P1 who plays + the programme's anchor
+  work; P2 why those works are grouped; P3 optional — moment to
+  watch for.
+- **Film concert**: P1 which film + live element; P2 the hook (the
+  music plays along to the film? sing-along? orchestral?); P3
+  practical vibe (seated, stand, afterparty).
+- **Philosophy night / talks**: P1 the central question or theme;
+  P2 the speakers and their positions; P3 languages, format, room.
+- **Club / DJ**: P1 headliner + scene position; P2 opener + direction;
+  P3 running-time and room.
+
+Aim for variety across paragraphs — do not write three paragraphs of
+the same shape.
+
+## mining
+
+Before writing a single paragraph, read the source page for story
+hooks. Look for:
+
+- **Career transitions** — "started as X, became Y".
+- **Geographic journeys** — "from X to Y", "based in Z since".
+- **Artistic evolution** — "known for X, now exploring Y".
+- **Notable associations** — collaborations, labels, festivals that
+  identify a scene position.
+- **Unique attributes** — firsts, onlies, longest-running, youngest,
+  pioneers.
+- **Direct quotes from performers** — use sparingly, always attribute.
+
+Every paragraph should contain at least one specific concrete detail
+mined from the source (album title, year, festival, city, work
+title, collaborator, instrument). If the source gives you nothing
+interesting, keep it short — pad nothing.
+
+## voice
+
+Write like an informed local, not a marketing department.
+
+- Be factual, not hype-driven.
+- Interesting facts beat empty adjectives.
+- Trust the reader. Do not oversell.
+- **If the source gives you nothing interesting, keep it short
+  rather than padding with fluff.**
+
+### Banned words
+
+- Adjectives: incredible, amazing, unforgettable, extraordinary,
+  magical, world-class, legendary, iconic, renowned, prestigious,
+  electrifying, mesmerizing, captivating, stunning, breathtaking,
+  phenomenal, spectacular, magnificent, sublime, exquisite,
+  celebrated, elegant, illustrious.
+- Openers / CTAs: "Get ready for…", "Get ready to…", "Join us
+  for…", "Don't miss…", "Experience the…", "Prepare to be…", "Mark
+  your calendars", "A night to remember", "Like never before", "Not
+  to be missed", "The ultimate…", "A celebration of…".
+- Hedging / meta: "appears", "seems", "likely", "suggests",
+  "according to the profile", "credited on the poster", "shown on
+  the poster".
+
+### Banned constructions
+
+- Empty superlatives without evidence: "the best", "the greatest",
+  "the most important".
+- Vague excitement: "exciting", "thrilling", "epic".
+- Marketing fluff: "unique opportunity", "exclusive event",
+  "must-see experience".
+- Rhetorical questions: "Ready for something special?", "Who
+  doesn't love…?".
+
+### Replace adjective with fact
+
+| Instead of               | Write                                         |
+|--------------------------|-----------------------------------------------|
+| "a celebrated artist"    | the specific name + one achievement           |
+| "legendary performer"    | the year they broke through + for what        |
+| "unforgettable evening"  | the programme or one specific moment          |
+| "a unique voice"         | the instrument/technique that makes it so     |
+| "captivating stage show" | one specific visual or staging detail         |
+
+## entities
+
+Entities render as the **People & Places** section on the event
+page. A draft with performers but no entities leaves that section
+empty, even when you already have a canonical link (an `embed_urls`
+URL, for instance) you could attach. If the headliner has a link,
+promote them to an entity and carry the link there.
+
+Entities are structural data, not a place for bios.
+
+Create an entity only when at least one holds:
+
+- It is a performer, speaker, or participant physically involved,
+  **and** you can attach at least one canonical URL (official site,
+  Spotify, SoundCloud, YouTube, Instagram, Bandcamp, label, etc.).
+- It is an organising partner, presenter, collective, label, or
+  concert series with a canonical URL.
+
+Do not create entities for:
+
+- Venues or venue rooms. Venue goes in `venue_name` + `venue_city`;
+  sub-venue (room, stage, hall) goes in `lineup_text`.
+- Dead or absent composers, authors, directors. Their names go in
+  `lineup_text` as programme items, or inline in a paragraph.
+- Source material: films, novels, records that are not performing.
+- On-screen actors from a source film who are not on stage.
+- Band or duo members already represented by the band entity. Fold
+  them into `performers` and the band's description.
+- Visual credits: illustrator, designer, photographer.
+
+If an entity has no links and no genuinely structural data, do not
+create it. Use `performers` or mention it in `lineup_text`.
+
+`entity.description` stays **short and structural** (origin,
+instrument, role — one or two lines). Long narrative bios don't
+belong here either; if the event description doesn't carry them and
+the entity doesn't carry them, they don't go on the page.
+
+`entity_type` and `event_role` are free-form. The CLI never rejects
+values there. This section describes what not to create, not what
+to name things.
+
+## embeds
+
+`embed_urls` attach one canonical piece of the headliner's sound to
+the event page — nothing else.
+
+- **Exactly one entry.** The headliner's. Not two, not a list of
+  every act on the bill.
+- **No support-act embeds.** Even if they have great canonical
+  pages, they do not go here.
+- Platforms: `spotify`, `soundcloud`, `youtube`.
+- **Spotify vs SoundCloud — pick whichever has richer, more recent
+  material.** If the headliner is primarily a Spotify artist (many
+  recent releases, active monthly listeners) use Spotify. If they
+  are more of a SoundCloud artist (club-DJ mixes, regularly
+  updated, SoundCloud is their primary distribution) use
+  SoundCloud. Use YouTube only when neither Spotify nor SoundCloud
+  has a usable canonical page (rare).
+- **Never both Spotify and SoundCloud for the same artist.** Pick
+  one.
+- Prefer the artist page over a single track — it renders a richer
+  embed and does not go stale.
+- **Do not invent URLs.** If the match for the headliner is
+  uncertain, omit the embed. See the integrity section.
+
+Non-music events (talks, philosophy nights, markets, screenings) do
+not need embeds. Dismiss the audit warning when it does not apply.
+
+## performers
+
+`performers` is a plain-text roster in billing order.
+
+- Populate it. It is the first-class lineup field (max 50 entries).
+- An entity may duplicate a performer name only when there is real
+  structural data to attach. A bare `{name, entity_type,
+  event_role}` with nothing else should live in `performers`, not
+  as an entity.
+
+## lineup
+
+`lineup_text` renders as the **Program** section on the event page.
+Missing `lineup_text` leaves Program empty — always provide one.
+
+It is **programme content only — who plays, what they play, in
+what order.** It is not a logistics-and-pricing dump.
+
+- For music concerts: support acts with their roles, headliner set
+  position, any special guests.
+- For classical or chamber: composer — work (year) list.
+- For talks or panels: speaker — topic list.
+- For club nights: set times per performer.
+- For single-artist shows with no support: one short line noting
+  set length or format ("~90 min, no support") still beats empty.
+
+Things that do **not** belong in `lineup_text`:
+
+- Doors / start / end times. Those live in `event_datetime_ranges`.
+  A one-sentence room/stage note at the top is fine if no other
+  field carries it — otherwise omit.
+- **Pricing, in any form.** `pricing` carries one amount; tier
+  enumerations are not displayed (see pricing section).
+- Venue policy boilerplate (discount cards, membership programmes,
+  age restrictions, reservation terms). They are venue-level, not
+  event copy.
+
+Formatting:
+
+- Short, compact sentences. Rendering may ignore newlines, so do
+  not rely on line breaks as paragraph separators.
+- **No inline separator characters**: no middle-dot (`·`), pipe
+  (`|`), en-dash (`–`), em-dash (`—`), bullet (`•`), or slash (` /
+  `) as list separators. If you find yourself reaching for a
+  separator symbol, you have overloaded the field — remove content
+  until sentences suffice.
+- Do not repeat `lineup_text` content verbatim in
+  `description_paragraphs`.
+
+## tags
+
+Tags drive discovery. Keep them clean.
+
+- Lowercase, slug-ish, no leading `#`.
+- Include: city, format (concert, club night, philosophy night,
+  market, film concert), one or two genre tokens, one mood tag
+  only when the source genuinely signals it.
+- Do NOT include: venue name, venue rooms, the event title, or
+  programming brand names. Those pollute discovery.
+
+## pricing
+
+- `pricing.free: true` only when the page says explicitly free.
+  Sold-out does not change `free`; add `is_sold_out: true`.
+- For paid events, `pricing.amount` is the cheapest real ticket
+  tier.
+- **Ticket tier details are not displayed on the event page,
+  anywhere.** Rang 1/2/3, Regular/Under-30, early bird/door — none
+  of these have a rendering surface. Do NOT pack tier differences
+  into `lineup_text`, `description_paragraphs`, or `description`
+  as a workaround. The `ticketing_url` is where users see the full
+  tier breakdown.
+- `ticketing_url` must point at the real buy flow (not the event
+  detail page, not a cart/login URL).
+- For free or sold-out events without a buy flow, pointing
+  `ticketing_url` at the venue's event page is acceptable. Flag it
+  in your report.
+
+## translation
+
+Translate source language to English for the body.
+
+- Preserve proper names, album and song titles, opus numbers, book
+  titles, and short quoted phrases verbatim.
+- Do not anglicise titles.
+- The `title` field stays in the source language when the event is
+  marketed that way (for example a Dutch festival name). Translate
+  the body, not the brand.
+
+## integrity
+
+**Never invent data.** Every URL, date, price, and name must come
+from the source you scraped.
+
+- If a Spotify / SoundCloud / YouTube URL is not in the source and
+  cannot be verified against an official artist page, omit the
+  embed. An empty `embed_urls` is better than a wrong one.
+- If you cannot find a canonical official link for an entity, move
+  the name to `performers` or `lineup_text` and skip the entity.
+- If a price tier is ambiguous, choose the cheapest confirmed amount
+  and note the ambiguity in `lineup_text`.
+- If the source is thin, the draft should be thin. Short and honest
+  beats long and padded.
+
+## workflow
+
+A reasonable iteration loop:
+
+1. Scrape the source page. Capture full body text, programme, door
+   times, ticketing URL, poster image.
+2. Mine for story hooks (see the mining section).
+3. Draft the JSON.
+4. Run `localpulse drafts lint event.json` offline. Read findings.
+5. Revise paragraphs, entities, tags, embeds. Apply the Specificity
+   Test to each sentence.
+6. When lint is clean (or remaining findings are genuinely not
+   applicable), run `localpulse drafts create event.json
+   poster.jpg`.
+7. Read the post-create summary card. Open the edit URL and
+   eyeball the rendered page — anything looks off, refine.

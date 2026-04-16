@@ -144,9 +144,23 @@ class _AcquireCtx:
 class _FakeStorage:
     def __init__(self, payload: bytes | None = b"poster image bytes") -> None:
         self._payload = payload
+        self.copied: list[tuple[str, str, str, str]] = []
+        self.deleted: list[tuple[str, str]] = []
 
     async def download_object(self, _bucket: str, _path: str) -> bytes | None:
         return self._payload
+
+    async def copy_object(
+        self,
+        src_bucket: str,
+        src_key: str,
+        dst_bucket: str,
+        dst_key: str,
+    ) -> None:
+        self.copied.append((src_bucket, src_key, dst_bucket, dst_key))
+
+    async def delete_object(self, bucket: str, key: str) -> None:
+        self.deleted.append((bucket, key))
 
 
 def _no_dedupe() -> Any:
@@ -538,6 +552,261 @@ async def test_publish_runs_dedupe_inside_write_transaction() -> None:
     assert len(calls) == 1
     assert calls[0]["has_conn"] is True, "Dedupe was not passed the write-tx connection"
     assert calls[0]["in_tx"] is True, "Dedupe connection was not inside an active transaction"
+
+
+@pytest.mark.asyncio
+async def test_publish_promotes_draft_media_to_posters_bucket(monkeypatch) -> None:
+    """Regression: draft bytes live in the private drafts bucket, but the public
+    event page serves media via the posters-bucket CDN. Publish must copy each
+    original and preview object into the posters bucket and best-effort delete
+    the drafts-bucket originals — otherwise poster_media URLs 404 in prod.
+    """
+    from local_pulse.shared.settings import settings
+
+    monkeypatch.setattr(settings, "drafts_bucket_name", "drafts", raising=False)
+    monkeypatch.setattr(settings, "r2_bucket_name", "localpulse-posters", raising=False)
+
+    draft_id = uuid4()
+    media = _media_row()
+    media["preview_path"] = "users/abc/poster_preview.webp"
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[media],
+    )
+    storage = _FakeStorage()
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=storage,
+        dedupe_service=_no_dedupe(),
+    )
+
+    await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    src_bucket = "drafts"
+    dst_bucket = "localpulse-posters"
+    # Copies go drafts -> posters, same bare key, for both original and preview.
+    copied_keys = {(src, key, dst) for (src, key, dst, _dst_key) in storage.copied}
+    assert (src_bucket, media["storage_path"], dst_bucket) in copied_keys
+    assert (src_bucket, media["preview_path"], dst_bucket) in copied_keys
+    # Destination key == source key (bare), so build_poster_url can prefix the CDN.
+    for _src, key, _dst, dst_key in storage.copied:
+        assert key == dst_key, "Destination key drifted from the draft key"
+
+    # Drafts-bucket originals are cleaned up best-effort after commit.
+    deleted = {(bucket, key) for (bucket, key) in storage.deleted}
+    assert (src_bucket, media["storage_path"]) in deleted
+    assert (src_bucket, media["preview_path"]) in deleted
+
+
+@pytest.mark.asyncio
+async def test_publish_cleans_up_promoted_media_on_transaction_rollback(
+    monkeypatch,
+) -> None:
+    """Regression: ``_promote_draft_media_objects`` runs inside the publish
+    transaction but its side effects (R2 copies) do not roll back when the
+    transaction rolls back. If a later statement in ``publish()`` raises —
+    for example ``_insert_event`` — the posters-bucket copies would leak
+    unless ``publish()`` explicitly deletes them. Locks in the rollback
+    cleanup so a failure after promotion does not leave orphan objects
+    with no ``poster_media`` row pointing at them.
+    """
+    from local_pulse.shared.settings import settings
+
+    monkeypatch.setattr(settings, "drafts_bucket_name", "drafts", raising=False)
+    monkeypatch.setattr(settings, "r2_bucket_name", "localpulse-posters", raising=False)
+
+    draft_id = uuid4()
+    media = _media_row()
+    media["preview_path"] = "users/abc/poster_preview.webp"
+
+    # Force ``_insert_event`` to fail so the transaction rolls back after
+    # the media copies have already succeeded.
+    class _FailOnInsertEventConnection(_FakeConnection):
+        async def execute(self, sql: str, *args: Any) -> str:  # type: ignore[override]
+            if "INSERT INTO events" in sql:
+                raise RuntimeError("simulated event insert failure")
+            return await super().execute(sql, *args)
+
+    conn = _FailOnInsertEventConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[media],
+    )
+    storage = _FakeStorage()
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=storage,
+        dedupe_service=_no_dedupe(),
+    )
+
+    with pytest.raises(RuntimeError, match="simulated event insert failure"):
+        await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    # Both copies succeeded before the event insert blew up. Both must now be
+    # deleted from the posters bucket so the rolled-back publish leaves no
+    # orphan objects behind.
+    deleted = {(bucket, key) for (bucket, key) in storage.deleted}
+    assert ("localpulse-posters", media["storage_path"]) in deleted
+    assert ("localpulse-posters", media["preview_path"]) in deleted
+
+
+@pytest.mark.asyncio
+async def test_publish_does_not_delete_draft_originals_when_copy_unsupported(
+    monkeypatch,
+) -> None:
+    """Regression: in environments where the storage backend exposes
+    ``delete_object`` but not ``copy_object`` (local/test fixtures can
+    drift into this shape), promotion short-circuits as a no-op. The
+    post-commit cleanup must short-circuit too, otherwise publish writes
+    ``poster_media`` rows that point at keys we just deleted from the
+    only bucket holding them — yielding broken media URLs.
+    """
+    from local_pulse.shared.settings import settings
+
+    monkeypatch.setattr(settings, "drafts_bucket_name", "drafts", raising=False)
+    monkeypatch.setattr(settings, "r2_bucket_name", "localpulse-posters", raising=False)
+
+    class _DeleteOnlyStorage:
+        """Supports download + delete, deliberately NOT copy."""
+
+        def __init__(self) -> None:
+            self.copied: list[tuple[str, str, str, str]] = []
+            self.deleted: list[tuple[str, str]] = []
+
+        async def download_object(self, _bucket: str, _path: str) -> bytes | None:
+            return b"poster image bytes"
+
+        async def delete_object(self, bucket: str, key: str) -> None:
+            self.deleted.append((bucket, key))
+
+    draft_id = uuid4()
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[_media_row()],
+    )
+    storage = _DeleteOnlyStorage()
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=storage,
+        dedupe_service=_no_dedupe(),
+    )
+
+    await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    assert storage.deleted == [], (
+        "Cleanup deleted drafts-bucket originals in an environment without "
+        "copy_object — the only copy of the media was just removed."
+    )
+
+
+@pytest.mark.asyncio
+async def test_publish_does_not_delete_draft_originals_when_dst_bucket_missing(
+    monkeypatch,
+) -> None:
+    """Regression: if ``r2_bucket_name`` (destination) is unset but
+    ``drafts_bucket_name`` is set, promotion is a no-op and the cleanup step
+    must also be a no-op. Previously the cleanup guard only checked
+    ``not src_bucket`` and ``src_bucket == dst_bucket``, so the drafts-bucket
+    originals were deleted even though nothing was promoted — leaving
+    ``poster_media`` rows pointing at keys that no longer existed.
+    """
+    from local_pulse.shared.settings import settings
+
+    monkeypatch.setattr(settings, "drafts_bucket_name", "drafts", raising=False)
+    monkeypatch.setattr(settings, "r2_bucket_name", None, raising=False)
+
+    draft_id = uuid4()
+    media = _media_row()
+    media["preview_path"] = "users/abc/poster_preview.webp"
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[media],
+    )
+    storage = _FakeStorage()
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=storage,
+        dedupe_service=_no_dedupe(),
+    )
+
+    await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    assert storage.copied == [], "Copy ran despite missing destination bucket"
+    assert storage.deleted == [], (
+        "Cleanup deleted drafts-bucket objects that were never promoted"
+    )
+
+
+@pytest.mark.asyncio
+async def test_publish_cleans_up_partial_copies_on_promotion_failure(
+    monkeypatch,
+) -> None:
+    """Regression: when ``asyncio.gather`` over ``copy_object`` raises after
+    one copy already succeeded, the successfully-copied object must be
+    deleted from the destination bucket. Otherwise the rolled-back publish
+    leaves an orphan in the posters bucket that no ``poster_media`` row
+    points at (and no future cleanup touches).
+    """
+    from local_pulse.shared.settings import settings
+
+    monkeypatch.setattr(settings, "drafts_bucket_name", "drafts", raising=False)
+    monkeypatch.setattr(settings, "r2_bucket_name", "localpulse-posters", raising=False)
+
+    draft_id = uuid4()
+    media = _media_row()
+    media["preview_path"] = "users/abc/poster_preview.webp"
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[media],
+    )
+
+    class _FailingStorage(_FakeStorage):
+        async def copy_object(
+            self,
+            src_bucket: str,
+            src_key: str,
+            dst_bucket: str,
+            dst_key: str,
+        ) -> None:
+            if src_key == media["preview_path"]:
+                raise RuntimeError("simulated R2 failure on preview copy")
+            await super().copy_object(src_bucket, src_key, dst_bucket, dst_key)
+
+    storage = _FailingStorage()
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=storage,
+        dedupe_service=_no_dedupe(),
+    )
+
+    with pytest.raises(RuntimeError, match="simulated R2 failure"):
+        await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    # The successful copy of the primary original must be cleaned up from the
+    # destination bucket so a rolled-back publish leaves no orphans.
+    deleted = {(bucket, key) for (bucket, key) in storage.deleted}
+    assert ("localpulse-posters", media["storage_path"]) in deleted, (
+        "Partially-copied object in posters bucket was not cleaned up after failure"
+    )
 
 
 @pytest.mark.asyncio

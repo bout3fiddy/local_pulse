@@ -2,7 +2,7 @@ import { stdout } from "node:process";
 
 import { hasOption, type parseArgv } from "../lib/argv";
 import { requireTokenForEnv } from "../lib/auth";
-import { auditEventDraftData, formatAuditFindings } from "../lib/event-draft-audit";
+import { auditEventDraftData, formatAuditFindings, type AuditFinding } from "../lib/event-draft-audit";
 import { readEventDraftDataFile, validateEventDraftData, type EventDraftData } from "../lib/event-draft-data";
 import {
   createEventDraft,
@@ -11,6 +11,7 @@ import {
   patchDraftEventData,
   uploadDraftMedia,
 } from "../lib/upload-client";
+import { checkVenueWithPlaces } from "../lib/venue-check";
 import type { ResolvedEnv } from "../lib/config";
 
 export type CreateAndUploadResult = {
@@ -18,9 +19,32 @@ export type CreateAndUploadResult = {
   eventData: EventDraftData;
   apiUrl: string;
   token: string;
+  /** Pre-upload audit findings (schema audit + venue check). Empty when
+   * `--force` bypasses the audit, or when every check passed. Plumbed
+   * through so `buildSummaryCard(eventData, findings)` surfaces venue
+   * issues that the internal `auditEventDraftData` call cannot see. */
+  findings: AuditFinding[];
 };
 
 const MIN_MEDIA_FILE_SIZE = 100;
+
+function reportFindings(
+  findings: AuditFinding[],
+  opts: { jsonOutput: boolean; blocks: boolean },
+): "continue" | "block" {
+  if (findings.length === 0) return "continue";
+  if (opts.jsonOutput) {
+    stdout.write(`${JSON.stringify({ audit_pass: false, findings })}\n`);
+  } else {
+    process.stderr.write(formatAuditFindings(findings));
+  }
+  if (!opts.blocks) return "continue";
+  if (!opts.jsonOutput) {
+    process.stderr.write(`Use --force to bypass the audit.\n`);
+  }
+  process.exitCode = 1;
+  return "block";
+}
 
 export async function validateMediaFilePaths(primary: string, extras: string[]): Promise<void> {
   const { stat } = await import("node:fs/promises");
@@ -89,29 +113,17 @@ export async function runCreateAndUpload(
   }
 
   const eventData = validation.data!;
-
-  // Quality audit
-  if (!force) {
-    const audit = auditEventDraftData(eventData);
-    if (audit.findings.length > 0) {
-      if (jsonOutput) {
-        stdout.write(`${JSON.stringify({ audit_pass: audit.pass, findings: audit.findings })}\n`);
-      } else {
-        process.stderr.write(formatAuditFindings(audit.findings));
-      }
-      if (!audit.pass && opts.auditBlocks) {
-        if (!jsonOutput) {
-          process.stderr.write(`Use --force to bypass the audit.\n`);
-        }
-        process.exitCode = 1;
-        return null;
-      }
-    }
-  }
+  const apiUrl = env.api_url;
 
   await validateMediaFilePaths(primaryMedia, extraMedia);
 
   if (dryRun) {
+    if (!force) {
+      const findings = auditEventDraftData(eventData).findings;
+      if (reportFindings(findings, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
+        return null;
+      }
+    }
     const summary = {
       dry_run: true as const,
       valid: true,
@@ -134,8 +146,22 @@ export async function runCreateAndUpload(
     return null;
   }
 
-  const apiUrl = env.api_url;
   const token = await requireTokenForEnv(env);
+
+  let findings: AuditFinding[] = [];
+  if (!force) {
+    const audit = auditEventDraftData(eventData);
+    const venueFindings = await checkVenueWithPlaces(
+      eventData.venue_name,
+      eventData.venue_city,
+      apiUrl,
+      token,
+    );
+    findings = [...audit.findings, ...venueFindings];
+    if (reportFindings(findings, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
+      return null;
+    }
+  }
 
   process.stderr.write("Creating draft...\n");
   const draft = await createEventDraft(apiUrl, token);
@@ -166,5 +192,5 @@ export async function runCreateAndUpload(
     throw err;
   }
 
-  return { draftId: draft.id, eventData, apiUrl, token };
+  return { draftId: draft.id, eventData, apiUrl, token, findings };
 }
