@@ -161,8 +161,12 @@ export function useEventDraftViews(
   });
 
   const venueMapsUrl = createMemo(() => {
+    // Sanitize any user-supplied venue_maps_url — otherwise a
+    // `javascript:` URL would end up in the rendered `<a href>` in
+    // EventPageVenueRow and fire on click. `safeUrl` returns null on
+    // unsafe schemes so the caller hides the link.
     const directUrl = eventSummary()?.venue_maps_url ?? detail()?.venue_maps_url;
-    if (directUrl) return directUrl;
+    if (directUrl) return safeUrl(directUrl);
     const name = eventSummary()?.venue_name;
     if (!name) return null;
     return buildGoogleMapsSearchUrl(name, venueCity());

@@ -692,6 +692,38 @@ describe("auditEventDraftData", () => {
     ).toBe(true);
   });
 
+  it("flags tag that matches a venue-name word", () => {
+    // Word-boundary match: tag "melkweg" is a word inside
+    // "melkweg amsterdam" → flagged as venue echo.
+    const result = auditEventDraftData(payloadWith({
+      venue_name: "Melkweg Amsterdam",
+      tags: ["techno", "melkweg"],
+    }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "tags[1]" && /echoes the venue name/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag a tag that is only a substring of a venue-name word", () => {
+    // Regression: the old `venue.includes(tag) && tag.length >= 6` branch
+    // flagged tag="knight" inside "the knight hotel" (OK) but also
+    // flagged taxonomy tags whose letters happened to appear inside a
+    // venue word (e.g. tag="garden" inside "The Gardens" → "gardens"
+    // contains "garden" as a substring → false positive). Word-boundary
+    // match cleans that up.
+    const result = auditEventDraftData(payloadWith({
+      venue_name: "The Gardens",
+      tags: ["techno", "garden"],
+    }));
+    expect(
+      result.findings.filter(
+        (f) => f.field === "tags[1]" && /echoes the venue name/.test(f.message),
+      ),
+    ).toHaveLength(0);
+  });
+
   it("flags tag that echoes title exactly", () => {
     const result = auditEventDraftData(payloadWith({
       title: "Omar Souleyman",

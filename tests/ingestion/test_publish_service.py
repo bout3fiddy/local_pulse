@@ -658,6 +658,59 @@ async def test_publish_cleans_up_promoted_media_on_transaction_rollback(
 
 
 @pytest.mark.asyncio
+async def test_publish_does_not_delete_draft_originals_when_copy_unsupported(
+    monkeypatch,
+) -> None:
+    """Regression: in environments where the storage backend exposes
+    ``delete_object`` but not ``copy_object`` (local/test fixtures can
+    drift into this shape), promotion short-circuits as a no-op. The
+    post-commit cleanup must short-circuit too, otherwise publish writes
+    ``poster_media`` rows that point at keys we just deleted from the
+    only bucket holding them — yielding broken media URLs.
+    """
+    from local_pulse.shared.settings import settings
+
+    monkeypatch.setattr(settings, "drafts_bucket_name", "drafts", raising=False)
+    monkeypatch.setattr(settings, "r2_bucket_name", "localpulse-posters", raising=False)
+
+    class _DeleteOnlyStorage:
+        """Supports download + delete, deliberately NOT copy."""
+
+        def __init__(self) -> None:
+            self.copied: list[tuple[str, str, str, str]] = []
+            self.deleted: list[tuple[str, str]] = []
+
+        async def download_object(self, _bucket: str, _path: str) -> bytes | None:
+            return b"poster image bytes"
+
+        async def delete_object(self, bucket: str, key: str) -> None:
+            self.deleted.append((bucket, key))
+
+    draft_id = uuid4()
+    conn = _FakeConnection(
+        draft_row={
+            "id": draft_id,
+            "user_email": "user@example.com",
+            "event_data": _draft_data(),
+        },
+        media_rows=[_media_row()],
+    )
+    storage = _DeleteOnlyStorage()
+    service = PublishService(
+        db_pool=_FakePool(conn),  # type: ignore[arg-type]
+        storage=storage,
+        dedupe_service=_no_dedupe(),
+    )
+
+    await service.publish(draft_id=draft_id, user_email="user@example.com")
+
+    assert storage.deleted == [], (
+        "Cleanup deleted drafts-bucket originals in an environment without "
+        "copy_object — the only copy of the media was just removed."
+    )
+
+
+@pytest.mark.asyncio
 async def test_publish_does_not_delete_draft_originals_when_dst_bucket_missing(
     monkeypatch,
 ) -> None:

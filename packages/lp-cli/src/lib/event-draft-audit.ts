@@ -618,12 +618,18 @@ function auditTagEchoes(data: EventDraftData): AuditFinding[] {
   const tags = data.tags ?? [];
   if (tags.length === 0) return [];
   const venue = data.venue_name.trim().toLowerCase();
+  // Word-level match against the venue name catches "melkweg" inside
+  // "melkweg amsterdam" but does not flag generic taxonomy tags that
+  // happen to be a substring of a venue word (e.g. tag "night" inside
+  // "the knight hotel"). Blocking publish on accidental substrings was
+  // forcing `--force` on legitimate tags.
+  const venueWords = new Set(venue.split(/\s+/).filter(Boolean));
   const title = data.title.trim().toLowerCase();
   const findings: AuditFinding[] = [];
   for (const [index, tagRaw] of tags.entries()) {
     const tag = tagRaw.trim().toLowerCase();
     if (!tag) continue;
-    if (venue && (tag === venue || (venue.includes(tag) && tag.length >= 6))) {
+    if (venue && (tag === venue || venueWords.has(tag))) {
       findings.push(
         finding(
           `tags[${index}]`,

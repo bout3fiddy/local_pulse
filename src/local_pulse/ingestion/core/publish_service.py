@@ -543,11 +543,23 @@ class PublishService:
 
         Runs outside the publish transaction — failures here are logged and
         swallowed because the DB and posters bucket are already consistent.
+        Guard conditions mirror ``_promote_draft_media_objects`` so we never
+        delete draft-bucket originals in environments where promotion was a
+        no-op (missing ``copy_object``, missing buckets, etc.) — otherwise
+        publish commits DB rows pointing at keys whose only copy we just
+        deleted, yielding broken media URLs.
         """
         delete_object = getattr(self._storage, "delete_object", None)
+        copy_object = getattr(self._storage, "copy_object", None)
         src_bucket = settings.drafts_bucket_name
         dst_bucket = settings.r2_bucket_name
-        if delete_object is None or not src_bucket or not dst_bucket or src_bucket == dst_bucket:
+        if (
+            delete_object is None
+            or copy_object is None
+            or not src_bucket
+            or not dst_bucket
+            or src_bucket == dst_bucket
+        ):
             return
 
         keys = self._iter_media_keys(media_rows)
