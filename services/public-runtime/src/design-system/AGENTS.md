@@ -5,7 +5,6 @@ Use this file for work in `services/public-runtime/src/design-system/`.
 ## Scope
 
 - The single home for the app's design system: tokens, fonts, primitives, hooks, utilities, component/view CSS.
-- Co-located with its only consumer. If a second frontend service appears later, extract back to `libs/` then — not before.
 
 ## Layout
 
