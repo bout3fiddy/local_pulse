@@ -1,6 +1,7 @@
 import { For, Show, type Accessor } from 'solid-js';
 import type { Entity } from '@/types/event';
 import EntityRow from '@/components/publish/EntityRow';
+import { PlusIcon } from '@/components/icons';
 import type { EventPageEditSession } from '../useEditSession';
 
 interface EventPagePeopleSectionProps {
@@ -25,19 +26,7 @@ export default function EventPagePeopleSection(
               class="event-page-add-entity-btn"
               onClick={props.onStartCreate}
             >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                width="14"
-                height="14"
-              >
-                <line x1="12" y1="5" x2="12" y2="19" />
-                <line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
+              <PlusIcon />
               <span>Add</span>
             </button>
           </Show>

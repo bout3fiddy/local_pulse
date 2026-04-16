@@ -1,3 +1,16 @@
+/**
+ * Split prose on blank lines into clean, trimmed paragraphs. Used by the
+ * event and draft-event content-editable editors that round-trip prose
+ * through `description_paragraphs: string[]`.
+ */
+export function parseParagraphs(text: string): string[] {
+  return text
+    .trim()
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
 export function getInitials(
   name: string | null | undefined,
   maxLetters = 2,

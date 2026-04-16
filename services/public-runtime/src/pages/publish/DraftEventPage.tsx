@@ -23,6 +23,7 @@ import { useLightbox } from '@/hooks/useLightbox';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { fetchVenueAutocompleteSuggestions } from '@/utils/venueAutocomplete';
 import { extractCityFromVenueSuggestion } from '@/utils/venueSuggestion';
+import { parseParagraphs } from '@/utils/text';
 import { toCropCoverStyle } from '@/utils/cropTransform';
 import DateTimeRangesEditor from '@/components/editors/DateTimeRangesEditor';
 import StatusFlagsEditor from '@/components/editors/StatusFlagsEditor';
@@ -301,18 +302,10 @@ function DraftEventPage() {
                     });
                   }}
                   onInput={(text) => {
-                    const paragraphs = text.trim()
-                      .split(/\n\s*\n/)
-                      .map((p: string) => p.trim())
-                      .filter(Boolean);
-                    flow.updateEventData({ description_paragraphs: paragraphs });
+                    flow.updateEventData({ description_paragraphs: parseParagraphs(text) });
                   }}
                   onCommit={(text) => {
-                    const paragraphs = text.trim()
-                      .split(/\n\s*\n/)
-                      .map((p: string) => p.trim())
-                      .filter(Boolean);
-                    flow.updateEventData({ description_paragraphs: paragraphs });
+                    flow.updateEventData({ description_paragraphs: parseParagraphs(text) });
                   }}
                 />
                 <For each={flow.eventData.embed_urls ?? []}>

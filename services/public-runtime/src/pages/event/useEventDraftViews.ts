@@ -48,10 +48,6 @@ export interface EventDraftViews {
  * Draft-aware view-model for the live `EventPage`. Every memo reads from
  * `detail()` plus (when editing) `editSession.draft()` so the UI reflects
  * pending edits instantly without re-saving.
- *
- * Kept as a single hook rather than split by concern — the memos chain
- * through `eventSummary → venueCity → venueMapsUrl` and share two root reads
- * (`detail()`, `draft()`), so splitting would triple the argument plumbing.
  */
 export function useEventDraftViews(
   detail: Resource<EventDetail | null>,

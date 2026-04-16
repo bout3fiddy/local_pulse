@@ -1,9 +1,10 @@
 import { Show, type Accessor } from 'solid-js';
 import type { EventDetail, EventSummary } from '@/types/event';
-import type { CropData } from '@/components/UploadModal/types';
 import CalendarModal from '@/components/CalendarModal';
 import CropDialog from '@/components/publish/CropDialog';
 import MediaLightbox from '@/components/ui/MediaLightbox';
+import type { useCropOnAdd } from '@/hooks/useCropOnAdd';
+import type { useLightbox } from '@/hooks/useLightbox';
 import EventPagePreviewBar from './EventPagePreviewBar';
 
 interface EventPageModalsProps {
@@ -12,17 +13,8 @@ interface EventPageModalsProps {
   title: Accessor<string>;
   showCalendar: Accessor<boolean>;
   setShowCalendar: (v: boolean) => void;
-  crop: {
-    showCropDialog: Accessor<boolean>;
-    setShowCropDialog: (v: boolean) => void;
-    pendingCropUrl: Accessor<string>;
-    handleCropApplied: (data: CropData) => void;
-  };
-  lightbox: {
-    lightboxSrc: Accessor<string | null>;
-    lightboxClosing: Accessor<boolean>;
-    closeLightbox: () => void;
-  };
+  crop: ReturnType<typeof useCropOnAdd>;
+  lightbox: ReturnType<typeof useLightbox>;
   previewMode: Accessor<boolean>;
   previewPosterId: Accessor<string | null>;
   onPreviewBack: () => void;

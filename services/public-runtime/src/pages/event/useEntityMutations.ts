@@ -1,70 +1,50 @@
 import type { Resource } from 'solid-js';
 import type { EventDetail } from '@/types/event';
 import type { EventEntityDraft } from '@/types/eventDraft';
-import {
-  addEntity,
-  patchEntity,
-  removeEntity,
-  type AddEntityPayload,
-  type EntityPatchPayload,
-} from '@/lib/api/events';
+import type { AddEntityPayload, EntityPatchPayload } from '@/lib/api/events';
+import { addEntity, patchEntity, removeEntity } from '@/lib/api/events';
 import { getAccessToken } from '@/stores/auth';
 import { showError } from '@/lib/toast/runtime';
 
 /**
  * Entity CRUD callbacks for the live event page's "People & Places" section
- * and entity sheets. Each method resolves the current `posterId` + auth
- * token, calls the API, and triggers `refetchDetail()` on success. Errors
- * are toasted; callers can `await` the returned promise but do not need to
- * handle rejection themselves.
+ * and entity sheets. Resolves `posterId` + auth token, runs the API call,
+ * then refetches detail on success. Errors are toasted; callers can `await`
+ * the returned promises but do not need to handle rejection themselves.
  */
 export function useEntityMutations(args: {
   detail: Resource<EventDetail | null>;
   refetchDetail: (info?: unknown) => unknown;
 }) {
-  function resolveAuth(entityId?: string | number | null) {
+  function withAuth<Ret>(
+    errorFallback: string,
+    fn: (posterId: string, token: string) => Promise<Ret>,
+  ): Promise<void> {
     const pid = args.detail()?.poster.poster_id;
     const token = getAccessToken();
-    if (!pid || !token) return null;
-    if (entityId !== undefined && !entityId) return null;
-    return { posterId: pid, token };
+    if (!pid || !token) return Promise.resolve();
+    return (async () => {
+      try {
+        await fn(pid, token);
+        await args.refetchDetail();
+      } catch (e) {
+        showError(e instanceof Error ? e.message : errorFallback);
+      }
+    })();
   }
 
-  async function add(entity: AddEntityPayload | EventEntityDraft): Promise<void> {
-    const auth = resolveAuth();
-    if (!auth) return;
-    try {
-      await addEntity(auth.posterId, entity, auth.token);
-      await args.refetchDetail();
-    } catch (e) {
-      showError(e instanceof Error ? e.message : 'Failed to add entity');
-    }
-  }
+  const add = (entity: AddEntityPayload | EventEntityDraft) =>
+    withAuth('Failed to add entity', (pid, token) => addEntity(pid, entity, token));
 
-  async function patch(
-    entityId: string | number,
-    updated: EntityPatchPayload,
-  ): Promise<void> {
-    const auth = resolveAuth(entityId);
-    if (!auth) return;
-    try {
-      await patchEntity(auth.posterId, entityId, updated, auth.token);
-      await args.refetchDetail();
-    } catch (e) {
-      showError(e instanceof Error ? e.message : 'Failed to update entity');
-    }
-  }
+  const patch = (entityId: string | number, updated: EntityPatchPayload) =>
+    withAuth('Failed to update entity', (pid, token) =>
+      patchEntity(pid, entityId, updated, token),
+    );
 
-  async function remove(entityId: string | number): Promise<void> {
-    const auth = resolveAuth(entityId);
-    if (!auth) return;
-    try {
-      await removeEntity(auth.posterId, entityId, auth.token);
-      await args.refetchDetail();
-    } catch (e) {
-      showError(e instanceof Error ? e.message : 'Failed to remove entity');
-    }
-  }
+  const remove = (entityId: string | number) =>
+    withAuth('Failed to remove entity', (pid, token) =>
+      removeEntity(pid, entityId, token),
+    );
 
   return { add, patch, remove };
 }

@@ -4,6 +4,15 @@ import type { EventPageEditSession } from '../useEditSession';
 import StatusFlagsEditor from '@/components/editors/StatusFlagsEditor';
 import StatusBadge from './StatusBadge';
 
+const STATUS_FLAG_KEY = {
+  cancelled: 'is_cancelled',
+  soldOut: 'is_sold_out',
+  postponed: 'is_postponed',
+} as const;
+
+type StatusFlagName = keyof typeof STATUS_FLAG_KEY;
+type StatusFlagKey = (typeof STATUS_FLAG_KEY)[StatusFlagName];
+
 interface EventPageStatusFlagsRowProps {
   detail: Accessor<EventDetail | null>;
   hasStatusFlags: Accessor<boolean>;
@@ -13,7 +22,7 @@ interface EventPageStatusFlagsRowProps {
 export default function EventPageStatusFlagsRow(
   props: EventPageStatusFlagsRowProps,
 ) {
-  const flag = (key: 'is_cancelled' | 'is_sold_out' | 'is_postponed') =>
+  const flag = (key: StatusFlagKey) =>
     props.editSession.draft()[key] ??
     (props.detail()?.event[key] as boolean | undefined) ??
     false;
@@ -27,16 +36,11 @@ export default function EventPageStatusFlagsRow(
       <div class="event-page-status-flags">
         <Show when={props.editSession.isEditing()}>
           <StatusFlagsEditor
-            cancelled={() => flag('is_cancelled')}
-            soldOut={() => flag('is_sold_out')}
-            postponed={() => flag('is_postponed')}
-            onToggle={(name) => {
-              const key =
-                name === 'cancelled'
-                  ? 'is_cancelled'
-                  : name === 'soldOut'
-                    ? 'is_sold_out'
-                    : 'is_postponed';
+            cancelled={() => flag(STATUS_FLAG_KEY.cancelled)}
+            soldOut={() => flag(STATUS_FLAG_KEY.soldOut)}
+            postponed={() => flag(STATUS_FLAG_KEY.postponed)}
+            onToggle={(name: StatusFlagName) => {
+              const key = STATUS_FLAG_KEY[name];
               props.editSession.updateDraft(key, !flag(key));
             }}
           />

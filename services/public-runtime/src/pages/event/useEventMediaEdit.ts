@@ -13,13 +13,10 @@ import type { EventPageEditSession } from './useEditSession';
 import { mediaItemToUpload } from './eventPageUtils';
 
 /**
- * Inline media-edit state for the event hero. Owns:
- *  - the `useMediaEditState` hook bound to the current poster's media,
- *  - the `useCropOnAdd` crop-dialog pipeline for added files,
- *  - a pre-save hook that flushes pending media to the server,
- *  - the init-on-enter / reset-on-exit edit-mode effect,
- *  - `editPrimaryMedia` (the currently-primary item, or first) and the
- *    `UploadMediaItem[]` projection for the thumbnail gallery.
+ * Inline media-edit state for the event hero. The `markDirty`-wrapped
+ * `setPrimary`, `remove`, and `replace` callbacks are exposed alongside
+ * the underlying hook so call sites don't have to re-implement the
+ * "mutate + mark the edit session dirty" pairing.
  */
 export function useEventMediaEdit(args: {
   detail: Resource<EventDetail | null>;
@@ -36,8 +33,6 @@ export function useEventMediaEdit(args: {
     args.editSession.markDirty();
   });
 
-  // (Re)init inline media when entering edit mode; reset on exit so the
-  // next edit session starts from a clean snapshot.
   createEffect(() => {
     if (args.editSession.isEditing()) {
       inlineMedia.initFromProps();
@@ -46,7 +41,6 @@ export function useEventMediaEdit(args: {
     }
   });
 
-  // Flush pending media uploads as part of `editSession.save()`.
   args.editSession.registerPreSaveHook(async () => {
     if (inlineMedia.dirty()) {
       const commit = inlineMedia.createCommitFn();
@@ -63,10 +57,26 @@ export function useEventMediaEdit(args: {
     return items.find((m) => m.is_primary) ?? items[0] ?? null;
   });
 
+  const setPrimary = (id: string) => {
+    inlineMedia.setPrimary(id);
+    args.editSession.markDirty();
+  };
+  const remove = (id: string) => {
+    inlineMedia.remove(id);
+    args.editSession.markDirty();
+  };
+  const replace = (id: string, file: File) => {
+    inlineMedia.replaceItem(id, file);
+    args.editSession.markDirty();
+  };
+
   return {
     inlineMedia,
     crop,
     inlineMediaItems,
     editPrimaryMedia,
+    setPrimary,
+    remove,
+    replace,
   };
 }

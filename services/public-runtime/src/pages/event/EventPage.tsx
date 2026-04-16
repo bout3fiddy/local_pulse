@@ -142,18 +142,9 @@ function EventPage() {
         posterMedia={views.posterMedia}
         onLightboxOpen={lightbox.openLightbox}
         onAddFiles={media.crop.handleFilesWithCrop}
-        onSetPrimary={(id) => {
-          media.inlineMedia.setPrimary(id);
-          editSession.markDirty();
-        }}
-        onRemoveItem={(id) => {
-          media.inlineMedia.remove(id);
-          editSession.markDirty();
-        }}
-        onReplaceItem={(id, file) => {
-          media.inlineMedia.replaceItem(id, file);
-          editSession.markDirty();
-        }}
+        onSetPrimary={media.setPrimary}
+        onRemoveItem={media.remove}
+        onReplaceItem={media.replace}
         onOpenCalendar={() => setShowCalendarModal(true)}
         onShare={handleShare}
         onEnterEdit={() => editSession.enterEditMode()}

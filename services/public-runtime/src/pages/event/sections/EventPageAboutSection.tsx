@@ -2,6 +2,7 @@ import { For, Show, type Accessor } from 'solid-js';
 import EmbedIframe from '@/components/ui/EmbedIframe';
 import EditableEmbed from '@/components/ui/EditableEmbed';
 import SnapshotContentEditable from '@/components/SnapshotContentEditable';
+import { parseParagraphs } from '@/utils/text';
 import type { EventPageEditSession } from '../useEditSession';
 import { renderInlineMarkdown } from '../richText';
 
@@ -17,13 +18,6 @@ interface EventPageAboutSectionProps {
 export default function EventPageAboutSection(
   props: EventPageAboutSectionProps,
 ) {
-  const parseParagraphs = (text: string) =>
-    text
-      .trim()
-      .split(/\n\s*\n/)
-      .map((p) => p.trim())
-      .filter(Boolean);
-
   const initialAbout = () => props.aboutExtraParagraphs().join('\n\n');
 
   const shouldShow = () =>

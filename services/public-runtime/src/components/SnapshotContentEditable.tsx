@@ -16,16 +16,12 @@ interface SnapshotContentEditableProps {
 }
 
 /**
- * `<ContentEditableField>` wrapper that snapshots the initial text at mount
- * time and fires `onCommitIfChanged` only when the blurred text differs.
+ * `<ContentEditableField>` wrapper that fires `onCommitIfChanged` only when
+ * the blurred text differs from the text captured at mount. Prevents an
+ * untouched-then-blurred editor from overwriting server data with an empty
+ * string (e.g. nulling out `lineup_text` and breaking the display fallback).
  *
- * Replaces the hand-rolled IIFE pattern previously duplicated at the
- * "About this event" and "Program" sections of `EventPage`, where writing
- * an empty string on blur of an untouched field would overwrite server
- * data (e.g. null lineup_text → "" → display fallback breaks).
- *
- * Mount/unmount across `isEditing` toggles re-captures the snapshot, which
- * is what callers rely on.
+ * Relies on caller unmount/remount across edit-mode toggles to re-capture.
  */
 export default function SnapshotContentEditable(
   props: SnapshotContentEditableProps,
