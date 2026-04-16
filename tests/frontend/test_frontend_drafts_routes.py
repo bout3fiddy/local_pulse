@@ -132,6 +132,52 @@ async def test_list_drafts_includes_primary_media_signed_url() -> None:
 
 
 @pytest.mark.asyncio
+async def test_list_drafts_does_not_expose_video_url_as_preview_image() -> None:
+    """Regression: video drafts without a generated preview must NOT get
+    their MP4 URL exposed as ``primary_media_preview_url``. The publish
+    dashboard renders that field via ``<img>``, so falling back to the
+    full-res video URL produced a broken thumbnail. Only image media may
+    fall back to the original when no preview was generated.
+    """
+    conn = AsyncMock()
+    conn.fetch.return_value = [
+        {
+            "id": "draft-video",
+            "user_email": USER_EMAIL,
+            "image_storage_path": None,
+            "urls": json.dumps([]),
+            "ticket_url": None,
+            "location_hint": None,
+            "extra_context": None,
+            "metadata": None,
+            "event_data": None,
+            "status": "ready",
+            "error_message": None,
+            "created_at": "2025-01-01",
+            "updated_at": "2025-01-01",
+            "primary_media_storage_path": f"{USER_ID}/clip.mp4",
+            "primary_media_preview_path": None,
+            "primary_media_type": "video",
+        }
+    ]
+    signed_url = "https://signed.example/clip.mp4"
+
+    with (
+        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
+        patch(
+            "local_pulse.public_runtime.api.draft_routes._storage.create_signed_url",
+            new=AsyncMock(return_value=signed_url),
+        ),
+    ):
+        result = await list_drafts(user={"email": USER_EMAIL, "id": USER_ID})
+
+    assert result[0]["primary_media_url"] == signed_url
+    assert result[0]["primary_media_preview_url"] is None, (
+        "Video draft should not fall back to the MP4 URL as a preview image."
+    )
+
+
+@pytest.mark.asyncio
 async def test_list_drafts_splits_primary_media_url_from_preview() -> None:
     """Regression: ``primary_media_url`` must stay pinned to the full-res original
     even when a WebP preview exists. Consumers that render the full image (lightbox,
