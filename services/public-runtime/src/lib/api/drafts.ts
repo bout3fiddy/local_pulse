@@ -5,7 +5,7 @@ import {
   SAFE_FILENAME_FALLBACK,
   sanitizeFilename,
 } from './draftNormalization';
-import type { EventDraftData } from '@/pages/publish/eventDraftTypes';
+import type { EventDraftData } from '@/types/eventDraft';
 
 export interface Draft {
   id: string;
@@ -106,6 +106,30 @@ export async function publishDraft(id: string): Promise<PublishDraftResult> {
   return api.post<PublishDraftResult>(`/drafts/${id}/publish`, null, {
     headers: requireAuthHeaders(),
   });
+}
+
+/**
+ * Publish the draft whose `metadata.poster_id` matches `posterId`.
+ *
+ * The `/publish/preview/:posterId` route renders the live `EventPage` against
+ * a poster that still lives behind a draft record; publishing from there
+ * needs a reverse lookup from poster_id → draft_id before the standard
+ * `publishDraft(draftId)` call.
+ *
+ * Throws when no matching draft exists so the caller can surface a toast.
+ */
+export async function publishDraftByPosterId(
+  posterId: string,
+): Promise<PublishDraftResult> {
+  const drafts = await fetchDrafts();
+  const draft = drafts.find((d) => {
+    const meta = d.metadata ?? null;
+    return (meta as { poster_id?: string } | null)?.poster_id === posterId;
+  });
+  if (!draft) {
+    throw new Error('Draft not found');
+  }
+  return publishDraft(draft.id);
 }
 
 export async function deleteDraft(id: string): Promise<void> {

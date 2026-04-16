@@ -8,7 +8,7 @@
 /**
  * User-supplied entity (person or place) associated with an event.
  */
-import type { EntityLink } from "@/pages/publish/eventDraftTypes";
+import type { EntityLink } from "@/types/eventDraft";
 export type { EntityLink };
 
 export interface Entity {

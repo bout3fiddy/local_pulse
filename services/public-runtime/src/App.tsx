@@ -3,12 +3,12 @@ import { Router, Route, Navigate } from '@solidjs/router';
 import Layout from '@/components/layout/Layout';
 import { initAuth } from '@/stores/auth';
 
-const Landing = lazy(() => import('@/pages/Landing'));
-const EventPage = lazy(() => import('@/pages/EventPage'));
+const Landing = lazy(() => import('@/pages/landing/Landing'));
+const EventPage = lazy(() => import('@/pages/event/EventPage'));
 const About = lazy(() => import('@/pages/About'));
-const MCPConnect = lazy(() => import('@/pages/MCPConnect'));
-const Privacy = lazy(() => import('@/pages/Privacy'));
-const Terms = lazy(() => import('@/pages/Terms'));
+const DevDocs = lazy(() => import('@/pages/devdocs/DevDocs'));
+const Privacy = lazy(() => import('@/pages/legal/Privacy'));
+const Terms = lazy(() => import('@/pages/legal/Terms'));
 const NotFound = lazy(() => import('@/pages/NotFound'));
 const PublishDashboard = lazy(() => import('@/pages/publish/PublishDashboard'));
 const DraftEventPage = lazy(() => import('@/pages/publish/DraftEventPage'));
@@ -43,7 +43,7 @@ function App() {
       <Route path="/publish/new" component={DraftEventPage} />
       <Route path="/publish/edit/:draftId" component={DraftEventPage} />
       <Route path="/about" component={About} />
-      <Route path="/dev" component={MCPConnect} />
+      <Route path="/dev" component={DevDocs} />
       <Route path="/mcp-api" component={() => <Navigate href="/dev" />} />
       <Route path="/privacy" component={Privacy} />
       <Route path="/terms" component={Terms} />

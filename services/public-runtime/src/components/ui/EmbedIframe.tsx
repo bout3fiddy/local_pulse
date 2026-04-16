@@ -7,7 +7,7 @@ import {
   buildSpotifyEmbedUrl,
   buildSoundCloudEmbedUrl,
   buildYouTubeEmbedUrl,
-} from "@/pages/eventPageEmbeds";
+} from "@/lib/embeds";
 
 /** Lightweight embed iframe for Spotify / SoundCloud / YouTube URLs. */
 export default function EmbedIframe(props: { url: string }) {

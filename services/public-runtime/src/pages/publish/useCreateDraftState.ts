@@ -31,7 +31,7 @@ import type { CropData, UploadMediaItem } from '@/components/UploadModal/types';
 import {
   emptyEventDraftData,
   type EventDraftData,
-} from './eventDraftTypes';
+} from '@/types/eventDraft';
 
 const AUTOSAVE_DELAY_MS = 1500;
 

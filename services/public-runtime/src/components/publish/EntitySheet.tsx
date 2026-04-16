@@ -1,6 +1,6 @@
 import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
 import { A } from "@solidjs/router";
-import type { EntityLink, EventEntityDraft } from "@/pages/publish/eventDraftTypes";
+import type { EntityLink, EventEntityDraft } from "@/types/eventDraft";
 import type { EventSummary } from "@/types/event";
 import DateBadge from "@/components/ui/DateBadge";
 import ModalShell from "@/components/ui/ModalShell";
@@ -13,7 +13,7 @@ import ContentEditableField from "@/components/editors/ContentEditableField";
 import {
   buildSoundCloudEmbedUrl,
   buildSpotifyEmbedUrl,
-} from "@/pages/eventPageEmbeds";
+} from "@/lib/embeds";
 import {
   SOCIAL_LINK_ORDER,
   buildEntityDraft,

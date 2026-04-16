@@ -1,0 +1,220 @@
+import { screen } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
+import type { JSX } from 'solid-js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EventSummary, EventsResponse } from '@/types/event';
+import Layout from '@/components/layout/Layout';
+import { buildLandingEvent, buildLandingEventsResponse, renderLandingView } from '@/test-utils/landing';
+import Landing from './Landing';
+import { decrementModalCount, isModalOpen } from '@/stores/modal';
+
+const fetchEventsMock = vi.fn();
+const searchEventsMock = vi.fn();
+const fetchDraftsMock = vi.fn();
+const fetchDraftMediaMock = vi.fn();
+const fetchUserPostersMock = vi.fn();
+const deleteUserPosterMock = vi.fn();
+
+let accessToken: string | null = 'token-123';
+
+vi.mock('@/lib/api', () => ({
+  fetchEvents: (args: { limit?: number }) => fetchEventsMock(args),
+  searchEvents: (args: {
+    query: string;
+    limit: number;
+    time_intent?: 'today' | 'weekend';
+    city?: string;
+    timezone?: string;
+  }) => searchEventsMock(args),
+  fetchLikeStatusBatch: () => Promise.resolve({ items: [] }),
+  uploadIngestionMedia: vi.fn(),
+}));
+
+vi.mock('@/lib/api/likes', () => ({
+  fetchLikeStatusBatch: () => Promise.resolve({ items: [] }),
+  fetchLikeStatus: () => Promise.resolve({ liked: false, count: 0 }),
+  toggleLike: () => Promise.resolve({ liked: true, count: 1 }),
+}));
+
+vi.mock('@/lib/api/drafts', () => ({
+  fetchDrafts: () => fetchDraftsMock(),
+  fetchDraftMedia: (...args: unknown[]) => fetchDraftMediaMock(...args),
+  createDraft: vi.fn().mockResolvedValue({ id: 'draft-1' }),
+  updateDraft: vi.fn().mockResolvedValue({ id: 'draft-1' }),
+  uploadDraftMedia: vi.fn(),
+  syncDraftMedia: vi.fn(),
+  deleteDraftMedia: vi.fn(),
+  retryDraft: vi.fn(),
+  deleteDraft: vi.fn(),
+}));
+
+vi.mock('@/lib/api/events', () => ({
+  fetchUserPosters: () => fetchUserPostersMock(),
+  deleteUserPoster: (...args: unknown[]) => deleteUserPosterMock(...args),
+}));
+
+vi.mock('@/lib/cache/eventDetails', () => ({
+  prefetchEventDetailsBatch: vi.fn(),
+  fetchEventDetailsBatchCached: vi.fn().mockResolvedValue({}),
+  fetchEventDetailCached: vi.fn().mockResolvedValue(null),
+  getCachedEventDetail: vi.fn(() => null),
+}));
+
+vi.mock('@/lib/cache/eventList', () => ({
+  readEventListCache: () => null,
+  writeEventListCache: vi.fn(),
+}));
+
+vi.mock('@/lib/prefetch/network', () => ({
+  getNavigatorConnection: () => null,
+  shouldPrefetch: () => false,
+}));
+
+vi.mock('@/utils/posterEvents', () => ({
+  onPosterPublished: () => () => undefined,
+  onPosterDeleted: () => () => undefined,
+  onPosterLiked: () => () => undefined,
+  onPosterUnliked: () => () => undefined,
+}));
+
+vi.mock('@/utils/authIntent', () => ({
+  consumeAuthIntent: () => null,
+  setAuthIntent: vi.fn(),
+  clearAuthIntent: vi.fn(),
+  consumeLikeIntent: () => null,
+  setLikeIntent: vi.fn(),
+  clearLikeIntent: vi.fn(),
+}));
+
+vi.mock('@/lib/telemetry', () => ({
+  submitSearchTelemetry: vi.fn(),
+  submitSearchResultClickedTelemetry: vi.fn(),
+  submitFilterAppliedTelemetry: vi.fn(),
+}));
+
+vi.mock('./LandingEventsSection', () => ({
+  default: (props: { events: EventSummary[] }) => (
+    <section>
+      <ul>
+        {props.events.map((event) => (
+          <li>{event.title}</li>
+        ))}
+      </ul>
+    </section>
+  ),
+}));
+
+vi.mock('@/components/OnboardingModal', () => ({
+  default: () => <div data-testid="onboarding-modal" />,
+}));
+
+
+
+vi.mock('@/components/AuthPopover', () => ({
+  default: (props: { trigger: JSX.Element }) => <div>{props.trigger}</div>,
+}));
+
+vi.mock('@/components/AuthModal', () => ({
+  default: () => <div data-testid="auth-modal" />,
+}));
+
+vi.mock('@/components/ProfileMenu', () => ({
+  default: () => <div data-testid="profile-menu" />,
+}));
+
+vi.mock('@/hooks/useMobile', () => ({
+  useMobile: () => () => false,
+}));
+
+vi.mock('@solidjs/router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@solidjs/router')>();
+  return {
+    ...actual,
+    A: (props: { href: string; children: JSX.Element }) => (
+      <a href={props.href}>{props.children}</a>
+    ),
+    useNavigate: () => vi.fn(),
+  };
+});
+
+vi.mock('@/stores/auth', () => {
+  const [user] = createSignal({ id: 'user-1', email: 'test@example.com' });
+  const [profile] = createSignal({ display_name: 'User', cities: [] });
+  const [profileLoaded] = createSignal(true);
+  const [loading] = createSignal(false);
+  const [initialized] = createSignal(true);
+  const [authEvent] = createSignal(null);
+
+  return {
+    useAuth: () => ({
+      user,
+      profile,
+      profileLoaded,
+      loading,
+      initialized,
+      authEvent,
+      isAuthenticated: () => true,
+    }),
+    getAccessToken: () => accessToken,
+    isAuthBypassed: () => false,
+  };
+});
+
+const renderLanding = () =>
+  renderLandingView(() => (
+    <Layout>
+      <Landing />
+    </Layout>
+  ));
+
+describe('Landing refresh regression', () => {
+  beforeEach(() => {
+    fetchEventsMock.mockReset();
+    searchEventsMock.mockReset();
+    fetchDraftsMock.mockReset();
+    fetchDraftMediaMock.mockReset();
+    fetchUserPostersMock.mockReset();
+    deleteUserPosterMock.mockReset();
+    accessToken = 'token-123';
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({}),
+      text: async () => '',
+    }) as typeof fetch;
+    while (isModalOpen()) {
+      decrementModalCount();
+    }
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Removed: "does not render the global loading fallback when publish is clicked"
+  // and "does not render the global loading fallback when the publish modal closes"
+  // — these tested UploadModal open/close behavior replaced by /publish page navigation.
+
+  it('does not render the global loading fallback during draft polling', async () => {
+    vi.useFakeTimers();
+    const response: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Event One'),
+    ]);
+    fetchEventsMock.mockResolvedValueOnce(response);
+    fetchDraftsMock
+      .mockResolvedValueOnce([])
+      .mockReturnValueOnce(new Promise(() => {}));
+    fetchUserPostersMock.mockResolvedValue([]);
+
+    renderLanding();
+
+    await screen.findByText('Event One');
+
+    await vi.advanceTimersByTimeAsync(30000);
+
+    expect(fetchDraftsMock.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText('Loading...')).not.toBeInTheDocument();
+  });
+});

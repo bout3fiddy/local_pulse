@@ -14,7 +14,7 @@ import {
   formatTimeRange24h,
   utcDayIndex,
 } from '@/utils/date';
-import { formatEventTimeRange } from '@/pages/eventPageTime';
+import { formatEventTimeRange } from '@/utils/eventTime';
 
 interface ScheduleRowsProps {
   ranges: EventDateRange[] | null | undefined;

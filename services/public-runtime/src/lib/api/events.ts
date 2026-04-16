@@ -230,7 +230,7 @@ export async function deletePosterMedia(
 
 // ---- Entity CRUD ----
 
-import type { EventEntityDraft } from "@/pages/publish/eventDraftTypes";
+import type { EventEntityDraft } from "@/types/eventDraft";
 
 export type AddEntityPayload = EventEntityDraft;
 

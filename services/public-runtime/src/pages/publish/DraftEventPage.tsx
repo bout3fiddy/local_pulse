@@ -9,21 +9,26 @@ import { Header, Footer } from '@/components/layout';
 import AuthGuard from '@/components/publish/AuthGuard';
 import DateBadge from '@/components/ui/DateBadge';
 import EditableEmbed from '@/components/ui/EditableEmbed';
-import { resolveToEmbedUrl } from '@/pages/eventPageEmbeds';
+import MediaLightbox from '@/components/ui/MediaLightbox';
+import { resolveToEmbedUrl } from '@/lib/embeds';
 import DropZone from '@/components/publish/DropZone';
 import MediaThumbnailGallery from '@/components/publish/MediaThumbnailGallery';
 import CropDialog from '@/components/publish/CropDialog';
-import { AutocompleteInput, ErrorMessage } from '@/components/ui';
+import EditActionBar from '@/components/publish/EditActionBar';
+import DraftAutosaveBadge from '@/components/publish/DraftAutosaveBadge';
+import DraftEntityOverlays from '@/components/publish/DraftEntityOverlays';
+import { AutocompleteInput } from '@/components/ui';
 import { useCropOnAdd } from '@/hooks/useCropOnAdd';
 import { useLightbox } from '@/hooks/useLightbox';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { fetchVenueAutocompleteSuggestions } from '@/utils/venueAutocomplete';
+import { extractCityFromVenueSuggestion } from '@/utils/venueSuggestion';
+import { toCropCoverStyle } from '@/utils/cropTransform';
 import DateTimeRangesEditor from '@/components/editors/DateTimeRangesEditor';
 import StatusFlagsEditor from '@/components/editors/StatusFlagsEditor';
 import TagEditor from '@/components/editors/TagEditor';
 import PricingEditor from '@/components/editors/PricingEditor';
 import { useCreateDraftState } from './useCreateDraftState';
-import EntitySheet from '@/components/publish/EntitySheet';
 import EntityRow from '@/components/publish/EntityRow';
 import { LocationIcon } from '@/components/publish/entityIcons';
 import ContentEditableField from '@/components/editors/ContentEditableField';
@@ -67,51 +72,22 @@ function DraftEventPage() {
   // so `position: sticky` on mobile has `.event-page` as its containing block.
   const actionBar = (variant: 'inline' | 'mobile') => (
     <div class={`event-page-actions event-page-actions--${variant}`}>
-      <div class="event-page-edit-actions">
-        <ErrorMessage
-          message={rejectionMessage()}
-          variant="banner"
-          class="event-page-save-error rounded-lg whitespace-pre-line"
-        />
-        <button
-          type="button"
-          class="event-page-btn-primary"
-          disabled={!flow.canPublish() || flow.flowState().publishing}
-          onClick={() => void flow.handlePublish()}
-        >
-          {flow.flowState().publishing ? 'Publishing…' : 'Publish'}
-        </button>
-        <button
-          type="button"
-          class="event-page-btn-secondary"
-          onClick={flow.handleCancel}
-        >
-          <span>Cancel</span>
-        </button>
-      </div>
+      <EditActionBar
+        primaryLabel="Publish"
+        pendingLabel="Publishing…"
+        pending={flow.flowState().publishing}
+        disabled={!flow.canPublish()}
+        onPrimary={() => void flow.handlePublish()}
+        onCancel={flow.handleCancel}
+        errorMessage={rejectionMessage()}
+        errorClass="rounded-lg whitespace-pre-line"
+      />
     </div>
   );
 
-  // Build CSS for crop framing (poster has overflow:clip)
-  const cropStyle = (): Record<string, string> => {
-    const media = primaryMedia();
-    const crop = media?.cropData;
-    if (!crop) return { width: '100%', height: '100%', 'object-fit': 'cover' };
-
-    // Scale image so the crop region fills the container
-    const wPct = (crop.naturalWidth / crop.width) * 100;
-    const hPct = (crop.naturalHeight / crop.height) * 100;
-    const xPct = (crop.x / crop.width) * 100;
-    const yPct = (crop.y / crop.height) * 100;
-
-    return {
-      position: 'absolute',
-      width: `${wPct}%`,
-      height: `${hPct}%`,
-      left: `${-xPct}%`,
-      top: `${-yPct}%`,
-    };
-  };
+  // Poster container uses `overflow: hidden`; `toCropCoverStyle` scales the
+  // image so the user-chosen crop region exactly fills that container.
+  const cropStyle = () => toCropCoverStyle(primaryMedia()?.cropData);
 
   return (
     <AuthGuard>
@@ -232,8 +208,7 @@ function DraftEventPage() {
                   onValueChange={(value) => flow.updateEventData({ venue_name: value })}
                   onSelectSuggestion={(s) => {
                     const suggestionTitle = (s.title ?? s.value).trim();
-                    const subtitle = s.subtitle?.trim() ?? '';
-                    const cityCandidate = subtitle.split(',').slice(-2, -1)[0]?.trim();
+                    const cityCandidate = extractCityFromVenueSuggestion(s.subtitle);
                     flow.updateEventData({
                       venue_name: suggestionTitle || s.value,
                       venue_city: cityCandidate || flow.eventData.venue_city || null,
@@ -419,37 +394,11 @@ function DraftEventPage() {
           </div>
         </div>
 
-        {/* Autosave indicator */}
-        <Show when={flow.saving() || flow.hasDraftChanges() || flow.formatLastSaved()}>
-          <div style={{
-            position: 'fixed',
-            bottom: '16px',
-            right: '16px',
-            display: 'flex',
-            'align-items': 'center',
-            gap: '6px',
-            padding: '6px 12px',
-            'border-radius': '8px',
-            background: 'rgba(31,24,20,0.85)',
-            'font-family': 'var(--font-mono)',
-            'font-size': '11px',
-            color: 'white',
-            'z-index': '50',
-          }}>
-            <Show when={flow.saving()}>
-              <span style={{ width: '6px', height: '6px', 'border-radius': '50%', background: '#4ECDC4', animation: 'pulse 1.5s infinite' }} />
-              Saving…
-            </Show>
-            <Show when={!flow.saving() && flow.hasDraftChanges()}>
-              <span style={{ width: '6px', height: '6px', 'border-radius': '50%', background: '#F7B955' }} />
-              Unsaved
-            </Show>
-            <Show when={!flow.saving() && !flow.hasDraftChanges() && Boolean(flow.formatLastSaved())}>
-              <span style={{ width: '6px', height: '6px', 'border-radius': '50%', background: '#4ECDC4' }} />
-              Saved {flow.formatLastSaved()}
-            </Show>
-          </div>
-        </Show>
+        <DraftAutosaveBadge
+          saving={flow.saving()}
+          hasUnsavedChanges={flow.hasDraftChanges()}
+          lastSavedLabel={flow.formatLastSaved()}
+        />
 
         <CropDialog
           open={crop.showCropDialog()}
@@ -458,80 +407,43 @@ function DraftEventPage() {
           onCropApplied={crop.handleCropApplied}
         />
 
-        {/* Entity sheet overlay — create mode */}
-        <Show when={creatingEntity()}>
-          <EntitySheet
-            mode="create"
-            onSave={(entity) => {
-              const current = flow.eventData.entities ?? [];
-              flow.updateEventData({ entities: [...current, entity] });
-              setCreatingEntity(false);
-            }}
-            onClose={() => setCreatingEntity(false)}
-          />
-        </Show>
-
-        {/* Entity sheet overlay — edit mode */}
-        <Show when={entitySheetIndex() != null}>
-          {(() => {
-            const idx = entitySheetIndex()!;
-            const entity = (flow.eventData.entities ?? [])[idx];
-            if (!entity) return null;
-            return (
-              <EntitySheet
-                mode="edit"
-                entity={entity}
-                onSave={(updated) => {
-                  const entities = [...(flow.eventData.entities ?? [])];
-                  entities[idx] = updated;
-                  flow.updateEventData({ entities });
-                  setEntitySheetIndex(null);
-                }}
-                onRemove={() => {
-                  const entities = [...(flow.eventData.entities ?? [])];
-                  entities.splice(idx, 1);
-                  flow.updateEventData({ entities });
-                  setEntitySheetIndex(null);
-                }}
-                onClose={() => setEntitySheetIndex(null)}
-              />
-            );
-          })()}
-        </Show>
+        <DraftEntityOverlays
+          entities={flow.eventData.entities ?? []}
+          creating={creatingEntity()}
+          editIndex={entitySheetIndex()}
+          onCreateSave={(entity) => {
+            const current = flow.eventData.entities ?? [];
+            flow.updateEventData({ entities: [...current, entity] });
+            setCreatingEntity(false);
+          }}
+          onCreateClose={() => setCreatingEntity(false)}
+          onEditSave={(idx, updated) => {
+            const entities = [...(flow.eventData.entities ?? [])];
+            entities[idx] = updated;
+            flow.updateEventData({ entities });
+            setEntitySheetIndex(null);
+          }}
+          onEditRemove={(idx) => {
+            const entities = [...(flow.eventData.entities ?? [])];
+            entities.splice(idx, 1);
+            flow.updateEventData({ entities });
+            setEntitySheetIndex(null);
+          }}
+          onEditClose={() => setEntitySheetIndex(null)}
+        />
 
         {actionBar('mobile')}
 
         <Footer />
 
-        {/* Full-size media lightbox */}
-        <Show when={lightbox.lightboxSrc()}>
-          {(src) => (
-            <div
-              class={`image-lightbox${lightbox.lightboxClosing() ? ' image-lightbox--closing' : ''}`}
-              onClick={lightbox.closeLightbox}
-            >
-              <Show
-                when={primaryMedia()?.mediaType === 'video'}
-                fallback={
-                  <img
-                    src={src()}
-                    alt="Full-size poster"
-                    class={`image-lightbox-img${lightbox.lightboxClosing() ? ' image-lightbox-img--closing' : ''}`}
-                  />
-                }
-              >
-                <video
-                  src={src()}
-                  class={`image-lightbox-img${lightbox.lightboxClosing() ? ' image-lightbox-img--closing' : ''}`}
-                  controls
-                  autoplay
-                  playsinline
-                  onClick={(e) => e.stopPropagation()}
-                />
-              </Show>
-            </div>
-          )}
-        </Show>
+        {/* Full-size media lightbox — shared image/video renderer. */}
+        <MediaLightbox
+          src={lightbox.lightboxSrc() ?? null}
+          mediaType={primaryMedia()?.mediaType}
+          alt="Full-size poster"
+          closing={lightbox.lightboxClosing()}
+          onClose={lightbox.closeLightbox}
+        />
       </div>
     </AuthGuard>
   );
