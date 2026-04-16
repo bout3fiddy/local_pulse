@@ -85,5 +85,14 @@ function venueMatchesPlace(venueName: string, placeName: string): boolean {
 }
 
 function normalize(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  // Unicode-aware folding: NFKD split + strip combining marks, so "Café"
+  // folds to "cafe" and matches Places' "Cafe". Keeping all Unicode
+  // letters (not just [a-z]) means we don't drop non-Latin scripts,
+  // while non-letter/digit characters still collapse to spaces.
+  return s
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
 }

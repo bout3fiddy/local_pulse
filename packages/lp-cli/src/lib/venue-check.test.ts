@@ -37,6 +37,16 @@ describe("checkVenueWithPlaces", () => {
     expect(findings).toEqual([]);
   });
 
+  it("matches diacritics to their ASCII equivalents (Café ↔ Cafe)", async () => {
+    // Regression: the normalizer used to strip every non-ASCII letter,
+    // turning "Café" into "caf". That no longer matched Places' "Cafe"
+    // and emitted a spurious mismatch. NFKD + combining-mark strip folds
+    // diacritics into plain letters and keeps the match.
+    mockSuggestions([{ name: "Cafe Central" }]);
+    const findings = await checkVenueWithPlaces("Café Central", "Vienna", "http://localhost:8000", "t");
+    expect(findings).toEqual([]);
+  });
+
   it("flags mismatch when a short venue name is merely a letter substring of a Places word", async () => {
     // Regression: bugbot flagged that the old substring match would claim
     // "Bar" matches any venue with those letters inside a longer word

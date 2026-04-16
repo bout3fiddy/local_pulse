@@ -70,15 +70,6 @@ describe("COMMANDS registry", () => {
 });
 
 describe("flag drift guards", () => {
-  // These are the commands whose `flags[]` fully enumerates their options
-  // (excluding parent-dispatcher commands and subcommands whose help text is
-  // inherited from the parent).
-  const FULLY_ENUMERATED_COMMANDS: Command[] = COMMANDS.filter(
-    (c) => !c.subcommands && helpTextFor(c) !== (c.parentId ? HELP_TEXTS[c.parentId] : "")
-      ? true
-      : false,
-  );
-
   test("every structured flag appears as a token in the command's helpText", () => {
     for (const cmd of COMMANDS) {
       for (const flag of cmd.flags ?? []) {
