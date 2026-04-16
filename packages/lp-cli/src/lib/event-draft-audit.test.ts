@@ -323,6 +323,19 @@ describe("auditEventDraftData", () => {
     ).toBe(true);
   });
 
+  it("flags slash separator and lists '/' in the finding message", () => {
+    // Regression: SEPARATOR_REGEX catches `/` but the finding message used
+    // to omit it, so users had no way to tell which character triggered.
+    const result = auditEventDraftData(payloadWith({
+      lineup_text: "Doors 19:30 / Start 20:30 / End 22:00",
+    }));
+    const slashFinding = result.findings.find(
+      (f) => f.field === "lineup_text" && /Inline separator character/.test(f.message),
+    );
+    expect(slashFinding).toBeDefined();
+    expect(slashFinding!.message).toContain("/");
+  });
+
   it("does not flag clean lineup_text using sentences", () => {
     const result = auditEventDraftData(payloadWith({
       lineup_text: "Doors at 19:30. Start 20:30. End 22:00. No support act.",

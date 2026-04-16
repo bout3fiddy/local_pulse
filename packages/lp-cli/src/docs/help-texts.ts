@@ -275,7 +275,7 @@ Quality checklist (see \`localpulse drafts guide\` for the full charter):
   - description_paragraphs: 2–3 sentences, ≤60 words, ≤200 chars.
     Event copy is about the EVENT, not the performer's biography.
     No logistics (doors/start/end) — those live in lineup_text.
-    No inline separators (·, |, –, —, •) — use sentences or newlines.
+    No inline separators (·, |, –, —, •, /) — use sentences or newlines.
   - entities: only create one when there's a canonical link. Venues,
     venue rooms, absent actors, dead composers, and redundant band
     members do NOT get entities.

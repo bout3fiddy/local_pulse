@@ -417,7 +417,7 @@ function auditSeparatorCharacters(data: EventDraftData): AuditFinding[] {
       findings.push(
         finding(
           `description_paragraphs[${index}]`,
-          "Inline separator character (·, |, –, —, •) detected.",
+          "Inline separator character (·, |, –, —, •, /) detected.",
           "Write sentences instead of separator-delimited fragments. Run `localpulse drafts guide --section paragraphs`.",
         ),
       );
@@ -428,7 +428,7 @@ function auditSeparatorCharacters(data: EventDraftData): AuditFinding[] {
     findings.push(
       finding(
         "lineup_text",
-        "Inline separator character (·, |, –, —, •) detected.",
+        "Inline separator character (·, |, –, —, •, /) detected.",
         "Use one item per line (newline-separated) or compact sentences. Never middle-dots or pipes. Run `localpulse drafts guide --section lineup`.",
       ),
     );

@@ -76,7 +76,7 @@ export const PUBLISH_COMMAND: Command = {
   charterRef: true,
   checklist: [
     "description: 1–2 sentence hook, not a copy of paragraph[0].",
-    "description_paragraphs: 2–3 sentences, ≤60 words, ≤200 chars. Event copy is about the EVENT, not the performer's biography. No logistics (doors/start/end) — those live in lineup_text. No inline separators (·, |, –, —, •) — use sentences or newlines.",
+    "description_paragraphs: 2–3 sentences, ≤60 words, ≤200 chars. Event copy is about the EVENT, not the performer's biography. No logistics (doors/start/end) — those live in lineup_text. No inline separators (·, |, –, —, •, /) — use sentences or newlines.",
     "entities: only create one when there's a canonical link. Venues, venue rooms, absent actors, dead composers, and redundant band members do NOT get entities.",
     "embed_urls: music events carry at least one Spotify / SoundCloud / YouTube link. Never invent URLs — omit if uncertain.",
     "ticketing_url: the real buy flow, not the event detail page.",
