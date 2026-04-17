@@ -30,8 +30,13 @@ COPY services/backend/package.json ./services/backend/
 COPY packages/lp-cli/package.json ./packages/lp-cli/
 RUN bun install --frozen-lockfile
 
-# Source needed to build the SPA (contracts src is imported by the app).
+# Source needed to build the SPA:
+#   - `@localpulse/api-contracts` (contracts) is imported via workspace dep
+#   - `@localpulse/cli/*` alias in vite.config.ts resolves to
+#     `packages/lp-cli/src/*` — without the source the build dies silently
+#     with "error during build: undefined" from the alias resolver.
 COPY libs/api-contracts/ ./libs/api-contracts/
+COPY packages/lp-cli/ ./packages/lp-cli/
 COPY services/public-runtime/ ./services/public-runtime/
 
 ARG FRONTEND_BUILD_ID
