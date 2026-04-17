@@ -1,17 +1,8 @@
 /**
  * Video transcoding + poster-frame extraction via ffmpeg.
  *
- * Python never shipped this path — `shared/settings.py` declared the knobs
- * but no code read them. The TS port fills the gap before cutover so every
- * uploaded video is:
- *   - normalized (H.264/AAC, capped dims, CRF 28, +faststart, metadata
- *     stripped),
- *   - accompanied by a WebP poster-frame preview fed through the existing
- *     `sharp` pipeline.
- *
- * All knobs are read from `src/config/env.ts` — this module takes the
- * resolved values as explicit options so tests can inject fakes. We shell
- * out via `Bun.spawn`; `Dockerfile.backend` installs the ffmpeg binary.
+ * Options are passed in (not read from settings) so tests can inject a
+ * fake `spawn` and run without the ffmpeg binary on PATH.
  */
 
 export class VideoTranscodeError extends Error {
@@ -92,9 +83,7 @@ export const realFfmpegSpawn: FfmpegSpawn = async (cmd, stdin, timeoutMs) => {
 
 export const DEFAULT_TRANSCODE_TIMEOUT_MS = 45_000;
 export const DEFAULT_POSTER_FRAME_TIMEOUT_MS = 10_000;
-// Any mp4 at-or-under this size AND already mp4-content-type is passed
-// through unchanged. Fast path matches the plan — saves a full ffmpeg
-// round trip on already-small uploads.
+// Fast-path threshold: mp4 uploads at-or-under this size skip transcode.
 export const SKIP_TRANSCODE_MAX_BYTES = 5 * 1024 * 1024;
 
 export interface TranscodeOptions {

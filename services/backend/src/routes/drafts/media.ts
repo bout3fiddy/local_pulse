@@ -1,22 +1,11 @@
 /**
  * Draft media routes — list, upload, sync, delete.
  *
- * Port of the matching endpoints in
- * `src/local_pulse/public_runtime/api/draft_routes.py`:
- *   - `GET    /api/drafts/{draftId}/media`
- *   - `POST   /api/drafts/{draftId}/media`       (multipart upload)
- *   - `PUT    /api/drafts/{draftId}/media`       (sync primary/ordering)
- *   - `DELETE /api/drafts/{draftId}/media/{mediaId}`
- *
- * Upload contract (mirrors Python):
- *   1. Validate media type + sort order.
- *   2. Confirm draft ownership.
- *   3. Cheap pre-flight media-count/byte cap check.
- *   4. Validate bytes (image: magic byte; video: ftyp/EBML + size).
- *   5. Upload original to the drafts bucket via `AsyncStorageClient.putObject`.
- *   6. Best-effort preview (WebP for images via sharp).
- *   7. `SELECT ... FOR UPDATE` + re-check caps + optional `is_primary`
- *      reset + INSERT media row. On failure: delete orphaned R2 objects.
+ * Upload flow is two-phase on purpose: R2 PUTs happen outside the DB
+ * transaction (expensive, retryable), and the row insert runs under a
+ * `SELECT ... FOR UPDATE` lock so concurrent uploaders can't exceed the
+ * per-draft cap. On transaction failure we best-effort delete the
+ * orphaned storage objects.
  */
 
 import type { Context, Hono } from "hono";
@@ -221,44 +210,80 @@ export function registerDraftMediaRoutes(
       throw err;
     }
 
-    // Transcode video before upload. Originals are never stored — we
-    // normalize to H.264/AAC within the configured caps. Image uploads
-    // go through as-is (the `sharp` preview is the size optimization).
-    let uploadBytes: Uint8Array = bytes;
-    let uploadExt = ext;
-    let uploadContentType = parsed.file.type || "application/octet-stream";
-    if (parsed.mediaType === "video") {
-      try {
-        const transcoded = await transcodeVideo(bytes, {
-          ffmpegPath: settings.media.ffmpegPath,
-          maxWidth: settings.media.videoTranscodeMaxWidth,
-          maxHeight: settings.media.videoTranscodeMaxHeight,
-          crf: settings.media.videoTranscodeCrf,
-          preset: settings.media.videoTranscodePreset,
-          audioBitrate: settings.media.videoTranscodeAudioBitrate,
-          maxOutputBytes: settings.media.maxVideoUploadBytes,
-          inputContentType: parsed.file.type || null,
-        });
-        if (!transcoded.skipped) {
-          uploadBytes = new Uint8Array(
-            transcoded.output.buffer,
-            transcoded.output.byteOffset,
-            transcoded.output.byteLength,
-          );
-          uploadExt = ".mp4";
-          uploadContentType = "video/mp4";
-        }
-      } catch (err) {
-        if (err instanceof VideoTranscodeError) {
-          return c.json(simpleError(err.message), 400);
-        }
-        throw err;
+    // Transcode (videos only) and preview-encode in parallel — each
+    // spawns a separate ffmpeg process for video uploads, so they can
+    // run independently on a multi-core host. Image uploads have no
+    // transcode stage; only the sharp preview fires.
+    const transcodePromise: Promise<
+      | { bytes: Uint8Array; ext: string; contentType: string }
+      | null
+    > =
+      parsed.mediaType === "video"
+        ? transcodeVideo(bytes, {
+            ffmpegPath: settings.media.ffmpegPath,
+            maxWidth: settings.media.videoTranscodeMaxWidth,
+            maxHeight: settings.media.videoTranscodeMaxHeight,
+            crf: settings.media.videoTranscodeCrf,
+            preset: settings.media.videoTranscodePreset,
+            audioBitrate: settings.media.videoTranscodeAudioBitrate,
+            maxOutputBytes: settings.media.maxVideoUploadBytes,
+            inputContentType: parsed.file.type || null,
+          }).then((r) =>
+            r.skipped
+              ? null
+              : {
+                  bytes: new Uint8Array(
+                    r.output.buffer,
+                    r.output.byteOffset,
+                    r.output.byteLength,
+                  ),
+                  ext: ".mp4",
+                  contentType: "video/mp4",
+                },
+          )
+        : Promise.resolve(null);
+
+    // Preview uses the original bytes so the poster frame matches what
+    // the uploader saw, not the transcoded copy.
+    const previewPromise =
+      parsed.mediaType === "image"
+        ? buildDraftImagePreview(bytes)
+        : parsed.mediaType === "video"
+          ? buildDraftVideoPreview(
+              bytes,
+              settings.media.videoPosterFrameOffsetSeconds,
+            )
+          : Promise.resolve(null);
+
+    let transcoded: Awaited<typeof transcodePromise>;
+    let preview: Awaited<typeof previewPromise>;
+    try {
+      [transcoded, preview] = await Promise.all([
+        transcodePromise,
+        previewPromise,
+      ]);
+    } catch (err) {
+      if (err instanceof VideoTranscodeError) {
+        return c.json(simpleError(err.message), 400);
       }
+      throw err;
     }
 
-    // Upload (transcoded) original.
+    const uploadBytes = transcoded?.bytes ?? bytes;
+    const uploadExt = transcoded?.ext ?? ext;
+    const uploadContentType =
+      transcoded?.contentType ??
+      (parsed.file.type || "application/octet-stream");
+
     const objectKey = randomUUID().replace(/-/g, "");
     const objectPath = `${user.internalUserId}/${objectKey}${uploadExt}`;
+    const previewPath: string | null = preview
+      ? `${user.internalUserId}/${objectKey}_preview${preview.suffix}`
+      : null;
+
+    // Upload original + preview in parallel. Preview upload failures are
+    // logged and swallowed — the media row still inserts without a
+    // preview_path.
     try {
       await deps.storage.putObject(
         deps.draftsBucket,
@@ -270,41 +295,23 @@ export function registerDraftMediaRoutes(
       console.error("[drafts] Failed to upload draft media:", err);
       return c.json(simpleError("Failed to upload draft media"), 500);
     }
-
-    // Best-effort preview. Images → WebP via sharp ladder. Videos →
-    // ffmpeg poster-frame → same WebP ladder.
-    let previewPath: string | null = null;
-    let preview = null as Awaited<ReturnType<typeof buildDraftImagePreview>>;
-    if (parsed.mediaType === "image") {
-      preview = await buildDraftImagePreview(bytes);
-    } else if (parsed.mediaType === "video") {
-      // Use original bytes — the transcoded copy is already faststart mp4
-      // but the original is what the uploader saw, so the poster frame
-      // matches their expectation.
-      preview = await buildDraftVideoPreview(
-        bytes,
-        settings.media.videoPosterFrameOffsetSeconds,
-      );
-    }
-    if (preview) {
-      const candidate = `${user.internalUserId}/${objectKey}_preview${preview.suffix}`;
+    let previewStored: string | null = null;
+    if (preview && previewPath) {
       try {
         await deps.storage.putObject(
           deps.draftsBucket,
-          candidate,
+          previewPath,
           preview.content,
           preview.contentType,
         );
-        previewPath = candidate;
+        previewStored = previewPath;
       } catch (err) {
         console.warn("[drafts] Failed to upload draft media preview:", err);
       }
     }
 
-    // Insert media row under a FOR-UPDATE lock so concurrent uploaders
-    // can't exceed the cap.
     const cleanupOrphans = async (): Promise<void> => {
-      const paths = [objectPath, ...(previewPath ? [previewPath] : [])];
+      const paths = [objectPath, ...(previewStored ? [previewStored] : [])];
       await Promise.all(
         paths.map((p) =>
           deps.storage.deleteObject(deps.draftsBucket, p).catch((err: unknown) => {
@@ -338,7 +345,7 @@ export function registerDraftMediaRoutes(
           draftId,
           mediaType: parsed.mediaType,
           storagePath: objectPath,
-          previewPath,
+          previewPath: previewStored,
           sortOrder: parsed.sortOrder,
           isPrimary: parsed.isPrimary,
         });

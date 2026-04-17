@@ -360,10 +360,9 @@ describe("POST /api/drafts/:draftId/media", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
     expect(body.media_type).toBe("video");
-    // Fake MP4 bytes (ftyp header + zero padding) are below the skip-
-    // transcode threshold and declared `video/mp4` so the transcoder
-    // passes through. ffmpeg then fails to decode a poster frame → the
-    // preview falls back to null via the best-effort branch.
+    // Fake MP4 (ftyp header + zero-padded payload) has no decodable
+    // frames → the poster-frame extractor returns null via the
+    // best-effort branch and `preview_path` stays unset.
     expect(body.preview_path).toBeNull();
   });
 

@@ -1,38 +1,47 @@
-.git
-.gitignore
+# Never copy platform-specific native modules or stale build output into
+# Docker build contexts. `bun install` runs inside the image; letting the
+# host's macOS-built binaries leak in silently breaks `bun run build`
+# ("error during build: undefined" from rollup/native loaders on Linux).
 
-# Python caches/coverage
+# Dependency trees — always reinstalled in-container.
+**/node_modules/
+**/.bun/
+
+# Build output — rebuilt in-container.
+**/dist/
+**/build/
+
+# Tool caches.
+**/.fallow/
+**/.vite/
+**/.cache/
+**/coverage/
+**/.nyc_output/
+**/.turbo/
+
+# Python artefacts (legacy tree still present in repo).
 **/__pycache__/
 **/*.pyc
-**/*.pyo
-**/*.pyd
 **/.pytest_cache/
 **/.mypy_cache/
 **/.ruff_cache/
-**/.coverage
-**/htmlcov/
+.venv*/
+htmlcov/
 
-# Virtualenvs
-.venv/
-venv/
-ENV/
-env/
-
-# Local secrets
-.env
-.env.*
-*.key
-*.pem
-
-# OS/editor
-.DS_Store
+# Editor + OS junk.
+**/.DS_Store
 .idea/
 .vscode/
+*.swp
 
-# Frontend
-**/node_modules/
-services/public-runtime/dist/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
+# VCS + CI metadata — not needed in runtime image.
+.git/
+.github/
+
+# Local dev state that must never land in prod images.
+.claude/
+.agents/
+docs/
+.env
+.env.*
+.local/
