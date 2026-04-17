@@ -41,23 +41,13 @@ COPY services/public-runtime/ ./services/public-runtime/
 
 ARG FRONTEND_BUILD_ID
 WORKDIR /app/services/public-runtime
-# Build with verbose vite logging + explicit trace on failure so the
-# Railway log surface captures the actual rollup / plugin error (default
-# rollup hides non-Error throws as "error during build: undefined").
-RUN set -e; \
-    if [ -z "${FRONTEND_BUILD_ID}" ]; then \
+RUN if [ -z "${FRONTEND_BUILD_ID}" ]; then \
       FRONTEND_BUILD_ID="$({ \
         find src public -type f -print0; \
         printf '%s\0' index.html package.json vite.config.ts tsconfig.json postcss.config.js; \
       } | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"; \
-    fi; \
-    VITE_POSTER_DERIVATIVES="true" FRONTEND_BUILD_ID="${FRONTEND_BUILD_ID}" \
-      bun run vite build --logLevel info --debug 2>&1 || { \
-        echo "--- vite build failed; dumping env + dir ---"; \
-        env | grep -iE 'node|bun|vite' | head -n 20; \
-        ls -la; ls -la src/design-system/tokens/ 2>&1 || true; \
-        exit 1; \
-      }
+    fi \
+    && VITE_POSTER_DERIVATIVES="true" FRONTEND_BUILD_ID="${FRONTEND_BUILD_ID}" bun run build
 
 # ============================================================================
 # STAGE 2: Backend install + ONNX model bake

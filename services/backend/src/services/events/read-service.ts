@@ -179,6 +179,10 @@ export async function getEventDetail(args: {
   visual_test_mode?: boolean;
 }): Promise<EventDetail | null> {
   if (args.visual_test_mode) return buildMockEventDetail(args.poster_id);
+  // Non-UUID input is a 404, not a 500. Python used to let the DB cast
+  // fail; the TS pool bubbles that up as `PostgresError: invalid input
+  // syntax for type uuid` → unhandled 500. Short-circuit cleanly.
+  if (!isUuid(args.poster_id)) return null;
 
   const { sql } = args;
   const rows = await runUnsafe<EventDetailRow>(sql, FETCH_POSTER_ROW_QUERY, [
