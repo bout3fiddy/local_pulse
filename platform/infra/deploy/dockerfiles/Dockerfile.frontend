@@ -105,9 +105,10 @@ WORKDIR /app
 # `ffmpeg` powers the draft-media video preview frame extraction
 # (services/drafts/media-preview.ts).
 USER root
+# oven/bun:1.3.5-debian already ships a `bun` user at UID 1000; reuse it
+# instead of creating a second `appuser` and colliding on the UID.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
-    && useradd --create-home --shell /bin/bash --uid 1000 appuser \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=backend_builder /app/package.json /app/bun.lock /app/bunfig.toml ./
@@ -137,8 +138,8 @@ ARG SENTRY_ENVIRONMENT="production"
 ENV SENTRY_RELEASE=${SENTRY_RELEASE} \
     SENTRY_ENVIRONMENT=${SENTRY_ENVIRONMENT}
 
-RUN chown -R appuser:appuser /app
-USER appuser
+RUN chown -R bun:bun /app
+USER bun
 
 EXPOSE 8080
 
