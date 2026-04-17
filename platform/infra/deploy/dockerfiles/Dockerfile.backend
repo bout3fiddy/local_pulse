@@ -105,14 +105,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && useradd --create-home --shell /bin/bash --uid 1000 appuser \
     && rm -rf /var/lib/apt/lists/*
 
+COPY --from=backend_builder /app/package.json /app/bun.lock /app/bunfig.toml ./
 COPY --from=backend_builder /app/node_modules ./node_modules
 COPY --from=backend_builder /app/libs/api-contracts ./libs/api-contracts
-COPY --from=backend_builder /app/services/backend/node_modules ./services/backend/node_modules
+COPY --from=backend_builder /app/packages/lp-cli/package.json ./packages/lp-cli/package.json
+COPY --from=backend_builder /app/services/public-runtime/package.json ./services/public-runtime/package.json
 COPY --from=backend_builder /app/services/backend/src ./services/backend/src
 COPY --from=backend_builder /app/services/backend/scripts ./services/backend/scripts
 COPY --from=backend_builder /app/services/backend/tsconfig.json ./services/backend/
 COPY --from=backend_builder /app/services/backend/package.json ./services/backend/
 COPY --from=backend_builder /app/.cache/huggingface /app/.cache/huggingface
+# Bun workspaces hoist all deps to /app/node_modules, so there is usually
+# no /app/services/backend/node_modules directory to COPY — node resolves
+# via the hoisted root. The workspace package.json files above are
+# required so bun can locate the workspace map at runtime.
 
 # Migrations are read at boot (advisory-lock coordinated).
 COPY platform/database/postgres/migrations/ ./platform/database/postgres/migrations/
