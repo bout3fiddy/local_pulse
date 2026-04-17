@@ -116,15 +116,17 @@ COPY --from=backend_builder /app/node_modules ./node_modules
 COPY --from=backend_builder /app/libs/api-contracts ./libs/api-contracts
 COPY --from=backend_builder /app/packages/lp-cli/package.json ./packages/lp-cli/package.json
 COPY --from=backend_builder /app/services/public-runtime/package.json ./services/public-runtime/package.json
+# Bun's workspace linker places the backend's runtime deps (hono, jose,
+# postgres, @aws-sdk/*, sharp, etc.) inside services/backend/node_modules/
+# rather than hoisting to /app/node_modules. Both locations are required
+# at runtime — node resolution walks up from services/backend/src/ and
+# finds packages wherever bun actually wrote them.
+COPY --from=backend_builder /app/services/backend/node_modules ./services/backend/node_modules
 COPY --from=backend_builder /app/services/backend/src ./services/backend/src
 COPY --from=backend_builder /app/services/backend/scripts ./services/backend/scripts
 COPY --from=backend_builder /app/services/backend/tsconfig.json ./services/backend/
 COPY --from=backend_builder /app/services/backend/package.json ./services/backend/
 COPY --from=backend_builder /app/.cache/huggingface /app/.cache/huggingface
-# Bun workspaces hoist all deps to /app/node_modules, so there is usually
-# no /app/services/backend/node_modules directory to COPY — node resolves
-# via the hoisted root. The workspace package.json files above are
-# required so bun can locate the workspace map at runtime.
 
 # Migrations are read at boot (advisory-lock coordinated).
 COPY platform/database/postgres/migrations/ ./platform/database/postgres/migrations/
