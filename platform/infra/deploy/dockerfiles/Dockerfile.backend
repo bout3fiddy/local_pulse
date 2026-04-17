@@ -11,22 +11,35 @@
 ARG BUN_IMAGE=oven/bun:1.1.38-debian
 
 # ============================================================================
-# STAGE 1: Frontend SPA build (Vite + SolidJS) — identical to Python image
+# STAGE 1: Frontend SPA build (Vite + SolidJS)
+#
+# The SPA imports `@localpulse/api-contracts` via a workspace dep, so we
+# must install from the repo root (where `bun.lock` + the `workspaces`
+# list live) — installing inside `services/public-runtime/` alone makes
+# bun fail with "Workspace dependency not found".
 # ============================================================================
 FROM ${BUN_IMAGE} AS ui_builder
 
-WORKDIR /app/services/public-runtime
+WORKDIR /app
 
-ARG FRONTEND_BUILD_ID
-COPY bunfig.toml /app/
-COPY services/public-runtime/package.json services/public-runtime/bun.lock ./
+# Workspace manifests first so layer cache survives source edits.
+COPY bunfig.toml package.json bun.lock ./
+COPY libs/api-contracts/package.json ./libs/api-contracts/
+COPY services/public-runtime/package.json ./services/public-runtime/
+COPY services/backend/package.json ./services/backend/
+COPY packages/lp-cli/package.json ./packages/lp-cli/
 RUN bun install --frozen-lockfile
 
-COPY services/public-runtime/ ./
+# Source needed to build the SPA (contracts src is imported by the app).
+COPY libs/api-contracts/ ./libs/api-contracts/
+COPY services/public-runtime/ ./services/public-runtime/
+
+ARG FRONTEND_BUILD_ID
+WORKDIR /app/services/public-runtime
 RUN if [ -z "${FRONTEND_BUILD_ID}" ]; then \
       FRONTEND_BUILD_ID="$({ \
         find src public -type f -print0; \
-        printf '%s\0' index.html package.json bun.lock vite.config.ts tsconfig.json postcss.config.js; \
+        printf '%s\0' index.html package.json vite.config.ts tsconfig.json postcss.config.js; \
       } | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)"; \
     fi \
     && VITE_POSTER_DERIVATIVES="true" FRONTEND_BUILD_ID="${FRONTEND_BUILD_ID}" bun run build
