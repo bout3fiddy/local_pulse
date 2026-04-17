@@ -8,7 +8,7 @@
 # public.schema_migrations table, so frontend.Dockerfile and
 # backend.Dockerfile can migrate interchangeably.
 
-ARG BUN_IMAGE=oven/bun:1.1.38-debian
+ARG BUN_IMAGE=oven/bun:1.3.5-debian
 
 # ============================================================================
 # STAGE 1: Frontend SPA build (Vite + SolidJS)
