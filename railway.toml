@@ -18,6 +18,21 @@
 [build]
 # Shared default; each service sets its own Dockerfile path.
 builder = "DOCKERFILE"
+# Flip the frontend service to the TS backend image. `railway environment
+# edit` was silently no-oping against this field so we pin it in-repo
+# and let the toml override the (stale) environment value.
+dockerfilePath = "platform/infra/deploy/dockerfiles/Dockerfile.backend"
+watchPatterns = [
+  "services/backend/**",
+  "services/public-runtime/**",
+  "libs/api-contracts/**",
+  "packages/lp-cli/**",
+  "platform/database/postgres/migrations/**",
+  "platform/infra/deploy/dockerfiles/Dockerfile.backend",
+  "package.json",
+  "bun.lock",
+  "railway.toml",
+]
 
 [deploy]
 # Shared restart policy.
