@@ -148,6 +148,7 @@ batch_results.json
 !**/tsconfig.json
 !scripts/devcontainer/*.json
 !src/local_pulse/shared/data/locale_data.v1.json
+!libs/api-contracts/src/data/*.json
 !tools/lp-obs/profiles/production.json
 !**/.fallowrc.json
 
