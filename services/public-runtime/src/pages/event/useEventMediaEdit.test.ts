@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createRoot, createSignal, type Resource } from 'solid-js';
-import type { EventDetail, PosterMedia } from '@/types/event';
+import type { EventDetail, PosterMedia } from '@localpulse/api-contracts';
 import { useEventMediaEdit } from './useEventMediaEdit';
 import type { EventPageEditSession } from './useEditSession';
 

@@ -1,6 +1,6 @@
 import { For, Show, createMemo } from 'solid-js';
 import type { JSX } from 'solid-js';
-import type { EventDateRange } from '@/types/event';
+import type { EventDateRange } from '@localpulse/api-contracts';
 import {
   deriveDateShape,
   groupMultiDayRuns,

@@ -6,12 +6,6 @@ from pathlib import Path
 import pytest
 
 
-def test_local_pulse_imports_resolve_canonical_modules() -> None:
-    module = importlib.import_module("local_pulse.shared.enrichment_constants")
-
-    assert module.UNKNOWN_REGION
-
-
 def test_local_pulse_namespace_does_not_include_apps_path() -> None:
     import local_pulse
 

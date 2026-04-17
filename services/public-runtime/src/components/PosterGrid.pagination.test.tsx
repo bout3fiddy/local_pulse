@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { EventSummary } from '@/types/event';
+import type { EventSummary } from '@localpulse/api-contracts';
 import PosterGrid, { getPosterMasonryColumnCount } from './PosterGrid';
 
 vi.mock('./PosterCard', () => ({

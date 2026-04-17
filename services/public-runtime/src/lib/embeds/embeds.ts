@@ -1,5 +1,5 @@
-import type { EventDetail } from "@/types/event";
-import type { EmbedPlatform } from "@/types/eventDraft";
+import type { EventDetail } from "@localpulse/api-contracts";
+import type { EmbedPlatform } from "@localpulse/api-contracts";
 
 export type ResolvedEmbed = { url: string; platform: EmbedPlatform };
 

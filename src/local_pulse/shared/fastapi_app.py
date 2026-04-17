@@ -1,6 +1,8 @@
 """
 Shared FastAPI Application Factory
 
+TODO(wp-14): Retire when the TS port replaces this Python FastAPI factory.
+
 Provides standardized configuration for all FastAPI services:
 - Logging setup with consistent format
 - Sentry initialization

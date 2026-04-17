@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { EventDetail, EventSummary } from '@/types/event';
+import type { EventDetail, EventSummary } from '@localpulse/api-contracts';
 import type { UserPoster } from '@/lib/api/events';
 import {
   createSlug,

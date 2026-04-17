@@ -203,24 +203,3 @@ class EventDraftData(BaseModel):
     def all_starts(self) -> list[datetime]:
         """Flat list of every range start (legacy event_datetimes column shape)."""
         return [r.start for r in self.event_datetime_ranges]
-
-    def safety_text_blob(self) -> str:
-        """Concatenated user text used by the text safety moderator."""
-        parts: list[str] = [self.title]
-        if self.description:
-            parts.append(self.description)
-        for paragraph in self.description_paragraphs:
-            parts.append(paragraph)
-        for performer in self.performers:
-            parts.append(performer)
-        if self.lineup_text:
-            parts.append(self.lineup_text)
-        for tag in self.tags:
-            parts.append(tag)
-        if self.event_type:
-            parts.append(self.event_type)
-        for entity in self.entities:
-            parts.append(entity.name)
-            if entity.description:
-                parts.append(entity.description)
-        return "\n".join(parts)

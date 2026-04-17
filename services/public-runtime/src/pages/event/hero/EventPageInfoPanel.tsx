@@ -1,5 +1,5 @@
 import { Show, type Accessor, type Resource } from 'solid-js';
-import type { EventDateRange, EventDetail } from '@/types/event';
+import type { EventDateRange, EventDetail } from '@localpulse/api-contracts';
 import type { PricingPayload } from '@/utils/pricing';
 import type { EventPageEditSession } from '../useEditSession';
 import type { EventDraftViews } from '../useEventDraftViews';

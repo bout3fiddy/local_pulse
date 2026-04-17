@@ -79,8 +79,7 @@ function parseCliInfoResult(payload: ApiResponseBody): CliInfoResult {
   if (
     typeof result.version !== "string" ||
     result.mode !== "read_write" ||
-    result.surface !== "rest" ||
-    typeof result.ingest_directives_version !== "string"
+    result.surface !== "rest"
   ) {
     throw new Error("Invalid API response: expected CLI info payload.");
   }

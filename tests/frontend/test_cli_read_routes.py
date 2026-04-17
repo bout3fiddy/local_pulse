@@ -22,23 +22,6 @@ async def test_get_cli_info_returns_rest_surface_metadata() -> None:
 
 
 @pytest.mark.asyncio
-async def test_get_cli_directives_returns_cached_payload(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(
-        cli_read_routes,
-        "cached_ingest_directives_payload",
-        lambda: {"directives_version": "2026-03-11"},
-    )
-
-    response = await cli_read_routes.get_cli_directives()
-
-    assert response.status_code == 200
-    assert b'"directives_version":"2026-03-11"' in response.body
-    assert response.headers.get("Cache-Control") == "no-store"
-
-
-@pytest.mark.asyncio
 async def test_search_cli_events_returns_compact_payload(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -68,23 +51,6 @@ async def test_search_cli_events_returns_compact_payload(
     assert response.status_code == 200
     assert b'"cursor":3' in response.body
     assert response.headers.get("Cache-Control") == "no-store"
-
-
-@pytest.mark.asyncio
-async def test_get_cli_event_summary_returns_404(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(
-        cli_read_routes,
-        "get_event_summary_payload",
-        AsyncMock(return_value=None),
-    )
-
-    with pytest.raises(HTTPException) as exc_info:
-        await cli_read_routes.get_cli_event_summary("missing")
-
-    assert exc_info.value.status_code == 404
-    assert exc_info.value.detail == "Event not found"
 
 
 @pytest.mark.asyncio

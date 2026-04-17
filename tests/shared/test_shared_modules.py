@@ -7,8 +7,6 @@ from unittest.mock import patch
 
 import pytest
 
-from local_pulse.shared.entity_types import PosterResultBase
-
 
 class TestEnvironment:
     """Tests for local_pulse.shared.environment module."""
@@ -106,11 +104,3 @@ class TestDatabasePool:
             assert not hasattr(pool, "is_supabase")
 
 
-class TestPosterResultBase:
-    def test_defaults(self) -> None:
-        result = PosterResultBase(success=True, poster_id="test-id")
-
-        assert result.success is True
-        assert result.poster_id == "test-id"
-        assert result.processing_time == 0.0
-        assert result.error is None

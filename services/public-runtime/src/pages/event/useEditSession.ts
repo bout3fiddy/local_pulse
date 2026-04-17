@@ -1,5 +1,5 @@
 import { createSignal, onCleanup } from 'solid-js';
-import type { EventDetail } from '@/types/event';
+import type { EventDetail } from '@localpulse/api-contracts';
 import type { EventPatchPayload } from '@/lib/api/events';
 import { patchEventDetail } from '@/lib/api/events';
 import { getAccessToken } from '@/stores/auth';

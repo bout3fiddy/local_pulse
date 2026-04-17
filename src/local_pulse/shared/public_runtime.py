@@ -1,4 +1,7 @@
-"""Shared runtime primitives for public FastAPI apps."""
+"""Shared runtime primitives for public FastAPI apps.
+
+TODO(wp-14): Retire when the TS port replaces this Python runtime primitive.
+"""
 
 from collections.abc import Awaitable, Callable
 from pathlib import Path

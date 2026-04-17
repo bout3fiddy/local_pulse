@@ -1,5 +1,5 @@
 import { Show, type Accessor } from 'solid-js';
-import type { EventDetail, EventSummary } from '@/types/event';
+import type { EventDetail, EventSummary } from '@localpulse/api-contracts';
 import CalendarModal from '@/components/CalendarModal';
 import CropDialog from '@/components/publish/CropDialog';
 import MediaLightbox from '@/components/ui/MediaLightbox';

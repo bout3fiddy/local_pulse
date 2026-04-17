@@ -32,9 +32,7 @@ def test_frontend_route_registry_contains_core_paths(monkeypatch: pytest.MonkeyP
         ("/api/users/profile", "PUT"),
         ("/api/users/avatar", "POST"),
         ("/api/cli/info", "GET"),
-        ("/api/cli/directives", "GET"),
         ("/api/cli/events/search", "GET"),
-        ("/api/cli/events/{poster_id}/summary", "GET"),
         ("/api/cli/events/{poster_id}", "GET"),
         ("/api/cli/tokens", "GET"),
         ("/api/cli/tokens", "POST"),
@@ -54,7 +52,6 @@ def test_frontend_route_registry_contains_core_paths(monkeypatch: pytest.MonkeyP
         ("/api/events/{poster_id}", "GET"),
         ("/api/events/{poster_id}/like", "GET"),
         ("/api/events/{poster_id}/like", "POST"),
-        ("/api/events/{poster_id}/like", "DELETE"),
         ("/api/posters/{poster_path:path}", "GET"),
         ("/health", "GET"),
     }

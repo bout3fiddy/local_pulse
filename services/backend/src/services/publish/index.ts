@@ -1,0 +1,316 @@
+/**
+ * Synchronous publish service — port of
+ * `src/local_pulse/ingestion/core/publish_service.py::PublishService.publish`.
+ *
+ * TRANSACTIONAL INVARIANT (preserved byte-for-byte from Python):
+ *   One `sql.begin(async (conn) => { ... })` wraps the entire handler.
+ *   Every downstream call receives `conn` as its first argument. No
+ *   helper may acquire its own pool client inside the transaction.
+ *
+ * STORAGE INVARIANT:
+ *   - Draft-bucket → posters-bucket `copyObject` runs while the draft
+ *     row lock is held (inside `sql.begin`). Copy failure raises and the
+ *     transaction rolls back; the wrapper best-effort deletes any
+ *     destination-bucket objects that already landed.
+ *   - Draft-bucket deletes run AFTER commit. Failures are logged and
+ *     swallowed — DB + posters bucket are already consistent.
+ *
+ * 409 DUPLICATE ENVELOPE:
+ *   On a strong metadata match, `PublishDuplicateError` is thrown
+ *   BEFORE the poster upsert fires. The route handler maps it to
+ *       { detail: { code: "duplicate", details: { poster_id } } }
+ *   per `PublishDuplicateErrorSchema`.
+ */
+
+import type { Sql } from "postgres";
+
+import {
+  EventDraftDataSchema,
+  type EventDraftData,
+} from "@localpulse/api-contracts";
+
+import { normalizeTags } from "@localpulse/api-contracts";
+
+import type { AsyncStorageClient } from "../../storage/async";
+
+import { findDuplicate, type DedupeOptions } from "./dedupe";
+import { selectDraftForUpdate, type LockedDraft } from "./draft-select";
+import {
+  InvalidEventDataError,
+  PublishDuplicateError,
+} from "./errors";
+import { insertEntities } from "./entities-insert";
+import { insertEvent, upsertPoster } from "./events-insert";
+import { computeContentHash } from "./hash";
+import {
+  iterMediaKeys,
+  promoteDraftMediaObjects,
+  reparentMediaRows,
+  rollbackPromotedObjects,
+} from "./media";
+import { cleanupPromotedDraftOriginals } from "./post-commit-cleanup";
+import {
+  buildPublishSearchBlob,
+  writePosterSearchBlob,
+} from "./search-blob";
+import { buildEventUrl } from "./slug";
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export interface PublishResult {
+  readonly poster_id: string;
+  readonly event_url: string;
+  readonly is_duplicate: boolean;
+}
+
+export interface PublishOptions {
+  readonly draftsBucket: string | null;
+  readonly postersBucket: string | null;
+  readonly dedupe: DedupeOptions;
+}
+
+export interface PublishDeps {
+  readonly sql: Sql;
+  readonly storage: AsyncStorageClient;
+  readonly options: PublishOptions;
+}
+
+export interface PublishInput {
+  readonly draftId: string;
+  readonly userEmail: string;
+}
+
+// ---------------------------------------------------------------------------
+// Primary-media bytes fetch (best-effort)
+// ---------------------------------------------------------------------------
+
+async function readPrimaryMediaBytes(
+  storage: AsyncStorageClient,
+  bucket: string | null,
+  key: string,
+): Promise<Uint8Array | null> {
+  if (!bucket) return null;
+  try {
+    const payload = await storage.getObject(bucket, key);
+    if (!payload) return null;
+    const reader = payload.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value) {
+        chunks.push(value);
+        total += value.byteLength;
+      }
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return out;
+  } catch (err) {
+    console.warn(
+      `[publish] Failed to download primary draft media bytes for ${key}:`,
+      err,
+    );
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Dedupe-candidate shape (port `_build_ingestion_metadata`)
+// ---------------------------------------------------------------------------
+
+function collectUserProvidedUrls(data: EventDraftData): string[] | null {
+  const urls: string[] = [];
+  for (const embed of data.embed_urls ?? []) {
+    if (embed.url) urls.push(embed.url);
+  }
+  return urls.length > 0 ? urls : null;
+}
+
+function buildDedupeCandidate(
+  data: EventDraftData,
+  userEmail: string,
+  userUrls: readonly string[] | null,
+): {
+  readonly user_provided_urls: readonly string[] | null;
+  readonly ticketing_url: string | null;
+  readonly event_title: string | null;
+  readonly event_datetime: string | null;
+  readonly venue_name: string | null;
+  readonly venue_city: string | null;
+  readonly location_hint: string | null;
+  readonly uploaded_by: string;
+} {
+  const range = data.event_datetime_ranges?.[0];
+  return {
+    user_provided_urls: userUrls,
+    ticketing_url: data.ticketing_url ?? null,
+    event_title: data.title,
+    event_datetime: range ? range.start : null,
+    venue_name: data.venue_name,
+    venue_city: data.venue_city ?? null,
+    location_hint: data.venue_city ?? null,
+    uploaded_by: userEmail,
+  };
+}
+
+function validateEventData(raw: Record<string, unknown>): EventDraftData {
+  const parsed = EventDraftDataSchema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  throw new InvalidEventDataError("Event data failed schema validation", {
+    errors: parsed.error.issues,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Main entrypoint
+// ---------------------------------------------------------------------------
+
+interface TransactionState {
+  draft: LockedDraft;
+  data: EventDraftData;
+  posterId: string;
+  promotedKeys: readonly string[];
+}
+
+export async function publishDraft(
+  deps: PublishDeps,
+  input: PublishInput,
+): Promise<PublishResult> {
+  const { sql, storage, options } = deps;
+
+  // Ledger of destination-bucket keys successfully copied before commit.
+  // Lives on the outer closure so we can roll them back if the
+  // transaction later fails (mirroring Python's `promoted_keys`).
+  const promotedKeys: string[] = [];
+  let state: TransactionState | null = null;
+  try {
+    state = (await sql.begin(
+      async (conn): Promise<TransactionState> => {
+        // 1. Acquire draft lock + read locked rows.
+        const draft = await selectDraftForUpdate(conn, {
+          draftId: input.draftId,
+          userEmail: input.userEmail,
+        });
+        const data = validateEventData(draft.event_data);
+        const tags = normalizeTags(data.tags ?? []);
+
+        // 2. Fetch primary media bytes (best-effort — tolerate backends
+        // that can't serve bytes; hash falls back to storage_path).
+        const primaryBytes = await readPrimaryMediaBytes(
+          storage,
+          options.draftsBucket,
+          draft.primary_media_path,
+        );
+        const contentHash = computeContentHash({
+          primaryBytes,
+          storagePath: draft.primary_media_path,
+        });
+
+        // 3. Metadata-first dedupe on the same connection. Strong match
+        // throws 409 — no writes happen.
+        const userUrls = collectUserProvidedUrls(data);
+        const candidate = buildDedupeCandidate(data, draft.user_email, userUrls);
+        const duplicate = await findDuplicate(conn, candidate, options.dedupe);
+        if (duplicate !== null) {
+          throw new PublishDuplicateError({
+            posterId: duplicate.poster_id,
+            similarity: duplicate.similarity,
+          });
+        }
+
+        // 4. Upsert poster row on `text_hash`.
+        const posterId = await upsertPoster(conn, {
+          draft,
+          contentHash,
+          userProvidedUrls: userUrls,
+        });
+
+        // 5. Copy draft objects → posters bucket, then INSERT/DELETE the
+        // media rows. Copy happens while lock is held so we can roll the
+        // destination-bucket objects back on later failure.
+        const promote = await promoteDraftMediaObjects({
+          storage,
+          mediaRows: draft.media_rows,
+          srcBucket: options.draftsBucket,
+          dstBucket: options.postersBucket,
+        });
+        for (const key of promote.promotedKeys) promotedKeys.push(key);
+        await reparentMediaRows(conn, { draft, posterId });
+
+        // 6. INSERT event row + entities.
+        await insertEvent(conn, { posterId, data, tags });
+        await insertEntities(conn, { posterId, entities: data.entities ?? [] });
+
+        // 7. UPDATE posters.search_blob.
+        const blob = buildPublishSearchBlob({
+          data,
+          tags,
+          ticketingUrl: data.ticketing_url ?? null,
+        });
+        await writePosterSearchBlob(conn, { posterId, blob });
+
+        // 8. Delete the source draft row so listing/cleanup paths can't
+        // race with the just-published event.
+        await conn.unsafe(
+          `DELETE FROM poster_drafts WHERE id = $1`,
+          [draft.draft_id] as unknown as never[],
+        );
+
+        return {
+          draft,
+          data,
+          posterId,
+          promotedKeys: promote.promotedKeys,
+        };
+      },
+    )) as TransactionState;
+  } catch (err) {
+    // Transaction rolled back. Destination-bucket objects we already
+    // copied are now orphans — clean them up best-effort. If no keys
+    // were promoted (e.g. duplicate 409, or copy ran as a no-op in
+    // local dev), the helper short-circuits.
+    if (promotedKeys.length > 0 && options.postersBucket) {
+      await rollbackPromotedObjects({
+        storage,
+        bucket: options.postersBucket,
+        keys: promotedKeys,
+      });
+    }
+    throw err;
+  }
+
+  // Post-commit: best-effort cleanup of draft-bucket originals.
+  try {
+    await cleanupPromotedDraftOriginals({
+      storage,
+      srcBucket: options.draftsBucket,
+      dstBucket: options.postersBucket,
+      mediaRows: state.draft.media_rows,
+    });
+  } catch (err) {
+    // cleanup helper is itself best-effort — this catch is defensive.
+    console.warn("[publish] post-commit cleanup raised:", err);
+  }
+
+  const eventUrl = buildEventUrl({
+    posterId: state.posterId,
+    title: state.data.title,
+    venue_city: state.data.venue_city ?? null,
+  });
+  return {
+    poster_id: state.posterId,
+    event_url: eventUrl,
+    is_duplicate: false,
+  };
+}
+
+// Keep helper exports that tests reach into.
+export { rollbackPromotedObjects, iterMediaKeys };

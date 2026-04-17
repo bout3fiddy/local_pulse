@@ -1,6 +1,6 @@
 import { createResource, createSignal, type Resource } from 'solid-js';
 import type { useParams } from '@solidjs/router';
-import type { EventDetail } from '@/types/event';
+import type { EventDetail } from '@localpulse/api-contracts';
 import { fetchEventDetail, fetchEventDetailBySlug } from '@/lib/api/events';
 import { checkCanEdit } from '@/lib/api';
 import { getAccessToken, useAuth } from '@/stores/auth';

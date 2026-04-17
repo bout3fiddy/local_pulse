@@ -1,4 +1,4 @@
-import type { EventSummary } from '@/types/event';
+import type { EventSummary } from '@localpulse/api-contracts';
 
 const BASE_EVENT_SUMMARY: EventSummary = {
   poster_id: 'test-123',

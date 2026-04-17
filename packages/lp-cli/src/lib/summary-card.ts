@@ -4,7 +4,7 @@ import {
   wordCount,
 } from "./event-draft-audit";
 import type { AuditFinding } from "./event-draft-audit";
-import type { EventDraftData } from "./event-draft-data";
+import type { EventDraftData } from "@localpulse/api-contracts";
 
 const TOP_SUGGESTIONS_LIMIT = 3;
 

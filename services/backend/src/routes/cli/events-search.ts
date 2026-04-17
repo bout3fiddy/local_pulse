@@ -1,0 +1,249 @@
+/**
+ * `/api/cli/events/search` query parsing, compact-card projection, and
+ * cursor pagination. Extracted from `events.ts` to keep per-module LOC
+ * under the repo's 500-line guardrail.
+ *
+ * The compact card shape is a 1:1 port of
+ * `src/local_pulse/backend/read_service.py::compact_event_card`, with two
+ * pragmatic notes:
+ *
+ *   - `location` — EventSummary doesn't surface the raw `venue_address`
+ *     from search_blob; Python's `event.location` isn't a real attribute
+ *     either (EventSummary is Pydantic with extra=ignore), so emit null.
+ *   - `genres`  — the Python handler emits `event.genres` which isn't on
+ *     EventSummary; `tags` is the closest compatible source, so we map
+ *     tags → genres. CLI consumer's `SearchEventCard.genres` is
+ *     `string[] | null`, so callers can't distinguish the two origins.
+ */
+
+import type { EventSummary } from "@localpulse/api-contracts";
+
+import { getSettings } from "../../config/env";
+import { getPool } from "../../db/pool";
+import { raiseHttpError, simpleError } from "../../shared/error-responses";
+import {
+  searchEvents,
+} from "../../services/events/read-service";
+import {
+  buildEventPathFromSearchBlob,
+  toAbsoluteUrl,
+} from "../../services/seo/url";
+import {
+  resolveTimezoneName,
+  type TimeIntent,
+} from "../../services/events/time-window";
+
+// ---------------------------------------------------------------------------
+// Constants (ported 1:1 from cli_read_routes.py)
+// ---------------------------------------------------------------------------
+
+export const CLI_SEARCH_LIMIT_DEFAULT = 10;
+export const CLI_SEARCH_LIMIT_MAX = 25;
+export const CLI_SEARCH_WINDOW_MAX = 200;
+const CLI_QUERY_MIN_LENGTH = 1;
+const CLI_QUERY_MAX_LENGTH = 200;
+const CLI_CITY_MAX_LENGTH = 120;
+const CLI_TIMEZONE_MAX_LENGTH = 64;
+
+export const CLI_TIME_INTENTS = ["today", "weekend", "upcoming"] as const;
+export type CliTimeIntent = (typeof CLI_TIME_INTENTS)[number];
+
+// ---------------------------------------------------------------------------
+// Query-string parsing
+// ---------------------------------------------------------------------------
+
+export interface ParsedSearchQuery {
+  query: string;
+  timeIntent: CliTimeIntent | null;
+  city: string | null;
+  timezone: string | null;
+  limit: number;
+  cursor: number;
+}
+
+function parseIntegerQuery(
+  raw: string | null,
+  fallback: number,
+  min: number,
+  max: number,
+  field: string,
+): number {
+  if (raw === null || raw === "") return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
+    raiseHttpError(
+      422,
+      simpleError(`Invalid ${field}: must be an integer in [${min}, ${max}]`),
+    );
+  }
+  return parsed;
+}
+
+export function parseSearchQuery(url: URL): ParsedSearchQuery {
+  const params = url.searchParams;
+  const queryRaw = (params.get("query") ?? "").trim();
+  if (
+    queryRaw.length < CLI_QUERY_MIN_LENGTH ||
+    queryRaw.length > CLI_QUERY_MAX_LENGTH
+  ) {
+    raiseHttpError(
+      422,
+      simpleError(
+        `query must be between ${CLI_QUERY_MIN_LENGTH} and ${CLI_QUERY_MAX_LENGTH} characters`,
+      ),
+    );
+  }
+
+  const timeIntentRaw = params.get("time_intent");
+  let timeIntent: CliTimeIntent | null = null;
+  if (timeIntentRaw) {
+    if (!CLI_TIME_INTENTS.includes(timeIntentRaw as CliTimeIntent)) {
+      raiseHttpError(
+        422,
+        simpleError(
+          `time_intent must be one of ${CLI_TIME_INTENTS.join(", ")}`,
+        ),
+      );
+    }
+    timeIntent = timeIntentRaw as CliTimeIntent;
+  }
+
+  const cityRaw = params.get("city");
+  const city = cityRaw === null ? null : cityRaw.trim();
+  if (city !== null && (city.length < 1 || city.length > CLI_CITY_MAX_LENGTH)) {
+    raiseHttpError(
+      422,
+      simpleError(
+        `city must be between 1 and ${CLI_CITY_MAX_LENGTH} characters`,
+      ),
+    );
+  }
+
+  const timezoneRaw = params.get("timezone");
+  const timezone = timezoneRaw === null ? null : timezoneRaw.trim();
+  if (timezone !== null && timezone.length > CLI_TIMEZONE_MAX_LENGTH) {
+    raiseHttpError(
+      422,
+      simpleError(
+        `timezone must be at most ${CLI_TIMEZONE_MAX_LENGTH} characters`,
+      ),
+    );
+  }
+  if (timezone && !timeIntent) {
+    raiseHttpError(
+      422,
+      simpleError("timezone is only supported when time_intent is provided"),
+    );
+  }
+  if (timezone) {
+    try {
+      resolveTimezoneName(timezone);
+    } catch (err) {
+      raiseHttpError(
+        422,
+        simpleError(err instanceof Error ? err.message : "Invalid timezone"),
+      );
+    }
+  }
+
+  const limit = parseIntegerQuery(
+    params.get("limit"),
+    CLI_SEARCH_LIMIT_DEFAULT,
+    1,
+    CLI_SEARCH_LIMIT_MAX,
+    "limit",
+  );
+  const cursor = parseIntegerQuery(
+    params.get("cursor"),
+    0,
+    0,
+    Number.MAX_SAFE_INTEGER,
+    "cursor",
+  );
+
+  return { query: queryRaw, timeIntent, city, timezone, limit, cursor };
+}
+
+// ---------------------------------------------------------------------------
+// Compact-card projection + runner
+// ---------------------------------------------------------------------------
+
+export interface CompactEventCard {
+  poster_id: string;
+  title: string | null;
+  event_datetime: string | null;
+  location: string | null;
+  venue_name: string | null;
+  venue_city: string | null;
+  genres: string[] | null;
+  frontend_url: string;
+}
+
+function frontendUrlFromSummary(
+  summary: EventSummary,
+  siteUrl: string,
+): string {
+  const path = buildEventPathFromSearchBlob({
+    posterId: summary.poster_id,
+    searchBlob: {
+      title: summary.title,
+      venue_city: summary.venue_city,
+      venue_name: summary.venue_name,
+    },
+  });
+  return toAbsoluteUrl(path, siteUrl);
+}
+
+export function compactEventCard(
+  summary: EventSummary,
+  siteUrl: string,
+): CompactEventCard {
+  return {
+    poster_id: summary.poster_id,
+    title: summary.title ?? null,
+    event_datetime: summary.event_datetime ?? null,
+    location: null,
+    venue_name: summary.venue_name ?? null,
+    venue_city: summary.venue_city ?? null,
+    genres: summary.tags ?? null,
+    frontend_url: frontendUrlFromSummary(summary, siteUrl),
+  };
+}
+
+export interface CliSearchResult {
+  results: CompactEventCard[];
+  cursor: number;
+  next_cursor: number | null;
+}
+
+export async function runCliSearch(
+  parsed: ParsedSearchQuery,
+): Promise<CliSearchResult> {
+  if (parsed.cursor >= CLI_SEARCH_WINDOW_MAX) {
+    return { results: [], cursor: parsed.cursor, next_cursor: null };
+  }
+
+  const fetchLimit = Math.min(
+    parsed.cursor + parsed.limit + 1,
+    CLI_SEARCH_WINDOW_MAX,
+  );
+
+  const sql = getPool();
+  const events = await searchEvents({
+    sql,
+    query: parsed.query,
+    limit: fetchLimit,
+    time_intent: (parsed.timeIntent ?? null) as TimeIntent | null,
+    city: parsed.city,
+    timezone: parsed.timezone,
+  });
+
+  const page = events.slice(parsed.cursor, parsed.cursor + parsed.limit);
+  const hasMore = events.length > parsed.cursor + parsed.limit;
+  const siteUrl = getSettings().services.siteUrl;
+  return {
+    results: page.map((e) => compactEventCard(e, siteUrl)),
+    cursor: parsed.cursor,
+    next_cursor: hasMore ? parsed.cursor + parsed.limit : null,
+  };
+}

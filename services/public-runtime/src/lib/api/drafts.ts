@@ -5,58 +5,15 @@ import {
   SAFE_FILENAME_FALLBACK,
   sanitizeFilename,
 } from './draftNormalization';
-import type { EventDraftData } from '@/types/eventDraft';
+import type {
+  Draft,
+  DraftInput,
+  DraftMedia,
+  PublishResponse,
+} from '@localpulse/api-contracts';
 
-export interface Draft {
-  id: string;
-  user_email: string;
-  urls: string[] | null;
-  ticket_url: string | null;
-  location_hint: string | null;
-  extra_context: string | null;
-  status?: 'uploading' | 'processing' | 'ready' | 'failed';
-  error_message?: string | null;
-  metadata?: Record<string, unknown> | null;
-  // The CreateDraftPage form autosaves the full EventDraftData JSON here.
-  event_data?: EventDraftData | null;
-  // Signed URL to the full-resolution primary draft media (for lightbox / click-through).
-  primary_media_url?: string | null;
-  // Signed URL to the small 480px WebP thumb (for dashboard cards). Falls back
-  // to the full-res URL when no preview was generated.
-  primary_media_preview_url?: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface DraftMedia {
-  id: string;
-  draft_id: string;
-  media_type: 'image' | 'video';
-  storage_path: string;
-  preview_path: string | null;
-  sort_order: number;
-  is_primary: boolean;
-  media_url: string | null;
-  preview_url: string | null;
-}
-
-export interface DraftInput {
-  urls?: string[];
-  ticket_url?: string | null;
-  location_hint?: string | null;
-  extra_context?: string | null;
-  status?: Draft['status'];
-  error_message?: string | null;
-  metadata?: Record<string, unknown> | null;
-  event_data?: EventDraftData | null;
-}
-
-export interface PublishDraftResult {
-  status: string;
-  poster_id: string;
-  event_url: string;
-  is_duplicate: boolean;
-}
+export type { Draft, DraftInput, DraftMedia } from '@localpulse/api-contracts';
+export type PublishDraftResult = PublishResponse;
 
 const DEFAULT_UPLOAD_CONTENT_TYPE = 'application/octet-stream';
 
@@ -168,11 +125,8 @@ export async function uploadDraftMedia(
   });
 }
 
-export interface DraftMediaSyncItem {
-  id: string;
-  sort_order: number;
-  is_primary: boolean;
-}
+import type { MediaSyncItem as DraftMediaSyncItem } from '@localpulse/api-contracts';
+export type { DraftMediaSyncItem };
 
 export async function syncDraftMedia(
   draftId: string,

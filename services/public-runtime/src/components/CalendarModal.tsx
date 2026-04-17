@@ -6,7 +6,7 @@ import {
   CALENDAR_OPTIONS,
   type CalendarOptionId,
 } from '@/content/calendar/calendarModalContent';
-import type { EventSummary, EventDetail } from '@/types/event';
+import type { EventSummary, EventDetail } from '@localpulse/api-contracts';
 import {
   buildCalendarEventData,
   openCalendar,

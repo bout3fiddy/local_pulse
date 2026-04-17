@@ -1,5 +1,5 @@
 import { For, Show, type Accessor } from 'solid-js';
-import type { Entity } from '@/types/event';
+import type { Entity } from '@localpulse/api-contracts';
 import EntityRow from '@/components/publish/EntityRow';
 import { PlusIcon } from '@/components/icons';
 import type { EventPageEditSession } from '../useEditSession';

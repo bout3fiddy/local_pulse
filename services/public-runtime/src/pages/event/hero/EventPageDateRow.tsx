@@ -1,5 +1,5 @@
 import { Show, createSignal, type Accessor } from 'solid-js';
-import type { EventDateRange } from '@/types/event';
+import type { EventDateRange } from '@localpulse/api-contracts';
 import DateBadge from '@/design-system/primitives/DateBadge';
 import ScheduleSummary from '@/components/ui/ScheduleSummary';
 import ScheduleRows from '@/components/ui/ScheduleRows';

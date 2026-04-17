@@ -34,12 +34,6 @@ def test_poster_storage_dir_falls_back_to_storage_dir() -> None:
         assert settings.poster_storage_dir == "/app/storage/posters"
 
 
-def test_multimodal_model_accepts_vision_model_alias() -> None:
-    with patch.dict(os.environ, {"VISION_MODEL": "vision-alias-model"}, clear=True):
-        settings = get_settings()
-        assert settings.multimodal_model == "vision-alias-model"
-
-
 def test_r2_settings_strip_wrapping_quotes_from_environment() -> None:
     with patch.dict(
         os.environ,

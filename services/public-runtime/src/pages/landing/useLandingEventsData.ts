@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createResource } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import { fetchEvents } from '@/lib/api';
-import type { EventsResponse } from '@/types/event';
+import type { EventsResponse } from '@localpulse/api-contracts';
 import { readEventListCache, writeEventListCache } from '@/lib/cache/eventListCache';
 
 const EVENTS_PAGE_LIMIT = 50;

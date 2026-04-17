@@ -74,12 +74,4 @@ class MediaDomain(BaseModel):
     max_poster_media_files: int
     max_poster_video_files: int
     max_video_upload_bytes: int
-    video_transcode_max_width: int
-    video_transcode_max_height: int
-    video_transcode_crf: int
-    video_transcode_preset: str
-    video_transcode_audio_bitrate: str
-    video_poster_frame_offset_seconds: float
     poster_media_prefix: str
-    ffmpeg_path: str
-    ffprobe_path: str

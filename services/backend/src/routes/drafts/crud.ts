@@ -1,0 +1,189 @@
+/**
+ * Draft CRUD routes — list, get, create, patch, delete.
+ *
+ * Port of the matching endpoints in
+ * `src/local_pulse/public_runtime/api/draft_routes.py`:
+ *   - `GET    /api/drafts?status=...`
+ *   - `GET    /api/drafts/{draftId}`
+ *   - `POST   /api/drafts`
+ *   - `PATCH  /api/drafts/{draftId}`
+ *   - `DELETE /api/drafts/{draftId}`
+ *
+ * DELETE runs a single SQL transaction that:
+ *   1. Reads the draft's media paths.
+ *   2. Cascades `poster_draft_media` + deletes the `poster_drafts` row.
+ *   3. If metadata references an unpublished poster shell, removes it.
+ * Storage deletes are best-effort and run AFTER commit so a 5xx from R2
+ * never rolls back a successful DB delete.
+ */
+
+import type { Hono } from "hono";
+import { z } from "zod";
+
+import { DraftInputSchema, DraftStatusSchema } from "@localpulse/api-contracts";
+
+import type { AppEnv } from "../../app/createApp";
+import type { Sql } from "postgres";
+import type { AsyncStorageClient } from "../../storage/async";
+import { authRequired } from "../../middleware/auth";
+import { validateBody } from "../../middleware/validate";
+import { simpleError } from "../../shared/error-responses";
+import { isUuid } from "../../shared/uuid";
+import {
+  deleteDraftInTransaction,
+  getDraftById,
+  insertDraft,
+  listDraftsByUser,
+  updateDraft,
+} from "../../db/queries/drafts";
+import {
+  serializeDraftBase,
+  serializeDraftRowWithPrimaryMedia,
+} from "../../services/drafts/serializer";
+
+export interface DraftsRouteDeps {
+  readonly sql: Sql;
+  readonly storage: AsyncStorageClient;
+  readonly draftsBucket: string;
+}
+
+const QuerySchema = z.object({
+  status: DraftStatusSchema.optional(),
+});
+
+export function registerDraftCrudRoutes(
+  app: Hono<AppEnv>,
+  deps: DraftsRouteDeps,
+): void {
+  // -------------------------------------------------------------------- list
+  app.get("/api/drafts", authRequired(), async (c) => {
+    const user = c.get("user");
+    if (!user) return c.json(simpleError("Not authenticated"), 401);
+
+    const qs = Object.fromEntries(new URL(c.req.url).searchParams.entries());
+    const parsed = QuerySchema.safeParse(qs);
+    if (!parsed.success) {
+      return c.json({ detail: parsed.error.issues }, 422);
+    }
+
+    const rows = await listDraftsByUser(deps.sql, user.email, parsed.data.status);
+    const payload = await Promise.all(
+      rows.map((row) =>
+        serializeDraftRowWithPrimaryMedia(
+          { storage: deps.storage, bucket: deps.draftsBucket },
+          row,
+        ),
+      ),
+    );
+    return c.json(payload);
+  });
+
+  // --------------------------------------------------------------------- get
+  app.get("/api/drafts/:draftId", authRequired(), async (c) => {
+    const user = c.get("user");
+    if (!user) return c.json(simpleError("Not authenticated"), 401);
+
+    const draftId = c.req.param("draftId");
+    if (!isUuid(draftId)) return c.json(simpleError("Draft not found"), 404);
+    const row = await getDraftById(deps.sql, draftId, user.email);
+    if (!row) return c.json(simpleError("Draft not found"), 404);
+
+    const payload = await serializeDraftRowWithPrimaryMedia(
+      { storage: deps.storage, bucket: deps.draftsBucket },
+      row,
+    );
+    return c.json(payload);
+  });
+
+  // ------------------------------------------------------------------ create
+  app.post(
+    "/api/drafts",
+    authRequired(),
+    validateBody(DraftInputSchema),
+    async (c) => {
+      const user = c.get("user");
+      if (!user) return c.json(simpleError("Not authenticated"), 401);
+      const body = c.get("validatedBody") as z.infer<typeof DraftInputSchema>;
+
+      const row = await insertDraft(deps.sql, {
+        userEmail: user.email,
+        urls: body.urls ?? [],
+        ticketUrl: body.ticket_url ?? null,
+        locationHint: body.location_hint ?? null,
+        extraContext: body.extra_context ?? null,
+        status: body.status ?? "uploading",
+        errorMessage: body.error_message ?? null,
+        metadata: body.metadata ?? null,
+        eventData: (body.event_data as Record<string, unknown> | null) ?? null,
+      });
+      if (!row) {
+        return c.json(simpleError("Failed to create draft"), 500);
+      }
+      return c.json(serializeDraftBase(row));
+    },
+  );
+
+  // ------------------------------------------------------------------- patch
+  app.patch(
+    "/api/drafts/:draftId",
+    authRequired(),
+    validateBody(DraftInputSchema),
+    async (c) => {
+      const user = c.get("user");
+      if (!user) return c.json(simpleError("Not authenticated"), 401);
+      const draftId = c.req.param("draftId");
+      if (!isUuid(draftId)) return c.json(simpleError("Draft not found"), 404);
+      const body = c.get("validatedBody") as z.infer<typeof DraftInputSchema>;
+
+      // Python rejects "no fields" as 400; an empty body is user error,
+      // not an idempotent no-op.
+      if (Object.keys(body).length === 0) {
+        return c.json(simpleError("No fields to update"), 400);
+      }
+
+      const row = await updateDraft(deps.sql, {
+        draftId,
+        userEmail: user.email,
+        urls: body.urls,
+        ticketUrl: body.ticket_url,
+        locationHint: body.location_hint,
+        extraContext: body.extra_context,
+        status: body.status,
+        errorMessage: body.error_message,
+        metadata: body.metadata,
+        eventData: body.event_data as Record<string, unknown> | null | undefined,
+      });
+      if (!row) return c.json(simpleError("Draft not found"), 404);
+      return c.json(serializeDraftBase(row));
+    },
+  );
+
+  // ------------------------------------------------------------------ delete
+  app.delete("/api/drafts/:draftId", authRequired(), async (c) => {
+    const user = c.get("user");
+    if (!user) return c.json(simpleError("Not authenticated"), 401);
+
+    const draftId = c.req.param("draftId");
+    if (!isUuid(draftId)) return c.json(simpleError("Draft not found"), 404);
+    const plan = await deleteDraftInTransaction(
+      deps.sql,
+      draftId,
+      user.email,
+    );
+    if (!plan) return c.json(simpleError("Draft not found"), 404);
+
+    // Post-commit best-effort storage cleanup. Failures are logged and
+    // swallowed — the DB is already consistent.
+    const cleanups = plan.mediaPaths.map((path) =>
+      deps.storage.deleteObject(deps.draftsBucket, path).catch((err: unknown) => {
+        console.warn(
+          `[drafts] Failed to delete draft media ${path}:`,
+          err,
+        );
+      }),
+    );
+    await Promise.all(cleanups);
+
+    return c.json({ status: "success", draft_id: String(draftId) });
+  });
+}

@@ -1,5 +1,5 @@
 import { Show, createEffect, createMemo, createSignal, on } from 'solid-js';
-import type { EventSummary } from '@/types/event';
+import type { EventSummary } from '@localpulse/api-contracts';
 import { getDisplayLocation } from '@/utils/event';
 import { useImageLoader } from '@/hooks/useImageLoader';
 import { ImageIcon } from '@/components/icons';

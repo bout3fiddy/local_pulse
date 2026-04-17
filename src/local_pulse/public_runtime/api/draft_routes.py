@@ -37,7 +37,7 @@ from local_pulse.shared.entity_limits import (
 from local_pulse.shared.image_validator import ImageValidationError, validate_image_upload
 from local_pulse.shared.object_storage_client import get_object_storage_client
 from local_pulse.shared.settings import settings
-from local_pulse.shared.status_constants import DRAFT_SIGNED_URL_TTL_SECONDS, DRAFTS_PAGE_LIMIT
+from local_pulse.shared.status_constants import DRAFTS_PAGE_LIMIT
 from local_pulse.shared.video_validator import VideoValidationError, validate_video_upload
 
 logger = logging.getLogger(__name__)
@@ -425,40 +425,6 @@ async def _publish_draft_v2(*, draft_id: UUID, user_email: str) -> dict[str, Any
         "event_url": result.event_url,
         "is_duplicate": result.is_duplicate,
     }
-
-
-@router.post("/api/drafts/image")
-async def upload_draft_image(
-    file: UploadFile = File(...),  # noqa: B008
-    user: dict = Depends(get_current_user),  # noqa: B008
-) -> dict[str, Any]:
-    """Upload a draft image to R2 storage."""
-    user_id = require_user_id(user)
-
-    try:
-        suffix, content = await validate_image_upload(file)
-    except ImageValidationError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    object_path = f"{user_id}/{uuid4().hex}{suffix}"
-    content_type = file.content_type or "application/octet-stream"
-
-    try:
-        await _storage.upload_object(
-            settings.drafts_bucket_name,
-            object_path,
-            content,
-            content_type,
-        )
-    except Exception as exc:
-        raise_internal_error(
-            logger=logger,
-            exc=exc,
-            log_message="Failed to upload draft image",
-            detail="Failed to upload draft image",
-        )
-
-    return {"image_storage_path": object_path}
 
 
 @router.get("/api/drafts/{draft_id}/media")
@@ -852,57 +818,3 @@ async def delete_draft_media(
     return {"status": "success", "media_id": str(media_id)}
 
 
-@router.get("/api/drafts/{draft_id}/image-url")
-async def get_draft_image_url(
-    draft_id: UUID,
-    user: dict = Depends(get_current_user),  # noqa: B008
-) -> dict[str, Any]:
-    """
-    Get a signed URL for a user's draft image.
-
-    @type draft_id: UUID
-    @param draft_id: Draft ID (UUID)
-
-    @type user: dict
-    @param user: Authenticated user from auth dependency
-
-    @rtype: dict
-    @return: Signed URL payload
-    """
-    user_email = require_user_email(user)
-
-    require_db_pool()
-
-    async with db.pool.acquire() as conn:
-        row = await conn.fetchrow(
-            """
-            SELECT image_storage_path
-            FROM poster_drafts
-            WHERE id = $1
-              AND user_email = $2
-            LIMIT 1
-            """,
-            draft_id,
-            user_email,
-        )
-
-    if not row or not row["image_storage_path"]:
-        raise HTTPException(status_code=404, detail="Draft image not found")
-
-    try:
-        signed_url = await _storage.create_signed_url(
-            settings.drafts_bucket_name,
-            row["image_storage_path"],
-        )
-    except Exception as exc:
-        raise_internal_error(
-            logger=logger,
-            exc=exc,
-            log_message=f"Failed to create signed draft URL for {draft_id}",
-            detail="Failed to create signed URL",
-        )
-
-    return {
-        "signed_url": signed_url,
-        "expires_in": DRAFT_SIGNED_URL_TTL_SECONDS,
-    }

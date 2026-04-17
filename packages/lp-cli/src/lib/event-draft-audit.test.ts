@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import { auditEventDraftData, countTerminalPunctuation } from "./event-draft-audit";
-import type { EventDraftData } from "./event-draft-data";
+import type { EventDraftData } from "@localpulse/api-contracts";
 
 const FULL_PAYLOAD: EventDraftData = {
   title: "Omar Souleyman",

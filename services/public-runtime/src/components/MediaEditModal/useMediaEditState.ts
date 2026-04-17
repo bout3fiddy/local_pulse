@@ -1,5 +1,5 @@
 import { createSignal, createMemo, onCleanup } from 'solid-js';
-import type { PosterMedia } from '@/types/event';
+import type { PosterMedia } from '@localpulse/api-contracts';
 import { getAccessToken } from '@/stores/auth';
 import { getMediaType } from '@/utils/fileValidation';
 

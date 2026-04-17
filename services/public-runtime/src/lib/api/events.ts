@@ -1,4 +1,16 @@
-import type { EventsResponse, EventsQuery, EventDetail } from "@/types/event";
+import type {
+  CanEditResponse,
+  EntityPatch,
+  EventDetail,
+  EventPatch,
+  EventsQuery,
+  EventsResponse,
+  MediaSyncItem,
+  PosterMedia,
+  PosterStatus,
+  SearchEventsRequest,
+  UserPoster,
+} from "@localpulse/api-contracts";
 import { api } from "./client";
 import { sanitizeFilename } from "./draftNormalization";
 import {
@@ -7,19 +19,22 @@ import {
 } from "./session";
 import { objectToQueryString, type ParamRecord } from "@/utils/url";
 
+export type {
+  CanEditResponse,
+  PosterStatus,
+  SearchEventsRequest,
+  UserPoster,
+} from "@localpulse/api-contracts";
+export type EventPatchPayload = EventPatch;
+export type PosterMediaResponse = PosterMedia;
+export type EntityPatchPayload = EntityPatch;
+export type { MediaSyncItem };
+
 export async function fetchEvents(
   query: EventsQuery = {},
 ): Promise<EventsResponse> {
   const queryString = objectToQueryString(query as unknown as ParamRecord);
   return api.get<EventsResponse>(`/events${queryString}`);
-}
-
-export interface SearchEventsRequest {
-  query: string;
-  limit?: number;
-  time_intent?: "today" | "weekend";
-  city?: string;
-  timezone?: string;
 }
 
 export async function searchEvents(
@@ -82,32 +97,6 @@ export async function fetchEventDetailsBatch(
   });
 }
 
-/** Structured partial update for a published event. */
-export interface EventPatchPayload {
-  title?: string;
-  description?: string;
-  description_paragraphs?: string[];
-  event_datetime?: string | null;
-  event_datetimes?: string[] | null;
-  /**
-   * Canonical list of (start, stop?) occurrence tuples. Preferred over
-   * event_datetime / event_datetimes — when present the backend re-derives
-   * those legacy fields from the ranges on write.
-   */
-  event_datetime_ranges?: Array<{ start: string; stop?: string | null }> | null;
-  ticketing_url?: string;
-  pricing?: Record<string, unknown>;
-  is_cancelled?: boolean;
-  is_sold_out?: boolean;
-  is_postponed?: boolean;
-  tags?: string[];
-  venue_name?: string | null;
-  venue_city?: string;
-  event_type?: string | null;
-  lineup_text?: string;
-  embed_urls?: Array<{ url: string; platform: string; context?: string }> | null;
-}
-
 /**
  * Apply a structured patch to a published event.
  * Returns the refreshed EventDetail after mutation.
@@ -124,19 +113,6 @@ export async function patchEventDetail(
 }
 
 // ---- Published-poster media mutations ----
-
-export interface PosterMediaResponse {
-  id: string;
-  poster_id: string;
-  media_type: "image" | "video";
-  sort_order: number;
-  is_primary: boolean;
-  width: number | null;
-  height: number | null;
-  duration_seconds: number | null;
-  media_url: string | null;
-  preview_url: string | null;
-}
 
 function buildMediaFormData(
   file: File,
@@ -198,12 +174,6 @@ export async function replacePosterMedia(
   );
 }
 
-export interface MediaSyncItem {
-  id: string;
-  sort_order: number;
-  is_primary: boolean;
-}
-
 export async function syncPosterMedia(
   posterId: string,
   media: MediaSyncItem[],
@@ -230,17 +200,9 @@ export async function deletePosterMedia(
 
 // ---- Entity CRUD ----
 
-import type { EventEntityDraft } from "@/types/eventDraft";
+import type { EventEntityDraft } from "@localpulse/api-contracts";
 
 export type AddEntityPayload = EventEntityDraft;
-
-export interface EntityPatchPayload {
-  name?: string | null;
-  entity_type?: string | null;
-  description?: string | null;
-  event_role?: string | null;
-  links?: Array<{ type: string; url: string }> | null;
-}
 
 export async function addEntity(
   posterId: string,
@@ -276,11 +238,6 @@ export async function removeEntity(
   );
 }
 
-export interface CanEditResponse {
-  can_edit: boolean;
-  reason: string;
-}
-
 export async function checkCanEdit(
   posterId: string,
   token: string,
@@ -290,29 +247,6 @@ export async function checkCanEdit(
   });
 }
 
-export interface PosterStatus {
-  poster_id: string;
-  status: string;
-  is_ready: boolean;
-  is_processing: boolean;
-  is_rejected: boolean;
-  rejection_reason: string | null;
-  is_failed: boolean;
-  failed_reason: string | null;
-  title: string | null;
-}
-
-export interface UserPoster {
-  poster_id: string;
-  poster_url: string;
-  title: string | null;
-  venue_name: string | null;
-  venue_city: string | null;
-  event_date: string | null;
-  status: string;
-  published?: boolean;
-  created_at: string;
-}
 
 export async function fetchUserPosters(token: string): Promise<UserPoster[]> {
   return api.get<UserPoster[]>("/my-posters", {

@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
-import type { PosterMedia } from '@/types/event';
+import type { PosterMedia } from '@localpulse/api-contracts';
 import { buildPosterGridSources, posterDerivativesEnabled } from '@/utils/imageSources';
 import { getNavigatorConnection, shouldPrefetch } from '@/lib/prefetch/network';
 import {

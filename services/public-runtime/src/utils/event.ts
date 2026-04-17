@@ -1,4 +1,4 @@
-import type { EventDetail, EventSummary } from '@/types/event';
+import type { EventDetail, EventSummary } from '@localpulse/api-contracts';
 import type { UserPoster } from '@/lib/api/events';
 
 const UNTITLED_EVENT_TITLE = 'Untitled';

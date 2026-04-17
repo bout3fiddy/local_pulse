@@ -1,5 +1,5 @@
 import { Show, type Accessor } from 'solid-js';
-import type { Entity } from '@/types/event';
+import type { Entity } from '@localpulse/api-contracts';
 import EntitySheet from '@/components/publish/EntitySheet';
 import type { EventPageEditSession } from '../useEditSession';
 import type { useEntityMutations } from '../useEntityMutations';

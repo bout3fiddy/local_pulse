@@ -44,15 +44,6 @@ async def test_toggle_like_returns_updated_count() -> None:
 
 
 @pytest.mark.asyncio
-async def test_remove_like_returns_deleted() -> None:
-    svc = _make_mock_service(delete_like=True, get_poster_like_count=2)
-
-    result = await like_routes.remove_like("poster-4", user={"id": "user-9"}, svc=svc)
-
-    assert result == {"deleted": True, "count": 2}
-
-
-@pytest.mark.asyncio
 async def test_batch_like_status_returns_unique_ordered_items() -> None:
     svc = _make_mock_service(
         get_like_status_batch={

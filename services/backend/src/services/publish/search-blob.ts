@@ -1,0 +1,93 @@
+/**
+ * `UPDATE posters.search_blob` helper for the publish path.
+ *
+ * Port of the inline `UPDATE posters SET search_blob = $1::jsonb, ...`
+ * at `publish_service.py:199-208` plus `_build_search_blob` at lines
+ * 682-745.
+ *
+ * GUARDRAIL: `build()` is imported from WP-09's canonical shared module
+ * (`services/shared/search-blob/pure.ts`). Do not duplicate the builder
+ * here — the edit path and publish path must stay behaviorally identical.
+ */
+
+import type { TransactionSql } from "postgres";
+
+import type { EventDraftData } from "@localpulse/api-contracts";
+
+import {
+  build as buildSearchBlob,
+  type BuildSearchBlobInput,
+  type SearchBlob,
+} from "../shared/search-blob/pure";
+
+export interface BuildPublishSearchBlobArgs {
+  readonly data: EventDraftData;
+  readonly tags: readonly string[];
+  readonly ticketingUrl: string | null;
+}
+
+/**
+ * Build the publish-path `search_blob` payload by adapting the
+ * canonical `EventDraftData` into the pure builder's input shape. All
+ * business logic lives in the shared pure helper.
+ */
+export function buildPublishSearchBlob(
+  args: BuildPublishSearchBlobArgs,
+): SearchBlob {
+  const { data } = args;
+  const starts = (data.event_datetime_ranges ?? []).map((r) => r.start);
+
+  const input: BuildSearchBlobInput = {
+    title: data.title,
+    description: data.description ?? null,
+    description_paragraphs: data.description_paragraphs ?? [],
+    venue_name: data.venue_name,
+    venue_city: data.venue_city ?? null,
+    event_type: data.event_type ?? null,
+    performers: data.performers ?? [],
+    tags: Array.from(args.tags),
+    lineup_text: data.lineup_text ?? null,
+    ticketing_url: args.ticketingUrl,
+    pricing:
+      data.pricing !== null && data.pricing !== undefined
+        ? (data.pricing as unknown as Record<string, unknown>)
+        : null,
+    event_datetime: starts[0] ?? null,
+    event_datetimes: starts,
+    event_datetime_ranges: (data.event_datetime_ranges ?? []).map(
+      (r) => ({ start: r.start, stop: r.stop ?? null }) as Record<string, unknown>,
+    ),
+    embed_urls: (data.embed_urls ?? []).map(
+      (e) => ({ url: e.url, platform: e.platform }) as Record<string, unknown>,
+    ),
+    is_cancelled: Boolean(data.is_cancelled),
+    is_sold_out: Boolean(data.is_sold_out),
+    is_postponed: Boolean(data.is_postponed),
+    entities: (data.entities ?? []).map((e) => ({
+      name: e.name,
+      entity_type: e.entity_type,
+    })),
+  };
+
+  return buildSearchBlob(input);
+}
+
+/**
+ * Persist the newly-built `search_blob` to the poster row. Runs on the
+ * caller's transaction connection — publish MUST NOT acquire a separate
+ * pool client here.
+ */
+export async function writePosterSearchBlob(
+  conn: TransactionSql,
+  args: { posterId: string; blob: SearchBlob },
+): Promise<void> {
+  await conn.unsafe(
+    `
+      UPDATE posters
+      SET search_blob = $1::jsonb,
+          updated_at = NOW()
+      WHERE poster_id = $2
+    `,
+    [JSON.stringify(args.blob), args.posterId] as unknown as never[],
+  );
+}

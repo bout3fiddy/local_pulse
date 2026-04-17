@@ -44,23 +44,17 @@ DEFAULT_FRONTEND_DIST_DIR = "services/public-runtime/dist"
 DEFAULT_MAX_POSTER_MEDIA_FILES = 3
 DEFAULT_MAX_POSTER_VIDEO_FILES = 1
 DEFAULT_MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024
-DEFAULT_VIDEO_TRANSCODE_MAX_WIDTH = 720
-DEFAULT_VIDEO_TRANSCODE_MAX_HEIGHT = 1080
-DEFAULT_VIDEO_TRANSCODE_CRF = 28
-DEFAULT_VIDEO_TRANSCODE_PRESET = "veryfast"
-DEFAULT_VIDEO_TRANSCODE_AUDIO_BITRATE = "128k"
-DEFAULT_VIDEO_POSTER_FRAME_OFFSET_SECONDS = 1.0
+# NOTE: Video transcode / poster-frame / ffmpeg-path knobs were declared
+# here historically but no Python code ever read them. The TS backend
+# (services/backend/src/config/env.ts + shared/video-transcoder.ts) is
+# the source of truth post-cutover. Python keeps only the `poster_media`
+# prefix which the Python draft routes still reference.
 DEFAULT_POSTER_MEDIA_PREFIX = "media"
-DEFAULT_FFMPEG_PATH = "ffmpeg"
-DEFAULT_FFPROBE_PATH = "ffprobe"
 
 # Structured dedupe defaults.
 DEFAULT_DEDUP_STRONG_MATCH_THRESHOLD = 0.82
 DEFAULT_DEDUP_MAX_CANDIDATES = 25
 DEFAULT_DEDUP_DATE_WINDOW_HOURS = 48
-
-# Model defaults.
-DEFAULT_MULTIMODAL_MODEL = "google/gemini-3.1-flash-lite-preview"
 
 DEFAULT_INGESTION_PATH_PREFIX = "/ingestion"
 
@@ -127,23 +121,6 @@ class Settings(BaseSettings):
     sentry_release: str | None = Field(
         default=None,
         description="Optional release tag for Sentry grouping.",
-    )
-
-    # ---------------------------------------------------------------------
-    # Server binding overrides
-    # ---------------------------------------------------------------------
-
-    host_override: str | None = Field(
-        default=None,
-        validation_alias="HOST",
-        description="Optional host override for service bind address.",
-    )
-    port_override: int | None = Field(
-        default=None,
-        validation_alias="PORT",
-        description="Optional port override for service bind (1-65535).",
-        ge=1,
-        le=65535,
     )
 
     # ---------------------------------------------------------------------
@@ -238,15 +215,7 @@ class Settings(BaseSettings):
         validation_alias="DATABASE_URL",
         description="PostgreSQL connection string.",
     )
-    # ---------------------------------------------------------------------
-    # Model defaults
-    # ---------------------------------------------------------------------
 
-    multimodal_model: str | None = Field(
-        default_factory=lambda: get_secret("MULTIMODAL_MODEL") or DEFAULT_MULTIMODAL_MODEL,
-        description="Default multimodal model identifier (used as poster metadata).",
-        validation_alias=AliasChoices("MULTIMODAL_MODEL", "VISION_MODEL"),
-    )
     google_places_api_key: str | None = Field(
         default_factory=lambda: get_secret("GOOGLE_PLACES_API_KEY"),
         description="Google Places API key for venue enrichment.",
@@ -282,10 +251,6 @@ class Settings(BaseSettings):
     default_timezone: str = Field(
         DEFAULT_TIMEZONE,
         description="Default timezone for date/time operations.",
-    )
-    default_region: str | None = Field(
-        default=None,
-        description="Optional fallback region code when location inference fails.",
     )
     default_currency: str = Field(
         DEFAULT_CURRENCY,
@@ -405,60 +370,15 @@ class Settings(BaseSettings):
         description="Maximum size in bytes for uploaded videos.",
         ge=1,
     )
-    video_transcode_max_width: int = Field(
-        DEFAULT_VIDEO_TRANSCODE_MAX_WIDTH,
-        description="Maximum width for transcoded videos.",
-        ge=1,
-    )
-    video_transcode_max_height: int = Field(
-        DEFAULT_VIDEO_TRANSCODE_MAX_HEIGHT,
-        description="Maximum height for transcoded videos.",
-        ge=1,
-    )
-    video_transcode_crf: int = Field(
-        DEFAULT_VIDEO_TRANSCODE_CRF,
-        description="CRF quality setting for video transcoding.",
-        ge=0,
-        le=51,
-    )
-    video_transcode_preset: str = Field(
-        DEFAULT_VIDEO_TRANSCODE_PRESET,
-        description="FFmpeg preset for video transcoding speed/quality tradeoff.",
-    )
-    video_transcode_audio_bitrate: str = Field(
-        DEFAULT_VIDEO_TRANSCODE_AUDIO_BITRATE,
-        description="Audio bitrate for transcoded videos (ffmpeg format).",
-    )
-    video_poster_frame_offset_seconds: float = Field(
-        DEFAULT_VIDEO_POSTER_FRAME_OFFSET_SECONDS,
-        description="Timestamp (seconds) for extracting video poster frame.",
-        ge=0,
-    )
     poster_media_prefix: str = Field(
         DEFAULT_POSTER_MEDIA_PREFIX,
         description="Storage prefix for poster media objects.",
-    )
-    ffmpeg_path: str = Field(
-        DEFAULT_FFMPEG_PATH,
-        description="FFmpeg binary path.",
-    )
-    ffprobe_path: str = Field(
-        DEFAULT_FFPROBE_PATH,
-        description="FFprobe binary path.",
     )
 
     @property
     def is_test_env(self) -> bool:
         """True when running under pytest."""
         return "pytest" in sys.modules
-
-    def resolve_host(self, default: str) -> str:
-        """Return HOST override when set, otherwise the provided default."""
-        return self.host_override or default
-
-    def resolve_port(self, default: int) -> int:
-        """Return PORT override when set, otherwise the provided default."""
-        return self.port_override if self.port_override is not None else default
 
 
 def get_settings() -> Settings:

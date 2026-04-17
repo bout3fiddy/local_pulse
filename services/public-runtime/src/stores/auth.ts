@@ -10,7 +10,7 @@ import { createAdapter } from '@/lib/auth';
 import type { AuthProviderAdapter } from '@/lib/auth';
 import { api } from '@/lib/api/client';
 import { buildAuthHeaders } from '@/lib/api/auth';
-import type { AuthConfig, AuthUser, AuthSession, UserProfile } from '@/types/auth';
+import type { AuthConfig, AuthUser, AuthSession, UserProfile } from '@localpulse/api-contracts';
 
 const NOOP_CLEANUP = (): void => {};
 

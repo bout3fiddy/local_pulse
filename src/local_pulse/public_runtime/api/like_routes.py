@@ -50,10 +50,6 @@ def _like_count_response(*, liked: bool, count: int) -> dict[str, Any]:
     return {"liked": liked, "count": count}
 
 
-def _delete_count_response(*, deleted: bool, count: int) -> dict[str, Any]:
-    return {"deleted": deleted, "count": count}
-
-
 def _build_batch_items(
     poster_ids: list[str],
     statuses: dict[str, dict[str, int | bool]],
@@ -135,18 +131,3 @@ async def toggle_like(
     return _like_count_response(liked=liked, count=count)
 
 
-@router.delete("/api/events/{poster_id}/like")
-async def remove_like(
-    poster_id: str,
-    user: dict = Depends(get_current_user),  # noqa: B008
-    svc: LikeService = Depends(get_like_service),  # noqa: B008
-) -> dict[str, Any]:
-    """Remove like from an event."""
-    total_start = start_timer()
-    deleted = await _run_timed(
-        "api.events.like.delete",
-        lambda: svc.delete_like(user["id"], poster_id),
-    )
-    count = await _fetch_like_count(svc, poster_id)
-    _finalize_total_timing("api.events.like.delete.total", total_start)
-    return _delete_count_response(deleted=deleted, count=count)

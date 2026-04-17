@@ -1,5 +1,5 @@
 import { searchEvents } from '@/lib/api';
-import type { EventSummary } from '@/types/event';
+import type { EventSummary } from '@localpulse/api-contracts';
 import {
   SEARCH_ERROR_MESSAGE,
   SEARCH_QUERY_MIN_LENGTH,

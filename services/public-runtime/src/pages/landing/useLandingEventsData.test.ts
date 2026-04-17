@@ -1,7 +1,7 @@
 import { createRoot } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useLandingEventsData } from './useLandingEventsData';
-import type { EventsResponse } from '@/types/event';
+import type { EventsResponse } from '@localpulse/api-contracts';
 
 const fetchEventsMock = vi.fn();
 const readEventListCacheMock = vi.fn();

@@ -1,6 +1,6 @@
 import { createRoot, createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { UserProfile } from '@/types/auth';
+import type { UserProfile } from '@localpulse/api-contracts';
 import type { AuthEvent } from '@/stores/auth';
 import { useOnboardingGate, isProfileComplete } from './useOnboardingGate';
 

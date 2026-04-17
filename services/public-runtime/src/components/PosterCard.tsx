@@ -1,5 +1,5 @@
 import { Show, createMemo } from 'solid-js';
-import type { EventSummary } from '@/types/event';
+import type { EventSummary } from '@localpulse/api-contracts';
 import { createEventPath, createEventSlug, getEventAccentColor, formatEventType } from '@/utils/event';
 import { isActivationKey, isInteractiveElement } from '@/utils/keyboard';
 import { createTodayStatus } from '@/hooks/createTodayStatus';

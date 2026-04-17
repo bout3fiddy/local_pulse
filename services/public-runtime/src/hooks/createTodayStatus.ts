@@ -1,6 +1,6 @@
 import { createSignal, createMemo, onCleanup } from 'solid-js';
 import type { Accessor } from 'solid-js';
-import type { EventSummary } from '@/types/event';
+import type { EventSummary } from '@localpulse/api-contracts';
 import { isEventToday } from '@/utils/event';
 
 /**

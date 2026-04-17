@@ -8,7 +8,7 @@ import type { useParams } from '@solidjs/router';
 import type {
   EventDetail,
   PosterMedia,
-} from '@/types/event';
+} from '@localpulse/api-contracts';
 import type { UploadMediaItem } from '@/components/UploadModal/types';
 import type { MediaItem } from '@/components/MediaEditModal/useMediaEditState';
 import { POSTER_URL_SEED_PREFIX } from '@/components/MediaEditModal/useMediaEditState';

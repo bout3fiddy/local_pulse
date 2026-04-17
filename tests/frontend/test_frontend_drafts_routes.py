@@ -22,21 +22,18 @@ from local_pulse.public_runtime.api.draft_routes import (
     delete_draft,
     delete_draft_media,
     get_draft,
-    get_draft_image_url,
     list_draft_media,
     list_drafts,
     sync_draft_media,
     update_draft,
-    upload_draft_image,
     upload_draft_media,
 )
 from local_pulse.public_runtime.services.draft_service import (
     build_draft_update_fields,
     normalize_draft_urls,
 )
-from local_pulse.shared.image_validator import ImageValidationError
 from local_pulse.shared.settings import settings
-from local_pulse.shared.status_constants import DRAFT_SIGNED_URL_TTL_SECONDS, DRAFTS_PAGE_LIMIT
+from local_pulse.shared.status_constants import DRAFTS_PAGE_LIMIT
 
 USER_EMAIL = "user@example.com"
 USER_ID = "user-1"
@@ -417,28 +414,6 @@ async def test_delete_draft_skips_unowned_poster() -> None:
 
     assert result["status"] == "success"
     conn.execute.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def test_upload_draft_image_uploads_and_returns_path() -> None:
-    file = UploadFile(filename="../evil.png", file=io.BytesIO(b"fake"))
-
-    with (
-        patch(
-            "local_pulse.public_runtime.api.draft_routes.validate_image_upload",
-            new=AsyncMock(return_value=(".png", b"data")),
-        ),
-        patch("local_pulse.public_runtime.api.draft_routes._storage.upload_object", new=AsyncMock()) as mock_upload,
-    ):
-        result = await upload_draft_image(
-            file=file,
-            user={"email": USER_EMAIL, "id": USER_ID},
-        )
-
-    image_path = result["image_storage_path"]
-    assert image_path.startswith(f"{USER_ID}/")
-    assert image_path.endswith(".png")
-    mock_upload.assert_awaited()
 
 
 @pytest.mark.asyncio
@@ -875,105 +850,3 @@ async def test_delete_draft_handles_storage_delete_error() -> None:
     assert exc_info.value.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
 
 
-@pytest.mark.asyncio
-async def test_upload_draft_image_handles_validation_error() -> None:
-    file = UploadFile(filename="draft.jpg", file=io.BytesIO(b"fake"))
-
-    with (
-        patch(
-            "local_pulse.public_runtime.api.draft_routes.validate_image_upload",
-            new=AsyncMock(side_effect=ImageValidationError(ERROR_MESSAGE)),
-        ),
-        pytest.raises(HTTPException) as exc_info,
-    ):
-        await upload_draft_image(file=file, user={"email": USER_EMAIL, "id": USER_ID})
-
-    assert exc_info.value.status_code == HTTPStatus.BAD_REQUEST
-
-
-@pytest.mark.asyncio
-async def test_upload_draft_image_handles_upload_error() -> None:
-    file = UploadFile(filename="draft.jpg", file=io.BytesIO(b"fake"))
-
-    with (
-        patch(
-            "local_pulse.public_runtime.api.draft_routes.validate_image_upload",
-            new=AsyncMock(return_value=(".png", b"data")),
-        ),
-        patch(
-            "local_pulse.public_runtime.api.draft_routes._storage.upload_object",
-            new=AsyncMock(side_effect=RuntimeError(ERROR_MESSAGE)),
-        ),
-        pytest.raises(HTTPException) as exc_info,
-    ):
-        await upload_draft_image(file=file, user={"email": USER_EMAIL, "id": USER_ID})
-
-    assert exc_info.value.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
-
-
-@pytest.mark.asyncio
-async def test_get_draft_image_url_requires_database() -> None:
-    draft_id = uuid4()
-
-    with (
-        patch("local_pulse.public_runtime.api.draft_routes.db.pool", None),
-        pytest.raises(HTTPException) as exc_info,
-    ):
-        await get_draft_image_url(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
-
-    assert exc_info.value.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
-
-
-@pytest.mark.asyncio
-async def test_get_draft_image_url_not_found() -> None:
-    conn = AsyncMock()
-    conn.fetchrow.return_value = None
-    draft_id = uuid4()
-
-    with (
-        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
-        pytest.raises(HTTPException) as exc_info,
-    ):
-        await get_draft_image_url(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
-
-    assert exc_info.value.status_code == HTTPStatus.NOT_FOUND
-
-
-@pytest.mark.asyncio
-async def test_get_draft_image_url_returns_signed_url() -> None:
-    conn = AsyncMock()
-    conn.fetchrow.return_value = {"image_storage_path": IMAGE_PATH}
-    draft_id = uuid4()
-
-    with (
-        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
-        patch(
-            "local_pulse.public_runtime.api.draft_routes._storage.create_signed_url",
-            new=AsyncMock(return_value=SIGNED_URL),
-        ),
-    ):
-        payload = await get_draft_image_url(
-            draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID}
-        )
-
-    assert payload["signed_url"] == SIGNED_URL
-    assert payload["expires_in"] == DRAFT_SIGNED_URL_TTL_SECONDS
-
-
-@pytest.mark.asyncio
-async def test_get_draft_image_url_handles_signing_error() -> None:
-    conn = AsyncMock()
-    conn.fetchrow.return_value = {"image_storage_path": IMAGE_PATH}
-    draft_id = uuid4()
-
-    with (
-        patch("local_pulse.public_runtime.api.draft_routes.db.pool", _build_pool(conn)),
-        patch(
-            "local_pulse.public_runtime.api.draft_routes._storage.create_signed_url",
-            new=AsyncMock(side_effect=RuntimeError(ERROR_MESSAGE)),
-        ),
-        pytest.raises(HTTPException) as exc_info,
-    ):
-        await get_draft_image_url(draft_id=draft_id, user={"email": USER_EMAIL, "id": USER_ID})
-
-    assert exc_info.value.status_code == HTTPStatus.INTERNAL_SERVER_ERROR

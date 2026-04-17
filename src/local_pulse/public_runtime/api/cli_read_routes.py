@@ -9,12 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from local_pulse.backend.read_service import (
     AVAILABLE_DETAIL_SECTIONS,
     get_event_detail_payload,
-    get_event_summary_payload,
     search_event_cards,
-)
-from local_pulse.mcp.services.ingest_policy import (
-    INGEST_DIRECTIVES_VERSION,
-    cached_ingest_directives_payload,
 )
 from local_pulse.public_runtime.api._route_helpers import json_with_cache, run_timed_json_route
 from local_pulse.public_runtime.api.route_constants import (
@@ -70,21 +65,11 @@ async def get_cli_info() -> dict[str, object]:
         "version": CLI_API_VERSION,
         "mode": "read_write",
         "surface": "rest",
-        "ingest_directives_version": INGEST_DIRECTIVES_VERSION,
         "links": {
             "onboarding_url": to_absolute_url("/dev"),
             "website_url": to_absolute_url("/"),
         },
     }
-
-
-@router.get("/api/cli/directives")
-async def get_cli_directives() -> object:
-    """Return CLI ingest directives over REST."""
-    return json_with_cache(
-        dict(cached_ingest_directives_payload()),
-        cache_control=SEARCH_CACHE_CONTROL,
-    )
 
 
 @router.get("/api/cli/events/search")
@@ -127,29 +112,6 @@ async def search_cli_events(
         total_timing_label="api.cli.search.total",
         error_log_message="Error in CLI search endpoint",
         error_detail="Failed to search events",
-    )
-
-
-@router.get("/api/cli/events/{poster_id}/summary")
-async def get_cli_event_summary(poster_id: str) -> object:
-    """Return a compact event summary for CLI consumers."""
-
-    async def _fetch_summary():
-        payload = await get_event_summary_payload(poster_id)
-        if payload is None:
-            raise HTTPException(status_code=404, detail="Event not found")
-        return payload
-
-    def _to_response(payload: dict[str, object]):
-        return json_with_cache(payload, cache_control=_events_cache_control())
-
-    return await run_timed_json_route(
-        fetch_data=_fetch_summary,
-        to_response=_to_response,
-        db_timing_label="api.cli.event_summary.db",
-        total_timing_label="api.cli.event_summary.total",
-        error_log_message="Error in CLI event summary endpoint",
-        error_detail="Failed to load event",
     )
 
 

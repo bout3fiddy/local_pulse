@@ -7,7 +7,6 @@ from collections.abc import Callable, Mapping
 from urllib.parse import ParseResult, urlparse
 
 import httpx
-import requests
 
 from local_pulse.shared.http_client import async_http_client
 from local_pulse.shared.settings import settings
@@ -64,20 +63,6 @@ def _is_local_urls_allowed(*, allow_local_override: bool | None = None) -> bool:
             )
         return False
     return settings.allow_local_urls
-
-
-def extract_url_domain(url: str) -> str:
-    parsed = urlparse(url)
-    return parsed.netloc or parsed.path.split("/")[0]
-
-
-def extract_url_path_segments(url: str) -> list[str]:
-    parsed = urlparse(url)
-    return parsed.path.strip("/").split("/")
-
-
-def extract_id_from_url_prefix(url: str, prefix: str) -> str:
-    return url[len(prefix) :].split("?", 1)[0].split("/", 1)[0]
 
 
 def extract_spotify_id_and_type_from_url(
@@ -217,41 +202,6 @@ def _next_redirect_url(
     return _resolve_redirect_url(current_url, redirect_url)
 
 
-def _follow_redirects_sync(
-    url: str,
-    *,
-    max_redirects: int,
-    validator: Callable[[str], str],
-    request_headers: dict[str, str],
-    timeout: int,
-) -> requests.Response:
-    current_url = url
-    for redirect_count in range(max_redirects + 1):
-        validator(current_url)
-        logger.debug("Fetching URL (redirect %s): %s", redirect_count, current_url[:100])
-        response = requests.get(
-            current_url,
-            timeout=timeout,
-            allow_redirects=False,
-            headers=request_headers,
-        )
-        if not response.is_redirect:
-            return response
-        current_url = _next_redirect_url(
-            current_url=current_url,
-            redirect_url=response.headers.get("Location"),
-            redirect_count=redirect_count + 1,
-            max_redirects=max_redirects,
-        )
-        logger.info(
-            "Following redirect %s/%s: %s",
-            redirect_count + 1,
-            max_redirects,
-            current_url[:100],
-        )
-    raise URLValidationError(f"Too many redirects (max {max_redirects}). Possible redirect loop.")
-
-
 async def _follow_redirects_async(
     url: str,
     *,
@@ -281,24 +231,6 @@ async def _follow_redirects_async(
                 current_url[:100],
             )
     raise URLValidationError(f"Too many redirects (max {max_redirects}). Possible redirect loop.")
-
-
-def safe_fetch(
-    url: str,
-    *,
-    timeout: int = DEFAULT_TIMEOUT,
-    max_redirects: int = DEFAULT_MAX_REDIRECTS,
-    headers: Mapping[str, str] | None = None,
-    validator: Callable[[str], str] = validate_url_safe,
-) -> requests.Response:
-    request_headers = _build_headers(headers)
-    return _follow_redirects_sync(
-        url,
-        max_redirects=max_redirects,
-        validator=validator,
-        request_headers=request_headers,
-        timeout=timeout,
-    )
 
 
 async def async_safe_fetch(

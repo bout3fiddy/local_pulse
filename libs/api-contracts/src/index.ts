@@ -1,0 +1,71 @@
+/**
+ * @localpulse/api-contracts — public barrel.
+ *
+ * Every cross-service shape (backend ↔ frontend ↔ CLI) lives here.
+ * Import from subpaths when a caller needs only one slice (e.g.
+ * `@localpulse/api-contracts/src/mcp/tools`); most consumers just import
+ * from the package root.
+ */
+
+// Shared primitives
+export * from "./shared/datetime";
+export * from "./shared/nullable";
+export * from "./shared/pagination";
+export * from "./shared/pricing";
+export * from "./shared/tags";
+
+// Locale data
+export * from "./data/locale";
+
+// Events
+export * from "./events/summary";
+export * from "./events/detail";
+export * from "./events/query";
+export * from "./events/patch";
+export * from "./events/batch";
+
+// Drafts
+export * from "./drafts/event-draft-data";
+export * from "./drafts/validate";
+export * from "./drafts/draft";
+export * from "./drafts/media";
+export * from "./drafts/publish";
+
+// Entities
+export * from "./entities/entity";
+
+// Media
+export * from "./media/poster-media";
+
+// Likes
+export * from "./likes/like";
+
+// Users
+export * from "./users/profile";
+export * from "./users/avatar";
+export * from "./users/onboarding";
+
+// Venues
+export * from "./venues/autocomplete";
+
+// Reviewer
+export * from "./reviewer/status";
+export * from "./reviewer/feedback";
+
+// Auth
+export * from "./auth/config";
+export * from "./auth/user";
+
+// CLI
+export * from "./cli/info";
+export * from "./cli/search";
+export * from "./cli/editable";
+export * from "./cli/draft-list";
+
+// MCP
+export * from "./mcp/envelope";
+export * from "./mcp/tools";
+export * from "./mcp/errors";
+
+// HTTP error envelope
+export * from "./error/http-envelope";

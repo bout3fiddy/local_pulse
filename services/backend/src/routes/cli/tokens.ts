@@ -1,0 +1,111 @@
+/**
+ * `/api/cli/tokens` — JWT-authenticated admin surface for CLI tokens.
+ *
+ *   GET  /api/cli/tokens        — list active tokens for the signed-in user.
+ *   POST /api/cli/tokens        — create a new token (returns plaintext once).
+ *   DELETE /api/cli/tokens/:id  — revoke an existing token.
+ *
+ * Port of `public_runtime/api/cli_token_routes.py`. Requires Bearer JWT
+ * (frontend `/dev` UI) — not CLI tokens, because the admin surface rotates
+ * its own credentials and must survive the token being revoked.
+ */
+
+import type { Hono } from "hono";
+import { z, ZodError } from "zod";
+
+import type { AppEnv } from "../../app/createApp";
+import { getPool } from "../../db/pool";
+import { authRequired } from "../../middleware/auth";
+import { validateBody } from "../../middleware/validate";
+import { simpleError } from "../../shared/error-responses";
+import {
+  CliTokenAdminError,
+  createCliTokenForUser,
+  listCliTokensForUser,
+  revokeCliTokenForUser,
+} from "../../services/cli/tokens";
+
+const CreateCliTokenRequestSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .default("Primary CLI Token"),
+});
+
+type ErrorResult = { status: number; body: { detail: string } };
+
+function toErrorResponse(err: unknown): ErrorResult {
+  if (err instanceof CliTokenAdminError) {
+    return { status: err.status, body: simpleError(err.message) };
+  }
+  if (err instanceof ZodError) {
+    return {
+      status: 422,
+      body: simpleError(err.issues[0]?.message ?? "Invalid request body"),
+    };
+  }
+  return { status: 500, body: simpleError("Internal server error") };
+}
+
+export function registerCliTokenRoutes(app: Hono<AppEnv>): void {
+  app.get("/api/cli/tokens", authRequired(), async (c) => {
+    const user = c.get("user");
+    if (!user || user.source === "cli-token") {
+      return c.json(simpleError("JWT authentication required"), 401);
+    }
+    try {
+      const tokens = await listCliTokensForUser(getPool(), user.internalUserId);
+      return c.json({ tokens }, 200);
+    } catch (err) {
+      const { status, body } = toErrorResponse(err);
+      return c.json(body, status as 400);
+    }
+  });
+
+  app.post(
+    "/api/cli/tokens",
+    authRequired(),
+    validateBody(CreateCliTokenRequestSchema),
+    async (c) => {
+      const user = c.get("user");
+      if (!user || user.source === "cli-token") {
+        return c.json(simpleError("JWT authentication required"), 401);
+      }
+      const body = c.get("validatedBody") as z.infer<
+        typeof CreateCliTokenRequestSchema
+      >;
+      try {
+        const payload = await createCliTokenForUser(
+          getPool(),
+          user.internalUserId,
+          { name: body.name },
+        );
+        return c.json(payload, 200);
+      } catch (err) {
+        const { status, body: errBody } = toErrorResponse(err);
+        return c.json(errBody, status as 400);
+      }
+    },
+  );
+
+  app.delete("/api/cli/tokens/:token_id", authRequired(), async (c) => {
+    const user = c.get("user");
+    if (!user || user.source === "cli-token") {
+      return c.json(simpleError("JWT authentication required"), 401);
+    }
+    const tokenId = c.req.param("token_id");
+    try {
+      const result = await revokeCliTokenForUser(
+        getPool(),
+        user.internalUserId,
+        tokenId,
+      );
+      return c.json(result, 200);
+    } catch (err) {
+      const { status, body } = toErrorResponse(err);
+      return c.json(body, status as 400);
+    }
+  });
+}

@@ -1,5 +1,5 @@
 import type { JSX } from "solid-js";
-import type { EntityLink, EventEntityDraft } from "@/types/eventDraft";
+import type { EntityLink, EventEntityDraft } from "@localpulse/api-contracts";
 import { ACCENT_PALETTE, pickFromPalette } from "@/utils/event";
 import { getInitials } from "@/utils/text";
 import { safeUrl } from "@/utils/url";

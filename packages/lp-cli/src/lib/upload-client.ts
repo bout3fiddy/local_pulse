@@ -8,7 +8,7 @@ import {
   parseApiJsonBody,
 } from "./api-response";
 import { buildApiUrl } from "./api-url";
-import type { EventDraftData } from "./event-draft-data";
+import type { EventDraftData } from "@localpulse/api-contracts";
 
 export { CliApiError } from "./api-response";
 

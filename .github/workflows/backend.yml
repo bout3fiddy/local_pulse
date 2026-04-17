@@ -1,0 +1,86 @@
+# CI for the TS backend + adjacent packages.
+#
+# Runs on PRs + pushes to `main` and `py-to-ty` (the cutover branch).
+# Installs bun + ffmpeg (the video-transcode tests shell out to ffmpeg),
+# then runs typecheck + tests for every workspace that ships code:
+#   - services/backend
+#   - services/public-runtime (frontend SPA + unit tests)
+#   - packages/lp-cli
+#   - libs/api-contracts
+#
+# The hand-typed-contracts lint step (P2.13) enforces that only
+# `libs/api-contracts/` declares the canonical Event / EventSummary /
+# EventDetail interfaces. Other workspaces must import them instead of
+# re-declaring local mirrors that silently drift.
+
+name: backend
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - py-to-ty
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.1.38"
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version | head -1
+
+      - name: Install workspace dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Hand-typed contracts lint (P2.13)
+        run: |
+          set -euo pipefail
+          # Any `interface Event/EventSummary/EventDetail` (+ related
+          # shapes) outside libs/api-contracts/ is a drift bug — those
+          # shapes must be imported from @localpulse/api-contracts.
+          banned_pattern='^\s*(export\s+)?interface\s+(Event|EventSummary|EventDetail|EventDraftData|PosterMedia)\b'
+          matches=$(grep -RnE "$banned_pattern" \
+            --include='*.ts' --include='*.tsx' \
+            --exclude-dir=node_modules \
+            --exclude-dir=dist \
+            --exclude-dir=.next \
+            services packages \
+            || true)
+          if [ -n "$matches" ]; then
+            echo "::error::Hand-typed contract interfaces found outside libs/api-contracts/. Import them from @localpulse/api-contracts instead."
+            echo "$matches"
+            exit 1
+          fi
+
+      - name: Typecheck — api-contracts
+        run: bun run --cwd libs/api-contracts typecheck
+
+      - name: Typecheck — backend
+        run: bun run --cwd services/backend typecheck
+
+      - name: Typecheck — public-runtime
+        run: bun run --cwd services/public-runtime typecheck
+
+      - name: Typecheck — CLI
+        run: bun run --cwd packages/lp-cli typecheck
+
+      - name: Test — api-contracts
+        run: bun run --cwd libs/api-contracts test
+
+      - name: Test — backend
+        run: bun run --cwd services/backend test
+
+      - name: Test — public-runtime
+        run: bun run --cwd services/public-runtime test:coverage
+
+      - name: Test — CLI
+        run: bun run --cwd packages/lp-cli test

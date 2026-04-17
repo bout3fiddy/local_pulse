@@ -82,31 +82,6 @@ def test_event_type_normalized_to_lowercase() -> None:
     assert data.event_type == "concert"
 
 
-def test_safety_text_blob_concatenates_text_fields() -> None:
-    data = EventDraftData(
-        title="Title",
-        venue_name="Venue",
-        description="Hook paragraph",
-        description_paragraphs=["First body para", "Second body para"],
-        performers=["Artist A", "Artist B"],
-        lineup_text="Special note",
-        tags=["jazz", "fusion"],
-        event_type="concert",
-    )
-    blob = data.safety_text_blob()
-    for needle in (
-        "Title",
-        "Hook paragraph",
-        "First body para",
-        "Second body para",
-        "Artist A",
-        "Special note",
-        "jazz",
-        "concert",
-    ):
-        assert needle in blob
-
-
 def test_performers_dedupe_case_insensitive() -> None:
     data = EventDraftData(
         title="Show",

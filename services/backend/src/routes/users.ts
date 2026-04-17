@@ -1,0 +1,324 @@
+/**
+ * `/api/users/*` router.
+ *
+ * Ports `public_runtime/api/user_routes.py`. Endpoints:
+ *   GET  /api/users/me                      — joined profile + likes
+ *   PUT  /api/users/profile                 — Zod-validated UPSERT
+ *   POST /api/users/avatar                  — multipart → sharp → R2
+ *   POST /api/users/onboarding/prompted     — flip the flag, echo ISO ts
+ *
+ * All handlers require auth; unauthenticated callers receive Python's 401
+ * shape via `authRequired`. No middleware registration touches
+ * `createApp.ts` — consumers call `registerUserRoutes(app)` at boot.
+ */
+
+import type { Hono } from "hono";
+
+import { AvatarResponseSchema, ProfilePatchSchema } from "@localpulse/api-contracts";
+import { ZodError } from "zod";
+
+import type { AppEnv } from "../app/createApp";
+import { authRequired } from "../middleware/auth";
+import { validateBody } from "../middleware/validate";
+import { getPool } from "../db/pool";
+import { getSettings } from "../config/env";
+import {
+  AvatarOwnershipError,
+  buildMeResponse,
+  markOnboardingPrompted,
+  updateProfile,
+  type AvatarSigner,
+} from "../services/users/profile";
+import {
+  type AvatarStorageClient,
+  uploadAvatar,
+} from "../services/users/avatar";
+import { ImageValidationError } from "../shared/image-validator";
+import { simpleError } from "../shared/error-responses";
+
+const DISPLAY_NAME_MIN_LENGTH = 1;
+const DISPLAY_NAME_MAX_LENGTH = 40;
+const MIN_CITY_NAME_LENGTH = 2;
+const MAX_CITY_NAME_LENGTH = 50;
+const ONBOARDING_CITIES_MAX = 4;
+const AVATAR_PATH_MAX_LENGTH = 256;
+const AVATAR_UPLOAD_FILE_LIMIT_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Normalize + de-dup cities, matching Python `validate_cities`. Throws a
+ * `ZodError`-compatible value so `validateBody` isn't the only way to
+ * surface validation failures.
+ */
+function normalizeCities(cities: readonly string[]): string[] {
+  if (cities.length === 0) {
+    throw new CityValidationError("At least one city is required");
+  }
+  if (cities.length > ONBOARDING_CITIES_MAX) {
+    throw new CityValidationError(`Max ${ONBOARDING_CITIES_MAX} cities allowed`);
+  }
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of cities) {
+    const trimmed = raw.trim();
+    if (trimmed.length === 0) {
+      throw new CityValidationError("City cannot be empty");
+    }
+    if (trimmed.length < MIN_CITY_NAME_LENGTH) {
+      throw new CityValidationError(
+        `City name must be at least ${MIN_CITY_NAME_LENGTH} characters`,
+      );
+    }
+    if (trimmed.length > MAX_CITY_NAME_LENGTH) {
+      throw new CityValidationError(
+        `City name must be at most ${MAX_CITY_NAME_LENGTH} characters`,
+      );
+    }
+    const key = trimmed.toLocaleLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+class CityValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CityValidationError";
+  }
+}
+
+function validateDisplayName(raw: string | null | undefined): string | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  const trimmed = raw.trim();
+  if (trimmed.length < DISPLAY_NAME_MIN_LENGTH) {
+    throw new CityValidationError(
+      `String should have at least ${DISPLAY_NAME_MIN_LENGTH} character`,
+    );
+  }
+  if (trimmed.length > DISPLAY_NAME_MAX_LENGTH) {
+    throw new CityValidationError(
+      `String should have at most ${DISPLAY_NAME_MAX_LENGTH} characters`,
+    );
+  }
+  return trimmed;
+}
+
+function validateAvatarPathLength(raw: string | null | undefined): string | null | undefined {
+  if (raw === undefined || raw === null) return raw;
+  if (raw.length > AVATAR_PATH_MAX_LENGTH) {
+    throw new CityValidationError(
+      `avatar_path must be at most ${AVATAR_PATH_MAX_LENGTH} characters`,
+    );
+  }
+  return raw;
+}
+
+function parseOnboardingPromptedAt(
+  raw: string | null | undefined,
+): Date | null | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === null) return null;
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new CityValidationError("onboarding_prompted_at must be a valid datetime");
+  }
+  // Python requires timezone info; our API contract is an ISO string so we
+  // trust the frontend to emit one. A missing `Z` / offset would still parse
+  // but we can still detect its absence via the raw string.
+  if (!/[Zz]|[+-]\d{2}:?\d{2}$/.test(raw)) {
+    throw new CityValidationError(
+      "onboarding_prompted_at must include timezone info",
+    );
+  }
+  return parsed;
+}
+
+function buildAvatarSigner(storage: AvatarStorageClient): AvatarSigner {
+  const settings = getSettings();
+  return (key, ttl) =>
+    storage.signedGetUrl({
+      bucket: settings.media.avatarBucketName,
+      key,
+      ttlSeconds: ttl,
+    });
+}
+
+export interface RegisterUserRoutesOptions {
+  readonly storage: AvatarStorageClient;
+  /**
+   * Optional override for the pool accessor. Tests inject an in-memory fake;
+   * production uses the default `getPool()`.
+   */
+  readonly poolAccessor?: () => ReturnType<typeof getPool>;
+}
+
+/**
+ * Mount all `/api/users/*` routes on the provided Hono app. Callers own
+ * the app factory, so this helper stays pure.
+ */
+export function registerUserRoutes(
+  app: Hono<AppEnv>,
+  options: RegisterUserRoutesOptions,
+): Hono<AppEnv> {
+  const { storage } = options;
+  const pool = options.poolAccessor ?? getPool;
+  const signer = buildAvatarSigner(storage);
+
+  app.get("/api/users/me", authRequired(), async (c) => {
+    const user = c.get("user");
+    if (!user) {
+      return c.json(simpleError("Not authenticated"), 401);
+    }
+    try {
+      const payload = await buildMeResponse(pool(), {
+        userId: user.internalUserId,
+        email: user.email,
+        signer,
+      });
+      return c.json(payload, 200);
+    } catch (err) {
+      console.error("Failed to build /me response", err);
+      return c.json(simpleError("Failed to load profile"), 500);
+    }
+  });
+
+  app.put(
+    "/api/users/profile",
+    authRequired(),
+    validateBody(ProfilePatchSchema),
+    async (c) => {
+      const user = c.get("user");
+      if (!user) {
+        return c.json(simpleError("Not authenticated"), 401);
+      }
+      const body = c.get("validatedBody") as import("zod").infer<
+        typeof ProfilePatchSchema
+      >;
+      try {
+        const displayName = validateDisplayName(body.display_name);
+        const avatarPath = validateAvatarPathLength(body.avatar_path);
+        const onboarding = parseOnboardingPromptedAt(body.onboarding_prompted_at);
+        const cities = body.cities ? normalizeCities(body.cities) : null;
+        const avatarExplicit = Object.prototype.hasOwnProperty.call(
+          body,
+          "avatar_path",
+        );
+
+        const payload = await updateProfile(pool(), {
+          userId: user.internalUserId,
+          email: user.email,
+          displayName: displayName ?? null,
+          cities,
+          avatarPath: avatarPath ?? null,
+          avatarExplicit,
+          onboardingPromptedAt: onboarding ?? null,
+          signer,
+        });
+        return c.json(payload, 200);
+      } catch (err) {
+        if (err instanceof AvatarOwnershipError) {
+          return c.json(simpleError(err.message), 403);
+        }
+        if (err instanceof CityValidationError) {
+          return c.json(simpleError(err.message), 422);
+        }
+        if (err instanceof ZodError) {
+          return c.json(simpleError(err.issues[0]?.message ?? "Invalid input"), 422);
+        }
+        console.error("Failed to update profile", err);
+        return c.json(simpleError("Failed to update profile"), 500);
+      }
+    },
+  );
+
+  app.post("/api/users/avatar", authRequired(), async (c) => {
+    const user = c.get("user");
+    if (!user) {
+      return c.json(simpleError("Not authenticated"), 401);
+    }
+    const contentType = c.req.header("content-type") ?? "";
+    if (!contentType.toLowerCase().includes("multipart/form-data")) {
+      return c.json(simpleError("Expected multipart/form-data"), 415);
+    }
+
+    let file: File | null = null;
+    try {
+      const form = await c.req.parseBody({ all: false });
+      const candidate = form.file ?? form.avatar ?? null;
+      if (candidate instanceof File) file = candidate;
+    } catch (err) {
+      return c.json(
+        simpleError(`Failed to read uploaded file: ${(err as Error).message}`),
+        400,
+      );
+    }
+    if (!file) {
+      return c.json(simpleError("Missing file in upload"), 400);
+    }
+
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (bytes.byteLength > AVATAR_UPLOAD_FILE_LIMIT_BYTES) {
+      const mb = (bytes.byteLength / 1024 / 1024).toFixed(1);
+      const maxMb = Math.floor(AVATAR_UPLOAD_FILE_LIMIT_BYTES / 1024 / 1024);
+      return c.json(
+        simpleError(`File too large (${mb}MB). Maximum: ${maxMb}MB.`),
+        413,
+      );
+    }
+
+    try {
+      const result = await uploadAvatar({
+        userId: user.internalUserId,
+        fileBytes: bytes,
+        storage,
+      });
+      const body = AvatarResponseSchema.parse({
+        avatar_path: result.avatarPath,
+        avatar_url: result.avatarUrl,
+      });
+      return c.json(body, 200);
+    } catch (err) {
+      if (err instanceof ImageValidationError) {
+        // Map the 20 MB magic-byte guard to 413, unsupported MIME to 415.
+        if (err.message.includes("too large")) {
+          return c.json(simpleError(err.message), 413);
+        }
+        if (err.message.includes("not a valid image")) {
+          return c.json(simpleError(err.message), 415);
+        }
+        return c.json(simpleError(err.message), 400);
+      }
+      if (err instanceof Error && err.message === "Avatar upload exceeds maximum size") {
+        const mb = (bytes.byteLength / 1024 / 1024).toFixed(1);
+        const maxMb = Math.floor(AVATAR_UPLOAD_FILE_LIMIT_BYTES / 1024 / 1024);
+        return c.json(
+          simpleError(`File too large (${mb}MB). Maximum: ${maxMb}MB.`),
+          413,
+        );
+      }
+      console.error("Failed to upload avatar", err);
+      return c.json(simpleError("Failed to upload avatar"), 500);
+    }
+  });
+
+  app.post("/api/users/onboarding/prompted", authRequired(), async (c) => {
+    const user = c.get("user");
+    if (!user) {
+      return c.json(simpleError("Not authenticated"), 401);
+    }
+    try {
+      const body = await markOnboardingPrompted(pool(), {
+        userId: user.internalUserId,
+        email: user.email,
+      });
+      return c.json(body, 200);
+    } catch (err) {
+      console.error("Failed to mark onboarding prompted", err);
+      return c.json(simpleError("Failed to update onboarding prompt state"), 500);
+    }
+  });
+
+  return app;
+}

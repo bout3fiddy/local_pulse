@@ -178,32 +178,3 @@ async def test_database_pool_health_check_handles_states() -> None:
     assert await pool.health_check() is False
 
 
-@pytest.mark.asyncio
-async def test_database_transaction_yields_connection() -> None:
-    conn = MagicMock()
-
-    class TransactionContext:
-        async def __aenter__(self) -> None:
-            return None
-
-        async def __aexit__(
-            self, exc_type: object | None, exc: BaseException | None, tb: object | None
-        ) -> bool:
-            return False
-
-    class AcquireContextManager:
-        async def __aenter__(self) -> AsyncMock:
-            return conn
-
-        async def __aexit__(
-            self, exc_type: object | None, exc: BaseException | None, tb: object | None
-        ) -> bool:
-            return False
-
-    conn.transaction.return_value = TransactionContext()
-
-    pool = MagicMock()
-    pool.acquire.return_value = AcquireContextManager()
-
-    async with shared_database.database_transaction(pool) as connection:
-        assert connection is conn

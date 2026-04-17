@@ -1,5 +1,5 @@
 import { createEffect, createSignal } from 'solid-js';
-import type { UserProfile } from '@/types/auth';
+import type { UserProfile } from '@localpulse/api-contracts';
 import type { AuthEvent } from '@/stores/auth';
 import { getAccessToken, isAuthBypassed } from '@/stores/auth';
 import { markOnboardingPrompted } from '@/lib/api/users';

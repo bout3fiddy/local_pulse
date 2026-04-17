@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createRoot } from 'solid-js';
 import { collectEventTags } from './eventPageUtils';
 import { useEventPageEditSession } from './useEditSession';
-import type { EventDetail } from '@/types/event';
+import type { EventDetail } from '@localpulse/api-contracts';
 import type { PricingPayload } from '@/utils/pricing';
 
 // Mock auth for edit session tests

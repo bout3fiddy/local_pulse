@@ -23,7 +23,6 @@ describe("cli-read-client", () => {
           version: "v1",
           mode: "read_write",
           surface: "rest",
-          ingest_directives_version: "2026-03-11",
           links: {
             onboarding_url: "https://localpulse.nl/dev",
             website_url: "https://localpulse.nl/",

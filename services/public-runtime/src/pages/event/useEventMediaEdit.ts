@@ -4,7 +4,7 @@ import {
   createEffect,
   createMemo,
 } from 'solid-js';
-import type { EventDetail, PosterMedia } from '@/types/event';
+import type { EventDetail, PosterMedia } from '@localpulse/api-contracts';
 import type { UploadMediaItem } from '@/components/UploadModal/types';
 import type { MediaItem } from '@/components/MediaEditModal/useMediaEditState';
 import { useMediaEditState } from '@/components/MediaEditModal/useMediaEditState';

@@ -43,8 +43,9 @@ from local_pulse.public_runtime.utils.search_blob import (
     parse_event_datetimes,
 )
 from local_pulse.public_runtime.utils.time_window import TimeIntent
+from asyncpg import Pool
+
 from local_pulse.shared.database import (
-    AsyncDatabaseFacade,
     DatabasePool,
     PoolConfig,
     ServiceRegistry,
@@ -101,7 +102,7 @@ FRONTEND_REPOSITORY_REGISTRY: ServiceRegistry = {
 }
 
 
-class Database(AsyncDatabaseFacade):
+class Database:
     """
     Database connection and query methods.
 
@@ -111,13 +112,47 @@ class Database(AsyncDatabaseFacade):
 
     def __init__(self) -> None:
         """Initialize database connection."""
-        super().__init__()
+        self.pool: Pool | None = None
+        self._db_pool_manager: DatabasePool | None = None
         self._visual_test_mode = settings.visual_test_mode
         self._event_queries: EventQueryRepository | None = None
         self._poster_repo: PosterRepository | None = None
         self._poster_media_repo: PosterMediaRepository | None = None
         self._profile_repo: ProfileRepository | None = None
         self._search_service: SearchService | None = None
+
+    async def _connect_pool(
+        self,
+        *,
+        config: PoolConfig,
+        pool_factory: type[DatabasePool] = DatabasePool,
+    ) -> Pool:
+        if not config.database_url:
+            raise ValueError("DATABASE_URL not configured")
+
+        self._db_pool_manager = pool_factory(
+            database_url=config.database_url,
+            min_size=config.min_size,
+            max_size=config.max_size,
+            command_timeout=config.command_timeout,
+            application_name=config.application_name,
+        )
+        await self._db_pool_manager.initialize()
+        self.pool = self._db_pool_manager.pool
+        return self.pool
+
+    async def _disconnect_pool(self) -> None:
+        if self._db_pool_manager:
+            await self._db_pool_manager.close()
+            self._db_pool_manager = None
+        elif self.pool:
+            await self.pool.close()
+        self.pool = None
+
+    def _build_services(self, registry: ServiceRegistry) -> dict[str, object]:
+        if self.pool is None:
+            raise RuntimeError("Database pool not initialized. Call connect() first.")
+        return {name: factory(self.pool) for name, factory in registry.items()}
 
     def _initialize_repositories(self) -> None:
         if self.pool is None:

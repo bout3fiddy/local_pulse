@@ -8,11 +8,9 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from local_pulse.shared.enrichment_constants import (
-    HEX_ID_LENGTH,
-    SLUG_MIN_PARTS,
-    SLUG_MIN_PARTS_WITH_COUNTER,
-)
+HEX_ID_LENGTH = 8
+SLUG_MIN_PARTS = 2
+SLUG_MIN_PARTS_WITH_COUNTER = 3
 
 __all__ = [
     "EventSlugParts",

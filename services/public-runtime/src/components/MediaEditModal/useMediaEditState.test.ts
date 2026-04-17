@@ -1,6 +1,6 @@
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PosterMedia } from '@/types/event';
+import type { PosterMedia } from '@localpulse/api-contracts';
 import { useMediaEditState } from './useMediaEditState';
 
 const replacePosterMediaMock = vi.fn();

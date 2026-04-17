@@ -1,0 +1,124 @@
+/**
+ * `DELETE /api/poster/{id}` — remove a published poster + related rows
+ * and attempt best-effort object-storage cleanup.
+ *
+ * Port parity:
+ *   - 404 when the poster row is missing.
+ *   - 403 with Python's exact message on ownership mismatch.
+ *   - 409 when the poster is not yet published.
+ *   - Cleanup is best-effort; the response reports `cleanup_status` +
+ *     `cleanup_errors` in all cases.
+ */
+
+import type { Hono } from "hono";
+
+import type { AppEnv } from "../../app/createApp";
+import { getPool } from "../../db/pool";
+import {
+  deletePosterAndChildren,
+  fetchPosterMediaPaths,
+} from "../../db/queries/edit";
+import { authRequired } from "../../middleware/auth";
+import {
+  fetchPosterMetadata,
+  PUBLISHED_POSTER_STATUSES,
+} from "../../services/edit/ownership";
+import {
+  cleanupPosterStorage,
+  computeCleanupStatus,
+  defaultPosterStorage,
+  type PosterStorage,
+} from "../../services/edit/poster-storage";
+import { simpleError } from "../../shared/error-responses";
+
+export interface RegisterDeleteOptions {
+  /** Inject a custom storage adapter (tests / local-mode). */
+  readonly storage?: PosterStorage;
+}
+
+export function registerDeleteRoute(
+  app: Hono<AppEnv>,
+  opts: RegisterDeleteOptions = {},
+): void {
+  const storage = opts.storage ?? defaultPosterStorage();
+
+  app.delete("/api/poster/:posterId", authRequired(), async (c) => {
+    const user = c.get("user");
+    if (!user) return c.json(simpleError("Not authenticated"), 401);
+    const posterId = c.req.param("posterId");
+
+    try {
+      const sql = getPool();
+      const poster = await fetchPosterMetadata(sql, posterId);
+      if (!poster) return c.json(simpleError("Poster not found"), 404);
+
+      const owner = poster.uploaded_by ?? "";
+      if (
+        !owner ||
+        owner.trim().toLowerCase() !== user.email.trim().toLowerCase()
+      ) {
+        return c.json(
+          simpleError("You do not have permission to delete this poster"),
+          403,
+        );
+      }
+
+      if (!PUBLISHED_POSTER_STATUSES.includes(poster.status as "compiled")) {
+        return c.json(simpleError("Poster is not published yet"), 409);
+      }
+
+      const filePath = poster.file_path;
+      const cleanupErrors: string[] = [];
+
+      // Capture media object paths BEFORE deleting DB rows so we can attempt
+      // storage cleanup even if the row vanishes.
+      let mediaRows: readonly {
+        storage_path: string | null;
+        preview_path: string | null;
+      }[] = [];
+      try {
+        mediaRows = await fetchPosterMediaPaths(sql, posterId);
+      } catch (err) {
+        console.warn("Poster media lookup failed before delete", err);
+        cleanupErrors.push("media_lookup_failed");
+      }
+
+      const deleted = await deletePosterAndChildren(sql, posterId);
+      if (!deleted) return c.json(simpleError("Poster not found"), 404);
+
+      const mediaObjectPaths: string[] = [];
+      for (const row of mediaRows) {
+        if (row.storage_path) mediaObjectPaths.push(row.storage_path);
+        if (row.preview_path) mediaObjectPaths.push(row.preview_path);
+      }
+      const cleanupAttempted = Boolean(filePath) || mediaObjectPaths.length > 0;
+
+      try {
+        if (cleanupAttempted) {
+          const errs = await cleanupPosterStorage({
+            storage,
+            filePath,
+            mediaObjectPaths,
+          });
+          cleanupErrors.push(...errs);
+        }
+      } catch (err) {
+        console.warn("Poster storage cleanup failed", err);
+        cleanupErrors.push("storage_cleanup_failed");
+      }
+
+      return c.json({
+        status: "success",
+        poster_id: posterId,
+        cleanup_status: computeCleanupStatus({
+          attempted: cleanupAttempted,
+          errors: cleanupErrors,
+        }),
+        cleanup_errors: cleanupErrors,
+      });
+    } catch (err) {
+      console.error("Error deleting poster", err);
+      return c.json(simpleError("Failed to delete poster"), 500);
+    }
+  });
+}
