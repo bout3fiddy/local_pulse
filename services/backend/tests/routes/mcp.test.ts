@@ -127,23 +127,79 @@ describe("POST /mcp", () => {
 });
 
 describe("OPTIONS /mcp (CORS gate)", () => {
-  test("disallowed origin → 403", async () => {
+  test("disallowed origin preflight → 403", async () => {
     const res = await buildApp().request("/mcp", {
       method: "OPTIONS",
-      headers: { origin: "https://evil.example" },
+      headers: {
+        origin: "https://evil.example",
+        "access-control-request-method": "POST",
+      },
     });
     expect(res.status).toBe(403);
   });
 
-  test("localpulse.nl origin → 204 with CORS headers", async () => {
+  test("localpulse.nl preflight → 204 with CORS headers", async () => {
     const res = await buildApp().request("/mcp", {
       method: "OPTIONS",
-      headers: { origin: "https://localpulse.nl" },
+      headers: {
+        origin: "https://localpulse.nl",
+        "access-control-request-method": "POST",
+      },
     });
     expect(res.status).toBe(204);
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe(
       "https://localpulse.nl",
     );
     expect(res.headers.get("Access-Control-Allow-Methods")).toContain("POST");
+  });
+
+  // Regression: a POST response must also carry Access-Control-Allow-
+  // Origin so the browser accepts the body after a successful preflight.
+  test("POST from localpulse.nl tags the response with AC-Allow-Origin", async () => {
+    const res = await buildApp().request("/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        origin: "https://localpulse.nl",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe(
+      "https://localpulse.nl",
+    );
+    expect(res.headers.get("Vary")).toContain("Origin");
+  });
+
+  test("POST from disallowed origin does not expose CORS headers", async () => {
+    const res = await buildApp().request("/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        origin: "https://evil.example",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }),
+    });
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBeNull();
+  });
+
+  // Regression (Codex P2): the global CORS middleware is mounted on `*`
+  // and historically intercepted OPTIONS /mcp preflight before the
+  // hardcoded origin gate could run. If CORS_ORIGINS is unset, hono's
+  // cors() falls back to "*" and would 204 any origin. Verify the
+  // global middleware now skips /mcp so the hardcoded gate wins.
+  test("global CORS cannot bypass the /mcp origin gate", async () => {
+    const { corsMiddleware } = await import("../../src/middleware/security");
+    const app = new Hono<never>();
+    app.use("*", corsMiddleware());
+    registerMcpRoutes(app as unknown as Parameters<typeof registerMcpRoutes>[0]);
+    const res = await app.request("/mcp", {
+      method: "OPTIONS",
+      headers: {
+        origin: "https://evil.example",
+        "access-control-request-method": "POST",
+      },
+    });
+    expect(res.status).toBe(403);
   });
 });

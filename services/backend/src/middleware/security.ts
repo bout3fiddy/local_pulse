@@ -141,11 +141,24 @@ export function canonicalHost(): MiddlewareHandler {
 /** CORS middleware reading the allow-list from settings. */
 export function corsMiddleware(): MiddlewareHandler {
   const origins = getSettings().security.corsOrigins;
-  return cors({
+  const handler = cors({
     origin: origins.length > 0 ? origins : "*",
     credentials: origins.length > 0,
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowHeaders: ["Authorization", "Content-Type", "X-Requested-With"],
     maxAge: 600,
   });
+  return async (c, next) => {
+    // `/mcp` has its own hardcoded origin gate (canonical product origin
+    // only). Skip the global allowlist for that path so the mcp-specific
+    // gate stays authoritative — otherwise a lax or default-`*`
+    // CORS_ORIGINS would let preflight succeed from any origin and
+    // silently bypass the `/mcp` restriction.
+    const path = c.req.path;
+    if (path === "/mcp" || path.startsWith("/mcp/")) {
+      await next();
+      return;
+    }
+    return handler(c, next);
+  };
 }
