@@ -16,8 +16,13 @@ import { closePool, getPool } from "./db/pool";
 import { initEncoder } from "./embeddings/encoder";
 import { runStartupMigrations } from "./migrations/runner";
 import { getObservabilityProvider } from "./observability/provider";
-import { defaultPosterStorage } from "./services/edit/poster-storage";
+import {
+  asyncClientPosterStorage,
+  defaultPosterStorage,
+  type PosterStorage,
+} from "./services/edit/poster-storage";
 import { createAsyncR2Client } from "./storage/async-s3";
+import type { AsyncStorageClient } from "./storage/async";
 import { r2AvatarClient } from "./storage/s3-avatar-client";
 
 const SERVICE_NAME = "backend";
@@ -34,12 +39,13 @@ async function main(): Promise<void> {
     );
   }
 
+  const asyncR2 = createAsyncR2Client();
   const app = createApp({
     serviceName: SERVICE_NAME,
     getPool: () => sql,
-    asyncStorage: createAsyncR2Client(),
+    asyncStorage: asyncR2,
     avatarStorage: r2AvatarClient,
-    posterStorage: defaultPosterStorage(),
+    posterStorage: resolvePosterStorage(asyncR2, settings.r2.bucketName),
   });
 
   // Warm the embedding model so the first search query doesn't cold-boot
@@ -76,6 +82,21 @@ async function main(): Promise<void> {
   };
   process.on("SIGINT", () => void shutdown("SIGINT"));
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
+}
+
+/**
+ * Wire the async R2 client into the poster-storage adapter used by
+ * `/api/poster/:posterId/media` upload + replace handlers. If
+ * `R2_BUCKET_NAME` is unset (local dev without R2), fall back to the
+ * placeholder that surfaces a descriptive error instead of silently
+ * dropping writes.
+ */
+function resolvePosterStorage(
+  client: AsyncStorageClient,
+  bucketName: string | undefined,
+): PosterStorage {
+  if (!bucketName) return defaultPosterStorage();
+  return asyncClientPosterStorage({ client, bucketName });
 }
 
 main().catch((err: unknown) => {

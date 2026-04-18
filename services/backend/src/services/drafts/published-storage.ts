@@ -44,16 +44,20 @@ export function normalizePublicBaseUrl(raw: string): string | null {
 
 /**
  * Return the deduplicated + normalized list of configured public base
- * URLs (order preserves configuration precedence — poster CDN first,
- * then the raw R2 public URL).
+ * URLs. Order is load-bearing: the dedicated poster CDN / custom domain
+ * (`POSTER_CDN_PUBLIC_URL`) comes first so `buildPublishedUrl()` —
+ * which always picks `bases[0]` — emits CDN-hosted links when both are
+ * configured. The raw R2 public URL stays in the allowlist for
+ * backwards compatibility with links that were minted before the CDN
+ * override existed (see `isPublishedObject`).
  */
 export function allowedPublicBaseUrls(): string[] {
   const settings = getSettings();
   const out: string[] = [];
   const seen = new Set<string>();
   for (const candidate of [
-    settings.r2.publicUrl,
     settings.r2.posterCdnPublicUrl,
+    settings.r2.publicUrl,
   ]) {
     if (!candidate) continue;
     const normalized = normalizePublicBaseUrl(candidate);
