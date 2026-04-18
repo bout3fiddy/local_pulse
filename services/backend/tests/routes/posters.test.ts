@@ -12,7 +12,10 @@ import { Hono } from "hono";
 import type { AppEnv } from "../../src/app/createApp";
 import { registerPosterRoutes } from "../../src/routes/posters";
 import type { ObjectMetadata, ObjectPayload } from "../../src/storage/sync";
-import type { RangedSyncStorageClient } from "../../src/storage/r2-sync";
+import {
+  RANGE_NOT_SATISFIABLE,
+  type RangedSyncStorageClient,
+} from "../../src/storage/r2-sync";
 
 function bodyOf(text: string): ReadableStream<Uint8Array> {
   const bytes = new TextEncoder().encode(text);
@@ -148,5 +151,77 @@ describe("registerPosterRoutes", () => {
     const app = buildApp(fakeClient());
     const res = await app.request("/api/posters/..%2Fsecret.txt");
     expect(res.status).toBe(400);
+  });
+
+  // Regression (Codex P2): R2 returns `InvalidRange`/416 when a client
+  // probes past EOF. Previously that bubbled to a 500. The proxy must
+  // translate the sentinel into a structured 416 response.
+  test("range past EOF → 416 (RANGE_NOT_SATISFIABLE)", async () => {
+    const app = buildApp(
+      fakeClient({
+        async getObjectRange() {
+          return RANGE_NOT_SATISFIABLE;
+        },
+      }),
+    );
+    const res = await app.request("/api/posters/foo/bar.jpg", {
+      headers: { Range: "bytes=9999-99999" },
+    });
+    expect(res.status).toBe(416);
+    expect(res.headers.get("Accept-Ranges")).toBe("bytes");
+  });
+
+  // Regression (corridor-security): posters are user uploads, so the
+  // stored Content-Type is attacker-influenced. An HTML/JS payload
+  // stored as text/html would previously be streamed back with that
+  // MIME and executed under the app origin (stored XSS). The proxy
+  // now enforces a MIME allowlist and force-attaches anything else.
+  test("stored text/html is coerced to octet-stream + attachment", async () => {
+    const app = buildApp(
+      fakeClient({
+        async getObject(key) {
+          return {
+            key,
+            contentType: "text/html",
+            contentLength: 9,
+            etag: '"abc"',
+            lastModified: new Date("2026-04-16T00:00:00Z"),
+            body: bodyOf("<script/>"),
+          };
+        },
+      }),
+    );
+    const res = await app.request("/api/posters/user/evil.jpg");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("application/octet-stream");
+    expect(res.headers.get("Content-Disposition")).toBe("attachment");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+  });
+
+  test("image/svg+xml is denied (can execute JS)", async () => {
+    const app = buildApp(
+      fakeClient({
+        async getObject(key) {
+          return {
+            key,
+            contentType: "image/svg+xml",
+            contentLength: 9,
+            etag: '"abc"',
+            lastModified: new Date("2026-04-16T00:00:00Z"),
+            body: bodyOf("<svg/>xxx"),
+          };
+        },
+      }),
+    );
+    const res = await app.request("/api/posters/user/evil.svg");
+    expect(res.headers.get("Content-Type")).toBe("application/octet-stream");
+    expect(res.headers.get("Content-Disposition")).toBe("attachment");
+  });
+
+  test("image/jpeg passes through unchanged", async () => {
+    const app = buildApp(fakeClient());
+    const res = await app.request("/api/posters/foo/bar.jpg");
+    expect(res.headers.get("Content-Type")).toBe("image/jpeg");
+    expect(res.headers.get("Content-Disposition")).toBeNull();
   });
 });

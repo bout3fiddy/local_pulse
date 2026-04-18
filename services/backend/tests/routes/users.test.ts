@@ -221,6 +221,40 @@ describe("PUT /api/users/profile", () => {
     const body = (await res.json()) as { detail: string };
     expect(body.detail).toMatch(/does not belong/);
   });
+
+  // Regression (Codex P2): parseOnboardingPromptedAt previously used
+  // `new Date(raw)` which normalizes impossible calendar values like
+  // `2026-02-30T12:00:00Z` to March 2 and silently stored the shifted
+  // timestamp. The parser must reject these with 422 instead.
+  test("rejects impossible calendar dates in onboarding_prompted_at (422)", async () => {
+    const { sql } = makeFakeSql();
+    const app = buildApp(memoryStorage, () => sql);
+    const res = await app.request("/api/users/profile", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        onboarding_prompted_at: "2026-02-30T12:00:00Z",
+      }),
+    });
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as { detail: string };
+    expect(body.detail).toMatch(/valid datetime/);
+  });
+
+  test("rejects onboarding_prompted_at without timezone info (422)", async () => {
+    const { sql } = makeFakeSql();
+    const app = buildApp(memoryStorage, () => sql);
+    const res = await app.request("/api/users/profile", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        onboarding_prompted_at: "2026-04-16T12:00:00",
+      }),
+    });
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as { detail: string };
+    expect(body.detail).toMatch(/timezone/);
+  });
 });
 
 describe("POST /api/users/onboarding/prompted", () => {

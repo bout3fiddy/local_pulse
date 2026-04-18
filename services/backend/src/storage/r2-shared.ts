@@ -41,6 +41,19 @@ export function isNotFound(err: unknown): boolean {
   return false;
 }
 
+/**
+ * Detect unsatisfiable byte-range errors. When a client requests a
+ * range past EOF, S3/R2 surfaces this as `InvalidRange` with HTTP 416
+ * (sometimes 400). The poster proxy translates the return value to a
+ * structured 416 response instead of bubbling to a 500.
+ */
+export function isInvalidRange(err: unknown): boolean {
+  const e = err as { name?: string; Code?: string; $metadata?: { httpStatusCode?: number } };
+  if (e?.$metadata?.httpStatusCode === 416) return true;
+  if (e?.name === "InvalidRange" || e?.Code === "InvalidRange") return true;
+  return false;
+}
+
 export function coerceLastModified(value: Date | string | undefined): Date | null {
   if (!value) return null;
   if (value instanceof Date) return value;

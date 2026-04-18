@@ -115,22 +115,48 @@ function validateAvatarPathLength(raw: string | null | undefined): string | null
   return raw;
 }
 
+// Full ISO-8601 datetime with timezone: YYYY-MM-DDTHH:MM[:SS[.fff]](Z|±HH(:)MM).
+// `new Date()` happily normalizes impossible values like `2026-02-30` to
+// March 2, so we require the token to parse strictly and then round-trip
+// the calendar fields through the resulting Date to reject silent shifts.
+const ISO_DATETIME_WITH_TZ_RE =
+  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
+
 function parseOnboardingPromptedAt(
   raw: string | null | undefined,
 ): Date | null | undefined {
   if (raw === undefined) return undefined;
   if (raw === null) return null;
+  const match = ISO_DATETIME_WITH_TZ_RE.exec(raw);
+  if (!match) {
+    // Preserve the prior distinction between "not a datetime" and
+    // "missing timezone" for clients that rely on the message text.
+    if (!/[Zz]|[+-]\d{2}:?\d{2}$/.test(raw)) {
+      throw new CityValidationError(
+        "onboarding_prompted_at must include timezone info",
+      );
+    }
+    throw new CityValidationError("onboarding_prompted_at must be a valid datetime");
+  }
   const parsed = new Date(raw);
   if (Number.isNaN(parsed.getTime())) {
     throw new CityValidationError("onboarding_prompted_at must be a valid datetime");
   }
-  // Our API contract requires timezone info on ISO strings. A missing
-  // `Z` / offset would still parse via `new Date(...)`, so we detect its
-  // absence on the raw string.
-  if (!/[Zz]|[+-]\d{2}:?\d{2}$/.test(raw)) {
-    throw new CityValidationError(
-      "onboarding_prompted_at must include timezone info",
-    );
+  // Reject calendar-impossible dates that `new Date()` would normalize
+  // (e.g. `2026-02-30T12:00:00Z` → March 2). Use UTC components for `Z`,
+  // local components otherwise — either way the year/month/day must
+  // match the raw input bytes exactly.
+  const [, yStr, mStr, dStr] = match;
+  const y = Number.parseInt(yStr, 10);
+  const m = Number.parseInt(mStr, 10);
+  const d = Number.parseInt(dStr, 10);
+  const checkDate = new Date(Date.UTC(y, m - 1, d));
+  if (
+    checkDate.getUTCFullYear() !== y ||
+    checkDate.getUTCMonth() + 1 !== m ||
+    checkDate.getUTCDate() !== d
+  ) {
+    throw new CityValidationError("onboarding_prompted_at must be a valid datetime");
   }
   return parsed;
 }

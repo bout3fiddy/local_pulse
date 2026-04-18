@@ -40,7 +40,58 @@ import {
 } from "../../services/edit/poster-storage";
 import { getSettings } from "../../config/env";
 import { simpleError } from "../../shared/error-responses";
+import {
+  ImageValidationError,
+  validateImageUpload,
+} from "../../shared/image-validator";
+import {
+  validateVideoUpload,
+  VideoValidationError,
+} from "../../shared/video-validator";
 import { requirePosterOwner } from "./ownership";
+
+/**
+ * Authoritative Content-Type + byte-level validation for poster media.
+ * `File.type` is client-controlled (multipart header), so trusting it
+ * would allow storing HTML/JS under image/ paths and serving stored
+ * XSS from the app origin via `/api/posters/*`. Always run magic-byte
+ * validation and derive the stored contentType from the validated
+ * extension instead of the multipart header.
+ */
+async function validateUploadBytes(
+  parsed: ParsedMultipart,
+  bytes: Uint8Array,
+  maxVideoBytes: number,
+): Promise<
+  | { ok: true; contentType: string }
+  | { ok: false; status: 400 | 415 | 413; detail: string }
+> {
+  try {
+    if (parsed.mediaType === "video") {
+      const result = validateVideoUpload({
+        filename: parsed.file.name,
+        contentType: parsed.file.type || null,
+        content: bytes,
+        maxBytes: maxVideoBytes,
+      });
+      return { ok: true, contentType: `video/${result.ext}` };
+    }
+    const result = await validateImageUpload(parsed.file.name, bytes);
+    return { ok: true, contentType: `image/${result.ext === "jpg" ? "jpeg" : result.ext}` };
+  } catch (err) {
+    if (err instanceof ImageValidationError || err instanceof VideoValidationError) {
+      const message = err.message;
+      if (message.toLowerCase().includes("too large")) {
+        return { ok: false, status: 413, detail: message };
+      }
+      if (message.toLowerCase().includes("not a valid")) {
+        return { ok: false, status: 415, detail: message };
+      }
+      return { ok: false, status: 400, detail: message };
+    }
+    throw err;
+  }
+}
 
 const ALLOWED_MEDIA_TYPES = new Set(["image", "video"]);
 
@@ -140,14 +191,26 @@ export function registerMediaRoutes(
     const parsed = await parseMultipart(c);
     if (!parsed.ok) return c.json(simpleError(parsed.detail), parsed.status as 400);
 
+    const settings = getSettings();
+    const bytes = new Uint8Array(await parsed.file.arrayBuffer());
+    const validated = await validateUploadBytes(
+      parsed,
+      bytes,
+      settings.media.maxVideoUploadBytes,
+    );
+    if (!validated.ok) {
+      return c.json(simpleError(validated.detail), validated.status as 400);
+    }
+
     let stored;
     try {
       stored = await storage.uploadObject({
         posterId,
         mediaType: parsed.mediaType as "image" | "video",
         filename: parsed.file.name,
-        contentType: parsed.file.type || null,
-        bytes: new Uint8Array(await parsed.file.arrayBuffer()),
+        // Use server-derived contentType, NOT the client-supplied one.
+        contentType: validated.contentType,
+        bytes,
       });
     } catch (err) {
       console.error("Failed to upload poster media", err);
@@ -155,7 +218,6 @@ export function registerMediaRoutes(
     }
 
     const sql = getPool();
-    const settings = getSettings();
     try {
       let row: PosterMediaRowOut | null = null;
       await sql.begin(async (tx) => {
@@ -209,14 +271,26 @@ export function registerMediaRoutes(
         return c.json(simpleError(parsed.detail), parsed.status as 400);
       }
 
+      const settings = getSettings();
+      const bytes = new Uint8Array(await parsed.file.arrayBuffer());
+      const validated = await validateUploadBytes(
+        parsed,
+        bytes,
+        settings.media.maxVideoUploadBytes,
+      );
+      if (!validated.ok) {
+        return c.json(simpleError(validated.detail), validated.status as 400);
+      }
+
       let stored;
       try {
         stored = await storage.uploadObject({
           posterId,
           mediaType: parsed.mediaType as "image" | "video",
           filename: parsed.file.name,
-          contentType: parsed.file.type || null,
-          bytes: new Uint8Array(await parsed.file.arrayBuffer()),
+          // Use server-derived contentType, NOT the client-supplied one.
+          contentType: validated.contentType,
+          bytes,
         });
       } catch (err) {
         console.error("Failed to upload replacement media", err);
@@ -224,7 +298,6 @@ export function registerMediaRoutes(
       }
 
       const sql = getPool();
-      const settings = getSettings();
       const oldPaths: string[] = [];
       try {
         let row: PosterMediaRowOut | null = null;
