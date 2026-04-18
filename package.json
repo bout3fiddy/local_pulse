@@ -9,7 +9,7 @@
     "libs/*"
   ],
   "scripts": {
-    "tests": "uv run pytest; cd services/public-runtime && bun run test:coverage",
+    "tests": "cd services/public-runtime && bun run test:coverage",
     "typecheck": "cd services/public-runtime && bun run typecheck",
     "typecheck:localpulse": "cd packages/lp-cli && bun run typecheck",
     "test:localpulse": "cd packages/lp-cli && bun run test",

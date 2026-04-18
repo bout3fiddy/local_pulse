@@ -1,9 +1,8 @@
 /**
  * `GET /api/v1/runs/{run_id}/status` — CLI run-status polling.
  *
- * Port of `ingestion/api/routes.py::get_run_status`. Preserves the legacy
- * enrichment strings `enriched` / `pending_enrichment` in the response
- * mapping so old CLI binaries keep parsing the payload.
+ * Preserves the legacy enrichment strings `enriched` / `pending_enrichment`
+ * in the response mapping so old CLI binaries keep parsing the payload.
  */
 
 import type { Hono } from "hono";

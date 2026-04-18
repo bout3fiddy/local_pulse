@@ -1,10 +1,6 @@
 /**
- * Poster media — mirrors
- * `src/local_pulse/public_runtime/models.py:PosterMedia`
- * and the frontend interface in `services/public-runtime/src/types/event.ts`.
- *
- * Used by event summary, event detail, draft media list, and the PATCH
- * media sync endpoint.
+ * Poster media — `PosterMedia` shape used by event summary, event detail,
+ * draft media list, and the PATCH media sync endpoint.
  */
 import { z } from "zod";
 

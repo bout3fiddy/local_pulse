@@ -1,6 +1,5 @@
 /**
- * Poster ownership service. Mirrors `verify_poster_ownership` +
- * `get_poster_metadata` from the Python side with byte-equal SQL.
+ * Poster ownership service.
  *
  * The ownership check is email-based: the owner recorded on the poster
  * row (`uploaded_by`) is compared case-insensitively to the caller.
@@ -26,7 +25,6 @@ export interface PosterMetadataRow {
 
 /**
  * Load poster metadata — minimal row needed for ownership + delete.
- * Mirrors `PosterRepository.fetch_metadata`.
  */
 export async function fetchPosterMetadata(
   sql: SqlExecutor,
@@ -53,7 +51,7 @@ export async function fetchPosterMetadata(
 
 /**
  * Returns true when `userEmail` owns `posterId`. Comparison is
- * case-insensitive, with whitespace trimmed — mirrors Python.
+ * case-insensitive, with whitespace trimmed.
  */
 export async function verifyPosterOwnership(
   sql: SqlExecutor,

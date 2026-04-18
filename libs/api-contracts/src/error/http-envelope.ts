@@ -1,5 +1,5 @@
 /**
- * Plain-HTTP error envelope emitted by the FastAPI routes.
+ * Plain-HTTP error envelope emitted by the backend routes.
  *
  * Two shapes:
  *   1. simple: `{ detail: "human string" }`

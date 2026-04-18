@@ -1,7 +1,7 @@
 /**
  * MCP error data schema — structured `data` payload attached to JSON-RPC
- * error responses. Mirrors `src/local_pulse/mcp/protocol/errors.py` and
- * the validation-error shape emitted by the tool dispatcher.
+ * error responses. Matches the validation-error shape emitted by the tool
+ * dispatcher.
  */
 import { z } from "zod";
 

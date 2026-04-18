@@ -1,6 +1,5 @@
 /**
- * SQL statement splitter — faithful port of
- * `src/local_pulse/shared/schema_migrations.py:_split_sql_statements`.
+ * SQL statement splitter.
  *
  * Handles:
  *   - line comments (`-- ... \n`)

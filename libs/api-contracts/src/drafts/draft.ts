@@ -1,8 +1,5 @@
 /**
  * Draft shapes — read/write surface for `/api/drafts/*`.
- *
- * Mirrors the TS interfaces in `services/public-runtime/src/lib/api/drafts.ts`
- * and the CLI read types in `packages/lp-cli/src/lib/cli-read-types.ts`.
  */
 import { z } from "zod";
 

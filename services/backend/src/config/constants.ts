@@ -1,11 +1,10 @@
 /**
- * Small constants ported from `public_runtime/constants.py` and
- * `public_runtime/api/route_constants.py`. Keep this file free of runtime
- * dependencies so handlers can import it cheaply.
+ * Shared backend constants. Keep this file free of runtime dependencies
+ * so handlers can import it cheaply.
  */
 
 // ---------------------------------------------------------------------------
-// Database/query limits (public_runtime/constants.py)
+// Database/query limits
 // ---------------------------------------------------------------------------
 
 export const CONFIDENCE_THRESHOLD = 0.7;
@@ -27,7 +26,7 @@ export const POSTER_DELETE_QUERIES: readonly string[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Route cache headers (public_runtime/api/route_constants.py)
+// Route cache headers
 // ---------------------------------------------------------------------------
 
 export function buildCacheControl(maxAgeSeconds: number, swrSeconds: number): string {

@@ -1,14 +1,11 @@
 /**
  * Canonical event URL builder for the publish path.
  *
- * Port of `publish_service.py::_build_event_url` (lines 747-763).
- * Inlined here so the publish module does not import the SEO URL service
- * — Python deliberately keeps the two separate because the SEO module
- * loads runtime settings at import time, coupling the publish path to a
- * live settings environment in tests. Slug construction itself is pure.
- *
- * The slug helper lives in `services/seo/slug.ts` (pure port of
- * `slug_service.create_slug`); importing a pure function is safe.
+ * Inlined here so the publish module does not import the SEO URL service —
+ * the SEO module loads runtime settings at import time, coupling the
+ * publish path to a live settings environment in tests. The `createSlug`
+ * helper from `services/seo/slug.ts` is a pure function, so importing it
+ * directly is safe.
  */
 
 import { createSlug } from "../seo/slug";

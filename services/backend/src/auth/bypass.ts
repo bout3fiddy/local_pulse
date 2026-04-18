@@ -1,12 +1,10 @@
 /**
  * LOCAL_MODE / AUTH_BYPASS gate.
  *
- * Mirrors `shared/auth._auth_bypass_active` + `get_auth_bypass_user`. When
- * bypass is active, the auth middleware attaches a synthetic dev user
+ * When bypass is active, the auth middleware attaches a synthetic dev user
  * instead of verifying the Authorization header.
  *
- * Safety guardrail: refuse bypass unless LOCAL_MODE is set — matches the
- * Python `_validate_auth_bypass_safety` behavior.
+ * Safety guardrail: refuses bypass unless LOCAL_MODE is set.
  */
 
 import { getSettings } from "../config/env";

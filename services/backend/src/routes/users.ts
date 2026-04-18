@@ -1,13 +1,13 @@
 /**
  * `/api/users/*` router.
  *
- * Ports `public_runtime/api/user_routes.py`. Endpoints:
+ * Endpoints:
  *   GET  /api/users/me                      — joined profile + likes
  *   PUT  /api/users/profile                 — Zod-validated UPSERT
  *   POST /api/users/avatar                  — multipart → sharp → R2
  *   POST /api/users/onboarding/prompted     — flip the flag, echo ISO ts
  *
- * All handlers require auth; unauthenticated callers receive Python's 401
+ * All handlers require auth; unauthenticated callers receive 401
  * shape via `authRequired`. No middleware registration touches
  * `createApp.ts` — consumers call `registerUserRoutes(app)` at boot.
  */
@@ -45,9 +45,9 @@ const AVATAR_PATH_MAX_LENGTH = 256;
 const AVATAR_UPLOAD_FILE_LIMIT_BYTES = 5 * 1024 * 1024;
 
 /**
- * Normalize + de-dup cities, matching Python `validate_cities`. Throws a
- * `ZodError`-compatible value so `validateBody` isn't the only way to
- * surface validation failures.
+ * Normalize + de-dup the cities list. Throws a `ZodError`-compatible
+ * value so `validateBody` isn't the only way to surface validation
+ * failures.
  */
 function normalizeCities(cities: readonly string[]): string[] {
   if (cities.length === 0) {
@@ -124,9 +124,9 @@ function parseOnboardingPromptedAt(
   if (Number.isNaN(parsed.getTime())) {
     throw new CityValidationError("onboarding_prompted_at must be a valid datetime");
   }
-  // Python requires timezone info; our API contract is an ISO string so we
-  // trust the frontend to emit one. A missing `Z` / offset would still parse
-  // but we can still detect its absence via the raw string.
+  // Our API contract requires timezone info on ISO strings. A missing
+  // `Z` / offset would still parse via `new Date(...)`, so we detect its
+  // absence on the raw string.
   if (!/[Zz]|[+-]\d{2}:?\d{2}$/.test(raw)) {
     throw new CityValidationError(
       "onboarding_prompted_at must include timezone info",

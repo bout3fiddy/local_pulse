@@ -1,5 +1,5 @@
 /**
- * Route-prefix helpers. Port of `shared/route_prefix.py`.
+ * Route-prefix helpers.
  */
 
 export function normalizeRoutePrefix(prefix: string): string | null {

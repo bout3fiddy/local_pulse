@@ -1,13 +1,10 @@
 /**
- * Event-slug matching utilities. Port of
- * `src/local_pulse/public_runtime/utils/event_slug_matcher.py` +
- * the narrow slice of `services/slug_service.py` we need for lookup.
+ * Event-slug matching utilities.
  *
  * The slug-match predicate compares a row's title/city against a
  * caller-provided slug pair. Normalization uses NFD decomposition +
- * diacritic stripping so the TS implementation lines up with Python's
- * `create_slug` for ASCII-dominant inputs. Non-Latin-script titles fall
- * back to a trimmed lowercased copy (identical to the Python fallback).
+ * diacritic stripping for ASCII-dominant inputs. Non-Latin-script titles
+ * fall back to a trimmed lowercased copy.
  */
 
 import { htmlUnescape } from "./html-unescape";
@@ -115,8 +112,8 @@ function extractCityFromSearchBlob(blob: SearchBlob | null): string | null {
 }
 
 /**
- * Derive the city slug used in the canonical URL. The Python side
- * prefers `venue_city`, falls back to `venue_address`, then `venue_name`.
+ * Derive the city slug used in the canonical URL. Prefers `venue_city`,
+ * falls back to `venue_address`, then `venue_name`.
  */
 function getCitySlugFromSearchBlob(blob: SearchBlob | null): string | null {
   if (!blob) return null;

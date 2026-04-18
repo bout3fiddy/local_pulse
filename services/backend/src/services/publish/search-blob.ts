@@ -1,11 +1,7 @@
 /**
  * `UPDATE posters.search_blob` helper for the publish path.
  *
- * Port of the inline `UPDATE posters SET search_blob = $1::jsonb, ...`
- * at `publish_service.py:199-208` plus `_build_search_blob` at lines
- * 682-745.
- *
- * GUARDRAIL: `build()` is imported from WP-09's canonical shared module
+ * GUARDRAIL: `build()` is imported from the canonical shared module
  * (`services/shared/search-blob/pure.ts`). Do not duplicate the builder
  * here — the edit path and publish path must stay behaviorally identical.
  */

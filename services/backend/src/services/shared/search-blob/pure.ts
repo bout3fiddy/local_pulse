@@ -5,7 +5,7 @@
  * publish path (WP-10). Every function in this file is deterministic —
  * no DB, no HTTP, no filesystem — which makes it cheaply unit-testable.
  *
- * Port surface (from `edit_routes.py` + `publish_service.py`):
+ * Surface:
  *   - `build(input)`             — fresh blob (used by publish)
  *   - `patch(current, deltas)`   — merge deltas into an existing blob
  *   - `buildPatches(deltas, mapping)` — derive the jsonb_set ops from a
@@ -14,7 +14,7 @@
  *                                 (caller is responsible for persistence)
  *   - `rebuildFullText(blob)`    — regenerate the `full_text` scalar
  *   - `coerceEventDatetimes(row)` — convert ISO string datetimes to Date
- *                                   instances for asyncpg/postgres.js
+ *                                   instances for postgres.js
  *   - `rebuildEntitySearchFields(entities, basePerformers)` — recompute the
  *                                   `artists` + `participants` + `full_text`
  *                                   scalars after entity CRUD
@@ -38,8 +38,8 @@ export type SearchBlob = Record<string, unknown>;
 
 /**
  * Individual jsonb_set op. `key` is the top-level blob key being set.
- * `jsonValue` is the serialized JSON string (same shape as Python emits so
- * the caller can pipe it straight into `jsonb_set(..., $N, $M::jsonb)`).
+ * `jsonValue` is the serialized JSON string — callers can pipe it
+ * straight into `jsonb_set(..., $N, $M::jsonb)`.
  */
 export interface SearchBlobPatchOp {
   readonly key: string;
@@ -49,7 +49,7 @@ export interface SearchBlobPatchOp {
 /**
  * Simple ISO date container. When an event has a list of datetimes, the
  * blob tracks the first as `event_datetime` and the full list as
- * `event_datetimes` (Python parity).
+ * `event_datetimes`.
  */
 export interface EventDatetimeFields {
   readonly event_datetime: Date | string | null | undefined;
@@ -138,13 +138,12 @@ function toIsoList(
 }
 
 /**
- * Build a fresh `search_blob` from a canonical draft. Mirrors
- * `PublishService._build_search_blob` on the Python side.
+ * Build a fresh `search_blob` from a canonical draft.
  *
- * Resulting shape preserves the Python field layout: scalar text fields,
- * list-of-string fields (`description_paragraphs`, `artists`,
- * `participants`, `tags`), and structured pass-through fields (`pricing`,
- * `embed_urls`, `event_datetime_ranges`). Flags are emitted as booleans.
+ * Resulting shape: scalar text fields, list-of-string fields
+ * (`description_paragraphs`, `artists`, `participants`, `tags`), and
+ * structured pass-through fields (`pricing`, `embed_urls`,
+ * `event_datetime_ranges`). Flags are emitted as booleans.
  */
 export function build(input: BuildSearchBlobInput): SearchBlob {
   const performers = coerceStringList(input.performers);
@@ -202,7 +201,7 @@ export function build(input: BuildSearchBlobInput): SearchBlob {
  * and return the new blob. Pure: no DB access. The caller decides whether
  * to persist.
  *
- * Semantics mirror `edit_routes.py::_apply_search_blob_patches`:
+ * Semantics:
  *   - The partial `deltas` is converted to `SearchBlobPatchOp[]` via
  *     `buildPatches` (deriving JSONB-compatible serialized values).
  *   - Each op's `jsonValue` is JSON-parsed back into the in-memory blob
@@ -259,10 +258,10 @@ export const DEFAULT_BLOB_STR_MAPPING: Readonly<Record<string, string>> =
 
 /**
  * Derive the ordered `jsonb_set` op list from a partial patch body.
- * Mirrors `edit_routes.py::_build_search_blob_patches` including the exact
- * handling of `pricing`, `tags`, `event_datetime{,s}`, datetime ranges,
- * and boolean flags. Caller-specified string-key mapping is applied last
- * so scalar string fields (`title`, `description`, ...) are serialized as
+ * Derives the ordered `jsonb_set` op list from a partial patch body.
+ * Handles `pricing`, `tags`, `event_datetime{,s}`, datetime ranges, and
+ * boolean flags. Caller-specified string-key mapping is applied last so
+ * scalar string fields (`title`, `description`, ...) are serialized as
  * JSON-encoded strings.
  */
 export function buildPatches(
@@ -309,7 +308,7 @@ export function buildPatches(
     }
   }
 
-  // Apply the string→blob-key mapping last (Python's `update` order).
+  // Apply the string→blob-key mapping last so it overrides earlier keys.
   for (const [patchKey, blobKey] of Object.entries(blobStrMapping)) {
     if (Object.prototype.hasOwnProperty.call(partial, patchKey)) {
       out.set(blobKey, JSON.stringify(partial[patchKey] ?? null));
@@ -343,10 +342,10 @@ const FULL_TEXT_LIST_KEYS = [
 ] as const;
 
 /**
- * Concatenate every searchable text field on the blob into a single string,
- * matching the output of Python's `_rebuild_full_text`. Order is scalar
- * fields first (in declared order), then list-of-string fields — the
- * Postgres GENERATED `search_tsv` column consumes this field.
+ * Concatenate every searchable text field on the blob into a single
+ * string. Order is scalar fields first (in declared order), then
+ * list-of-string fields — the Postgres GENERATED `search_tsv` column
+ * consumes this field.
  */
 export function rebuildFullText(blob: SearchBlob): string {
   const parts: string[] = [];
@@ -378,8 +377,8 @@ export function rebuildFullText(blob: SearchBlob): string {
  * Date objects. Returns a plain object with the coerced values so callers
  * that prefer immutability can opt out of the mutation.
  *
- * Mirrors `_coerce_event_datetimes` — tolerates both Date-already and
- * string values, emits a parsed `Date` per entry.
+ * Tolerates both Date-already and string values; emits a parsed `Date`
+ * per entry.
  */
 export function coerceEventDatetimes<T extends Record<string, unknown>>(
   row: T,
@@ -420,10 +419,8 @@ export function coerceEventDatetimes<T extends Record<string, unknown>>(
 /**
  * Regenerate `artists` + `participants` + `full_text` on an in-memory blob
  * given the canonical performers list (from the events row) and the
- * entities table ordered by `sort_order`. Mirrors
- * `edit_routes.py::_rebuild_entity_search_fields` exactly; the Python
- * version mutates the blob dict and re-saves it — this helper returns
- * the new in-memory blob so the caller can persist however it wants.
+ * entities table ordered by `sort_order`. Returns a new in-memory blob so
+ * the caller can persist however it wants.
  */
 export function rebuildEntitySearchFields(args: {
   blob: SearchBlob;

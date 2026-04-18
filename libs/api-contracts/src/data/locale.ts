@@ -1,11 +1,8 @@
 /**
- * Shared locale-data loader — mirrors
- * `src/local_pulse/shared/locale_data.py` for TS consumers.
+ * Shared locale-data loader for TS consumers.
  *
- * The JSON asset lives at `src/data/locale_data.v1.json` and is copied
- * verbatim from the Python source of truth. Only the functions needed
- * by the TS surface are exposed here (more can be added when WP-03+
- * needs them).
+ * The JSON asset lives at `src/data/locale_data.v1.json`. Only the
+ * functions needed by the TS surface are exposed here.
  */
 import localeJson from "./locale_data.v1.json" with { type: "json" };
 

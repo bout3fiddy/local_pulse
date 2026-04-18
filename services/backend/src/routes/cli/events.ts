@@ -69,8 +69,7 @@ function parseSections(raw: string | null): DetailSection[] {
     .map((p) => p.trim())
     .filter((p) => p.length > 0);
   // Preserve caller-specified section order, de-duped. Unknown sections
-  // fall through silently — matches the Python dispatch loop (`if section ==
-  // "event": …`) which only honors known keys.
+  // are silently dropped — only known section keys are honored.
   const seen = new Set<DetailSection>();
   const out: DetailSection[] = [];
   for (const p of parts) {

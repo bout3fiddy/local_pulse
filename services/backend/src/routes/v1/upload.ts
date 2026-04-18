@@ -1,9 +1,8 @@
 /**
  * `POST /api/v1/upload` — retired endpoint, emits Gone (410).
  *
- * Port of `ingestion/api/routes.py::upload_poster`. The body MUST match
- * Python byte-for-byte because older CLI binaries parse the `detail.code`
- * + `detail.message` pair to decide whether to point users at the new
+ * The response body uses `detail.code` + `detail.message` because older
+ * CLI binaries parse that pair to decide whether to point users at the new
  * drafts flow.
  */
 

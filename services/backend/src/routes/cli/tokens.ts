@@ -5,9 +5,9 @@
  *   POST /api/cli/tokens        — create a new token (returns plaintext once).
  *   DELETE /api/cli/tokens/:id  — revoke an existing token.
  *
- * Port of `public_runtime/api/cli_token_routes.py`. Requires Bearer JWT
- * (frontend `/dev` UI) — not CLI tokens, because the admin surface rotates
- * its own credentials and must survive the token being revoked.
+ * Requires Bearer JWT (frontend `/dev` UI) — not CLI tokens, because the
+ * admin surface rotates its own credentials and must survive the token
+ * being revoked.
  */
 
 import type { Hono } from "hono";

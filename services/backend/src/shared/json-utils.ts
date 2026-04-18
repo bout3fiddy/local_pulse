@@ -1,8 +1,8 @@
 /**
  * Defensive JSONB parser for DB columns that may be strings or objects at
  * read time (postgres.js returns strings for untyped JSONB in some cases;
- * typed queries return parsed objects). Mirrors Python's `_safe_json` —
- * never throws, returns null on any parse failure.
+ * typed queries return parsed objects). Never throws — returns null on
+ * any parse failure.
  */
 
 export function parseJsonField(value: unknown): unknown {

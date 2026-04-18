@@ -1,11 +1,9 @@
 /**
  * HTML escaping helpers tailored for the SEO surface.
  *
- * `escapeHtml(value)` matches Python `html.escape(s, quote=False)` —
- *   replaces `&`, `<`, `>`.
- * `escapeHtmlAttribute(value)` matches Python `html.escape(s, quote=True)` —
- *   also replaces `"` and `'` so the result is safe inside `"..."`
- *   attribute values.
+ * `escapeHtml(value)` replaces `&`, `<`, `>`.
+ * `escapeHtmlAttribute(value)` also replaces `"` and `'` so the result
+ * is safe inside `"..."` attribute values.
  *
  * Kept tiny and explicit because the SEO HTML goes directly into
  * crawler-indexed documents; framework-introduced escape differences

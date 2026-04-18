@@ -1,12 +1,8 @@
 /**
- * `html.unescape` port for title / description / performer strings.
- *
- * Python's `html.unescape` decodes the five XML entities plus named and
- * numeric character references. We mirror the behavior for strings that
- * arrive in the search_blob — enrichment sometimes stores `&amp;` etc.
- *
- * Implementation: decode the five XML entities + numeric `&#NNN;` /
- * `&#xNN;` plus a small whitelist of named entities actually observed in
+ * HTML entity decoder for title / description / performer strings that
+ * arrive in the search_blob (upstream ingestion sometimes stores `&amp;`
+ * etc.). Decodes the five XML entities + numeric `&#NNN;` / `&#xNN;`
+ * plus a small whitelist of named entities actually observed in
  * production search blobs. Anything else is passed through unchanged.
  */
 

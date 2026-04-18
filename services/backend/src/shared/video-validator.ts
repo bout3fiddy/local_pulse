@@ -1,7 +1,6 @@
 /**
  * Video upload validation.
  *
- * Port of `shared/video_validator.py`:
  *   - Filename sanitized (basename only; traversal rejected).
  *   - Extension allowlist: `.mp4`, `.mov`, `.webm`, `.m4v`.
  *   - MIME allowlist when the caller provides one: `video/mp4`,
@@ -9,9 +8,6 @@
  *   - Size bounds: >= 1024 bytes, <= `maxVideoUploadBytes` (from settings).
  *   - Magic-byte check: MP4/MOV/M4V carry `ftyp` in the first 64 bytes;
  *     WebM starts with the EBML signature `\x1a\x45\xdf\xa3`.
- *
- * Error surfaces are intentionally byte-compatible with the Python
- * surface so regression tests can port over.
  */
 
 import * as path from "node:path";
@@ -131,7 +127,7 @@ export interface ValidateVideoUploadOptions {
   readonly maxBytes: number;
 }
 
-/** Full video-upload validation pipeline — mirrors Python's `validate_video_upload`. */
+/** Full video-upload validation pipeline. */
 export function validateVideoUpload(
   opts: ValidateVideoUploadOptions,
 ): ValidatedVideoUpload {

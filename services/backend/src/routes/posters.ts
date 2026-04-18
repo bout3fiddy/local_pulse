@@ -1,12 +1,9 @@
 /**
  * R2 poster proxy: `GET /api/posters/{path}`.
  *
- * Port of `src/local_pulse/public_runtime/api/poster_routes.py`. Streams
- * bytes from the published **posters** bucket (not drafts). Supports
- * `Range:` byte-range requests so browsers can seek into video posters.
- *
- * Draft-bucket key patterns are rejected with 404 — draft media is
- * signed-URL-only (WP-08 owns that surface).
+ * Streams bytes from the published **posters** bucket (not drafts).
+ * Supports `Range:` byte-range requests so browsers can seek into video
+ * posters. Draft-bucket key patterns are rejected with 404.
  */
 
 import type { Hono } from "hono";

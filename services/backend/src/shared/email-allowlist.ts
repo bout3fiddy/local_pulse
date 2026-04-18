@@ -1,6 +1,5 @@
 /**
- * Helpers for authenticated-email allowlists. Port of
- * `shared/email_allowlist.py`.
+ * Helpers for authenticated-email allowlists.
  *
  * Policy:
  *   - Unset / empty → fail-closed (503)

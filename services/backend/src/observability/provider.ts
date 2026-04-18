@@ -1,5 +1,5 @@
 /**
- * Observability provider selector. Port of `shared/observability.py`.
+ * Observability provider selector.
  *
  * `OBSERVABILITY_PROVIDER=sentry` → `initSentry()`.
  * `OBSERVABILITY_PROVIDER=noop`   → no-op (test default).

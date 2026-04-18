@@ -1,5 +1,5 @@
 /**
- * Text normalization utilities. Port of `shared/text_utils.py`.
+ * Text normalization utilities.
  */
 
 const QUOTE_CHARS = new Set(["'", '"']);

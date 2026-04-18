@@ -1,7 +1,6 @@
 /**
  * SEO metadata + JSON-LD builder for event pages.
  *
- * Port of `src/local_pulse/public_runtime/services/seo_metadata_service.py`.
  * Produces the payload consumed by `routes/seo/events.ts` to render the
  * `<title>`, `<meta>`, OG, Twitter, and JSON-LD Event schema tags.
  *
@@ -122,7 +121,7 @@ function resolveVenueName(detail: EventDetail): string | null {
 }
 
 function resolveVenueAddress(detail: EventDetail): string | null {
-  // Matches Python: venue_address currently derives from venue_name.
+  // venue_address currently derives from venue_name.
   return firstNonempty(detail.venue_name);
 }
 
@@ -135,7 +134,7 @@ function resolvePerformerNames(detail: EventDetail): string[] {
 }
 
 // ---------------------------------------------------------------------------
-// Datetime formatting (matches `%A, %d %B %Y at %H:%M %Z` in Python)
+// Datetime formatting: `Weekday, DD Month YYYY at HH:MM TZ`
 // ---------------------------------------------------------------------------
 
 function ensureTimezone(value: string | null | undefined, defaultTz: string): Date | null {
@@ -144,10 +143,8 @@ function ensureTimezone(value: string | null | undefined, defaultTz: string): Da
   const iso = hasOffset ? value : `${value}Z`;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
-  // When the input is naive, Python interprets it in the configured
-  // default timezone; JS parsed it as UTC above. The difference only
-  // matters for the display string — for ISO emission we keep the UTC
-  // interpretation, then let Intl format with `defaultTz`.
+  // When the input is naive we treat it as UTC above; for the display
+  // string, `Intl` reformats into `defaultTz` below.
   void defaultTz;
   return date;
 }
@@ -348,9 +345,8 @@ export function buildEventPageMetadata(detail: EventDetail): EventPageMetadata {
 /**
  * Escape a serialized JSON-LD payload for inline `<script>` embedding.
  *
- * Mirrors Python `_escape_json_ld_for_script_tag`: replaces `<`, `>`, `&`,
- * and the line/paragraph separators with `\u00XX` escapes so attacker-
- * controlled strings cannot close the script tag.
+ * Replaces `<`, `>`, `&`, and the line/paragraph separators with `\uXXXX`
+ * escapes so attacker-controlled strings cannot close the script tag.
  */
 export function escapeJsonLdForScriptTag(jsonLd: string): string {
   return jsonLd

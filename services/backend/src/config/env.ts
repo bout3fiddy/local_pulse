@@ -1,5 +1,5 @@
 /**
- * Settings loader (Zod) — mirrors `src/local_pulse/shared/settings.py`.
+ * Settings loader (Zod).
  *
  * Lazy-initialized: tests can mutate `process.env` and call `loadSettings()`
  * to get a fresh instance. `getSettings()` caches outside of tests to avoid
@@ -7,8 +7,7 @@
  *
  * Sub-objects: runtime / services / external / storage / r2 / dedupe /
  * locale / auth / media / cli / sentry / dev / ingestion / mcp / google /
- * reviewer. Mirrors the Python domain models in
- * `shared/config/domains.py`.
+ * reviewer.
  */
 
 import { z } from "zod";
@@ -25,7 +24,7 @@ import {
 } from "./coerce";
 
 // ---------------------------------------------------------------------------
-// Defaults (mirrors `settings.py` DEFAULT_*)
+// Defaults
 // ---------------------------------------------------------------------------
 
 export const DEFAULT_APP_NAME = "Local Pulse";

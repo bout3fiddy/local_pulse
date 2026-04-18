@@ -2,9 +2,9 @@
  * `DELETE /api/poster/{id}` — remove a published poster + related rows
  * and attempt best-effort object-storage cleanup.
  *
- * Port parity:
+ * Behavior:
  *   - 404 when the poster row is missing.
- *   - 403 with Python's exact message on ownership mismatch.
+ *   - 403 on ownership mismatch.
  *   - 409 when the poster is not yet published.
  *   - Cleanup is best-effort; the response reports `cleanup_status` +
  *     `cleanup_errors` in all cases.

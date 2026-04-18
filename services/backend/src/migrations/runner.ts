@@ -1,11 +1,9 @@
 /**
- * Migration runner — ports `src/local_pulse/shared/schema_migrations.py`.
+ * Migration runner.
  *
- * Uses Postgres advisory lock key `6468196066741523721n` (BigInt; same
- * decimal value as the Python constant). The shared `public.schema_migrations`
- * table is kept with identical column shape (`filename`, `checksum`,
- * `applied_by`, `applied_at`) so the frontend and backend can alternate as
- * migrators without schema drift.
+ * Uses Postgres advisory lock key `6468196066741523721n` (BigInt). The
+ * `public.schema_migrations` table has columns `filename`, `checksum`,
+ * `applied_by`, `applied_at`.
  *
  * Contract:
  *   - Reads `platform/database/postgres/migrations/*.sql` sorted by filename.
@@ -217,8 +215,7 @@ export async function runStartupMigrations(
 }
 
 /**
- * Verify the database schema matches the repo's migration head. Mirrors
- * `verify_schema_current` in the Python runner.
+ * Verify the database schema matches the repo's migration head.
  */
 export async function verifySchemaCurrent(
   sql: PostgresClient,

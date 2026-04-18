@@ -1,7 +1,6 @@
 /**
  * Canonical SEO URL construction.
  *
- * Port of `src/local_pulse/public_runtime/services/seo_url_service.py`.
  * Two primary entry points:
  *   - `buildEventPathFromDetail(detail)`         — used by route handlers
  *     to canonicalize a resolved event's URL.
@@ -189,7 +188,5 @@ export function buildEventPathFromSearchBlob(args: {
 export function toAbsoluteUrl(path: string, siteUrl: string): string {
   const base = siteUrl.replace(/\/+$/, "") + "/";
   const tail = path.replace(/^\/+/, "");
-  // `new URL(tail, base)` returns a full URL; its `toString()` matches
-  // Python's `urljoin` for relative paths against an authority base.
   return new URL(tail, base).toString();
 }

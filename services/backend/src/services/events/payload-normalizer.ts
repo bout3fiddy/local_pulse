@@ -1,8 +1,6 @@
 /**
  * Normalize event-related payloads once at the boundary.
  *
- * Port of
- * `src/local_pulse/public_runtime/serializers/event_payload_normalizer.py`.
  * Today this module covers pricing coalescing only. Additional canonical
  * rules go here as the search_blob shape evolves.
  */

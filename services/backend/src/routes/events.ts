@@ -1,7 +1,7 @@
 /**
  * Hono router for the public events read surface.
  *
- * Ports `src/local_pulse/public_runtime/api/event_routes.py`:
+ * Endpoints:
  *   GET  /api/events                — cursor-paginated list.
  *   POST /api/events/search         — RRF hybrid search.
  *   POST /api/events/batch          — multi-detail lookup (≤10 ids).
@@ -96,9 +96,9 @@ type SearchBody = z.infer<typeof SearchBodySchema>;
 
 // ----- POST /api/events/batch body ----------------------------------------
 
-// Python parity: `BatchEventsRequest.poster_ids` is `list[str]` with no
-// UUID format validation. Non-UUIDs are forwarded to the DB and fall out
-// of the response as missing ids — not a 4xx error.
+// `BatchEventsRequest.poster_ids` is `list[str]` with no UUID format
+// validation — non-UUIDs fall out of the response as missing ids
+// rather than raising a 4xx error.
 const BatchBodySchema = z.object({
   poster_ids: z.array(z.string()).min(1).max(10),
 });
@@ -248,11 +248,8 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
     return jsonWithCache(detail, detailCacheControl(Boolean(user)));
   });
 
-  // GET /api/events/{poster_id} — detail by id.
-  //
-  // Python parity: `event_routes.py` passes the raw string through to
-  // the DB and relies on a null detail for 404. No pre-validation here
-  // so non-UUID input behaves identically across backends.
+  // GET /api/events/{poster_id} — detail by id. Non-UUID input short-
+  // circuits to a null detail (404) inside the read service.
   app.get("/api/events/:poster_id", authOptional(), async (c) => {
     const posterId = c.req.param("poster_id");
     const user = c.get("user");

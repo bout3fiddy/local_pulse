@@ -1,16 +1,13 @@
 /**
  * Hono router for the public `/mcp` surface.
  *
- * Ports `src/local_pulse/mcp/api/public_routes.py` and
- * `src/local_pulse/mcp/api/routes.py`:
+ * Endpoints:
  *   - POST /mcp          — JSON-RPC 2.0 dispatch.
  *   - GET  /mcp          — server-info (non-JSONRPC).
  *   - GET  /mcp/health   — health probe.
  *
  * MCP is public (no auth). CORS is restricted to the canonical
- * product origin `https://localpulse.nl`; preflight requests from any
- * other origin are rejected the same way the Python ASGI middleware
- * rejected them.
+ * product origin `https://localpulse.nl`.
  */
 
 import type { Hono } from "hono";
@@ -50,7 +47,7 @@ export function registerMcpRoutes(app: Hono<AppEnv>): void {
   });
 
   app.get("/mcp", (c) => {
-    // Matches Python `mcp_transport_info` — non-JSONRPC preview.
+    // Non-JSONRPC transport preview (for GET probes).
     return c.json({
       jsonrpc: "2.0",
       name: SERVER_NAME,

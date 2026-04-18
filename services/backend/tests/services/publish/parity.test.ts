@@ -1,17 +1,12 @@
 /**
- * Python-parity scenarios for the publish pipeline.
+ * Narrow regression scenarios for the publish pipeline.
  *
  * The broad orchestration is covered by `publish.integration.test.ts`.
- * This file pins the two behaviors the plan called out separately:
+ * This file pins two behaviors:
  *   1. Entities insert preserves the caller-supplied order via the
  *      UNNEST sort_order column.
  *   2. The UPDATE ... search_blob statement carries title + venue +
- *      entity names so search ranks identically to Python.
- *
- * Python references:
- *   - `src/local_pulse/ingestion/core/publish_service.py`
- *   - `src/local_pulse/ingestion/core/duplicate_checker.py`
- *   - `src/local_pulse/public_runtime/services/search_blob_service.py`
+ *      entity names so search ranks consistently.
  */
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";

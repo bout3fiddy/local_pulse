@@ -1,8 +1,7 @@
 /**
- * Synchronous publish service — port of
- * `src/local_pulse/ingestion/core/publish_service.py::PublishService.publish`.
+ * Synchronous publish service.
  *
- * TRANSACTIONAL INVARIANT (preserved byte-for-byte from Python):
+ * TRANSACTIONAL INVARIANT:
  *   One `sql.begin(async (conn) => { ... })` wraps the entire handler.
  *   Every downstream call receives `conn` as its first argument. No
  *   helper may acquire its own pool client inside the transaction.
@@ -188,7 +187,7 @@ export async function publishDraft(
 
   // Ledger of destination-bucket keys successfully copied before commit.
   // Lives on the outer closure so we can roll them back if the
-  // transaction later fails (mirroring Python's `promoted_keys`).
+  // transaction later fails.
   const promotedKeys: string[] = [];
   let state: TransactionState | null = null;
   try {

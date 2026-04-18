@@ -1,6 +1,6 @@
-# Local Pulse - Event Poster Analysis Platform
+# Local Pulse — Event Poster Discovery Platform
 
-A cloud-native platform for event poster ingestion, AI-powered analysis, and multi-source enrichment. Upload poster images and they automatically appear on your website with full event details, venue data, and more.
+A single-service platform where users (or CLI agents) submit structured event JSON and a poster image, and the event shows up on the site with venue, schedule, performers, and links. No vision / copywriter / scraper pipeline — users own the content.
 
 ## Architecture
 
@@ -11,53 +11,43 @@ Local Pulse runs as a single-service Railway deployment backed by Railway Postgr
 ```
    +-------------------+      +----------------------+
    |     frontend      |----->|   Railway Postgres   |
-   | public runtime    |      | schema + app tables  |
-   | ingestion + MCP   |      +----------------------+
+   | Hono + Bun API    |      | schema + app tables  |
+   | SolidJS SPA       |      +----------------------+
+   | + MCP endpoints   |
    +---------+---------+
              |
              v
    +-------------------+
-   | SolidJS SPA       |
-   | served by FastAPI |
+   | Cloudflare R2     |
+   | poster media      |
    +-------------------+
 
-   Object storage: Cloudflare R2
-   Auth: WorkOS
+   Auth: Hanko (JWT) for web; CLI tokens for the `localpulse` CLI.
 ```
 
 ### Services
 
-**Frontend** (`services/public-runtime`, `src/local_pulse/public_runtime`)
-- Public FastAPI runtime serving the SolidJS SPA and unified APIs
-- Hosts ingestion endpoints, MCP endpoints, and public runtime routes
-- Applies startup migrations on boot
-- Runs `PublishService` synchronously inside the request handler — there is no separate enrichment worker
-
-### Why Python + TypeScript?
-
-The architecture deliberately uses:
-- **Python** for all backend services
-- **TypeScript/SolidJS** for the browser - reactive UI, client-side routing, optimal UX
-
-The split happens at the browser boundary. Server-side stays Python (shared ecosystem), client-side stays TypeScript.
+**Frontend service** (`services/public-runtime/` + `services/backend/`)
+- SolidJS SPA in `services/public-runtime/`.
+- Hono-on-Bun API in `services/backend/` serving `/api/*`, `/mcp`, `/api/v1/*`, SEO/static routes — all inside the same container.
+- Applies startup migrations on boot.
+- Runs `PublishService` synchronously inside the publish request handler — there is no separate enrichment worker.
 
 ### Key Features
 
-- **Vision Analysis**: AI-powered poster theme, style, and atmosphere detection
-- **Spotify Integration**: Music metadata (popularity, followers, genres, discography)
-- **SoundCloud Integration**: Artist metadata (followers, tracks, playlists, embeds)
-- **Google Places**: Venue enrichment (address, phone, ratings, hours)
-- **Google Knowledge Graph**: Structured entity information with relationships
-- **Social Media Discovery**: Automatic detection of Instagram, Facebook, Twitter, TikTok
-- **Security**: All credentials managed via environment variables
-- **Deduplication**: Metadata-first SQL matching + hash matching before enrichment
+- **CLI-first ingestion**: `localpulse ingest event.json poster.jpg` or the webapp's Create-draft form.
+- **Structured deduplication**: metadata-first SQL matching before insert.
+- **Read-only MCP**: `search.events`, `events.get_summary`, `events.get_detail` tools over `/mcp`.
+- **SEO-first rendering**: canonical event URLs, JSON-LD, sitemap.xml, robots.txt.
+- **Venue enrichment on demand**: Google Places autocomplete for address/phone/maps URL only when requested by the draft author.
 
 ## Quick Start
 
 ### Prerequisites
 
-- Python 3.11+
-- uv for dependency management (`pip install uv` or `brew install uv`)
+- Bun 1.3+
+- Docker Desktop (for local Postgres + MinIO)
+- Optional API keys in `.env` (e.g. `GOOGLE_PLACES_API_KEY`)
 
 ### Installation
 
@@ -66,8 +56,8 @@ The split happens at the browser boundary. Server-side stays Python (shared ecos
 git clone <repository-url>
 cd local_pulse
 
-# Install dependencies
-uv sync
+# Install dependencies (workspace install at repo root)
+bun install
 
 # Set up environment variables
 cp .env.example .env
@@ -86,67 +76,39 @@ DATABASE_URL=postgresql://localhost:5432/local_pulse
 SITE_URL=http://localhost:8080
 ```
 
-Production-only values such as `DATABASE_URL`, `R2_*`, `WORKOS_*`, and `SENTRY_DSN` are set in Railway, not committed to the repo.
+Production-only values such as `DATABASE_URL`, `R2_*`, `HANKO_*`, and `SENTRY_DSN` are set in Railway, not committed to the repo.
 
 ## Usage Guide
 
-### Pipeline Overview
+### Publish Flow
 
 ```
-Image Upload (API)
+localpulse ingest event.json poster.jpg     (or the webapp Create-draft form)
         |
         v
 +---------------------------+
-|  Stage 1: Ingestion       |  Structured dedupe + hash dedupe
-|  (Railway)                |  Store poster media in Cloudflare R2, save metadata to DB
-|  Status: pending          |
+|  POST /api/drafts         |  Validate JSON against the Zod contract
+|  POST /api/drafts/media   |  Upload poster + media to R2 / MinIO
+|  POST /api/drafts/{id}/publish
 +------------+--------------+
              |
              v
 +---------------------------+
-|  Stage 2: Enrichment      |  Website scrape, smart queries
-|  (Railway)                |  Multi-provider APIs, LLM consolidation
-|  Status: enriched         |
+|  PublishService           |  Metadata-first dedupe → insert event +
+|  (synchronous, in-request)|  poster + poster_media + search_blob
 +------------+--------------+
              |
              v
 +---------------------------+
-|  Frontend                 |  Reads enriched events
-|  (Railway)                |  SolidJS SPA with FastAPI backend
+|  Event page               |  Canonical URL returned to the caller
+|  (SolidJS SPA + SEO HTML) |
 +---------------------------+
 ```
-
-**Processing Time**: ~60 seconds from upload to website
 
 ### Deduplication Behavior
 
-- **Duplicate images/events**: Detected via structured metadata + hash matching before enrichment
-- **Non-posters**: Filtered out during processing
-- **Multiple events on one poster**: All events extracted separately
-
-### Running Complete Local Pipeline
-
-Run the entire pipeline locally (requires local PostgreSQL):
-
-```bash
-# Test with specific image
-python scripts/run_local_pipeline_end_to_end.py images/your_poster.jpg
-
-# Test with random image
-python scripts/run_local_pipeline_end_to_end.py
-```
-
-### Database Setup
-
-#### Local PostgreSQL
-
-```bash
-# Set up local database and run migrations
-python scripts/setup_local_db.py
-
-# Validate setup
-python scripts/validate_setup.py
-```
+- **Duplicate events**: Detected via structured metadata matching (title, datetime range, venue) before insert — caller receives `409 Conflict` with the canonical URL of the existing event.
+- **Content-hash collisions**: The poster bytes are hashed; repeated uploads of the exact same image reuse the existing row.
 
 ## Deployment
 
@@ -169,7 +131,7 @@ Dockerfiles live in `platform/infra/deploy/dockerfiles/`. `railway.toml` owns sh
 railway environment config --json
 
 # Update per-service config
-railway environment edit --service-config frontend build.dockerfilePath platform/infra/deploy/dockerfiles/Dockerfile.frontend
+railway environment edit --service-config frontend build.dockerfilePath platform/infra/deploy/dockerfiles/Dockerfile.backend
 
 # Manage secrets
 railway variable list --service <service> --json
@@ -202,49 +164,35 @@ All sensitive credentials are configured as environment variables in Railway:
 
 ## API Endpoints
 
-### Ingestion Service
+### Public read surface
 
-**POST** `/api/v1/ingest`
+**POST** `/api/events/search` — hybrid FTS + trigram search over events.
+**GET** `/api/events/:poster_id` — event detail by poster id.
+**GET** `/api/events/:slug` — event detail by canonical slug.
+**POST** `/api/events/batch` — batch detail fetch by poster ids.
 
-- Upload poster image (multipart/form-data)
-- Returns: Acceptance status, poster ID, processing time
+### Drafts / publish surface (auth required)
 
-**GET** `/api/v1/health`
+**POST** `/api/drafts` — create a draft from structured event JSON.
+**POST** `/api/drafts/:id/media` — attach poster + media.
+**POST** `/api/drafts/:id/publish` — run `PublishService` (dedupe + insert).
 
-- Health check endpoint
+### MCP
 
-### Enrichment Service
+**GET/POST** `/mcp` — JSON-RPC transport. Tools: `localpulse.search.events`, `localpulse.events.get_summary`, `localpulse.events.get_detail`.
 
-**POST** `/process`
+### Health
 
-- Trigger enrichment for pending posters
-- Returns: Number processed, success/failure stats
-
-**GET** `/health`
-
-- Health check endpoint
+**GET** `/health` — liveness + DB probe.
+**GET** `/api/v1/health` — legacy alias.
 
 ## Development
 
-## Frontend
-
-### Architecture
-
-The frontend uses a decoupled architecture:
-
-- **Backend**: FastAPI (Python) serving JSON APIs on port 8000
-- **Frontend**: SolidJS SPA (TypeScript) with Vite dev server on port 3000
-- **Styling**: Tailwind CSS v4
-- **Build**: Vite compiles TypeScript and bundles for production
-
-In development, Vite proxies `/api/*` requests to FastAPI. In production, both are deployed together.
-
-### Running the Frontend Locally
+### Running the Stack Locally
 
 **Prerequisites:**
 
 - Bun 1.3+
-- Python 3.11+
 - Docker Desktop (for local Postgres + MinIO)
 - Optional API keys in `.env` such as `GOOGLE_PLACES_API_KEY`
 
@@ -258,9 +206,7 @@ This script starts:
 
 - local Postgres on `localhost:55432` by default
 - local MinIO on `localhost:9000`
-- FastAPI API on `localhost:8000` (applies startup migrations on boot)
-- ingestion API on `localhost:8001`
-- MCP API on `localhost:8004`
+- the Bun backend on `localhost:8080` (applies startup migrations on boot)
 - Vite dev server on `localhost:3000`
 
 If `55432` is already in use, the script will automatically try `55433` and `55434`. You can also override the database port explicitly with `LOCAL_POSTGRES_PORT=<port> ./scripts/local/start.sh`.
@@ -268,8 +214,8 @@ If `55432` is already in use, the script will automatically try `55433` and `554
 **Access the application:**
 
 - Frontend SPA: http://localhost:3000
-- API endpoints: http://localhost:8000/api/*
-- Health check: http://localhost:8000/health
+- API endpoints: http://localhost:8080/api/*
+- Health check: http://localhost:8080/health
 
 To stop the app processes, press `Ctrl+C`. To stop local infra too, run:
 
@@ -282,74 +228,64 @@ docker compose down
 - Poster images from Cloudflare R2
 - Reactive UI with SolidJS signals and stores
 - Client-side routing with lazy-loaded pages
-- Spotify embeds when available
-- SoundCloud embeds when available
+- Spotify, SoundCloud, YouTube embeds when provided by the draft author
 - Venue details with location data
-- Atmosphere and genre tags
 - Responsive design (mobile, tablet, desktop)
-- WorkOS-backed auth flows
+- Hanko-backed auth flows
 - Like/unlike functionality for authenticated users
 
 ### Authentication
 
-The frontend uses WorkOS-backed auth:
+- **Web**: Hanko-hosted auth; the backend verifies Hanko JWTs via remote JWKS.
+- **CLI + MCP**: `lp_cli_*` / `lp_mcp_*` tokens are verified against the `mcp_api_tokens` table (SHA-256 secret lookup).
+- **Local dev**: set `LOCAL_MODE=true` and `AUTH_BYPASS=true` in `.env` for a dev user.
 
-- **Hosted sign-in**: Users are redirected through WorkOS AuthKit
-- **JWT Tokens**: Verified by the backend against WorkOS
-- **Protected Routes**: Like/unlike endpoints require authentication
-- **Session Management**: Backend-managed refresh and cookie/session handling
-
-Configure WorkOS-related values in Railway for production and in `.env` only when needed for local integration work.
+Configure Hanko-related values in Railway for production and in `.env` only when needed for local integration work.
 
 ### Running Tests
 
 ```bash
-# Run all tests
-uv run pytest
+# Backend tests
+cd services/backend && bun test
 
-# Run specific test file
-uv run pytest tests/test_ingestion.py -v
+# Frontend tests + coverage
+cd services/public-runtime && bun run test:coverage
 
-# Run with coverage
-uv run pytest --cov=src/local_pulse tests/
+# CLI tests
+cd packages/lp-cli && bun test
+
+# Everything (runs frontend coverage)
+bun run tests
 ```
 
 ### Code Quality
 
-The project follows strict code quality standards:
-
-- **Type Hints**: Comprehensive type annotations throughout
-- **Documentation**: Extensive Epytext docstring format
-- **Error Handling**: No silent exceptions - all errors logged and raised
-- **Logging**: Rich logging for debugging and monitoring
-- **Testing**: Extensive unit and integration tests
-- **Security**: No hardcoded credentials, all secrets in environment variables
+- **Type safety end-to-end**: shared Zod schemas in `libs/api-contracts/` cross every runtime boundary (backend, SPA, CLI).
+- **Single-runtime stack**: Bun + TypeScript everywhere. No dual-runtime or cross-language boundaries.
+- **No hidden enrichment**: publish is narrow and synchronous — validate → dedupe → insert → return URL.
+- **Secrets from env only**: all credentials via Railway variables; nothing baked into images.
 
 ### Architecture Principles
 
-- **Functional Design**: Pure functions over complex OOP patterns
-- **Single Responsibility**: Each component has one clear purpose
-- **Fail-Fast**: Errors crash loudly for immediate detection
-- **Comprehensive Logging**: Detailed logging at every step
-- **Cloud-Native**: Designed for containerized deployment on Railway
+- **Reuse first**: typed contracts in `libs/api-contracts/`; workspace deps keep the frontend, backend, and CLI aligned.
+- **Single responsibility**: routes, services, db queries live in discrete modules under `services/backend/src/`.
+- **Fail-fast**: errors crash loudly; Sentry is wired up in production.
+- **Cloud-Native**: containerised deployment on Railway, one image for the whole stack.
 
 ## Project Structure
 
 ```
 local_pulse/
-├── services/public-runtime/                 # SolidJS app + runtime package metadata
-├── services/enrichment-worker/              # Enrichment service package metadata
-├── src/local_pulse/public_runtime/          # Unified frontend/public runtime backend
-├── src/local_pulse/enrichment_worker/       # Enrichment API + queue-consumer entrypoints
-├── src/local_pulse/ingestion/               # Poster ingestion pipeline
-├── src/local_pulse/mcp/                     # MCP endpoints and tool handlers
-├── src/local_pulse/shared/                  # Shared DB/auth/storage/runtime utilities
-├── services/public-runtime/src/design-system/  # Design system — tokens, primitives, fonts, CSS
+├── services/public-runtime/                 # SolidJS SPA + design system
+├── services/public-runtime/src/design-system/  # Tokens, primitives, fonts, CSS
+├── services/backend/                        # Hono + Bun API, migrations, publish pipeline
+├── packages/lp-cli/                         # `localpulse` CLI + shared docs module
+├── libs/api-contracts/                      # Zod schemas + shared types (workspace package)
 ├── platform/database/postgres/migrations/   # Canonical SQL migrations
-├── platform/infra/deploy/dockerfiles/       # Railway build images
-├── scripts/                                 # Utility scripts
-├── tests/                                   # Test suite
-└── storage/                                 # Local poster storage
+├── platform/infra/deploy/dockerfiles/       # Railway build images (backend + pgbackup)
+├── scripts/                                 # Utility scripts (local dev, deploy, ops)
+├── tests/visual/                            # Playwright visual regression specs
+└── storage/                                 # Local poster storage (dev only)
 ```
 
 ## Database Schema

@@ -1,13 +1,9 @@
 /**
  * Presigned GET URL builder for the private drafts bucket.
  *
- * Port of `DraftService._build_signed_media_url` in
- * `src/local_pulse/public_runtime/api/draft_routes.py`.
- *
  * The drafts bucket is private — the UI fetches preview + full-res
  * images through short-lived presigned URLs rather than the CDN. TTL
- * defaults to `DRAFT_SIGNED_URL_TTL_SECONDS` (15 minutes), mirroring the
- * Python `shared/status_constants.py` constant.
+ * defaults to `DRAFT_SIGNED_URL_TTL_SECONDS` (15 minutes).
  */
 
 import type { AsyncStorageClient } from "../../storage/async";
@@ -42,11 +38,11 @@ export interface SignedMediaUrlPair {
 /**
  * Return `(media_url, preview_url)` for a media row.
  *
- * Python fallback semantics: when `preview_path` is absent and
- * `media_type` is image, we return the full-res URL as the "preview"
- * so the dashboard can still render via `<img>`. Video rows with no
- * preview get `preview_url = null` — the dashboard renders a video
- * placeholder rather than attempting to decode an MP4 into an image.
+ * Fallback semantics: when `preview_path` is absent and `media_type` is
+ * image, we return the full-res URL as the "preview" so the dashboard
+ * can still render via `<img>`. Video rows with no preview get
+ * `preview_url = null` — the dashboard renders a video placeholder
+ * rather than attempting to decode an MP4 into an image.
  */
 export async function buildSignedMediaUrlPair(
   deps: DraftMediaSignedUrlDeps,

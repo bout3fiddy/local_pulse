@@ -1,7 +1,8 @@
 # Backend (@localpulse/backend)
 
-Hono-on-Bun port of the Python `public_runtime` app. This directory holds the
-TypeScript scaffold that every later `py-to-ty` WP hangs domain routes off.
+Hono-on-Bun TypeScript backend. Serves `/api/*`, `/mcp`, `/api/v1/*` and the
+SEO/static SPA routes inside the single `frontend` Railway service. Also runs
+`PublishService` synchronously and applies startup migrations on boot.
 
 ## Layout
 
@@ -12,9 +13,9 @@ src/
   db/               # postgres.js pool, pgvector helpers
   migrations/       # runner.ts + splitter.ts (advisory-lock key 6_468_196_066_741_523_721)
   auth/             # Hanko JWT + CLI-token verifiers, bypass, identity map
-  middleware/       # auth, validate (FastAPI-compat 422), security, gzip, trailing-slash
+  middleware/       # auth, validate (422 error envelope), security, gzip, trailing-slash
   observability/    # Sentry init + provider selector + perf helpers
-  shared/           # SSRF, safe fetch, small shared utilities ported from Python
+  shared/           # SSRF, safe fetch, small shared utilities
   routes/           # (empty) — domain WPs fill
   storage/          # sync + async R2 interface stubs (WP-07/08/10 fill)
   server.ts         # entrypoint
@@ -61,8 +62,8 @@ it here via `validateBody(SchemaName)`.
 
 ## Validation
 
-`middleware/validate.ts` converts Zod issues into FastAPI-compatible 422
-bodies: `{ detail: [{ loc, msg, type, input? }] }`.
+`middleware/validate.ts` converts Zod issues into a 422 envelope:
+`{ detail: [{ loc, msg, type, input? }] }`.
 
 ## SSRF
 
@@ -75,4 +76,4 @@ to 3 redirects manually, re-validating each hop.
 - Per-module LOC budget: ≤500.
 - No domain route code lives here yet — `src/routes/` stays empty.
 - Do not change the advisory lock key or `schema_migrations` table shape.
-- Preserve Python's `/health` body.
+- `/health` body is a public contract — do not change the shape.

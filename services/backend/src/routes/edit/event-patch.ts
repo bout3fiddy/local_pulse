@@ -1,7 +1,7 @@
 /**
  * `PATCH /api/events/{id}` — structured partial update.
  *
- * Flow (mirrors `edit_routes.py::patch_event`):
+ * Flow:
  *   1. Auth + ownership gate.
  *   2. Load poster metadata; require status in PUBLISHABLE_STATUSES.
  *   3. Zod-validate body → collect provided fields.
@@ -9,8 +9,7 @@
  *   5. In a transaction:
  *        a. UPDATE events (scalar + array + JSONB fields).
  *        b. UPDATE posters (ticketing_url + chained jsonb_set on search_blob).
- *   6. (Optional) trigger embedding recompute — deferred to WP-10 since
- *       `safe_compute_and_store_embedding` lives on the publish path.
+ *   6. Embedding recompute lives on the publish path — not rerun here.
  *   7. Return refreshed event detail via `getEventDetail`.
  */
 
@@ -33,7 +32,7 @@ import { simpleError } from "../../shared/error-responses";
 import { requirePosterOwner } from "./ownership";
 
 // ---------------------------------------------------------------------------
-// Body schema — augment the contract with Python's extra semantic checks
+// Body schema — augment the contract with semantic checks beyond shape
 // ---------------------------------------------------------------------------
 
 const ALLOWED_URL_SCHEMES = new Set(["http:", "https:"]);
@@ -62,7 +61,7 @@ const EventPatchBodySchema = EventPatchSchema.superRefine((val, ctx) => {
     }
   }
 
-  // Python `validate_event_datetime` — must include a timezone.
+  // event_datetime must include a timezone offset / Z suffix.
   if (typeof val.event_datetime === "string" && val.event_datetime) {
     if (!hasTimezone(val.event_datetime)) {
       ctx.addIssue({
@@ -189,7 +188,7 @@ export function registerEventPatchRoute(app: Hono<AppEnv>): void {
         return c.json(simpleError("Failed to update event"), 500);
       }
 
-      // Return refreshed detail, matching Python.
+      // Return refreshed detail after the UPDATE.
       const detail = await getEventDetail({
         sql,
         poster_id: posterId,
@@ -209,8 +208,8 @@ export function registerEventPatchRoute(app: Hono<AppEnv>): void {
 
 /**
  * Drop `undefined` fields from the validated body so downstream code can
- * treat `in patch` as "was provided" (Python's `model_dump(exclude_unset=True)`
- * equivalent). `null` is preserved as an explicit clear.
+ * treat `in patch` as "was provided". `null` is preserved as an explicit
+ * clear.
  */
 export function materializePatch(
   body: Record<string, unknown>,
@@ -225,8 +224,8 @@ export function materializePatch(
 
 /**
  * Fold `event_datetime_ranges` / `event_datetimes` into
- * `event_datetime` + `event_datetimes` scalars. Mirrors the Python
- * precedence: ranges win, then list, then scalar.
+ * `event_datetime` + `event_datetimes` scalars. Precedence: ranges win,
+ * then list, then scalar.
  */
 export function derivePatchDatetimes(patch: Record<string, unknown>): void {
   if (Object.prototype.hasOwnProperty.call(patch, "event_datetime_ranges")) {
@@ -311,7 +310,7 @@ export function buildEventsUpdateStatement(
 
 /**
  * Build the `UPDATE posters SET ...` statement including chained
- * `jsonb_set` calls. Mirrors the inline Python implementation.
+ * `jsonb_set` calls.
  */
 export function buildPostersUpdateStatement(args: {
   readonly patch: Record<string, unknown>;

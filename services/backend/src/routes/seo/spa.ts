@@ -2,10 +2,6 @@
  * SPA entrypoint routes — `/`, `/terms`, `/privacy`, and the
  * `/{fullPath}` catch-all fallback.
  *
- * Port of `main.py:frontend_root`, `frontend_noindex_page`,
- * `frontend_service_worker`, and `frontend_spa_fallback`
- * (via `shared/public_runtime.resolve_spa_fallback_response`).
- *
  * - `/` injects the homepage head snippet (WebSite JSON-LD + OG/Twitter
  *   + Hanko preconnect + optional LCP preload).
  * - `/terms`, `/privacy` inject a `noindex, nofollow` robots tag.

@@ -164,9 +164,9 @@ export function registerDraftMediaRoutes(
       return c.json(simpleError(parsed.detail), parsed.status);
     }
 
-    // Pre-flight ownership + cap check. Python also does an in-transaction
-    // re-check before INSERT so concurrent uploaders can't race past the
-    // cap — we do the same below.
+    // Pre-flight ownership + cap check. The in-transaction re-check
+    // before INSERT (below) is what actually prevents concurrent
+    // uploaders from racing past the cap.
     const owns = await checkDraftOwnership(deps.sql, draftId, user.email);
     if (!owns) return c.json(simpleError("Draft not found"), 404);
 

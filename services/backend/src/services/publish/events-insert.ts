@@ -1,20 +1,19 @@
 /**
  * Poster + event inserts for the publish path.
  *
- * Ports:
- *   - `publish_service.py::_upsert_poster` — `INSERT INTO posters ...
- *     ON CONFLICT (text_hash) DO UPDATE ...` (lines 352-400).
- *   - `publish_service.py::_insert_event`  — `INSERT INTO events ...`
- *     (lines 582-645).
+ *   - `upsertPoster` runs `INSERT INTO posters ... ON CONFLICT (text_hash)
+ *     DO UPDATE ...` — idempotent on content hash.
+ *   - `insertEvent` runs `INSERT INTO events ...` for the event row.
  *
  * GUARDRAILS:
- *   - SET-clause columns on the `ON CONFLICT (text_hash)` upsert must
- *     match Python exactly (file_path, user_provided_urls, location_hint,
- *     ticketing_url, status, published, updated_at).
- *   - WP-01 cleanup dropped the enrichment-era status filter — new publish
- *     path always writes `POSTER_STATUS_COMPILED` + `published = TRUE`.
- *   - Columns the events INSERT writes match Python's 17-column shape
- *     (is_safe = TRUE is a constant; enrichment safety was removed).
+ *   - SET-clause columns on the `ON CONFLICT (text_hash)` upsert are
+ *     (file_path, user_provided_urls, location_hint, ticketing_url,
+ *     status, published, updated_at).
+ *   - The publish path always writes `POSTER_STATUS_COMPILED` +
+ *     `published = TRUE`. The legacy enrichment-era status filter is
+ *     gone.
+ *   - The events INSERT is a fixed 17-column shape; `is_safe` is a
+ *     constant `TRUE` (enrichment safety moderation was removed).
  */
 
 import type { TransactionSql } from "postgres";
@@ -107,9 +106,9 @@ function allStarts(data: EventDraftData): string[] {
 }
 
 /**
- * Insert the canonical `events` row. Shape matches Python's 17-column
- * INSERT byte-for-byte; `is_safe` is a constant `TRUE` (enrichment-era
- * safety moderation was removed — see ingestion/AGENTS.md).
+ * Insert the canonical `events` row. The INSERT writes a fixed 17-column
+ * shape; `is_safe` is a constant `TRUE` (the enrichment-era safety
+ * moderation path was removed — see ingestion/AGENTS.md).
  */
 export async function insertEvent(
   conn: TransactionSql,

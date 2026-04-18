@@ -1,13 +1,11 @@
 /**
- * Search orchestration. Port of
- * `src/local_pulse/public_runtime/services/search_service.py`.
+ * Search orchestration.
  *
  * Responsibilities:
  *   1. Shape caller inputs into the SQL parameter set (filters,
- *      time-window, timezone). Keep the column-lowering + genre-split
- *      semantics byte-compatible with the Python helper.
+ *      time-window, timezone).
  *   2. Encode the query text to a pgvector literal (or pass null when
- *      the encoder is unavailable, mirroring the BM25-only fallback).
+ *      the encoder is unavailable, falling back to BM25-only).
  *   3. Run the RRF hybrid search SQL verbatim.
  */
 

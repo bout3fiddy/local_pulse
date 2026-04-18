@@ -1,11 +1,10 @@
 /**
- * Event-summary builder. Port of
- * `src/local_pulse/public_runtime/serializers/event_summary.py`.
+ * Event-summary builder.
  *
- * `buildEventSummary` is a pure function over already-extracted search-
- * blob fields. The row → summary pipeline (parsing JSON, resolving poster
- * URL, grouping media) lives in `detail-service.ts` so both the list and
- * the search path share the same shape.
+ * `buildEventSummary` is a pure function over already-extracted search-blob
+ * fields. The row → summary pipeline (parsing JSON, resolving poster URL,
+ * grouping media) lives in `detail-service.ts` so both the list and the
+ * search path share the same shape.
  */
 
 import type { EventSummary } from "@localpulse/api-contracts";

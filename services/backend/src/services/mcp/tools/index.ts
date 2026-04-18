@@ -1,9 +1,9 @@
 /**
  * MCP tool registry — three read-only tools exposed via `tools/list`
  * and `tools/call`. The tool names are dotted (`localpulse.search.events`,
- * `localpulse.events.get_summary`, `localpulse.events.get_detail`) to
- * match the Python implementation byte-exact — external agents pin these
- * strings.
+ * `localpulse.events.get_summary`, `localpulse.events.get_detail`) and
+ * are part of the public MCP wire contract — external agents pin these
+ * strings, do not rename.
  *
  * Each entry carries:
  *   - `inputSchema`: a Zod schema (validated against at `tools/call`).
@@ -35,9 +35,9 @@ import {
   type SearchEventsResult,
 } from "./search-events";
 
-// Python tool names are dotted; the `api-contracts/mcp/tools.ts`
+// Wire-contract tool names are dotted; the `api-contracts/mcp/tools.ts`
 // constants are undotted (used by devdocs copy). Keep the dotted names
-// here, locally, since they're the wire contract.
+// here, locally, since they're what MCP clients pin against.
 export const TOOL_SEARCH_EVENTS = "localpulse.search.events" as const;
 export const TOOL_EVENT_SUMMARY = "localpulse.events.get_summary" as const;
 export const TOOL_EVENT_DETAIL = "localpulse.events.get_detail" as const;

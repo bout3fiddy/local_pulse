@@ -1,7 +1,5 @@
 /**
  * Reviewer feedback — `POST /api/reviewer/feedback`.
- * Mirrors `ReviewerFeedbackPayload` from
- * `services/public-runtime/src/lib/api/reviewer.ts`.
  */
 import { z } from "zod";
 

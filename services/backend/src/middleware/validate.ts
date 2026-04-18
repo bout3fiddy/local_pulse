@@ -1,11 +1,11 @@
 /**
- * Zod validation middleware producing FastAPI-compatible 422 bodies.
+ * Zod validation middleware producing 422 bodies.
  *
- * FastAPI emits:
+ * Shape emitted:
  *   { "detail": [{ "loc": ["body", "field"], "msg": "...", "type": "..." , "input": ... }] }
  *
- * Each Zod issue is translated so the backend drops in behind the existing
- * Python routes without breaking clients that key on `detail[].loc`.
+ * Each Zod issue is translated so clients that key on `detail[].loc`
+ * continue to work.
  */
 
 import type { Context, MiddlewareHandler } from "hono";
@@ -36,18 +36,18 @@ function mapIssueType(issue: ZodIssue): string {
   return ZOD_TO_FASTAPI_TYPE[issue.code] ?? `value_error.${issue.code}`;
 }
 
-export interface FastApiValidationDetail {
+export interface ValidationDetail {
   readonly loc: readonly (string | number)[];
   readonly msg: string;
   readonly type: string;
   readonly input?: unknown;
 }
 
-export function zodIssuesToFastApiDetail(
+export function zodIssuesToValidationDetail(
   issues: readonly ZodIssue[],
   source: Source,
   input: unknown,
-): FastApiValidationDetail[] {
+): ValidationDetail[] {
   return issues.map((issue) => ({
     loc: [source, ...issue.path],
     msg: issue.message,
@@ -62,7 +62,7 @@ function respondWith422(
   issues: readonly ZodIssue[],
   input: unknown,
 ): Response {
-  const detail = zodIssuesToFastApiDetail(issues, source, input);
+  const detail = zodIssuesToValidationDetail(issues, source, input);
   return c.json({ detail }, 422);
 }
 

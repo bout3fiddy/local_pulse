@@ -1,13 +1,10 @@
 /**
  * Run-status polling for the CLI.
  *
- * Port of `ingestion/api/routes.py::get_run_status` +
- * `ingestion/api/routes.py::_build_run_status_response`.
- *
- * The Python handler still emits the legacy enrichment status strings
- * `enriched` / `pending_enrichment` for back-compat with installed CLI
- * clients that poll row state. New events go straight to `compiled` via
- * `PublishService`, but the response mapping below preserves the full set
+ * Emits legacy enrichment status strings `enriched` / `pending_enrichment`
+ * for back-compat with installed CLI clients that poll row state. New events
+ * go straight to `compiled` via `PublishService`, but the response mapping
+ * below preserves the full set
  * so old `localpulse publish` binaries keep parsing the payload.
  */
 

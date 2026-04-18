@@ -1,14 +1,8 @@
 /**
- * `localpulse.search.events` handler — thin projection over WP-05's
- * `searchEvents` read function into the compact MCP card shape.
+ * `localpulse.search.events` handler — thin projection over `searchEvents`
+ * into the compact MCP card shape.
  *
- * Mirrors `src/local_pulse/mcp/services/tool_handlers_events.py :: search_events_handler`
- * and the helper `compact_event_card` (returns a card-style slice that
- * downstream agents expect).
- *
- * `result.content[0].text` is `"{count} events found"` per the WP-11
- * contract note (Python currently emits a fixed "ok" for every tool;
- * WP-13 will reconcile against live goldens).
+ * `result.content[0].text` is `"{count} events found"`.
  */
 import { z } from "zod";
 
@@ -27,7 +21,7 @@ import {
   toAbsoluteUrl,
 } from "../../seo/url";
 
-// MCP caps: max_search_limit + max_search_window (see Python MCPSettings).
+// MCP caps: max_search_limit + max_search_window (from MCPSettings).
 // Kept as module-local constants so a later `MCP_*` env-driven settings
 // module can take them over without a ripple.
 const MAX_SEARCH_LIMIT = 25;
@@ -75,9 +69,9 @@ export async function handleSearchEvents(
       timezone: input.timezone ?? null,
     });
   } catch (error) {
-    // Python maps user-input `ValueError` (e.g. `Invalid timezone: …`) to
-    // `-32602 invalid_params`. JS has no first-class ValueError — we
-    // detect by message substring matching the Python surface.
+    // Map user-input errors (e.g. `Invalid timezone: …`) to the
+    // `-32602 invalid_params` MCP code. JS has no first-class
+    // ValueError — detect by message substring.
     if (error instanceof Error && /timezone|intent|cursor/i.test(error.message)) {
       throw invalidParams(error.message);
     }
@@ -113,10 +107,8 @@ function compactCard(summary: EventSummary): CompactEventCard {
     poster_id: summary.poster_id,
     title: summary.title,
     event_datetime: summary.event_datetime ?? null,
-    // Python `EventSummary` has no `.location` attribute; `compact_event_card`
-    // touches `event.location` which would AttributeError at runtime if
-    // ever reached. We mirror the *intended* shape with `null` so agents
-    // see a predictable key while the Python bug remains pre-existing.
+    // `EventSummary` has no `location` field — emit `null` so agents
+    // see a predictable key in the compact card payload.
     location: null,
     venue_name: summary.venue_name ?? null,
     venue_city: summary.venue_city ?? null,

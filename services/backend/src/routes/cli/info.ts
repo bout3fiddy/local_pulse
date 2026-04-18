@@ -1,10 +1,9 @@
 /**
  * `GET /api/cli/info` — static metadata for the CLI surface.
  *
- * Port of `public_runtime/api/cli_read_routes.py::get_cli_info`. Public,
- * no auth. WP-01 removed the `ingest_directives_version` field; keep the
- * payload lean so installed CLI clients keep parsing the body with the
- * shipped `parseCliInfoResult`.
+ * Public, no auth. WP-01 removed the `ingest_directives_version` field;
+ * keep the payload lean so installed CLI clients keep parsing the body with
+ * the shipped `parseCliInfoResult`.
  */
 
 import type { Hono } from "hono";

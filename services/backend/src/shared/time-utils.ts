@@ -1,8 +1,8 @@
 /**
  * Time parsing helpers.
  *
- * Python event rows carry Europe/Amsterdam-zoned ISO strings. Postgres
- * may return them as `Date` objects (when the column is TIMESTAMPTZ) or
+ * Event rows carry Europe/Amsterdam-zoned ISO strings. Postgres may
+ * return them as `Date` objects (when the column is TIMESTAMPTZ) or as
  * strings. Callers need a uniform `Date | null` result without throwing
  * on the occasional malformed legacy row.
  */

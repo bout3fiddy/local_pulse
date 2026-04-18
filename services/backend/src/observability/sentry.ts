@@ -1,9 +1,9 @@
 /**
- * Sentry initialization. Port of `shared/sentry_config.py`.
+ * Sentry initialization.
  *
- * - Initializes only when `ENVIRONMENT=production` (matches Python).
+ * - Initializes only when `ENVIRONMENT=production`.
  * - Release defaults to `RAILWAY_GIT_COMMIT_SHA` / `SENTRY_RELEASE`.
- * - Drops `/health` transactions (Python `_before_send_transaction`).
+ * - Drops `/health` transactions.
  * - `sendDefaultPii: false`.
  */
 

@@ -1,26 +1,24 @@
 /**
  * MCP error builders — byte-exact JSON-RPC error envelopes.
  *
- * Mirrors `src/local_pulse/mcp/protocol/errors.py` + the tool-executor
- * `_FIELD_ERROR_CODE_MAP`. External agents inspect `error.code`,
- * `error.message`, and `error.data.validation_errors[*]`; every field
- * below is load-bearing.
+ * External agents inspect `error.code`, `error.message`, and
+ * `error.data.validation_errors[*]`; every field is load-bearing.
  */
 import type { z } from "zod";
 
 import { MCP_ERROR_CODES } from "@localpulse/api-contracts";
 
-/** JSON-RPC reserved codes actually emitted by the Python surface. */
+/** JSON-RPC reserved codes emitted by this surface. */
 export const MCP_CODES = {
   PARSE_ERROR: -32700, // Malformed JSON body.
   INVALID_REQUEST: MCP_ERROR_CODES.INVALID_REQUEST, // -32600
   METHOD_NOT_FOUND: MCP_ERROR_CODES.METHOD_NOT_FOUND, // -32601
   INVALID_PARAMS: MCP_ERROR_CODES.INVALID_PARAMS, // -32602
   INTERNAL_ERROR: MCP_ERROR_CODES.INTERNAL_ERROR, // -32603
-  // Custom codes reserved by the Python server. `-32001` is used for
-  // forward-compatibility but currently only surfaces when an MCPError is
-  // raised by a tool handler with that explicit code. `-32004` is the
-  // event-not-found code checked by every external agent.
+  // Custom codes. `-32001` is reserved for forward-compatibility but
+  // currently only surfaces when a tool handler raises an MCPError with
+  // that explicit code. `-32004` is the event-not-found code checked by
+  // every external agent.
   CUSTOM_RESERVED: -32001,
   EVENT_NOT_FOUND: -32004,
 } as const;
@@ -61,9 +59,9 @@ export function methodNotFound(name: string): McpErrorPayload {
 }
 
 export function unknownTool(name: string): McpErrorPayload {
-  // Python raises `MCPError(code=-32601, message=f"Unknown tool: {name}",
-  // http_status=404)` for an unknown tool dispatched via tools/call. Keep
-  // message text byte-exact.
+  // Wire contract: MCPError(code=-32601, message="Unknown tool: {name}",
+  // http_status=404) for an unknown tool dispatched via tools/call. The
+  // exact message text is part of the public MCP contract.
   return {
     code: MCP_CODES.METHOD_NOT_FOUND,
     message: `Unknown tool: ${name}`,
@@ -104,10 +102,9 @@ export function internalError(): McpErrorPayload {
 }
 
 export function eventNotFound(): McpErrorPayload {
-  // Python: `MCPError(code=-32004, message="Event not found", http_status=404)`.
-  // No `data` payload is attached by the Python handler — we add
-  // `error_code` for clarity per the WP-11 contract hook, keeping other
-  // fields byte-exact.
+  // Wire contract: code=-32004, message="Event not found", http_status=404.
+  // `data.error_code = "event_not_found"` is added for client clarity; the
+  // other fields are part of the public MCP contract and must not change.
   return {
     code: MCP_CODES.EVENT_NOT_FOUND,
     message: "Event not found",
@@ -129,9 +126,9 @@ export interface ValidationErrorItem {
   pydantic_type: string;
 }
 
-// Mirrors Python `_FIELD_ERROR_CODE_MAP` but keyed by Zod `issue.code` +
-// sub-discriminator. Each Zod issue collapses to ONE of Pydantic's
-// `pydantic_type` strings so downstream agents see the same taxonomy.
+// Keyed by Zod `issue.code` + sub-discriminator. Each Zod issue collapses
+// to a single `pydantic_type` string so downstream agents see a consistent
+// taxonomy (field name is part of the wire contract — do not rename).
 export function translateZodIssue(
   issue: z.ZodIssue,
   input: unknown,
@@ -245,7 +242,7 @@ function readInputAtPath(
   return current;
 }
 
-// Mirror tool_executor._normalize_received bounds.
+// Received-value preview bounds (kept low so error payloads stay compact).
 const MAX_LIST_PREVIEW_ITEMS = 5;
 const MAX_OBJECT_PREVIEW_KEYS = 8;
 

@@ -1,9 +1,6 @@
 /**
  * CLI-token lifecycle service — create / list / revoke.
  *
- * Port of the admin side of `shared/cli/tokens.py` +
- * `public_runtime/api/cli_token_routes.py`.
- *
  * Storage:
  *   - Table `mcp_api_tokens` (same row shape backs both `lp_cli_*` and
  *     `lp_mcp_*` prefixes — `auth/cli-token.ts` verifies them).
@@ -60,8 +57,6 @@ export interface CreatedCliTokenResponse {
 
 function isoOrNull(value: Date | null | undefined): string | null {
   if (!value) return null;
-  // Match Python `datetime.isoformat()` shape — no explicit UTC shorthand ("Z"),
-  // the timestamp is rendered with its offset.
   return value.toISOString();
 }
 
@@ -96,8 +91,7 @@ export async function listCliTokensForUser(
 }
 
 /**
- * Generate a 32-byte random secret encoded as URL-safe base64 (matches
- * Python's `secrets.token_urlsafe(32)` output length / charset).
+ * Generate a 32-byte random secret encoded as URL-safe base64.
  */
 function generateTokenSecret(): string {
   return randomBytes(32).toString("base64url");
@@ -171,8 +165,8 @@ export async function revokeCliTokenForUser(
   userId: string,
   tokenId: string,
 ): Promise<RevokeCliTokenResult> {
-  // Python normalizes the path param into a UUID first; we just pass through
-  // — invalid UUIDs will simply not match and the caller surfaces a 404.
+  // The path param is passed through as-is — invalid UUIDs simply don't
+  // match and the caller surfaces a 404.
   const profileId = await resolveUserProfileId(sql, userId);
   if (!profileId) {
     throw new CliTokenAdminError(401, "User not found. Sign in first.");

@@ -1,11 +1,10 @@
 /**
- * Raw SQL for the event-likes domain. Mirrors
- * `src/local_pulse/public_runtime/repositories/like_repository.py`.
+ * Raw SQL for the event-likes domain.
  *
- * These are `postgres.js` tagged-template invocations wrapped in small
- * functions so the service layer stays decoupled from SQL syntax. All
- * queries accept an `Sql` handle; the caller is responsible for resolving
- * one from the pool (or supplying a test double).
+ * `postgres.js` tagged-template invocations wrapped in small functions so
+ * the service layer stays decoupled from SQL syntax. All queries accept an
+ * `Sql` handle; the caller is responsible for resolving one from the pool
+ * (or supplying a test double).
  */
 
 import type { PostgresClient } from "../pool";

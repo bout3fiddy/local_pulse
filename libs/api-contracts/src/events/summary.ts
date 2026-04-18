@@ -1,14 +1,10 @@
 /**
  * EventSummary — response shape for list endpoints (landing feed,
- * search results). Mirrors:
- *   - `src/local_pulse/public_runtime/models.py:EventSummary`
- *   - `src/local_pulse/public_runtime/serializers/event_summary.py`
- *   - existing frontend interface in `src/types/event.ts`.
+ * search results).
  *
- * Every field with a Python `= None` default is `.nullable()` on the
- * read schema (always emitted, but nullable) rather than
- * `.nullable().optional()` — matches Pydantic serialization + keeps the
- * inferred TS type free of `| undefined`.
+ * Every nullable field is `.nullable()` (always emitted, but nullable)
+ * rather than `.nullable().optional()`, keeping the inferred TS type
+ * free of `| undefined`.
  *
  * Datetime fields accept any ISO string here (legacy rows may lack
  * offsets); the stricter `DateTimeAmsterdam` is used on inputs we

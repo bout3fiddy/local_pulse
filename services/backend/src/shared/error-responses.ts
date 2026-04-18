@@ -1,10 +1,9 @@
 /**
- * Shared HTTP error envelope helpers. Port of
- * `public_runtime/api/error_responses.py`.
+ * Shared HTTP error envelope helpers.
  *
- * Keeps the backend body shape compatible with the Python routes: simple
- * `{ detail: string }` for unstructured errors and `{ detail: { code, details } }`
- * for structured ones. See `libs/api-contracts/src/error/http-envelope.ts`.
+ * Simple `{ detail: string }` for unstructured errors and
+ * `{ detail: { code, details } }` for structured ones. See
+ * `libs/api-contracts/src/error/http-envelope.ts`.
  */
 
 import { HTTPException } from "hono/http-exception";
@@ -38,8 +37,8 @@ export function structuredError(
 }
 
 /**
- * Raise a Hono HTTPException with a Python-compatible JSON body. Callers
- * should prefer this over manually building `new Response(...)` so the body
+ * Raise a Hono HTTPException with a standard error body. Callers should
+ * prefer this over manually building `new Response(...)` so the body
  * shape stays uniform across handlers.
  */
 export function raiseHttpError(

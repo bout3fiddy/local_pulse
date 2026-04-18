@@ -1,7 +1,6 @@
 /**
- * Poster media object-storage adapters. Port of the storage-side helpers
- * from `edit_routes.py` (`_cleanup_poster_storage`,
- * `_cleanup_uploaded_media_object`, `_store_uploaded_media_object`).
+ * Poster media object-storage adapters — `_cleanup_poster_storage`,
+ * `_cleanup_uploaded_media_object`, `_store_uploaded_media_object`.
  *
  * Implementation strategy:
  *   - We keep the upload + delete side effects behind a narrow `PosterStorage`

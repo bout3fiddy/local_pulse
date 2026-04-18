@@ -1,9 +1,7 @@
 /**
  * Raw SQL for the CLI-token admin surface.
  *
- * Port of the queries hard-coded inside
- * `src/local_pulse/public_runtime/api/cli_token_routes.py`. They operate on
- * the `mcp_api_tokens` table (the same storage backing
+ * Operates on the `mcp_api_tokens` table (the same storage backing
  * `auth/cli-token.ts` verification).
  */
 
@@ -29,9 +27,9 @@ export interface CreatedCliTokenRowRaw {
 }
 
 /**
- * List active CLI tokens owned by the given user, mirroring the Python
- * `/api/cli/tokens` GET handler (`revoked_at IS NULL` + `expires_at > NOW()`,
- * ordered by `created_at DESC`, capped at 10 rows).
+ * List active CLI tokens owned by the given user. Contract:
+ * `revoked_at IS NULL` + `expires_at > NOW()`, ordered by `created_at
+ * DESC`, capped at 10 rows.
  */
 export async function listActiveCliTokens(
   sql: PostgresClient,
@@ -126,8 +124,8 @@ export async function revokeCliToken(
 
 /**
  * Resolve the authenticated user's internal UUID from `user_profiles`.
- * Mirrors the Python helper `_resolve_auth_user_id_for_cli` — if the row
- * is missing we surface a 401 upstream (the caller should re-sign-in).
+ * Resolves the authenticated user's internal UUID from `user_profiles`.
+ * If the row is missing we surface a 401 upstream (the caller should re-sign-in).
  */
 export async function resolveUserProfileId(
   sql: PostgresClient,

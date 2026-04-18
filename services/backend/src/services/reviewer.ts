@@ -1,8 +1,7 @@
 /**
- * Reviewer allow-list helpers. Port of the reviewer-specific branch of
- * `public_runtime/api/reviewer_routes.py:_require_reviewer` — same
- * allowlist policy as `require_allowed_email` but pointed at
- * `REVIEWER_ALLOWED_EMAILS` instead of the upload list.
+ * Reviewer allow-list helpers — same allowlist policy as
+ * `require_allowed_email` but pointed at `REVIEWER_ALLOWED_EMAILS` instead
+ * of the upload list.
  */
 
 import { getSettings } from "../config/env";

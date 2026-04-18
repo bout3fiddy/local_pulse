@@ -1,6 +1,5 @@
 /**
- * Auth config — `GET /api/auth/config`. Mirrors
- * `src/local_pulse/shared/auth_config.py:build_auth_config_payload`.
+ * Auth config — `GET /api/auth/config`.
  *
  * Provider is currently always `"hanko"` in production but we keep the
  * field as a string so the contract doesn't tighten before the backend

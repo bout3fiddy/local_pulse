@@ -1,8 +1,7 @@
 /**
- * Per-tool argument schemas — mirrors
- * `src/local_pulse/mcp/tools/schemas.py`.
+ * Per-tool argument schemas.
  *
- * Each tool name is exported as a constant so callers (WP-11 dispatcher,
+ * Each tool name is exported as a constant so callers (the dispatcher,
  * frontend devdocs) share one spelling.
  */
 import { z } from "zod";
@@ -18,9 +17,8 @@ export const MCP_TOOL_NAMES = [
 ] as const;
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
 
-// Mirror: `BaseToolArgs` has `extra="forbid"` + str-strip-whitespace.
-// `strict()` enforces the forbid; the trim happens at backend validation
-// time where Pydantic applies its config.
+// `strict()` enforces no extra keys; the backend trims whitespace on
+// receipt.
 
 export const SearchEventsArgsSchema = z
   .object({

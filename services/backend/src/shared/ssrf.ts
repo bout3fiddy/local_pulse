@@ -1,6 +1,5 @@
 /**
- * SSRF-safe URL validation. Port of `shared/url_validator.py` +
- * `shared/boundary_validators.py`.
+ * SSRF-safe URL validation.
  *
  * Blocks RFC1918 private, 169.254.0.0/16 link-local, cloud metadata hosts
  * (AWS 169.254.169.254, GCP metadata.google.internal, Azure 169.254.169.254),

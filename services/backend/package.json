@@ -1,7 +1,7 @@
 {
   "name": "@localpulse/backend",
   "version": "0.1.0",
-  "description": "Local Pulse backend — Hono on Bun. Ports the FastAPI public runtime to TypeScript.",
+  "description": "Local Pulse backend — Hono on Bun. Serves /api/*, /mcp, /api/v1/*, SEO/static.",
   "private": true,
   "type": "module",
   "main": "./src/server.ts",

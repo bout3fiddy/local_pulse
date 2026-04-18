@@ -1,15 +1,15 @@
 ---
 owner: frontend
-last_verified: 2026-02-19
+last_verified: 2026-04-18
 ---
 
 # Frontend Context
 
 ## Architecture
 
-- Frontend combines a FastAPI JSON/API+SEO surface with a SolidJS SPA in `services/public-runtime`.
+- SolidJS SPA lives in `services/public-runtime/`. The unified JSON API, MCP, and SEO endpoints are served by the Hono-on-Bun backend in `services/backend/` inside the same Railway container.
 - Primary search API is `POST /api/events/search` using hybrid FTS + trigram query logic.
-- Event SEO/canonical handling is in `services/public-runtime/api/seo_routes.py` and services under `services/public-runtime/services/seo_*`.
+- Event SEO/canonical rendering lives in `services/backend/src/routes/seo/` + `services/backend/src/services/seo/`.
 
 ## High-signal guardrails
 

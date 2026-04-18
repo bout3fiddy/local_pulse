@@ -1,7 +1,6 @@
 /**
  * Event read-service — the stable surface WP-11 (MCP) and WP-12 (CLI)
- * import. Port of `src/local_pulse/backend/read_service.py` layered on
- * the TS search + detail modules.
+ * import, layered on the TS search + detail modules.
  *
  * Three entry points cover the full read surface:
  *   - `searchEvents`     — list + search (hybrid RRF + time / city filters).
@@ -179,9 +178,9 @@ export async function getEventDetail(args: {
   visual_test_mode?: boolean;
 }): Promise<EventDetail | null> {
   if (args.visual_test_mode) return buildMockEventDetail(args.poster_id);
-  // Non-UUID input is a 404, not a 500. Python used to let the DB cast
-  // fail; the TS pool bubbles that up as `PostgresError: invalid input
-  // syntax for type uuid` → unhandled 500. Short-circuit cleanly.
+  // Non-UUID input is a 404, not a 500. Without this guard the DB cast
+  // fails and postgres.js surfaces an unhandled 500 —
+  // short-circuit cleanly.
   if (!isUuid(args.poster_id)) return null;
 
   const { sql } = args;
@@ -218,8 +217,8 @@ export async function getEventDetail(args: {
   });
 }
 
-/** Batch detail fetch. Mirrors `database.py:get_events_batch` — at most
- *  10 ids per call, published-only rows (no owner path). */
+/** Batch detail fetch — at most 10 ids per call, published-only rows
+ *  (no owner path). */
 export async function getEventsBatch(args: {
   sql: Sql;
   poster_ids: readonly string[];
@@ -227,7 +226,7 @@ export async function getEventsBatch(args: {
 }): Promise<Record<string, EventDetail>> {
   if (args.poster_ids.length === 0) return {};
   // Drop non-UUID strings so Postgres' `= ANY($1::uuid[])` cast doesn't
-  // crash on garbage input — mirrors Python's "missing ids fall out".
+  // crash on garbage input — missing ids fall out silently.
   const ids = args.poster_ids.filter(isUuid).slice(0, 10);
   if (ids.length === 0) return {};
 
@@ -267,7 +266,7 @@ export async function getEventsBatch(args: {
   return result;
 }
 
-/** Slug-based detail lookup. Mirrors `database.py:get_event_by_slug`. */
+/** Slug-based detail lookup. */
 export async function getEventBySlug(args: {
   sql: Sql;
   city_slug: string | null;

@@ -1,11 +1,8 @@
 /**
- * Poster URL builder + poster_media row mapper.
- *
- * Thin re-export of `services/drafts/published-storage.ts::buildPublishedUrl`
- * (canonical home) + the poster_media row → `PosterMedia` mapper. WP-08
- * moved the URL helpers to a shared location so WP-07 / WP-09 share a
- * single implementation; this file keeps the `buildPosterUrl` name to
- * avoid touching every existing caller.
+ * Poster URL builder + poster_media row mapper. Thin re-export of
+ * `services/drafts/published-storage.ts::buildPublishedUrl` (canonical
+ * home) plus the poster_media row → `PosterMedia` mapper. Keeps the
+ * `buildPosterUrl` name so existing callers don't need to change.
  */
 
 import type { PosterMedia } from "@localpulse/api-contracts";

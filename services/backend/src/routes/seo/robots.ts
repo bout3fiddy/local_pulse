@@ -1,9 +1,7 @@
 /**
  * `/robots.txt` responder.
  *
- * Port of `seo_routes.py:robots_txt`. The body is byte-exact to Python
- * (trailing newline preserved); the sitemap URL is resolved from
- * `SITE_URL`.
+ * The sitemap URL is resolved from `SITE_URL`; trailing newline preserved.
  */
 
 import type { Hono } from "hono";

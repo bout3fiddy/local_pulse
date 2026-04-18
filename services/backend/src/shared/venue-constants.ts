@@ -1,5 +1,5 @@
 /**
- * Venue / Google Places constants. Port of `shared/venue_constants.py`.
+ * Venue / Google Places constants.
  */
 
 export const GOOGLE_PLACES_DEFAULT_TIMEOUT_SECONDS = 15.0;

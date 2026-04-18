@@ -1,8 +1,7 @@
 /**
  * Post-commit best-effort deletion of draft-bucket originals.
  *
- * Port of `publish_service.py::_cleanup_promoted_draft_originals`
- * (lines 538-580). Runs AFTER `sql.begin(...)` commits successfully:
+ * Runs AFTER `sql.begin(...)` commits successfully:
  *
  *   DB + posters-bucket are already consistent; a delete failure here
  *   is strictly a cleanup leak (not a publish failure). Log and move on.

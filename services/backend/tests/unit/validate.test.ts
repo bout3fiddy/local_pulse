@@ -1,7 +1,7 @@
 /**
  * Validation middleware tests.
  *
- * - Golden: a Zod failure produces a FastAPI-compatible 422 envelope.
+ * - Golden: a Zod failure produces the 422 error envelope.
  * - Shape: `detail[].loc` is prefixed with the source ('body'|'query'|'path').
  * - Success path attaches parsed data on `c.var.validatedBody`.
  */
@@ -13,16 +13,16 @@ import { z } from "zod";
 import {
   validateBody,
   validateQuery,
-  zodIssuesToFastApiDetail,
+  zodIssuesToValidationDetail,
 } from "../../src/middleware/validate";
 
-describe("zodIssuesToFastApiDetail", () => {
-  test("translates a missing-field issue to FastAPI shape", () => {
+describe("zodIssuesToValidationDetail", () => {
+  test("translates a missing-field issue to the 422 detail shape", () => {
     const schema = z.object({ name: z.string().min(1) });
     const parsed = schema.safeParse({ name: "" });
     expect(parsed.success).toBe(false);
     if (parsed.success) return;
-    const detail = zodIssuesToFastApiDetail(
+    const detail = zodIssuesToValidationDetail(
       parsed.error.issues,
       "body",
       { name: "" },
@@ -40,7 +40,7 @@ describe("zodIssuesToFastApiDetail", () => {
     });
     const parsed = schema.safeParse({ nested: { field: "oops" } });
     if (parsed.success) throw new Error("expected failure");
-    const detail = zodIssuesToFastApiDetail(
+    const detail = zodIssuesToValidationDetail(
       parsed.error.issues,
       "body",
       {},

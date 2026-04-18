@@ -1,6 +1,5 @@
 /**
- * Auth configuration routes. Port of
- * `src/local_pulse/public_runtime/api/auth_routes.py`.
+ * Auth configuration routes.
  *
  * Single endpoint, `GET /api/auth/config`, returning the provider +
  * bypass fields for frontend clients. No DB read.

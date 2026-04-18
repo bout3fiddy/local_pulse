@@ -46,10 +46,9 @@ export interface SearchBlobUpdatePlan {
  * Build the `search_blob = jsonb_set(jsonb_set(..., k1, v1), k2, v2, ...)`
  * fragment plus the new parameter list the caller should extend.
  *
- * The algorithm mirrors the Python inline implementation byte-for-byte:
- * a leading `COALESCE(search_blob, '{}'::jsonb)`, chained `jsonb_set`
- * calls (`(array, value)` pairs as `$N`/$N+1`), and a final
- * `full_text` op built from the merged in-memory blob.
+ * The algorithm uses a leading `COALESCE(search_blob, '{}'::jsonb)`,
+ * chained `jsonb_set` calls (`(array, value)` pairs as `$N`/`$N+1`),
+ * and a final `full_text` op built from the merged in-memory blob.
  */
 export function buildSearchBlobUpdate(
   args: BuildSearchBlobUpdateArgs,
@@ -69,8 +68,8 @@ export function buildSearchBlobUpdate(
   }
 
   const merged = applyPatches(args.currentBlob ?? {}, ops);
-  // `applyPatches` already rebuilds full_text — mirror Python's explicit
-  // final `full_text` JSON op so the UPDATE sets it alongside the rest.
+  // `applyPatches` already rebuilds full_text — add an explicit final
+  // `full_text` JSON op so the UPDATE sets it alongside the rest.
   const opsWithFullText: SearchBlobPatchOp[] = [
     ...ops,
     { key: "full_text", jsonValue: JSON.stringify(rebuildFullText(merged)) },

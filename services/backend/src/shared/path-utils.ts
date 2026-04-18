@@ -1,6 +1,6 @@
 /**
- * Path security utilities. Port of `shared/path_utils.py`.
- * Normalize storage keys to prevent path-traversal attacks (CWE-22).
+ * Path security utilities. Normalize storage keys to prevent
+ * path-traversal attacks (CWE-22).
  */
 
 import { posix } from "node:path";

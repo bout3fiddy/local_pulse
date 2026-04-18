@@ -1,15 +1,12 @@
 /**
- * `localpulse.events.get_detail` handler — sectioned detail with
- * bounded text payloads. Mirrors `events_get_detail_handler` and
- * `get_event_detail_payload`.
+ * `localpulse.events.get_detail` handler — sectioned detail with bounded
+ * text payloads.
  *
- * The `sections` argument filters which top-level slices are returned.
- * Supported sections mirror Python's constant list
- * (`event | poster | media | links`) — excess lengths are rejected with
+ * The `sections` argument filters which top-level slices are returned
+ * (`event | poster | media | links`). Excess lengths are rejected with
  * `-32602 invalid_params`.
  *
- * `result.content[0].text` is `"Event: {title}"` per the WP-11 stub
- * contract. WP-13 reconciles to the Python golden.
+ * `result.content[0].text` is `"Event: {title}"` per the MCP contract.
  */
 import { z } from "zod";
 
@@ -51,7 +48,7 @@ export async function handleEventDetail(
   const path = buildEventPathFromDetail(detail);
   const frontendUrl = toAbsoluteUrl(path, siteUrl);
 
-  // Stable ordering + de-duplication, mirroring Python's `dict.fromkeys`.
+  // Stable ordering + de-duplication (first-occurrence wins).
   const uniqueSections = Array.from(new Set(input.sections));
   const sectionsOut: Record<string, unknown> = {};
 

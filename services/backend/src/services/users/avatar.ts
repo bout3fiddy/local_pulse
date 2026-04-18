@@ -1,13 +1,12 @@
 /**
  * Avatar upload pipeline.
  *
- * Port of `public_runtime/services/avatar_service.py`. Contract:
+ * Contract:
  *   1. Validate size + magic bytes.
  *   2. Auto-orient + center-crop to square + resize 512×512 `cover`.
  *   3. Encode WebP (quality 85).
  *   4. PUT to R2 under `avatars/{user_id}/{yyyymmdd_hhmm}.webp`.
- *   5. Return `{ avatar_path, avatar_url }`, where `avatar_url` is a
- *      presigned GET URL (matches Python `create_signed_url` behavior).
+ *   5. Return `{ avatar_path, avatar_url }` with a presigned GET URL.
  *
  * The storage client is injected so unit tests can mock S3 without touching
  * the real AWS SDK and so WP-10 can later consolidate onto a shared R2 shim.
@@ -22,13 +21,13 @@ import {
   verifyImageContent,
 } from "../../shared/image-validator";
 
-/** Avatar size cap — 5 MB, matches `AVATAR_MAX_UPLOAD_BYTES` in Python. */
+/** Avatar size cap — 5 MB. */
 export const AVATAR_MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 /** Final side length in pixels. */
 export const AVATAR_DIMENSION = 512;
 
-/** WebP quality baseline (mirrors Python `AVATAR_QUALITY_MAX`). */
+/** WebP quality baseline. */
 export const AVATAR_WEBP_QUALITY = 85;
 
 /** Content-Type we write to R2. */
@@ -74,8 +73,8 @@ export interface UploadAvatarResult {
 }
 
 /**
- * Mirror Python `validate_avatar_upload`: reject empty + oversize before we
- * bother with validator / sharp.
+ * Reject empty + oversize payloads before running the image validator
+ * or handing bytes to `sharp`.
  */
 export function validateAvatarUpload(fileBytes: Uint8Array): void {
   if (fileBytes.byteLength === 0) {
@@ -100,8 +99,7 @@ export async function processAvatarUpload(
 
   try {
     // `rotate()` with no args applies EXIF orientation. `resize(..., cover)`
-    // is equivalent to Python's center-crop-to-square + resize(LANCZOS) for
-    // square output dimensions.
+    // center-crops to square before scaling.
     const content = await sharp(fileBytes)
       .rotate()
       .resize(AVATAR_DIMENSION, AVATAR_DIMENSION, {
@@ -130,8 +128,7 @@ function pad(n: number, width: number): string {
 }
 
 /**
- * Build the storage key `avatars/{user_id}/{yyyymmdd_hhmm}.webp` (mirrors
- * Python's layout — different extension because we moved to WebP).
+ * Build the storage key `avatars/{user_id}/{yyyymmdd_hhmm}.webp`.
  */
 export function buildAvatarKey(userId: string, now: Date): string {
   const settings = getSettings();

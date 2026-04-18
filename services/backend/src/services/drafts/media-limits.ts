@@ -1,9 +1,6 @@
 /**
  * Draft media limit enforcement.
  *
- * Port of `_check_draft_media_limits` in
- * `src/local_pulse/public_runtime/api/draft_routes.py`.
- *
  * Caps come from settings (`media.maxPosterMediaFiles`,
  * `media.maxPosterVideoFiles`). The route layer checks *before* the
  * upload proceeds and *again* inside the transaction so concurrent

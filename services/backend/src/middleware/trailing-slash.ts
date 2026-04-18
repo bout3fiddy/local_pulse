@@ -1,6 +1,5 @@
 /**
  * 301 redirect for paths that end with `/` (except the root `/`).
- * Matches FastAPI's default `redirect_slashes=True`.
  */
 
 import type { MiddlewareHandler } from "hono";

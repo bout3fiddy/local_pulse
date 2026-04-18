@@ -1,14 +1,10 @@
 /**
  * Raw SQL for user_profiles.
  *
- * Port of `public_runtime/repositories/profile_repository.py`. The upsert
- * mirrors Python's `_UNSET` sentinel so callers can distinguish:
+ * The upsert uses an `_UNSET` sentinel so callers can distinguish:
  *   - avatar omitted entirely (keep existing),
  *   - avatar explicitly null (clear it),
  *   - avatar set to a path (replace it).
- *
- * Query text is preserved (modulo parameter placeholders) so Python <=> TS
- * golden-row comparisons stay meaningful.
  */
 
 import type { PostgresClient } from "../pool";
@@ -43,8 +39,7 @@ export async function fetchProfile(
 }
 
 /**
- * Count likes for a user. Matches Python `LikeService.get_user_likes` when
- * only the `len()` is needed.
+ * Count likes for a user.
  */
 export async function countUserLikes(
   sql: PostgresClient,
@@ -84,8 +79,9 @@ export interface UpsertProfileArgs {
 }
 
 /**
- * UPSERT into `user_profiles`, mirroring Python's two query shapes: one
- * that touches `avatar_url` and one that preserves it. Returns the full row.
+ * UPSERT into `user_profiles`. Uses one of two query shapes depending on
+ * whether the caller wants to overwrite `avatar_url` or preserve it.
+ * Returns the full row.
  */
 export async function upsertProfile(
   sql: PostgresClient,

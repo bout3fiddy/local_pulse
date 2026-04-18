@@ -1,8 +1,7 @@
 /**
- * Auth-config payload builder. Port of
- * `src/local_pulse/shared/auth_config.py` + `public_runtime/config.get_auth_config_values`.
+ * Auth-config payload builder.
  *
- * Produces the byte-shape expected by `services/public-runtime/src/stores/auth.ts`:
+ * Produces the shape expected by `services/public-runtime/src/stores/auth.ts`:
  * - Always includes `provider` + `provider_config`.
  * - Adds bypass fields only when a bypass user is active.
  */
@@ -18,8 +17,7 @@ export interface AuthConfigValues {
 }
 
 /**
- * Build runtime auth-config values from settings. Mirrors
- * `auth_config_values_from_settings` in Python.
+ * Build runtime auth-config values from settings.
  */
 export function authConfigValuesFromSettings(): AuthConfigValues {
   const settings = getSettings();
@@ -35,7 +33,6 @@ export function authConfigValuesFromSettings(): AuthConfigValues {
 
 /**
  * Build the auth-config response payload for runtime clients.
- * Mirrors `build_auth_config_payload` in Python.
  */
 export function buildAuthConfigPayload(
   values: AuthConfigValues,

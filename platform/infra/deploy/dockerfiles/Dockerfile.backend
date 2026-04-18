@@ -1,12 +1,9 @@
 # Backend Service — Hono on Bun (TypeScript)
 #
-# Replaces Dockerfile.frontend (Python + FastAPI). Ships the same
-# frontend SPA assets plus the TS backend that ports every /api/*
-# route + /mcp + /api/v1/* from the Python public_runtime + ingestion
-# + mcp apps. Startup migrations use the same advisory lock key as
-# the Python runner (6468196066741523721n) against the shared
-# public.schema_migrations table, so frontend.Dockerfile and
-# backend.Dockerfile can migrate interchangeably.
+# Single image for the `frontend` Railway service: ships the SolidJS
+# SPA, the `/api/*`, `/mcp`, and `/api/v1/*` routes, and runs startup
+# migrations against `public.schema_migrations` using the advisory lock
+# key 6468196066741523721n.
 
 ARG BUN_IMAGE=oven/bun:1.3.5-debian
 

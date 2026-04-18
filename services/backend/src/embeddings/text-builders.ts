@@ -1,11 +1,10 @@
 /**
- * Embedding text builders. Port of the text-shaping rules used by
- * `src/local_pulse/shared/embedding_service.py:build_event_embedding_text`
- * and `build_event_identity_text`.
+ * Embedding text builders — shapes event fields into the text fed to the
+ * encoder (`build_event_embedding_text`, `build_event_identity_text`).
  *
- * The search path uses the raw query string as-is, but the read side of
- * this port exposes the same helpers so downstream callers (publish
- * pipeline reuse during WP-13 parity) share one source of truth.
+ * The search path uses the raw query string as-is; the read path uses
+ * these helpers so the publish pipeline and search share one source of
+ * truth.
  */
 
 const CONTEXT_SCALAR_KEYS = [

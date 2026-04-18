@@ -1,9 +1,9 @@
 /**
  * `/health` route.
  *
- * Port of `src/local_pulse/public_runtime/api/health_routes.py`. Accepts an
- * optional `getPool` accessor so the handler can probe the live database
- * when present and gracefully degrade when the pool is missing or broken.
+ * Accepts an optional `getPool` accessor so the handler can probe the live
+ * database when present and gracefully degrade when the pool is missing or
+ * broken.
  */
 
 import type { Hono } from "hono";
@@ -26,9 +26,8 @@ async function probeDatabase(sql: PostgresClient): Promise<string> {
 }
 
 /**
- * Register `GET /health` onto *app*. The handler mirrors the Python body
- * shape: `{ status, service, database }` where `status === "healthy"` iff
- * the pool probe succeeded.
+ * Register `GET /health` onto *app*. Returns `{ status, service, database }`
+ * where `status === "healthy"` iff the pool probe succeeded.
  */
 export function registerHealthRoutes(
   app: Hono<AppEnv>,

@@ -1,14 +1,13 @@
 /**
  * Ownership endpoints + shared middleware.
  *
- * Ports:
  *   - `GET /api/my-posters`            — list owner's published posters
  *   - `GET /api/poster/{id}/can-edit`  — `{ can_edit, reason }`
- *   - `GET /api/poster/{id}/status`    — enrichment status (polled by UI)
+ *   - `GET /api/poster/{id}/status`    — lifecycle status (polled by UI)
  *
  * Also exports `requirePosterOwner(c, posterId, userEmail)` — the 403
- * gate used by every other edit route. Returning the Python error body
- * unchanged keeps frontend error-toast parity.
+ * gate used by every other edit route. Error body shape is a frontend
+ * contract (toast message); do not change without coordinating with UI.
  */
 
 import type { Context, Hono } from "hono";
@@ -43,8 +42,8 @@ export type RequirePosterOwnerResult =
 
 /**
  * 403-gated lookup of the poster metadata row. Returns the row on
- * success so callers don't re-run the same SELECT. The helper is
- * email-compared case-insensitively; matches Python parity.
+ * success so callers don't re-run the same SELECT. Owner email
+ * comparison is case-insensitive.
  */
 export async function requirePosterOwner(
   c: Context<AppEnv>,

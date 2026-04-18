@@ -1,6 +1,5 @@
 /**
- * Venue autocomplete service. Port of
- * `src/local_pulse/public_runtime/services/venue_autocomplete_service.py`.
+ * Venue autocomplete service.
  *
  * Calls the Google Places client, normalizes each prediction to the
  * `{ name, address, label, place_id, google_maps_uri, provider }` shape,
@@ -40,7 +39,7 @@ function structuredText(
 
 /**
  * Extract `{ name, address }` from a prediction's structured_format /
- * text, mirroring `_normalize_prediction` in Python.
+ * text.
  */
 function normalizePrediction(prediction: AutocompletePlacePrediction): {
   readonly name: string;
@@ -71,7 +70,7 @@ function buildLabel(name: string, address: string): string {
 }
 
 /**
- * Build the Python-compatible suggestion list from Google Places predictions.
+ * Build the venue suggestion list from Google Places predictions.
  */
 export function buildVenueSuggestions(
   predictions: readonly AutocompletePlacePrediction[],

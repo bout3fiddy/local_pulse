@@ -2,20 +2,16 @@
  * EventDraftData — the canonical event JSON shape submitted to
  * `POST /api/drafts/{id}` (autosave) and `POST /api/drafts/{id}/publish`.
  *
- * SOURCE OF TRUTH (ported from):
- *   `src/local_pulse/ingestion/core/event_draft_data.py`
- *
- * All validators are faithful ports of the Pydantic field/model validators:
+ * Validators:
  *   - `DateRange` rejects `stop < start`.
  *   - Description paragraphs: strip, drop empties, enforce per-paragraph cap.
  *   - Performers: trim, drop empties, case-insensitive dedupe.
  *   - `event_type`: trim + lowercase, `""` → null.
- *   - Top-level `.strict()` ensures unknown fields are rejected (Pydantic
- *     `extra="forbid"`).
+ *   - Top-level `.strict()` ensures unknown fields are rejected.
  */
 import { z } from "zod";
 
-// --- Limits (match `event_draft_data.py`) -----------------------------------
+// --- Limits -----------------------------------------------------------------
 export const MAX_TITLE_LENGTH = 200;
 export const MAX_VENUE_NAME_LENGTH = 200;
 export const MAX_VENUE_CITY_LENGTH = 100;
@@ -43,11 +39,10 @@ export const EMBED_PLATFORMS = ["spotify", "soundcloud", "youtube"] as const;
 export type EmbedPlatform = (typeof EMBED_PLATFORMS)[number];
 
 // --- DateRange --------------------------------------------------------------
-// NOTE: The Pydantic model accepts any ISO-8601 datetime (with or without
-// offset) because Python's `datetime` parser is permissive. We keep the same
-// leniency here (string, not DateTimeAmsterdam) so historical drafts that
-// lack offsets continue to validate; the stricter `DateTimeAmsterdam` is
-// used on outbound event responses where we control the emission.
+// NOTE: Accepts any ISO-8601 datetime (with or without offset) so historical
+// drafts that lack offsets continue to validate; the stricter
+// `DateTimeAmsterdam` is used on outbound event responses where we control
+// the emission.
 
 export const DateRangeSchema = z
   .object({
@@ -72,9 +67,7 @@ export const DateRangeSchema = z
 export type DateRange = z.infer<typeof DateRangeSchema>;
 
 // --- Pricing ----------------------------------------------------------------
-// `free` is optional on the wire (backend defaults to false when absent);
-// keeping it optional in the TS type mirrors the pre-port `EventPricing`
-// interface that the Publish form relies on.
+// `free` is optional on the wire (backend defaults to false when absent).
 export const DraftPricingSchema = z
   .object({
     free: z.boolean().optional(),
@@ -96,9 +89,8 @@ export const EmbedUrlSchema = z
 export type EmbedUrl = z.infer<typeof EmbedUrlSchema>;
 
 // --- EntityLink -------------------------------------------------------------
-// We keep this as a plain `{type, url}` shape (no transform pipe). Pydantic
-// runs `str_strip_whitespace=True` server-side when it receives the request;
-// the wire contract itself is still `{type: string, url: string}`.
+// Plain `{type, url}` shape. The backend strips whitespace on the server side;
+// the wire contract itself is `{type: string, url: string}`.
 export const EntityLinkSchema = z
   .object({
     type: z.string().min(1).max(MAX_ENTITY_LINK_TYPE_LENGTH),
@@ -128,8 +120,7 @@ export type EventEntityDraft = EntityDraft;
 // Length/count constraints are enforced here; the trim + normalize + dedupe
 // transforms live on `normalizeEventDraftData()` below (run by the CLI
 // `drafts create` flow and by the backend on publish). Keeping the schema
-// transform-free keeps the inferred TS type straightforward and compatible
-// with the frontend form types that existed before the port.
+// transform-free keeps the inferred TS type straightforward.
 export const EventDraftDataSchema = z
   .object({
     title: z.string().min(1).max(MAX_TITLE_LENGTH),
@@ -161,7 +152,7 @@ export const EventDraftDataSchema = z
 export type EventDraftData = z.infer<typeof EventDraftDataSchema>;
 
 /**
- * Apply the same normalizers the Pydantic model runs server-side:
+ * Apply server-side normalizers:
  *   - event_type → trim + lowercase, `""` → null
  *   - description_paragraphs → trim + drop empties
  *   - performers → trim + drop empties + case-insensitive dedupe

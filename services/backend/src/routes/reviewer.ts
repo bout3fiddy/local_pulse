@@ -1,6 +1,5 @@
 /**
- * Reviewer feedback routes. Port of
- * `src/local_pulse/public_runtime/api/reviewer_routes.py`.
+ * Reviewer feedback routes.
  *
  * - `authRequired` everywhere.
  * - `GET /api/reviewer/status` returns `{ is_reviewer }` without raising

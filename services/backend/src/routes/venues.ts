@@ -1,13 +1,12 @@
 /**
- * Venue autocomplete routes. Port of
- * `src/local_pulse/public_runtime/api/venue_routes.py`.
+ * Venue autocomplete routes.
  *
  * - `authRequired` (Bearer JWT or CLI token).
  * - Validates `?query=` length via Zod.
- * - Under the VENUE_AUTOCOMPLETE_MIN_QUERY_LENGTH threshold returns
- *   `{ suggestions: [] }` without hitting Google, matching Python.
+ * - Under `VENUE_AUTOCOMPLETE_MIN_QUERY_LENGTH` returns `{ suggestions: [] }`
+ *   without hitting Google.
  * - Google Places failures surface as `{ detail: "Failed to fetch venue
- *   suggestions" }` with HTTP 500 — mirrors the Python `HTTPException`.
+ *   suggestions" }` with HTTP 500.
  */
 
 import type { Hono } from "hono";

@@ -1,13 +1,9 @@
 /**
- * EventDetail — response shape for `/api/events/{poster_id}`. Mirrors:
- *   - `src/local_pulse/public_runtime/models.py:{Event, Poster, EventDetail, Entity}`
- *   - `src/local_pulse/public_runtime/serializers/event_detail.py`
- *   - `services/public-runtime/src/types/event.ts:{Event, Poster, EventDetail}`.
+ * EventDetail — response shape for `/api/events/{poster_id}`.
  *
- * Every field with a Python `= None` default is `.nullable()` (always
- * emitted, but nullable) rather than `.nullable().optional()`. This
- * keeps the inferred TS type compatible with the pre-port interfaces,
- * which never carried `| undefined` on these fields.
+ * Every nullable field is `.nullable()` (always emitted, but nullable)
+ * rather than `.nullable().optional()`, keeping the inferred TS type
+ * free of `| undefined` on those fields.
  */
 import { z } from "zod";
 

@@ -2,7 +2,7 @@
  * CLI info response — `GET /api/cli/info`.
  *
  * NOTE: WP-01 removed the `ingest_directives_version` field — do not
- * reintroduce it. Keep this schema aligned with `cli_read_routes.py`.
+ * reintroduce it.
  */
 import { z } from "zod";
 

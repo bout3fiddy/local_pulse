@@ -1,13 +1,12 @@
 /**
  * Canonical event page routes.
  *
- * Ports `seo_routes.py:seo_event_detail_with[out]_city`. Renders the
- * SPA shell with event-specific `<title>`, `<meta>`, OG, Twitter, and
- * JSON-LD tags stitched in before `</head>`. Trailing-slash variants
- * are mounted explicitly to match FastAPI; the global trailing-slash
- * middleware would 301 them to the bare path, but Python's behavior
- * is to accept both and 308-redirect to the canonical path (with or
- * without city) when the requested URL doesn't match.
+ * Renders the SPA shell with event-specific `<title>`, `<meta>`, OG,
+ * Twitter, and JSON-LD tags stitched in before `</head>`. Trailing-slash
+ * variants are mounted explicitly; the global trailing-slash middleware
+ * would 301 them to the bare path, but the handler 308-redirects to the
+ * canonical path (with or without city) when the requested URL doesn't
+ * match.
  */
 
 import type { Context, Hono } from "hono";

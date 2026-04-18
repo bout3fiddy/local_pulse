@@ -3,15 +3,11 @@
  * cursor pagination. Extracted from `events.ts` to keep per-module LOC
  * under the repo's 500-line guardrail.
  *
- * The compact card shape is a 1:1 port of
- * `src/local_pulse/backend/read_service.py::compact_event_card`, with two
- * pragmatic notes:
+ * The compact card shape has two pragmatic notes:
  *
  *   - `location` — EventSummary doesn't surface the raw `venue_address`
- *     from search_blob; Python's `event.location` isn't a real attribute
- *     either (EventSummary is Pydantic with extra=ignore), so emit null.
- *   - `genres`  — the Python handler emits `event.genres` which isn't on
- *     EventSummary; `tags` is the closest compatible source, so we map
+ *     from search_blob; emit null.
+ *   - `genres`  — `tags` is the closest compatible source, so we map
  *     tags → genres. CLI consumer's `SearchEventCard.genres` is
  *     `string[] | null`, so callers can't distinguish the two origins.
  */

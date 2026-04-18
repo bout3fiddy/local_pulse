@@ -1,7 +1,6 @@
 /**
- * SQL for the edit surface. Port of the inline `conn.execute` + `fetchrow`
- * calls inside `edit_routes.py`. SQL strings are byte-equal to the Python
- * counterparts to keep query plans stable.
+ * SQL for the edit surface. Query strings are kept stable to preserve
+ * query plans.
  */
 
 import type { Sql, TransactionSql } from "postgres";

@@ -1,7 +1,7 @@
 /**
- * Shared authentication / state error messages. Port of
- * `shared/error_messages.py`. Route handlers should import these instead of
- * hard-coding strings to keep error bodies consistent across domains.
+ * Shared authentication / state error messages. Route handlers should import
+ * these instead of hard-coding strings to keep error bodies consistent across
+ * domains.
  */
 
 export const AuthErrorMessages = {

@@ -1,11 +1,6 @@
 /**
  * Draft row serializer.
  *
- * Port of `_serialize_draft_row_with_primary_media` + `serialize_draft_row`
- * + `_serialize_draft_media_row` from
- * `src/local_pulse/public_runtime/services/draft_service.py`
- * and `api/draft_routes.py`.
- *
  * Responsibilities:
  *   - Parse JSONB columns (`urls`, `metadata`, `event_data`) defensively
  *     — historical rows may carry strings that slipped past the JSONB
@@ -25,7 +20,7 @@ import type { DraftMediaSignedUrlDeps } from "./signed-url";
 import { buildSignedMediaUrlPair } from "./signed-url";
 
 // ---------------------------------------------------------------------------
-// JSON-field normalization — byte-compatible with the Python helpers.
+// JSON-field normalization
 // ---------------------------------------------------------------------------
 
 function parseJsonField(raw: unknown, fieldName: string, draftId: string | null): unknown {

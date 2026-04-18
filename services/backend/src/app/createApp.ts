@@ -1,7 +1,7 @@
 /**
  * Hono app factory.
  *
- * Middleware order (mirrors `public_runtime/main.py:145-269`):
+ * Middleware order:
  *   Sentry → GZip → CORS → canonical-host → security-headers → trailing-slash
  *   → (route mounting)
  *

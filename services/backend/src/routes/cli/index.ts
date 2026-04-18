@@ -17,9 +17,8 @@ export function registerCliRoutes(app: Hono<AppEnv>): Hono<AppEnv> {
   registerCliInfoRoute(app);
   // Drafts: the CLI hits /api/drafts/* (same surface as the webapp),
   // authenticated via CLI token. The shared `authRequired` middleware
-  // dispatches on token prefix, so `registerDraftRoutes` (WP-08) covers
-  // both the webapp and the CLI. No /api/cli/drafts aliases needed —
-  // Python never had them either.
+  // dispatches on token prefix, so `registerDraftRoutes` covers both
+  // the webapp and the CLI. No /api/cli/drafts aliases are needed.
   registerCliEventRoutes(app);
   registerCliTokenRoutes(app);
   return app;

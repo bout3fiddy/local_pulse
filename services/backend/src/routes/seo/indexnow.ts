@@ -1,11 +1,10 @@
 /**
  * IndexNow key-file route.
  *
- * Port of `seo_routes.py:indexnow_key_file`. The route path is derived
- * from `INDEXNOW_KEY_PATH` (defaults to `/indexnow-key.txt`); the body
- * is the configured `INDEXNOW_KEY` followed by a newline. When no key
- * is configured the route still mounts but returns 404 so local dev
- * and tests don't leak a dummy key.
+ * The route path is derived from `INDEXNOW_KEY_PATH` (defaults to
+ * `/indexnow-key.txt`); the body is the configured `INDEXNOW_KEY` followed
+ * by a newline. When no key is configured the route still mounts but
+ * returns 404 so local dev and tests don't leak a dummy key.
  */
 
 import type { Hono } from "hono";

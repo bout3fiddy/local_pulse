@@ -1,6 +1,5 @@
 /**
- * Time-intent helpers — port of
- * `src/local_pulse/public_runtime/utils/time_window.py`.
+ * Time-intent helpers.
  *
  * `today`    → `[local_midnight, local_midnight + 24h)` in UTC.
  * `weekend`  → `[Saturday 00:00 local, Monday 00:00 local)` in UTC.
@@ -121,8 +120,8 @@ export function computeTimeWindow(
 ): TimeWindow {
   if (intent === "upcoming") {
     // `upcoming` is represented as "start=now, end=unbounded" in the
-    // repository layer; callers shouldn't hit this branch, but mirror the
-    // Python behavior rather than throwing.
+    // repository layer; callers shouldn't hit this branch, but we emit
+    // a sentinel far-future window rather than throw.
     const now = opts.nowUtc ?? new Date();
     // End is a far-future sentinel — the SQL side treats nulls, so callers
     // should filter this branch out before calling here.

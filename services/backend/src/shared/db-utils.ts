@@ -1,5 +1,5 @@
 /**
- * Database utility helpers. Port of `shared/db_utils.py`.
+ * Database utility helpers.
  */
 
 function maskUrl(url: string): string {

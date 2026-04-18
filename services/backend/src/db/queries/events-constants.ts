@@ -1,10 +1,7 @@
 /**
- * Frontend repository constants. Port of
- * `src/local_pulse/public_runtime/constants.py`.
- *
- * These knobs are baked into the RRF SQL at build time — change them in
- * lockstep with the Python constants or the hybrid-search scoring will
- * drift.
+ * Event repository constants baked into the RRF SQL at build time.
+ * Keep in sync with `constants.ts` so hybrid-search scoring stays
+ * consistent.
  */
 
 export const CONFIDENCE_THRESHOLD = 0.7;

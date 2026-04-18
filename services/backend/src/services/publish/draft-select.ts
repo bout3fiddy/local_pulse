@@ -1,9 +1,7 @@
 /**
- * `SELECT ... FOR UPDATE` helpers — port of
- * `publish_service.py::_load_locked_draft`.
- *
- * The row lock is what makes publish atomic w.r.t. concurrent edits +
- * concurrent publishes of the same draft. Callers must pass a
+ * `SELECT ... FOR UPDATE` helpers for loading a locked draft during
+ * publish. The row lock is what makes publish atomic w.r.t. concurrent
+ * edits + concurrent publishes of the same draft. Callers must pass a
  * `TransactionSql` obtained from the enclosing `sql.begin(...)` block.
  */
 

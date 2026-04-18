@@ -2,7 +2,7 @@
  * Entity CRUD — `POST/PATCH/DELETE /api/events/{poster_id}/entities/*`.
  *
  * Shapes mirror `services/public-runtime/src/lib/api/events.ts` entity
- * helpers and the Python side of the entity routes.
+ * helpers.
  *
  * GUARDRAIL: `entity_type` is free-form — DO NOT add an enum or
  * normalization allowlist here. Entity vocabulary is strictly free-form

@@ -1,8 +1,6 @@
 /**
  * Published-poster storage URL helpers — canonical home (WP-08).
  *
- * Port of `src/local_pulse/shared/published_storage.py`.
- *
  * The public-runtime poster read path (WP-07) and the publish pipeline
  * (WP-09/10) both need to resolve stored poster paths into a public CDN
  * URL (or a local `/api/posters/<key>` fallback). Historically the helper
@@ -15,9 +13,6 @@
  *   - `isPublishedObject`       → http(s) URL → bool (allowlist check)
  *   - `normalizePublicBaseUrl`  → tidy a configured base URL
  *   - `allowedPublicBaseUrls`   → dedup + normalize settings values
- *
- * Keep the return shapes byte-identical to the Python surface so
- * Python/TS shadow diffs stay clean.
  */
 
 import { getSettings } from "../../config/env";

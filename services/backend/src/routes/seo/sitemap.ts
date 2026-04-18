@@ -1,9 +1,8 @@
 /**
  * `/sitemap.xml` route.
  *
- * Port of `seo_routes.py:sitemap_xml`. Builds `<urlset>` XML byte-equal
- * to Python — `<loc>` is HTML-escaped, `<lastmod>` is ISO 8601 with `Z`
- * suffix (`2026-04-16T12:00:00Z` not `+00:00`).
+ * Builds `<urlset>` XML: `<loc>` is HTML-escaped, `<lastmod>` is ISO 8601
+ * with `Z` suffix (`2026-04-16T12:00:00Z`).
  */
 
 import type { Hono } from "hono";
@@ -33,9 +32,8 @@ export interface SitemapEntry {
 
 function formatLastmod(value: Date | null): string | null {
   if (value === null) return null;
-  // `toISOString()` already returns `YYYY-MM-DDTHH:MM:SS.sssZ`. Python
-  // omits milliseconds via `isoformat().replace("+00:00", "Z")`. Match
-  // that formatting to keep bytes identical.
+  // `toISOString()` returns `YYYY-MM-DDTHH:MM:SS.sssZ`; strip
+  // milliseconds so sitemap output stays stable byte-for-byte.
   const iso = value.toISOString();
   return iso.replace(/\.\d{3}Z$/, "Z");
 }

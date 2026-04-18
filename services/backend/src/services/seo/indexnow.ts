@@ -1,9 +1,8 @@
 /**
  * IndexNow key-path helpers.
  *
- * Narrow port of `src/local_pulse/public_runtime/services/indexnow_service.py`:
- * we keep the key and key-path resolvers so the verification file endpoint
- * can still respond, but drop the submission/retry code (deleted in WP-01).
+ * Exposes only the key and key-path resolvers so the verification file
+ * endpoint can respond; the submission/retry code was deleted in WP-01.
  */
 
 const INDEXNOW_DEFAULT_KEY_PATH = "/indexnow-key.txt";
@@ -14,7 +13,7 @@ export function getIndexNowKey(): string | null {
   return raw.length > 0 ? raw : null;
 }
 
-/** Return the key-file path (ensuring a leading slash), matching Python. */
+/** Return the key-file path (ensuring a leading slash). */
 export function getIndexNowKeyPath(): string {
   const configured = (process.env.INDEXNOW_KEY_PATH ?? "").trim();
   if (!configured) return INDEXNOW_DEFAULT_KEY_PATH;

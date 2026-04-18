@@ -1,11 +1,8 @@
 /**
- * Event query SQL. Port of
- * `src/local_pulse/public_runtime/repositories/event_query_repository.py`.
+ * Event query SQL.
  *
- * Every SQL string here is **verbatim** against its Python counterpart —
- * same CTE names, same alias names, same column order. Refactors are a
- * non-goal: identical SQL keeps query plans (and shadow-traffic diffs)
- * honest.
+ * CTE names, alias names, and column order are kept stable so query plans
+ * remain consistent. Refactors are a non-goal.
  *
  * Postgres.js uses `sql.unsafe` for statements built with parameter
  * placeholders. We keep the placeholder set identical to the asyncpg
@@ -17,8 +14,7 @@ import type { Sql } from "postgres";
 import { TEXT_SEARCH_CONFIG, TRGM_SIMILARITY_LIMIT } from "./events-constants";
 
 // Column lists shared across `fetch_event_rows`, `fetch_search_rows`,
-// poster detail, and batch queries. Keep the formatting identical to
-// the Python source so visual diffs stay noise-free.
+// poster detail, and batch queries.
 export const EVENT_RESULT_SELECT_COLUMNS = `
     p.poster_id,
     p.file_path,
@@ -158,7 +154,7 @@ LIMIT $9
 OFFSET $10
 `;
 
-// RRF hybrid-search SQL — verbatim from `event_query_repository.py`.
+// RRF hybrid-search SQL.
 function buildSearchRowsQuery(): string {
   const lateral = buildEventDatesLateralSql({
     windowStartParam: 8,
@@ -312,8 +308,7 @@ LIMIT $3
 `;
 }
 
-// Literal constants baked into SQL (mirrors Python). Must stay in sync
-// with `events-constants.ts`.
+// Literal constants baked into SQL. Must stay in sync with `events-constants.ts`.
 const VEC_SIMILARITY_THRESHOLD_LITERAL = "0.25";
 const RRF_K_LITERAL = "60";
 
@@ -410,10 +405,8 @@ export const FETCH_BY_POSTER_PREFIX_QUERY = `
     LIMIT 1
 `;
 
-// Poster-media rows — select list mirrors `shared/poster_media_columns.py`.
-// Shared select builder in the WP-03 scaffold groups queries per-module.
-// Keep that convention: we re-export the SELECT column list here rather
-// than duplicating the string.
+// Poster-media rows — re-export the shared SELECT column list rather than
+// duplicating the string.
 export { POSTER_MEDIA_SELECT_COLUMNS } from "../../shared/poster-media-columns";
 
 // --- Execution helpers ------------------------------------------------

@@ -1,8 +1,7 @@
 /**
- * Draft → posters media re-parent path. Port of
- * `publish_service.py::_reparent_media` + `_promote_draft_media_objects`.
+ * Draft → posters media re-parent path.
  *
- * Semantics preserved byte-for-byte:
+ * Semantics:
  *   - Media rows are ordered `is_primary DESC, sort_order ASC,
  *     created_at ASC` at the SELECT layer (see `draft-select.ts`).
  *   - The drafts-bucket originals are server-side-copied into the
@@ -15,8 +14,8 @@
  *   - Copy is a no-op when buckets are missing / equal or when the
  *     storage backend does not expose `copyObject` (local dev without
  *     R2). In that case the INSERT still fires but `promotedKeys` stays
- *     empty — the draft-originals stay put; cleanup helper mirrors the
- *     guard so we never delete the only copy.
+ *     empty — the draft-originals stay put; the cleanup helper is guarded
+ *     the same way so we never delete the only copy.
  */
 
 import type { TransactionSql } from "postgres";

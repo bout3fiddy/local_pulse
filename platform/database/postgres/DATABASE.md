@@ -18,7 +18,7 @@
 
 ## Overview
 
-Local Pulse uses **PostgreSQL** as its database. Production currently runs on Railway Postgres, and local development uses the repo's Docker-backed Postgres stack. The system processes event posters through an AI pipeline that extracts event information.
+Local Pulse uses **PostgreSQL** as its database. Production currently runs on Railway Postgres, and local development uses the repo's Docker-backed Postgres stack.
 
 ### Architecture
 
@@ -27,18 +27,25 @@ Local Pulse uses **PostgreSQL** as its database. Production currently runs on Ra
 │                         LOCAL PULSE                                  │
 ├─────────────────────────────────────────────────────────────────────┤
 │                                                                      │
-│   ┌──────────────┐    ┌──────────────┐    ┌──────────────┐         │
-│   │  INGESTION   │───▶│  ENRICHMENT  │───▶│   FRONTEND   │         │
-│   │   Service    │    │   Service    │    │   Service    │         │
-│   └──────────────┘    └──────────────┘    └──────────────┘         │
-│          │                   │                   │                  │
-│          ▼                   ▼                   ▼                  │
+│   ┌─────────────────┐      ┌─────────────────┐                     │
+│   │  localpulse CLI │─────▶│   frontend svc  │                     │
+│   │  / SPA draft UI │      │ (Hono + Bun API │                     │
+│   └─────────────────┘      │  + SolidJS SPA) │                     │
+│                             └────────┬────────┘                     │
+│                                      │                              │
+│                                      ▼                              │
 │   ┌─────────────────────────────────────────────────────┐          │
-│   │                    SUPABASE                          │          │
+│   │                  Railway Postgres                    │          │
 │   │  ┌─────────┐ ┌────────┐ ┌──────────┐ ┌───────────┐ │          │
-│   │  │ posters │ │ events │ │ entities │ │  storage  │ │          │
+│   │  │ posters │ │ events │ │ entities │ │poster_media│ │          │
 │   │  └─────────┘ └────────┘ └──────────┘ └───────────┘ │          │
 │   └─────────────────────────────────────────────────────┘          │
+│                                      │                              │
+│                                      ▼                              │
+│                             ┌─────────────────┐                     │
+│                             │ Cloudflare R2   │                     │
+│                             │ poster media    │                     │
+│                             └─────────────────┘                     │
 │                                                                      │
 └─────────────────────────────────────────────────────────────────────┘
 ```
@@ -47,58 +54,48 @@ Local Pulse uses **PostgreSQL** as its database. Production currently runs on Ra
 
 | Service | Location | Purpose | Database Access |
 |---------|----------|---------|-----------------|
-| **Ingestion** | `apps/ingestion/` | Receives poster uploads, validates images | WRITE: posters |
-| **Enrichment** | `services/enrichment-worker/` | AI processing, entity extraction | READ/WRITE: all core tables |
-| **Frontend** | `services/public-runtime/` | Web app, user interactions | READ: most tables, WRITE: user data |
+| **Frontend** | `services/public-runtime/` + `services/backend/` | SPA + API + publish pipeline + MCP | READ/WRITE: all tables |
+| **pg-backup** | `platform/infra/deploy/dockerfiles/Dockerfile.pgbackup` | Nightly pg_dump to R2 | READ: pg_dump |
 
 ---
 
 ## Data Flow
 
 ```
-USER UPLOADS POSTER IMAGE
+USER / CLI POSTS EVENT JSON + POSTER
          │
          ▼
 ┌─────────────────────────────────────────────────────────────┐
-│ 1. INGESTION                                                 │
-│    - Image saved to storage bucket "posters"                │
-│    - Row created in `posters` table (status: pending)       │
-│    - Written by: apps/ingestion/core/combined_processor.py  │
+│ 1. CREATE DRAFT                                              │
+│    - POST /api/drafts with structured event JSON             │
+│    - Row created in `poster_drafts` (status: uploading)      │
 └─────────────────────────────────────────────────────────────┘
          │
          ▼
 ┌─────────────────────────────────────────────────────────────┐
-│ 2. PRE-ENRICHMENT (Vision AI)                               │
-│    - AI analyzes poster image                               │
-│    - Results saved to `vision_analysis` table               │
-│    - Written by: services/enrichment-worker/pre_enrichment.py          │
+│ 2. ATTACH MEDIA                                              │
+│    - POST /api/drafts/:id/media                              │
+│    - Poster + media uploaded to R2, rows in                  │
+│      `poster_draft_media`                                    │
 └─────────────────────────────────────────────────────────────┘
          │
          ▼
 ┌─────────────────────────────────────────────────────────────┐
-│ 3. DEEP ENRICHMENT                                          │
-│    - Entities extracted → `entities` table                  │
-│    - Events extracted → `events` table                      │
-│    - External APIs called (Spotify, Google Places, etc.)    │
-│    - Written by: services/enrichment-worker/deep_enrichment.py         │
+│ 3. PUBLISH (synchronous)                                     │
+│    - POST /api/drafts/:id/publish                            │
+│    - PublishService: metadata-first dedupe →                 │
+│      INSERT into `posters`, `events`, `entities`,            │
+│      `poster_media`, `search_blob`                           │
+│    - Written by: services/backend/src/services/publish/      │
 └─────────────────────────────────────────────────────────────┘
          │
          ▼
 ┌─────────────────────────────────────────────────────────────┐
-│ 4. COPYWRITING                                              │
-│    - Event copy generated (structured + markdown)           │
-│    - `posters.compiled_pulse_script` updated (archive)      │
-│    - `posters.search_blob` updated for search               │
-│    - Written by: src/local_pulse/pipeline/enrichment/copywriter/copywriter_agent.py │
-└─────────────────────────────────────────────────────────────┘
-         │
-         ▼
-┌─────────────────────────────────────────────────────────────┐
-│ 5. FRONTEND DISPLAYS                                        │
-│    - Reads from posters, events, entities                   │
-│    - User can like events → `event_likes`                   │
-│    - User can save drafts → `poster_drafts`                 │
-│    - Read by: services/public-runtime/database.py                     │
+│ 4. FRONTEND DISPLAYS                                         │
+│    - Reads from posters, events, entities, poster_media      │
+│    - User can like events → `event_likes`                    │
+│    - User can save drafts → `poster_drafts`                  │
+│    - Read by: services/backend/src/routes/ + services/       │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -110,15 +107,14 @@ USER UPLOADS POSTER IMAGE
 
 | Table | Purpose | Written By | Read By |
 |-------|---------|------------|---------|
-| `posters` | Main poster records | ingestion, enrichment | all services |
-| `events` | Extracted event data | enrichment | frontend |
-| `entities` | Artists, venues, promoters | enrichment | frontend |
-| `vision_analysis` | AI vision results | enrichment | frontend |
-| `poster_drafts` | User upload drafts | frontend | frontend |
-| `event_likes` | User saved events | frontend | frontend |
-| `user_profiles` | User accounts | frontend | frontend |
-| `entity_cache` | Cached entity lookups | enrichment | enrichment |
-| `event_types_registry` | Event type definitions | enrichment | enrichment |
+| `posters` | Main poster records | publish path | read surface |
+| `events` | Event rows | publish path, edit path | read surface |
+| `entities` | Artists, venues, promoters | publish path, edit path | read surface |
+| `poster_media` | Poster images + video media | publish path | read surface |
+| `poster_drafts` | User upload drafts | draft CRUD | draft CRUD + publish |
+| `event_likes` | User saved events | likes path | profile, detail |
+| `user_profiles` | User accounts | profile path | most routes |
+| `mcp_api_tokens` | CLI / MCP token hashes | CLI-token admin | auth middleware |
 
 **Notes:**
 - Artist/illustrator attribution is not stored in a dedicated table.
@@ -148,14 +144,11 @@ user_profiles (id)
 > **The main table.** Every uploaded poster has one row here.
 
 **Written by:**
-- `apps/ingestion/core/combined_processor.py` - Creates initial record
-- `services/enrichment-worker/pre_enrichment.py` - Updates vision status
-- `services/enrichment-worker/deep_enrichment.py` - Updates enrichment status
-- `src/local_pulse/pipeline/enrichment/copywriter/copywriter_agent.py` - Writes compiled_pulse_script, search_blob
+- `services/backend/src/services/publish/` — creates the poster + event rows at publish time, including `search_blob`.
+- `services/backend/src/routes/edit/` — updates ticketing_url + chained `jsonb_set` on `search_blob` via PATCH.
 
 **Read by:**
-- `services/public-runtime/database.py` - Main queries for display
-- All enrichment services
+- `services/backend/src/services/events/` + `src/routes/events.ts` — public read surface.
 
 **Columns:**
 
@@ -195,12 +188,9 @@ user_profiles (id)
 > **Extracted event data.** One poster can have multiple events (recurring, multi-day).
 
 **Written by:**
-- `services/enrichment-worker/repositories/event_repository.py`
-- `services/enrichment-worker/services/vision_storage.py`
 
 **Read by:**
-- `services/public-runtime/database.py`
-- `services/public-runtime/repositories/event_repository.py`
+- `services/backend/src/` — backend TS handlers
 
 **Columns:**
 
@@ -231,13 +221,9 @@ user_profiles (id)
 > **Extracted entities.** Artists, venues, promoters, etc.
 
 **Written by:**
-- `services/enrichment-worker/services/vision_storage.py`
-- `services/enrichment-worker/deep_enrichment.py`
-- `services/enrichment-worker/services/entity_validator.py`
 
 **Read by:**
-- `services/public-runtime/repositories/performer_repository.py`
-- `services/public-runtime/database.py`
+- `services/backend/src/` — backend TS handlers
 
 **Columns:**
 
@@ -270,12 +256,8 @@ user_profiles (id)
 > **AI vision results.** Raw output from GPT-4 Vision analysis.
 
 **Written by:**
-- `services/enrichment-worker/services/vision_storage.py`
-- `services/enrichment-worker/pre_enrichment.py`
 
 **Read by:**
-- `src/local_pulse/pipeline/enrichment/copywriter/copywriter_agent.py`
-- `services/public-runtime/api/edit_routes.py`
 
 **Columns:**
 
@@ -332,10 +314,10 @@ user_profiles (id)
 > **User saved events.** Tracks which events users have liked/saved.
 
 **Written by:**
-- `services/public-runtime/database.py`
+- `services/backend/src/` — backend TS handlers
 
 **Read by:**
-- `services/public-runtime/database.py`
+- `services/backend/src/` — backend TS handlers
 
 **Columns:**
 
@@ -353,10 +335,10 @@ user_profiles (id)
 > **User accounts.** Extended profile data for authenticated users.
 
 **Written by:**
-- `services/public-runtime/database.py`
+- `services/backend/src/` — backend TS handlers
 
 **Read by:**
-- `services/public-runtime/database.py`
+- `services/backend/src/` — backend TS handlers
 
 **Columns:**
 
@@ -404,10 +386,8 @@ Historical migrations remain in `platform/database/postgres/migrations/` for che
 > **Entity lookup cache.** Avoids re-fetching known entities.
 
 **Written by:**
-- `services/enrichment-worker/services/entity_cache.py`
 
 **Read by:**
-- `services/enrichment-worker/services/entity_cache.py`
 
 **Columns:**
 
@@ -431,7 +411,6 @@ Historical migrations remain in `platform/database/postgres/migrations/` for che
 > **Event type definitions.** Registry of event categories.
 
 **Written by:**
-- `services/enrichment-worker/services/vision_storage.py`
 
 **Columns:**
 
@@ -565,11 +544,11 @@ When a poster is deleted, these are automatically deleted:
 - The `vision_analysis` record
 - All `event_likes` for that poster
 
-### Cleanup Scripts
+### Cleanup
 
-- `scripts/db/cleanup_past_events.py` - Remove old events
-- `scripts/db/delete_event_by_slug.py` - Delete specific event
-- `scripts/db/clean_database.py` - Full cleanup (development only)
+Past events can be deleted via `DELETE /api/poster/{id}` through the backend
+edit surface (`services/backend/src/routes/edit/delete.ts`). There are no
+repo-local cleanup scripts — use the API or direct SQL against Postgres-DMF1.
 
 ---
 

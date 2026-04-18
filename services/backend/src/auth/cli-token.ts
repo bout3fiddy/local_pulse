@@ -1,11 +1,10 @@
 /**
  * CLI-token verifier.
  *
- * Port of `shared/cli/tokens.py`. Accepts tokens of the form
- * `lp_cli_<uuid>_<secret>` (also accepts legacy `lp_mcp_` prefix). The
- * trailing segment is SHA-256 hashed and compared in constant time to the
- * stored `token_hash` row in `mcp_api_tokens`. Expires / revocations / scope
- * are enforced.
+ * Accepts tokens of the form `lp_cli_<uuid>_<secret>` (also accepts legacy
+ * `lp_mcp_` prefix). The trailing segment is SHA-256 hashed and compared in
+ * constant time to the stored `token_hash` row in `mcp_api_tokens`. Expiry /
+ * revocations / scope are enforced.
  */
 
 import { createHash, timingSafeEqual } from "node:crypto";

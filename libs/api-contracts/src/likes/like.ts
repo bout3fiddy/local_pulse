@@ -1,8 +1,6 @@
 /**
  * Like endpoints — `/api/events/{poster_id}/like` and batch variant.
- *
- * Mirrors `services/public-runtime/src/lib/api/likes.ts` and the Python
- * side. `liked` + `count` are always present.
+ * `liked` + `count` are always present.
  */
 import { z } from "zod";
 

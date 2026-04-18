@@ -1,11 +1,9 @@
 /**
- * Search-blob parsing helpers. Port of
- * `src/local_pulse/public_runtime/utils/search_blob.py`.
+ * Search-blob parsing helpers.
  *
- * The Python side maintains two extractors with a specific fallback
- * contract (participants → artists, tags → vibe_tags / mood_tags /
- * style_tags). Preserve the exact precedence here; changing it flips
- * which field appears in summary payloads.
+ * Two extractors have a specific fallback contract
+ * (participants → artists, tags → vibe_tags / mood_tags / style_tags).
+ * Changing the precedence flips which field appears in summary payloads.
  */
 
 import { getSettings } from "../../config/env";
@@ -85,7 +83,7 @@ export function extractSearchBlobFields(blob: SearchBlob): SearchBlobFields {
 }
 
 // ---------------------------------------------------------------------------
-// Datetime parsing — mirrors `parse_event_datetime` + `parse_event_datetimes`.
+// Datetime parsing.
 // ---------------------------------------------------------------------------
 
 /** Parse an ISO-8601 string, treating naive strings as UTC. */
@@ -93,7 +91,7 @@ function parseIsoDatetime(raw: unknown): Date | null {
   if (typeof raw !== "string" || !raw) return null;
   // JS Date accepts ISO-8601 natively. Naive strings (no offset) are
   // parsed as local time, so we coerce to UTC by appending 'Z' when no
-  // offset is present — this mirrors the Python helper.
+  // offset is present.
   const needsUtc = !/[zZ]$|[+-]\d\d:\d\d$/.test(raw);
   const normalized = needsUtc ? `${raw}Z` : raw;
   const d = new Date(normalized);
@@ -121,8 +119,7 @@ export function parseEventDatetimes(blob: SearchBlob): Date[] | null {
   if (parsed.length === 0) return null;
 
   // Dedupe by (year, month, day) in the default zone, keeping the earliest
-  // occurrence. Mirrors `deduplicate_datetimes_by_date` using the default TZ
-  // for keying so the summary list is stable per local calendar day.
+  // occurrence, so the summary list is stable per local calendar day.
   const tz = getDefaultTzName();
   const seen = new Map<string, Date>();
   for (const dt of parsed) {
@@ -151,7 +148,7 @@ function formatDateKeyInZone(dt: Date, tz: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// JSON field parsing — mirrors `public_runtime/utils/json_utils.py`.
+// JSON field parsing.
 // ---------------------------------------------------------------------------
 
 export function parseJsonField(value: unknown): unknown {

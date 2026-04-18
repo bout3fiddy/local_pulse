@@ -11,32 +11,6 @@ fail_fast: false
 
 repos:
   # ============================================
-  # PYTHON LINTING & FORMATTING
-  # ============================================
-
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.14.0
-    hooks:
-      - id: ruff
-        name: "ruff - Python linter"
-        args: [--fix, --ignore=E501]
-      - id: ruff-format
-        name: "ruff - Python formatter"
-
-  # ============================================
-  # PYTHON STATIC ANALYSIS
-  # ============================================
-
-  - repo: local
-    hooks:
-      - id: vulture
-        name: "vulture - Dead code detection"
-        entry: uv run vulture src/local_pulse/ services/ vulture_whitelist.py --min-confidence 80
-        language: system
-        files: \.py$
-        pass_filenames: false
-
-  # ============================================
   # FRONTEND TYPE CHECKING
   # ============================================
 
@@ -118,7 +92,7 @@ repos:
       - id: check-merge-conflict
       - id: check-added-large-files
         args: ['--maxkb=2000']
-        exclude: '(uv\.lock|package-lock\.json|yarn\.lock)$'
+        exclude: '(package-lock\.json|yarn\.lock|bun\.lock)$'
       - id: check-yaml
         args: ['--unsafe']
       - id: check-json
@@ -133,14 +107,6 @@ repos:
 
   - repo: local
     hooks:
-      - id: pip-audit
-        name: "pip-audit - Python dependency scan"
-        entry: uv run --frozen pip-audit
-        language: system
-        files: (pyproject\.toml|uv\.lock)$
-        pass_filenames: false
-        stages: [pre-push]  # Only on push (slow)
-
       - id: bun-audit-root
         name: "bun-audit - Root Node dependency scan"
         entry: bun audit --audit-level=high
@@ -165,6 +131,5 @@ ci:
   autofix_prs: false
   autoupdate_schedule: weekly
   skip:
-    - pip-audit
     - bun-audit-root
     - bun-audit-frontend

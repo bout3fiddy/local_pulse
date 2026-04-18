@@ -3,8 +3,7 @@
  *
  * We do not register a custom type adapter in postgres.js. Instead callers
  * format vector parameters as a string literal `[a,b,c]` and cast them on the
- * SQL side with `::vector`. This matches the convention used by the Python
- * codebase and avoids a driver-level dependency.
+ * SQL side with `::vector`. This avoids a driver-level dependency.
  *
  * Usage:
  *   const literal = toVectorLiteral([0.1, 0.2]);

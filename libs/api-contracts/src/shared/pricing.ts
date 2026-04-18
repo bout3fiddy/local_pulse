@@ -1,8 +1,5 @@
 /**
- * Shared pricing shape — mirrors
- * `src/local_pulse/ingestion/core/event_draft_data.py:Pricing`.
- *
- * Both draft input and surfaced event summary/detail use this shape.
+ * Shared pricing shape used by both draft input and event summary/detail.
  * `amount` is a non-negative number when present; `currency` is a short
  * ISO/currency string; `free` defaults to false (caller elides when unknown).
  */

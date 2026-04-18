@@ -1,6 +1,5 @@
 /**
  * Column-order contract and SQL fragments for `poster_media` queries.
- * Port of `shared/poster_media_columns.py`.
  */
 
 export const POSTER_MEDIA_INSERT_COLUMNS = [

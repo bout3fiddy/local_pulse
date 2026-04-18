@@ -1,12 +1,8 @@
 /**
  * Raw SQL for `/api/drafts/*` — CRUD only.
  *
- * Verbatim SQL port of
- * `src/local_pulse/public_runtime/api/draft_routes.py` +
- * `src/local_pulse/public_runtime/services/draft_service.py`.
- *
- * Column order / CTE names / alias names stay identical so query plans
- * survive the port. Media-side queries live in `draft-media.ts`.
+ * Column order / CTE names / alias names are stable so query plans
+ * remain efficient. Media-side queries live in `draft-media.ts`.
  */
 
 import type { Sql, TransactionSql } from "postgres";
@@ -312,6 +308,6 @@ function extractPosterIdFromMetadata(raw: unknown): string | null {
   return null;
 }
 
-// Note: retry is implemented as an alias for publish (matches Python's
-// `_publish_draft_v2` semantics) — `routes/drafts/lifecycle.ts` calls
-// `publishDraft` directly and never touches poster_drafts.status here.
+// Note: retry is implemented as an alias for publish —
+// `routes/drafts/lifecycle.ts` calls `publishDraft` directly and never
+// touches poster_drafts.status here.

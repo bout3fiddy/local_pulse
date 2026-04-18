@@ -1,8 +1,7 @@
 /**
  * Draft CRUD routes — list, get, create, patch, delete.
  *
- * Port of the matching endpoints in
- * `src/local_pulse/public_runtime/api/draft_routes.py`:
+ * Endpoints:
  *   - `GET    /api/drafts?status=...`
  *   - `GET    /api/drafts/{draftId}`
  *   - `POST   /api/drafts`
@@ -135,8 +134,8 @@ export function registerDraftCrudRoutes(
       if (!isUuid(draftId)) return c.json(simpleError("Draft not found"), 404);
       const body = c.get("validatedBody") as z.infer<typeof DraftInputSchema>;
 
-      // Python rejects "no fields" as 400; an empty body is user error,
-      // not an idempotent no-op.
+      // Reject "no fields" as 400 — an empty body is user error, not an
+      // idempotent no-op.
       if (Object.keys(body).length === 0) {
         return c.json(simpleError("No fields to update"), 400);
       }

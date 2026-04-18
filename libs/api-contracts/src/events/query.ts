@@ -1,9 +1,9 @@
 /**
  * `GET /api/events` query-parameter schema.
  *
- * DRIFT #1 resolution: cursor-based pagination is the source of truth
- * (mirrors `event_query_repository.py`). The frontend currently sends
- * `offset` — WP-05 handles that call-site migration.
+ * DRIFT #1 resolution: cursor-based pagination is the source of truth.
+ * The frontend currently sends `offset` — WP-05 handles that call-site
+ * migration.
  *
  * DRIFT #4 resolution: `time_intent` uses the CLI superset (`upcoming`
  * included). Frontend adopts the wider enum.

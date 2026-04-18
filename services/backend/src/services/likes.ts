@@ -1,8 +1,5 @@
 /**
- * Poster-like use cases. Folds
- * `public_runtime/services/like_service.py` +
- * `public_runtime/repositories/like_repository.py` into a flat module. SQL
- * lives in `db/queries/likes.ts`.
+ * Poster-like use cases. SQL lives in `db/queries/likes.ts`.
  */
 
 import type { LikeStatus, LikeBatchItem } from "@localpulse/api-contracts";
@@ -16,7 +13,7 @@ import {
   toggleLikeRow,
 } from "../db/queries/likes";
 
-/** Mirrors `public_runtime.constants.MAX_LIKE_STATUS_BATCH` (cap inside service). */
+/** Maximum poster IDs per batch-status request (enforced in the service). */
 export const MAX_LIKE_STATUS_BATCH = 50;
 
 /** Whether *user* has liked *poster*, plus the current total count. */
@@ -50,8 +47,8 @@ export async function toggleLike(
 
 /**
  * Fetch per-poster like state + counts for *posterIds*. Deduplicates and
- * caps to MAX_LIKE_STATUS_BATCH to match Python. Returns items in the
- * order of the deduped input.
+ * caps to MAX_LIKE_STATUS_BATCH. Returns items in the order of the
+ * deduped input.
  */
 export async function getLikeStatusBatch(
   sql: PostgresClient,

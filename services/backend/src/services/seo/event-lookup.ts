@@ -2,7 +2,7 @@
  * Thin wrapper around `getEventBySlug` that applies the SEO route's
  * city-slug normalization before hitting the read-service.
  *
- * Port of `seo_event_lookup_service.py`.
+ * Applies the SEO route's city-slug normalization before hitting the read-service.
  */
 
 import type { EventDetail } from "@localpulse/api-contracts";

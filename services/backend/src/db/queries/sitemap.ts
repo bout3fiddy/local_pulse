@@ -1,9 +1,8 @@
 /**
  * Sitemap row fetcher.
  *
- * Port of `database.py:get_sitemap_events`. Returns compiled + published
- * poster rows filtered by the 7-day expiration grace window (mirrors
- * `EXPIRED_EVENT_GRACE_DAYS`).
+ * Returns compiled + published poster rows filtered by the 7-day expiration
+ * grace window (`SITEMAP_EXPIRED_EVENT_GRACE_DAYS`).
  */
 
 import type { Sql } from "postgres";
@@ -89,7 +88,7 @@ export async function fetchSitemapEvents(
 }
 
 export async function fetchFirstPosterUrl(sql: Sql): Promise<string | null> {
-  // Mirrors `database.get_first_poster_url` which wraps `get_all_events(1)`.
+  // Fetches the first published poster URL — wraps `searchEvents(limit:1)`.
   // Lazy-import the read-service to avoid a cycle at module eval time.
   try {
     const { searchEvents } = await import("../../services/events/read-service");

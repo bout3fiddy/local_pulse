@@ -1,7 +1,6 @@
 /**
  * JSON-object coercion helpers for SEO routes.
  *
- * Port of `src/local_pulse/public_runtime/utils/json_object_coercion.py`.
  * Accepts either a parsed object or a raw JSON string; returns a plain
  * object when the payload parses to one, otherwise null.
  */

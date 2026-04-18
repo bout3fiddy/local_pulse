@@ -1,9 +1,6 @@
 /**
  * `POST /api/drafts/{id}/publish` — synchronous publish endpoint.
  *
- * Port of the Python route at
- * `src/local_pulse/public_runtime/api/draft_routes.py::publish_draft`.
- *
  * On success returns:
  *   { status: "published", poster_id, event_url, is_duplicate }
  *

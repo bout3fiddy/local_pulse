@@ -1,11 +1,9 @@
 /**
  * `GET /api/v1/token/verify` — CLI bearer token verification.
  *
- * Port of `ingestion/api/routes.py::verify_cli_token`. Returns
- * `{ authenticated: true, email }` when the Authorization header parses +
- * resolves through `authRequired`, matching Python's
- * `TokenVerificationResponse` (Pydantic emits `authenticated: true`
- * alongside `email` — mirror both fields so old CLI installs keep parsing).
+ * Returns `{ authenticated: true, email }` when the Authorization header
+ * parses and resolves through `authRequired`. Both fields are emitted so
+ * old CLI installs keep parsing the response.
  */
 
 import type { Hono } from "hono";

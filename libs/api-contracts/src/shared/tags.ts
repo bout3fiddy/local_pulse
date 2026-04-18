@@ -1,19 +1,17 @@
 /**
- * Free-entry tag normalizer — port of
- * `src/local_pulse/shared/tag_normalizer.py`.
+ * Free-entry tag normalizer.
  *
- * Pipeline (matches Python exactly):
+ * Pipeline:
  *   1. stringify + trim + lowercase
  *   2. collapse whitespace runs → single hyphen
  *   3. strip any character that is not lowercase alnum, `-`, or `&`
- *      (NOTE: the Python regex is `[^a-z0-9&\-]`; NFKD-folding accents
- *      before regex strip keeps Unicode inputs aligned with the Python
- *      behaviour, which also loses accents once `_TAG_CHAR_RE` runs.)
+ *      (NFKD-folds accents before the strip so Unicode inputs are
+ *      treated consistently)
  *   4. trim leading/trailing dashes
  *   5. cap at `MAX_TAG_LENGTH`
  *
  * Deduplication (normalize_tags) preserves first-occurrence order and
- * caps at `MAX_TAGS`, matching the backend.
+ * caps at `MAX_TAGS`.
  */
 import { z } from "zod";
 
@@ -34,9 +32,8 @@ export function normalizeTag(raw: unknown): string | null {
   const trimmed = str.trim().toLowerCase();
   if (!trimmed) return null;
 
-  // NFKD fold strips combining marks; Python's regex character class
-  // drops accented letters as "not in [a-z0-9&-]" too, so folding first
-  // keeps the two implementations in step for e.g. "café" -> "cafe".
+  // NFKD fold strips combining marks so accented letters (e.g. "café") become
+  // plain ASCII before the char-class strip.
   const folded = trimmed.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
 
   const hyphenated = folded.replace(WHITESPACE_RE, "-");
@@ -58,4 +55,3 @@ export function normalizeTags(tags: unknown[] | null | undefined): string[] {
   }
   return result;
 }
-

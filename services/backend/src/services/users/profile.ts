@@ -1,10 +1,9 @@
 /**
  * Profile service.
  *
- * Port of the profile-management slice of `user_routes.py`:
- *   - `buildMeResponse` — join identity + profile + like list + count.
- *   - `updateProfile` — UPSERT + optional city replace.
- *   - `validateAvatarPath` — IDOR guard mirroring Python.
+ * - `buildMeResponse` — join identity + profile + like list + count.
+ * - `updateProfile` — UPSERT + optional city replace.
+ * - `validateAvatarPath` — IDOR guard.
  *
  * Kept transport-agnostic: takes a `PostgresClient` + args, returns plain
  * values. Route handlers own HTTP translation.
@@ -26,7 +25,7 @@ import {
 import { getSettings } from "../../config/env";
 import { AVATAR_SIGNED_URL_TTL_SECONDS } from "../../shared/status-constants";
 
-/** Matches Python `MAX_USER_LIKES`. */
+/** Max likes retained on a user profile. */
 export const MAX_USER_LIKES = 200;
 
 export { AVATAR_SIGNED_URL_TTL_SECONDS };
@@ -91,7 +90,7 @@ function buildBasePayload(
 }
 
 /**
- * Validate `avatar_path` is scoped to the user (mirrors Python's IDOR guard).
+ * Validate `avatar_path` is scoped to the user (IDOR guard).
  * Returns the path unchanged on success; throws `AvatarOwnershipError` otherwise.
  */
 export function validateAvatarPathOwnership(
@@ -199,8 +198,8 @@ export interface UpdateProfileResponse {
 
 /**
  * Apply a profile patch: UPSERT the row, optionally replace cities, then
- * return the echo body the Python route produces (display_name, avatar_url,
- * avatar_path, cities, onboarding_prompted_at).
+ * return the echo body (display_name, avatar_url, avatar_path, cities,
+ * onboarding_prompted_at).
  */
 export async function updateProfile(
   sql: PostgresClient,

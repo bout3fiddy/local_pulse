@@ -5,9 +5,6 @@
  * response. The read-service layer is mocked so the tools deterministically
  * return the canonical fixture values — the test pins the wire-level
  * shape (field set, ordering, tool text) that external agents depend on.
- *
- * Port parity: these structured payloads mirror Python's
- * `src/local_pulse/mcp/services/tool_handlers_events.py` field-for-field.
  */
 import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
@@ -37,7 +34,7 @@ mock.module("../../../src/db/pool", () => ({
 }));
 
 // Fixture rows returned by the mocked read-service. Field names match
-// Python's `EventSummary` serializer + `EventDetail` composite.
+// the `EventSummary` + `EventDetail` wire contract.
 const SEARCH_SUMMARIES = [
   {
     poster_id: "11111111-1111-4111-8111-111111111111",

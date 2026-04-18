@@ -1,7 +1,5 @@
 /**
- * Pricing parsing + normalization. Port of
- * `src/local_pulse/pipeline/parsing/pricing_utils.py` + the summary
- * projection in `public_runtime/utils/pricing.py`.
+ * Pricing parsing + normalization.
  *
  * `parseRawPricing` accepts the historical zoo of shapes (string / list /
  * dict) and produces a normalized dict; `normalizePricing` strips nulls and
@@ -12,10 +10,9 @@
  */
 import { getSettings } from "../../config/env";
 
-// Symbol → ISO currency code. The full Python `CURRENCY_DATA` is a ~150
-// entry table; we inline the subset that feeds the pricing regex so the
-// numeric output matches for common currencies. Anything unknown falls
-// back to the runtime default.
+// Symbol → ISO currency code. Only the common currencies that feed the
+// pricing regex are included; anything unknown falls back to the
+// runtime default.
 const CURRENCY_SYMBOL_MAP: Readonly<Record<string, string>> = {
   "€": "EUR",
   "$": "USD",
@@ -55,7 +52,7 @@ const SYMBOL_BY_CURRENCY: Readonly<Record<string, string>> = (() => {
   return m;
 })();
 
-// Matches `([symbol]) NNN[.,]N*` — mirrors the Python PRICE_PATTERN.
+// Matches `([symbol]) NNN[.,]N*`.
 const PRICE_PATTERN =
   /([€$£¥₩₹₺₴₽₦₱฿₫₪﷼]|R\$|C\$|A\$|HK\$|S\$|NZ\$|MX\$|kr|CHF|Rp|RM|Kč|zł)?\s*(\d+[.,]?\d*)/i;
 
@@ -246,7 +243,7 @@ export function parseRawPricing(pricing: unknown): NormalizedPricing {
 }
 
 // -----------------------------------------------------------------------
-// buildPricingSummary — port of `public_runtime/utils/pricing.py`.
+// buildPricingSummary.
 // -----------------------------------------------------------------------
 
 function extractNumericSummary(pricing: Record<string, unknown>): NormalizedPricing {

@@ -35,7 +35,6 @@ export function requireUser(c: Context): AuthenticatedUser {
 
 /**
  * Return a JSON response with a Cache-Control header.
- * Mirrors `json_with_cache` in Python.
  */
 export function jsonWithCache<T>(
   c: Context,

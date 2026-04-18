@@ -1,9 +1,8 @@
 /**
  * JSON-RPC 2.0 envelope for the Local Pulse MCP surface.
  *
- * Mirrors `src/local_pulse/mcp/protocol/models.py`. Kept JSON-RPC 2.0
- * strict so the FastAPI layer can `.parse()` inbound payloads and
- * respond with well-formed errors.
+ * Kept JSON-RPC 2.0 strict so the backend can parse inbound payloads
+ * and respond with well-formed errors.
  */
 import { z } from "zod";
 
@@ -17,7 +16,7 @@ export const JsonRpcRequestSchema = z
     method: z.string(),
     params: z.record(z.string(), z.unknown()).optional(),
   })
-  // Pydantic model uses extra="allow"; keep tolerance for forward compat.
+  // Keep tolerant passthrough for forward compat.
   .passthrough();
 
 export type JsonRpcRequest = z.infer<typeof JsonRpcRequestSchema>;

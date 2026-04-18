@@ -1,10 +1,9 @@
 /**
  * `GET /api/v1/health` — ingestion-style health probe.
  *
- * Port of `ingestion/api/routes.py::health_check`. Pydantic's
- * `HealthResponse` emits `{ status, version, database_connected }`. The
- * root `/health` (mounted in `createApp.ts`) has a different shape — both
- * live side-by-side so old CLI deploy scripts keep working.
+ * Emits `{ status, version, database_connected }`. The root `/health`
+ * (mounted in `createApp.ts`) has a different shape — both live side-by-side
+ * so old CLI deploy scripts keep working.
  */
 
 import type { Hono } from "hono";
@@ -12,7 +11,7 @@ import type { Hono } from "hono";
 import type { AppEnv } from "../../app/createApp";
 import { getPool } from "../../db/pool";
 
-// Mirror `src/local_pulse/ingestion/__init__.py::__version__`.
+// Ingestion API version emitted in the health response.
 const INGESTION_VERSION = "2.0.0";
 
 export function registerV1HealthRoute(app: Hono<AppEnv>): void {

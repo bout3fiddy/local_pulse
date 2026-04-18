@@ -1,10 +1,8 @@
 /**
  * Homepage head-snippet + LCP preload tag builders.
  *
- * Port of `public_runtime/main.py:_build_homepage_head_snippet` and
- * `:_build_lcp_preload_tag`. Both emit plain template strings so the SPA
- * shell can inject them verbatim before `</head>` without framework
- * escaping differences.
+ * Both emit plain template strings so the SPA shell can inject them verbatim
+ * before `</head>` without framework escaping differences.
  */
 
 import { escapeHtmlAttribute } from "./html-escape";
@@ -33,7 +31,7 @@ export function originFromUrl(url: string | null | undefined): string | null {
 export function buildLcpPreloadTag(posterUrl: string): string {
   try {
     const parsed = new URL(posterUrl);
-    // Split path into parent + stem (Python's `Path.stem` / `parent`).
+    // Split path into parent directory + filename stem.
     const pathname = parsed.pathname;
     const lastSlash = pathname.lastIndexOf("/");
     const parent = lastSlash === -1 ? "" : pathname.slice(0, lastSlash);

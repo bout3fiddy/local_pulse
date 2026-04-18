@@ -1,5 +1,5 @@
 /**
- * Helpers for building Google Maps URLs. Port of `shared/maps_url_builder.py`.
+ * Helpers for building Google Maps URLs.
  */
 
 import { getSettings } from "../config/env";

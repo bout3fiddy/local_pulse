@@ -1,10 +1,8 @@
 /**
- * Event-detail serializer. Port of
- * `src/local_pulse/public_runtime/serializers/event_detail.py` +
- * `services/serialization_service.py:serialize_event_detail`.
+ * Event-detail serializer.
  *
- * Produces the JSON shape emitted by `/api/events/{poster_id}`. Every
- * fallback rule from the Python version is preserved:
+ * Produces the JSON shape emitted by `/api/events/{poster_id}`. Fallback
+ * rules:
  *   1. `_normalize_search_blob` returns `{}` on bad rows.
  *   2. `html.unescape` is applied to title / description / performers.
  *   3. Pricing source precedence: structured `events.pricing` → search-

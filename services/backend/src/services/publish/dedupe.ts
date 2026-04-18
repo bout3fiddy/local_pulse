@@ -1,25 +1,20 @@
 /**
- * Structured metadata dedupe — port of
- * `src/local_pulse/ingestion/core/structured_dedupe_service.py`.
+ * Structured metadata dedupe.
  *
- * GUARDRAIL: `CANDIDATE_QUERY_SQL` is ported VERBATIM from the Python
- * source (lines 32-135). Any SQL change would shift existing dedupe
- * outcomes and cause silent divergences. The scoring logic mirrors
- * `_compute_candidate_score` byte-for-byte so TS and Python agree on
- * which rows are flagged as duplicates.
+ * GUARDRAIL: `CANDIDATE_QUERY_SQL` must not drift — any SQL change shifts
+ * existing dedupe outcomes and causes silent divergences.
  *
- * `DuplicateMatch` is inlined here (rather than in its own module) per
- * WP-10 spec — Python's `duplicate_checker.DuplicateMatch` is a
- * single-field dataclass that never travels outside dedupe.
+ * `DuplicateMatch` is inlined here per WP-10 spec — it is a single-field
+ * type that never travels outside this module.
  */
 
 import type { Sql, TransactionSql } from "postgres";
 
 // ---------------------------------------------------------------------------
-// Types (port `DuplicateMatch`, `DedupeCandidate`, `DedupeInput`)
+// Types (`DuplicateMatch`, `DedupeCandidate`, `DedupeInput`)
 // ---------------------------------------------------------------------------
 
-/** Port of `duplicate_checker.DuplicateMatch` — inlined per WP-10 spec. */
+/** Inlined per WP-10 spec — a single-field type that stays within dedupe. */
 export interface DuplicateMatch {
   readonly poster_id: string;
   readonly similarity: number;
@@ -75,7 +70,7 @@ export const DEDUP_MIN_STRUCTURED_SIGNALS_FOR_STRONG_MATCH = 2;
 export const DEDUP_SINGLE_SIGNAL_MAX_SCORE = 0.79;
 
 // ---------------------------------------------------------------------------
-// CANDIDATE_QUERY_SQL — VERBATIM port of Python lines 32-135
+// CANDIDATE_QUERY_SQL — do not modify without re-validating dedupe outcomes
 // ---------------------------------------------------------------------------
 
 export const CANDIDATE_QUERY_SQL = `

@@ -1,25 +1,19 @@
 /**
  * Image upload validation.
  *
- * Port of `shared/image_validator.py` + `image_loader.py` + `image_errors.py`.
- *
- * Preserves Python's contract:
+ * Contract:
  *   1. Filename sanitized (strip path traversal) — basename only.
  *   2. Extension allowlist: `.jpg`, `.jpeg`, `.png`, `.gif`, `.webp`.
  *   3. Size bounds: >= 100 bytes, <= 20 MB.
  *   4. Magic-byte verification via `file-type` so callers reject non-image
  *      payloads with a spoofed extension.
- *
- * Error surfaces map 1:1 to the Python `ImageValidationError` messages so
- * the Python test fixtures (`tests/shared/test_image_validator.py`) can be
- * mirrored byte-for-byte.
  */
 
 import * as path from "node:path";
 
 import { fileTypeFromBuffer } from "file-type";
 
-/** Base class for image ingestion failures (mirrors `ImageIngestionError`). */
+/** Base class for image ingestion failures. */
 export class ImageIngestionError extends Error {
   constructor(message: string) {
     super(message);
@@ -27,7 +21,7 @@ export class ImageIngestionError extends Error {
   }
 }
 
-/** Raised when image loading fails (mirrors Python `ImageLoadError`). */
+/** Raised when image loading fails. */
 export class ImageLoadError extends ImageIngestionError {
   constructor(message: string) {
     super(message);
@@ -35,7 +29,7 @@ export class ImageLoadError extends ImageIngestionError {
   }
 }
 
-/** Raised when image processing fails (mirrors Python `ImageProcessingError`). */
+/** Raised when image processing fails. */
 export class ImageProcessingError extends ImageIngestionError {
   constructor(message: string) {
     super(message);
@@ -67,10 +61,10 @@ const MIME_TO_EXT: Readonly<Record<string, string>> = {
   "image/webp": ".webp",
 };
 
-/** Minimum size in bytes (matches Python `MIN_IMAGE_SIZE`). */
+/** Minimum size in bytes. */
 export const MIN_IMAGE_SIZE = 100;
 
-/** Maximum size in bytes — 20 MB, matches Python `MAX_IMAGE_SIZE`. */
+/** Maximum size in bytes — 20 MB. */
 export const MAX_IMAGE_SIZE = 20 * 1024 * 1024;
 
 function sortedExtensions(exts: ReadonlySet<string>): string {
@@ -117,9 +111,6 @@ export function validateExtension(filename: string): string {
 
 /**
  * Validate the content byte-length is within [MIN_IMAGE_SIZE, MAX_IMAGE_SIZE].
- *
- * Error messages are byte-equal to the Python surface so regression tests
- * can assert against the same strings.
  */
 export function validateFileSize(content: Uint8Array): void {
   const size = content.byteLength;
@@ -138,9 +129,8 @@ export function validateFileSize(content: Uint8Array): void {
 }
 
 /**
- * Verify bytes are a valid image by reading the magic-byte header. Python
- * uses Pillow.verify(); we use `file-type`, which reads the same header
- * signatures and covers the PNG/JPEG/GIF/WebP set exhaustively for the
+ * Verify bytes are a valid image by reading the magic-byte header via
+ * `file-type`. Covers the PNG/JPEG/GIF/WebP set exhaustively for the
  * accepted extensions.
  */
 export async function verifyImageContent(content: Uint8Array): Promise<void> {
@@ -160,10 +150,9 @@ export interface ValidatedImageUpload {
 }
 
 /**
- * Complete validation pipeline equivalent to Python's
- * `validate_image_upload(UploadFile)` — filename check → extension check →
+ * Complete validation pipeline: filename check → extension check →
  * content check. Callers pass the already-read file bytes plus the
- * original filename so we stay transport-agnostic.
+ * original filename so this stays transport-agnostic.
  */
 export async function validateImageUpload(
   filename: string | null | undefined,

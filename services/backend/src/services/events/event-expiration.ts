@@ -1,6 +1,5 @@
 /**
- * Shared event-expiration helpers. Port of
- * `src/local_pulse/public_runtime/utils/event_expiration.py`.
+ * Shared event-expiration helpers.
  */
 
 export const EXPIRED_EVENT_GRACE_DAYS = 7;

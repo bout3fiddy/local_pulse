@@ -1,9 +1,6 @@
 /**
- * Cursor pagination contract.
- *
- * Backend truth (``event_query_repository.py``) is cursor-based: callers
- * pass an opaque base64url cursor string and get `next_cursor` back.
- * WP-05 will migrate the frontend from `offset/limit` to `cursor/limit`.
+ * Cursor pagination contract. The backend is cursor-based: callers pass an
+ * opaque base64url cursor string and get `next_cursor` back.
  */
 import { z } from "zod";
 

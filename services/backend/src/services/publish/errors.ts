@@ -1,6 +1,5 @@
 /**
- * Typed publish errors — port of `PublishError` subclasses in
- * `src/local_pulse/ingestion/core/publish_service.py`.
+ * Typed publish errors.
  *
  * Each error carries the HTTP status + error code that the route handler
  * maps to the response envelope. `PublishDuplicateError` is special: the

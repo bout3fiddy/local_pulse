@@ -1,10 +1,8 @@
 /**
- * Google Places Autocomplete (New) client. Port of
- * `src/local_pulse/integrations/google_places/autocomplete.py`.
+ * Google Places Autocomplete (New) client.
  *
  * - Uses `safeFetch` for SSRF protection.
- * - Sends `X-Goog-Api-Key` + `X-Goog-FieldMask` headers, matching the
- *   DEFAULT_FIELD_MASK from the Python extractor.
+ * - Sends `X-Goog-Api-Key` + `X-Goog-FieldMask` headers.
  * - Returns validated `AutocompleteResponsePayload`; callers normalize into
  *   suggestion records.
  */

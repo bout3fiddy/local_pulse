@@ -1,6 +1,5 @@
 /**
  * Lightweight timing helpers for API instrumentation.
- * Port of `public_runtime/utils/perf_logging.py`.
  */
 
 import { PERF_LOG_ALWAYS_MS, PERF_LOG_SLOW_MS } from "../config/constants";

@@ -1,9 +1,8 @@
 /**
- * Poster-media SQL. Port of
- * `src/local_pulse/public_runtime/repositories/poster_media_repository.py`.
+ * Poster-media SQL.
  *
  * Uses the shared column-order contract from `poster-media-columns.ts`
- * so INSERT/SELECT stay byte-compatible across WPs.
+ * so INSERT/SELECT stay consistent.
  */
 
 import type { Sql } from "postgres";

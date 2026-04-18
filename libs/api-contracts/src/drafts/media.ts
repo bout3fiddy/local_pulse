@@ -1,6 +1,5 @@
 /**
- * Draft media — mirrors `DraftMedia` + `DraftMediaSyncItem` from
- * `services/public-runtime/src/lib/api/drafts.ts`.
+ * Draft media — `DraftMedia` + `DraftMediaSyncItem` shapes.
  */
 import { z } from "zod";
 

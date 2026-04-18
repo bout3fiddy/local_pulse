@@ -4,7 +4,7 @@
  * Config:
  * - `max` from settings.db.maxPoolSize
  * - `application_name = 'backend'` (or override)
- * - `search_path = public, extensions` to match Python migration runner
+ * - `search_path = public, extensions` so migrations and queries see both schemas
  * - `onnotice` no-op to silence `NOTICE:` logs outside debug mode
  *
  * Callers: `getPool()` returns the singleton; `closePool()` disconnects for

@@ -1,11 +1,7 @@
 /**
  * Pure-function tests for `search-blob/pure.ts`. Table-driven where
- * possible — every function must stay byte-exact with Python's output
- * because the edit PATCH path reuses the same JSONB column the publish
- * path writes.
- *
- * Python reference:
- *   - `src/local_pulse/public_runtime/services/search_blob_service.py`
+ * possible — every function must stay consistent between the edit PATCH
+ * path and the publish path, both of which write the same JSONB column.
  */
 import { describe, expect, test } from "bun:test";
 

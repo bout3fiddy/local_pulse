@@ -1,11 +1,10 @@
 /**
  * Cross-domain lifecycle status constants.
  *
- * Trimmed port of `shared/status_constants.py`. The enrichment-era poster
- * statuses (`enriched`, `pending`, `rejected`) and the removed draft
- * `processing` state were dead in Python too — only `compiled` is written
- * by the synchronous publish path (`publish_service.py:361`). Per
- * `AGENTS.md` the draft state machine is `uploading → ready | failed`.
+ * Only `compiled` is written by the synchronous publish path; the
+ * enrichment-era poster statuses (`enriched`, `pending`, `rejected`) and
+ * the `processing` draft state are gone. The draft state machine is
+ * `uploading → ready | failed` (see AGENTS.md).
  */
 
 export const POSTER_STATUS_COMPILED = "compiled";

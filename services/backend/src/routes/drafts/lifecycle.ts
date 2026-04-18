@@ -3,11 +3,9 @@
  * `routes/drafts/publish.ts` (WP-10) and mounted by the parent
  * `registerDraftRoutes` helper.
  *
- * Port of `POST /api/drafts/{draftId}/retry` in
- * `src/local_pulse/public_runtime/api/draft_routes.py`. The Python path
- * aliased retry to publish; we keep the alias contract — the CLI / UI
- * will POST to `/retry` after a failed upload and expect the same
- * published-event response shape on success.
+ * Retry aliases to publish — the CLI / UI will POST to `/retry` after a
+ * failed upload and expect the same published-event response shape on
+ * success.
  */
 
 import type { Hono } from "hono";

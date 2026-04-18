@@ -1,11 +1,10 @@
 /**
- * SSRF-safe fetch helper. Port of `shared/url_validator.async_safe_fetch` and
- * `shared/http_client`.
+ * SSRF-safe fetch helper.
  *
  * - Uses `undici.fetch` with `redirect: 'manual'` so every hop is re-validated.
- * - Default max redirects: 3. Matches the Python default.
+ * - Default max redirects: 3.
  * - Default timeout: 10s. Callers can raise via options.
- * - Default User-Agent mirrors the Python default for parity.
+ * - Default User-Agent: `LocalPulse/1.0`.
  */
 
 import {

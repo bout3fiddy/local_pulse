@@ -1,11 +1,10 @@
 /**
  * Frontend SPA shell loader + head-snippet injector.
  *
- * Port of `seo_routes.py:_read_frontend_index_html` +
- * `render_frontend_index_with_head_snippet`. Reads the Vite-built
- * `index.html` with mtime-based caching (so tests and live reload see
- * updates) and injects a snippet before `</head>`, optionally stripping
- * the baseline OG/Twitter/canonical/WebSite tags first.
+ * Reads the Vite-built `index.html` with mtime-based caching (so tests
+ * and live reload see updates) and injects a snippet before `</head>`,
+ * optionally stripping the baseline OG/Twitter/canonical/WebSite tags
+ * first.
  */
 
 import { statSync, readFileSync } from "node:fs";

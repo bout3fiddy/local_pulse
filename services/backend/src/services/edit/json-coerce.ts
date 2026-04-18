@@ -1,6 +1,5 @@
 /**
- * JSON object coercion. Port of
- * `public_runtime/utils/json_object_coercion.py`.
+ * JSON object coercion.
  *
  * Accepts either a plain object or a JSON-encoded string and returns the
  * object or `null`. Arrays and scalars become `null` — the helper is

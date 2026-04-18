@@ -1,9 +1,8 @@
 /**
  * `GET /sw.js` — service worker.
  *
- * Port of `main.py:frontend_service_worker`. Serves the Vite-built
- * `sw.js` from the frontend dist with `Cache-Control: no-cache` so
- * browsers always revalidate.
+ * Serves the Vite-built `sw.js` from the frontend dist with
+ * `Cache-Control: no-cache` so browsers always revalidate.
  */
 
 import { existsSync, readFileSync } from "node:fs";

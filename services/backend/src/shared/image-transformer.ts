@@ -1,7 +1,6 @@
 /**
- * Image transformation helpers.
+ * Image transformation helpers (built on `sharp`).
  *
- * Port of `shared/image_transformer.py` with Pillow → `sharp`. Semantics:
  *   - `prepareImage` auto-rotates via EXIF (`sharp#rotate()`) and resizes so
  *     the longest side fits within `resizeMaxDimension` (no-op when already
  *     within bounds).

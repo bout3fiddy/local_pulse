@@ -7,9 +7,7 @@
  *   - explicit null → clear field
  *   - value        → set to new value
  *
- * Mirrors `EventPatchPayload` from
- * `services/public-runtime/src/lib/api/events.ts` and the corresponding
- * patch handler on the Python side.
+ * See `EventPatchPayload` in `services/public-runtime/src/lib/api/events.ts`.
  */
 import { z } from "zod";
 

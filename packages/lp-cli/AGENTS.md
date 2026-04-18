@@ -14,9 +14,6 @@ Guardrails:
 - Treat audit warnings as the primary teaching surface: if an agent did something the charter prohibits, the audit should say so concretely, with a pointer like `see \`localpulse drafts guide --section <name>\``.
 - Publish-time audit **blocks**; draft-create audit **warns**. Do not change that split.
 
-Inspiration (read-only reference):
-- Deleted copywriter prompt — `git show 35852dd2^:src/local_pulse/pipeline/enrichment/copywriter/prompts/copywriter_agent_prompt.md`.
-
 ## Where the charter lives
 
 - Canonical charter: `packages/lp-cli/src/guides/draft-quality.md`. **Single source of truth.** Do not duplicate its content into AGENTS.md or help strings — the CLI reads this file at runtime via `import … with { type: "text" }` (see `src/docs/charter-text.ts`), `drafts guide` prints it verbatim, and `/dev` renders the same file via Vite `?raw`.

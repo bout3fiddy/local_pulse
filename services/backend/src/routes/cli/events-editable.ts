@@ -3,7 +3,7 @@
  * returns the subset of event fields the CLI can PATCH. Extracted from
  * `events.ts` to keep per-module LOC under the 500-line guardrail.
  *
- * Port of `public_runtime/api/cli_edit_routes.py`. Semantics:
+ * Semantics:
  *   - 400 when `poster_id` is not a UUID.
  *   - 404 when the poster row is missing.
  *   - 403 when the row exists but `uploaded_by` doesn't match the caller.

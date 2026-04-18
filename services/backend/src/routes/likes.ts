@@ -1,6 +1,5 @@
 /**
- * Event-like routes. Port of
- * `src/local_pulse/public_runtime/api/like_routes.py`.
+ * Event-like routes.
  *
  * - `GET  /api/events/{posterId}/like`   (auth-optional)
  * - `POST /api/events/{posterId}/like`   (auth-required, toggle)

@@ -1,7 +1,7 @@
 /**
  * JSON-RPC 2.0 dispatcher for the `/mcp` endpoint.
  *
- * Mirrors `src/local_pulse/mcp/api/routes.py :: mcp_transport`. Methods:
+ * Methods:
  *   - `initialize`     → echoes `protocolVersion` + server info.
  *   - `ping`           → `{}`.
  *   - `tools/list`     → `{tools: [{name, description, inputSchema}]}`.
@@ -9,8 +9,7 @@
  *   - `notifications/*`→ 202 no body (including `initialized`).
  *
  * Parse/dispatch errors surface as JSON-RPC error envelopes with codes
- * mirrored from the Python server (`-32700`, `-32600`, `-32601`,
- * `-32602`, `-32603`, `-32004`).
+ * `-32700`, `-32600`, `-32601`, `-32602`, `-32603`, `-32004`.
  */
 import { ZodError } from "zod";
 

@@ -3,15 +3,13 @@
  *
  * Uses `@xenova/transformers` to run
  * `Xenova/paraphrase-multilingual-MiniLM-L12-v2` in-process via the
- * bundled ONNX runtime. Equivalent to the Python `_OnnxEncoder` path in
- * `src/local_pulse/shared/embedding_service.py`, minus the batch API.
+ * bundled ONNX runtime. Does not expose a batch API.
  *
  * Boot: call `initEncoder()` from `server.ts` to warm the model. The
  * promise is cached so repeat callers share the same initialization.
  *
- * `encode()` returns `null` when the backend is unavailable (model load
- * error). The search path falls back to BM25 + trigram only, mirroring
- * `SearchService._compute_query_embedding`.
+ * `encode()` returns `null` when the model is unavailable. The search
+ * path falls back to BM25 + trigram only.
  *
  * Notes on Bun compatibility:
  *   - `@xenova/transformers` (v2) is ESM and runs on Bun. If a future
