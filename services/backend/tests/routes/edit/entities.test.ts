@@ -11,6 +11,7 @@ import {
   ENTITY_PATCHABLE_COLS,
   upsertEntity,
 } from "../../../src/db/queries/edit";
+import { parseEntityId } from "../../../src/routes/edit/entities";
 
 function makeRecordingSql(): {
   sql: Parameters<typeof upsertEntity>[0];
@@ -78,5 +79,29 @@ describe("ENTITY_PATCHABLE_COLS", () => {
     expect(actual).toEqual(
       ["description", "entity_type", "event_role", "links", "name"],
     );
+  });
+});
+
+// Regression: `Number.parseInt("123abc")` returns 123, which silently
+// routed mutations to the wrong entity. The parser now rejects any
+// token that is not a pure positive-integer string.
+describe("parseEntityId()", () => {
+  test("accepts positive integer strings", () => {
+    expect(parseEntityId("1")).toBe(1);
+    expect(parseEntityId("42")).toBe(42);
+  });
+
+  test("rejects numeric-prefix strings (parseInt truncation footgun)", () => {
+    expect(parseEntityId("123abc")).toBeNull();
+    expect(parseEntityId("1e3")).toBeNull();
+    expect(parseEntityId("0x10")).toBeNull();
+  });
+
+  test("rejects non-positive, negative, and malformed values", () => {
+    expect(parseEntityId("0")).toBeNull();
+    expect(parseEntityId("-5")).toBeNull();
+    expect(parseEntityId("")).toBeNull();
+    expect(parseEntityId("abc")).toBeNull();
+    expect(parseEntityId("3.14")).toBeNull();
   });
 });

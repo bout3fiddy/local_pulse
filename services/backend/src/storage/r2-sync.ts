@@ -52,6 +52,7 @@ async function doGet(
       etag: resp.ETag ?? null,
       lastModified: coerceLastModified(resp.LastModified),
       body,
+      contentRange: resp.ContentRange ?? null,
     };
   } catch (err) {
     if (isNotFound(err)) return null;

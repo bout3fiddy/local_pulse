@@ -105,9 +105,15 @@ const BatchBodySchema = z.object({
 
 // ----- Helpers ------------------------------------------------------------
 
+// Strict integer form: `parseInt` silently truncates "10abc" or "1e3" to
+// 10 / 1, which produces confusing pagination windows. Require the full
+// token to be digits (with optional sign for offsets) before converting.
+const STRICT_UINT_RE = /^\d+$/;
+
 function clampListLimit(raw: string | undefined): number {
   const fallback = 50;
   if (!raw) return fallback;
+  if (!STRICT_UINT_RE.test(raw)) return fallback;
   const n = Number.parseInt(raw, 10);
   if (!Number.isFinite(n)) return fallback;
   return Math.max(1, Math.min(100, n));
@@ -115,15 +121,32 @@ function clampListLimit(raw: string | undefined): number {
 
 function clampOffset(raw: string | undefined): number {
   if (!raw) return 0;
+  if (!STRICT_UINT_RE.test(raw)) return 0;
   const n = Number.parseInt(raw, 10);
   if (!Number.isFinite(n) || n < 0) return 0;
   return n;
 }
 
+// Require an ISO-8601-shaped date so `new Date("2026-02-30")` (normalized
+// to March 2) or other lenient JS fallbacks can't silently shift the
+// filter boundary. Accepts date-only, datetime, and datetime+tz forms.
+const ISO_DATE_RE =
+  /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+
 function parseWindowStart(raw: string | undefined): Date | null {
   if (!raw) return null;
+  if (!ISO_DATE_RE.test(raw)) return null;
   const d = new Date(raw);
-  return Number.isNaN(d.getTime()) ? null : d;
+  if (Number.isNaN(d.getTime())) return null;
+  // `new Date("2026-02-30")` yields March 2 without throwing. Round-trip
+  // the date-only form to reject that kind of normalization.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const [y, m, dd] = raw.split("-").map(Number);
+    if (d.getUTCFullYear() !== y || d.getUTCMonth() + 1 !== m || d.getUTCDate() !== dd) {
+      return null;
+    }
+  }
+  return d;
 }
 
 function jsonWithCache(

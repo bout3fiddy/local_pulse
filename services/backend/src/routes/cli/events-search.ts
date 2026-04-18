@@ -57,6 +57,12 @@ export interface ParsedSearchQuery {
   cursor: number;
 }
 
+// Strict integer form: optional sign, then one or more digits, and nothing
+// else. `Number.parseInt` silently truncates values like "10abc" to 10 or
+// "1e3" to 1, which yields confusing pagination windows instead of the 422
+// the FastAPI predecessor returned.
+const STRICT_INT_RE = /^-?\d+$/;
+
 function parseIntegerQuery(
   raw: string | null,
   fallback: number,
@@ -65,6 +71,12 @@ function parseIntegerQuery(
   field: string,
 ): number {
   if (raw === null || raw === "") return fallback;
+  if (!STRICT_INT_RE.test(raw)) {
+    raiseHttpError(
+      422,
+      simpleError(`Invalid ${field}: must be an integer in [${min}, ${max}]`),
+    );
+  }
   const parsed = Number.parseInt(raw, 10);
   if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
     raiseHttpError(

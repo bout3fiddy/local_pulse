@@ -53,7 +53,7 @@ function extractBearer(
     };
   }
   const parts = header.split(" ");
-  if (parts.length !== 2 || parts[0] !== "Bearer" || !parts[1]) {
+  if (parts.length !== 2 || parts[0].toLowerCase() !== "bearer" || !parts[1]) {
     return {
       ok: false,
       response: c.json({ detail: AuthErrorMessages.INVALID_AUTH_FORMAT }, 401),
@@ -124,7 +124,11 @@ function handleAuthError(c: Context, err: unknown): Response {
   if (err instanceof AuthInfrastructureError) {
     return c.json({ detail: "Authentication unavailable" }, 500);
   }
-  return c.json({ detail: "Authentication failed" }, 401);
+  // Unexpected exceptions (DB driver errors, JWKS fetch failures that escape
+  // AuthInfrastructureError, etc.) indicate a backend problem — not a bad
+  // credential — so surface a 500 rather than masking the incident as 401.
+  console.error("Unexpected authentication error", err);
+  return c.json({ detail: "Authentication unavailable" }, 500);
 }
 
 function attachBypassIfActive(c: Context): boolean {

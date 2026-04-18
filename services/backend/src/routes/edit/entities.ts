@@ -44,6 +44,24 @@ import {
 import { simpleError } from "../../shared/error-responses";
 import { requirePosterOwner } from "./ownership";
 
+const ENTITY_ID_RE = /^\d+$/;
+
+/**
+ * Strictly parse a path segment as a positive integer entity id. The
+ * FastAPI predecessor relied on Pydantic `int` coercion that rejected
+ * partial tokens, so the Hono port must do the same rather than
+ * silently accepting `Number.parseInt("123abc") === 123` and routing
+ * to the wrong entity.
+ *
+ * Exported for unit testing.
+ */
+export function parseEntityId(raw: string): number | null {
+  if (!ENTITY_ID_RE.test(raw)) return null;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) return null;
+  return parsed;
+}
+
 async function rebuildEntitySearchBlob(
   sql: Parameters<typeof upsertEntity>[0],
   posterId: string,
@@ -117,9 +135,8 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
       const user = c.get("user");
       if (!user) return c.json(simpleError("Not authenticated"), 401);
       const posterId = c.req.param("posterId");
-      const entityIdRaw = c.req.param("entityId");
-      const entityId = Number.parseInt(entityIdRaw, 10);
-      if (!Number.isFinite(entityId)) {
+      const entityId = parseEntityId(c.req.param("entityId"));
+      if (entityId === null) {
         return c.json(simpleError("Invalid entity ID"), 400);
       }
 
@@ -181,8 +198,8 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
       const user = c.get("user");
       if (!user) return c.json(simpleError("Not authenticated"), 401);
       const posterId = c.req.param("posterId");
-      const entityId = Number.parseInt(c.req.param("entityId"), 10);
-      if (!Number.isFinite(entityId)) {
+      const entityId = parseEntityId(c.req.param("entityId"));
+      if (entityId === null) {
         return c.json(simpleError("Invalid entity ID"), 400);
       }
 

@@ -84,6 +84,58 @@ describe("GET /api/events", () => {
     expect(body.count).toBe(3);
     expect(body.has_more).toBe(true);
   });
+
+  // Regression: parseInt("10abc") = 10 and parseInt("1e3") = 1, so the
+  // previous parser silently accepted malformed pagination values.
+  // clampListLimit / clampOffset must reject non-integer tokens and fall
+  // back to defaults instead of producing confusing windows.
+  test("falls back to default limit when raw limit is not a strict integer", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request("/api/events?limit=10abc&offset=1e3");
+    expect(res.status).toBe(200);
+    expect(captured).not.toBeNull();
+    // clampListLimit default is 50; fetchLimit = limit+1 = 51.
+    expect(captured!.limit).toBe(51);
+    // clampOffset default is 0; "1e3" is not strict-integer.
+    expect(captured!.offset).toBe(0);
+  });
+
+  // Regression: `new Date("2026-02-30")` does not throw; it normalizes to
+  // March 2, silently shifting the filter window. parseWindowStart now
+  // rejects impossible calendar dates.
+  test("ignores invalid calendar dates in window_start", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request("/api/events?window_start=2026-02-30");
+    expect(res.status).toBe(200);
+    expect(captured).not.toBeNull();
+    // Invalid dates must not reach the read-service as a shifted Date.
+    expect(captured!.window_start).toBeUndefined();
+  });
+
+  test("accepts a valid ISO window_start", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request(
+      "/api/events?window_start=2026-05-01T19:00:00Z",
+    );
+    expect(res.status).toBe(200);
+    expect(captured).not.toBeNull();
+    expect(captured!.window_start).toBeInstanceOf(Date);
+  });
 });
 
 describe("POST /api/events/search", () => {

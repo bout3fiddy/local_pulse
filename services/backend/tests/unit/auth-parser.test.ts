@@ -63,6 +63,27 @@ describe("authRequired", () => {
       detail: "Invalid Authorization header format. Expected: Bearer <token>",
     });
   });
+
+  // Regression: HTTP auth scheme names are case-insensitive. Proxies like
+  // AWS API Gateway and some CLI libraries lowercase the scheme, so the
+  // parser must accept `bearer` / `BEARER` / `Bearer` equivalently.
+  test("accepts bearer scheme regardless of casing", async () => {
+    const app = new Hono();
+    app.get("/protected", authRequired(), (c) => c.json({ ok: true }));
+    for (const scheme of ["bearer", "BEARER", "BeArEr"]) {
+      const res = await app.request("/protected", {
+        headers: { Authorization: `${scheme} not-a-real-token` },
+      });
+      const body = (await res.json()) as { detail: string };
+      // Any casing must pass the extractor — the request then fails at
+      // JWT validation (which is fine), but must NOT be rejected as a
+      // malformed header.
+      expect(body.detail).not.toBe(
+        "Invalid Authorization header format. Expected: Bearer <token>",
+      );
+      expect(body.detail).not.toBe("Missing Authorization header");
+    }
+  });
 });
 
 describe("authOptional", () => {

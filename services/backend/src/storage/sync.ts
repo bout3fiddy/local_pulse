@@ -17,6 +17,12 @@ export interface ObjectMetadata {
 
 export interface ObjectPayload extends ObjectMetadata {
   readonly body: ReadableStream<Uint8Array>;
+  /**
+   * When the upstream returned a byte-range slice, the raw
+   * `Content-Range: bytes start-end/total` value. Null for full-object
+   * responses. Required to emit a valid 206 response.
+   */
+  readonly contentRange?: string | null;
 }
 
 export interface SyncStorageClient {

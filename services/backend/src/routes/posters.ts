@@ -107,17 +107,20 @@ export function registerPosterRoutes(
       : await client.getObject(safeKey);
     if (!payload) return c.json({ detail: "Poster not found" }, 404);
 
+    // Only emit 206 when the upstream actually returned a partial range
+    // (indicated by a Content-Range header). If R2 ignored the Range
+    // request and streamed the full object, fall back to 200 — a 206
+    // without Content-Range is invalid per RFC 7233 and breaks media
+    // seeking clients.
+    const servedRange = Boolean(rangeHeader && payload.contentRange);
     const headers = buildHeaders({
       contentType: payload.contentType,
       contentLength: payload.contentLength,
       etag: payload.etag,
       lastModified: payload.lastModified,
+      contentRange: servedRange ? (payload.contentRange ?? undefined) : undefined,
     });
-    // AWS SDK surfaces range responses via 206 when the server accepts
-    // the Range header; we can't easily tell that apart here, but the
-    // bucket will have returned a smaller Content-Length. Keep the
-    // status at 200 unless the caller explicitly asked for a range.
-    const status = rangeHeader ? 206 : 200;
+    const status = servedRange ? 206 : 200;
     return new Response(streamToBuffer(payload.body), { status, headers });
   });
 }

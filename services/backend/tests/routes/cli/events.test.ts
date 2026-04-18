@@ -156,6 +156,26 @@ describe("GET /api/cli/events/search", () => {
     );
     expect(res.status).toBe(422);
   });
+
+  // Regression: Number.parseInt("10abc") is 10 and parseInt("1e3") is 1,
+  // so the previous parser silently truncated malformed inputs and
+  // returned results against the wrong window. The FastAPI predecessor
+  // rejected them with 422, which is now restored.
+  test("rejects non-integer limit (e.g. 10abc) with 422", async () => {
+    const app = buildApp();
+    const res = await app.request(
+      "/api/cli/events/search?query=jazz&limit=10abc",
+    );
+    expect(res.status).toBe(422);
+  });
+
+  test("rejects scientific-notation cursor (e.g. 1e3) with 422", async () => {
+    const app = buildApp();
+    const res = await app.request(
+      "/api/cli/events/search?query=jazz&cursor=1e3",
+    );
+    expect(res.status).toBe(422);
+  });
 });
 
 describe("GET /api/cli/events/:poster_id", () => {

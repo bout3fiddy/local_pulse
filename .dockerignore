@@ -45,3 +45,8 @@ docs/
 .env
 .env.*
 .local/
+
+# Defense-in-depth: never bake stray keys/certificates into images even if
+# a developer leaves them in the working tree.
+**/*.key
+**/*.pem

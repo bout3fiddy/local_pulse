@@ -165,7 +165,6 @@ e2e_pipeline_results/
 # Storage allowlist (must come after the broader rules above)
 !services/backend/src/storage/
 !services/backend/src/storage/**
-!apps/agent/storage
 
 # =============================================================================
 # Fonts (licensed — DO NOT COMMIT) — allowlist below
