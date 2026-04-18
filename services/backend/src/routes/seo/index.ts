@@ -16,6 +16,10 @@ import { registerIndexNowRoute } from "./indexnow";
 import { registerRobotsRoute } from "./robots";
 import { registerSitemapRoute } from "./sitemap";
 import { registerSpaRoutes } from "./spa";
+import { registerAgentSkillsRoutes } from "./well-known/agent-skills";
+import { registerApiCatalogRoute } from "./well-known/api-catalog";
+import { registerWellKnownCatchallRoute } from "./well-known/catchall";
+import { registerMcpServerCardRoute } from "./well-known/mcp-server-card";
 
 export function registerSeoRoutes(app: Hono<AppEnv>): void {
   registerRobotsRoute(app);
@@ -23,6 +27,12 @@ export function registerSeoRoutes(app: Hono<AppEnv>): void {
   registerIndexNowRoute(app);
   registerServiceWorkerRoute(app);
   registerEventSeoRoutes(app);
+  // Specific well-known routes must come before the `/.well-known/*`
+  // catch-all, and all of them must come before the SPA `/*` catch-all.
+  registerMcpServerCardRoute(app);
+  registerApiCatalogRoute(app);
+  registerAgentSkillsRoutes(app);
+  registerWellKnownCatchallRoute(app);
   // Must be last — the `/*` catch-all absorbs any unmatched path.
   registerSpaRoutes(app);
 }

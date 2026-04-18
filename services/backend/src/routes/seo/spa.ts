@@ -38,6 +38,17 @@ const NOINDEX_HEAD_SNIPPET = '<meta name="robots" content="noindex, nofollow" />
 
 const RESERVED_SPA_ROOTS = new Set(["api", "ingestion", "mcp"]);
 
+// RFC 8288 Link header advertised on GET /. Relative URLs keep the
+// header correct across dev/staging/prod.
+export const HOMEPAGE_LINK_HEADER = [
+  '</mcp>; rel="mcp"',
+  '</.well-known/mcp/server-card.json>; rel="mcp-server-card"; type="application/json"',
+  '</.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"',
+  '</.well-known/agent-skills/index.json>; rel="agent-skills"; type="application/json"',
+  '</sitemap.xml>; rel="sitemap"; type="application/xml"',
+  '</dev>; rel="service-doc"; type="text/html"',
+].join(", ");
+
 function contentTypeFor(filename: string): string {
   const lower = filename.toLowerCase();
   if (lower.endsWith(".html")) return "text/html; charset=utf-8";
@@ -83,14 +94,17 @@ function serveStaticFile(path: string, cacheControl: string): Response {
   });
 }
 
-function serveShellHtml(html: string, cacheControl: string): Response {
-  return new Response(html, {
-    status: 200,
-    headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": cacheControl,
-    },
-  });
+function serveShellHtml(
+  html: string,
+  cacheControl: string,
+  linkHeader?: string,
+): Response {
+  const headers: Record<string, string> = {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": cacheControl,
+  };
+  if (linkHeader) headers.Link = linkHeader;
+  return new Response(html, { status: 200, headers });
 }
 
 export function registerSpaRoutes(app: Hono<AppEnv>): void {
@@ -126,7 +140,7 @@ export function registerSpaRoutes(app: Hono<AppEnv>): void {
     let doc = readFrontendIndexHtml(indexPath);
     doc = stripBaselineSeoTags(doc);
     doc = insertBeforeHeadClose(doc, snippet);
-    return serveShellHtml(doc, HTML_CACHE_CONTROL);
+    return serveShellHtml(doc, HTML_CACHE_CONTROL, HOMEPAGE_LINK_HEADER);
   });
 
   const renderNoindexPage = (): Response => {
