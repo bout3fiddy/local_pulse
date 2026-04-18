@@ -138,36 +138,35 @@ function parseWindowStart(raw: string | undefined): Date | null {
   if (!raw) return null;
   const match = ISO_WINDOW_START_RE.exec(raw);
   if (!match) return null;
-  const [, yStr, moStr, dStr, hStr, miStr, sStr, tz] = match;
+  const [, yStr, moStr, dStr, hStr, miStr, sStr] = match;
   const y = Number.parseInt(yStr, 10);
   const mo = Number.parseInt(moStr, 10);
   const d = Number.parseInt(dStr, 10);
   const h = hStr === undefined ? 0 : Number.parseInt(hStr, 10);
   const mi = miStr === undefined ? 0 : Number.parseInt(miStr, 10);
   const s = sStr === undefined ? 0 : Number.parseInt(sStr, 10);
-  // Bounds check every component — catches impossible dates and time
-  // overflows before we let `new Date` normalize them into a silently
-  // shifted value.
+  // Bounds check every component. Catches time overflow (24:00, :60)
+  // and the out-of-range end of calendar dates. The round-trip below
+  // catches month/day combinations that are individually in-range but
+  // don't actually exist (`02-30`, `04-31`).
   if (mo < 1 || mo > 12) return null;
   if (d < 1 || d > 31) return null;
   if (h > 23 || mi > 59 || s > 59) return null;
+  // The calendar (Y/M/D) is timezone-independent: `2026-02-30` is
+  // impossible regardless of whether the timestamp is `Z` or `+02:00`.
+  // Round-trip the calendar fields through UTC unconditionally so that
+  // `new Date` can't normalize an impossible date into a shifted but
+  // valid-looking instant (e.g. `2026-02-30T12:00:00+02:00` → March 2).
+  const calendarCheck = new Date(Date.UTC(y, mo - 1, d));
+  if (
+    calendarCheck.getUTCFullYear() !== y ||
+    calendarCheck.getUTCMonth() + 1 !== mo ||
+    calendarCheck.getUTCDate() !== d
+  ) {
+    return null;
+  }
   const parsed = new Date(raw);
   if (Number.isNaN(parsed.getTime())) return null;
-  // Round-trip the year/month/day to catch calendar-impossible dates
-  // (`2026-02-30` normalizes to March 2). When the input has a TZ we
-  // compare UTC components; otherwise we rely on the bounds check above.
-  if (tz !== undefined || hStr === undefined) {
-    const check = new Date(Date.UTC(y, mo - 1, d, h, mi, s));
-    if (tz === "Z" || tz === "+00:00" || tz === "+0000" || hStr === undefined) {
-      if (
-        check.getUTCFullYear() !== y ||
-        check.getUTCMonth() + 1 !== mo ||
-        check.getUTCDate() !== d
-      ) {
-        return null;
-      }
-    }
-  }
   return parsed;
 }
 

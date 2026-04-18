@@ -161,6 +161,33 @@ describe("GET /api/events", () => {
     expect(captured!.window_start).toBeUndefined();
   });
 
+  // Regression (Codex follow-up): impossible calendar dates must also
+  // be rejected for non-UTC offsets. Prior fix only round-tripped when
+  // the timezone was `Z`/`+00:00`, so `2026-02-30T12:00:00+02:00`
+  // slipped through and was normalized to March 2 before reaching the
+  // read-service. Calendar validity is TZ-agnostic — the check now
+  // always runs.
+  test("rejects impossible calendar dates for non-UTC offsets", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    for (const badTs of [
+      "2026-02-30T12:00:00+02:00",
+      "2025-04-31T12:00:00-05:00",
+      "2026-02-29T00:00:00+0100", // 2026 is not a leap year
+    ]) {
+      captured = null;
+      const res = await app.request(
+        `/api/events?window_start=${encodeURIComponent(badTs)}`,
+      );
+      expect(res.status).toBe(200);
+      expect(captured!.window_start).toBeUndefined();
+    }
+  });
+
   test("accepts a valid ISO window_start", async () => {
     let captured: Record<string, unknown> | null = null;
     searchEventsMock.mockImplementation(async (args: unknown) => {
