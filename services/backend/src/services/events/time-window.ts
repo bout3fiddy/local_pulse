@@ -135,7 +135,20 @@ export function computeTimeWindow(
 
   if (intent === "today") {
     const startUtc = zonedLocalToUtc(tz, local.year, local.month, local.day);
-    const endUtc = new Date(startUtc.getTime() + 24 * 60 * 60 * 1000);
+    // DST-safe: derive tomorrow's local midnight via zonedLocalToUtc
+    // rather than adding 24h to the start. Local days are 23 or 25
+    // hours across DST flips, so fixed-ms arithmetic leaks an extra
+    // hour into the next day (spring-forward) or drops one
+    // (fall-back). `Date.UTC` auto-normalizes month/day overflow.
+    const tomorrow = new Date(
+      Date.UTC(local.year, local.month - 1, local.day + 1),
+    );
+    const endUtc = zonedLocalToUtc(
+      tz,
+      tomorrow.getUTCFullYear(),
+      tomorrow.getUTCMonth() + 1,
+      tomorrow.getUTCDate(),
+    );
     return { startUtc, endUtc };
   }
 
@@ -154,12 +167,22 @@ export function computeTimeWindow(
   const shifted = new Date(
     Date.UTC(local.year, local.month - 1, local.day + saturdayOffset),
   );
-  const parts = {
+  const satParts = {
     year: shifted.getUTCFullYear(),
     month: shifted.getUTCMonth() + 1,
     day: shifted.getUTCDate(),
   };
-  const startUtc = zonedLocalToUtc(tz, parts.year, parts.month, parts.day);
-  const endUtc = new Date(startUtc.getTime() + 2 * 24 * 60 * 60 * 1000);
+  const startUtc = zonedLocalToUtc(tz, satParts.year, satParts.month, satParts.day);
+  // DST-safe: end is Monday-local-midnight, two calendar days after
+  // Saturday. Adding 48h would skew when DST transitions Sunday night.
+  const monday = new Date(
+    Date.UTC(satParts.year, satParts.month - 1, satParts.day + 2),
+  );
+  const endUtc = zonedLocalToUtc(
+    tz,
+    monday.getUTCFullYear(),
+    monday.getUTCMonth() + 1,
+    monday.getUTCDate(),
+  );
   return { startUtc, endUtc };
 }
