@@ -188,6 +188,9 @@ fonts/
 # Images
 # =============================================================================
 *.png
+# Gitignore matches the LAST pattern — the about/* negation above only
+# covers extensions not excluded here. Re-allow PNG for that directory.
+!services/public-runtime/public/images/about/*.png
 
 # =============================================================================
 # Archives, bundles, patches

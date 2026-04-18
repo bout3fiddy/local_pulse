@@ -127,26 +127,48 @@ function clampOffset(raw: string | undefined): number {
   return n;
 }
 
-// Require an ISO-8601-shaped date so `new Date("2026-02-30")` (normalized
-// to March 2) or other lenient JS fallbacks can't silently shift the
-// filter boundary. Accepts date-only, datetime, and datetime+tz forms.
-const ISO_DATE_RE =
-  /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+// Require an ISO-8601-shaped date so lenient JS coercion can't silently
+// shift the filter boundary. Capture every component separately so we
+// can round-trip the value and reject impossible dates (`2026-02-30`)
+// AND time overflows (`2026-02-28T24:00:00Z` → March 1).
+const ISO_WINDOW_START_RE =
+  /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 function parseWindowStart(raw: string | undefined): Date | null {
   if (!raw) return null;
-  if (!ISO_DATE_RE.test(raw)) return null;
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime())) return null;
-  // `new Date("2026-02-30")` yields March 2 without throwing. Round-trip
-  // the date-only form to reject that kind of normalization.
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-    const [y, m, dd] = raw.split("-").map(Number);
-    if (d.getUTCFullYear() !== y || d.getUTCMonth() + 1 !== m || d.getUTCDate() !== dd) {
-      return null;
+  const match = ISO_WINDOW_START_RE.exec(raw);
+  if (!match) return null;
+  const [, yStr, moStr, dStr, hStr, miStr, sStr, tz] = match;
+  const y = Number.parseInt(yStr, 10);
+  const mo = Number.parseInt(moStr, 10);
+  const d = Number.parseInt(dStr, 10);
+  const h = hStr === undefined ? 0 : Number.parseInt(hStr, 10);
+  const mi = miStr === undefined ? 0 : Number.parseInt(miStr, 10);
+  const s = sStr === undefined ? 0 : Number.parseInt(sStr, 10);
+  // Bounds check every component — catches impossible dates and time
+  // overflows before we let `new Date` normalize them into a silently
+  // shifted value.
+  if (mo < 1 || mo > 12) return null;
+  if (d < 1 || d > 31) return null;
+  if (h > 23 || mi > 59 || s > 59) return null;
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return null;
+  // Round-trip the year/month/day to catch calendar-impossible dates
+  // (`2026-02-30` normalizes to March 2). When the input has a TZ we
+  // compare UTC components; otherwise we rely on the bounds check above.
+  if (tz !== undefined || hStr === undefined) {
+    const check = new Date(Date.UTC(y, mo - 1, d, h, mi, s));
+    if (tz === "Z" || tz === "+00:00" || tz === "+0000" || hStr === undefined) {
+      if (
+        check.getUTCFullYear() !== y ||
+        check.getUTCMonth() + 1 !== mo ||
+        check.getUTCDate() !== d
+      ) {
+        return null;
+      }
     }
   }
-  return d;
+  return parsed;
 }
 
 function jsonWithCache(

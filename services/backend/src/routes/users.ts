@@ -116,9 +116,11 @@ function validateAvatarPathLength(raw: string | null | undefined): string | null
 }
 
 // Full ISO-8601 datetime with timezone: YYYY-MM-DDTHH:MM[:SS[.fff]](Z|±HH(:)MM).
-// `new Date()` happily normalizes impossible values like `2026-02-30` to
-// March 2, so we require the token to parse strictly and then round-trip
-// the calendar fields through the resulting Date to reject silent shifts.
+// Every component captured so we can range-check before letting `new
+// Date()` normalize anything. Catches:
+//   - impossible calendar dates   (`2026-02-30T12:00:00Z` → March 2)
+//   - time-field overflow         (`2026-02-28T24:00:00Z` → March 1)
+//   - minute / second overflow    (`...T12:60:00Z` → next hour)
 const ISO_DATETIME_WITH_TZ_RE =
   /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
 
@@ -138,22 +140,34 @@ function parseOnboardingPromptedAt(
     }
     throw new CityValidationError("onboarding_prompted_at must be a valid datetime");
   }
+  const [, yStr, moStr, dStr, hStr, miStr, sStr] = match;
+  const y = Number.parseInt(yStr, 10);
+  const mo = Number.parseInt(moStr, 10);
+  const d = Number.parseInt(dStr, 10);
+  const h = Number.parseInt(hStr, 10);
+  const mi = Number.parseInt(miStr, 10);
+  const s = sStr === undefined ? 0 : Number.parseInt(sStr, 10);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) {
+    throw new CityValidationError("onboarding_prompted_at must be a valid datetime");
+  }
+  if (h > 23 || mi > 59 || s > 59) {
+    // 24:00 / 24:00:00 is an ISO-8601 extension that semantically means
+    // the start of the next day — accepting it would silently shift the
+    // stored instant, so reject it outright.
+    throw new CityValidationError("onboarding_prompted_at must be a valid datetime");
+  }
   const parsed = new Date(raw);
   if (Number.isNaN(parsed.getTime())) {
     throw new CityValidationError("onboarding_prompted_at must be a valid datetime");
   }
-  // Reject calendar-impossible dates that `new Date()` would normalize
-  // (e.g. `2026-02-30T12:00:00Z` → March 2). Use UTC components for `Z`,
-  // local components otherwise — either way the year/month/day must
-  // match the raw input bytes exactly.
-  const [, yStr, mStr, dStr] = match;
-  const y = Number.parseInt(yStr, 10);
-  const m = Number.parseInt(mStr, 10);
-  const d = Number.parseInt(dStr, 10);
-  const checkDate = new Date(Date.UTC(y, m - 1, d));
+  // Round-trip year/month/day against UTC to catch impossible calendar
+  // dates. The time fields are already bounded above, so this is the
+  // last gap where normalization could smuggle a different instant
+  // through.
+  const checkDate = new Date(Date.UTC(y, mo - 1, d));
   if (
     checkDate.getUTCFullYear() !== y ||
-    checkDate.getUTCMonth() + 1 !== m ||
+    checkDate.getUTCMonth() + 1 !== mo ||
     checkDate.getUTCDate() !== d
   ) {
     throw new CityValidationError("onboarding_prompted_at must be a valid datetime");

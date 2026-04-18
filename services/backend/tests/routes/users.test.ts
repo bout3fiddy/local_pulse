@@ -255,6 +255,27 @@ describe("PUT /api/users/profile", () => {
     const body = (await res.json()) as { detail: string };
     expect(body.detail).toMatch(/timezone/);
   });
+
+  // Regression (Codex follow-up): time-field overflow must be rejected.
+  // `2026-02-28T24:00:00Z` normalizes to March 1, `...T12:60:00Z` to
+  // the next hour. Our prior strict fix only round-tripped year/month/
+  // day, letting these through. Now every H/M/S is bounded.
+  test("rejects onboarding_prompted_at time overflow (24:00, :60)", async () => {
+    const { sql } = makeFakeSql();
+    const app = buildApp(memoryStorage, () => sql);
+    for (const badTs of [
+      "2026-02-28T24:00:00Z",
+      "2026-05-01T12:60:00Z",
+      "2026-05-01T12:00:60Z",
+    ]) {
+      const res = await app.request("/api/users/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ onboarding_prompted_at: badTs }),
+      });
+      expect(res.status).toBe(422);
+    }
+  });
 });
 
 describe("POST /api/users/onboarding/prompted", () => {

@@ -122,6 +122,45 @@ describe("GET /api/events", () => {
     expect(captured!.window_start).toBeUndefined();
   });
 
+  // Regression (Codex follow-up): time-field overflow must also be
+  // rejected — `2026-02-28T24:00:00Z` normalizes to March 1 and
+  // `...T12:60:00Z` to the next hour. Previous fix only round-tripped
+  // year/month/day, letting time overflow leak through.
+  test("ignores time-overflow forms in window_start (24:00, :60)", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    for (const badTs of [
+      "2026-02-28T24:00:00Z",
+      "2026-05-01T12:60:00Z",
+      "2026-05-01T12:00:60Z",
+    ]) {
+      captured = null;
+      const res = await app.request(
+        `/api/events?window_start=${encodeURIComponent(badTs)}`,
+      );
+      expect(res.status).toBe(200);
+      expect(captured!.window_start).toBeUndefined();
+    }
+  });
+
+  test("also rejects impossible datetime forms like 2026-02-30T12:00:00Z", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request(
+      "/api/events?window_start=2026-02-30T12:00:00Z",
+    );
+    expect(res.status).toBe(200);
+    expect(captured!.window_start).toBeUndefined();
+  });
+
   test("accepts a valid ISO window_start", async () => {
     let captured: Record<string, unknown> | null = null;
     searchEventsMock.mockImplementation(async (args: unknown) => {
