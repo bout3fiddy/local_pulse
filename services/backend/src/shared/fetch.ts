@@ -27,12 +27,21 @@ export interface SafeFetchOptions extends UndiciInit {
   readonly allowLocalUrls?: boolean;
 }
 
-function resolveRedirectUrl(currentUrl: string, locationHeader: string): string {
-  if (locationHeader.startsWith("/")) {
-    const parsed = new URL(currentUrl);
-    return `${parsed.protocol}//${parsed.host}${locationHeader}`;
-  }
-  return locationHeader;
+/**
+ * Resolve a `Location` header against the current hop. RFC 7231 allows
+ * absolute URLs, `/`-prefixed paths, and relative references like
+ * `../next` or `foo`. `new URL(location, base)` covers all three
+ * correctly. The previous implementation only handled the `/`-prefixed
+ * form and returned other relative values unchanged, so they'd fail
+ * validation on the next loop even when they were valid RFC redirects.
+ *
+ * Exported for unit testing.
+ */
+export function resolveRedirectUrl(
+  currentUrl: string,
+  locationHeader: string,
+): string {
+  return new URL(locationHeader, currentUrl).toString();
 }
 
 function isRedirectStatus(status: number): boolean {

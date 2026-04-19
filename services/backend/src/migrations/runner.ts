@@ -177,6 +177,13 @@ export interface RunMigrationsOptions {
 /**
  * Apply pending migrations. Returns the filenames applied in this run (empty
  * array on a no-op). Throws on checksum mismatch or lock timeout.
+ *
+ * The entire migration lifecycle (acquire advisory lock → apply →
+ * release lock) runs on a single reserved connection. The previous
+ * implementation issued lock/unlock through the pool, so multi-
+ * connection pools could unlock on a different session than the one
+ * holding the lock — leaking the lock and deadlocking other replicas
+ * waiting on the same key during a rolling deploy.
  */
 export async function runStartupMigrations(
   sql: PostgresClient,
@@ -189,28 +196,43 @@ export async function runStartupMigrations(
     options.migrationsDir ?? resolveMigrationsDir(),
   );
 
-  await acquireAdvisoryLock(sql, lockTimeout);
+  const reserve = (sql as unknown as {
+    reserve?: () => Promise<
+      PostgresClient & { release(): void | Promise<void> }
+    >;
+  }).reserve;
+  const reserved = typeof reserve === "function"
+    ? await reserve.call(sql)
+    : null;
+  const conn: PostgresClient = reserved ?? sql;
   try {
-    await ensureMigrationTable(sql);
-    await sql.unsafe(`SET search_path TO ${MIGRATION_SEARCH_PATH}`);
-    const applied = await fetchAppliedMigrations(sql);
-    const ran: string[] = [];
-    for (const migration of migrations) {
-      const existingChecksum = applied.get(migration.filename);
-      if (existingChecksum !== undefined) {
-        if (existingChecksum !== migration.checksum) {
-          throw new SchemaMigrationError(
-            `Applied migration checksum mismatch for ${migration.filename}.`,
-          );
+    await acquireAdvisoryLock(conn, lockTimeout);
+    try {
+      await ensureMigrationTable(conn);
+      await conn.unsafe(`SET search_path TO ${MIGRATION_SEARCH_PATH}`);
+      const applied = await fetchAppliedMigrations(conn);
+      const ran: string[] = [];
+      for (const migration of migrations) {
+        const existingChecksum = applied.get(migration.filename);
+        if (existingChecksum !== undefined) {
+          if (existingChecksum !== migration.checksum) {
+            throw new SchemaMigrationError(
+              `Applied migration checksum mismatch for ${migration.filename}.`,
+            );
+          }
+          continue;
         }
-        continue;
+        await applyOne(conn, migration, appliedBy);
+        ran.push(migration.filename);
       }
-      await applyOne(sql, migration, appliedBy);
-      ran.push(migration.filename);
+      return ran;
+    } finally {
+      await releaseAdvisoryLock(conn);
     }
-    return ran;
   } finally {
-    await releaseAdvisoryLock(sql);
+    if (reserved) {
+      await reserved.release();
+    }
   }
 }
 
