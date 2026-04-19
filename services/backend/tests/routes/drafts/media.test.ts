@@ -276,11 +276,21 @@ describe("POST /api/drafts/:draftId/media", () => {
     expect(body.id).toBe("new-m-1");
     expect(body.media_url).toContain("https://signed/");
 
-    // We uploaded the original + a WebP preview via sharp.
+    // We uploaded the original PNG, one `_preview.webp`, and three
+    // responsive derivatives (320/480/640).
     const pngPuts = spy.puts.filter((p) => p.key.endsWith(".png"));
-    const webpPuts = spy.puts.filter((p) => p.key.endsWith(".webp"));
+    const previewPuts = spy.puts.filter((p) => p.key.endsWith("_preview.webp"));
+    const derivativePuts = spy.puts
+      .filter((p) => p.key.includes("/derivatives/"))
+      .map((p) => p.key)
+      .sort();
     expect(pngPuts).toHaveLength(1);
-    expect(webpPuts).toHaveLength(1);
+    expect(previewPuts).toHaveLength(1);
+    expect(derivativePuts).toHaveLength(3);
+    expect(derivativePuts.every((k) => k.endsWith(".webp"))).toBe(true);
+    expect(derivativePuts.some((k) => k.includes("/derivatives/320/"))).toBe(true);
+    expect(derivativePuts.some((k) => k.includes("/derivatives/480/"))).toBe(true);
+    expect(derivativePuts.some((k) => k.includes("/derivatives/640/"))).toBe(true);
   });
 
   test("returns 413 when media count would exceed cap", async () => {

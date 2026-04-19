@@ -45,8 +45,10 @@ import {
   DraftMediaLimitError,
 } from "../../services/drafts/media-limits";
 import {
+  buildDraftImageDerivatives,
   buildDraftImagePreview,
   buildDraftVideoPreview,
+  derivativeKeyFor,
 } from "../../services/drafts/media-preview";
 import {
   transcodeVideo,
@@ -255,12 +257,20 @@ export function registerDraftMediaRoutes(
             )
           : Promise.resolve(null);
 
+    // Responsive srcset WebPs. Best-effort — see buildDraftImageDerivatives.
+    const derivativesPromise =
+      parsed.mediaType === "image"
+        ? buildDraftImageDerivatives(bytes)
+        : Promise.resolve([] as const);
+
     let transcoded: Awaited<typeof transcodePromise>;
     let preview: Awaited<typeof previewPromise>;
+    let derivatives: Awaited<typeof derivativesPromise>;
     try {
-      [transcoded, preview] = await Promise.all([
+      [transcoded, preview, derivatives] = await Promise.all([
         transcodePromise,
         previewPromise,
+        derivativesPromise,
       ]);
     } catch (err) {
       if (err instanceof VideoTranscodeError) {
@@ -310,8 +320,36 @@ export function registerDraftMediaRoutes(
       }
     }
 
+    // Upload each derivative independently. Failures only warn — the row
+    // still inserts, and the frontend falls back to the original src.
+    const derivativesStored: string[] = [];
+    if (derivatives.length > 0) {
+      const results = await Promise.allSettled(
+        derivatives.map((d) => {
+          const key = derivativeKeyFor(user.internalUserId, objectKey, d.width);
+          return deps.storage
+            .putObject(deps.draftsBucket, key, d.content, d.contentType)
+            .then(() => key);
+        }),
+      );
+      for (const r of results) {
+        if (r.status === "fulfilled") {
+          derivativesStored.push(r.value);
+        } else {
+          console.warn(
+            "[drafts] Failed to upload draft media derivative:",
+            r.reason,
+          );
+        }
+      }
+    }
+
     const cleanupOrphans = async (): Promise<void> => {
-      const paths = [objectPath, ...(previewStored ? [previewStored] : [])];
+      const paths = [
+        objectPath,
+        ...(previewStored ? [previewStored] : []),
+        ...derivativesStored,
+      ];
       await Promise.all(
         paths.map((p) =>
           deps.storage.deleteObject(deps.draftsBucket, p).catch((err: unknown) => {

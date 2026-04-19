@@ -1,6 +1,6 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from 'solid-js';
 import type { PosterMedia } from '@localpulse/api-contracts';
-import { buildPosterGridSources, posterDerivativesEnabled } from '@/utils/imageSources';
+import { buildPosterGridSources, posterDerivativesEnabled, type PosterImageSources } from '@/utils/imageSources';
 import { getNavigatorConnection, shouldPrefetch } from '@/lib/prefetch/network';
 import {
   calculateNextPosterMediaIndex,
@@ -71,8 +71,30 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   const shouldDeferVideoUpgrade = createMemo(() => !isCardSurface());
   const usePrimaryDerivatives = (isPrimary: boolean) => isPrimary && posterDerivativesEnabled();
 
-  const buildPreviewSources = (previewUrl: string, isPrimary: boolean) =>
-    buildPosterGridSources(previewUrl, { useDerivatives: usePrimaryDerivatives(isPrimary) });
+  // Items whose primary <img> already 404d at least once on a derivative
+  // URL. Mirrors the PosterImage.tsx fallback: swap to the original src
+  // and drop srcSet/sizes so the browser stops trying derivatives.
+  const [fallbackIds, setFallbackIds] = createSignal<Set<string>>(new Set<string>());
+  const markFallback = (id: string) => {
+    setFallbackIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+  };
+  createEffect(on(() => props.media, () => setFallbackIds(new Set<string>())));
+
+  const buildItemSources = (
+    sourceUrl: string,
+    isPrimary: boolean,
+    itemId: string,
+  ): PosterImageSources => {
+    if (fallbackIds().has(itemId)) return { src: sourceUrl };
+    return buildPosterGridSources(sourceUrl, {
+      useDerivatives: usePrimaryDerivatives(isPrimary),
+    });
+  };
 
   const firstMediaLoadingAttrs = (index: number) => {
     const eager = Boolean(props.eagerFirstMedia) && index === 0;
@@ -316,21 +338,24 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
               if (item.media_type === 'video') {
                 const preview = item.preview_url ?? props.fallbackUrl;
                 const videoUrl = item.media_url ?? '';
-                const previewSources = buildPreviewSources(preview, item.is_primary);
+                const previewSources = createMemo(() =>
+                  buildItemSources(preview, item.is_primary, item.id),
+                );
                 return (
                   <div class="poster-media-item">
                     <Show
                       when={shouldRenderVideo(index(), videoUrl)}
                       fallback={
                         <img
-                          src={previewSources.src}
-                          srcSet={previewSources.srcSet}
-                          sizes={previewSources.sizes}
+                          src={previewSources().src}
+                          srcSet={previewSources().srcSet}
+                          sizes={previewSources().sizes}
                           alt={`${props.title} video preview`}
                           class="poster-media-item-image"
                           loading={firstMediaLoadingAttrs(index()).loading}
                           decoding={firstMediaLoadingAttrs(index()).decoding}
                           fetchpriority={firstMediaLoadingAttrs(index()).fetchpriority}
+                          onError={() => markFallback(item.id)}
                         />
                       }
                     >
@@ -351,14 +376,15 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
               }
 
               const sourceUrl = item.media_url ?? props.fallbackUrl;
-              const useDerivatives = usePrimaryDerivatives(item.is_primary);
-              const sources = buildPosterGridSources(sourceUrl, { useDerivatives });
+              const sources = createMemo(() =>
+                buildItemSources(sourceUrl, item.is_primary, item.id),
+              );
               return (
                 <div class="poster-media-item">
                   <img
-                    src={sources.src}
-                    srcSet={sources.srcSet}
-                    sizes={sources.sizes}
+                    src={sources().src}
+                    srcSet={sources().srcSet}
+                    sizes={sources().sizes}
                     alt={props.title}
                     class="poster-media-item-image"
                     style={props.onImageClick ? { cursor: 'zoom-in' } : undefined}
@@ -366,6 +392,7 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
                     decoding={firstMediaLoadingAttrs(index()).decoding}
                     fetchpriority={firstMediaLoadingAttrs(index()).fetchpriority}
                     onClick={() => props.onImageClick?.(sourceUrl)}
+                    onError={() => markFallback(item.id)}
                   />
                 </div>
               );

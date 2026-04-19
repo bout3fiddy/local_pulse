@@ -37,7 +37,8 @@ export async function cleanupPromotedDraftOriginals(
   ) {
     return;
   }
-  const keys = iterMediaKeys(args.mediaRows);
+  const groups = iterMediaKeys(args.mediaRows);
+  const keys = [...groups.required, ...groups.optional];
   if (keys.length === 0) return;
 
   const results = await Promise.allSettled(
