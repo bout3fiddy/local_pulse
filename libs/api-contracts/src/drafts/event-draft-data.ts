@@ -44,6 +44,17 @@ export type EmbedPlatform = (typeof EMBED_PLATFORMS)[number];
 // `DateTimeAmsterdam` is used on outbound event responses where we control
 // the emission.
 
+// Parse an ISO datetime as epoch millis, treating naive (offset-free)
+// inputs as UTC. `Date.parse("2026-05-01T12:00:00")` would otherwise
+// use the host's local timezone, which makes validation depend on where
+// the code runs (backend vs CLI vs browser) and allows the same payload
+// to pass on one side and fail on the other.
+const ISO_OFFSET_RE = /(?:Z|[+-]\d{2}:?\d{2})$/;
+function parseIsoAsUtcMillis(raw: string): number {
+  const normalized = ISO_OFFSET_RE.test(raw) ? raw : `${raw}Z`;
+  return Date.parse(normalized);
+}
+
 export const DateRangeSchema = z
   .object({
     start: z.string().datetime({ offset: true, local: true }),
@@ -52,9 +63,12 @@ export const DateRangeSchema = z
   .strict()
   .superRefine((value, ctx) => {
     if (value.stop == null) return;
-    // Compare as epoch millis; Date.parse handles both offset and naive ISO.
-    const start = Date.parse(value.start);
-    const stop = Date.parse(value.stop);
+    // Compare as epoch millis. Treat naive values as UTC so the
+    // comparison is deterministic across environments (a mixed-form
+    // payload that compared OK on the backend could otherwise fail in
+    // the CLI or browser).
+    const start = parseIsoAsUtcMillis(value.start);
+    const stop = parseIsoAsUtcMillis(value.stop);
     if (Number.isFinite(start) && Number.isFinite(stop) && stop < start) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
