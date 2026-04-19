@@ -22,11 +22,11 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 import type { AsyncStorageClient, PresignedUrl } from "./async";
 import {
-  coerceLastModified,
   getR2Client,
   isNotFound,
   resetR2ClientForTesting as resetAsyncR2ClientForTesting,
 } from "./r2-shared";
+import { shapeObjectMetadata, shapeObjectPayload } from "./shape";
 import type { ObjectMetadata, ObjectPayload } from "./sync";
 
 export { resetAsyncR2ClientForTesting };
@@ -45,13 +45,7 @@ export function createAsyncR2Client(): AsyncStorageClient {
       const resp = await getR2Client().send(
         new HeadObjectCommand({ Bucket: bucket, Key: key }),
       );
-      return {
-        key,
-        contentType: resp.ContentType ?? "application/octet-stream",
-        contentLength: resp.ContentLength ?? 0,
-        etag: resp.ETag ?? null,
-        lastModified: coerceLastModified(resp.LastModified),
-      };
+      return shapeObjectMetadata(resp, key);
     } catch (err) {
       if (isNotFound(err)) return null;
       throw err;
@@ -68,14 +62,7 @@ export function createAsyncR2Client(): AsyncStorageClient {
       );
       const body = resp.Body as unknown as ReadableStream<Uint8Array> | undefined;
       if (!body) return null;
-      return {
-        key,
-        contentType: resp.ContentType ?? "application/octet-stream",
-        contentLength: resp.ContentLength ?? 0,
-        etag: resp.ETag ?? null,
-        lastModified: coerceLastModified(resp.LastModified),
-        body,
-      };
+      return shapeObjectPayload(resp, key, body);
     } catch (err) {
       if (isNotFound(err)) return null;
       throw err;

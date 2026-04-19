@@ -34,7 +34,7 @@ function HeartIcon(props: { filled?: boolean; class?: string }) {
 }
 
 function LikeButton(props: LikeButtonProps) {
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated } = useAuth();
   const [isSaving, setIsSaving] = createSignal(false);
   const [showAuthModal, setShowAuthModal] = createSignal(false);
   const [lastFetchToken, setLastFetchToken] = createSignal<string | null | undefined>(undefined);

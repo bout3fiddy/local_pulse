@@ -237,7 +237,7 @@ export function openEventHash(slug: string, event?: EventSummary): void {
   if (normalizePath(window.location.pathname) === normalizePath(targetPath)) {
     const state = getHistoryState();
     if (!state?.[HISTORY_STATE_EVENT_KEY]) {
-      history.replaceState({ ...(state ?? {}), [HISTORY_STATE_EVENT_KEY]: true }, '', targetPath);
+      history.replaceState({ ...state, [HISTORY_STATE_EVENT_KEY]: true }, '', targetPath);
     }
     return;
   }
@@ -253,11 +253,11 @@ export function closeEventHash(): void {
   }
 
   if (isEventPath(window.location.pathname)) {
-    history.pushState({ ...(state ?? {}), [HISTORY_STATE_BASE_KEY]: true }, '', DEFAULT_BASE_PATH);
+    history.pushState({ ...state, [HISTORY_STATE_BASE_KEY]: true }, '', DEFAULT_BASE_PATH);
     return;
   }
 
   if (window.location.hash) {
-    history.pushState({ ...(state ?? {}), [HISTORY_STATE_BASE_KEY]: true }, '', getBaseUrl());
+    history.pushState({ ...state, [HISTORY_STATE_BASE_KEY]: true }, '', getBaseUrl());
   }
 }

@@ -27,43 +27,43 @@ import {
 // Defaults
 // ---------------------------------------------------------------------------
 
-export const DEFAULT_APP_NAME = "Local Pulse";
-export const DEFAULT_ENVIRONMENT = "development";
-export const DEFAULT_SITE_URL = "http://localhost:8000";
-export const DEFAULT_INGESTION_API_URL = "http://localhost:8001";
-export const DEFAULT_INGESTION_PATH_PREFIX = "/ingestion";
-export const DEFAULT_FRONTEND_DIST_DIR = "services/public-runtime/dist";
-export const DEFAULT_GOOGLE_PLACES_AUTOCOMPLETE_API_URL =
+const DEFAULT_APP_NAME = "Local Pulse";
+const DEFAULT_ENVIRONMENT = "development";
+const DEFAULT_SITE_URL = "http://localhost:8000";
+const DEFAULT_INGESTION_API_URL = "http://localhost:8001";
+const DEFAULT_INGESTION_PATH_PREFIX = "/ingestion";
+const DEFAULT_FRONTEND_DIST_DIR = "services/public-runtime/dist";
+const DEFAULT_GOOGLE_PLACES_AUTOCOMPLETE_API_URL =
   "https://places.googleapis.com/v1/places:autocomplete";
-export const DEFAULT_GOOGLE_MAPS_SEARCH_BASE_URL =
+const DEFAULT_GOOGLE_MAPS_SEARCH_BASE_URL =
   "https://www.google.com/maps/search";
-export const DEFAULT_POSTER_STORAGE_DIR = "storage/posters";
-export const DEFAULT_AVATAR_BUCKET_NAME = "user-avatars";
-export const DEFAULT_AVATAR_STORAGE_PREFIX = "avatars";
-export const DEFAULT_DRAFTS_BUCKET_NAME = "drafts";
-export const DEFAULT_MAX_POSTER_MEDIA_FILES = 3;
-export const DEFAULT_MAX_POSTER_VIDEO_FILES = 1;
-export const DEFAULT_MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024;
-export const DEFAULT_VIDEO_TRANSCODE_MAX_WIDTH = 720;
-export const DEFAULT_VIDEO_TRANSCODE_MAX_HEIGHT = 1080;
-export const DEFAULT_VIDEO_TRANSCODE_CRF = 28;
-export const DEFAULT_VIDEO_TRANSCODE_PRESET = "veryfast";
-export const DEFAULT_VIDEO_TRANSCODE_AUDIO_BITRATE = "128k";
-export const DEFAULT_VIDEO_POSTER_FRAME_OFFSET_SECONDS = 1.0;
-export const DEFAULT_POSTER_MEDIA_PREFIX = "media";
-export const DEFAULT_FFMPEG_PATH = "ffmpeg";
-export const DEFAULT_FFPROBE_PATH = "ffprobe";
-export const DEFAULT_DEDUP_STRONG_MATCH_THRESHOLD = 0.82;
-export const DEFAULT_DEDUP_MAX_CANDIDATES = 25;
-export const DEFAULT_DEDUP_DATE_WINDOW_HOURS = 48;
-export const DEFAULT_TIMEZONE = "UTC";
-export const DEFAULT_CURRENCY = "USD";
-export const DEFAULT_AUTH_BYPASS_USER_EMAIL = "local-dev@example.com";
-export const DEFAULT_AUTH_BYPASS_USER_ID = "00000000-0000-0000-0000-000000000000";
-export const DEFAULT_AUTH_BYPASS_TOKEN = "local-auth-bypass-token";
-export const DEFAULT_CLI_TOKEN_TTL_DAYS = 30;
-export const DEFAULT_CLI_MAX_ACTIVE_TOKENS_PER_USER = 1;
-export const DEFAULT_CLI_WRITE_SCOPE = "write";
+const DEFAULT_POSTER_STORAGE_DIR = "storage/posters";
+const DEFAULT_AVATAR_BUCKET_NAME = "user-avatars";
+const DEFAULT_AVATAR_STORAGE_PREFIX = "avatars";
+const DEFAULT_DRAFTS_BUCKET_NAME = "drafts";
+const DEFAULT_MAX_POSTER_MEDIA_FILES = 3;
+const DEFAULT_MAX_POSTER_VIDEO_FILES = 1;
+const DEFAULT_MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024;
+const DEFAULT_VIDEO_TRANSCODE_MAX_WIDTH = 720;
+const DEFAULT_VIDEO_TRANSCODE_MAX_HEIGHT = 1080;
+const DEFAULT_VIDEO_TRANSCODE_CRF = 28;
+const DEFAULT_VIDEO_TRANSCODE_PRESET = "veryfast";
+const DEFAULT_VIDEO_TRANSCODE_AUDIO_BITRATE = "128k";
+const DEFAULT_VIDEO_POSTER_FRAME_OFFSET_SECONDS = 1.0;
+const DEFAULT_POSTER_MEDIA_PREFIX = "media";
+const DEFAULT_FFMPEG_PATH = "ffmpeg";
+const DEFAULT_FFPROBE_PATH = "ffprobe";
+const DEFAULT_DEDUP_STRONG_MATCH_THRESHOLD = 0.82;
+const DEFAULT_DEDUP_MAX_CANDIDATES = 25;
+const DEFAULT_DEDUP_DATE_WINDOW_HOURS = 48;
+const DEFAULT_TIMEZONE = "UTC";
+const DEFAULT_CURRENCY = "USD";
+const DEFAULT_AUTH_BYPASS_USER_EMAIL = "local-dev@example.com";
+const DEFAULT_AUTH_BYPASS_USER_ID = "00000000-0000-0000-0000-000000000000";
+const DEFAULT_AUTH_BYPASS_TOKEN = "local-auth-bypass-token";
+const DEFAULT_CLI_TOKEN_TTL_DAYS = 30;
+const DEFAULT_CLI_MAX_ACTIVE_TOKENS_PER_USER = 1;
+const DEFAULT_CLI_WRITE_SCOPE = "write";
 
 // ---------------------------------------------------------------------------
 // Zod schemas (one per sub-domain)

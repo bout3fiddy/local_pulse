@@ -15,6 +15,7 @@ import type { AppEnv } from "../../app/createApp";
 import { SEO_CACHE_CONTROL } from "../../config/constants";
 import { getSettings } from "../../config/env";
 import { getPool } from "../../db/pool";
+import { parseIsoToDate } from "../../shared/time-utils";
 import { loadEventDetailBySlug } from "../../services/seo/event-lookup";
 import { escapeHtml, escapeHtmlAttribute } from "../../services/seo/html-escape";
 import {
@@ -132,14 +133,6 @@ export function renderEventPageHtml(
     return doc.replace(BASELINE_OG_COMMENT_RE, snippet);
   }
   return insertBeforeHeadClose(doc, snippet);
-}
-
-function parseIsoToDate(value: string | null | undefined): Date | null {
-  if (!value) return null;
-  const hasOffset = /[zZ]$|[+-]\d\d:\d\d$/.test(value);
-  const iso = hasOffset ? value : `${value}Z`;
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? null : d;
 }
 
 function isEventExpired(detail: {

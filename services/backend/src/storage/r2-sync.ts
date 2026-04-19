@@ -11,11 +11,11 @@
 import { GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 
 import {
-  coerceLastModified,
   getR2Client,
   isInvalidRange,
   isNotFound,
 } from "./r2-shared";
+import { shapeObjectMetadata, shapeObjectPayload } from "./shape";
 import type { ObjectMetadata, ObjectPayload, SyncStorageClient } from "./sync";
 
 /**
@@ -34,13 +34,7 @@ async function doHead(
     const resp = await getR2Client().send(
       new HeadObjectCommand({ Bucket: bucket, Key: key }),
     );
-    return {
-      key,
-      contentType: resp.ContentType ?? "application/octet-stream",
-      contentLength: resp.ContentLength ?? 0,
-      etag: resp.ETag ?? null,
-      lastModified: coerceLastModified(resp.LastModified),
-    };
+    return shapeObjectMetadata(resp, key);
   } catch (err) {
     if (isNotFound(err)) return null;
     throw err;
@@ -58,15 +52,7 @@ async function doGet(
     );
     const body = resp.Body as unknown as ReadableStream<Uint8Array> | undefined;
     if (!body) return null;
-    return {
-      key,
-      contentType: resp.ContentType ?? "application/octet-stream",
-      contentLength: resp.ContentLength ?? 0,
-      etag: resp.ETag ?? null,
-      lastModified: coerceLastModified(resp.LastModified),
-      body,
-      contentRange: resp.ContentRange ?? null,
-    };
+    return shapeObjectPayload(resp, key, body, resp.ContentRange);
   } catch (err) {
     if (isNotFound(err)) return null;
     if (range && isInvalidRange(err)) return RANGE_NOT_SATISFIABLE;
