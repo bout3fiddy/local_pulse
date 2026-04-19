@@ -37,9 +37,26 @@ describe("prepare-release", () => {
     const bundle = await readFile(bundlePath, "utf-8");
     expect(bundle).not.toContain('from "@localpulse/api-contracts"');
     expect(bundle).toContain("Local Pulse draft quality charter");
+    expect(bundle.startsWith("#!/usr/bin/env bun\n")).toBe(true);
 
     const result = Bun.spawnSync({
       cmd: ["bun", bundlePath, "--version"],
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(result.exitCode).toBe(0);
+    const version = new TextDecoder().decode(result.stdout).trim();
+    expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
+  it("emits an executable bundle that runs via its shebang (no explicit interpreter)", async () => {
+    const bundlePath = join(STAGING_DIR, "localpulse.js");
+    const { statSync } = await import("node:fs");
+    const mode = statSync(bundlePath).mode & 0o777;
+    expect(mode & 0o111).not.toBe(0);
+
+    const result = Bun.spawnSync({
+      cmd: [bundlePath, "--version"],
       stdout: "pipe",
       stderr: "pipe",
     });
