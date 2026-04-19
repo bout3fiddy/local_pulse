@@ -4,6 +4,7 @@ import {
   deriveDateShape,
   extraDateCount,
   groupMultiDayRuns,
+  uniqueZonedDayCount,
 } from "./dateShape";
 
 describe("deriveDateShape", () => {
@@ -83,6 +84,83 @@ describe("deriveDateShape", () => {
     ]);
     expect(shape.kind).toBe("cluster");
   });
+
+  it("returns same-day-slots for two distinct slots on one calendar day", () => {
+    const shape = deriveDateShape([
+      { start: "2026-05-05T14:00:00Z", stop: "2026-05-05T15:05:00Z" },
+      { start: "2026-05-05T18:30:00Z", stop: "2026-05-05T19:35:00Z" },
+    ]);
+    expect(shape.kind).toBe("same-day-slots");
+    if (shape.kind === "same-day-slots") {
+      expect(shape.slots).toHaveLength(2);
+      expect(shape.slots[0].start).toBe("2026-05-05T14:00:00Z");
+      expect(shape.slots[1].start).toBe("2026-05-05T18:30:00Z");
+    }
+  });
+
+  it("collapses two identical duplicate slots into time-range", () => {
+    const shape = deriveDateShape([
+      { start: "2026-05-05T14:00:00Z", stop: "2026-05-05T15:05:00Z" },
+      { start: "2026-05-05T14:00:00Z", stop: "2026-05-05T15:05:00Z" },
+    ]);
+    expect(shape.kind).toBe("time-range");
+  });
+
+  it("collapses two identical duplicate start-only slots into single", () => {
+    const shape = deriveDateShape([
+      { start: "2026-05-05T14:00:00Z" },
+      { start: "2026-05-05T14:00:00Z" },
+    ]);
+    expect(shape.kind).toBe("single");
+  });
+
+  it("keeps cluster when slots span multiple unique days, even if two share a day", () => {
+    const shape = deriveDateShape([
+      { start: "2026-05-05T14:00:00Z" },
+      { start: "2026-05-05T18:30:00Z" },
+      { start: "2026-06-02T19:00:00Z" },
+    ]);
+    expect(shape.kind).toBe("cluster");
+    if (shape.kind === "cluster") {
+      expect(shape.ranges).toHaveLength(3);
+    }
+  });
+});
+
+describe("uniqueZonedDayCount", () => {
+  it("returns 0 for null/empty", () => {
+    expect(uniqueZonedDayCount(null)).toBe(0);
+    expect(uniqueZonedDayCount(undefined)).toBe(0);
+    expect(uniqueZonedDayCount([])).toBe(0);
+  });
+
+  it("returns 1 when all slots share a calendar day", () => {
+    expect(
+      uniqueZonedDayCount([
+        { start: "2026-05-05T14:00:00Z" },
+        { start: "2026-05-05T18:30:00Z" },
+      ]),
+    ).toBe(1);
+  });
+
+  it("returns the unique-day count for mixed-day clusters", () => {
+    expect(
+      uniqueZonedDayCount([
+        { start: "2026-05-05T14:00:00Z" },
+        { start: "2026-05-05T18:30:00Z" },
+        { start: "2026-06-02T19:00:00Z" },
+      ]),
+    ).toBe(2);
+  });
+
+  it("skips slots whose start is invalid", () => {
+    expect(
+      uniqueZonedDayCount([
+        { start: "2026-05-05T14:00:00Z" },
+        { start: "not-a-date" },
+      ]),
+    ).toBe(1);
+  });
 });
 
 describe("extraDateCount", () => {
@@ -92,7 +170,7 @@ describe("extraDateCount", () => {
     expect(extraDateCount([])).toBe(0);
   });
 
-  it("returns ranges.length - 1 when ranges are present", () => {
+  it("returns unique-zoned-day count minus 1 when ranges are present", () => {
     expect(extraDateCount([{ start: "2026-06-14T22:00:00Z" }])).toBe(0);
     expect(
       extraDateCount([
@@ -109,10 +187,39 @@ describe("extraDateCount", () => {
     ).toBe(2);
   });
 
-  it("falls back to fallbackDatetimes when ranges are unavailable", () => {
-    expect(extraDateCount(null, ["a", "b", "c"])).toBe(2);
-    expect(extraDateCount(undefined, ["a"])).toBe(0);
-    expect(extraDateCount([], ["a", "b"])).toBe(1);
+  it("returns 0 when multiple ranges share one calendar day", () => {
+    expect(
+      extraDateCount([
+        { start: "2026-05-05T14:00:00Z" },
+        { start: "2026-05-05T18:30:00Z" },
+      ]),
+    ).toBe(0);
+  });
+
+  it("falls back to fallbackDatetimes (unique-day semantics) when ranges are unavailable", () => {
+    expect(
+      extraDateCount(null, [
+        "2026-05-05T14:00:00Z",
+        "2026-05-06T14:00:00Z",
+        "2026-05-07T14:00:00Z",
+      ]),
+    ).toBe(2);
+    expect(extraDateCount(undefined, ["2026-05-05T14:00:00Z"])).toBe(0);
+    expect(
+      extraDateCount([], [
+        "2026-05-05T14:00:00Z",
+        "2026-05-06T14:00:00Z",
+      ]),
+    ).toBe(1);
+  });
+
+  it("fallback returns 0 when all datetimes share one day", () => {
+    expect(
+      extraDateCount(null, [
+        "2026-05-05T14:00:00Z",
+        "2026-05-05T18:30:00Z",
+      ]),
+    ).toBe(0);
   });
 
   it("prefers ranges over fallback when both are available", () => {
@@ -229,5 +336,14 @@ describe("countScheduleRows", () => {
         { start: "2026-12-30T19:00:00Z" },
       ]),
     ).toBe(3);
+  });
+
+  it("returns slot count for same-day-slots shapes", () => {
+    expect(
+      countScheduleRows([
+        { start: "2026-05-05T14:00:00Z", stop: "2026-05-05T15:05:00Z" },
+        { start: "2026-05-05T18:30:00Z", stop: "2026-05-05T19:35:00Z" },
+      ]),
+    ).toBe(2);
   });
 });

@@ -89,4 +89,57 @@ describe('ScheduleRows', () => {
     expect(rows[0].querySelector('.schedule-rows-sub-chip')?.textContent).toBe('Next up');
     expect(rows[1].querySelector('.schedule-rows-sub-chip')?.textContent).toBe('+2 weeks');
   });
+
+  it('renders same-day-slots rows without redundant day labels when expanded', () => {
+    const now = new Date('2026-05-05T12:00:00Z');
+    const { container } = render(() => (
+      <ScheduleRows
+        expanded={true}
+        now={now}
+        ranges={[
+          { start: '2026-05-05T14:00:00Z', stop: '2026-05-05T15:05:00Z' },
+          { start: '2026-05-05T18:30:00Z', stop: '2026-05-05T19:35:00Z' },
+        ]}
+      />
+    ));
+    const rows = container.querySelectorAll('.schedule-rows-row');
+    expect(rows).toHaveLength(2);
+    // Compact modifier class drops the 120px label reservation so the time
+    // clings to the left — the visual bug captured here as a regression probe.
+    expect(rows[0].classList.contains('schedule-rows-row--compact')).toBe(true);
+    expect(rows[1].classList.contains('schedule-rows-row--compact')).toBe(true);
+    // Same-day rows carry no chips / weekday labels — the badge + summary
+    // already show the single date, and a "Next up" chip on one row throws
+    // off alignment with the chip-less row.
+    expect(rows[0].querySelector('.schedule-rows-sub-chip')).toBeNull();
+    expect(rows[1].querySelector('.schedule-rows-sub-chip')).toBeNull();
+    const labels = Array.from(rows).map(
+      (r) => r.querySelector('.schedule-rows-label')?.textContent ?? '',
+    );
+    expect(labels[0]).toBe('');
+    expect(labels[1]).toBe('');
+    // Times rendered in venue TZ (Europe/Amsterdam → +02:00 in May).
+    expect(rows[0].querySelector('.schedule-rows-time')?.textContent).toMatch(/16:00.*17:05/);
+    expect(rows[1].querySelector('.schedule-rows-time')?.textContent).toMatch(/20:30.*21:35/);
+  });
+
+  it('same-day-slots past rows carry the greyed past class with no chip', () => {
+    const now = new Date('2026-05-06T00:00:00Z');
+    const { container } = render(() => (
+      <ScheduleRows
+        expanded={true}
+        now={now}
+        ranges={[
+          { start: '2026-05-05T14:00:00Z', stop: '2026-05-05T15:05:00Z' },
+          { start: '2026-05-05T18:30:00Z', stop: '2026-05-05T19:35:00Z' },
+        ]}
+      />
+    ));
+    const rows = container.querySelectorAll('.schedule-rows-row');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].classList.contains('schedule-rows-past')).toBe(true);
+    expect(rows[1].classList.contains('schedule-rows-past')).toBe(true);
+    expect(rows[0].querySelector('.schedule-rows-sub-chip')).toBeNull();
+    expect(rows[1].querySelector('.schedule-rows-sub-chip')).toBeNull();
+  });
 });

@@ -10,7 +10,7 @@ import type { Sql } from "postgres";
 export const SITEMAP_EXPIRED_EVENT_GRACE_DAYS = 7;
 export const SITEMAP_MAX_URLS = 50_000;
 
-const QUERY = `
+export const SITEMAP_EVENTS_QUERY = `
   SELECT
     p.poster_id,
     p.search_blob,
@@ -34,6 +34,15 @@ const QUERY = `
           ELSE '[]'::jsonb
         END
       ) AS value
+      UNION ALL
+      SELECT NULLIF((elem ->> 'start'), '')::timestamptz
+      FROM jsonb_array_elements(
+        CASE
+          WHEN jsonb_typeof(p.search_blob->'event_datetime_ranges') = 'array'
+          THEN p.search_blob->'event_datetime_ranges'
+          ELSE '[]'::jsonb
+        END
+      ) AS elem
     ) AS event_dates
   ) AS expiration_dates ON TRUE
   WHERE p.status = 'compiled'
@@ -74,7 +83,7 @@ export async function fetchSitemapEvents(
   );
   const rows = await sql.unsafe<
     Array<{ poster_id: string; search_blob: unknown; lastmod: Date | string | null }>
-  >(QUERY, [limit, offset, cutoff.toISOString()]);
+  >(SITEMAP_EVENTS_QUERY, [limit, offset, cutoff.toISOString()]);
   return rows.map((r) => ({
     poster_id: String(r.poster_id),
     search_blob: r.search_blob,

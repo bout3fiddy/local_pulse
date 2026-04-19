@@ -77,6 +77,15 @@ LEFT JOIN LATERAL (
                 ELSE '[]'::jsonb
             END
         ) AS value
+        UNION ALL
+        SELECT NULLIF((elem ->> 'start'), '')::timestamptz
+        FROM jsonb_array_elements(
+            CASE
+                WHEN jsonb_typeof(p.search_blob->'event_datetime_ranges') = 'array'
+                THEN p.search_blob->'event_datetime_ranges'
+                ELSE '[]'::jsonb
+            END
+        ) AS elem
     ) AS dates
 ) AS event_dates ON TRUE
 `;

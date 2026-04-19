@@ -89,10 +89,21 @@ export function getDateBadgeData(
     return { isTba: true, date: null, extraCount: 0 };
   }
 
+  const uniqueDays = new Set<number>();
+  const pushDay = (iso: string | null | undefined) => {
+    if (typeof iso !== 'string' || iso.length === 0) return;
+    const day = zonedDayIndex(iso);
+    if (Number.isFinite(day)) uniqueDays.add(day);
+  };
+  pushDay(primaryIso);
+  if (datetimes) {
+    for (const iso of datetimes) pushDay(iso);
+  }
+
   return {
     isTba: false,
     date: formatSingleDate(primaryIso),
-    extraCount: Math.max(0, datetimesLength - 1),
+    extraCount: Math.max(0, uniqueDays.size - 1),
   };
 }
 
