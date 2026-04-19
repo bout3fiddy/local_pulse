@@ -1,4 +1,4 @@
-import type { EventDetail } from '@/types/event';
+import type { EventDetail } from '@localpulse/api-contracts';
 import {
   clearAll,
   fetchBatchCached,

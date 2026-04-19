@@ -1,5 +1,5 @@
 import { Show, type Accessor, type Resource } from 'solid-js';
-import type { EventDetail, PosterMedia } from '@/types/event';
+import type { EventDetail, PosterMedia } from '@localpulse/api-contracts';
 import type { UploadMediaItem } from '@/components/UploadModal/types';
 import type { MediaItem } from '@/components/MediaEditModal/useMediaEditState';
 import Spinner from '@/design-system/primitives/Spinner';

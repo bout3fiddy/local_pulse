@@ -18,10 +18,19 @@
  * the Vite bundle so they track content-hashed filenames automatically.
  */
 
+/* Declare Tailwind v4's canonical layer order so the `@layer base` block
+   below resolves below `@layer components` when the main stylesheet loads.
+   Without this, the inlined `* { border: 0 solid }` reset would sit in an
+   unlayered context and beat every component `border` rule (tabs, inputs,
+   pill chips, etc.) regardless of specificity. */
+@layer theme, base, components, utilities;
+
 /* Minimal reset (matches Tailwind v4 preflight subset) */
-*, *::before, *::after { box-sizing: border-box; border: 0 solid }
-body { margin: 0 }
-img, video { display: block; max-width: 100% }
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; border: 0 solid }
+  body { margin: 0 }
+  img, video { display: block; max-width: 100% }
+}
 
 /* Design tokens used in above-fold homepage rendering */
 :root {

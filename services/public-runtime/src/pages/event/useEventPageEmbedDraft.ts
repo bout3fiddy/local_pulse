@@ -1,5 +1,5 @@
 import { type Accessor, createEffect, createSignal } from 'solid-js';
-import type { EventDetail } from '@/types/event';
+import type { EventDetail } from '@localpulse/api-contracts';
 import {
   detectEmbedPlatform,
   mergeEmbedsForSave,

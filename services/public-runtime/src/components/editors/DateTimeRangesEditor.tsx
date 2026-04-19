@@ -1,5 +1,5 @@
 import { For, Show, type Accessor } from "solid-js";
-import type { EventDateRange } from "@/types/event";
+import type { EventDateRange } from "@localpulse/api-contracts";
 import DateTimeRangeEditor from "./DateTimeRangeEditor";
 
 const DEFAULT_MAX_RANGES = 50;

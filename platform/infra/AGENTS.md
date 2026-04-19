@@ -8,7 +8,7 @@ Use this file for work in `platform/infra`.
 
 ## Railway topology (production)
 
-- **frontend** — public web service, `Dockerfile.frontend`, port 8080. Serves the SolidJS SPA and unified API (ingestion, MCP, public runtime). Also runs `PublishService` synchronously inside the request handler and applies startup migrations on boot — there is no separate enrichment worker.
+- **frontend** — public web service, `Dockerfile.backend`, port 8080. Serves the SolidJS SPA and unified API (ingestion, MCP, public runtime) on Hono + Bun. Also runs `PublishService` synchronously inside the request handler and applies startup migrations on boot.
 - **Postgres-DMF1** — production database.
 - **pg-backup** — nightly pg_dump to R2.
 
@@ -20,7 +20,7 @@ The legacy `queue-worker` / `enrichment-worker` service was decommissioned and d
 ## Guardrails
 
 - Production runs on Railway. GCP/Terraform infrastructure has been removed.
-- Dockerfiles live in `platform/infra/deploy/dockerfiles/`. Only `Dockerfile.frontend` (and the small `pgbackup` image) ship today; `Dockerfile.enrichment` was removed in Phase 5.
+- Dockerfiles live in `platform/infra/deploy/dockerfiles/`. The live images are `Dockerfile.backend` (app) and `Dockerfile.pgbackup` (pg-backup service). The retired Python `Dockerfile.frontend` was deleted in WP-14; `Dockerfile.enrichment` was removed in Phase 5.
 - The frontend container runs startup migrations on its own now that there is no separate worker; ensure new migrations are idempotent.
 - Do not reintroduce a separate enrichment service. Synchronous publish is the design.
 - Environment variables and secrets are managed with `railway variable ...`; the dashboard is fallback inspection tooling.

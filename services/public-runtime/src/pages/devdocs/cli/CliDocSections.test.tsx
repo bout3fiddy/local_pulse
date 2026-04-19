@@ -30,10 +30,10 @@ function renderForSection(section: NavSectionId) {
 describe("CliDocSections", () => {
   it("renders the CLI version in the Install section", () => {
     const { container } = renderForSection("cli-install");
-    const banner = container.querySelector(".cli-version-banner");
-    expect(banner).toBeTruthy();
-    expect(banner?.textContent).toContain(CLI_VERSION);
-    expect(banner?.textContent).toContain("localpulse --version");
+    const line = container.querySelector(".cli-version-line");
+    expect(line).toBeTruthy();
+    expect(line?.textContent).toContain(CLI_VERSION);
+    expect(line?.textContent).toContain("localpulse --version");
   });
 
   it("mounts the Install section when cli-install is active", () => {

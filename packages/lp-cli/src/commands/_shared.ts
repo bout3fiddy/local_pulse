@@ -3,7 +3,7 @@ import { stdout } from "node:process";
 import { hasOption, type parseArgv } from "../lib/argv";
 import { requireTokenForEnv } from "../lib/auth";
 import { auditEventDraftData, formatAuditFindings, type AuditFinding } from "../lib/event-draft-audit";
-import { readEventDraftDataFile, validateEventDraftData, type EventDraftData } from "../lib/event-draft-data";
+import { readEventDraftDataFile, validateEventDraftData, type EventDraftData } from "@localpulse/api-contracts";
 import {
   createEventDraft,
   deleteDraft,

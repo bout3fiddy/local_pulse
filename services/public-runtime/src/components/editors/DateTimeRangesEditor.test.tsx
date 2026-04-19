@@ -2,7 +2,7 @@ import { render, fireEvent } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import DateTimeRangesEditor from './DateTimeRangesEditor';
-import type { EventDateRange } from '@/types/event';
+import type { EventDateRange } from '@localpulse/api-contracts';
 
 function setup(initial: EventDateRange[], maxRanges?: number) {
   const [ranges, setRanges] = createSignal<EventDateRange[]>(initial);

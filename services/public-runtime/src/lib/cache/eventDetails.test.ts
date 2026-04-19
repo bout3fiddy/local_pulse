@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import type { EventDetail } from '@/types/event';
+import type { EventDetail } from '@localpulse/api-contracts';
 import {
   clearEventDetailCache,
   fetchEventDetailsBatchCached,

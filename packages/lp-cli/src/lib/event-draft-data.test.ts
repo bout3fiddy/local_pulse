@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { validateEventDraftData } from "./event-draft-data";
+import { validateEventDraftData } from "@localpulse/api-contracts";
 
 const MINIMAL_VALID = {
   title: "Omar Souleyman",

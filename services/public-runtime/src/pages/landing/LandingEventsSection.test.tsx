@@ -1,6 +1,6 @@
 import { render, screen } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
-import type { EventSummary } from '@/types/event';
+import type { EventSummary } from '@localpulse/api-contracts';
 import LandingEventsSection from './LandingEventsSection';
 
 vi.mock('@/lib/api/likes', () => ({

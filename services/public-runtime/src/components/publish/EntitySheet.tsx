@@ -1,7 +1,7 @@
 import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
 import { A } from "@solidjs/router";
-import type { EntityLink, EventEntityDraft } from "@/types/eventDraft";
-import type { EventSummary } from "@/types/event";
+import type { EntityLink, EventEntityDraft } from "@localpulse/api-contracts";
+import type { EventSummary } from "@localpulse/api-contracts";
 import DateBadge from "@/design-system/primitives/DateBadge";
 import ModalShell from "@/design-system/primitives/ModalShell";
 import { createEventPath } from "@/utils/event";

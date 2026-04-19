@@ -1,5 +1,5 @@
 import { Show, type Accessor } from 'solid-js';
-import type { EventDetail } from '@/types/event';
+import type { EventDetail } from '@localpulse/api-contracts';
 import SnapshotContentEditable from '@/components/SnapshotContentEditable';
 import type { EventPageEditSession } from '../useEditSession';
 import { renderInlineMarkdown } from '../richText';

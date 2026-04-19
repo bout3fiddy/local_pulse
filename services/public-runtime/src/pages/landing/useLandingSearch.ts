@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createResource, createSignal, on } from 'solid-js';
 import type { Accessor } from 'solid-js';
-import type { EventSummary } from '@/types/event';
+import type { EventSummary } from '@localpulse/api-contracts';
 import { PAST_EVENTS_TAB, WEEKEND_TAB, type EventTypeTab, type FilterTab } from '@/components/EventFilterTabs';
 import { filterPastEvents, formatEventType, isEventPast, isEventWeekend } from '@/utils/event';
 import {

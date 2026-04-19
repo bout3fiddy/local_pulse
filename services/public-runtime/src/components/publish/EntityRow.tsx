@@ -1,5 +1,5 @@
 import { For, Show, createMemo } from "solid-js";
-import type { EventEntityDraft } from "@/types/eventDraft";
+import type { EventEntityDraft } from "@localpulse/api-contracts";
 import { ChevronRightIcon } from "./entityIcons";
 import {
   entityAvatarColor,

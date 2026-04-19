@@ -8,7 +8,7 @@
  * useful, publishable event page.
  */
 
-import type { EventDraftData, EventEntityDraft } from "./event-draft-data";
+import type { EventDraftData, EventEntityDraft } from "@localpulse/api-contracts";
 
 export type AuditFinding = {
   field: string;

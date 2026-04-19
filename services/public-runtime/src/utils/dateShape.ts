@@ -1,4 +1,4 @@
-import type { EventDateRange } from "@/types/event";
+import type { EventDateRange } from "@localpulse/api-contracts";
 import { VENUE_TIMEZONE, zonedDayIndex } from "./date";
 
 const MS_PER_DAY = 86_400_000;

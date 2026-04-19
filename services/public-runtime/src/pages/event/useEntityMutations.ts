@@ -1,6 +1,6 @@
 import type { Resource } from 'solid-js';
-import type { EventDetail } from '@/types/event';
-import type { EventEntityDraft } from '@/types/eventDraft';
+import type { EventDetail } from '@localpulse/api-contracts';
+import type { EventEntityDraft } from '@localpulse/api-contracts';
 import type { AddEntityPayload, EntityPatchPayload } from '@/lib/api/events';
 import { addEntity, patchEntity, removeEntity } from '@/lib/api/events';
 import { getAccessToken } from '@/stores/auth';

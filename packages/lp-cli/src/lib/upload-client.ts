@@ -8,7 +8,7 @@ import {
   parseApiJsonBody,
 } from "./api-response";
 import { buildApiUrl } from "./api-url";
-import type { EventDraftData } from "./event-draft-data";
+import type { EventDraftData } from "@localpulse/api-contracts";
 
 export { CliApiError } from "./api-response";
 
@@ -109,8 +109,8 @@ export async function uploadDraftMedia(
 }
 
 // ---------------------------------------------------------------------------
-// Publish transport helpers used by `localpulse ingest` and shared with the
-// webapp Create Draft form.
+// Publish transport helpers used by `localpulse publish` / `drafts create`
+// and shared with the webapp Create Draft form.
 // ---------------------------------------------------------------------------
 
 export type CreateEventDraftResult = {

@@ -2,7 +2,7 @@ import { Show } from 'solid-js';
 import type { Component } from 'solid-js';
 import { EmptyState, ErrorState } from '@/components/PosterGrid';
 import EventGallery from '@/components/EventGallery';
-import type { EventSummary } from '@/types/event';
+import type { EventSummary } from '@localpulse/api-contracts';
 import type { ExpansionOpenOptions } from '@/types/expansion';
 
 interface LandingEventsSectionSearchModel {

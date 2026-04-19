@@ -1,6 +1,6 @@
 import { batch, createMemo, createEffect, createSignal, on } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
-import type { EventSummary } from '@/types/event';
+import type { EventSummary } from '@localpulse/api-contracts';
 import { PAST_EVENTS_TAB, WEEKEND_TAB, type FilterTab } from '@/components/EventFilterTabs';
 import OnboardingModal from '@/components/OnboardingModal';
 import CalendarModal from '@/components/CalendarModal';

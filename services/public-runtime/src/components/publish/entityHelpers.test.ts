@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { EventEntityDraft } from "@/types/eventDraft";
+import type { EventEntityDraft } from "@localpulse/api-contracts";
 import {
   SOCIAL_LINK_ORDER,
   buildEntityDraft,

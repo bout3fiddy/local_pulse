@@ -1,6 +1,6 @@
 import { type Accessor, type Resource, createMemo } from 'solid-js';
 import type { useParams } from '@solidjs/router';
-import type { EventDetail, EventSummary, PosterMedia } from '@/types/event';
+import type { EventDetail, EventSummary, PosterMedia } from '@localpulse/api-contracts';
 import type { EventPageEditSession } from './useEditSession';
 import { createEventSummaryFromDetail } from '@/utils/event';
 import { formatPricingLabel, type PricingPayload } from '@/utils/pricing';
@@ -61,7 +61,7 @@ export function useEventDraftViews(
 
   const title = createMemo(() => {
     const draftTitle = editSession.draft().title;
-    if (editSession.isEditing() && draftTitle !== undefined) return draftTitle;
+    if (editSession.isEditing() && draftTitle !== undefined) return draftTitle ?? '';
     return detail()?.event.title ?? '';
   });
 
@@ -213,13 +213,13 @@ export function useEventDraftViews(
 
   const aboutExtraParagraphs = createMemo(() => {
     const draftParagraphs = editSession.draft().description_paragraphs;
-    if (draftParagraphs !== undefined) return draftParagraphs;
+    if (draftParagraphs !== undefined) return draftParagraphs ?? [];
     return aboutParagraphs().slice(1);
   });
 
   const descriptionEditorValue = createMemo(() => {
     const draftDescription = editSession.draft().description;
-    if (draftDescription !== undefined) return draftDescription;
+    if (draftDescription !== undefined) return draftDescription ?? '';
     return detail()?.event.description ?? aboutParagraphs()[0] ?? '';
   });
 

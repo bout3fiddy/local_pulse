@@ -4,7 +4,7 @@ Use this file for work in `services/public-runtime`.
 
 ## Focus areas
 
-- SPA UX/search flows, FastAPI frontend API routes, SEO/canonical rendering, and `/dev` onboarding UX.
+- SPA UX/search flows, SEO/canonical rendering, and `/dev` onboarding UX. The backend API (`services/backend`) is served in the same container and shares SEO/static routing with the SPA.
 
 ## Guardrails
 
@@ -62,7 +62,6 @@ Use this file for work in `services/public-runtime`.
 - Keep about/program/people section JSX in `src/pages/event/sections/*`: `EventPageAboutSection.tsx`, `EventPageProgramSection.tsx`, `EventPagePeopleSection.tsx`, `EventPageEntitySheetOverlays.tsx` (one component replacing the two former `<EntitySheet>` overlays). Keep the Calendar/Crop/Lightbox/PreviewBar modal collection in `src/pages/event/EventPageModals.tsx`.
 - Keep the "snapshot initial text + onCommit only when changed" pattern in `src/components/SnapshotContentEditable.tsx`; the About and Program editors both use it to avoid overwriting `null` lineup/description fields with `""` when the user focuses an empty editor. Do not reintroduce the inline IIFE pattern.
 - Component CSS stays single-sourced in `src/design-system/styles/components/_*.css` (header, footer, hero, poster surfaces, date badge, filter chips, modals, toasts, etc.). Do not re-embed these selectors in `src/styles/index.css` or create app-local CSS copies. Avoid hardcoded brand/focus values — use design tokens.
-- In Python frontend modules, only keep `from __future__ import annotations` when runtime-safe typing depends on postponed evaluation (for example unquoted forward references or `TYPE_CHECKING`-only type imports).
 
 ## Commands
 

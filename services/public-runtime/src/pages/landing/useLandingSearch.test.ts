@@ -8,7 +8,7 @@ import {
   SEARCH_RESULTS_LIMIT,
 } from './searchConstants';
 import { PAST_EVENTS_TAB, type FilterTab } from '@/components/EventFilterTabs';
-import type { EventSummary } from '@/types/event';
+import type { EventSummary } from '@localpulse/api-contracts';
 import { buildLandingEvent, buildLandingEventsResponse } from '@/test-utils/landing';
 
 const mockSearchEvents = vi.fn();

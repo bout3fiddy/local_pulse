@@ -1,6 +1,6 @@
 import { Show } from 'solid-js';
 import type { Component } from 'solid-js';
-import type { EventSummary } from '@/types/event';
+import type { EventSummary } from '@localpulse/api-contracts';
 import type { ExpansionOpenOptions } from '@/types/expansion';
 import PosterGrid, { EmptyState, ErrorState } from '@/components/PosterGrid';
 

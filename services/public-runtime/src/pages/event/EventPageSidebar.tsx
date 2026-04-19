@@ -1,6 +1,6 @@
 import { For, Show } from 'solid-js';
 import { A } from '@solidjs/router';
-import type { EventSummary } from '@/types/event';
+import type { EventSummary } from '@localpulse/api-contracts';
 import { ChevronRightIcon } from '@/components/publish/entityIcons';
 import { createEventPath, formatEventType } from '@/utils/event';
 import { formatShortDateOrNull } from './eventPageUtils';

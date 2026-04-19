@@ -1,9 +1,4 @@
 # =============================================================================
-# Debug HTML files
-# =============================================================================
-debug-*.html
-
-# =============================================================================
 # Python
 # =============================================================================
 __pycache__/
@@ -23,13 +18,14 @@ sdist/
 var/
 wheels/
 *.egg-info/
-.installed.cfg
 *.egg
+.installed.cfg
 MANIFEST
 .mypy_cache/
 .ruff_cache/
 .cache
 .python-version
+.uv-cache/
 
 # =============================================================================
 # Node.js
@@ -37,7 +33,12 @@ MANIFEST
 node_modules/
 
 # =============================================================================
-# Virtual Environments
+# Jupyter
+# =============================================================================
+.ipynb_checkpoints
+
+# =============================================================================
+# Virtual environments
 # =============================================================================
 .venv*
 env/
@@ -47,7 +48,7 @@ env.bak/
 venv.bak/
 
 # =============================================================================
-# IDE & Editors
+# Editors, IDEs, agent tools
 # =============================================================================
 .vscode/
 .idea/
@@ -55,14 +56,15 @@ venv.bak/
 *.swo
 *~
 
-# Cursor - ignore most files but track rules
+# Cursor — ignore most files but track rules
 .cursor/plans/
 .cursor/commands/
 .cursor/debug.log
 .cursor/*.log
 
-# Claude Code
+# Claude / OpenCode
 .claude/
+.opencode/
 
 # =============================================================================
 # OS
@@ -76,18 +78,16 @@ ehthumbs.db
 Thumbs.db
 
 # =============================================================================
-# Environment & Secrets
+# Environment & secrets
 # =============================================================================
 .env
 .env.*
 !.env.example
 secrets/
-.local/auth-mailboxes/
-.local/auth-sandbox/
-.local/search-sandbox/
+.local/
 
 # =============================================================================
-# Testing & Coverage
+# Tests & coverage
 # =============================================================================
 .pytest_cache/
 .hypothesis/
@@ -100,6 +100,7 @@ test-results/
 test_results/
 tests/outputs/
 */tests/outputs
+test_*.disabled
 
 # Test databases
 *.sqlite3
@@ -110,15 +111,13 @@ chromadb_*/
 tests/data/chromadb/*.sqlite3
 tests/data/chromadb/*/*.bin
 tests/data/chromadb/*/
-test_*.disabled
 
-# Playwright
+# Playwright / Vitest
 playwright-report/
 playwright/.cache/
 .playwright-mcp/
-
-# Vitest coverage
 services/public-runtime/coverage/
+apps/frontend/coverage/
 
 # =============================================================================
 # Logs
@@ -127,14 +126,19 @@ services/public-runtime/coverage/
 logs/
 
 # =============================================================================
-# Data & Storage
+# Data files (CSV / SQL / JSON / backups) — ignore by default, allowlist below
 # =============================================================================
 *.csv
 *.sql
-!platform/database/postgres/*.sql
-!platform/database/postgres/**/*.sql
 *.bak*
 *.json
+batch_results.json
+
+# SQL allowlist
+!platform/database/postgres/*.sql
+!platform/database/postgres/**/*.sql
+
+# JSON allowlist
 !example/*.json
 !greptile.json
 !package.json
@@ -143,11 +147,13 @@ logs/
 !**/oxlintrc.json
 !**/tsconfig.json
 !scripts/devcontainer/*.json
-!src/local_pulse/shared/data/locale_data.v1.json
+!libs/api-contracts/src/data/*.json
 !tools/lp-obs/profiles/production.json
 !**/.fallowrc.json
-batch_results.json
 
+# =============================================================================
+# Generated / scratch storage — ignore by default, allowlist below
+# =============================================================================
 storage/
 assets/
 images/
@@ -156,8 +162,12 @@ parsed_events/
 segmented_posters/
 e2e_pipeline_results/
 
+# Storage allowlist (must come after the broader rules above)
+!services/backend/src/storage/
+!services/backend/src/storage/**
+
 # =============================================================================
-# Fonts (Licensed - DO NOT COMMIT)
+# Fonts (licensed — DO NOT COMMIT) — allowlist below
 # =============================================================================
 fonts/
 .font_manifest.json
@@ -165,6 +175,8 @@ fonts/
 *.woff2
 *.otf
 *.ttf
+
+# Font / asset allowlist
 !services/public-runtime/src/design-system/assets/
 !services/public-runtime/src/design-system/assets/fonts/
 !services/public-runtime/src/design-system/assets/fonts/*.woff2
@@ -173,56 +185,54 @@ fonts/
 !services/public-runtime/public/images/about/*
 
 # =============================================================================
-# Jupyter
+# Images
 # =============================================================================
-.ipynb_checkpoints
+*.png
+# Gitignore matches the LAST pattern — the about/* negation above only
+# covers extensions not excluded here. Re-allow PNG for that directory.
+!services/public-runtime/public/images/about/*.png
 
 # =============================================================================
-# Project Specific
+# Archives, bundles, patches
 # =============================================================================
-# Temporary files
+*.gitbundle
+*.bundle
+*.patch
+*.tar.gz
+
+# =============================================================================
+# Scratch / temporary files
+# =============================================================================
+debug-*.html
+debug_*.py
 temp_*
 tmp_*
-services/public-runtime/.tmp/
-apps/frontend/.tmp/
-apps/frontend/coverage/
-apps/frontend/dist/
-debug_*.py
+tmp/
+session-*.md
+.todo
 
 # Root-level temporary scripts only
 /test_*.py
 /export_*.py
 /clean_*.py
 
-# External services
-.railway/
-
-# Design & Documentation
-/docs/
-
-# Task tracking
-.todo
-
-
-!services/public-runtime/src/lib
-.opencode/
+# =============================================================================
+# Project-specific paths
+# =============================================================================
+services/public-runtime/.tmp/
+apps/frontend/.tmp/
+apps/frontend/dist/
 scripts/codebase_maintenance
 scripts/sandbox
-*.png
-.uv-cache/
-.worktrees/
-session-*.md
-.semsearch/
-
-*.gitbundle
-*.bundle
-*.patch
-*.tar.gz
 .agentic_runs/
-incoming/
-!apps/agent/storage
-tmp/
-.local/
-
-# Fallow dead-code analyzer cache
+.semsearch/
+.worktrees/
 .fallow/
+.railway/
+incoming/
+
+# Design / docs (local working notes)
+/docs/
+
+# Defensive negation (kept from prior config)
+!services/public-runtime/src/lib

@@ -1,4 +1,4 @@
-import type { EventsResponse } from '@/types/event';
+import type { EventsResponse } from '@localpulse/api-contracts';
 import { clearVersionedCache, readVersionedCache, writeVersionedCache } from '@/lib/cache/storageCache';
 
 const CACHE_VERSION = 1;

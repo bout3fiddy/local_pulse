@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { EventDetail } from '@/types/event';
+import type { EventDetail } from '@localpulse/api-contracts';
 import {
   SPOTIFY_URL_RE,
   SOUNDCLOUD_URL_RE,

@@ -1,7 +1,7 @@
 import { render } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import type { JSX } from 'solid-js';
-import type { EventSummary, EventsResponse } from '@/types/event';
+import type { EventSummary, EventsResponse } from '@localpulse/api-contracts';
 
 export function buildLandingEvent(
   posterId: string,

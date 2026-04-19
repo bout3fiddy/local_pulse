@@ -1,4 +1,4 @@
-import type { EventSummary } from '@/types/event';
+import type { EventSummary } from '@localpulse/api-contracts';
 
 const DEFAULT_SLUG_MAX_LENGTH = 50;
 const COMBINING_MARKS_REGEX = /\p{M}/gu;

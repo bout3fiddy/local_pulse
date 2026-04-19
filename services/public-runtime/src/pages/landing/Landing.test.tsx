@@ -1,7 +1,7 @@
 import { screen, fireEvent, waitFor } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import type { EventSummary, EventsResponse } from '@/types/event';
+import type { EventSummary, EventsResponse } from '@localpulse/api-contracts';
 import { buildLandingEvent, buildLandingEventsResponse, renderLandingView } from '@/test-utils/landing';
 import Landing from './Landing';
 

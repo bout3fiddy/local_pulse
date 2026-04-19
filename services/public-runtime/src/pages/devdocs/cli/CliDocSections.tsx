@@ -149,14 +149,10 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
           onNavigate={props.setActiveSection}
         />
         <div class="mcp-section-surface space-y-4">
-          <div class="cli-version-banner">
-            <span class="cli-version-label">
-              You're reading docs for <strong>CLI v{CLI_VERSION}</strong>
-            </span>
-            <span class="cli-version-hint">
-              Run <code>localpulse --version</code> to check your install.
-            </span>
-          </div>
+          <p class="mcp-body cli-version-line text-muted-foreground">
+            You're reading docs for <strong>CLI v{CLI_VERSION}</strong>. Run{" "}
+            <code>localpulse --version</code> to check your install.
+          </p>
           <ul class="mcp-body list-disc space-y-2 pl-5 text-muted-foreground">
             <For each={CLI_INSTALL_POINTS}>
               {(point) => <li>{inlineCodeFromTicks(point)}</li>}

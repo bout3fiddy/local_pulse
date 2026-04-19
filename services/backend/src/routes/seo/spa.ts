@@ -1,0 +1,212 @@
+/**
+ * SPA entrypoint routes — `/`, `/terms`, `/privacy`, and the
+ * `/{fullPath}` catch-all fallback.
+ *
+ * - `/` injects the homepage head snippet (WebSite JSON-LD + OG/Twitter
+ *   + Hanko preconnect + optional LCP preload).
+ * - `/terms`, `/privacy` inject a `noindex, nofollow` robots tag.
+ * - Unknown paths serve the SPA shell unless they look like missing
+ *   static assets (contain a dot in the filename) or match a reserved
+ *   API/docs root.
+ */
+
+import { existsSync, statSync, readFileSync } from "node:fs";
+import { join, resolve, normalize, sep } from "node:path";
+
+import type { Hono } from "hono";
+
+import type { AppEnv } from "../../app/createApp";
+import {
+  HTML_CACHE_CONTROL,
+  STATIC_CACHE_CONTROL,
+} from "../../config/constants";
+import { getSettings } from "../../config/env";
+import { getPool } from "../../db/pool";
+import { fetchFirstPosterUrl } from "../../db/queries/sitemap";
+import {
+  buildHomepageHeadSnippet,
+  buildLcpPreloadTag,
+} from "../../services/seo/head-snippet";
+import {
+  insertBeforeHeadClose,
+  readFrontendIndexHtml,
+  resolveFrontendIndexPath,
+  stripBaselineSeoTags,
+} from "../../services/seo/html-shell";
+
+const NOINDEX_HEAD_SNIPPET = '<meta name="robots" content="noindex, nofollow" />';
+
+const RESERVED_SPA_ROOTS = new Set(["api", "ingestion", "mcp"]);
+
+// RFC 8288 Link header advertised on GET /. Relative URLs keep the
+// header correct across dev/staging/prod.
+export const HOMEPAGE_LINK_HEADER = [
+  '</mcp>; rel="mcp"',
+  '</.well-known/mcp/server-card.json>; rel="mcp-server-card"; type="application/json"',
+  '</.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"',
+  '</.well-known/agent-skills/index.json>; rel="agent-skills"; type="application/json"',
+  '</sitemap.xml>; rel="sitemap"; type="application/xml"',
+  '</dev>; rel="service-doc"; type="text/html"',
+].join(", ");
+
+function contentTypeFor(filename: string): string {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith(".html")) return "text/html; charset=utf-8";
+  if (lower.endsWith(".js") || lower.endsWith(".mjs"))
+    return "text/javascript; charset=utf-8";
+  if (lower.endsWith(".css")) return "text/css; charset=utf-8";
+  if (lower.endsWith(".json")) return "application/json; charset=utf-8";
+  if (lower.endsWith(".svg")) return "image/svg+xml";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".ico")) return "image/x-icon";
+  if (lower.endsWith(".woff2")) return "font/woff2";
+  if (lower.endsWith(".woff")) return "font/woff";
+  return "application/octet-stream";
+}
+
+function resolveAssetPath(distDir: string, requestPath: string): string | null {
+  const root = resolve(distDir);
+  const candidate = resolve(join(distDir, requestPath));
+  const rootWithSep = root.endsWith(sep) ? root : root + sep;
+  if (candidate !== root && !candidate.startsWith(rootWithSep)) return null;
+  return candidate;
+}
+
+function isReservedSpaPath(fullPath: string): boolean {
+  const normalized = fullPath.replace(/^\/+|\/+$/g, "");
+  if (!normalized) return false;
+  if (RESERVED_SPA_ROOTS.has(normalized)) return true;
+  const firstSegment = normalized.split("/", 1)[0]!;
+  return RESERVED_SPA_ROOTS.has(firstSegment);
+}
+
+function serveStaticFile(path: string, cacheControl: string): Response {
+  const data = readFileSync(path);
+  const filename = path.split(sep).pop() ?? "";
+  return new Response(data, {
+    status: 200,
+    headers: {
+      "Content-Type": contentTypeFor(filename),
+      "Cache-Control": cacheControl,
+    },
+  });
+}
+
+function serveShellHtml(
+  html: string,
+  cacheControl: string,
+  linkHeader?: string,
+): Response {
+  const headers: Record<string, string> = {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": cacheControl,
+  };
+  if (linkHeader) headers.Link = linkHeader;
+  return new Response(html, { status: 200, headers });
+}
+
+export function registerSpaRoutes(app: Hono<AppEnv>): void {
+  // GET / — homepage with WebSite JSON-LD + OG/Twitter + LCP preload.
+  app.get("/", async () => {
+    const settings = getSettings();
+    const distDir = settings.services.frontendDistDir;
+    const indexPath = resolveFrontendIndexPath(distDir);
+    if (!existsSync(indexPath)) {
+      return new Response(
+        JSON.stringify({ detail: "Frontend unavailable" }),
+        {
+          status: 503,
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+        },
+      );
+    }
+
+    let lcpPreload: string | null = null;
+    try {
+      const sql = getPool();
+      const firstPoster = await fetchFirstPosterUrl(sql);
+      if (firstPoster) lcpPreload = buildLcpPreloadTag(firstPoster);
+    } catch {
+      lcpPreload = null;
+    }
+
+    const snippet = buildHomepageHeadSnippet({
+      siteUrl: settings.services.siteUrl,
+      hankoApiUrl: settings.hanko.apiUrl ?? null,
+      lcpPreloadTag: lcpPreload,
+    });
+    let doc = readFrontendIndexHtml(indexPath);
+    doc = stripBaselineSeoTags(doc);
+    doc = insertBeforeHeadClose(doc, snippet);
+    return serveShellHtml(doc, HTML_CACHE_CONTROL, HOMEPAGE_LINK_HEADER);
+  });
+
+  const renderNoindexPage = (): Response => {
+    const settings = getSettings();
+    const distDir = settings.services.frontendDistDir;
+    const indexPath = resolveFrontendIndexPath(distDir);
+    if (!existsSync(indexPath)) {
+      return new Response(
+        JSON.stringify({ detail: "Frontend asset not found" }),
+        {
+          status: 404,
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+        },
+      );
+    }
+    let doc = readFrontendIndexHtml(indexPath);
+    doc = stripBaselineSeoTags(doc);
+    doc = insertBeforeHeadClose(doc, NOINDEX_HEAD_SNIPPET);
+    return serveShellHtml(doc, HTML_CACHE_CONTROL);
+  };
+
+  app.get("/terms", () => renderNoindexPage());
+  app.get("/privacy", () => renderNoindexPage());
+
+  // GET /{fullPath} — SPA fallback for unmatched paths.
+  app.get("/*", (c) => {
+    const settings = getSettings();
+    const distDir = settings.services.frontendDistDir;
+    const rawPath = new URL(c.req.url).pathname.replace(/^\/+/, "");
+    if (!rawPath) return renderNoindexPage();
+
+    if (isReservedSpaPath(rawPath)) {
+      return new Response(JSON.stringify({ detail: "Not found" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+      });
+    }
+
+    const candidate = resolveAssetPath(distDir, rawPath);
+    if (!candidate) {
+      return new Response(JSON.stringify({ detail: "Not found" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+      });
+    }
+    if (existsSync(candidate) && statSync(candidate).isFile()) {
+      return serveStaticFile(candidate, STATIC_CACHE_CONTROL);
+    }
+
+    const filename = normalize(rawPath).split(sep).pop() ?? "";
+    if (filename.includes(".")) {
+      return new Response(JSON.stringify({ detail: "Not found" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+      });
+    }
+
+    // Unknown SPA path — fall back to shell with no SEO snippet.
+    const indexPath = resolveFrontendIndexPath(distDir);
+    if (!existsSync(indexPath)) {
+      return new Response(JSON.stringify({ detail: "Not found" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+      });
+    }
+    const doc = readFrontendIndexHtml(indexPath);
+    return serveShellHtml(doc, HTML_CACHE_CONTROL);
+  });
+}

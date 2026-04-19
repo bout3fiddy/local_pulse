@@ -1,6 +1,6 @@
 import { type Accessor, createEffect, createMemo, createResource, createSignal } from 'solid-js';
 import type { useParams } from '@solidjs/router';
-import type { EventDetail, EventSummary } from '@/types/event';
+import type { EventDetail, EventSummary } from '@localpulse/api-contracts';
 import { fetchEvents } from '@/lib/api/events';
 import { createCitySlug } from '@/utils/eventSlug';
 

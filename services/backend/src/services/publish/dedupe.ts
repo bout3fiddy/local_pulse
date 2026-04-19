@@ -1,0 +1,398 @@
+/**
+ * Structured metadata dedupe.
+ *
+ * GUARDRAIL: `CANDIDATE_QUERY_SQL` must not drift — any SQL change shifts
+ * existing dedupe outcomes and causes silent divergences.
+ *
+ * `DuplicateMatch` is inlined here per WP-10 spec — it is a single-field
+ * type that never travels outside this module.
+ */
+
+import type { Sql, TransactionSql } from "postgres";
+
+// ---------------------------------------------------------------------------
+// Types (`DuplicateMatch`, `DedupeCandidate`, `DedupeInput`)
+// ---------------------------------------------------------------------------
+
+/** Inlined per WP-10 spec — a single-field type that stays within dedupe. */
+export interface DuplicateMatch {
+  readonly poster_id: string;
+  readonly similarity: number;
+}
+
+/** Normalized dedupe inputs used by the SQL candidate search. */
+export interface DedupeInput {
+  readonly event_title: string | null;
+  readonly event_datetime: Date | null;
+  readonly venue_name: string | null;
+  readonly venue_city: string | null;
+  readonly location_hint: string | null;
+  readonly urls: readonly string[];
+}
+
+/** Typed projection of SQL candidate similarity fields. */
+export interface DedupeCandidate {
+  readonly poster_id: string;
+  readonly title_similarity: number;
+  readonly venue_similarity: number;
+  readonly city_similarity: number;
+  readonly location_similarity: number;
+  readonly url_exact_match: number;
+  readonly datetime_distance_hours: number | null;
+}
+
+/** Ingestion metadata used to derive `DedupeInput`. */
+export interface IngestionMetadataLike {
+  readonly user_provided_urls?: readonly string[] | null;
+  readonly ticketing_url?: string | null;
+  readonly event_title?: string | null;
+  readonly event_datetime?: Date | string | null;
+  readonly venue_name?: string | null;
+  readonly venue_city?: string | null;
+  readonly location_hint?: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Thresholds (port module-level constants)
+// ---------------------------------------------------------------------------
+
+export const DEDUP_DATETIME_STRONG_MATCH_HOURS = 6.0;
+export const DEDUP_DATETIME_MEDIUM_MATCH_HOURS = 24.0;
+export const DEDUP_DATETIME_MEDIUM_MATCH_SCORE = 0.75;
+export const DEDUP_DATETIME_WEAK_MATCH_SCORE = 0.35;
+
+export const DEDUP_URL_EXACT_MATCH_SCORE = 0.95;
+export const DEDUP_TITLE_COMPONENT_WEIGHT = 0.42;
+export const DEDUP_VENUE_COMPONENT_WEIGHT = 0.26;
+export const DEDUP_CITY_COMPONENT_WEIGHT = 0.10;
+export const DEDUP_DATETIME_COMPONENT_WEIGHT = 0.22;
+export const DEDUP_MIN_STRUCTURED_SIGNALS_FOR_STRONG_MATCH = 2;
+export const DEDUP_SINGLE_SIGNAL_MAX_SCORE = 0.79;
+
+// ---------------------------------------------------------------------------
+// CANDIDATE_QUERY_SQL — do not modify without re-validating dedupe outcomes
+// ---------------------------------------------------------------------------
+
+export const CANDIDATE_QUERY_SQL = `
+    SELECT
+        p.poster_id,
+        e.event_datetime,
+        CASE
+            WHEN $1::text IS NULL THEN 0.0
+            ELSE similarity(
+                public.immutable_unaccent(COALESCE(LOWER(e.title), '')),
+                public.immutable_unaccent($1::text)
+            )
+        END AS title_similarity,
+        CASE
+            WHEN $2::text IS NULL THEN 0.0
+            ELSE similarity(
+                public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_name'), '')),
+                public.immutable_unaccent($2::text)
+            )
+        END AS venue_similarity,
+        CASE
+            WHEN $3::text IS NULL THEN 0.0
+            ELSE similarity(
+                public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_city'), '')),
+                public.immutable_unaccent($3::text)
+            )
+        END AS city_similarity,
+        CASE
+            WHEN $4::text IS NULL THEN 0.0
+            ELSE similarity(
+                public.immutable_unaccent(COALESCE(LOWER(p.location_hint), '')),
+                public.immutable_unaccent($4::text)
+            )
+        END AS location_similarity,
+        CASE
+            WHEN cardinality($5::text[]) > 0
+             AND (
+                LOWER(COALESCE(e.event_page_url, '')) = ANY($5::text[])
+                OR LOWER(COALESCE(p.ticketing_url, '')) = ANY($5::text[])
+                OR EXISTS (
+                    SELECT 1
+                    FROM unnest(COALESCE(p.user_provided_urls, ARRAY[]::text[])) AS item(url)
+                    WHERE LOWER(item.url) = ANY($5::text[])
+                )
+             )
+            THEN 1.0
+            ELSE 0.0
+        END AS url_exact_match,
+        CASE
+            WHEN $6::timestamptz IS NULL OR e.event_datetime IS NULL
+            THEN NULL
+            ELSE ABS(EXTRACT(EPOCH FROM (e.event_datetime - $6::timestamptz)) / 3600.0)
+        END AS datetime_distance_hours
+    FROM events e
+    JOIN posters p ON p.poster_id = e.poster_id
+    WHERE p.published = TRUE
+      AND p.status <> 'failed'
+      AND (
+            (
+                $1::text IS NOT NULL
+                AND public.immutable_unaccent(COALESCE(LOWER(e.title), ''))
+                    % public.immutable_unaccent($1::text)
+            )
+            OR (
+                $2::text IS NOT NULL
+                AND public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_name'), ''))
+                    % public.immutable_unaccent($2::text)
+            )
+            OR (
+                $3::text IS NOT NULL
+                AND public.immutable_unaccent(COALESCE(LOWER(p.search_blob->>'venue_city'), ''))
+                    % public.immutable_unaccent($3::text)
+            )
+            OR (
+                $4::text IS NOT NULL
+                AND public.immutable_unaccent(COALESCE(LOWER(p.location_hint), ''))
+                    % public.immutable_unaccent($4::text)
+            )
+            OR (
+                cardinality($5::text[]) > 0
+                AND (
+                    LOWER(COALESCE(e.event_page_url, '')) = ANY($5::text[])
+                    OR LOWER(COALESCE(p.ticketing_url, '')) = ANY($5::text[])
+                    OR EXISTS (
+                        SELECT 1
+                        FROM unnest(COALESCE(p.user_provided_urls, ARRAY[]::text[])) AS item(url)
+                        WHERE LOWER(item.url) = ANY($5::text[])
+                    )
+                )
+            )
+      )
+      AND (
+            $6::timestamptz IS NULL
+            OR e.event_datetime IS NULL
+            OR e.event_datetime BETWEEN
+                ($6::timestamptz - make_interval(hours => $7::int))
+                AND
+                ($6::timestamptz + make_interval(hours => $7::int))
+      )
+    ORDER BY
+        url_exact_match DESC,
+        title_similarity DESC,
+        venue_similarity DESC,
+        e.updated_at DESC
+    LIMIT $8
+`;
+
+// ---------------------------------------------------------------------------
+// Normalizers (port module-level helpers)
+// ---------------------------------------------------------------------------
+
+function normalizeText(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const normalized = value.trim().split(/\s+/).join(" ").toLowerCase();
+  return normalized.length > 0 ? normalized : null;
+}
+
+function normalizeDatetime(value: Date | string | null | undefined): Date | null {
+  if (value === null || value === undefined) return null;
+  if (value instanceof Date) {
+    return Number.isFinite(value.getTime()) ? value : null;
+  }
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+}
+
+function normalizeUrls(metadata: IngestionMetadataLike): string[] {
+  const seen = new Set<string>();
+  if (metadata.ticketing_url) {
+    const v = String(metadata.ticketing_url).trim().toLowerCase();
+    if (v) seen.add(v);
+  }
+  for (const raw of metadata.user_provided_urls ?? []) {
+    const v = String(raw).trim().toLowerCase();
+    if (v) seen.add(v);
+  }
+  return [...seen].sort();
+}
+
+export function buildDedupeInput(metadata: IngestionMetadataLike): DedupeInput {
+  return {
+    event_title: normalizeText(metadata.event_title ?? null),
+    event_datetime: normalizeDatetime(metadata.event_datetime ?? null),
+    venue_name: normalizeText(metadata.venue_name ?? null),
+    venue_city: normalizeText(metadata.venue_city ?? null),
+    location_hint: normalizeText(metadata.location_hint ?? null),
+    urls: normalizeUrls(metadata),
+  };
+}
+
+export function hasDedupeSignals(input: DedupeInput): boolean {
+  return Boolean(
+    input.event_title ||
+      input.event_datetime ||
+      input.venue_name ||
+      input.venue_city ||
+      input.location_hint ||
+      input.urls.length > 0,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Scoring (port `_compute_candidate_score`)
+// ---------------------------------------------------------------------------
+
+function toFloat(value: unknown): number {
+  if (value === null || value === undefined) return 0.0;
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : 0.0;
+}
+
+export function candidateFromRow(row: Record<string, unknown>): DedupeCandidate {
+  const raw = row["datetime_distance_hours"];
+  const datetimeDistanceHours =
+    raw === null || raw === undefined ? null : toFloat(raw);
+  return {
+    poster_id: String(row["poster_id"] ?? ""),
+    title_similarity: toFloat(row["title_similarity"]),
+    venue_similarity: toFloat(row["venue_similarity"]),
+    city_similarity: toFloat(row["city_similarity"]),
+    location_similarity: toFloat(row["location_similarity"]),
+    url_exact_match: toFloat(row["url_exact_match"]),
+    datetime_distance_hours: datetimeDistanceHours,
+  };
+}
+
+function computeDatetimeSimilarity(args: {
+  input: DedupeInput;
+  datetimeDistanceHours: number | null;
+  dateWindowHours: number;
+}): number | null {
+  if (
+    args.input.event_datetime === null ||
+    args.datetimeDistanceHours === null
+  ) {
+    return null;
+  }
+  if (args.datetimeDistanceHours <= DEDUP_DATETIME_STRONG_MATCH_HOURS) return 1.0;
+  if (args.datetimeDistanceHours <= DEDUP_DATETIME_MEDIUM_MATCH_HOURS)
+    return DEDUP_DATETIME_MEDIUM_MATCH_SCORE;
+  if (args.datetimeDistanceHours <= args.dateWindowHours)
+    return DEDUP_DATETIME_WEAK_MATCH_SCORE;
+  return 0.0;
+}
+
+export function computeCandidateScore(args: {
+  candidate: DedupeCandidate;
+  input: DedupeInput;
+  dateWindowHours: number;
+}): number {
+  const components: [number, number][] = [];
+  const { candidate, input } = args;
+
+  if (input.event_title !== null) {
+    components.push([
+      DEDUP_TITLE_COMPONENT_WEIGHT,
+      Math.min(candidate.title_similarity, 1.0),
+    ]);
+  }
+  if (input.venue_name !== null || input.location_hint !== null) {
+    components.push([
+      DEDUP_VENUE_COMPONENT_WEIGHT,
+      Math.min(
+        Math.max(candidate.venue_similarity, candidate.location_similarity),
+        1.0,
+      ),
+    ]);
+  }
+  if (input.venue_city !== null) {
+    components.push([
+      DEDUP_CITY_COMPONENT_WEIGHT,
+      Math.min(candidate.city_similarity, 1.0),
+    ]);
+  }
+
+  const datetimeSim = computeDatetimeSimilarity({
+    input,
+    datetimeDistanceHours: candidate.datetime_distance_hours,
+    dateWindowHours: args.dateWindowHours,
+  });
+  if (datetimeSim !== null) {
+    components.push([DEDUP_DATETIME_COMPONENT_WEIGHT, datetimeSim]);
+  }
+
+  let metadataScore = 0.0;
+  if (components.length > 0) {
+    let weighted = 0;
+    let totalWeight = 0;
+    for (const [w, c] of components) {
+      weighted += w * c;
+      totalWeight += w;
+    }
+    if (totalWeight > 0) metadataScore = weighted / totalWeight;
+  }
+
+  if (candidate.url_exact_match >= 1.0) {
+    return Math.max(metadataScore, DEDUP_URL_EXACT_MATCH_SCORE);
+  }
+  if (components.length < DEDUP_MIN_STRUCTURED_SIGNALS_FOR_STRONG_MATCH) {
+    return Math.min(metadataScore, DEDUP_SINGLE_SIGNAL_MAX_SCORE);
+  }
+  return Math.min(metadataScore, 1.0);
+}
+
+// ---------------------------------------------------------------------------
+// Candidate fetch + best-match
+// ---------------------------------------------------------------------------
+
+export type DedupeSql = Sql | TransactionSql;
+
+export interface DedupeOptions {
+  readonly strongMatchThreshold: number;
+  readonly maxCandidates: number;
+  readonly dateWindowHours: number;
+}
+
+/**
+ * Execute the dedupe candidate search on the provided connection and
+ * return the best-scoring match above the strong-match threshold. Returns
+ * `null` when there are no signals, no candidates, or no score clears the
+ * threshold.
+ */
+export async function findDuplicate(
+  conn: DedupeSql,
+  candidate: IngestionMetadataLike,
+  opts: DedupeOptions,
+): Promise<DuplicateMatch | null> {
+  const input = buildDedupeInput(candidate);
+  if (!hasDedupeSignals(input)) return null;
+
+  const params: unknown[] = [
+    input.event_title,
+    input.venue_name,
+    input.venue_city,
+    input.location_hint,
+    input.urls as string[],
+    input.event_datetime,
+    Math.trunc(opts.dateWindowHours),
+    Math.trunc(opts.maxCandidates),
+  ];
+  const rows = (await conn.unsafe(
+    CANDIDATE_QUERY_SQL,
+    params as unknown as never[],
+  )) as unknown as Record<string, unknown>[];
+  if (rows.length === 0) return null;
+
+  let best: DuplicateMatch | null = null;
+  let bestScore = 0.0;
+  for (const row of rows) {
+    const cand = candidateFromRow(row);
+    const score = computeCandidateScore({
+      candidate: cand,
+      input,
+      dateWindowHours: opts.dateWindowHours,
+    });
+    if (score > bestScore) {
+      bestScore = score;
+      best = { poster_id: cand.poster_id, similarity: score };
+    }
+  }
+
+  if (!best) return null;
+  if (bestScore < opts.strongMatchThreshold) return null;
+  return best;
+}

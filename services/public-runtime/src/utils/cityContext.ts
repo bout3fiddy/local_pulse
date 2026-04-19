@@ -1,4 +1,4 @@
-import type { EventSummary } from '@/types/event';
+import type { EventSummary } from '@localpulse/api-contracts';
 import { createSlug } from '@/utils/eventSlug';
 import { isEventPast } from '@/utils/event';
 

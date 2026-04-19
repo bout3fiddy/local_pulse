@@ -1,5 +1,5 @@
 import { Show, type Accessor } from 'solid-js';
-import type { EventDetail } from '@/types/event';
+import type { EventDetail } from '@localpulse/api-contracts';
 import LikeButton from '@/components/LikeButton';
 import ShareIcon from '@/components/icons/ShareIcon';
 import { EditIcon, TicketIcon } from '@/components/icons';

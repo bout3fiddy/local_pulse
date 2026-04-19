@@ -172,7 +172,7 @@ describe("extractApiErrorMessage — structured Pydantic errors", () => {
     expect(msg).toBe("Draft not ready");
   });
 
-  it("handles unknown pydantic error type gracefully (uses msg)", () => {
+  it("handles unknown structured error type gracefully (uses msg)", () => {
     const payload = {
       detail: {
         details: {

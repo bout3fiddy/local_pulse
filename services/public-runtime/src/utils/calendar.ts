@@ -1,4 +1,4 @@
-import type { EventSummary, EventDetail } from '@/types/event';
+import type { EventSummary, EventDetail } from '@localpulse/api-contracts';
 import { createEventPath } from '@/utils/event';
 
 /**

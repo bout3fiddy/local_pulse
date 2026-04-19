@@ -13,7 +13,7 @@ import {
   createSignal,
   type Accessor,
 } from "solid-js";
-import type { AuthSession } from "@/types/auth";
+import type { AuthSession } from "@localpulse/api-contracts";
 import {
   createCliToken,
   listCliTokens,

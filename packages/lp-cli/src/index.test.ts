@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "bun:test";
 
-import { validateEventDraftData } from "./lib/event-draft-data";
+import { validateEventDraftData } from "@localpulse/api-contracts";
 
 const cwd = new URL("..", import.meta.url).pathname;
 

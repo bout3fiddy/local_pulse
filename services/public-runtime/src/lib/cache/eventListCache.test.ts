@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import type { EventsResponse } from '@/types/event';
+import type { EventsResponse } from '@localpulse/api-contracts';
 import {
   clearEventListCache,
   readEventListCache,

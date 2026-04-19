@@ -125,7 +125,7 @@ describe("sentry provider", () => {
     const fetchImpl: typeof fetch = async (input) => {
       const url = String(input);
       if (url.endsWith("/projects/local-pulse/frontend/")) {
-        return new Response(JSON.stringify({ id: "451", name: "frontend", platform: "python-fastapi", slug: "frontend" }), { status: 200 });
+        return new Response(JSON.stringify({ id: "451", name: "frontend", platform: "javascript-node", slug: "frontend" }), { status: 200 });
       }
       if (url.includes("/organizations/local-pulse/releases/")) {
         return new Response(JSON.stringify([]), { status: 200 });

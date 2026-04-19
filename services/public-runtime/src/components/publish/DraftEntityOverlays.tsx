@@ -1,6 +1,6 @@
 import { Show } from 'solid-js';
 import EntitySheet from './EntitySheet';
-import type { EventEntityDraft } from '@/types/eventDraft';
+import type { EventEntityDraft } from '@localpulse/api-contracts';
 
 /**
  * Composed "create + edit" overlays for the draft editor's People & Places

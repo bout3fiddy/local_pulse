@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import type { EventSummary } from '@/types/event';
+import type { EventSummary } from '@localpulse/api-contracts';
 import { shareEventLink } from './share';
 import { resetMockToastStore, toastStoreMock } from '@/test-utils/mockToast';
 

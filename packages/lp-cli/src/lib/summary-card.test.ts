@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { buildSummaryCard, formatSummaryCard } from "./summary-card";
-import type { EventDraftData } from "./event-draft-data";
+import type { EventDraftData } from "@localpulse/api-contracts";
 
 function baseDraft(overrides: Partial<EventDraftData> = {}): EventDraftData {
   return {

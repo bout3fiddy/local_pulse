@@ -95,20 +95,23 @@ export default defineConfig({
     fs: {
       allow: [resolve(__dirname, '../..')],
     },
-    // Proxy API requests to FastAPI backend
+    // Proxy API + MCP requests to the TS backend (single service on :8080)
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        target: 'http://localhost:8080',
         changeOrigin: true,
       },
       '/auth': {
-        target: 'http://localhost:8000',
+        target: 'http://localhost:8080',
         changeOrigin: true,
       },
-      '/ingestion': {
-        target: 'http://localhost:8001',
+      '/mcp': {
+        target: 'http://localhost:8080',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/ingestion/, ''),
+      },
+      '/health': {
+        target: 'http://localhost:8080',
+        changeOrigin: true,
       },
     },
   },

@@ -1,0 +1,107 @@
+/**
+ * Entity CRUD tests. We exercise the SQL strings directly to assert
+ * the `ON CONFLICT (poster_id, LOWER(TRIM(name)), entity_type)` clause
+ * is preserved verbatim and that the patchable column filter matches
+ * the Python contract.
+ */
+
+import { describe, expect, test } from "bun:test";
+
+import {
+  ENTITY_PATCHABLE_COLS,
+  upsertEntity,
+} from "../../../src/db/queries/edit";
+import { parseEntityId } from "../../../src/routes/edit/entities";
+
+function makeRecordingSql(): {
+  sql: Parameters<typeof upsertEntity>[0];
+  last: { text?: string; params?: readonly unknown[] };
+} {
+  const last: { text?: string; params?: readonly unknown[] } = {};
+  const unsafe = (text: string, params: readonly unknown[]) => {
+    last.text = text;
+    last.params = params;
+    return Promise.resolve([{ entity_id: 42 }]);
+  };
+  const sql = { unsafe } as unknown as Parameters<typeof upsertEntity>[0];
+  return { sql, last };
+}
+
+describe("upsertEntity()", () => {
+  test("SQL contains the exact ON CONFLICT clause from Python", async () => {
+    const { sql, last } = makeRecordingSql();
+    const id = await upsertEntity(sql, {
+      posterId: "p1",
+      name: "  Alice  ",
+      entity_type: "artist",
+      description: null,
+      event_role: null,
+      linksJson: "[]",
+      sortOrder: 0,
+    });
+    expect(id).toBe(42);
+    expect(last.text).toContain(
+      "ON CONFLICT (poster_id, LOWER(TRIM(name)), entity_type)",
+    );
+    expect(last.text).toContain("SET description = EXCLUDED.description");
+    expect(last.text).toContain("event_role = EXCLUDED.event_role");
+    expect(last.text).toContain("links = EXCLUDED.links");
+    expect(last.text).toContain("updated_at = now()");
+  });
+
+  test("params pass through unchanged (free-form entity_type)", async () => {
+    const { sql, last } = makeRecordingSql();
+    await upsertEntity(sql, {
+      posterId: "p1",
+      name: "Charlie",
+      entity_type: "Some Weird Free-Form Type",
+      description: "desc",
+      event_role: "host",
+      linksJson: JSON.stringify([{ type: "ig", url: "https://ig/" }]),
+      sortOrder: 3,
+    });
+    expect(last.params).toEqual([
+      "p1",
+      "Charlie",
+      "Some Weird Free-Form Type",
+      "desc",
+      "host",
+      JSON.stringify([{ type: "ig", url: "https://ig/" }]),
+      3,
+    ]);
+  });
+});
+
+describe("ENTITY_PATCHABLE_COLS", () => {
+  test("matches the Python allowlist exactly", () => {
+    const actual = [...ENTITY_PATCHABLE_COLS] as string[];
+    actual.sort();
+    expect(actual).toEqual(
+      ["description", "entity_type", "event_role", "links", "name"],
+    );
+  });
+});
+
+// Regression: `Number.parseInt("123abc")` returns 123, which silently
+// routed mutations to the wrong entity. The parser now rejects any
+// token that is not a pure positive-integer string.
+describe("parseEntityId()", () => {
+  test("accepts positive integer strings", () => {
+    expect(parseEntityId("1")).toBe(1);
+    expect(parseEntityId("42")).toBe(42);
+  });
+
+  test("rejects numeric-prefix strings (parseInt truncation footgun)", () => {
+    expect(parseEntityId("123abc")).toBeNull();
+    expect(parseEntityId("1e3")).toBeNull();
+    expect(parseEntityId("0x10")).toBeNull();
+  });
+
+  test("rejects non-positive, negative, and malformed values", () => {
+    expect(parseEntityId("0")).toBeNull();
+    expect(parseEntityId("-5")).toBeNull();
+    expect(parseEntityId("")).toBeNull();
+    expect(parseEntityId("abc")).toBeNull();
+    expect(parseEntityId("3.14")).toBeNull();
+  });
+});

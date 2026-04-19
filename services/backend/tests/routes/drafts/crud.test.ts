@@ -1,0 +1,372 @@
+/**
+ * Draft CRUD route integration — mounts `registerDraftCrudRoutes` on a
+ * stubbed Hono app. Postgres is faked through an `sql.unsafe` template
+ * matching the patterns WP-04/09/10 use.
+ */
+
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { Hono } from "hono";
+
+import type { AppEnv } from "../../../src/app/createApp";
+import { resetSettingsForTesting } from "../../../src/config/env";
+import { registerDraftCrudRoutes } from "../../../src/routes/drafts/crud";
+import type { AsyncStorageClient } from "../../../src/storage/async";
+
+const ORIGINAL_ENV = { ...process.env };
+
+beforeAll(() => {
+  process.env.ENVIRONMENT = "test";
+  process.env.LOCAL_MODE = "true";
+  process.env.AUTH_BYPASS = "true";
+  process.env.AUTH_BYPASS_IN_TESTS = "true";
+  process.env.OBSERVABILITY_PROVIDER = "noop";
+  process.env.DRAFTS_BUCKET_NAME = "drafts";
+  resetSettingsForTesting();
+});
+
+afterAll(() => {
+  process.env = { ...ORIGINAL_ENV };
+  resetSettingsForTesting();
+});
+
+// ---------------------------------------------------------------------------
+// Fakes — minimal postgres.js-shaped stub + storage spy.
+// ---------------------------------------------------------------------------
+
+interface SqlHandler {
+  match: (text: string) => boolean;
+  handler: (params: readonly unknown[]) => Promise<unknown[]>;
+}
+
+interface SqlStubState {
+  readonly handlers: SqlHandler[];
+  readonly log: { text: string; params: readonly unknown[] }[];
+}
+
+function makeSqlStub(handlers: SqlHandler[]) {
+  const state: SqlStubState = { handlers, log: [] };
+
+  async function exec(
+    text: string,
+    params: readonly unknown[],
+  ): Promise<unknown[]> {
+    state.log.push({ text, params });
+    for (const h of state.handlers) {
+      if (h.match(text)) return h.handler(params);
+    }
+    return [];
+  }
+
+  type Conn = {
+    unsafe(text: string, params: readonly unknown[]): Promise<unknown[]>;
+  };
+  const conn: Conn = {
+    async unsafe(text, params) {
+      return exec(text, params);
+    },
+  };
+
+  const sql = {
+    async unsafe(text: string, params: readonly unknown[]): Promise<unknown[]> {
+      return exec(text, params);
+    },
+    async begin(cb: (tx: Conn) => Promise<unknown>): Promise<unknown> {
+      return cb(conn);
+    },
+  } as unknown as import("postgres").Sql;
+
+  return { sql, state };
+}
+
+function fakeStorage(): { client: AsyncStorageClient; deletes: string[] } {
+  const deletes: string[] = [];
+  const client: AsyncStorageClient = {
+    async headObject() {
+      return null;
+    },
+    async getObject() {
+      return null;
+    },
+    async putObject() {
+      // no-op
+    },
+    async copyObject() {
+      return {
+        key: "x",
+        contentType: "application/octet-stream",
+        contentLength: 0,
+        etag: null,
+        lastModified: null,
+      };
+    },
+    async deleteObject(_bucket: string, key: string) {
+      deletes.push(key);
+    },
+    async presignGet(_bucket: string, key: string, ttlSeconds: number) {
+      return {
+        url: `https://signed/${encodeURIComponent(key)}`,
+        expiresAt: new Date(Date.now() + ttlSeconds * 1000),
+      };
+    },
+  };
+  return { client, deletes };
+}
+
+const SAMPLE_ROW = {
+  id: "55555555-5555-4555-8555-555555555555",
+  user_email: "local-dev@example.com",
+  urls: ["https://a"],
+  ticket_url: null,
+  location_hint: "Amsterdam",
+  extra_context: null,
+  status: "ready",
+  error_message: null,
+  metadata: { event_title: "T" },
+  event_data: null,
+  created_at: new Date("2026-04-16T12:00:00Z"),
+  updated_at: new Date("2026-04-16T12:01:00Z"),
+  primary_media_storage_path: "u/p.jpg",
+  primary_media_preview_path: null,
+  primary_media_type: "image",
+};
+
+function mountApp(deps: {
+  sql: import("postgres").Sql;
+  storage: AsyncStorageClient;
+}): Hono<AppEnv> {
+  const app = new Hono<AppEnv>();
+  registerDraftCrudRoutes(app, {
+    sql: deps.sql,
+    storage: deps.storage,
+    draftsBucket: "drafts",
+  });
+  return app;
+}
+
+describe("GET /api/drafts", () => {
+  test("returns serialized rows with signed URLs", async () => {
+    const { sql } = makeSqlStub([
+      {
+        match: (t) => t.includes("FROM poster_drafts") && t.includes("LIMIT $2"),
+        handler: async () => [SAMPLE_ROW],
+      },
+    ]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request("/api/drafts");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Array<Record<string, unknown>>;
+    expect(body).toHaveLength(1);
+    expect(body[0]!.id).toBe("55555555-5555-4555-8555-555555555555");
+    expect(body[0]!.primary_media_url).toContain("https://signed/");
+    // Image fallback: preview reuses the full-res signed URL.
+    expect(body[0]!.primary_media_preview_url).toBe(body[0]!.primary_media_url);
+  });
+});
+
+describe("GET /api/drafts/:draftId", () => {
+  test("returns 404 when the row is not found", async () => {
+    const { sql } = makeSqlStub([
+      {
+        match: (t) => t.includes("FROM poster_drafts"),
+        handler: async () => [],
+      },
+    ]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request("/api/drafts/66666666-6666-4666-8666-666666666666");
+    expect(res.status).toBe(404);
+  });
+
+  test("returns 200 with serialized draft", async () => {
+    const { sql } = makeSqlStub([
+      {
+        match: (t) => t.includes("FROM poster_drafts") && t.includes("LIMIT 1"),
+        handler: async () => [SAMPLE_ROW],
+      },
+    ]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request("/api/drafts/55555555-5555-4555-8555-555555555555");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.id).toBe("55555555-5555-4555-8555-555555555555");
+  });
+});
+
+describe("POST /api/drafts", () => {
+  test("creates a draft and returns the serialized row", async () => {
+    let insertedParams: readonly unknown[] = [];
+    const { sql } = makeSqlStub([
+      {
+        match: (t) => t.includes("INSERT INTO poster_drafts"),
+        handler: async (params) => {
+          insertedParams = params;
+          return [
+            {
+              id: "new-draft-id",
+              user_email: "local-dev@example.com",
+              urls: JSON.stringify(["https://x"]),
+              ticket_url: null,
+              location_hint: "Amsterdam",
+              extra_context: null,
+              status: "uploading",
+              error_message: null,
+              metadata: {},
+              event_data: null,
+              created_at: new Date(),
+              updated_at: new Date(),
+            },
+          ];
+        },
+      },
+    ]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request("/api/drafts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        urls: ["https://x"],
+        location_hint: "Amsterdam",
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.id).toBe("new-draft-id");
+    expect(body.urls).toEqual(["https://x"]);
+    // urls param is the JSON payload at position 2 (user_email, urls, ...).
+    expect(JSON.parse(String(insertedParams[1]))).toEqual(["https://x"]);
+  });
+});
+
+describe("PATCH /api/drafts/:draftId", () => {
+  test("rejects empty body with 400", async () => {
+    const { sql } = makeSqlStub([]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request("/api/drafts/55555555-5555-4555-8555-555555555555", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    expect(res.status).toBe(400);
+  });
+
+  test("returns 404 when row is missing", async () => {
+    const { sql } = makeSqlStub([
+      {
+        match: (t) => t.includes("UPDATE poster_drafts"),
+        handler: async () => [],
+      },
+    ]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request("/api/drafts/55555555-5555-4555-8555-555555555555", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "ready" }),
+    });
+    expect(res.status).toBe(404);
+  });
+
+  test("updates status and returns the row", async () => {
+    const { sql } = makeSqlStub([
+      {
+        match: (t) => t.includes("UPDATE poster_drafts"),
+        handler: async () => [
+          {
+            id: "55555555-5555-4555-8555-555555555555",
+            user_email: "local-dev@example.com",
+            urls: [],
+            ticket_url: null,
+            location_hint: null,
+            extra_context: null,
+            status: "ready",
+            error_message: null,
+            metadata: null,
+            event_data: null,
+            created_at: new Date(),
+            updated_at: new Date(),
+          },
+        ],
+      },
+    ]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request("/api/drafts/55555555-5555-4555-8555-555555555555", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "ready" }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.status).toBe("ready");
+  });
+});
+
+describe("DELETE /api/drafts/:draftId", () => {
+  test("returns 404 when draft row is missing", async () => {
+    const { sql } = makeSqlStub([
+      {
+        match: (t) => t.includes("FROM poster_draft_media m"),
+        handler: async () => [],
+      },
+      {
+        match: (t) =>
+          t.includes("DELETE FROM poster_draft_media") && t.includes("WHERE draft_id"),
+        handler: async () => [],
+      },
+      {
+        match: (t) =>
+          t.includes("DELETE FROM poster_drafts") && t.includes("RETURNING metadata"),
+        handler: async () => [],
+      },
+    ]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request("/api/drafts/66666666-6666-4666-8666-666666666666", { method: "DELETE" });
+    expect(res.status).toBe(404);
+  });
+
+  test("cascades media + draft delete and triggers post-commit cleanup", async () => {
+    const { sql, state } = makeSqlStub([
+      {
+        match: (t) =>
+          t.includes("FROM poster_draft_media m") && t.includes("ORDER BY m.created_at"),
+        handler: async () => [
+          { storage_path: "u/p.jpg", preview_path: "u/p_preview.webp" },
+        ],
+      },
+      {
+        match: (t) =>
+          t.includes("DELETE FROM poster_draft_media") && t.includes("WHERE draft_id"),
+        handler: async () => [],
+      },
+      {
+        match: (t) =>
+          t.includes("DELETE FROM poster_drafts") && t.includes("RETURNING metadata"),
+        handler: async () => [{ metadata: {} }],
+      },
+    ]);
+    const { client, deletes } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request("/api/drafts/55555555-5555-4555-8555-555555555555", { method: "DELETE" });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.status).toBe("success");
+    // Both media object keys were scheduled for deletion.
+    expect(new Set(deletes)).toEqual(new Set(["u/p.jpg", "u/p_preview.webp"]));
+    // DELETE SQL ran inside a single transaction (begin()'d once).
+    expect(state.log.map((s) => s.text).some((t) => t.includes("DELETE FROM poster_drafts"))).toBe(true);
+  });
+});

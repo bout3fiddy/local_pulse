@@ -20,7 +20,7 @@ import { auditEventDraftData, formatAuditFindings } from "../lib/event-draft-aud
 import {
   readEventDraftDataFile,
   validateEventDraftData,
-} from "../lib/event-draft-data";
+} from "@localpulse/api-contracts";
 import { buildSummaryCard, formatSummaryCard } from "../lib/summary-card";
 import { CliApiError, deleteDraft } from "../lib/upload-client";
 import { runCreateAndUpload } from "./_shared";
