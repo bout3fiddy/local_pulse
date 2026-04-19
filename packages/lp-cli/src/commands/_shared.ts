@@ -132,6 +132,12 @@ export async function runCreateAndUpload(
         return null;
       }
     }
+    // `--force` skips the audit entirely. Emit an explicit `skipped: true`
+    // state (dropping `pass` / `findings`) so automation keyed off
+    // `audit.pass` cannot mistake a forced bypass for a clean draft.
+    const auditSummary = force
+      ? { skipped: true }
+      : { skipped: false, pass: dryRunFindings.length === 0, findings: dryRunFindings };
     const summary = {
       dry_run: true as const,
       valid: true,
@@ -141,10 +147,7 @@ export async function runCreateAndUpload(
       title: eventData.title,
       venue: eventData.venue_name,
       api_url: env.api_url,
-      audit: {
-        pass: dryRunFindings.length === 0,
-        findings: dryRunFindings,
-      },
+      audit: auditSummary,
     };
     if (jsonOutput) {
       stdout.write(`${JSON.stringify(summary)}\n`);
