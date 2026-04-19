@@ -13,7 +13,7 @@
 - Core domains: unified public runtime (SolidJS SPA in `services/public-runtime`), TypeScript backend on Hono + Bun (`services/backend`) that serves `/api/*`, `/mcp`, `/api/v1/*` and applies startup migrations, CLI (`packages/lp-cli`), shared API contracts (`libs/api-contracts`), and infrastructure (`platform/infra`). The repo is fully TypeScript — the prior Python runtime and its test suite were deleted in WP-14.
 - Design-system tokens, primitives, hooks, utilities, fonts, and component CSS live under `services/public-runtime/src/design-system/` (co-located with the only consumer). If a second frontend service ever appears, extract to `libs/` then — not before.
 - Canonical font assets live under `services/public-runtime/src/design-system/assets/fonts`; runtime styles reference that source of truth via `src/design-system/tokens/fonts.css`.
-- MCP is read-only. Event submission goes through the `localpulse` CLI (`localpulse ingest event.json poster.jpg`) or the webapp Create-draft form. Both paths POST to `/api/drafts/{id}/publish`, which runs `PublishService` synchronously (metadata-first dedupe + insert).
+- MCP is read-only. Event submission goes through the `localpulse` CLI (`localpulse publish event.json poster.jpg`, or `localpulse drafts create event.json poster.jpg` for draft-only) or the webapp Create-draft form. Both paths POST to `/api/drafts/{id}/publish`, which runs `PublishService` synchronously (metadata-first dedupe + insert).
 
 ## Critical guardrails
 

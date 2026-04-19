@@ -381,7 +381,12 @@ export LP_API_URL="${cliApiUrl()}"
                 />
               </Show>
               <Show when={activeTab() === "charter"}>
-                <CharterSection />
+                <CharterSection
+                  activeSection={activeSection}
+                  setActiveSection={setActiveSection}
+                  prevSection={prevSection}
+                  nextSection={nextSection}
+                />
               </Show>
 
             </main>

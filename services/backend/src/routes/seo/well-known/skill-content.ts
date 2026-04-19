@@ -65,7 +65,7 @@ canonical frontend route; render it as-is.
 - API catalog: \`/.well-known/api-catalog\`
 `;
 
-export const PUBLISH_DRAFT_SKILL = `# Skill: Publish a Local Pulse event draft
+export const PUBLISH_DRAFT_SKILL = `# Skill: Publish a Local Pulse event
 
 Create and publish a structured event (title, datetime, venue, description,
 poster image) to Local Pulse via the \`localpulse\` CLI. Events become
@@ -90,13 +90,17 @@ localpulse auth login
 ## Flow
 
 1. **Lint** the JSON draft locally —
-   \`localpulse drafts lint event.json\` runs schema + editorial audit.
-2. **Ingest** the draft + poster —
-   \`localpulse ingest event.json poster.jpg\` uploads media, creates the
-   draft, and prints a preview URL.
-3. **Publish** —
-   \`localpulse publish <draft-id>\` runs the stricter audit (publish
-   blocks on warnings) and dedupes against existing events.
+   \`localpulse drafts lint event.json\` runs schema + editorial audit
+   offline (exit 10 on schema fail, 20 on audit warnings).
+2. **Publish** the event + poster —
+   \`localpulse publish event.json poster.jpg\` runs the audit
+   (blocking; \`--force\` bypasses), uploads media, creates + publishes
+   the draft in a single call, and prints the live event URL. Use
+   \`--dry-run\` to validate without uploading.
+
+Draft-first alternative (publish later from the web editor):
+\`localpulse drafts create event.json poster.jpg\` — same upload pipeline,
+leaves the draft at \`ready\` status, audit only warns.
 
 ## Quality bar
 
@@ -108,7 +112,7 @@ lives in-repo at \`packages/lp-cli/src/guides/draft-quality.md\`.
 
 - \`0\` success
 - \`10\` schema validation failed
-- \`20\` audit warnings (drafts only — blocks on publish)
+- \`20\` audit warnings (warn on \`drafts create\` / \`drafts lint\`; block on \`publish\`)
 - \`30\` auth error
 - \`40\` network error
 

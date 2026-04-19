@@ -35,7 +35,7 @@ Local Pulse runs as a single-service Railway deployment backed by Railway Postgr
 
 ### Key Features
 
-- **CLI-first ingestion**: `localpulse ingest event.json poster.jpg` or the webapp's Create-draft form.
+- **CLI-first ingestion**: `localpulse publish event.json poster.jpg` (or `localpulse drafts create ...` for draft-only) or the webapp's Create-draft form.
 - **Structured deduplication**: metadata-first SQL matching before insert.
 - **Read-only MCP**: `search.events`, `events.get_summary`, `events.get_detail` tools over `/mcp`.
 - **SEO-first rendering**: canonical event URLs, JSON-LD, sitemap.xml, robots.txt.
@@ -83,7 +83,7 @@ Production-only values such as `DATABASE_URL`, `R2_*`, `HANKO_*`, and `SENTRY_DS
 ### Publish Flow
 
 ```
-localpulse ingest event.json poster.jpg     (or the webapp Create-draft form)
+localpulse publish event.json poster.jpg    (or the webapp Create-draft form)
         |
         v
 +---------------------------+

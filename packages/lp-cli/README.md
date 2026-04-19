@@ -37,11 +37,14 @@ localpulse search "amsterdam" --all
 # Structured JSON output
 localpulse search "berlin" --json
 
-# Ingest a poster (creates a draft for review)
-localpulse ingest poster.jpg --research metadata.json
+# Publish an event in one shot (audit blocks on warnings)
+localpulse publish event.json poster.jpg
 
-# Ingest directly (skip draft)
-localpulse ingest poster.jpg --research metadata.json --force
+# Create a draft without publishing (publish later from the web editor)
+localpulse drafts create event.json poster.jpg
+
+# Lint a draft JSON offline (schema + editorial audit, no network)
+localpulse drafts lint event.json
 ```
 
 ## Commands
@@ -54,9 +57,21 @@ Authenticate with a CLI token. Get one at [localpulse.nl/dev](https://localpulse
 
 Remove stored credentials.
 
-### `ingest <file> --research <payload.json>`
+### `publish <event.json> <poster.jpg> [extras…]`
 
-Upload an event poster with research metadata. By default creates a draft for review at `localpulse.nl/publish/edit/<id>`. Use `--force` to submit directly. Use `--generate-skeleton` to see the research JSON format. Pass `--json` for structured output.
+Publish an event to Local Pulse from a structured JSON + poster (image or video). Runs schema validation, the editorial quality audit (audit warnings BLOCK publish — use `--force` to bypass), uploads media, creates + publishes the draft, and prints the live event URL. Pass `--dry-run` to validate without uploading.
+
+### `drafts create <event.json> <poster.jpg> [extras…]`
+
+Same upload pipeline as `publish`, but leaves the draft at `ready` status so you can review and publish it later from the web editor. Audit warnings are printed but do NOT block creation.
+
+### `drafts lint <event.json>`
+
+Offline schema + editorial audit — no network. Useful before running `publish`.
+
+### `drafts list`, `drafts delete <id>`, `drafts guide`
+
+Manage drafts and print the editorial charter.
 
 ### `search <query>`
 

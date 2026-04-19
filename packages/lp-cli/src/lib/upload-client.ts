@@ -109,8 +109,8 @@ export async function uploadDraftMedia(
 }
 
 // ---------------------------------------------------------------------------
-// Publish transport helpers used by `localpulse ingest` and shared with the
-// webapp Create Draft form.
+// Publish transport helpers used by `localpulse publish` / `drafts create`
+// and shared with the webapp Create Draft form.
 // ---------------------------------------------------------------------------
 
 export type CreateEventDraftResult = {
