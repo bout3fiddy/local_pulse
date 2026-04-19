@@ -23,7 +23,7 @@ import {
 } from "@localpulse/api-contracts";
 import { buildSummaryCard, formatSummaryCard } from "../lib/summary-card";
 import { CliApiError, deleteDraft } from "../lib/upload-client";
-import { runCreateAndUpload } from "./_shared";
+import { buildAuditSummary, runCreateAndUpload } from "./_shared";
 
 const VALID_DRAFT_STATUSES: ReadonlySet<string> = new Set<DraftStatus>(DRAFT_STATUSES);
 
@@ -124,10 +124,7 @@ async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env: Resolv
         draft_id: result.draftId,
         status: "ready",
         edit_url: `${baseUrl}/publish/edit/${result.draftId}`,
-        audit: {
-          pass: result.findings.length === 0,
-          findings: result.findings,
-        },
+        audit: buildAuditSummary({ skipped: result.auditSkipped, findings: result.findings }),
         summary,
       })}\n`,
     );

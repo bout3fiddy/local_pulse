@@ -89,8 +89,8 @@ RUN bun install --production --frozen-lockfile
 RUN set -eux; \
     # Guard: assert the onnxruntime-node branch will be taken at runtime.
     bun -e 'const n = process?.release?.name; if (n !== "node") { console.error("[Dockerfile.backend] FATAL: process.release.name=\"" + String(n) + "\" (expected \"node\"). @xenova/transformers will select onnxruntime-web (WASM), which the prune step below deletes. A Bun upgrade broke this assumption — either pin BUN_IMAGE to a version that returns \"node\", stop pruning WASM, or force-select onnxruntime-node another way."); process.exit(1); }'; \
-    # WASM/browser-side bundles inside onnxruntime-web (the 63 MB dist dir)
-    find node_modules -path '*onnxruntime-web/dist/ort-wasm*.wasm' -delete; \
+    # WASM/browser-side bundles inside onnxruntime-web (the 63 MB dist dir).
+    # `ort-*.wasm` covers `ort-wasm*.wasm`; keep only the superset pattern.
     find node_modules -path '*onnxruntime-web/dist/ort-*.wasm'     -delete; \
     find node_modules -path '*onnxruntime-web/dist/*.js.map'       -delete; \
     # WASM fallbacks inside @xenova/transformers/dist/

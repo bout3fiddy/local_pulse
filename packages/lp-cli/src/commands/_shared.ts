@@ -24,7 +24,27 @@ export type CreateAndUploadResult = {
    * through so `buildSummaryCard(eventData, findings)` surfaces venue
    * issues that the internal `auditEventDraftData` call cannot see. */
   findings: AuditFinding[];
+  /** True when `--force` bypassed the audit — findings is `[]` but that
+   * means "we didn't look", not "it passed". Callers that emit JSON must
+   * branch on this (via `buildAuditSummary`) so automation keyed off
+   * `audit.pass` cannot mistake a bypass for a clean draft. */
+  auditSkipped: boolean;
 };
+
+/** Discriminated-union shape for the `audit` block in `--json` output.
+ * When `skipped` is true, `pass`/`findings` are intentionally omitted so
+ * automation must check `skipped` first; otherwise both are present. */
+export type AuditSummary =
+  | { skipped: true }
+  | { skipped: false; pass: boolean; findings: AuditFinding[] };
+
+export function buildAuditSummary(args: {
+  skipped: boolean;
+  findings: AuditFinding[];
+}): AuditSummary {
+  if (args.skipped) return { skipped: true };
+  return { skipped: false, pass: args.findings.length === 0, findings: args.findings };
+}
 
 const MIN_MEDIA_FILE_SIZE = 100;
 
@@ -132,12 +152,6 @@ export async function runCreateAndUpload(
         return null;
       }
     }
-    // `--force` skips the audit entirely. Emit an explicit `skipped: true`
-    // state (dropping `pass` / `findings`) so automation keyed off
-    // `audit.pass` cannot mistake a forced bypass for a clean draft.
-    const auditSummary = force
-      ? { skipped: true }
-      : { skipped: false, pass: dryRunFindings.length === 0, findings: dryRunFindings };
     const summary = {
       dry_run: true as const,
       valid: true,
@@ -147,7 +161,7 @@ export async function runCreateAndUpload(
       title: eventData.title,
       venue: eventData.venue_name,
       api_url: env.api_url,
-      audit: auditSummary,
+      audit: buildAuditSummary({ skipped: force, findings: dryRunFindings }),
     };
     if (jsonOutput) {
       stdout.write(`${JSON.stringify(summary)}\n`);
@@ -207,5 +221,5 @@ export async function runCreateAndUpload(
     throw err;
   }
 
-  return { draftId: draft.id, eventData, apiUrl, token, findings };
+  return { draftId: draft.id, eventData, apiUrl, token, findings, auditSkipped: force };
 }
