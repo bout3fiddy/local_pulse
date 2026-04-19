@@ -8,7 +8,8 @@ import { Hono } from "hono";
 import type { AppEnv } from "../../../../src/app/createApp";
 import { resetSettingsForTesting } from "../../../../src/config/env";
 import {
-  AGENT_SKILLS,
+  AGENT_SKILL_CATALOG,
+  buildAgentSkills,
   buildAgentSkillsIndex,
   registerAgentSkillsRoutes,
 } from "../../../../src/routes/seo/well-known/agent-skills";
@@ -47,16 +48,17 @@ describe("buildAgentSkillsIndex", () => {
     const index = buildAgentSkillsIndex("https://localpulse.nl");
     expect(typeof index.$schema).toBe("string");
     expect(index.$schema.length).toBeGreaterThan(0);
-    expect(index.skills).toHaveLength(AGENT_SKILLS.length);
+    expect(index.skills).toHaveLength(AGENT_SKILL_CATALOG.length);
     expect(index.skills.map((s) => s.name)).toEqual(
-      AGENT_SKILLS.map((s) => s.name),
+      AGENT_SKILL_CATALOG.map((s) => s.name),
     );
   });
 
   test("each entry has url + matching sha256 of its body", () => {
+    const skills = buildAgentSkills("https://localpulse.nl");
     const index = buildAgentSkillsIndex("https://localpulse.nl");
-    for (let i = 0; i < AGENT_SKILLS.length; i++) {
-      const skill = AGENT_SKILLS[i]!;
+    for (let i = 0; i < skills.length; i++) {
+      const skill = skills[i]!;
       const entry = index.skills[i]!;
       expect(entry.url).toBe(
         `https://localpulse.nl/.well-known/agent-skills/${skill.slug}/SKILL.md`,
@@ -64,6 +66,32 @@ describe("buildAgentSkillsIndex", () => {
       expect(entry.sha256).toBe(sha256Hex(skill.body));
       expect(entry.type).toBe("agent-skill");
       expect(entry.description.length).toBeGreaterThan(0);
+    }
+  });
+
+  test("digests track siteUrl — served body at URL X hashes to the index entry at URL X", async () => {
+    // Regression for an earlier module-level cache: SKILL_BODIES were
+    // frozen at import time so if siteUrl changed between import and
+    // request, the index URL and the served body came from different
+    // siteUrls and their sha256s no longer matched.
+    for (const siteUrl of ["https://localpulse.nl", "https://staging.example.test"]) {
+      setEnv({ SITE_URL: siteUrl });
+      const app = new Hono<AppEnv>();
+      registerAgentSkillsRoutes(app);
+      const indexRes = await app.request(
+        "/.well-known/agent-skills/index.json",
+      );
+      const indexBody = (await indexRes.json()) as {
+        skills: Array<{ sha256: string; url: string }>;
+      };
+      for (const entry of indexBody.skills) {
+        expect(entry.url.startsWith(siteUrl)).toBe(true);
+        const pathname = new URL(entry.url).pathname;
+        const bodyRes = await app.request(pathname);
+        const body = await bodyRes.text();
+        expect(sha256Hex(body)).toBe(entry.sha256);
+        expect(body).toContain(siteUrl);
+      }
     }
   });
 });

@@ -32,7 +32,7 @@ import {
   SCHEMA_SECTIONS,
 } from "@localpulse/cli/docs";
 import type { Command } from "@localpulse/cli/docs";
-import charterMdRaw from "@localpulse/cli/guides/draft-quality.md?raw";
+import charterMdRaw from "@localpulse/api-contracts/docs/draft-quality.md?raw";
 
 import { TOOL_DOCS } from "./mcpContent";
 import type { NavItem } from "./types";

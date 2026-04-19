@@ -99,7 +99,7 @@ export async function dispatchJsonRpc(rawBody: string): Promise<DispatchOutcome>
       return toSuccessResponse(requestId, {});
     }
     if (req.method === "tools/list") {
-      return toSuccessResponse(requestId, { tools: toolsListPayload() });
+      return toSuccessResponse(requestId, { tools: TOOLS_LIST_PAYLOAD });
     }
     if (req.method === "tools/call") {
       return await dispatchToolCall(requestId, req.params ?? {});
@@ -148,17 +148,23 @@ async function dispatchToolCall(
   }
 }
 
-export function toolsListPayload(): Array<{
-  name: string;
-  description: string;
-  inputSchema: Record<string, unknown>;
-}> {
-  return TOOLS.map((tool) => ({
+interface ToolsListEntry {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: Record<string, unknown>;
+}
+
+// `zodToJsonSchema` walks the Zod tree on every call. The set of registered
+// `TOOLS` is fixed at module load, so the payload is too — compute once and
+// freeze. Both MCP `tools/list` and the `/.well-known/mcp/server-card.json`
+// route serve this constant directly.
+export const TOOLS_LIST_PAYLOAD: readonly ToolsListEntry[] = Object.freeze(
+  TOOLS.map((tool) => ({
     name: tool.name,
     description: tool.description,
     inputSchema: toToolInputSchema(tool.inputSchema),
-  }));
-}
+  })),
+);
 
 function toSuccessResponse(id: JsonRpcId, result: unknown): DispatchOutcome {
   return {

@@ -126,10 +126,7 @@ function buildCalendarEndDate(
  * Google Places address, deduplicating the city when it already appears in
  * the address.
  */
-function buildCalendarLocation(
-  event: EventSummary,
-  detail?: EventDetail | null,
-): string | null {
+function buildCalendarLocation(event: EventSummary): string | null {
   const locationParts: string[] = [];
   const address: string | null = null;
   if (event.venue_name) locationParts.push(event.venue_name);
@@ -158,7 +155,7 @@ export function buildCalendarEventData(
     event.event_datetimes,
     firstRangeStop,
   );
-  const location = buildCalendarLocation(event, detail);
+  const location = buildCalendarLocation(event);
 
   // Build rich description
   const descParts: string[] = [];

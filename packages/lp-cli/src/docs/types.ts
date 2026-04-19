@@ -1,14 +1,33 @@
+/**
+ * CLI-only command shapes (`ArgSpec`, `Command`, `Example`, `Mode`). The
+ * cross-runtime primitives (`AuditCheck`, `CharterSection`, `EditableField`,
+ * `EnvVar`, `ExitCode`, `Flag`, `SchemaSection`) and their values
+ * (`AUDIT_CHECKS`, `EXIT_CODES`, `SCHEMA_SECTIONS`, `CHARTER_SECTIONS`,
+ * `CHARTER_MD`, ...) live in `@localpulse/api-contracts/docs`.
+ *
+ * The sibling `audit.ts` / `flags.ts` / `schema.ts` / `charter.ts` /
+ * `charter-text.ts` files in this directory are thin re-export shims so
+ * existing imports of `@localpulse/cli/docs` (and the per-file paths used
+ * inside the CLI) keep working unchanged.
+ */
+
+export type {
+  AuditCheck,
+  CharterSection,
+  EditableField,
+  EnvVar,
+  ExitCode,
+  Flag,
+  SchemaSection,
+} from "@localpulse/api-contracts/docs";
+
+import type { Flag } from "@localpulse/api-contracts/docs";
+
 export type ArgSpec = {
   name: string;
   required?: boolean;
   description: string;
   stdin?: boolean;
-};
-
-export type Flag = {
-  name: string;
-  value?: string;
-  description: string;
 };
 
 export type Example = {
@@ -20,32 +39,6 @@ export type Mode = {
   flag: string;
   label: string;
   description: string;
-};
-
-export type SchemaSection = {
-  name: string;
-  fields: string[];
-};
-
-export type AuditCheck = {
-  section: string;
-  required: string;
-  checks: string;
-};
-
-export type ExitCode = {
-  code: string;
-  meaning: string;
-};
-
-export type EnvVar = {
-  name: string;
-  description: string;
-};
-
-export type CharterSection = {
-  id: string;
-  label: string;
 };
 
 export type Command = {
@@ -71,10 +64,4 @@ export type Command = {
   editableFieldsRef?: boolean;
   charterRef?: boolean;
   mediaTypesRef?: boolean;
-};
-
-export type EditableField = {
-  field: string;
-  type: string;
-  constraint: string;
 };

@@ -18,6 +18,8 @@ export function registerRobotsRoute(app: Hono<AppEnv>): void {
     const body = [
       "User-agent: *",
       "Allow: /events/",
+      "Allow: /api/events",
+      "Allow: /.well-known/",
       "Disallow: /api/",
       "Disallow: /admin/",
       "Disallow: /drafts/",

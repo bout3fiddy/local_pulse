@@ -12,6 +12,7 @@
 import type { EventDetail } from "@localpulse/api-contracts";
 
 import { getSettings } from "../../config/env";
+import { parseIsoToDate } from "../../shared/time-utils";
 import { buildEventPathFromDetail, toAbsoluteUrl } from "./url";
 
 const DEFAULT_EVENT_DESCRIPTION = "Discover events on Local Pulse.";
@@ -242,14 +243,6 @@ function resolveAllFields(detail: EventDetail, siteUrl: string): ResolvedFields 
     maps_url: resolveMapsUrl(detail),
     performers: resolvePerformerNames(detail),
   };
-}
-
-function parseIsoToDate(value: string | null | undefined): Date | null {
-  if (!value) return null;
-  const hasOffset = /[zZ]$|[+-]\d\d:\d\d$/.test(value);
-  const iso = hasOffset ? value : `${value}Z`;
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? null : d;
 }
 
 function buildEventJsonLd(

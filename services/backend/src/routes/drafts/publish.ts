@@ -71,7 +71,7 @@ export function registerPublishRoute(
       const storage = opts.storage ?? createAsyncR2Client();
       const options: PublishOptions = {
         ...buildPublishOptions(),
-        ...(opts.optionsOverride ?? {}),
+        ...opts.optionsOverride,
       };
 
       try {

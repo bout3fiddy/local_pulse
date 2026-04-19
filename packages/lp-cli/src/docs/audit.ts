@@ -1,60 +1,9 @@
-import type { AuditCheck } from "./types";
-
-export const AUDIT_CHECKS: AuditCheck[] = [
-  {
-    section: "Core fields",
-    required: "`title`, `venue_name`, `event_datetime_ranges`",
-    checks:
-      "Title and venue must be non-trivial (not placeholders). Datetimes must be in the future.",
-  },
-  {
-    section: "Discovery",
-    required: "`venue_city`, `event_type`, `tags`",
-    checks: "All recommended for routing and discoverability.",
-  },
-  {
-    section: "Content",
-    required: "`description` or `description_paragraphs`",
-    checks: "At least one body text source for the event page.",
-  },
-  {
-    section: "Pricing",
-    required: "`pricing`",
-    checks:
-      "If not free, must include `amount` + `currency` + `ticketing_url`.",
-  },
-  {
-    section: "Lineup",
-    required: "`performers` or `entities`",
-    checks:
-      "At least one. Entities are audited for `description`, `event_role`, and `links`.",
-  },
-];
-
-export const AUDIT_DESCRIPTION =
-  "Before uploading, the CLI runs a quality audit. For `publish`, audit failures block (exit code 1) unless `--force` is used. For `drafts create`, findings print as warnings but never block. Each finding includes the field path, what's missing, and a concrete action to fix it.";
-
-export const AUDIT_EXAMPLE = `  venue_city
-    No venue city provided.
-    -> Set venue_city to the city where the venue is located.
-
-  entities[0].links
-    entities[0] ('DJ Nobu') has no links.
-    -> Add links for DJ Nobu (e.g., [{"type": "instagram", "url": "..."}, {"type": "website", "url": "..."}]).`;
-
-export const AUDIT_JSON_NOTE =
-  'With `--json`, audit findings return `{ "audit_pass": false, "findings": [...] }` so agents can parse and fix findings programmatically.';
-
-export const PUBLISH_QUALITY_TIPS: string[] = [
-  "Include all performers as separate entities with description, event_role, and links[] ({type, url}).",
-  "Add venue_city — events without a city cannot be routed or discovered.",
-  "Include pricing info — users expect to know the cost. Set {free: true} or {amount: 25, currency: 'EUR'}.",
-  "Add at least one tag for discoverability.",
-  "Include a description or description_paragraphs — event pages need body text.",
-  "For paid events, always include a ticketing_url.",
-];
-
-export const PUBLISH_MEDIA_TYPES: string[] = [
-  "Images: `.jpg`, `.jpeg`, `.png`, `.webp`",
-  "Videos: `.mp4`, `.mov`, `.m4v`, `.webm`",
-];
+// Re-export — see types.ts.
+export {
+  AUDIT_CHECKS,
+  AUDIT_DESCRIPTION,
+  AUDIT_EXAMPLE,
+  AUDIT_JSON_NOTE,
+  PUBLISH_QUALITY_TIPS,
+  PUBLISH_MEDIA_TYPES,
+} from "@localpulse/api-contracts/docs";

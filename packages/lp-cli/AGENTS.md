@@ -16,21 +16,21 @@ Guardrails:
 
 ## Where the charter lives
 
-- Canonical charter: `packages/lp-cli/src/guides/draft-quality.md`. **Single source of truth.** Do not duplicate its content into AGENTS.md or help strings — the CLI reads this file at runtime via `import … with { type: "text" }` (see `src/docs/charter-text.ts`), `drafts guide` prints it verbatim, and `/dev` renders the same file via Vite `?raw`.
+- Canonical charter: `libs/api-contracts/src/docs/draft-quality.md`. **Single source of truth.** Do not duplicate its content into AGENTS.md or help strings — Bun consumers (CLI, backend) load it via `import … with { type: "text" }` from `@localpulse/api-contracts/docs/charter-text`; the SPA loads it via Vite's `?raw` from `@localpulse/api-contracts/docs/draft-quality.md?raw`; the backend serves it at `/.well-known/localpulse/charter.md`. `drafts guide` prints it verbatim.
 - Agents read it via `localpulse drafts guide` (full) or `localpulse drafts guide --section <name>` (one section). Section names live in the header of the charter itself and are re-listed in `draftsGuideHelp()`.
 - When tightening a rule, edit the charter + (if structural) add a matching rule in `src/lib/event-draft-audit.ts`. Keep the audit action line pointing back at the right section via `--section`.
 
 ## Single source of truth for docs
 
-The CLI's shipping surface has three rendered outputs: `localpulse <cmd> --help`, the `/dev` devdocs page in the frontend, and the `buildAgentReference()` text agents copy from `/dev`. All three render from `src/docs/` plus `src/guides/draft-quality.md`. When adding or renaming a subcommand, flag, exit code, schema section, or charter heading:
+The CLI's shipping surface has four rendered outputs now: `localpulse <cmd> --help`, the `/dev` devdocs page in the frontend, the `buildAgentReference()` text agents copy from `/dev`, and the backend's `/.well-known/localpulse/*` agent-discovery endpoints (event-schema.json, audit-checks.json, charter.md, event-example.json) which the public-runtime never touches but agents fetch directly. All four render from `libs/api-contracts/src/docs/` (the cross-runtime primitives — audit, flags, schema, charter, types) plus `packages/lp-cli/src/docs/commands.ts` (the CLI command shape). When adding or renaming a subcommand, flag, exit code, schema section, or charter heading:
 
-1. Edit `src/docs/commands.ts` (or `schema.ts` / `audit.ts` / `flags.ts` / `guides/draft-quality.md`). **Never edit `src/help.ts`** — it is a thin renderer over `renderHelpById()`.
+1. Edit `packages/lp-cli/src/docs/commands.ts` for command shape, **or** `libs/api-contracts/src/docs/{audit,flags,schema,charter,draft-quality.md}.ts` for any data the backend also serves. **Never edit `packages/lp-cli/src/help.ts`** — it is a thin renderer over `renderHelpById()`. **Never edit `packages/lp-cli/src/docs/{audit,flags,schema,charter,charter-text}.ts`** — those are re-export shims; the source of truth is api-contracts.
 2. `cd packages/lp-cli && bun test` — shape tests (`src/docs/commands.test.ts`) + render-help snapshot tests (`src/docs/render-help.test.ts`) must pass. The snapshot locks `renderHelp` output byte-for-byte against each command's `helpText`.
-3. If you changed user-visible behavior, bump `packages/lp-cli/package.json#version` in the same commit. `/dev` reads that version via `@localpulse/cli/docs#CLI_VERSION` and displays it in the Install section.
+3. If you changed user-visible behavior, bump `packages/lp-cli/package.json#version` in the same commit. `/dev` reads that version via `@localpulse/cli/docs#CLI_VERSION` and displays it in the Install section. The backend's `/.well-known/localpulse/index.json` manifest also surfaces this version, so agents see consistent versioning across surfaces.
 4. Start the frontend dev server and load `/dev`. Confirm the new section/flag renders and `CLI_VERSION` matches the new value.
-5. Charter section headings (`## <name>` in `draft-quality.md`) are the contract with `drafts guide --section` and with the `/dev` Charter sub-nav (`CHARTER_SECTIONS`). Renaming one is a cross-surface change — update the shape tests.
+5. Charter section headings (`## <name>` in `draft-quality.md`) are the contract with `drafts guide --section`, the `/dev` Charter sub-nav (`CHARTER_SECTIONS`), and the backend's served charter. Renaming one is a cross-surface change — update the shape tests.
 
-Frontend imports this metadata via a workspace path alias (`@localpulse/cli/*`) configured in `services/public-runtime/{tsconfig.json,vite.config.ts,vitest.config.ts}`. Keep `src/docs/` free of Bun-only syntax (no `with { type: "text" }`, no `node:` imports) — `src/docs/charter-text.ts` is the one Bun-specific file and it is not imported by the frontend. The frontend loads the charter markdown directly via `@localpulse/cli/guides/draft-quality.md?raw`.
+Frontend imports CLI command metadata via the workspace path alias (`@localpulse/cli/*`) configured in `services/public-runtime/{tsconfig.json,vite.config.ts,vitest.config.ts}`; cross-runtime docs (audit, schema, charter) flow through `@localpulse/api-contracts/docs`. Keep `packages/lp-cli/src/docs/` free of Bun-only syntax — the only Bun-specific file is `libs/api-contracts/src/docs/charter-text.ts`, and the SPA's tsconfig avoids it because the api-contracts barrel does not re-export it (Vite consumers use the markdown subpath instead).
 
 ## Shipped surfaces
 
@@ -59,7 +59,7 @@ When adding a rule, follow the pattern:
 2. Write a pure `auditXyz(data)` helper that returns `AuditFinding[]`.
 3. Compose it into `auditEventDraftData` after existing rules.
 4. Write positive + negative tests in `event-draft-audit.test.ts`.
-5. Add the corresponding charter section (or update an existing one) in `src/guides/draft-quality.md`.
+5. Add the corresponding charter section (or update an existing one) in `libs/api-contracts/src/docs/draft-quality.md`.
 6. Action lines in findings should reference `--section <name>` for discoverability.
 
 Five drafts created by parallel subagents against prod (TivoliVredenburg events) went `ready` but read as editorial disasters: biographical walls of text, banned marketing phrases (*"Get ready to have the time of your life!"*, *"celebrated… elegant… renowned"*), venue-room entities, dead composers as entities, absent 1987 film actors as entities, `·`-separator logistics dumps in `lineup_text`, zero embeds for music events, tags echoing venue names. Across 5 drafts: 28 entities, only 6 carrying any URL; every paragraph-body duplicated structural data that already lived in `lineup_text`.
@@ -123,13 +123,31 @@ A quality audit runs before `publish` (blocks unless `--force`) and `drafts crea
 - Env override: `LP_TOKEN=<token>` (takes precedence over stored credential).
 - Check status: `localpulse auth status` (or `--json`).
 
+## Publishing to npm
+
+The committed `package.json` lists `@localpulse/api-contracts` as a workspace dependency. That package is intentionally unpublished (`private: true`), so publishing the CLI source tree as-is produces a tarball with a dep npm cannot resolve. Publishing therefore goes through a bundle step that inlines the workspace contracts into a single ESM file.
+
+```bash
+# Preview the bundle + synthesized manifest without publishing
+cd packages/lp-cli && bun run release:prepare
+ls dist/release/            # → localpulse.js, package.json, README.md
+cat dist/release/package.json   # no workspace: deps; zod is the sole runtime dep
+
+# Publish
+cd packages/lp-cli && bun run release:publish
+```
+
+`scripts/prepare-release.ts` rebuilds `dist/release/` from scratch on every run. Do **not** hand-edit files under that path — they are regenerated. `dist/release/` is git-ignored via the repo-level `dist/` rule.
+
+Never run `npm publish` from `packages/lp-cli/` directly; it will publish broken tarballs.
+
 ## Testing the published CLI against production
 
 The dev symlink (`~/.bun/bin/localpulse`) runs repo source directly. To test the npm-published version without conflicting with the dev setup:
 
 ```bash
-# 1. Publish latest
-cd packages/lp-cli && npm publish
+# 1. Publish latest (see "Publishing to npm" above)
+cd packages/lp-cli && bun run release:publish
 
 # 2. Run the published version ephemerally (no install conflict)
 LP_API_URL=https://localpulse.nl bunx @localpulse/cli@latest search "amsterdam"
