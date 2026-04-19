@@ -32,24 +32,13 @@ import {
   MAX_TAGS,
   MAX_TITLE_LENGTH,
   MAX_VENUE_NAME_LENGTH,
+  SEARCH_CURSOR,
+  SEARCH_LIMIT,
+  SEARCH_TIME_INTENT_VALUES,
 } from "@localpulse/api-contracts";
 
 import { TOOL_SEARCH_EVENTS } from "../../../services/mcp/tools/index";
 import { toAbsoluteUrl } from "../../../services/seo/url";
-
-// MCP `time_intent` enum values. Source of truth: `SearchEventsArgsSchema`
-// (`libs/api-contracts/src/mcp/tools.ts`). Pinned here so the skill body's
-// listing is stable without runtime Zod introspection; the wire-contract
-// test asserts these match the schema.
-const TIME_INTENT_VALUES = ["today", "weekend"] as const;
-
-// Search tool window — kept in sync with the constants in
-// `services/backend/src/services/mcp/tools/search-events.ts`.
-const SEARCH_LIMIT_MIN = 1;
-const SEARCH_LIMIT_MAX = 25;
-const SEARCH_LIMIT_DEFAULT = 10;
-const SEARCH_CURSOR_MIN = 0;
-const SEARCH_CURSOR_MAX = 200;
 
 export interface SkillBodies {
   readonly overview: string;
@@ -130,7 +119,7 @@ discovery.
 // ---------------------------------------------------------------------------
 
 function buildSearchSkill(siteUrl: string, abs: AbsoluteUrl): string {
-  const intentList = TIME_INTENT_VALUES.map((v) => `\`${v}\``).join(" \\| ");
+  const intentList = SEARCH_TIME_INTENT_VALUES.map((v) => `\`${v}\``).join(" \\| ");
   return `# Skill: Search Local Pulse events
 
 Search public events on Local Pulse — a live event-poster discovery platform
@@ -150,9 +139,9 @@ For writes, see the \`publish-draft\` skill.
 - Required headers: \`Content-Type: application/json\`,
   \`Accept: application/json, text/event-stream\`.
 - Streamable HTTP handshake: send \`initialize\` first, then
-  \`notifications/initialized\` (returns 202), then \`tools/call\`. The
-  server returns an \`Mcp-Session-Id\` header on the \`initialize\`
-  response — replay it on subsequent calls.
+  \`notifications/initialized\` (returns 202), then \`tools/call\`. This
+  endpoint is stateless — no \`Mcp-Session-Id\` header is issued and none
+  needs to be replayed.
 
 ## Tool
 
@@ -169,8 +158,8 @@ embeds each tool's \`inputSchema\` — same projection \`tools/list\` returns).
 | \`city\` | string | Optional. Free-text or city slug (server resolves). |
 | \`time_intent\` | enum | One of: ${intentList}. Optional. |
 | \`timezone\` | string | IANA timezone. **Requires \`time_intent\`.** |
-| \`limit\` | number | ${SEARCH_LIMIT_MIN}–${SEARCH_LIMIT_MAX} (default ${SEARCH_LIMIT_DEFAULT}). |
-| \`cursor\` | number | Numeric offset, ${SEARCH_CURSOR_MIN}–${SEARCH_CURSOR_MAX} (default 0). Pass \`next_cursor\` from a prior response. |
+| \`limit\` | number | ${SEARCH_LIMIT.MIN}–${SEARCH_LIMIT.MAX} (default ${SEARCH_LIMIT.DEFAULT}). |
+| \`cursor\` | number | Numeric offset, ${SEARCH_CURSOR.MIN}–${SEARCH_CURSOR.MAX} (default ${SEARCH_CURSOR.DEFAULT}). Pass \`next_cursor\` from a prior response. |
 
 Schemas and limits are also surfaced as JSON Schema via \`tools/list\` and
 the server card.
@@ -315,7 +304,7 @@ The CLI requires a token (format \`lp_cli_<uuid>_<secret>\`).
    \`GET ${abs("/.well-known/localpulse/charter.md")}\` (same text
    \`localpulse drafts guide\` prints).
 4. **Lint locally** — \`localpulse drafts lint event.json --json\`. Output:
-   \`{ "audit_pass": false, "findings": [{path, message, action}] }\`.
+   \`{ "audit_pass": false, "findings": [{field, message, action}] }\`.
    Iterate on findings until clean.
 5. **Publish** — \`localpulse publish event.json poster.jpg --json\`.
    Audit blocks unless \`--force\`. Prints the live event URL.

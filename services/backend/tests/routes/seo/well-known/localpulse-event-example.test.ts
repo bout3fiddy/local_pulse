@@ -14,6 +14,7 @@ import {
   EventDraftDataSchema,
   type EventDraftData,
 } from "@localpulse/api-contracts";
+import { buildEventExample } from "@localpulse/api-contracts/docs";
 import { auditEventDraftData } from "../../../../../../packages/lp-cli/src/lib/event-draft-audit";
 
 import type { AppEnv } from "../../../../src/app/createApp";
@@ -76,6 +77,32 @@ describe("GET /.well-known/localpulse/event-example.json", () => {
         .join("\n  ");
       throw new Error(
         `event-example.json produced audit findings:\n  ${summary}`,
+      );
+    }
+  });
+
+  test("datetime range is generated relative to `now` — survives a synthetic future clock", () => {
+    // Regression: the previous fixture hardcoded `2026-09-15`, so
+    // `auditCoreFields` would start failing on that date even though no
+    // code had changed. Pinning to a relative clock lets us prove the
+    // example stays valid at an arbitrary future wall-clock time.
+    const farFuture = new Date("2099-03-14T12:00:00Z");
+    const example = buildEventExample(farFuture);
+    for (const range of example.event_datetime_ranges) {
+      expect(new Date(range.start).getTime()).toBeGreaterThan(farFuture.getTime());
+      expect(new Date(range.stop).getTime()).toBeGreaterThan(
+        new Date(range.start).getTime(),
+      );
+    }
+    const parsed = EventDraftDataSchema.safeParse(example);
+    expect(parsed.success).toBe(true);
+    const audit = auditEventDraftData(example as EventDraftData);
+    if (audit.findings.length > 0) {
+      const summary = audit.findings
+        .map((f) => `${f.field}: ${f.message}`)
+        .join("\n  ");
+      throw new Error(
+        `buildEventExample(far-future) produced audit findings:\n  ${summary}`,
       );
     }
   });

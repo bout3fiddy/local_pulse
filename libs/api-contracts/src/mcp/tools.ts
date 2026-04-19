@@ -20,15 +20,31 @@ export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
 // `strict()` enforces no extra keys; the backend trims whitespace on
 // receipt.
 
+// MCP uses the narrower pair (today|weekend) — see errors.ts note.
+// Exported so wire-contract docs (skill bodies, server card) render from
+// the same source the schema is built from.
+export const SEARCH_TIME_INTENT_VALUES = ["today", "weekend"] as const;
+export const SEARCH_LIMIT = { MIN: 1, MAX: 25, DEFAULT: 10 } as const;
+export const SEARCH_CURSOR = { MIN: 0, MAX: 200, DEFAULT: 0 } as const;
+
 export const SearchEventsArgsSchema = z
   .object({
     query: z.string().max(200).default(""),
     city: z.string().min(1).max(120).nullable().optional(),
-    // MCP uses the narrower pair (today|weekend) — see errors.ts note.
-    time_intent: z.enum(["today", "weekend"]).nullable().optional(),
+    time_intent: z.enum(SEARCH_TIME_INTENT_VALUES).nullable().optional(),
     timezone: z.string().max(64).nullable().optional(),
-    limit: z.number().int().min(1).max(25).default(10),
-    cursor: z.number().int().min(0).max(200).default(0),
+    limit: z
+      .number()
+      .int()
+      .min(SEARCH_LIMIT.MIN)
+      .max(SEARCH_LIMIT.MAX)
+      .default(SEARCH_LIMIT.DEFAULT),
+    cursor: z
+      .number()
+      .int()
+      .min(SEARCH_CURSOR.MIN)
+      .max(SEARCH_CURSOR.MAX)
+      .default(SEARCH_CURSOR.DEFAULT),
   })
   .strict()
   .superRefine((value, ctx) => {

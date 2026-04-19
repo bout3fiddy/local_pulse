@@ -21,7 +21,13 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { EMBED_PLATFORMS } from "@localpulse/api-contracts";
+import {
+  EMBED_PLATFORMS,
+  SEARCH_CURSOR,
+  SEARCH_LIMIT,
+  SEARCH_TIME_INTENT_VALUES,
+  SearchEventsArgsSchema,
+} from "@localpulse/api-contracts";
 import { EXIT_CODES } from "@localpulse/api-contracts/docs";
 
 import { TOOL_SEARCH_EVENTS } from "../../../../src/services/mcp/tools/index";
@@ -65,9 +71,73 @@ describe("SEARCH skill body", () => {
 
   test("includes the MCP transport handshake instructions", () => {
     expect(search).toContain("initialize");
-    expect(search).toContain("Mcp-Session-Id");
     expect(search).toContain("Accept: application/json, text/event-stream");
     expect(search).toContain("No auth required");
+  });
+
+  test("does not instruct clients to replay Mcp-Session-Id (the endpoint is stateless)", () => {
+    // Regression: the published skill previously told agents to replay
+    // `Mcp-Session-Id` from the `initialize` response, but `/mcp` never
+    // sets that header, so strict clients would treat the missing header
+    // as a protocol failure.
+    expect(search).not.toMatch(/replay.*Mcp-Session-Id/i);
+  });
+
+  test("pins limits + enum to the SearchEventsArgsSchema source of truth", () => {
+    // Probe boundaries to pin the schema — if `SEARCH_LIMIT`/`SEARCH_CURSOR`/
+    // `SEARCH_TIME_INTENT_VALUES` drift, these parses change behavior and
+    // the test fails. The skill body interpolates the same constants, so
+    // prose and schema cannot drift apart.
+    expect(SEARCH_TIME_INTENT_VALUES.length).toBeGreaterThan(0);
+    for (const intent of SEARCH_TIME_INTENT_VALUES) {
+      expect(
+        SearchEventsArgsSchema.safeParse({ time_intent: intent }).success,
+      ).toBe(true);
+      expect(search).toMatch(new RegExp(`\`${intent}\``));
+    }
+    expect(
+      SearchEventsArgsSchema.safeParse({ time_intent: "this_weekend" }).success,
+    ).toBe(false);
+
+    const defaults = SearchEventsArgsSchema.parse({});
+    expect(defaults.limit).toBe(SEARCH_LIMIT.DEFAULT);
+    expect(defaults.cursor).toBe(SEARCH_CURSOR.DEFAULT);
+    expect(
+      SearchEventsArgsSchema.safeParse({ limit: SEARCH_LIMIT.MIN }).success,
+    ).toBe(true);
+    expect(
+      SearchEventsArgsSchema.safeParse({ limit: SEARCH_LIMIT.MAX }).success,
+    ).toBe(true);
+    expect(
+      SearchEventsArgsSchema.safeParse({ limit: SEARCH_LIMIT.MIN - 1 }).success,
+    ).toBe(false);
+    expect(
+      SearchEventsArgsSchema.safeParse({ limit: SEARCH_LIMIT.MAX + 1 }).success,
+    ).toBe(false);
+    expect(
+      SearchEventsArgsSchema.safeParse({ cursor: SEARCH_CURSOR.MAX }).success,
+    ).toBe(true);
+    expect(
+      SearchEventsArgsSchema.safeParse({ cursor: SEARCH_CURSOR.MAX + 1 }).success,
+    ).toBe(false);
+
+    expect(search).toContain(
+      `${SEARCH_LIMIT.MIN}–${SEARCH_LIMIT.MAX}`,
+    );
+    expect(search).toContain(`default ${SEARCH_LIMIT.DEFAULT}`);
+    expect(search).toContain(
+      `${SEARCH_CURSOR.MIN}–${SEARCH_CURSOR.MAX}`,
+    );
+  });
+
+  test("documents findings with the `field` key the CLI actually emits", () => {
+    // The CLI's `audit.findings` entries (AuditFinding in
+    // packages/lp-cli/src/lib/event-draft-audit.ts) are shaped
+    // `{field, message, action}` — agents that parse `path` silently
+    // fail. Keep the documented key in lock-step.
+    const publish = buildSkillBodies(SITE).publish;
+    expect(publish).toContain("{field, message, action}");
+    expect(publish).not.toContain("{path, message, action}");
   });
 });
 

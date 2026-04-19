@@ -17,7 +17,7 @@ export * from "./audit";
 export * from "./flags";
 export * from "./schema";
 export * from "./charter";
-export { EVENT_EXAMPLE } from "./event-example";
+export { buildEventExample } from "./event-example";
 
 // `charter-text` (the Bun text loader for `draft-quality.md`) is intentionally
 // NOT re-exported here. Bun consumers (CLI, backend) should import directly:
