@@ -33,17 +33,24 @@ function reportFindings(
   opts: { jsonOutput: boolean; blocks: boolean },
 ): "continue" | "block" {
   if (findings.length === 0) return "continue";
-  if (opts.jsonOutput) {
-    stdout.write(`${JSON.stringify({ audit_pass: false, findings })}\n`);
-  } else {
-    process.stderr.write(formatAuditFindings(findings));
+  if (opts.blocks) {
+    // Blocking audit (publish without --force): the caller aborts before
+    // writing a result, so emitting the findings is the single stdout
+    // document. Exit 1 signals the block to scripts.
+    if (opts.jsonOutput) {
+      stdout.write(`${JSON.stringify({ audit_pass: false, findings })}\n`);
+    } else {
+      process.stderr.write(formatAuditFindings(findings));
+      process.stderr.write(`Use --force to bypass the audit.\n`);
+    }
+    process.exitCode = 1;
+    return "block";
   }
-  if (!opts.blocks) return "continue";
-  if (!opts.jsonOutput) {
-    process.stderr.write(`Use --force to bypass the audit.\n`);
-  }
-  process.exitCode = 1;
-  return "block";
+  // Non-blocking warn (drafts create, publish --force): warnings go to
+  // stderr only. Callers fold findings into their final stdout JSON so
+  // `--json | jq` stays a single valid document.
+  process.stderr.write(formatAuditFindings(findings));
+  return "continue";
 }
 
 export async function validateMediaFilePaths(primary: string, extras: string[]): Promise<void> {
@@ -118,9 +125,10 @@ export async function runCreateAndUpload(
   await validateMediaFilePaths(primaryMedia, extraMedia);
 
   if (dryRun) {
+    let dryRunFindings: AuditFinding[] = [];
     if (!force) {
-      const findings = auditEventDraftData(eventData).findings;
-      if (reportFindings(findings, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
+      dryRunFindings = auditEventDraftData(eventData).findings;
+      if (reportFindings(dryRunFindings, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
         return null;
       }
     }
@@ -133,6 +141,10 @@ export async function runCreateAndUpload(
       title: eventData.title,
       venue: eventData.venue_name,
       api_url: env.api_url,
+      audit: {
+        pass: dryRunFindings.length === 0,
+        findings: dryRunFindings,
+      },
     };
     if (jsonOutput) {
       stdout.write(`${JSON.stringify(summary)}\n`);

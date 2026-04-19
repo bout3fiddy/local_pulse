@@ -168,6 +168,36 @@ describe("localpulse", () => {
     expect(stdout).toContain("Dry run passed");
   });
 
+  // Regression: before the fix, non-blocking --json with audit findings
+  // emitted two JSON documents on stdout — a pre-run `{audit_pass,findings}`
+  // blob from `reportFindings`, then the final result — which broke any
+  // `jq .` consumer. Keep `drafts create --dry-run --json` a single doc.
+  it("drafts create --dry-run --json emits exactly one stdout JSON document even with audit findings", async () => {
+    const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
+    const { exitCode, stdout, stderr } = runCli(
+      "drafts",
+      "create",
+      eventFile,
+      "../../README.md",
+      "--dry-run",
+      "--json",
+    );
+    expect(exitCode).toBe(0);
+    // Exactly one trailing-newline-terminated JSON doc on stdout.
+    expect(stdout.trimEnd().split("\n")).toHaveLength(1);
+    const result = JSON.parse(stdout);
+    expect(result.dry_run).toBe(true);
+    expect(result.valid).toBe(true);
+    expect(result.audit).toBeDefined();
+    expect(result.audit.pass).toBe(false);
+    // MINIMAL_EVENT_PAYLOAD triggers multiple audit warnings; they must
+    // land inside the single result doc, not as a separate stdout blob.
+    expect(Array.isArray(result.audit.findings)).toBe(true);
+    expect(result.audit.findings.length).toBeGreaterThan(0);
+    // Human-readable warnings still surface on stderr for interactive use.
+    expect(stderr).toContain("Audit:");
+  });
+
   // ---------------------------------------------------------------------------
   // ingest is removed (hard cutover)
   // ---------------------------------------------------------------------------
