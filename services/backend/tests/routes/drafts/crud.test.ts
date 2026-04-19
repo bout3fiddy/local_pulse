@@ -343,7 +343,7 @@ describe("DELETE /api/drafts/:draftId", () => {
         match: (t) =>
           t.includes("FROM poster_draft_media m") && t.includes("ORDER BY m.created_at"),
         handler: async () => [
-          { storage_path: "u/p.jpg", preview_path: "u/p_preview.webp" },
+          { storage_path: "u/p.mp4", preview_path: "u/p_preview.webp", media_type: "video" },
         ],
       },
       {
@@ -364,9 +364,50 @@ describe("DELETE /api/drafts/:draftId", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, unknown>;
     expect(body.status).toBe("success");
-    // Both media object keys were scheduled for deletion.
-    expect(new Set(deletes)).toEqual(new Set(["u/p.jpg", "u/p_preview.webp"]));
+    // Video rows have no derivatives; only the two persisted keys are scheduled.
+    expect(new Set(deletes)).toEqual(new Set(["u/p.mp4", "u/p_preview.webp"]));
     // DELETE SQL ran inside a single transaction (begin()'d once).
     expect(state.log.map((s) => s.text).some((t) => t.includes("DELETE FROM poster_drafts"))).toBe(true);
+  });
+
+  // Regression: the image upload path ships responsive WebP derivatives at
+  // `{parent}/derivatives/{320,480,640}/{stem}.webp`. Before the fix,
+  // `deleteDraftInTransaction` only returned `storage_path` + `preview_path`,
+  // so deleting a draft whose media included images orphaned up to three
+  // objects per image in the drafts bucket.
+  test("whole-draft delete cleans up image derivatives", async () => {
+    const { sql } = makeSqlStub([
+      {
+        match: (t) =>
+          t.includes("FROM poster_draft_media m") && t.includes("ORDER BY m.created_at"),
+        handler: async () => [
+          { storage_path: "u/a.jpg", preview_path: "u/a_preview.webp", media_type: "image" },
+        ],
+      },
+      {
+        match: (t) =>
+          t.includes("DELETE FROM poster_draft_media") && t.includes("WHERE draft_id"),
+        handler: async () => [],
+      },
+      {
+        match: (t) =>
+          t.includes("DELETE FROM poster_drafts") && t.includes("RETURNING metadata"),
+        handler: async () => [{ metadata: {} }],
+      },
+    ]);
+    const { client, deletes } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request("/api/drafts/77777777-7777-4777-8777-777777777777", { method: "DELETE" });
+    expect(res.status).toBe(200);
+    expect(new Set(deletes)).toEqual(
+      new Set([
+        "u/a.jpg",
+        "u/a_preview.webp",
+        "u/derivatives/320/a.webp",
+        "u/derivatives/480/a.webp",
+        "u/derivatives/640/a.webp",
+      ]),
+    );
   });
 });

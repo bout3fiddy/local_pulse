@@ -19,7 +19,7 @@ async function main(): Promise<void> {
 
   console.log(`[bake-model] downloading ${MODEL_ID} → ${env.cacheDir}`);
   await pipeline("feature-extraction", MODEL_ID, {
-    quantized: false,
+    quantized: true,
     progress_callback: (progress: { status?: string; file?: string }) => {
       if (progress.status === "done" && progress.file) {
         console.log(`[bake-model] cached ${progress.file}`);

@@ -8,6 +8,7 @@
 import type { Sql, TransactionSql } from "postgres";
 
 import { DRAFTS_PAGE_LIMIT } from "../../shared/status-constants";
+import { derivativeKeysForStoragePath } from "../../services/drafts/media-preview";
 import type {
   DraftRowBase,
   DraftRowWithPrimaryMedia,
@@ -230,7 +231,7 @@ export async function deleteDraftInTransaction(
   return (await sql.begin(async (tx) => {
     const mediaRows = (await tx.unsafe(
       `
-        SELECT m.storage_path, m.preview_path
+        SELECT m.storage_path, m.preview_path, m.media_type
         FROM poster_draft_media m
         JOIN poster_drafts d ON d.id = m.draft_id
         WHERE m.draft_id = $1
@@ -238,7 +239,11 @@ export async function deleteDraftInTransaction(
         ORDER BY m.created_at ASC
       `,
       [draftId, userEmail] as unknown as never[],
-    )) as unknown as { storage_path: string | null; preview_path: string | null }[];
+    )) as unknown as {
+      storage_path: string | null;
+      preview_path: string | null;
+      media_type: string | null;
+    }[];
 
     // Cascade-delete any media rows so the draft FK can be released in
     // the same transaction. Postgres is happy to batch this either way,
@@ -282,7 +287,19 @@ export async function deleteDraftInTransaction(
 
     const paths = new Set<string>();
     for (const row of mediaRows) {
-      if (row.storage_path) paths.add(row.storage_path);
+      if (row.storage_path) {
+        paths.add(row.storage_path);
+        // Image uploads ship responsive WebP derivatives (see the upload
+        // path in routes/drafts/media.ts). Without this, a whole-draft
+        // delete would orphan them in the drafts bucket. Default null
+        // `media_type` to "image" so this stays aligned with the publish
+        // path (`iterMediaKeys`), which uses the same `?? "image"` default.
+        if ((row.media_type ?? "image") === "image") {
+          for (const key of derivativeKeysForStoragePath(row.storage_path)) {
+            paths.add(key);
+          }
+        }
+      }
       if (row.preview_path) paths.add(row.preview_path);
     }
     return {

@@ -74,7 +74,7 @@ async function loadTransformers(): Promise<void> {
   mod.env.allowLocalModels = true;
 
   const extractor = await mod.pipeline("feature-extraction", MODEL_NAME, {
-    quantized: false,
+    quantized: true,
   });
 
   state.encode = async (text: string): Promise<number[] | null> => {

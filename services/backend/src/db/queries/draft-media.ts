@@ -203,7 +203,11 @@ export async function deleteDraftMediaRow(
   mediaId: string,
   draftId: string,
   userEmail: string,
-): Promise<{ storage_path: string | null; preview_path: string | null } | null> {
+): Promise<{
+  storage_path: string | null;
+  preview_path: string | null;
+  media_type: string | null;
+} | null> {
   const rows = (await sql.unsafe(
     `
       DELETE FROM poster_draft_media
@@ -214,9 +218,13 @@ export async function deleteDraftMediaRow(
           WHERE d.id = poster_draft_media.draft_id
             AND d.user_email = $3
         )
-      RETURNING storage_path, preview_path
+      RETURNING storage_path, preview_path, media_type
     `,
     [mediaId, draftId, userEmail] as unknown as never[],
-  )) as unknown as { storage_path: string | null; preview_path: string | null }[];
+  )) as unknown as {
+    storage_path: string | null;
+    preview_path: string | null;
+    media_type: string | null;
+  }[];
   return rows[0] ?? null;
 }

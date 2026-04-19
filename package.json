@@ -23,7 +23,8 @@
   },
   "overrides": {
     "flatted": "^3.4.2",
-    "picomatch": "^2.3.2"
+    "picomatch": "^2.3.2",
+    "sharp": "^0.33.5"
   },
   "devDependencies": {
     "@playwright/test": "^1.58.2"

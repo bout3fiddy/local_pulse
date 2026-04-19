@@ -286,13 +286,16 @@ export async function publishDraft(
     throw err;
   }
 
-  // Post-commit: best-effort cleanup of draft-bucket originals.
+  // Post-commit: best-effort cleanup of draft-bucket originals. Only
+  // delete keys we actually promoted — optional derivatives that failed
+  // to copy are still unique to the drafts bucket, and deleting them
+  // here would permanently drop that width for the published poster.
   try {
     await cleanupPromotedDraftOriginals({
       storage,
       srcBucket: options.draftsBucket,
       dstBucket: options.postersBucket,
-      mediaRows: state.draft.media_rows,
+      keys: promotedKeys,
     });
   } catch (err) {
     // cleanup helper is itself best-effort — this catch is defensive.
