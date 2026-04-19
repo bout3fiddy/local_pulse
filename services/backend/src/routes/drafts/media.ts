@@ -49,6 +49,7 @@ import {
   buildDraftImagePreview,
   buildDraftVideoPreview,
   derivativeKeyFor,
+  derivativeKeysForStoragePath,
 } from "../../services/drafts/media-preview";
 import {
   transcodeVideo,
@@ -480,6 +481,12 @@ export function registerDraftMediaRoutes(
       const deletions: string[] = [];
       if (row.storage_path) deletions.push(row.storage_path);
       if (row.preview_path) deletions.push(row.preview_path);
+      // Images ship responsive WebP derivatives next to the original (see
+      // the upload path above). Without this cleanup, each deletion
+      // orphans up to three objects in the drafts bucket.
+      if (row.media_type === "image" && row.storage_path) {
+        deletions.push(...derivativeKeysForStoragePath(row.storage_path));
+      }
       await Promise.all(
         deletions.map((p) =>
           deps.storage.deleteObject(deps.draftsBucket, p).catch((err: unknown) => {
