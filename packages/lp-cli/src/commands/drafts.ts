@@ -1,10 +1,10 @@
 import { stdout } from "node:process";
 
 import { CHARTER_MD, CHARTER_SECTIONS, extractCharterSection } from "../docs/charter-text";
-import { hasOption, readStringOption, type parseArgv } from "../lib/argv";
+import { hasOption, readStringArrayOption, readStringOption, type parseArgv } from "../lib/argv";
 import { requireTokenForEnv } from "../lib/auth";
 import { toFrontendBaseUrl } from "../lib/api-url";
-import { fetchDrafts } from "../lib/cli-read-client";
+import { fetchDraft, fetchDrafts, patchDraft } from "../lib/cli-read-client";
 import { DRAFT_STATUSES } from "../lib/cli-read-types";
 import type { DraftListItem, DraftStatus } from "../lib/cli-read-types";
 import type { ResolvedEnv } from "../lib/config";
@@ -12,15 +12,22 @@ import {
   draftsHelp,
   draftsListHelp,
   draftsCreateHelp,
+  draftsEditHelp,
   draftsGuideHelp,
   draftsLintHelp,
   draftsDeleteHelp,
 } from "../help";
-import { auditEventDraftData, formatAuditFindings } from "../lib/event-draft-audit";
+import { auditEventDraftData, formatAuditFindings, type AuditFinding } from "../lib/event-draft-audit";
 import {
+  DraftInputSchema,
+  EventDraftDataSchema,
   readEventDraftDataFile,
   validateEventDraftData,
+  type Draft,
+  type DraftInput,
+  type EventDraftData,
 } from "@localpulse/api-contracts";
+import { parseSetFlags } from "../lib/set-flags";
 import { buildSummaryCard, formatSummaryCard } from "../lib/summary-card";
 import { CliApiError, deleteDraft } from "../lib/upload-client";
 import { buildAuditSummary, runCreateAndUpload } from "./_shared";
@@ -46,6 +53,9 @@ export async function runDraftsRouter(parsed: ReturnType<typeof parseArgv>, env:
   } else if (subcommand === "create") {
     parsed.positionals = parsed.positionals.slice(1);
     await runDraftsCreate(parsed, env);
+  } else if (subcommand === "edit") {
+    parsed.positionals = parsed.positionals.slice(1);
+    await runDraftsEdit(parsed, env);
   } else if (subcommand === "guide") {
     parsed.positionals = parsed.positionals.slice(1);
     runDraftsGuide(parsed);
@@ -57,7 +67,7 @@ export async function runDraftsRouter(parsed: ReturnType<typeof parseArgv>, env:
     await runDraftsDelete(parsed, env);
   } else {
     throw new Error(
-      "Usage: localpulse drafts <list|create|guide|lint|delete>. Run `localpulse drafts --help` for details.",
+      "Usage: localpulse drafts <list|create|edit|guide|lint|delete>. Run `localpulse drafts --help` for details.",
     );
   }
 }
@@ -276,6 +286,164 @@ async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: Resolv
   } else {
     stdout.write(`Deleted draft ${draftId}.\n`);
   }
+}
+
+// Derived from the Zod schemas so the allowlists can't drift. Entities are
+// webapp-managed (complex nested shape), matching `localpulse edit`.
+const DRAFT_TOP_LEVEL_FIELDS: ReadonlySet<string> = new Set(
+  Object.keys(DraftInputSchema.shape).filter((k) => k !== "event_data"),
+);
+const EDITABLE_EVENT_DATA_FIELDS: ReadonlySet<string> = new Set(
+  Object.keys(EventDraftDataSchema.shape).filter((k) => k !== "entities"),
+);
+const ALLOWED_DRAFT_SET_FIELDS_TEXT = [
+  ...DRAFT_TOP_LEVEL_FIELDS,
+  ...EDITABLE_EVENT_DATA_FIELDS,
+].sort().join(", ");
+
+export function splitDraftSetFields(
+  fields: Record<string, unknown>,
+): { topLevel: Partial<DraftInput>; eventData: Partial<EventDraftData> } {
+  const topLevel: Record<string, unknown> = {};
+  const eventData: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (DRAFT_TOP_LEVEL_FIELDS.has(key)) {
+      topLevel[key] = value;
+    } else if (EDITABLE_EVENT_DATA_FIELDS.has(key)) {
+      eventData[key] = value;
+    } else {
+      throw new Error(
+        `Unknown --set field: \`${key}\`. Allowed: ${ALLOWED_DRAFT_SET_FIELDS_TEXT}. Entities are managed via the webapp.`,
+      );
+    }
+  }
+  return {
+    topLevel: topLevel as Partial<DraftInput>,
+    eventData: eventData as Partial<EventDraftData>,
+  };
+}
+
+async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
+  if (hasOption(parsed, "help")) {
+    stdout.write(draftsEditHelp());
+    return;
+  }
+
+  const draftId = parsed.positionals[0];
+  if (!draftId?.trim()) {
+    throw new Error("Usage: localpulse drafts edit <draft_id> [--set key=value ...]");
+  }
+
+  const jsonOutput = hasOption(parsed, "json");
+  const apiUrl = env.api_url;
+  const token = await requireTokenForEnv(env);
+
+  const setValues = readStringArrayOption(parsed, "set");
+
+  if (!setValues || setValues.length === 0) {
+    const draft = await fetchDraft(apiUrl, token, draftId);
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify(draft, null, 2)}\n`);
+      return;
+    }
+    printEditableDraft(draft);
+    return;
+  }
+
+  const fields = parseSetFlags(setValues);
+  const { topLevel, eventData: eventDataOverrides } = splitDraftSetFields(fields);
+
+  const body: Record<string, unknown> = { ...topLevel };
+  let mergedEventData: EventDraftData | null = null;
+
+  if (Object.keys(eventDataOverrides).length > 0) {
+    const draft = await fetchDraft(apiUrl, token, draftId);
+    const current = (draft.event_data ?? {}) as Record<string, unknown>;
+    const merged = { ...current, ...eventDataOverrides };
+    body.event_data = merged;
+    // If the merge is still schema-invalid, the backend PATCH will reject it;
+    // skip the client-side audit/summary rather than audit an invalid shape.
+    const validation = validateEventDraftData(merged);
+    mergedEventData = validation.ok ? validation.data! : null;
+  }
+
+  const patched = await patchDraft(apiUrl, token, draftId, body);
+
+  const findings: AuditFinding[] = mergedEventData
+    ? auditEventDraftData(mergedEventData).findings
+    : [];
+
+  const baseUrl = toFrontendBaseUrl(apiUrl);
+  if (jsonOutput) {
+    const out: Record<string, unknown> = {
+      draft_id: patched.id,
+      draft: patched,
+      edit_url: `${baseUrl}/publish/edit/${patched.id}`,
+      audit: buildAuditSummary({ skipped: false, findings }),
+    };
+    if (mergedEventData) {
+      out.summary = buildSummaryCard(mergedEventData, findings);
+    }
+    stdout.write(`${JSON.stringify(out)}\n`);
+    return;
+  }
+
+  if (findings.length > 0) {
+    process.stderr.write(formatAuditFindings(findings));
+  }
+  stdout.write(`Draft updated: ${patched.id}\n`);
+  stdout.write(`Status: ${patched.status ?? "(unknown)"}\n`);
+  stdout.write(`Edit:   ${baseUrl}/publish/edit/${patched.id}\n`);
+  if (mergedEventData) {
+    stdout.write(formatSummaryCard(buildSummaryCard(mergedEventData, findings)));
+  }
+}
+
+function printEditableDraft(draft: Draft): void {
+  const eventData = draft.event_data ?? null;
+  const title = eventData?.title ?? "(no title yet)";
+  stdout.write(`Draft: ${draft.id}\n`);
+  stdout.write(`Title:  ${title}\n`);
+  stdout.write(`Status: ${draft.status ?? "(unknown)"}\n`);
+  if (draft.error_message) {
+    stdout.write(`Error:  ${draft.error_message}\n`);
+  }
+  stdout.write("\nTop-level fields:\n");
+  for (const key of ["urls", "ticket_url", "location_hint", "extra_context", "metadata"] as const) {
+    const value = draft[key];
+    if (value === null || value === undefined) continue;
+    const display = typeof value === "object" ? JSON.stringify(value) : String(value);
+    const truncated = display.length > 120 ? `${display.slice(0, 117)}...` : display;
+    stdout.write(`  ${key}: ${truncated}\n`);
+  }
+
+  if (eventData) {
+    stdout.write("\nEvent fields:\n");
+    const fieldOrder = [
+      "title", "venue_name", "venue_city", "event_type",
+      "description", "description_paragraphs",
+      "event_datetime_ranges", "tags", "performers",
+      "lineup_text", "pricing", "embed_urls", "ticketing_url",
+      "is_cancelled", "is_sold_out", "is_postponed",
+    ] as const;
+    for (const key of fieldOrder) {
+      const value = eventData[key];
+      if (value === null || value === undefined) continue;
+      if (Array.isArray(value) && value.length === 0) continue;
+      const display = Array.isArray(value) || typeof value === "object"
+        ? JSON.stringify(value)
+        : String(value);
+      const truncated = display.length > 120 ? `${display.slice(0, 117)}...` : display;
+      stdout.write(`  ${key}: ${truncated}\n`);
+    }
+  }
+
+  stdout.write("\nTo update, use --set:\n");
+  stdout.write(`  localpulse drafts edit ${draft.id} --set title="New Title"\n`);
+  stdout.write(`  localpulse drafts edit ${draft.id} --set is_sold_out=true\n`);
+  stdout.write(`  localpulse drafts edit ${draft.id} --set 'tags=["techno","house"]'\n`);
+  stdout.write(`  localpulse drafts edit ${draft.id} --set status=failed --set error_message="manual"\n`);
+  stdout.write("  Entities: managed via the webapp.\n");
 }
 
 function printDraftListItem(draft: DraftListItem, baseUrl: string): void {

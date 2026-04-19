@@ -12,6 +12,7 @@ Commands:
   publish        Publish an event (audit-blocking; run \`drafts lint\` first)
   drafts list    List your submission drafts
   drafts create  Create a draft without publishing
+  drafts edit    View or patch a draft's fields in place
   drafts guide   Print the editorial charter agents should write to
   drafts lint    Schema + quality audit on a local JSON (no network)
   drafts delete  Delete a draft by ID
@@ -37,6 +38,7 @@ Quick start:
   localpulse drafts list
   localpulse drafts guide
   localpulse drafts lint event.json
+  localpulse drafts edit <draft_id>
   localpulse edit <poster_id>
 
 Local dev:
@@ -72,11 +74,12 @@ Examples:
   localpulse auth login --token lp_cli_... --json
   LP_TOKEN=lp_cli_... localpulse auth login
 `,
-  drafts: `Usage: localpulse drafts <list|create|guide|lint|delete> [options]
+  drafts: `Usage: localpulse drafts <list|create|edit|guide|lint|delete> [options]
 
 Subcommands:
   list     List your event submission drafts
   create   Create a draft without publishing
+  edit     View or patch a draft's fields in place
   guide    Print the editorial quality charter (see \`--section\` for subset)
   lint     Schema validate + quality audit on a local JSON (no network)
   delete   Delete a draft by ID
@@ -87,7 +90,8 @@ Iteration loop:
   1. Write event.json.
   2. \`localpulse drafts lint event.json\` — fix until clean.
   3. \`localpulse drafts create event.json poster.jpg\` — read the
-     post-create summary card; refine the draft in the web editor.
+     post-create summary card; refine via the web editor or
+     \`localpulse drafts edit <draft_id> --set ...\`.
 
 Examples:
   localpulse drafts list
@@ -96,6 +100,7 @@ Examples:
   localpulse drafts guide --section entities
   localpulse drafts lint event.json
   localpulse drafts create event.json poster.jpg
+  localpulse drafts edit abc-123 --set title="New Title"
   localpulse drafts delete abc-123
 `,
   "drafts.list": `Usage: localpulse drafts list [options]
@@ -152,6 +157,44 @@ Examples:
   localpulse drafts create event.json poster.jpg
   localpulse drafts create event.json poster.jpg --dry-run
   localpulse drafts create event.json poster.jpg --json
+`,
+  "drafts.edit": `Usage: localpulse drafts edit <draft_id> [options]
+
+View and update a draft's fields in place. Without --set, prints the
+current draft fields. With --set, applies a partial update.
+
+The quality audit runs on the merged event_data and prints warnings,
+but never blocks (same warn-only policy as \`drafts create\`).
+
+Arguments:
+  draft_id                UUID of the draft to view or update.
+
+Options:
+  --set key=value         Set a field (repeatable for multiple fields).
+  --json                  Output structured JSON.
+  --help                  Show this help.
+
+Values are auto-parsed: true/false → boolean, null → null,
+JSON arrays/objects → parsed, everything else → string.
+
+Key routing:
+  Top-level draft fields go directly on the PATCH body:
+    status, error_message, urls, ticket_url, location_hint,
+    extra_context, metadata.
+  Every other --set key is merged into \`event_data\`:
+    title, description, description_paragraphs, event_datetime_ranges,
+    venue_name, venue_city, event_type, tags, embed_urls, lineup_text,
+    performers, pricing, ticketing_url, is_cancelled, is_sold_out,
+    is_postponed.
+  Unknown keys are rejected. Entities are managed via the webapp.
+
+Examples:
+  localpulse drafts edit abc-123
+  localpulse drafts edit abc-123 --set title="New Title"
+  localpulse drafts edit abc-123 --set is_sold_out=true
+  localpulse drafts edit abc-123 --set 'tags=["techno","house"]'
+  localpulse drafts edit abc-123 --set status=failed --set error_message="manual"
+  localpulse drafts edit abc-123 --json
 `,
   "drafts.guide": `Usage: localpulse drafts guide [--section <name>]
 

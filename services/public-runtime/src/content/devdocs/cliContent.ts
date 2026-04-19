@@ -175,9 +175,11 @@ export const CLI_SEARCH_EXAMPLE = `localpulse search "techno amsterdam" --city A
 export const CLI_DRAFTS_POINTS = [
   "Usage: `localpulse drafts list` — list your event submission drafts and their status.",
   "Usage: `localpulse drafts create <event.json> <poster.jpg>` — create a draft without publishing.",
+  "Usage: `localpulse drafts edit <draft_id> --set key=value` — patch a draft in place (audit warns, never blocks).",
   "`drafts list --status <uploading|processing|ready|failed>` — filter drafts by status.",
   "`drafts list --json` — output structured JSON with draft details and status counts.",
   "`drafts create` uploads media and sets the draft to \"ready\" status. Audit warnings print but don't block.",
+  "`drafts edit` auto-routes `--set` keys: top-level draft fields (status, error_message, urls, ticket_url, location_hint, extra_context, metadata) patch directly; every other key merges into `event_data`. Entities stay webapp-managed.",
   "Each draft shows its ID, status, last updated time, event title (if set), and a link to the web editor.",
   "Iterate offline with `localpulse drafts lint event.json` — see the Editorial charter tab for the rules it enforces.",
 ] as const;
@@ -186,7 +188,11 @@ export const CLI_DRAFTS_EXAMPLE = `# List drafts
 localpulse drafts list --status ready --json
 
 # Create a draft without publishing
-localpulse drafts create event.json poster.jpg`;
+localpulse drafts create event.json poster.jpg
+
+# Patch a draft in place
+localpulse drafts edit <draft_id> --set title="New Title"
+localpulse drafts edit <draft_id> --set status=failed --set error_message="manual"`;
 
 export const CLI_EDIT_POINTS = [
   "Usage: `localpulse edit <poster_id>` — view all editable fields for a published event.",

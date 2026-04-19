@@ -28,6 +28,8 @@ export const draftsListHelp = (): string => renderHelpById("drafts.list");
 
 export const draftsCreateHelp = (): string => renderHelpById("drafts.create");
 
+export const draftsEditHelp = (): string => renderHelpById("drafts.edit");
+
 export const draftsGuideHelp = (): string => renderHelpById("drafts.guide");
 
 export const draftsLintHelp = (): string => renderHelpById("drafts.lint");

@@ -310,6 +310,69 @@ describe("PATCH /api/drafts/:draftId", () => {
     const body = (await res.json()) as Record<string, unknown>;
     expect(body.status).toBe("ready");
   });
+
+  test("replaces event_data when provided and returns the row", async () => {
+    const newEventData = {
+      title: "Replaced title",
+      venue_name: "Replaced venue",
+      event_datetime_ranges: [{ start: "2027-06-01T20:00:00+02:00" }],
+      tags: ["techno"],
+      entities: [],
+      description_paragraphs: [],
+      performers: [],
+      embed_urls: [],
+      is_cancelled: false,
+      is_sold_out: false,
+      is_postponed: false,
+    };
+    let capturedEventData: Record<string, unknown> | null = null;
+    const { sql } = makeSqlStub([
+      {
+        match: (t) => t.includes("UPDATE poster_drafts"),
+        handler: async (params) => {
+          for (const p of params) {
+            if (typeof p !== "string" || !p.startsWith("{")) continue;
+            try {
+              const parsed = JSON.parse(p);
+              if (parsed && typeof parsed === "object" && "title" in parsed) {
+                capturedEventData = parsed as Record<string, unknown>;
+                break;
+              }
+            } catch { /* not JSON — keep scanning */ }
+          }
+          return [
+            {
+              id: "55555555-5555-4555-8555-555555555555",
+              user_email: "local-dev@example.com",
+              urls: [],
+              ticket_url: null,
+              location_hint: null,
+              extra_context: null,
+              status: "ready",
+              error_message: null,
+              metadata: null,
+              event_data: newEventData,
+              created_at: new Date(),
+              updated_at: new Date(),
+            },
+          ];
+        },
+      },
+    ]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request("/api/drafts/55555555-5555-4555-8555-555555555555", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ event_data: newEventData }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect((body.event_data as Record<string, unknown>).title).toBe("Replaced title");
+    expect(capturedEventData).not.toBeNull();
+    expect((capturedEventData as Record<string, unknown>).title).toBe("Replaced title");
+  });
 });
 
 describe("DELETE /api/drafts/:draftId", () => {
