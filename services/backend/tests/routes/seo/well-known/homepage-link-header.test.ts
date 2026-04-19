@@ -20,6 +20,7 @@ describe("HOMEPAGE_LINK_HEADER", () => {
 
   test("advertises every well-known agent surface", () => {
     const rels = [
+      "agent-manifest",
       "mcp",
       "mcp-server-card",
       "api-catalog",
@@ -33,6 +34,9 @@ describe("HOMEPAGE_LINK_HEADER", () => {
   });
 
   test("well-known URLs resolve to the correct paths", () => {
+    expect(HOMEPAGE_LINK_HEADER).toContain(
+      "</.well-known/localpulse/index.json>",
+    );
     expect(HOMEPAGE_LINK_HEADER).toContain("</mcp>");
     expect(HOMEPAGE_LINK_HEADER).toContain(
       "</.well-known/mcp/server-card.json>",
@@ -43,5 +47,11 @@ describe("HOMEPAGE_LINK_HEADER", () => {
     );
     expect(HOMEPAGE_LINK_HEADER).toContain("</sitemap.xml>");
     expect(HOMEPAGE_LINK_HEADER).toContain("</dev>");
+  });
+
+  test("agent-manifest is the first rel — the single-fetch entry point", () => {
+    const first = HOMEPAGE_LINK_HEADER.split(", ", 2)[0]!;
+    expect(first).toContain('rel="agent-manifest"');
+    expect(first).toContain("</.well-known/localpulse/index.json>");
   });
 });

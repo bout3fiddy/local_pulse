@@ -19,6 +19,11 @@ import { registerSpaRoutes } from "./spa";
 import { registerAgentSkillsRoutes } from "./well-known/agent-skills";
 import { registerApiCatalogRoute } from "./well-known/api-catalog";
 import { registerWellKnownCatchallRoute } from "./well-known/catchall";
+import { registerLocalpulseAuditChecksRoute } from "./well-known/localpulse/audit-checks";
+import { registerLocalpulseCharterRoute } from "./well-known/localpulse/charter";
+import { registerLocalpulseEventExampleRoute } from "./well-known/localpulse/event-example";
+import { registerLocalpulseEventSchemaRoute } from "./well-known/localpulse/event-schema";
+import { registerLocalpulseManifestRoute } from "./well-known/localpulse/manifest";
 import { registerMcpServerCardRoute } from "./well-known/mcp-server-card";
 
 export function registerSeoRoutes(app: Hono<AppEnv>): void {
@@ -32,6 +37,11 @@ export function registerSeoRoutes(app: Hono<AppEnv>): void {
   registerMcpServerCardRoute(app);
   registerApiCatalogRoute(app);
   registerAgentSkillsRoutes(app);
+  registerLocalpulseManifestRoute(app);
+  registerLocalpulseEventSchemaRoute(app);
+  registerLocalpulseAuditChecksRoute(app);
+  registerLocalpulseCharterRoute(app);
+  registerLocalpulseEventExampleRoute(app);
   registerWellKnownCatchallRoute(app);
   // Must be last — the `/*` catch-all absorbs any unmatched path.
   registerSpaRoutes(app);

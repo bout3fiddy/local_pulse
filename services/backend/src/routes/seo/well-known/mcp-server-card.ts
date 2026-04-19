@@ -17,21 +17,24 @@ import {
   PROTOCOL_VERSION,
   SERVER_NAME,
   SERVER_VERSION,
+  toolsListPayload,
 } from "../../../services/mcp/dispatcher";
-import { TOOLS } from "../../../services/mcp/tools/index";
 import { toAbsoluteUrl } from "../../../services/seo/url";
 
 const MCP_SERVER_CARD_CACHE_CONTROL = "public, max-age=3600";
+
+export interface McpServerCardTool {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: Record<string, unknown>;
+}
 
 export interface McpServerCard {
   readonly serverInfo: { readonly name: string; readonly version: string };
   readonly protocolVersion: string;
   readonly transport: { readonly type: "streamable-http"; readonly url: string };
   readonly capabilities: { readonly tools: { readonly listChanged: boolean } };
-  readonly tools: ReadonlyArray<{
-    readonly name: string;
-    readonly description: string;
-  }>;
+  readonly tools: ReadonlyArray<McpServerCardTool>;
 }
 
 export function buildMcpServerCard(siteUrl: string): McpServerCard {
@@ -43,10 +46,10 @@ export function buildMcpServerCard(siteUrl: string): McpServerCard {
       url: toAbsoluteUrl("/mcp", siteUrl),
     },
     capabilities: { tools: { listChanged: false } },
-    tools: TOOLS.map((tool) => ({
-      name: tool.name,
-      description: tool.description,
-    })),
+    // Reuse the same projection MCP `tools/list` returns so the card and
+    // the JSON-RPC method agree by construction. SEP-1649 is additive —
+    // adding `inputSchema` to each tool entry is spec-compatible.
+    tools: toolsListPayload(),
   };
 }
 

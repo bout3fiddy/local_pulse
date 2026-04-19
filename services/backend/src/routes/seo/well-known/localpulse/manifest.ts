@@ -1,0 +1,219 @@
+/**
+ * `/.well-known/localpulse/index.json` — single-fetch capability manifest.
+ *
+ * The discovery entry point an agent reaches by following the
+ * `rel="agent-manifest"` Link header on `GET /`. Lists every machine-readable
+ * surface the platform offers (skills, MCP card, api-catalog, event schema,
+ * audit checks, charter, event example, events JSON, sitemap, health) plus
+ * CLI install/auth pointers and version metadata.
+ *
+ * The `human_doc` link at `/dev` is intentionally tagged `text/html` and
+ * called out as a SolidJS SPA — agents should NOT fetch it expecting prose.
+ * They use the structured surfaces listed under `surfaces` instead.
+ */
+
+import type { Hono } from "hono";
+
+import { CLI_VERSION } from "@localpulse/cli/docs";
+
+import type { AppEnv } from "../../../../app/createApp";
+import { getSettings } from "../../../../config/env";
+import {
+  PROTOCOL_VERSION,
+  SERVER_NAME,
+  SERVER_VERSION,
+} from "../../../../services/mcp/dispatcher";
+import { toAbsoluteUrl } from "../../../../services/seo/url";
+
+const MANIFEST_CACHE_CONTROL = "public, max-age=300, stale-while-revalidate=3600";
+
+export interface ManifestSurface {
+  readonly rel: string;
+  readonly href: string;
+  readonly type: string;
+  readonly description: string;
+}
+
+export interface CapabilityManifest {
+  readonly name: string;
+  readonly description: string;
+  readonly site_url: string;
+  readonly version: {
+    readonly cli: string;
+    readonly mcp_server: string;
+    readonly mcp_protocol: string;
+  };
+  readonly human_doc: {
+    readonly href: string;
+    readonly type: "text/html";
+    readonly note: string;
+  };
+  readonly surfaces: readonly ManifestSurface[];
+  readonly cli: {
+    readonly package: string;
+    readonly registry: string;
+    readonly install_global: string;
+    readonly run_one_off: string;
+    readonly version: string;
+    readonly auth: {
+      readonly token_format: string;
+      readonly env_var: string;
+      readonly token_mint_url: string;
+      readonly note: string;
+    };
+  };
+}
+
+export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
+  const abs = (path: string): string => toAbsoluteUrl(path, siteUrl);
+  return {
+    name: "Local Pulse",
+    description:
+      "Event-poster discovery platform for the Netherlands. Read events via MCP; write events via the localpulse CLI; SEO-indexed event pages at /events/<slug>.",
+    site_url: siteUrl,
+    version: {
+      cli: CLI_VERSION,
+      mcp_server: SERVER_VERSION,
+      mcp_protocol: PROTOCOL_VERSION,
+    },
+    human_doc: {
+      href: abs("/dev"),
+      type: "text/html",
+      note: "SolidJS SPA — client-rendered, not machine-fetchable. Agents should use the structured surfaces below; humans visit /dev to mint a CLI token.",
+    },
+    surfaces: [
+      {
+        rel: "agent-skills",
+        href: abs("/.well-known/agent-skills/index.json"),
+        type: "application/json",
+        description:
+          "Index of agent-skill bodies (one per task: search-events, publish-draft, overview).",
+      },
+      {
+        rel: "mcp",
+        href: abs("/mcp"),
+        type: "application/json",
+        description:
+          "MCP JSON-RPC 2.0 over Streamable HTTP. No auth for read tools. Call `initialize` then `tools/list` to retrieve canonical inputSchema.",
+      },
+      {
+        rel: "mcp-server-card",
+        href: abs("/.well-known/mcp/server-card.json"),
+        type: "application/json",
+        description:
+          "Server identity, transport URL, capabilities, and per-tool inputSchema (mirrors `tools/list`).",
+      },
+      {
+        rel: "api-catalog",
+        href: abs("/.well-known/api-catalog"),
+        type: "application/linkset+json",
+        description:
+          "RFC 9727 link-set listing the MCP and REST API anchors.",
+      },
+      {
+        rel: "event-schema",
+        href: abs("/.well-known/localpulse/event-schema.json"),
+        type: "application/schema+json",
+        description:
+          "JSON Schema for the EventDraftData payload that publish/drafts-create accept.",
+      },
+      {
+        rel: "audit-checks",
+        href: abs("/.well-known/localpulse/audit-checks.json"),
+        type: "application/json",
+        description:
+          "The editorial audit categories the CLI runs before publish (blocking) and on drafts-create (warn).",
+      },
+      {
+        rel: "charter",
+        href: abs("/.well-known/localpulse/charter.md"),
+        type: "text/markdown; charset=utf-8",
+        description:
+          "Editorial draft-quality charter — the same text `localpulse drafts guide` prints.",
+      },
+      {
+        rel: "event-example",
+        href: abs("/.well-known/localpulse/event-example.json"),
+        type: "application/json",
+        description:
+          "Minimal valid EventDraftData payload that passes both schema validation and the editorial audit.",
+      },
+      {
+        rel: "events-rest",
+        href: abs("/api/events"),
+        type: "application/json",
+        description:
+          "Public read-only events listing. Pagination via `?cursor=...`. Allowed for crawlers (see /robots.txt).",
+      },
+      {
+        rel: "sitemap",
+        href: abs("/sitemap.xml"),
+        type: "application/xml",
+        description: "Per-event canonical URLs for crawlers.",
+      },
+      {
+        rel: "robots",
+        href: abs("/robots.txt"),
+        type: "text/plain; charset=utf-8",
+        description: "Crawl policy.",
+      },
+      {
+        rel: "health",
+        href: abs("/health"),
+        type: "application/json",
+        description: "Backend liveness probe.",
+      },
+      {
+        rel: "mcp-health",
+        href: abs("/mcp/health"),
+        type: "application/json",
+        description: "MCP endpoint liveness probe.",
+      },
+    ],
+    cli: {
+      package: "@localpulse/cli",
+      registry: "https://www.npmjs.com/package/@localpulse/cli",
+      install_global: "bun add -g @localpulse/cli",
+      run_one_off: "bunx @localpulse/cli",
+      version: CLI_VERSION,
+      auth: {
+        token_format: "lp_cli_<uuid>_<secret>",
+        env_var: "LP_TOKEN",
+        token_mint_url: abs("/dev"),
+        note: "Tokens must be minted interactively by a human in a browser at the token-mint URL — there is no programmatic provisioning. Agents should accept a token from the user (via --token, LP_TOKEN, or `localpulse auth login`) rather than try to obtain one.",
+      },
+    },
+  };
+}
+
+// Cache the serialized body; the manifest is deterministic per-process and
+// per-siteUrl so we avoid re-walking the surface array on every request.
+let cachedSiteUrl: string | null = null;
+let cachedBody: string | null = null;
+function manifestBody(siteUrl: string): string {
+  if (cachedSiteUrl !== siteUrl) {
+    cachedSiteUrl = siteUrl;
+    cachedBody = JSON.stringify(buildCapabilityManifest(siteUrl));
+  }
+  return cachedBody!;
+}
+
+export const __testing = {
+  reset: (): void => {
+    cachedSiteUrl = null;
+    cachedBody = null;
+  },
+};
+
+export function registerLocalpulseManifestRoute(app: Hono<AppEnv>): void {
+  app.get("/.well-known/localpulse/index.json", () => {
+    const body = manifestBody(getSettings().services.siteUrl);
+    return new Response(body, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": MANIFEST_CACHE_CONTROL,
+      },
+    });
+  });
+}

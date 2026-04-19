@@ -39,8 +39,13 @@ const NOINDEX_HEAD_SNIPPET = '<meta name="robots" content="noindex, nofollow" />
 const RESERVED_SPA_ROOTS = new Set(["api", "ingestion", "mcp"]);
 
 // RFC 8288 Link header advertised on GET /. Relative URLs keep the
-// header correct across dev/staging/prod.
+// header correct across dev/staging/prod. The `agent-manifest` rel is the
+// single-fetch entry point an agent should follow first — it lists every
+// machine-readable surface (skills, MCP card, api-catalog, event schema,
+// audit checks, charter, event example, events JSON, sitemap, health) plus
+// CLI install/auth metadata.
 export const HOMEPAGE_LINK_HEADER = [
+  '</.well-known/localpulse/index.json>; rel="agent-manifest"; type="application/json"',
   '</mcp>; rel="mcp"',
   '</.well-known/mcp/server-card.json>; rel="mcp-server-card"; type="application/json"',
   '</.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json"',

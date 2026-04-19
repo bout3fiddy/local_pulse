@@ -63,6 +63,10 @@ describe("buildMcpServerCard", () => {
     expect(toolNames).toContain(TOOL_EVENT_DETAIL);
     for (const tool of card.tools) {
       expect(tool.description.length).toBeGreaterThan(0);
+      // Server-card tool entries now embed inputSchema (mirrors tools/list).
+      expect(tool.inputSchema).toBeDefined();
+      expect(typeof tool.inputSchema).toBe("object");
+      expect((tool.inputSchema as { type?: string }).type).toBe("object");
     }
   });
 

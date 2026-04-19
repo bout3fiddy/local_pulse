@@ -64,6 +64,41 @@ describe("buildApiCatalog", () => {
       { href: "https://localpulse.nl/health", type: "application/json" },
     ]);
   });
+
+  test("service-doc points at the machine-readable manifest, never at /dev (which is a JS-only SPA)", () => {
+    const catalog = buildApiCatalog("https://localpulse.nl");
+    for (const entry of catalog.linkset) {
+      const docLinks = entry["service-doc"];
+      if (!Array.isArray(docLinks)) continue;
+      for (const link of docLinks) {
+        expect(link.href).toBe(
+          "https://localpulse.nl/.well-known/localpulse/index.json",
+        );
+        expect(link.href).not.toContain("/dev");
+      }
+    }
+  });
+
+  test("service-meta surfaces the JSON Schema (and audit-checks for the REST anchor)", () => {
+    const catalog = buildApiCatalog("https://localpulse.nl");
+    const [mcp, rest] = catalog.linkset;
+    expect(mcp?.["service-meta"]).toEqual([
+      {
+        href: "https://localpulse.nl/.well-known/localpulse/event-schema.json",
+        type: "application/schema+json",
+      },
+    ]);
+    expect(rest?.["service-meta"]).toEqual([
+      {
+        href: "https://localpulse.nl/.well-known/localpulse/event-schema.json",
+        type: "application/schema+json",
+      },
+      {
+        href: "https://localpulse.nl/.well-known/localpulse/audit-checks.json",
+        type: "application/json",
+      },
+    ]);
+  });
 });
 
 describe("GET /.well-known/api-catalog", () => {

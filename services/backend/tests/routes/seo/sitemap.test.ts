@@ -179,7 +179,7 @@ describe("buildSitemapEntries", () => {
 });
 
 describe("GET /robots.txt", () => {
-  test("returns byte-equal body against Python", async () => {
+  test("allows the agent-reachable surfaces before the broader /api/ disallow", async () => {
     const app = new Hono<AppEnv>();
     registerRobotsRoute(app);
     const res = await app.request("/robots.txt");
@@ -189,6 +189,8 @@ describe("GET /robots.txt", () => {
     const expected = [
       "User-agent: *",
       "Allow: /events/",
+      "Allow: /api/events",
+      "Allow: /.well-known/",
       "Disallow: /api/",
       "Disallow: /admin/",
       "Disallow: /drafts/",
@@ -198,5 +200,11 @@ describe("GET /robots.txt", () => {
       "",
     ].join("\n");
     expect(body).toBe(expected);
+    // Explicit Allow must appear before the broader Disallow: /api/ so
+    // compliant crawlers honor it (RFC 9309 § 2.2.2 "most specific match").
+    const allowIdx = body.indexOf("Allow: /api/events");
+    const disallowIdx = body.indexOf("Disallow: /api/");
+    expect(allowIdx).toBeGreaterThan(-1);
+    expect(disallowIdx).toBeGreaterThan(allowIdx);
   });
 });
