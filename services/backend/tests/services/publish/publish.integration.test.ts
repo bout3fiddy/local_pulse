@@ -376,6 +376,83 @@ describe("publishDraft (integration stub)", () => {
     expect(landedDerivatives).toEqual([presentDerivativeKey]);
   });
 
+  test("post-commit cleanup only deletes actually-promoted keys", async () => {
+    // Regression: before the fix, `cleanupPromotedDraftOriginals` called
+    // `iterMediaKeys(mediaRows)` and deleted every enumerated key from
+    // the drafts bucket — including optional derivatives that failed to
+    // copy during publish. A transient (non-NotFound) copy failure on a
+    // derivative would therefore permanently drop that width for the
+    // published poster (nothing in posters, nothing left in drafts).
+    const failingDerivativeKey = "drafts/u@x.com/derivatives/320/a.webp";
+    const { sql } = makeSqlStub({
+      draftRow: {
+        id: "draft-1",
+        user_email: "u@x.com",
+        event_data: SAMPLE_EVENT_DATA,
+      },
+      mediaRows: [
+        {
+          id: 1,
+          draft_id: "draft-1",
+          media_type: "image",
+          storage_path: "drafts/u@x.com/a.jpg",
+          preview_path: "drafts/u@x.com/a_preview.webp",
+          sort_order: 0,
+          is_primary: true,
+          width: 100,
+          height: 100,
+          duration_seconds: null,
+        },
+      ],
+      dedupeRows: [],
+      posterId: "poster-99",
+    });
+
+    const storageLog: StorageLog = { copies: [], deletes: [] };
+    const { client } = fakeStorage({
+      async copyObject(src, srcKey, dst, dstKey) {
+        if (srcKey === failingDerivativeKey) {
+          // Transient 500-style failure (not NotFound) — the source key
+          // still exists in the drafts bucket after this throws.
+          throw new Error("S3 InternalError: please retry");
+        }
+        storageLog.copies.push({ src, srcKey, dst, dstKey });
+        return {
+          key: dstKey,
+          contentType: "image/webp",
+          contentLength: 0,
+          etag: null,
+          lastModified: null,
+        };
+      },
+      async deleteObject(bucket, key) {
+        storageLog.deletes.push({ bucket, key });
+      },
+    });
+
+    const result = await publishDraft(
+      { sql, storage: client, options: DEFAULT_OPTIONS },
+      { draftId: "draft-1", userEmail: "u@x.com" },
+    );
+    expect(result.poster_id).toBe("poster-99");
+
+    const draftDeletes = storageLog.deletes
+      .filter((d) => d.bucket === "drafts")
+      .map((d) => d.key);
+    // The failing derivative MUST stay in drafts — it was never
+    // promoted to posters, so deleting it would drop that width forever.
+    expect(draftDeletes).not.toContain(failingDerivativeKey);
+    // The successfully-promoted derivatives + required keys are cleaned up.
+    expect(new Set(draftDeletes)).toEqual(
+      new Set([
+        "drafts/u@x.com/a.jpg",
+        "drafts/u@x.com/a_preview.webp",
+        "drafts/u@x.com/derivatives/480/a.webp",
+        "drafts/u@x.com/derivatives/640/a.webp",
+      ]),
+    );
+  });
+
   test("duplicate publish throws PublishDuplicateError with poster_id", async () => {
     const { sql, log } = makeSqlStub({
       draftRow: {

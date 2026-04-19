@@ -291,8 +291,10 @@ export async function deleteDraftInTransaction(
         paths.add(row.storage_path);
         // Image uploads ship responsive WebP derivatives (see the upload
         // path in routes/drafts/media.ts). Without this, a whole-draft
-        // delete would orphan them in the drafts bucket.
-        if (row.media_type === "image") {
+        // delete would orphan them in the drafts bucket. Default null
+        // `media_type` to "image" so this stays aligned with the publish
+        // path (`iterMediaKeys`), which uses the same `?? "image"` default.
+        if ((row.media_type ?? "image") === "image") {
           for (const key of derivativeKeysForStoragePath(row.storage_path)) {
             paths.add(key);
           }

@@ -13,14 +13,19 @@
  */
 
 import type { AsyncStorageClient } from "../../storage/async";
-import type { DraftMediaRow } from "./draft-select";
-import { iterMediaKeys } from "./media";
 
 export interface CleanupDraftOriginalsArgs {
   readonly storage: AsyncStorageClient;
   readonly srcBucket: string | null;
   readonly dstBucket: string | null;
-  readonly mediaRows: readonly DraftMediaRow[];
+  /**
+   * Draft-bucket keys that were **actually** promoted (copied) to the
+   * posters bucket. Must NOT include optional derivative keys that the
+   * copy step skipped on transient failure — deleting those from the
+   * drafts bucket would permanently drop the derivative (no copy
+   * landed in posters).
+   */
+  readonly keys: readonly string[];
 }
 
 /**
@@ -37,16 +42,14 @@ export async function cleanupPromotedDraftOriginals(
   ) {
     return;
   }
-  const groups = iterMediaKeys(args.mediaRows);
-  const keys = [...groups.required, ...groups.optional];
-  if (keys.length === 0) return;
+  if (args.keys.length === 0) return;
 
   const results = await Promise.allSettled(
-    keys.map((key) => args.storage.deleteObject(args.srcBucket!, key)),
+    args.keys.map((key) => args.storage.deleteObject(args.srcBucket!, key)),
   );
-  for (let i = 0; i < keys.length; i++) {
+  for (let i = 0; i < args.keys.length; i++) {
     const r = results[i];
-    const key = keys[i];
+    const key = args.keys[i];
     if (r && r.status === "rejected") {
       console.warn(
         `[publish] Failed to delete promoted draft original ${args.srcBucket}/${key}:`,

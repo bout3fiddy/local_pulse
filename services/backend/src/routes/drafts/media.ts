@@ -483,8 +483,10 @@ export function registerDraftMediaRoutes(
       if (row.preview_path) deletions.push(row.preview_path);
       // Images ship responsive WebP derivatives next to the original (see
       // the upload path above). Without this cleanup, each deletion
-      // orphans up to three objects in the drafts bucket.
-      if (row.media_type === "image" && row.storage_path) {
+      // orphans up to three objects in the drafts bucket. Default null
+      // `media_type` to "image" so this stays aligned with the publish
+      // path (`iterMediaKeys`), which uses the same `?? "image"` default.
+      if ((row.media_type ?? "image") === "image" && row.storage_path) {
         deletions.push(...derivativeKeysForStoragePath(row.storage_path));
       }
       await Promise.all(
