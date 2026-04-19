@@ -17,12 +17,65 @@ import {
   buildEventsUpdateStatement,
   buildPostersUpdateStatement,
   derivePatchDatetimes,
+  EventPatchBodySchema,
   materializePatch,
 } from "../../../src/routes/edit/event-patch";
 import {
   applyPatches,
   buildPatches,
 } from "../../../src/services/shared/search-blob/pure";
+
+// Regression (Codex P1): invalid event_datetime strings used to be
+// coerced to null in `coerceEventDatetimes`, which silently cleared
+// the stored field in the PATCH path. The schema now rejects any
+// input that isn't a full ISO-8601 datetime with TZ AND a valid
+// calendar date / time.
+describe("EventPatchBodySchema — event_datetime validation", () => {
+  test("accepts well-formed ISO datetimes with TZ", () => {
+    const r1 = EventPatchBodySchema.safeParse({
+      event_datetime: "2026-05-01T19:00:00+02:00",
+    });
+    expect(r1.success).toBe(true);
+    const r2 = EventPatchBodySchema.safeParse({
+      event_datetime: "2026-05-01T19:00:00Z",
+    });
+    expect(r2.success).toBe(true);
+  });
+
+  test("rejects impossible calendar dates (e.g. Feb 30)", () => {
+    const r = EventPatchBodySchema.safeParse({
+      event_datetime: "2026-02-30T12:00:00Z",
+    });
+    expect(r.success).toBe(false);
+  });
+
+  test("rejects time overflow (24:00, :60)", () => {
+    for (const v of [
+      "2026-05-01T24:00:00Z",
+      "2026-05-01T12:60:00Z",
+      "2026-05-01T12:00:60Z",
+    ]) {
+      expect(EventPatchBodySchema.safeParse({ event_datetime: v }).success).toBe(false);
+    }
+  });
+
+  test("rejects missing timezone", () => {
+    const r = EventPatchBodySchema.safeParse({
+      event_datetime: "2026-05-01T19:00:00",
+    });
+    expect(r.success).toBe(false);
+  });
+
+  test("validates event_datetimes array entries with the same rules", () => {
+    const r = EventPatchBodySchema.safeParse({
+      event_datetimes: [
+        "2026-05-01T19:00:00Z",
+        "2026-02-30T12:00:00Z", // impossible
+      ],
+    });
+    expect(r.success).toBe(false);
+  });
+});
 
 describe("materializePatch()", () => {
   test("drops undefined but preserves explicit null", () => {

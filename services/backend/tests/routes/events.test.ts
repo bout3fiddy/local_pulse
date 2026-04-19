@@ -202,6 +202,26 @@ describe("GET /api/events", () => {
     expect(captured).not.toBeNull();
     expect(captured!.window_start).toBeInstanceOf(Date);
   });
+
+  // Regression (Codex P2): naive datetimes without a TZ suffix must be
+  // interpreted as UTC, not the server's local timezone. Otherwise the
+  // same query returns different result sets depending on where the
+  // backend process runs.
+  test("treats naive window_start as UTC (independent of process TZ)", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request(
+      "/api/events?window_start=2026-05-01T12:00:00",
+    );
+    expect(res.status).toBe(200);
+    const ts = captured!.window_start as Date;
+    // Must equal the UTC instant regardless of server TZ.
+    expect(ts.toISOString()).toBe("2026-05-01T12:00:00.000Z");
+  });
 });
 
 describe("POST /api/events/search", () => {

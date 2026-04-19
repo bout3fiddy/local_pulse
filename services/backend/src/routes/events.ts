@@ -138,7 +138,7 @@ function parseWindowStart(raw: string | undefined): Date | null {
   if (!raw) return null;
   const match = ISO_WINDOW_START_RE.exec(raw);
   if (!match) return null;
-  const [, yStr, moStr, dStr, hStr, miStr, sStr] = match;
+  const [, yStr, moStr, dStr, hStr, miStr, sStr, tz] = match;
   const y = Number.parseInt(yStr, 10);
   const mo = Number.parseInt(moStr, 10);
   const d = Number.parseInt(dStr, 10);
@@ -164,6 +164,14 @@ function parseWindowStart(raw: string | undefined): Date | null {
     calendarCheck.getUTCDate() !== d
   ) {
     return null;
+  }
+  // Naive inputs (no TZ suffix) must be treated as UTC, NOT the
+  // server's local timezone. `new Date("2026-05-01T12:00:00")` honors
+  // the deployment timezone, which silently shifts the filter window
+  // depending on where the process runs. Build the instant explicitly
+  // from UTC components instead.
+  if (tz === undefined) {
+    return new Date(Date.UTC(y, mo - 1, d, h, mi, s));
   }
   const parsed = new Date(raw);
   if (Number.isNaN(parsed.getTime())) return null;

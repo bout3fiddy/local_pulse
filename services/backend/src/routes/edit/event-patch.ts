@@ -37,7 +37,7 @@ import { requirePosterOwner } from "./ownership";
 
 const ALLOWED_URL_SCHEMES = new Set(["http:", "https:"]);
 
-const EventPatchBodySchema = EventPatchSchema.superRefine((val, ctx) => {
+export const EventPatchBodySchema = EventPatchSchema.superRefine((val, ctx) => {
   if (typeof val.ticketing_url === "string" && val.ticketing_url.trim()) {
     const trimmed = val.ticketing_url.trim();
     try {
@@ -61,7 +61,11 @@ const EventPatchBodySchema = EventPatchSchema.superRefine((val, ctx) => {
     }
   }
 
-  // event_datetime must include a timezone offset / Z suffix.
+  // event_datetime must be a full ISO-8601 string with timezone that
+  // represents a real calendar instant. Lenient `new Date(raw)`
+  // normalizes impossible dates (`2026-02-30T12:00:00Z` → March 2) and
+  // truly garbage strings, both of which would silently mutate or
+  // clear the stored event time in the PATCH path.
   if (typeof val.event_datetime === "string" && val.event_datetime) {
     if (!hasTimezone(val.event_datetime)) {
       ctx.addIssue({
@@ -69,15 +73,28 @@ const EventPatchBodySchema = EventPatchSchema.superRefine((val, ctx) => {
         path: ["event_datetime"],
         message: "event_datetime must include timezone information",
       });
+    } else if (!isValidIsoDatetimeWithTz(val.event_datetime)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["event_datetime"],
+        message: "event_datetime must be a valid ISO-8601 datetime",
+      });
     }
   }
   if (Array.isArray(val.event_datetimes)) {
     val.event_datetimes.forEach((v, i) => {
-      if (v && !hasTimezone(v)) {
+      if (!v) return;
+      if (!hasTimezone(v)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["event_datetimes", i],
           message: `event_datetimes[${i}] must include timezone information`,
+        });
+      } else if (!isValidIsoDatetimeWithTz(v)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["event_datetimes", i],
+          message: `event_datetimes[${i}] must be a valid ISO-8601 datetime`,
         });
       }
     });
@@ -86,6 +103,39 @@ const EventPatchBodySchema = EventPatchSchema.superRefine((val, ctx) => {
 
 function hasTimezone(iso: string): boolean {
   return /[Zz]|[+-]\d\d:\d\d$/.test(iso);
+}
+
+const ISO_DATETIME_WITH_TZ_STRICT =
+  /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
+
+/**
+ * Strict ISO-8601 datetime validator shared by event_datetime and
+ * event_datetimes. Rejects time-field overflow (24:00, :60) and
+ * calendar-impossible dates (`2026-02-30`, `2026-02-29` in a non-leap
+ * year) regardless of the timezone offset — calendar validity is
+ * timezone-independent.
+ */
+function isValidIsoDatetimeWithTz(raw: string): boolean {
+  const match = ISO_DATETIME_WITH_TZ_STRICT.exec(raw);
+  if (!match) return false;
+  const [, yStr, moStr, dStr, hStr, miStr, sStr] = match;
+  const y = Number.parseInt(yStr, 10);
+  const mo = Number.parseInt(moStr, 10);
+  const d = Number.parseInt(dStr, 10);
+  const h = Number.parseInt(hStr, 10);
+  const mi = Number.parseInt(miStr, 10);
+  const s = sStr === undefined ? 0 : Number.parseInt(sStr, 10);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+  if (h > 23 || mi > 59 || s > 59) return false;
+  const check = new Date(Date.UTC(y, mo - 1, d));
+  if (
+    check.getUTCFullYear() !== y ||
+    check.getUTCMonth() + 1 !== mo ||
+    check.getUTCDate() !== d
+  ) {
+    return false;
+  }
+  return !Number.isNaN(new Date(raw).getTime());
 }
 
 type EventPatchBody = z.infer<typeof EventPatchBodySchema>;
