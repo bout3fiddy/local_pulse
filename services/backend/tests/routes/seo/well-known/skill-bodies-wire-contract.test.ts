@@ -83,6 +83,18 @@ describe("SEARCH skill body", () => {
     expect(search).not.toMatch(/replay.*Mcp-Session-Id/i);
   });
 
+  test("calls out the read/write datetime-shape asymmetry with a pointer to the write form", () => {
+    // Regression: an external agent round-tripping a search result needs
+    // to know the read shape (`event_datetime` / `event_datetimes` flat)
+    // is not the write shape (`event_datetime_ranges: [{start, stop?}]`).
+    expect(search).toMatch(/Datetime shape/i);
+    expect(search).toContain("event_datetime_ranges");
+    expect(search).toContain("{start, stop?}");
+    expect(search).toContain("/.well-known/localpulse/event-schema.json");
+    // Must not claim the shapes are the same.
+    expect(search).not.toMatch(/read.*write.*same/i);
+  });
+
   test("pins limits + enum to the SearchEventsArgsSchema source of truth", () => {
     // Probe boundaries to pin the schema — if `SEARCH_LIMIT`/`SEARCH_CURSOR`/
     // `SEARCH_TIME_INTENT_VALUES` drift, these parses change behavior and
