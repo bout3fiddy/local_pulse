@@ -61,9 +61,13 @@ COPY services/public-runtime/package.json ./services/public-runtime/
 COPY packages/lp-cli/package.json ./packages/lp-cli/
 RUN bun install --frozen-lockfile
 
-# Source for the contracts package + backend (frontend + CLI not needed at runtime).
+# Source for the contracts package + backend.
+# CLI source is mostly not needed at runtime — except `packages/lp-cli/src/docs/`,
+# which the backend's agent-discovery manifest + skill-content imports for
+# `CLI_VERSION` (and which transitively pulls re-export shims to api-contracts).
 COPY libs/api-contracts/ ./libs/api-contracts/
 COPY services/backend/ ./services/backend/
+COPY packages/lp-cli/src/docs/ ./packages/lp-cli/src/docs/
 
 # Pre-bake the ONNX embedding model so the first search query doesn't
 # cold-boot HuggingFace downloads from Railway's network. Mirrors the
