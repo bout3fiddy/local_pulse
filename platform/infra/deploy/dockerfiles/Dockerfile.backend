@@ -59,7 +59,43 @@ COPY libs/api-contracts/package.json ./libs/api-contracts/
 COPY services/backend/package.json ./services/backend/
 COPY services/public-runtime/package.json ./services/public-runtime/
 COPY packages/lp-cli/package.json ./packages/lp-cli/
-RUN bun install --frozen-lockfile
+# --production skips devDependencies (typescript, @types/*, @playwright/test,
+# vite toolchain) which are not imported by any runtime source. Do NOT apply
+# this flag to the ui_builder stage — Vite + vite-plugin-solid are declared
+# as devDependencies and are required to build the SPA.
+RUN bun install --production --frozen-lockfile
+
+# Prune dead artifacts from the bun content store. Bun's hoisted
+# node_modules/<pkg> entries are symlinks into node_modules/.bun/ where the
+# real bytes live; find traverses .bun/ (real dir) but skips the hoisted
+# symlinks, so one pass prunes the right copy.
+#
+# Safe because:
+#   - @xenova/transformers selects onnxruntime-node when process.release.name
+#     === 'node' (see node_modules/.bun/@xenova+transformers@*/…/backends/onnx.js),
+#     so the onnxruntime-web branch and ort-wasm*.wasm are never executed.
+#   - Railway runs linux/amd64 only; darwin + win32 native binaries are dead.
+#
+# NOTE: we do NOT rm -rf the onnxruntime-web package directory — Bun
+# eagerly resolves (not loads) every declared dep when it boots the
+# transformers entrypoint, and a missing symlink target causes the
+# bake step to fail with ENOENT. Instead we strip the WASM/JS binary
+# payloads inside, leaving the package.json stub intact.
+RUN set -eux; \
+    # WASM/browser-side bundles inside onnxruntime-web (the 63 MB dist dir)
+    find node_modules -path '*onnxruntime-web/dist/ort-wasm*.wasm' -delete; \
+    find node_modules -path '*onnxruntime-web/dist/ort-*.wasm'     -delete; \
+    find node_modules -path '*onnxruntime-web/dist/*.js.map'       -delete; \
+    # WASM fallbacks inside @xenova/transformers/dist/
+    find node_modules -path '*@xenova/transformers/dist/ort-wasm*.wasm' -delete; \
+    find node_modules -path '*@xenova/transformers/dist/*.map'          -delete; \
+    # Cross-platform native binaries Railway never runs (linux-amd64 only)
+    find node_modules -path '*onnxruntime-node/bin/napi-v3/darwin' -prune -exec rm -rf {} +; \
+    find node_modules -path '*onnxruntime-node/bin/napi-v3/win32'  -prune -exec rm -rf {} +; \
+    find node_modules -type d \
+      \( -name '*darwin-x64*' -o -name '*darwin-arm64*' \
+      -o -name '*win32-x64*' -o -name '*win32-ia32*' \) \
+      -prune -exec rm -rf {} +
 
 # Source for the contracts package + backend.
 # CLI source is mostly not needed at runtime — except `packages/lp-cli/src/docs/`,
@@ -82,8 +118,13 @@ RUN mkdir -p /app/.cache/huggingface \
 
 # ============================================================================
 # STAGE 3: Runtime (slim)
+#
+# debian:bookworm-slim (~75 MB) + Bun binary + sharp's runtime libs, instead
+# of the full oven/bun:1.3.5-debian image (~340 MB). Bun is mostly-statically
+# linked but still needs glibc; bookworm-slim ships glibc 2.36 which is well
+# above Bun's minimum.
 # ============================================================================
-FROM ${BUN_IMAGE}
+FROM debian:bookworm-slim
 
 ENV NODE_ENV=production \
     EMBEDDING_MODEL_DIR=/app/.cache/huggingface \
@@ -93,14 +134,43 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
+# ca-certificates: runtime TLS to Sentry / R2 / optional HuggingFace.
+# libstdc++6 + libgomp1: sharp's native runtime deps
+#   (sharp 0.33 bundles libvips statically, so no libvips42 needed).
 # `ffmpeg` powers the draft-media video preview frame extraction
-# (services/drafts/media-preview.ts).
+# (services/drafts/media-preview.ts) and full-video transcoding in
+# services/shared/video-transcoder.ts (libx264 + native AAC).
+#
+# apt ffmpeg on Debian pulls ~220 MB of codec libs. John Van Sickle's
+# static linux-amd64 build includes libx264/libx265/libvpx/etc. in a
+# single self-contained binary (ffmpeg + ffprobe ~150 MB total) — no
+# shared-lib dependencies, no dev headers.
+#
+# Tarball URL is rolling ("-release-"); we pin via sha256. If upstream
+# publishes a new release, the build fails loudly on the checksum line
+# and we update FFMPEG_SHA256 in the same commit that bumps versions.
 USER root
-# oven/bun:1.3.5-debian already ships a `bun` user at UID 1000; reuse it
-# instead of creating a second `appuser` and colliding on the UID.
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ffmpeg \
-    && rm -rf /var/lib/apt/lists/*
+ARG FFMPEG_URL=https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz
+ARG FFMPEG_SHA256=abda8d77ce8309141f83ab8edf0596834087c52467f6badf376a6a2a4c87cf67
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ca-certificates libstdc++6 libgomp1 xz-utils curl \
+ && curl -fsSL "${FFMPEG_URL}" -o /tmp/ffmpeg.tar.xz \
+ && echo "${FFMPEG_SHA256}  /tmp/ffmpeg.tar.xz" | sha256sum -c - \
+ && mkdir -p /tmp/ffmpeg \
+ && tar -xJf /tmp/ffmpeg.tar.xz -C /tmp/ffmpeg --strip-components=1 \
+ && install -m 0755 /tmp/ffmpeg/ffmpeg  /usr/local/bin/ffmpeg \
+ && install -m 0755 /tmp/ffmpeg/ffprobe /usr/local/bin/ffprobe \
+ && rm -rf /tmp/ffmpeg /tmp/ffmpeg.tar.xz \
+ && apt-get purge -y --auto-remove xz-utils curl \
+ && rm -rf /var/lib/apt/lists/*
+
+# Bun is not installed in bookworm-slim — copy just the binary from the
+# image we use for the builder stages. Then create the `bun` user at
+# UID 1000 so chown'd files from the builders land on a consistent user.
+COPY --from=ui_builder /usr/local/bin/bun /usr/local/bin/bun
+RUN groupadd --gid 1000 bun \
+ && useradd --uid 1000 --gid 1000 --home-dir /app --shell /usr/sbin/nologin bun
 
 COPY --from=backend_builder /app/package.json /app/bun.lock /app/bunfig.toml ./
 COPY --from=backend_builder /app/node_modules ./node_modules
