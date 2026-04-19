@@ -1170,6 +1170,69 @@ describe("auditEventDraftData", () => {
     ).toBe(false);
   });
 
+  // Regression: after scoping to bill entities, a musician with a description
+  // but zero links previously slipped past — `!hasAnyLink` skipped it here,
+  // and `auditUnderlinkedEntities` only fires when both description AND links
+  // are missing. So a musical event could publish with a musician-entity
+  // that had no music-platform link at all. Music-link coverage now also
+  // flags bill entities with no links (provided they have a description, so
+  // the combined `auditUnderlinkedEntities` finding doesn't already cover it).
+  it("flags a bill entity with description but no links when the event is musical", () => {
+    const result = auditEventDraftData(payloadWith({
+      performers: ["Omar Souleyman"],
+      embed_urls: [
+        { url: "https://open.spotify.com/artist/abc", platform: "spotify" },
+      ],
+      entities: [
+        {
+          name: "Omar Souleyman",
+          entity_type: "artist",
+          event_role: "headliner",
+          description: "Syrian dabke musician.",
+          links: [],
+        },
+      ],
+    }));
+    const hit = result.findings.find(
+      (f) =>
+        f.field === "entities[0].links" &&
+        /musicians need a Spotify, SoundCloud, or YouTube link/.test(f.message),
+    );
+    expect(hit).toBeDefined();
+  });
+
+  it("does not double-flag when a bill entity has no description and no links", () => {
+    // `auditUnderlinkedEntities` owns this case with a combined
+    // `entities[i]` finding; `auditEntityMusicLinkCoverage` stays silent so
+    // we don't pile a second finding on the same entity row.
+    const result = auditEventDraftData(payloadWith({
+      performers: ["Omar Souleyman"],
+      embed_urls: [
+        { url: "https://open.spotify.com/artist/abc", platform: "spotify" },
+      ],
+      entities: [
+        {
+          name: "Omar Souleyman",
+          entity_type: "artist",
+          event_role: "headliner",
+          description: null,
+          links: [],
+        },
+      ],
+    }));
+    const musicLinkHits = result.findings.filter(
+      (f) =>
+        f.field === "entities[0].links" &&
+        /Spotify, SoundCloud, or YouTube/.test(f.message),
+    );
+    expect(musicLinkHits).toHaveLength(0);
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities[0]" && /no links and no description/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
   it("does not run the music-link check when performers is empty", () => {
     // Without a `performers[]` bill to match against, we cannot structurally
     // identify musician entities; skip the check rather than fire on every

@@ -796,9 +796,7 @@ function auditEntityMusicLinkCoverage(data: EventDraftData): AuditFinding[] {
   if (entities.length === 0) return [];
   // Use the event-level embed as the signal that this is a music event.
   // If the event has a music-platform embed, each entity **on the bill**
-  // should also carry one of spotify/soundcloud/youtube in their links.
-  // Entities without any links at all are already flagged by
-  // `auditUnderlinkedEntities`; skip them here so we don't double-flag.
+  // should carry one of spotify/soundcloud/youtube in their links.
   const embeds = data.embed_urls ?? [];
   const eventIsMusical = embeds.some((embed) => MUSIC_PLATFORMS.has(embed.platform));
   if (!eventIsMusical) return [];
@@ -819,12 +817,21 @@ function auditEntityMusicLinkCoverage(data: EventDraftData): AuditFinding[] {
   for (const [index, entity] of entities.entries()) {
     if (!billNames.has(entity.name.trim().toLowerCase())) continue;
     const hasAnyLink = (entity.links?.length ?? 0) > 0;
-    if (!hasAnyLink) continue;
-    if (entityHasMusicPlatformLink(entity)) continue;
+    const hasNoDescription = !entity.description?.trim();
+    // `auditUnderlinkedEntities` already emits a single combined finding at
+    // `entities[${index}]` when BOTH description and links are empty — skip
+    // that case here so we don't pile a second finding at the same field.
+    // A musician with a description but no links, however, escapes that
+    // combined finding and must be flagged with the stronger music-platform
+    // guidance (not just the generic "add any link" from `auditSingleEntity`).
+    if (!hasAnyLink && hasNoDescription) continue;
+    if (hasAnyLink && entityHasMusicPlatformLink(entity)) continue;
     findings.push(
       finding(
         `entities[${index}].links`,
-        `entities[${index}] ('${entity.name}') has links but none point to Spotify, SoundCloud, or YouTube.`,
+        hasAnyLink
+          ? `entities[${index}] ('${entity.name}') has links but none point to Spotify, SoundCloud, or YouTube.`
+          : `entities[${index}] ('${entity.name}') is on the bill but has no links — musicians need a Spotify, SoundCloud, or YouTube link.`,
         `Add a music-platform link for ${entity.name}. Priority: Spotify artist page, then SoundCloud, then YouTube. Event pages render a weaker card when a musician-entity has no music link. See \`localpulse drafts guide --section embeds\`.`,
       ),
     );
