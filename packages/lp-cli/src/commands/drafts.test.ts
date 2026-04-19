@@ -4,7 +4,11 @@ import type { EventDraftData } from "@localpulse/api-contracts";
 
 import type { AuditFinding } from "../lib/event-draft-audit";
 
-import { buildEditAuditSummary, splitDraftSetFields } from "./drafts";
+import {
+  buildEditAuditSummary,
+  filterKnownEventDataKeys,
+  splitDraftSetFields,
+} from "./drafts";
 
 describe("splitDraftSetFields", () => {
   it("routes top-level draft fields", () => {
@@ -86,5 +90,73 @@ describe("buildEditAuditSummary", () => {
       pass: true,
       findings: [],
     });
+  });
+});
+
+describe("filterKnownEventDataKeys", () => {
+  // Regression: `drafts edit` used to spread the stored `draft.event_data`
+  // directly into the PATCH body. The backend serializer passes stored
+  // event_data through as-is on reads, so legacy drafts can carry fields
+  // that aren't in the current `.strict()` schema — merging them back
+  // produced a 422 even on a simple `--set title=...` edit. The filter
+  // drops unknown keys so only schema-recognised fields survive.
+  it("drops keys that are not in EventDraftDataSchema", () => {
+    const result = filterKnownEventDataKeys({
+      title: "Real event",
+      venue_name: "Real venue",
+      legacy_tier_pricing: [{ tier: "GA", price_eur: 18 }],
+      some_removed_field: "gone",
+    });
+    expect(result).toEqual({
+      title: "Real event",
+      venue_name: "Real venue",
+    });
+  });
+
+  it("preserves every schema-known key (including nulls/empty arrays)", () => {
+    const result = filterKnownEventDataKeys({
+      title: "T",
+      venue_name: "V",
+      venue_city: null,
+      event_type: null,
+      tags: [],
+      performers: [],
+      description: null,
+      description_paragraphs: [],
+      event_datetime_ranges: [],
+      lineup_text: null,
+      pricing: null,
+      ticketing_url: null,
+      embed_urls: [],
+      entities: [],
+      is_cancelled: false,
+      is_sold_out: false,
+      is_postponed: false,
+    });
+    expect(Object.keys(result).sort()).toEqual(
+      [
+        "description",
+        "description_paragraphs",
+        "embed_urls",
+        "entities",
+        "event_datetime_ranges",
+        "event_type",
+        "is_cancelled",
+        "is_postponed",
+        "is_sold_out",
+        "lineup_text",
+        "performers",
+        "pricing",
+        "tags",
+        "ticketing_url",
+        "title",
+        "venue_city",
+        "venue_name",
+      ],
+    );
+  });
+
+  it("returns an empty object when input is empty", () => {
+    expect(filterKnownEventDataKeys({})).toEqual({});
   });
 });

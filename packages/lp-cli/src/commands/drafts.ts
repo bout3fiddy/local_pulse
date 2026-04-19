@@ -50,6 +50,28 @@ export function buildEditAuditSummary(
   return buildAuditSummary({ skipped: mergedEventData == null, findings });
 }
 
+/**
+ * Strip keys that `EventDraftDataSchema` doesn't recognise from a stored
+ * `event_data` blob before we merge in user overrides and PATCH it back.
+ *
+ * The backend serializer explicitly passes stored `event_data` through
+ * as-is on reads (see `serializeDraftBase`), so a draft written under an
+ * older schema can carry legacy fields. `EventDraftDataSchema` is
+ * `.strict()`, so spreading those legacy keys into the PATCH body and
+ * sending them would trip strict validation and 422 even on a simple
+ * `--set title=...` edit. Dropping unknown keys client-side keeps the
+ * PATCH accepted and loses only fields the current schema doesn't model.
+ */
+export function filterKnownEventDataKeys(
+  raw: Record<string, unknown>,
+): Record<string, unknown> {
+  const known: Record<string, unknown> = {};
+  for (const key of Object.keys(EventDraftDataSchema.shape)) {
+    if (key in raw) known[key] = raw[key];
+  }
+  return known;
+}
+
 const VALID_DRAFT_STATUSES: ReadonlySet<string> = new Set<DraftStatus>(DRAFT_STATUSES);
 
 function countByStatus(drafts: DraftListItem[]): Record<DraftStatus, number> {
@@ -376,7 +398,8 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
 
   if (Object.keys(eventDataOverrides).length > 0) {
     const draft = await fetchDraft(apiUrl, token, draftId);
-    const current = (draft.event_data ?? {}) as Record<string, unknown>;
+    const raw = (draft.event_data ?? {}) as Record<string, unknown>;
+    const current = filterKnownEventDataKeys(raw);
     const merged = { ...current, ...eventDataOverrides };
     body.event_data = merged;
     // If the merge is still schema-invalid, the backend PATCH will reject it;
