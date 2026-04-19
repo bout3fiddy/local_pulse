@@ -179,12 +179,15 @@ body {
   }
 }
 
-/* Mobile section text tabs */
+/* Mobile section text tabs — horizontal scroll only. `overflow-x: auto`
+   implicitly promotes `overflow-y` to non-visible per spec; pin it to
+   `hidden` so long content never gains a vertical scroll axis. */
 .mcp-flat .mcp-mobile-section-tabs {
   display: flex;
   gap: 16px;
   border-bottom: 1px solid var(--color-border);
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 
@@ -217,12 +220,22 @@ body {
   border-bottom-color: var(--color-action-primary);
 }
 
-/* Mobile doc type selector + section chips */
+/* Mobile doc type selector + section chips — sticky so the tabs stay
+   in view while scrolling through long sections. */
 .mcp-flat .mcp-mobile-doc-selector {
   display: flex;
   flex-direction: column;
   gap: 8px;
   margin-top: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--color-background);
+  padding: 8px 0 4px;
+  margin-left: -16px;
+  margin-right: -16px;
+  padding-left: 16px;
+  padding-right: 16px;
 }
 
 .mcp-flat .mcp-mobile-doc-tabs {
@@ -250,7 +263,8 @@ body {
 
 /* Custom chip CSS removed — using text underline tabs on mobile */
 
-/* Prev / Next buttons */
+/* Prev / Next buttons — label truncates with ellipsis on narrow
+   viewports so the second button never overflows the row. */
 .mcp-flat .mcp-prev-next-btn {
   display: inline-flex;
   align-items: center;
@@ -265,10 +279,19 @@ body {
   border-radius: var(--radius-sm);
   cursor: pointer;
   transition: background 150ms ease;
+  min-width: 0;
+  max-width: clamp(8rem, 42vw, 18rem);
 }
 
 .mcp-flat .mcp-prev-next-btn:hover {
   background: var(--color-action-primary-06);
+}
+
+.mcp-flat .mcp-prev-next-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 /* Desktop: hide mobile-only elements */

@@ -8,7 +8,17 @@
  * useful, publishable event page.
  */
 
-import type { EventDraftData, EventEntityDraft } from "@localpulse/api-contracts";
+import {
+  detectEmbedPlatform,
+  EMBED_PLATFORMS,
+  type EventDraftData,
+  type EventEntityDraft,
+} from "@localpulse/api-contracts";
+
+// Every `EmbedPlatform` is a music platform today — the enum exists purely to
+// constrain `embed_urls[].platform`. Derive the set instead of restating the
+// members so adding a fourth platform flows through automatically.
+const MUSIC_PLATFORMS = new Set(EMBED_PLATFORMS);
 
 export type AuditFinding = {
   field: string;
@@ -51,6 +61,8 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditLineupPresence(data),
     ...auditMultipleEmbeds(data),
     ...auditHeadlinerEntityCoverage(data),
+    ...auditPerformersWithoutEntities(data),
+    ...auditEntityMusicLinkCoverage(data),
   ];
   return { pass: findings.length === 0, findings };
 }
@@ -616,7 +628,7 @@ function auditEmbedPresence(data: EventDraftData): AuditFinding[] {
       finding(
         "embed_urls",
         "No Spotify / SoundCloud / YouTube embeds.",
-        "For music events, add at least one headliner embed (prefer Spotify artist page or top track; then SoundCloud; then YouTube). Dismiss this warning for non-music events (talks, markets, screenings). See `localpulse drafts guide --section embeds`.",
+        "For any event with a musician on the bill, add exactly one headliner embed. Priority order: Spotify (default — artist page), then SoundCloud (DJ/club acts or when Spotify has nothing), then YouTube (last resort). Dismiss this warning for non-music events (talks, markets, screenings). See `localpulse drafts guide --section embeds`.",
       ),
     ];
   }
@@ -749,6 +761,59 @@ function auditDescriptionParagraphSemanticOverlap(data: EventDraftData): AuditFi
         ),
       );
     }
+  }
+  return findings;
+}
+
+function entityHasMusicPlatformLink(entity: EventEntityDraft): boolean {
+  for (const link of entity.links ?? []) {
+    const platform = detectEmbedPlatform(link.url);
+    if (platform && MUSIC_PLATFORMS.has(platform)) return true;
+  }
+  return false;
+}
+
+function auditPerformersWithoutEntities(data: EventDraftData): AuditFinding[] {
+  const performers = (data.performers ?? []).map((p) => p.trim()).filter(Boolean);
+  const entities = data.entities ?? [];
+  // `auditLineup` already fires when both performers and entities are empty,
+  // and `auditHeadlinerEntityCoverage` fires only when embed_urls is set.
+  // This fills the gap: performers exist, no entities at all, regardless of
+  // whether an embed is present.
+  if (performers.length === 0 || entities.length > 0) return [];
+  const headliner = performers[0] ?? "the headliner";
+  return [
+    finding(
+      "entities",
+      `Draft has ${performers.length} performer${performers.length === 1 ? "" : "s"} and zero entities — the People & Places section will render empty.`,
+      `Promote at least "${headliner}" to an entity with a canonical link (Spotify → SoundCloud → YouTube for musicians; Instagram / official site otherwise). \`performers\` is a roster, \`entities\` is the discoverable, linkable surface. See \`localpulse drafts guide --section entities\`.`,
+    ),
+  ];
+}
+
+function auditEntityMusicLinkCoverage(data: EventDraftData): AuditFinding[] {
+  const entities = data.entities ?? [];
+  if (entities.length === 0) return [];
+  // Use the event-level embed as the signal that this is a music event.
+  // If the event has a music-platform embed, each entity on the bill should
+  // also carry one of spotify/soundcloud/youtube in their links. Entities
+  // without any links at all are already flagged by
+  // `auditUnderlinkedEntities`; skip them here so we don't double-flag.
+  const embeds = data.embed_urls ?? [];
+  const eventIsMusical = embeds.some((embed) => MUSIC_PLATFORMS.has(embed.platform));
+  if (!eventIsMusical) return [];
+  const findings: AuditFinding[] = [];
+  for (const [index, entity] of entities.entries()) {
+    const hasAnyLink = (entity.links?.length ?? 0) > 0;
+    if (!hasAnyLink) continue;
+    if (entityHasMusicPlatformLink(entity)) continue;
+    findings.push(
+      finding(
+        `entities[${index}].links`,
+        `entities[${index}] ('${entity.name}') has links but none point to Spotify, SoundCloud, or YouTube.`,
+        `Add a music-platform link for ${entity.name}. Priority: Spotify artist page, then SoundCloud, then YouTube. Event pages render a weaker card when a musician-entity has no music link. See \`localpulse drafts guide --section embeds\`.`,
+      ),
+    );
   }
   return findings;
 }

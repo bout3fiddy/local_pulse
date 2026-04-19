@@ -2,42 +2,34 @@
  * MCP documentation body rendered inside the `/dev` page main column.
  * Consumers: `../DevDocs.tsx` (renders this when the MCP tab is active).
  *
- * Section gating: only the currently active section mounts so shiki does
- * not re-highlight unrelated snippets when the user jumps between nav items.
+ * Sections are organized under Divio's four documentation quadrants:
+ * Tutorial, How-to, Reference, Explanation. Section gating: only the
+ * currently active section mounts so shiki does not re-highlight unrelated
+ * snippets when the user jumps between nav items.
  */
 
-import {
-  createMemo,
-  For,
-  Show,
-  type Accessor,
-} from "solid-js";
-import {
-  Callout,
-  CalloutContent,
-} from "@/design-system/primitives/Callout";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/design-system/primitives/Tabs";
+import { For, Show, type Accessor } from "solid-js";
 import {
   ERROR_POINTS,
-  FAQ_ACCORDION_ITEMS,
+  EXPLAIN_CLIENTS,
+  EXPLAIN_READONLY_BODY,
+  EXPLAIN_SCOPE_BODY,
+  HOWTO_RECIPES,
   LIMIT_ROWS,
-  OVERVIEW_USAGE_EXAMPLES,
-  QUICKSTART_SNIPPETS,
   STARTUP_CHECKLIST_POINTS,
   TOOL_DOCS,
-  WORKFLOW_SNIPPETS,
+  TRANSPORT_FACTS,
+  TUTORIAL_FIRST_SEARCH_STEPS,
 } from "@/content/devdocs/mcpContent";
-import type { NavItem, NavSectionId, SnippetKey } from "@/content/devdocs/types";
+import type { NavItem, NavSectionId } from "@/content/devdocs/types";
 import {
   asYamlList,
   CodeSnippet,
+  HowToSection,
   inlineCodeFromTicks,
+  ResponseBlock,
   SectionTitleRow,
+  TutorialStep,
 } from "../DevDocsPrimitives";
 import type { McpDeploymentInfo } from "./mcpDeploymentTypes";
 
@@ -46,232 +38,238 @@ type McpDocSectionsProps = {
   setActiveSection: (id: NavSectionId) => void;
   prevSection: Accessor<NavItem | null>;
   nextSection: Accessor<NavItem | null>;
-  activeSnippet: Accessor<SnippetKey>;
-  setActiveSnippet: (key: SnippetKey) => void;
   deployment: Accessor<McpDeploymentInfo>;
   serverUrl: Accessor<string>;
   envExample: Accessor<string>;
   runWithoutScrollJump: (action: () => void) => void;
 };
 
-export const McpDocSections = (props: McpDocSectionsProps) => {
-  const toolLimits = createMemo(() => {
-    const map = new Map<string, string[]>();
-    for (const row of LIMIT_ROWS) {
-      const toolName = row.parameter.split(".").slice(0, -1).join(".");
-      const existing = map.get(toolName) ?? [];
-      existing.push(`${row.parameter.split(".").pop()}: ${row.bound}`);
-      map.set(toolName, existing);
-    }
-    return map;
-  });
-
-  return (
-    <>
-      <Show when={props.activeSection() === "overview"}>
-      <section id="overview">
-        <SectionTitleRow title="Overview" prevSection={props.prevSection()} nextSection={props.nextSection()} onNavigate={props.setActiveSection} />
+export const McpDocSections = (props: McpDocSectionsProps) => (
+  <>
+    {/* ========================================================= Tutorial */}
+    <Show when={props.activeSection() === "mcp-tutorial-first-search"}>
+      <section id="mcp-tutorial-first-search">
+        <SectionTitleRow
+          title="Your first MCP search"
+          prevSection={props.prevSection()}
+          nextSection={props.nextSection()}
+          onNavigate={props.setActiveSection}
+        />
         <p class="mcp-body">
-          Local Pulse MCP exposes read-only event discovery
-          through JSON-RPC on Streamable HTTP.
+          A short, linear walk-through from zero config to a working search.
+          No auth, no curl — any MCP-capable client works.
         </p>
         <div class="mcp-section-surface space-y-4">
-          <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
-            <li>
-              {inlineCodeFromTicks(
-                "JSON-RPC over Streamable HTTP at `/mcp`. Public, read-only, no auth required.",
+          <ol class="mcp-tutorial-list">
+            <For each={TUTORIAL_FIRST_SEARCH_STEPS}>
+              {(step, index) => (
+                <TutorialStep index={index() + 1} title={step.title}>
+                  <p class="mcp-body">{inlineCodeFromTicks(step.body)}</p>
+                  <Show when={step.code}>
+                    {(code) => (
+                      <CodeSnippet
+                        code={code()}
+                        label={step.title}
+                        lang={step.code!.trim().startsWith("{") ? "json" : "bash"}
+                        runWithoutScrollJump={props.runWithoutScrollJump}
+                      />
+                    )}
+                  </Show>
+                  <Show when={step.verify}>
+                    {(verify) => (
+                      <p class="mcp-body text-muted-foreground text-sm">
+                        <strong>Verify:</strong> {inlineCodeFromTicks(verify())}
+                      </p>
+                    )}
+                  </Show>
+                </TutorialStep>
               )}
-            </li>
-            <li>
-              {inlineCodeFromTicks(
-                "3 tools: `localpulse.search.events`, `localpulse.events.get_summary`, `localpulse.events.get_detail`",
-              )}
-            </li>
-            <li>
-              {inlineCodeFromTicks(
-                "Event submission uses the `localpulse` CLI. Create a token on this page, then run `localpulse auth login`.",
-              )}
-            </li>
-          </ul>
-          <div class="mcp-stack" style="gap: 12px; margin-top: 8px;">
-            <h3 class="mcp-subsection-title" style="margin-bottom: 0;">Usage examples</h3>
-            <Tabs defaultValue={OVERVIEW_USAGE_EXAMPLES[0]?.heading ?? "search"}>
-              <TabsList class="mcp-quickstart-tabs">
-                <For each={OVERVIEW_USAGE_EXAMPLES}>
-                  {(example) => (
-                    <TabsTrigger
-                      value={example.heading}
-                      class="mcp-quickstart-tab"
-                    >
-                      {example.heading}
-                    </TabsTrigger>
-                  )}
-                </For>
-              </TabsList>
-              <For each={OVERVIEW_USAGE_EXAMPLES}>
-                {(example) => (
-                  <TabsContent value={example.heading}>
-                    <div class="mcp-stack" style="gap: 12px; padding-top: 12px; max-width: 640px;">
-                      <p style="font-size: 14px; color: #5A524A; line-height: 1.5;">{example.purpose}</p>
-                      <div class="mcp-stack" style="gap: 6px;">
-                        <span style="font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: #8A7E74; letter-spacing: 0.04em; text-transform: uppercase;">Prompt to paste into your AI Agent:</span>
-                        <CodeSnippet
-                          code={example.prompt}
-                          label={`${example.heading} prompt`}
-                          lang="text"
-                          runWithoutScrollJump={props.runWithoutScrollJump}
-                        />
-                      </div>
-                      <div class="mcp-stack" style="gap: 6px;">
-                        <span style="font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: #8A7E74; letter-spacing: 0.04em; text-transform: uppercase;">Typical agent flow:</span>
-                        <ol style="list-style: decimal; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #5A524A; line-height: 1.5;">
-                          <For each={example.agentActions}>
-                            {(step) => <li>{inlineCodeFromTicks(step)}</li>}
-                          </For>
-                        </ol>
-                      </div>
-                      <Show when={example.aftermath}>
-                        <p style="font-size: 12px; color: #8A7E74; line-height: 1.5;">{example.aftermath}</p>
-                      </Show>
-                    </div>
-                  </TabsContent>
-                )}
-              </For>
-            </Tabs>
-          </div>
-          <p class="mcp-body text-sm text-muted-foreground">
-            MCP is intentionally unauthenticated and read-only. Token secrets are hashed server-side.
-          </p>
-        </div>
-      </section>
-      </Show>
-
-      <Show when={props.activeSection() === "quickstart"}>
-      <section id="quickstart">
-        <SectionTitleRow title="Quickstart" prevSection={props.prevSection()} nextSection={props.nextSection()} onNavigate={props.setActiveSection} />
-        <p class="mcp-body">Use this order for first-time setup.</p>
-        <div class="mcp-section-surface space-y-5">
-          <Callout variant="default">
-            <CalloutContent class="mcp-callout-content">
-              <p class="mcp-body">
-                MCP read tools are public — no bearer token needed. For authenticated submission via the CLI, see the CLI tab.
-              </p>
-            </CalloutContent>
-          </Callout>
-          <ol class="mcp-quickstart-list mcp-body text-muted-foreground">
-            <li class="mcp-quickstart-item">
-              <span class="mcp-quickstart-step-index" aria-hidden="true">
-                1.
-              </span>
-              <div class="mcp-quickstart-step-content">
-                Set the MCP endpoint to <code>{props.serverUrl()}</code>.
-              </div>
-            </li>
-            <li class="mcp-quickstart-item">
-              <span class="mcp-quickstart-step-index" aria-hidden="true">
-                2.
-              </span>
-              <div class="mcp-quickstart-step-content">
-                Export environment variables (the URL variable is optional if your
-                MCP client config already hardcodes the endpoint).
-                <CodeSnippet
-                  code={props.envExample()}
-                  label="Environment block"
-                  lang="bash"
-                  runWithoutScrollJump={props.runWithoutScrollJump}
-                />
-              </div>
-            </li>
-            <li class="mcp-quickstart-item">
-              <span class="mcp-quickstart-step-index" aria-hidden="true">
-                3.
-              </span>
-              <div class="mcp-quickstart-step-content">
-                {inlineCodeFromTicks(
-                  "Call `initialize` and `tools/list` before invoking tool methods.",
-                )}
-              </div>
-            </li>
-            <li class="mcp-quickstart-item">
-              <span class="mcp-quickstart-step-index" aria-hidden="true">
-                4.
-              </span>
-              <div class="mcp-quickstart-step-content">
-                Read calls are public. Use <code>localpulse publish</code> for authenticated submission. Pass{" "}
-                <code>--json</code> for structured output.
-              </div>
-            </li>
+            </For>
           </ol>
-          <div class="space-y-4 pt-4">
-            <h3 class="mcp-subsection-title">Quickstart command examples</h3>
-            <Tabs
-              class="mt-3"
-              value={props.activeSnippet()}
-              onChange={(value) =>
-                props.runWithoutScrollJump(() =>
-                  props.setActiveSnippet(value as SnippetKey),
-                )
-              }
-            >
-              <TabsList class="mcp-quickstart-tabs">
-                <For each={QUICKSTART_SNIPPETS}>
-                  {(snippet) => (
-                    <TabsTrigger
-                      value={snippet.key}
-                      class="mcp-quickstart-tab"
-                    >
-                      {snippet.label}
-                    </TabsTrigger>
-                  )}
-                </For>
-              </TabsList>
-              <For each={QUICKSTART_SNIPPETS}>
-                {(snippet) => (
-                  <TabsContent value={snippet.key}>
-                    <CodeSnippet
-                      code={snippet.code}
-                      label={snippet.label}
-                      lang="bash"
-                      runWithoutScrollJump={props.runWithoutScrollJump}
-                    />
-                  </TabsContent>
-                )}
-              </For>
-            </Tabs>
-          </div>
         </div>
       </section>
-      </Show>
+    </Show>
 
-      <Show when={props.activeSection() === "tools"}>
-      <section id="tools">
-        <SectionTitleRow title="Tools" prevSection={props.prevSection()} nextSection={props.nextSection()} onNavigate={props.setActiveSection} />
-        <p class="mcp-body">
-          Complete MCP v1 tool catalog.
-        </p>
+    {/* ========================================================= How-to */}
+    <For each={HOWTO_RECIPES}>
+      {(recipe) => (
+        <HowToSection
+          recipe={recipe}
+          activeSection={props.activeSection}
+          prevSection={props.prevSection}
+          nextSection={props.nextSection}
+          setActiveSection={props.setActiveSection}
+          runWithoutScrollJump={props.runWithoutScrollJump}
+        />
+      )}
+    </For>
+
+    {/* ========================================================= Reference */}
+    <Show when={props.activeSection() === "mcp-ref-transport"}>
+      <section id="mcp-ref-transport">
+        <SectionTitleRow
+          title="Transport & endpoint"
+          prevSection={props.prevSection()}
+          nextSection={props.nextSection()}
+          onNavigate={props.setActiveSection}
+        />
+        <div class="mcp-section-surface space-y-4">
+          <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
+            <For each={TRANSPORT_FACTS}>
+              {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+            </For>
+          </ul>
+          <p class="mcp-body text-muted-foreground text-sm">
+            Current endpoint for this page: <code>{props.serverUrl()}</code>.
+          </p>
+          <CodeSnippet
+            code={props.envExample()}
+            label="Environment variables"
+            lang="bash"
+            runWithoutScrollJump={props.runWithoutScrollJump}
+          />
+        </div>
+      </section>
+    </Show>
+
+    <Show when={props.activeSection() === "mcp-ref-tools"}>
+      <section id="mcp-ref-tools">
+        <SectionTitleRow
+          title="Tools"
+          prevSection={props.prevSection()}
+          nextSection={props.nextSection()}
+          onNavigate={props.setActiveSection}
+        />
+        <p class="mcp-body">Complete MCP v1 tool catalog.</p>
         <div class="mcp-stack" style="gap: 24px;">
           <For each={TOOL_DOCS}>
             {(tool) => (
-              <div class="mcp-stack" style="gap: 8px; padding: 16px; background: #FFFAF5; border-radius: 8px; border: 1px solid rgba(31,24,20,0.06);">
-                <div style="display: flex; align-items: baseline; gap: 8px;">
-                  <code style="font-weight: 600; font-size: 14px;">{tool.name}</code>
-                  <span class="text-muted-foreground" style="font-size: 13px;">— {tool.purpose}</span>
+              <div class="mcp-reference-card mcp-stack" style="gap: 10px;">
+                <div class="mcp-reference-card-header">
+                  <code class="mcp-reference-card-name">{tool.name}</code>
+                  <span class="mcp-reference-card-description">
+                    — {tool.purpose}
+                  </span>
                 </div>
                 <CodeSnippet
-                  code={asYamlList([...tool.arguments, '', ...tool.notes.map(n => `# ${n}`)])}
+                  code={asYamlList([
+                    ...tool.arguments,
+                    "",
+                    ...tool.notes.map((n) => `# ${n}`),
+                  ])}
                   label={tool.name}
                   lang="yaml"
                   class="mcp-tool-detail-block"
                   copyable={false}
                   runWithoutScrollJump={props.runWithoutScrollJump}
                 />
-                <Show when={toolLimits().get(tool.name)}>
-                  {(limits) => (
-                    <ul class="mcp-body list-disc pl-5 text-muted-foreground" style="font-size: 13px;">
-                      <For each={limits()}>
-                        {(limit) => <li>{limit}</li>}
-                      </For>
-                    </ul>
+                <ResponseBlock
+                  code={tool.sampleResponse}
+                  label={`${tool.name} response`}
+                  lang="json"
+                  runWithoutScrollJump={props.runWithoutScrollJump}
+                />
+              </div>
+            )}
+          </For>
+        </div>
+      </section>
+    </Show>
+
+    <Show when={props.activeSection() === "mcp-ref-limits"}>
+      <section id="mcp-ref-limits">
+        <SectionTitleRow
+          title="Limits"
+          prevSection={props.prevSection()}
+          nextSection={props.nextSection()}
+          onNavigate={props.setActiveSection}
+        />
+        <div class="mcp-section-surface space-y-4">
+          <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
+            <For each={LIMIT_ROWS}>
+              {(row) => (
+                <li>
+                  <code>{row.parameter}</code> — <strong>{row.bound}</strong>.{" "}
+                  {row.notes}
+                </li>
+              )}
+            </For>
+          </ul>
+        </div>
+      </section>
+    </Show>
+
+    <Show when={props.activeSection() === "mcp-ref-errors"}>
+      <section id="mcp-ref-errors">
+        <SectionTitleRow
+          title="Error codes"
+          prevSection={props.prevSection()}
+          nextSection={props.nextSection()}
+          onNavigate={props.setActiveSection}
+        />
+        <div class="mcp-section-surface space-y-4">
+          <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
+            <For each={ERROR_POINTS}>
+              {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+            </For>
+          </ul>
+          <h3 class="mcp-subsection-title">Common startup issues</h3>
+          <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
+            <For each={STARTUP_CHECKLIST_POINTS}>
+              {(point) => <li>{inlineCodeFromTicks(point)}</li>}
+            </For>
+          </ul>
+        </div>
+      </section>
+    </Show>
+
+    {/* ======================================================= Explanation */}
+    <Show when={props.activeSection() === "mcp-explain-readonly"}>
+      <section id="mcp-explain-readonly">
+        <SectionTitleRow
+          title="Why MCP is read-only"
+          prevSection={props.prevSection()}
+          nextSection={props.nextSection()}
+          onNavigate={props.setActiveSection}
+        />
+        <div class="mcp-section-surface mcp-prose space-y-4">
+          <For each={EXPLAIN_READONLY_BODY}>
+            {(paragraph) => (
+              <p class="mcp-body">{inlineCodeFromTicks(paragraph)}</p>
+            )}
+          </For>
+        </div>
+      </section>
+    </Show>
+
+    <Show when={props.activeSection() === "mcp-explain-clients"}>
+      <section id="mcp-explain-clients">
+        <SectionTitleRow
+          title="Clients & config drop-ins"
+          prevSection={props.prevSection()}
+          nextSection={props.nextSection()}
+          onNavigate={props.setActiveSection}
+        />
+        <div class="mcp-section-surface space-y-5">
+          <p class="mcp-body">
+            Three config snippets for common MCP clients. No tokens — read
+            access is public.
+          </p>
+          <For each={EXPLAIN_CLIENTS}>
+            {(client) => (
+              <div class="mcp-stack" style="gap: 8px;">
+                <h3 class="mcp-subsection-title">{client.name}</h3>
+                <CodeSnippet
+                  code={client.code}
+                  label={`${client.name} config`}
+                  lang={client.format === "json" ? "json" : "text"}
+                  runWithoutScrollJump={props.runWithoutScrollJump}
+                />
+                <Show when={client.notes}>
+                  {(notes) => (
+                    <p class="mcp-body text-muted-foreground text-sm">
+                      {inlineCodeFromTicks(notes())}
+                    </p>
                   )}
                 </Show>
               </div>
@@ -279,82 +277,24 @@ export const McpDocSections = (props: McpDocSectionsProps) => {
           </For>
         </div>
       </section>
-      </Show>
+    </Show>
 
-      <Show when={props.activeSection() === "workflows"}>
-      <section id="workflows">
-        <SectionTitleRow title="Workflow Recipes" prevSection={props.prevSection()} nextSection={props.nextSection()} onNavigate={props.setActiveSection} />
-        <div class="mcp-section-surface space-y-4">
-          <div class="grid gap-5">
-            <For each={WORKFLOW_SNIPPETS}>
-              {(workflow, index) => (
-                <div
-                  class={`mcp-stack ${index() === 0 ? "" : "border-t border-border pt-6"}`}
-                  style="gap: 10px;"
-                >
-                  <h3 class="mcp-subsection-title">{workflow.heading}</h3>
-                  <CodeSnippet
-                    code={workflow.code}
-                    lang="bash"
-                    label={workflow.heading}
-                    runWithoutScrollJump={props.runWithoutScrollJump}
-                  />
-                </div>
-              )}
-            </For>
-          </div>
-          <ul class="list-disc space-y-2 pl-5 mcp-body text-muted-foreground">
-            <li>
-              {inlineCodeFromTicks(
-                "Use read-only MCP tools to gather context, but hand off the actual submission to `localpulse publish`.",
-              )}
-            </li>
-            <li>
-              {inlineCodeFromTicks(
-                "Use `localpulse publish --json` to get structured output with poster IDs and URLs after submission.",
-              )}
-            </li>
-            <li>
-              {inlineCodeFromTicks(
-                "Use `localpulse drafts create` to stage a draft for review without publishing.",
-              )}
-            </li>
-          </ul>
-        </div>
-      </section>
-      </Show>
-
-      <Show when={props.activeSection() === "faq"}>
-      <section id="faq">
-        <SectionTitleRow title="FAQ" prevSection={props.prevSection()} nextSection={props.nextSection()} onNavigate={props.setActiveSection} />
-        <div class="mcp-stack" style="gap: 20px;">
-          <For each={FAQ_ACCORDION_ITEMS}>
-            {(item) => (
-              <div class="mcp-stack" style="gap: 4px;">
-                <h3 class="mcp-faq-heading">{item.question}</h3>
-                <p class="mcp-body text-muted-foreground">{item.answer}</p>
-              </div>
+    <Show when={props.activeSection() === "mcp-explain-scope"}>
+      <section id="mcp-explain-scope">
+        <SectionTitleRow
+          title="Data scope & freshness"
+          prevSection={props.prevSection()}
+          nextSection={props.nextSection()}
+          onNavigate={props.setActiveSection}
+        />
+        <div class="mcp-section-surface mcp-prose space-y-4">
+          <For each={EXPLAIN_SCOPE_BODY}>
+            {(paragraph) => (
+              <p class="mcp-body">{inlineCodeFromTicks(paragraph)}</p>
             )}
           </For>
-          <div class="mcp-stack" style="gap: 4px;">
-            <h3 class="mcp-faq-heading">What do the error codes mean?</h3>
-            <ul class="mcp-body list-disc space-y-1 pl-5 text-muted-foreground">
-              <For each={ERROR_POINTS}>
-                {(point) => <li>{inlineCodeFromTicks(point)}</li>}
-              </For>
-            </ul>
-          </div>
-          <div class="mcp-stack" style="gap: 4px;">
-            <h3 class="mcp-faq-heading">Common startup issues</h3>
-            <ul class="mcp-body list-disc space-y-1 pl-5 text-muted-foreground">
-              <For each={STARTUP_CHECKLIST_POINTS}>
-                {(point) => <li>{inlineCodeFromTicks(point)}</li>}
-              </For>
-            </ul>
-          </div>
         </div>
       </section>
-      </Show>
-    </>
-  );
-};
+    </Show>
+  </>
+);

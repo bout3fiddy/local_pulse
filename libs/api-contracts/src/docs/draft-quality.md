@@ -291,9 +291,18 @@ Write like an informed local, not a marketing department.
 
 Entities render as the **People & Places** section on the event
 page. A draft with performers but no entities leaves that section
-empty, even when you already have a canonical link (an `embed_urls`
-URL, for instance) you could attach. If the headliner has a link,
-promote them to an entity and carry the link there.
+empty — **the most common agent failure mode.** If you have a
+performer and can find any canonical link for them (Spotify,
+SoundCloud, YouTube, Instagram, Bandcamp, official site), promote
+them to an entity and carry the link there. Do not settle for just a
+`performers` string array; `performers` is a roster, `entities` is
+the discoverable, linkable surface.
+
+**Default posture: every named performer on the bill gets an entity
+unless you have actively confirmed no canonical link exists
+anywhere.** The priority order for musician entities mirrors the
+event-level embed rule — start with Spotify, fall back to
+SoundCloud, then YouTube, then any other canonical link.
 
 Entities are structural data, not a place for bios.
 
@@ -332,22 +341,31 @@ to name things.
 ## embeds
 
 `embed_urls` attach one canonical piece of the headliner's sound to
-the event page — nothing else.
+the event page — nothing else. **For any event with a musician on the
+bill, an embed is required.** Missing embeds are the single most
+common gap on agent-produced drafts; treat this as a hard rule, not
+a nice-to-have.
 
 - **Exactly one entry.** The headliner's. Not two, not a list of
   every act on the bill.
 - **No support-act embeds.** Even if they have great canonical
   pages, they do not go here.
 - Platforms: `spotify`, `soundcloud`, `youtube`.
-- **Spotify vs SoundCloud — pick whichever has richer, more recent
-  material.** If the headliner is primarily a Spotify artist (many
-  recent releases, active monthly listeners) use Spotify. If they
-  are more of a SoundCloud artist (club-DJ mixes, regularly
-  updated, SoundCloud is their primary distribution) use
-  SoundCloud. Use YouTube only when neither Spotify nor SoundCloud
-  has a usable canonical page (rare).
+- **Platform priority — in this order:**
+  1. **Spotify** — the default. Use the artist page if the
+     headliner has recent material on Spotify (active monthly
+     listeners, any release in the last ~3 years). Roughly 90% of
+     cases land here.
+  2. **SoundCloud** — use when the headliner is primarily a
+     SoundCloud artist (club-DJ mixes, regularly updated,
+     SoundCloud is their primary distribution) **or** when Spotify
+     has no usable artist page.
+  3. **YouTube** — last resort, only when neither Spotify nor
+     SoundCloud has a usable canonical page. This is genuinely
+     rare; if you are reaching for YouTube, double-check the
+     Spotify search first.
 - **Never both Spotify and SoundCloud for the same artist.** Pick
-  one.
+  one per the priority above.
 - Prefer the artist page over a single track — it renders a richer
   embed and does not go stale.
 - **Do not invent URLs.** If the match for the headliner is
@@ -355,6 +373,20 @@ the event page — nothing else.
 
 Non-music events (talks, philosophy nights, markets, screenings) do
 not need embeds. Dismiss the audit warning when it does not apply.
+
+### Entities get their own music link
+
+The event-level embed is the headliner's canonical sound. **Every
+musician-entity on the bill should additionally carry one of
+`spotify` / `soundcloud` / `youtube` in their `links[]`.** Apply the
+same priority (Spotify, then SoundCloud, then YouTube). This is
+separate from the event-level embed — the event page renders the
+entity's link card on hover/click, and an entity with no music link
+looks dead even when the event-level embed plays fine.
+
+The CLI audit warns when an event has a music-platform `embed_urls`
+entry but one or more entities carry zero music-platform links. Fix
+by adding the link to the entity, not by removing the event embed.
 
 ## performers
 

@@ -1,10 +1,9 @@
 import { render, screen } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { asYamlList, inlineCodeFromTicks, CodeSnippet } from './DevDocsPrimitives';
 import { McpDocSections } from './mcp/McpDocSections';
 import type { McpDeploymentInfo } from './mcp/mcpDeploymentTypes';
-import type { NavSectionId, SnippetKey } from '@/content/devdocs/types';
+import type { NavSectionId } from '@/content/devdocs/types';
 
 vi.mock('@/stores/auth', () => ({
   useAuth: () => ({
@@ -48,6 +47,29 @@ describe('inlineCodeFromTicks', () => {
     const { container } = render(() => inlineCodeFromTicks('no code here'));
     expect(container.querySelectorAll('code').length).toBe(0);
     expect(container.textContent).toBe('no code here');
+  });
+
+  it('renders **bold** as <strong>', () => {
+    const { container } = render(() =>
+      inlineCodeFromTicks('a **draft** is a workspace'),
+    );
+    const strongs = container.querySelectorAll('strong');
+    expect(strongs.length).toBe(1);
+    expect(strongs[0].textContent).toBe('draft');
+    expect(container.textContent).toBe('a draft is a workspace');
+  });
+
+  // Regression: the flat-alternation regex used to consume the inner `code`
+  // first, leaving the outer ** unmatched and visible.
+  it('renders nested `code` inside **bold**', () => {
+    const { container } = render(() =>
+      inlineCodeFromTicks('**bold with `code` inside** trailing'),
+    );
+    const strong = container.querySelector('strong');
+    expect(strong).toBeTruthy();
+    expect(strong?.querySelector('code')?.textContent).toBe('code');
+    expect(container.textContent).toBe('bold with code inside trailing');
+    expect(container.textContent).not.toContain('**');
   });
 });
 
@@ -98,8 +120,9 @@ describe('CodeSnippet', () => {
 });
 
 describe('McpDocSections', () => {
-  const createTestProps = (sectionId: NavSectionId = 'overview') => {
-    const [activeSnippet, setActiveSnippet] = createSignal<SnippetKey>('initialize');
+  const createTestProps = (
+    sectionId: NavSectionId = 'mcp-tutorial-first-search',
+  ) => {
     const deployment: McpDeploymentInfo = {
       environment: 'local',
       label: 'Local',
@@ -111,42 +134,42 @@ describe('McpDocSections', () => {
       setActiveSection: vi.fn(),
       prevSection: () => null,
       nextSection: () => null,
-      activeSnippet,
-      setActiveSnippet,
       deployment: () => deployment,
       serverUrl: () => 'http://localhost:3000/mcp',
       envExample: () => 'export LOCAL_PULSE_MCP_URL="http://localhost:3000/mcp"',
-      transportEnvelopeOpen: () => false,
-      setTransportEnvelopeOpen: vi.fn(),
-      startupChecklistOpen: () => false,
-      setStartupChecklistOpen: vi.fn(),
       runWithoutScrollJump: (action: () => void) => action(),
     };
   };
 
-  it('renders active documentation section', () => {
-    render(() => <McpDocSections {...createTestProps('overview')} />);
-    expect(screen.getByRole('heading', { name: /^overview$/i })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /^quickstart$/i })).not.toBeInTheDocument();
+  it('renders the Tutorial section by default', () => {
+    render(() => <McpDocSections {...createTestProps('mcp-tutorial-first-search')} />);
+    expect(
+      screen.getByRole('heading', { name: /your first mcp search/i }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /^tools$/i })).not.toBeInTheDocument();
   });
 
-  it('renders quickstart section when active', () => {
-    render(() => <McpDocSections {...createTestProps('quickstart')} />);
-    expect(screen.getByRole('heading', { name: /^quickstart$/i })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /^overview$/i })).not.toBeInTheDocument();
-  });
-
-  it('renders tools section when active', () => {
-    render(() => <McpDocSections {...createTestProps('tools')} />);
+  it('renders the Tools reference section when active', () => {
+    render(() => <McpDocSections {...createTestProps('mcp-ref-tools')} />);
     expect(screen.getByRole('heading', { name: /^tools$/i })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /^overview$/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: /your first mcp search/i }),
+    ).not.toBeInTheDocument();
   });
 
-  it('renders active section element with correct id', () => {
-    const { container } = render(() => <McpDocSections {...createTestProps('overview')} />);
-    expect(container.querySelector('#overview')).toBeTruthy();
-    expect(container.querySelector('#quickstart')).toBeFalsy();
-    expect(container.querySelector('#tools')).toBeFalsy();
+  it('renders the Why-read-only explanation section when active', () => {
+    render(() => <McpDocSections {...createTestProps('mcp-explain-readonly')} />);
+    expect(
+      screen.getByRole('heading', { name: /why mcp is read-only/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('only the active section element is mounted in the DOM', () => {
+    const { container } = render(() => (
+      <McpDocSections {...createTestProps('mcp-tutorial-first-search')} />
+    ));
+    expect(container.querySelector('#mcp-tutorial-first-search')).toBeTruthy();
+    expect(container.querySelector('#mcp-ref-tools')).toBeFalsy();
+    expect(container.querySelector('#mcp-explain-readonly')).toBeFalsy();
   });
 });

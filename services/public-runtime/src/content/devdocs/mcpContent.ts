@@ -1,39 +1,55 @@
 /**
  * MCP-specific devdocs copy and data. The CLI side lives in `./cliContent.ts`
- * and is imported from `@localpulse/cli/docs`. Edit MCP text here; edit CLI
- * data in `packages/lp-cli/src/docs/`.
+ * and is imported from `@localpulse/cli/docs`.
+ *
+ * Content is organized under Divio's four documentation quadrants: Tutorial
+ * (learning-oriented), How-to (problem-oriented), Reference (information-
+ * oriented), Explanation (understanding-oriented). See `types.ts` for the
+ * full nav id list.
  */
 
-import { commandsSupportingJson } from "@localpulse/cli/docs";
+import { isNavSectionLink, type HowToRecipe, type NavItem, type QuadrantId } from "./types";
 
-import type { NavItem, SnippetKey } from "./types";
-
-const JSON_COMMAND_LIST = commandsSupportingJson()
-  .filter((c) => c.id !== "root")
-  .map((c) => `\`${c.id.replace(".", " ")}\``)
-  .join(", ");
+// ---------------------------------------------------------------------------
+// Nav — quadrant-grouped
+// ---------------------------------------------------------------------------
 
 export const NAV_ITEMS: NavItem[] = [
-  { id: "overview", label: "Overview" },
-  { id: "quickstart", label: "Quickstart" },
-  { id: "tools", label: "Tools" },
-  { id: "workflows", label: "Recipes" },
-  { id: "faq", label: "FAQ" },
+  { id: "mcp-group-tutorial", label: "Tutorial", quadrant: "tutorial", groupHeader: true },
+  { id: "mcp-tutorial-first-search", label: "Your first MCP search", quadrant: "tutorial" },
+
+  { id: "mcp-group-howto", label: "How-to", quadrant: "how-to", groupHeader: true },
+  { id: "mcp-howto-filters", label: "Search by city and date", quadrant: "how-to" },
+  { id: "mcp-howto-detail", label: "Fetch event detail efficiently", quadrant: "how-to" },
+  { id: "mcp-howto-handoff", label: "Hand off to CLI for submission", quadrant: "how-to" },
+  { id: "mcp-howto-paginate", label: "Paginate past 25 results", quadrant: "how-to" },
+
+  { id: "mcp-group-reference", label: "Reference", quadrant: "reference", groupHeader: true },
+  { id: "mcp-ref-transport", label: "Transport & endpoint", quadrant: "reference" },
+  { id: "mcp-ref-tools", label: "Tools", quadrant: "reference" },
+  { id: "mcp-ref-limits", label: "Limits", quadrant: "reference" },
+  { id: "mcp-ref-errors", label: "Error codes", quadrant: "reference" },
+
+  { id: "mcp-group-explanation", label: "Explanation", quadrant: "explanation", groupHeader: true },
+  { id: "mcp-explain-readonly", label: "Why MCP is read-only", quadrant: "explanation" },
+  { id: "mcp-explain-clients", label: "Clients & config drop-ins", quadrant: "explanation" },
+  { id: "mcp-explain-scope", label: "Data scope & freshness", quadrant: "explanation" },
 ];
+
+/** Flat list of section-link ids in reading order, for scrollspy + prev/next. */
+export const MCP_SECTION_ITEMS: NavItem[] = NAV_ITEMS.filter(isNavSectionLink);
+
+// ---------------------------------------------------------------------------
+// Reference data — tools, limits, errors, transport
+// ---------------------------------------------------------------------------
 
 type ToolDoc = {
   name: string;
   purpose: string;
   arguments: string[];
   notes: string[];
-};
-
-type OverviewUsageExample = {
-  heading: string;
-  purpose: string;
-  prompt: string;
-  agentActions: string[];
-  aftermath: string;
+  /** Trimmed JSON-RPC result payload showing the shape the tool returns. */
+  sampleResponse: string;
 };
 
 export const TOOL_DOCS: ToolDoc[] = [
@@ -49,12 +65,36 @@ export const TOOL_DOCS: ToolDoc[] = [
       "cursor: 0-200",
     ],
     notes: ["If cursor >= max window, results are empty by design."],
+    sampleResponse: `{
+  "events": [
+    {
+      "poster_id": "7b9c2f10-…",
+      "title": "Transient — label night",
+      "venue": "De School",
+      "city": "Amsterdam",
+      "starts_at": "2026-04-26T22:00:00+02:00",
+      "url": "https://localpulse.nl/event/transient-label-night-…"
+    }
+  ],
+  "cursor": 5,
+  "has_more": true
+}`,
   },
   {
     name: "localpulse.events.get_summary",
     purpose: "Returns a compact event summary by poster id.",
     arguments: ["poster_id: required string"],
     notes: ["Returns 404 if the event is not publicly visible."],
+    sampleResponse: `{
+  "poster_id": "7b9c2f10-…",
+  "title": "Transient — label night",
+  "venue": "De School",
+  "city": "Amsterdam",
+  "starts_at": "2026-04-26T22:00:00+02:00",
+  "ends_at": "2026-04-27T06:00:00+02:00",
+  "tags": ["techno", "electro"],
+  "url": "https://localpulse.nl/event/transient-label-night-…"
+}`,
   },
   {
     name: "localpulse.events.get_detail",
@@ -66,100 +106,29 @@ export const TOOL_DOCS: ToolDoc[] = [
     notes: [
       "Use sections to control payload size and only fetch what you need.",
     ],
+    sampleResponse: `{
+  "event": {
+    "poster_id": "7b9c2f10-…",
+    "title": "Transient — label night",
+    "description": "A four-room label night …",
+    "starts_at": "2026-04-26T22:00:00+02:00",
+    "pricing": [{ "tier": "GA", "price_eur": 18 }]
+  },
+  "venue": { "name": "De School", "city": "Amsterdam" },
+  "links": [
+    { "role": "tickets", "url": "https://…" },
+    { "role": "event_page", "url": "https://…" }
+  ]
+}`,
   },
 ];
 
-export const QUICKSTART_SNIPPETS: {
-  key: SnippetKey;
-  label: string;
-  code: string;
-}[] = [
-  {
-    key: "initialize",
-    label: "Initialize",
-    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
-  -H 'content-type: application/json' \\
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'`,
-  },
-  {
-    key: "tools-list",
-    label: "List tools",
-    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
-  -H 'content-type: application/json' \\
-  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'`,
-  },
-  {
-    key: "search",
-    label: "Search (read)",
-    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
-  -H 'content-type: application/json' \\
-  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"localpulse.search.events","arguments":{"query":"music","city":"Amsterdam","limit":5}}}'`,
-  },
-];
-
-export const WORKFLOW_SNIPPETS = [
-  {
-    heading: "Read-only event search",
-    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
-  -H 'content-type: application/json' \\
-  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"localpulse.search.events","arguments":{"query":"music","city":"Amsterdam","limit":5}}}'`,
-  },
-  {
-    heading: "Inspect one event in more detail",
-    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
-  -H 'content-type: application/json' \\
-  -d '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"localpulse.events.get_detail","arguments":{"poster_id":"<poster_id>","sections":["event","venue","links"]}}}'`,
-  },
-  {
-    heading: "Submit an event via the CLI",
-    code: `# 1) Authenticate the CLI once
-localpulse auth login --token "$LP_TOKEN"
-
-# 2) Publish an event from JSON + poster
-localpulse publish event.json poster.jpg
-
-# Or create a draft without publishing
-localpulse drafts create event.json poster.jpg`,
-  },
+export const TRANSPORT_FACTS = [
+  "Endpoint: `https://localpulse.nl/mcp`.",
+  "Transport: JSON-RPC 2.0 over Streamable HTTP.",
+  "Auth: none — reads are public. CLI token only needed for submission.",
+  "Content-type: `application/json` on requests and responses.",
 ] as const;
-
-export const OVERVIEW_USAGE_EXAMPLES: OverviewUsageExample[] = [
-  {
-    heading: "Search events",
-    purpose: "Ask an AI Agent to discover public events for you.",
-    prompt: `Use Local Pulse MCP to find 3 jazz events in Amsterdam this weekend.
-Return a shortlist with title, date/time, venue, and Local Pulse URL.
-Then fetch one deeper detail view per shortlisted event and summarize each in one line.`,
-    agentActions: [
-      "Calls `localpulse.search.events` with `time_intent` + `timezone` to get matching events.",
-      "Uses `poster_id` from results to call `localpulse.events.get_summary` or `localpulse.events.get_detail` for richer context.",
-      "Returns the top candidates with Local Pulse URLs for user follow-up.",
-    ],
-    aftermath: "",
-  },
-  {
-    heading: "Research + submit",
-    purpose:
-      "Ask an AI Agent to use read-only MCP for context gathering, then produce an EventDraftData JSON for CLI submission.",
-    prompt: `Prepare a Local Pulse submission for https://example.com/event.
-Use Local Pulse MCP for read-only discovery of existing events and venues.
-Run web search to collect entity context:
-- Find official event, venue, organizer, ticketing, and artist pages.
-- Find social profiles for key entities and add short factual notes about who they are.
-- Prefer scrapeable canonical URLs (avoid shorteners, login-only pages, or blocked pages).
-
-Then produce:
-- an EventDraftData JSON file with title, venue, datetimes, entities, pricing, tags, and description
-- a \`localpulse publish event.json poster.jpg\` command
-- a short rationale for every supplied field`,
-    agentActions: [
-      "Uses `localpulse.search.events` and `localpulse.events.get_detail` to gather adjacent event context and compare naming, venue, and date patterns.",
-      "Builds an EventDraftData JSON with title, venue, entities (with bios, roles, social links), pricing, tags, and description.",
-      "Returns a ready-to-run `localpulse publish event.json poster.jpg` command instead of attempting any MCP write.",
-    ],
-    aftermath: "MCP stays read-only. Submission goes through the CLI.",
-  },
-];
 
 export const LIMIT_ROWS = [
   {
@@ -193,28 +162,173 @@ export const ERROR_POINTS = [
 ] as const;
 
 export const STARTUP_CHECKLIST_POINTS = [
-  "Missing CLI token: run `localpulse auth login --token ...` or set `LP_TOKEN` before calling `localpulse publish`.",
   "Endpoint mismatch: ensure client `url` points to `https://localpulse.nl/mcp`.",
   "If `initialize` returns `text/html`, your client is pointed at a webpage or retired host; use the production endpoint `https://localpulse.nl/mcp`.",
   "Service unavailable: verify the website runtime is reachable from your client network.",
 ] as const;
 
-export const FAQ_ACCORDION_ITEMS = [
+// ---------------------------------------------------------------------------
+// Tutorial — "Your first MCP search"
+// ---------------------------------------------------------------------------
+
+export type TutorialStepDef = {
+  title: string;
+  body: string;
+  code?: string;
+  verify?: string;
+};
+
+export const TUTORIAL_FIRST_SEARCH_STEPS: TutorialStepDef[] = [
   {
-    id: "faq-submit",
-    question: "Can MCP submit events?",
-    answer:
-      "No. The MCP surface is read-only. Use the `localpulse` CLI for authenticated event submission.",
+    title: "Point your MCP client at the endpoint",
+    body: "Add a single entry to your MCP client config. No tokens, no keys — read access is open.",
+    code: `// Claude Desktop (claude_desktop_config.json)
+{
+  "mcpServers": {
+    "localpulse": { "url": "https://localpulse.nl/mcp" }
+  }
+}`,
+    verify: "Restart your MCP client. Local Pulse should appear in the server list.",
   },
   {
-    id: "faq-config",
-    question: "Can I use this server from Codex config?",
-    answer:
-      "Yes. Configure the read-only MCP endpoint with `url` in your MCP client config, then use the `localpulse` CLI separately when you need authenticated submission.",
+    title: "Ask it to list the tools",
+    body: "Your client calls `tools/list` on startup. You should see three tool names: `localpulse.search.events`, `localpulse.events.get_summary`, and `localpulse.events.get_detail`.",
+    verify: "If you don't see those three names, the endpoint is wrong — double-check step 1.",
   },
   {
-    id: "faq-json",
-    question: "Can I get structured output from the CLI?",
-    answer: `Yes. Pass \`--json\` to any command (${JSON_COMMAND_LIST}) for machine-parseable JSON output.`,
+    title: "Run your first search",
+    body: "Ask your agent: \"Find me 3 techno events in Amsterdam this weekend.\" The agent will call `localpulse.search.events` with a `time_intent` of `weekend` and your timezone.",
+    verify: "You'll get back a JSON list with `poster_id`, `title`, `venue`, `starts_at`, and a `url` per event.",
   },
+  {
+    title: "Drill into one event",
+    body: "Pick a `poster_id` from the results and ask your agent for more detail. It calls `localpulse.events.get_detail` with the sections you care about (`event`, `venue`, `links`).",
+    verify: "The agent returns a structured object. Click the `url` to see the full page.",
+  },
+  {
+    title: "Next",
+    body: "For submission, MCP is read-only by design — see \"Have an agent publish for you\" in the CLI tab.",
+  },
+];
+
+// ---------------------------------------------------------------------------
+// How-to recipes
+// ---------------------------------------------------------------------------
+
+export const HOWTO_RECIPES: HowToRecipe[] = [
+  {
+    id: "mcp-howto-filters",
+    title: "How to search by city and date",
+    goal: "Return upcoming events in a city, scoped to today or this weekend.",
+    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
+  -H 'content-type: application/json' \\
+  -d '{
+    "jsonrpc":"2.0","id":1,"method":"tools/call",
+    "params":{"name":"localpulse.search.events","arguments":{
+      "query":"techno","city":"Amsterdam",
+      "time_intent":"weekend","timezone":"Europe/Amsterdam","limit":10
+    }}
+  }'`,
+    verify: "Response `events[]` is empty only if nothing matches the filter. Drop `time_intent` to widen to all upcoming.",
+  },
+  {
+    id: "mcp-howto-detail",
+    title: "How to fetch event detail efficiently",
+    goal: "Get only the fields you need via the `sections` filter — keeps the payload bounded.",
+    code: `curl -s "$LOCAL_PULSE_MCP_URL" \\
+  -H 'content-type: application/json' \\
+  -d '{
+    "jsonrpc":"2.0","id":1,"method":"tools/call",
+    "params":{"name":"localpulse.events.get_detail","arguments":{
+      "poster_id":"<poster_id>","sections":["event","venue","links"]
+    }}
+  }'`,
+    verify: "Only the sections you listed come back. Omit `sections` to get the full detail payload.",
+  },
+  {
+    id: "mcp-howto-handoff",
+    title: "How to hand off to CLI for submission",
+    goal: "Use MCP to check that an event you're about to submit doesn't already exist, then pass control to the CLI.",
+    code: `# 1) Check via MCP
+curl -s "$LOCAL_PULSE_MCP_URL" ... \\
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+    "name":"localpulse.search.events",
+    "arguments":{"query":"<event title>","city":"Amsterdam","limit":3}
+  }}'
+
+# 2) If nothing matches, submit via CLI
+bunx @localpulse/cli publish event.json poster.jpg`,
+    verify: "For a lighter-touch handoff see \"Have an agent publish for you\" in the CLI tab — the agent discovers the CLI itself.",
+  },
+  {
+    id: "mcp-howto-paginate",
+    title: "How to paginate past 25 results",
+    goal: "Walk through a result set using `cursor`. Each response includes the next cursor.",
+    code: `# Page 1
+... "arguments": { "query": "techno", "limit": 25, "cursor": 0 } ...
+
+# Page 2: pass back the returned cursor
+... "arguments": { "query": "techno", "limit": 25, "cursor": 25 } ...
+
+# Stop when has_more=false or you hit the 200 cap`,
+    verify: "`cursor >= 200` returns an empty page by design — that's the end of the window.",
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Explanation — "Why MCP is read-only", "Clients & config", "Data scope"
+// ---------------------------------------------------------------------------
+
+export const EXPLAIN_READONLY_BODY = [
+  "MCP tools here never write. Event submission lives on the `localpulse` CLI, behind a token, under a quality audit that blocks low-quality drafts before they land.",
+  "That split is deliberate: the CLI is where editorial discipline lives — charter, schema, lint, audit. Keeping MCP read-only means agents can't sidestep the audit by calling a hypothetical `localpulse.events.create` tool. If you want an agent to publish, have it drive the CLI — see the CLI tab's agent tutorial.",
+  "The side benefit: MCP needs no auth, so bringing up a new client is one config line.",
+] as const;
+
+export type ClientExample = {
+  name: string;
+  format: "json" | "toml";
+  code: string;
+  notes?: string;
+};
+
+export const EXPLAIN_CLIENTS: ClientExample[] = [
+  {
+    name: "Claude Desktop",
+    format: "json",
+    code: `// ~/Library/Application Support/Claude/claude_desktop_config.json
+{
+  "mcpServers": {
+    "localpulse": {
+      "url": "https://localpulse.nl/mcp"
+    }
+  }
+}`,
+    notes: "Restart Claude Desktop. Local Pulse appears in the hammer-icon tool list.",
+  },
+  {
+    name: "Codex",
+    format: "toml",
+    code: `# ~/.codex/config.toml
+[mcp_servers.localpulse]
+url = "https://localpulse.nl/mcp"`,
+    notes: "Reload Codex. Tools show up namespaced as `localpulse.*`.",
+  },
+  {
+    name: "Cursor",
+    format: "json",
+    code: `// ~/.cursor/mcp.json
+{
+  "mcpServers": {
+    "localpulse": { "url": "https://localpulse.nl/mcp" }
+  }
+}`,
+    notes: "Tools are available to Cursor Agent.",
+  },
+];
+
+export const EXPLAIN_SCOPE_BODY = [
+  "Coverage is Amsterdam-centric — the data started as a nightlife-focused poster index and has grown from there. Expect strong recall for techno, electronic, and club events; thinner for stand-up, theater, and niche cultural programming.",
+  "Freshness: the index updates as drafts are published. There is no fixed cadence — it is publisher-driven. If you don't find something you think should be there, it's probably not published yet.",
+  "Public-only: drafts, unlisted events, and soft-deleted posters are not searchable via MCP.",
 ] as const;

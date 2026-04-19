@@ -74,24 +74,15 @@ describe("resolveMcpDeployment", () => {
 
 describe("resolveActiveNavSection", () => {
   it("keeps hash target active at bottom when that target is visible", () => {
-    const sectionIds = ["overview", "workflows", "faq"] as const;
-    const sections = [
-      { id: "overview", offsetTop: 254, isVisible: false },
-      { id: "workflows", offsetTop: 4955, isVisible: true },
-      { id: "faq", offsetTop: 5555, isVisible: true },
+    const sectionIds = [
+      "mcp-tutorial-first-search",
+      "mcp-ref-tools",
+      "mcp-explain-readonly",
     ] as const;
-
-    expect(
-      resolveActiveNavSection(sectionIds, sections, 4907, 900, 5807, "#workflows"),
-    ).toBe("workflows");
-  });
-
-  it("falls back to last section at bottom when hash target is not visible", () => {
-    const sectionIds = ["overview", "workflows", "faq"] as const;
     const sections = [
-      { id: "overview", offsetTop: 254, isVisible: false },
-      { id: "workflows", offsetTop: 4955, isVisible: true },
-      { id: "faq", offsetTop: 5555, isVisible: true },
+      { id: "mcp-tutorial-first-search", offsetTop: 254, isVisible: false },
+      { id: "mcp-ref-tools", offsetTop: 4955, isVisible: true },
+      { id: "mcp-explain-readonly", offsetTop: 5555, isVisible: true },
     ] as const;
 
     expect(
@@ -101,9 +92,33 @@ describe("resolveActiveNavSection", () => {
         4907,
         900,
         5807,
-        "#overview",
+        "#mcp-ref-tools",
       ),
-    ).toBe("faq");
+    ).toBe("mcp-ref-tools");
+  });
+
+  it("falls back to last section at bottom when hash target is not visible", () => {
+    const sectionIds = [
+      "mcp-tutorial-first-search",
+      "mcp-ref-tools",
+      "mcp-explain-readonly",
+    ] as const;
+    const sections = [
+      { id: "mcp-tutorial-first-search", offsetTop: 254, isVisible: false },
+      { id: "mcp-ref-tools", offsetTop: 4955, isVisible: true },
+      { id: "mcp-explain-readonly", offsetTop: 5555, isVisible: true },
+    ] as const;
+
+    expect(
+      resolveActiveNavSection(
+        sectionIds,
+        sections,
+        4907,
+        900,
+        5807,
+        "#mcp-tutorial-first-search",
+      ),
+    ).toBe("mcp-explain-readonly");
   });
 });
 
@@ -114,8 +129,9 @@ describe("DevDocs", () => {
     expect(
       screen.getByRole("heading", { name: /developer reference/i }),
     ).toBeInTheDocument();
+    // Default MCP tab lands on the Tutorial section.
     expect(
-      screen.getByRole("heading", { name: /^overview$/i }),
+      screen.getByRole("heading", { name: /your first mcp search/i }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("navigation", { name: /mcp api contents/i }),
@@ -140,16 +156,28 @@ describe("DevDocs", () => {
   it("navigates between sections via sidebar links", () => {
     renderDevDocs();
 
-    // Navigate to Tools section via sidebar nav
+    // Jump to Tools (Reference quadrant) via sidebar nav.
     fireEvent.click(screen.getByRole("link", { name: /^tools$/i }));
     expect(
       screen.getByRole("heading", { name: /^tools$/i }),
     ).toBeInTheDocument();
 
-    // Navigate to FAQ section
-    fireEvent.click(screen.getByRole("link", { name: /faq/i }));
+    // Jump to the Why MCP is read-only section (Explanation quadrant).
+    fireEvent.click(
+      screen.getByRole("link", { name: /why mcp is read-only/i }),
+    );
     expect(
-      screen.getByRole("heading", { name: /^faq$/i }),
+      screen.getByRole("heading", { name: /why mcp is read-only/i }),
     ).toBeInTheDocument();
+  });
+
+  it("renders quadrant group headers in the sidebar", () => {
+    const { container } = renderDevDocs();
+    const headers = container.querySelectorAll(".mcp-quadrant-group-header");
+    const labels = Array.from(headers).map((el) => el.textContent?.trim());
+    expect(labels).toContain("Tutorial");
+    expect(labels).toContain("How-to");
+    expect(labels).toContain("Reference");
+    expect(labels).toContain("Explanation");
   });
 });

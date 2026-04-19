@@ -739,8 +739,9 @@
 
   .mcp-flat .mcp-code-content .shiki code {
     display: block;
-    white-space: pre;
-    word-break: normal;
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-wrap: anywhere;
   }
 
   .mcp-flat .mcp-code [style*='border-radius'] {
@@ -988,10 +989,152 @@
     .mcp-token-dialog-body {
       padding: 1rem 1rem 1.25rem;
     }
-
-    .mcp-flat .mcp-code-content .shiki code {
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
   }
+}
+
+/* --------------------------------------------------------------------------
+   Divio quadrants — sidebar group headers, reference card, agent/tutorial
+   step scaffolding. Intentionally neutral: quadrant *labels* do the work,
+   not quadrant-specific colors. Active-state coloring stays on the existing
+   `.mcp-sidebar-link-active` token.
+   -------------------------------------------------------------------------- */
+
+/* Group header — sidebar divider introducing a quadrant's links.
+   Non-interactive; label only, no subtitle, no per-quadrant tint. */
+.mcp-flat .mcp-quadrant-group-header {
+  padding: 0.85rem 0.5rem 0.3rem;
+  list-style: none;
+  font-size: 0.625rem;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-fg-secondary);
+  border-top: 1px solid var(--color-ink-a03, var(--color-shadow-a06));
+  margin-top: 0.4rem;
+}
+.mcp-flat .mcp-quadrant-group-header:first-child {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 0.1rem;
+}
+
+/* Agent step — command + outcome + why, specific to the agent-driven
+   tutorial. Mirrors the existing `.mcp-quickstart-item` grid so the numbered
+   column aligns with the rest of the page. */
+.mcp-flat .mcp-agent-step-list,
+.mcp-flat .mcp-tutorial-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.mcp-flat .mcp-agent-step {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1rem;
+  border: 1px solid var(--color-ink-a03, var(--color-shadow-a06));
+  border-radius: var(--radius-default, 8px);
+  background: var(--color-bg-primary);
+}
+.mcp-flat .mcp-agent-step-header {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  column-gap: 0.65rem;
+  align-items: start;
+}
+.mcp-flat .mcp-agent-step-index,
+.mcp-flat .mcp-tutorial-step-index {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg-secondary);
+  padding-top: 0.125rem;
+}
+.mcp-flat .mcp-agent-step-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-left: 2.65rem;
+}
+.mcp-flat .mcp-agent-step-outcome,
+.mcp-flat .mcp-agent-step-why {
+  font-size: 0.8125rem;
+  color: var(--color-fg-secondary);
+  line-height: 1.5;
+  margin: 0;
+}
+.mcp-flat .mcp-agent-step-label {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg-primary);
+  margin-right: 0.25rem;
+}
+
+/* Tutorial step — reuses `.mcp-quickstart-item` grid shape. Named wrapper
+   kept separate so tests/styling can target tutorial-specific tweaks later. */
+.mcp-flat .mcp-tutorial-step {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  column-gap: 0.65rem;
+  align-items: start;
+}
+.mcp-flat .mcp-tutorial-step-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.mcp-flat .mcp-tutorial-step-title {
+  font-size: var(--mcp-fs-h4, 1rem);
+  font-weight: var(--font-weight-semibold);
+  margin: 0;
+  color: var(--color-fg-primary);
+}
+
+/* Response block — labeled code block for MCP tool response samples. */
+.mcp-flat .mcp-response-label {
+  font-size: 0.625rem;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-fg-secondary);
+  margin-bottom: 0.25rem;
+}
+
+/* Reference card — single shared class used by Reference → Tools and
+   Reference → All commands. Kept visually minimal: border, default bg,
+   consistent padding. */
+.mcp-flat .mcp-reference-card {
+  padding: 1rem;
+  border: 1px solid var(--color-ink-a03, var(--color-shadow-a06));
+  border-radius: var(--radius-default, 8px);
+  background: var(--color-bg-primary);
+}
+.mcp-flat .mcp-reference-card-header {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.mcp-flat .mcp-reference-card-name {
+  font-family: var(--font-mono);
+  font-weight: var(--font-weight-semibold);
+  font-size: 0.875rem;
+  color: var(--color-fg-primary);
+}
+.mcp-flat .mcp-reference-card-description {
+  color: var(--color-fg-secondary);
+  font-size: 0.8125rem;
+}
+
+/* Sidebar CTA caption — reframes the Copy Reference button as a fallback. */
+.mcp-flat .mcp-sidebar-cta-note {
+  font-size: 0.6875rem;
+  color: var(--color-fg-secondary);
+  line-height: 1.45;
+  margin-top: 0.5rem;
+}
+.mcp-flat .mcp-sidebar-cta-note code {
+  font-size: 0.6875rem;
 }

@@ -1,13 +1,12 @@
 /**
  * CLI-side devdocs data. Most content is imported directly from
- * `@localpulse/cli/docs` (the single source of truth alongside `help.ts`).
- * This file wires those imports into the shapes the `/dev` rendering code
- * expects, plus frontend-only prose (install points, auth points) that does
- * not belong in the CLI package.
+ * `@localpulse/cli/docs` (the single source of truth). This file wires those
+ * imports into the shapes the `/dev` rendering code expects, plus frontend-
+ * only prose (tutorials, how-to recipes, explanations, sample outputs) that
+ * does not belong in the CLI package.
  *
- * Do not add hand-rolled CLI command/flag/schema data here. If something is
- * missing on `/dev`, add it to `packages/lp-cli/src/docs/commands.ts` and
- * surface it here via a re-export or derivation.
+ * Content is organized under Divio's four documentation quadrants: Tutorial,
+ * How-to, Reference, Explanation. See `types.ts` for the full nav id list.
  */
 
 import {
@@ -35,34 +34,52 @@ import type { Command } from "@localpulse/cli/docs";
 import charterMdRaw from "@localpulse/api-contracts/docs/draft-quality.md?raw";
 
 import { TOOL_DOCS } from "./mcpContent";
-import type { NavItem } from "./types";
+import { isNavSectionLink, type HowToRecipe, type NavItem } from "./types";
 
 // ---------------------------------------------------------------------------
-// Nav
+// Nav — quadrant-grouped
 // ---------------------------------------------------------------------------
 
-// CLI tab sidebar nav, in onboarding order. The full editorial charter is
-// a separate top-level tab (see CHARTER_NAV_ITEMS below).
 export const CLI_NAV_ITEMS: NavItem[] = [
-  { id: "cli-install", label: "Install" },
-  { id: "cli-auth", label: "Authentication" },
-  { id: "cli-drafts", label: "Drafts" },
-  { id: "cli-drafts-guide", label: "Drafts guide" },
-  { id: "cli-drafts-lint", label: "Drafts lint" },
-  { id: "cli-drafts-delete", label: "Drafts delete" },
-  { id: "cli-publish", label: "Publish" },
-  { id: "cli-search", label: "Search" },
-  { id: "cli-edit", label: "Edit" },
-  { id: "cli-config", label: "Config" },
+  { id: "cli-group-tutorial", label: "Tutorial", quadrant: "tutorial", groupHeader: true },
+  { id: "cli-tutorial-agent", label: "Have an agent publish for you", quadrant: "tutorial" },
+  { id: "cli-tutorial-manual", label: "Publish manually", quadrant: "tutorial" },
+
+  { id: "cli-group-howto", label: "How-to", quadrant: "how-to", groupHeader: true },
+  { id: "cli-howto-ci", label: "Authenticate in CI", quadrant: "how-to" },
+  { id: "cli-howto-edit-published", label: "Edit a published event", quadrant: "how-to" },
+  { id: "cli-howto-edit-draft", label: "Edit a draft", quadrant: "how-to" },
+  { id: "cli-howto-lint", label: "Lint offline before publishing", quadrant: "how-to" },
+  { id: "cli-howto-resubmit", label: "Resubmit a failed draft", quadrant: "how-to" },
+  { id: "cli-howto-delete", label: "Delete a draft", quadrant: "how-to" },
+
+  { id: "cli-group-reference", label: "Reference", quadrant: "reference", groupHeader: true },
+  { id: "cli-ref-commands", label: "All commands", quadrant: "reference" },
+  { id: "cli-ref-global-flags", label: "Global flags", quadrant: "reference" },
+  { id: "cli-ref-exit-codes", label: "Exit codes", quadrant: "reference" },
+  { id: "cli-ref-env-vars", label: "Environment variables", quadrant: "reference" },
+  { id: "cli-ref-schema", label: "Event schema", quadrant: "reference" },
+  { id: "cli-ref-editable", label: "Editable fields", quadrant: "reference" },
+
+  { id: "cli-group-explanation", label: "Explanation", quadrant: "explanation", groupHeader: true },
+  { id: "cli-explain-self-describing", label: "Self-describing CLI for agents", quadrant: "explanation" },
+  { id: "cli-explain-drafts-vs-published", label: "Drafts vs published events", quadrant: "explanation" },
+  { id: "cli-explain-audit-modes", label: "Audit modes: blocks vs warns", quadrant: "explanation" },
+  { id: "cli-explain-token", label: "Token model", quadrant: "explanation" },
 ];
+
+/** Flat list of section-link ids in reading order, for scrollspy + prev/next. */
+export const CLI_SECTION_ITEMS: NavItem[] = CLI_NAV_ITEMS.filter(isNavSectionLink);
 
 // Charter tab nav — one entry per `## <heading>` in draft-quality.md. Derived
 // directly from CHARTER_SECTIONS so renaming a heading propagates everywhere.
-// Labels are Title Cased for the sidebar; ids stay lowercase to match the
-// h2 slug anchors emitted by `charterMarkdownRenderer`.
+// The charter is its own free-form surface and does not follow Divio quadrant
+// grouping — every entry is tagged `explanation` so the badge/color stays
+// consistent but no group headers are emitted.
 export const CHARTER_NAV_ITEMS: NavItem[] = CHARTER_SECTIONS.map((s) => ({
   id: s.id,
   label: titleCase(s.label),
+  quadrant: "explanation",
 }));
 
 function titleCase(s: string): string {
@@ -107,9 +124,325 @@ export function extractCharterSection(name: string): string | null {
 }
 
 // ---------------------------------------------------------------------------
-// Backward-compat `CLI_*` aliases for the existing CliDocSections.tsx
-// renderer. These are retained so Phase 3 wiring is mechanical — Phase 6
-// rewrites the renderer to iterate COMMANDS and most of these can be dropped.
+// Tutorial — "Have an agent publish for you"
+// ---------------------------------------------------------------------------
+
+/**
+ * The minimal prompt a human pastes into their AI agent. The point of this
+ * tutorial is that the agent doesn't need more than this — every subsequent
+ * step it runs is self-discovered via the CLI's own help/charter/audit
+ * surfaces.
+ */
+export const CLI_AGENT_TUTORIAL_PROMPT = `Publish this event to Local Pulse: <paste source URL, flyer image, or plain-text details>.
+
+Use the \`localpulse\` CLI. You can run \`bunx @localpulse/cli --help\` to discover the commands you need; start there.`;
+
+export type AgentStepDef = {
+  command: string;
+  outcome: string;
+  why: string;
+};
+
+export const CLI_AGENT_TUTORIAL_STEPS: AgentStepDef[] = [
+  {
+    command: "bunx @localpulse/cli --help",
+    outcome: "The full subcommand list: `auth`, `publish`, `drafts list|create|edit|guide|lint|delete`, `search`, `edit`, `config`. Plus a Quick start block that literally says `localpulse drafts guide` → `localpulse drafts lint event.json` → `localpulse publish event.json poster.jpg`.",
+    why: "`--help` is the top of the discovery tree. The Quick start block tells the agent the exact three-command sequence it needs before it runs anything.",
+  },
+  {
+    command: "bunx @localpulse/cli drafts guide",
+    outcome: "The full editorial charter — title rules, venue rules, entity rules, tags taxonomy, pricing conventions, voice guidelines. The charter is structured as one `## heading` per rule bucket, with concrete do/don't examples.",
+    why: "The `drafts guide` subcommand exists specifically so agents can pull the editorial charter into their own context before they write JSON. No scraping, no web fetch — the rules come from the CLI itself.",
+  },
+  {
+    command: "# Agent writes event.json based on the charter",
+    outcome: "A candidate `event.json` with title, description, venue, datetime range, tags, pricing, lineup, etc.",
+    why: "The charter told the agent what \"good\" looks like. The schema sections in `drafts lint` will tell it what's required.",
+  },
+  {
+    command: "bunx @localpulse/cli drafts lint event.json",
+    outcome: "A human-readable audit report: what's missing, what's weak, what's wrong. Each finding cites the charter section it comes from. Exit code is non-zero if the audit fails.",
+    why: "Lint is offline and deterministic. The agent iterates on `event.json` → re-lints → iterates. No network, no cost, no risk of a bad draft being created.",
+  },
+  {
+    command: "bunx @localpulse/cli drafts create event.json poster.jpg",
+    outcome: "A draft is created. The CLI prints a summary card with the draft id, status, and a link to the web editor. Audit warnings print but do not block.",
+    why: "`drafts create` is warn-only; the agent can proceed with a slightly imperfect draft and iterate via `drafts edit --set key=value`.",
+  },
+  {
+    command: "bunx @localpulse/cli publish event.json poster.jpg",
+    outcome: "The event is published. The CLI prints the live URL. If the audit fails, publish blocks — the agent reads the findings, fixes them, retries.",
+    why: "Publish is audit-blocking. The CLI refuses to ship low-quality events. The agent sees the block, reads the findings, and iterates — same loop as lint, but with real consequences.",
+  },
+];
+
+export const CLI_AGENT_TUTORIAL_AUTH_NOTE = `The one thing the agent cannot discover on its own is authentication. Create a CLI token from the token button in the sidebar, then either:
+
+- set \`LP_TOKEN\` in the agent's environment, or
+- run \`localpulse auth login --token <token>\` once in a shell the agent can use.
+
+Everything else — commands, flags, schema, audit rules — the agent pulls from the CLI itself.`;
+
+// ---------------------------------------------------------------------------
+// Tutorial — "Publish manually"
+// ---------------------------------------------------------------------------
+
+export type ManualStepDef = {
+  title: string;
+  body: string;
+  code?: string;
+  verify?: string;
+};
+
+export const SAMPLE_MINIMAL_EVENT_JSON = `{
+  "title": "Transient — label night",
+  "venue_name": "De School",
+  "venue_city": "Amsterdam",
+  "event_datetime_ranges": [
+    { "start": "2026-04-26T22:00:00+02:00", "end": "2026-04-27T06:00:00+02:00" }
+  ],
+  "event_type": "club night",
+  "tags": ["techno", "electro"],
+  "description": "A four-room label night running from late Saturday into Sunday morning.",
+  "description_paragraphs": [
+    "Transient returns with a label-night format across four rooms. Expect a focus on euphoric electro and driving techno — local residents alongside one international headliner.",
+    "Doors at 22:00 through 06:00. One flat ticket tier."
+  ],
+  "lineup_text": "Headliner A · Resident B · Resident C · Resident D",
+  "pricing": [
+    { "tier": "GA", "price_eur": 18 }
+  ]
+}`;
+
+export const CLI_MANUAL_TUTORIAL_STEPS: ManualStepDef[] = [
+  {
+    title: "Install the CLI",
+    body: "Zero-install via `bunx`, or install globally with `bun add -g @localpulse/cli`.",
+    code: `# Zero-install (recommended)
+bunx @localpulse/cli --help
+
+# Check the installed version
+localpulse --version`,
+  },
+  {
+    title: "Create and store a token",
+    body: "Click the token button in the sidebar → \"Create CLI Token\". Copy the token immediately — it's only shown once.",
+    code: `localpulse auth login --token lp_cli_<uuid>_<secret>
+localpulse auth status`,
+    verify: "`auth status` prints your email and token prefix. If it says \"not authenticated\", re-run login.",
+  },
+  {
+    title: "Write a minimal event.json",
+    body: "Start with this template. The schema is documented under Reference → Event schema; the editorial charter is under the Charter tab.",
+    code: SAMPLE_MINIMAL_EVENT_JSON,
+  },
+  {
+    title: "Lint it offline",
+    body: "`drafts lint` runs the full quality audit locally. No network, no draft is created. Iterate until the audit is clean.",
+    code: "localpulse drafts lint event.json",
+    verify: "Exit code 0 = audit clean. Any findings print as structured output — each one cites the charter section it comes from.",
+  },
+  {
+    title: "Create a draft (optional safety net)",
+    body: "`drafts create` uploads media and stores a draft without publishing. Useful if you want to preview on the web before going live. Audit warns but does not block.",
+    code: "localpulse drafts create event.json poster.jpg",
+    verify: "The draft id is printed. Visit the web editor link to preview.",
+  },
+  {
+    title: "Publish",
+    body: "`publish` runs the audit one more time (blocking this time), uploads, and makes the event live.",
+    code: "localpulse publish event.json poster.jpg",
+    verify: "The CLI prints the live URL. Open it to confirm your event is on the grid.",
+  },
+];
+
+// ---------------------------------------------------------------------------
+// How-to recipes
+// ---------------------------------------------------------------------------
+
+export const CLI_HOWTO_RECIPES: HowToRecipe[] = [
+  {
+    id: "cli-howto-ci",
+    title: "How to authenticate in CI",
+    goal: "Publish events from a scheduled job or a bot without storing credentials on disk.",
+    code: `# GitHub Actions example
+- name: Publish event
+  env:
+    LP_TOKEN: \${{ secrets.LP_TOKEN }}
+  run: bunx @localpulse/cli publish event.json poster.jpg`,
+    verify: "`LP_TOKEN` in the environment overrides any stored credentials. The CLI does not write to `~/.config` when `LP_TOKEN` is set.",
+  },
+  {
+    id: "cli-howto-edit-published",
+    title: "How to edit a published event",
+    goal: "Update fields on an event that's already live (e.g. mark sold-out, cancel, fix a typo).",
+    code: `# View editable fields
+localpulse edit <poster_id>
+
+# Update one field
+localpulse edit <poster_id> --set is_sold_out=true
+
+# Update several at once
+localpulse edit <poster_id> --set title="New name" --set is_cancelled=false
+
+# Set a JSON array value (note the outer single-quotes)
+localpulse edit <poster_id> --set 'tags=["techno","house"]'`,
+    verify: "Pass `--json` for structured output. Values auto-parse: `true`/`false` as boolean, JSON arrays/objects as parsed, everything else as string.",
+  },
+  {
+    id: "cli-howto-edit-draft",
+    title: "How to edit a draft",
+    goal: "Patch fields on a draft before publishing. `drafts edit` auto-routes `--set` keys between top-level draft fields and nested `event_data` fields.",
+    code: `# View current draft fields
+localpulse drafts edit <draft_id>
+
+# Update event fields (routed into event_data)
+localpulse drafts edit <draft_id> --set title="New Title"
+localpulse drafts edit <draft_id> --set 'tags=["techno","house"]'
+
+# Update top-level draft fields (status, error_message, urls, ticket_url,
+# location_hint, extra_context, metadata)
+localpulse drafts edit <draft_id> --set status=failed --set error_message="manual"`,
+    verify: "Audit warns but does not block on draft edit — same policy as `drafts create`. Entities are managed via the webapp.",
+  },
+  {
+    id: "cli-howto-lint",
+    title: "How to lint offline before publishing",
+    goal: "Run the full schema + quality audit locally without creating a draft or hitting the network.",
+    code: `# Human-readable report
+localpulse drafts lint event.json
+
+# Machine-parseable findings
+localpulse drafts lint event.json --json`,
+    verify: "Exit code is non-zero if any audit check fails. Use in a pre-commit hook or CI job.",
+  },
+  {
+    id: "cli-howto-resubmit",
+    title: "How to resubmit a failed draft",
+    goal: "A draft in `failed` status can be patched and retried without reuploading media.",
+    code: `# Inspect the failure
+localpulse drafts edit <draft_id>
+
+# Read the error_message, fix the underlying data
+localpulse drafts edit <draft_id> --set 'tags=["techno","house"]'
+
+# Clear the failure flag
+localpulse drafts edit <draft_id> --set status=ready --set error_message=null`,
+    verify: "Once status is `ready`, the draft is eligible to publish via the web editor or a fresh `publish` call.",
+  },
+  {
+    id: "cli-howto-delete",
+    title: "How to delete a draft",
+    goal: "Remove a draft you no longer want. Irreversible.",
+    code: "localpulse drafts delete <draft_id>",
+    verify: "The CLI confirms the deletion. Published events are not affected — deletion only targets drafts.",
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Explanation — "Self-describing CLI", "Drafts vs published", "Audit modes",
+// "Token model"
+// ---------------------------------------------------------------------------
+
+export const CLI_EXPLAIN_SELF_DESCRIBING = [
+  "The `localpulse` CLI is designed as an agent-native teaching surface. Every command's `--help` output is structured: usage, flags, examples, pointers to the next command. The editorial charter is a subcommand (`drafts guide`). The quality audit is a subcommand (`drafts lint`). Audit findings cite the charter section they come from.",
+  "The practical consequence: an agent can start with a one-line instruction and self-discover the workflow. It runs `--help`, reads the Quick start block, runs `drafts guide` for the rules, writes JSON, runs `drafts lint` to check itself, iterates until the audit is clean, then publishes. No prompt engineering. No pre-loaded reference.",
+  "We still expose a \"Copy Reference\" button on this page — a dense single-string dump of every command, flag, and tool — but it's a fallback for batch pipelines where the agent can't run commands. Most agents don't need it.",
+] as const;
+
+export const CLI_EXPLAIN_DRAFTS_VS_PUBLISHED = [
+  "A **draft** is a pre-publish workspace. You can create one, edit it in the webapp or via `drafts edit`, and let the audit warn-only. Nothing is public until you publish.",
+  "A **published event** is live on the grid, indexed by MCP search, and has a stable URL. Editing a published event goes through `localpulse edit` and is scoped to a narrower field set (no poster re-upload, no entity re-add).",
+  "The split exists so writers and agents can stage and iterate without polluting the public index. Once an event is live, edits are deliberate and constrained.",
+] as const;
+
+export const CLI_EXPLAIN_AUDIT_MODES = [
+  "The same quality audit runs in two modes:",
+  "- **Warn-only** on `drafts lint`, `drafts create`, and `drafts edit`. Findings print, the command succeeds.",
+  "- **Blocking** on `publish`. If any required finding fails, publish exits non-zero and nothing is written.",
+  "This lets agents iterate cheaply on drafts while still refusing to put low-quality events on the public grid. Use `--force` on publish only when the audit flags optional fields you intentionally left out.",
+] as const;
+
+export const CLI_EXPLAIN_TOKEN_MODEL = [
+  "CLI tokens have the format `lp_cli_<uuid>_<secret>`. The server stores a hash of the secret; the plaintext is only shown at creation. If you lose the token, revoke it and create a new one.",
+  "Scopes: tokens are write-capable by default (required for `publish`, `drafts create`, `drafts edit`, `edit`). Search is public and does not require a token.",
+  "Storage: the CLI writes tokens to `~/.config/localpulse/credentials.json` (override via `XDG_CONFIG_HOME`). Set `LP_TOKEN` in the environment to skip the file entirely — useful in CI or short-lived shells.",
+] as const;
+
+// ---------------------------------------------------------------------------
+// Sample outputs — illustrative CLI output for the Reference command cards.
+// Keyed by `Command.id`. Not wire-verbatim; trimmed for clarity. Missing
+// entries (e.g. parent commands like `auth` or `drafts`) render without an
+// output block.
+// ---------------------------------------------------------------------------
+
+export const CLI_COMMAND_SAMPLE_OUTPUTS: Partial<Record<string, string>> = {
+  "auth.login": `✓ Authenticated as fiddy@example.com
+  Token prefix: lp_cli_a1b2c3d4
+  Expires: 2027-04-19`,
+  "auth.status": `Authenticated as fiddy@example.com
+  Token prefix: lp_cli_a1b2c3d4
+  API:           https://localpulse.nl
+  Expires:       2027-04-19 (in 364 days)`,
+  "auth.logout": `Removed stored credentials.`,
+  publish: `▸ Validating event.json            ✓
+▸ Running quality audit            ✓ (10/10 checks)
+▸ Uploading poster.jpg (82 KB)     ✓
+▸ Publishing                       ✓
+
+Event published:
+  https://localpulse.nl/events/amsterdam/e/transient-label-night-7b9c2f10`,
+  search: `Transient — label night
+  De School · Amsterdam · Sat 26 Apr, 22:00
+  https://localpulse.nl/events/amsterdam/e/transient-label-night-7b9c2f10
+
+Dekmantel Selectors
+  Garage Noord · Amsterdam · Sun 27 Apr, 14:00
+  https://localpulse.nl/events/amsterdam/e/dekmantel-selectors-...
+
+2 results · cursor=2 · use --cursor 2 for the next page`,
+  edit: `Event 7b9c2f10 updated.
+  Fields changed: is_sold_out (false → true)`,
+  "drafts.list": `ID        STATUS   UPDATED       TITLE
+abc-123   ready    2 mins ago    Transient — label night
+d4e5f6g   failed   18 mins ago   (untitled)
+h7i8j9k   ready    1 hour ago    Dekmantel Selectors
+
+3 drafts (2 ready, 1 failed)`,
+  "drafts.create": `▸ Uploading poster.jpg (82 KB)  ✓
+▸ Creating draft                ✓
+
+Draft created:
+  id:       abc-123
+  status:   ready
+  title:    Transient — label night
+  editor:   https://localpulse.nl/publish/edit/abc-123
+
+⚠ Audit warnings (2):
+  • description_paragraphs: could use a second paragraph
+  • lineup_text: missing — add performer order`,
+  "drafts.edit": `Draft abc-123 updated.
+  Fields changed: title ("Transient" → "Transient — label night")
+
+⚠ Audit warnings (0)`,
+  "drafts.lint": `✓ Schema valid
+⚠ Audit findings (2):
+  • description_paragraphs: could use a second paragraph
+    → see charter/paragraphs
+  • lineup_text: missing — add performer order
+    → see charter/lineup
+
+Exit code: 1 (non-zero on any finding)`,
+  "drafts.delete": `Draft abc-123 deleted.`,
+  "config.set": `API URL set: https://localpulse.nl
+Stored at: ~/.config/localpulse/config.json`,
+  "config.reset": `Config reset to defaults.
+Removed: ~/.config/localpulse/config.json`,
+};
+
+// ---------------------------------------------------------------------------
+// Legacy re-exports — preserved for any external consumer. New rendering
+// goes through the tutorial/how-to/explanation exports above.
 // ---------------------------------------------------------------------------
 
 export const CLI_AUDIT_CHECKS = AUDIT_CHECKS;
@@ -123,100 +456,9 @@ export const CLI_PUBLISH_QUALITY_TIPS = PUBLISH_QUALITY_TIPS;
 export const CLI_PUBLISH_MEDIA_TYPES = PUBLISH_MEDIA_TYPES;
 export const CLI_PUBLISH_MODES = PUBLISH_COMMAND.modes ?? [];
 
-/**
- * Publish flags as `{flag, description}` tuples with `--help` filtered out
- * (help is implicit in the rendering). Derived from the CLI docs so new or
- * renamed flags propagate automatically.
- */
 export const CLI_PUBLISH_FLAGS = (PUBLISH_COMMAND.flags ?? [])
   .filter((f) => f.name !== "--help")
   .map((f) => ({ flag: f.name, description: f.description }));
-
-export const CLI_PUBLISH_EXAMPLES = {
-  publish: "localpulse publish event.json poster.jpg",
-  extras: "localpulse publish event.json poster.jpg flyer.png clip.mp4",
-  force: "localpulse publish event.json poster.jpg --force",
-  dryRun: "localpulse publish event.json poster.jpg --dry-run",
-  json: "localpulse publish event.json poster.jpg --json",
-  pipe: "cat event.json | localpulse publish - poster.jpg",
-} as const;
-
-// Frontend-only UI copy — not in the CLI docs module. Each bullet teaches
-// a single install/auth concept; keep them short (they render in a list).
-
-export const CLI_INSTALL_POINTS = [
-  "Install via bunx (zero-install): `bunx @localpulse/cli --help`.",
-  "Or install globally: `bun add -g @localpulse/cli` — then use `localpulse` directly.",
-  "Three environment variables are available: `LP_TOKEN` (override stored auth token), `LP_API_URL` (override API base URL, default `https://localpulse.nl`), and `XDG_CONFIG_HOME` (override config directory, default `~/.config`).",
-] as const;
-
-export const CLI_AUTH_POINTS = [
-  "Create a CLI token on this page using the token setup button above.",
-  "Run `localpulse auth login --token <token>` to store it. Without `--token`, the CLI prompts interactively. Pass `--api-url <url>` to override the API base URL.",
-  "Tokens follow the format `lp_cli_<uuid>_<secret>` and are stored at `~/.config/localpulse/credentials.json`.",
-  "Set `LP_TOKEN` as an environment variable to skip stored credentials (useful in CI).",
-  "Run `localpulse auth status` to verify your token is valid and see which account is authenticated.",
-  "Run `localpulse auth logout` to remove stored credentials.",
-] as const;
-
-export const CLI_SEARCH_POINTS = [
-  "Usage: `localpulse search <query>` — returns upcoming events by default.",
-  "`--city <text>` — filter results by city.",
-  "`--date today|weekend|upcoming` — filter by time intent (default: upcoming).",
-  "`--tz <timezone>` — IANA timezone, required when using `--date`.",
-  "`--all` — include past events (overrides the default upcoming filter).",
-  "`--json` — output structured JSON for programmatic use.",
-  "`--limit <n>` — results per page (1-25, default 10).",
-  "`--cursor <n>` — pagination offset for additional pages.",
-] as const;
-
-export const CLI_SEARCH_EXAMPLE = `localpulse search "techno amsterdam" --city Amsterdam --date weekend --tz Europe/Amsterdam`;
-
-export const CLI_DRAFTS_POINTS = [
-  "Usage: `localpulse drafts list` — list your event submission drafts and their status.",
-  "Usage: `localpulse drafts create <event.json> <poster.jpg>` — create a draft without publishing.",
-  "Usage: `localpulse drafts edit <draft_id> --set key=value` — patch a draft in place (audit warns, never blocks).",
-  "`drafts list --status <uploading|processing|ready|failed>` — filter drafts by status.",
-  "`drafts list --json` — output structured JSON with draft details and status counts.",
-  "`drafts create` uploads media and sets the draft to \"ready\" status. Audit warnings print but don't block.",
-  "`drafts edit` auto-routes `--set` keys: top-level draft fields (status, error_message, urls, ticket_url, location_hint, extra_context, metadata) patch directly; every other key merges into `event_data`. Entities stay webapp-managed.",
-  "Each draft shows its ID, status, last updated time, event title (if set), and a link to the web editor.",
-  "Iterate offline with `localpulse drafts lint event.json` — see the Editorial charter tab for the rules it enforces.",
-] as const;
-
-export const CLI_DRAFTS_EXAMPLE = `# List drafts
-localpulse drafts list --status ready --json
-
-# Create a draft without publishing
-localpulse drafts create event.json poster.jpg
-
-# Patch a draft in place
-localpulse drafts edit <draft_id> --set title="New Title"
-localpulse drafts edit <draft_id> --set status=failed --set error_message="manual"`;
-
-export const CLI_EDIT_POINTS = [
-  "Usage: `localpulse edit <poster_id>` — view all editable fields for a published event.",
-  "`--set key=value` — update one or more fields. Repeat for multiple fields.",
-  "Values are auto-parsed: `true`/`false` as boolean, `null` as null, `[...]`/`{...}` as JSON, everything else as string.",
-  "`--json` — output structured JSON for programmatic use.",
-  "All edit operations require a CLI token with `write` scope.",
-] as const;
-
-export const CLI_EDIT_EXAMPLES = {
-  editable: `# View editable fields
-localpulse edit <poster_id>`,
-  patchEvent: `# Update event title
-localpulse edit <poster_id> --set title="Updated Title"
-
-# Mark as sold out
-localpulse edit <poster_id> --set is_sold_out=true
-
-# Update multiple fields at once
-localpulse edit <poster_id> --set title="New Name" --set is_cancelled=false
-
-# Set tags (JSON array)
-localpulse edit <poster_id> --set 'tags=["techno","house"]'`,
-} as const;
 
 // ---------------------------------------------------------------------------
 // Agent-readable reference ("Copy Reference" button)
@@ -227,6 +469,10 @@ localpulse edit <poster_id> --set 'tags=["techno","house"]'`,
  * built from `@localpulse/cli/docs#buildAgentReference`. Agents copy this
  * verbatim; every CLI subcommand, flag, schema field, and exit code
  * therefore stays in sync with whatever the CLI actually ships.
+ *
+ * Note: most agents don't need this — they can discover the CLI by running
+ * `localpulse --help` themselves. See the "Have an agent publish for you"
+ * tutorial. This reference is a fallback for batch/offline use cases.
  */
 export function buildAgentReference(serverUrl: string): string {
   const toolLines = TOOL_DOCS.map(

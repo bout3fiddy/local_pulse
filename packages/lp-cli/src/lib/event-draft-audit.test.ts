@@ -24,7 +24,10 @@ const FULL_PAYLOAD: EventDraftData = {
       entity_type: "artist",
       description: "Syrian dabke musician",
       event_role: "headliner",
-      links: [{ type: "instagram", url: "https://instagram.com/omarsouleyman" }],
+      links: [
+        { type: "spotify", url: "https://open.spotify.com/artist/0wbV1wgB1IpDFvPI8jUyak" },
+        { type: "instagram", url: "https://instagram.com/omarsouleyman" },
+      ],
     },
   ],
   is_cancelled: false,
@@ -246,6 +249,9 @@ describe("auditEventDraftData", () => {
 
   it("does not warn when entity has at least one link", () => {
     const result = auditEventDraftData(payloadWith({
+      // Clear embed_urls so the music-link-coverage check doesn't flag the
+      // Instagram-only link — this test is about `auditUnderlinkedEntities`.
+      embed_urls: [],
       entities: [
         {
           name: "DJ Test",
@@ -985,6 +991,134 @@ describe("auditEventDraftData", () => {
     expect(
       result.findings.some(
         (f) => f.field === "embed_urls" && /has \d+ embeds/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  // Performers-without-entities: draft has performers listed but no entity
+  // rows. People & Places renders empty — agent failure mode we see most.
+  it("warns when performers are listed but no entities exist", () => {
+    const result = auditEventDraftData(payloadWith({
+      performers: ["Omar Souleyman", "Support Act"],
+      entities: [],
+    }));
+    const hit = result.findings.find(
+      (f) => f.field === "entities" && /zero entities/.test(f.message),
+    );
+    expect(hit).toBeDefined();
+    expect(hit?.action).toContain("Omar Souleyman");
+  });
+
+  it("does not flag performers-without-entities when at least one entity exists", () => {
+    const result = auditEventDraftData(FULL_PAYLOAD);
+    expect(
+      result.findings.some(
+        (f) => f.field === "entities" && /zero entities/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  // Entity music-link coverage: when the event has a music-platform embed,
+  // each linked entity should also carry a music-platform link.
+  it("warns when a musician entity has links but no Spotify/SoundCloud/YouTube link", () => {
+    const result = auditEventDraftData(payloadWith({
+      embed_urls: [
+        { url: "https://open.spotify.com/artist/abc", platform: "spotify" },
+      ],
+      entities: [
+        {
+          name: "Omar Souleyman",
+          entity_type: "artist",
+          event_role: "headliner",
+          description: "Syrian dabke.",
+          links: [{ type: "instagram", url: "https://instagram.com/omar" }],
+        },
+      ],
+    }));
+    const hit = result.findings.find(
+      (f) =>
+        f.field === "entities[0].links" &&
+        /none point to Spotify, SoundCloud, or YouTube/.test(f.message),
+    );
+    expect(hit).toBeDefined();
+  });
+
+  it("does not flag a musician entity that already carries a Spotify link", () => {
+    const result = auditEventDraftData(payloadWith({
+      embed_urls: [
+        { url: "https://open.spotify.com/artist/abc", platform: "spotify" },
+      ],
+      entities: [
+        {
+          name: "Omar Souleyman",
+          entity_type: "artist",
+          event_role: "headliner",
+          description: "Syrian dabke.",
+          links: [
+            { type: "spotify", url: "https://open.spotify.com/artist/abc" },
+          ],
+        },
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "entities[0].links" &&
+          /none point to Spotify/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  it("accepts SoundCloud or YouTube as valid music-platform entity links", () => {
+    const result = auditEventDraftData(payloadWith({
+      embed_urls: [
+        { url: "https://open.spotify.com/artist/abc", platform: "spotify" },
+      ],
+      entities: [
+        {
+          name: "DJ One",
+          entity_type: "artist",
+          event_role: "headliner",
+          description: "Club DJ.",
+          links: [{ type: "soundcloud", url: "https://soundcloud.com/dj-one" }],
+        },
+        {
+          name: "DJ Two",
+          entity_type: "artist",
+          event_role: "support",
+          description: "Warmup.",
+          links: [{ type: "youtube", url: "https://youtube.com/@djtwo" }],
+        },
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field.startsWith("entities[") &&
+          f.field.endsWith(".links") &&
+          /none point to Spotify/.test(f.message),
+      ),
+    ).toBe(false);
+  });
+
+  it("does not run the music-link check when the event has no music embed", () => {
+    const result = auditEventDraftData(payloadWith({
+      embed_urls: [],
+      entities: [
+        {
+          name: "Panel Speaker",
+          entity_type: "speaker",
+          event_role: "speaker",
+          description: "Philosophy professor.",
+          links: [{ type: "website", url: "https://example.com" }],
+        },
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "entities[0].links" &&
+          /none point to Spotify/.test(f.message),
       ),
     ).toBe(false);
   });

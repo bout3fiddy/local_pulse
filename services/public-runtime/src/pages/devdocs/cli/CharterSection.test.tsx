@@ -94,7 +94,7 @@ describe("CharterSection", () => {
     const first = CHARTER_SECTIONS[0]!;
     const second = CHARTER_SECTIONS[1]!;
     const { container, setPrev, setNext } = renderCharter(second.id as NavSectionId);
-    setPrev({ id: first.id as NavSectionId, label: first.label });
+    setPrev({ id: first.id as NavSectionId, label: first.label, quadrant: "explanation" });
     setNext(null);
     const nav = container.querySelector(".mcp-inline-nav");
     expect(nav).toBeTruthy();
