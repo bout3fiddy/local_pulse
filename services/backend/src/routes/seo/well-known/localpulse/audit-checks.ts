@@ -17,8 +17,7 @@ import {
 } from "@localpulse/api-contracts/docs";
 
 import type { AppEnv } from "../../../../app/createApp";
-
-const AUDIT_CHECKS_CACHE_CONTROL = "public, max-age=300, stale-while-revalidate=3600";
+import { SEO_CACHE_CONTROL } from "../../../../config/constants";
 
 const BODY = JSON.stringify({
   description: AUDIT_DESCRIPTION,
@@ -35,7 +34,7 @@ export function registerLocalpulseAuditChecksRoute(app: Hono<AppEnv>): void {
       status: 200,
       headers: {
         "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": AUDIT_CHECKS_CACHE_CONTROL,
+        "Cache-Control": SEO_CACHE_CONTROL,
       },
     });
   });

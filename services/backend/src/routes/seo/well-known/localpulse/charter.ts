@@ -9,8 +9,7 @@ import type { Hono } from "hono";
 import { CHARTER_MD } from "@localpulse/api-contracts/docs/charter-text";
 
 import type { AppEnv } from "../../../../app/createApp";
-
-const CHARTER_CACHE_CONTROL = "public, max-age=300, stale-while-revalidate=3600";
+import { SEO_CACHE_CONTROL } from "../../../../config/constants";
 
 export function registerLocalpulseCharterRoute(app: Hono<AppEnv>): void {
   app.get("/.well-known/localpulse/charter.md", () => {
@@ -18,7 +17,7 @@ export function registerLocalpulseCharterRoute(app: Hono<AppEnv>): void {
       status: 200,
       headers: {
         "Content-Type": "text/markdown; charset=utf-8",
-        "Cache-Control": CHARTER_CACHE_CONTROL,
+        "Cache-Control": SEO_CACHE_CONTROL,
       },
     });
   });

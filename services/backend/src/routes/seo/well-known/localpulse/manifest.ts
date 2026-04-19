@@ -17,15 +17,13 @@ import type { Hono } from "hono";
 import { CLI_VERSION } from "@localpulse/cli/docs";
 
 import type { AppEnv } from "../../../../app/createApp";
+import { SEO_CACHE_CONTROL } from "../../../../config/constants";
 import { getSettings } from "../../../../config/env";
 import {
   PROTOCOL_VERSION,
-  SERVER_NAME,
   SERVER_VERSION,
 } from "../../../../services/mcp/dispatcher";
 import { toAbsoluteUrl } from "../../../../services/seo/url";
-
-const MANIFEST_CACHE_CONTROL = "public, max-age=300, stale-while-revalidate=3600";
 
 export interface ManifestSurface {
   readonly rel: string;
@@ -186,33 +184,16 @@ export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
   };
 }
 
-// Cache the serialized body; the manifest is deterministic per-process and
-// per-siteUrl so we avoid re-walking the surface array on every request.
-let cachedSiteUrl: string | null = null;
-let cachedBody: string | null = null;
-function manifestBody(siteUrl: string): string {
-  if (cachedSiteUrl !== siteUrl) {
-    cachedSiteUrl = siteUrl;
-    cachedBody = JSON.stringify(buildCapabilityManifest(siteUrl));
-  }
-  return cachedBody!;
-}
-
-export const __testing = {
-  reset: (): void => {
-    cachedSiteUrl = null;
-    cachedBody = null;
-  },
-};
-
 export function registerLocalpulseManifestRoute(app: Hono<AppEnv>): void {
   app.get("/.well-known/localpulse/index.json", () => {
-    const body = manifestBody(getSettings().services.siteUrl);
+    const body = JSON.stringify(
+      buildCapabilityManifest(getSettings().services.siteUrl),
+    );
     return new Response(body, {
       status: 200,
       headers: {
         "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": MANIFEST_CACHE_CONTROL,
+        "Cache-Control": SEO_CACHE_CONTROL,
       },
     });
   });

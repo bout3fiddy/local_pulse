@@ -17,7 +17,7 @@ import {
   PROTOCOL_VERSION,
   SERVER_NAME,
   SERVER_VERSION,
-  toolsListPayload,
+  TOOLS_LIST_PAYLOAD,
 } from "../../../services/mcp/dispatcher";
 import { toAbsoluteUrl } from "../../../services/seo/url";
 
@@ -46,10 +46,10 @@ export function buildMcpServerCard(siteUrl: string): McpServerCard {
       url: toAbsoluteUrl("/mcp", siteUrl),
     },
     capabilities: { tools: { listChanged: false } },
-    // Reuse the same projection MCP `tools/list` returns so the card and
-    // the JSON-RPC method agree by construction. SEP-1649 is additive —
-    // adding `inputSchema` to each tool entry is spec-compatible.
-    tools: toolsListPayload(),
+    // Same projection MCP `tools/list` returns so the card and the
+    // JSON-RPC method agree by construction. SEP-1649 is additive — the
+    // `inputSchema` field on each tool entry is spec-compatible.
+    tools: TOOLS_LIST_PAYLOAD,
   };
 }
 

@@ -8,7 +8,6 @@ import { Hono } from "hono";
 import type { AppEnv } from "../../../../src/app/createApp";
 import { resetSettingsForTesting } from "../../../../src/config/env";
 import {
-  __testing,
   buildCapabilityManifest,
   registerLocalpulseManifestRoute,
 } from "../../../../src/routes/seo/well-known/localpulse/manifest";
@@ -29,7 +28,6 @@ beforeEach(() => {
     OBSERVABILITY_PROVIDER: "noop",
     SITE_URL: "https://localpulse.nl",
   });
-  __testing.reset();
 });
 
 afterEach(() => {
@@ -40,7 +38,6 @@ afterEach(() => {
     OBSERVABILITY_PROVIDER: undefined,
     SITE_URL: undefined,
   });
-  __testing.reset();
 });
 
 describe("buildCapabilityManifest", () => {

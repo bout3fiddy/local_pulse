@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { resetSettingsForTesting } from "../../../src/config/env";
-import { toolsListPayload } from "../../../src/services/mcp/dispatcher";
+import { TOOLS_LIST_PAYLOAD } from "../../../src/services/mcp/dispatcher";
 
 const GOLDEN_DIR = join(
   process.cwd(),
@@ -36,16 +36,16 @@ afterAll(() => {
 
 describe("tools/list payload", () => {
   test("matches pinned golden (tools-list.json)", () => {
-    const actual = { tools: toolsListPayload() };
     const goldenPath = join(GOLDEN_DIR, "tools-list.json");
     const golden = JSON.parse(readFileSync(goldenPath, "utf8"));
-    expect(actual).toEqual(golden);
+    // The frozen, readonly typing of TOOLS_LIST_PAYLOAD compares equal to a
+    // plain object via toEqual (Bun walks value-equality).
+    expect({ tools: TOOLS_LIST_PAYLOAD }).toEqual(golden);
   });
 
   test("emits exactly three tools with dotted Python names", () => {
-    const tools = toolsListPayload();
-    expect(tools).toHaveLength(3);
-    expect(tools.map((t) => t.name)).toEqual([
+    expect(TOOLS_LIST_PAYLOAD).toHaveLength(3);
+    expect(TOOLS_LIST_PAYLOAD.map((t) => t.name)).toEqual([
       "localpulse.search.events",
       "localpulse.events.get_summary",
       "localpulse.events.get_detail",
@@ -53,7 +53,7 @@ describe("tools/list payload", () => {
   });
 
   test("every inputSchema strips $schema key", () => {
-    for (const tool of toolsListPayload()) {
+    for (const tool of TOOLS_LIST_PAYLOAD) {
       expect(tool.inputSchema).not.toHaveProperty("$schema");
       expect(tool.inputSchema.type).toBe("object");
     }

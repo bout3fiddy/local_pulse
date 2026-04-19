@@ -21,10 +21,7 @@ import { registerLocalpulseAuditChecksRoute } from "../../../../src/routes/seo/w
 import { registerLocalpulseCharterRoute } from "../../../../src/routes/seo/well-known/localpulse/charter";
 import { registerLocalpulseEventExampleRoute } from "../../../../src/routes/seo/well-known/localpulse/event-example";
 import { registerLocalpulseEventSchemaRoute } from "../../../../src/routes/seo/well-known/localpulse/event-schema";
-import {
-  __testing,
-  registerLocalpulseManifestRoute,
-} from "../../../../src/routes/seo/well-known/localpulse/manifest";
+import { registerLocalpulseManifestRoute } from "../../../../src/routes/seo/well-known/localpulse/manifest";
 import { registerMcpServerCardRoute } from "../../../../src/routes/seo/well-known/mcp-server-card";
 
 const SITE_URL = "https://localpulse.nl";
@@ -66,7 +63,6 @@ beforeEach(() => {
     OBSERVABILITY_PROVIDER: "noop",
     SITE_URL,
   });
-  __testing.reset();
 });
 
 afterEach(() => {
@@ -77,7 +73,6 @@ afterEach(() => {
     OBSERVABILITY_PROVIDER: undefined,
     SITE_URL: undefined,
   });
-  __testing.reset();
 });
 
 describe("manifest link-walk", () => {

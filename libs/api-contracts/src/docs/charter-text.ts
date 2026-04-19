@@ -1,10 +1,6 @@
 import charterMarkdown from "./draft-quality.md" with { type: "text" };
 
-import {
-  CHARTER_SECTIONS,
-  extractCharterSectionFrom,
-  parseCharterHeadings,
-} from "./charter";
+import { CHARTER_SECTIONS, extractCharterSectionFrom } from "./charter";
 
 /**
  * Bun-side loader for the editorial charter. CLI and backend both import the
@@ -18,8 +14,6 @@ import {
  */
 
 export const CHARTER_MD: string = charterMarkdown;
-
-export const CHARTER_HEADINGS_PARSED = parseCharterHeadings(charterMarkdown);
 
 export function extractCharterSection(name: string): string | null {
   return extractCharterSectionFrom(charterMarkdown, name);

@@ -1,8 +1,4 @@
-/**
- * Re-export shim — audit constants live in `@localpulse/api-contracts/docs`
- * so the backend can serve them at `/.well-known/localpulse/audit-checks.json`
- * without depending on the CLI package.
- */
+// Re-export — see types.ts.
 export {
   AUDIT_CHECKS,
   AUDIT_DESCRIPTION,

@@ -1,9 +1,14 @@
 /**
  * CLI-only command shapes (`ArgSpec`, `Command`, `Example`, `Mode`). The
- * cross-runtime documentation primitives (`AuditCheck`, `CharterSection`,
- * `EditableField`, `EnvVar`, `ExitCode`, `Flag`, `SchemaSection`) live in
- * `@localpulse/api-contracts/docs` and are re-exported here for backward
- * compatibility with existing CLI/SPA imports of `@localpulse/cli/docs`.
+ * cross-runtime primitives (`AuditCheck`, `CharterSection`, `EditableField`,
+ * `EnvVar`, `ExitCode`, `Flag`, `SchemaSection`) and their values
+ * (`AUDIT_CHECKS`, `EXIT_CODES`, `SCHEMA_SECTIONS`, `CHARTER_SECTIONS`,
+ * `CHARTER_MD`, ...) live in `@localpulse/api-contracts/docs`.
+ *
+ * The sibling `audit.ts` / `flags.ts` / `schema.ts` / `charter.ts` /
+ * `charter-text.ts` files in this directory are thin re-export shims so
+ * existing imports of `@localpulse/cli/docs` (and the per-file paths used
+ * inside the CLI) keep working unchanged.
  */
 
 export type {

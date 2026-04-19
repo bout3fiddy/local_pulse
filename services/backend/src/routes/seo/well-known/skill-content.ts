@@ -57,11 +57,14 @@ export interface SkillBodies {
   readonly publish: string;
 }
 
+type AbsoluteUrl = (path: string) => string;
+
 export function buildSkillBodies(siteUrl: string): SkillBodies {
+  const abs: AbsoluteUrl = (path) => toAbsoluteUrl(path, siteUrl);
   return {
-    overview: buildOverviewSkill(siteUrl),
-    search: buildSearchSkill(siteUrl),
-    publish: buildPublishSkill(siteUrl),
+    overview: buildOverviewSkill(siteUrl, abs),
+    search: buildSearchSkill(siteUrl, abs),
+    publish: buildPublishSkill(abs),
   };
 }
 
@@ -69,8 +72,7 @@ export function buildSkillBodies(siteUrl: string): SkillBodies {
 // Overview skill
 // ---------------------------------------------------------------------------
 
-function buildOverviewSkill(siteUrl: string): string {
-  const abs = (path: string): string => toAbsoluteUrl(path, siteUrl);
+function buildOverviewSkill(siteUrl: string, abs: AbsoluteUrl): string {
   return `# Skill: Local Pulse — discovery overview
 
 Local Pulse is an event-poster discovery platform for the Netherlands. Agents
@@ -127,8 +129,7 @@ discovery.
 // Search skill
 // ---------------------------------------------------------------------------
 
-function buildSearchSkill(siteUrl: string): string {
-  const abs = (path: string): string => toAbsoluteUrl(path, siteUrl);
+function buildSearchSkill(siteUrl: string, abs: AbsoluteUrl): string {
   const intentList = TIME_INTENT_VALUES.map((v) => `\`${v}\``).join(" \\| ");
   return `# Skill: Search Local Pulse events
 
@@ -258,8 +259,7 @@ Successful result:
 // Publish skill
 // ---------------------------------------------------------------------------
 
-function buildPublishSkill(siteUrl: string): string {
-  const abs = (path: string): string => toAbsoluteUrl(path, siteUrl);
+function buildPublishSkill(abs: AbsoluteUrl): string {
   const exitCodeLines = EXIT_CODES.map((c) => `- \`${c.code}\` ${c.meaning}`).join("\n");
   const auditLines = AUDIT_CHECKS.map(
     (c) => `- **${c.section}** — required: ${c.required}. ${c.checks}`,
@@ -363,8 +363,9 @@ in \`localpulse edit --help\`.
 
 ${exitCodeLines}
 
-\`localpulse publish\` exits **${exitCodeFor("1")}** when the audit blocks
-(unless \`--force\`). It is **not** a separate exit code from validation.
+\`localpulse publish\` exits **\`1\` (general/validation error)** when the
+audit blocks (unless \`--force\`). It is **not** a separate exit code from
+validation.
 
 ## See also
 
@@ -386,9 +387,4 @@ function urlHost(siteUrl: string): string {
   } catch {
     return siteUrl.replace(/^https?:\/\//, "").replace(/\/$/, "");
   }
-}
-
-function exitCodeFor(code: string): string {
-  const match = EXIT_CODES.find((c) => c.code === code);
-  return match ? `${match.code} (${match.meaning})` : code;
 }
