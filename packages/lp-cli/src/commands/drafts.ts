@@ -30,7 +30,25 @@ import {
 import { parseSetFlags } from "../lib/set-flags";
 import { buildSummaryCard, formatSummaryCard } from "../lib/summary-card";
 import { CliApiError, deleteDraft } from "../lib/upload-client";
-import { buildAuditSummary, runCreateAndUpload } from "./_shared";
+import { buildAuditSummary, runCreateAndUpload, type AuditSummary } from "./_shared";
+
+/**
+ * `drafts edit` audit summary: `skipped:true` whenever the command did not
+ * run the audit on `event_data`. That covers two shapes:
+ *   1. only top-level fields were edited (no merged event_data to audit), or
+ *   2. the merged event_data failed schema validation so we bailed out of
+ *      the audit rather than audit an invalid shape.
+ *
+ * Without this, the JSON output reported `audit.pass:true, findings:[]`
+ * whenever no event_data audit ran — a false "clean audit" signal for
+ * automation keyed off `audit.pass`.
+ */
+export function buildEditAuditSummary(
+  mergedEventData: EventDraftData | null,
+  findings: AuditFinding[],
+): AuditSummary {
+  return buildAuditSummary({ skipped: mergedEventData == null, findings });
+}
 
 const VALID_DRAFT_STATUSES: ReadonlySet<string> = new Set<DraftStatus>(DRAFT_STATUSES);
 
@@ -379,7 +397,7 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
       draft_id: patched.id,
       draft: patched,
       edit_url: `${baseUrl}/publish/edit/${patched.id}`,
-      audit: buildAuditSummary({ skipped: false, findings }),
+      audit: buildEditAuditSummary(mergedEventData, findings),
     };
     if (mergedEventData) {
       out.summary = buildSummaryCard(mergedEventData, findings);

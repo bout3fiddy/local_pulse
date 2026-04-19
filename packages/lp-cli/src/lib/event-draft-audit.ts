@@ -795,15 +795,29 @@ function auditEntityMusicLinkCoverage(data: EventDraftData): AuditFinding[] {
   const entities = data.entities ?? [];
   if (entities.length === 0) return [];
   // Use the event-level embed as the signal that this is a music event.
-  // If the event has a music-platform embed, each entity on the bill should
-  // also carry one of spotify/soundcloud/youtube in their links. Entities
-  // without any links at all are already flagged by
+  // If the event has a music-platform embed, each entity **on the bill**
+  // should also carry one of spotify/soundcloud/youtube in their links.
+  // Entities without any links at all are already flagged by
   // `auditUnderlinkedEntities`; skip them here so we don't double-flag.
   const embeds = data.embed_urls ?? [];
   const eventIsMusical = embeds.some((embed) => MUSIC_PLATFORMS.has(embed.platform));
   if (!eventIsMusical) return [];
+  // Scope to "bill" entities only — structurally identified as entities whose
+  // `name` also appears in `performers[]`. Entities are free-form (may be
+  // venues, promoters, places), so blanket-enforcing music links on every
+  // linked entity produces false positives for non-musician rows. Matching
+  // against `performers` keeps the check value-free (no taxonomy allowlists
+  // on `entity_type` / `event_role`) while still targeting the musicians
+  // the charter expects to carry a Spotify/SoundCloud/YouTube link.
+  const billNames = new Set(
+    (data.performers ?? [])
+      .map((performer) => performer.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  if (billNames.size === 0) return [];
   const findings: AuditFinding[] = [];
   for (const [index, entity] of entities.entries()) {
+    if (!billNames.has(entity.name.trim().toLowerCase())) continue;
     const hasAnyLink = (entity.links?.length ?? 0) > 0;
     if (!hasAnyLink) continue;
     if (entityHasMusicPlatformLink(entity)) continue;

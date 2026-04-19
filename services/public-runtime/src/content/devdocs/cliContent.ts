@@ -199,7 +199,7 @@ export const SAMPLE_MINIMAL_EVENT_JSON = `{
   "venue_name": "De School",
   "venue_city": "Amsterdam",
   "event_datetime_ranges": [
-    { "start": "2026-04-26T22:00:00+02:00", "end": "2026-04-27T06:00:00+02:00" }
+    { "start": "2026-04-26T22:00:00+02:00", "stop": "2026-04-27T06:00:00+02:00" }
   ],
   "event_type": "club night",
   "tags": ["techno", "electro"],
@@ -209,9 +209,7 @@ export const SAMPLE_MINIMAL_EVENT_JSON = `{
     "Doors at 22:00 through 06:00. One flat ticket tier."
   ],
   "lineup_text": "Headliner A · Resident B · Resident C · Resident D",
-  "pricing": [
-    { "tier": "GA", "price_eur": 18 }
-  ]
+  "pricing": { "free": false, "amount": 18, "currency": "EUR" }
 }`;
 
 export const CLI_MANUAL_TUTORIAL_STEPS: ManualStepDef[] = [

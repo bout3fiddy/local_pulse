@@ -112,7 +112,7 @@ export const TOOL_DOCS: ToolDoc[] = [
     "title": "Transient — label night",
     "description": "A four-room label night …",
     "starts_at": "2026-04-26T22:00:00+02:00",
-    "pricing": [{ "tier": "GA", "price_eur": 18 }]
+    "pricing": { "free": false, "amount": 18, "currency": "EUR" }
   },
   "venue": { "name": "De School", "city": "Amsterdam" },
   "links": [
