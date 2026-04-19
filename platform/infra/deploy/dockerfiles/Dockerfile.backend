@@ -102,6 +102,12 @@ COPY --from=backend_builder /app/package.json /app/bun.lock /app/bunfig.toml ./
 COPY --from=backend_builder /app/node_modules ./node_modules
 COPY --from=backend_builder /app/libs/api-contracts ./libs/api-contracts
 COPY --from=backend_builder /app/packages/lp-cli/package.json ./packages/lp-cli/package.json
+# `@localpulse/cli/docs` is imported by the backend's
+# `routes/seo/well-known/localpulse/manifest.ts` (and by `skill-content.ts`)
+# to surface CLI metadata in the agent-discovery manifest. Bun resolves the
+# package via workspaces but loads the actual source files from the image —
+# without this copy the import 404s at request time.
+COPY --from=backend_builder /app/packages/lp-cli/src/docs ./packages/lp-cli/src/docs
 COPY --from=backend_builder /app/services/public-runtime/package.json ./services/public-runtime/package.json
 # Bun's workspace linker places the backend's runtime deps (hono, jose,
 # postgres, @aws-sdk/*, sharp, etc.) inside services/backend/node_modules/
