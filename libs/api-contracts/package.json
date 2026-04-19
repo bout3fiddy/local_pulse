@@ -8,6 +8,9 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./docs": "./src/docs/index.ts",
+    "./docs/charter-text": "./src/docs/charter-text.ts",
+    "./docs/draft-quality.md": "./src/docs/draft-quality.md",
     "./data/locale_data.v1.json": "./src/data/locale_data.v1.json"
   },
   "scripts": {

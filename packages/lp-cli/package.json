@@ -8,6 +8,9 @@
   "bin": {
     "localpulse": "./src/index.ts"
   },
+  "exports": {
+    "./docs": "./src/docs/index.ts"
+  },
   "files": [
     "src/",
     "README.md"

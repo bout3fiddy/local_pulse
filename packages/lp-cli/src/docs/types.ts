@@ -1,14 +1,28 @@
+/**
+ * CLI-only command shapes (`ArgSpec`, `Command`, `Example`, `Mode`). The
+ * cross-runtime documentation primitives (`AuditCheck`, `CharterSection`,
+ * `EditableField`, `EnvVar`, `ExitCode`, `Flag`, `SchemaSection`) live in
+ * `@localpulse/api-contracts/docs` and are re-exported here for backward
+ * compatibility with existing CLI/SPA imports of `@localpulse/cli/docs`.
+ */
+
+export type {
+  AuditCheck,
+  CharterSection,
+  EditableField,
+  EnvVar,
+  ExitCode,
+  Flag,
+  SchemaSection,
+} from "@localpulse/api-contracts/docs";
+
+import type { Flag } from "@localpulse/api-contracts/docs";
+
 export type ArgSpec = {
   name: string;
   required?: boolean;
   description: string;
   stdin?: boolean;
-};
-
-export type Flag = {
-  name: string;
-  value?: string;
-  description: string;
 };
 
 export type Example = {
@@ -20,32 +34,6 @@ export type Mode = {
   flag: string;
   label: string;
   description: string;
-};
-
-export type SchemaSection = {
-  name: string;
-  fields: string[];
-};
-
-export type AuditCheck = {
-  section: string;
-  required: string;
-  checks: string;
-};
-
-export type ExitCode = {
-  code: string;
-  meaning: string;
-};
-
-export type EnvVar = {
-  name: string;
-  description: string;
-};
-
-export type CharterSection = {
-  id: string;
-  label: string;
 };
 
 export type Command = {
@@ -71,10 +59,4 @@ export type Command = {
   editableFieldsRef?: boolean;
   charterRef?: boolean;
   mediaTypesRef?: boolean;
-};
-
-export type EditableField = {
-  field: string;
-  type: string;
-  constraint: string;
 };

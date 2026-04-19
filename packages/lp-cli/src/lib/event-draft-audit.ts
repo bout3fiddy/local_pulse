@@ -319,7 +319,7 @@ function auditSingleEntity(
 // Editorial structural audits — charter-derived, value-free
 // ---------------------------------------------------------------------------
 //
-// These rules implement the charter in `src/guides/draft-quality.md` without
+// These rules implement the charter in `libs/api-contracts/src/docs/draft-quality.md` without
 // hardcoding any semantic allowlists on `entity_type`, `event_role`, or tag
 // values (see root AGENTS.md guardrail). They check counts, length, ratios,
 // and string equality against fields the draft already declares.
