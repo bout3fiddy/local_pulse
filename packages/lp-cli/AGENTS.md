@@ -123,13 +123,31 @@ A quality audit runs before `publish` (blocks unless `--force`) and `drafts crea
 - Env override: `LP_TOKEN=<token>` (takes precedence over stored credential).
 - Check status: `localpulse auth status` (or `--json`).
 
+## Publishing to npm
+
+The committed `package.json` lists `@localpulse/api-contracts` as a workspace dependency. That package is intentionally unpublished (`private: true`), so publishing the CLI source tree as-is produces a tarball with a dep npm cannot resolve. Publishing therefore goes through a bundle step that inlines the workspace contracts into a single ESM file.
+
+```bash
+# Preview the bundle + synthesized manifest without publishing
+cd packages/lp-cli && bun run release:prepare
+ls dist/release/            # → localpulse.js, package.json, README.md
+cat dist/release/package.json   # no workspace: deps; zod is the sole runtime dep
+
+# Publish
+cd packages/lp-cli && bun run release:publish
+```
+
+`scripts/prepare-release.ts` rebuilds `dist/release/` from scratch on every run. Do **not** hand-edit files under that path — they are regenerated. `dist/release/` is git-ignored via the repo-level `dist/` rule.
+
+Never run `npm publish` from `packages/lp-cli/` directly; it will publish broken tarballs.
+
 ## Testing the published CLI against production
 
 The dev symlink (`~/.bun/bin/localpulse`) runs repo source directly. To test the npm-published version without conflicting with the dev setup:
 
 ```bash
-# 1. Publish latest
-cd packages/lp-cli && npm publish
+# 1. Publish latest (see "Publishing to npm" above)
+cd packages/lp-cli && bun run release:publish
 
 # 2. Run the published version ephemerally (no install conflict)
 LP_API_URL=https://localpulse.nl bunx @localpulse/cli@latest search "amsterdam"
