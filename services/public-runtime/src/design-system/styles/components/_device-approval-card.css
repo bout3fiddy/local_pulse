@@ -1,0 +1,57 @@
+/* Device-pairing approval card on /dev?user_code=…
+ *
+ * Rendered by `pages/devdocs/auth/DeviceApprovalCard.tsx`. Lives at the
+ * top of the DevDocs page when an operator lands from the CLI's
+ * `localpulse auth login --device` prompt. */
+
+.device-approval-card {
+  margin: 0 0 var(--space-4) 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-secondary);
+}
+
+.device-approval-card__header {
+  margin-bottom: var(--space-3);
+}
+
+.device-approval-card__title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.device-approval-card__subtitle {
+  margin: var(--space-1) 0 0 0;
+  color: var(--color-fg-tertiary);
+}
+
+.device-approval-card__user-code {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xl);
+  letter-spacing: 0.1em;
+  padding: var(--space-3);
+  background: var(--color-bg-primary);
+  border-radius: var(--radius-md);
+  text-align: center;
+  margin-bottom: var(--space-3);
+}
+
+.device-approval-card__signin {
+  margin: 0 0 var(--space-2) 0;
+}
+
+.device-approval-card__row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.device-approval-card__success {
+  margin: 0;
+  color: var(--color-action-primary);
+}
+
+.device-approval-card__error {
+  color: var(--color-error);
+}

@@ -40,6 +40,7 @@ import { registerEditRoutes } from "../routes/edit";
 import { registerDraftRoutes } from "../routes/drafts";
 import { registerV1Routes } from "../routes/v1";
 import { registerCliRoutes } from "../routes/cli";
+import { registerDeviceAuthRoutes } from "../routes/auth-device";
 import { registerMcpRoutes } from "../routes/mcp";
 import { registerPosterRoutes } from "../routes/posters";
 import { registerSeoRoutes } from "../routes/seo";
@@ -107,6 +108,7 @@ export function createApp(options: CreateAppOptions = {}): Hono<AppEnv> {
   // CLI + v1 legacy.
   registerV1Routes(app);
   registerCliRoutes(app);
+  registerDeviceAuthRoutes(app);
 
   // Read-only MCP (CORS-restricted to the canonical host).
   registerMcpRoutes(app);

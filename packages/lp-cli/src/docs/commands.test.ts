@@ -237,9 +237,11 @@ describe("key command shape", () => {
     expect(CONFIG_PARENT_COMMAND.subcommands).toEqual(["config.set", "config.reset"]);
   });
 
-  test("AUTH_LOGIN_COMMAND declares --token, --api-url, --json, --help", () => {
+  test("AUTH_LOGIN_COMMAND declares the token-paste, device-flow, api-url, json, and help flags", () => {
     const names = new Set((AUTH_LOGIN_COMMAND.flags ?? []).map((f) => f.name));
-    expect(names).toEqual(new Set(["--token", "--api-url", "--json", "--help"]));
+    expect(names).toEqual(
+      new Set(["--token", "--device", "--api-url", "--json", "--help"]),
+    );
   });
 });
 

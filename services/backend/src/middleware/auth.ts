@@ -142,6 +142,24 @@ function attachBypassIfActive(c: Context): boolean {
   return true;
 }
 
+/**
+ * Routes that mint or modify CLI tokens (POST /api/cli/tokens, the device-code
+ * approval endpoint) require Hanko JWT auth — never CLI-token auth — so the
+ * surface that rotates credentials always survives the credential being
+ * revoked. Returns the JSON 401 response when the caller used a CLI token,
+ * otherwise the authenticated user.
+ */
+export function requireJwtUser(c: {
+  get: (key: "user") => AuthenticatedUser | null;
+  json: (body: unknown, status: 401) => Response;
+}): AuthenticatedUser | Response {
+  const user = c.get("user");
+  if (!user || user.source === "cli-token") {
+    return c.json({ detail: "JWT authentication required" }, 401);
+  }
+  return user;
+}
+
 /** Middleware that requires a valid bearer token. */
 export function authRequired(): MiddlewareHandler {
   return async (c, next) => {

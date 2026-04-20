@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import '../design-system/styles/components/_skeuo-btn.css';
 @import '../design-system/styles/components/_auth.css';
+@import '../design-system/styles/components/_device-approval-card.css';
 @import '../design-system/styles/components/_autocomplete.css';
 @import '../design-system/styles/components/_modal-shell.css';
 @import '../design-system/styles/components/_filter-chip-base.css';

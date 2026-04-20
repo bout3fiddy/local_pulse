@@ -59,20 +59,29 @@ Examples:
   localpulse auth status --json
   localpulse auth logout
 `,
-  "auth.login": `Usage: localpulse auth login [--token <token>]
+  "auth.login": `Usage: localpulse auth login [--token <token> | --device]
 
 Options:
   --token <token>        Local Pulse CLI token
+  --device               Pair via RFC 8628 device-code flow (browser approval; no token paste)
   --api-url <url>        Override API base URL
   --json                 Output structured JSON
   --help                 Show this help
 
-Without --token, prompts interactively (visit https://localpulse.nl/dev to create a token).
+Two pairing paths:
+
+  1. Token paste (--token / LP_TOKEN / interactive prompt) — operator
+     creates a token at https://localpulse.nl/dev, pastes it.
+  2. Device-code (--device, recommended for agents) — CLI prints a short
+     code + URL, operator opens the URL once, signs in, clicks Approve.
+     The token is delivered straight to the CLI; the operator never sees
+     it. Implements OAuth 2.0 Device Authorization Grant (RFC 8628).
 
 Examples:
   localpulse auth login --token lp_cli_...
   localpulse auth login --token lp_cli_... --json
   LP_TOKEN=lp_cli_... localpulse auth login
+  localpulse auth login --device
 `,
   drafts: `Usage: localpulse drafts <list|create|edit|guide|lint|delete> [options]
 
