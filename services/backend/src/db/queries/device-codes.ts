@@ -97,25 +97,20 @@ export async function expireDeviceCode(
 }
 
 /**
- * Bump `last_polled_at` to NOW() on a pending row. Returns the previous
- * value so the route can enforce RFC 8628 § 3.5 `slow_down`.
+ * Bump `last_polled_at` to NOW() on a pending row. The slow_down check
+ * is performed by the caller against the row read just before this
+ * UPDATE, so no return value is needed.
  */
 export async function touchPolledAt(
   sql: PostgresClient,
   deviceCode: string,
-): Promise<Date | null> {
-  const rows = await sql<{ last_polled_at: Date | null }[]>`
+): Promise<void> {
+  await sql`
     UPDATE device_codes
     SET last_polled_at = NOW()
     WHERE device_code = ${deviceCode}
       AND status = 'pending'
-    RETURNING (
-      SELECT last_polled_at
-      FROM device_codes
-      WHERE device_code = ${deviceCode}
-    ) AS last_polled_at
   `;
-  return rows[0]?.last_polled_at ?? null;
 }
 
 export interface ApproveDeviceCodeArgs {

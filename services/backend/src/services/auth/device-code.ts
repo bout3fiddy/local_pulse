@@ -33,6 +33,7 @@ import { createCliTokenForUser, type CreatedCliTokenResponse } from "../cli/toke
 
 const DEVICE_CODE_BYTES = 32; // 256 bits, hex-encoded → 64 chars on the wire
 const USER_CODE_INSERT_RETRIES = 5;
+const PG_UNIQUE_VIOLATION = "23505";
 
 export class DeviceCodeError extends Error {
   readonly status: number;
@@ -112,7 +113,7 @@ function isUniqueViolation(err: unknown): boolean {
     typeof err === "object" &&
     err !== null &&
     "code" in err &&
-    (err as { code?: string }).code === "23505"
+    (err as { code?: string }).code === PG_UNIQUE_VIOLATION
   );
 }
 
@@ -263,9 +264,5 @@ function deviceTokenName(userAgent: string | null): string {
   const trimmed = userAgent.trim().slice(0, 100);
   return trimmed ? `device:${trimmed}` : "device:unknown";
 }
-
-// Exposed for tests that want to assert row shape without going through
-// the route handlers.
-export const __testing = { generateUserCode, generateDeviceCode };
 
 export type { DeviceCodeRow, DeviceCodeStatus };

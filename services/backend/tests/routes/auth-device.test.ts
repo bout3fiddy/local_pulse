@@ -419,16 +419,16 @@ describe(`POST ${DEVICE_CODE_PATHS.APPROVE}`, () => {
 // in this file.
 
 describe("CLI-token caller cannot approve device pairings", () => {
-  test("authRequired() + source==='cli-token' guard wired in route handler", async () => {
-    // The guard is exercised by the route — see auth-device.ts: the
-    // handler returns 401 when `user.source === "cli-token"`. The bypass
-    // test session always reports source==="bypass", so this assertion
-    // is structural: it checks the literal guard exists in the source.
+  test("approve route delegates to requireJwtUser() — same guard as /api/cli/tokens", async () => {
+    // Bypass session always reports source="bypass", so this assertion
+    // is structural: confirm the route imports + uses the canonical
+    // requireJwtUser helper from middleware/auth.ts (which the
+    // /api/cli/tokens routes share).
     const fs = await import("node:fs/promises");
     const src = await fs.readFile(
       `${process.cwd()}/src/routes/auth-device.ts`,
       "utf8",
     );
-    expect(src).toContain("user.source === \"cli-token\"");
+    expect(src).toContain("requireJwtUser(c)");
   });
 });

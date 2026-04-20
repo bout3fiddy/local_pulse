@@ -14,13 +14,13 @@ import {
   DEVICE_TOKEN_ERROR,
 } from "@localpulse/api-contracts";
 
-import { loginWithDeviceFlow, type SaveCredentialsFn } from "./device-flow";
+import { loginWithDeviceFlow } from "./device-flow";
 
 // In-memory credentials sink injected via `loginWithDeviceFlow`'s
 // `saveCredentials` option. Avoids `mock.module` so credentials.test.ts
 // doesn't get poisoned by global mock state.
 let lastSavedCredentials: { api_url: string; token: string } | null = null;
-const captureCredentials: SaveCredentialsFn = async (creds) => {
+const captureCredentials = async (creds: { api_url: string; token: string }) => {
   lastSavedCredentials = creds;
   return "/tmp/test-credentials.json";
 };

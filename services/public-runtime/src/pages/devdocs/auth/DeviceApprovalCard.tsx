@@ -72,37 +72,20 @@ export function DeviceApprovalCard(): ReturnType<typeof Show> {
   return (
     <Show when={userCode() !== null}>
       <section
+        class="device-approval-card"
         aria-label="CLI device pairing approval"
         data-testid="device-approval-card"
-        style={{
-          margin: "0 0 var(--space-4) 0",
-          padding: "var(--space-4)",
-          border: "1px solid var(--color-border)",
-          "border-radius": "var(--radius-md)",
-          background: "var(--color-bg-secondary)",
-        }}
       >
-        <header style={{ "margin-bottom": "var(--space-3)" }}>
-          <h2 style={{ margin: 0, "font-size": "var(--text-lg)" }}>
-            Authorize CLI device pairing
-          </h2>
-          <p style={{ margin: "var(--space-1) 0 0 0", color: "var(--color-fg-tertiary)" }}>
+        <header class="device-approval-card__header">
+          <h2 class="device-approval-card__title">Authorize CLI device pairing</h2>
+          <p class="device-approval-card__subtitle">
             Confirm that this code matches the one printed by your CLI.
           </p>
         </header>
 
         <div
+          class="device-approval-card__user-code"
           data-testid="device-approval-user-code"
-          style={{
-            "font-family": "var(--font-mono)",
-            "font-size": "var(--text-2xl)",
-            "letter-spacing": "0.1em",
-            padding: "var(--space-3)",
-            background: "var(--color-bg-primary)",
-            "border-radius": "var(--radius-md)",
-            "text-align": "center",
-            "margin-bottom": "var(--space-3)",
-          }}
         >
           {formatUserCodeForDisplay(userCode()!)}
         </div>
@@ -111,7 +94,7 @@ export function DeviceApprovalCard(): ReturnType<typeof Show> {
           when={isAuthenticated()}
           fallback={
             <div>
-              <p style={{ margin: "0 0 var(--space-2) 0" }}>
+              <p class="device-approval-card__signin">
                 Sign in to confirm this CLI pairing on your account.
               </p>
               <Button
@@ -127,16 +110,16 @@ export function DeviceApprovalCard(): ReturnType<typeof Show> {
             when={state().kind !== "approved"}
             fallback={
               <p
+                class="device-approval-card__success"
                 role="status"
                 data-testid="device-approval-success"
-                style={{ margin: 0, color: "var(--color-action-primary)" }}
               >
                 ✓ Approved. Return to your terminal — the CLI will pick up
                 the token within ~5 seconds.
               </p>
             }
           >
-            <div style={{ display: "flex", gap: "var(--space-2)", "align-items": "center" }}>
+            <div class="device-approval-card__row">
               <Button
                 onClick={handleApprove}
                 disabled={state().kind === "approving"}
@@ -146,9 +129,9 @@ export function DeviceApprovalCard(): ReturnType<typeof Show> {
               </Button>
               <Show when={state().kind === "error"}>
                 <span
+                  class="device-approval-card__error"
                   role="alert"
                   data-testid="device-approval-error"
-                  style={{ color: "var(--color-action-primary)" }}
                 >
                   {(state() as { kind: "error"; message: string }).message}
                 </span>

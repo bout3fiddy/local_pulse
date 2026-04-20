@@ -15,7 +15,7 @@ import { z, ZodError } from "zod";
 
 import type { AppEnv } from "../../app/createApp";
 import { getPool } from "../../db/pool";
-import { authRequired } from "../../middleware/auth";
+import { authRequired, requireJwtUser } from "../../middleware/auth";
 import { validateBody } from "../../middleware/validate";
 import { simpleError } from "../../shared/error-responses";
 import {
@@ -51,10 +51,9 @@ function toErrorResponse(err: unknown): ErrorResult {
 
 export function registerCliTokenRoutes(app: Hono<AppEnv>): void {
   app.get("/api/cli/tokens", authRequired(), async (c) => {
-    const user = c.get("user");
-    if (!user || user.source === "cli-token") {
-      return c.json(simpleError("JWT authentication required"), 401);
-    }
+    const userOrResponse = requireJwtUser(c);
+    if (userOrResponse instanceof Response) return userOrResponse;
+    const user = userOrResponse;
     try {
       const tokens = await listCliTokensForUser(getPool(), user.internalUserId);
       return c.json({ tokens }, 200);
@@ -69,10 +68,9 @@ export function registerCliTokenRoutes(app: Hono<AppEnv>): void {
     authRequired(),
     validateBody(CreateCliTokenRequestSchema),
     async (c) => {
-      const user = c.get("user");
-      if (!user || user.source === "cli-token") {
-        return c.json(simpleError("JWT authentication required"), 401);
-      }
+      const userOrResponse = requireJwtUser(c);
+      if (userOrResponse instanceof Response) return userOrResponse;
+      const user = userOrResponse;
       const body = c.get("validatedBody") as z.infer<
         typeof CreateCliTokenRequestSchema
       >;
@@ -91,10 +89,9 @@ export function registerCliTokenRoutes(app: Hono<AppEnv>): void {
   );
 
   app.delete("/api/cli/tokens/:token_id", authRequired(), async (c) => {
-    const user = c.get("user");
-    if (!user || user.source === "cli-token") {
-      return c.json(simpleError("JWT authentication required"), 401);
-    }
+    const userOrResponse = requireJwtUser(c);
+    if (userOrResponse instanceof Response) return userOrResponse;
+    const user = userOrResponse;
     const tokenId = c.req.param("token_id");
     try {
       const result = await revokeCliTokenForUser(

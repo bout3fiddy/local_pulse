@@ -28,7 +28,7 @@ import {
 import type { AppEnv } from "../app/createApp";
 import { getSettings } from "../config/env";
 import { getPool } from "../db/pool";
-import { authRequired } from "../middleware/auth";
+import { authRequired, requireJwtUser } from "../middleware/auth";
 import { validateBody } from "../middleware/validate";
 import { toAbsoluteUrl } from "../services/seo/url";
 import {
@@ -123,13 +123,9 @@ export function registerDeviceAuthRoutes(
     authRequired(),
     validateBody(DeviceApproveRequestSchema),
     async (c) => {
-      const user = c.get("user");
-      if (!user || user.source === "cli-token") {
-        return c.json(
-          simpleError("JWT authentication required to approve device pairing"),
-          401,
-        );
-      }
+      const userOrResponse = requireJwtUser(c);
+      if (userOrResponse instanceof Response) return userOrResponse;
+      const user = userOrResponse;
       const body = c.get("validatedBody") as { user_code: string };
       const normalized = normalizeUserCode(body.user_code);
       if (normalized.length !== DEVICE_CODE.USER_CODE_LENGTH) {

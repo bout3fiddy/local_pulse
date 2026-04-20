@@ -27,6 +27,8 @@ import {
   type DeviceCodeResponse,
 } from "@localpulse/api-contracts";
 
+import { CLI_VERSION } from "../docs/version";
+
 import { CliApiError, parseApiJsonBody } from "./api-response";
 import { buildApiUrl } from "./api-url";
 import { saveCredentials as defaultSaveCredentials } from "./credentials";
@@ -37,7 +39,7 @@ export type DeviceFlowResult = {
   credentials_path: string;
 };
 
-export type SaveCredentialsFn = (creds: {
+type SaveCredentialsFn = (creds: {
   api_url: string;
   token: string;
 }) => Promise<string>;
@@ -106,7 +108,10 @@ export async function loginWithDeviceFlow(
         { httpStatus: 400 },
       );
     }
-    await sleep(intervalSeconds * 1000);
+    // Clamp the sleep so we never wait past the TTL (avoids one
+    // pointless 30s nap when slow_down has bumped the interval).
+    const remainingMs = deadline - now();
+    await sleep(Math.min(intervalSeconds * 1000, remainingMs));
 
     const outcome = await postDeviceToken(apiUrl, issued.device_code);
     if (outcome.kind === "success") {
@@ -234,9 +239,9 @@ async function postDeviceToken(
 function deviceFlowUserAgent(): string {
   // Distinct UA so the resulting `lp_cli_*` token's `name` field on the
   // /dev token list reads e.g. "device:localpulse-cli/0.4.0 (bun-darwin)".
-  const cliVersion = process.env.npm_package_version ?? "dev";
-  // `process.versions.bun` is set when running under Bun (any version).
+  // CLI_VERSION is the canonical source — process.env.npm_package_version
+  // is undefined for shipped binaries.
   const runtime = (process.versions as { bun?: string }).bun ? "bun" : "node";
   const platform = process.platform;
-  return `localpulse-cli/${cliVersion} (${runtime}-${platform})`;
+  return `localpulse-cli/${CLI_VERSION} (${runtime}-${platform})`;
 }
