@@ -3,7 +3,9 @@ import { stdin, stdout, stderr } from "node:process";
 
 import { formatUserCodeForDisplay } from "@localpulse/api-contracts";
 
+import { EXIT } from "../docs/flags";
 import { hasOption, readStringOption, type parseArgv } from "../lib/argv";
+import { emitError } from "../lib/emit";
 import { getCredentialsPath, deleteCredentials, resolveToken } from "../lib/credentials";
 import { loginWithDeviceFlow } from "../lib/device-flow";
 import { loginWithToken } from "../lib/login";
@@ -130,12 +132,22 @@ async function runAuthStatus(parsed: ReturnType<typeof parseArgv>, env: Resolved
       }
       return;
     }
-    if (jsonOutput) {
-      stdout.write(`${JSON.stringify({ authenticated: false, source: null, reason: "no_token" })}\n`);
-    } else {
-      stdout.write("Not authenticated. Run `localpulse auth login` or set LP_TOKEN.\n");
-    }
-    process.exitCode = 1;
+    emitError(
+      {
+        ok: false,
+        kind: "auth_failed",
+        message: "Not authenticated.",
+        remedy: "Run `localpulse auth login` or set LP_TOKEN.",
+        exit_code: EXIT.auth,
+        authenticated: false,
+        source: null,
+        reason: "no_token",
+      },
+      {
+        jsonOutput,
+        humanText: "Not authenticated. Run `localpulse auth login` or set LP_TOKEN.\n",
+      },
+    );
     return;
   }
 
@@ -149,15 +161,22 @@ async function runAuthStatus(parsed: ReturnType<typeof parseArgv>, env: Resolved
       stdout.write(`  Credentials: ${source}\n`);
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Token verification failed";
-    if (jsonOutput) {
-      stdout.write(`${JSON.stringify({ authenticated: false, api_url: apiUrl, source, error: message })}\n`);
-    } else {
-      stdout.write(`Authentication failed: ${message}\n`);
-      stdout.write(`  API:         ${apiUrl}\n`);
-      stdout.write(`  Credentials: ${source}\n`);
-    }
-    process.exitCode = 1;
+    const detail = error instanceof Error ? error.message : "Token verification failed";
+    const humanText = `Authentication failed: ${detail}\n  API:         ${apiUrl}\n  Credentials: ${source}\n`;
+    emitError(
+      {
+        ok: false,
+        kind: "auth_failed",
+        message: `Authentication failed: ${detail}`,
+        remedy: "Verify the token at https://localpulse.nl/dev, then rerun `localpulse auth login`.",
+        exit_code: EXIT.auth,
+        authenticated: false,
+        api_url: apiUrl,
+        source,
+        error: detail,
+      },
+      { jsonOutput, humanText },
+    );
   }
 }
 

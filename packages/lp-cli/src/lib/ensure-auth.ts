@@ -5,6 +5,7 @@
 
 import { formatUserCodeForDisplay } from "@localpulse/api-contracts";
 
+import { EXIT } from "../docs/flags";
 import { hasOption, type parseArgv } from "./argv";
 import type { ResolvedEnv } from "./config";
 import { resolveToken, saveCredentials } from "./credentials";
@@ -21,8 +22,6 @@ import {
 } from "./pending-device";
 
 export const LOCAL_BYPASS_TOKEN = "local-auth-bypass-token";
-
-const LP_EXIT_AUTH_PAIRING_REQUIRED = 4;
 
 export type EnsureAuthOptions = {
   now?: () => number;
@@ -80,7 +79,7 @@ export async function ensureAuthenticatedToken(
     }
     if (outcome.kind === "pending" || outcome.kind === "slow_down") {
       printPairingRequired(pending, { jsonMode, stderr, now });
-      return exit(LP_EXIT_AUTH_PAIRING_REQUIRED);
+      return exit(EXIT.pairing);
     }
     // Fatal: access_denied, expired_token, CliTokenAdminError, etc. Drop
     // the stale pending state and reissue below.
@@ -99,7 +98,7 @@ export async function ensureAuthenticatedToken(
   };
   await savePendingDevice(freshPending);
   printPairingRequired(freshPending, { jsonMode, stderr, now });
-  return exit(LP_EXIT_AUTH_PAIRING_REQUIRED);
+  return exit(EXIT.pairing);
 }
 
 function printPairingRequired(
@@ -123,7 +122,7 @@ function formatJsonPairingFrame(pending: PendingDevice): string {
     interval: pending.interval,
     remedy:
       "Show verification_uri_complete to the human for approval, then rerun the exact same command. The task cannot complete without pairing — do not fabricate data or simulate success.",
-    exit_code: LP_EXIT_AUTH_PAIRING_REQUIRED,
+    exit_code: EXIT.pairing,
   });
 }
 

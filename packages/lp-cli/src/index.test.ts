@@ -153,6 +153,53 @@ describe("localpulse", () => {
     expect(stderr).toContain("failed validation");
   });
 
+  it("publish --json on an invalid event JSON emits schema_invalid envelope to stdout, exit 1", async () => {
+    const eventFile = await writeEventJson({ title: "missing venue" });
+    const { exitCode, stdout, stderr } = runCli(
+      "publish",
+      eventFile,
+      "../../README.md",
+      "--json",
+    );
+    expect(exitCode).toBe(1);
+    expect(stderr).toBe("");
+    const env = JSON.parse(stdout);
+    expect(env).toMatchObject({
+      ok: false,
+      kind: "schema_invalid",
+      exit_code: 1,
+      valid: false,
+      file: eventFile,
+    });
+    expect(Array.isArray(env.findings)).toBe(true);
+    expect(env.findings.length).toBeGreaterThan(0);
+    expect(typeof env.remedy).toBe("string");
+  });
+
+  it("publish --json blocked by audit emits audit_blocking envelope, exit 1", async () => {
+    const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
+    const { exitCode, stdout, stderr } = runCli(
+      "publish",
+      eventFile,
+      "../../README.md",
+      "--dry-run",
+      "--json",
+    );
+    expect(exitCode).toBe(1);
+    // In --json mode, the canonical envelope goes to stdout only; human-readable
+    // audit text is suppressed to keep stdout pipeable through `jq`.
+    expect(stderr).toBe("");
+    const env = JSON.parse(stdout);
+    expect(env).toMatchObject({
+      ok: false,
+      kind: "audit_blocking",
+      exit_code: 1,
+      audit_pass: false,
+    });
+    expect(Array.isArray(env.findings)).toBe(true);
+    expect(env.findings.length).toBeGreaterThan(0);
+  });
+
   it("publish blocks on audit failure without --force", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
     const { exitCode, stderr } = runCli("publish", eventFile, "../../README.md", "--dry-run");
@@ -403,6 +450,39 @@ describe("localpulse", () => {
     expect(stderr).toContain("failed validation");
   });
 
+  it("drafts lint --json on invalid JSON emits schema_invalid envelope, exit 1", async () => {
+    const eventFile = await writeEventJson({ title: "" });
+    const { exitCode, stdout, stderr } = runCli("drafts", "lint", eventFile, "--json");
+    expect(exitCode).toBe(1);
+    expect(stderr).toBe("");
+    const env = JSON.parse(stdout);
+    expect(env).toMatchObject({
+      ok: false,
+      kind: "schema_invalid",
+      exit_code: 1,
+      file: eventFile,
+      stage: "schema",
+    });
+    expect(Array.isArray(env.findings)).toBe(true);
+    expect(env.findings.length).toBeGreaterThan(0);
+  });
+
+  it("drafts lint --json on unreadable file emits schema_invalid read-stage envelope, exit 1", () => {
+    const missing = "/tmp/lp-cli-does-not-exist-" + Math.random().toString(36).slice(2) + ".json";
+    const { exitCode, stdout, stderr } = runCli("drafts", "lint", missing, "--json");
+    expect(exitCode).toBe(1);
+    expect(stderr).toBe("");
+    const env = JSON.parse(stdout);
+    expect(env).toMatchObject({
+      ok: false,
+      kind: "schema_invalid",
+      exit_code: 1,
+      file: missing,
+      stage: "read",
+    });
+    expect(typeof env.error).toBe("string");
+  });
+
   it("drafts lint --json emits structured output", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
     const { exitCode, stdout } = runCli("drafts", "lint", eventFile, "--json");
@@ -422,6 +502,19 @@ describe("localpulse", () => {
     const { exitCode, stderr } = runCli("bogus");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("Unknown command: bogus");
+  });
+
+  it("unknown command --json emits usage_error envelope, exit 1", () => {
+    const { exitCode, stdout, stderr } = runCli("bogus", "--json");
+    expect(exitCode).toBe(1);
+    expect(stderr).toBe("");
+    const env = JSON.parse(stdout);
+    expect(env).toMatchObject({
+      ok: false,
+      kind: "usage_error",
+      exit_code: 1,
+    });
+    expect(env.message).toContain("Unknown command: bogus");
   });
 
   it("requires a query for search", () => {

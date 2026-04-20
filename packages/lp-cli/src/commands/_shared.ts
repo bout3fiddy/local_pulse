@@ -1,6 +1,8 @@
 import { stdout } from "node:process";
 
+import { EXIT } from "../docs/flags";
 import { hasOption, type parseArgv } from "../lib/argv";
+import { emitError, emitSchemaInvalid } from "../lib/emit";
 import { ensureAuthenticatedToken } from "../lib/ensure-auth";
 import { auditEventDraftData, formatAuditFindings, type AuditFinding } from "../lib/event-draft-audit";
 import { readEventDraftDataFile, validateEventDraftData, type EventDraftData } from "@localpulse/api-contracts";
@@ -54,16 +56,26 @@ function reportFindings(
 ): "continue" | "block" {
   if (findings.length === 0) return "continue";
   if (opts.blocks) {
-    // Blocking audit (publish without --force): the caller aborts before
-    // writing a result, so emitting the findings is the single stdout
-    // document. Exit 1 signals the block to scripts.
-    if (opts.jsonOutput) {
-      stdout.write(`${JSON.stringify({ audit_pass: false, findings })}\n`);
-    } else {
-      process.stderr.write(formatAuditFindings(findings));
-      process.stderr.write(`Use --force to bypass the audit.\n`);
-    }
-    process.exitCode = 1;
+    // Blocking audit (publish without --force): emit the canonical error
+    // envelope so agents branch on kind === "audit_blocking". Exit 1 signals
+    // the block; `findings` and `audit_pass:false` are preserved for
+    // callers that previously keyed off those fields.
+    const count = findings.length;
+    emitError(
+      {
+        ok: false,
+        kind: "audit_blocking",
+        message: `Audit blocked publish: ${count} finding${count === 1 ? "" : "s"}. Fix or rerun with --force.`,
+        remedy: "Resolve findings or rerun with --force.",
+        exit_code: EXIT.general,
+        audit_pass: false,
+        findings,
+      },
+      {
+        jsonOutput: opts.jsonOutput,
+        humanText: `${formatAuditFindings(findings)}Use --force to bypass the audit.\n`,
+      },
+    );
     return "block";
   }
   // Non-blocking warn (drafts create, publish --force): warnings go to
@@ -125,17 +137,13 @@ export async function runCreateAndUpload(
   const validation = validateEventDraftData(rawPayload);
 
   if (!validation.ok) {
-    if (jsonOutput) {
-      stdout.write(
-        `${JSON.stringify({ valid: false, file: eventJsonPath, findings: validation.findings })}\n`,
-      );
-    } else {
-      process.stderr.write(`Event JSON failed validation: ${eventJsonPath}\n`);
-      for (const finding of validation.findings) {
-        process.stderr.write(`  ${finding.field}: ${finding.message}\n`);
-      }
-    }
-    process.exitCode = 1;
+    emitSchemaInvalid({
+      file: eventJsonPath,
+      findings: validation.findings,
+      jsonOutput,
+      remedy: "Fix the reported fields and rerun `localpulse drafts lint` until clean.",
+      extra: { valid: false },
+    });
     return null;
   }
 

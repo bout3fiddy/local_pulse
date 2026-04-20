@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 describe("reportDraftNotFound", () => {
-  test("human mode: stderr block names the ID, bans substitution, sets exit 1", () => {
+  test("human mode: stderr block names the ID, bans substitution, sets exit 6", () => {
     const stderr = new StreamCollector();
     const stdout = new StreamCollector();
     reportDraftNotFound(DRAFT_ID, {
@@ -28,12 +28,12 @@ describe("reportDraftNotFound", () => {
     const text = stderr.text();
     expect(text).toContain(DRAFT_ID);
     expect(text).toContain("DO NOT substitute a different draft ID");
-    expect(text).toContain("Exit code 1");
+    expect(text).toContain("Exit code 6");
     expect(stdout.text()).toBe("");
-    expect(process.exitCode).toBe(1);
+    expect(process.exitCode).toBe(6);
   });
 
-  test("json mode: stdout emits a single frame with kind/remedy/exit_code, sets exit 1", () => {
+  test("json mode: stdout emits a single frame with kind/remedy/exit_code, sets exit 6", () => {
     const stderr = new StreamCollector();
     const stdout = new StreamCollector();
     reportDraftNotFound(DRAFT_ID, {
@@ -50,10 +50,10 @@ describe("reportDraftNotFound", () => {
       ok: false,
       kind: "draft_not_found",
       draft_id: DRAFT_ID,
-      exit_code: 1,
+      exit_code: 6,
     });
     expect(typeof frame.remedy).toBe("string");
     expect(frame.remedy.toLowerCase()).toContain("do not substitute");
-    expect(process.exitCode).toBe(1);
+    expect(process.exitCode).toBe(6);
   });
 });

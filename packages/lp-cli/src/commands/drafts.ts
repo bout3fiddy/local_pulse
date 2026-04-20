@@ -1,7 +1,9 @@
 import { stdout } from "node:process";
 
 import { CHARTER_MD, CHARTER_SECTIONS, extractCharterSection } from "../docs/charter-text";
+import { EXIT } from "../docs/flags";
 import { hasOption, readStringArrayOption, readStringOption, type parseArgv } from "../lib/argv";
+import { emitError, emitSchemaInvalid } from "../lib/emit";
 import { ensureAuthenticatedToken } from "../lib/ensure-auth";
 import { toFrontendBaseUrl } from "../lib/api-url";
 import { fetchDraft, fetchDrafts, patchDraft } from "../lib/cli-read-client";
@@ -231,28 +233,30 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
     rawPayload = await readEventDraftDataFile(path);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (jsonOutput) {
-      stdout.write(`${JSON.stringify({ ok: false, stage: "read", file: path, error: message })}\n`);
-    } else {
-      process.stderr.write(`Failed to read ${path}: ${message}\n`);
-    }
-    process.exitCode = 1;
+    emitError(
+      {
+        ok: false,
+        kind: "schema_invalid",
+        message: `Failed to read ${path}: ${message}`,
+        remedy: "Check the file path and ensure it is readable JSON.",
+        exit_code: EXIT.general,
+        file: path,
+        stage: "read",
+        error: message,
+      },
+      { jsonOutput, humanText: `Failed to read ${path}: ${message}\n` },
+    );
     return;
   }
 
   const validation = validateEventDraftData(rawPayload);
   if (!validation.ok) {
-    if (jsonOutput) {
-      stdout.write(
-        `${JSON.stringify({ ok: false, stage: "schema", file: path, findings: validation.findings })}\n`,
-      );
-    } else {
-      process.stderr.write(`Event JSON failed validation: ${path}\n`);
-      for (const finding of validation.findings) {
-        process.stderr.write(`  ${finding.field}: ${finding.message}\n`);
-      }
-    }
-    process.exitCode = 1;
+    emitSchemaInvalid({
+      file: path,
+      findings: validation.findings,
+      jsonOutput,
+      extra: { stage: "schema" },
+    });
     return;
   }
 
@@ -308,14 +312,22 @@ async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: Resolv
         return;
       }
       const message = `Delete failed (status ${err.httpStatus}): ${err.message}`;
-      if (jsonOutput) {
-        stdout.write(
-          `${JSON.stringify({ ok: false, draft_id: draftId, status: err.httpStatus, error: message })}\n`,
-        );
-      } else {
-        process.stderr.write(`${message}\n`);
-      }
-      process.exitCode = 1;
+      const exitCode = err.httpStatus >= 500 ? EXIT.server : EXIT.general;
+      emitError(
+        {
+          ok: false,
+          kind: "api_error",
+          message,
+          remedy:
+            err.httpStatus >= 500
+              ? "Transient backend issue. Retry after a short delay."
+              : "Request rejected; see `message` for detail.",
+          exit_code: exitCode,
+          http_status: err.httpStatus,
+          draft_id: draftId,
+        },
+        { jsonOutput, humanText: `${message}\n` },
+      );
       return;
     }
     throw err;

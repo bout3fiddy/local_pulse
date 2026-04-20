@@ -1,7 +1,9 @@
 import { stdout } from "node:process";
 
+import { EXIT } from "../docs/flags";
 import { hasOption, type parseArgv } from "../lib/argv";
 import { toFrontendBaseUrl } from "../lib/api-url";
+import { emitError } from "../lib/emit";
 import { buildSummaryCard, formatSummaryCard } from "../lib/summary-card";
 import { CliApiError, publishDraft } from "../lib/upload-client";
 import type { ResolvedEnv } from "../lib/config";
@@ -49,12 +51,23 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
       const detailObj = detail && typeof detail === "object" ? (detail as Record<string, unknown>) : undefined;
       if (error.httpStatus === 409 && detailObj?.details && typeof detailObj.details === "object") {
         const dup = detailObj.details as Record<string, unknown>;
-        if (jsonOutput) {
-          stdout.write(`${JSON.stringify({ duplicate: true, ...dup })}\n`);
-        } else {
-          stdout.write(`Duplicate event detected: poster_id=${dup.poster_id ?? "unknown"}\n`);
-        }
-        process.exitCode = 1;
+        const posterId = dup.poster_id ?? "unknown";
+        const message = `Duplicate event detected: poster_id=${posterId}`;
+        // `...dup` spread first so the canonical envelope fields below win if
+        // the backend body accidentally ships a `kind`/`exit_code`/etc. key.
+        emitError(
+          {
+            ...dup,
+            ok: false,
+            kind: "duplicate_event",
+            message,
+            remedy:
+              "A matching event already exists. Do not retry — use the returned URL or edit the existing event.",
+            exit_code: EXIT.duplicate,
+            duplicate: true,
+          },
+          { jsonOutput, humanText: `${message}\n` },
+        );
         return;
       }
     }

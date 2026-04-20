@@ -1,6 +1,12 @@
-// Prints a hard-stop block when a draft 404s and sets exit 1, so
+// Prints a hard-stop block when a draft 404s and sets exit 6, so
 // callers can return without writing to a different draft ID the
 // backend happens to own.
+
+import { EXIT } from "../docs/flags";
+import { emitError, type ErrorEnvelope } from "./emit";
+
+const DRAFT_NOT_FOUND_REMEDY =
+  "Stop and ask the human to verify the draft ID. Do not substitute a different draft from `drafts list` — the user asked for this specific UUID. If the draft truly does not exist, ask whether they meant a different ID or want a new draft created.";
 
 export type ReportDraftNotFoundOptions = {
   jsonOutput: boolean;
@@ -12,24 +18,19 @@ export function reportDraftNotFound(
   draftId: string,
   options: ReportDraftNotFoundOptions,
 ): void {
-  const stderr = options.stderr ?? process.stderr;
-  const stdout = options.stdout ?? process.stdout;
-  if (options.jsonOutput) {
-    stdout.write(formatJsonDraftNotFoundFrame(draftId) + "\n");
-  } else {
-    stderr.write(formatHumanDraftNotFoundBlock(draftId));
-  }
-  process.exitCode = 1;
-}
-
-function formatJsonDraftNotFoundFrame(draftId: string): string {
-  return JSON.stringify({
+  const envelope: ErrorEnvelope = {
     ok: false,
     kind: "draft_not_found",
+    message: `Local Pulse: draft ${draftId} does not exist.`,
     draft_id: draftId,
-    remedy:
-      "Stop and ask the human to verify the draft ID. Do not substitute a different draft from `drafts list` — the user asked for this specific UUID. If the draft truly does not exist, ask whether they meant a different ID or want a new draft created.",
-    exit_code: 1,
+    remedy: DRAFT_NOT_FOUND_REMEDY,
+    exit_code: EXIT.not_found,
+  };
+  emitError(envelope, {
+    jsonOutput: options.jsonOutput,
+    humanText: formatHumanDraftNotFoundBlock(draftId),
+    stdout: options.stdout,
+    stderr: options.stderr,
   });
 }
 
@@ -49,7 +50,7 @@ function formatHumanDraftNotFoundBlock(draftId: string): string {
     "  - the correct ID is different, or",
     "  - they want to create a new draft (use `drafts create`).",
     "",
-    "Exit code 1.",
+    `Exit code ${EXIT.not_found}.`,
     "",
   ].join("\n");
 }

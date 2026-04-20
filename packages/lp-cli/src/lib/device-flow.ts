@@ -135,8 +135,8 @@ export async function loginWithDeviceFlow(
     if (outcome.kind === "pending") {
       continue;
     }
-    // Terminal RFC 8628 errors map to CliApiError so the existing
-    // exit-code path (`exitCodeForError`) translates them sensibly.
+    // Terminal RFC 8628 errors map to CliApiError so the central
+    // error path (`classifyError` in `lib/emit.ts`) translates them sensibly.
     throw new CliApiError(outcome.message, { httpStatus: outcome.httpStatus });
   }
 }

@@ -36,6 +36,21 @@ Behavior:
   wait for approval, rerun. Interactive terminals get the existing
   blocking pairing prompt. See \`localpulse auth --help\`.
 
+Exit codes:
+  0  success
+  1  validation / usage / general error
+  2  authentication error (401/403)
+  3  server error (5xx)
+  4  pairing required — non-TTY, no credentials; rerun after approval
+  5  duplicate event — publish found an existing match; do not retry
+  6  resource not found — draft ID unknown; ask the human to verify
+
+In --json mode, every failure emits a single envelope on stdout with
+shape { ok: false, kind, message, remedy?, exit_code, ...ctx }. Agents
+branch on \`kind\` (schema_invalid, audit_blocking, duplicate_event,
+draft_not_found, pairing_required, auth_failed, api_error,
+network_error, usage_error) to decide retry / abandon / ask-human.
+
 Quick start:
   localpulse auth login --token <token>
   localpulse search "amsterdam"
@@ -66,6 +81,12 @@ code 4. Forward the URL to a human for approval, then rerun the exact
 same command — the CLI resumes from the pending pairing automatically.
 No explicit \`auth login\` step is required on this path.
 
+Exit codes:
+  0  authenticated (status) or action completed (login / logout)
+  1  usage / validation error
+  2  authentication error (no token, bad token, 401/403)
+  4  pairing required (non-TTY, no credentials)
+
 Examples:
   localpulse auth login --token lp_cli_...
   localpulse auth status
@@ -89,6 +110,11 @@ Two pairing paths:
      code + URL, operator opens the URL once, signs in, clicks Approve.
      The token is delivered straight to the CLI; the operator never sees
      it. Implements OAuth 2.0 Device Authorization Grant (RFC 8628).
+
+Exit codes:
+  0  authenticated and credentials stored
+  1  bad token format or verification error
+  2  token rejected by the backend (401/403)
 
 Examples:
   localpulse auth login --token lp_cli_...
@@ -115,6 +141,14 @@ Iteration loop:
      post-create summary card; refine via the web editor or
      \`localpulse drafts edit <draft_id> --set ...\`.
 
+Exit codes:
+  0  success
+  1  validation / schema / usage error
+  2  authentication error (401/403)
+  3  server error (5xx)
+  4  pairing required (non-TTY, no credentials)
+  6  draft not found — edit / delete / lint targeted a missing ID
+
 Examples:
   localpulse drafts list
   localpulse drafts list --status failed
@@ -133,6 +167,13 @@ Options:
   --status <uploading|processing|ready|failed>  Filter by status
   --json                Output structured JSON
   --help                Show this help
+
+Exit codes:
+  0  success
+  1  usage error (bad --status value)
+  2  authentication error (401/403)
+  3  server error (5xx)
+  4  pairing required (non-TTY, no credentials)
 
 Examples:
   localpulse drafts list
@@ -175,6 +216,13 @@ Quality checklist (see \`localpulse drafts guide\` for the full charter):
 Iteration tip: run \`localpulse drafts lint event.json\` offline until
 the audit is clean before calling \`drafts create\`.
 
+Exit codes:
+  0  draft created (audit warnings are non-blocking)
+  1  schema validation failure or usage error
+  2  authentication error (401/403)
+  3  server error (5xx)
+  4  pairing required (non-TTY, no credentials)
+
 Examples:
   localpulse drafts create event.json poster.jpg
   localpulse drafts create event.json poster.jpg --dry-run
@@ -213,6 +261,14 @@ Key routing:
   trims whitespace, null-coerces empty description/event_role, and
   drops empty links.
 
+Exit codes:
+  0  success
+  1  validation / usage error (bad --set field, schema failure)
+  2  authentication error (401/403)
+  3  server error (5xx)
+  4  pairing required (non-TTY, no credentials)
+  6  draft not found — the draft_id does not exist
+
 Examples:
   localpulse drafts edit abc-123
   localpulse drafts edit abc-123 --set title="New Title"
@@ -236,6 +292,10 @@ Options:
 
 Start with \`architecture\` — it's the single most important rule
 (event description is about the event, not the performer).
+
+Exit codes:
+  0  charter printed
+  1  unknown --section value
 
 Examples:
   localpulse drafts guide
@@ -277,6 +337,14 @@ Arguments:
 Options:
   --json        Output structured JSON.
   --help        Show this help.
+
+Exit codes:
+  0  deleted
+  1  usage error (missing draft_id)
+  2  authentication error (401/403)
+  3  server error (5xx)
+  4  pairing required (non-TTY, no credentials)
+  6  draft not found — the draft_id does not exist
 
 Examples:
   localpulse drafts delete 9c55138b-67bd-4e58-bbfe-42fd3624c645
@@ -364,7 +432,14 @@ Flow:
   5. PATCH /api/drafts/{id}                   (set event_data = parsed JSON)
   6. POST /api/drafts/{id}/publish            (dedupe + insert)
 
-On duplicate detection the CLI exits non-zero with the backend's reason.
+Exit codes:
+  0  published
+  1  schema invalid or audit blocked (use --force to bypass audit)
+  2  authentication error (401/403)
+  3  server error (5xx)
+  4  pairing required (non-TTY, no credentials)
+  5  duplicate event — a matching event already exists; do not retry,
+     use the returned URL or edit the existing event
 
 Examples:
   localpulse publish event.json poster.jpg
@@ -390,6 +465,13 @@ Options:
   --limit <n>           Results per page (1-25, default 10)
   --cursor <n>          Pagination offset
   --help                Show this help
+
+Exit codes:
+  0  success
+  1  usage error (missing query, bad --limit, etc.)
+  2  authentication error (401/403)
+  3  server error (5xx)
+  4  pairing required (non-TTY, no credentials)
 
 Examples:
   localpulse search "amsterdam"
@@ -455,6 +537,14 @@ Examples:
   # JSON output for programmatic use
   localpulse edit abc-123 --json
   localpulse edit abc-123 --set title="X" --json
+
+Exit codes:
+  0  success
+  1  usage / validation error (bad --set field)
+  2  authentication error (401/403)
+  3  server error (5xx)
+  4  pairing required (non-TTY, no credentials)
+  6  event not found — the poster_id does not exist
 `,
   config: `Usage: localpulse config [command]
 
@@ -467,6 +557,10 @@ Commands:
 Options:
   --json              Output structured JSON
   --help              Show this help
+
+Exit codes:
+  0  success
+  1  usage error (missing or bad argument)
 
 Examples:
   localpulse config
