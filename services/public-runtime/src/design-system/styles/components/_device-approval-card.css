@@ -52,9 +52,6 @@
   color: var(--color-action-primary);
 }
 
-/* Error inherits the action-primary tint until the design system grows a
- * dedicated --color-status-error token; the role="alert" + adjacent
- * "Approving…" button context disambiguates. */
 .device-approval-card__error {
-  color: var(--color-action-primary);
+  color: var(--color-error);
 }
