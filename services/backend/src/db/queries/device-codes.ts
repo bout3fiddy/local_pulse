@@ -83,7 +83,10 @@ export async function findPendingByUserCode(
   return rows[0] ?? null;
 }
 
-/** Mark a pending row as expired in a single statement. */
+/**
+ * Mark a non-terminal row (pending or approved) as expired in a single
+ * statement. The caller is responsible for only invoking this past TTL.
+ */
 export async function expireDeviceCode(
   sql: PostgresClient,
   deviceCode: string,
@@ -92,7 +95,7 @@ export async function expireDeviceCode(
     UPDATE device_codes
     SET status = 'expired'
     WHERE device_code = ${deviceCode}
-      AND status = 'pending'
+      AND status IN ('pending', 'approved')
   `;
 }
 
@@ -139,23 +142,42 @@ export async function approvePendingDeviceCode(
 }
 
 /**
- * Mark an approved row as consumed and record the minted token_id.
- * Returns the consumed row, or `null` if status was no longer `approved`
- * (e.g. another poll already won the race).
+ * Atomic compare-and-swap that transitions `approved` → `consumed` in a
+ * single statement. Returns the claimed row, or `null` when the status
+ * was no longer `approved` (another poll already won the race, the row
+ * was denied, etc.). Run this **before** minting the CLI token so that
+ * two concurrent polls cannot both produce a real `lp_cli_*` token from
+ * the same grant. `bound_token_id` is attached separately via
+ * {@link attachDeviceCodeBoundToken} once minting succeeds.
  */
-export async function consumeApprovedDeviceCode(
+export async function claimApprovedDeviceCode(
   sql: PostgresClient,
   deviceCode: string,
-  boundTokenId: string,
 ): Promise<DeviceCodeRow | null> {
   const rows = await sql<DeviceCodeRow[]>`
     UPDATE device_codes
     SET status = 'consumed',
-        bound_token_id = ${boundTokenId},
         consumed_at = NOW()
     WHERE device_code = ${deviceCode}
       AND status = 'approved'
     RETURNING *
   `;
   return rows[0] ?? null;
+}
+
+/**
+ * Record the freshly-minted `lp_cli_*` token id on a row that was just
+ * claimed by {@link claimApprovedDeviceCode}. Kept as a separate step so
+ * the atomic claim above can run before the network-facing mint call.
+ */
+export async function attachDeviceCodeBoundToken(
+  sql: PostgresClient,
+  deviceCode: string,
+  boundTokenId: string,
+): Promise<void> {
+  await sql`
+    UPDATE device_codes
+    SET bound_token_id = ${boundTokenId}
+    WHERE device_code = ${deviceCode}
+  `;
 }

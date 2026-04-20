@@ -88,7 +88,9 @@ mock.module("../../src/db/queries/device-codes", () => ({
   },
   async expireDeviceCode(_sql: unknown, deviceCode: string) {
     const row = deviceStore.get(deviceCode);
-    if (row && row.status === "pending") row.status = "expired";
+    if (row && (row.status === "pending" || row.status === "approved")) {
+      row.status = "expired";
+    }
   },
   async touchPolledAt(_sql: unknown, deviceCode: string) {
     const row = deviceStore.get(deviceCode);
@@ -107,17 +109,21 @@ mock.module("../../src/db/queries/device-codes", () => ({
     row.approved_at = new Date();
     return { ...row };
   },
-  async consumeApprovedDeviceCode(
+  async claimApprovedDeviceCode(_sql: unknown, deviceCode: string) {
+    const row = deviceStore.get(deviceCode);
+    if (!row || row.status !== "approved") return null;
+    row.status = "consumed";
+    row.consumed_at = new Date();
+    return { ...row };
+  },
+  async attachDeviceCodeBoundToken(
     _sql: unknown,
     deviceCode: string,
     boundTokenId: string,
   ) {
     const row = deviceStore.get(deviceCode);
-    if (!row || row.status !== "approved") return null;
-    row.status = "consumed";
+    if (!row) return;
     row.bound_token_id = boundTokenId;
-    row.consumed_at = new Date();
-    return { ...row };
   },
 }));
 
@@ -352,6 +358,72 @@ describe(`POST ${DEVICE_CODE_PATHS.TOKEN}`, () => {
     expect(await replay.json()).toEqual({
       error: DEVICE_TOKEN_ERROR.EXPIRED_TOKEN,
     });
+  });
+
+  test("surfaces CliTokenAdminError from the minter instead of a generic 500", async () => {
+    // Dedicated app whose minter throws the same error the real
+    // `createCliTokenForUser` raises when a user is over the token quota.
+    const { registerDeviceAuthRoutes } = await import(
+      "../../src/routes/auth-device"
+    );
+    const { CliTokenAdminError } = await import("../../src/services/cli/tokens");
+    const throwingApp = new Hono<AppEnv>();
+    throwingApp.use("*", gzipMiddleware());
+    registerDeviceAuthRoutes(throwingApp, {
+      createCliToken: async () => {
+        throw new CliTokenAdminError(
+          409,
+          "Maximum active CLI tokens reached for this user",
+        );
+      },
+    });
+
+    const issued = await issueCode(throwingApp);
+    const approveRes = await postJson(throwingApp, DEVICE_CODE_PATHS.APPROVE, {
+      user_code: issued.user_code,
+    });
+    expect(approveRes.status).toBe(200);
+
+    const res = await postJson(throwingApp, DEVICE_CODE_PATHS.TOKEN, {
+      grant_type: DEVICE_CODE.RFC8628_GRANT_TYPE,
+      device_code: issued.device_code,
+    });
+    expect(res.status).toBe(409);
+    const body = (await res.json()) as { detail: string };
+    expect(body.detail).toContain("Maximum active CLI tokens");
+  });
+
+  test("concurrent polls on an approved row mint exactly one token (claim-before-mint)", async () => {
+    const app = await buildApp();
+    const issued = await issueCode(app);
+
+    const approveRes = await postJson(app, DEVICE_CODE_PATHS.APPROVE, {
+      user_code: issued.user_code,
+    });
+    expect(approveRes.status).toBe(200);
+
+    // Two concurrent /token polls racing on the same approved row.
+    const [a, b] = await Promise.all([
+      postJson(app, DEVICE_CODE_PATHS.TOKEN, {
+        grant_type: DEVICE_CODE.RFC8628_GRANT_TYPE,
+        device_code: issued.device_code,
+      }),
+      postJson(app, DEVICE_CODE_PATHS.TOKEN, {
+        grant_type: DEVICE_CODE.RFC8628_GRANT_TYPE,
+        device_code: issued.device_code,
+      }),
+    ]);
+
+    const statuses = [a.status, b.status].sort();
+    expect(statuses).toEqual([200, 400]);
+
+    // Crucially, only one token was minted — the losing poll returns
+    // expired BEFORE ever reaching the mint path.
+    expect(mintCount).toBe(1);
+
+    const stored = deviceStore.get(issued.device_code)!;
+    expect(stored.status).toBe("consumed");
+    expect(stored.bound_token_id).toBe("tok-1");
   });
 });
 

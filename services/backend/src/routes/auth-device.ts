@@ -38,6 +38,7 @@ import {
   pollDeviceToken,
   type CreateCliTokenFn,
 } from "../services/auth/device-code";
+import { CliTokenAdminError } from "../services/cli/tokens";
 import { simpleError } from "../shared/error-responses";
 
 function clientUserAgent(c: Context<AppEnv>): string | null {
@@ -151,6 +152,13 @@ export function registerDeviceAuthRoutes(
 
 function errorResponse(c: Context<AppEnv>, err: unknown): Response {
   if (err instanceof DeviceCodeError) {
+    return c.json(simpleError(err.message), err.status as 400);
+  }
+  // `pollDeviceToken` mints through `createCliTokenForUser`, which raises
+  // `CliTokenAdminError` for caller-visible failures (unknown user, token
+  // quota hit). Surface those with the same status + message instead of
+  // collapsing them into an opaque 500.
+  if (err instanceof CliTokenAdminError) {
     return c.json(simpleError(err.message), err.status as 400);
   }
   return c.json(simpleError("Internal server error"), 500);

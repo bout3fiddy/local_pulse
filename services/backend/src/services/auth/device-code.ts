@@ -21,7 +21,8 @@ import { getSettings } from "../../config/env";
 import type { PostgresClient } from "../../db/pool";
 import {
   approvePendingDeviceCode,
-  consumeApprovedDeviceCode,
+  attachDeviceCodeBoundToken,
+  claimApprovedDeviceCode,
   expireDeviceCode,
   findDeviceCodeByDeviceCode,
   findPendingByUserCode,
@@ -190,6 +191,12 @@ export interface PollDeviceTokenOptions {
  * route handler to translate into HTTP status + JSON body. Mints the
  * actual `lp_cli_*` token via `createCliTokenForUser` ON the successful
  * claim — never at approval — so the plaintext is never stored at rest.
+ *
+ * Race guarantee: the `approved` → `consumed` transition is performed by
+ * {@link claimApprovedDeviceCode} BEFORE the network-facing mint call,
+ * so two concurrent polls against the same approved row cannot both
+ * produce a real `lp_cli_*` token. The losing poll sees `null` back
+ * from the CAS and returns `expired`.
  */
 export async function pollDeviceToken(
   sql: PostgresClient,
@@ -220,8 +227,14 @@ export async function pollDeviceToken(
     return { kind: "pending" };
   }
 
-  // status === 'approved' — mint the CLI token and consume the row.
-  if (!row.bound_user_id) {
+  // status === 'approved' — atomically claim the row BEFORE minting so
+  // that concurrent polls cannot both produce a token.
+  const claimed = await claimApprovedDeviceCode(sql, row.device_code);
+  if (!claimed) {
+    // Another poll won the CAS race — no token minted here.
+    return { kind: "expired" };
+  }
+  if (!claimed.bound_user_id) {
     // Defensive: an approved row without a bound user is a server bug.
     throw new DeviceCodeError(
       500,
@@ -229,17 +242,11 @@ export async function pollDeviceToken(
       "Approved device row has no bound user",
     );
   }
-  const tokenName = deviceTokenName(row.client_user_agent);
-  const minted = await mintToken(sql, row.bound_user_id, {
+  const tokenName = deviceTokenName(claimed.client_user_agent);
+  const minted = await mintToken(sql, claimed.bound_user_id, {
     name: tokenName,
   });
-  const consumed = await consumeApprovedDeviceCode(sql, row.device_code, minted.token_id);
-  if (!consumed) {
-    // Another poll won the race a moment ago. The token we minted is
-    // orphaned but still valid for the user — surface it once. The user
-    // can revoke from /dev if they want.
-    return { kind: "expired" };
-  }
+  await attachDeviceCodeBoundToken(sql, claimed.device_code, minted.token_id);
   return {
     kind: "success",
     access_token: minted.token,

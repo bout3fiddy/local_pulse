@@ -5,11 +5,15 @@
  * `user_code` query param is present. When present:
  *
  *   - Unauthenticated → "Sign in to authorize CLI: ABCD-EFGH" + sign-in
- *     button. After Hanko sign-in fires `'SIGNED_IN'`, the card re-renders
- *     in the authenticated state.
+ *     button. Clicking it opens the canonical `AuthModal` so the Hanko
+ *     `<hanko-auth />` UI can run — the provider `signIn()` hook is a
+ *     no-op, so we drive the modal directly. After sign-in, the card
+ *     re-renders in the authenticated state.
  *   - Authenticated → big user_code + "Approve" button.
- *   - Approved → "✓ Return to your terminal" + clears the query param so
- *     a refresh doesn't re-prompt.
+ *   - Approved → "✓ Return to your terminal". We clear the query param
+ *     so a refresh doesn't re-prompt, but the card stays mounted via
+ *     the `state === 'approved'` branch so the operator actually sees
+ *     the confirmation instead of the card vanishing mid-frame.
  *
  * Backend wire is `approveDeviceCode` (POST /api/auth/device/approve)
  * — see `lib/api/deviceAuth.ts`. The CLI's polling loop picks up the
@@ -26,10 +30,11 @@ import {
   DEVICE_CODE,
 } from "@localpulse/api-contracts";
 
+import AuthModal from "@/components/AuthModal";
 import { Button } from "@/design-system/primitives/Button";
 import { ApiError } from "@/lib/api/client";
 import { approveDeviceCode } from "@/lib/api/deviceAuth";
-import { signIn, useAuth } from "@/stores/auth";
+import { useAuth } from "@/stores/auth";
 
 type ApprovalState =
   | { kind: "idle" }
@@ -37,7 +42,7 @@ type ApprovalState =
   | { kind: "approved" }
   | { kind: "error"; message: string };
 
-export function DeviceApprovalCard(): ReturnType<typeof Show> {
+export function DeviceApprovalCard() {
   const [searchParams, setSearchParams] = useSearchParams<{ user_code?: string }>();
   const { session, isAuthenticated } = useAuth();
 
@@ -50,6 +55,13 @@ export function DeviceApprovalCard(): ReturnType<typeof Show> {
   });
 
   const [state, setState] = createSignal<ApprovalState>({ kind: "idle" });
+  const [authModalOpen, setAuthModalOpen] = createSignal(false);
+
+  // Keep the card mounted through the "approved" state even after we
+  // clear the URL param, otherwise the outer gate on `userCode()` would
+  // unmount the success message in the same tick.
+  const shouldRender = (): boolean =>
+    userCode() !== null || state().kind === "approved";
 
   const handleApprove = async () => {
     const code = userCode();
@@ -59,7 +71,8 @@ export function DeviceApprovalCard(): ReturnType<typeof Show> {
     try {
       await approveDeviceCode(code, accessToken);
       setState({ kind: "approved" });
-      // Clear the query param so a page refresh doesn't re-prompt.
+      // Clear the query param so a page refresh doesn't re-prompt. The
+      // `shouldRender` gate keeps the card visible via the approved state.
       setSearchParams({ user_code: undefined }, { replace: true });
     } catch (err) {
       setState({
@@ -70,7 +83,7 @@ export function DeviceApprovalCard(): ReturnType<typeof Show> {
   };
 
   return (
-    <Show when={userCode() !== null}>
+    <Show when={shouldRender()}>
       <section
         class="device-approval-card"
         aria-label="CLI device pairing approval"
@@ -83,61 +96,65 @@ export function DeviceApprovalCard(): ReturnType<typeof Show> {
           </p>
         </header>
 
-        <div
-          class="device-approval-card__user-code"
-          data-testid="device-approval-user-code"
-        >
-          {formatUserCodeForDisplay(userCode()!)}
-        </div>
+        <Show when={state().kind === "approved"} fallback={
+          <>
+            <div
+              class="device-approval-card__user-code"
+              data-testid="device-approval-user-code"
+            >
+              {formatUserCodeForDisplay(userCode()!)}
+            </div>
 
-        <Show
-          when={isAuthenticated()}
-          fallback={
-            <div>
-              <p class="device-approval-card__signin">
-                Sign in to confirm this CLI pairing on your account.
-              </p>
-              <Button
-                onClick={() => signIn()}
-                data-testid="device-approval-signin"
-              >
-                Sign in
-              </Button>
-            </div>
-          }
-        >
-          <Show
-            when={state().kind !== "approved"}
-            fallback={
-              <p
-                class="device-approval-card__success"
-                role="status"
-                data-testid="device-approval-success"
-              >
-                ✓ Approved. Return to your terminal — the CLI will pick up
-                the token within ~5 seconds.
-              </p>
-            }
-          >
-            <div class="device-approval-card__row">
-              <Button
-                onClick={handleApprove}
-                disabled={state().kind === "approving"}
-                data-testid="device-approval-approve"
-              >
-                {state().kind === "approving" ? "Approving…" : "Approve"}
-              </Button>
-              <Show when={state().kind === "error"}>
-                <span
-                  class="device-approval-card__error"
-                  role="alert"
-                  data-testid="device-approval-error"
+            <Show
+              when={isAuthenticated()}
+              fallback={
+                <div>
+                  <p class="device-approval-card__signin">
+                    Sign in to confirm this CLI pairing on your account.
+                  </p>
+                  <Button
+                    onClick={() => setAuthModalOpen(true)}
+                    data-testid="device-approval-signin"
+                  >
+                    Sign in
+                  </Button>
+                  <AuthModal
+                    open={authModalOpen()}
+                    onOpenChange={setAuthModalOpen}
+                    titleSuffix="to approve CLI device pairing"
+                  />
+                </div>
+              }
+            >
+              <div class="device-approval-card__row">
+                <Button
+                  onClick={handleApprove}
+                  disabled={state().kind === "approving"}
+                  data-testid="device-approval-approve"
                 >
-                  {(state() as { kind: "error"; message: string }).message}
-                </span>
-              </Show>
-            </div>
-          </Show>
+                  {state().kind === "approving" ? "Approving…" : "Approve"}
+                </Button>
+                <Show when={state().kind === "error"}>
+                  <span
+                    class="device-approval-card__error"
+                    role="alert"
+                    data-testid="device-approval-error"
+                  >
+                    {(state() as { kind: "error"; message: string }).message}
+                  </span>
+                </Show>
+              </div>
+            </Show>
+          </>
+        }>
+          <p
+            class="device-approval-card__success"
+            role="status"
+            data-testid="device-approval-success"
+          >
+            ✓ Approved. Return to your terminal — the CLI will pick up the
+            token within ~5 seconds.
+          </p>
         </Show>
       </section>
     </Show>

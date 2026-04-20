@@ -9,6 +9,7 @@
 
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { createMemoryHistory, MemoryRouter, Route } from '@solidjs/router';
+import { Show } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { DEVICE_CODE_PATHS } from '@localpulse/api-contracts';
@@ -16,16 +17,23 @@ import { DEVICE_CODE_PATHS } from '@localpulse/api-contracts';
 const ACCESS_TOKEN = 'jwt-token-from-hanko';
 
 let isAuthValue = false;
-let signInCalls = 0;
 
 vi.mock('@/stores/auth', () => ({
   useAuth: () => ({
     session: () => ({ access_token: ACCESS_TOKEN, expires_at: Date.now() + 60_000 }),
     isAuthenticated: () => isAuthValue,
   }),
-  signIn: () => {
-    signInCalls += 1;
-  },
+}));
+
+// Stub AuthModal so the component test doesn't pull in ModalShell + the
+// `<hanko-auth />` web component. Presence of `[data-testid=auth-modal-stub]`
+// is the assertion hook — the stub renders only when `open` is truthy.
+vi.mock('@/components/AuthModal', () => ({
+  default: (props: { open: boolean }) => (
+    <Show when={props.open}>
+      <div data-testid="auth-modal-stub" />
+    </Show>
+  ),
 }));
 
 let approveImpl: (userCode: string, accessToken: string) => Promise<unknown> = async () => ({
@@ -43,7 +51,6 @@ import { DeviceApprovalCard } from './DeviceApprovalCard';
 
 beforeEach(() => {
   isAuthValue = false;
-  signInCalls = 0;
   approveImpl = async () => ({ ok: true, user_code: 'ABCD2345' });
 });
 
@@ -79,12 +86,16 @@ describe('DeviceApprovalCard', () => {
     );
   });
 
-  test('shows a sign-in CTA + triggers signIn() when not authenticated', () => {
+  test('shows a sign-in CTA + opens the AuthModal when not authenticated', () => {
     renderAt('/dev?user_code=ABCD2345');
     const button = screen.getByTestId('device-approval-signin');
     expect(button).toBeTruthy();
+    // The AuthModal is closed until the user clicks the CTA.
+    expect(screen.queryByTestId('auth-modal-stub')).toBeNull();
     fireEvent.click(button);
-    expect(signInCalls).toBe(1);
+    // Clicking the CTA opens the canonical Hanko auth modal rather than
+    // calling the no-op adapter `signIn()` directly.
+    expect(screen.getByTestId('auth-modal-stub')).toBeTruthy();
   });
 
   test('shows an Approve button when authenticated, calls approveDeviceCode with the normalized code', async () => {
@@ -104,6 +115,24 @@ describe('DeviceApprovalCard', () => {
       userCode: 'ABCD2345',
       accessToken: ACCESS_TOKEN,
     });
+  });
+
+  test('success message remains visible after the URL param is cleared', async () => {
+    isAuthValue = true;
+    approveImpl = async (userCode) => ({ ok: true, user_code: userCode });
+    renderAt('/dev?user_code=ABCD2345');
+    fireEvent.click(screen.getByTestId('device-approval-approve'));
+    // The approved state setter + the setSearchParams({ user_code: undefined })
+    // run back-to-back; if the outer `Show` only gated on userCode, the
+    // success message would unmount in the same tick.
+    await waitFor(() =>
+      expect(screen.getByTestId('device-approval-success')).toBeTruthy(),
+    );
+    expect(screen.getByTestId('device-approval-success').textContent).toContain(
+      'Approved',
+    );
+    // And the underlying code display is gone (replaced by the success card).
+    expect(screen.queryByTestId('device-approval-user-code')).toBeNull();
   });
 
   test('renders an inline error on 404 (expired/already-approved)', async () => {
