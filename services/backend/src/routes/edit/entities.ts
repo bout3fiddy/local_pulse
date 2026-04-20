@@ -131,6 +131,23 @@ export function hasEmptyIdentity(e: {
   return e.name.length === 0 || e.entity_type.length === 0;
 }
 
+/**
+ * Detect duplicate natural keys in a bulk-replace payload. Duplicates
+ * silently collapse via `ON CONFLICT` at the DB level, so we fail fast
+ * at the boundary rather than reporting `count: requested.length` when
+ * the persisted count is lower.
+ *
+ * Exported for unit testing.
+ */
+export function hasDuplicateNaturalKeys(
+  entities: readonly { name: string; entity_type: string }[],
+): boolean {
+  const keys = new Set(
+    entities.map((e) => entityKey(e.name, e.entity_type)),
+  );
+  return keys.size !== entities.length;
+}
+
 export function registerEntityRoutes(app: Hono<AppEnv>): void {
   // POST /api/events/:posterId/entities
   app.post(
@@ -282,6 +299,25 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
         );
       }
 
+      // Fail closed on duplicate natural keys rather than silently
+      // coalescing via ON CONFLICT. Duplicates are almost always a
+      // payload-construction bug on the caller's side ("Alice" + "ALICE"
+      // same entity_type collapse to one row via `LOWER(TRIM(name))`),
+      // and silently returning `count: requested.length` would overstate
+      // the persisted row count to CLI consumers.
+      if (hasDuplicateNaturalKeys(requested)) {
+        return c.json(
+          simpleError(
+            "duplicate entities (same name + entity_type, case/whitespace-insensitive)",
+          ),
+          400,
+        );
+      }
+
+      const requestedKeys = new Set(
+        requested.map((e) => entityKey(e.name, e.entity_type)),
+      );
+
       try {
         const sql = getPool();
         await sql.begin(async (tx) => {
@@ -291,9 +327,6 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
           // `requested`, breaking the "replace everything" semantic.
           await advisoryLock(tx, posterId);
           const current = await fetchEntitiesOrdered(tx, posterId);
-          const requestedKeys = new Set(
-            requested.map((e) => entityKey(e.name, e.entity_type)),
-          );
           const toDelete = current
             .filter((r) => !requestedKeys.has(entityKey(r.name, r.entity_type)))
             .map((r) => r.entity_id);

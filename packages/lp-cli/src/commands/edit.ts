@@ -30,6 +30,28 @@ interface SplitEditFields {
   readonly entities: unknown[] | null;
 }
 
+/**
+ * Shape the `--json` output for `localpulse edit --set ...`. Preserves
+ * the pre-0.5.0 top-level shape for flat-only and entities-only
+ * invocations (automation scripts parse these directly); only the new
+ * mixed-update path wraps both responses in `{event, entities}` because
+ * neither legacy shape can represent both at once. Returns `undefined`
+ * when neither branch ran (nothing to print).
+ *
+ * Exported for unit testing.
+ */
+export function formatEditJsonOutput(
+  eventResult: unknown,
+  replaced: ReplaceEntitiesResult | null,
+): unknown {
+  if (eventResult !== undefined && replaced) {
+    return { event: eventResult, entities: replaced };
+  }
+  if (eventResult !== undefined) return eventResult;
+  if (replaced) return replaced;
+  return undefined;
+}
+
 export function splitEditSetFields(
   fields: Record<string, unknown>,
 ): SplitEditFields {
@@ -82,20 +104,22 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
 
     // Flat PATCH first so a bad title fails before an entities payload
     // ever reaches the DB.
-    const payload: Record<string, unknown> = {};
+    let eventResult: unknown = undefined;
     if (Object.keys(flat).length > 0) {
-      payload.event = await patchEvent(apiUrl, token, posterId, flat);
+      eventResult = await patchEvent(apiUrl, token, posterId, flat);
     }
     let replaced: ReplaceEntitiesResult | null = null;
     if (entities) {
       replaced = await replaceEventEntities(apiUrl, token, posterId, entities);
-      payload.entities = replaced;
     }
 
     if (jsonOutput) {
-      stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+      const shaped = formatEditJsonOutput(eventResult, replaced);
+      if (shaped !== undefined) {
+        stdout.write(`${JSON.stringify(shaped, null, 2)}\n`);
+      }
     } else {
-      if ("event" in payload) stdout.write("Event updated.\n");
+      if (eventResult !== undefined) stdout.write("Event updated.\n");
       if (replaced) stdout.write(`Entities replaced (${replaced.count}).\n`);
     }
     return;

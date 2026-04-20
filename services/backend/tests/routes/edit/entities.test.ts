@@ -15,6 +15,7 @@ import {
 } from "../../../src/db/queries/edit";
 import {
   entityKey,
+  hasDuplicateNaturalKeys,
   hasEmptyIdentity,
   parseEntityId,
 } from "../../../src/routes/edit/entities";
@@ -228,6 +229,38 @@ describe("deleteEntitiesByIds()", () => {
 // before the post-parse normalizer's `.trim()`, so `"   "` slips past
 // validation and collapses to `""`. The route must re-check the
 // post-normalize identity before persisting.
+// Regression for PR #126 Bugbot + Codex P2: duplicate natural keys in
+// a bulk-replace payload silently collapse via `ON CONFLICT`, so the
+// response's `count` overstates the persisted row count. We fail closed
+// at the boundary instead — duplicates are almost always a caller-side
+// payload-construction bug.
+describe("hasDuplicateNaturalKeys()", () => {
+  test("detects case/whitespace-insensitive duplicates", () => {
+    expect(
+      hasDuplicateNaturalKeys([
+        { name: "Alice", entity_type: "performer" },
+        { name: "  ALICE  ", entity_type: "performer" },
+      ]),
+    ).toBe(true);
+  });
+
+  test("treats different entity_types as non-duplicate", () => {
+    expect(
+      hasDuplicateNaturalKeys([
+        { name: "Paradiso", entity_type: "venue" },
+        { name: "Paradiso", entity_type: "organiser" },
+      ]),
+    ).toBe(false);
+  });
+
+  test("accepts empty and singleton lists", () => {
+    expect(hasDuplicateNaturalKeys([])).toBe(false);
+    expect(
+      hasDuplicateNaturalKeys([{ name: "Alice", entity_type: "performer" }]),
+    ).toBe(false);
+  });
+});
+
 describe("hasEmptyIdentity()", () => {
   test("flags names that collapse to empty after trim", () => {
     expect(hasEmptyIdentity({ name: "", entity_type: "performer" })).toBe(true);
