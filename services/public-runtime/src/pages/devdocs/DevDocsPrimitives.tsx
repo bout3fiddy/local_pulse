@@ -237,47 +237,63 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
 
       <Show when={props.tokens().length > 0}>
         <section class="space-y-3">
-          <div class="grid gap-3">
+          <header class="mcp-token-list-header">
+            <h3 class="mcp-token-list-title">Active tokens</h3>
+            <span class="mcp-token-list-count">
+              {props.tokens().length} active
+            </span>
+          </header>
+          <ul class="mcp-token-list">
             <For each={props.tokens()}>
               {(token) => (
-                <div class="mcp-token-meta-card">
-                  <div class="mcp-token-meta-content">
-                    <dl class="mcp-token-meta-list">
-                      <div class="mcp-token-meta-row">
+                <li class="mcp-token-row">
+                  <div class="mcp-token-row__main">
+                    <div class="mcp-token-row__name" title={token.name}>
+                      {token.name}
+                    </div>
+                    <div class="mcp-token-row__prefix">
+                      {token.token_prefix}
+                    </div>
+                    <dl class="mcp-token-row__meta">
+                      <div class="mcp-token-row__meta-item">
                         <dt>Created</dt>
-                        <dd>{token.token_prefix}</dd>
+                        <dd>{props.formatTokenExpiry(token.created_at)}</dd>
                       </div>
-                      <div class="mcp-token-meta-row">
+                      <div class="mcp-token-row__meta-item">
                         <dt>Expires</dt>
                         <dd>{props.formatTokenExpiry(token.expires_at)}</dd>
                       </div>
-                      <div class="mcp-token-meta-row">
-                        <dt>Status</dt>
-                        <dd class="mcp-token-status-active">Active</dd>
+                      <div class="mcp-token-row__meta-item">
+                        <dt>Last used</dt>
+                        <dd>
+                          {token.last_used_at
+                            ? props.formatTokenExpiry(token.last_used_at)
+                            : "Never"}
+                        </dd>
                       </div>
                     </dl>
-                    <button
-                      type="button"
-                      disabled={
-                        props.revokingTokenId() === token.id ||
-                        props.loading()
-                      }
-                      onClick={() =>
-                        props.runWithoutScrollJump(() => {
-                          void props.revokeToken(token);
-                        })
-                      }
-                      class="mcp-token-revoke-btn"
-                    >
-                      {props.revokingTokenId() === token.id
-                        ? "Revoking\u2026"
-                        : "Revoke Token"}
-                    </button>
                   </div>
-                </div>
+                  <button
+                    type="button"
+                    disabled={
+                      props.revokingTokenId() === token.id ||
+                      props.loading()
+                    }
+                    onClick={() =>
+                      props.runWithoutScrollJump(() => {
+                        void props.revokeToken(token);
+                      })
+                    }
+                    class="mcp-token-revoke-btn"
+                  >
+                    {props.revokingTokenId() === token.id
+                      ? "Revoking\u2026"
+                      : "Revoke"}
+                  </button>
+                </li>
               )}
             </For>
-          </div>
+          </ul>
         </section>
       </Show>
 

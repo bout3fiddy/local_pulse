@@ -1,27 +1,29 @@
 /**
- * `/dev?user_code=ABCD-EFGH` approval card.
+ * `/dev?user_code=ABCD-EFGH` approval modal.
  *
- * Lives at the top of the DevDocs page. Renders nothing when no
- * `user_code` query param is present. When present:
+ * Auto-opens when the operator lands on `/dev` with a `user_code` query
+ * param from the CLI's `localpulse auth login --device` prompt. Mounts
+ * inside the canonical `ModalShell` so the pairing flow gets the same
+ * scroll-lock / focus-trap / mobile-sheet behavior as the auth and
+ * onboarding modals, and the rendering doesn't hijack the DevDocs page.
  *
- *   - Unauthenticated → "Sign in to authorize CLI: ABCD-EFGH" + sign-in
- *     button. Clicking it opens the canonical `AuthModal` so the Hanko
- *     `<hanko-auth />` UI can run — the provider `signIn()` hook is a
- *     no-op, so we drive the modal directly. After sign-in, the card
- *     re-renders in the authenticated state.
- *   - Authenticated → big user_code + "Approve" button.
- *   - Approved → "✓ Return to your terminal". We clear the query param
- *     so a refresh doesn't re-prompt, but the card stays mounted via
- *     the `state === 'approved'` branch so the operator actually sees
- *     the confirmation instead of the card vanishing mid-frame.
+ * States:
+ *   - Unauthenticated → segmented code display + "Sign in" CTA that
+ *     swaps the modal content for the canonical Hanko `<hanko-auth />`
+ *     panel. After Hanko fires `SIGNED_IN` the modal re-renders in the
+ *     authenticated state without reloading.
+ *   - Authenticated → segmented code + "Approve" button.
+ *   - Approved → ✓ confirmation; we clear the query param so a refresh
+ *     doesn't re-prompt, and the modal stays mounted via the
+ *     `state === 'approved'` branch until the operator dismisses it.
  *
  * Backend wire is `approveDeviceCode` (POST /api/auth/device/approve)
  * — see `lib/api/deviceAuth.ts`. The CLI's polling loop picks up the
- * approved row on its next tick and mints the `lp_cli_*` token; the SPA
- * never touches the token.
+ * approved row on its next tick and mints the `lp_cli_*` token; the
+ * SPA never touches the token.
  */
 
-import { createMemo, createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Show, For } from "solid-js";
 import { useSearchParams } from "@solidjs/router";
 
 import {
@@ -30,8 +32,10 @@ import {
   DEVICE_CODE,
 } from "@localpulse/api-contracts";
 
-import AuthModal from "@/components/AuthModal";
+import AuthPanel from "@/components/AuthPanel";
 import { Button } from "@/design-system/primitives/Button";
+import ModalShell from "@/design-system/primitives/ModalShell";
+import { buildModalSurfaceClass } from "@/design-system/primitives/modalPrimitives";
 import { ApiError } from "@/lib/api/client";
 import { approveDeviceCode } from "@/lib/api/deviceAuth";
 import { useAuth } from "@/stores/auth";
@@ -42,9 +46,11 @@ type ApprovalState =
   | { kind: "approved" }
   | { kind: "error"; message: string };
 
+type ModalView = "approval" | "sign-in";
+
 export function DeviceApprovalCard() {
   const [searchParams, setSearchParams] = useSearchParams<{ user_code?: string }>();
-  const { session, isAuthenticated } = useAuth();
+  const { session, isAuthenticated, authEvent } = useAuth();
 
   const userCode = createMemo<string | null>(() => {
     const raw = searchParams.user_code;
@@ -55,13 +61,41 @@ export function DeviceApprovalCard() {
   });
 
   const [state, setState] = createSignal<ApprovalState>({ kind: "idle" });
-  const [authModalOpen, setAuthModalOpen] = createSignal(false);
+  const [modalView, setModalView] = createSignal<ModalView>("approval");
+  const [manuallyClosed, setManuallyClosed] = createSignal(false);
 
-  // Keep the card mounted through the "approved" state even after we
-  // clear the URL param, otherwise the outer gate on `userCode()` would
-  // unmount the success message in the same tick.
-  const shouldRender = (): boolean =>
-    userCode() !== null || state().kind === "approved";
+  // Auto-swap back to the approval view the moment Hanko fires SIGNED_IN.
+  // `SIGNED_IN` is only set once per session, so this fires cleanly after
+  // a completed passkey sign-in without bouncing back on re-renders.
+  createMemo(() => {
+    if (authEvent() === "SIGNED_IN") {
+      setModalView("approval");
+    }
+  });
+
+  // Modal is open whenever there's a live pairing in the URL (or we just
+  // finished approving one), unless the operator explicitly dismissed
+  // the confirmation via the overlay close.
+  const open = createMemo<boolean>(() => {
+    if (manuallyClosed()) return false;
+    return userCode() !== null || state().kind === "approved";
+  });
+
+  const contentClass = () =>
+    buildModalSurfaceClass({
+      size: "md",
+      mobileSheet: true,
+      scrollable: false,
+    });
+
+  const onOpenChange = (next: boolean) => {
+    if (!next) {
+      setManuallyClosed(true);
+      // Clear the URL param on close so the modal doesn't re-open from
+      // the same landing URL on refresh.
+      setSearchParams({ user_code: undefined }, { replace: true });
+    }
+  };
 
   const handleApprove = async () => {
     const code = userCode();
@@ -72,7 +106,7 @@ export function DeviceApprovalCard() {
       await approveDeviceCode(code, accessToken);
       setState({ kind: "approved" });
       // Clear the query param so a page refresh doesn't re-prompt. The
-      // `shouldRender` gate keeps the card visible via the approved state.
+      // `open` memo keeps the modal visible via the approved state.
       setSearchParams({ user_code: undefined }, { replace: true });
     } catch (err) {
       setState({
@@ -83,81 +117,141 @@ export function DeviceApprovalCard() {
   };
 
   return (
-    <Show when={shouldRender()}>
-      <section
-        class="device-approval-card"
-        aria-label="CLI device pairing approval"
-        data-testid="device-approval-card"
-      >
-        <header class="device-approval-card__header">
-          <h2 class="device-approval-card__title">Authorize CLI device pairing</h2>
-          <p class="device-approval-card__subtitle">
-            Confirm that this code matches the one printed by your CLI.
-          </p>
-        </header>
+    <ModalShell
+      open={open()}
+      onOpenChange={onOpenChange}
+      contentClass={contentClass()}
+    >
+      <div class="modal-sheet-handle" aria-hidden="true" />
+      <div class="device-approval-modal" data-testid="device-approval-card">
+        <Show when={modalView() === "sign-in" && !isAuthenticated()} fallback={
+          <ApprovalBody
+            userCode={userCode}
+            state={state}
+            isAuthenticated={isAuthenticated}
+            onApprove={handleApprove}
+            onOpenSignIn={() => setModalView("sign-in")}
+          />
+        }>
+          <div class="device-approval-modal__signin-wrap">
+            <header class="device-approval-modal__header">
+              <h2 class="device-approval-modal__title">Sign in to authorize CLI</h2>
+              <p class="device-approval-modal__subtitle">
+                We'll bring you back to the pairing step right after.
+              </p>
+            </header>
+            <AuthPanel />
+          </div>
+        </Show>
+      </div>
+    </ModalShell>
+  );
+}
 
-        <Show when={state().kind === "approved"} fallback={
+interface ApprovalBodyProps {
+  userCode: () => string | null;
+  state: () => ApprovalState;
+  isAuthenticated: () => boolean;
+  onApprove: () => void;
+  onOpenSignIn: () => void;
+}
+
+function ApprovalBody(props: ApprovalBodyProps) {
+  return (
+    <>
+      <header class="device-approval-modal__header">
+        <Show when={props.state().kind === "approved"} fallback={
           <>
-            <div
-              class="device-approval-card__user-code"
-              data-testid="device-approval-user-code"
-            >
-              {formatUserCodeForDisplay(userCode()!)}
-            </div>
-
-            <Show
-              when={isAuthenticated()}
-              fallback={
-                <div>
-                  <p class="device-approval-card__signin">
-                    Sign in to confirm this CLI pairing on your account.
-                  </p>
-                  <Button
-                    onClick={() => setAuthModalOpen(true)}
-                    data-testid="device-approval-signin"
-                  >
-                    Sign in
-                  </Button>
-                  <AuthModal
-                    open={authModalOpen()}
-                    onOpenChange={setAuthModalOpen}
-                    titleSuffix="to approve CLI device pairing"
-                  />
-                </div>
-              }
-            >
-              <div class="device-approval-card__row">
-                <Button
-                  onClick={handleApprove}
-                  disabled={state().kind === "approving"}
-                  data-testid="device-approval-approve"
-                >
-                  {state().kind === "approving" ? "Approving…" : "Approve"}
-                </Button>
-                <Show when={state().kind === "error"}>
-                  <span
-                    class="device-approval-card__error"
-                    role="alert"
-                    data-testid="device-approval-error"
-                  >
-                    {(state() as { kind: "error"; message: string }).message}
-                  </span>
-                </Show>
-              </div>
-            </Show>
+            <h2 class="device-approval-modal__title">Authorize CLI device pairing</h2>
+            <p class="device-approval-modal__subtitle">
+              Confirm that this code matches the one printed by your CLI.
+            </p>
           </>
         }>
-          <p
-            class="device-approval-card__success"
-            role="status"
-            data-testid="device-approval-success"
-          >
-            ✓ Approved. Return to your terminal — the CLI will pick up the
-            token within ~5 seconds.
+          <h2 class="device-approval-modal__title" data-testid="device-approval-success">
+            ✓ Approved
+          </h2>
+          <p class="device-approval-modal__subtitle">
+            Return to your terminal — the CLI will pick up the token within ~5 seconds.
           </p>
         </Show>
-      </section>
-    </Show>
+      </header>
+
+      <Show when={props.state().kind !== "approved" && props.userCode() !== null}>
+        <SegmentedCode value={props.userCode()!} />
+      </Show>
+
+      <Show when={props.state().kind !== "approved"}>
+        <Show
+          when={props.isAuthenticated()}
+          fallback={
+            <div class="device-approval-modal__actions">
+              <Button
+                onClick={props.onOpenSignIn}
+                data-testid="device-approval-signin"
+              >
+                Sign in to authorize
+              </Button>
+            </div>
+          }
+        >
+          <div class="device-approval-modal__actions">
+            <Button
+              onClick={props.onApprove}
+              disabled={props.state().kind === "approving"}
+              data-testid="device-approval-approve"
+            >
+              {props.state().kind === "approving" ? "Approving…" : "Approve pairing"}
+            </Button>
+            <Show when={props.state().kind === "error"}>
+              <span
+                class="device-approval-modal__error"
+                role="alert"
+                data-testid="device-approval-error"
+              >
+                {(props.state() as { kind: "error"; message: string }).message}
+              </span>
+            </Show>
+          </div>
+        </Show>
+      </Show>
+    </>
+  );
+}
+
+/**
+ * Render the 8-char user_code as two 4-char segment rows, styled like
+ * the Hanko passcode input (mono glyphs, underscore border, action-
+ * primary tint) so the pairing surface feels native to the auth flow.
+ */
+function SegmentedCode(props: { value: string }) {
+  const groups = createMemo(() => {
+    const formatted = formatUserCodeForDisplay(props.value);
+    return formatted.split("-");
+  });
+  return (
+    <div
+      class="device-approval-modal__code"
+      data-testid="device-approval-user-code"
+      aria-label={`Device pairing code ${props.value.split("").join(" ")}`}
+    >
+      <For each={groups()}>
+        {(group, groupIdx) => (
+          <>
+            <Show when={groupIdx() > 0}>
+              <span class="device-approval-modal__code-separator" aria-hidden="true">-</span>
+            </Show>
+            <div class="device-approval-modal__code-group">
+              <For each={group.split("")}>
+                {(char) => (
+                  <span class="device-approval-modal__code-slot">{char}</span>
+                )}
+              </For>
+            </div>
+          </>
+        )}
+      </For>
+    </div>
   );
 }
 

@@ -9,7 +9,6 @@
 
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { createMemoryHistory, MemoryRouter, Route } from '@solidjs/router';
-import { Show } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { DEVICE_CODE_PATHS } from '@localpulse/api-contracts';
@@ -22,18 +21,14 @@ vi.mock('@/stores/auth', () => ({
   useAuth: () => ({
     session: () => ({ access_token: ACCESS_TOKEN, expires_at: Date.now() + 60_000 }),
     isAuthenticated: () => isAuthValue,
+    authEvent: () => null,
   }),
 }));
 
-// Stub AuthModal so the component test doesn't pull in ModalShell + the
-// `<hanko-auth />` web component. Presence of `[data-testid=auth-modal-stub]`
-// is the assertion hook — the stub renders only when `open` is truthy.
-vi.mock('@/components/AuthModal', () => ({
-  default: (props: { open: boolean }) => (
-    <Show when={props.open}>
-      <div data-testid="auth-modal-stub" />
-    </Show>
-  ),
+// Stub AuthPanel so the component test doesn't pull in the
+// `<hanko-auth />` web component + Hanko SDK bootstrap.
+vi.mock('@/components/AuthPanel', () => ({
+  default: () => <div data-testid="auth-panel-stub" />,
 }));
 
 let approveImpl: (userCode: string, accessToken: string) => Promise<unknown> = async () => ({
@@ -86,16 +81,17 @@ describe('DeviceApprovalCard', () => {
     );
   });
 
-  test('shows a sign-in CTA + opens the AuthModal when not authenticated', () => {
+  test('shows a sign-in CTA + swaps in the AuthPanel when not authenticated', () => {
     renderAt('/dev?user_code=ABCD2345');
     const button = screen.getByTestId('device-approval-signin');
     expect(button).toBeTruthy();
-    // The AuthModal is closed until the user clicks the CTA.
-    expect(screen.queryByTestId('auth-modal-stub')).toBeNull();
+    // Approval body is visible, AuthPanel hasn't swapped in yet.
+    expect(screen.queryByTestId('auth-panel-stub')).toBeNull();
     fireEvent.click(button);
-    // Clicking the CTA opens the canonical Hanko auth modal rather than
-    // calling the no-op adapter `signIn()` directly.
-    expect(screen.getByTestId('auth-modal-stub')).toBeTruthy();
+    // Clicking the CTA swaps the modal content to the canonical Hanko
+    // `<hanko-auth />` (stubbed here) rather than calling the no-op
+    // adapter `signIn()` or opening a second modal on top.
+    expect(screen.getByTestId('auth-panel-stub')).toBeTruthy();
   });
 
   test('shows an Approve button when authenticated, calls approveDeviceCode with the normalized code', async () => {

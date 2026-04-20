@@ -29,6 +29,7 @@ vi.mock("@/stores/auth", () => ({
     initialized: () => true,
     session: () => null,
     isAuthenticated: () => false,
+    authEvent: () => null,
   }),
   getAccessToken: () => null,
   isAuthBypassed: () => false,

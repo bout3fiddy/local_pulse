@@ -1,57 +1,107 @@
-/* Device-pairing approval card on /dev?user_code=…
+/* Device-pairing approval modal on /dev?user_code=…
  *
- * Rendered by `pages/devdocs/auth/DeviceApprovalCard.tsx`. Lives at the
- * top of the DevDocs page when an operator lands from the CLI's
- * `localpulse auth login --device` prompt. */
+ * Rendered by `pages/devdocs/auth/DeviceApprovalCard.tsx` inside the
+ * canonical `ModalShell`. Shares visual language with the Hanko passkey
+ * flow — segmented char slots, action-primary tint, mono glyphs — so
+ * the pairing surface feels native to the rest of the auth UX. */
 
-.device-approval-card {
-  margin: 0 0 var(--space-4) 0;
-  padding: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-secondary);
+.device-approval-modal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
 }
 
-.device-approval-card__header {
-  margin-bottom: var(--space-3);
+.device-approval-modal__signin-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 
-.device-approval-card__title {
+.device-approval-modal__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.device-approval-modal__title {
   margin: 0;
   font-size: var(--text-lg);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-hero-bg);
 }
 
-.device-approval-card__subtitle {
-  margin: var(--space-1) 0 0 0;
+.device-approval-modal__subtitle {
+  margin: 0;
+  font-size: var(--text-sm);
   color: var(--color-fg-tertiary);
 }
 
-.device-approval-card__user-code {
-  font-family: var(--font-mono);
-  font-size: var(--text-2xl);
-  letter-spacing: 0.1em;
-  padding: var(--space-3);
-  background: var(--color-bg-primary);
-  border-radius: var(--radius-md);
-  text-align: center;
-  margin-bottom: var(--space-3);
-}
-
-.device-approval-card__signin {
-  margin: 0 0 var(--space-2) 0;
-}
-
-.device-approval-card__row {
+/* Segmented user_code display — two 4-char groups separated by a dash.
+ * Mirrors the Hanko passcode input visual (underscore border, mono,
+ * action-primary tint) so the pairing surface feels native to auth. */
+.device-approval-modal__code {
   display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+
+.device-approval-modal__code-group {
+  display: flex;
+  gap: 8px;
+}
+
+.device-approval-modal__code-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 52px;
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-fg-secondary);
+  background: var(--color-action-primary-04);
+  border: none;
+  border-bottom: 2px solid #b8a99a;
+  border-radius: 0;
+  line-height: var(--line-height-none);
+}
+
+.device-approval-modal__code-separator {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  color: var(--color-fg-tertiary);
+  line-height: var(--line-height-none);
+}
+
+.device-approval-modal__actions {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-2);
   align-items: center;
 }
 
-.device-approval-card__success {
-  margin: 0;
-  color: var(--color-action-primary);
+.device-approval-modal__error {
+  font-size: var(--text-sm);
+  color: var(--color-error);
 }
 
-.device-approval-card__error {
-  color: var(--color-error);
+/* Smaller slots on narrow viewports so an 8-char code + dash still fits. */
+@media (max-width: 480px) {
+  .device-approval-modal {
+    padding: var(--space-4);
+  }
+
+  .device-approval-modal__code-slot {
+    width: 28px;
+    height: 44px;
+    font-size: 18px;
+  }
+
+  .device-approval-modal__code-separator {
+    font-size: 18px;
+  }
 }
