@@ -30,6 +30,7 @@ import {
 
 import { getPool } from "../../db/pool";
 import {
+  advisoryLock,
   deleteEntitiesByIds,
   deleteEntity,
   ENTITY_PATCHABLE_COLS,
@@ -114,6 +115,22 @@ const BulkEntitiesSchema = z
   })
   .strict();
 
+/**
+ * Zod's `min(1)` runs before our normalizer trims whitespace, so inputs
+ * like `{"name":"   "}` pass validation and then collapse to `""` during
+ * normalization. Re-check the post-trim identity before persisting — the
+ * natural key (`LOWER(TRIM(name)), entity_type`) is otherwise meaningless
+ * for blank-after-trim payloads.
+ *
+ * Exported for unit testing.
+ */
+export function hasEmptyIdentity(e: {
+  name: string;
+  entity_type: string;
+}): boolean {
+  return e.name.length === 0 || e.entity_type.length === 0;
+}
+
 export function registerEntityRoutes(app: Hono<AppEnv>): void {
   // POST /api/events/:posterId/entities
   app.post(
@@ -138,10 +155,21 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
         },
       );
 
+      if (hasEmptyIdentity(body)) {
+        return c.json(
+          simpleError("name and entity_type must not be empty after trim"),
+          400,
+        );
+      }
+
       try {
         const sql = getPool();
         let entityId: number | null = null;
         await sql.begin(async (tx) => {
+          // Serialize concurrent entity writes on this poster so the
+          // sort_order scan (`fetchNextEntitySortOrder`) and the subsequent
+          // upsert see a consistent snapshot.
+          await advisoryLock(tx, posterId);
           const nextOrder = await fetchNextEntitySortOrder(tx, posterId);
           entityId = await upsertEntity(tx, {
             posterId,
@@ -193,6 +221,7 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
         const sql = getPool();
         let notFound = false;
         await sql.begin(async (tx) => {
+          await advisoryLock(tx, posterId);
           const owner = await fetchEntityOwner(tx, entityId, posterId);
           if (!owner) {
             notFound = true;
@@ -244,9 +273,23 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
       const body = c.get("validatedBody") as z.infer<typeof BulkEntitiesSchema>;
       const requested = normalizeEntities(body.entities);
 
+      if (requested.some(hasEmptyIdentity)) {
+        return c.json(
+          simpleError(
+            "every entity must have non-empty name and entity_type after trim",
+          ),
+          400,
+        );
+      }
+
       try {
         const sql = getPool();
         await sql.begin(async (tx) => {
+          // Serialize concurrent entity writes on this poster. Without
+          // this, a POST / PATCH / DELETE interleaving with the
+          // pre-upsert snapshot can leave entities that weren't in
+          // `requested`, breaking the "replace everything" semantic.
+          await advisoryLock(tx, posterId);
           const current = await fetchEntitiesOrdered(tx, posterId);
           const requestedKeys = new Set(
             requested.map((e) => entityKey(e.name, e.entity_type)),
@@ -308,6 +351,7 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
         const sql = getPool();
         let deleted = false;
         await sql.begin(async (tx) => {
+          await advisoryLock(tx, posterId);
           deleted = await deleteEntity(tx, entityId, posterId);
           if (deleted) await rebuildEntitySearchBlob(tx, posterId);
         });

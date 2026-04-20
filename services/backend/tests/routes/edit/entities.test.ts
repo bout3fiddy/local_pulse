@@ -13,7 +13,11 @@ import {
   fetchEntitiesOrdered,
   upsertEntity,
 } from "../../../src/db/queries/edit";
-import { entityKey, parseEntityId } from "../../../src/routes/edit/entities";
+import {
+  entityKey,
+  hasEmptyIdentity,
+  parseEntityId,
+} from "../../../src/routes/edit/entities";
 
 function makeRecordingSql(): {
   sql: Parameters<typeof upsertEntity>[0];
@@ -217,6 +221,26 @@ describe("deleteEntitiesByIds()", () => {
     expect(captured.text).toContain("DELETE FROM entities");
     expect(captured.text).toContain("entity_id = ANY($2::int[])");
     expect(captured.params).toEqual(["poster-1", [1, 2, 3]]);
+  });
+});
+
+// Regression for PR #126 Codex P2: `EntityDraftSchema.name.min(1)` runs
+// before the post-parse normalizer's `.trim()`, so `"   "` slips past
+// validation and collapses to `""`. The route must re-check the
+// post-normalize identity before persisting.
+describe("hasEmptyIdentity()", () => {
+  test("flags names that collapse to empty after trim", () => {
+    expect(hasEmptyIdentity({ name: "", entity_type: "performer" })).toBe(true);
+  });
+
+  test("flags entity_types that collapse to empty after trim", () => {
+    expect(hasEmptyIdentity({ name: "Alice", entity_type: "" })).toBe(true);
+  });
+
+  test("accepts normalized non-empty identities", () => {
+    expect(
+      hasEmptyIdentity({ name: "Alice", entity_type: "performer" }),
+    ).toBe(false);
   });
 });
 
