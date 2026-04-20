@@ -3,7 +3,7 @@ import { stdout } from "node:process";
 import { EventPatchSchema } from "@localpulse/api-contracts";
 
 import { hasOption, readStringArrayOption, type parseArgv } from "../lib/argv";
-import { requireTokenForEnv } from "../lib/auth";
+import { ensureAuthenticatedToken } from "../lib/ensure-auth";
 import {
   fetchEditable,
   patchEvent,
@@ -92,7 +92,7 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
 
   const jsonOutput = hasOption(parsed, "json");
   const apiUrl = env.api_url;
-  const token = await requireTokenForEnv(env);
+  const token = await ensureAuthenticatedToken(env, parsed);
   const posterId = subcommand;
 
   // If --set is present, this is an update; otherwise show editable fields

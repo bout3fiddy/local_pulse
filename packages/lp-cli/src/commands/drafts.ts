@@ -1,8 +1,10 @@
 import { stdout } from "node:process";
 
 import { CHARTER_MD, CHARTER_SECTIONS, extractCharterSection } from "../docs/charter-text";
+import { EXIT } from "../docs/flags";
 import { hasOption, readStringArrayOption, readStringOption, type parseArgv } from "../lib/argv";
-import { requireTokenForEnv } from "../lib/auth";
+import { emitError, emitSchemaInvalid } from "../lib/emit";
+import { ensureAuthenticatedToken } from "../lib/ensure-auth";
 import { toFrontendBaseUrl } from "../lib/api-url";
 import { fetchDraft, fetchDrafts, patchDraft } from "../lib/cli-read-client";
 import { DRAFT_STATUSES } from "../lib/cli-read-types";
@@ -27,6 +29,7 @@ import {
   type DraftInput,
   type EventDraftData,
 } from "@localpulse/api-contracts";
+import { reportDraftNotFound } from "../lib/not-found";
 import { parseSetFlags } from "../lib/set-flags";
 import { buildSummaryCard, formatSummaryCard } from "../lib/summary-card";
 import { CliApiError, deleteDraft } from "../lib/upload-client";
@@ -128,7 +131,7 @@ async function runDraftsList(parsed: ReturnType<typeof parseArgv>, env: Resolved
   }
 
   const apiUrl = env.api_url;
-  const token = await requireTokenForEnv(env);
+  const token = await ensureAuthenticatedToken(env, parsed);
   const drafts = await fetchDrafts(apiUrl, token, statusFilter as DraftStatus | undefined);
   const counts = countByStatus(drafts);
 
@@ -230,28 +233,30 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
     rawPayload = await readEventDraftDataFile(path);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (jsonOutput) {
-      stdout.write(`${JSON.stringify({ ok: false, stage: "read", file: path, error: message })}\n`);
-    } else {
-      process.stderr.write(`Failed to read ${path}: ${message}\n`);
-    }
-    process.exitCode = 1;
+    emitError(
+      {
+        ok: false,
+        kind: "schema_invalid",
+        message: `Failed to read ${path}: ${message}`,
+        remedy: "Check the file path and ensure it is readable JSON.",
+        exit_code: EXIT.general,
+        file: path,
+        stage: "read",
+        error: message,
+      },
+      { jsonOutput, humanText: `Failed to read ${path}: ${message}\n` },
+    );
     return;
   }
 
   const validation = validateEventDraftData(rawPayload);
   if (!validation.ok) {
-    if (jsonOutput) {
-      stdout.write(
-        `${JSON.stringify({ ok: false, stage: "schema", file: path, findings: validation.findings })}\n`,
-      );
-    } else {
-      process.stderr.write(`Event JSON failed validation: ${path}\n`);
-      for (const finding of validation.findings) {
-        process.stderr.write(`  ${finding.field}: ${finding.message}\n`);
-      }
-    }
-    process.exitCode = 1;
+    emitSchemaInvalid({
+      file: path,
+      findings: validation.findings,
+      jsonOutput,
+      extra: { stage: "schema" },
+    });
     return;
   }
 
@@ -296,26 +301,33 @@ async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: Resolv
 
   const jsonOutput = hasOption(parsed, "json");
   const apiUrl = env.api_url;
-  const token = await requireTokenForEnv(env);
+  const token = await ensureAuthenticatedToken(env, parsed);
 
   try {
     await deleteDraft(apiUrl, token, draftId);
   } catch (err) {
     if (err instanceof CliApiError) {
-      const message =
-        err.httpStatus === 404
-          ? `Draft not found: ${draftId}`
-          : err.httpStatus === 403
-            ? `Not authorised to delete this draft (status ${err.httpStatus}).`
-            : `Delete failed (status ${err.httpStatus}): ${err.message}`;
-      if (jsonOutput) {
-        stdout.write(
-          `${JSON.stringify({ ok: false, draft_id: draftId, status: err.httpStatus, error: message })}\n`,
-        );
-      } else {
-        process.stderr.write(`${message}\n`);
+      if (err.httpStatus === 404) {
+        reportDraftNotFound(draftId, { jsonOutput });
+        return;
       }
-      process.exitCode = 1;
+      const message = `Delete failed (status ${err.httpStatus}): ${err.message}`;
+      const exitCode = err.httpStatus >= 500 ? EXIT.server : EXIT.general;
+      emitError(
+        {
+          ok: false,
+          kind: "api_error",
+          message,
+          remedy:
+            err.httpStatus >= 500
+              ? "Transient backend issue. Retry after a short delay."
+              : "Request rejected; see `message` for detail.",
+          exit_code: exitCode,
+          http_status: err.httpStatus,
+          draft_id: draftId,
+        },
+        { jsonOutput, humanText: `${message}\n` },
+      );
       return;
     }
     throw err;
@@ -375,67 +387,75 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
 
   const jsonOutput = hasOption(parsed, "json");
   const apiUrl = env.api_url;
-  const token = await requireTokenForEnv(env);
+  const token = await ensureAuthenticatedToken(env, parsed);
 
   const setValues = readStringArrayOption(parsed, "set");
 
-  if (!setValues || setValues.length === 0) {
-    const draft = await fetchDraft(apiUrl, token, draftId);
-    if (jsonOutput) {
-      stdout.write(`${JSON.stringify(draft, null, 2)}\n`);
+  try {
+    if (!setValues || setValues.length === 0) {
+      const draft = await fetchDraft(apiUrl, token, draftId);
+      if (jsonOutput) {
+        stdout.write(`${JSON.stringify(draft, null, 2)}\n`);
+        return;
+      }
+      printEditableDraft(draft);
       return;
     }
-    printEditableDraft(draft);
-    return;
-  }
 
-  const fields = parseSetFlags(setValues);
-  const { topLevel, eventData: eventDataOverrides } = splitDraftSetFields(fields);
+    const fields = parseSetFlags(setValues);
+    const { topLevel, eventData: eventDataOverrides } = splitDraftSetFields(fields);
 
-  const body: Record<string, unknown> = { ...topLevel };
-  let mergedEventData: EventDraftData | null = null;
+    const body: Record<string, unknown> = { ...topLevel };
+    let mergedEventData: EventDraftData | null = null;
 
-  if (Object.keys(eventDataOverrides).length > 0) {
-    const draft = await fetchDraft(apiUrl, token, draftId);
-    const raw = (draft.event_data ?? {}) as Record<string, unknown>;
-    const current = filterKnownEventDataKeys(raw);
-    const merged = { ...current, ...eventDataOverrides };
-    body.event_data = merged;
-    // If the merge is still schema-invalid, the backend PATCH will reject it;
-    // skip the client-side audit/summary rather than audit an invalid shape.
-    const validation = validateEventDraftData(merged);
-    mergedEventData = validation.ok ? validation.data! : null;
-  }
-
-  const patched = await patchDraft(apiUrl, token, draftId, body);
-
-  const findings: AuditFinding[] = mergedEventData
-    ? auditEventDraftData(mergedEventData).findings
-    : [];
-
-  const baseUrl = toFrontendBaseUrl(apiUrl);
-  if (jsonOutput) {
-    const out: Record<string, unknown> = {
-      draft_id: patched.id,
-      draft: patched,
-      edit_url: `${baseUrl}/publish/edit/${patched.id}`,
-      audit: buildEditAuditSummary(mergedEventData, findings),
-    };
-    if (mergedEventData) {
-      out.summary = buildSummaryCard(mergedEventData, findings);
+    if (Object.keys(eventDataOverrides).length > 0) {
+      const draft = await fetchDraft(apiUrl, token, draftId);
+      const raw = (draft.event_data ?? {}) as Record<string, unknown>;
+      const current = filterKnownEventDataKeys(raw);
+      const merged = { ...current, ...eventDataOverrides };
+      body.event_data = merged;
+      // If the merge is still schema-invalid, the backend PATCH will reject it;
+      // skip the client-side audit/summary rather than audit an invalid shape.
+      const validation = validateEventDraftData(merged);
+      mergedEventData = validation.ok ? validation.data! : null;
     }
-    stdout.write(`${JSON.stringify(out)}\n`);
-    return;
-  }
 
-  if (findings.length > 0) {
-    process.stderr.write(formatAuditFindings(findings));
-  }
-  stdout.write(`Draft updated: ${patched.id}\n`);
-  stdout.write(`Status: ${patched.status ?? "(unknown)"}\n`);
-  stdout.write(`Edit:   ${baseUrl}/publish/edit/${patched.id}\n`);
-  if (mergedEventData) {
-    stdout.write(formatSummaryCard(buildSummaryCard(mergedEventData, findings)));
+    const patched = await patchDraft(apiUrl, token, draftId, body);
+
+    const findings: AuditFinding[] = mergedEventData
+      ? auditEventDraftData(mergedEventData).findings
+      : [];
+
+    const baseUrl = toFrontendBaseUrl(apiUrl);
+    if (jsonOutput) {
+      const out: Record<string, unknown> = {
+        draft_id: patched.id,
+        draft: patched,
+        edit_url: `${baseUrl}/publish/edit/${patched.id}`,
+        audit: buildEditAuditSummary(mergedEventData, findings),
+      };
+      if (mergedEventData) {
+        out.summary = buildSummaryCard(mergedEventData, findings);
+      }
+      stdout.write(`${JSON.stringify(out)}\n`);
+      return;
+    }
+
+    if (findings.length > 0) {
+      process.stderr.write(formatAuditFindings(findings));
+    }
+    stdout.write(`Draft updated: ${patched.id}\n`);
+    stdout.write(`Status: ${patched.status ?? "(unknown)"}\n`);
+    stdout.write(`Edit:   ${baseUrl}/publish/edit/${patched.id}\n`);
+    if (mergedEventData) {
+      stdout.write(formatSummaryCard(buildSummaryCard(mergedEventData, findings)));
+    }
+  } catch (err) {
+    if (err instanceof CliApiError && err.httpStatus === 404) {
+      reportDraftNotFound(draftId, { jsonOutput });
+      return;
+    }
+    throw err;
   }
 }
 

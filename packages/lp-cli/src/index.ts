@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 import { stdout } from "node:process";
 
-import { parseArgv } from "./lib/argv";
+import { hasOption, parseArgv } from "./lib/argv";
 import { resolveEnvContext } from "./lib/config";
-import { exitCodeForError, printError } from "./lib/output";
+import { classifyError, emitError } from "./lib/emit";
 import { rootHelp } from "./help";
 import { runAuth } from "./commands/auth";
 import { runConfig } from "./commands/config";
@@ -59,7 +59,6 @@ async function main(argv: string[]): Promise<void> {
         throw new Error(`Unknown command: ${command}. Run \`localpulse --help\` for usage.`);
     }
   } catch (error) {
-    printError(error);
-    process.exitCode = exitCodeForError(error);
+    emitError(classifyError(error), { jsonOutput: hasOption(parsed, "json") });
   }
 }

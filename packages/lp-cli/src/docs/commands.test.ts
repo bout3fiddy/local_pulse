@@ -138,13 +138,17 @@ describe("onboarding order", () => {
 });
 
 describe("exit codes", () => {
-  test("EXIT_CODES cover the categories returned by lib/output.ts#exitCodeForError", () => {
-    // 0 = success (printed by commands themselves, not output.ts)
-    // 1 = general/validation
-    // 2 = auth (401/403 or Error.message.includes("token"))
-    // 3 = server (5xx)
+  test("EXIT_CODES cover the categories produced by lib/emit.ts#classifyError and in-command emitError sites", () => {
+    // 0 = success (printed by commands themselves, not emit.ts)
+    // 1 = general/validation/usage
+    // 2 = auth_failed (401/403 or "token" in message)
+    // 3 = api_error 5xx
+    // 4 = pairing_required (non-TTY, no credentials) — set by
+    //     ensureAuthenticatedToken before any command runs.
+    // 5 = duplicate_event (publish 409)
+    // 6 = draft_not_found (drafts edit|delete 404)
     const codes = EXIT_CODES.map((e) => e.code).sort();
-    expect(codes).toEqual(["0", "1", "2", "3"]);
+    expect(codes).toEqual(["0", "1", "2", "3", "4", "5", "6"]);
   });
 });
 

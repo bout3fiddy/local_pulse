@@ -92,7 +92,7 @@ export async function loginWithDeviceFlow(
   const now = opts.now ?? DEFAULT_NOW;
   const persist = opts.saveCredentials ?? defaultSaveCredentials;
 
-  const issued = await postDeviceCode(apiUrl);
+  const issued = await issueDeviceCode(apiUrl);
   opts.onCodeIssued(issued);
 
   const deadline = now() + issued.expires_in * 1000;
@@ -113,7 +113,7 @@ export async function loginWithDeviceFlow(
     const remainingMs = deadline - now();
     await sleep(Math.min(intervalSeconds * 1000, remainingMs));
 
-    const outcome = await postDeviceToken(apiUrl, issued.device_code);
+    const outcome = await pollDeviceToken(apiUrl, issued.device_code);
     if (outcome.kind === "success") {
       const credentialsPath = await persist({
         api_url: apiUrl,
@@ -135,13 +135,14 @@ export async function loginWithDeviceFlow(
     if (outcome.kind === "pending") {
       continue;
     }
-    // Terminal RFC 8628 errors map to CliApiError so the existing
-    // exit-code path (`exitCodeForError`) translates them sensibly.
+    // Terminal RFC 8628 errors (`denied`, `expired`) and non-RFC backend
+    // failures (`fatal`) all map to CliApiError so the central error path
+    // (`classifyError` in `lib/emit.ts`) translates them sensibly.
     throw new CliApiError(outcome.message, { httpStatus: outcome.httpStatus });
   }
 }
 
-async function postDeviceCode(apiUrl: string): Promise<DeviceCodeResponse> {
+export async function issueDeviceCode(apiUrl: string): Promise<DeviceCodeResponse> {
   const response = await fetch(buildApiUrl(apiUrl, DEVICE_CODE_PATHS.CODE), {
     method: "POST",
     headers: {
@@ -166,21 +167,20 @@ async function postDeviceCode(apiUrl: string): Promise<DeviceCodeResponse> {
   return parsed.data;
 }
 
-type PollOutcome =
+export type PollOutcome =
   | { kind: "pending" }
   | { kind: "slow_down" }
   | { kind: "success"; access_token: string }
+  // RFC 8628 terminal where a fresh pairing attempt is the right remedy.
+  | { kind: "denied" | "expired"; message: string; httpStatus: number }
+  // Non-RFC backend failure (admin limits, malformed response, etc.) —
+  // reissuing will not help, so callers must surface it instead.
   | { kind: "fatal"; message: string; httpStatus: number };
 
-async function postDeviceToken(
+export async function pollDeviceToken(
   apiUrl: string,
   deviceCode: string,
-): Promise<
-  | { kind: "pending" }
-  | { kind: "slow_down" }
-  | { kind: "success"; access_token: string }
-  | (PollOutcome & { kind: "fatal" })
-> {
+): Promise<PollOutcome> {
   const response = await fetch(buildApiUrl(apiUrl, DEVICE_CODE_PATHS.TOKEN), {
     method: "POST",
     headers: {
@@ -215,14 +215,14 @@ async function postDeviceToken(
       return { kind: "slow_down" };
     case DEVICE_TOKEN_ERROR.ACCESS_DENIED:
       return {
-        kind: "fatal",
+        kind: "denied",
         httpStatus: response.status,
         message:
           "Device pairing was denied. Re-run `localpulse auth login --device` to start a new pairing.",
       };
     case DEVICE_TOKEN_ERROR.EXPIRED_TOKEN:
       return {
-        kind: "fatal",
+        kind: "expired",
         httpStatus: response.status,
         message:
           "Device pairing expired. Re-run `localpulse auth login --device` to start a new pairing.",
