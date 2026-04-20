@@ -166,4 +166,50 @@ describe("runStartupMigrations — advisory lock connection pinning", () => {
     expect(poolSqlCalls).toMatch(/pg_try_advisory_lock/);
     expect(poolSqlCalls).toMatch(/pg_advisory_unlock/);
   });
+
+  test("pool fallback drives transactions through `.begin()` so postgres-js pins one connection", async () => {
+    // Regression (Codex/Cursor P2 → real correctness bug): on the
+    // pool-fallback path, `applyOne` previously issued raw
+    // `unsafe("BEGIN")` / `unsafe("COMMIT")` on the pool. postgres-js
+    // does NOT pin a connection for `unsafe()` calls — only `.begin()`
+    // and `reserve()` provide single-connection affinity. The result was
+    // BEGIN/DDL/INSERT/COMMIT silently dispatched across different
+    // physical connections, breaking the per-migration atomic guarantee.
+    const pool = stubClient("pool");
+    let beginCalls = 0;
+    let beginInsertSeen = false;
+    (pool.sql as unknown as {
+      begin: (fn: (tx: PostgresClient) => Promise<void>) => Promise<void>;
+    }).begin = async (fn) => {
+      beginCalls += 1;
+      // Hand the callback a tagged client whose interactions we can
+      // assert against — the INSERT must run inside this transaction.
+      const tx = stubClient("tx");
+      await fn(tx.sql as unknown as PostgresClient);
+      const txCalls = tx.calls.map((c) => c.text).join("\n");
+      if (/INSERT INTO/.test(txCalls)) {
+        beginInsertSeen = true;
+      }
+    };
+
+    const { dir } = await writeMinimalMigration();
+    await runStartupMigrations(pool.sql, {
+      appliedBy: "test",
+      lockTimeoutSeconds: 2,
+      migrationsDir: dir,
+    });
+
+    // The migration must have been wrapped in `.begin(...)` exactly once
+    // (one pending file), and the `schema_migrations` INSERT must have
+    // landed on the begin-bound transaction client — not on the raw
+    // pool — so the entire migration is atomic.
+    expect(beginCalls).toBe(1);
+    expect(beginInsertSeen).toBe(true);
+
+    // The pool itself must NOT have seen raw BEGIN/COMMIT via `unsafe`,
+    // which would have signalled the old non-atomic code path.
+    const poolUnsafeCalls = pool.calls.map((c) => c.text).join("\n");
+    expect(poolUnsafeCalls).not.toMatch(/^BEGIN$/m);
+    expect(poolUnsafeCalls).not.toMatch(/^COMMIT$/m);
+  });
 });

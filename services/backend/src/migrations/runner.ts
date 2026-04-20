@@ -155,25 +155,41 @@ async function applyOne(
   migration: MigrationFile,
   appliedBy: string,
 ): Promise<void> {
-  // We run migrations on a connection that's either the main pool OR a
-  // reserved connection (held for the session-scoped advisory lock in
-  // `runStartupMigrations`). postgres-js 3.x attaches `.begin()` to the
-  // top-level pool but NOT to the inner `Sql(handler)` returned by
-  // `reserve()` — so calling `sql.begin(fn)` on a reserved connection
-  // throws `sql.begin is not a function` and kills the boot. Use explicit
-  // BEGIN/COMMIT/ROLLBACK via `unsafe()` so the same code path works on
-  // both shapes and we don't lose transactional atomicity per migration.
-  await sql.unsafe("BEGIN");
-  try {
+  const runStatements = async (tx: PostgresClient): Promise<void> => {
     if (hasExecutableSql(migration.sql)) {
       for (const statement of splitSqlStatements(migration.sql)) {
-        await sql.unsafe(statement);
+        await tx.unsafe(statement);
       }
     }
-    await sql`
-      INSERT INTO ${sql(MIGRATION_TABLE_FQN)} (filename, checksum, applied_by)
+    await tx`
+      INSERT INTO ${tx(MIGRATION_TABLE_FQN)} (filename, checksum, applied_by)
       VALUES (${migration.filename}, ${migration.checksum}, ${appliedBy})
     `;
+  };
+
+  // We run migrations on either the main pool OR a reserved connection
+  // held for the session-scoped advisory lock in `runStartupMigrations`.
+  // postgres-js 3.x attaches `.begin()` only to the top-level pool — the
+  // inner `Sql(handler)` returned by `reserve()` doesn't expose it.
+  //
+  //   - Pool: use `.begin(fn)` so the driver pins a single connection for
+  //     the transaction. Raw `unsafe("BEGIN")` on a pool can dispatch
+  //     BEGIN/DDL/COMMIT across different connections, silently breaking
+  //     per-migration atomicity.
+  //   - Reserved: `.begin` doesn't exist, but the caller already pinned
+  //     the physical connection via `reserve()`, so explicit
+  //     BEGIN/COMMIT/ROLLBACK through `unsafe()` is atomic.
+  const begin = (sql as unknown as {
+    begin?: <T>(fn: (tx: PostgresClient) => Promise<T>) => Promise<T>;
+  }).begin;
+  if (typeof begin === "function") {
+    await begin.call(sql, runStatements);
+    return;
+  }
+
+  await sql.unsafe("BEGIN");
+  try {
+    await runStatements(sql);
     await sql.unsafe("COMMIT");
   } catch (err) {
     await sql.unsafe("ROLLBACK").catch(() => {
