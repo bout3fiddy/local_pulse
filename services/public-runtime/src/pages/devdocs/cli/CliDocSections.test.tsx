@@ -28,42 +28,77 @@ function renderForSection(section: NavSectionId) {
 }
 
 describe("CliDocSections", () => {
-  it("renders the CLI version in the Install section", () => {
-    const { container } = renderForSection("cli-install");
+  it("renders the CLI version in the manual Publish tutorial", () => {
+    const { container } = renderForSection("cli-tutorial-manual");
     const line = container.querySelector(".cli-version-line");
     expect(line).toBeTruthy();
     expect(line?.textContent).toContain(CLI_VERSION);
     expect(line?.textContent).toContain("localpulse --version");
   });
 
-  it("mounts the Install section when cli-install is active", () => {
-    const { container } = renderForSection("cli-install");
-    expect(container.querySelector("section#cli-install")).toBeTruthy();
+  it("mounts the agent tutorial when cli-tutorial-agent is active", () => {
+    const { container } = renderForSection("cli-tutorial-agent");
+    expect(container.querySelector("section#cli-tutorial-agent")).toBeTruthy();
+    // The agent tutorial heading showcases the self-describing CLI pitch.
+    expect(container.textContent).toContain("Have an agent publish for you");
+  });
+
+  it("renders every annotated agent step", () => {
+    const { container } = renderForSection("cli-tutorial-agent");
+    const steps = container.querySelectorAll(".mcp-agent-step");
+    // Must cover the full flow: --help → drafts guide → write json →
+    // drafts lint → drafts create → publish.
+    expect(steps.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it("auto-renders every CLI command in the Reference section", () => {
+    const { container } = renderForSection("cli-ref-commands");
+    const text = container.textContent ?? "";
+    expect(text).toContain("localpulse publish");
+    expect(text).toContain("localpulse drafts edit");
+    expect(text).toContain("localpulse drafts lint");
+    expect(text).toContain("localpulse search");
+  });
+
+  it("renders the Edit-a-draft how-to recipe", () => {
+    const { container } = renderForSection("cli-howto-edit-draft");
+    expect(container.querySelector("section#cli-howto-edit-draft")).toBeTruthy();
+    expect(container.textContent).toContain("drafts edit");
   });
 
   it("does not mount sections unrelated to the active id", () => {
-    const { container } = renderForSection("cli-install");
-    expect(container.querySelector("section#cli-publish")).toBeFalsy();
-    expect(container.querySelector("section#cli-edit")).toBeFalsy();
+    const { container } = renderForSection("cli-tutorial-agent");
+    expect(container.querySelector("section#cli-ref-commands")).toBeFalsy();
+    expect(container.querySelector("section#cli-tutorial-manual")).toBeFalsy();
   });
 });
 
 describe("CLI_NAV_ITEMS", () => {
-  it("lists install, auth, drafts (+subs), publish, search, edit, config", () => {
+  it("groups sections under the four Divio quadrants", () => {
     const ids = CLI_NAV_ITEMS.map((n) => n.id);
-    expect(ids).toEqual([
-      "cli-install",
-      "cli-auth",
-      "cli-drafts",
-      "cli-drafts-guide",
-      "cli-drafts-lint",
-      "cli-drafts-delete",
-      "cli-publish",
-      "cli-search",
-      "cli-edit",
-      "cli-config",
-    ]);
-    expect(ids).not.toContain("cli-charter");
+    // Tutorial quadrant
+    expect(ids).toContain("cli-tutorial-agent");
+    expect(ids).toContain("cli-tutorial-manual");
+    // How-to quadrant
+    expect(ids).toContain("cli-howto-edit-draft");
+    expect(ids).toContain("cli-howto-lint");
+    // Reference quadrant
+    expect(ids).toContain("cli-ref-commands");
+    expect(ids).toContain("cli-ref-exit-codes");
+    // Explanation quadrant
+    expect(ids).toContain("cli-explain-self-describing");
+    expect(ids).toContain("cli-explain-token");
+    // Group headers are present so the sidebar can render dividers.
+    expect(ids).toContain("cli-group-tutorial");
+    expect(ids).toContain("cli-group-howto");
+    expect(ids).toContain("cli-group-reference");
+    expect(ids).toContain("cli-group-explanation");
+  });
+
+  it("tags every section item with a quadrant", () => {
+    for (const item of CLI_NAV_ITEMS) {
+      expect(item.quadrant).toBeDefined();
+    }
   });
 });
 

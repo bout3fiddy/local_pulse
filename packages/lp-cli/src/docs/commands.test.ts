@@ -116,13 +116,14 @@ describe("onboarding order", () => {
     const lines = rootHelp.split("\n");
     const commandsBlockStart = lines.findIndex((l) => l.startsWith("Commands:"));
     expect(commandsBlockStart).toBeGreaterThan(-1);
-    const commandLines = lines.slice(commandsBlockStart + 1, commandsBlockStart + 11);
+    const commandLines = lines.slice(commandsBlockStart + 1, commandsBlockStart + 12);
     const firstWord = commandLines
       .map((l) => l.trim().split(/\s+/)[0])
       .filter((w) => w && w.length > 0);
-    // Onboarding order: publish → drafts list/create/guide/lint/delete → search → edit → auth → config
+    // Onboarding order: publish → drafts list/create/edit/guide/lint/delete → search → edit → auth → config
     expect(firstWord).toEqual([
       "publish",
+      "drafts",
       "drafts",
       "drafts",
       "drafts",
@@ -193,6 +194,7 @@ describe("JSON output coverage", () => {
     expect(ids.has("publish")).toBe(true);
     expect(ids.has("drafts.list")).toBe(true);
     expect(ids.has("drafts.create")).toBe(true);
+    expect(ids.has("drafts.edit")).toBe(true);
     expect(ids.has("drafts.lint")).toBe(true);
     expect(ids.has("drafts.delete")).toBe(true);
     expect(ids.has("search")).toBe(true);
@@ -212,10 +214,11 @@ describe("key command shape", () => {
     expect(PUBLISH_COMMAND.charterRef).toBe(true);
   });
 
-  test("DRAFTS_PARENT_COMMAND.subcommands covers list/create/guide/lint/delete", () => {
+  test("DRAFTS_PARENT_COMMAND.subcommands covers list/create/edit/guide/lint/delete", () => {
     expect(DRAFTS_PARENT_COMMAND.subcommands).toEqual([
       "drafts.list",
       "drafts.create",
+      "drafts.edit",
       "drafts.guide",
       "drafts.lint",
       "drafts.delete",

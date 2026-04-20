@@ -269,13 +269,188 @@ describe("publishDraft (integration stub)", () => {
     expect(texts.some((t) => t.includes("UPDATE posters") && t.includes("search_blob"))).toBe(true);
     expect(texts.some((t) => t.includes("DELETE FROM poster_drafts"))).toBe(true);
 
-    // Storage: copy happened during transaction; delete happened post-commit.
-    expect(storageLog.copies).toEqual([
-      { src: "drafts", srcKey: "drafts/u@x.com/a.jpg", dst: "posters", dstKey: "drafts/u@x.com/a.jpg" },
+    // Storage: original + 3 derivative copies happened during transaction;
+    // the same keys were deleted from drafts post-commit.
+    const copyKeys = storageLog.copies.map((c) => c.srcKey).sort();
+    expect(copyKeys).toEqual([
+      "drafts/u@x.com/a.jpg",
+      "drafts/u@x.com/derivatives/320/a.webp",
+      "drafts/u@x.com/derivatives/480/a.webp",
+      "drafts/u@x.com/derivatives/640/a.webp",
     ]);
-    expect(storageLog.deletes).toEqual([
-      { bucket: "drafts", key: "drafts/u@x.com/a.jpg" },
+    for (const copy of storageLog.copies) {
+      expect(copy.src).toBe("drafts");
+      expect(copy.dst).toBe("posters");
+      expect(copy.dstKey).toBe(copy.srcKey);
+    }
+    const deleteKeys = storageLog.deletes
+      .filter((d) => d.bucket === "drafts")
+      .map((d) => d.key)
+      .sort();
+    expect(deleteKeys).toEqual([
+      "drafts/u@x.com/a.jpg",
+      "drafts/u@x.com/derivatives/320/a.webp",
+      "drafts/u@x.com/derivatives/480/a.webp",
+      "drafts/u@x.com/derivatives/640/a.webp",
     ]);
+  });
+
+  test("publish skips missing derivative objects without aborting", async () => {
+    // Regression: a draft uploaded before derivative generation (or where
+    // only some widths encoded successfully) must still publish. Required
+    // keys (original + preview) always copy; derivative copies warn-and-
+    // skip on failure.
+    const { sql } = makeSqlStub({
+      draftRow: {
+        id: "draft-1",
+        user_email: "u@x.com",
+        event_data: SAMPLE_EVENT_DATA,
+      },
+      mediaRows: [
+        {
+          id: 1,
+          draft_id: "draft-1",
+          media_type: "image",
+          storage_path: "drafts/u@x.com/a.jpg",
+          preview_path: "drafts/u@x.com/a_preview.webp",
+          sort_order: 0,
+          is_primary: true,
+          width: 100,
+          height: 100,
+          duration_seconds: null,
+        },
+      ],
+      dedupeRows: [],
+      posterId: "poster-99",
+    });
+
+    // Storage where only one derivative exists; the others raise NotFound.
+    const presentDerivativeKey = "drafts/u@x.com/derivatives/480/a.webp";
+    const copyAttempts: string[] = [];
+    // Capture storageLog reference so the override can push successful copies.
+    const storageLog: StorageLog = { copies: [], deletes: [] };
+    const { client } = fakeStorage({
+      async copyObject(src, srcKey, dst, dstKey) {
+        copyAttempts.push(srcKey);
+        if (
+          srcKey.startsWith("drafts/u@x.com/derivatives/") &&
+          srcKey !== presentDerivativeKey
+        ) {
+          throw new Error("NotFound");
+        }
+        storageLog.copies.push({ src, srcKey, dst, dstKey });
+        return {
+          key: dstKey,
+          contentType: "image/webp",
+          contentLength: 0,
+          etag: null,
+          lastModified: null,
+        };
+      },
+      async deleteObject(bucket, key) {
+        storageLog.deletes.push({ bucket, key });
+      },
+    });
+
+    const result = await publishDraft(
+      { sql, storage: client, options: DEFAULT_OPTIONS },
+      { draftId: "draft-1", userEmail: "u@x.com" },
+    );
+
+    expect(result.poster_id).toBe("poster-99");
+    expect(result.is_duplicate).toBe(false);
+
+    // Every required key + every derivative was attempted.
+    expect(copyAttempts.sort()).toEqual([
+      "drafts/u@x.com/a.jpg",
+      "drafts/u@x.com/a_preview.webp",
+      "drafts/u@x.com/derivatives/320/a.webp",
+      "drafts/u@x.com/derivatives/480/a.webp",
+      "drafts/u@x.com/derivatives/640/a.webp",
+    ]);
+
+    // Only the present derivative was recorded as copied; publish succeeded.
+    const landedDerivatives = storageLog.copies
+      .map((c) => c.srcKey)
+      .filter((k) => k.includes("/derivatives/"));
+    expect(landedDerivatives).toEqual([presentDerivativeKey]);
+  });
+
+  test("post-commit cleanup only deletes actually-promoted keys", async () => {
+    // Regression: before the fix, `cleanupPromotedDraftOriginals` called
+    // `iterMediaKeys(mediaRows)` and deleted every enumerated key from
+    // the drafts bucket — including optional derivatives that failed to
+    // copy during publish. A transient (non-NotFound) copy failure on a
+    // derivative would therefore permanently drop that width for the
+    // published poster (nothing in posters, nothing left in drafts).
+    const failingDerivativeKey = "drafts/u@x.com/derivatives/320/a.webp";
+    const { sql } = makeSqlStub({
+      draftRow: {
+        id: "draft-1",
+        user_email: "u@x.com",
+        event_data: SAMPLE_EVENT_DATA,
+      },
+      mediaRows: [
+        {
+          id: 1,
+          draft_id: "draft-1",
+          media_type: "image",
+          storage_path: "drafts/u@x.com/a.jpg",
+          preview_path: "drafts/u@x.com/a_preview.webp",
+          sort_order: 0,
+          is_primary: true,
+          width: 100,
+          height: 100,
+          duration_seconds: null,
+        },
+      ],
+      dedupeRows: [],
+      posterId: "poster-99",
+    });
+
+    const storageLog: StorageLog = { copies: [], deletes: [] };
+    const { client } = fakeStorage({
+      async copyObject(src, srcKey, dst, dstKey) {
+        if (srcKey === failingDerivativeKey) {
+          // Transient 500-style failure (not NotFound) — the source key
+          // still exists in the drafts bucket after this throws.
+          throw new Error("S3 InternalError: please retry");
+        }
+        storageLog.copies.push({ src, srcKey, dst, dstKey });
+        return {
+          key: dstKey,
+          contentType: "image/webp",
+          contentLength: 0,
+          etag: null,
+          lastModified: null,
+        };
+      },
+      async deleteObject(bucket, key) {
+        storageLog.deletes.push({ bucket, key });
+      },
+    });
+
+    const result = await publishDraft(
+      { sql, storage: client, options: DEFAULT_OPTIONS },
+      { draftId: "draft-1", userEmail: "u@x.com" },
+    );
+    expect(result.poster_id).toBe("poster-99");
+
+    const draftDeletes = storageLog.deletes
+      .filter((d) => d.bucket === "drafts")
+      .map((d) => d.key);
+    // The failing derivative MUST stay in drafts — it was never
+    // promoted to posters, so deleting it would drop that width forever.
+    expect(draftDeletes).not.toContain(failingDerivativeKey);
+    // The successfully-promoted derivatives + required keys are cleaned up.
+    expect(new Set(draftDeletes)).toEqual(
+      new Set([
+        "drafts/u@x.com/a.jpg",
+        "drafts/u@x.com/a_preview.webp",
+        "drafts/u@x.com/derivatives/480/a.webp",
+        "drafts/u@x.com/derivatives/640/a.webp",
+      ]),
+    );
   });
 
   test("duplicate publish throws PublishDuplicateError with poster_id", async () => {
@@ -386,12 +561,17 @@ describe("publishDraft (integration stub)", () => {
     }
 
     expect(caught).toBeInstanceOf(Error);
-    // Promoted key was rolled back (deleted from posters bucket).
-    const rollbackDeletes = storageLog.deletes.filter(
-      (d) => d.bucket === "posters",
-    );
-    expect(rollbackDeletes).toEqual([
-      { bucket: "posters", key: "drafts/u@x.com/a.jpg" },
+    // All promoted keys (original + 3 derivatives) were rolled back
+    // (deleted from posters bucket).
+    const rollbackKeys = storageLog.deletes
+      .filter((d) => d.bucket === "posters")
+      .map((d) => d.key)
+      .sort();
+    expect(rollbackKeys).toEqual([
+      "drafts/u@x.com/a.jpg",
+      "drafts/u@x.com/derivatives/320/a.webp",
+      "drafts/u@x.com/derivatives/480/a.webp",
+      "drafts/u@x.com/derivatives/640/a.webp",
     ]);
   });
 });

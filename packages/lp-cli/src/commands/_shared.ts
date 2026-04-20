@@ -24,7 +24,27 @@ export type CreateAndUploadResult = {
    * through so `buildSummaryCard(eventData, findings)` surfaces venue
    * issues that the internal `auditEventDraftData` call cannot see. */
   findings: AuditFinding[];
+  /** True when `--force` bypassed the audit — findings is `[]` but that
+   * means "we didn't look", not "it passed". Callers that emit JSON must
+   * branch on this (via `buildAuditSummary`) so automation keyed off
+   * `audit.pass` cannot mistake a bypass for a clean draft. */
+  auditSkipped: boolean;
 };
+
+/** Discriminated-union shape for the `audit` block in `--json` output.
+ * When `skipped` is true, `pass`/`findings` are intentionally omitted so
+ * automation must check `skipped` first; otherwise both are present. */
+export type AuditSummary =
+  | { skipped: true }
+  | { skipped: false; pass: boolean; findings: AuditFinding[] };
+
+export function buildAuditSummary(args: {
+  skipped: boolean;
+  findings: AuditFinding[];
+}): AuditSummary {
+  if (args.skipped) return { skipped: true };
+  return { skipped: false, pass: args.findings.length === 0, findings: args.findings };
+}
 
 const MIN_MEDIA_FILE_SIZE = 100;
 
@@ -33,17 +53,24 @@ function reportFindings(
   opts: { jsonOutput: boolean; blocks: boolean },
 ): "continue" | "block" {
   if (findings.length === 0) return "continue";
-  if (opts.jsonOutput) {
-    stdout.write(`${JSON.stringify({ audit_pass: false, findings })}\n`);
-  } else {
-    process.stderr.write(formatAuditFindings(findings));
+  if (opts.blocks) {
+    // Blocking audit (publish without --force): the caller aborts before
+    // writing a result, so emitting the findings is the single stdout
+    // document. Exit 1 signals the block to scripts.
+    if (opts.jsonOutput) {
+      stdout.write(`${JSON.stringify({ audit_pass: false, findings })}\n`);
+    } else {
+      process.stderr.write(formatAuditFindings(findings));
+      process.stderr.write(`Use --force to bypass the audit.\n`);
+    }
+    process.exitCode = 1;
+    return "block";
   }
-  if (!opts.blocks) return "continue";
-  if (!opts.jsonOutput) {
-    process.stderr.write(`Use --force to bypass the audit.\n`);
-  }
-  process.exitCode = 1;
-  return "block";
+  // Non-blocking warn (drafts create, publish --force): warnings go to
+  // stderr only. Callers fold findings into their final stdout JSON so
+  // `--json | jq` stays a single valid document.
+  process.stderr.write(formatAuditFindings(findings));
+  return "continue";
 }
 
 export async function validateMediaFilePaths(primary: string, extras: string[]): Promise<void> {
@@ -118,9 +145,10 @@ export async function runCreateAndUpload(
   await validateMediaFilePaths(primaryMedia, extraMedia);
 
   if (dryRun) {
+    let dryRunFindings: AuditFinding[] = [];
     if (!force) {
-      const findings = auditEventDraftData(eventData).findings;
-      if (reportFindings(findings, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
+      dryRunFindings = auditEventDraftData(eventData).findings;
+      if (reportFindings(dryRunFindings, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
         return null;
       }
     }
@@ -133,6 +161,7 @@ export async function runCreateAndUpload(
       title: eventData.title,
       venue: eventData.venue_name,
       api_url: env.api_url,
+      audit: buildAuditSummary({ skipped: force, findings: dryRunFindings }),
     };
     if (jsonOutput) {
       stdout.write(`${JSON.stringify(summary)}\n`);
@@ -192,5 +221,5 @@ export async function runCreateAndUpload(
     throw err;
   }
 
-  return { draftId: draft.id, eventData, apiUrl, token, findings };
+  return { draftId: draft.id, eventData, apiUrl, token, findings, auditSkipped: force };
 }

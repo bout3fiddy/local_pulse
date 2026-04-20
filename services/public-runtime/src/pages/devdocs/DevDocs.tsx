@@ -4,12 +4,7 @@
  * Consumer: `src/App.tsx` (lazy-loaded on `/dev` and `/mcp-api` redirect).
  */
 
-import {
-  createMemo,
-  createSignal,
-  For,
-  Show,
-} from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { useAuth } from "@/stores/auth";
 import { Button } from "@/design-system/primitives/Button";
 import ModalShell from "@/design-system/primitives/ModalShell";
@@ -18,13 +13,17 @@ import {
   buildAgentReference,
   CHARTER_NAV_ITEMS,
   CLI_NAV_ITEMS,
+  CLI_SECTION_ITEMS,
 } from "@/content/devdocs/cliContent";
-import { NAV_ITEMS } from "@/content/devdocs/mcpContent";
-import type { DevDocsTab, NavItem, NavSectionId, SnippetKey } from "@/content/devdocs/types";
+import { MCP_SECTION_ITEMS, NAV_ITEMS } from "@/content/devdocs/mcpContent";
+import { isNavSectionLink, type DevDocsTab, type NavItem, type NavSectionId } from "@/content/devdocs/types";
 import { useCliTokenManager } from "@/pages/devdocs/mcp/useMcpTokenManager";
 import { useAdvancedSettings } from "@/pages/devdocs/useAdvancedSettings";
 import { copyMcpText } from "@/pages/devdocs/mcp/copyMcpText";
-import { TokenSetupContent } from "@/pages/devdocs/DevDocsPrimitives";
+import {
+  QuadrantGroupHeader,
+  TokenSetupContent,
+} from "@/pages/devdocs/DevDocsPrimitives";
 import { McpDocSections } from "@/pages/devdocs/mcp/McpDocSections";
 import { CliDocSections } from "@/pages/devdocs/cli/CliDocSections";
 import { CharterSection } from "@/pages/devdocs/cli/CharterSection";
@@ -86,24 +85,31 @@ export const resolveMcpDeployment = (
 function DevDocs() {
   usePageTitle(() => 'Developers');
   const { session, isAuthenticated } = useAuth();
-  const [activeSnippet, setActiveSnippet] =
-    createSignal<SnippetKey>("initialize");
   const [tokenDialogOpen, setTokenDialogOpen] = createSignal(false);
   const [activeTab, setActiveTab] = createSignal<DevDocsTab>("mcp");
-  const [activeSection, setActiveSection] = createSignal<NavSectionId>("overview");
+  const [activeSection, setActiveSection] = createSignal<NavSectionId>(
+    "mcp-tutorial-first-search",
+  );
 
   const TAB_DEFAULT_SECTION: Record<DevDocsTab, NavSectionId> = {
-    mcp: "overview",
-    cli: "cli-install",
+    mcp: "mcp-tutorial-first-search",
+    cli: "cli-tutorial-agent",
     charter: CHARTER_NAV_ITEMS[0]?.id ?? "architecture",
   };
   const switchTab = (tab: DevDocsTab) => {
     setActiveTab(tab);
     setActiveSection(TAB_DEFAULT_SECTION[tab]);
   };
+  /** Sidebar-rendered nav (includes quadrant group headers). */
   const tabNavItems: Record<DevDocsTab, readonly NavItem[]> = {
     mcp: NAV_ITEMS,
     cli: CLI_NAV_ITEMS,
+    charter: CHARTER_NAV_ITEMS,
+  };
+  /** Section-only nav used for prev/next (group headers filtered out). */
+  const tabSectionItems: Record<DevDocsTab, readonly NavItem[]> = {
+    mcp: MCP_SECTION_ITEMS,
+    cli: CLI_SECTION_ITEMS,
     charter: CHARTER_NAV_ITEMS,
   };
   const tabLabel: Record<DevDocsTab, string> = {
@@ -195,17 +201,18 @@ export LP_API_URL="${cliApiUrl()}"
   }
 
   const currentNavItems = createMemo(() => tabNavItems[activeTab()]);
+  const currentSectionItems = createMemo(() => tabSectionItems[activeTab()]);
 
   const prevSection = createMemo(() => {
-    const items = currentNavItems();
-    const idx = items.findIndex(i => i.id === activeSection());
+    const items = currentSectionItems();
+    const idx = items.findIndex((i) => i.id === activeSection());
     return idx > 0 ? items[idx - 1] : null;
   });
 
   const nextSection = createMemo(() => {
-    const items = currentNavItems();
-    const idx = items.findIndex(i => i.id === activeSection());
-    return idx < items.length - 1 ? items[idx + 1] : null;
+    const items = currentSectionItems();
+    const idx = items.findIndex((i) => i.id === activeSection());
+    return idx >= 0 && idx < items.length - 1 ? items[idx + 1] : null;
   });
 
   const agentReference = createMemo(() => buildAgentReference(serverUrl()));
@@ -246,7 +253,7 @@ export LP_API_URL="${cliApiUrl()}"
               </For>
             </div>
             <div class="mcp-mobile-section-tabs">
-              <For each={currentNavItems()}>
+              <For each={currentSectionItems()}>
                 {(item) => (
                   <button
                     class="mcp-mobile-section-tab"
@@ -330,28 +337,37 @@ export LP_API_URL="${cliApiUrl()}"
                 <ul class="space-y-1">
                   <For each={currentNavItems()}>
                     {(item) => (
-                      <li>
-                        <a
-                          href={`#${item.id}`}
-                          class={`mcp-sidebar-link block px-2 py-1.5 text-sm ${
-                            activeSection() === item.id
-                              ? "mcp-sidebar-link-active"
-                              : ""
-                          }`}
-                          aria-current={
-                            activeSection() === item.id ? "location" : undefined
-                          }
-                          onClick={() => setActiveSection(item.id)}
-                        >
-                          {item.label}
-                        </a>
-                      </li>
+                      <Show
+                        when={isNavSectionLink(item)}
+                        fallback={<QuadrantGroupHeader quadrant={item.quadrant} />}
+                      >
+                        <li>
+                          <a
+                            href={`#${item.id}`}
+                            class={`mcp-sidebar-link block px-2 py-1.5 text-sm ${
+                              activeSection() === item.id
+                                ? "mcp-sidebar-link-active"
+                                : ""
+                            }`}
+                            aria-current={
+                              activeSection() === item.id ? "location" : undefined
+                            }
+                            onClick={() => setActiveSection(item.id)}
+                          >
+                            {item.label}
+                          </a>
+                        </li>
+                      </Show>
                     )}
                   </For>
                 </ul>
               </nav>
               <div class="mcp-sidebar-cta-group">
                 <CtaButtons />
+                <p class="mcp-sidebar-cta-note">
+                  Most agents don't need Copy Reference — they can discover
+                  the CLI via <code>--help</code>. See the agent tutorial.
+                </p>
               </div>
               </div>
             </aside>
@@ -363,8 +379,6 @@ export LP_API_URL="${cliApiUrl()}"
                   setActiveSection={setActiveSection}
                   prevSection={prevSection}
                   nextSection={nextSection}
-                  activeSnippet={activeSnippet}
-                  setActiveSnippet={setActiveSnippet}
                   deployment={deployment}
                   serverUrl={serverUrl}
                   envExample={envExample}

@@ -12,6 +12,7 @@ import type {
   EditableResult,
   SearchEventsResult,
 } from "./cli-read-types";
+import type { Draft } from "@localpulse/api-contracts";
 
 export async function fetchCliInfo(apiUrl: string): Promise<CliInfoResult> {
   const payload = await getJson(apiUrl, "/api/cli/info", "CLI info failed");
@@ -147,6 +148,34 @@ export async function patchEvent(
     "Patch event failed",
     fields,
   );
+}
+
+export async function fetchDraft(
+  apiUrl: string,
+  token: string,
+  draftId: string,
+): Promise<Draft> {
+  const payload = await authedJson(
+    apiUrl, token, "GET",
+    `/api/drafts/${encodeURIComponent(draftId)}`,
+    "Fetch draft failed",
+  );
+  return payload as unknown as Draft;
+}
+
+export async function patchDraft(
+  apiUrl: string,
+  token: string,
+  draftId: string,
+  fields: Record<string, unknown>,
+): Promise<Draft> {
+  const payload = await authedJson(
+    apiUrl, token, "PATCH",
+    `/api/drafts/${encodeURIComponent(draftId)}`,
+    "Patch draft failed",
+    fields,
+  );
+  return payload as unknown as Draft;
 }
 
 async function authedJson(

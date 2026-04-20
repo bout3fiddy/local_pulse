@@ -276,11 +276,21 @@ describe("POST /api/drafts/:draftId/media", () => {
     expect(body.id).toBe("new-m-1");
     expect(body.media_url).toContain("https://signed/");
 
-    // We uploaded the original + a WebP preview via sharp.
+    // We uploaded the original PNG, one `_preview.webp`, and three
+    // responsive derivatives (320/480/640).
     const pngPuts = spy.puts.filter((p) => p.key.endsWith(".png"));
-    const webpPuts = spy.puts.filter((p) => p.key.endsWith(".webp"));
+    const previewPuts = spy.puts.filter((p) => p.key.endsWith("_preview.webp"));
+    const derivativePuts = spy.puts
+      .filter((p) => p.key.includes("/derivatives/"))
+      .map((p) => p.key)
+      .sort();
     expect(pngPuts).toHaveLength(1);
-    expect(webpPuts).toHaveLength(1);
+    expect(previewPuts).toHaveLength(1);
+    expect(derivativePuts).toHaveLength(3);
+    expect(derivativePuts.every((k) => k.endsWith(".webp"))).toBe(true);
+    expect(derivativePuts.some((k) => k.includes("/derivatives/320/"))).toBe(true);
+    expect(derivativePuts.some((k) => k.includes("/derivatives/480/"))).toBe(true);
+    expect(derivativePuts.some((k) => k.includes("/derivatives/640/"))).toBe(true);
   });
 
   test("returns 413 when media count would exceed cap", async () => {
@@ -531,12 +541,16 @@ describe("DELETE /api/drafts/:draftId/media/:mediaId", () => {
     expect(res.status).toBe(404);
   });
 
-  test("deletes DB row + storage object", async () => {
+  test("deletes DB row + storage object (video: no derivatives)", async () => {
     const { sql } = makeSqlStub([
       {
         match: (t) => t.includes("DELETE FROM poster_draft_media"),
         handler: async () => [
-          { storage_path: "u/a.jpg", preview_path: "u/a_preview.webp" },
+          {
+            storage_path: "u/v.mp4",
+            preview_path: "u/v_preview.webp",
+            media_type: "video",
+          },
         ],
       },
     ]);
@@ -548,6 +562,43 @@ describe("DELETE /api/drafts/:draftId/media/:mediaId", () => {
     });
     expect(res.status).toBe(200);
     const keys = spy.deletes.map((d) => d.key);
-    expect(new Set(keys)).toEqual(new Set(["u/a.jpg", "u/a_preview.webp"]));
+    expect(new Set(keys)).toEqual(new Set(["u/v.mp4", "u/v_preview.webp"]));
+  });
+
+  // Regression: the upload path ships three responsive WebP derivatives
+  // at `{parent}/derivatives/{320,480,640}/{stem}.webp` alongside each
+  // image. Before this fix, the DELETE handler only removed
+  // `storage_path` and `preview_path`, orphaning the three derivative
+  // objects in the drafts bucket on every image delete.
+  test("image delete also removes derivative objects", async () => {
+    const { sql } = makeSqlStub([
+      {
+        match: (t) => t.includes("DELETE FROM poster_draft_media"),
+        handler: async () => [
+          {
+            storage_path: "u/a.jpg",
+            preview_path: "u/a_preview.webp",
+            media_type: "image",
+          },
+        ],
+      },
+    ]);
+    const spy = fakeStorage();
+    const app = mountApp({ sql, storage: spy.client });
+
+    const res = await app.request("/api/drafts/11111111-1111-4111-8111-111111111111/media/55555555-5555-4555-8555-555555555555", {
+      method: "DELETE",
+    });
+    expect(res.status).toBe(200);
+    const keys = spy.deletes.map((d) => d.key);
+    expect(new Set(keys)).toEqual(
+      new Set([
+        "u/a.jpg",
+        "u/a_preview.webp",
+        "u/derivatives/320/a.webp",
+        "u/derivatives/480/a.webp",
+        "u/derivatives/640/a.webp",
+      ]),
+    );
   });
 });

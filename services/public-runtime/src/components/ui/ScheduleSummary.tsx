@@ -3,6 +3,7 @@ import type { EventDateRange } from '@localpulse/api-contracts';
 import {
   countScheduleRows,
   deriveDateShape,
+  uniqueZonedDayCount,
 } from '@/utils/dateShape';
 import {
   formatMonthDayRange,
@@ -17,7 +18,7 @@ interface ScheduleSummaryProps {
   /** Whether the rows block is expanded. Drives the show-dates button label. */
   expanded?: boolean;
   /** Optional toggle — when provided together with a row count >= 2, the
-   * summary renders a "Show N dates ↓" / "Hide dates ↑" button beside the
+   * summary renders a "Show schedule ↓" / "Hide schedule ↑" button beside the
    * mono text. */
   onToggle?: () => void;
   /** For deterministic tests (cluster needs a now reference for row count). */
@@ -73,6 +74,14 @@ export default function ScheduleSummary(props: ScheduleSummaryProps) {
           }}
         </Match>
 
+        <Match when={shape().kind === 'same-day-slots' && shape()}>
+          {(s) => {
+            const node = () =>
+              s() as { kind: 'same-day-slots'; slots: EventDateRange[] };
+            return <>{formatWeekdayMonthDay(node().slots[0].start)}</>;
+          }}
+        </Match>
+
         <Match when={shape().kind === 'multi-day' && shape()}>
           {(s) => {
             const node = () =>
@@ -100,7 +109,7 @@ export default function ScheduleSummary(props: ScheduleSummaryProps) {
                   node().ranges[node().ranges.length - 1].start,
                 )}
                 {'  ('}
-                {node().ranges.length} dates)
+                {uniqueZonedDayCount(node().ranges)} dates)
               </>
             );
           }}
@@ -112,7 +121,7 @@ export default function ScheduleSummary(props: ScheduleSummaryProps) {
           class="schedule-summary-toggle"
           onClick={props.onToggle}
         >
-          {props.expanded ? 'Hide dates ↑' : 'Show dates ↓'}
+          {props.expanded ? 'Hide schedule ↑' : 'Show schedule ↓'}
         </button>
       </Show>
     </span>

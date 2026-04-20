@@ -168,6 +168,62 @@ describe("localpulse", () => {
     expect(stdout).toContain("Dry run passed");
   });
 
+  // Regression: before the fix, `--force` skipped the audit but the JSON
+  // summary still emitted `audit: { pass: true, findings: [] }`, letting
+  // automation keyed off `audit.pass` accept bypassed drafts as if they
+  // were clean. Forced dry-runs now emit an explicit
+  // `audit: { skipped: true }` with no `pass` / `findings`.
+  it("drafts create --dry-run --json --force emits audit.skipped:true with no pass/findings", async () => {
+    const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
+    const { exitCode, stdout } = runCli(
+      "drafts",
+      "create",
+      eventFile,
+      "../../README.md",
+      "--dry-run",
+      "--json",
+      "--force",
+    );
+    expect(exitCode).toBe(0);
+    expect(stdout.trimEnd().split("\n")).toHaveLength(1);
+    const result = JSON.parse(stdout);
+    expect(result.dry_run).toBe(true);
+    expect(result.audit).toEqual({ skipped: true });
+    expect(result.audit.pass).toBeUndefined();
+    expect(result.audit.findings).toBeUndefined();
+  });
+
+  // Regression: before the fix, non-blocking --json with audit findings
+  // emitted two JSON documents on stdout — a pre-run `{audit_pass,findings}`
+  // blob from `reportFindings`, then the final result — which broke any
+  // `jq .` consumer. Keep `drafts create --dry-run --json` a single doc.
+  it("drafts create --dry-run --json emits exactly one stdout JSON document even with audit findings", async () => {
+    const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
+    const { exitCode, stdout, stderr } = runCli(
+      "drafts",
+      "create",
+      eventFile,
+      "../../README.md",
+      "--dry-run",
+      "--json",
+    );
+    expect(exitCode).toBe(0);
+    // Exactly one trailing-newline-terminated JSON doc on stdout.
+    expect(stdout.trimEnd().split("\n")).toHaveLength(1);
+    const result = JSON.parse(stdout);
+    expect(result.dry_run).toBe(true);
+    expect(result.valid).toBe(true);
+    expect(result.audit).toBeDefined();
+    expect(result.audit.skipped).toBe(false);
+    expect(result.audit.pass).toBe(false);
+    // MINIMAL_EVENT_PAYLOAD triggers multiple audit warnings; they must
+    // land inside the single result doc, not as a separate stdout blob.
+    expect(Array.isArray(result.audit.findings)).toBe(true);
+    expect(result.audit.findings.length).toBeGreaterThan(0);
+    // Human-readable warnings still surface on stderr for interactive use.
+    expect(stderr).toContain("Audit:");
+  });
+
   // ---------------------------------------------------------------------------
   // ingest is removed (hard cutover)
   // ---------------------------------------------------------------------------
@@ -205,11 +261,27 @@ describe("localpulse", () => {
   // drafts subcommands
   // ---------------------------------------------------------------------------
 
-  it("shows drafts help with list and create subcommands", () => {
+  it("shows drafts help with list, create, and edit subcommands", () => {
     const { exitCode, stdout } = runCli("drafts", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("list");
     expect(stdout).toContain("create");
+    expect(stdout).toContain("edit");
+  });
+
+  it("shows drafts edit help with --set and --json", () => {
+    const { exitCode, stdout } = runCli("drafts", "edit", "--help");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("--set");
+    expect(stdout).toContain("--json");
+    expect(stdout).toContain("draft_id");
+    expect(stdout).toContain("Examples:");
+  });
+
+  it("drafts edit without a draft_id errors with usage", () => {
+    const { exitCode, stderr } = runCli("drafts", "edit");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("Usage: localpulse drafts edit <draft_id>");
   });
 
   it("shows drafts list help with --status", () => {
@@ -260,7 +332,7 @@ describe("localpulse", () => {
   it("bare drafts (no subcommand) errors with usage hint", () => {
     const { exitCode, stderr } = runCli("drafts");
     expect(exitCode).toBe(1);
-    expect(stderr).toContain("localpulse drafts <list|create|guide|lint|delete>");
+    expect(stderr).toContain("localpulse drafts <list|create|edit|guide|lint|delete>");
   });
 
   it("drafts create dry-run validates and shows audit warnings", async () => {

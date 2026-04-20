@@ -93,6 +93,29 @@ describe('date utils', () => {
       expect(result.date?.day).toBe(20);
       expect(result.extraCount).toBe(1);
     });
+
+    it('returns extraCount=0 when multiple datetimes share a single calendar day', () => {
+      const result = getDateBadgeData(null, [
+        '2026-05-05T14:00:00Z',
+        '2026-05-05T18:30:00Z',
+      ]);
+
+      expect(result.isTba).toBe(false);
+      expect(result.date?.day).toBe(5);
+      expect(result.extraCount).toBe(0);
+    });
+
+    it('counts unique zoned days when datetimes mix same-day and cross-day entries', () => {
+      const result = getDateBadgeData(null, [
+        '2026-05-05T14:00:00Z',
+        '2026-05-05T18:30:00Z',
+        '2026-05-07T19:00:00Z',
+      ]);
+
+      expect(result.isTba).toBe(false);
+      expect(result.date?.day).toBe(5);
+      expect(result.extraCount).toBe(1);
+    });
   });
 
   describe('formatShortDate', () => {

@@ -90,8 +90,45 @@ describe('ScheduleSummary', () => {
     ));
     const btn = container.querySelector('.schedule-summary-toggle') as HTMLButtonElement;
     expect(btn).not.toBeNull();
-    expect(btn.textContent).toBe('Show dates ↓');
+    expect(btn.textContent).toBe('Show schedule ↓');
     fireEvent.click(btn);
-    expect(container.querySelector('.schedule-summary-toggle')?.textContent).toBe('Hide dates ↑');
+    expect(container.querySelector('.schedule-summary-toggle')?.textContent).toBe('Hide schedule ↑');
+  });
+
+  it('renders same-day-slots as a single weekday header with no range or count', () => {
+    const onToggle = vi.fn();
+    const { container } = render(() => (
+      <ScheduleSummary
+        ranges={[
+          { start: '2026-05-05T14:00:00Z', stop: '2026-05-05T15:05:00Z' },
+          { start: '2026-05-05T18:30:00Z', stop: '2026-05-05T19:35:00Z' },
+        ]}
+        expanded={false}
+        onToggle={onToggle}
+      />
+    ));
+    const text = container.querySelector('.schedule-summary')?.textContent ?? '';
+    expect(text).toContain('Tue May 5');
+    expect(text).not.toContain('–');
+    expect(text).not.toContain('(2 dates)');
+    expect(text).not.toContain('(1 dates)');
+    // Toggle is still rendered because two slot rows exist.
+    expect(container.querySelector('.schedule-summary-toggle')).not.toBeNull();
+  });
+
+  it('cluster label uses unique-day count, not raw slot count', () => {
+    // Two slots on May 5 + one slot on Jun 2 → 2 unique dates, 3 slots.
+    const { container } = render(() => (
+      <ScheduleSummary
+        ranges={[
+          { start: '2026-05-05T14:00:00Z' },
+          { start: '2026-05-05T18:30:00Z' },
+          { start: '2026-06-02T19:00:00Z' },
+        ]}
+      />
+    ));
+    const text = container.querySelector('.schedule-summary')?.textContent ?? '';
+    expect(text).toContain('(2 dates)');
+    expect(text).not.toContain('(3 dates)');
   });
 });

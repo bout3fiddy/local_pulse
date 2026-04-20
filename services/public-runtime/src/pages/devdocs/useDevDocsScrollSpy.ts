@@ -3,8 +3,8 @@
  * across the combined MCP + CLI + Charter nav catalog.
  */
 
-import { CHARTER_NAV_ITEMS, CLI_NAV_ITEMS } from '@/content/devdocs/cliContent';
-import { NAV_ITEMS } from '@/content/devdocs/mcpContent';
+import { CHARTER_NAV_ITEMS, CLI_SECTION_ITEMS } from '@/content/devdocs/cliContent';
+import { MCP_SECTION_ITEMS } from '@/content/devdocs/mcpContent';
 import type { NavSectionId } from '@/content/devdocs/types';
 
 type NavSectionSnapshot = {
@@ -15,9 +15,12 @@ type NavSectionSnapshot = {
 
 const NAV_SCROLL_OFFSET = 176;
 
+// Only section-link ids — group-header ids do not anchor a <section> in the
+// DOM, so including them here would let stale hashes fall through the
+// existence check and mis-scroll.
 const ALL_NAV_IDS = new Set<string>([
-  ...NAV_ITEMS.map((item) => item.id),
-  ...CLI_NAV_ITEMS.map((item) => item.id),
+  ...MCP_SECTION_ITEMS.map((item) => item.id),
+  ...CLI_SECTION_ITEMS.map((item) => item.id),
   ...CHARTER_NAV_ITEMS.map((item) => item.id),
 ]);
 

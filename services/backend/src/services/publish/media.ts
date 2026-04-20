@@ -20,18 +20,42 @@
 
 import type { TransactionSql } from "postgres";
 
+import { derivativeKeysForStoragePath } from "../drafts/media-preview";
 import { posterMediaInsertColumnsSql } from "../../shared/poster-media-columns";
 import type { AsyncStorageClient } from "../../storage/async";
 import type { DraftMediaRow, LockedDraft } from "./draft-select";
 
-/** List of `storage_path` + `preview_path` keys for a set of media rows. */
-export function iterMediaKeys(rows: readonly DraftMediaRow[]): string[] {
-  const out: string[] = [];
+export interface MediaKeyGroups {
+  /** Keys whose copy failure must abort publish (originals, preview). */
+  readonly required: readonly string[];
+  /**
+   * Derived responsive-srcset derivatives — copied best-effort. A missing
+   * derivative key in the drafts bucket (older drafts, encode failed at
+   * upload) must not block publish; the frontend falls back to the
+   * original src.
+   */
+  readonly optional: readonly string[];
+}
+
+/**
+ * Group media-row keys by copy policy: required originals + preview vs
+ * best-effort derivative objects.
+ */
+export function iterMediaKeys(
+  rows: readonly DraftMediaRow[],
+): MediaKeyGroups {
+  const required: string[] = [];
+  const optional: string[] = [];
   for (const row of rows) {
-    if (row.storage_path) out.push(row.storage_path);
-    if (row.preview_path) out.push(row.preview_path);
+    if (row.storage_path) {
+      required.push(row.storage_path);
+      if ((row.media_type ?? "image") === "image") {
+        optional.push(...derivativeKeysForStoragePath(row.storage_path));
+      }
+    }
+    if (row.preview_path) required.push(row.preview_path);
   }
-  return out;
+  return { required, optional };
 }
 
 export interface PromoteMediaArgs {
@@ -63,19 +87,23 @@ export async function promoteDraftMediaObjects(
   ) {
     return { promotedKeys: [], didPromote: false };
   }
-  const keys = iterMediaKeys(args.mediaRows);
-  if (keys.length === 0) return { promotedKeys: [], didPromote: false };
+  const { required, optional } = iterMediaKeys(args.mediaRows);
+  if (required.length === 0 && optional.length === 0) {
+    return { promotedKeys: [], didPromote: false };
+  }
 
-  const results = await Promise.allSettled(
-    keys.map((key) =>
+  const promoted: string[] = [];
+
+  // Required keys: copy failure aborts publish (caller rolls back).
+  const requiredResults = await Promise.allSettled(
+    required.map((key) =>
       args.storage.copyObject(args.srcBucket!, key, args.dstBucket!, key),
     ),
   );
-  const promoted: string[] = [];
   const failures: unknown[] = [];
-  for (let i = 0; i < keys.length; i++) {
-    const r = results[i];
-    const key = keys[i];
+  for (let i = 0; i < required.length; i++) {
+    const r = requiredResults[i];
+    const key = required[i];
     if (!r || key === undefined) continue;
     if (r.status === "fulfilled") promoted.push(key);
     else failures.push(r.reason);
@@ -83,12 +111,35 @@ export async function promoteDraftMediaObjects(
 
   if (failures.length > 0) {
     console.warn(
-      `[publish] Failed to promote draft media objects from ${args.srcBucket} to ${args.dstBucket} (${failures.length} of ${keys.length} failed)`,
+      `[publish] Failed to promote draft media objects from ${args.srcBucket} to ${args.dstBucket} (${failures.length} of ${required.length} required keys failed)`,
       failures[0],
     );
     const err = failures[0];
     if (err instanceof Error) throw err;
     throw new Error(String(err));
+  }
+
+  // Optional keys (derivatives): missing / failing sources are expected
+  // for drafts predating derivative generation. Warn-skip on failure.
+  if (optional.length > 0) {
+    const optionalResults = await Promise.allSettled(
+      optional.map((key) =>
+        args.storage.copyObject(args.srcBucket!, key, args.dstBucket!, key),
+      ),
+    );
+    for (let i = 0; i < optional.length; i++) {
+      const r = optionalResults[i];
+      const key = optional[i];
+      if (!r || key === undefined) continue;
+      if (r.status === "fulfilled") {
+        promoted.push(key);
+      } else {
+        console.warn(
+          `[publish] Skipped optional derivative ${args.srcBucket}/${key}:`,
+          r.reason,
+        );
+      }
+    }
   }
 
   return { promotedKeys: promoted, didPromote: true };

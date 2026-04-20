@@ -1,4 +1,4 @@
-import { render, screen } from '@solidjs/testing-library';
+import { fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PosterMedia } from '@localpulse/api-contracts';
 import PosterMediaGallery from './PosterMediaGallery';
@@ -498,6 +498,95 @@ describe('PosterMediaGallery', () => {
     expect(mockBuildPosterGridSources).toHaveBeenCalledWith('/image-1.jpg', {
       useDerivatives: false,
     });
+  });
+
+  it('falls back to the original src when the primary image errors on a derivative', () => {
+    mockPosterDerivativesEnabled.mockReturnValue(true);
+    mockBuildPosterGridSources.mockImplementation((src: string) => ({
+      src: `__DERIV__${src}`,
+      srcSet: `__SET__${src}`,
+      sizes: '__SIZES__',
+    }));
+
+    const media: PosterMedia[] = [
+      {
+        id: 'image-1',
+        poster_id: 'poster-1',
+        media_type: 'image',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 0,
+        is_primary: true,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/image-1.jpg',
+        preview_url: '/image-1.jpg',
+      },
+    ];
+
+    const { container } = render(() => (
+      <PosterMediaGallery media={media} fallbackUrl="/fallback.jpg" title="Poster" />
+    ));
+
+    const img = container.querySelector('.poster-media-item img') as HTMLImageElement | null;
+    expect(img).not.toBeNull();
+    expect(img!.getAttribute('src')).toBe('__DERIV__/image-1.jpg');
+    expect(img!.getAttribute('srcset')).toBe('__SET__/image-1.jpg');
+
+    fireEvent.error(img!);
+
+    const imgAfter = container.querySelector('.poster-media-item img') as HTMLImageElement | null;
+    expect(imgAfter).not.toBeNull();
+    expect(imgAfter!.getAttribute('src')).toBe('/image-1.jpg');
+    expect(imgAfter!.hasAttribute('srcset')).toBe(false);
+    expect(imgAfter!.hasAttribute('sizes')).toBe(false);
+  });
+
+  it('falls back to the original preview when the video-preview image errors', () => {
+    mockPosterDerivativesEnabled.mockReturnValue(true);
+    mockBuildPosterGridSources.mockImplementation((src: string) => ({
+      src: `__DERIV__${src}`,
+      srcSet: `__SET__${src}`,
+      sizes: '__SIZES__',
+    }));
+
+    const media: PosterMedia[] = [
+      {
+        id: 'video-1',
+        poster_id: 'poster-1',
+        media_type: 'video',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 0,
+        is_primary: true,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/video.mp4',
+        preview_url: '/video-preview.jpg',
+      },
+    ];
+
+    const { container } = render(() => (
+      <PosterMediaGallery
+        media={media}
+        fallbackUrl="/fallback.jpg"
+        title="Poster"
+        surface="card"
+      />
+    ));
+
+    const img = container.querySelector('.poster-media-item img') as HTMLImageElement | null;
+    expect(img).not.toBeNull();
+    expect(img!.getAttribute('src')).toBe('__DERIV__/video-preview.jpg');
+
+    fireEvent.error(img!);
+
+    const imgAfter = container.querySelector('.poster-media-item img') as HTMLImageElement | null;
+    expect(imgAfter).not.toBeNull();
+    expect(imgAfter!.getAttribute('src')).toBe('/video-preview.jpg');
+    expect(imgAfter!.hasAttribute('srcset')).toBe(false);
   });
 
   it('applies eager responsive loading hints to the first compact-card preview', () => {

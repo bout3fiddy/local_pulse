@@ -99,9 +99,16 @@ export const PUBLISH_COMMAND: Command = {
 export const DRAFTS_PARENT_COMMAND: Command = {
   id: "drafts",
   label: "Drafts",
-  summary: "Create, list, inspect, or delete submission drafts",
-  usage: "localpulse drafts <list|create|guide|lint|delete> [options]",
-  subcommands: ["drafts.list", "drafts.create", "drafts.guide", "drafts.lint", "drafts.delete"],
+  summary: "Create, list, inspect, edit, or delete submission drafts",
+  usage: "localpulse drafts <list|create|edit|guide|lint|delete> [options]",
+  subcommands: [
+    "drafts.list",
+    "drafts.create",
+    "drafts.edit",
+    "drafts.guide",
+    "drafts.lint",
+    "drafts.delete",
+  ],
   examples: [
     { command: "localpulse drafts list" },
     { command: "localpulse drafts list --status failed" },
@@ -109,6 +116,7 @@ export const DRAFTS_PARENT_COMMAND: Command = {
     { command: "localpulse drafts guide --section entities" },
     { command: "localpulse drafts lint event.json" },
     { command: "localpulse drafts create event.json poster.jpg" },
+    { command: 'localpulse drafts edit abc-123 --set title="New Title"' },
     { command: "localpulse drafts delete abc-123" },
   ],
 
@@ -190,6 +198,45 @@ export const DRAFTS_CREATE_COMMAND: Command = {
   ],
 
 
+};
+
+export const DRAFTS_EDIT_COMMAND: Command = {
+  id: "drafts.edit",
+  parentId: "drafts",
+  label: "Edit draft",
+  navLabel: "Edit",
+  summary: "View and update a draft's fields in place (audit warns, never blocks)",
+  usage: "localpulse drafts edit <draft_id> [options]",
+  args: [
+    {
+      name: "draft_id",
+      required: true,
+      description: "UUID of the draft to view or update.",
+    },
+  ],
+  flags: [
+    { name: "--set", value: "key=value", description: "Set a field (repeatable for multiple fields)" },
+    { name: "--json", description: "Output structured JSON" },
+    { name: "--help", description: "Show this help" },
+  ],
+  examples: [
+    { label: "View current fields", command: "localpulse drafts edit abc-123" },
+    {
+      label: "Update event_data fields",
+      command: 'localpulse drafts edit abc-123 --set title="New Title"',
+    },
+    {
+      label: "Set tags (JSON array)",
+      command: `localpulse drafts edit abc-123 --set 'tags=["techno","house"]'`,
+    },
+    {
+      label: "Update top-level draft fields",
+      command: 'localpulse drafts edit abc-123 --set status=failed --set error_message="manual"',
+    },
+    { label: "JSON output", command: "localpulse drafts edit abc-123 --json" },
+  ],
+  editableFieldsRef: true,
+  auditRef: true,
 };
 
 export const DRAFTS_GUIDE_COMMAND: Command = {
@@ -459,6 +506,7 @@ export const ROOT_COMMAND: Command = {
     { command: "localpulse drafts list" },
     { command: "localpulse drafts guide" },
     { command: "localpulse drafts lint event.json" },
+    { command: "localpulse drafts edit <draft_id>" },
     { command: "localpulse edit <poster_id>" },
   ],
 
@@ -495,6 +543,7 @@ export const COMMANDS: Command[] = [
   DRAFTS_PARENT_COMMAND,
   DRAFTS_LIST_COMMAND,
   DRAFTS_CREATE_COMMAND,
+  DRAFTS_EDIT_COMMAND,
   DRAFTS_GUIDE_COMMAND,
   DRAFTS_LINT_COMMAND,
   DRAFTS_DELETE_COMMAND,

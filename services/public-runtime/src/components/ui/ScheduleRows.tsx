@@ -31,6 +31,9 @@ interface Row {
   label: JSX.Element;
   time: JSX.Element;
   isPast?: boolean;
+  /** Narrow label column — used for same-day rows whose label is chip-only or
+   * empty, so the time clings close to the badge instead of floating right. */
+  compact?: boolean;
 }
 
 export default function ScheduleRows(props: ScheduleRowsProps) {
@@ -38,6 +41,9 @@ export default function ScheduleRows(props: ScheduleRowsProps) {
 
   const rows = createMemo<Row[]>(() => {
     const s = shape();
+    if (s.kind === 'same-day-slots') {
+      return sameDaySlotRows(s.slots, props.now ?? new Date());
+    }
     if (s.kind === 'multi-day') {
       return multiDayRows(groupMultiDayRuns(s.ranges));
     }
@@ -63,7 +69,10 @@ export default function ScheduleRows(props: ScheduleRowsProps) {
           {(row) => (
             <div
               class="schedule-rows-row"
-              classList={{ 'schedule-rows-past': !!row.isPast }}
+              classList={{
+                'schedule-rows-past': !!row.isPast,
+                'schedule-rows-row--compact': !!row.compact,
+              }}
             >
               <span class="schedule-rows-label">{row.label}</span>
               <span class="schedule-rows-time">{row.time}</span>
@@ -87,6 +96,26 @@ function multiDayRows(groups: MultiDayGroup[]): Row[] {
       key: `group-${idx}-${first.start}`,
       label,
       time: <RowTime start={first.start} stop={first.stop ?? null} />,
+    };
+  });
+}
+
+function sameDaySlotRows(slots: EventDateRange[], now: Date): Row[] {
+  const nowTs = now.getTime();
+  const firstFutureIndex = slots.findIndex(
+    (r) => new Date(r.start).getTime() >= nowTs,
+  );
+  // No chips on same-day rows: the badge + summary already carry the date,
+  // and past-vs-future is communicated by the `.schedule-rows-past` opacity.
+  return slots.map((slot, idx) => {
+    const isPast = firstFutureIndex !== -1 && idx < firstFutureIndex;
+    const allPast = firstFutureIndex === -1;
+    return {
+      key: `same-day-${idx}-${slot.start}`,
+      label: null,
+      time: <RowTime start={slot.start} stop={slot.stop ?? null} />,
+      isPast: isPast || allPast,
+      compact: true,
     };
   });
 }
