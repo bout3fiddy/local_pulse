@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { mkdir, stat, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 
 import {
   deletePendingDevice,
@@ -10,18 +9,18 @@ import {
   savePendingDevice,
   type PendingDevice,
 } from "./pending-device";
+import { captureStderr, setupTempXdgHome, type TempXdgHome } from "./test-fixtures";
 
 const ORIGINAL_ENV = { ...process.env };
-let tempDir: string;
+let xdg: TempXdgHome;
 
 beforeEach(async () => {
-  tempDir = await mkdtemp(join(tmpdir(), "lp-cli-pending-"));
-  process.env.XDG_CONFIG_HOME = tempDir;
+  xdg = await setupTempXdgHome("lp-cli-pending-");
 });
 
 afterEach(async () => {
   process.env = { ...ORIGINAL_ENV };
-  await rm(tempDir, { recursive: true, force: true });
+  await xdg.cleanup();
 });
 
 const FIXTURE: PendingDevice = {
@@ -62,18 +61,12 @@ describe("pending-device", () => {
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, "not-valid-json{{{", "utf8");
 
-    const chunks: string[] = [];
-    const original = process.stderr.write.bind(process.stderr);
-    process.stderr.write = ((chunk: unknown) => {
-      chunks.push(String(chunk));
-      return true;
-    }) as typeof process.stderr.write;
-
+    const { chunks, restore } = captureStderr();
     try {
       expect(await loadPendingDevice()).toBeNull();
       expect(chunks.join("")).toContain("corrupted");
     } finally {
-      process.stderr.write = original;
+      restore();
     }
   });
 
@@ -82,18 +75,12 @@ describe("pending-device", () => {
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, JSON.stringify({ device_code: "x" }), "utf8");
 
-    const chunks: string[] = [];
-    const original = process.stderr.write.bind(process.stderr);
-    process.stderr.write = ((chunk: unknown) => {
-      chunks.push(String(chunk));
-      return true;
-    }) as typeof process.stderr.write;
-
+    const { chunks, restore } = captureStderr();
     try {
       expect(await loadPendingDevice()).toBeNull();
       expect(chunks.join("")).toContain("missing required fields");
     } finally {
-      process.stderr.write = original;
+      restore();
     }
   });
 });

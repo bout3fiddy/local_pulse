@@ -1,15 +1,4 @@
-/**
- * State-machine tests for `ensureAuthenticatedToken`. Fetch is swapped on
- * `globalThis`, XDG_CONFIG_HOME redirects to a tmpdir, and `exit` is
- * injected so tests capture the intended code rather than terminating
- * the runner. Mirrors the device-flow.test.ts + credentials.test.ts
- * patterns.
- */
-
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 import {
   DEVICE_CODE_PATHS,
@@ -26,9 +15,16 @@ import {
   type PendingDevice,
 } from "./pending-device";
 import { getCredentialsPath, loadStoredCredentials } from "./credentials";
+import {
+  ExitCalled,
+  setupTempXdgHome,
+  StreamCollector,
+  throwOnExit,
+  type TempXdgHome,
+} from "./test-fixtures";
 
 const ORIGINAL_ENV = { ...process.env };
-let tempDir: string;
+let xdg: TempXdgHome;
 
 // --- fetch harness ----------------------------------------------------------
 type FetchHandler = (request: Request) => Response | Promise<Response>;
@@ -44,8 +40,7 @@ function jsonResponse(status: number, body: unknown): Response {
 const realFetch = globalThis.fetch;
 
 beforeEach(async () => {
-  tempDir = await mkdtemp(join(tmpdir(), "lp-cli-ensure-auth-"));
-  process.env.XDG_CONFIG_HOME = tempDir;
+  xdg = await setupTempXdgHome("lp-cli-ensure-auth-");
   delete process.env.LP_TOKEN;
   handlers.length = 0;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -67,7 +62,7 @@ beforeEach(async () => {
 afterEach(async () => {
   process.env = { ...ORIGINAL_ENV };
   globalThis.fetch = realFetch;
-  await rm(tempDir, { recursive: true, force: true });
+  await xdg.cleanup();
 });
 
 function on(path: string, handler: FetchHandler) {
@@ -90,37 +85,17 @@ const ISSUED = {
   interval: 1,
 };
 
-class ExitCalled extends Error {
-  constructor(readonly code: number) {
-    super(`exit(${code})`);
-  }
-}
-const throwOnExit = ((code: number) => {
-  throw new ExitCalled(code);
-}) as (code: number) => never;
-
-class StderrCollector {
-  readonly chunks: string[] = [];
-  write = (chunk: unknown): boolean => {
-    this.chunks.push(String(chunk));
-    return true;
-  };
-  text(): string {
-    return this.chunks.join("");
-  }
-}
-
 const FIXED_NOW_MS = 1_700_000_000_000;
 const now = () => FIXED_NOW_MS;
 
 describe("ensureAuthenticatedToken", () => {
   test("returns stored token immediately when one exists", async () => {
     process.env.LP_TOKEN = "lp_cli_existing_token";
-    const stderr = new StderrCollector();
+    const stderr = new StreamCollector();
     const token = await ensureAuthenticatedToken(PROD_ENV, parseArgv([]), {
       now,
       stdinIsTTY: false,
-      stderr: stderr as unknown as NodeJS.WritableStream,
+      stderr: stderr.asStream(),
       exit: throwOnExit,
     });
     expect(token).toBe("lp_cli_existing_token");
@@ -129,11 +104,11 @@ describe("ensureAuthenticatedToken", () => {
   });
 
   test("returns local bypass token when env.auth_optional is true", async () => {
-    const stderr = new StderrCollector();
+    const stderr = new StreamCollector();
     const token = await ensureAuthenticatedToken(LOCAL_ENV, parseArgv([]), {
       now,
       stdinIsTTY: false,
-      stderr: stderr as unknown as NodeJS.WritableStream,
+      stderr: stderr.asStream(),
       exit: throwOnExit,
     });
     expect(token).toBe(LOCAL_BYPASS_TOKEN);
@@ -142,14 +117,14 @@ describe("ensureAuthenticatedToken", () => {
 
   test("non-TTY, no token, no pending: issues a fresh code, writes pending, prints block, exits 4", async () => {
     on(DEVICE_CODE_PATHS.CODE, () => jsonResponse(200, ISSUED));
-    const stderr = new StderrCollector();
+    const stderr = new StreamCollector();
 
     let caught: unknown = null;
     try {
       await ensureAuthenticatedToken(PROD_ENV, parseArgv([]), {
         now,
         stdinIsTTY: false,
-        stderr: stderr as unknown as NodeJS.WritableStream,
+        stderr: stderr.asStream(),
         exit: throwOnExit,
       });
     } catch (error) {
@@ -177,13 +152,13 @@ describe("ensureAuthenticatedToken", () => {
 
   test("non-TTY + --json: emits a single pairing_required JSONL frame", async () => {
     on(DEVICE_CODE_PATHS.CODE, () => jsonResponse(200, ISSUED));
-    const stderr = new StderrCollector();
+    const stderr = new StreamCollector();
 
     try {
       await ensureAuthenticatedToken(PROD_ENV, parseArgv(["--json"]), {
         now,
         stdinIsTTY: false,
-        stderr: stderr as unknown as NodeJS.WritableStream,
+        stderr: stderr.asStream(),
         exit: throwOnExit,
       });
     } catch (error) {
@@ -214,13 +189,13 @@ describe("ensureAuthenticatedToken", () => {
     on(DEVICE_CODE_PATHS.TOKEN, () =>
       jsonResponse(400, { error: DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING }),
     );
-    const stderr = new StderrCollector();
+    const stderr = new StreamCollector();
 
     try {
       await ensureAuthenticatedToken(PROD_ENV, parseArgv([]), {
         now,
         stdinIsTTY: false,
-        stderr: stderr as unknown as NodeJS.WritableStream,
+        stderr: stderr.asStream(),
         exit: throwOnExit,
       });
     } catch (error) {
@@ -246,12 +221,12 @@ describe("ensureAuthenticatedToken", () => {
         token_type: "bearer",
       }),
     );
-    const stderr = new StderrCollector();
+    const stderr = new StreamCollector();
 
     const token = await ensureAuthenticatedToken(PROD_ENV, parseArgv([]), {
       now,
       stdinIsTTY: false,
-      stderr: stderr as unknown as NodeJS.WritableStream,
+      stderr: stderr.asStream(),
       exit: throwOnExit,
     });
 
@@ -273,13 +248,13 @@ describe("ensureAuthenticatedToken", () => {
 
     const freshIssued = { ...ISSUED, device_code: "device-fresh", user_code: "ZZZZ9999" };
     on(DEVICE_CODE_PATHS.CODE, () => jsonResponse(200, freshIssued));
-    const stderr = new StderrCollector();
+    const stderr = new StreamCollector();
 
     try {
       await ensureAuthenticatedToken(PROD_ENV, parseArgv([]), {
         now,
         stdinIsTTY: false,
-        stderr: stderr as unknown as NodeJS.WritableStream,
+        stderr: stderr.asStream(),
         exit: throwOnExit,
       });
     } catch (error) {
@@ -301,13 +276,13 @@ describe("ensureAuthenticatedToken", () => {
 
     const freshIssued = { ...ISSUED, device_code: "device-new-site" };
     on(DEVICE_CODE_PATHS.CODE, () => jsonResponse(200, freshIssued));
-    const stderr = new StderrCollector();
+    const stderr = new StreamCollector();
 
     try {
       await ensureAuthenticatedToken(PROD_ENV, parseArgv([]), {
         now,
         stdinIsTTY: false,
-        stderr: stderr as unknown as NodeJS.WritableStream,
+        stderr: stderr.asStream(),
         exit: throwOnExit,
       });
     } catch (error) {
@@ -332,13 +307,13 @@ describe("ensureAuthenticatedToken", () => {
     );
     const freshIssued = { ...ISSUED, device_code: "device-after-denial" };
     on(DEVICE_CODE_PATHS.CODE, () => jsonResponse(200, freshIssued));
-    const stderr = new StderrCollector();
+    const stderr = new StreamCollector();
 
     try {
       await ensureAuthenticatedToken(PROD_ENV, parseArgv([]), {
         now,
         stdinIsTTY: false,
-        stderr: stderr as unknown as NodeJS.WritableStream,
+        stderr: stderr.asStream(),
         exit: throwOnExit,
       });
     } catch (error) {
@@ -357,12 +332,12 @@ describe("ensureAuthenticatedToken", () => {
         token_type: "bearer",
       }),
     );
-    const stderr = new StderrCollector();
+    const stderr = new StreamCollector();
 
     const token = await ensureAuthenticatedToken(PROD_ENV, parseArgv([]), {
       now,
       stdinIsTTY: true,
-      stderr: stderr as unknown as NodeJS.WritableStream,
+      stderr: stderr.asStream(),
       exit: throwOnExit,
     });
 
@@ -371,7 +346,7 @@ describe("ensureAuthenticatedToken", () => {
     expect(stderr.text()).toContain("Waiting for approval");
     const creds = await loadStoredCredentials();
     expect(creds?.token).toBe("lp_cli_tty_token");
-    expect(getCredentialsPath()).toContain(tempDir);
-    expect(getPendingDevicePath()).toContain(tempDir);
+    expect(getCredentialsPath()).toContain(xdg.path);
+    expect(getPendingDevicePath()).toContain(xdg.path);
   });
 });

@@ -1,17 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { reportDraftNotFound } from "./not-found";
-
-class StreamCollector {
-  readonly chunks: string[] = [];
-  write = (chunk: unknown): boolean => {
-    this.chunks.push(String(chunk));
-    return true;
-  };
-  text(): string {
-    return this.chunks.join("");
-  }
-}
+import { StreamCollector } from "./test-fixtures";
 
 const DRAFT_ID = "057d6e69-62bb-4c76-a137-41147bb83d26";
 let previousExitCode: number | undefined;
@@ -31,8 +21,8 @@ describe("reportDraftNotFound", () => {
     const stdout = new StreamCollector();
     reportDraftNotFound(DRAFT_ID, {
       jsonOutput: false,
-      stderr: stderr as unknown as NodeJS.WritableStream,
-      stdout: stdout as unknown as NodeJS.WritableStream,
+      stderr: stderr.asStream(),
+      stdout: stdout.asStream(),
     });
 
     const text = stderr.text();
@@ -48,8 +38,8 @@ describe("reportDraftNotFound", () => {
     const stdout = new StreamCollector();
     reportDraftNotFound(DRAFT_ID, {
       jsonOutput: true,
-      stderr: stderr as unknown as NodeJS.WritableStream,
-      stdout: stdout as unknown as NodeJS.WritableStream,
+      stderr: stderr.asStream(),
+      stdout: stdout.asStream(),
     });
 
     expect(stderr.text()).toBe("");

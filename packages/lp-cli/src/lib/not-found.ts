@@ -1,15 +1,6 @@
-/**
- * Anti-substitution handler for draft-not-found errors.
- *
- * When a `drafts edit` / `drafts delete` call against the API returns
- * 404, the CLI must not silently let the agent pick a different draft
- * from `drafts list` and write to it instead. Observed smoke-test
- * failure: agents given a non-existent draft UUID happily modified an
- * adjacent draft and reported success. This helper prints copy
- * specifically telling the agent to stop and ask the human, then sets
- * `process.exitCode = 1` — the caller returns without doing any more
- * work.
- */
+// Prints a hard-stop block when a draft 404s and sets exit 1, so
+// callers can return without writing to a different draft ID the
+// backend happens to own.
 
 export type ReportDraftNotFoundOptions = {
   jsonOutput: boolean;

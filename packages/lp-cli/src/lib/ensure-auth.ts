@@ -1,27 +1,13 @@
-/**
- * Idempotent auth bootstrap for the `localpulse` CLI.
- *
- * - TTY (human operator): delegates to `loginWithDeviceFlow`, blocking
- *   until the operator approves in their browser.
- * - Non-TTY (agent / pipe / CI): issues a fresh RFC 8628 device code on
- *   first call, persists it to `pending-device.json`, prints a pairing
- *   block with anti-reward-hacking copy to stderr, and exits with code
- *   4. On a later invocation the helper finds the pending file, polls
- *   once, and either (a) swaps in the token transparently and returns
- *   it, or (b) re-prints the same pairing block and exits 4 again.
- *
- * Concurrent agents racing on the same shell accept last-writer-wins on
- * `pending-device.json`; whichever pairing the human approves first
- * becomes the stored token and the other `device_code` times out at the
- * server. No filesystem lock is taken — the extra complexity is not
- * warranted for a narrow corner case.
- */
+// TTY: delegate to the blocking `loginWithDeviceFlow`. Non-TTY: split
+// pairing across invocations — issue a code + persist it + exit 4 on
+// first call, poll and either swap the token in or re-print the URL on
+// rerun.
 
 import { formatUserCodeForDisplay } from "@localpulse/api-contracts";
 
 import { hasOption, type parseArgv } from "./argv";
 import type { ResolvedEnv } from "./config";
-import { saveCredentials } from "./credentials";
+import { resolveToken, saveCredentials } from "./credentials";
 import {
   issueDeviceCode,
   loginWithDeviceFlow,
@@ -33,43 +19,32 @@ import {
   savePendingDevice,
   type PendingDevice,
 } from "./pending-device";
-import { resolveToken } from "./credentials";
 
 export const LOCAL_BYPASS_TOKEN = "local-auth-bypass-token";
 
 const LP_EXIT_AUTH_PAIRING_REQUIRED = 4;
 
 export type EnsureAuthOptions = {
-  /** Wall-clock provider; tests inject a deterministic value. */
   now?: () => number;
-  /** Exit primitive; tests capture the code instead of terminating. */
   exit?: (code: number) => never;
-  /** TTY hint; tests force TTY/non-TTY regardless of environment. */
   stdinIsTTY?: boolean;
-  /** Destination for the pairing block; tests capture writes. */
   stderr?: NodeJS.WritableStream;
 };
 
-/**
- * Return a bearer token the caller can send as `Authorization: Bearer …`,
- * or terminate the CLI with exit code 4 + a pairing-required stderr block
- * if the invocation is non-TTY and no credentials are available.
- */
 export async function ensureAuthenticatedToken(
   env: ResolvedEnv,
   parsed: ReturnType<typeof parseArgv>,
   options?: EnsureAuthOptions,
 ): Promise<string> {
+  const existingToken = await resolveToken();
+  if (existingToken) return existingToken;
+  if (env.auth_optional) return LOCAL_BYPASS_TOKEN;
+
   const now = options?.now ?? Date.now;
   const exit: (code: number) => never =
     options?.exit ?? ((code) => process.exit(code));
   const stdinIsTTY = options?.stdinIsTTY ?? Boolean(process.stdin.isTTY);
   const stderr = options?.stderr ?? process.stderr;
-
-  const existingToken = await resolveToken();
-  if (existingToken) return existingToken;
-
-  if (env.auth_optional) return LOCAL_BYPASS_TOKEN;
 
   if (stdinIsTTY) {
     const result = await loginWithDeviceFlow(env.api_url, {
