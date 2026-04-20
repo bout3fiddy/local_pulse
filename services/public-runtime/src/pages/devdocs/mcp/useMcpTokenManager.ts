@@ -9,7 +9,6 @@
 
 import {
   createEffect,
-  createMemo,
   createSignal,
   type Accessor,
 } from "solid-js";
@@ -24,16 +23,12 @@ import { ApiError } from "@/lib/api/client";
 import { showToast } from "@/design-system/primitives/Toast";
 import { showErrorWithFallback } from "@/lib/toast/showErrorWithFallback";
 
-const CLI_TOKEN_LOCAL_STORAGE_KEY = "lp_cli_token_value";
-
 type UseMcpTokenManagerOptions = {
   isAuthenticated: Accessor<boolean>;
-  serverUrl: Accessor<string>;
   session: Accessor<AuthSession | null>;
 };
 
 type UseMcpTokenManagerResult = {
-  canRevealFullSecret: Accessor<boolean>;
   createToken: () => Promise<void>;
   error: Accessor<string | null>;
   formatTokenExpiry: (expiresAt: string | null) => string;
@@ -41,13 +36,7 @@ type UseMcpTokenManagerResult = {
   newToken: Accessor<string | null>;
   revokeToken: (token: CliTokenRecord) => Promise<void>;
   revokingTokenId: Accessor<string | null>;
-  setShowSecretToken: (
-    setter: boolean | ((prev: boolean) => boolean),
-  ) => boolean;
-  showSecretToken: Accessor<boolean>;
-  tokenEnvExample: Accessor<string>;
   tokens: Accessor<CliTokenRecord[]>;
-  visibleTokenValue: Accessor<string>;
 };
 
 export const useCliTokenManager = (
@@ -57,8 +46,6 @@ export const useCliTokenManager = (
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [newToken, setNewToken] = createSignal<string | null>(null);
-  const [cachedTokenValue, setCachedTokenValue] = createSignal("");
-  const [showSecretToken, setShowSecretToken] = createSignal(false);
   const [revokingTokenId, setRevokingTokenId] = createSignal<string | null>(
     null,
   );
@@ -106,13 +93,6 @@ export const useCliTokenManager = (
       const accessToken = options.session()!.access_token;
       const response = await createCliToken(accessToken);
       setNewToken(response.token);
-      setCachedTokenValue(response.token);
-      if (typeof window !== "undefined") {
-        window.localStorage.setItem(
-          CLI_TOKEN_LOCAL_STORAGE_KEY,
-          response.token,
-        );
-      }
       await loadTokens();
       showToast({
         title: "CLI token created",
@@ -171,41 +151,8 @@ export const useCliTokenManager = (
     }
   };
 
-  const resolvedTokenValue = createMemo(() =>
-    (newToken() || cachedTokenValue()).trim(),
-  );
-  const resolvedTokenPrefix = createMemo(() => {
-    const fullToken = resolvedTokenValue();
-    if (fullToken) {
-      const separatorIndex = fullToken.lastIndexOf("_");
-      if (separatorIndex > 0) return fullToken.slice(0, separatorIndex);
-    }
-    return tokens()[0]?.token_prefix?.trim() || "lp_cli_<token_id>";
-  });
-  const maskedTokenValue = createMemo(
-    () => `${resolvedTokenPrefix()}_********`,
-  );
-  const visibleTokenValue = createMemo(() => {
-    const fullToken = resolvedTokenValue();
-    if (showSecretToken() && fullToken) return fullToken;
-    return maskedTokenValue();
-  });
-  const canRevealFullSecret = createMemo(() => resolvedTokenValue().length > 0);
-  const tokenEnvExample = createMemo(
-    () => `export LP_API_URL="${options.serverUrl()}"
-export LP_TOKEN="${visibleTokenValue()}"`,
-  );
-
   createEffect(() => {
     void loadTokens();
-  });
-
-  createEffect(() => {
-    if (typeof window === "undefined") return;
-    const savedToken = window.localStorage.getItem(CLI_TOKEN_LOCAL_STORAGE_KEY);
-    if (savedToken?.trim()) {
-      setCachedTokenValue(savedToken.trim());
-    }
   });
 
   const formatTokenExpiry = (expiresAt: string | null): string => {
@@ -223,7 +170,6 @@ export LP_TOKEN="${visibleTokenValue()}"`,
   };
 
   return {
-    canRevealFullSecret,
     createToken,
     error,
     formatTokenExpiry,
@@ -231,11 +177,7 @@ export LP_TOKEN="${visibleTokenValue()}"`,
     newToken,
     revokeToken,
     revokingTokenId,
-    setShowSecretToken,
-    showSecretToken,
-    tokenEnvExample,
     tokens,
-    visibleTokenValue,
   };
 };
 

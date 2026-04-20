@@ -139,7 +139,6 @@ function DevDocs() {
   const serverUrl = createMemo(() => deployment().endpoint);
   const cliApiUrl = createMemo(() => serverUrl().replace(/\/mcp$/, ""));
   const {
-    canRevealFullSecret,
     createToken,
     error,
     formatTokenExpiry,
@@ -147,14 +146,9 @@ function DevDocs() {
     newToken,
     revokeToken,
     revokingTokenId,
-    setShowSecretToken,
-    showSecretToken,
-    tokenEnvExample,
     tokens,
-    visibleTokenValue,
   } = useCliTokenManager({
     isAuthenticated,
-    serverUrl: cliApiUrl,
     session,
   });
 
@@ -305,11 +299,6 @@ export LP_API_URL="${cliApiUrl()}"
               isAuthenticated={isAuthenticated}
               loading={loading}
               createToken={createToken}
-              showSecretToken={showSecretToken}
-              setShowSecretToken={setShowSecretToken}
-              canRevealFullSecret={canRevealFullSecret}
-              visibleTokenValue={visibleTokenValue}
-              tokenEnvExample={tokenEnvExample}
               newToken={newToken}
               tokens={tokens}
               error={error}

@@ -137,13 +137,6 @@ type TokenSetupContentProps = {
   isAuthenticated: Accessor<boolean>;
   loading: Accessor<boolean>;
   createToken: () => Promise<void>;
-  showSecretToken: Accessor<boolean>;
-  setShowSecretToken: (
-    setter: boolean | ((prev: boolean) => boolean),
-  ) => boolean;
-  canRevealFullSecret: Accessor<boolean>;
-  visibleTokenValue: Accessor<string>;
-  tokenEnvExample: Accessor<string>;
   newToken: Accessor<string | null>;
   tokens: Accessor<CliTokenRecord[]>;
   error: Accessor<string | null>;
@@ -185,56 +178,6 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
         </div>
       </section>
 
-      <section class="mcp-token-surface space-y-3">
-        <p class="mcp-token-body-text">
-          Token secrets are only shown at creation time. Copy immediately.
-        </p>
-        <div class="flex items-center justify-between gap-2">
-          <h4 class="mcp-token-label">Your CLI token</h4>
-          <button
-            type="button"
-            disabled={!props.canRevealFullSecret()}
-            onClick={() =>
-              props.runWithoutScrollJump(() =>
-                props.setShowSecretToken((current) => !current),
-              )
-            }
-            class="mcp-token-small-btn"
-          >
-            {props.showSecretToken() ? "Hide" : "Show"}
-          </button>
-        </div>
-        <CodeSnippet
-          code={props.visibleTokenValue()}
-          label="Your CLI token"
-          lang="text"
-          copyable={props.showSecretToken() && props.canRevealFullSecret()}
-          runWithoutScrollJump={props.runWithoutScrollJump}
-        />
-        <Show when={!props.canRevealFullSecret()}>
-          <p class="text-sm text-muted-foreground">
-            Full secret is unavailable here. Create a new token to reveal and
-            copy it.
-          </p>
-        </Show>
-      </section>
-
-      <div class="mcp-stack" style="gap: 8px;">
-        <span class="mcp-token-label">Environment variables</span>
-        <CodeSnippet
-          code={props.tokenEnvExample()}
-          label="Export CLI environment variables"
-          lang="bash"
-          runWithoutScrollJump={props.runWithoutScrollJump}
-        />
-      </div>
-
-      <Show when={props.newToken()}>
-        <p class="mcp-token-body-text">
-          New token generated. Save it now; plaintext is only shown once.
-        </p>
-      </Show>
-
       <Show when={props.tokens().length > 0}>
         <section class="space-y-3">
           <header class="mcp-token-list-header">
@@ -245,53 +188,116 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
           </header>
           <ul class="mcp-token-list">
             <For each={props.tokens()}>
-              {(token) => (
-                <li class="mcp-token-row">
-                  <div class="mcp-token-row__main">
-                    <div class="mcp-token-row__name" title={token.name}>
-                      {token.name}
+              {(token) => {
+                // When a token was just minted, the hook exposes the
+                // plaintext via `newToken()` and this row's prefix will
+                // match. Show the full secret inline with a copy button
+                // so the operator can grab it before the dialog closes.
+                const plaintextForRow = () => {
+                  const secret = props.newToken();
+                  if (!secret) return null;
+                  if (!secret.startsWith(`${token.token_prefix}_`)) return null;
+                  return secret;
+                };
+                const handleCopySecret = () => {
+                  const secret = plaintextForRow();
+                  if (!secret) return;
+                  props.runWithoutScrollJump(() => {
+                    void copyMcpText(secret, "CLI token copied.");
+                  });
+                };
+                return (
+                  <li class="mcp-token-row">
+                    <div class="mcp-token-row__main">
+                      <div class="mcp-token-row__name" title={token.name}>
+                        {token.name}
+                      </div>
+                      <div class="mcp-token-row__secret-line">
+                        <Show
+                          when={plaintextForRow()}
+                          fallback={
+                            <span class="mcp-token-row__prefix">
+                              {token.token_prefix}
+                            </span>
+                          }
+                        >
+                          {(secret) => (
+                            <>
+                              <button
+                                type="button"
+                                class="mcp-token-row__copy"
+                                aria-label="Copy CLI token"
+                                title="Copy CLI token"
+                                onClick={handleCopySecret}
+                              >
+                                <svg
+                                  xmlns="http://www.w3.org/2000/svg"
+                                  fill="none"
+                                  viewBox="0 0 24 24"
+                                  stroke-width="1.5"
+                                  stroke="currentColor"
+                                  width="14"
+                                  height="14"
+                                  aria-hidden="true"
+                                >
+                                  <path
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    d="M15.666 3.888A2.25 2.25 0 0 0 13.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 0 1-.75.75H9a.75.75 0 0 1-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 0 1-2.25 2.25H6.75A2.25 2.25 0 0 1 4.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 0 1 1.927-.184"
+                                  />
+                                </svg>
+                              </button>
+                              <code class="mcp-token-row__secret">
+                                {secret()}
+                              </code>
+                            </>
+                          )}
+                        </Show>
+                      </div>
+                      <Show when={plaintextForRow()}>
+                        <p class="mcp-token-row__notice">
+                          Token secret shown once — copy it now.
+                        </p>
+                      </Show>
+                      <dl class="mcp-token-row__meta">
+                        <div class="mcp-token-row__meta-item">
+                          <dt>Created</dt>
+                          <dd>{props.formatTokenExpiry(token.created_at)}</dd>
+                        </div>
+                        <div class="mcp-token-row__meta-item">
+                          <dt>Expires</dt>
+                          <dd>{props.formatTokenExpiry(token.expires_at)}</dd>
+                        </div>
+                        <div class="mcp-token-row__meta-item">
+                          <dt>Last used</dt>
+                          <dd>
+                            {token.last_used_at
+                              ? props.formatTokenExpiry(token.last_used_at)
+                              : "Never"}
+                          </dd>
+                        </div>
+                      </dl>
                     </div>
-                    <div class="mcp-token-row__prefix">
-                      {token.token_prefix}
-                    </div>
-                    <dl class="mcp-token-row__meta">
-                      <div class="mcp-token-row__meta-item">
-                        <dt>Created</dt>
-                        <dd>{props.formatTokenExpiry(token.created_at)}</dd>
-                      </div>
-                      <div class="mcp-token-row__meta-item">
-                        <dt>Expires</dt>
-                        <dd>{props.formatTokenExpiry(token.expires_at)}</dd>
-                      </div>
-                      <div class="mcp-token-row__meta-item">
-                        <dt>Last used</dt>
-                        <dd>
-                          {token.last_used_at
-                            ? props.formatTokenExpiry(token.last_used_at)
-                            : "Never"}
-                        </dd>
-                      </div>
-                    </dl>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={
-                      props.revokingTokenId() === token.id ||
-                      props.loading()
-                    }
-                    onClick={() =>
-                      props.runWithoutScrollJump(() => {
-                        void props.revokeToken(token);
-                      })
-                    }
-                    class="mcp-token-revoke-btn"
-                  >
-                    {props.revokingTokenId() === token.id
-                      ? "Revoking\u2026"
-                      : "Revoke"}
-                  </button>
-                </li>
-              )}
+                    <button
+                      type="button"
+                      disabled={
+                        props.revokingTokenId() === token.id ||
+                        props.loading()
+                      }
+                      onClick={() =>
+                        props.runWithoutScrollJump(() => {
+                          void props.revokeToken(token);
+                        })
+                      }
+                      class="mcp-token-revoke-btn"
+                    >
+                      {props.revokingTokenId() === token.id
+                        ? "Revoking\u2026"
+                        : "Revoke"}
+                    </button>
+                  </li>
+                );
+              }}
             </For>
           </ul>
         </section>
