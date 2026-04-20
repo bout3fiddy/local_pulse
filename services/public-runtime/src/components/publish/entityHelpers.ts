@@ -1,5 +1,6 @@
 import type { JSX } from "solid-js";
 import type { EntityLink, EventEntityDraft } from "@localpulse/api-contracts";
+import { normalizeEntity } from "@localpulse/api-contracts";
 import { ACCENT_PALETTE, pickFromPalette } from "@/utils/event";
 import { getInitials } from "@/utils/text";
 import { safeUrl } from "@/utils/url";
@@ -99,17 +100,17 @@ export interface BuildEntityDraftInput {
 }
 
 export function buildEntityDraft(input: BuildEntityDraftInput): EventEntityDraft {
-  const cleanedLinks = input.links
-    .map((l) => ({ type: l.type.trim(), url: l.url.trim() }))
-    .filter((l) => l.type && l.url);
-  return {
-    name: input.name.trim(),
-    entity_type: input.entityType.trim(),
-    description: input.description.trim() || null,
-    // event_role is free-form per AGENTS.md — persisted verbatim (trimmed only).
-    event_role: input.eventRole.trim() || null,
-    links: cleanedLinks.length > 0 ? cleanedLinks : null,
-  };
+  // Delegates to the shared `normalizeEntity` so the webapp form, the CLI
+  // drafts PATCH path, and the CLI `edit --set entities=[...]` bulk-replace
+  // all produce identical normalized shapes. The UI carries `entityType`
+  // and `eventRole` in camelCase; the schema uses snake_case.
+  return normalizeEntity({
+    name: input.name,
+    entity_type: input.entityType,
+    event_role: input.eventRole,
+    description: input.description,
+    links: input.links,
+  });
 }
 
 const VENUE_TYPE_KEYWORDS = [

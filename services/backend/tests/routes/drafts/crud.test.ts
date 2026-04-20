@@ -373,6 +373,164 @@ describe("PATCH /api/drafts/:draftId", () => {
     expect(capturedEventData).not.toBeNull();
     expect((capturedEventData as Record<string, unknown>).title).toBe("Replaced title");
   });
+
+  test("normalizes entities in event_data before persisting", async () => {
+    let capturedEventData: Record<string, unknown> | null = null;
+    const { sql } = makeSqlStub([
+      {
+        match: (t) => t.includes("UPDATE poster_drafts"),
+        handler: async (params) => {
+          for (const p of params) {
+            if (typeof p !== "string" || !p.startsWith("{")) continue;
+            try {
+              const parsed = JSON.parse(p);
+              if (parsed && typeof parsed === "object" && "entities" in parsed) {
+                capturedEventData = parsed as Record<string, unknown>;
+                break;
+              }
+            } catch {
+              /* not JSON — keep scanning */
+            }
+          }
+          return [
+            {
+              id: "55555555-5555-4555-8555-555555555555",
+              user_email: "local-dev@example.com",
+              urls: [],
+              ticket_url: null,
+              location_hint: null,
+              extra_context: null,
+              status: "ready",
+              error_message: null,
+              metadata: null,
+              event_data: {},
+              created_at: new Date(),
+              updated_at: new Date(),
+            },
+          ];
+        },
+      },
+    ]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request(
+      "/api/drafts/55555555-5555-4555-8555-555555555555",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event_data: {
+            title: "Show",
+            venue_name: "Venue",
+            event_datetime_ranges: [],
+            tags: [],
+            description_paragraphs: [],
+            performers: [],
+            embed_urls: [],
+            entities: [
+              {
+                name: "  Iguana Death Cult  ",
+                entity_type: "  performer  ",
+                event_role: "",
+                description: "",
+                links: [
+                  { type: "  spotify  ", url: "  https://open.spotify.com/artist/x  " },
+                ],
+              },
+            ],
+            is_cancelled: false,
+            is_sold_out: false,
+            is_postponed: false,
+          },
+        }),
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(capturedEventData).not.toBeNull();
+    expect(
+      (capturedEventData as unknown as Record<string, unknown>).entities,
+    ).toEqual([
+      {
+        name: "Iguana Death Cult",
+        entity_type: "performer",
+        event_role: null,
+        description: null,
+        links: [{ type: "spotify", url: "https://open.spotify.com/artist/x" }],
+      },
+    ]);
+  });
+
+  // Regression for PR #126 Codex P2: `EntityDraftSchema.min(1)` runs
+  // before the normalizer's `.trim()`, so whitespace-only names/types
+  // pass validation and collapse to empty strings. Persisting that in
+  // a draft silently produces schema-invalid `event_data` that only
+  // surfaces as `invalid_event_data` at publish time. Drafts now reject
+  // at the same boundary as the published POST/PUT paths.
+  test("rejects entities that collapse to empty after trim (no deferred publish failure)", async () => {
+    const { sql } = makeSqlStub([]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request(
+      "/api/drafts/55555555-5555-4555-8555-555555555555",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event_data: {
+            title: "Show",
+            venue_name: "Venue",
+            event_datetime_ranges: [],
+            tags: [],
+            description_paragraphs: [],
+            performers: [],
+            embed_urls: [],
+            entities: [
+              { name: "   ", entity_type: "performer" },
+            ],
+            is_cancelled: false,
+            is_sold_out: false,
+            is_postponed: false,
+          },
+        }),
+      },
+    );
+    expect(res.status).toBe(400);
+  });
+
+  test("rejects duplicate entity natural keys in draft entities", async () => {
+    const { sql } = makeSqlStub([]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request(
+      "/api/drafts/55555555-5555-4555-8555-555555555555",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event_data: {
+            title: "Show",
+            venue_name: "Venue",
+            event_datetime_ranges: [],
+            tags: [],
+            description_paragraphs: [],
+            performers: [],
+            embed_urls: [],
+            entities: [
+              { name: "Alice", entity_type: "performer" },
+              { name: "  ALICE  ", entity_type: "performer" },
+            ],
+            is_cancelled: false,
+            is_sold_out: false,
+            is_postponed: false,
+          },
+        }),
+      },
+    );
+    expect(res.status).toBe(400);
+  });
 });
 
 describe("DELETE /api/drafts/:draftId", () => {

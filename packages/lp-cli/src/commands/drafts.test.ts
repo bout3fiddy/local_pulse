@@ -44,10 +44,30 @@ describe("splitDraftSetFields", () => {
     );
   });
 
-  it("rejects entities (webapp-managed) as unknown", () => {
-    expect(() => splitDraftSetFields({ entities: [] })).toThrow(
-      /Entities are managed via the webapp/,
-    );
+  it("routes entities into event_data (JSON pass-through; backend normalizes)", () => {
+    const { topLevel, eventData } = splitDraftSetFields({
+      entities: [
+        {
+          name: "Iguana Death Cult",
+          entity_type: "performer",
+          links: [
+            { type: "spotify", url: "https://open.spotify.com/artist/x" },
+          ],
+        },
+      ],
+    });
+    expect(topLevel).toEqual({});
+    expect(eventData).toEqual({
+      entities: [
+        {
+          name: "Iguana Death Cult",
+          entity_type: "performer",
+          links: [
+            { type: "spotify", url: "https://open.spotify.com/artist/x" },
+          ],
+        },
+      ],
+    });
   });
 });
 

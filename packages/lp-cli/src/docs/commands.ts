@@ -233,6 +233,11 @@ export const DRAFTS_EDIT_COMMAND: Command = {
       label: "Update top-level draft fields",
       command: 'localpulse drafts edit abc-123 --set status=failed --set error_message="manual"',
     },
+    {
+      label: "Set entities (JSON array; server normalizes trim + empty links)",
+      command:
+        'localpulse drafts edit abc-123 --set \'entities=[{"name":"Artist","entity_type":"performer","links":[{"type":"spotify","url":"https://open.spotify.com/artist/..."}]}]\'',
+    },
     { label: "JSON output", command: "localpulse drafts edit abc-123 --json" },
   ],
   editableFieldsRef: true,
@@ -378,6 +383,11 @@ export const EDIT_COMMAND: Command = {
       command: 'localpulse edit abc-123 --set title="New Name" --set is_cancelled=false',
     },
     { label: "Set tags (JSON array)", command: `localpulse edit abc-123 --set 'tags=["techno","house"]'` },
+    {
+      label: "Replace entities (atomic bulk-replace; one search-blob rebuild)",
+      command:
+        'localpulse edit abc-123 --set \'entities=[{"name":"Artist","entity_type":"performer","links":[{"type":"spotify","url":"https://open.spotify.com/artist/..."}]}]\'',
+    },
     { label: "JSON output for programmatic use", command: "localpulse edit abc-123 --json" },
     { command: 'localpulse edit abc-123 --set title="X" --json' },
   ],

@@ -150,6 +150,26 @@ export async function patchEvent(
   );
 }
 
+export interface ReplaceEntitiesResult {
+  readonly status: string;
+  readonly count: number;
+}
+
+export async function replaceEventEntities(
+  apiUrl: string,
+  token: string,
+  posterId: string,
+  entities: unknown[],
+): Promise<ReplaceEntitiesResult> {
+  const payload = await authedJson(
+    apiUrl, token, "PUT",
+    `/api/events/${encodeURIComponent(posterId)}/entities`,
+    "Replace entities failed",
+    { entities },
+  );
+  return payload as unknown as ReplaceEntitiesResult;
+}
+
 export async function fetchDraft(
   apiUrl: string,
   token: string,

@@ -354,18 +354,33 @@ export async function upsertEntity(
     event_role: string | null;
     linksJson: string;
     sortOrder: number;
+    /** Opt-in: also overwrite `sort_order` on conflict. Bulk-replace sets
+     *  this so reordering the requested list reorders the DB rows; POST
+     *  omits it so re-adding an existing entity doesn't silently move it
+     *  to the end. */
+    updateSortOrder?: boolean;
+    /** Opt-in: also overwrite `name` on conflict so the requested display
+     *  casing wins. Natural key is `LOWER(TRIM(name))`, so casing drift
+     *  ("iguana death cult" vs "Iguana Death Cult") otherwise keeps the
+     *  originally-inserted casing indefinitely. POST omits this so a
+     *  careless re-add can't rewrite a hand-curated name. */
+    updateName?: boolean;
   },
 ): Promise<number | null> {
+  const sortOrderUpdate = args.updateSortOrder
+    ? "sort_order = EXCLUDED.sort_order,\n          "
+    : "";
+  const nameUpdate = args.updateName ? "name = EXCLUDED.name,\n          " : "";
   const rows = await sql.unsafe(
     `
       INSERT INTO entities (poster_id, name, entity_type, description,
           event_role, links, sort_order)
       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
       ON CONFLICT (poster_id, LOWER(TRIM(name)), entity_type) DO UPDATE
-      SET description = EXCLUDED.description,
+      SET ${nameUpdate}description = EXCLUDED.description,
           event_role = EXCLUDED.event_role,
           links = EXCLUDED.links,
-          updated_at = now()
+          ${sortOrderUpdate}updated_at = now()
       RETURNING entity_id
     `,
     [
@@ -412,12 +427,31 @@ export async function deleteEntity(
 export async function fetchEntitiesOrdered(
   sql: SqlExecutor,
   posterId: string,
-): Promise<readonly { name: string; entity_type: string }[]> {
+): Promise<readonly { entity_id: number; name: string; entity_type: string }[]> {
   const rows = await sql.unsafe(
-    `SELECT name, entity_type FROM entities WHERE poster_id = $1 ORDER BY sort_order`,
+    `SELECT entity_id, name, entity_type FROM entities WHERE poster_id = $1 ORDER BY sort_order`,
     [posterId],
   );
-  return rows as unknown as { name: string; entity_type: string }[];
+  return (rows as unknown as { entity_id: number | string; name: string; entity_type: string }[]).map(
+    (r) => ({
+      entity_id: typeof r.entity_id === "number" ? r.entity_id : Number(r.entity_id),
+      name: r.name,
+      entity_type: r.entity_type,
+    }),
+  );
+}
+
+/** Batch-delete entity rows by id, scoped to a single poster. */
+export async function deleteEntitiesByIds(
+  sql: SqlExecutor,
+  entityIds: readonly number[],
+  posterId: string,
+): Promise<void> {
+  if (entityIds.length === 0) return;
+  await sql.unsafe(
+    `DELETE FROM entities WHERE poster_id = $1 AND entity_id = ANY($2::int[])`,
+    [posterId, entityIds as unknown as number[]],
+  );
 }
 
 export async function fetchEventPerformers(

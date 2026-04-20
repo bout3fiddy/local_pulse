@@ -166,10 +166,40 @@ export const EventDraftDataSchema = z
 export type EventDraftData = z.infer<typeof EventDraftDataSchema>;
 
 /**
+ * Trim an entity's scalar fields and filter empty links. Null-coerce empty
+ * `event_role` and `description`. If `links[]` ends up empty, return `null`.
+ *
+ * Mirrors the webapp's `buildEntityDraft()`
+ * (`services/public-runtime/src/components/publish/entityHelpers.ts`) so that
+ * the normalized shape is identical regardless of ingestion path (webapp,
+ * CLI drafts PATCH, CLI edit bulk-replace).
+ */
+export function normalizeEntity(input: EntityDraft): EntityDraft {
+  const links = (input.links ?? [])
+    .map((l) => ({ type: l.type.trim(), url: l.url.trim() }))
+    .filter((l) => l.type && l.url);
+  const description = input.description?.trim();
+  const eventRole = input.event_role?.trim();
+  return {
+    name: input.name.trim(),
+    entity_type: input.entity_type.trim(),
+    description: description ? description : null,
+    event_role: eventRole ? eventRole : null,
+    links: links.length > 0 ? links : null,
+  };
+}
+
+/** Apply {@link normalizeEntity} to every item in the array. */
+export function normalizeEntities(input: EntityDraft[]): EntityDraft[] {
+  return input.map(normalizeEntity);
+}
+
+/**
  * Apply server-side normalizers:
  *   - event_type → trim + lowercase, `""` → null
  *   - description_paragraphs → trim + drop empties
  *   - performers → trim + drop empties + case-insensitive dedupe
+ *   - entities → see {@link normalizeEntity}
  *
  * Call this before persisting/publishing to keep the wire contract
  * symmetric with the backend behaviour.
@@ -201,6 +231,7 @@ export function normalizeEventDraftData(input: EventDraftData): EventDraftData {
     event_type: eventType,
     description_paragraphs: paragraphs,
     performers,
+    entities: normalizeEntities(input.entities ?? []),
   };
 }
 
