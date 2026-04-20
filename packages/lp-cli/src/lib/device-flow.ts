@@ -29,7 +29,7 @@ import {
 
 import { CLI_VERSION } from "../docs/version";
 
-import { CliApiError, parseApiJsonBody } from "./api-response";
+import { CliApiError, extractApiErrorMessage, parseApiJsonBody } from "./api-response";
 import { buildApiUrl } from "./api-url";
 import { saveCredentials as defaultSaveCredentials } from "./credentials";
 
@@ -227,12 +227,20 @@ async function postDeviceToken(
         message:
           "Device pairing expired. Re-run `localpulse auth login --device` to start a new pairing.",
       };
-    default:
+    default: {
+      // Non-RFC error paths (e.g. `CliTokenAdminError` → 409 with
+      // `{ detail: "Maximum active CLI tokens reached..." }`) come back
+      // in the canonical `{ detail }` shape rather than the RFC 8628
+      // `{ error: "..." }` envelope. Surface the backend's detail so the
+      // operator sees the real reason instead of the generic fallback.
+      const fallback = `Device pairing failed (${response.status}${code ? `: ${code}` : ""})`;
+      const detail = extractApiErrorMessage(payload, fallback);
       return {
         kind: "fatal",
         httpStatus: response.status,
-        message: `Device pairing failed (${response.status}${code ? `: ${code}` : ""})`,
+        message: detail,
       };
+    }
   }
 }
 

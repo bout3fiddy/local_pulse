@@ -23,6 +23,8 @@ import {
   EXIT_CODES,
 } from "@localpulse/cli/docs";
 import {
+  DEVICE_CODE,
+  DEVICE_CODE_PATHS,
   EMBED_PLATFORMS,
   MAX_DATETIME_RANGES,
   MAX_DESCRIPTION_LENGTH,
@@ -36,8 +38,6 @@ import {
   SEARCH_LIMIT,
   SEARCH_TIME_INTENT_VALUES,
 } from "@localpulse/api-contracts";
-
-import { DEVICE_CODE, DEVICE_CODE_PATHS } from "@localpulse/api-contracts";
 
 import { TOOL_SEARCH_EVENTS } from "../../../services/mcp/tools/index";
 import { toAbsoluteUrl } from "../../../services/seo/url";

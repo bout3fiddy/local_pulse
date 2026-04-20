@@ -193,6 +193,27 @@ describe("loginWithDeviceFlow", () => {
     ).rejects.toThrow(/expired/i);
   });
 
+  test("surfaces the backend's `detail` body on non-RFC token failures (e.g. CliTokenAdminError)", async () => {
+    // Backend `errorResponse` in routes/auth-device.ts maps
+    // `CliTokenAdminError` to `{ detail: "Maximum active CLI tokens reached..." }`.
+    // Without `extractApiErrorMessage` the CLI would fall back to the
+    // opaque "Device pairing failed (409)" message.
+    on(DEVICE_CODE_PATHS.CODE, () => jsonResponse(200, issued));
+    on(DEVICE_CODE_PATHS.TOKEN, () =>
+      jsonResponse(409, {
+        detail: "Maximum active CLI tokens reached for this user",
+      }),
+    );
+
+    await expect(
+      loginWithDeviceFlow(SITE, {
+        onCodeIssued: () => {},
+        sleep: async () => {},
+        saveCredentials: captureCredentials,
+      }),
+    ).rejects.toThrow(/Maximum active CLI tokens/);
+  });
+
   test("throws when the issuer returns a malformed response", async () => {
     on(DEVICE_CODE_PATHS.CODE, () =>
       jsonResponse(200, { device_code: "x" /* missing required fields */ }),
