@@ -33,7 +33,6 @@ import {
 } from "@localpulse/api-contracts";
 
 import AuthPanel from "@/components/AuthPanel";
-import Button from "@/components/ui/Button";
 import ModalShell from "@/design-system/primitives/ModalShell";
 import { buildModalSurfaceClass } from "@/design-system/primitives/modalPrimitives";
 import { ApiError } from "@/lib/api/client";
@@ -191,27 +190,27 @@ function ApprovalBody(props: ApprovalBodyProps) {
           when={props.isAuthenticated()}
           fallback={
             <div class="device-approval-modal__actions">
-              <Button
-                variant="primary"
-                size="md"
+              <button
+                type="button"
+                class="mcp-token-cta"
                 onClick={props.onOpenSignIn}
                 data-testid="device-approval-signin"
               >
                 Sign in to authorize
-              </Button>
+              </button>
             </div>
           }
         >
           <div class="device-approval-modal__actions">
-            <Button
-              variant="primary"
-              size="md"
+            <button
+              type="button"
+              class="mcp-token-cta"
               onClick={props.onApprove}
               disabled={props.state().kind === "approving"}
               data-testid="device-approval-approve"
             >
               {props.state().kind === "approving" ? "Approving…" : "Approve pairing"}
-            </Button>
+            </button>
             <Show when={props.state().kind === "error"}>
               <span
                 class="device-approval-modal__error"
