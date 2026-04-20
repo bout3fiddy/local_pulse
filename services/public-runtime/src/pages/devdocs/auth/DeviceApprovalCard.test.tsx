@@ -56,11 +56,12 @@ afterEach(() => {
 function renderAt(path: string) {
   const history = createMemoryHistory();
   history.set({ value: path });
-  return render(() => (
+  const result = render(() => (
     <MemoryRouter history={history}>
       <Route path="*" component={() => <DeviceApprovalCard />} />
     </MemoryRouter>
   ));
+  return { ...result, history };
 }
 
 describe('DeviceApprovalCard', () => {
@@ -145,6 +146,61 @@ describe('DeviceApprovalCard', () => {
     );
     expect(screen.getByTestId('device-approval-error').textContent).toContain(
       'no longer pending',
+    );
+  });
+
+  test('a second ?user_code landing after a prior approval shows the approval form, not the success header', async () => {
+    // Regression (Cursor Bugbot Medium): when a new `?user_code=…` arrived
+    // after a previous pairing was approved in the same session, the
+    // reset-on-new-code effect only flipped `manuallyClosed` back to
+    // false — it never reset `state` from `{ kind: "approved" }`. The
+    // modal re-opened but rendered the "✓ Approved" header, hid the
+    // `FlatCode` pill, and hid the Approve button, so the operator
+    // couldn't act on the second code without a full page reload.
+    isAuthValue = true;
+    approveImpl = async (userCode) => ({ ok: true, user_code: userCode });
+    const { history } = renderAt('/dev?user_code=ABCD2345');
+
+    fireEvent.click(screen.getByTestId('device-approval-approve'));
+    await waitFor(() =>
+      expect(screen.getByTestId('device-approval-success')).toBeTruthy(),
+    );
+
+    history.set({ value: '/dev?user_code=WXYZ6789' });
+
+    // The new code must render as an unapproved pairing — approval
+    // button visible, success header gone, code pill updated.
+    await waitFor(() =>
+      expect(screen.queryByTestId('device-approval-success')).toBeNull(),
+    );
+    expect(screen.getByTestId('device-approval-user-code').textContent).toBe(
+      'WXYZ - 6789',
+    );
+    expect(screen.getByTestId('device-approval-approve')).toBeTruthy();
+  });
+
+  test('a new ?user_code landing clears a prior inline error', async () => {
+    // Regression (same root cause as the stale-approval case): a
+    // lingering `{ kind: "error" }` state would otherwise pin the old
+    // error message onto the new pairing.
+    isAuthValue = true;
+    approveImpl = async () => {
+      throw new ApiError('not found', 404);
+    };
+    const { history } = renderAt('/dev?user_code=ABCD2345');
+
+    fireEvent.click(screen.getByTestId('device-approval-approve'));
+    await waitFor(() =>
+      expect(screen.getByTestId('device-approval-error')).toBeTruthy(),
+    );
+
+    history.set({ value: '/dev?user_code=WXYZ6789' });
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('device-approval-error')).toBeNull(),
+    );
+    expect(screen.getByTestId('device-approval-user-code').textContent).toBe(
+      'WXYZ - 6789',
     );
   });
 

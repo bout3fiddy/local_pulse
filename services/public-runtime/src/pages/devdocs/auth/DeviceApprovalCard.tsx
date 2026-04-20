@@ -72,12 +72,19 @@ export function DeviceApprovalCard() {
     }
   });
 
-  // A fresh `?user_code=...` means a new pairing attempt — clear the
-  // dismissed flag so a second landing after a previous close re-opens
-  // the modal.
+  // A fresh `?user_code=...` means a new pairing attempt — reset any
+  // carry-over state from a previous pairing so the modal renders the
+  // approval form for the new code:
+  //   - `manuallyClosed`: so a second landing after a previous dismissal
+  //     re-opens the modal.
+  //   - `state`: a lingering `{ kind: "approved" }` would keep the "✓
+  //     Approved" header showing and hide the code pill + Approve button;
+  //     a lingering `{ kind: "error" }` would pin a stale error message
+  //     onto the new pairing. Forcing `idle` clears both.
   createEffect(() => {
     if (userCode() !== null) {
       setManuallyClosed(false);
+      setState({ kind: "idle" });
     }
   });
 
