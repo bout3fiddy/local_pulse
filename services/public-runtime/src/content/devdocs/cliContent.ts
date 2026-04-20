@@ -274,8 +274,9 @@ localpulse auth login --device
 
 # CLI prints:
 #   🔑  Authorize this CLI:
-#        1. Open https://localpulse.nl/dev?user_code=ABCD-EFGH
-#        2. Or visit https://localpulse.nl/dev and enter: ABCD-EFGH
+#        Open https://localpulse.nl/dev?user_code=ABCD-EFGH
+#        (the URL already carries code ABCD-EFGH — verify it matches
+#         before approving)
 #   Waiting for approval...
 #
 # Operator opens the URL on phone or laptop, signs in once via passkey,
@@ -286,7 +287,7 @@ localpulse auth login --device
   {
     id: "cli-howto-ci",
     title: "How to authenticate in CI",
-    goal: "Publish events from a scheduled job or a bot without storing credentials on disk. If your CI doesn't have an `LP_TOKEN` secret yet, run `localpulse auth login --device` once locally to mint one (see above), then store the printed token in the secret manager.",
+    goal: "Publish events from a scheduled job or a bot without storing credentials on disk. If your CI doesn't have an `LP_TOKEN` secret yet, mint one via **CLI Token Setup** on `/dev` (the button-mint flow displays the token plaintext exactly once — copy it straight into your secret manager). The device-code flow is for headless agents and never prints the token, so it's not the right fit for CI onboarding.",
     code: `# GitHub Actions example
 - name: Publish event
   env:
