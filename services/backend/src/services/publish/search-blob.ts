@@ -72,6 +72,13 @@ export function buildPublishSearchBlob(
  * Persist the newly-built `search_blob` to the poster row. Runs on the
  * caller's transaction connection — publish MUST NOT acquire a separate
  * pool client here.
+ *
+ * GUARDRAIL: pass `args.blob` as a plain object; `postgres.js` auto-encodes
+ * JS objects to jsonb. Passing `JSON.stringify(args.blob)` here would be
+ * double-encoded by the driver into a jsonb *string* (scalar) — which
+ * silently breaks every `search_blob->>` lookup downstream (landing-grid
+ * sort, FTS tsvector, trgm filters) and trips `jsonb_set` with "cannot
+ * set path in scalar" on the next edit PATCH.
  */
 export async function writePosterSearchBlob(
   conn: TransactionSql,
@@ -80,10 +87,10 @@ export async function writePosterSearchBlob(
   await conn.unsafe(
     `
       UPDATE posters
-      SET search_blob = $1::jsonb,
+      SET search_blob = $1,
           updated_at = NOW()
       WHERE poster_id = $2
     `,
-    [JSON.stringify(args.blob), args.posterId] as unknown as never[],
+    [args.blob, args.posterId] as unknown as never[],
   );
 }

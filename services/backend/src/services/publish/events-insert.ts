@@ -115,21 +115,22 @@ export async function insertEvent(
   args: InsertEventArgs,
 ): Promise<void> {
   const { data } = args;
-  const rangesPayload = JSON.stringify(
-    (data.event_datetime_ranges ?? []).map((r) => ({
-      start: r.start,
-      stop: r.stop ?? null,
-    })),
-  );
+  // GUARDRAIL: pass plain JS objects/arrays to jsonb columns. `postgres.js`
+  // auto-encodes JS objects to jsonb natively. Pre-stringifying (e.g.
+  // `JSON.stringify(...)`) would be double-encoded by the driver into jsonb
+  // scalar strings — silently breaking `->>` lookups and `jsonb_set` paths
+  // on these columns.
+  const rangesPayload = (data.event_datetime_ranges ?? []).map((r) => ({
+    start: r.start,
+    stop: r.stop ?? null,
+  }));
   const pricingPayload =
     data.pricing !== null && data.pricing !== undefined
-      ? JSON.stringify(
-          Object.fromEntries(
-            Object.entries(data.pricing).filter(([, v]) => v !== null && v !== undefined),
-          ),
+      ? Object.fromEntries(
+          Object.entries(data.pricing).filter(([, v]) => v !== null && v !== undefined),
         )
       : null;
-  const embedUrlsPayload = JSON.stringify(data.embed_urls ?? []);
+  const embedUrlsPayload = data.embed_urls ?? [];
 
   const starts = allStarts(data);
   const primaryStart = firstStart(data);

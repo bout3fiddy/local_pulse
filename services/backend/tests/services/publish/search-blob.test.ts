@@ -120,14 +120,18 @@ describe("writePosterSearchBlob", () => {
     });
 
     expect(captured.text).toContain("UPDATE posters");
-    expect(captured.text).toContain("search_blob = $1::jsonb");
+    expect(captured.text).toContain("search_blob = $1");
     expect(captured.text).toContain("WHERE poster_id = $2");
+    // Guard against regressing to `$1::jsonb` — with the `::jsonb` cast and
+    // a stringified payload, `postgres.js` double-encodes the value into a
+    // jsonb scalar string (see jsonb-encoding.integration.test.ts).
+    expect(captured.text).not.toContain("$1::jsonb");
     expect(captured.params).toHaveLength(2);
-    // First param is the JSON-encoded blob
-    expect(typeof captured.params[0]).toBe("string");
-    const parsed = JSON.parse(captured.params[0] as string) as Record<string, unknown>;
-    expect(parsed.title).toBe("Test");
-    expect(parsed.tags).toEqual(["a"]);
+    // First param is the raw blob object; the driver serializes it to jsonb.
+    expect(typeof captured.params[0]).toBe("object");
+    const blob = captured.params[0] as Record<string, unknown>;
+    expect(blob.title).toBe("Test");
+    expect(blob.tags).toEqual(["a"]);
     // Second param is the poster id
     expect(captured.params[1]).toBe("poster-xyz");
   });

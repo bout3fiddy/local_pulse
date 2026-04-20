@@ -341,8 +341,11 @@ export function buildEventsUpdateStatement(
   keys.forEach((col, idx) => {
     const i = idx + 1;
     if (col in json) {
+      // GUARDRAIL: pass plain JS objects/arrays/null — `postgres.js`
+      // encodes them as jsonb natively. Pre-stringifying would be
+      // double-encoded by the driver into a jsonb scalar string.
       sets.push(`${col} = $${i}::jsonb`);
-      params.push(JSON.stringify(json[col] ?? null));
+      params.push(json[col] ?? null);
     } else if (col in EVENT_CAST_MAP) {
       sets.push(`${col} = $${i}${EVENT_CAST_MAP[col]}`);
       params.push(all[col]);

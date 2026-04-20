@@ -75,11 +75,16 @@ export function buildSearchBlobUpdate(
     { key: "full_text", jsonValue: JSON.stringify(rebuildFullText(merged)) },
   ];
 
+  // GUARDRAIL: `op.jsonValue` is a pre-serialized JSON string (e.g. `"foo"`
+  // for the title key). `postgres.js` auto-JSON-encodes any JS string bound
+  // to a jsonb-typed parameter, so `$N::jsonb` would double-encode it into
+  // a jsonb scalar string. Forcing the param through text with
+  // `($N::text)::jsonb` sends it as TEXT and lets Postgres parse it once.
   let expr = "COALESCE(search_blob, '{}'::jsonb)";
   const params: unknown[] = [];
   let pidx = args.startIndex;
   for (const op of opsWithFullText) {
-    expr = `jsonb_set(${expr}, $${pidx}, $${pidx + 1}::jsonb)`;
+    expr = `jsonb_set(${expr}, $${pidx}, ($${pidx + 1}::text)::jsonb)`;
     params.push([op.key]); // Postgres text[] — single-key path.
     params.push(op.jsonValue);
     pidx += 2;

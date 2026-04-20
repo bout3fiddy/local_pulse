@@ -91,7 +91,7 @@ async function rebuildEntitySearchBlob(
     basePerformers: performers,
     entities,
   });
-  await replaceSearchBlob(sql, posterId, JSON.stringify(next));
+  await replaceSearchBlob(sql, posterId, next);
 }
 
 /** Non-printable separator chosen so realistic entity names (which contain
