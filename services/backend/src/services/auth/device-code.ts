@@ -246,7 +246,17 @@ export async function pollDeviceToken(
   const minted = await mintToken(sql, claimed.bound_user_id, {
     name: tokenName,
   });
-  await attachDeviceCodeBoundToken(sql, claimed.device_code, minted.token_id);
+  // Best-effort backfill of the FK link. The token is already minted and
+  // active, and the row is already `consumed` — if the follow-up UPDATE
+  // fails (transient DB blip), we must NOT turn a successful mint into a
+  // 500 for the CLI. The only cost of a missing `bound_token_id` is that
+  // the device_code row can't be joined back to `mcp_api_tokens` for
+  // audit; the token itself is fully usable and shows up in /dev.
+  try {
+    await attachDeviceCodeBoundToken(sql, claimed.device_code, minted.token_id);
+  } catch {
+    // Swallow — the CLI still gets its token below.
+  }
   return {
     kind: "success",
     access_token: minted.token,

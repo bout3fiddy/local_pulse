@@ -121,11 +121,20 @@ mock.module("../../src/db/queries/device-codes", () => ({
     deviceCode: string,
     boundTokenId: string,
   ) {
+    if (attachThrowsOnce) {
+      attachThrowsOnce = false;
+      throw new Error("simulated transient DB failure on attach");
+    }
     const row = deviceStore.get(deviceCode);
     if (!row) return;
     row.bound_token_id = boundTokenId;
   },
 }));
+
+/** Regression knob — when true, the next `attachDeviceCodeBoundToken`
+ * call throws and the flag is cleared so the rest of the suite behaves
+ * normally. */
+let attachThrowsOnce = false;
 
 // Inject a fake minter via the route's `createCliToken` option so this
 // test doesn't pollute the global `mock.module` namespace shared with
@@ -182,6 +191,7 @@ afterAll(() => {
 beforeEach(() => {
   deviceStore.clear();
   mintCount = 0;
+  attachThrowsOnce = false;
 });
 
 afterEach(() => {
@@ -358,6 +368,33 @@ describe(`POST ${DEVICE_CODE_PATHS.TOKEN}`, () => {
     expect(await replay.json()).toEqual({
       error: DEVICE_TOKEN_ERROR.EXPIRED_TOKEN,
     });
+  });
+
+  test("successful mint still returns the token when the bound_token_id backfill fails", async () => {
+    // Regression: `attachDeviceCodeBoundToken` is best-effort — the FK
+    // link is nice-to-have for audit but the CLI must still receive the
+    // already-minted `lp_cli_*` on a transient DB blip during that
+    // follow-up UPDATE.
+    const app = await buildApp();
+    const issued = await issueCode(app);
+    const approveRes = await postJson(app, DEVICE_CODE_PATHS.APPROVE, {
+      user_code: issued.user_code,
+    });
+    expect(approveRes.status).toBe(200);
+
+    attachThrowsOnce = true;
+    const claim = await postJson(app, DEVICE_CODE_PATHS.TOKEN, {
+      grant_type: DEVICE_CODE.RFC8628_GRANT_TYPE,
+      device_code: issued.device_code,
+    });
+    expect(claim.status).toBe(200);
+    const body = (await claim.json()) as { access_token: string };
+    expect(body.access_token.startsWith("lp_cli_")).toBe(true);
+    // Row is consumed (from the CAS claim) but bound_token_id never
+    // got attached — intentional, and the token is still usable.
+    const stored = deviceStore.get(issued.device_code)!;
+    expect(stored.status).toBe("consumed");
+    expect(stored.bound_token_id).toBeNull();
   });
 
   test("surfaces CliTokenAdminError from the minter instead of a generic 500", async () => {
