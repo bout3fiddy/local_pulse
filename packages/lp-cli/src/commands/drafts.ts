@@ -27,6 +27,7 @@ import {
   type DraftInput,
   type EventDraftData,
 } from "@localpulse/api-contracts";
+import { reportDraftNotFound } from "../lib/not-found";
 import { parseSetFlags } from "../lib/set-flags";
 import { buildSummaryCard, formatSummaryCard } from "../lib/summary-card";
 import { CliApiError, deleteDraft } from "../lib/upload-client";
@@ -302,12 +303,14 @@ async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: Resolv
     await deleteDraft(apiUrl, token, draftId);
   } catch (err) {
     if (err instanceof CliApiError) {
+      if (err.httpStatus === 404) {
+        reportDraftNotFound(draftId, { jsonOutput });
+        return;
+      }
       const message =
-        err.httpStatus === 404
-          ? `Draft not found: ${draftId}`
-          : err.httpStatus === 403
-            ? `Not authorised to delete this draft (status ${err.httpStatus}).`
-            : `Delete failed (status ${err.httpStatus}): ${err.message}`;
+        err.httpStatus === 403
+          ? `Not authorised to delete this draft (status ${err.httpStatus}).`
+          : `Delete failed (status ${err.httpStatus}): ${err.message}`;
       if (jsonOutput) {
         stdout.write(
           `${JSON.stringify({ ok: false, draft_id: draftId, status: err.httpStatus, error: message })}\n`,
@@ -379,63 +382,71 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
 
   const setValues = readStringArrayOption(parsed, "set");
 
-  if (!setValues || setValues.length === 0) {
-    const draft = await fetchDraft(apiUrl, token, draftId);
-    if (jsonOutput) {
-      stdout.write(`${JSON.stringify(draft, null, 2)}\n`);
+  try {
+    if (!setValues || setValues.length === 0) {
+      const draft = await fetchDraft(apiUrl, token, draftId);
+      if (jsonOutput) {
+        stdout.write(`${JSON.stringify(draft, null, 2)}\n`);
+        return;
+      }
+      printEditableDraft(draft);
       return;
     }
-    printEditableDraft(draft);
-    return;
-  }
 
-  const fields = parseSetFlags(setValues);
-  const { topLevel, eventData: eventDataOverrides } = splitDraftSetFields(fields);
+    const fields = parseSetFlags(setValues);
+    const { topLevel, eventData: eventDataOverrides } = splitDraftSetFields(fields);
 
-  const body: Record<string, unknown> = { ...topLevel };
-  let mergedEventData: EventDraftData | null = null;
+    const body: Record<string, unknown> = { ...topLevel };
+    let mergedEventData: EventDraftData | null = null;
 
-  if (Object.keys(eventDataOverrides).length > 0) {
-    const draft = await fetchDraft(apiUrl, token, draftId);
-    const raw = (draft.event_data ?? {}) as Record<string, unknown>;
-    const current = filterKnownEventDataKeys(raw);
-    const merged = { ...current, ...eventDataOverrides };
-    body.event_data = merged;
-    // If the merge is still schema-invalid, the backend PATCH will reject it;
-    // skip the client-side audit/summary rather than audit an invalid shape.
-    const validation = validateEventDraftData(merged);
-    mergedEventData = validation.ok ? validation.data! : null;
-  }
-
-  const patched = await patchDraft(apiUrl, token, draftId, body);
-
-  const findings: AuditFinding[] = mergedEventData
-    ? auditEventDraftData(mergedEventData).findings
-    : [];
-
-  const baseUrl = toFrontendBaseUrl(apiUrl);
-  if (jsonOutput) {
-    const out: Record<string, unknown> = {
-      draft_id: patched.id,
-      draft: patched,
-      edit_url: `${baseUrl}/publish/edit/${patched.id}`,
-      audit: buildEditAuditSummary(mergedEventData, findings),
-    };
-    if (mergedEventData) {
-      out.summary = buildSummaryCard(mergedEventData, findings);
+    if (Object.keys(eventDataOverrides).length > 0) {
+      const draft = await fetchDraft(apiUrl, token, draftId);
+      const raw = (draft.event_data ?? {}) as Record<string, unknown>;
+      const current = filterKnownEventDataKeys(raw);
+      const merged = { ...current, ...eventDataOverrides };
+      body.event_data = merged;
+      // If the merge is still schema-invalid, the backend PATCH will reject it;
+      // skip the client-side audit/summary rather than audit an invalid shape.
+      const validation = validateEventDraftData(merged);
+      mergedEventData = validation.ok ? validation.data! : null;
     }
-    stdout.write(`${JSON.stringify(out)}\n`);
-    return;
-  }
 
-  if (findings.length > 0) {
-    process.stderr.write(formatAuditFindings(findings));
-  }
-  stdout.write(`Draft updated: ${patched.id}\n`);
-  stdout.write(`Status: ${patched.status ?? "(unknown)"}\n`);
-  stdout.write(`Edit:   ${baseUrl}/publish/edit/${patched.id}\n`);
-  if (mergedEventData) {
-    stdout.write(formatSummaryCard(buildSummaryCard(mergedEventData, findings)));
+    const patched = await patchDraft(apiUrl, token, draftId, body);
+
+    const findings: AuditFinding[] = mergedEventData
+      ? auditEventDraftData(mergedEventData).findings
+      : [];
+
+    const baseUrl = toFrontendBaseUrl(apiUrl);
+    if (jsonOutput) {
+      const out: Record<string, unknown> = {
+        draft_id: patched.id,
+        draft: patched,
+        edit_url: `${baseUrl}/publish/edit/${patched.id}`,
+        audit: buildEditAuditSummary(mergedEventData, findings),
+      };
+      if (mergedEventData) {
+        out.summary = buildSummaryCard(mergedEventData, findings);
+      }
+      stdout.write(`${JSON.stringify(out)}\n`);
+      return;
+    }
+
+    if (findings.length > 0) {
+      process.stderr.write(formatAuditFindings(findings));
+    }
+    stdout.write(`Draft updated: ${patched.id}\n`);
+    stdout.write(`Status: ${patched.status ?? "(unknown)"}\n`);
+    stdout.write(`Edit:   ${baseUrl}/publish/edit/${patched.id}\n`);
+    if (mergedEventData) {
+      stdout.write(formatSummaryCard(buildSummaryCard(mergedEventData, findings)));
+    }
+  } catch (err) {
+    if (err instanceof CliApiError && err.httpStatus === 404) {
+      reportDraftNotFound(draftId, { jsonOutput });
+      return;
+    }
+    throw err;
   }
 }
 
