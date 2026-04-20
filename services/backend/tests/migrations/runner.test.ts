@@ -118,6 +118,39 @@ describe("runStartupMigrations — advisory lock connection pinning", () => {
     expect(released).toBe(1);
   });
 
+  test("applies migrations on a reserved client that has no `.begin` method", async () => {
+    // Regression: postgres-js 3.x does not attach `.begin()` to the
+    // inner `Sql(handler)` returned by `reserve()` — only to the top-
+    // level pool. If `applyOne` calls `sql.begin(...)` on the reserved
+    // connection the runtime blows up with
+    // `TypeError: sql.begin is not a function` and kills the boot.
+    const pool = stubClient("pool");
+    const reserved = stubClient("reserved");
+    // Simulate real postgres-js reserved behavior: no `.begin`.
+    delete (reserved.sql as unknown as { begin?: unknown }).begin;
+    (pool.sql as unknown as { reserve: () => Promise<unknown> }).reserve =
+      async () => {
+        (reserved.sql as unknown as { release: () => void }).release = () => {};
+        return reserved.sql;
+      };
+
+    const { dir } = await writeMinimalMigration();
+    await runStartupMigrations(pool.sql, {
+      appliedBy: "test",
+      lockTimeoutSeconds: 2,
+      migrationsDir: dir,
+    });
+
+    // The new migration must have been applied via explicit BEGIN/COMMIT
+    // on the reserved connection.
+    const reservedCalls = reserved.calls.map((c) => c.text).join("\n");
+    expect(reservedCalls).toMatch(/\bBEGIN\b/);
+    expect(reservedCalls).toMatch(/\bCOMMIT\b/);
+    // And the INSERT into schema_migrations must also land on reserved
+    // (so the advisory-lock session owns the whole migration lifecycle).
+    expect(reservedCalls).toMatch(/INSERT INTO/);
+  });
+
   test("falls back to pooled client when reserve() is unavailable", async () => {
     const pool = stubClient("pool");
     // No `reserve` on the stub — simulate an older/alternative driver.

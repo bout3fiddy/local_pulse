@@ -155,17 +155,33 @@ async function applyOne(
   migration: MigrationFile,
   appliedBy: string,
 ): Promise<void> {
-  await sql.begin(async (tx) => {
+  // We run migrations on a connection that's either the main pool OR a
+  // reserved connection (held for the session-scoped advisory lock in
+  // `runStartupMigrations`). postgres-js 3.x attaches `.begin()` to the
+  // top-level pool but NOT to the inner `Sql(handler)` returned by
+  // `reserve()` — so calling `sql.begin(fn)` on a reserved connection
+  // throws `sql.begin is not a function` and kills the boot. Use explicit
+  // BEGIN/COMMIT/ROLLBACK via `unsafe()` so the same code path works on
+  // both shapes and we don't lose transactional atomicity per migration.
+  await sql.unsafe("BEGIN");
+  try {
     if (hasExecutableSql(migration.sql)) {
       for (const statement of splitSqlStatements(migration.sql)) {
-        await tx.unsafe(statement);
+        await sql.unsafe(statement);
       }
     }
-    await tx`
-      INSERT INTO ${tx(MIGRATION_TABLE_FQN)} (filename, checksum, applied_by)
+    await sql`
+      INSERT INTO ${sql(MIGRATION_TABLE_FQN)} (filename, checksum, applied_by)
       VALUES (${migration.filename}, ${migration.checksum}, ${appliedBy})
     `;
-  });
+    await sql.unsafe("COMMIT");
+  } catch (err) {
+    await sql.unsafe("ROLLBACK").catch(() => {
+      // Rollback failure is non-fatal — the original error is what we
+      // need to surface up the stack.
+    });
+    throw err;
+  }
 }
 
 export interface RunMigrationsOptions {
