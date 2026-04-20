@@ -19,7 +19,11 @@
 import type { Hono } from "hono";
 import { z } from "zod";
 
-import { DraftInputSchema, DraftStatusSchema } from "@localpulse/api-contracts";
+import {
+  DraftInputSchema,
+  DraftStatusSchema,
+  normalizeEntities,
+} from "@localpulse/api-contracts";
 
 import type { AppEnv } from "../../app/createApp";
 import type { Sql } from "postgres";
@@ -138,6 +142,11 @@ export function registerDraftCrudRoutes(
       // idempotent no-op.
       if (Object.keys(body).length === 0) {
         return c.json(simpleError("No fields to update"), 400);
+      }
+
+      // Normalize server-side so all write paths agree on the canonical shape.
+      if (body.event_data?.entities) {
+        body.event_data.entities = normalizeEntities(body.event_data.entities);
       }
 
       const row = await updateDraft(deps.sql, {

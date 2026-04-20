@@ -193,9 +193,12 @@ Key routing:
   Every other --set key is merged into \`event_data\`:
     title, description, description_paragraphs, event_datetime_ranges,
     venue_name, venue_city, event_type, tags, embed_urls, lineup_text,
-    performers, pricing, ticketing_url, is_cancelled, is_sold_out,
-    is_postponed.
-  Unknown keys are rejected. Entities are managed via the webapp.
+    performers, pricing, ticketing_url, entities, is_cancelled,
+    is_sold_out, is_postponed.
+  Unknown keys are rejected. \`entities\` takes a JSON array of
+  {name, entity_type, event_role?, description?, links?} — the server
+  trims whitespace, null-coerces empty description/event_role, and
+  drops empty links.
 
 Examples:
   localpulse drafts edit abc-123
@@ -410,7 +413,12 @@ Event fields:
   title, description, event_datetime, event_datetimes,
   ticketing_url, pricing, is_cancelled, is_sold_out, is_postponed,
   tags, event_type, venue_city, lineup_text, embed_urls,
-  description_paragraphs, entities (read-only, manage via webapp/API)
+  description_paragraphs, entities.
+
+  \`entities\` replaces the full list atomically — takes a JSON
+  array of {name, entity_type, event_role?, description?, links?}
+  and routes to \`PUT /api/events/{id}/entities\` (one transaction,
+  one search-index rebuild). Unknown keys on \`--set\` are rejected.
 
 Examples:
   # View editable fields
@@ -427,6 +435,9 @@ Examples:
 
   # Set tags (JSON array)
   localpulse edit abc-123 --set 'tags=["techno","house"]'
+
+  # Replace entities (atomic; one search-blob rebuild)
+  localpulse edit abc-123 --set 'entities=[{"name":"Iguana Death Cult","entity_type":"performer","links":[{"type":"spotify","url":"https://open.spotify.com/artist/3krOZK9c8q5QOdt9QSdEV8"}]}]'
 
   # JSON output for programmatic use
   localpulse edit abc-123 --json

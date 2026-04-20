@@ -68,6 +68,6 @@ export const EDITABLE_EVENT_FIELDS: EditableField[] = [
     field: "entities",
     type: "object[]",
     constraint:
-      "managed via webapp or API (POST/PATCH/DELETE /api/events/{id}/entities)",
+      "CLI-settable on drafts (via PATCH /api/drafts/{id}) and on published events (via PUT /api/events/{id}/entities — atomic bulk replace). Per-entity POST/PATCH/DELETE remain available for granular edits.",
   },
 ];

@@ -3,6 +3,7 @@
  *
  * Ports:
  *   - POST   /api/events/{posterId}/entities            — create or upsert.
+ *   - PUT    /api/events/{posterId}/entities            — bulk replace.
  *   - PATCH  /api/events/{posterId}/entities/{entityId} — partial update.
  *   - DELETE /api/events/{posterId}/entities/{entityId} — remove.
  *
@@ -15,15 +16,21 @@
  */
 
 import type { Hono } from "hono";
+import { z } from "zod";
 
 import type { AppEnv } from "../../app/createApp";
 import {
   EntityCreateSchema,
+  EntityDraftSchema,
   EntityPatchSchema,
+  MAX_ENTITIES_COUNT,
+  normalizeEntities,
+  normalizeEntity,
 } from "@localpulse/api-contracts";
 
 import { getPool } from "../../db/pool";
 import {
+  deleteEntitiesByIds,
   deleteEntity,
   ENTITY_PATCHABLE_COLS,
   fetchEntitiesOrdered,
@@ -65,9 +72,14 @@ export function parseEntityId(raw: string): number | null {
 async function rebuildEntitySearchBlob(
   sql: Parameters<typeof upsertEntity>[0],
   posterId: string,
+  /** If provided, skips the post-write re-SELECT — the bulk-replace route
+   *  already holds the canonical post-write list in memory. */
+  entitiesOverride?: readonly { name: string; entity_type: string }[],
 ): Promise<void> {
   const [entities, performers, blobRaw] = await Promise.all([
-    fetchEntitiesOrdered(sql, posterId),
+    entitiesOverride
+      ? Promise.resolve(entitiesOverride)
+      : fetchEntitiesOrdered(sql, posterId),
     fetchEventPerformers(sql, posterId),
     fetchSearchBlob(sql, posterId),
   ]);
@@ -79,6 +91,27 @@ async function rebuildEntitySearchBlob(
   });
   await replaceSearchBlob(sql, posterId, JSON.stringify(next));
 }
+
+/** Non-printable separator chosen so realistic entity names (which contain
+ *  letters, digits, punctuation, whitespace) cannot collide across fields. */
+const ENTITY_KEY_SEP = "\u0001";
+
+/**
+ * Natural-key identity used to diff a requested entity list against the
+ * current DB rows. Must match the `entities` unique constraint:
+ * `(poster_id, LOWER(TRIM(name)), entity_type)`.
+ *
+ * Exported for unit testing.
+ */
+export function entityKey(name: string, entityType: string): string {
+  return `${name.trim().toLowerCase()}${ENTITY_KEY_SEP}${entityType}`;
+}
+
+const BulkEntitiesSchema = z
+  .object({
+    entities: z.array(EntityDraftSchema).max(MAX_ENTITIES_COUNT),
+  })
+  .strict();
 
 export function registerEntityRoutes(app: Hono<AppEnv>): void {
   // POST /api/events/:posterId/entities
@@ -94,13 +127,15 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
       const owned = await requirePosterOwner(c, posterId, user.email);
       if (!owned.ok) return owned.response;
 
-      const body = c.get("validatedBody") as {
-        name: string;
-        entity_type: string;
-        description?: string | null;
-        event_role?: string | null;
-        links?: { type: string; url: string }[] | null;
-      };
+      const body = normalizeEntity(
+        c.get("validatedBody") as {
+          name: string;
+          entity_type: string;
+          description?: string | null;
+          event_role?: string | null;
+          links?: { type: string; url: string }[] | null;
+        },
+      );
 
       try {
         const sql = getPool();
@@ -186,6 +221,64 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
       } catch (err) {
         console.error("Failed to patch entity", err);
         return c.json(simpleError("Failed to update entity"), 500);
+      }
+    },
+  );
+
+  // PUT /api/events/:posterId/entities — bulk replace in one transaction:
+  // diff by natural key, delete missing, upsert requested, rebuild search
+  // blob once (not N times).
+  app.put(
+    "/api/events/:posterId/entities",
+    authRequired(),
+    validateBody(BulkEntitiesSchema),
+    async (c) => {
+      const user = c.get("user");
+      if (!user) return c.json(simpleError("Not authenticated"), 401);
+      const posterId = c.req.param("posterId");
+
+      const owned = await requirePosterOwner(c, posterId, user.email);
+      if (!owned.ok) return owned.response;
+
+      const body = c.get("validatedBody") as z.infer<typeof BulkEntitiesSchema>;
+      const requested = normalizeEntities(body.entities);
+
+      try {
+        const sql = getPool();
+        await sql.begin(async (tx) => {
+          const current = await fetchEntitiesOrdered(tx, posterId);
+          const requestedKeys = new Set(
+            requested.map((e) => entityKey(e.name, e.entity_type)),
+          );
+          const toDelete = current
+            .filter((r) => !requestedKeys.has(entityKey(r.name, r.entity_type)))
+            .map((r) => r.entity_id);
+          await deleteEntitiesByIds(tx, toDelete, posterId);
+
+          // Upsert preserves entity_id on (LOWER(TRIM(name)), entity_type)
+          // match; rename via delete+create gets a new entity_id.
+          // Bounded at MAX_ENTITIES_COUNT; batched upsert isn't worth the
+          // helper plumbing at this scale.
+          for (let i = 0; i < requested.length; i++) {
+            const e = requested[i]!;
+            await upsertEntity(tx, {
+              posterId,
+              name: e.name,
+              entity_type: e.entity_type,
+              description: e.description ?? null,
+              event_role: e.event_role ?? null,
+              linksJson: JSON.stringify(e.links ?? []),
+              sortOrder: i,
+            });
+          }
+          // Pass the in-memory list to skip the re-SELECT — post-write DB
+          // state equals `requested` by construction.
+          await rebuildEntitySearchBlob(tx, posterId, requested);
+        });
+        return c.json({ status: "replaced", count: requested.length });
+      } catch (err) {
+        console.error("Failed to replace entities", err);
+        return c.json(simpleError("Failed to replace entities"), 500);
       }
     },
   );

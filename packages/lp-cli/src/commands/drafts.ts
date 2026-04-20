@@ -328,13 +328,12 @@ async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: Resolv
   }
 }
 
-// Derived from the Zod schemas so the allowlists can't drift. Entities are
-// webapp-managed (complex nested shape), matching `localpulse edit`.
+// Derived from the Zod schemas so the allowlists can't drift.
 const DRAFT_TOP_LEVEL_FIELDS: ReadonlySet<string> = new Set(
   Object.keys(DraftInputSchema.shape).filter((k) => k !== "event_data"),
 );
 const EDITABLE_EVENT_DATA_FIELDS: ReadonlySet<string> = new Set(
-  Object.keys(EventDraftDataSchema.shape).filter((k) => k !== "entities"),
+  Object.keys(EventDraftDataSchema.shape),
 );
 const ALLOWED_DRAFT_SET_FIELDS_TEXT = [
   ...DRAFT_TOP_LEVEL_FIELDS,
@@ -353,7 +352,7 @@ export function splitDraftSetFields(
       eventData[key] = value;
     } else {
       throw new Error(
-        `Unknown --set field: \`${key}\`. Allowed: ${ALLOWED_DRAFT_SET_FIELDS_TEXT}. Entities are managed via the webapp.`,
+        `Unknown --set field: \`${key}\`. Allowed: ${ALLOWED_DRAFT_SET_FIELDS_TEXT}.`,
       );
     }
   }
@@ -484,7 +483,7 @@ function printEditableDraft(draft: Draft): void {
   stdout.write(`  localpulse drafts edit ${draft.id} --set is_sold_out=true\n`);
   stdout.write(`  localpulse drafts edit ${draft.id} --set 'tags=["techno","house"]'\n`);
   stdout.write(`  localpulse drafts edit ${draft.id} --set status=failed --set error_message="manual"\n`);
-  stdout.write("  Entities: managed via the webapp.\n");
+  stdout.write(`  localpulse drafts edit ${draft.id} --set 'entities=[...]'  (see --help)\n`);
 }
 
 function printDraftListItem(draft: DraftListItem, baseUrl: string): void {

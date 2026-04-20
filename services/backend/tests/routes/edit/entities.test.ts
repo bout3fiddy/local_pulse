@@ -8,10 +8,12 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  deleteEntitiesByIds,
   ENTITY_PATCHABLE_COLS,
+  fetchEntitiesOrdered,
   upsertEntity,
 } from "../../../src/db/queries/edit";
-import { parseEntityId } from "../../../src/routes/edit/entities";
+import { entityKey, parseEntityId } from "../../../src/routes/edit/entities";
 
 function makeRecordingSql(): {
   sql: Parameters<typeof upsertEntity>[0];
@@ -79,6 +81,71 @@ describe("ENTITY_PATCHABLE_COLS", () => {
     expect(actual).toEqual(
       ["description", "entity_type", "event_role", "links", "name"],
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Bulk replace (`PUT /api/events/{posterId}/entities`) — unit layer.
+// Route-level integration runs end-to-end against the live API.
+// ---------------------------------------------------------------------------
+
+describe("entityKey()", () => {
+  test("collides on name whitespace and casing (matches DB unique constraint)", () => {
+    expect(entityKey("Iguana Death Cult", "performer")).toBe(
+      entityKey("  iguana death cult  ", "performer"),
+    );
+  });
+
+  test("separates different entity_types for the same name", () => {
+    expect(entityKey("Paradiso", "venue")).not.toBe(
+      entityKey("Paradiso", "organiser"),
+    );
+  });
+});
+
+describe("fetchEntitiesOrdered()", () => {
+  test("coerces entity_id string payloads to numbers", async () => {
+    const sql = {
+      async unsafe() {
+        return [
+          { entity_id: "1", name: "A", entity_type: "performer" },
+          { entity_id: 2, name: "B", entity_type: "venue" },
+        ];
+      },
+    } as unknown as Parameters<typeof fetchEntitiesOrdered>[0];
+    const rows = await fetchEntitiesOrdered(sql, "poster-1");
+    expect(rows).toEqual([
+      { entity_id: 1, name: "A", entity_type: "performer" },
+      { entity_id: 2, name: "B", entity_type: "venue" },
+    ]);
+  });
+});
+
+describe("deleteEntitiesByIds()", () => {
+  test("no-ops when the id list is empty (no SQL roundtrip)", async () => {
+    let calls = 0;
+    const sql = {
+      async unsafe() {
+        calls++;
+        return [];
+      },
+    } as unknown as Parameters<typeof deleteEntitiesByIds>[0];
+    await deleteEntitiesByIds(sql, [], "poster-1");
+    expect(calls).toBe(0);
+  });
+
+  test("binds poster_id and the id array to the DELETE statement", async () => {
+    let captured: { text?: string; params?: readonly unknown[] } = {};
+    const sql = {
+      async unsafe(text: string, params: readonly unknown[]) {
+        captured = { text, params };
+        return [];
+      },
+    } as unknown as Parameters<typeof deleteEntitiesByIds>[0];
+    await deleteEntitiesByIds(sql, [1, 2, 3], "poster-1");
+    expect(captured.text).toContain("DELETE FROM entities");
+    expect(captured.text).toContain("entity_id = ANY($2::int[])");
+    expect(captured.params).toEqual(["poster-1", [1, 2, 3]]);
   });
 });
 

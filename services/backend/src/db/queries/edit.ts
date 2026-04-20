@@ -412,12 +412,31 @@ export async function deleteEntity(
 export async function fetchEntitiesOrdered(
   sql: SqlExecutor,
   posterId: string,
-): Promise<readonly { name: string; entity_type: string }[]> {
+): Promise<readonly { entity_id: number; name: string; entity_type: string }[]> {
   const rows = await sql.unsafe(
-    `SELECT name, entity_type FROM entities WHERE poster_id = $1 ORDER BY sort_order`,
+    `SELECT entity_id, name, entity_type FROM entities WHERE poster_id = $1 ORDER BY sort_order`,
     [posterId],
   );
-  return rows as unknown as { name: string; entity_type: string }[];
+  return (rows as unknown as { entity_id: number | string; name: string; entity_type: string }[]).map(
+    (r) => ({
+      entity_id: typeof r.entity_id === "number" ? r.entity_id : Number(r.entity_id),
+      name: r.name,
+      entity_type: r.entity_type,
+    }),
+  );
+}
+
+/** Batch-delete entity rows by id, scoped to a single poster. */
+export async function deleteEntitiesByIds(
+  sql: SqlExecutor,
+  entityIds: readonly number[],
+  posterId: string,
+): Promise<void> {
+  if (entityIds.length === 0) return;
+  await sql.unsafe(
+    `DELETE FROM entities WHERE poster_id = $1 AND entity_id = ANY($2::int[])`,
+    [posterId, entityIds as unknown as number[]],
+  );
 }
 
 export async function fetchEventPerformers(

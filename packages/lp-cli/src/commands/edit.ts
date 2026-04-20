@@ -1,12 +1,60 @@
 import { stdout } from "node:process";
 
+import { EventPatchSchema } from "@localpulse/api-contracts";
+
 import { hasOption, readStringArrayOption, type parseArgv } from "../lib/argv";
 import { requireTokenForEnv } from "../lib/auth";
-import { fetchEditable, patchEvent } from "../lib/cli-read-client";
+import {
+  fetchEditable,
+  patchEvent,
+  replaceEventEntities,
+  type ReplaceEntitiesResult,
+} from "../lib/cli-read-client";
 import type { EditableResult } from "../lib/cli-read-types";
 import type { ResolvedEnv } from "../lib/config";
 import { parseSetFlags } from "../lib/set-flags";
 import { editHelp } from "../help";
+
+// Derived from the Zod schema so the allowlist can't drift. `entities` is
+// not on `EventPatchSchema` — it routes to `PUT /api/events/{id}/entities`.
+const PATCHABLE_EVENT_FIELDS: ReadonlySet<string> = new Set(
+  Object.keys(EventPatchSchema.shape),
+);
+const ALLOWED_EDIT_SET_FIELDS_TEXT = [
+  ...PATCHABLE_EVENT_FIELDS,
+  "entities",
+].sort().join(", ");
+
+interface SplitEditFields {
+  readonly flat: Record<string, unknown>;
+  readonly entities: unknown[] | null;
+}
+
+export function splitEditSetFields(
+  fields: Record<string, unknown>,
+): SplitEditFields {
+  const flat: Record<string, unknown> = {};
+  let entities: unknown[] | null = null;
+  for (const [key, value] of Object.entries(fields)) {
+    if (key === "entities") {
+      if (!Array.isArray(value)) {
+        throw new Error(
+          "`--set entities=...` must be a JSON array. Example: " +
+            '--set \'entities=[{"name":"Artist","entity_type":"performer",' +
+            '"links":[{"type":"spotify","url":"https://open.spotify.com/artist/..."}]}]\'',
+        );
+      }
+      entities = value;
+    } else if (PATCHABLE_EVENT_FIELDS.has(key)) {
+      flat[key] = value;
+    } else {
+      throw new Error(
+        `Unknown --set field: \`${key}\`. Allowed: ${ALLOWED_EDIT_SET_FIELDS_TEXT}.`,
+      );
+    }
+  }
+  return { flat, entities };
+}
 
 export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
   if (hasOption(parsed, "help")) {
@@ -30,11 +78,25 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
 
   if (setValues && setValues.length > 0) {
     const fields = parseSetFlags(setValues);
-    const result = await patchEvent(apiUrl, token, posterId, fields);
+    const { flat, entities } = splitEditSetFields(fields);
+
+    // Flat PATCH first so a bad title fails before an entities payload
+    // ever reaches the DB.
+    const payload: Record<string, unknown> = {};
+    if (Object.keys(flat).length > 0) {
+      payload.event = await patchEvent(apiUrl, token, posterId, flat);
+    }
+    let replaced: ReplaceEntitiesResult | null = null;
+    if (entities) {
+      replaced = await replaceEventEntities(apiUrl, token, posterId, entities);
+      payload.entities = replaced;
+    }
+
     if (jsonOutput) {
-      stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
     } else {
-      stdout.write("Event updated.\n");
+      if ("event" in payload) stdout.write("Event updated.\n");
+      if (replaced) stdout.write(`Entities replaced (${replaced.count}).\n`);
     }
     return;
   }
@@ -96,5 +158,5 @@ function printEditable(editable: EditableResult): void {
   stdout.write(`  localpulse edit ${editable.poster_id} --set title="New Title"\n`);
   stdout.write(`  localpulse edit ${editable.poster_id} --set is_sold_out=true\n`);
   stdout.write(`  localpulse edit ${editable.poster_id} --set 'tags=["techno","house"]'\n`);
-  stdout.write("  Entities: managed via the webapp or API (POST/PATCH/DELETE /api/events/{id}/entities)\n");
+  stdout.write(`  localpulse edit ${editable.poster_id} --set 'entities=[...]'  (atomic replace; see --help)\n`);
 }
