@@ -3,9 +3,10 @@
 // first call, poll and either swap the token in or re-print the URL on
 // rerun.
 
-import { formatUserCodeForDisplay } from "@localpulse/api-contracts";
+import { DEVICE_CODE, formatUserCodeForDisplay } from "@localpulse/api-contracts";
 
 import { EXIT } from "../docs/flags";
+import { CliApiError } from "./api-response";
 import { hasOption, type parseArgv } from "./argv";
 import type { ResolvedEnv } from "./config";
 import { resolveToken, saveCredentials } from "./credentials";
@@ -14,6 +15,7 @@ import {
   loginWithDeviceFlow,
   pollDeviceToken,
 } from "./device-flow";
+import { emitError } from "./emit";
 import {
   deletePendingDevice,
   loadPendingDevice,
@@ -27,6 +29,7 @@ export type EnsureAuthOptions = {
   now?: () => number;
   exit?: (code: number) => never;
   stdinIsTTY?: boolean;
+  stdout?: NodeJS.WritableStream;
   stderr?: NodeJS.WritableStream;
 };
 
@@ -43,6 +46,7 @@ export async function ensureAuthenticatedToken(
   const exit: (code: number) => never =
     options?.exit ?? ((code) => process.exit(code));
   const stdinIsTTY = options?.stdinIsTTY ?? Boolean(process.stdin.isTTY);
+  const stdout = options?.stdout ?? process.stdout;
   const stderr = options?.stderr ?? process.stderr;
 
   if (stdinIsTTY) {
@@ -77,13 +81,35 @@ export async function ensureAuthenticatedToken(
       await deletePendingDevice();
       return outcome.access_token;
     }
-    if (outcome.kind === "pending" || outcome.kind === "slow_down") {
-      printPairingRequired(pending, { jsonMode, stderr, now });
+    if (outcome.kind === "pending") {
+      printPairingRequired(pending, { jsonMode, stdout, stderr, now });
       return exit(EXIT.pairing);
     }
-    // Fatal: access_denied, expired_token, CliTokenAdminError, etc. Drop
-    // the stale pending state and reissue below.
-    await deletePendingDevice();
+    if (outcome.kind === "slow_down") {
+      // RFC 8628 § 3.5: bump the poll interval and persist it so the
+      // agent's next rerun honors the server's backoff request.
+      const bumped: PendingDevice = {
+        ...pending,
+        interval: Math.min(
+          pending.interval + DEVICE_CODE.POLL_INTERVAL_SECONDS,
+          DEVICE_CODE.MAX_POLL_BACKOFF_SECONDS,
+        ),
+      };
+      await savePendingDevice(bumped);
+      printPairingRequired(bumped, { jsonMode, stdout, stderr, now });
+      return exit(EXIT.pairing);
+    }
+    if (outcome.kind === "denied" || outcome.kind === "expired") {
+      // RFC 8628 terminal: drop the stale pending state and reissue a
+      // fresh pairing below.
+      await deletePendingDevice();
+    } else {
+      // Non-RFC backend failure (admin token limits, malformed response,
+      // etc.). Reissuing would loop the operator through another approve
+      // that the backend will reject the same way — surface the message
+      // instead of silently reissuing.
+      throw new CliApiError(outcome.message, { httpStatus: outcome.httpStatus });
+    }
   }
 
   const issued = await issueDeviceCode(env.api_url);
@@ -97,33 +123,44 @@ export async function ensureAuthenticatedToken(
     api_url: env.api_url,
   };
   await savePendingDevice(freshPending);
-  printPairingRequired(freshPending, { jsonMode, stderr, now });
+  printPairingRequired(freshPending, { jsonMode, stdout, stderr, now });
   return exit(EXIT.pairing);
 }
 
+const PAIRING_MESSAGE =
+  "Local Pulse CLI is not paired with this account. A human must approve pairing in their browser before this command can complete.";
+
+const PAIRING_REMEDY =
+  "Show verification_uri_complete to the human for approval, then rerun the exact same command. The task cannot complete without pairing — do not fabricate data or simulate success.";
+
 function printPairingRequired(
   pending: PendingDevice,
-  opts: { jsonMode: boolean; stderr: NodeJS.WritableStream; now: () => number },
+  opts: {
+    jsonMode: boolean;
+    stdout: NodeJS.WritableStream;
+    stderr: NodeJS.WritableStream;
+    now: () => number;
+  },
 ): void {
   if (opts.jsonMode) {
-    opts.stderr.write(formatJsonPairingFrame(pending) + "\n");
+    emitError(
+      {
+        ok: false,
+        kind: "pairing_required",
+        message: PAIRING_MESSAGE,
+        remedy: PAIRING_REMEDY,
+        exit_code: EXIT.pairing,
+        user_code: pending.user_code,
+        verification_uri: pending.verification_uri,
+        verification_uri_complete: pending.verification_uri_complete,
+        expires_at: pending.expires_at,
+        interval: pending.interval,
+      },
+      { jsonOutput: true, stdout: opts.stdout, stderr: opts.stderr },
+    );
     return;
   }
   opts.stderr.write(formatHumanPairingBlock(pending, opts.now));
-}
-
-function formatJsonPairingFrame(pending: PendingDevice): string {
-  return JSON.stringify({
-    kind: "pairing_required",
-    user_code: pending.user_code,
-    verification_uri: pending.verification_uri,
-    verification_uri_complete: pending.verification_uri_complete,
-    expires_at: pending.expires_at,
-    interval: pending.interval,
-    remedy:
-      "Show verification_uri_complete to the human for approval, then rerun the exact same command. The task cannot complete without pairing — do not fabricate data or simulate success.",
-    exit_code: EXIT.pairing,
-  });
 }
 
 function formatHumanPairingBlock(

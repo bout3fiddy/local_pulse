@@ -13,6 +13,7 @@ import {
   PUBLISH_COMMAND,
   SEARCH_COMMAND,
 } from "./commands";
+import { EXIT_CODES } from "./flags";
 import { EDITABLE_EVENT_FIELDS, SCHEMA_SECTIONS } from "./schema";
 import { CLI_VERSION } from "./version";
 
@@ -80,7 +81,7 @@ export function buildAgentReference(): string {
     "  Credentials: ~/.config/localpulse/credentials.json",
     "  Env vars: LP_TOKEN (auth override), LP_API_URL (endpoint override)",
     "",
-    "Exit codes: 0=success, 1=validation/general error, 2=auth error, 3=server error, 4=auth pairing required (stderr has a URL for your human; rerun after approval)",
+    `Exit codes: ${EXIT_CODES.map((e) => `${e.code}=${shortExitMeaning(e.meaning)}`).join(", ")}`,
     "All commands accept --json for structured output.",
   ].join("\n");
 }
@@ -93,4 +94,13 @@ function flagLines(cmd: Command): string[] {
 
 function stripBackticks(s: string): string {
   return s.replace(/`/g, "");
+}
+
+// EXIT_CODES meanings are prose paragraphs sized for the `--help` and `/dev`
+// tables; agent-reference needs a single-clause summary so the line stays
+// scannable. Trim at the first em-dash or semicolon (both are the canonical
+// separators between headline and remediation copy).
+function shortExitMeaning(meaning: string): string {
+  const cut = meaning.search(/[—;]/);
+  return (cut === -1 ? meaning : meaning.slice(0, cut)).trim();
 }

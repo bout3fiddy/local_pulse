@@ -9,6 +9,7 @@ import { emitError } from "../lib/emit";
 import { getCredentialsPath, deleteCredentials, resolveToken } from "../lib/credentials";
 import { loginWithDeviceFlow } from "../lib/device-flow";
 import { loginWithToken } from "../lib/login";
+import { deletePendingDevice } from "../lib/pending-device";
 import { isLikelyCliToken } from "../lib/token";
 import { verifyCliToken } from "../lib/upload-client";
 import type { ResolvedEnv } from "../lib/config";
@@ -107,8 +108,12 @@ async function runAuthLoginDevice(apiUrl: string, jsonOutput: boolean): Promise<
 async function runAuthLogout(parsed: ReturnType<typeof parseArgv>): Promise<void> {
   const jsonOutput = hasOption(parsed, "json");
   const deleted = await deleteCredentials();
+  // Explicit logout is the operator's signal to invalidate any in-flight
+  // device-code pairing — otherwise an approved-but-unconsumed pending
+  // state could silently re-authenticate the next non-TTY command.
+  const pendingCleared = await deletePendingDevice();
   if (jsonOutput) {
-    stdout.write(`${JSON.stringify({ logged_out: deleted })}\n`);
+    stdout.write(`${JSON.stringify({ logged_out: deleted, pending_cleared: pendingCleared })}\n`);
   } else if (deleted) {
     stdout.write("Logged out. Credentials removed.\n");
   } else {

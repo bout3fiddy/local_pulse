@@ -135,8 +135,9 @@ export async function loginWithDeviceFlow(
     if (outcome.kind === "pending") {
       continue;
     }
-    // Terminal RFC 8628 errors map to CliApiError so the central
-    // error path (`classifyError` in `lib/emit.ts`) translates them sensibly.
+    // Terminal RFC 8628 errors (`denied`, `expired`) and non-RFC backend
+    // failures (`fatal`) all map to CliApiError so the central error path
+    // (`classifyError` in `lib/emit.ts`) translates them sensibly.
     throw new CliApiError(outcome.message, { httpStatus: outcome.httpStatus });
   }
 }
@@ -170,6 +171,10 @@ export type PollOutcome =
   | { kind: "pending" }
   | { kind: "slow_down" }
   | { kind: "success"; access_token: string }
+  // RFC 8628 terminal where a fresh pairing attempt is the right remedy.
+  | { kind: "denied" | "expired"; message: string; httpStatus: number }
+  // Non-RFC backend failure (admin limits, malformed response, etc.) —
+  // reissuing will not help, so callers must surface it instead.
   | { kind: "fatal"; message: string; httpStatus: number };
 
 export async function pollDeviceToken(
@@ -210,14 +215,14 @@ export async function pollDeviceToken(
       return { kind: "slow_down" };
     case DEVICE_TOKEN_ERROR.ACCESS_DENIED:
       return {
-        kind: "fatal",
+        kind: "denied",
         httpStatus: response.status,
         message:
           "Device pairing was denied. Re-run `localpulse auth login --device` to start a new pairing.",
       };
     case DEVICE_TOKEN_ERROR.EXPIRED_TOKEN:
       return {
-        kind: "fatal",
+        kind: "expired",
         httpStatus: response.status,
         message:
           "Device pairing expired. Re-run `localpulse auth login --device` to start a new pairing.",

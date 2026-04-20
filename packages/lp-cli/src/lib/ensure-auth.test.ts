@@ -150,14 +150,16 @@ describe("ensureAuthenticatedToken", () => {
     expect(text).toContain("Exit code 4");
   });
 
-  test("non-TTY + --json: emits a single pairing_required JSONL frame", async () => {
+  test("non-TTY + --json: emits a single pairing_required envelope on stdout", async () => {
     on(DEVICE_CODE_PATHS.CODE, () => jsonResponse(200, ISSUED));
+    const stdout = new StreamCollector();
     const stderr = new StreamCollector();
 
     try {
       await ensureAuthenticatedToken(PROD_ENV, parseArgv(["--json"]), {
         now,
         stdinIsTTY: false,
+        stdout: stdout.asStream(),
         stderr: stderr.asStream(),
         exit: throwOnExit,
       });
@@ -165,9 +167,17 @@ describe("ensureAuthenticatedToken", () => {
       expect(error).toBeInstanceOf(ExitCalled);
     }
 
-    const text = stderr.text().trim();
+    // Regression: help-texts.ts documents that every `--json` failure emits
+    // the envelope on stdout. stderr must stay empty so `localpulse ... --json
+    // | jq` works without a 2>&1 redirect.
+    expect(stderr.text()).toBe("");
+    const text = stdout.text().trim();
     expect(text.split("\n").length).toBe(1);
     const frame = JSON.parse(text);
+    // Regression: every `--json` error envelope carries `ok: false` +
+    // `message` per the documented contract in help-texts.ts.
+    expect(frame.ok).toBe(false);
+    expect(typeof frame.message).toBe("string");
     expect(frame).toMatchObject({
       kind: "pairing_required",
       user_code: ISSUED.user_code,
@@ -294,6 +304,45 @@ describe("ensureAuthenticatedToken", () => {
     expect(rewritten?.api_url).toBe(SITE);
   });
 
+  test("non-TTY, pending fresh, slow_down: bumps the persisted interval per RFC 8628 § 3.5", async () => {
+    // Regression: the non-TTY resume path used to treat `slow_down`
+    // identically to `authorization_pending`, reprinting the original
+    // `pending.interval` without updating it. Automated callers parsing the
+    // JSON frame's `interval` field were then told to keep retrying at the
+    // too-fast cadence, which triggers another `slow_down` on every rerun.
+    const initialInterval = 5;
+    const existingPending: PendingDevice = {
+      ...ISSUED,
+      interval: initialInterval,
+      api_url: SITE,
+      expires_at: new Date(FIXED_NOW_MS + 60_000).toISOString(),
+    };
+    await savePendingDevice(existingPending);
+
+    on(DEVICE_CODE_PATHS.TOKEN, () =>
+      jsonResponse(400, { error: DEVICE_TOKEN_ERROR.SLOW_DOWN }),
+    );
+    const stderr = new StreamCollector();
+
+    try {
+      await ensureAuthenticatedToken(PROD_ENV, parseArgv([]), {
+        now,
+        stdinIsTTY: false,
+        stderr: stderr.asStream(),
+        exit: throwOnExit,
+      });
+    } catch (error) {
+      expect(error).toBeInstanceOf(ExitCalled);
+    }
+
+    const persisted = await loadPendingDevice();
+    expect(persisted).not.toBeNull();
+    expect(persisted!.interval).toBeGreaterThan(initialInterval);
+    // pending_device.json is unchanged except for the bumped interval.
+    expect(persisted!.device_code).toBe(ISSUED.device_code);
+    expect(persisted!.user_code).toBe(ISSUED.user_code);
+  });
+
   test("non-TTY, pending fresh, poll access_denied: deletes pending, reissues, exits 4", async () => {
     const existingPending: PendingDevice = {
       ...ISSUED,
@@ -322,6 +371,50 @@ describe("ensureAuthenticatedToken", () => {
 
     const rewritten = await loadPendingDevice();
     expect(rewritten?.device_code).toBe("device-after-denial");
+  });
+
+  test("non-TTY, pending fresh, non-RFC backend failure: surfaces the message without silently reissuing", async () => {
+    // Regression: the old non-TTY path treated every fatal `pollDeviceToken`
+    // outcome as stale state and reissued a new device code, hiding
+    // non-recoverable backend errors (e.g. the admin token-limit 409) and
+    // sending automation back to `pairing_required` exit 4 in a loop that
+    // no human approval could resolve.
+    const existingPending: PendingDevice = {
+      ...ISSUED,
+      api_url: SITE,
+      expires_at: new Date(FIXED_NOW_MS + 60_000).toISOString(),
+    };
+    await savePendingDevice(existingPending);
+
+    let issuerCalls = 0;
+    on(DEVICE_CODE_PATHS.CODE, () => {
+      issuerCalls += 1;
+      return jsonResponse(200, ISSUED);
+    });
+    on(DEVICE_CODE_PATHS.TOKEN, () =>
+      jsonResponse(409, {
+        detail: "Maximum active CLI tokens reached for this user",
+      }),
+    );
+    const stderr = new StreamCollector();
+
+    let caught: unknown = null;
+    try {
+      await ensureAuthenticatedToken(PROD_ENV, parseArgv([]), {
+        now,
+        stdinIsTTY: false,
+        stderr: stderr.asStream(),
+        exit: throwOnExit,
+      });
+    } catch (error) {
+      caught = error;
+    }
+
+    // Surfaces the backend detail rather than re-entering the pairing loop.
+    expect(caught).toBeDefined();
+    expect(caught).not.toBeInstanceOf(ExitCalled);
+    expect((caught as Error).message).toContain("Maximum active CLI tokens");
+    expect(issuerCalls).toBe(0);
   });
 
   test("TTY branch: delegates to loginWithDeviceFlow, saves credentials to the normal path, returns the token", async () => {
