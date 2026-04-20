@@ -27,6 +27,7 @@ import {
   findDeviceCodeByDeviceCode,
   findPendingByUserCode,
   insertDeviceCode,
+  revertClaimedDeviceCode,
   touchPolledAt,
   type DeviceCodeRow,
 } from "../../db/queries/device-codes";
@@ -153,7 +154,30 @@ export async function approveDeviceCode(
     userId: args.userId,
   });
   if (!row) {
-    // Race lost — another approval click already won.
+    // The CAS can fail for two distinct reasons now that it also
+    // enforces `expires_at > NOW()`: (a) another approval won the race,
+    // or (b) the row crossed its TTL between the pre-read and this
+    // UPDATE. Re-fetch so the caller sees the real reason.
+    const current = await findPendingByUserCode(sql, args.userCode);
+    if (!current) {
+      // No pending row at this user_code anymore — either consumed/
+      // denied by a concurrent actor, or expired and no longer live.
+      throw new DeviceCodeError(
+        409,
+        "already_approved",
+        "Device pairing was already approved or is no longer pending.",
+      );
+    }
+    if (current.expires_at.getTime() <= Date.now()) {
+      await expireDeviceCode(sql, current.device_code);
+      throw new DeviceCodeError(
+        410,
+        "expired_token",
+        "Device pairing has expired. Re-run `localpulse auth login --device` to start a new pairing.",
+      );
+    }
+    // A pending row still exists but CAS failed anyway — treat as
+    // already-approved so the operator retries from a fresh pairing.
     throw new DeviceCodeError(
       409,
       "already_approved",
@@ -243,9 +267,25 @@ export async function pollDeviceToken(
     );
   }
   const tokenName = deviceTokenName(claimed.client_user_agent);
-  const minted = await mintToken(sql, claimed.bound_user_id, {
-    name: tokenName,
-  });
+  let minted: CreatedCliTokenResponse;
+  try {
+    minted = await mintToken(sql, claimed.bound_user_id, {
+      name: tokenName,
+    });
+  } catch (mintErr) {
+    // Compensate: the CAS already flipped the row to `consumed`, but
+    // mint failed (CliTokenAdminError from the quota check, transient
+    // DB blip, etc.). Revert the claim so the CLI's next poll can
+    // retry after the operator resolves the mint failure (e.g. revoke
+    // an old token to free a quota slot). Only rows still holding
+    // `bound_token_id IS NULL` are eligible — we never undo an
+    // already-attached success.
+    await revertClaimedDeviceCode(sql, claimed.device_code).catch(() => {
+      // Revert failure is non-fatal: the row stays consumed and the
+      // original mint error is the one we actually need to surface.
+    });
+    throw mintErr;
+  }
   // Best-effort backfill of the FK link. The token is already minted and
   // active, and the row is already `consumed` — if the follow-up UPDATE
   // fails (transient DB blip), we must NOT turn a successful mint into a

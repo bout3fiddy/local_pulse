@@ -189,3 +189,26 @@ export async function attachDeviceCodeBoundToken(
     WHERE device_code = ${deviceCode}
   `;
 }
+
+/**
+ * Compensate a failed mint after {@link claimApprovedDeviceCode} has
+ * already flipped the row to `consumed`. Only reverts rows that were
+ * claimed but not yet attached to a token (`bound_token_id IS NULL`),
+ * so a concurrent successful claim can't be undone by a late retry.
+ * Returns `true` if the revert actually hit a row.
+ */
+export async function revertClaimedDeviceCode(
+  sql: PostgresClient,
+  deviceCode: string,
+): Promise<boolean> {
+  const rows = await sql<{ device_code: string }[]>`
+    UPDATE device_codes
+    SET status = 'approved',
+        consumed_at = NULL
+    WHERE device_code = ${deviceCode}
+      AND status = 'consumed'
+      AND bound_token_id IS NULL
+    RETURNING device_code
+  `;
+  return rows.length > 0;
+}

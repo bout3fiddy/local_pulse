@@ -138,6 +138,19 @@ mock.module("../../src/db/queries/device-codes", () => ({
     if (!row) return;
     row.bound_token_id = boundTokenId;
   },
+  async revertClaimedDeviceCode(_sql: unknown, deviceCode: string) {
+    const row = deviceStore.get(deviceCode);
+    if (
+      !row ||
+      row.status !== "consumed" ||
+      row.bound_token_id !== null
+    ) {
+      return false;
+    }
+    row.status = "approved";
+    row.consumed_at = null;
+    return true;
+  },
 }));
 
 /** Regression knob — when true, the next `attachDeviceCodeBoundToken`
@@ -437,6 +450,14 @@ describe(`POST ${DEVICE_CODE_PATHS.TOKEN}`, () => {
     expect(res.status).toBe(409);
     const body = (await res.json()) as { detail: string };
     expect(body.detail).toContain("Maximum active CLI tokens");
+
+    // Compensation: the claim has been reverted so the row is back to
+    // `approved` — the CLI's next poll (after the operator frees a
+    // quota slot) can retry without burning the one-shot grant.
+    const stored = deviceStore.get(issued.device_code)!;
+    expect(stored.status).toBe("approved");
+    expect(stored.consumed_at).toBeNull();
+    expect(stored.bound_token_id).toBeNull();
   });
 
   test("concurrent polls on an approved row mint exactly one token (claim-before-mint)", async () => {
