@@ -81,10 +81,16 @@ export function DeviceApprovalCard() {
   //     Approved" header showing and hide the code pill + Approve button;
   //     a lingering `{ kind: "error" }` would pin a stale error message
   //     onto the new pairing. Forcing `idle` clears both.
+  //   - `modalView`: if the operator opened the sign-in panel but
+  //     dismissed the modal before completing auth, `modalView` stays
+  //     `"sign-in"`. Without this reset, the next landing renders the
+  //     AuthPanel immediately and the operator never sees the new code
+  //     to eyeball against their CLI terminal.
   createEffect(() => {
     if (userCode() !== null) {
       setManuallyClosed(false);
       setState({ kind: "idle" });
+      setModalView("approval");
     }
   });
 

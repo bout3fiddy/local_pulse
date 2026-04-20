@@ -204,6 +204,37 @@ describe('DeviceApprovalCard', () => {
     );
   });
 
+  test('a new ?user_code landing clears a stale sign-in modal view', async () => {
+    // Regression (Cursor Bugbot Medium): the reset-on-new-code effect
+    // reset `manuallyClosed` + `state` but not `modalView`. An
+    // unauthenticated operator could click "Sign in to authorize",
+    // dismiss the modal before completing Hanko auth (so
+    // `modalView === "sign-in"`), then land on a new `?user_code=…` —
+    // the modal re-opened straight into the AuthPanel instead of
+    // showing the verification code pill the operator needs to compare
+    // against their CLI terminal.
+    const { history } = renderAt('/dev?user_code=ABCD2345');
+
+    // Click the "Sign in to authorize" CTA so modalView transitions to
+    // "sign-in" and the AuthPanel renders.
+    fireEvent.click(screen.getByTestId('device-approval-signin'));
+    expect(screen.getByTestId('auth-panel-stub')).toBeTruthy();
+
+    // Arrive on a new pairing code in the same session.
+    history.set({ value: '/dev?user_code=WXYZ6789' });
+
+    // The AuthPanel must unmount; the new code pill must render so the
+    // operator can eyeball it against their CLI output. The sign-in
+    // CTA is still available for re-entering the sign-in flow.
+    await waitFor(() =>
+      expect(screen.queryByTestId('auth-panel-stub')).toBeNull(),
+    );
+    expect(screen.getByTestId('device-approval-user-code').textContent).toBe(
+      'WXYZ - 6789',
+    );
+    expect(screen.getByTestId('device-approval-signin')).toBeTruthy();
+  });
+
   test('approval URL constant matches the api-contracts wire path', () => {
     // Structural pin — if DEVICE_CODE_PATHS.APPROVE drifts, callers update
     // automatically; this test documents the wire constant the SPA relies on.
