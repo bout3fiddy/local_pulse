@@ -101,7 +101,10 @@ mock.module("../../src/db/queries/device-codes", () => ({
   },
   async approvePendingDeviceCode(_sql: unknown, args: any) {
     const row = Array.from(deviceStore.values()).find(
-      (r) => r.user_code === args.userCode && r.status === "pending",
+      (r) =>
+        r.user_code === args.userCode &&
+        r.status === "pending" &&
+        r.expires_at.getTime() > Date.now(),
     );
     if (!row) return null;
     row.status = "approved";
@@ -111,7 +114,13 @@ mock.module("../../src/db/queries/device-codes", () => ({
   },
   async claimApprovedDeviceCode(_sql: unknown, deviceCode: string) {
     const row = deviceStore.get(deviceCode);
-    if (!row || row.status !== "approved") return null;
+    if (
+      !row ||
+      row.status !== "approved" ||
+      row.expires_at.getTime() <= Date.now()
+    ) {
+      return null;
+    }
     row.status = "consumed";
     row.consumed_at = new Date();
     return { ...row };

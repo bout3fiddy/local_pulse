@@ -123,7 +123,11 @@ export interface ApproveDeviceCodeArgs {
 
 /**
  * Bind a pending grant to a user and flip status to `approved`. Returns
- * the updated row, or `null` if no pending grant matched.
+ * the updated row, or `null` if no pending grant matched — either the
+ * user_code was unknown, already approved, or the TTL elapsed between
+ * the pre-read in {@link approveDeviceCode} and this UPDATE. The
+ * `expires_at > NOW()` predicate keeps the freshness check atomic with
+ * the CAS so an approval can't slip past the 10-minute window.
  */
 export async function approvePendingDeviceCode(
   sql: PostgresClient,
@@ -136,6 +140,7 @@ export async function approvePendingDeviceCode(
         approved_at = NOW()
     WHERE user_code = ${args.userCode}
       AND status = 'pending'
+      AND expires_at > NOW()
     RETURNING *
   `;
   return rows[0] ?? null;
@@ -145,9 +150,11 @@ export async function approvePendingDeviceCode(
  * Atomic compare-and-swap that transitions `approved` → `consumed` in a
  * single statement. Returns the claimed row, or `null` when the status
  * was no longer `approved` (another poll already won the race, the row
- * was denied, etc.). Run this **before** minting the CLI token so that
- * two concurrent polls cannot both produce a real `lp_cli_*` token from
- * the same grant. `bound_token_id` is attached separately via
+ * was denied, etc.) or when the row crossed its TTL between the caller's
+ * pre-read and this UPDATE. Run this **before** minting the CLI token
+ * so that two concurrent polls cannot both produce a real `lp_cli_*`
+ * token from the same grant, and so an expired grant cannot slip past
+ * the 10-minute window. `bound_token_id` is attached separately via
  * {@link attachDeviceCodeBoundToken} once minting succeeds.
  */
 export async function claimApprovedDeviceCode(
@@ -160,6 +167,7 @@ export async function claimApprovedDeviceCode(
         consumed_at = NOW()
     WHERE device_code = ${deviceCode}
       AND status = 'approved'
+      AND expires_at > NOW()
     RETURNING *
   `;
   return rows[0] ?? null;
