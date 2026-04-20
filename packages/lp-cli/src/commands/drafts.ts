@@ -307,10 +307,7 @@ async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: Resolv
         reportDraftNotFound(draftId, { jsonOutput });
         return;
       }
-      const message =
-        err.httpStatus === 403
-          ? `Not authorised to delete this draft (status ${err.httpStatus}).`
-          : `Delete failed (status ${err.httpStatus}): ${err.message}`;
+      const message = `Delete failed (status ${err.httpStatus}): ${err.message}`;
       if (jsonOutput) {
         stdout.write(
           `${JSON.stringify({ ok: false, draft_id: draftId, status: err.httpStatus, error: message })}\n`,
