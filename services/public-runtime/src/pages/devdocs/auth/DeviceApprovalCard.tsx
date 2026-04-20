@@ -23,7 +23,7 @@
  * SPA never touches the token.
  */
 
-import { createMemo, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { useSearchParams } from "@solidjs/router";
 
 import {
@@ -64,18 +64,24 @@ export function DeviceApprovalCard() {
   const [modalView, setModalView] = createSignal<ModalView>("approval");
   const [manuallyClosed, setManuallyClosed] = createSignal(false);
 
-  // Auto-swap back to the approval view the moment Hanko fires SIGNED_IN.
-  // `SIGNED_IN` is only set once per session, so this fires cleanly after
-  // a completed passkey sign-in without bouncing back on re-renders.
-  createMemo(() => {
+  // Swap back to the approval view after Hanko completes sign-in so the
+  // operator lands directly on the Approve button without having to
+  // re-open anything.
+  createEffect(() => {
     if (authEvent() === "SIGNED_IN") {
       setModalView("approval");
     }
   });
 
-  // Modal is open whenever there's a live pairing in the URL (or we just
-  // finished approving one), unless the operator explicitly dismissed
-  // the confirmation via the overlay close.
+  // A fresh `?user_code=...` means a new pairing attempt — clear the
+  // dismissed flag so a second landing after a previous close re-opens
+  // the modal.
+  createEffect(() => {
+    if (userCode() !== null) {
+      setManuallyClosed(false);
+    }
+  });
+
   const open = createMemo<boolean>(() => {
     if (manuallyClosed()) return false;
     return userCode() !== null || state().kind === "approved";
@@ -91,8 +97,6 @@ export function DeviceApprovalCard() {
   const onOpenChange = (next: boolean) => {
     if (!next) {
       setManuallyClosed(true);
-      // Clear the URL param on close so the modal doesn't re-open from
-      // the same landing URL on refresh.
       setSearchParams({ user_code: undefined }, { replace: true });
     }
   };
@@ -105,8 +109,9 @@ export function DeviceApprovalCard() {
     try {
       await approveDeviceCode(code, accessToken);
       setState({ kind: "approved" });
-      // Clear the query param so a page refresh doesn't re-prompt. The
-      // `open` memo keeps the modal visible via the approved state.
+      // Drop the query param so a refresh doesn't re-prompt; the
+      // approved state keeps the modal mounted so the user still sees
+      // the confirmation.
       setSearchParams({ user_code: undefined }, { replace: true });
     } catch (err) {
       setState({
@@ -224,18 +229,14 @@ function ApprovalBody(props: ApprovalBodyProps) {
 }
 
 /**
- * Render the 8-char user_code as a single wide-tracked mono pill. Calmer
- * than a segmented-slot treatment — the code is meant to be eyeballed
- * against the CLI's printout, not typed, so we don't need per-character
- * affordances.
+ * The code is meant to be eyeballed against the CLI's printout rather
+ * than typed, so we use a single wide-tracked mono pill instead of
+ * per-character slot boxes.
  */
 function FlatCode(props: { value: string }) {
-  const display = createMemo(() => {
-    // Render with visible spacing around the dash so the two halves read
-    // distinctly without needing separate slot boxes.
-    const formatted = formatUserCodeForDisplay(props.value);
-    return formatted.replace("-", " - ");
-  });
+  const display = createMemo(() =>
+    formatUserCodeForDisplay(props.value).replace("-", " - "),
+  );
   return (
     <div
       class="device-approval-modal__code-flat"

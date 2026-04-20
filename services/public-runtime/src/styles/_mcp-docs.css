@@ -492,6 +492,11 @@
     gap: 0.5rem;
   }
 
+  /* Small spacer after the copy icon on the "Copy Reference" CTA. */
+  .mcp-copy-reference-icon {
+    margin-right: 4px;
+  }
+
   /* Borderless rows — separation is carried by the flex gap above and
    * the line-height rhythm inside each card. The token list is dense
    * enough that a per-row border reads as visual noise. */
