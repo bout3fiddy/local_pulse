@@ -1,6 +1,12 @@
 import { render, screen } from '@solidjs/testing-library';
 import { describe, expect, it, vi } from 'vitest';
-import { asYamlList, inlineCodeFromTicks, CodeSnippet } from './DevDocsPrimitives';
+import {
+  asYamlList,
+  inlineCodeFromTicks,
+  CodeSnippet,
+  TokenSetupContent,
+} from './DevDocsPrimitives';
+import type { CliTokenRecord } from '@/lib/api/mcp';
 import { McpDocSections } from './mcp/McpDocSections';
 import type { McpDeploymentInfo } from './mcp/mcpDeploymentTypes';
 import type { NavSectionId } from '@/content/devdocs/types';
@@ -116,6 +122,73 @@ describe('CodeSnippet', () => {
     const snippet = container.querySelector('.mcp-code');
     expect(snippet).toBeTruthy();
     expect(snippet!.className).toContain('w-full');
+  });
+});
+
+describe('TokenSetupContent — new-token fallback', () => {
+  // Regression (Codex P1): the freshly-minted plaintext was rendered
+  // only inside the matching token-list row. If `listCliTokens` failed
+  // after `createCliToken` succeeded, `tokens()` was empty and the
+  // secret — which the backend only returns once — was permanently
+  // stranded. The standalone fallback panel must render the secret
+  // whenever it isn't reachable via a row.
+  const buildProps = (opts: {
+    newToken: string | null;
+    tokens: CliTokenRecord[];
+  }) => ({
+    isAuthenticated: () => true,
+    loading: () => false,
+    createToken: async () => {},
+    newToken: () => opts.newToken,
+    tokens: () => opts.tokens,
+    error: () => null,
+    revokeToken: async () => {},
+    revokingTokenId: () => null,
+    formatTokenExpiry: () => 'just now',
+    runWithoutScrollJump: (fn: () => void) => fn(),
+  });
+
+  const buildToken = (prefix: string): CliTokenRecord => ({
+    id: `tok_${prefix}`,
+    name: 'alpha',
+    scopes: ['publish'],
+    token_prefix: prefix,
+    created_at: '2026-04-20T00:00:00Z',
+    expires_at: '2027-04-20T00:00:00Z',
+    last_used_at: null,
+  });
+
+  it('renders the standalone fallback when tokens() is empty (list refetch failed)', () => {
+    const props = buildProps({
+      newToken: 'lp_cli_abcd1234_secretblobxxxxxxxxxxxxxx',
+      tokens: [],
+    });
+    render(() => <TokenSetupContent {...props} />);
+
+    const fallback = screen.getByTestId('cli-token-new-fallback');
+    expect(fallback).toBeInTheDocument();
+    expect(fallback.textContent).toContain(
+      'lp_cli_abcd1234_secretblobxxxxxxxxxxxxxx',
+    );
+    expect(
+      screen.getByRole('button', { name: /copy cli token/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('suppresses the fallback when the new token is already visible in a row', () => {
+    const props = buildProps({
+      newToken: 'lp_cli_abcd1234_secretblobxxxxxxxxxxxxxx',
+      tokens: [buildToken('lp_cli_abcd1234')],
+    });
+    render(() => <TokenSetupContent {...props} />);
+
+    expect(screen.queryByTestId('cli-token-new-fallback')).toBeNull();
+  });
+
+  it('renders nothing token-related when newToken is null', () => {
+    const props = buildProps({ newToken: null, tokens: [] });
+    render(() => <TokenSetupContent {...props} />);
+    expect(screen.queryByTestId('cli-token-new-fallback')).toBeNull();
   });
 });
 

@@ -62,7 +62,7 @@ const DEFAULT_AUTH_BYPASS_USER_EMAIL = "local-dev@example.com";
 const DEFAULT_AUTH_BYPASS_USER_ID = "00000000-0000-0000-0000-000000000000";
 const DEFAULT_AUTH_BYPASS_TOKEN = "local-auth-bypass-token";
 const DEFAULT_CLI_TOKEN_TTL_DAYS = 30;
-const DEFAULT_CLI_MAX_ACTIVE_TOKENS_PER_USER = 1;
+const DEFAULT_CLI_MAX_ACTIVE_TOKENS_PER_USER = 10;
 const DEFAULT_CLI_WRITE_SCOPE = "write";
 
 // ---------------------------------------------------------------------------

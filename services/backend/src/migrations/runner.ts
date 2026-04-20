@@ -155,7 +155,7 @@ async function applyOne(
   migration: MigrationFile,
   appliedBy: string,
 ): Promise<void> {
-  await sql.begin(async (tx) => {
+  const runStatements = async (tx: PostgresClient): Promise<void> => {
     if (hasExecutableSql(migration.sql)) {
       for (const statement of splitSqlStatements(migration.sql)) {
         await tx.unsafe(statement);
@@ -165,7 +165,39 @@ async function applyOne(
       INSERT INTO ${tx(MIGRATION_TABLE_FQN)} (filename, checksum, applied_by)
       VALUES (${migration.filename}, ${migration.checksum}, ${appliedBy})
     `;
-  });
+  };
+
+  // We run migrations on either the main pool OR a reserved connection
+  // held for the session-scoped advisory lock in `runStartupMigrations`.
+  // postgres-js 3.x attaches `.begin()` only to the top-level pool — the
+  // inner `Sql(handler)` returned by `reserve()` doesn't expose it.
+  //
+  //   - Pool: use `.begin(fn)` so the driver pins a single connection for
+  //     the transaction. Raw `unsafe("BEGIN")` on a pool can dispatch
+  //     BEGIN/DDL/COMMIT across different connections, silently breaking
+  //     per-migration atomicity.
+  //   - Reserved: `.begin` doesn't exist, but the caller already pinned
+  //     the physical connection via `reserve()`, so explicit
+  //     BEGIN/COMMIT/ROLLBACK through `unsafe()` is atomic.
+  const begin = (sql as unknown as {
+    begin?: <T>(fn: (tx: PostgresClient) => Promise<T>) => Promise<T>;
+  }).begin;
+  if (typeof begin === "function") {
+    await begin.call(sql, runStatements);
+    return;
+  }
+
+  await sql.unsafe("BEGIN");
+  try {
+    await runStatements(sql);
+    await sql.unsafe("COMMIT");
+  } catch (err) {
+    await sql.unsafe("ROLLBACK").catch(() => {
+      // Rollback failure is non-fatal — the original error is what we
+      // need to surface up the stack.
+    });
+    throw err;
+  }
 }
 
 export interface RunMigrationsOptions {

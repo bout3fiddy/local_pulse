@@ -23,6 +23,7 @@ import {
   type NavSectionId,
   type QuadrantId,
 } from "@/content/devdocs/types";
+import { CopyIcon } from "@/components/icons";
 import type { CliTokenRecord } from "@/lib/api/mcp";
 import { copyMcpText } from "./mcp/copyMcpText";
 
@@ -137,13 +138,6 @@ type TokenSetupContentProps = {
   isAuthenticated: Accessor<boolean>;
   loading: Accessor<boolean>;
   createToken: () => Promise<void>;
-  showSecretToken: Accessor<boolean>;
-  setShowSecretToken: (
-    setter: boolean | ((prev: boolean) => boolean),
-  ) => boolean;
-  canRevealFullSecret: Accessor<boolean>;
-  visibleTokenValue: Accessor<string>;
-  tokenEnvExample: Accessor<string>;
   newToken: Accessor<string | null>;
   tokens: Accessor<CliTokenRecord[]>;
   error: Accessor<string | null>;
@@ -153,7 +147,30 @@ type TokenSetupContentProps = {
   runWithoutScrollJump: (action: () => void) => void;
 };
 
-export const TokenSetupContent = (props: TokenSetupContentProps) => (
+export const TokenSetupContent = (props: TokenSetupContentProps) => {
+  // When `createCliToken` succeeds but the follow-up `listCliTokens`
+  // call fails (network hiccup, quota query error, etc.), `tokens()`
+  // stays empty/stale — the inline row that normally carries the
+  // freshly-minted plaintext never renders, and the backend won't
+  // return the secret a second time. Mirror the plaintext into a
+  // standalone fallback panel whenever the secret isn't already
+  // reachable via a matching row so the operator can still copy it.
+  const newTokenInList = createMemo(() => {
+    const secret = props.newToken();
+    if (!secret) return false;
+    return props
+      .tokens()
+      .some((t) => secret.startsWith(`${t.token_prefix}_`));
+  });
+  const copyNewTokenSecret = () => {
+    const secret = props.newToken();
+    if (!secret) return;
+    props.runWithoutScrollJump(() => {
+      void copyMcpText(secret, "CLI token copied.");
+    });
+  };
+
+  return (
   <Show
     when={props.isAuthenticated()}
     fallback={
@@ -185,77 +202,114 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
         </div>
       </section>
 
-      <section class="mcp-token-surface space-y-3">
-        <p class="mcp-token-body-text">
-          Token secrets are only shown at creation time. Copy immediately.
-        </p>
-        <div class="flex items-center justify-between gap-2">
-          <h4 class="mcp-token-label">Your CLI token</h4>
-          <button
-            type="button"
-            disabled={!props.canRevealFullSecret()}
-            onClick={() =>
-              props.runWithoutScrollJump(() =>
-                props.setShowSecretToken((current) => !current),
-              )
-            }
-            class="mcp-token-small-btn"
-          >
-            {props.showSecretToken() ? "Hide" : "Show"}
-          </button>
-        </div>
-        <CodeSnippet
-          code={props.visibleTokenValue()}
-          label="Your CLI token"
-          lang="text"
-          copyable={props.showSecretToken() && props.canRevealFullSecret()}
-          runWithoutScrollJump={props.runWithoutScrollJump}
-        />
-        <Show when={!props.canRevealFullSecret()}>
-          <p class="text-sm text-muted-foreground">
-            Full secret is unavailable here. Create a new token to reveal and
-            copy it.
-          </p>
-        </Show>
-      </section>
-
-      <div class="mcp-stack" style="gap: 8px;">
-        <span class="mcp-token-label">Environment variables</span>
-        <CodeSnippet
-          code={props.tokenEnvExample()}
-          label="Export CLI environment variables"
-          lang="bash"
-          runWithoutScrollJump={props.runWithoutScrollJump}
-        />
-      </div>
-
-      <Show when={props.newToken()}>
-        <p class="mcp-token-body-text">
-          New token generated. Save it now; plaintext is only shown once.
-        </p>
+      <Show when={props.newToken() && !newTokenInList()}>
+        <section class="mcp-token-row" data-testid="cli-token-new-fallback">
+          <div class="mcp-token-row__main">
+            <div class="mcp-token-row__name">New CLI token</div>
+            <div class="mcp-token-row__secret-line">
+              <button
+                type="button"
+                class="mcp-token-row__copy"
+                aria-label="Copy CLI token"
+                title="Copy CLI token"
+                onClick={copyNewTokenSecret}
+              >
+                <CopyIcon size={14} />
+              </button>
+              <code class="mcp-token-row__secret">{props.newToken()}</code>
+            </div>
+            <p class="mcp-token-row__notice">
+              Token secret shown once — copy it now. Reload the page once
+              you have it stored; the list metadata will refresh.
+            </p>
+          </div>
+        </section>
       </Show>
 
       <Show when={props.tokens().length > 0}>
         <section class="space-y-3">
-          <div class="grid gap-3">
+          <header class="mcp-token-list-header">
+            <h3 class="mcp-token-list-title">Active tokens</h3>
+            <span class="mcp-token-list-count">
+              {props.tokens().length} active
+            </span>
+          </header>
+          <ul class="mcp-token-list">
             <For each={props.tokens()}>
-              {(token) => (
-                <div class="mcp-token-meta-card">
-                  <div class="mcp-token-meta-content">
-                    <dl class="mcp-token-meta-list">
-                      <div class="mcp-token-meta-row">
-                        <dt>Created</dt>
-                        <dd>{token.token_prefix}</dd>
+              {(token) => {
+                // A row carries plaintext only when that token was just
+                // minted in this dialog session — otherwise `newToken()`
+                // is null or belongs to a different prefix.
+                const plaintextForRow = createMemo(() => {
+                  const secret = props.newToken();
+                  if (!secret) return null;
+                  if (!secret.startsWith(`${token.token_prefix}_`)) return null;
+                  return secret;
+                });
+                const handleCopySecret = () => {
+                  const secret = plaintextForRow();
+                  if (!secret) return;
+                  props.runWithoutScrollJump(() => {
+                    void copyMcpText(secret, "CLI token copied.");
+                  });
+                };
+                return (
+                  <li class="mcp-token-row">
+                    <div class="mcp-token-row__main">
+                      <div class="mcp-token-row__name" title={token.name}>
+                        {token.name}
                       </div>
-                      <div class="mcp-token-meta-row">
-                        <dt>Expires</dt>
-                        <dd>{props.formatTokenExpiry(token.expires_at)}</dd>
+                      <div class="mcp-token-row__secret-line">
+                        <Show
+                          when={plaintextForRow()}
+                          fallback={
+                            <span class="mcp-token-row__prefix">
+                              {token.token_prefix}
+                            </span>
+                          }
+                        >
+                          {(secret) => (
+                            <>
+                              <button
+                                type="button"
+                                class="mcp-token-row__copy"
+                                aria-label="Copy CLI token"
+                                title="Copy CLI token"
+                                onClick={handleCopySecret}
+                              >
+                                <CopyIcon size={14} />
+                              </button>
+                              <code class="mcp-token-row__secret">
+                                {secret()}
+                              </code>
+                            </>
+                          )}
+                        </Show>
                       </div>
-                      <div class="mcp-token-meta-row">
-                        <dt>Status</dt>
-                        <dd class="mcp-token-status-active">Active</dd>
-                      </div>
-                    </dl>
+                      <Show when={plaintextForRow()}>
+                        <p class="mcp-token-row__notice">
+                          Token secret shown once — copy it now.
+                        </p>
+                      </Show>
+                      <dl class="mcp-token-row__meta">
+                        <div class="mcp-token-row__meta-item">
+                          <dt>Created</dt>
+                          <dd>{props.formatTokenExpiry(token.created_at)}</dd>
+                        </div>
+                        <div class="mcp-token-row__meta-item">
+                          <dt>Expires</dt>
+                          <dd>{props.formatTokenExpiry(token.expires_at)}</dd>
+                        </div>
+                        <div class="mcp-token-row__meta-item">
+                          <dt>Last used</dt>
+                          <dd>
+                            {token.last_used_at
+                              ? props.formatTokenExpiry(token.last_used_at)
+                              : "Never"}
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
                     <button
                       type="button"
                       disabled={
@@ -271,13 +325,13 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
                     >
                       {props.revokingTokenId() === token.id
                         ? "Revoking\u2026"
-                        : "Revoke Token"}
+                        : "Revoke"}
                     </button>
-                  </div>
-                </div>
-              )}
+                  </li>
+                );
+              }}
             </For>
-          </div>
+          </ul>
         </section>
       </Show>
 
@@ -286,7 +340,8 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
       </Show>
     </div>
   </Show>
-);
+  );
+};
 
 // ---------------------------------------------------------------------------
 // ResponseBlock — labeled code block for illustrative output (MCP tool

@@ -1,57 +1,87 @@
-/* Device-pairing approval card on /dev?user_code=…
+/* Device-pairing approval modal on /dev?user_code=…
  *
- * Rendered by `pages/devdocs/auth/DeviceApprovalCard.tsx`. Lives at the
- * top of the DevDocs page when an operator lands from the CLI's
- * `localpulse auth login --device` prompt. */
+ * Rendered by `pages/devdocs/auth/DeviceApprovalCard.tsx` inside the
+ * canonical `ModalShell`. Variant C — a single wide-tracked mono pill
+ * for the user_code (the operator eyeballs it against their terminal,
+ * they don't type it), with a centered primary button that hugs its
+ * content rather than stretching edge-to-edge.
+ */
 
-.device-approval-card {
-  margin: 0 0 var(--space-4) 0;
-  padding: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-secondary);
+.device-approval-modal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  padding: var(--space-xl);
+  text-align: center;
 }
 
-.device-approval-card__header {
-  margin-bottom: var(--space-3);
+.device-approval-modal__signin-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  padding: var(--space-lg);
+  text-align: left;
 }
 
-.device-approval-card__title {
+.device-approval-modal__header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.device-approval-modal__title {
   margin: 0;
   font-size: var(--text-lg);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-hero-bg);
 }
 
-.device-approval-card__subtitle {
-  margin: var(--space-1) 0 0 0;
-  color: var(--color-fg-tertiary);
+.device-approval-modal__subtitle {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-fg-muted);
 }
 
-.device-approval-card__user-code {
-  font-family: var(--font-mono);
-  font-size: var(--text-2xl);
-  letter-spacing: 0.1em;
-  padding: var(--space-3);
-  background: var(--color-bg-primary);
+/* Flat mono pill displaying `ABCD - EFGH`.
+ * Calm, scannable, matches the way the CLI prints the code. */
+.device-approval-modal__code-flat {
+  margin: var(--space-sm) 0;
+  padding: var(--space-lg) var(--space-md);
+  background: var(--color-action-primary-04);
   border-radius: var(--radius-md);
-  text-align: center;
-  margin-bottom: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: 30px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.18em;
+  color: var(--color-hero-bg);
+  line-height: var(--line-height-none);
 }
 
-.device-approval-card__signin {
-  margin: 0 0 var(--space-2) 0;
-}
-
-.device-approval-card__row {
+/* Action area — centered, button hugs its content.
+ * The primary CTA uses the existing `.mcp-token-cta` class (defined in
+ * `src/styles/_mcp-docs.css`) so the "Approve pairing" button matches
+ * the "CLI Token Setup" CTA elsewhere on /dev. */
+.device-approval-modal__actions {
   display: flex;
-  gap: var(--space-2);
+  flex-direction: column;
+  gap: var(--space-sm);
   align-items: center;
 }
 
-.device-approval-card__success {
-  margin: 0;
-  color: var(--color-action-primary);
+.device-approval-modal__error {
+  font-size: var(--text-sm);
+  color: var(--color-error);
 }
 
-.device-approval-card__error {
-  color: var(--color-error);
+/* Narrow viewports — smaller code type, same proportions otherwise. */
+@media (max-width: 480px) {
+  .device-approval-modal {
+    padding: var(--space-lg);
+  }
+
+  .device-approval-modal__code-flat {
+    font-size: 22px;
+    letter-spacing: 0.15em;
+    padding: var(--space-md) var(--space-sm);
+  }
 }
