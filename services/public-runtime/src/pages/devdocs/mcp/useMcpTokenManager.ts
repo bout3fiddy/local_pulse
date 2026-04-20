@@ -12,7 +12,7 @@ import {
   createSignal,
   type Accessor,
 } from "solid-js";
-import type { AuthSession } from "@localpulse/api-contracts";
+import type { AuthSession, AuthUser } from "@localpulse/api-contracts";
 import {
   createCliToken,
   listCliTokens,
@@ -26,6 +26,7 @@ import { showErrorWithFallback } from "@/lib/toast/showErrorWithFallback";
 type UseMcpTokenManagerOptions = {
   isAuthenticated: Accessor<boolean>;
   session: Accessor<AuthSession | null>;
+  user: Accessor<AuthUser | null>;
 };
 
 type UseMcpTokenManagerResult = {
@@ -153,6 +154,21 @@ export const useCliTokenManager = (
 
   createEffect(() => {
     void loadTokens();
+  });
+
+  // Clear the just-minted plaintext and any cached token metadata when
+  // the signed-in identity changes (sign-out, or sign-in-as-a-different-
+  // user on a shared browser tab). Otherwise `newToken` — and the
+  // fallback panel that renders it — can survive into a different
+  // user's session, exposing user A's secret to user B.
+  let lastUserId: string | null | undefined;
+  createEffect(() => {
+    const currentUserId = options.user()?.id ?? null;
+    if (lastUserId !== undefined && lastUserId !== currentUserId) {
+      setNewToken(null);
+      setTokens([]);
+    }
+    lastUserId = currentUserId;
   });
 
   const formatTokenExpiry = (expiresAt: string | null): string => {

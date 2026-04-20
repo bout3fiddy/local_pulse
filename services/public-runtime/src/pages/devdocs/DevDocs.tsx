@@ -86,7 +86,7 @@ export const resolveMcpDeployment = (
 
 function DevDocs() {
   usePageTitle(() => 'Developers');
-  const { session, isAuthenticated } = useAuth();
+  const { session, isAuthenticated, user } = useAuth();
   const [tokenDialogOpen, setTokenDialogOpen] = createSignal(false);
   const [activeTab, setActiveTab] = createSignal<DevDocsTab>("mcp");
   const [activeSection, setActiveSection] = createSignal<NavSectionId>(
@@ -151,6 +151,7 @@ function DevDocs() {
   } = useCliTokenManager({
     isAuthenticated,
     session,
+    user,
   });
 
   const envExample = createMemo(
