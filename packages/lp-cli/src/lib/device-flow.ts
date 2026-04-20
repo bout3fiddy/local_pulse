@@ -92,7 +92,7 @@ export async function loginWithDeviceFlow(
   const now = opts.now ?? DEFAULT_NOW;
   const persist = opts.saveCredentials ?? defaultSaveCredentials;
 
-  const issued = await postDeviceCode(apiUrl);
+  const issued = await issueDeviceCode(apiUrl);
   opts.onCodeIssued(issued);
 
   const deadline = now() + issued.expires_in * 1000;
@@ -113,7 +113,7 @@ export async function loginWithDeviceFlow(
     const remainingMs = deadline - now();
     await sleep(Math.min(intervalSeconds * 1000, remainingMs));
 
-    const outcome = await postDeviceToken(apiUrl, issued.device_code);
+    const outcome = await pollDeviceToken(apiUrl, issued.device_code);
     if (outcome.kind === "success") {
       const credentialsPath = await persist({
         api_url: apiUrl,
@@ -141,7 +141,7 @@ export async function loginWithDeviceFlow(
   }
 }
 
-async function postDeviceCode(apiUrl: string): Promise<DeviceCodeResponse> {
+export async function issueDeviceCode(apiUrl: string): Promise<DeviceCodeResponse> {
   const response = await fetch(buildApiUrl(apiUrl, DEVICE_CODE_PATHS.CODE), {
     method: "POST",
     headers: {
@@ -166,21 +166,16 @@ async function postDeviceCode(apiUrl: string): Promise<DeviceCodeResponse> {
   return parsed.data;
 }
 
-type PollOutcome =
+export type PollOutcome =
   | { kind: "pending" }
   | { kind: "slow_down" }
   | { kind: "success"; access_token: string }
   | { kind: "fatal"; message: string; httpStatus: number };
 
-async function postDeviceToken(
+export async function pollDeviceToken(
   apiUrl: string,
   deviceCode: string,
-): Promise<
-  | { kind: "pending" }
-  | { kind: "slow_down" }
-  | { kind: "success"; access_token: string }
-  | (PollOutcome & { kind: "fatal" })
-> {
+): Promise<PollOutcome> {
   const response = await fetch(buildApiUrl(apiUrl, DEVICE_CODE_PATHS.TOKEN), {
     method: "POST",
     headers: {
