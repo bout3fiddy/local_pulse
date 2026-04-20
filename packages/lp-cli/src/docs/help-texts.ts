@@ -30,6 +30,12 @@ Environment:
   LP_TOKEN    Override stored auth token
   LP_API_URL  Override API base URL (highest priority)
 
+Behavior:
+  Non-interactive invocations without credentials auto-initiate a
+  device-code pairing and exit 4; forward the printed URL to a human,
+  wait for approval, rerun. Interactive terminals get the existing
+  blocking pairing prompt. See \`localpulse auth --help\`.
+
 Quick start:
   localpulse auth login --token <token>
   localpulse search "amsterdam"
@@ -52,6 +58,13 @@ Commands:
   login    Authenticate with a Local Pulse CLI token
   logout   Remove stored credentials
   status   Check authentication status and verify token
+
+Non-interactive invocations (pipes, subagents, CI): any authed command
+auto-initiates a device-code pairing on first call if no credentials are
+found. The CLI prints the verification URL on stderr and exits with
+code 4. Forward the URL to a human for approval, then rerun the exact
+same command — the CLI resumes from the pending pairing automatically.
+No explicit \`auth login\` step is required on this path.
 
 Examples:
   localpulse auth login --token lp_cli_...

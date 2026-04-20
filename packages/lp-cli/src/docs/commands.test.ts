@@ -143,8 +143,10 @@ describe("exit codes", () => {
     // 1 = general/validation
     // 2 = auth (401/403 or Error.message.includes("token"))
     // 3 = server (5xx)
+    // 4 = pairing required (non-TTY, no credentials) — set by
+    //     ensureAuthenticatedToken before any command runs.
     const codes = EXIT_CODES.map((e) => e.code).sort();
-    expect(codes).toEqual(["0", "1", "2", "3"]);
+    expect(codes).toEqual(["0", "1", "2", "3", "4"]);
   });
 });
 

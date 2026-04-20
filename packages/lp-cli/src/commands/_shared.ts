@@ -1,7 +1,7 @@
 import { stdout } from "node:process";
 
 import { hasOption, type parseArgv } from "../lib/argv";
-import { requireTokenForEnv } from "../lib/auth";
+import { ensureAuthenticatedToken } from "../lib/ensure-auth";
 import { auditEventDraftData, formatAuditFindings, type AuditFinding } from "../lib/event-draft-audit";
 import { readEventDraftDataFile, validateEventDraftData, type EventDraftData } from "@localpulse/api-contracts";
 import {
@@ -175,7 +175,7 @@ export async function runCreateAndUpload(
     return null;
   }
 
-  const token = await requireTokenForEnv(env);
+  const token = await ensureAuthenticatedToken(env, parsed);
 
   let findings: AuditFinding[] = [];
   if (!force) {

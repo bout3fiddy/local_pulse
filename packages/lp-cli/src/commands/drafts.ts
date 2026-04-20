@@ -2,7 +2,7 @@ import { stdout } from "node:process";
 
 import { CHARTER_MD, CHARTER_SECTIONS, extractCharterSection } from "../docs/charter-text";
 import { hasOption, readStringArrayOption, readStringOption, type parseArgv } from "../lib/argv";
-import { requireTokenForEnv } from "../lib/auth";
+import { ensureAuthenticatedToken } from "../lib/ensure-auth";
 import { toFrontendBaseUrl } from "../lib/api-url";
 import { fetchDraft, fetchDrafts, patchDraft } from "../lib/cli-read-client";
 import { DRAFT_STATUSES } from "../lib/cli-read-types";
@@ -128,7 +128,7 @@ async function runDraftsList(parsed: ReturnType<typeof parseArgv>, env: Resolved
   }
 
   const apiUrl = env.api_url;
-  const token = await requireTokenForEnv(env);
+  const token = await ensureAuthenticatedToken(env, parsed);
   const drafts = await fetchDrafts(apiUrl, token, statusFilter as DraftStatus | undefined);
   const counts = countByStatus(drafts);
 
@@ -296,7 +296,7 @@ async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: Resolv
 
   const jsonOutput = hasOption(parsed, "json");
   const apiUrl = env.api_url;
-  const token = await requireTokenForEnv(env);
+  const token = await ensureAuthenticatedToken(env, parsed);
 
   try {
     await deleteDraft(apiUrl, token, draftId);
@@ -375,7 +375,7 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
 
   const jsonOutput = hasOption(parsed, "json");
   const apiUrl = env.api_url;
-  const token = await requireTokenForEnv(env);
+  const token = await ensureAuthenticatedToken(env, parsed);
 
   const setValues = readStringArrayOption(parsed, "set");
 

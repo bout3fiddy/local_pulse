@@ -11,6 +11,11 @@ export const EXIT_CODES: ExitCode[] = [
   { code: "1", meaning: "General or validation error" },
   { code: "2", meaning: "Authentication error (401/403)" },
   { code: "3", meaning: "Server error (5xx)" },
+  {
+    code: "4",
+    meaning:
+      "Authentication pairing required — non-TTY invocation with no credentials; stderr prints a verification URL, exit status signals the caller to forward it to a human and rerun the same command after approval",
+  },
 ];
 
 export const ENV_VARS: EnvVar[] = [

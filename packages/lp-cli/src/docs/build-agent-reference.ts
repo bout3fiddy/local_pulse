@@ -80,7 +80,7 @@ export function buildAgentReference(): string {
     "  Credentials: ~/.config/localpulse/credentials.json",
     "  Env vars: LP_TOKEN (auth override), LP_API_URL (endpoint override)",
     "",
-    "Exit codes: 0=success, 1=validation/general error, 2=auth error, 3=server error",
+    "Exit codes: 0=success, 1=validation/general error, 2=auth error, 3=server error, 4=auth pairing required (stderr has a URL for your human; rerun after approval)",
     "All commands accept --json for structured output.",
   ].join("\n");
 }

@@ -59,6 +59,11 @@ async function main(argv: string[]): Promise<void> {
         throw new Error(`Unknown command: ${command}. Run \`localpulse --help\` for usage.`);
     }
   } catch (error) {
+    // TODO(pairing-on-401): treat a CliApiError with httpStatus 401 from a
+    // previously-authed command as a revoked token — drop credentials and
+    // re-enter ensureAuthenticatedToken to bootstrap a fresh pairing. For
+    // now these surface as exit 2 and the operator retries after
+    // `localpulse auth logout`.
     printError(error);
     process.exitCode = exitCodeForError(error);
   }
