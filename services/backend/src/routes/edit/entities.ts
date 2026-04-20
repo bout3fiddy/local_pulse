@@ -260,8 +260,10 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
           // match; rename via delete+create gets a new entity_id.
           // `updateSortOrder: true` makes conflict rows pick up the new
           // index so a reorder ([A,B] → [B,A]) actually reorders the DB
-          // rows. Bounded at MAX_ENTITIES_COUNT; batched upsert isn't
-          // worth the helper plumbing at this scale.
+          // rows; `updateName: true` lets casing drift from the caller
+          // override the originally-inserted name. Bounded at
+          // MAX_ENTITIES_COUNT; batched upsert isn't worth the helper
+          // plumbing at this scale.
           for (let i = 0; i < requested.length; i++) {
             const e = requested[i]!;
             await upsertEntity(tx, {
@@ -273,6 +275,7 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
               linksJson: JSON.stringify(e.links ?? []),
               sortOrder: i,
               updateSortOrder: true,
+              updateName: true,
             });
           }
           await rebuildEntitySearchBlob(tx, posterId);

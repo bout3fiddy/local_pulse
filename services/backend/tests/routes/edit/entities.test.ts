@@ -106,8 +106,42 @@ describe("upsertEntity()", () => {
     expect(last.text).toContain("sort_order = EXCLUDED.sort_order");
     // Still sits inside the same DO UPDATE clause alongside the other
     // columns — sanity check we didn't double-write the statement.
-    expect(last.text).toContain("SET description = EXCLUDED.description");
+    expect(last.text).toContain("SET");
+    expect(last.text).toContain("description = EXCLUDED.description");
     expect(last.text).toContain("updated_at = now()");
+  });
+
+  // Regression for PR #126 Bugbot P1: bulk-replace must also overwrite
+  // `name` so display-casing drift ("iguana death cult" → "Iguana Death
+  // Cult") actually lands on disk. Default path (POST) must not, so a
+  // careless re-add can't rewrite a hand-curated name.
+  test("default (POST path) does NOT overwrite name on conflict", async () => {
+    const { sql, last } = makeRecordingSql();
+    await upsertEntity(sql, {
+      posterId: "p1",
+      name: "Alice",
+      entity_type: "artist",
+      description: null,
+      event_role: null,
+      linksJson: "[]",
+      sortOrder: 0,
+    });
+    expect(last.text).not.toContain("name = EXCLUDED.name");
+  });
+
+  test("updateName: true (bulk-replace path) overwrites name on conflict", async () => {
+    const { sql, last } = makeRecordingSql();
+    await upsertEntity(sql, {
+      posterId: "p1",
+      name: "Alice",
+      entity_type: "artist",
+      description: null,
+      event_role: null,
+      linksJson: "[]",
+      sortOrder: 0,
+      updateName: true,
+    });
+    expect(last.text).toContain("name = EXCLUDED.name");
   });
 });
 

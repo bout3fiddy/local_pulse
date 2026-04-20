@@ -359,18 +359,25 @@ export async function upsertEntity(
      *  omits it so re-adding an existing entity doesn't silently move it
      *  to the end. */
     updateSortOrder?: boolean;
+    /** Opt-in: also overwrite `name` on conflict so the requested display
+     *  casing wins. Natural key is `LOWER(TRIM(name))`, so casing drift
+     *  ("iguana death cult" vs "Iguana Death Cult") otherwise keeps the
+     *  originally-inserted casing indefinitely. POST omits this so a
+     *  careless re-add can't rewrite a hand-curated name. */
+    updateName?: boolean;
   },
 ): Promise<number | null> {
   const sortOrderUpdate = args.updateSortOrder
     ? "sort_order = EXCLUDED.sort_order,\n          "
     : "";
+  const nameUpdate = args.updateName ? "name = EXCLUDED.name,\n          " : "";
   const rows = await sql.unsafe(
     `
       INSERT INTO entities (poster_id, name, entity_type, description,
           event_role, links, sort_order)
       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
       ON CONFLICT (poster_id, LOWER(TRIM(name)), entity_type) DO UPDATE
-      SET description = EXCLUDED.description,
+      SET ${nameUpdate}description = EXCLUDED.description,
           event_role = EXCLUDED.event_role,
           links = EXCLUDED.links,
           ${sortOrderUpdate}updated_at = now()
