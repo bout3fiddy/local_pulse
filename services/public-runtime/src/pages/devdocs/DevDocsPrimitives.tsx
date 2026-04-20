@@ -147,7 +147,30 @@ type TokenSetupContentProps = {
   runWithoutScrollJump: (action: () => void) => void;
 };
 
-export const TokenSetupContent = (props: TokenSetupContentProps) => (
+export const TokenSetupContent = (props: TokenSetupContentProps) => {
+  // When `createCliToken` succeeds but the follow-up `listCliTokens`
+  // call fails (network hiccup, quota query error, etc.), `tokens()`
+  // stays empty/stale — the inline row that normally carries the
+  // freshly-minted plaintext never renders, and the backend won't
+  // return the secret a second time. Mirror the plaintext into a
+  // standalone fallback panel whenever the secret isn't already
+  // reachable via a matching row so the operator can still copy it.
+  const newTokenInList = createMemo(() => {
+    const secret = props.newToken();
+    if (!secret) return false;
+    return props
+      .tokens()
+      .some((t) => secret.startsWith(`${t.token_prefix}_`));
+  });
+  const copyNewTokenSecret = () => {
+    const secret = props.newToken();
+    if (!secret) return;
+    props.runWithoutScrollJump(() => {
+      void copyMcpText(secret, "CLI token copied.");
+    });
+  };
+
+  return (
   <Show
     when={props.isAuthenticated()}
     fallback={
@@ -178,6 +201,30 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
           </Button>
         </div>
       </section>
+
+      <Show when={props.newToken() && !newTokenInList()}>
+        <section class="mcp-token-row" data-testid="cli-token-new-fallback">
+          <div class="mcp-token-row__main">
+            <div class="mcp-token-row__name">New CLI token</div>
+            <div class="mcp-token-row__secret-line">
+              <button
+                type="button"
+                class="mcp-token-row__copy"
+                aria-label="Copy CLI token"
+                title="Copy CLI token"
+                onClick={copyNewTokenSecret}
+              >
+                <CopyIcon size={14} />
+              </button>
+              <code class="mcp-token-row__secret">{props.newToken()}</code>
+            </div>
+            <p class="mcp-token-row__notice">
+              Token secret shown once — copy it now. Reload the page once
+              you have it stored; the list metadata will refresh.
+            </p>
+          </div>
+        </section>
+      </Show>
 
       <Show when={props.tokens().length > 0}>
         <section class="space-y-3">
@@ -293,7 +340,8 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
       </Show>
     </div>
   </Show>
-);
+  );
+};
 
 // ---------------------------------------------------------------------------
 // ResponseBlock — labeled code block for illustrative output (MCP tool
