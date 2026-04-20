@@ -5,6 +5,7 @@ import { requireTokenForEnv } from "../lib/auth";
 import { fetchEditable, patchEvent } from "../lib/cli-read-client";
 import type { EditableResult } from "../lib/cli-read-types";
 import type { ResolvedEnv } from "../lib/config";
+import { parseSetFlags } from "../lib/set-flags";
 import { editHelp } from "../help";
 
 export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
@@ -45,37 +46,6 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
     return;
   }
   printEditable(editable);
-}
-
-function parseSetFlags(pairs: string[]): Record<string, unknown> {
-  const fields: Record<string, unknown> = {};
-  for (const pair of pairs) {
-    const eqIdx = pair.indexOf("=");
-    if (eqIdx === -1) {
-      throw new Error(`Invalid --set format: "${pair}". Expected key=value (e.g. --set title="New Title").`);
-    }
-    const key = pair.slice(0, eqIdx).trim();
-    const rawValue = pair.slice(eqIdx + 1);
-    if (!key) {
-      throw new Error(`Empty key in --set: "${pair}".`);
-    }
-    fields[key] = parseFieldValue(rawValue);
-  }
-  return fields;
-}
-
-function parseFieldValue(raw: string): unknown {
-  // Boolean
-  if (raw === "true") return true;
-  if (raw === "false") return false;
-  // Null
-  if (raw === "null") return null;
-  // JSON array or object
-  if ((raw.startsWith("[") && raw.endsWith("]")) || (raw.startsWith("{") && raw.endsWith("}"))) {
-    try { return JSON.parse(raw); } catch { /* fall through to string */ }
-  }
-  // String (default)
-  return raw;
 }
 
 function printEditable(editable: EditableResult): void {

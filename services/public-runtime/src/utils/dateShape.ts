@@ -26,6 +26,7 @@ export type DateShape =
   | { kind: "tba" }
   | { kind: "single"; start: string }
   | { kind: "time-range"; start: string; stop: string }
+  | { kind: "same-day-slots"; slots: EventDateRange[] }
   | { kind: "multi-day"; ranges: EventDateRange[] }
   | { kind: "cluster"; ranges: EventDateRange[] };
 
@@ -33,6 +34,38 @@ function sortByStart(ranges: EventDateRange[]): EventDateRange[] {
   return [...ranges]
     .filter((r) => typeof r?.start === "string" && r.start.length > 0)
     .sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
+}
+
+function dedupeIdenticalSlots(ranges: EventDateRange[]): EventDateRange[] {
+  const seen = new Set<string>();
+  const out: EventDateRange[] = [];
+  for (const r of ranges) {
+    const key = `${r.start}|${r.stop ?? ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(r);
+  }
+  return out;
+}
+
+/**
+ * Number of unique venue-timezone calendar days covered by these ranges'
+ * starts. Non-parseable starts are skipped. Returns 0 for null/empty.
+ *
+ * Used to label "(N dates)" in summaries and "+N" pips — both measure
+ * distinct calendar days, never raw slot count.
+ */
+export function uniqueZonedDayCount(
+  ranges: EventDateRange[] | null | undefined,
+): number {
+  if (!ranges || ranges.length === 0) return 0;
+  const days = new Set<number>();
+  for (const r of ranges) {
+    if (typeof r?.start !== "string" || r.start.length === 0) continue;
+    const day = zonedDayIndex(r.start);
+    if (Number.isFinite(day)) days.add(day);
+  }
+  return days.size;
 }
 
 /**
@@ -51,6 +84,14 @@ function areConsecutiveCalendarDays(ranges: EventDateRange[]): boolean {
   return true;
 }
 
+function classifySingle(only: EventDateRange): DateShape {
+  if (!only?.start) return { kind: "tba" };
+  if (only.stop && only.stop !== only.start) {
+    return { kind: "time-range", start: only.start, stop: only.stop };
+  }
+  return { kind: "single", start: only.start };
+}
+
 export function deriveDateShape(
   ranges: EventDateRange[] | null | undefined,
 ): DateShape {
@@ -59,40 +100,52 @@ export function deriveDateShape(
   }
 
   if (ranges.length === 1) {
-    const only = ranges[0];
-    if (!only?.start) return { kind: "tba" };
-    if (only.stop && only.stop !== only.start) {
-      return { kind: "time-range", start: only.start, stop: only.stop };
-    }
-    return { kind: "single", start: only.start };
+    return classifySingle(ranges[0]);
   }
 
   const sorted = sortByStart(ranges);
   if (sorted.length === 0) return { kind: "tba" };
 
-  if (areConsecutiveCalendarDays(sorted)) {
-    return { kind: "multi-day", ranges: sorted };
+  const deduped = dedupeIdenticalSlots(sorted);
+  if (deduped.length === 1) {
+    return classifySingle(deduped[0]);
   }
 
-  return { kind: "cluster", ranges: sorted };
+  const uniqueDays = uniqueZonedDayCount(deduped);
+  if (uniqueDays === 1 && deduped.every((r) => Number.isFinite(zonedDayIndex(r.start)))) {
+    return { kind: "same-day-slots", slots: deduped };
+  }
+
+  if (areConsecutiveCalendarDays(deduped)) {
+    return { kind: "multi-day", ranges: deduped };
+  }
+
+  return { kind: "cluster", ranges: deduped };
 }
 
 /**
- * Count of additional occurrences beyond the primary one (for the "+N" pip).
+ * Count of additional unique calendar days beyond the primary one (for the
+ * "+N" pip). Counts unique venue-timezone days, never raw slot/list length,
+ * so an event with two slots on one day reports 0 extras.
  *
- * Prefers `event_datetime_ranges.length - 1` when ranges are available.
- * Falls back to `event_datetimes.length - 1` for consumers (poster cards)
- * that only receive the flat datetimes array.
+ * Prefers `event_datetime_ranges` when available; falls back to the flat
+ * `event_datetimes` list for consumers (poster cards) that only receive it.
  */
 export function extraDateCount(
   ranges: EventDateRange[] | null | undefined,
   fallbackDatetimes?: string[] | null,
 ): number {
   if (ranges && ranges.length > 0) {
-    return Math.max(0, ranges.length - 1);
+    return Math.max(0, uniqueZonedDayCount(ranges) - 1);
   }
   if (fallbackDatetimes && fallbackDatetimes.length > 0) {
-    return Math.max(0, fallbackDatetimes.length - 1);
+    const days = new Set<number>();
+    for (const iso of fallbackDatetimes) {
+      if (typeof iso !== "string" || iso.length === 0) continue;
+      const day = zonedDayIndex(iso);
+      if (Number.isFinite(day)) days.add(day);
+    }
+    return Math.max(0, days.size - 1);
   }
   return 0;
 }
@@ -131,6 +184,7 @@ function timeSignature(range: EventDateRange): string {
  */
 export function countScheduleRows(ranges: EventDateRange[] | null | undefined): number {
   const shape = deriveDateShape(ranges);
+  if (shape.kind === "same-day-slots") return shape.slots.length;
   if (shape.kind === "multi-day") return groupMultiDayRuns(shape.ranges).length;
   if (shape.kind === "cluster") return shape.ranges.length;
   return 0;

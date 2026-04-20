@@ -46,7 +46,8 @@ export const AUDIT_JSON_NOTE =
   'With `--json`, audit findings return `{ "audit_pass": false, "findings": [...] }` so agents can parse and fix findings programmatically.';
 
 export const PUBLISH_QUALITY_TIPS: string[] = [
-  "Include all performers as separate entities with description, event_role, and links[] ({type, url}).",
+  "Include every named performer as an entity with description, event_role, and at least one canonical link in links[] ({type, url}). A performers-only roster leaves People & Places empty.",
+  "For music events, add one headliner embed_urls entry — Spotify first, then SoundCloud, then YouTube. Same priority applies to each musician-entity's links[].",
   "Add venue_city — events without a city cannot be routed or discovered.",
   "Include pricing info — users expect to know the cost. Set {free: true} or {amount: 25, currency: 'EUR'}.",
   "Add at least one tag for discoverability.",

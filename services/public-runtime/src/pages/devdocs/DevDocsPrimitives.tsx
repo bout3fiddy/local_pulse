@@ -16,9 +16,12 @@ import {
 import { codeToHtml } from "shiki";
 import { Button } from "@/design-system/primitives/Button";
 import {
+  QUADRANT_META,
   type CodeLang,
+  type HowToRecipe,
   type NavItem,
   type NavSectionId,
+  type QuadrantId,
 } from "@/content/devdocs/types";
 import type { CliTokenRecord } from "@/lib/api/mcp";
 import { copyMcpText } from "./mcp/copyMcpText";
@@ -30,16 +33,33 @@ import { copyMcpText } from "./mcp/copyMcpText";
 export const asYamlList = (items: string[]): string =>
   items.map((item) => `- ${item}`).join("\n");
 
-export const inlineCodeFromTicks = (text: string): JSX.Element => {
-  const segments = text.split(/`([^`]+)`/g);
-  return (
-    <>
-      {segments.map((segment, index) =>
-        index % 2 === 1 ? <code>{segment}</code> : segment,
-      )}
-    </>
-  );
+const INLINE_MD_PATTERN = /`([^`]+)`|\*\*([\s\S]+?)\*\*/g;
+
+/**
+ * Renders lightweight inline markdown: `code` via <code> and **bold** via
+ * <strong>, including bold that wraps `code` (nested). Authors use both
+ * idioms in the same string across `mcpContent.ts` / `cliContent.ts`.
+ */
+const renderInlineMarkdown = (text: string): (JSX.Element | string)[] => {
+  const nodes: (JSX.Element | string)[] = [];
+  let lastIndex = 0;
+  for (const match of text.matchAll(INLINE_MD_PATTERN)) {
+    const start = match.index ?? 0;
+    if (start > lastIndex) nodes.push(text.slice(lastIndex, start));
+    if (match[1] !== undefined) {
+      nodes.push(<code>{match[1]}</code>);
+    } else if (match[2] !== undefined) {
+      nodes.push(<strong>{renderInlineMarkdown(match[2])}</strong>);
+    }
+    lastIndex = start + match[0].length;
+  }
+  if (lastIndex < text.length) nodes.push(text.slice(lastIndex));
+  return nodes;
 };
+
+export const inlineCodeFromTicks = (text: string): JSX.Element => (
+  <>{renderInlineMarkdown(text)}</>
+);
 
 // ---------------------------------------------------------------------------
 // CodeSnippet — syntax-highlighted code block with optional copy button
@@ -269,6 +289,105 @@ export const TokenSetupContent = (props: TokenSetupContentProps) => (
 );
 
 // ---------------------------------------------------------------------------
+// ResponseBlock — labeled code block for illustrative output (MCP tool
+// responses or CLI stdout). Same shiki pipeline as CodeSnippet.
+// ---------------------------------------------------------------------------
+
+export const ResponseBlock = (props: {
+  code: string;
+  label?: string;
+  heading?: string;
+  lang?: CodeLang;
+  runWithoutScrollJump: (action: () => void) => void;
+}) => (
+  <div class="mcp-response-block">
+    <div class="mcp-response-label" aria-hidden="true">
+      {props.heading ?? "Response"}
+    </div>
+    <CodeSnippet
+      code={props.code}
+      label={props.label ?? props.heading ?? "Response"}
+      lang={props.lang ?? "json"}
+      copyable={false}
+      runWithoutScrollJump={props.runWithoutScrollJump}
+    />
+  </div>
+);
+
+// ---------------------------------------------------------------------------
+// QuadrantGroupHeader — sidebar nav divider introducing a quadrant's links.
+// Non-interactive; label only. Used exclusively in the sidebar — the main
+// content area does not re-badge sections, the quadrant label carries the
+// signal once in the sidebar.
+// ---------------------------------------------------------------------------
+
+export const QuadrantGroupHeader = (props: { quadrant: QuadrantId }) => (
+  <li class="mcp-quadrant-group-header" aria-hidden="true">
+    {QUADRANT_META[props.quadrant].label}
+  </li>
+);
+
+// ---------------------------------------------------------------------------
+// TutorialStep — ordered step wrapper for linear tutorial rendering. Matches
+// the existing `.mcp-quickstart-item` look but with a dedicated class so the
+// quickstart markup can be retired.
+// ---------------------------------------------------------------------------
+
+export const TutorialStep = (props: {
+  index: number;
+  title: string;
+  children: JSX.Element;
+}) => (
+  <li class="mcp-tutorial-step">
+    <span class="mcp-tutorial-step-index" aria-hidden="true">
+      {props.index}.
+    </span>
+    <div class="mcp-tutorial-step-content">
+      <h3 class="mcp-tutorial-step-title">{props.title}</h3>
+      <div class="mcp-tutorial-step-body">{props.children}</div>
+    </div>
+  </li>
+);
+
+// ---------------------------------------------------------------------------
+// AgentStep — annotated command + outcome + why line for the "Have an agent
+// publish for you" tutorial. Each step shows what the agent runs, what it
+// reads back, and why that step works without explicit prompting.
+// ---------------------------------------------------------------------------
+
+export const AgentStep = (props: {
+  index: number;
+  command: string;
+  outcome: string;
+  why: string;
+  runWithoutScrollJump: (action: () => void) => void;
+}) => (
+  <li class="mcp-agent-step">
+    <div class="mcp-agent-step-header">
+      <span class="mcp-agent-step-index" aria-hidden="true">
+        {props.index}.
+      </span>
+      <CodeSnippet
+        code={props.command}
+        label={`agent step ${props.index}`}
+        lang="bash"
+        runWithoutScrollJump={props.runWithoutScrollJump}
+      />
+    </div>
+    <div class="mcp-agent-step-body">
+      <p class="mcp-agent-step-outcome">
+        <span class="mcp-agent-step-label">Agent reads:</span>{" "}
+        {inlineCodeFromTicks(props.outcome)}
+      </p>
+      <p class="mcp-agent-step-why">
+        <span class="mcp-agent-step-label">Why it works:</span>{" "}
+        {inlineCodeFromTicks(props.why)}
+      </p>
+    </div>
+  </li>
+);
+
+// ---------------------------------------------------------------------------
 // SectionTitleRow — h2 title with inline prev/next section nav
 // ---------------------------------------------------------------------------
 
@@ -287,18 +406,62 @@ export const SectionTitleRow = (props: SectionTitleRowProps) => (
         {(prev) => (
           <button class="mcp-prev-next-btn" onClick={() => props.onNavigate(prev().id)}>
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" width="14" height="14"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-            {prev().label}
+            <span class="mcp-prev-next-label">{prev().label}</span>
           </button>
         )}
       </Show>
       <Show when={props.nextSection}>
         {(next) => (
           <button class="mcp-prev-next-btn" onClick={() => props.onNavigate(next().id)}>
-            {next().label}
+            <span class="mcp-prev-next-label">{next().label}</span>
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" width="14" height="14"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
           </button>
         )}
       </Show>
     </nav>
   </div>
+);
+
+// ---------------------------------------------------------------------------
+// HowToSection — shared renderer for "How-to" quadrant sections. Takes a
+// recipe, a gate predicate (is this section active?), and the prev/next nav
+// accessors. Used by both MCP and CLI how-to nav items.
+// ---------------------------------------------------------------------------
+
+export const HowToSection = (props: {
+  recipe: HowToRecipe;
+  activeSection: Accessor<NavSectionId>;
+  prevSection: Accessor<NavItem | null>;
+  nextSection: Accessor<NavItem | null>;
+  setActiveSection: (id: NavSectionId) => void;
+  runWithoutScrollJump: (action: () => void) => void;
+}) => (
+  <Show when={props.activeSection() === props.recipe.id}>
+    <section id={props.recipe.id}>
+      <SectionTitleRow
+        title={props.recipe.title}
+        prevSection={props.prevSection()}
+        nextSection={props.nextSection()}
+        onNavigate={props.setActiveSection}
+      />
+      <div class="mcp-section-surface space-y-4">
+        <p class="mcp-body text-muted-foreground">
+          <strong>Goal:</strong> {inlineCodeFromTicks(props.recipe.goal)}
+        </p>
+        <CodeSnippet
+          code={props.recipe.code}
+          label={props.recipe.title}
+          lang="bash"
+          runWithoutScrollJump={props.runWithoutScrollJump}
+        />
+        <Show when={props.recipe.verify}>
+          {(verify) => (
+            <p class="mcp-body text-muted-foreground text-sm">
+              {inlineCodeFromTicks(verify())}
+            </p>
+          )}
+        </Show>
+      </div>
+    </section>
+  </Show>
 );

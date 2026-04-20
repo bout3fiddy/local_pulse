@@ -6,25 +6,55 @@ export type SnippetKey = "initialize" | "tools-list" | "search";
 export type CodeLang = "bash" | "json" | "text" | "yaml";
 export type DevDocsTab = "mcp" | "cli" | "charter";
 
+/**
+ * Divio documentation-system quadrants. Every nav item (other than group
+ * headers) is tagged with one. Tutorial + How-to + Reference + Explanation,
+ * per https://docs.divio.com/documentation-system/.
+ */
+export type QuadrantId = "tutorial" | "how-to" | "reference" | "explanation";
+
 export const MCP_NAV_IDS = [
-  "overview",
-  "quickstart",
-  "tools",
-  "workflows",
-  "faq",
+  // Tutorial
+  "mcp-tutorial-first-search",
+  // How-to
+  "mcp-howto-filters",
+  "mcp-howto-detail",
+  "mcp-howto-handoff",
+  "mcp-howto-paginate",
+  // Reference
+  "mcp-ref-transport",
+  "mcp-ref-tools",
+  "mcp-ref-limits",
+  "mcp-ref-errors",
+  // Explanation
+  "mcp-explain-readonly",
+  "mcp-explain-clients",
+  "mcp-explain-scope",
 ] as const;
 
 export const CLI_NAV_IDS = [
-  "cli-install",
-  "cli-auth",
-  "cli-drafts",
-  "cli-drafts-guide",
-  "cli-drafts-lint",
-  "cli-drafts-delete",
-  "cli-publish",
-  "cli-search",
-  "cli-edit",
-  "cli-config",
+  // Tutorial
+  "cli-tutorial-agent",
+  "cli-tutorial-manual",
+  // How-to
+  "cli-howto-ci",
+  "cli-howto-edit-published",
+  "cli-howto-edit-draft",
+  "cli-howto-lint",
+  "cli-howto-resubmit",
+  "cli-howto-delete",
+  // Reference
+  "cli-ref-commands",
+  "cli-ref-global-flags",
+  "cli-ref-exit-codes",
+  "cli-ref-env-vars",
+  "cli-ref-schema",
+  "cli-ref-editable",
+  // Explanation
+  "cli-explain-self-describing",
+  "cli-explain-drafts-vs-published",
+  "cli-explain-audit-modes",
+  "cli-explain-token",
 ] as const;
 
 // Charter nav ids come straight from the `## <heading>` slugs parsed out of
@@ -39,4 +69,48 @@ export type NavSectionId =
   | (typeof CLI_NAV_IDS)[number]
   | (string & {});
 
-export type NavItem = { id: NavSectionId; label: string };
+/**
+ * Sidebar nav item. Two shapes:
+ * - A section link (has `id`, `quadrant`). Rendered as a clickable list item.
+ * - A group header (has `groupHeader: true`, `quadrant`). Rendered as a
+ *   non-clickable section divider above its quadrant's links.
+ */
+export type NavItem =
+  | {
+      id: NavSectionId;
+      label: string;
+      quadrant: QuadrantId;
+      groupHeader?: false;
+    }
+  | {
+      id: string;
+      label: string;
+      quadrant: QuadrantId;
+      groupHeader: true;
+    };
+
+/** Divio quadrant metadata used for badges and sidebar group headers. */
+export const QUADRANT_META: Record<QuadrantId, { label: string }> = {
+  tutorial: { label: "Tutorial" },
+  "how-to": { label: "How-to" },
+  reference: { label: "Reference" },
+  explanation: { label: "Explanation" },
+};
+
+/**
+ * A single "How to X" recipe card — shared shape between MCP and CLI
+ * how-to sections so the renderer is a single primitive.
+ */
+export type HowToRecipe = {
+  id: NavSectionId;
+  title: string;
+  goal: string;
+  code: string;
+  verify?: string;
+};
+
+/** Type-guard splitting `NavItem` into section links vs group headers. */
+export const isNavSectionLink = (
+  item: NavItem,
+): item is Extract<NavItem, { groupHeader?: false }> =>
+  !("groupHeader" in item && item.groupHeader === true);

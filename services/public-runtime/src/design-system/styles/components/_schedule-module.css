@@ -60,6 +60,20 @@
     min-width: 120px;
   }
 
+  /* Same-day rows have a chip-only or empty label. Drop the reserved
+     120px slot so the time clings to the left (same column as the badge
+     above) instead of floating in the middle of the info column. Also
+     tighten the vertical padding since there's no weekday text to breathe
+     around. */
+  .schedule-rows-row--compact {
+    padding: 4px 0;
+    gap: 12px;
+  }
+
+  .schedule-rows-row--compact > .schedule-rows-label {
+    min-width: 0;
+  }
+
   .schedule-rows-past .schedule-rows-label,
   .schedule-rows-past .schedule-rows-time {
     opacity: 0.5;

@@ -261,11 +261,27 @@ describe("localpulse", () => {
   // drafts subcommands
   // ---------------------------------------------------------------------------
 
-  it("shows drafts help with list and create subcommands", () => {
+  it("shows drafts help with list, create, and edit subcommands", () => {
     const { exitCode, stdout } = runCli("drafts", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("list");
     expect(stdout).toContain("create");
+    expect(stdout).toContain("edit");
+  });
+
+  it("shows drafts edit help with --set and --json", () => {
+    const { exitCode, stdout } = runCli("drafts", "edit", "--help");
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("--set");
+    expect(stdout).toContain("--json");
+    expect(stdout).toContain("draft_id");
+    expect(stdout).toContain("Examples:");
+  });
+
+  it("drafts edit without a draft_id errors with usage", () => {
+    const { exitCode, stderr } = runCli("drafts", "edit");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("Usage: localpulse drafts edit <draft_id>");
   });
 
   it("shows drafts list help with --status", () => {
@@ -316,7 +332,7 @@ describe("localpulse", () => {
   it("bare drafts (no subcommand) errors with usage hint", () => {
     const { exitCode, stderr } = runCli("drafts");
     expect(exitCode).toBe(1);
-    expect(stderr).toContain("localpulse drafts <list|create|guide|lint|delete>");
+    expect(stderr).toContain("localpulse drafts <list|create|edit|guide|lint|delete>");
   });
 
   it("drafts create dry-run validates and shows audit warnings", async () => {
