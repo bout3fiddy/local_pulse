@@ -460,6 +460,77 @@ describe("PATCH /api/drafts/:draftId", () => {
       },
     ]);
   });
+
+  // Regression for PR #126 Codex P2: `EntityDraftSchema.min(1)` runs
+  // before the normalizer's `.trim()`, so whitespace-only names/types
+  // pass validation and collapse to empty strings. Persisting that in
+  // a draft silently produces schema-invalid `event_data` that only
+  // surfaces as `invalid_event_data` at publish time. Drafts now reject
+  // at the same boundary as the published POST/PUT paths.
+  test("rejects entities that collapse to empty after trim (no deferred publish failure)", async () => {
+    const { sql } = makeSqlStub([]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request(
+      "/api/drafts/55555555-5555-4555-8555-555555555555",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event_data: {
+            title: "Show",
+            venue_name: "Venue",
+            event_datetime_ranges: [],
+            tags: [],
+            description_paragraphs: [],
+            performers: [],
+            embed_urls: [],
+            entities: [
+              { name: "   ", entity_type: "performer" },
+            ],
+            is_cancelled: false,
+            is_sold_out: false,
+            is_postponed: false,
+          },
+        }),
+      },
+    );
+    expect(res.status).toBe(400);
+  });
+
+  test("rejects duplicate entity natural keys in draft entities", async () => {
+    const { sql } = makeSqlStub([]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request(
+      "/api/drafts/55555555-5555-4555-8555-555555555555",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event_data: {
+            title: "Show",
+            venue_name: "Venue",
+            event_datetime_ranges: [],
+            tags: [],
+            description_paragraphs: [],
+            performers: [],
+            embed_urls: [],
+            entities: [
+              { name: "Alice", entity_type: "performer" },
+              { name: "  ALICE  ", entity_type: "performer" },
+            ],
+            is_cancelled: false,
+            is_sold_out: false,
+            is_postponed: false,
+          },
+        }),
+      },
+    );
+    expect(res.status).toBe(400);
+  });
 });
 
 describe("DELETE /api/drafts/:draftId", () => {

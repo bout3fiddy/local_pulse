@@ -30,6 +30,10 @@ import type { Sql } from "postgres";
 import type { AsyncStorageClient } from "../../storage/async";
 import { authRequired } from "../../middleware/auth";
 import { validateBody } from "../../middleware/validate";
+import {
+  hasDuplicateNaturalKeys,
+  hasEmptyIdentity,
+} from "../edit/entities";
 import { simpleError } from "../../shared/error-responses";
 import { isUuid } from "../../shared/uuid";
 import {
@@ -145,8 +149,30 @@ export function registerDraftCrudRoutes(
       }
 
       // Normalize server-side so all write paths agree on the canonical shape.
+      // Re-check the identity invariants after normalization — `EntityDraftSchema.min(1)`
+      // runs before the normalizer's `.trim()`, so `"   "` slips past validation
+      // and collapses to `""`. Persisting that in a draft produces a deferred
+      // `invalid_event_data` failure at publish time; rejecting here matches
+      // the published POST/PUT paths and fails fast.
       if (body.event_data?.entities) {
-        body.event_data.entities = normalizeEntities(body.event_data.entities);
+        const normalized = normalizeEntities(body.event_data.entities);
+        if (normalized.some(hasEmptyIdentity)) {
+          return c.json(
+            simpleError(
+              "every entity must have non-empty name and entity_type after trim",
+            ),
+            400,
+          );
+        }
+        if (hasDuplicateNaturalKeys(normalized)) {
+          return c.json(
+            simpleError(
+              "duplicate entities (same name + entity_type, case/whitespace-insensitive)",
+            ),
+            400,
+          );
+        }
+        body.event_data.entities = normalized;
       }
 
       const row = await updateDraft(deps.sql, {
