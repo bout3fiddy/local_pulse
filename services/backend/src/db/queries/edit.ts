@@ -481,11 +481,12 @@ export async function fetchSearchBlob(
 export async function replaceSearchBlob(
   sql: SqlExecutor,
   posterId: string,
-  blobJson: string,
+  blob: Record<string, unknown>,
 ): Promise<void> {
+  // See `services/publish/search-blob.ts` for the postgres.js jsonb footgun.
   await sql.unsafe(
     `UPDATE posters SET search_blob = $1 WHERE poster_id = $2`,
-    [blobJson, posterId],
+    [blob, posterId] as unknown as never[],
   );
 }
 

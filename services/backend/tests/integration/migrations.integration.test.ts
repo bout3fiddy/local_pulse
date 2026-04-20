@@ -12,7 +12,7 @@
  *   3. Checksum mismatch against an already-applied file raises.
  */
 
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import postgres from "postgres";
 
 import {
@@ -20,6 +20,7 @@ import {
   loadMigrationFiles,
   runStartupMigrations,
 } from "../../src/migrations/runner";
+import { describeIfEnv } from "./describe-skip";
 
 // This integration test needs a DEDICATED, EMPTY Postgres instance. The
 // runner writes to `public.schema_migrations` globally (shared with other
@@ -30,14 +31,7 @@ import {
 const DATABASE_URL = process.env.LP_BACKEND_MIGRATIONS_TEST_URL;
 const SCHEMA = "public";
 
-const describeSkip = DATABASE_URL
-  ? describe
-  : (name: string, _fn: () => void) => {
-      console.warn(
-        `[SKIP] ${name} — LP_BACKEND_MIGRATIONS_TEST_URL not set. ` +
-          "Point it at a disposable Postgres to run.",
-      );
-    };
+const describeSkip = describeIfEnv("LP_BACKEND_MIGRATIONS_TEST_URL");
 
 describeSkip("migrations against ephemeral Postgres", () => {
   const sql = postgres(DATABASE_URL as string, {

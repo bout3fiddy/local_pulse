@@ -115,21 +115,19 @@ export async function insertEvent(
   args: InsertEventArgs,
 ): Promise<void> {
   const { data } = args;
-  const rangesPayload = JSON.stringify(
-    (data.event_datetime_ranges ?? []).map((r) => ({
-      start: r.start,
-      stop: r.stop ?? null,
-    })),
-  );
+  // See `services/publish/search-blob.ts` for the postgres.js jsonb footgun —
+  // the payloads below stay as JS values, not JSON.stringify'd.
+  const rangesPayload = (data.event_datetime_ranges ?? []).map((r) => ({
+    start: r.start,
+    stop: r.stop ?? null,
+  }));
   const pricingPayload =
     data.pricing !== null && data.pricing !== undefined
-      ? JSON.stringify(
-          Object.fromEntries(
-            Object.entries(data.pricing).filter(([, v]) => v !== null && v !== undefined),
-          ),
+      ? Object.fromEntries(
+          Object.entries(data.pricing).filter(([, v]) => v !== null && v !== undefined),
         )
       : null;
-  const embedUrlsPayload = JSON.stringify(data.embed_urls ?? []);
+  const embedUrlsPayload = data.embed_urls ?? [];
 
   const starts = allStarts(data);
   const primaryStart = firstStart(data);

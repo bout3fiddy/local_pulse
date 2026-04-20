@@ -341,8 +341,9 @@ export function buildEventsUpdateStatement(
   keys.forEach((col, idx) => {
     const i = idx + 1;
     if (col in json) {
+      // See `services/publish/search-blob.ts` for the postgres.js jsonb footgun.
       sets.push(`${col} = $${i}::jsonb`);
-      params.push(JSON.stringify(json[col] ?? null));
+      params.push(json[col] ?? null);
     } else if (col in EVENT_CAST_MAP) {
       sets.push(`${col} = $${i}${EVENT_CAST_MAP[col]}`);
       params.push(all[col]);

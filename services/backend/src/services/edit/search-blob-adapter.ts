@@ -75,11 +75,13 @@ export function buildSearchBlobUpdate(
     { key: "full_text", jsonValue: JSON.stringify(rebuildFullText(merged)) },
   ];
 
+  // `op.jsonValue` is pre-serialized JSON; route it through text so the
+  // driver doesn't re-encode it (see `services/publish/search-blob.ts`).
   let expr = "COALESCE(search_blob, '{}'::jsonb)";
   const params: unknown[] = [];
   let pidx = args.startIndex;
   for (const op of opsWithFullText) {
-    expr = `jsonb_set(${expr}, $${pidx}, $${pidx + 1}::jsonb)`;
+    expr = `jsonb_set(${expr}, $${pidx}, ($${pidx + 1}::text)::jsonb)`;
     params.push([op.key]); // Postgres text[] — single-key path.
     params.push(op.jsonValue);
     pidx += 2;
