@@ -72,6 +72,43 @@ describe("upsertEntity()", () => {
       3,
     ]);
   });
+
+  // Regression for PR #126 Codex P1: the bulk-replace path must reorder
+  // existing rows, which requires `sort_order` to be updated on conflict.
+  // POST (create/upsert-touch) must NOT update it, or re-POSTing an
+  // entity would silently bump it to the end of the list.
+  test("default (POST path) does NOT overwrite sort_order on conflict", async () => {
+    const { sql, last } = makeRecordingSql();
+    await upsertEntity(sql, {
+      posterId: "p1",
+      name: "Alice",
+      entity_type: "artist",
+      description: null,
+      event_role: null,
+      linksJson: "[]",
+      sortOrder: 0,
+    });
+    expect(last.text).not.toContain("sort_order = EXCLUDED.sort_order");
+  });
+
+  test("updateSortOrder: true (bulk-replace path) overwrites sort_order on conflict", async () => {
+    const { sql, last } = makeRecordingSql();
+    await upsertEntity(sql, {
+      posterId: "p1",
+      name: "Alice",
+      entity_type: "artist",
+      description: null,
+      event_role: null,
+      linksJson: "[]",
+      sortOrder: 0,
+      updateSortOrder: true,
+    });
+    expect(last.text).toContain("sort_order = EXCLUDED.sort_order");
+    // Still sits inside the same DO UPDATE clause alongside the other
+    // columns — sanity check we didn't double-write the statement.
+    expect(last.text).toContain("SET description = EXCLUDED.description");
+    expect(last.text).toContain("updated_at = now()");
+  });
 });
 
 describe("ENTITY_PATCHABLE_COLS", () => {

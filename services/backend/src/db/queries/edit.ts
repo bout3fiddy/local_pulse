@@ -354,8 +354,16 @@ export async function upsertEntity(
     event_role: string | null;
     linksJson: string;
     sortOrder: number;
+    /** Opt-in: also overwrite `sort_order` on conflict. Bulk-replace sets
+     *  this so reordering the requested list reorders the DB rows; POST
+     *  omits it so re-adding an existing entity doesn't silently move it
+     *  to the end. */
+    updateSortOrder?: boolean;
   },
 ): Promise<number | null> {
+  const sortOrderUpdate = args.updateSortOrder
+    ? "sort_order = EXCLUDED.sort_order,\n          "
+    : "";
   const rows = await sql.unsafe(
     `
       INSERT INTO entities (poster_id, name, entity_type, description,
@@ -365,7 +373,7 @@ export async function upsertEntity(
       SET description = EXCLUDED.description,
           event_role = EXCLUDED.event_role,
           links = EXCLUDED.links,
-          updated_at = now()
+          ${sortOrderUpdate}updated_at = now()
       RETURNING entity_id
     `,
     [

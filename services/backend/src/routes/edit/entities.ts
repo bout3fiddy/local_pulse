@@ -72,14 +72,15 @@ export function parseEntityId(raw: string): number | null {
 async function rebuildEntitySearchBlob(
   sql: Parameters<typeof upsertEntity>[0],
   posterId: string,
-  /** If provided, skips the post-write re-SELECT — the bulk-replace route
-   *  already holds the canonical post-write list in memory. */
-  entitiesOverride?: readonly { name: string; entity_type: string }[],
 ): Promise<void> {
+  // Always re-SELECT the persisted list. A prior version trusted an
+  // in-memory `requested` list passed from bulk-replace; that was fragile
+  // — any divergence between write semantics and the in-memory shape
+  // (e.g. `upsertEntity` not touching `sort_order` on conflict) left the
+  // search blob out of sync with the `entities` table. The extra SELECT
+  // is the price of making the blob/table invariant hold unconditionally.
   const [entities, performers, blobRaw] = await Promise.all([
-    entitiesOverride
-      ? Promise.resolve(entitiesOverride)
-      : fetchEntitiesOrdered(sql, posterId),
+    fetchEntitiesOrdered(sql, posterId),
     fetchEventPerformers(sql, posterId),
     fetchSearchBlob(sql, posterId),
   ]);
@@ -257,8 +258,10 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
 
           // Upsert preserves entity_id on (LOWER(TRIM(name)), entity_type)
           // match; rename via delete+create gets a new entity_id.
-          // Bounded at MAX_ENTITIES_COUNT; batched upsert isn't worth the
-          // helper plumbing at this scale.
+          // `updateSortOrder: true` makes conflict rows pick up the new
+          // index so a reorder ([A,B] → [B,A]) actually reorders the DB
+          // rows. Bounded at MAX_ENTITIES_COUNT; batched upsert isn't
+          // worth the helper plumbing at this scale.
           for (let i = 0; i < requested.length; i++) {
             const e = requested[i]!;
             await upsertEntity(tx, {
@@ -269,11 +272,10 @@ export function registerEntityRoutes(app: Hono<AppEnv>): void {
               event_role: e.event_role ?? null,
               linksJson: JSON.stringify(e.links ?? []),
               sortOrder: i,
+              updateSortOrder: true,
             });
           }
-          // Pass the in-memory list to skip the re-SELECT — post-write DB
-          // state equals `requested` by construction.
-          await rebuildEntitySearchBlob(tx, posterId, requested);
+          await rebuildEntitySearchBlob(tx, posterId);
         });
         return c.json({ status: "replaced", count: requested.length });
       } catch (err) {
