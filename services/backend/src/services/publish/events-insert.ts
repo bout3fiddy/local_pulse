@@ -115,11 +115,8 @@ export async function insertEvent(
   args: InsertEventArgs,
 ): Promise<void> {
   const { data } = args;
-  // GUARDRAIL: pass plain JS objects/arrays to jsonb columns. `postgres.js`
-  // auto-encodes JS objects to jsonb natively. Pre-stringifying (e.g.
-  // `JSON.stringify(...)`) would be double-encoded by the driver into jsonb
-  // scalar strings — silently breaking `->>` lookups and `jsonb_set` paths
-  // on these columns.
+  // See `services/publish/search-blob.ts` for the postgres.js jsonb footgun —
+  // the payloads below stay as JS values, not JSON.stringify'd.
   const rangesPayload = (data.event_datetime_ranges ?? []).map((r) => ({
     start: r.start,
     stop: r.stop ?? null,

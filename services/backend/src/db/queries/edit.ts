@@ -483,10 +483,7 @@ export async function replaceSearchBlob(
   posterId: string,
   blob: Record<string, unknown>,
 ): Promise<void> {
-  // `postgres.js` encodes JS objects as jsonb natively; do NOT pass a
-  // pre-stringified JSON here — the driver JSON-encodes the string again,
-  // storing a jsonb scalar string instead of the object and breaking every
-  // `search_blob->>` lookup downstream.
+  // See `services/publish/search-blob.ts` for the postgres.js jsonb footgun.
   await sql.unsafe(
     `UPDATE posters SET search_blob = $1 WHERE poster_id = $2`,
     [blob, posterId] as unknown as never[],

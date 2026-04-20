@@ -17,25 +17,19 @@
  * Postgres. When unset the suite SKIPs (matches the migrations suite).
  */
 
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, test } from "bun:test";
 import postgres from "postgres";
 
 import { writePosterSearchBlob } from "../../src/services/publish/search-blob";
 import { insertEvent } from "../../src/services/publish/events-insert";
 import { replaceSearchBlob } from "../../src/db/queries/edit";
 import { buildSearchBlobUpdate } from "../../src/services/edit/search-blob-adapter";
+import { describeIfEnv } from "./describe-skip";
 
 const DATABASE_URL = process.env.LP_BACKEND_INTEGRATION_TEST_URL;
 const SCHEMA = `jsonb_test_${Date.now()}`;
 
-const describeSkip = DATABASE_URL
-  ? describe
-  : (name: string, _fn: () => void) => {
-      console.warn(
-        `[SKIP] ${name} — LP_BACKEND_INTEGRATION_TEST_URL not set. ` +
-          "Point it at a disposable Postgres to run.",
-      );
-    };
+const describeSkip = describeIfEnv("LP_BACKEND_INTEGRATION_TEST_URL");
 
 describeSkip("jsonb encoding regression (real driver)", () => {
   const sql = postgres(DATABASE_URL as string, {

@@ -341,9 +341,7 @@ export function buildEventsUpdateStatement(
   keys.forEach((col, idx) => {
     const i = idx + 1;
     if (col in json) {
-      // GUARDRAIL: pass plain JS objects/arrays/null — `postgres.js`
-      // encodes them as jsonb natively. Pre-stringifying would be
-      // double-encoded by the driver into a jsonb scalar string.
+      // See `services/publish/search-blob.ts` for the postgres.js jsonb footgun.
       sets.push(`${col} = $${i}::jsonb`);
       params.push(json[col] ?? null);
     } else if (col in EVENT_CAST_MAP) {
