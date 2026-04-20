@@ -23,7 +23,7 @@
  * SPA never touches the token.
  */
 
-import { createMemo, createSignal, Show, For } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import { useSearchParams } from "@solidjs/router";
 
 import {
@@ -33,7 +33,7 @@ import {
 } from "@localpulse/api-contracts";
 
 import AuthPanel from "@/components/AuthPanel";
-import { Button } from "@/design-system/primitives/Button";
+import Button from "@/components/ui/Button";
 import ModalShell from "@/design-system/primitives/ModalShell";
 import { buildModalSurfaceClass } from "@/design-system/primitives/modalPrimitives";
 import { ApiError } from "@/lib/api/client";
@@ -178,7 +178,7 @@ function ApprovalBody(props: ApprovalBodyProps) {
       </header>
 
       <Show when={props.state().kind !== "approved" && props.userCode() !== null}>
-        <SegmentedCode value={props.userCode()!} />
+        <FlatCode value={props.userCode()!} />
       </Show>
 
       <Show when={props.state().kind !== "approved"}>
@@ -187,6 +187,8 @@ function ApprovalBody(props: ApprovalBodyProps) {
           fallback={
             <div class="device-approval-modal__actions">
               <Button
+                variant="primary"
+                size="md"
                 onClick={props.onOpenSignIn}
                 data-testid="device-approval-signin"
               >
@@ -197,6 +199,8 @@ function ApprovalBody(props: ApprovalBodyProps) {
         >
           <div class="device-approval-modal__actions">
             <Button
+              variant="primary"
+              size="md"
               onClick={props.onApprove}
               disabled={props.state().kind === "approving"}
               data-testid="device-approval-approve"
@@ -220,37 +224,25 @@ function ApprovalBody(props: ApprovalBodyProps) {
 }
 
 /**
- * Render the 8-char user_code as two 4-char segment rows, styled like
- * the Hanko passcode input (mono glyphs, underscore border, action-
- * primary tint) so the pairing surface feels native to the auth flow.
+ * Render the 8-char user_code as a single wide-tracked mono pill. Calmer
+ * than a segmented-slot treatment — the code is meant to be eyeballed
+ * against the CLI's printout, not typed, so we don't need per-character
+ * affordances.
  */
-function SegmentedCode(props: { value: string }) {
-  const groups = createMemo(() => {
+function FlatCode(props: { value: string }) {
+  const display = createMemo(() => {
+    // Render with visible spacing around the dash so the two halves read
+    // distinctly without needing separate slot boxes.
     const formatted = formatUserCodeForDisplay(props.value);
-    return formatted.split("-");
+    return formatted.replace("-", " - ");
   });
   return (
     <div
-      class="device-approval-modal__code"
+      class="device-approval-modal__code-flat"
       data-testid="device-approval-user-code"
       aria-label={`Device pairing code ${props.value.split("").join(" ")}`}
     >
-      <For each={groups()}>
-        {(group, groupIdx) => (
-          <>
-            <Show when={groupIdx() > 0}>
-              <span class="device-approval-modal__code-separator" aria-hidden="true">-</span>
-            </Show>
-            <div class="device-approval-modal__code-group">
-              <For each={group.split("")}>
-                {(char) => (
-                  <span class="device-approval-modal__code-slot">{char}</span>
-                )}
-              </For>
-            </div>
-          </>
-        )}
-      </For>
+      {display()}
     </div>
   );
 }

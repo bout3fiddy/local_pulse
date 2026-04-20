@@ -74,10 +74,12 @@ describe('DeviceApprovalCard', () => {
     expect(container.querySelector('[data-testid="device-approval-card"]')).toBeNull();
   });
 
-  test('shows the formatted user_code (ABCD-2345) when ?user_code is present', () => {
+  test('shows the formatted user_code in the flat pill when ?user_code is present', () => {
     renderAt('/dev?user_code=abcd2345');
+    // Flat-pill layout — visible spaces around the dash so the two
+    // 4-char halves read distinctly without separate slot boxes.
     expect(screen.getByTestId('device-approval-user-code').textContent).toBe(
-      'ABCD-2345',
+      'ABCD - 2345',
     );
   });
 

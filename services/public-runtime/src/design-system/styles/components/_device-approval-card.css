@@ -1,27 +1,32 @@
 /* Device-pairing approval modal on /dev?user_code=…
  *
  * Rendered by `pages/devdocs/auth/DeviceApprovalCard.tsx` inside the
- * canonical `ModalShell`. Shares visual language with the Hanko passkey
- * flow — segmented char slots, action-primary tint, mono glyphs — so
- * the pairing surface feels native to the rest of the auth UX. */
+ * canonical `ModalShell`. Variant C — a single wide-tracked mono pill
+ * for the user_code (the operator eyeballs it against their terminal,
+ * they don't type it), with a centered primary button that hugs its
+ * content rather than stretching edge-to-edge.
+ */
 
 .device-approval-modal {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-5);
+  gap: var(--space-lg);
+  padding: var(--space-xl);
+  text-align: center;
 }
 
 .device-approval-modal__signin-wrap {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-lg);
+  padding: var(--space-lg);
+  text-align: left;
 }
 
 .device-approval-modal__header {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2xs);
 }
 
 .device-approval-modal__title {
@@ -34,54 +39,38 @@
 .device-approval-modal__subtitle {
   margin: 0;
   font-size: var(--text-sm);
-  color: var(--color-fg-tertiary);
+  color: var(--color-fg-muted);
 }
 
-/* Segmented user_code display — two 4-char groups separated by a dash.
- * Mirrors the Hanko passcode input visual (underscore border, mono,
- * action-primary tint) so the pairing surface feels native to auth. */
-.device-approval-modal__code {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  margin: var(--space-2) 0;
-}
-
-.device-approval-modal__code-group {
-  display: flex;
-  gap: 8px;
-}
-
-.device-approval-modal__code-slot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 52px;
-  font-family: var(--font-mono);
-  font-size: 22px;
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-fg-secondary);
+/* Flat mono pill displaying `ABCD - EFGH`.
+ * Calm, scannable, matches the way the CLI prints the code. */
+.device-approval-modal__code-flat {
+  margin: var(--space-sm) 0;
+  padding: var(--space-lg) var(--space-md);
   background: var(--color-action-primary-04);
-  border: none;
-  border-bottom: 2px solid #b8a99a;
-  border-radius: 0;
-  line-height: var(--line-height-none);
-}
-
-.device-approval-modal__code-separator {
+  border-radius: var(--radius-md);
   font-family: var(--font-mono);
-  font-size: 22px;
-  color: var(--color-fg-tertiary);
+  font-size: 30px;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.18em;
+  color: var(--color-hero-bg);
   line-height: var(--line-height-none);
 }
 
+/* Action area — centered, button hugs its content. */
 .device-approval-modal__actions {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-sm);
   align-items: center;
+}
+
+/* The app-level `Button` fills its flex container by default; clamp it
+ * here so "Approve pairing" stays a natural pill and doesn't span the
+ * full modal width. */
+.device-approval-modal__actions > button {
+  width: auto;
+  flex: 0 0 auto;
 }
 
 .device-approval-modal__error {
@@ -89,19 +78,15 @@
   color: var(--color-error);
 }
 
-/* Smaller slots on narrow viewports so an 8-char code + dash still fits. */
+/* Narrow viewports — smaller code type, same proportions otherwise. */
 @media (max-width: 480px) {
   .device-approval-modal {
-    padding: var(--space-4);
+    padding: var(--space-lg);
   }
 
-  .device-approval-modal__code-slot {
-    width: 28px;
-    height: 44px;
-    font-size: 18px;
-  }
-
-  .device-approval-modal__code-separator {
-    font-size: 18px;
+  .device-approval-modal__code-flat {
+    font-size: 22px;
+    letter-spacing: 0.15em;
+    padding: var(--space-md) var(--space-sm);
   }
 }
