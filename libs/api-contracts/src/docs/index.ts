@@ -14,6 +14,7 @@
 
 export * from "./types";
 export * from "./audit";
+export * from "./audit-required-fields";
 export * from "./flags";
 export * from "./schema";
 export * from "./charter";

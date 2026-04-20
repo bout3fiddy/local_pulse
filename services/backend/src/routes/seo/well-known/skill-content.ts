@@ -190,6 +190,16 @@ the server card.
 \`next_cursor\` is \`null\` when no more pages. Render \`frontend_url\`
 as-is.
 
+## Datetime shape — read vs. write
+
+Read responses flatten event datetimes into two fields: a single ISO string
+on \`event_datetime\`, plus an array of ISO strings on \`event_datetimes\`.
+The write side is different — \`localpulse publish\` takes a structured
+\`event_datetime_ranges\` array of \`{start, stop?}\` entries. Round-tripping
+from a search result into an edit or a new draft means translating the flat
+strings into ranges. See the \`publish-draft\` skill and
+\`${abs("/.well-known/localpulse/event-schema.json")}\`.
+
 ## Errors
 
 - \`-32602 invalid_params\` — bad \`time_intent\`, \`timezone\` without
