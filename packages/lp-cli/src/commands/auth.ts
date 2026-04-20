@@ -1,5 +1,5 @@
 import { createInterface } from "node:readline/promises";
-import { stdin, stdout } from "node:process";
+import { stdin, stdout, stderr } from "node:process";
 
 import { formatUserCodeForDisplay } from "@localpulse/api-contracts";
 
@@ -63,7 +63,12 @@ async function runAuthLoginDevice(apiUrl: string, jsonOutput: boolean): Promise<
   const result = await loginWithDeviceFlow(apiUrl, {
     onCodeIssued: (info) => {
       if (jsonOutput) {
-        stdout.write(
+        // In --json mode, stdout stays a single parseable JSON document
+        // (the final success payload below). The issued-code info goes
+        // to stderr so automation that wraps the CLI can still surface
+        // the verification URL to its user without breaking JSON.parse
+        // on stdout.
+        stderr.write(
           `${JSON.stringify({
             kind: "device_code_issued",
             user_code: info.user_code,
@@ -77,9 +82,9 @@ async function runAuthLoginDevice(apiUrl: string, jsonOutput: boolean): Promise<
       }
       stdout.write("\n");
       stdout.write("🔑  Authorize this CLI:\n");
-      stdout.write(`     1. Open ${info.verification_uri_complete}\n`);
+      stdout.write(`     Open ${info.verification_uri_complete}\n`);
       stdout.write(
-        `     2. Or visit ${info.verification_uri} and enter: ${formatUserCodeForDisplay(info.user_code)}\n`,
+        `     (the URL already carries code ${formatUserCodeForDisplay(info.user_code)} — verify it matches before approving)\n`,
       );
       stdout.write("Waiting for approval...\n");
     },
