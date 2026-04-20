@@ -27,6 +27,7 @@ import {
 import { McpDocSections } from "@/pages/devdocs/mcp/McpDocSections";
 import { CliDocSections } from "@/pages/devdocs/cli/CliDocSections";
 import { CharterSection } from "@/pages/devdocs/cli/CharterSection";
+import { DeviceApprovalCard } from "@/pages/devdocs/auth/DeviceApprovalCard";
 import type { McpDeploymentInfo } from "@/pages/devdocs/mcp/mcpDeploymentTypes";
 import { usePageTitle } from "@/hooks/usePageTitle";
 
@@ -227,6 +228,10 @@ export LP_API_URL="${cliApiUrl()}"
       <Header />
       <div class="page-content-shell">
       <div class="mcp-flat w-full mx-auto max-w-7xl px-4 md:px-12 py-8" id="main-content">
+
+        {/* Renders only when ?user_code=... is present — top-of-page so a
+            CLI-pairing landing is the first thing the operator sees. */}
+        <DeviceApprovalCard />
 
         <header class="mb-4">
           <div class="mcp-header-top">

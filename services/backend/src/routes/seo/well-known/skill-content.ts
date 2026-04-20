@@ -37,6 +37,8 @@ import {
   SEARCH_TIME_INTENT_VALUES,
 } from "@localpulse/api-contracts";
 
+import { DEVICE_CODE, DEVICE_CODE_PATHS } from "@localpulse/api-contracts";
+
 import { TOOL_SEARCH_EVENTS } from "../../../services/mcp/tools/index";
 import { toAbsoluteUrl } from "../../../services/seo/url";
 
@@ -109,8 +111,11 @@ discovery.
 
 - Do not parse \`${siteUrl}/dev\` as if it were content — it is a JS-only
   SPA. Use the structured surfaces in the manifest instead.
-- Do not invent CLI tokens. There is no programmatic provisioning; tokens
-  are minted by humans in the browser.
+- Do not invent CLI tokens. There is no programmatic provisioning, but
+  the CLI's \`--device\` flag (RFC 8628 device-code grant) lets the agent
+  initiate a pairing; the human approves it once in a browser. The minted
+  \`lp_cli_*\` token is delivered straight to the polling CLI; the operator
+  never types a secret. See the \`publish-draft\` skill body for details.
 `;
 }
 
@@ -280,12 +285,26 @@ runs offline lint, then publishes.
 
 ## Authentication
 
-The CLI requires a token (format \`lp_cli_<uuid>_<secret>\`).
+The CLI requires a token (format \`lp_cli_<uuid>_<secret>\`). Two pairing paths:
 
-- **Tokens must be minted by a human** in a browser at
-  \`${abs("/dev")}\` — the token-management UI is client-rendered. There
-  is no programmatic provisioning endpoint. If the user is automating this
-  for the first time, ask them to mint a token and share it.
+### Recommended for agents — device-code (RFC 8628; no token paste)
+
+\`\`\`
+localpulse auth login --device
+\`\`\`
+
+The CLI POSTs \`${abs(DEVICE_CODE_PATHS.CODE)}\` to start a pairing,
+prints a short \`user_code\` + verification URL to its operator, then
+polls \`${abs(DEVICE_CODE_PATHS.TOKEN)}\` (\`grant_type=${DEVICE_CODE.RFC8628_GRANT_TYPE}\`)
+until the operator approves it in a browser. The minted \`lp_cli_*\`
+token is delivered straight to the polling CLI; the operator never sees
+it. Total human time at the approval click: ~15 seconds.
+
+### Manual — token paste
+
+- Operator mints a token at \`${abs("/dev")}\` (the token-management UI
+  is client-rendered; this step needs a real browser, not an HTTP
+  agent).
 - The CLI accepts the token three ways:
   - \`localpulse auth login --token lp_cli_...\` (persists to
     \`~/.config/localpulse/credentials.json\`)

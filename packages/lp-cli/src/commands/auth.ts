@@ -1,8 +1,11 @@
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 
+import { formatUserCodeForDisplay } from "@localpulse/api-contracts";
+
 import { hasOption, readStringOption, type parseArgv } from "../lib/argv";
 import { getCredentialsPath, deleteCredentials, resolveToken } from "../lib/credentials";
+import { loginWithDeviceFlow } from "../lib/device-flow";
 import { loginWithToken } from "../lib/login";
 import { isLikelyCliToken } from "../lib/token";
 import { verifyCliToken } from "../lib/upload-client";
@@ -37,6 +40,12 @@ async function runAuthLogin(parsed: ReturnType<typeof parseArgv>, env: ResolvedE
 
   const jsonOutput = hasOption(parsed, "json");
   const apiUrl = readStringOption(parsed, "api-url")?.trim() || env.api_url;
+
+  if (hasOption(parsed, "device")) {
+    await runAuthLoginDevice(apiUrl, jsonOutput);
+    return;
+  }
+
   const token = await resolveLoginToken(readStringOption(parsed, "token"));
   if (!isLikelyCliToken(token)) {
     throw new Error("Invalid token format. Expected lp_cli_<uuid>_<secret> or lp_mcp_<uuid>_<secret>.");
@@ -47,6 +56,44 @@ async function runAuthLogin(parsed: ReturnType<typeof parseArgv>, env: ResolvedE
     stdout.write(`${JSON.stringify({ authenticated: true, credentials_path: result.credentials_path })}\n`);
   } else {
     stdout.write(`Authenticated. Credentials saved to ${result.credentials_path}\n`);
+  }
+}
+
+async function runAuthLoginDevice(apiUrl: string, jsonOutput: boolean): Promise<void> {
+  const result = await loginWithDeviceFlow(apiUrl, {
+    onCodeIssued: (info) => {
+      if (jsonOutput) {
+        stdout.write(
+          `${JSON.stringify({
+            kind: "device_code_issued",
+            user_code: info.user_code,
+            verification_uri: info.verification_uri,
+            verification_uri_complete: info.verification_uri_complete,
+            expires_in: info.expires_in,
+            interval: info.interval,
+          })}\n`,
+        );
+        return;
+      }
+      stdout.write("\n");
+      stdout.write("🔑  Authorize this CLI:\n");
+      stdout.write(`     1. Open ${info.verification_uri_complete}\n`);
+      stdout.write(
+        `     2. Or visit ${info.verification_uri} and enter: ${formatUserCodeForDisplay(info.user_code)}\n`,
+      );
+      stdout.write("Waiting for approval...\n");
+    },
+  });
+  if (jsonOutput) {
+    stdout.write(
+      `${JSON.stringify({
+        authenticated: true,
+        credentials_path: result.credentials_path,
+        flow: "device_code",
+      })}\n`,
+    );
+  } else {
+    stdout.write(`✓ Authenticated. Credentials saved to ${result.credentials_path}\n`);
   }
 }
 

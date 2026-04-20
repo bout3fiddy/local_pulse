@@ -1,0 +1,271 @@
+/**
+ * Device-code grant business logic — the orchestration layer between the
+ * RFC 8628 routes (`routes/auth-device.ts`) and the `device_codes` /
+ * `mcp_api_tokens` tables.
+ *
+ * `lp_cli_*` token minting is delegated to the existing
+ * `services/cli/tokens.ts#createCliTokenForUser` so the device-code path
+ * inherits the same secret-handling, scope, expiry, and quota behavior as
+ * the button-mint flow on `/dev`.
+ */
+
+import { randomBytes, randomInt } from "node:crypto";
+
+import {
+  DEVICE_CODE,
+  DEVICE_USER_CODE_ALPHABET,
+  type DeviceCodeStatus,
+} from "@localpulse/api-contracts";
+
+import { getSettings } from "../../config/env";
+import type { PostgresClient } from "../../db/pool";
+import {
+  approvePendingDeviceCode,
+  consumeApprovedDeviceCode,
+  expireDeviceCode,
+  findDeviceCodeByDeviceCode,
+  findPendingByUserCode,
+  insertDeviceCode,
+  touchPolledAt,
+  type DeviceCodeRow,
+} from "../../db/queries/device-codes";
+import { createCliTokenForUser, type CreatedCliTokenResponse } from "../cli/tokens";
+
+const DEVICE_CODE_BYTES = 32; // 256 bits, hex-encoded → 64 chars on the wire
+const USER_CODE_INSERT_RETRIES = 5;
+
+export class DeviceCodeError extends Error {
+  readonly status: number;
+  readonly code: string;
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = "DeviceCodeError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export interface IssuedDeviceCode {
+  readonly device_code: string;
+  readonly user_code: string;
+  readonly expires_in: number;
+  readonly interval: number;
+}
+
+/**
+ * Generate one user_code using crypto.randomInt for unbiased alphabet
+ * sampling (rejection-free since the alphabet length is 31 and randomInt's
+ * upper bound is exclusive).
+ */
+function generateUserCode(): string {
+  let out = "";
+  for (let i = 0; i < DEVICE_CODE.USER_CODE_LENGTH; i += 1) {
+    out += DEVICE_USER_CODE_ALPHABET[randomInt(0, DEVICE_USER_CODE_ALPHABET.length)];
+  }
+  return out;
+}
+
+function generateDeviceCode(): string {
+  return randomBytes(DEVICE_CODE_BYTES).toString("hex");
+}
+
+/**
+ * Issue a fresh pending device_code + user_code, retrying on the rare
+ * partial-index collision of an in-flight pending user_code.
+ */
+export async function issueDeviceCode(
+  sql: PostgresClient,
+  args: { clientUserAgent: string | null },
+): Promise<IssuedDeviceCode> {
+  const expiresAt = new Date(Date.now() + DEVICE_CODE.EXPIRES_IN_SECONDS * 1000);
+
+  for (let attempt = 0; attempt < USER_CODE_INSERT_RETRIES; attempt += 1) {
+    const deviceCode = generateDeviceCode();
+    const userCode = generateUserCode();
+    try {
+      const row = await insertDeviceCode(sql, {
+        deviceCode,
+        userCode,
+        clientUserAgent: args.clientUserAgent,
+        expiresAt,
+      });
+      return {
+        device_code: row.device_code,
+        user_code: row.user_code,
+        expires_in: DEVICE_CODE.EXPIRES_IN_SECONDS,
+        interval: DEVICE_CODE.POLL_INTERVAL_SECONDS,
+      };
+    } catch (err) {
+      if (isUniqueViolation(err) && attempt < USER_CODE_INSERT_RETRIES - 1) {
+        continue;
+      }
+      throw err;
+    }
+  }
+  // Unreachable — the loop above either returns or throws.
+  throw new DeviceCodeError(500, "internal_error", "Failed to issue device code");
+}
+
+function isUniqueViolation(err: unknown): boolean {
+  // postgres-js surfaces PG error code as `.code` on the thrown error.
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "code" in err &&
+    (err as { code?: string }).code === "23505"
+  );
+}
+
+export interface ApprovedDeviceCode {
+  readonly user_code: string;
+  readonly bound_user_id: string;
+}
+
+/**
+ * Approval click from `/dev` — flip a pending row to approved and bind it
+ * to the Hanko-authenticated user. Throws `DeviceCodeError` for the four
+ * caller-visible failure modes.
+ */
+export async function approveDeviceCode(
+  sql: PostgresClient,
+  args: { userCode: string; userId: string },
+): Promise<ApprovedDeviceCode> {
+  const existing = await findPendingByUserCode(sql, args.userCode);
+  if (!existing) {
+    throw new DeviceCodeError(
+      404,
+      "user_code_not_found",
+      "No pending device pairing matches that code (it may have expired or already been approved).",
+    );
+  }
+  if (existing.expires_at.getTime() <= Date.now()) {
+    await expireDeviceCode(sql, existing.device_code);
+    throw new DeviceCodeError(
+      410,
+      "expired_token",
+      "Device pairing has expired. Re-run `localpulse auth login --device` to start a new pairing.",
+    );
+  }
+  const row = await approvePendingDeviceCode(sql, {
+    userCode: args.userCode,
+    userId: args.userId,
+  });
+  if (!row) {
+    // Race lost — another approval click already won.
+    throw new DeviceCodeError(
+      409,
+      "already_approved",
+      "Device pairing was already approved.",
+    );
+  }
+  return { user_code: row.user_code, bound_user_id: row.bound_user_id! };
+}
+
+export type DeviceTokenPollOutcome =
+  | { kind: "pending" }
+  | { kind: "slow_down" }
+  | { kind: "expired" }
+  | { kind: "denied" }
+  | { kind: "success"; access_token: string; scope: string };
+
+/**
+ * Token-mint dependency injected into `pollDeviceToken`. Production calls
+ * `services/cli/tokens.ts#createCliTokenForUser`; tests pass a stub so the
+ * device-flow tests don't have to share the global `mock.module` namespace
+ * with the CLI-token admin tests (`tokens.test.ts`).
+ */
+export type CreateCliTokenFn = (
+  sql: PostgresClient,
+  userId: string,
+  args: { name: string },
+) => Promise<CreatedCliTokenResponse>;
+
+export interface PollDeviceTokenOptions {
+  readonly createCliToken?: CreateCliTokenFn;
+}
+
+/**
+ * One step of the CLI poll loop. Returns the wire-shaped outcome for the
+ * route handler to translate into HTTP status + JSON body. Mints the
+ * actual `lp_cli_*` token via `createCliTokenForUser` ON the successful
+ * claim — never at approval — so the plaintext is never stored at rest.
+ */
+export async function pollDeviceToken(
+  sql: PostgresClient,
+  deviceCode: string,
+  options: PollDeviceTokenOptions = {},
+): Promise<DeviceTokenPollOutcome> {
+  const mintToken = options.createCliToken ?? createCliTokenForUser;
+  const row = await findDeviceCodeByDeviceCode(sql, deviceCode);
+  if (!row) return { kind: "expired" };
+
+  if (row.status === "denied") return { kind: "denied" };
+  if (row.status === "consumed") return { kind: "expired" };
+  if (row.status === "expired") return { kind: "expired" };
+
+  // Lazy expiry-on-read for pending/approved rows past their TTL.
+  if (row.expires_at.getTime() <= Date.now()) {
+    if (row.status === "pending" || row.status === "approved") {
+      await expireDeviceCode(sql, row.device_code);
+    }
+    return { kind: "expired" };
+  }
+
+  if (row.status === "pending") {
+    if (isPolledTooFast(row.last_polled_at)) {
+      return { kind: "slow_down" };
+    }
+    await touchPolledAt(sql, row.device_code);
+    return { kind: "pending" };
+  }
+
+  // status === 'approved' — mint the CLI token and consume the row.
+  if (!row.bound_user_id) {
+    // Defensive: an approved row without a bound user is a server bug.
+    throw new DeviceCodeError(
+      500,
+      "internal_error",
+      "Approved device row has no bound user",
+    );
+  }
+  const tokenName = deviceTokenName(row.client_user_agent);
+  const minted = await mintToken(sql, row.bound_user_id, {
+    name: tokenName,
+  });
+  const consumed = await consumeApprovedDeviceCode(sql, row.device_code, minted.token_id);
+  if (!consumed) {
+    // Another poll won the race a moment ago. The token we minted is
+    // orphaned but still valid for the user — surface it once. The user
+    // can revoke from /dev if they want.
+    return { kind: "expired" };
+  }
+  return {
+    kind: "success",
+    access_token: minted.token,
+    // CLI tokens always carry the writeScope — surface the configured value.
+    scope: getSettings().cli.writeScope,
+  };
+}
+
+function isPolledTooFast(lastPolledAt: Date | null): boolean {
+  if (!lastPolledAt) return false;
+  const elapsedSeconds = (Date.now() - lastPolledAt.getTime()) / 1000;
+  return elapsedSeconds < DEVICE_CODE.POLL_INTERVAL_SECONDS;
+}
+
+/**
+ * Build a human-readable token name from the CLI's User-Agent so the
+ * resulting `lp_cli_*` shows up in the /dev token list as e.g.
+ * "device:bun-localpulse/0.4.0" instead of an opaque UUID.
+ */
+function deviceTokenName(userAgent: string | null): string {
+  if (!userAgent) return "device:unknown";
+  const trimmed = userAgent.trim().slice(0, 100);
+  return trimmed ? `device:${trimmed}` : "device:unknown";
+}
+
+// Exposed for tests that want to assert row shape without going through
+// the route handlers.
+export const __testing = { generateUserCode, generateDeviceCode };
+
+export type { DeviceCodeRow, DeviceCodeStatus };

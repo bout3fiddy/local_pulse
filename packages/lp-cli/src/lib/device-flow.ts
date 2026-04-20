@@ -1,0 +1,242 @@
+/**
+ * RFC 8628 device authorization grant — CLI side.
+ *
+ * The CLI calls `loginWithDeviceFlow(apiUrl, opts)`:
+ *   1. POST `/api/auth/device/code` to issue a `device_code` + `user_code`.
+ *   2. `opts.onCodeIssued(info)` is fired so the caller can print the
+ *      verification URL + user_code to the operator.
+ *   3. Poll `/api/auth/device/token` every `interval` seconds until the
+ *      backend returns either a token, a terminal error, or the TTL
+ *      runs out. RFC 8628 § 3.5 errors (`authorization_pending`,
+ *      `slow_down`, `expired_token`, `access_denied`) are honored.
+ *   4. On success: `saveCredentials({ api_url, token })` (same path the
+ *      token-paste flow uses) and return the saved credentials path.
+ *
+ * No reference to the user's secret leaves this function — the plaintext
+ * `lp_cli_*` token is written straight to `~/.config/localpulse/credentials.json`
+ * (chmod 600) and the operator never sees it.
+ */
+
+import {
+  DEVICE_CODE,
+  DEVICE_CODE_PATHS,
+  DEVICE_TOKEN_ERROR,
+  DeviceCodeResponseSchema,
+  DeviceTokenSuccessSchema,
+  formatUserCodeForDisplay,
+  type DeviceCodeResponse,
+} from "@localpulse/api-contracts";
+
+import { CliApiError, parseApiJsonBody } from "./api-response";
+import { buildApiUrl } from "./api-url";
+import { saveCredentials as defaultSaveCredentials } from "./credentials";
+
+export type DeviceFlowResult = {
+  api_url: string;
+  token: string;
+  credentials_path: string;
+};
+
+export type SaveCredentialsFn = (creds: {
+  api_url: string;
+  token: string;
+}) => Promise<string>;
+
+export interface DeviceFlowOptions {
+  /**
+   * Fires once after the backend issues a fresh user_code. The CLI
+   * binary uses this to print the verification URL + formatted user code
+   * to the operator.
+   */
+  onCodeIssued: (info: DeviceCodeResponse) => void;
+  /**
+   * Optional — overrides the wall-clock for tests and bounds the polling
+   * loop's deadline check.
+   */
+  now?: () => number;
+  /**
+   * Optional — the sleep primitive used between polls. Tests inject a
+   * synchronous resolver so the state machine completes immediately.
+   */
+  sleep?: (ms: number) => Promise<void>;
+  /**
+   * Optional — credential persistence. Tests inject an in-memory writer;
+   * production uses `lib/credentials.ts#saveCredentials`. Injection
+   * keeps the test isolated from the global `mock.module` namespace.
+   */
+  saveCredentials?: SaveCredentialsFn;
+  /**
+   * Optional — abort signal honored between polls.
+   */
+  abortSignal?: AbortSignal;
+}
+
+const DEFAULT_SLEEP = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+const DEFAULT_NOW = (): number => Date.now();
+
+class DeviceFlowAbortedError extends Error {
+  constructor() {
+    super("Device pairing was aborted by the caller");
+    this.name = "DeviceFlowAbortedError";
+  }
+}
+
+export async function loginWithDeviceFlow(
+  apiUrl: string,
+  opts: DeviceFlowOptions,
+): Promise<DeviceFlowResult> {
+  const sleep = opts.sleep ?? DEFAULT_SLEEP;
+  const now = opts.now ?? DEFAULT_NOW;
+  const persist = opts.saveCredentials ?? defaultSaveCredentials;
+
+  const issued = await postDeviceCode(apiUrl);
+  opts.onCodeIssued(issued);
+
+  const deadline = now() + issued.expires_in * 1000;
+  let intervalSeconds = issued.interval;
+
+  while (true) {
+    if (opts.abortSignal?.aborted) {
+      throw new DeviceFlowAbortedError();
+    }
+    if (now() >= deadline) {
+      throw new CliApiError(
+        `Device pairing for code ${formatUserCodeForDisplay(issued.user_code)} expired before the operator approved it. Re-run \`localpulse auth login --device\` to start a new pairing.`,
+        { httpStatus: 400 },
+      );
+    }
+    await sleep(intervalSeconds * 1000);
+
+    const outcome = await postDeviceToken(apiUrl, issued.device_code);
+    if (outcome.kind === "success") {
+      const credentialsPath = await persist({
+        api_url: apiUrl,
+        token: outcome.access_token,
+      });
+      return {
+        api_url: apiUrl,
+        token: outcome.access_token,
+        credentials_path: credentialsPath,
+      };
+    }
+    if (outcome.kind === "slow_down") {
+      intervalSeconds = Math.min(
+        intervalSeconds + DEVICE_CODE.POLL_INTERVAL_SECONDS,
+        DEVICE_CODE.MAX_POLL_BACKOFF_SECONDS,
+      );
+      continue;
+    }
+    if (outcome.kind === "pending") {
+      continue;
+    }
+    // Terminal RFC 8628 errors map to CliApiError so the existing
+    // exit-code path (`exitCodeForError`) translates them sensibly.
+    throw new CliApiError(outcome.message, { httpStatus: outcome.httpStatus });
+  }
+}
+
+async function postDeviceCode(apiUrl: string): Promise<DeviceCodeResponse> {
+  const response = await fetch(buildApiUrl(apiUrl, DEVICE_CODE_PATHS.CODE), {
+    method: "POST",
+    headers: {
+      accept: "application/json",
+      "user-agent": deviceFlowUserAgent(),
+    },
+  });
+  const payload = await parseApiJsonBody(response);
+  if (!response.ok) {
+    throw new CliApiError(
+      `Device-code initiation failed (${response.status})`,
+      { httpStatus: response.status, body: payload },
+    );
+  }
+  const parsed = DeviceCodeResponseSchema.safeParse(payload);
+  if (!parsed.success) {
+    throw new CliApiError(
+      "Device-code response did not match the expected RFC 8628 shape",
+      { httpStatus: response.status, body: payload },
+    );
+  }
+  return parsed.data;
+}
+
+type PollOutcome =
+  | { kind: "pending" }
+  | { kind: "slow_down" }
+  | { kind: "success"; access_token: string }
+  | { kind: "fatal"; message: string; httpStatus: number };
+
+async function postDeviceToken(
+  apiUrl: string,
+  deviceCode: string,
+): Promise<
+  | { kind: "pending" }
+  | { kind: "slow_down" }
+  | { kind: "success"; access_token: string }
+  | (PollOutcome & { kind: "fatal" })
+> {
+  const response = await fetch(buildApiUrl(apiUrl, DEVICE_CODE_PATHS.TOKEN), {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json",
+      "user-agent": deviceFlowUserAgent(),
+    },
+    body: JSON.stringify({
+      grant_type: DEVICE_CODE.RFC8628_GRANT_TYPE,
+      device_code: deviceCode,
+    }),
+  });
+  const payload = await parseApiJsonBody(response);
+
+  if (response.ok) {
+    const parsed = DeviceTokenSuccessSchema.safeParse(payload);
+    if (!parsed.success) {
+      return {
+        kind: "fatal",
+        httpStatus: response.status,
+        message: "Token response did not match the RFC 8628 success shape",
+      };
+    }
+    return { kind: "success", access_token: parsed.data.access_token };
+  }
+
+  const code = typeof payload.error === "string" ? payload.error : "";
+  switch (code) {
+    case DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING:
+      return { kind: "pending" };
+    case DEVICE_TOKEN_ERROR.SLOW_DOWN:
+      return { kind: "slow_down" };
+    case DEVICE_TOKEN_ERROR.ACCESS_DENIED:
+      return {
+        kind: "fatal",
+        httpStatus: response.status,
+        message:
+          "Device pairing was denied. Re-run `localpulse auth login --device` to start a new pairing.",
+      };
+    case DEVICE_TOKEN_ERROR.EXPIRED_TOKEN:
+      return {
+        kind: "fatal",
+        httpStatus: response.status,
+        message:
+          "Device pairing expired. Re-run `localpulse auth login --device` to start a new pairing.",
+      };
+    default:
+      return {
+        kind: "fatal",
+        httpStatus: response.status,
+        message: `Device pairing failed (${response.status}${code ? `: ${code}` : ""})`,
+      };
+  }
+}
+
+function deviceFlowUserAgent(): string {
+  // Distinct UA so the resulting `lp_cli_*` token's `name` field on the
+  // /dev token list reads e.g. "device:localpulse-cli/0.4.0 (bun-darwin)".
+  const cliVersion = process.env.npm_package_version ?? "dev";
+  // `process.versions.bun` is set when running under Bun (any version).
+  const runtime = (process.versions as { bun?: string }).bun ? "bun" : "node";
+  const platform = process.platform;
+  return `localpulse-cli/${cliVersion} (${runtime}-${platform})`;
+}

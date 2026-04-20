@@ -55,6 +55,7 @@ export * from "./reviewer/feedback";
 // Auth
 export * from "./auth/config";
 export * from "./auth/user";
+export * from "./auth/device-code";
 
 // CLI
 export * from "./cli/info";

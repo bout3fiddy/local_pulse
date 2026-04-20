@@ -46,6 +46,7 @@ export const CLI_NAV_ITEMS: NavItem[] = [
   { id: "cli-tutorial-manual", label: "Publish manually", quadrant: "tutorial" },
 
   { id: "cli-group-howto", label: "How-to", quadrant: "how-to", groupHeader: true },
+  { id: "cli-howto-pair-device", label: "Pair without pasting a token", quadrant: "how-to" },
   { id: "cli-howto-ci", label: "Authenticate in CI", quadrant: "how-to" },
   { id: "cli-howto-edit-published", label: "Edit a published event", quadrant: "how-to" },
   { id: "cli-howto-edit-draft", label: "Edit a draft", quadrant: "how-to" },
@@ -145,6 +146,11 @@ export type AgentStepDef = {
 
 export const CLI_AGENT_TUTORIAL_STEPS: AgentStepDef[] = [
   {
+    command: "bunx @localpulse/cli auth login --device",
+    outcome: "The CLI prints a short `user_code` (e.g. `ABCD-EFGH`) and a verification URL like `https://localpulse.nl/dev?user_code=ABCD-EFGH`, then polls every 5 seconds. The operator opens the URL on any device, signs in via Hanko (passkey), clicks Approve. Within 5 seconds the CLI receives an `lp_cli_*` token and writes it to `~/.config/localpulse/credentials.json` (chmod 600).",
+    why: "First-pairing without copy-pasting a secret. The human is in the loop for ~15 seconds at the approval click and never again. After this every subsequent CLI call is authenticated automatically — agent + operator both stop thinking about credentials.",
+  },
+  {
     command: "bunx @localpulse/cli --help",
     outcome: "The full subcommand list: `auth`, `publish`, `drafts list|create|edit|guide|lint|delete`, `search`, `edit`, `config`. Plus a Quick start block that literally says `localpulse drafts guide` → `localpulse drafts lint event.json` → `localpulse publish event.json poster.jpg`.",
     why: "`--help` is the top of the discovery tree. The Quick start block tells the agent the exact three-command sequence it needs before it runs anything.",
@@ -176,10 +182,10 @@ export const CLI_AGENT_TUTORIAL_STEPS: AgentStepDef[] = [
   },
 ];
 
-export const CLI_AGENT_TUTORIAL_AUTH_NOTE = `The one thing the agent cannot discover on its own is authentication. Create a CLI token from the token button in the sidebar, then either:
+export const CLI_AGENT_TUTORIAL_AUTH_NOTE = `Authentication is the one thing the agent must escalate to a human, but it can self-initiate the request. Two paths:
 
-- set \`LP_TOKEN\` in the agent's environment, or
-- run \`localpulse auth login --token <token>\` once in a shell the agent can use.
+1. **Recommended (zero token paste)** — agent runs \`localpulse auth login --device\`. The CLI prints a short code and a URL; the human opens the URL once, signs in via passkey, clicks Approve. ~15 seconds, no secret ever touches the operator's clipboard. Implements OAuth 2.0 Device Authorization Grant (RFC 8628).
+2. **Manual** — operator creates a token from the sidebar button, then either sets \`LP_TOKEN\` in the agent's environment or runs \`localpulse auth login --token <token>\`.
 
 Everything else — commands, flags, schema, audit rules — the agent pulls from the CLI itself.`;
 
@@ -260,9 +266,27 @@ localpulse auth status`,
 
 export const CLI_HOWTO_RECIPES: HowToRecipe[] = [
   {
+    id: "cli-howto-pair-device",
+    title: "How to pair an agent without pasting a token",
+    goal: "First-time authentication for a CLI running inside an AI agent — the agent never sees the token plaintext, the operator never types it. Implements OAuth 2.0 Device Authorization Grant (RFC 8628).",
+    code: `# Agent runs:
+localpulse auth login --device
+
+# CLI prints:
+#   🔑  Authorize this CLI:
+#        1. Open https://localpulse.nl/dev?user_code=ABCD-EFGH
+#        2. Or visit https://localpulse.nl/dev and enter: ABCD-EFGH
+#   Waiting for approval...
+#
+# Operator opens the URL on phone or laptop, signs in once via passkey,
+# clicks Approve. CLI's next poll receives the lp_cli_* token and saves
+# credentials. Total human time: ~15 seconds.`,
+    verify: "`localpulse auth status` confirms the bound email. The token sits in `~/.config/localpulse/credentials.json` (chmod 600); the operator never sees it. The token shows up in the CLI Token Setup list with `name=device:<user-agent>`.",
+  },
+  {
     id: "cli-howto-ci",
     title: "How to authenticate in CI",
-    goal: "Publish events from a scheduled job or a bot without storing credentials on disk.",
+    goal: "Publish events from a scheduled job or a bot without storing credentials on disk. If your CI doesn't have an `LP_TOKEN` secret yet, run `localpulse auth login --device` once locally to mint one (see above), then store the printed token in the secret manager.",
     code: `# GitHub Actions example
 - name: Publish event
   env:
@@ -363,6 +387,8 @@ export const CLI_EXPLAIN_AUDIT_MODES = [
 
 export const CLI_EXPLAIN_TOKEN_MODEL = [
   "CLI tokens have the format `lp_cli_<uuid>_<secret>`. The server stores a hash of the secret; the plaintext is only shown at creation. If you lose the token, revoke it and create a new one.",
+  "**Two ways to mint a token, both producing identical `lp_cli_*` tokens with identical scopes.** (1) Button mint — operator clicks **CLI Token Setup**, sees the token once, copies it into the CLI. Suitable for human operators. (2) Device-code mint (RFC 8628) — agent runs `localpulse auth login --device`, prints a short user_code + verification URL, polls; operator approves the pairing in a browser at `/dev?user_code=...`; the CLI receives the token over HTTP. Suitable for AI agents and headless operators — the operator never sees a secret.",
+  "Identity is owned by Hanko (passkey/password). Capability lives in the `lp_cli_*` token. Both mint paths bind the resulting token to the Hanko user that signed in at mint time. Revocation, listing, and expiry behavior are identical for both paths; the token list shows mint provenance via the `name` field (device-code tokens get `name=device:<user-agent>`).",
   "Scopes: tokens are write-capable by default (required for `publish`, `drafts create`, `drafts edit`, `edit`). Search is public and does not require a token.",
   "Storage: the CLI writes tokens to `~/.config/localpulse/credentials.json` (override via `XDG_CONFIG_HOME`). Set `LP_TOKEN` in the environment to skip the file entirely — useful in CI or short-lived shells.",
 ] as const;

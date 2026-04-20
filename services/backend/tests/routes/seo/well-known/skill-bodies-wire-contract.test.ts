@@ -30,6 +30,11 @@ import {
 } from "@localpulse/api-contracts";
 import { EXIT_CODES } from "@localpulse/api-contracts/docs";
 
+import {
+  DEVICE_CODE,
+  DEVICE_CODE_PATHS,
+} from "@localpulse/api-contracts";
+
 import { TOOL_SEARCH_EVENTS } from "../../../../src/services/mcp/tools/index";
 import { buildSkillBodies } from "../../../../src/routes/seo/well-known/skill-content";
 
@@ -187,15 +192,27 @@ describe("PUBLISH skill body", () => {
     expect(publish).toContain("publish - poster.jpg"); // stdin form
   });
 
-  test("calls out the human-only token-mint reality", () => {
+  test("calls out the human-step UX (browser-rendered token-mint UI)", () => {
     expect(publish).toContain("https://localpulse.nl/dev");
     expect(publish.toLowerCase()).toContain("client-rendered");
-    expect(publish.toLowerCase()).toContain("no programmatic provisioning");
+  });
+
+  test("advertises the RFC 8628 device-code path as the agent-friendly default", () => {
+    expect(publish).toContain("localpulse auth login --device");
+    expect(publish).toContain(DEVICE_CODE.RFC8628_GRANT_TYPE);
+    // Pinned via constants — drift in DEVICE_CODE_PATHS fails this assertion.
+    expect(publish).toContain(`https://localpulse.nl${DEVICE_CODE_PATHS.CODE}`);
+    expect(publish).toContain(`https://localpulse.nl${DEVICE_CODE_PATHS.TOKEN}`);
   });
 });
 
 describe("OVERVIEW skill body", () => {
   const overview = buildSkillBodies(SITE).overview;
+
+  test("mentions the device-code flag for first-pairing", () => {
+    expect(overview).toContain("--device");
+  });
+
 
   test("points at the manifest as the single-fetch entry point", () => {
     expect(overview).toContain("/.well-known/localpulse/index.json");

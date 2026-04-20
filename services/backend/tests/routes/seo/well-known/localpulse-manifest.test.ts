@@ -56,6 +56,34 @@ describe("buildCapabilityManifest", () => {
     expect(manifest.cli.auth.token_mint_url).toBe("https://localpulse.nl/dev");
   });
 
+  test("cli.auth.device_flow advertises the RFC 8628 endpoints rooted at siteUrl", async () => {
+    const { DEVICE_CODE, DEVICE_CODE_PATHS } = await import(
+      "@localpulse/api-contracts"
+    );
+    const manifest = buildCapabilityManifest("https://localpulse.nl");
+    expect(manifest.cli.auth.device_flow).toEqual({
+      grant_type: DEVICE_CODE.RFC8628_GRANT_TYPE,
+      initiate_url: `https://localpulse.nl${DEVICE_CODE_PATHS.CODE}`,
+      poll_url: `https://localpulse.nl${DEVICE_CODE_PATHS.TOKEN}`,
+      verification_uri: "https://localpulse.nl/dev",
+      cli_command: "localpulse auth login --device",
+      note: expect.stringContaining("RFC 8628"),
+    });
+  });
+
+  test("cli.auth.device_flow URLs track the configured siteUrl", () => {
+    const manifest = buildCapabilityManifest("https://staging.example.test");
+    expect(manifest.cli.auth.device_flow.initiate_url.startsWith(
+      "https://staging.example.test/",
+    )).toBe(true);
+    expect(manifest.cli.auth.device_flow.poll_url.startsWith(
+      "https://staging.example.test/",
+    )).toBe(true);
+    expect(manifest.cli.auth.device_flow.verification_uri).toBe(
+      "https://staging.example.test/dev",
+    );
+  });
+
   test("surfaces include every machine-readable rel an agent needs", () => {
     const manifest = buildCapabilityManifest("https://localpulse.nl");
     const rels = new Set(manifest.surfaces.map((s) => s.rel));

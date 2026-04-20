@@ -37,6 +37,7 @@ export const CLI_NAV_IDS = [
   "cli-tutorial-agent",
   "cli-tutorial-manual",
   // How-to
+  "cli-howto-pair-device",
   "cli-howto-ci",
   "cli-howto-edit-published",
   "cli-howto-edit-draft",

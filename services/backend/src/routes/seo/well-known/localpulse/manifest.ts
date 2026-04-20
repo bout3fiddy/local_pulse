@@ -15,6 +15,7 @@
 import type { Hono } from "hono";
 
 import { CLI_VERSION } from "@localpulse/cli/docs";
+import { DEVICE_CODE, DEVICE_CODE_PATHS } from "@localpulse/api-contracts";
 
 import type { AppEnv } from "../../../../app/createApp";
 import { SEO_CACHE_CONTROL } from "../../../../config/constants";
@@ -58,6 +59,20 @@ export interface CapabilityManifest {
       readonly env_var: string;
       readonly token_mint_url: string;
       readonly note: string;
+      /**
+       * RFC 8628 device-code grant — agent-friendly first-pairing path.
+       * The CLI calls `initiate_url`, prints the resulting `user_code` to
+       * its operator, then polls `poll_url` until the operator approves
+       * the pairing in a browser at `verification_uri`.
+       */
+      readonly device_flow: {
+        readonly grant_type: string;
+        readonly initiate_url: string;
+        readonly poll_url: string;
+        readonly verification_uri: string;
+        readonly cli_command: string;
+        readonly note: string;
+      };
     };
   };
 }
@@ -178,7 +193,15 @@ export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
         token_format: "lp_cli_<uuid>_<secret>",
         env_var: "LP_TOKEN",
         token_mint_url: abs("/dev"),
-        note: "Tokens must be minted interactively by a human in a browser at the token-mint URL — there is no programmatic provisioning. Agents should accept a token from the user (via --token, LP_TOKEN, or `localpulse auth login`) rather than try to obtain one.",
+        note: "Two paths to a token: (1) recommended — `localpulse auth login --device` initiates the device-flow below; the human approves once in a browser. (2) manual — operator mints a token at the token-mint URL and pastes it via --token / LP_TOKEN.",
+        device_flow: {
+          grant_type: DEVICE_CODE.RFC8628_GRANT_TYPE,
+          initiate_url: abs(DEVICE_CODE_PATHS.CODE),
+          poll_url: abs(DEVICE_CODE_PATHS.TOKEN),
+          verification_uri: abs("/dev"),
+          cli_command: "localpulse auth login --device",
+          note: "RFC 8628 device authorization grant. Agent POSTs initiate_url to get a user_code + verification_uri_complete, prints both to the operator, then polls poll_url until the operator approves the pairing. The minted lp_cli_* token is delivered straight to the polling CLI; the operator never sees it.",
+        },
       },
     },
   };

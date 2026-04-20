@@ -403,9 +403,14 @@ export const AUTH_LOGIN_COMMAND: Command = {
   parentId: "auth",
   label: "Login",
   summary: "Authenticate with a Local Pulse CLI token",
-  usage: "localpulse auth login [--token <token>]",
+  usage: "localpulse auth login [--token <token> | --device]",
   flags: [
     { name: "--token", value: "<token>", description: "Local Pulse CLI token" },
+    {
+      name: "--device",
+      description:
+        "Pair via RFC 8628 device-code flow (browser approval; no token paste).",
+    },
     { name: "--api-url", value: "<url>", description: "Override API base URL" },
     { name: "--json", description: "Output structured JSON" },
     { name: "--help", description: "Show this help" },
@@ -414,6 +419,10 @@ export const AUTH_LOGIN_COMMAND: Command = {
     { command: "localpulse auth login --token lp_cli_..." },
     { command: "localpulse auth login --token lp_cli_... --json" },
     { command: "LP_TOKEN=lp_cli_... localpulse auth login" },
+    {
+      label: "Browser-approved pairing (recommended for agents)",
+      command: "localpulse auth login --device",
+    },
   ],
 };
 
