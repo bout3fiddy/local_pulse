@@ -77,6 +77,7 @@ export * from "./cli/draft-list";
 // MCP
 export * from "./mcp/envelope";
 export * from "./mcp/tools";
+export * from "./mcp/registry";
 export * from "./mcp/errors";
 
 // HTTP error envelope

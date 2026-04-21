@@ -1,21 +1,13 @@
 /**
- * Per-tool argument schemas.
+ * Per-tool argument schemas + enum/limit constants.
  *
- * Each tool name is exported as a constant so callers (the dispatcher,
- * frontend devdocs) share one spelling.
+ * Wire-contract tool names, descriptions, sample payloads, and devdocs
+ * metadata live in `./registry.ts` (the `MCP_TOOLS` map). This module
+ * exports only the Zod schemas + the enum/limit constants they close over,
+ * so the registry and any consumer that needs raw validation share one
+ * source.
  */
 import { z } from "zod";
-
-export const TOOL_SEARCH_EVENTS = "search_events" as const;
-export const TOOL_EVENT_SUMMARY = "event_summary" as const;
-export const TOOL_EVENT_DETAIL = "event_detail" as const;
-
-export const MCP_TOOL_NAMES = [
-  TOOL_SEARCH_EVENTS,
-  TOOL_EVENT_SUMMARY,
-  TOOL_EVENT_DETAIL,
-] as const;
-export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
 
 // `strict()` enforces no extra keys; the backend trims whitespace on
 // receipt.

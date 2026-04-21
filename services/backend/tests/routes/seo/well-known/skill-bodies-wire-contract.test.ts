@@ -35,7 +35,7 @@ import {
   DEVICE_CODE_PATHS,
 } from "@localpulse/api-contracts";
 
-import { TOOL_SEARCH_EVENTS } from "../../../../src/services/mcp/tools/index";
+import { TOOL_SEARCH_EVENTS } from "@localpulse/api-contracts";
 import { buildSkillBodies } from "../../../../src/routes/seo/well-known/skill-content";
 
 const SITE = "https://localpulse.nl";

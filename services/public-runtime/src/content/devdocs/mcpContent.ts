@@ -6,7 +6,14 @@
  * (learning-oriented), How-to (problem-oriented), Reference (information-
  * oriented), Explanation (understanding-oriented). See `types.ts` for the
  * full nav id list.
+ *
+ * `TOOL_DOCS` + `LIMIT_ROWS` + the rendered tool-name list all derive from
+ * `MCP_TOOLS` (`@localpulse/api-contracts/mcp/registry`). Editing the
+ * schema, the time_intent enum, the section enum, or a limit updates the
+ * rendered docs in one step — `mcpContent.test.ts` blocks drift in CI.
  */
+
+import { MCP_TOOL_LIST, type McpToolSpec } from "@localpulse/api-contracts";
 
 import { isNavSectionLink, type HowToRecipe, type NavItem, type QuadrantId } from "./types";
 
@@ -43,85 +50,26 @@ export const MCP_SECTION_ITEMS: NavItem[] = NAV_ITEMS.filter(isNavSectionLink);
 // Reference data — tools, limits, errors, transport
 // ---------------------------------------------------------------------------
 
-type ToolDoc = {
-  name: string;
-  purpose: string;
-  arguments: string[];
-  notes: string[];
+export type ToolDoc = {
+  readonly name: string;
+  readonly purpose: string;
+  readonly arguments: readonly string[];
+  readonly notes: readonly string[];
   /** Trimmed JSON-RPC result payload showing the shape the tool returns. */
-  sampleResponse: string;
+  readonly sampleResponse: string;
 };
 
-export const TOOL_DOCS: ToolDoc[] = [
-  {
-    name: "localpulse.search.events",
-    purpose: "Searches public events with compact cards and frontend URLs.",
-    arguments: [
-      "query: string (max 200)",
-      "city: optional string",
-      "time_intent: optional today|weekend|upcoming",
-      "timezone: optional IANA timezone (required when time_intent is used)",
-      "limit: 1-25",
-      "cursor: 0-200",
-    ],
-    notes: ["If cursor >= max window, results are empty by design."],
-    sampleResponse: `{
-  "events": [
-    {
-      "poster_id": "7b9c2f10-…",
-      "title": "Transient — label night",
-      "venue": "De School",
-      "city": "Amsterdam",
-      "starts_at": "2026-04-26T22:00:00+02:00",
-      "url": "https://localpulse.nl/event/transient-label-night-…"
-    }
-  ],
-  "cursor": 5,
-  "has_more": true
-}`,
-  },
-  {
-    name: "localpulse.events.get_summary",
-    purpose: "Returns a compact event summary by poster id.",
-    arguments: ["poster_id: required string"],
-    notes: ["Returns 404 if the event is not publicly visible."],
-    sampleResponse: `{
-  "poster_id": "7b9c2f10-…",
-  "title": "Transient — label night",
-  "venue": "De School",
-  "city": "Amsterdam",
-  "starts_at": "2026-04-26T22:00:00+02:00",
-  "ends_at": "2026-04-27T06:00:00+02:00",
-  "tags": ["techno", "electro"],
-  "url": "https://localpulse.nl/event/transient-label-night-…"
-}`,
-  },
-  {
-    name: "localpulse.events.get_detail",
-    purpose: "Returns bounded event detail sections by poster id.",
-    arguments: [
-      "poster_id: required string",
-      "sections: optional array of event|poster|performers|venue|media|pulse_script|links",
-    ],
-    notes: [
-      "Use sections to control payload size and only fetch what you need.",
-    ],
-    sampleResponse: `{
-  "event": {
-    "poster_id": "7b9c2f10-…",
-    "title": "Transient — label night",
-    "description": "A four-room label night …",
-    "starts_at": "2026-04-26T22:00:00+02:00",
-    "pricing": { "free": false, "amount": 18, "currency": "EUR" }
-  },
-  "venue": { "name": "De School", "city": "Amsterdam" },
-  "links": [
-    { "role": "tickets", "url": "https://…" },
-    { "role": "event_page", "url": "https://…" }
-  ]
-}`,
-  },
-];
+function specToDoc(spec: McpToolSpec): ToolDoc {
+  return {
+    name: spec.name,
+    purpose: spec.description,
+    arguments: spec.argsDoc,
+    notes: spec.notes,
+    sampleResponse: spec.sampleResponse,
+  };
+}
+
+export const TOOL_DOCS: readonly ToolDoc[] = MCP_TOOL_LIST.map(specToDoc);
 
 export const TRANSPORT_FACTS = [
   "Endpoint: `https://localpulse.nl/mcp`.",
@@ -130,28 +78,18 @@ export const TRANSPORT_FACTS = [
   "Content-type: `application/json` on requests and responses.",
 ] as const;
 
-export const LIMIT_ROWS = [
-  {
-    parameter: "localpulse.search.events.limit",
-    bound: "1-25",
-    notes: "Maximum result count per request.",
-  },
-  {
-    parameter: "localpulse.search.events.cursor",
-    bound: "0-200",
-    notes: "Requests beyond 200 return an empty page.",
-  },
-  {
-    parameter: "localpulse.events.get_detail.sections",
-    bound: "1-6",
-    notes: "Use section filters to keep payloads bounded.",
-  },
-  {
-    parameter: "localpulse.search.events.timezone",
-    bound: "Required when time_intent is set",
-    notes: "Use an IANA timezone (for example Europe/Amsterdam).",
-  },
-] as const;
+export type LimitRow = {
+  readonly parameter: string;
+  readonly bound: string;
+  readonly notes: string;
+};
+
+// Flatten every tool's limits into the devdocs table. Registry iteration
+// order preserves tool order (search → summary → detail), and each tool's
+// own limits are declared in a stable order inside `registry.ts`.
+export const LIMIT_ROWS: readonly LimitRow[] = MCP_TOOL_LIST.flatMap(
+  (spec) => spec.limits,
+);
 
 export const ERROR_POINTS = [
   "`-32601`: unknown method or unknown tool.",
@@ -202,7 +140,7 @@ export const TUTORIAL_FIRST_SEARCH_STEPS: TutorialStepDef[] = [
   },
   {
     title: "Drill into one event",
-    body: "Pick a `poster_id` from the results and ask your agent for more detail. It calls `localpulse.events.get_detail` with the sections you care about (`event`, `venue`, `links`).",
+    body: "Pick a `poster_id` from the results and ask your agent for more detail. It calls `localpulse.events.get_detail` with the sections you care about (`event`, `media`, `links`).",
     verify: "The agent returns a structured object. Click the `url` to see the full page.",
   },
   {
@@ -240,7 +178,7 @@ export const HOWTO_RECIPES: HowToRecipe[] = [
   -d '{
     "jsonrpc":"2.0","id":1,"method":"tools/call",
     "params":{"name":"localpulse.events.get_detail","arguments":{
-      "poster_id":"<poster_id>","sections":["event","venue","links"]
+      "poster_id":"<poster_id>","sections":["event","media","links"]
     }}
   }'`,
     verify: "Only the sections you listed come back. Omit `sections` to get the full detail payload.",

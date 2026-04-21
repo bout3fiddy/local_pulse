@@ -37,9 +37,9 @@ import {
   SEARCH_CURSOR,
   SEARCH_LIMIT,
   SEARCH_TIME_INTENT_VALUES,
+  TOOL_SEARCH_EVENTS,
 } from "@localpulse/api-contracts";
 
-import { TOOL_SEARCH_EVENTS } from "../../../services/mcp/tools/index";
 import { toAbsoluteUrl } from "../../../services/seo/url";
 
 export interface SkillBodies {

@@ -15,7 +15,7 @@ import {
   TOOL_EVENT_DETAIL,
   TOOL_EVENT_SUMMARY,
   TOOL_SEARCH_EVENTS,
-} from "../../../../src/services/mcp/tools/index";
+} from "@localpulse/api-contracts";
 
 function setEnv(overrides: Record<string, string | undefined>): void {
   for (const [k, v] of Object.entries(overrides)) {
