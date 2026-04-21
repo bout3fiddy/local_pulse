@@ -34,6 +34,7 @@ import {
   uploadAvatar,
 } from "../services/users/avatar";
 import { ImageValidationError } from "../shared/image-validator";
+import { parseMediaMultipart } from "../shared/multipart";
 import { simpleError } from "../shared/error-responses";
 
 const DISPLAY_NAME_MIN_LENGTH = 1;
@@ -278,25 +279,14 @@ export function registerUserRoutes(
     if (!user) {
       return c.json(simpleError("Not authenticated"), 401);
     }
-    const contentType = c.req.header("content-type") ?? "";
-    if (!contentType.toLowerCase().includes("multipart/form-data")) {
-      return c.json(simpleError("Expected multipart/form-data"), 415);
-    }
 
-    let file: File | null = null;
-    try {
-      const form = await c.req.parseBody({ all: false });
-      const candidate = form.file ?? form.avatar ?? null;
-      if (candidate instanceof File) file = candidate;
-    } catch (err) {
-      return c.json(
-        simpleError(`Failed to read uploaded file: ${(err as Error).message}`),
-        400,
-      );
+    const parsed = await parseMediaMultipart(c, {
+      fileFields: ["file", "avatar"],
+    });
+    if (!parsed.ok) {
+      return c.json(simpleError(parsed.detail), parsed.status);
     }
-    if (!file) {
-      return c.json(simpleError("Missing file in upload"), 400);
-    }
+    const file = parsed.file;
 
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (bytes.byteLength > AVATAR_UPLOAD_FILE_LIMIT_BYTES) {

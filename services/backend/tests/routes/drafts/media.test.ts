@@ -76,12 +76,22 @@ function makeSqlStub(handlers: Handler[]) {
 
 interface StorageSpy {
   readonly client: AsyncStorageClient;
-  readonly puts: { bucket: string; key: string; size: number }[];
+  readonly puts: {
+    bucket: string;
+    key: string;
+    size: number;
+    contentType: string;
+  }[];
   readonly deletes: { bucket: string; key: string }[];
 }
 
 function fakeStorage(): StorageSpy {
-  const puts: { bucket: string; key: string; size: number }[] = [];
+  const puts: {
+    bucket: string;
+    key: string;
+    size: number;
+    contentType: string;
+  }[] = [];
   const deletes: { bucket: string; key: string }[] = [];
   const client: AsyncStorageClient = {
     async headObject() {
@@ -90,8 +100,13 @@ function fakeStorage(): StorageSpy {
     async getObject() {
       return null;
     },
-    async putObject(bucket: string, key: string, body: Uint8Array) {
-      puts.push({ bucket, key, size: body.byteLength });
+    async putObject(
+      bucket: string,
+      key: string,
+      body: Uint8Array,
+      contentType: string,
+    ) {
+      puts.push({ bucket, key, size: body.byteLength, contentType });
     },
     async copyObject() {
       return {
@@ -291,6 +306,69 @@ describe("POST /api/drafts/:draftId/media", () => {
     expect(derivativePuts.some((k) => k.includes("/derivatives/320/"))).toBe(true);
     expect(derivativePuts.some((k) => k.includes("/derivatives/480/"))).toBe(true);
     expect(derivativePuts.some((k) => k.includes("/derivatives/640/"))).toBe(true);
+  });
+
+  test("accepts `upload` field (alias for `file`) and stores canonical MIME", async () => {
+    // WP-02 regression: draft and edit upload endpoints must accept the
+    // same multipart field shape. Historically drafts only accepted
+    // `file`; edit accepted `file` or `upload`. The uploaded object's
+    // Content-Type must also be a canonical MIME string — the pre-fix
+    // code let a client-controlled `File.type` or fallback leak into
+    // storage.
+    const { sql } = makeSqlStub([
+      {
+        match: (t) => t.includes("FROM poster_drafts") && t.includes("LIMIT 1"),
+        handler: async () => [{ ok: 1 }],
+      },
+      {
+        match: (t) =>
+          t.includes("COUNT(*)") && t.includes("FROM poster_draft_media"),
+        handler: async () => [{ total: 0, videos: 0 }],
+      },
+      {
+        match: (t) =>
+          t.includes("FROM poster_drafts") && t.includes("FOR UPDATE"),
+        handler: async () => [{ ok: 1 }],
+      },
+      {
+        match: (t) => t.includes("INSERT INTO poster_draft_media"),
+        handler: async (params) => [
+          {
+            id: "new-m-upload",
+            draft_id: params[0],
+            media_type: params[1],
+            storage_path: params[2],
+            preview_path: params[3],
+            sort_order: params[4],
+            is_primary: params[5],
+          },
+        ],
+      },
+    ]);
+    const spy = fakeStorage();
+    const app = mountApp({ sql, storage: spy.client });
+
+    const form = new FormData();
+    // Note: `upload` — not `file`. This was the edit-only shape pre-WP-02.
+    form.append(
+      "upload",
+      new File([makePngBytes()], "poster.png", { type: "image/png" }),
+    );
+    form.append("media_type", "image");
+    form.append("sort_order", "0");
+
+    const res = await app.request(
+      "/api/drafts/11111111-1111-4111-8111-111111111111/media",
+      { method: "POST", body: form },
+    );
+    expect(res.status).toBe(200);
+
+    // Original PNG upload carries a canonical Content-Type — no
+    // `application/octet-stream` fallback, no `image/.png`.
+    const pngPut = spy.puts.find((p) => p.key.endsWith(".png"));
+    expect(pngPut).toBeDefined();
+    expect(pngPut!.contentType).toBe("image/png");
+    expect(pngPut!.contentType).not.toContain("/.");
   });
 
   test("returns 413 when media count would exceed cap", async () => {
