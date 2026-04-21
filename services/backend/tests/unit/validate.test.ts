@@ -64,10 +64,14 @@ describe("validateBody middleware", () => {
       body: JSON.stringify({ n: "nope" }),
     });
     expect(res.status).toBe(422);
-    const body = (await res.json()) as { detail: unknown[] };
-    expect(Array.isArray(body.detail)).toBe(true);
-    expect(body.detail.length).toBeGreaterThan(0);
-    const first = body.detail[0] as {
+    const body = (await res.json()) as {
+      detail: string;
+      validation_issues: unknown[];
+    };
+    expect(typeof body.detail).toBe("string");
+    expect(Array.isArray(body.validation_issues)).toBe(true);
+    expect(body.validation_issues.length).toBeGreaterThan(0);
+    const first = body.validation_issues[0] as {
       loc: string[];
       msg: string;
       type: string;
@@ -124,9 +128,11 @@ describe("validateQuery middleware", () => {
     const res = await app.request("/x?limit=9999");
     expect(res.status).toBe(422);
     const body = (await res.json()) as {
-      detail: Array<{ loc: (string | number)[] }>;
+      detail: string;
+      validation_issues: Array<{ loc: (string | number)[] }>;
     };
-    expect(body.detail[0].loc[0]).toBe("query");
-    expect(body.detail[0].loc[1]).toBe("limit");
+    expect(typeof body.detail).toBe("string");
+    expect(body.validation_issues[0].loc[0]).toBe("query");
+    expect(body.validation_issues[0].loc[1]).toBe("limit");
   });
 });

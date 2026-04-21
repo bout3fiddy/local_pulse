@@ -125,18 +125,31 @@ describe("DeviceTokenRequestSchema", () => {
 });
 
 describe("DeviceTokenErrorBodySchema", () => {
-  test("accepts every RFC 8628 error code", () => {
+  test("accepts every RFC 8628 error code wrapped in the envelope", () => {
     for (const code of DEVICE_TOKEN_ERROR_VALUES) {
-      expect(DeviceTokenErrorBodySchema.safeParse({ error: code }).success).toBe(
-        true,
-      );
+      expect(
+        DeviceTokenErrorBodySchema.safeParse({
+          detail: `pairing ${code}`,
+          code,
+        }).success,
+      ).toBe(true);
     }
   });
 
   test("rejects an unknown error code", () => {
     expect(
-      DeviceTokenErrorBodySchema.safeParse({ error: "unauthorized_client" })
-        .success,
+      DeviceTokenErrorBodySchema.safeParse({
+        detail: "pairing failed",
+        code: "unauthorized_client",
+      }).success,
+    ).toBe(false);
+  });
+
+  test("requires the envelope `detail` string", () => {
+    expect(
+      DeviceTokenErrorBodySchema.safeParse({
+        code: DEVICE_TOKEN_ERROR.ACCESS_DENIED,
+      }).success,
     ).toBe(false);
   });
 

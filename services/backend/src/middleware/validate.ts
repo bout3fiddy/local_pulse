@@ -1,13 +1,19 @@
 /**
  * Zod validation middleware producing 422 bodies.
  *
- * Shape emitted:
- *   { "detail": [{ "loc": ["body", "field"], "msg": "...", "type": "..." , "input": ... }], "hint"?: "..." }
+ * Shape emitted (conforms to `ApiErrorEnvelopeSchema`):
+ *   {
+ *     "detail": "Request validation failed",
+ *     "validation_issues": [
+ *       { "loc": ["body", "field"], "msg": "...", "type": "...", "input": ... }
+ *     ],
+ *     "hint"?: "..."
+ *   }
  *
- * Each Zod issue is translated so clients that key on `detail[].loc`
- * continue to work. `hint` is an optional free-form string surfaced
- * alongside `detail` so LLM callers can self-correct (e.g. list the
- * canonical keys for an endpoint). Only set by callers that pass
+ * `detail` stays a string per the contract; the structured per-field
+ * issue list rides alongside on `validation_issues`. `hint` is an
+ * optional free-form string so LLM callers can self-correct (e.g. list
+ * the canonical keys for an endpoint). Only set by callers that pass
  * `{ hint }` into `validateQuery` — otherwise omitted.
  */
 
@@ -66,8 +72,15 @@ function respondWith422(
   input: unknown,
   hint?: string,
 ): Response {
-  const detail = zodIssuesToValidationDetail(issues, source, input);
-  return c.json({ detail, ...(hint ? { hint } : {}) }, 422);
+  const validationIssues = zodIssuesToValidationDetail(issues, source, input);
+  return c.json(
+    {
+      detail: "Request validation failed",
+      validation_issues: validationIssues,
+      ...(hint ? { hint } : {}),
+    },
+    422,
+  );
 }
 
 async function parseJsonSafely(c: Context): Promise<unknown> {

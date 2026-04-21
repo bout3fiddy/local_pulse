@@ -106,9 +106,11 @@ describe("GET /api/events", () => {
     const res = await app.request("/api/events?limit=10abc&offset=1e3");
     expect(res.status).toBe(422);
     const body = (await res.json()) as {
-      detail: Array<{ loc: (string | number)[]; msg: string }>;
+      detail: string;
+      validation_issues: Array<{ loc: (string | number)[]; msg: string }>;
     };
-    expect(body.detail[0].loc[0]).toBe("query");
+    expect(typeof body.detail).toBe("string");
+    expect(body.validation_issues[0].loc[0]).toBe("query");
   });
 
   // Regression: `new Date("2026-02-30")` does not throw; it normalizes to
@@ -240,11 +242,13 @@ describe("GET /api/events", () => {
     const res = await app.request("/api/events?bogus=1");
     expect(res.status).toBe(422);
     const body = (await res.json()) as {
-      detail: Array<{ loc: (string | number)[]; msg: string; type: string }>;
+      detail: string;
+      validation_issues: Array<{ loc: (string | number)[]; msg: string; type: string }>;
       hint?: string;
     };
-    expect(body.detail[0].type).toBe("value_error.extra");
-    expect(body.detail[0].loc[0]).toBe("query");
+    expect(typeof body.detail).toBe("string");
+    expect(body.validation_issues[0].type).toBe("value_error.extra");
+    expect(body.validation_issues[0].loc[0]).toBe("query");
     expect(body.hint).toContain("Supported keys");
     expect(body.hint).toContain("localpulse.search.events");
     expect(searchEventsMock).not.toHaveBeenCalled();
@@ -278,9 +282,11 @@ describe("GET /api/events", () => {
     const res = await app.request("/api/events?cursor=not*base64url!");
     expect(res.status).toBe(422);
     const body = (await res.json()) as {
-      detail: Array<{ loc: (string | number)[]; msg: string }>;
+      detail: string;
+      validation_issues: Array<{ loc: (string | number)[]; msg: string }>;
     };
-    expect(body.detail[0].loc).toContain("cursor");
+    expect(typeof body.detail).toBe("string");
+    expect(body.validation_issues[0].loc).toContain("cursor");
   });
 
   // Regression: the strict schema accepted any `timezone` string, so
@@ -294,9 +300,11 @@ describe("GET /api/events", () => {
     );
     expect(res.status).toBe(422);
     const body = (await res.json()) as {
-      detail: Array<{ loc: (string | number)[]; msg: string }>;
+      detail: string;
+      validation_issues: Array<{ loc: (string | number)[]; msg: string }>;
     };
-    expect(body.detail[0].loc).toContain("timezone");
+    expect(typeof body.detail).toBe("string");
+    expect(body.validation_issues[0].loc).toContain("timezone");
     expect(searchEventsMock).not.toHaveBeenCalled();
   });
 
@@ -372,9 +380,11 @@ describe("GET /api/events", () => {
     const res = await app.request("/api/events?city=");
     expect(res.status).toBe(422);
     const body = (await res.json()) as {
-      detail: Array<{ loc: (string | number)[]; msg: string }>;
+      detail: string;
+      validation_issues: Array<{ loc: (string | number)[]; msg: string }>;
     };
-    expect(body.detail[0].loc).toContain("city");
+    expect(typeof body.detail).toBe("string");
+    expect(body.validation_issues[0].loc).toContain("city");
   });
 
   // Positive combined regression: strict validation must not break the
@@ -407,9 +417,11 @@ describe("POST /api/events/search", () => {
     });
     expect(res.status).toBe(422);
     const body = (await res.json()) as {
-      detail: Array<{ loc: string[]; msg: string }>;
+      detail: string;
+      validation_issues: Array<{ loc: string[]; msg: string }>;
     };
-    expect(body.detail[0].loc[0]).toBe("body");
+    expect(typeof body.detail).toBe("string");
+    expect(body.validation_issues[0].loc[0]).toBe("body");
   });
 
   test("accepts a query and returns events envelope", async () => {

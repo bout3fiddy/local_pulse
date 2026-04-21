@@ -1,6 +1,10 @@
+import { ApiErrorEnvelopeSchema } from "@localpulse/api-contracts";
+
 export type ApiResponseBody = Record<string, unknown> & {
   detail?: unknown;
   error?: unknown;
+  code?: unknown;
+  validation_issues?: unknown;
   bodySnippet?: unknown;
 };
 
@@ -17,25 +21,52 @@ export class CliApiError extends Error {
 }
 
 export function extractApiErrorMessage(payload: ApiResponseBody, fallback: string): string {
-  if (typeof payload.detail === "string") {
-    return payload.detail;
+  // Canonical envelope (`ApiErrorEnvelopeSchema`): string `detail` plus
+  // an optional `validation_issues` array for 422s. Render the Zod issue
+  // list if present so CLI output mirrors the old Pydantic formatting.
+  const envelope = ApiErrorEnvelopeSchema.safeParse(payload);
+  if (envelope.success && typeof envelope.data.detail === "string") {
+    const detail = envelope.data.detail;
+    const issues = envelope.data.validation_issues;
+    if (Array.isArray(issues) && issues.length > 0) {
+      const formatted = formatPydanticErrors(issues);
+      if (formatted) {
+        return `${detail}:\n${formatted}`;
+      }
+    }
+    return detail;
   }
+
+  // Pre-envelope: a top-level `error` string. Kept so the CLI still
+  // renders readable messages if a non-migrated route slips through.
   if (typeof payload.error === "string") {
     return payload.error;
   }
 
+  // Structured detail — either the canonical `{code, details?}` shape or
+  // the legacy Pydantic `{error?, message?, details: {errors: [...]}}`
+  // shape used by publish/edit routes. We support both by walking the
+  // fields in priority order.
   if (isPlainObject(payload.detail)) {
     const detail = payload.detail;
     const details = detail.details;
     if (isPlainObject(details) && Array.isArray(details.errors) && details.errors.length > 0) {
       const formatted = formatPydanticErrors(details.errors);
       if (formatted) {
-        const header = typeof detail.message === "string" ? detail.message : "Validation failed";
+        const header =
+          typeof detail.message === "string"
+            ? detail.message
+            : typeof detail.code === "string"
+              ? detail.code
+              : "Validation failed";
         return `${header}:\n${formatted}`;
       }
     }
     if (typeof detail.message === "string") {
       return detail.message;
+    }
+    if (typeof detail.code === "string") {
+      return detail.code;
     }
   }
 

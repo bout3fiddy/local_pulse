@@ -32,6 +32,7 @@ import {
 import { getPool } from "../db/pool";
 import { authOptional } from "../middleware/auth";
 import { validateBody, validateQuery } from "../middleware/validate";
+import { simpleError } from "../shared/error-responses";
 import {
   getEventBySlug,
   getEventDetail,
@@ -363,7 +364,7 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
       owner_email: user?.email ?? null,
     });
     if (!detail) {
-      return c.json({ detail: "Event not found" }, 404);
+      return c.json(simpleError("Event not found"), 404);
     }
     return jsonWithCache(detail, detailCacheControl(Boolean(user)));
   });
@@ -382,7 +383,7 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
       include_private: Boolean(user),
     });
     if (!detail) {
-      return c.json({ detail: "Event not found" }, 404);
+      return c.json(simpleError("Event not found"), 404);
     }
     return jsonWithCache(detail, detailCacheControl(Boolean(user)));
   });

@@ -39,7 +39,28 @@ import {
   type CreateCliTokenFn,
 } from "../services/auth/device-code";
 import { CliTokenAdminError } from "../services/cli/tokens";
-import { simpleError } from "../shared/error-responses";
+import { codedError, simpleError } from "../shared/error-responses";
+
+/**
+ * Human-readable detail strings for each RFC 8628 poll outcome. The
+ * machine-readable token stays on `code`; `detail` is the message the
+ * CLI falls back to when it cannot classify the `code`.
+ */
+const DEVICE_TOKEN_ERROR_DETAIL: Record<string, string> = {
+  [DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING]:
+    "Device pairing is pending operator approval.",
+  [DEVICE_TOKEN_ERROR.SLOW_DOWN]:
+    "Slow down — polling too frequently; back off.",
+  [DEVICE_TOKEN_ERROR.ACCESS_DENIED]:
+    "Device pairing was denied.",
+  [DEVICE_TOKEN_ERROR.EXPIRED_TOKEN]:
+    "Device pairing has expired; start a new pairing.",
+};
+
+function deviceTokenError(code: string): ReturnType<typeof codedError> {
+  const detail = DEVICE_TOKEN_ERROR_DETAIL[code] ?? "Device pairing failed.";
+  return codedError(code, detail);
+}
 
 function clientUserAgent(c: Context<AppEnv>): string | null {
   const ua = c.req.header("user-agent");
@@ -94,15 +115,24 @@ export function registerDeviceAuthRoutes(
         switch (outcome.kind) {
           case "pending":
             return c.json(
-              { error: DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING },
+              deviceTokenError(DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING),
               400,
             );
           case "slow_down":
-            return c.json({ error: DEVICE_TOKEN_ERROR.SLOW_DOWN }, 400);
+            return c.json(
+              deviceTokenError(DEVICE_TOKEN_ERROR.SLOW_DOWN),
+              400,
+            );
           case "denied":
-            return c.json({ error: DEVICE_TOKEN_ERROR.ACCESS_DENIED }, 400);
+            return c.json(
+              deviceTokenError(DEVICE_TOKEN_ERROR.ACCESS_DENIED),
+              400,
+            );
           case "expired":
-            return c.json({ error: DEVICE_TOKEN_ERROR.EXPIRED_TOKEN }, 400);
+            return c.json(
+              deviceTokenError(DEVICE_TOKEN_ERROR.EXPIRED_TOKEN),
+              400,
+            );
           case "success": {
             const success: DeviceTokenSuccess = {
               access_token: outcome.access_token,

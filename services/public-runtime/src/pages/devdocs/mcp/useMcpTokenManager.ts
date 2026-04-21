@@ -198,5 +198,13 @@ export const useCliTokenManager = (
 };
 
 function getApiErrorDetail(error: ApiError): string {
-  return typeof error.body === "string" ? "" : error.body?.detail ?? "";
+  if (typeof error.body === "string" || !error.body) return "";
+  const detail = error.body.detail;
+  if (typeof detail === "string") return detail;
+  // Structured `{code, details?}` detail — surface the code as the
+  // user-facing string fallback.
+  if (detail && typeof detail === "object" && "code" in detail) {
+    return detail.code;
+  }
+  return "";
 }

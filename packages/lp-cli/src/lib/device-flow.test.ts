@@ -78,7 +78,7 @@ describe("loginWithDeviceFlow", () => {
     on(DEVICE_CODE_PATHS.TOKEN, () => {
       pollCount += 1;
       if (pollCount < 3) {
-        return jsonResponse(400, { error: DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING });
+        return jsonResponse(400, { detail: "Device pairing pending", code: DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING });
       }
       return jsonResponse(200, {
         access_token: "lp_cli_user1_secret",
@@ -113,8 +113,8 @@ describe("loginWithDeviceFlow", () => {
     let pollCount = 0;
     on(DEVICE_CODE_PATHS.TOKEN, () => {
       pollCount += 1;
-      if (pollCount === 1) return jsonResponse(400, { error: DEVICE_TOKEN_ERROR.SLOW_DOWN });
-      if (pollCount === 2) return jsonResponse(400, { error: DEVICE_TOKEN_ERROR.SLOW_DOWN });
+      if (pollCount === 1) return jsonResponse(400, { detail: "Slow down", code: DEVICE_TOKEN_ERROR.SLOW_DOWN });
+      if (pollCount === 2) return jsonResponse(400, { detail: "Slow down", code: DEVICE_TOKEN_ERROR.SLOW_DOWN });
       return jsonResponse(200, {
         access_token: "lp_cli_user1_secret",
         token_type: "bearer",
@@ -141,7 +141,7 @@ describe("loginWithDeviceFlow", () => {
     on(DEVICE_CODE_PATHS.TOKEN, () => {
       pollCount += 1;
       if (pollCount < 20) {
-        return jsonResponse(400, { error: DEVICE_TOKEN_ERROR.SLOW_DOWN });
+        return jsonResponse(400, { detail: "Slow down", code: DEVICE_TOKEN_ERROR.SLOW_DOWN });
       }
       return jsonResponse(200, {
         access_token: "lp_cli_user1_secret",
@@ -166,7 +166,7 @@ describe("loginWithDeviceFlow", () => {
   test("throws on access_denied", async () => {
     on(DEVICE_CODE_PATHS.CODE, () => jsonResponse(200, issued));
     on(DEVICE_CODE_PATHS.TOKEN, () =>
-      jsonResponse(400, { error: DEVICE_TOKEN_ERROR.ACCESS_DENIED }),
+      jsonResponse(400, { detail: "Pairing denied", code: DEVICE_TOKEN_ERROR.ACCESS_DENIED }),
     );
 
     await expect(
@@ -181,7 +181,7 @@ describe("loginWithDeviceFlow", () => {
   test("throws on expired_token", async () => {
     on(DEVICE_CODE_PATHS.CODE, () => jsonResponse(200, issued));
     on(DEVICE_CODE_PATHS.TOKEN, () =>
-      jsonResponse(400, { error: DEVICE_TOKEN_ERROR.EXPIRED_TOKEN }),
+      jsonResponse(400, { detail: "Pairing expired", code: DEVICE_TOKEN_ERROR.EXPIRED_TOKEN }),
     );
 
     await expect(
@@ -233,7 +233,7 @@ describe("loginWithDeviceFlow", () => {
       jsonResponse(200, { ...issued, expires_in: 1, interval: 1 }),
     );
     on(DEVICE_CODE_PATHS.TOKEN, () =>
-      jsonResponse(400, { error: DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING }),
+      jsonResponse(400, { detail: "Device pairing pending", code: DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING }),
     );
 
     let now = 0;
