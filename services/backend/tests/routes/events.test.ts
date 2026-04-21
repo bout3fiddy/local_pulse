@@ -385,6 +385,25 @@ describe("GET /api/events", () => {
     expect(body.next_cursor).toBeNull();
   });
 
+  // Regression (Codex P1): `next_cursor` must not round-trip to a 422.
+  // Before this guard, `offset=480 + limit=25` emitted
+  // `next_cursor=encode(505)`, which the next call would 422 on
+  // because decodeCursor caps at CURSOR_MAX_OFFSET (500).
+  test("suppresses next_cursor past the depth ceiling even when more rows exist", async () => {
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      const { limit } = args as { limit: number };
+      return Array.from({ length: limit }, (_, i) => ({ poster_id: `p${i}` }));
+    });
+    const app = buildApp();
+    const cursor = Buffer.from("480", "utf-8").toString("base64url");
+    const res = await app.request(`/api/events?limit=25&cursor=${cursor}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { next_cursor: string | null };
+    // 480 + 25 = 505 > 500. Any non-null cursor here would 422 on
+    // the caller's retry.
+    expect(body.next_cursor).toBeNull();
+  });
+
   // Regression: the strict schema accepted any `timezone` string, so
   // passing `Not/A_Zone` together with `time_intent` would reach
   // `searchEvents` → `resolveTimezoneName` → 500. The superRefine now

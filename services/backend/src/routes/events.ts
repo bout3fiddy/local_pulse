@@ -328,7 +328,17 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
       });
       const page = events.slice(offset, offset + limit);
       const hasMore = events.length > offset + limit;
-      const nextCursor = hasMore ? encodeCursor(offset + limit) : null;
+      // Never emit a `next_cursor` whose payload would itself be
+      // rejected by `decodeCursor` on the return trip — if the next
+      // offset exceeds the depth ceiling, the stream ends here. The
+      // client still gets a truthful `has_more` from what's already
+      // on this page; widening the ceiling is a contract change, not
+      // a per-response one.
+      const nextOffset = offset + limit;
+      const nextCursor =
+        hasMore && nextOffset <= CURSOR_MAX_OFFSET
+          ? encodeCursor(nextOffset)
+          : null;
 
       return jsonWithCache(
         {
