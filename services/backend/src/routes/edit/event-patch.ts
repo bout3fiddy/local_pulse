@@ -18,6 +18,10 @@ import { z } from "zod";
 
 import type { AppEnv } from "../../app/createApp";
 import { getPool } from "../../db/pool";
+import {
+  fetchEntitiesOrdered,
+  fetchEventPerformers,
+} from "../../db/queries/edit";
 import { authRequired } from "../../middleware/auth";
 import { validateBody } from "../../middleware/validate";
 import { EventPatchSchema } from "@localpulse/api-contracts";
@@ -224,12 +228,24 @@ export function registerEventPatchRoute(app: Hono<AppEnv>): void {
           }
 
           // 2) UPDATE posters (+ chained search_blob jsonb_set)
+          //
+          // WP-01: we must fetch the *post-write* performers and the
+          // canonical entity list so the search-blob projection sees
+          // the same state the events row just committed to. Reading
+          // inside the same tx means any concurrent PATCH/POST on
+          // entities is serialized via the surrounding transaction.
           const currentBlob = parseSearchBlob(poster.search_blob);
+          const [currentPerformers, entities] = await Promise.all([
+            fetchEventPerformers(tx, posterId),
+            fetchEntitiesOrdered(tx, posterId),
+          ]);
           const posterStmt = buildPostersUpdateStatement({
             patch,
             userEmail: user.email,
             posterId,
             currentBlob,
+            currentPerformers,
+            entities,
           });
           await tx.unsafe(posterStmt.text, posterStmt.params as unknown as never[]);
         });
@@ -362,12 +378,19 @@ export function buildEventsUpdateStatement(
 /**
  * Build the `UPDATE posters SET ...` statement including chained
  * `jsonb_set` calls.
+ *
+ * `currentPerformers` + `entities` are the canonical DB state the
+ * `search_blob` projection needs to rebuild `artists`/`participants`
+ * whenever `performers` is touched by the patch. Callers fetch both
+ * inside the same transaction that runs the UPDATE.
  */
 export function buildPostersUpdateStatement(args: {
   readonly patch: Record<string, unknown>;
   readonly userEmail: string;
   readonly posterId: string;
   readonly currentBlob: Record<string, unknown> | null;
+  readonly currentPerformers: readonly string[];
+  readonly entities: readonly { name: string; entity_type: string }[];
 }): BuiltStatement {
   const sets: string[] = ["last_edited_by = $1", "last_edited_at = NOW()"];
   const params: unknown[] = [args.userEmail];
@@ -384,6 +407,8 @@ export function buildPostersUpdateStatement(args: {
   const blobPlan = buildSearchBlobUpdate({
     currentBlob: args.currentBlob,
     partial: args.patch,
+    currentPerformers: args.currentPerformers,
+    entities: args.entities,
     startIndex: pidx,
   });
   if (blobPlan.hasPatches) {
