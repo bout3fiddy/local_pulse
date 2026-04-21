@@ -50,8 +50,3 @@ export const SEARCH_CACHE_CONTROL = "no-store";
 
 /** `Cache-Control` for private event-detail endpoints (authenticated caller). */
 export const PRIVATE_EVENT_DETAIL_CACHE_CONTROL = "private, no-store";
-
-/** Public list/detail cache-control string. */
-export function publicEventsCacheControl(): string {
-  return `public, max-age=${EVENTS_CACHE_MAX_AGE_SECONDS}, stale-while-revalidate=${EVENTS_CACHE_SWR_SECONDS}`;
-}

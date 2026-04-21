@@ -4,7 +4,7 @@
  * Endpoints:
  *   GET  /api/events                — cursor-paginated list.
  *   POST /api/events/search         — RRF hybrid search.
- *   POST /api/events/batch          — multi-detail lookup (≤10 ids).
+ *   POST /api/events/batch          — multi-detail lookup (≤100 ids).
  *   GET  /api/events/{poster_id}    — detail by poster_id.
  *   GET  /api/events/by-slug/{slug} — detail by slug (optional city).
  *
@@ -112,6 +112,30 @@ const BatchBodySchema = BatchEventDetailRequestSchema;
 // 10 / 1, which produces confusing pagination windows. Require the full
 // token to be digits before converting.
 const STRICT_UINT_RE = /^\d+$/;
+
+// Opaque cursor codec for `GET /api/events`. The wire shape is base64url
+// (enforced by `CursorSchema`); the decoded payload is a non-negative
+// integer offset. A depth ceiling keeps a pathological caller from
+// making the CLI-style "fetch wide, slice local" pagination fetch
+// unbounded result sets.
+const CURSOR_MAX_OFFSET = 500;
+
+function encodeCursor(offset: number): string {
+  return Buffer.from(String(offset), "utf-8").toString("base64url");
+}
+
+function decodeCursor(raw: string | undefined): number | null {
+  if (raw === undefined) return 0;
+  try {
+    const decoded = Buffer.from(raw, "base64url").toString("utf-8");
+    if (!STRICT_UINT_RE.test(decoded)) return null;
+    const n = Number.parseInt(decoded, 10);
+    if (!Number.isFinite(n) || n < 0 || n > CURSOR_MAX_OFFSET) return null;
+    return n;
+  } catch {
+    return null;
+  }
+}
 
 // ----- GET /api/events query ----------------------------------------------
 //
@@ -263,11 +287,36 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
       const query =
         rawQuery.length >= SEARCH_QUERY_MIN_LENGTH ? rawQuery : undefined;
 
+      // `CursorSchema` only enforces the base64url wire shape; the
+      // decoded payload must still be a non-negative integer offset
+      // within the depth ceiling. `null` => the base64url body
+      // decoded to garbage, so surface a 422 rather than silently
+      // starting from page 1.
+      const offset = decodeCursor(q.cursor);
+      if (offset === null) {
+        return c.json(
+          {
+            detail: "Invalid cursor",
+            validation_issues: [
+              {
+                loc: ["query", "cursor"],
+                msg: "cursor payload must be a non-negative integer offset",
+                type: "value_error.cursor",
+              },
+            ],
+          },
+          422,
+        );
+      }
+
       const sql = getPool();
-      // Fetch limit + 1 to detect pagination.
+      // Fetch up to `offset + limit + 1` rows and slice locally so the
+      // hybrid-search path (which doesn't support SQL offset) paginates
+      // the same way as the filter path.
+      const fetchLimit = offset + limit + 1;
       const events = await searchEvents({
         sql,
-        limit: limit + 1,
+        limit: fetchLimit,
         query,
         time_intent: q.time_intent ?? null,
         city: q.city ?? null,
@@ -277,14 +326,16 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
         timezone: q.timezone ?? null,
         ...(windowStart ? { window_start: windowStart } : {}),
       });
-      const hasMore = events.length > limit;
-      const page = hasMore ? events.slice(0, limit) : events;
+      const page = events.slice(offset, offset + limit);
+      const hasMore = events.length > offset + limit;
+      const nextCursor = hasMore ? encodeCursor(offset + limit) : null;
 
       return jsonWithCache(
         {
           events: page,
           count: page.length,
           has_more: hasMore,
+          next_cursor: nextCursor,
         },
         eventsCacheControl(),
       );
