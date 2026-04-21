@@ -522,6 +522,36 @@ describe("pickBestEmbed", () => {
     );
     expect(best).toBeNull();
   });
+
+  // Regression: entity links store canonical share URLs (not
+  // EmbeddedPlayer URLs), so Bandcamp can't deliver an entity-sheet
+  // iframe. Ranking it first would silently produce null and ignore the
+  // other providers on the sheet. Opt Bandcamp out of `{entitySheet:
+  // true}` so Spotify / SoundCloud win on entity sheets.
+  it("entitySheet filter excludes Bandcamp so Spotify still renders", () => {
+    const best = pickBestEmbed(
+      [
+        "https://alkerdeel.bandcamp.com/album/xyz",
+        "https://open.spotify.com/artist/4tZwfgrHOc3mvqYlEYSvVi",
+      ],
+      { category: "music", entitySheet: true },
+    );
+    expect(best?.provider.id).toBe("spotify");
+  });
+
+  // At the event level (no entitySheet filter), Bandcamp still wins
+  // when the user supplies its EmbeddedPlayer URL — the priority-1
+  // ranking is preserved where the URL is actually embeddable.
+  it("event-level pickBestEmbed still prefers Bandcamp EmbeddedPlayer", () => {
+    const best = pickBestEmbed(
+      [
+        "https://open.spotify.com/artist/4tZwfgrHOc3mvqYlEYSvVi",
+        "https://bandcamp.com/EmbeddedPlayer/album=1/",
+      ],
+      { category: "music" },
+    );
+    expect(best?.provider.id).toBe("bandcamp");
+  });
 });
 
 // ---------------------------------------------------------------------------

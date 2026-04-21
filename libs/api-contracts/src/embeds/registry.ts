@@ -168,6 +168,13 @@ const bandcamp: EmbedProvider<"bandcamp"> = {
         maxWidthPx: 700,
       },
     },
+    // Entity links store the canonical artist/album share URL
+    // (`<artist>.bandcamp.com/album|track/...`), which is not directly
+    // embeddable — the EmbeddedPlayer URL is event-level. Opt out so
+    // `pickBestEmbed({ entitySheet: true })` falls through to Spotify /
+    // SoundCloud instead of ranking Bandcamp first and silently
+    // returning null.
+    renderOnEntitySheet: false,
     validate(parsed) {
       // `www.bandcamp.com` would otherwise fail the exact-host check and
       // suffix-match `.bandcamp.com`, misclassifying a valid embed URL
