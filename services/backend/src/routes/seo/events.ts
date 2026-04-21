@@ -1,22 +1,39 @@
 /**
  * Canonical event page routes.
  *
- * Renders the SPA shell with event-specific `<title>`, `<meta>`, OG,
- * Twitter, and JSON-LD tags stitched in before `</head>`. Trailing-slash
- * variants are mounted explicitly; the global trailing-slash middleware
- * would 301 them to the bare path, but the handler 308-redirects to the
- * canonical path (with or without city) when the requested URL doesn't
- * match.
+ * Renders HTML, JSON, or Markdown representations of a single event
+ * keyed on its canonical slug. HTML is the default; clients can reach the
+ * alternates by sending `Accept: application/json` / `Accept: text/markdown`
+ * or by appending a `.json` / `.md` extension to the canonical URL.
+ *
+ * Trailing-slash variants are mounted explicitly; the global trailing-slash
+ * middleware would 301 them to the bare path, but the handler 308-redirects
+ * to the canonical path (with or without city, with the requested
+ * representation suffix) when the requested URL doesn't match.
  */
 
 import type { Context, Hono } from "hono";
+
+import type { EventDetail } from "@localpulse/api-contracts";
 
 import type { AppEnv } from "../../app/createApp";
 import { SEO_CACHE_CONTROL } from "../../config/constants";
 import { getSettings } from "../../config/env";
 import { getPool } from "../../db/pool";
+import { pickRepresentation } from "../../shared/http/accept";
+import { buildLinkHeader } from "../../shared/http/link-header";
+import {
+  MEDIA_TYPE_HTML,
+  MEDIA_TYPE_JSON,
+  MEDIA_TYPE_MARKDOWN_GFM,
+} from "../../shared/http/media-types";
 import { parseIsoToDate } from "../../shared/time-utils";
 import { loadEventDetailBySlug } from "../../services/seo/event-lookup";
+import {
+  buildEventJsonBody,
+  buildEventMarkdownBody,
+  buildEventPageDocument,
+} from "../../services/seo/event-representations";
 import { escapeHtml, escapeHtmlAttribute } from "../../services/seo/html-escape";
 import {
   insertBeforeHeadClose,
@@ -43,10 +60,85 @@ const EVENT_NOT_FOUND_HTML =
   "<p>The event you're looking for doesn't exist or has been removed.</p>" +
   "<a href='/'>Back to homepage</a></body></html>";
 
+const EVENT_NOT_FOUND_JSON = JSON.stringify({
+  error: "not_found",
+  detail: "Event not found",
+});
+
+const EVENT_NOT_FOUND_MARKDOWN =
+  "# Event not found\n\nThe event you're looking for doesn't exist or has been removed.\n";
+
 const EXPIRED_EVENT_GRACE_DAYS = 7;
+
+type Representation = "html" | "json" | "markdown";
+
+interface RepresentationSpec {
+  readonly mediaType: string;
+  readonly extension: "" | ".json" | ".md";
+  readonly notFoundBody: string;
+}
+
+const REPRESENTATIONS: Record<Representation, RepresentationSpec> = {
+  html: {
+    mediaType: MEDIA_TYPE_HTML,
+    extension: "",
+    notFoundBody: EVENT_NOT_FOUND_HTML,
+  },
+  json: {
+    mediaType: MEDIA_TYPE_JSON,
+    extension: ".json",
+    notFoundBody: EVENT_NOT_FOUND_JSON,
+  },
+  markdown: {
+    mediaType: MEDIA_TYPE_MARKDOWN_GFM,
+    extension: ".md",
+    notFoundBody: EVENT_NOT_FOUND_MARKDOWN,
+  },
+};
+
+const OFFERED_MEDIA_TYPES: readonly string[] = [
+  REPRESENTATIONS.html.mediaType,
+  REPRESENTATIONS.json.mediaType,
+  REPRESENTATIONS.markdown.mediaType,
+];
+
+function representationFromMediaType(
+  mediaType: string | null,
+): Representation {
+  if (mediaType === REPRESENTATIONS.json.mediaType) return "json";
+  if (mediaType === REPRESENTATIONS.markdown.mediaType) return "markdown";
+  return "html";
+}
 
 function normalizeRequestPath(path: string): string {
   return path !== "/" && path.endsWith("/") ? path.slice(0, -1) : path;
+}
+
+function buildAlternateLinkHeader(canonicalPathNoSlash: string): string {
+  return buildLinkHeader([
+    {
+      href: `${canonicalPathNoSlash}.md`,
+      rel: "alternate",
+      type: "text/markdown; variant=GFM",
+    },
+    {
+      href: `${canonicalPathNoSlash}.json`,
+      rel: "alternate",
+      type: "application/json",
+    },
+  ]);
+}
+
+function splitSlugExtension(
+  rawSlug: string,
+): { eventSlug: string; forced: Representation | null } {
+  if (rawSlug.endsWith(".md")) {
+    return { eventSlug: rawSlug.slice(0, -3), forced: "markdown" };
+  }
+  if (rawSlug.endsWith(".json")) {
+    return { eventSlug: rawSlug.slice(0, -5), forced: "json" };
+  }
+  return { eventSlug: rawSlug, forced: null };
 }
 
 function replaceOrInsert(
@@ -135,9 +227,7 @@ export function renderEventPageHtml(
   return insertBeforeHeadClose(doc, snippet);
 }
 
-function isEventExpired(detail: {
-  event: { event_datetime: string | null; event_datetimes: string[] | null };
-}): boolean {
+function isEventExpired(detail: EventDetail): boolean {
   const candidates: Date[] = [];
   const primary = parseIsoToDate(detail.event.event_datetime);
   if (primary !== null) candidates.push(primary);
@@ -155,54 +245,82 @@ function isEventExpired(detail: {
 
 async function renderEventDetailResponse(
   c: Context<AppEnv>,
-  args: { citySlug: string | null; eventSlug: string },
+  args: { citySlug: string | null; rawSlug: string },
 ): Promise<Response> {
+  const { eventSlug, forced } = splitSlugExtension(args.rawSlug);
+
+  const representation: Representation =
+    forced ??
+    representationFromMediaType(
+      pickRepresentation(c.req.header("accept") ?? null, OFFERED_MEDIA_TYPES),
+    );
+  const spec = REPRESENTATIONS[representation];
+
   const settings = getSettings();
   const sql = getPool();
   const detail = await loadEventDetailBySlug({
     sql,
     citySlug: args.citySlug,
-    eventSlug: args.eventSlug,
+    eventSlug,
   });
+
   if (!detail) {
-    return new Response(EVENT_NOT_FOUND_HTML, {
+    return new Response(spec.notFoundBody, {
       status: 404,
-      headers: { "Content-Type": "text/html; charset=utf-8" },
+      headers: { "Content-Type": spec.mediaType },
     });
   }
 
   const metadata = buildEventPageMetadata(detail);
-  const canonicalPath = metadata.canonical_path;
+  const canonicalPathNoSlash = normalizeRequestPath(metadata.canonical_path);
+  // The redirect check pins the URL-shape to what the client asked for:
+  // sibling URLs keep their extension; the HTML canonical has no
+  // extension and may serve any negotiated representation.
+  const requestedExtension = forced ? REPRESENTATIONS[forced].extension : "";
   const requestPath = new URL(c.req.url).pathname;
-  if (normalizeRequestPath(requestPath) !== normalizeRequestPath(canonicalPath)) {
-    return c.redirect(canonicalPath, 308);
+  const expectedPathNoSlash = canonicalPathNoSlash + requestedExtension;
+  if (normalizeRequestPath(requestPath) !== expectedPathNoSlash) {
+    return c.redirect(expectedPathNoSlash, 308);
   }
 
   const expired = isEventExpired(detail);
-  const html = renderEventPageHtml(metadata, {
-    distDir: settings.services.frontendDistDir,
-    noindex: expired,
-  });
-  return new Response(html, {
-    status: 200,
-    headers: {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": SEO_CACHE_CONTROL,
-    },
-  });
+  const alternateLink = buildAlternateLinkHeader(canonicalPathNoSlash);
+  const baseHeaders: Record<string, string> = {
+    "Content-Type": spec.mediaType,
+    "Cache-Control": SEO_CACHE_CONTROL,
+    Vary: "Accept",
+    Link: alternateLink,
+  };
+
+  if (representation === "html") {
+    const html = renderEventPageHtml(metadata, {
+      distDir: settings.services.frontendDistDir,
+      noindex: expired,
+    });
+    return new Response(html, { status: 200, headers: baseHeaders });
+  }
+
+  const doc = buildEventPageDocument(detail, metadata);
+  const body =
+    representation === "json"
+      ? buildEventJsonBody(doc)
+      : buildEventMarkdownBody(doc);
+  const headers: Record<string, string> = { ...baseHeaders };
+  if (expired) headers["X-Robots-Tag"] = "noindex, nofollow";
+  return new Response(body, { status: 200, headers });
 }
 
 export function registerEventSeoRoutes(app: Hono<AppEnv>): void {
   app.get("/events/e/:event_slug", (c) =>
     renderEventDetailResponse(c, {
       citySlug: null,
-      eventSlug: c.req.param("event_slug"),
+      rawSlug: c.req.param("event_slug"),
     }),
   );
   app.get("/events/:city_slug/e/:event_slug", (c) =>
     renderEventDetailResponse(c, {
       citySlug: c.req.param("city_slug"),
-      eventSlug: c.req.param("event_slug"),
+      rawSlug: c.req.param("event_slug"),
     }),
   );
 }

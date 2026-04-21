@@ -28,6 +28,7 @@ const SITE_URL = "https://localpulse.nl";
 const SKIPPED_RELS = new Set([
   "mcp", // owned by mcp/dispatcher tests
   "events-rest", // owned by api/events tests
+  "event-page", // URI template `{city}/{slug}` — not a direct GET target
   "sitemap", // owned by sitemap.test.ts
   "robots", // owned by robots.test.ts
   "health", // owned by health route tests

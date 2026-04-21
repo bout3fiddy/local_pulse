@@ -27,10 +27,17 @@ describe("HOMEPAGE_LINK_HEADER", () => {
       "agent-skills",
       "sitemap",
       "service-doc",
+      "alternate",
     ];
     for (const rel of rels) {
       expect(HOMEPAGE_LINK_HEADER).toContain(`rel="${rel}"`);
     }
+  });
+
+  test("advertises a rel=alternate markdown representation of /", () => {
+    expect(HOMEPAGE_LINK_HEADER).toContain(
+      '</>; rel="alternate"; type="text/markdown; charset=utf-8; variant=GFM"',
+    );
   });
 
   test("well-known URLs resolve to the correct paths", () => {

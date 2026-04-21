@@ -140,7 +140,7 @@ export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
       {
         rel: "charter",
         href: abs("/.well-known/localpulse/charter.md"),
-        type: "text/markdown; charset=utf-8",
+        type: "text/markdown; charset=utf-8; variant=GFM",
         description:
           "Editorial draft-quality charter — the same text `localpulse drafts guide` prints.",
       },
@@ -157,6 +157,13 @@ export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
         type: "application/json",
         description:
           "Public read-only events listing. Pagination via `?cursor=...`. Allowed for crawlers (see /robots.txt).",
+      },
+      {
+        rel: "event-page",
+        href: abs("/events/{city}/e/{slug}"),
+        type: "text/html, application/json, text/markdown; variant=GFM",
+        description:
+          "Canonical per-event page. Content-negotiated via Accept header. Sibling URLs /events/{city}/e/{slug}.md and /events/{city}/e/{slug}.json bypass negotiation for cache-stable access. `href` is a URI template.",
       },
       {
         rel: "sitemap",

@@ -58,7 +58,9 @@ function firstNonempty(...candidates: unknown[]): string | null {
   return null;
 }
 
-function normalizeNonemptyStrings(values: string[] | null | undefined): string[] {
+export function normalizeNonemptyStrings(
+  values: readonly string[] | null | undefined,
+): string[] {
   if (!values) return [];
   const out: string[] = [];
   for (const v of values) {

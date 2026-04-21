@@ -126,7 +126,9 @@ describe("GET /.well-known/agent-skills/:slug/SKILL.md", () => {
       const pathname = new URL(entry.url).pathname;
       const res = await app.request(pathname);
       expect(res.status).toBe(200);
-      expect(res.headers.get("Content-Type")).toContain("text/markdown");
+      const ct = res.headers.get("Content-Type") ?? "";
+      expect(ct).toContain("text/markdown");
+      expect(ct).toContain("variant=GFM");
       const body = await res.text();
       expect(sha256Hex(body)).toBe(entry.sha256);
     }

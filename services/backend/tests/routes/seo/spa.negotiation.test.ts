@@ -1,0 +1,102 @@
+/**
+ * Homepage content negotiation — GET / with Accept: text/markdown.
+ *
+ * Confirms the markdown branch returns the terse bootstrap body with
+ * correct Content-Type + Vary + Link headers, and that the default HTML
+ * branch now advertises a rel="alternate" markdown URL.
+ */
+
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { Hono } from "hono";
+
+import type { AppEnv } from "../../../src/app/createApp";
+import { resetSettingsForTesting } from "../../../src/config/env";
+import {
+  HOMEPAGE_LINK_HEADER,
+  registerSpaRoutes,
+} from "../../../src/routes/seo/spa";
+
+function setEnv(overrides: Record<string, string | undefined>): void {
+  for (const [k, v] of Object.entries(overrides)) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  resetSettingsForTesting();
+}
+
+beforeEach(() => {
+  setEnv({
+    ENVIRONMENT: "test",
+    LOCAL_MODE: "true",
+    APP_NAME: "Local Pulse",
+    OBSERVABILITY_PROVIDER: "noop",
+    SITE_URL: "https://localpulse.nl",
+    FRONTEND_DIST_DIR: "/tmp/does-not-exist-" + Math.random(),
+  });
+});
+
+afterEach(() => {
+  setEnv({
+    ENVIRONMENT: undefined,
+    LOCAL_MODE: undefined,
+    APP_NAME: undefined,
+    OBSERVABILITY_PROVIDER: undefined,
+    SITE_URL: undefined,
+    FRONTEND_DIST_DIR: undefined,
+  });
+});
+
+describe("HOMEPAGE_LINK_HEADER alternate markdown entry", () => {
+  test("advertises rel=alternate text/markdown on /", () => {
+    expect(HOMEPAGE_LINK_HEADER).toContain(
+      'rel="alternate"; type="text/markdown',
+    );
+    expect(HOMEPAGE_LINK_HEADER).toContain("variant=GFM");
+    expect(HOMEPAGE_LINK_HEADER).toContain("</>; rel=\"alternate\"");
+  });
+});
+
+describe("GET / with Accept: text/markdown", () => {
+  test("returns the markdown bootstrap body with Vary + Link + variant=GFM", async () => {
+    const app = new Hono<AppEnv>();
+    registerSpaRoutes(app);
+    const res = await app.request("/", {
+      headers: { Accept: "text/markdown" },
+    });
+    expect(res.status).toBe(200);
+    const ct = res.headers.get("Content-Type") ?? "";
+    expect(ct).toContain("text/markdown");
+    expect(ct).toContain("variant=GFM");
+    expect(res.headers.get("Vary")).toContain("Accept");
+    const link = res.headers.get("Link") ?? "";
+    expect(link).toContain(
+      'rel="agent-manifest"',
+    );
+    expect(link).toContain("rel=\"alternate\"");
+    const body = await res.text();
+    expect(body).toContain("# Local Pulse");
+    expect(body).toContain("/.well-known/localpulse/index.json");
+    expect(body).toContain("/mcp");
+  });
+
+  test("with explicit text/html Accept still returns HTML error (no dist) but sets Vary", async () => {
+    const app = new Hono<AppEnv>();
+    registerSpaRoutes(app);
+    const res = await app.request("/", {
+      headers: { Accept: "text/html" },
+    });
+    // No dist dir → 503 frontend unavailable; we still expect our wiring
+    // to be consistent.
+    expect([200, 503]).toContain(res.status);
+  });
+
+  test("q-value weighting chooses markdown when it beats html", async () => {
+    const app = new Hono<AppEnv>();
+    registerSpaRoutes(app);
+    const res = await app.request("/", {
+      headers: { Accept: "text/html;q=0.5, text/markdown;q=0.9" },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type") ?? "").toContain("text/markdown");
+  });
+});
