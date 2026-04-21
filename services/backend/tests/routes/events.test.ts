@@ -385,11 +385,12 @@ describe("GET /api/events", () => {
     expect(body.next_cursor).toBeNull();
   });
 
-  // Regression (Codex P1): `next_cursor` must not round-trip to a 422.
-  // Before this guard, `offset=480 + limit=25` emitted
-  // `next_cursor=encode(505)`, which the next call would 422 on
-  // because decodeCursor caps at CURSOR_MAX_OFFSET (500).
-  test("suppresses next_cursor past the depth ceiling even when more rows exist", async () => {
+  // Regression (Codex P1 + follow-up P2): `next_cursor` must not
+  // round-trip to a 422, AND `has_more` must track cursor
+  // availability — not raw row count. A response that claims
+  // `has_more: true` with `next_cursor: null` leaves the client
+  // unable to advance; pin both signals together.
+  test("reports has_more=false and next_cursor=null past the depth ceiling", async () => {
     searchEventsMock.mockImplementation(async (args: unknown) => {
       const { limit } = args as { limit: number };
       return Array.from({ length: limit }, (_, i) => ({ poster_id: `p${i}` }));
@@ -398,10 +399,15 @@ describe("GET /api/events", () => {
     const cursor = Buffer.from("480", "utf-8").toString("base64url");
     const res = await app.request(`/api/events?limit=25&cursor=${cursor}`);
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { next_cursor: string | null };
-    // 480 + 25 = 505 > 500. Any non-null cursor here would 422 on
-    // the caller's retry.
+    const body = (await res.json()) as {
+      has_more: boolean;
+      next_cursor: string | null;
+    };
+    // 480 + 25 = 505 > 500. No cursor can be emitted, so has_more
+    // must report false too — otherwise callers loop or surface a
+    // "load more" affordance that can't actually advance.
     expect(body.next_cursor).toBeNull();
+    expect(body.has_more).toBe(false);
   });
 
   // Regression: the strict schema accepted any `timezone` string, so

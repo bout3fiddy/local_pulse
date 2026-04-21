@@ -327,24 +327,24 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
         ...(windowStart ? { window_start: windowStart } : {}),
       });
       const page = events.slice(offset, offset + limit);
-      const hasMore = events.length > offset + limit;
+      const overflowed = events.length > offset + limit;
       // Never emit a `next_cursor` whose payload would itself be
       // rejected by `decodeCursor` on the return trip — if the next
-      // offset exceeds the depth ceiling, the stream ends here. The
-      // client still gets a truthful `has_more` from what's already
-      // on this page; widening the ceiling is a contract change, not
-      // a per-response one.
+      // offset exceeds the depth ceiling, the stream ends here.
+      // `has_more` tracks cursor-availability, NOT whether more raw
+      // rows exist server-side: returning `has_more: true` with no
+      // cursor leaves the client in a dead-end where the API claims
+      // more is available but there's no way to advance. Widening
+      // the ceiling is a contract change, not a per-response one.
       const nextOffset = offset + limit;
-      const nextCursor =
-        hasMore && nextOffset <= CURSOR_MAX_OFFSET
-          ? encodeCursor(nextOffset)
-          : null;
+      const canEmitCursor = overflowed && nextOffset <= CURSOR_MAX_OFFSET;
+      const nextCursor = canEmitCursor ? encodeCursor(nextOffset) : null;
 
       return jsonWithCache(
         {
           events: page,
           count: page.length,
-          has_more: hasMore,
+          has_more: canEmitCursor,
           next_cursor: nextCursor,
         },
         eventsCacheControl(),
