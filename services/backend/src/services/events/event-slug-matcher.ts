@@ -1,106 +1,35 @@
 /**
  * Event-slug matching utilities.
  *
- * The slug-match predicate compares a row's title/city against a
- * caller-provided slug pair. Normalization uses NFD decomposition +
- * diacritic stripping for ASCII-dominant inputs. Non-Latin-script titles
- * fall back to a trimmed lowercased copy.
+ * Pure grammar (createSlug, parseEventSlug, normalizeSlugCandidate,
+ * isSlugMatch, EventSlugParts) lives in
+ * `@localpulse/api-contracts/slugs` and is re-exported here for
+ * backward-compatible imports. The only code local to this module is
+ * the DB-coupled slug-match predicate `rowMatchesSlug`, which walks a
+ * poster row's `search_blob` and compares its title/city against a
+ * caller-provided `EventSlugParts + citySlug` pair.
  */
+
+import {
+  createSlug,
+  isSlugMatch,
+  normalizeSlugCandidate,
+  parseEventSlug,
+  type EventSlugParts,
+} from "@localpulse/api-contracts";
 
 import { htmlUnescape } from "./html-unescape";
 import { parseJsonField, type SearchBlob } from "./search-blob";
 
-import { UUID_RE } from "../../shared/uuid";
+export {
+  createSlug,
+  isSlugMatch,
+  normalizeSlugCandidate,
+  parseEventSlug,
+  type EventSlugParts,
+};
 
-const HEX_ID_LENGTH = 8;
-const SLUG_MIN_PARTS = 2;
-const SLUG_MIN_PARTS_WITH_COUNTER = 3;
 const MIN_CITY_NAME_LENGTH = 2;
-
-export interface EventSlugParts {
-  base_slug: string;
-  poster_suffix: string | null;
-}
-
-function isHexSuffix(value: string): boolean {
-  if (value.length !== HEX_ID_LENGTH) return false;
-  return /^[0-9a-f]+$/i.test(value);
-}
-
-function isUuid(value: string): boolean {
-  return UUID_RE.test(value);
-}
-
-export function parseEventSlug(eventSlug: string): EventSlugParts {
-  let base = eventSlug;
-  let suffix: string | null = null;
-
-  if (eventSlug.includes("--")) {
-    const idx = eventSlug.lastIndexOf("--");
-    const candidate = eventSlug.slice(idx + 2);
-    if (isUuid(candidate)) {
-      return { base_slug: eventSlug.slice(0, idx), poster_suffix: candidate };
-    }
-  }
-
-  if (!eventSlug.includes("-")) {
-    return { base_slug: base, poster_suffix: suffix };
-  }
-
-  const parts = eventSlug.split("-");
-  if (parts.length >= SLUG_MIN_PARTS_WITH_COUNTER) {
-    const last = parts[parts.length - 1];
-    const previous = parts[parts.length - 2];
-    if (last && /^\d+$/.test(last) && previous && isHexSuffix(previous)) {
-      return {
-        base_slug: parts.slice(0, -2).join("-"),
-        poster_suffix: previous,
-      };
-    }
-  }
-  if (parts.length >= SLUG_MIN_PARTS) {
-    const last = parts[parts.length - 1];
-    if (last && isHexSuffix(last)) {
-      suffix = last;
-      base = parts.slice(0, -1).join("-");
-    }
-  }
-  return { base_slug: base, poster_suffix: suffix };
-}
-
-export function createSlug(text: string, maxLength = 50): string {
-  if (!text) return "";
-  let t = text.normalize("NFC").toLowerCase();
-  // Strip diacritics for ASCII-dominant inputs (é → e, ü → u).
-  const decomposed = t.normalize("NFKD");
-  const stripped = decomposed.replace(/[\u0300-\u036f]/g, "");
-  const asciiAttempt = stripped.replace(/[^\u0000-\u007f]/g, "");
-  if (asciiAttempt.length >= t.length * 0.5) {
-    t = asciiAttempt;
-  } else {
-    t = stripped;
-  }
-  t = t.replace(/[\s_\-–—]+/g, "-");
-  t = t.replace(/[^\p{L}\p{N}-]/gu, "");
-  t = t.replace(/-+/g, "-");
-  t = t.replace(/^-+|-+$/g, "");
-  if (t.length > maxLength) t = t.slice(0, maxLength).replace(/-+$/g, "");
-  return t;
-}
-
-export function normalizeSlugCandidate(value: string | null | undefined): string {
-  if (typeof value !== "string") return "";
-  return createSlug(value.trim());
-}
-
-export function isSlugMatch(
-  value: string | null | undefined,
-  expected: string,
-): boolean {
-  const normalizedExpected = normalizeSlugCandidate(expected);
-  if (!normalizedExpected) return false;
-  return normalizeSlugCandidate(value) === normalizedExpected;
-}
 
 function extractCityFromSearchBlob(blob: SearchBlob | null): string | null {
   if (!blob) return null;

@@ -1,3 +1,9 @@
+import {
+  LCP_DERIVATIVE_FALLBACK_WIDTH,
+  LCP_DERIVATIVE_WIDTHS,
+  LCP_IMAGE_SIZES,
+} from '@localpulse/api-contracts';
+
 export interface PosterImageSources {
   src: string;
   srcSet?: string;
@@ -9,10 +15,15 @@ interface PosterImageSourceOptions {
   useDerivatives?: boolean;
 }
 
-const DEFAULT_GRID_WIDTHS = [320, 480, 640];
-const DEFAULT_GRID_FALLBACK_WIDTH = 480;
+// Widths + sizes are the single source of truth in
+// `@localpulse/api-contracts/seo/preload`; the backend head-snippet
+// builder reads the same constants so the preload `imagesrcset` /
+// `imagesizes` stay byte-equal to the `<img>` `srcset` / `sizes` we
+// emit here.
+const DEFAULT_GRID_WIDTHS = LCP_DERIVATIVE_WIDTHS;
+const DEFAULT_GRID_FALLBACK_WIDTH = LCP_DERIVATIVE_FALLBACK_WIDTH;
 const DERIVATIVE_DIRNAME = 'derivatives';
-const GRID_SIZES = '(min-width: 1536px) 18vw, (min-width: 1280px) 22vw, (min-width: 1024px) 30vw, (min-width: 640px) 45vw, 90vw';
+const GRID_SIZES = LCP_IMAGE_SIZES;
 
 const POSTER_DERIVATIVES_ENABLED = import.meta.env.VITE_POSTER_DERIVATIVES === 'true';
 

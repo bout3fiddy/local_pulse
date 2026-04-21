@@ -14,6 +14,12 @@ export * from "./shared/pagination";
 export * from "./shared/pricing";
 export * from "./shared/tags";
 
+// Slug + URL grammar
+export * from "./slugs";
+
+// SEO-shared constants (LCP preload sizes)
+export * from "./seo";
+
 // Locale data
 export * from "./data/locale";
 

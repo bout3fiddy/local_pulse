@@ -5,15 +5,10 @@
  * before `</head>` without framework escaping differences.
  */
 
+import { LCP_DERIVATIVE_WIDTHS, LCP_IMAGE_SIZES } from "@localpulse/api-contracts";
+
 import { escapeHtmlAttribute } from "./html-escape";
 import { escapeJsonLdForScriptTag } from "./metadata";
-
-// Keep in sync with `services/public-runtime/src/utils/imageSources.ts`
-// (DEFAULT_GRID_WIDTHS + GRID_SIZES).
-const LCP_DERIVATIVE_WIDTHS = [320, 480, 640] as const;
-const LCP_IMAGE_SIZES =
-  "(min-width: 1536px) 18vw, (min-width: 1280px) 22vw, " +
-  "(min-width: 1024px) 30vw, (min-width: 640px) 45vw, 90vw";
 
 /** Return `scheme://authority` for a URL, or null when unparsable. */
 export function originFromUrl(url: string | null | undefined): string | null {
