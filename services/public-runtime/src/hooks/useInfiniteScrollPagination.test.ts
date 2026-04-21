@@ -100,6 +100,34 @@ describe("restoreVisibleCount", () => {
     });
   });
 
+  it("holds the restored count through the cache→fresh-fetch transition", async () => {
+    // Back-nav path: the resource hands us cached items synchronously, the
+    // parent onMount restores the pre-nav visible count, and then ~100ms
+    // later the fresh fetch resolves with a new array reference for what
+    // is effectively the same list. Without one-shot suppression the
+    // reset effect would clobber the restored count back to perPage.
+    await createRoot(async (dispose) => {
+      const cached = Array.from({ length: 50 }, (_, i) => ({ id: `c-${i}` }));
+      const fresh = Array.from({ length: 50 }, (_, i) => ({ id: `c-${i}` }));
+      const [items, setItems] = createSignal(cached);
+      const pagination = useInfiniteScrollPagination({
+        items,
+        itemsPerPage: () => 12,
+        loading: () => false,
+      });
+
+      pagination.restoreVisibleCount(21);
+      expect(pagination.visibleCount()).toBe(21);
+
+      setItems(fresh);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(pagination.visibleCount()).toBe(21);
+      expect(pagination.infiniteScrollEnabled()).toBe(true);
+
+      dispose();
+    });
+  });
+
   it("still resets when items change between two populated lists", async () => {
     await createRoot(async (dispose) => {
       const [items, setItems] = createSignal(Array.from({ length: 30 }, (_, i) => i));

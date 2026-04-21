@@ -41,20 +41,28 @@ export function useInfiniteScrollPagination<T>(
   let sentinelObserver: IntersectionObserver | null = null;
 
   // Reset visible count on filter/sort changes — but preserve state on the
-  // empty→populated transition. The async resource backing `items()`
-  // resolves after the parent's `onMount` has already lifted `visibleCount`
-  // via `restoreVisibleCount`; resetting on that transition would negate
-  // scroll restoration.
+  // empty→populated transition and on the cache→fresh-fetch transition.
+  // On back-nav the resource backing `items()` hands us cached data
+  // synchronously; the parent's onMount then calls `restoreVisibleCount`
+  // to lift us back to the pre-navigation row count. ~100ms later the
+  // fresh fetch resolves with a new array reference for the same list,
+  // and without the one-shot suppression below the reset would clobber
+  // the restored count right back down to perPage.
   //
   // Seed `prevItems` synchronously (not from the effect's first run) so the
   // first real items change compares against a known baseline, and so the
   // effect's initial tracking pass is a no-op.
   let prevItems: readonly T[] = untrack(options.items);
+  let suppressNextReset = false;
   createEffect(() => {
     const current = options.items();
     const previous = prevItems;
     prevItems = current;
     if (previous === current || previous.length === 0) return;
+    if (suppressNextReset) {
+      suppressNextReset = false;
+      return;
+    }
     const perPage = untrack(options.itemsPerPage);
     setVisibleCount(perPage);
     setInfiniteScrollEnabled(false);
@@ -125,6 +133,9 @@ export function useInfiniteScrollPagination<T>(
     const clamped = Math.min(Math.max(count, perPage), total || count);
     setVisibleCount(clamped);
     if (clamped > perPage) setInfiniteScrollEnabled(true);
+    // Next items-reference change is the fresh-fetch resolving over the
+    // cached seed — hold the restored count through that single transition.
+    suppressNextReset = true;
   };
 
   return {
