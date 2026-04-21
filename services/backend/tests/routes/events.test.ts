@@ -283,6 +283,32 @@ describe("GET /api/events", () => {
     expect(body.detail[0].loc).toContain("cursor");
   });
 
+  // Regression: the strict schema accepted any `timezone` string, so
+  // passing `Not/A_Zone` together with `time_intent` would reach
+  // `searchEvents` → `resolveTimezoneName` → 500. The superRefine now
+  // rejects invalid IANA zones at the 422 layer.
+  test("rejects invalid timezone with 422 before reaching the service", async () => {
+    const app = buildApp();
+    const res = await app.request(
+      "/api/events?time_intent=weekend&timezone=Not/A_Zone",
+    );
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as {
+      detail: Array<{ loc: (string | number)[]; msg: string }>;
+    };
+    expect(body.detail[0].loc).toContain("timezone");
+    expect(searchEventsMock).not.toHaveBeenCalled();
+  });
+
+  test("accepts a valid IANA timezone together with time_intent", async () => {
+    searchEventsMock.mockImplementation(async () => []);
+    const app = buildApp();
+    const res = await app.request(
+      "/api/events?time_intent=weekend&timezone=Europe/Amsterdam",
+    );
+    expect(res.status).toBe(200);
+  });
+
   test("forwards city param to searchEvents", async () => {
     let captured: Record<string, unknown> | null = null;
     searchEventsMock.mockImplementation(async (args: unknown) => {

@@ -423,17 +423,34 @@ export function getProvider(id: string): RegisteredEmbedProvider | null {
   return PROVIDERS_BY_ID.get(id as KnownEmbedPlatform) ?? null;
 }
 
-// Registry `hosts` entries are authored lowercase — no per-call normalization.
-function hostMatches(hostname: string, hosts: readonly string[]): boolean {
-  const host = stripWww(hostname.toLowerCase());
-  return hosts.some((entry) => host === entry || host.endsWith(`.${entry}`));
+/**
+ * A URL "belongs" to a provider when at least one of the provider's own
+ * validators would classify it as anything other than `wrong_host`.
+ * Routing on the provider's canonical rules (not a blanket `*.domain`
+ * subdomain match) keeps detection consistent with `validateAsEntityLink`
+ * / `validateAsEventEmbed` — a URL like `https://foo.spotify.com/...`
+ * that the validator rejects as `wrong_host` must NOT detect as Spotify,
+ * otherwise `resolveEmbed` would happily build an iframe src from it.
+ */
+function belongsToProvider(
+  parsed: URL,
+  provider: RegisteredEmbedProvider,
+): boolean {
+  const canonical = provider.canonicalShape.validate(parsed);
+  if (canonical.ok || canonical.reason !== "wrong_host") return true;
+  if (!provider.embed) return false;
+  const embed = (provider.embed.validate ?? provider.canonicalShape.validate)(
+    parsed,
+  );
+  return embed.ok || embed.reason !== "wrong_host";
 }
 
 /**
- * Detect which provider owns a URL. Anchored on the parsed hostname —
- * a substring check against the full URL misclassifies typo-squatted
- * or attacker-controlled hosts (e.g. `notspotify.com`,
- * `bandcamp.com.attacker.com`) as a supported provider.
+ * Detect which provider owns a URL by consulting the provider's own
+ * canonical / embed validator (not a substring or subdomain match on
+ * the URL). This matches what `validateAs*` later enforces, so callers
+ * that successfully detect a provider can trust that validation won't
+ * disagree on the host.
  */
 export function detectEmbedProvider(url: string): RegisteredEmbedProvider | null {
   const trimmed = url.trim();
@@ -445,7 +462,7 @@ export function detectEmbedProvider(url: string): RegisteredEmbedProvider | null
     return null;
   }
   for (const p of EMBED_PROVIDERS) {
-    if (hostMatches(parsed.hostname, p.hosts)) return p;
+    if (belongsToProvider(parsed, p)) return p;
   }
   return null;
 }

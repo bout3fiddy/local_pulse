@@ -98,6 +98,25 @@ describe("detectEmbedProvider", () => {
     expect(detectEmbedProvider("https://youtube.com.evil.com/")).toBeNull();
   });
 
+  // Regression: detection used to accept any subdomain of a provider
+  // (e.g. `foo.spotify.com`), but the validators only accept each
+  // provider's canonical host (e.g. `open.spotify.com`). That gap let
+  // `resolveEmbed` build an iframe src from URLs the schema later
+  // rejects as `wrong_host`. Detection now consults the provider's own
+  // canonical / embed validator, so it agrees with `validateAs*`.
+  it("rejects non-canonical subdomains for host-anchored providers", () => {
+    expect(detectEmbedProvider("https://foo.spotify.com/artist/x")).toBeNull();
+    expect(detectEmbedProvider("https://random.soundcloud.com/track")).toBeNull();
+    expect(detectEmbedProvider("https://pictures.instagram.com/foo/")).toBeNull();
+  });
+
+  it("still accepts Bandcamp artist subdomains as share URLs", () => {
+    // Bandcamp's canonical validator explicitly allows `<artist>.bandcamp.com`.
+    expect(
+      detectEmbedProvider("https://artist.bandcamp.com/album/foo")?.id,
+    ).toBe("bandcamp");
+  });
+
   it("returns null for unparseable input", () => {
     expect(detectEmbedProvider("not a url")).toBeNull();
   });

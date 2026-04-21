@@ -120,7 +120,7 @@ const STRICT_UINT_RE = /^\d+$/;
 // manifest), plus `offset` which the frontend still sends while
 // DRIFT #1 (cursor migration, WP-05) is open.
 
-const EventsListQuerySchema = z
+const EventsListQueryObject = z
   .object({
     city: z.string().trim().min(1).max(120).optional(),
     event_type: z.string().trim().min(1).max(64).optional(),
@@ -136,12 +136,30 @@ const EventsListQuerySchema = z
   })
   .strict();
 
+// Wrap with a superRefine for cross-field / external validation.
+// Validate tz names at the 422 layer; without this an invalid timezone
+// would throw inside `searchEvents` → 500 rather than a structured 422.
+// Mirrors the POST /api/events/search body guard.
+const EventsListQuerySchema = EventsListQueryObject.superRefine((val, ctx) => {
+  if (val.timezone) {
+    try {
+      resolveTimezoneName(val.timezone);
+    } catch (err) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["timezone"],
+        message: err instanceof Error ? err.message : "Invalid timezone",
+      });
+    }
+  }
+});
+
 type EventsListQuery = z.infer<typeof EventsListQuerySchema>;
 
 // Derive the supported-keys list from the schema so the hint can't drift
 // when fields are added or renamed.
 const EVENTS_LIST_HINT =
-  `Supported keys: ${Object.keys(EventsListQuerySchema.shape).join(", ")}. ` +
+  `Supported keys: ${Object.keys(EventsListQueryObject.shape).join(", ")}. ` +
   "For natural-language time queries use the MCP tool `localpulse.search.events`.";
 
 function clampListLimit(raw: string | undefined): number {
