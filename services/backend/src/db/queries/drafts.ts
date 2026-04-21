@@ -94,6 +94,9 @@ export interface CreateDraftInput {
   readonly errorMessage: string | null;
   readonly metadata: Record<string, unknown> | null;
   readonly eventData: Record<string, unknown> | null;
+  /** Optional SHA-256 hex of the primary poster bytes. Backs the partial
+   * unique index that collapses active duplicate drafts (see Fix 5). */
+  readonly primaryPosterSha256?: string | null;
 }
 
 export async function insertDraft(
@@ -105,13 +108,13 @@ export async function insertDraft(
       INSERT INTO poster_drafts (
           user_email, urls, ticket_url,
           location_hint, extra_context, status, error_message, metadata,
-          event_data,
+          event_data, primary_poster_sha256,
           created_at, updated_at
       )
       VALUES (
           $1, $2::jsonb, $3, $4, $5, $6, $7,
           COALESCE($8::jsonb, '{}'::jsonb),
-          $9::jsonb,
+          $9::jsonb, $10,
           NOW(), NOW()
       )
       RETURNING id, user_email, urls, ticket_url,
@@ -129,7 +132,40 @@ export async function insertDraft(
       input.errorMessage,
       input.metadata === null ? null : JSON.stringify(input.metadata),
       input.eventData === null ? null : JSON.stringify(input.eventData),
+      input.primaryPosterSha256 ?? null,
     ] as unknown as never[],
+  )) as unknown as DraftRowBase[];
+  return rows[0] ?? null;
+}
+
+/**
+ * Look up an active draft by (user, primary_poster_sha256) — the same
+ * tuple backing the partial unique index. Used by POST /api/drafts to
+ * route colliding requests to the existing draft instead of inserting a
+ * new row.
+ *
+ * Returns `null` when no active draft exists for this sha. An inactive
+ * draft (status='failed') does not collide; see the migration comment.
+ */
+export async function findActiveDraftByPosterSha(
+  sql: Conn,
+  userEmail: string,
+  sha256: string,
+): Promise<DraftRowBase | null> {
+  const rows = (await sql.unsafe(
+    `
+      SELECT id, user_email, urls, ticket_url,
+             location_hint, extra_context, status, error_message, metadata,
+             event_data,
+             created_at, updated_at
+      FROM poster_drafts
+      WHERE user_email = $1
+        AND primary_poster_sha256 = $2
+        AND status IN ('uploading', 'processing', 'ready')
+      ORDER BY updated_at DESC
+      LIMIT 1
+    `,
+    [userEmail, sha256] as unknown as never[],
   )) as unknown as DraftRowBase[];
   return rows[0] ?? null;
 }

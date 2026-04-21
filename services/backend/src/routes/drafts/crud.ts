@@ -38,6 +38,7 @@ import { simpleError } from "../../shared/error-responses";
 import { isUuid } from "../../shared/uuid";
 import {
   deleteDraftInTransaction,
+  findActiveDraftByPosterSha,
   getDraftById,
   insertDraft,
   listDraftsByUser,
@@ -112,6 +113,22 @@ export function registerDraftCrudRoutes(
       if (!user) return c.json(simpleError("Not authenticated"), 401);
       const body = c.get("validatedBody") as z.infer<typeof DraftInputSchema>;
 
+      // Fix 5: if caller passed a poster sha and we already have an
+      // active draft for this (user, sha) pair, return that draft with
+      // `collision: "existing"` instead of inserting a duplicate row.
+      // Client re-uses the existing draft id for subsequent media
+      // uploads / PATCHes.
+      const sha = body.primary_poster_sha256 ?? null;
+      if (sha) {
+        const existing = await findActiveDraftByPosterSha(deps.sql, user.email, sha);
+        if (existing) {
+          return c.json({
+            draft: serializeDraftBase(existing),
+            collision: "existing" as const,
+          });
+        }
+      }
+
       const row = await insertDraft(deps.sql, {
         userEmail: user.email,
         urls: body.urls ?? [],
@@ -122,6 +139,7 @@ export function registerDraftCrudRoutes(
         errorMessage: body.error_message ?? null,
         metadata: body.metadata ?? null,
         eventData: (body.event_data as Record<string, unknown> | null) ?? null,
+        primaryPosterSha256: sha,
       });
       if (!row) {
         return c.json(simpleError("Failed to create draft"), 500);

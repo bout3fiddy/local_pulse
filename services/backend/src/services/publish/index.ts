@@ -38,6 +38,8 @@ import {
   InvalidEventDataError,
   PublishDuplicateError,
 } from "./errors";
+import { normalizeEventStrings } from "./normalize-strings";
+import { resolveVenueCity } from "./venue-resolver";
 import { insertEntities } from "./entities-insert";
 import { insertEvent, upsertPoster } from "./events-insert";
 import { computeContentHash } from "./hash";
@@ -198,7 +200,30 @@ export async function publishDraft(
           draftId: input.draftId,
           userEmail: input.userEmail,
         });
-        const data = validateEventData(draft.event_data);
+        // Decode HTML entities + collapse whitespace on every free-text
+        // field BEFORE dedupe runs. A draft saved with `"Drag &amp; Draw"`
+        // must converge to the same dedupe candidate as a draft saved with
+        // `"Drag & Draw"` — otherwise identical events bypass dedupe and
+        // ship as separate rows.
+        const normalized = normalizeEventStrings(validateEventData(draft.event_data));
+
+        // Overwrite venue_city with Google Places' canonical locality if
+        // the agent-submitted value doesn't match (case-insensitive).
+        // Resolver fails closed (returns confidence: "none") on API /
+        // network errors so publish never wedges.
+        const resolution = await resolveVenueCity({
+          venueName: normalized.venue_name,
+          cityHint: normalized.venue_city,
+        });
+        const submittedCityLower = (normalized.venue_city ?? "").trim().toLowerCase();
+        const resolvedCityLower = (resolution.resolvedCity ?? "").trim().toLowerCase();
+        const shouldOverride =
+          resolution.confidence === "high" &&
+          resolution.resolvedCity !== null &&
+          resolvedCityLower !== submittedCityLower;
+        const data = shouldOverride
+          ? { ...normalized, venue_city: resolution.resolvedCity }
+          : normalized;
         const tags = normalizeTags(data.tags ?? []);
 
         // 2. Fetch primary media bytes (best-effort — tolerate backends

@@ -35,6 +35,8 @@ const DEFAULT_INGESTION_PATH_PREFIX = "/ingestion";
 const DEFAULT_FRONTEND_DIST_DIR = "services/public-runtime/dist";
 const DEFAULT_GOOGLE_PLACES_AUTOCOMPLETE_API_URL =
   "https://places.googleapis.com/v1/places:autocomplete";
+const DEFAULT_GOOGLE_PLACES_DETAILS_API_URL_BASE =
+  "https://places.googleapis.com/v1/places";
 const DEFAULT_GOOGLE_MAPS_SEARCH_BASE_URL =
   "https://www.google.com/maps/search";
 const DEFAULT_POSTER_STORAGE_DIR = "storage/posters";
@@ -111,6 +113,7 @@ export const R2SettingsSchema = z.object({
 export const GoogleSettingsSchema = z.object({
   placesApiKey: z.string().optional(),
   placesAutocompleteApiUrl: z.string().url(),
+  placesDetailsApiUrlBase: z.string().url(),
   mapsSearchBaseUrl: z.string().url(),
 });
 
@@ -272,6 +275,10 @@ function buildRaw(): unknown {
       placesAutocompleteApiUrl: asRequiredString(
         env.GOOGLE_PLACES_AUTOCOMPLETE_API_URL,
         DEFAULT_GOOGLE_PLACES_AUTOCOMPLETE_API_URL,
+      ),
+      placesDetailsApiUrlBase: asRequiredString(
+        env.GOOGLE_PLACES_DETAILS_API_URL_BASE,
+        DEFAULT_GOOGLE_PLACES_DETAILS_API_URL_BASE,
       ),
       mapsSearchBaseUrl: asRequiredString(
         env.GOOGLE_MAPS_SEARCH_BASE_URL,

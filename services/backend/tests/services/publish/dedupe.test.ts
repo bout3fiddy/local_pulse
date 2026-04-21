@@ -200,4 +200,83 @@ describe("computeCandidateScore", () => {
     });
     expect(score).toBe(DEDUP_DATETIME_WEAK_MATCH_SCORE);
   });
+
+  // Regression: "Cocobolo" vs "Cocobolo — Shooting From the Hip release
+  // show" both published at the same venue+datetime because the candidate
+  // row had NULL venue_name in search_blob, dragging venue_similarity to
+  // 0.0 and pushing the metadata score below the 0.82 threshold. Fix: when
+  // candidate_venue_missing is true AND the titles share a prefix, treat
+  // the title as a strong match AND skip the venue component — the
+  // remaining title + city + datetime signals carry the match.
+  test("lifts legacy-NULL candidate with prefix-matching title above threshold", () => {
+    const cocoInput = buildDedupeInput({
+      event_title: "Cocobolo",
+      venue_name: "EKKO",
+      venue_city: "Utrecht",
+      event_datetime: new Date("2026-04-22T18:30:00Z"),
+    });
+    // Candidate row has title prefix overlap, same city, same datetime,
+    // but venue_name is missing in search_blob. pg_trgm sim is diluted.
+    const candLegacyNull = candidateFromRow({
+      poster_id: "p-legacy",
+      title_similarity: 0.28,
+      venue_similarity: 0.0,
+      city_similarity: 1.0,
+      location_similarity: 0.0,
+      url_exact_match: 0,
+      datetime_distance_hours: 0,
+      candidate_venue_missing: true,
+      title_prefix_match: true,
+    });
+    const scoreWithLegacyNull = computeCandidateScore({
+      candidate: candLegacyNull,
+      input: cocoInput,
+      dateWindowHours: 48,
+    });
+    expect(scoreWithLegacyNull).toBeGreaterThan(0.82);
+
+    // Sanity 1: candidate with real venue but different string still
+    // produces a low score (no venue-component masking when candidate has
+    // a venue).
+    const candRealMismatch = candidateFromRow({
+      poster_id: "p-real",
+      title_similarity: 0.55,
+      venue_similarity: 0.0,
+      city_similarity: 1.0,
+      location_similarity: 0.0,
+      url_exact_match: 0,
+      datetime_distance_hours: 0,
+      candidate_venue_missing: false,
+      title_prefix_match: false,
+    });
+    expect(
+      computeCandidateScore({
+        candidate: candRealMismatch,
+        input: cocoInput,
+        dateWindowHours: 48,
+      }),
+    ).toBeLessThan(0.82);
+
+    // Sanity 2: title_prefix_match on its own (without candidate_venue_missing)
+    // does NOT boost the title score — the boost is scoped to the
+    // legacy-null regression path.
+    const candPrefixOnly = candidateFromRow({
+      poster_id: "p-prefix",
+      title_similarity: 0.28,
+      venue_similarity: 0.4,
+      city_similarity: 1.0,
+      location_similarity: 0.0,
+      url_exact_match: 0,
+      datetime_distance_hours: 0,
+      candidate_venue_missing: false,
+      title_prefix_match: true,
+    });
+    expect(
+      computeCandidateScore({
+        candidate: candPrefixOnly,
+        input: cocoInput,
+        dateWindowHours: 48,
+      }),
+    ).toBeLessThan(0.82);
+  });
 });

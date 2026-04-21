@@ -33,6 +33,7 @@ const FULL_PAYLOAD: EventDraftData = {
   is_cancelled: false,
   is_sold_out: false,
   is_postponed: false,
+  is_music_event: true,
   event_datetime_ranges: [
     { start: "2027-05-21T20:00:00+02:00", stop: "2027-05-21T23:00:00+02:00" },
   ],
@@ -47,6 +48,34 @@ describe("auditEventDraftData", () => {
     const result = auditEventDraftData(FULL_PAYLOAD);
     expect(result.pass).toBe(true);
     expect(result.findings).toHaveLength(0);
+  });
+
+  // Fix 6 regression: non-music events should pass audit without
+  // embeds/entities/performers. The agent declares `is_music_event: false`
+  // and the music-specific checks stand down.
+  it("passes a non-music event with empty embed_urls/entities/performers", () => {
+    const nonMusic = payloadWith({
+      is_music_event: false,
+      title: "M'n pa was een hoarder - snuffelmarkt",
+      embed_urls: [],
+      entities: [],
+      performers: [],
+    });
+    const result = auditEventDraftData(nonMusic);
+    expect(result.findings.some((f) => f.field === "embed_urls")).toBe(false);
+    expect(result.findings.some((f) => f.field === "performers")).toBe(false);
+    expect(result.findings.some((f) => f.field === "entities")).toBe(false);
+  });
+
+  it("still flags a music event with empty embed_urls", () => {
+    const music = payloadWith({
+      is_music_event: true,
+      embed_urls: [],
+      entities: [],
+      performers: [],
+    });
+    const result = auditEventDraftData(music);
+    expect(result.findings.some((f) => f.field === "embed_urls")).toBe(true);
   });
 
   // Core fields

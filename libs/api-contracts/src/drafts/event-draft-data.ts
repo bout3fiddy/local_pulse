@@ -11,6 +11,13 @@
  */
 import { z } from "zod";
 
+import {
+  embedUrlShapeRemedy,
+  isKnownEmbedLinkType,
+  validateEmbedUrlShape,
+  type KnownEmbedPlatform,
+} from "./embed-url-shapes";
+
 // --- Limits -----------------------------------------------------------------
 export const MAX_TITLE_LENGTH = 200;
 export const MAX_VENUE_NAME_LENGTH = 200;
@@ -93,24 +100,64 @@ export const DraftPricingSchema = z
 export type DraftPricing = z.infer<typeof DraftPricingSchema>;
 
 // --- EmbedUrl ---------------------------------------------------------------
+// Shape-check the URL against the canonical pattern for its platform.
+// Rejects search URLs, wrong hosts, wrong paths, and bad ID formats —
+// catches most Haiku-fabricated embeds at schema-validation time.
+// (Liveness checking — "does the resource actually exist?" — is a
+// separate audit layer; see CLI `auditEmbedUrlLiveness`.)
 export const EmbedUrlSchema = z
   .object({
     url: z.string().min(1).max(MAX_EMBED_URL_LENGTH),
     platform: z.enum(EMBED_PLATFORMS),
   })
-  .strict();
+  .strict()
+  .superRefine((value, ctx) => {
+    // Trim before shape-checking: normalization (which also trims) runs
+    // post-parse, so a trimmable URL should not be rejected at the schema
+    // boundary. Invalid-shape errors still fire for genuine mismatches
+    // (wrong host, bad ID length, `/search/` URL).
+    const result = validateEmbedUrlShape(value.url.trim(), value.platform as KnownEmbedPlatform);
+    if (!result.ok) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["url"],
+        message: embedUrlShapeRemedy(value.platform as KnownEmbedPlatform, result.reason),
+        params: { shape_failure: result.reason },
+      });
+    }
+  });
 
 export type EmbedUrl = z.infer<typeof EmbedUrlSchema>;
 
 // --- EntityLink -------------------------------------------------------------
 // Plain `{type, url}` shape. The backend strips whitespace on the server side;
 // the wire contract itself is `{type: string, url: string}`.
+//
+// When `type` matches a known embed platform (spotify/youtube/soundcloud/
+// bandcamp/instagram), the URL must be a canonical resource URL. Unknown
+// `type` values (website, tickets, etc.) stay free-form — the repo's strict
+// rule against hardcoded classifications applies to content, not to media
+// platforms where the embed renderer has a fixed contract.
 export const EntityLinkSchema = z
   .object({
     type: z.string().min(1).max(MAX_ENTITY_LINK_TYPE_LENGTH),
     url: z.string().min(1).max(MAX_ENTITY_LINK_URL_LENGTH),
   })
-  .strict();
+  .strict()
+  .superRefine((value, ctx) => {
+    if (!isKnownEmbedLinkType(value.type)) return;
+    const platform = value.type.trim().toLowerCase() as KnownEmbedPlatform;
+    // Trim before shape-checking — see EmbedUrlSchema comment.
+    const result = validateEmbedUrlShape(value.url.trim(), platform);
+    if (!result.ok) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["url"],
+        message: embedUrlShapeRemedy(platform, result.reason),
+        params: { shape_failure: result.reason },
+      });
+    }
+  });
 
 export type EntityLink = z.infer<typeof EntityLinkSchema>;
 
@@ -160,6 +207,18 @@ export const EventDraftDataSchema = z
     is_cancelled: z.boolean().default(false),
     is_sold_out: z.boolean().default(false),
     is_postponed: z.boolean().default(false),
+    /**
+     * Declares whether this event has musicians on the bill. Drives the
+     * severity of audit checks that are music-specific
+     * (`embed_urls`, `entities` lineup) — Haiku agents ingesting markets,
+     * storytelling, drag workshops, and similar non-music events need a
+     * way to pass audit without fabricating Spotify URLs (Fix 6 in the
+     * data-integrity plan).
+     *
+     * Defaults to `true` so existing callers keep working without change.
+     * Pass `false` explicitly for non-music events.
+     */
+    is_music_event: z.boolean().default(true),
   })
   .strict();
 
@@ -255,6 +314,7 @@ export function emptyEventDraftData(): EventDraftData {
     is_cancelled: false,
     is_sold_out: false,
     is_postponed: false,
+    is_music_event: true,
   };
 }
 

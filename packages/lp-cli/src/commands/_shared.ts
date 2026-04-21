@@ -1,10 +1,16 @@
+import { createHash } from "node:crypto";
 import { stdout } from "node:process";
 
 import { EXIT } from "../docs/flags";
-import { hasOption, type parseArgv } from "../lib/argv";
+import { hasOption, readStringOption, type parseArgv } from "../lib/argv";
 import { emitError, emitSchemaInvalid } from "../lib/emit";
 import { ensureAuthenticatedToken } from "../lib/ensure-auth";
-import { auditEventDraftData, formatAuditFindings, type AuditFinding } from "../lib/event-draft-audit";
+import {
+  auditEmbedUrlLiveness,
+  auditEventDraftData,
+  formatAuditFindings,
+  type AuditFinding,
+} from "../lib/event-draft-audit";
 import { readEventDraftDataFile, validateEventDraftData, type EventDraftData } from "@localpulse/api-contracts";
 import {
   createEventDraft,
@@ -21,68 +27,159 @@ export type CreateAndUploadResult = {
   eventData: EventDraftData;
   apiUrl: string;
   token: string;
-  /** Pre-upload audit findings (schema audit + venue check). Empty when
-   * `--force` bypasses the audit, or when every check passed. Plumbed
-   * through so `buildSummaryCard(eventData, findings)` surfaces venue
-   * issues that the internal `auditEventDraftData` call cannot see. */
+  /** Pre-upload audit findings (schema audit + venue check + URL liveness).
+   * Non-dismissible findings block publish; dismissible ones (`embed_urls`
+   * missing, `performers` missing on music events) can be waived via
+   * `--dismiss-embeds-warning` / `--dismiss-entities-warning` and are
+   * recorded separately on `dismissedFindings` with the reason text. */
   findings: AuditFinding[];
-  /** True when `--force` bypassed the audit — findings is `[]` but that
-   * means "we didn't look", not "it passed". Callers that emit JSON must
-   * branch on this (via `buildAuditSummary`) so automation keyed off
-   * `audit.pass` cannot mistake a bypass for a clean draft. */
-  auditSkipped: boolean;
+  /** Findings the caller explicitly dismissed with a scoped flag. Never
+   * "skipped" (we always ran the audit); just "reviewed and overridden
+   * by the caller with a reason". The reason string goes to the backend
+   * for audit-log insertion (Fix 8). */
+  dismissedFindings: DismissedFinding[];
 };
 
+export interface DismissedFinding {
+  readonly rule: "embeds" | "entities";
+  readonly reason: string;
+  readonly finding: AuditFinding;
+}
+
 /** Discriminated-union shape for the `audit` block in `--json` output.
- * When `skipped` is true, `pass`/`findings` are intentionally omitted so
- * automation must check `skipped` first; otherwise both are present. */
-export type AuditSummary =
-  | { skipped: true }
-  | { skipped: false; pass: boolean; findings: AuditFinding[] };
+ * `dismissals` lists the scoped waivers the caller applied. Automation
+ * keyed off `pass` must branch on `dismissals.length > 0` to distinguish
+ * "clean" from "overridden with a reason". */
+export type AuditSummary = {
+  pass: boolean;
+  findings: AuditFinding[];
+  dismissals: DismissedFinding[];
+};
 
 export function buildAuditSummary(args: {
-  skipped: boolean;
   findings: AuditFinding[];
+  dismissals: DismissedFinding[];
 }): AuditSummary {
-  if (args.skipped) return { skipped: true };
-  return { skipped: false, pass: args.findings.length === 0, findings: args.findings };
+  return {
+    pass: args.findings.length === 0 && args.dismissals.length === 0,
+    findings: args.findings,
+    dismissals: args.dismissals,
+  };
+}
+
+const DISMISSAL_REASON_MIN_LENGTH = 20;
+
+interface Dismissals {
+  readonly embeds?: string;
+  readonly entities?: string;
+}
+
+function readDismissals(parsed: ReturnType<typeof parseArgv>): Dismissals {
+  const embedsReason = readStringOption(parsed, "dismiss-embeds-warning");
+  const entitiesReason = readStringOption(parsed, "dismiss-entities-warning");
+  for (const [flag, reason] of [
+    ["--dismiss-embeds-warning", embedsReason],
+    ["--dismiss-entities-warning", entitiesReason],
+  ] as const) {
+    if (reason !== undefined && reason.trim().length < DISMISSAL_REASON_MIN_LENGTH) {
+      throw new Error(
+        `${flag} requires a reason of at least ${DISMISSAL_REASON_MIN_LENGTH} characters. Got: "${reason}".`,
+      );
+    }
+  }
+  return {
+    embeds: embedsReason?.trim(),
+    entities: entitiesReason?.trim(),
+  };
+}
+
+/** Route a finding to its dismissal bucket, if any. Mapping matches the
+ * field names emitted by `auditEmbedPresence` (embed_urls) and
+ * `auditLineup`/`auditPerformersWithoutEntities` (performers/entities). */
+function dismissalRuleFor(finding: AuditFinding): "embeds" | "entities" | null {
+  if (finding.field === "embed_urls") return "embeds";
+  if (finding.field === "performers" || finding.field === "entities") return "entities";
+  return null;
+}
+
+function partitionDismissible(
+  findings: AuditFinding[],
+  dismissals: Dismissals,
+): { blocking: AuditFinding[]; dismissed: DismissedFinding[] } {
+  const blocking: AuditFinding[] = [];
+  const dismissed: DismissedFinding[] = [];
+  for (const finding of findings) {
+    const rule = dismissalRuleFor(finding);
+    if (rule === "embeds" && dismissals.embeds) {
+      dismissed.push({ rule, reason: dismissals.embeds, finding });
+      continue;
+    }
+    if (rule === "entities" && dismissals.entities) {
+      dismissed.push({ rule, reason: dismissals.entities, finding });
+      continue;
+    }
+    blocking.push(finding);
+  }
+  return { blocking, dismissed };
 }
 
 const MIN_MEDIA_FILE_SIZE = 100;
 
 function reportFindings(
   findings: AuditFinding[],
+  dismissed: DismissedFinding[],
   opts: { jsonOutput: boolean; blocks: boolean },
 ): "continue" | "block" {
+  // Surface the dismissals on stderr so a human operator sees what was
+  // waived — silently-overridden audits are the `--force` antipattern.
+  if (dismissed.length > 0) {
+    const lines = dismissed
+      .map((d) => `  [dismissed:${d.rule}] ${d.finding.field}: ${d.finding.message} — reason: ${d.reason}`)
+      .join("\n");
+    process.stderr.write(`Audit findings dismissed (recorded):\n${lines}\n`);
+  }
+
   if (findings.length === 0) return "continue";
   if (opts.blocks) {
-    // Blocking audit (publish without --force): emit the canonical error
-    // envelope so agents branch on kind === "audit_blocking". Exit 1 signals
-    // the block; `findings` and `audit_pass:false` are preserved for
-    // callers that previously keyed off those fields.
+    // Blocking audit (publish): emit the canonical error envelope so
+    // agents branch on kind === "audit_blocking". Exit 1 signals the
+    // block. Dismissible findings (embed_urls / performers / entities)
+    // can be waived with `--dismiss-embeds-warning="<reason>"` or
+    // `--dismiss-entities-warning="<reason>"` (minimum 20-char reason).
+    // Non-dismissible findings (past datetime, trivial title/venue, URL
+    // shape, URL liveness, description, pricing, etc.) never waive —
+    // fix them in the draft.
     const count = findings.length;
     emitError(
       {
         ok: false,
         kind: "audit_blocking",
-        message: `Audit blocked publish: ${count} finding${count === 1 ? "" : "s"}. Fix or rerun with --force.`,
-        remedy: "Resolve findings or rerun with --force.",
+        message: `Audit blocked publish: ${count} finding${count === 1 ? "" : "s"}.`,
+        remedy:
+          "Fix the findings. Embed-missing and lineup-missing findings may be waived with `--dismiss-embeds-warning=\"<reason>\"` / `--dismiss-entities-warning=\"<reason>\"` (reason ≥20 chars).",
         exit_code: EXIT.general,
         audit_pass: false,
         findings,
       },
       {
         jsonOutput: opts.jsonOutput,
-        humanText: `${formatAuditFindings(findings)}Use --force to bypass the audit.\n`,
+        humanText: `${formatAuditFindings(findings)}Dismissible findings accept a scoped --dismiss-*-warning="<reason>" flag; non-dismissible ones must be fixed in the draft.\n`,
       },
     );
     return "block";
   }
-  // Non-blocking warn (drafts create, publish --force): warnings go to
-  // stderr only. Callers fold findings into their final stdout JSON so
-  // `--json | jq` stays a single valid document.
+  // Non-blocking warn (drafts create): warnings go to stderr only.
+  // Callers fold findings into their final stdout JSON so `--json | jq`
+  // stays a single valid document.
   process.stderr.write(formatAuditFindings(findings));
   return "continue";
+}
+
+async function readFileAndHash(path: string): Promise<{ bytes: Buffer; sha256Hex: string }> {
+  const { readFile } = await import("node:fs/promises");
+  const bytes = await readFile(path);
+  const sha256Hex = createHash("sha256").update(bytes).digest("hex");
+  return { bytes, sha256Hex };
 }
 
 export async function validateMediaFilePaths(primary: string, extras: string[]): Promise<void> {
@@ -130,7 +227,13 @@ export async function runCreateAndUpload(
 
   const jsonOutput = hasOption(parsed, "json");
   const dryRun = hasOption(parsed, "dry-run");
-  const force = hasOption(parsed, "force");
+
+  if (hasOption(parsed, "force")) {
+    throw new Error(
+      "`--force` has been removed. Use `--dismiss-embeds-warning=\"<reason>\"` or `--dismiss-entities-warning=\"<reason>\"` for dismissible findings (reason ≥20 chars). Non-dismissible findings (past datetime, URL shape, URL liveness, etc.) must be fixed in the draft.",
+    );
+  }
+  const dismissals = readDismissals(parsed);
 
   // Schema validation
   const rawPayload = await readEventDraftDataFile(eventJsonPath);
@@ -153,12 +256,10 @@ export async function runCreateAndUpload(
   await validateMediaFilePaths(primaryMedia, extraMedia);
 
   if (dryRun) {
-    let dryRunFindings: AuditFinding[] = [];
-    if (!force) {
-      dryRunFindings = auditEventDraftData(eventData).findings;
-      if (reportFindings(dryRunFindings, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
-        return null;
-      }
+    const dryRunAudit = auditEventDraftData(eventData);
+    const { blocking, dismissed } = partitionDismissible(dryRunAudit.findings, dismissals);
+    if (reportFindings(blocking, dismissed, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
+      return null;
     }
     const summary = {
       dry_run: true as const,
@@ -169,7 +270,7 @@ export async function runCreateAndUpload(
       title: eventData.title,
       venue: eventData.venue_name,
       api_url: env.api_url,
-      audit: buildAuditSummary({ skipped: force, findings: dryRunFindings }),
+      audit: buildAuditSummary({ findings: blocking, dismissals: dismissed }),
     };
     if (jsonOutput) {
       stdout.write(`${JSON.stringify(summary)}\n`);
@@ -185,33 +286,53 @@ export async function runCreateAndUpload(
 
   const token = await ensureAuthenticatedToken(env, parsed);
 
-  let findings: AuditFinding[] = [];
-  if (!force) {
-    const audit = auditEventDraftData(eventData);
-    const venueFindings = await checkVenueWithPlaces(
-      eventData.venue_name,
-      eventData.venue_city,
-      apiUrl,
-      token,
-    );
-    findings = [...audit.findings, ...venueFindings];
-    if (reportFindings(findings, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
-      return null;
-    }
+  const audit = auditEventDraftData(eventData);
+  const venueFindings = await checkVenueWithPlaces(
+    eventData.venue_name,
+    eventData.venue_city,
+    apiUrl,
+    token,
+  );
+  // Liveness check is network-bound and only meaningful before a commit;
+  // run it on the publish path (auditBlocks=true) but skip for `drafts
+  // create` where the user is iterating and may not have final URLs yet.
+  const livenessFindings = opts.auditBlocks
+    ? (await auditEmbedUrlLiveness(eventData)).findings
+    : [];
+  const allFindings = [...audit.findings, ...venueFindings, ...livenessFindings];
+  const { blocking, dismissed } = partitionDismissible(allFindings, dismissals);
+  if (reportFindings(blocking, dismissed, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
+    return null;
   }
+  // `findings` on the return value is the post-dismissal remainder —
+  // callers format it into the summary card + JSON output.
+  const findings: AuditFinding[] = blocking;
+
+  // Read + hash the primary poster once. Hash enables the backend's
+  // `(user, poster_sha256)` active-draft dedupe; bytes are reused for
+  // the media upload so we don't re-read a multi-MB video off disk.
+  const primary = await readFileAndHash(primaryMedia);
 
   process.stderr.write("Creating draft...\n");
-  const draft = await createEventDraft(apiUrl, token);
-  process.stderr.write(`Draft created: ${draft.id}\n`);
+  const draft = await createEventDraft(apiUrl, token, { primaryPosterSha256: primary.sha256Hex });
+  if (draft.collision === "existing") {
+    process.stderr.write(`Continuing existing draft: ${draft.id}\n`);
+  } else {
+    process.stderr.write(`Draft created: ${draft.id}\n`);
+  }
 
   try {
-    const allMedia = [primaryMedia, ...extraMedia];
+    // On collision the existing draft already has its media attached;
+    // skip re-uploading. We still PATCH event_data below so the caller's
+    // JSON wins over any stale fields on the existing row.
+    const allMedia = draft.collision === "existing" ? [] : [primaryMedia, ...extraMedia];
     for (const [index, mediaPath] of allMedia.entries()) {
       process.stderr.write(`Uploading media ${index + 1}/${allMedia.length}: ${mediaPath}\n`);
       await uploadDraftMedia(apiUrl, token, draft.id, mediaPath, {
         mediaType: detectMediaType(mediaPath),
         sortOrder: index,
         isPrimary: index === 0,
+        prefetchedBytes: index === 0 ? primary.bytes : undefined,
       });
     }
 
@@ -229,5 +350,5 @@ export async function runCreateAndUpload(
     throw err;
   }
 
-  return { draftId: draft.id, eventData, apiUrl, token, findings, auditSkipped: force };
+  return { draftId: draft.id, eventData, apiUrl, token, findings, dismissedFindings: dismissed };
 }

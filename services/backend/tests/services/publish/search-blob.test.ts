@@ -33,12 +33,15 @@ function sampleDraft(): EventDraftData {
     performers: ["Headliner"],
     lineup_text: null,
     pricing: { free: true, amount: null, currency: null },
-    embed_urls: [{ url: "https://open.spotify.com/artist/x", platform: "spotify" }],
+    embed_urls: [
+      { url: "https://open.spotify.com/artist/4DLjEphXbW7qIhX4iwmNEe", platform: "spotify" },
+    ],
     ticketing_url: "https://tickets.example/x",
     entities: [{ name: "Support Act", entity_type: "performer", links: [] }],
     is_cancelled: false,
     is_sold_out: false,
     is_postponed: false,
+    is_music_event: true,
   };
 }
 

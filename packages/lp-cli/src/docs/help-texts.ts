@@ -194,10 +194,16 @@ Arguments:
   extra1..2     Up to 2 additional media files (image or video).
 
 Options:
-  --dry-run     Validate and audit locally; no upload.
-  --force       Suppress audit warnings.
-  --json        Print structured JSON to stdout instead of human text.
-  --help        Show this help.
+  --dry-run                               Validate and audit locally; no upload.
+  --dismiss-embeds-warning="<reason>"     Waive the "missing embed_urls"
+                                          warning. Reason must be ≥20 chars;
+                                          it's annotated on the draft so
+                                          reviewers can see why.
+  --dismiss-entities-warning="<reason>"   Waive the "missing performers /
+                                          entities" warning. Same rules.
+  --json                                  Print structured JSON to stdout
+                                          instead of human text.
+  --help                                  Show this help.
 
 Quality checklist (see \`localpulse drafts guide\` for the full charter):
   - description: 1–2 sentence hook, not a copy of paragraph[0].
@@ -303,11 +309,13 @@ Examples:
   localpulse drafts guide --section specificity
   localpulse drafts guide --section voice
 `,
-  "drafts.lint": `Usage: localpulse drafts lint <event.json>
+  "drafts.lint": `Usage: localpulse drafts lint <event.json> [--check-links]
 
-Schema validate and run the quality audit on a local event JSON file,
-offline (no network, no poster required). Use this to iterate on your
-draft JSON before calling \`drafts create\`.
+Schema validate and run the quality audit on a local event JSON file.
+Offline by default (shape validation + quality audit, no network). Pass
+\`--check-links\` to additionally probe each Spotify/YouTube/SoundCloud
+URL against the provider's oEmbed endpoint — catches fabricated artist
+IDs that pass shape validation but don't resolve to a real resource.
 
 Arguments:
   event.json    Path to a JSON file matching the EventDraftData schema
@@ -318,12 +326,15 @@ Exit codes:
   1    Schema invalid or file unreadable.
 
 Options:
+  --check-links Probe embed URLs against provider oEmbed endpoints. Adds
+                network calls. Recommended before \`publish\`.
   --json        Print a structured JSON report to stdout.
   --help        Show this help.
 
 Examples:
   localpulse drafts lint event.json
   cat event.json | localpulse drafts lint -
+  localpulse drafts lint event.json --check-links
   localpulse drafts lint event.json --json | jq '.findings'
 `,
   "drafts.delete": `Usage: localpulse drafts delete <draft_id>
@@ -356,8 +367,12 @@ Publish an event to Local Pulse from a structured JSON file plus one or more
 media files. The event JSON maps 1:1 onto the rendered event page. Whatever
 you put in JSON is what shows up on the event page.
 
-A quality audit runs before publishing. If the audit finds issues, publish
-is blocked. Use --force to bypass the audit.
+A quality audit runs before publishing. Non-dismissible findings (past
+date, trivial title/venue, invalid URL shape, dead URL, venue_city
+mismatch) block publish — fix them in the draft. Dismissible findings
+(missing embed_urls, missing performers/entities on non-music events)
+can be waived via \`--dismiss-embeds-warning\` or
+\`--dismiss-entities-warning\` with a written reason of ≥20 chars.
 
 Arguments:
   event.json    Path to a JSON file matching the EventDraftData schema (or "-" for stdin).
@@ -401,10 +416,15 @@ lineup_text, pricing, embed_urls, ticketing_url, event_type, venue_city,
 status flags. Tags are free entry — backend lowercases, slugifies, and dedupes.
 
 Options:
-  --dry-run     Validate and audit locally; no upload.
-  --force       Bypass the quality audit.
-  --json        Print structured JSON to stdout instead of human text.
-  --help        Show this help.
+  --dry-run                               Validate and audit locally; no upload.
+  --dismiss-embeds-warning="<reason>"     Waive the "missing embed_urls"
+                                          finding. Reason ≥20 chars; recorded
+                                          server-side for reviewer audit.
+  --dismiss-entities-warning="<reason>"   Waive the "missing performers /
+                                          entities" finding. Same rules.
+  --json                                  Print structured JSON to stdout
+                                          instead of human text.
+  --help                                  Show this help.
 
 Quality checklist (see \`localpulse drafts guide\` for the full charter):
   - description: 1–2 sentence hook, not a copy of paragraph[0].
@@ -420,13 +440,14 @@ Quality checklist (see \`localpulse drafts guide\` for the full charter):
   - ticketing_url: the real buy flow, not the event detail page.
   - tags: no venue names / rooms / event titles.
 
-Audit BLOCKS publish on warnings (unlike \`drafts create\` which only
-warns). Run \`localpulse drafts lint event.json\` until clean first.
-\`--force\` bypasses the audit — use only when you're sure.
+Non-dismissible findings must be fixed before publish — use
+\`localpulse drafts lint event.json\` offline until clean.
 
 Flow:
-  1. Validate event JSON schema
-  2. Run quality audit (blocks if issues found, unless --force)
+  1. Validate event JSON schema (URL shape, datetime, entities, types)
+  2. Run quality audit — blocks on non-dismissible findings; the scoped
+     --dismiss-embeds-warning / --dismiss-entities-warning flags waive
+     dismissible ones with a reason.
   3. POST /api/drafts                         (create draft)
   4. POST /api/drafts/{id}/media (per file)   (upload primary + extras)
   5. PATCH /api/drafts/{id}                   (set event_data = parsed JSON)
@@ -434,7 +455,8 @@ Flow:
 
 Exit codes:
   0  published
-  1  schema invalid or audit blocked (use --force to bypass audit)
+  1  schema invalid or audit blocked (resolve findings; dismissible ones
+     may be waived with --dismiss-embeds-warning / --dismiss-entities-warning)
   2  authentication error (401/403)
   3  server error (5xx)
   4  pairing required (non-TTY, no credentials)
@@ -446,7 +468,8 @@ Examples:
   localpulse publish event.json poster.jpg flyer.png clip.mp4
   cat event.json | localpulse publish - poster.jpg
   localpulse publish event.json poster.jpg --dry-run
-  localpulse publish event.json poster.jpg --force
+  localpulse publish event.json poster.jpg \\
+    --dismiss-embeds-warning="No canonical artist socials on the venue page"
   localpulse publish event.json poster.jpg --json
 `,
   search: `Usage: localpulse search <query> [options]

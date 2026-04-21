@@ -72,43 +72,48 @@ describe("splitDraftSetFields", () => {
 });
 
 describe("buildEditAuditSummary", () => {
-  // Regression: `drafts edit --json` previously emitted
-  // `audit: { skipped: false, pass: true, findings: [] }` whenever only
-  // top-level fields (status, metadata, etc.) were updated and no
-  // `event_data` audit ran. Automation keyed off `audit.pass` saw a false
-  // "clean audit" signal.
-  it("reports skipped:true when no event_data was audited (top-level-only edit)", () => {
-    expect(buildEditAuditSummary(null, [])).toEqual({ skipped: true });
+  // Regression: `drafts edit --json` with a null merged event_data (a
+  // top-level-only edit whose merged doc failed schema validation) now
+  // emits `audit: { pass: false, findings: [], dismissals: [] }` — not
+  // `pass: true` — so automation keyed off `audit.pass` never reads a
+  // null merge as a clean audit.
+  it("reports pass:false when no event_data was audited (top-level-only edit)", () => {
+    expect(buildEditAuditSummary(null, [])).toEqual({
+      pass: false,
+      findings: [],
+      dismissals: [],
+    });
   });
 
-  it("reports skipped:true when the merged event_data failed schema validation", () => {
-    // Defensive: a caller that hands us findings alongside a null merged
-    // payload still gets `skipped:true` — the JSON consumer must check
-    // `skipped` before trusting `pass`/`findings`.
+  it("reports pass:false when the merged event_data failed schema validation", () => {
     const findings: AuditFinding[] = [
       { field: "title", message: "too short", action: "tighten" },
     ];
-    expect(buildEditAuditSummary(null, findings)).toEqual({ skipped: true });
+    expect(buildEditAuditSummary(null, findings)).toEqual({
+      pass: false,
+      findings: [],
+      dismissals: [],
+    });
   });
 
-  it("reports skipped:false with the audit result when event_data was audited", () => {
+  it("reports pass:false with the audit findings when event_data was audited", () => {
     const merged = { title: "OK" } as unknown as EventDraftData;
     const findings: AuditFinding[] = [
       { field: "description", message: "missing", action: "add one" },
     ];
     expect(buildEditAuditSummary(merged, findings)).toEqual({
-      skipped: false,
       pass: false,
       findings,
+      dismissals: [],
     });
   });
 
-  it("reports skipped:false, pass:true when event_data was audited clean", () => {
+  it("reports pass:true with empty findings when event_data audited clean", () => {
     const merged = { title: "OK" } as unknown as EventDraftData;
     expect(buildEditAuditSummary(merged, [])).toEqual({
-      skipped: false,
       pass: true,
       findings: [],
+      dismissals: [],
     });
   });
 });

@@ -39,7 +39,16 @@ export const PUBLISH_COMMAND: Command = {
   ],
   flags: [
     { name: "--dry-run", description: "Validate and audit locally; no upload." },
-    { name: "--force", description: "Bypass the quality audit." },
+    {
+      name: "--dismiss-embeds-warning",
+      description:
+        'Waive the "missing embed_urls" audit finding. Required value is a written reason of ≥20 chars: `--dismiss-embeds-warning="<reason>"`. Recorded on the event audit trail.',
+    },
+    {
+      name: "--dismiss-entities-warning",
+      description:
+        'Waive the "missing performers / entities" audit finding. Required value is a written reason of ≥20 chars: `--dismiss-entities-warning="<reason>"`. Recorded on the event audit trail.',
+    },
     { name: "--json", description: "Print structured JSON to stdout instead of human text." },
     { name: "--help", description: "Show this help." },
   ],
@@ -48,7 +57,10 @@ export const PUBLISH_COMMAND: Command = {
     { command: "localpulse publish event.json poster.jpg flyer.png clip.mp4" },
     { command: "cat event.json | localpulse publish - poster.jpg" },
     { command: "localpulse publish event.json poster.jpg --dry-run" },
-    { command: "localpulse publish event.json poster.jpg --force" },
+    {
+      command:
+        'localpulse publish event.json poster.jpg --dismiss-embeds-warning="No artist socials on this venue page"',
+    },
     { command: "localpulse publish event.json poster.jpg --json" },
   ],
   modes: [
@@ -58,10 +70,10 @@ export const PUBLISH_COMMAND: Command = {
       description: "Validates, audits, uploads media, and publishes the event in one step.",
     },
     {
-      flag: "--force",
-      label: "Skip audit",
+      flag: "--dismiss-embeds-warning / --dismiss-entities-warning",
+      label: "Scoped dismissal",
       description:
-        "Bypasses the quality audit. Use when the audit flags optional fields you intentionally omitted.",
+        "Waives a specific dismissible finding (missing embeds / missing performers or entities) with a 20+ char reason. The reason is stored in the audit log. Non-dismissible findings (past dates, URL shape, etc.) must be fixed in the draft.",
     },
     {
       flag: "--dry-run",
@@ -84,7 +96,7 @@ export const PUBLISH_COMMAND: Command = {
   ],
   flow: [
     "Validate event JSON schema",
-    "Run quality audit (blocks if issues found, unless --force)",
+    "Run quality audit — blocks if non-dismissible issues found; scoped --dismiss-*-warning flags waive specific dismissible findings",
     "POST /api/drafts                         (create draft)",
     "POST /api/drafts/{id}/media (per file)   (upload primary + extras)",
     "PATCH /api/drafts/{id}                   (set event_data = parsed JSON)",
@@ -174,7 +186,16 @@ export const DRAFTS_CREATE_COMMAND: Command = {
   ],
   flags: [
     { name: "--dry-run", description: "Validate and audit locally; no upload." },
-    { name: "--force", description: "Suppress audit warnings." },
+    {
+      name: "--dismiss-embeds-warning",
+      description:
+        'Waive the "missing embed_urls" warning with a written reason of ≥20 chars: `--dismiss-embeds-warning="<reason>"`. Drafts don\'t block on this (it\'s a warn), but passing the flag annotates the draft so reviewers see the rationale.',
+    },
+    {
+      name: "--dismiss-entities-warning",
+      description:
+        'Waive the "missing performers / entities" warning: `--dismiss-entities-warning="<reason>"` (reason ≥20 chars).',
+    },
     { name: "--json", description: "Print structured JSON to stdout instead of human text." },
     { name: "--help", description: "Show this help." },
   ],
@@ -277,8 +298,8 @@ export const DRAFTS_LINT_COMMAND: Command = {
   parentId: "drafts",
   label: "Lint draft JSON",
   navLabel: "Lint",
-  summary: "Schema validate + run quality audit offline (no network, no poster)",
-  usage: "localpulse drafts lint <event.json>",
+  summary: "Schema validate + run quality audit (offline by default; --check-links for network probe)",
+  usage: "localpulse drafts lint <event.json> [--check-links]",
   args: [
     {
       name: "event.json",
@@ -288,12 +309,18 @@ export const DRAFTS_LINT_COMMAND: Command = {
     },
   ],
   flags: [
+    {
+      name: "--check-links",
+      description:
+        "Probe each shape-valid Spotify/YouTube/SoundCloud URL against the provider's oEmbed endpoint. Catches fabricated IDs that pass shape validation. Adds network calls.",
+    },
     { name: "--json", description: "Print a structured JSON report to stdout." },
     { name: "--help", description: "Show this help." },
   ],
   examples: [
     { command: "localpulse drafts lint event.json" },
     { command: "cat event.json | localpulse drafts lint -" },
+    { command: "localpulse drafts lint event.json --check-links" },
     { command: "localpulse drafts lint event.json --json | jq '.findings'" },
   ],
   auditRef: true,

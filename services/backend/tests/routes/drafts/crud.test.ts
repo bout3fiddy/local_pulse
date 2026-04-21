@@ -242,6 +242,73 @@ describe("POST /api/drafts", () => {
     // urls param is the JSON payload at position 2 (user_email, urls, ...).
     expect(JSON.parse(String(insertedParams[1]))).toEqual(["https://x"]);
   });
+
+  // Fix 5: repeated POST with same primary_poster_sha256 returns the
+  // existing active draft via `{ draft, collision: "existing" }` instead
+  // of blind-inserting a duplicate row.
+  test("returns existing draft on poster-sha collision", async () => {
+    const existingId = "99999999-9999-4999-8999-999999999999";
+    const SHA = "a".repeat(64);
+    let insertHandlerCalled = false;
+    const { sql } = makeSqlStub([
+      {
+        match: (t) =>
+          t.includes("FROM poster_drafts") &&
+          t.includes("primary_poster_sha256 = $2"),
+        handler: async () => [
+          {
+            id: existingId,
+            user_email: "local-dev@example.com",
+            urls: [],
+            ticket_url: null,
+            location_hint: null,
+            extra_context: null,
+            status: "ready",
+            error_message: null,
+            metadata: null,
+            event_data: null,
+            created_at: new Date(),
+            updated_at: new Date(),
+          },
+        ],
+      },
+      {
+        match: (t) => t.includes("INSERT INTO poster_drafts"),
+        handler: async () => {
+          insertHandlerCalled = true;
+          return [];
+        },
+      },
+    ]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request("/api/drafts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ primary_poster_sha256: SHA }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.collision).toBe("existing");
+    const draft = body.draft as Record<string, unknown>;
+    expect(draft.id).toBe(existingId);
+    expect(insertHandlerCalled).toBe(false);
+  });
+
+  test("rejects malformed primary_poster_sha256", async () => {
+    const { sql } = makeSqlStub([]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request("/api/drafts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ primary_poster_sha256: "not-a-hash" }),
+    });
+    // Schema-validation errors return 422 via the shared validateBody middleware.
+    expect(res.status).toBe(422);
+  });
 });
 
 describe("PATCH /api/drafts/:draftId", () => {
@@ -435,7 +502,10 @@ describe("PATCH /api/drafts/:draftId", () => {
                 event_role: "",
                 description: "",
                 links: [
-                  { type: "  spotify  ", url: "  https://open.spotify.com/artist/x  " },
+                  // URL shape is schema-enforced now; use a real-shaped
+                  // 22-char Spotify artist ID. (Liveness isn't checked
+                  // at the schema layer — only shape.)
+                  { type: "  spotify  ", url: "  https://open.spotify.com/artist/4DLjEphXbW7qIhX4iwmNEe  " },
                 ],
               },
             ],
@@ -456,7 +526,7 @@ describe("PATCH /api/drafts/:draftId", () => {
         entity_type: "performer",
         event_role: null,
         description: null,
-        links: [{ type: "spotify", url: "https://open.spotify.com/artist/x" }],
+        links: [{ type: "spotify", url: "https://open.spotify.com/artist/4DLjEphXbW7qIhX4iwmNEe" }],
       },
     ]);
   });

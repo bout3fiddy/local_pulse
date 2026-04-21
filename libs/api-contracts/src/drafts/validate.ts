@@ -35,6 +35,7 @@ const KNOWN_ROOT_FIELDS = new Set([
   "is_cancelled",
   "is_sold_out",
   "is_postponed",
+  "is_music_event",
 ]);
 const ACCEPTED_ROOT_FIELDS_STR = [...KNOWN_ROOT_FIELDS].join(", ");
 

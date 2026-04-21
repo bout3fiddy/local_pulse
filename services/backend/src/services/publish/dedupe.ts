@@ -39,6 +39,18 @@ export interface DedupeCandidate {
   readonly location_similarity: number;
   readonly url_exact_match: number;
   readonly datetime_distance_hours: number | null;
+  /** True when the candidate row has no venue_name recorded (legacy rows
+   * ingested before venue resolution was required). Callers skip the
+   * venue component in scoring in this case — otherwise a present-vs-null
+   * venue mismatch drags the score below threshold and two rows that are
+   * the same event get shipped as distinct. */
+  readonly candidate_venue_missing: boolean;
+  /** True when either title is a string prefix of the other (case + accent
+   * insensitive). Exists to catch "Cocobolo" vs "Cocobolo — Shooting From
+   * the Hip" where pg_trgm similarity is diluted by a long suffix. Only
+   * applied to scoring when candidate_venue_missing is also true, so the
+   * legacy-row dedupe path has a strong title signal to lean on. */
+  readonly title_prefix_match: boolean;
 }
 
 /** Ingestion metadata used to derive `DedupeInput`. */
@@ -123,7 +135,19 @@ export const CANDIDATE_QUERY_SQL = `
             WHEN $6::timestamptz IS NULL OR e.event_datetime IS NULL
             THEN NULL
             ELSE ABS(EXTRACT(EPOCH FROM (e.event_datetime - $6::timestamptz)) / 3600.0)
-        END AS datetime_distance_hours
+        END AS datetime_distance_hours,
+        (COALESCE(TRIM(p.search_blob->>'venue_name'), '') = '') AS candidate_venue_missing,
+        -- Title-prefix match: either title is a prefix of the other. Cheap
+        -- shield against "Cocobolo" vs "Cocobolo — Shooting From the Hip"
+        -- where pg_trgm similarity is diluted by the longer suffix. Only
+        -- consulted by scoring when the candidate row has a NULL venue
+        -- (legacy gap) — otherwise the existing weighted mix still rules.
+        CASE
+            WHEN $1::text IS NULL OR COALESCE(LOWER(e.title), '') = '' THEN FALSE
+            WHEN public.immutable_unaccent(LOWER(e.title)) LIKE public.immutable_unaccent(LOWER($1)) || '%' THEN TRUE
+            WHEN public.immutable_unaccent(LOWER($1)) LIKE public.immutable_unaccent(LOWER(e.title)) || '%' THEN TRUE
+            ELSE FALSE
+        END AS title_prefix_match
     FROM events e
     JOIN posters p ON p.poster_id = e.poster_id
     WHERE p.published = TRUE
@@ -254,6 +278,8 @@ export function candidateFromRow(row: Record<string, unknown>): DedupeCandidate 
     location_similarity: toFloat(row["location_similarity"]),
     url_exact_match: toFloat(row["url_exact_match"]),
     datetime_distance_hours: datetimeDistanceHours,
+    candidate_venue_missing: Boolean(row["candidate_venue_missing"]),
+    title_prefix_match: Boolean(row["title_prefix_match"]),
   };
 }
 
@@ -285,12 +311,27 @@ export function computeCandidateScore(args: {
   const { candidate, input } = args;
 
   if (input.event_title !== null) {
-    components.push([
-      DEDUP_TITLE_COMPONENT_WEIGHT,
-      Math.min(candidate.title_similarity, 1.0),
-    ]);
+    // When the candidate row has no venue_name and the titles share a
+    // prefix, pg_trgm's similarity is diluted by the longer suffix — treat
+    // title as a strong match instead of the raw similarity. This is the
+    // specific Cocobolo regression path; it never fires when the candidate
+    // has a venue_name (the normal weighted score already handles that).
+    const effectiveTitleSim =
+      candidate.title_prefix_match && candidate.candidate_venue_missing
+        ? Math.max(candidate.title_similarity, 0.95)
+        : candidate.title_similarity;
+    components.push([DEDUP_TITLE_COMPONENT_WEIGHT, Math.min(effectiveTitleSim, 1.0)]);
   }
-  if (input.venue_name !== null || input.location_hint !== null) {
+  // Skip the venue component when the candidate row has no venue_name
+  // recorded — legacy rows ingested before venue resolution would
+  // otherwise drag the score down with a 0.0 venue_similarity and block
+  // legitimate dedupe matches. Title + city + datetime alignment carries
+  // the match in that case. We still include the component when the
+  // candidate HAS a venue and the trigram score is low, because that IS
+  // a real mismatch signal.
+  const skipVenue =
+    candidate.candidate_venue_missing && input.venue_name !== null;
+  if ((input.venue_name !== null || input.location_hint !== null) && !skipVenue) {
     components.push([
       DEDUP_VENUE_COMPONENT_WEIGHT,
       Math.min(

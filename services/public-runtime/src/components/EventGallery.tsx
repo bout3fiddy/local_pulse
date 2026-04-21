@@ -3,6 +3,7 @@ import type { Component } from 'solid-js';
 import type { EventSummary } from '@localpulse/api-contracts';
 import type { ExpansionOpenOptions } from '@/types/expansion';
 import PosterGrid, { EmptyState, ErrorState } from '@/components/PosterGrid';
+import type { PaginationHandle } from '@/hooks/useInfiniteScrollPagination';
 
 interface EventGalleryProps {
   events: EventSummary[];
@@ -20,6 +21,7 @@ interface EventGalleryProps {
   class?: string;
   activePosterId?: string | null;
   onInfiniteScrollChange?: (enabled: boolean) => void;
+  onPaginationReady?: (api: PaginationHandle) => void;
 }
 
 /**
@@ -57,6 +59,7 @@ const EventGallery: Component<EventGalleryProps> = (props) => {
             onCalendarClick={props.onCalendarClick}
             activePosterId={props.activePosterId}
             onInfiniteScrollChange={props.onInfiniteScrollChange}
+            onPaginationReady={props.onPaginationReady}
           />
           <Show when={props.overlayLoading}>
             <div class="search-grid-overlay" aria-hidden="true">

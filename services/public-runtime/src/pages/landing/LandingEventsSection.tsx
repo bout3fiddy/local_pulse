@@ -4,6 +4,7 @@ import { EmptyState, ErrorState } from '@/components/PosterGrid';
 import EventGallery from '@/components/EventGallery';
 import type { EventSummary } from '@localpulse/api-contracts';
 import type { ExpansionOpenOptions } from '@/types/expansion';
+import type { PaginationHandle } from '@/hooks/useInfiniteScrollPagination';
 
 interface LandingEventsSectionSearchModel {
   active: boolean;
@@ -28,6 +29,7 @@ interface LandingEventsSectionProps {
   onCalendarClick?: (event: EventSummary) => void;
   onRetry: () => void;
   onInfiniteScrollChange?: (enabled: boolean) => void;
+  onPaginationReady?: (api: PaginationHandle) => void;
   activePosterId?: string | null;
 }
 
@@ -76,6 +78,7 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
                 animate={search().animating}
                 activePosterId={props.activePosterId}
                 onInfiniteScrollChange={props.onInfiniteScrollChange}
+                onPaginationReady={props.onPaginationReady}
               />
             </Show>
           )}
