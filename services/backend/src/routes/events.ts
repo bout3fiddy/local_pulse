@@ -29,7 +29,7 @@ import {
 } from "../db/queries/events-constants";
 import { getPool } from "../db/pool";
 import { authOptional } from "../middleware/auth";
-import { validateBody } from "../middleware/validate";
+import { validateBody, validateQuery } from "../middleware/validate";
 import {
   getEventBySlug,
   getEventDetail,
@@ -109,6 +109,32 @@ const BatchBodySchema = z.object({
 // 10 / 1, which produces confusing pagination windows. Require the full
 // token to be digits (with optional sign for offsets) before converting.
 const STRICT_UINT_RE = /^\d+$/;
+
+// ----- GET /api/events query ----------------------------------------------
+//
+// Unknown keys must 422 rather than silently drop, so cheap LLM callers
+// that hallucinate params like `?from=…`/`?location=…` see a corrective
+// error instead of a confidently-wrong unfiltered 200.
+
+const EventsListQuerySchema = z
+  .object({
+    city: z.string().trim().min(1).max(120).optional(),
+    event_type: z.string().trim().min(1).max(64).optional(),
+    genre: z.string().trim().min(1).max(64).optional(),
+    venue: z.string().trim().min(1).max(200).optional(),
+    limit: z.string().regex(STRICT_UINT_RE).optional(),
+    offset: z.string().regex(STRICT_UINT_RE).optional(),
+    window_start: z.string().min(1).optional(),
+  })
+  .strict();
+
+type EventsListQuery = z.infer<typeof EventsListQuerySchema>;
+
+// Derive the supported-keys list from the schema so the hint can't drift
+// when fields are added or renamed.
+const EVENTS_LIST_HINT =
+  `Supported keys: ${Object.keys(EventsListQuerySchema.shape).join(", ")}. ` +
+  "For natural-language time queries use the MCP tool `localpulse.search.events`.";
 
 function clampListLimit(raw: string | undefined): number {
   const fallback = 50;
@@ -196,40 +222,41 @@ function jsonWithCache(
 
 export function registerEventRoutes(app: Hono<AppEnv>): void {
   // GET /api/events — paginated landing feed.
-  app.get("/api/events", authOptional(), async (c) => {
-    const qs = new URL(c.req.url).searchParams;
-    const city = qs.get("city") ?? undefined;
-    const eventType = qs.get("event_type") ?? undefined;
-    const genre = qs.get("genre") ?? undefined;
-    const venue = qs.get("venue") ?? undefined;
-    const limit = clampListLimit(qs.get("limit") ?? undefined);
-    const offset = clampOffset(qs.get("offset") ?? undefined);
-    const windowStart = parseWindowStart(qs.get("window_start") ?? undefined);
+  app.get(
+    "/api/events",
+    authOptional(),
+    validateQuery(EventsListQuerySchema, { hint: EVENTS_LIST_HINT }),
+    async (c) => {
+      const q = c.get("validatedQuery") as EventsListQuery;
+      const limit = clampListLimit(q.limit);
+      const offset = clampOffset(q.offset);
+      const windowStart = parseWindowStart(q.window_start);
 
-    const sql = getPool();
-    // Fetch limit + 1 to detect pagination.
-    const events = await searchEvents({
-      sql,
-      limit: limit + 1,
-      offset,
-      city: city ?? null,
-      event_type: eventType ?? null,
-      genre: genre ?? null,
-      venue: venue ?? null,
-      ...(windowStart ? { window_start: windowStart } : {}),
-    });
-    const hasMore = events.length > limit;
-    const page = hasMore ? events.slice(0, limit) : events;
+      const sql = getPool();
+      // Fetch limit + 1 to detect pagination.
+      const events = await searchEvents({
+        sql,
+        limit: limit + 1,
+        offset,
+        city: q.city ?? null,
+        event_type: q.event_type ?? null,
+        genre: q.genre ?? null,
+        venue: q.venue ?? null,
+        ...(windowStart ? { window_start: windowStart } : {}),
+      });
+      const hasMore = events.length > limit;
+      const page = hasMore ? events.slice(0, limit) : events;
 
-    return jsonWithCache(
-      {
-        events: page,
-        count: page.length,
-        has_more: hasMore,
-      },
-      eventsCacheControl(),
-    );
-  });
+      return jsonWithCache(
+        {
+          events: page,
+          count: page.length,
+          has_more: hasMore,
+        },
+        eventsCacheControl(),
+      );
+    },
+  );
 
   // POST /api/events/search — hybrid RRF search.
   app.post(
