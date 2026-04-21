@@ -142,10 +142,14 @@ export const CANDIDATE_QUERY_SQL = `
         -- where pg_trgm similarity is diluted by the longer suffix. Only
         -- consulted by scoring when the candidate row has a NULL venue
         -- (legacy gap) — otherwise the existing weighted mix still rules.
+        -- starts_with treats the prefix as literal text; using
+        -- LIKE ... || '%' here would let % and _ inside real titles
+        -- (e.g. "100% Hardcore", "A_B Night") act as wildcards and
+        -- flag unrelated rows as duplicates.
         CASE
             WHEN $1::text IS NULL OR COALESCE(LOWER(e.title), '') = '' THEN FALSE
-            WHEN public.immutable_unaccent(LOWER(e.title)) LIKE public.immutable_unaccent(LOWER($1)) || '%' THEN TRUE
-            WHEN public.immutable_unaccent(LOWER($1)) LIKE public.immutable_unaccent(LOWER(e.title)) || '%' THEN TRUE
+            WHEN starts_with(public.immutable_unaccent(LOWER(e.title)), public.immutable_unaccent(LOWER($1))) THEN TRUE
+            WHEN starts_with(public.immutable_unaccent(LOWER($1)), public.immutable_unaccent(LOWER(e.title))) THEN TRUE
             ELSE FALSE
         END AS title_prefix_match
     FROM events e

@@ -29,6 +29,18 @@ describe("CANDIDATE_QUERY_SQL structure", () => {
     expect(CANDIDATE_QUERY_SQL).toContain("make_interval(hours => $7::int)");
   });
 
+  // Regression: title-prefix match must treat user titles as literal text,
+  // not SQL LIKE patterns. Titles like "100% Hardcore" or "A_B Night"
+  // would otherwise turn their `%`/`_` into wildcards and flag unrelated
+  // rows as prefix matches, crossing the duplicate threshold in the
+  // legacy-NULL-venue path and blocking valid publishes.
+  test("title_prefix_match uses starts_with (literal), not LIKE with wildcards", () => {
+    expect(CANDIDATE_QUERY_SQL).toContain("starts_with(public.immutable_unaccent(LOWER(e.title))");
+    expect(CANDIDATE_QUERY_SQL).toContain("starts_with(public.immutable_unaccent(LOWER($1))");
+    expect(CANDIDATE_QUERY_SQL).not.toMatch(/LIKE\s+public\.immutable_unaccent\(LOWER\(\$1\)\)\s*\|\|\s*'%'/);
+    expect(CANDIDATE_QUERY_SQL).not.toMatch(/LIKE\s+public\.immutable_unaccent\(LOWER\(e\.title\)\)\s*\|\|\s*'%'/);
+  });
+
   test("selects the same columns Python expects", () => {
     expect(CANDIDATE_QUERY_SQL).toContain("title_similarity");
     expect(CANDIDATE_QUERY_SQL).toContain("venue_similarity");
