@@ -103,16 +103,24 @@ instead of a silent `0` on the profile page.
 
 ### Datetimes reject `Z`
 
-`DateTimeAmsterdam` rejects UTC-suffixed inputs. Event render paths use
-the offset from the string to derive venue-local time without re-looking
-up `Europe/Amsterdam`; a `Z` input would silently shift day boundaries
-for SEO canonicals and the "today" window.
+`DateTimeAmsterdam` is the canonical strict writer datetime: ISO-8601
+with an explicit `±HH:MM` offset, no `Z`, no naive. Event render paths
+use the offset from the string to derive venue-local time without
+re-looking up `Europe/Amsterdam`; a `Z` input would silently shift day
+boundaries for SEO canonicals and the "today" window.
 
-The draft-write datetime schema (`DateRangeSchema.start`) is the one
-exception — it stays tolerant of both offset-bearing and naive ISO
-because historical drafts lack offsets. Write-path tightening is
-deferred to the backend port (WP-03+), which can run a one-shot
-migration on persisted rows first.
+Every writer schema reuses this rule: `DateRangeSchema` (draft
+event_datetime_ranges in `drafts/event-draft-data.ts`) binds its `start`
+and `stop` to `DateTimeAmsterdam` directly — no parallel definition.
+
+The read side is deliberately looser. `EventDateTimeRead` (same module
+as the writer) accepts the writer output OR any legacy string shape, so
+rows persisted before WP-04 (which may be `Z` or naive) still
+deserialize. `EventDateRangeReadSchema` derives its fields from
+`EventDateTimeRead` — the writer/reader agreement is asserted by the
+`datetime.test.ts` round-trip suite ("read schema accepts writer output
+verbatim"). A future migration can tighten the read side once the
+historical rows are backfilled with offsets.
 
 ### Entity vocabulary stays free-form
 

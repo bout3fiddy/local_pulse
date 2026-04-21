@@ -326,18 +326,20 @@ describe('date utils', () => {
       expect(toDatetimeLocalValue('2026-01-15T12:34:00Z')).toBe('2026-01-15T13:34');
     });
 
-    it('parses datetime-local values as Europe/Amsterdam wall-clock and returns UTC', () => {
-      // 12:34 Amsterdam in June = 10:34 UTC.
-      expect(fromDatetimeLocalValue('2025-06-15T12:34')).toBe('2025-06-15T10:34:00.000Z');
+    it('parses datetime-local values as Amsterdam wall-clock with +02:00 (CEST) offset', () => {
+      // Emits offset-bearing ISO so the value is accepted by the
+      // canonical writer schema (`DateTimeAmsterdam`) — `Z` would be
+      // rejected. 12:34 Amsterdam in June is CEST (+02:00).
+      expect(fromDatetimeLocalValue('2025-06-15T12:34')).toBe('2025-06-15T12:34:00+02:00');
       // Seconds / fractional seconds are accepted and ignored.
-      expect(fromDatetimeLocalValue('2025-06-15T12:34:00')).toBe('2025-06-15T10:34:00.000Z');
-      expect(fromDatetimeLocalValue('2025-06-15T12:34:00.000')).toBe('2025-06-15T10:34:00.000Z');
+      expect(fromDatetimeLocalValue('2025-06-15T12:34:00')).toBe('2025-06-15T12:34:00+02:00');
+      expect(fromDatetimeLocalValue('2025-06-15T12:34:00.000')).toBe('2025-06-15T12:34:00+02:00');
       expect(fromDatetimeLocalValue('')).toBeNull();
     });
 
-    it('parses winter datetime-local values as Amsterdam wall-clock and returns UTC', () => {
-      // 12:34 Amsterdam in January = 11:34 UTC.
-      expect(fromDatetimeLocalValue('2026-01-15T12:34')).toBe('2026-01-15T11:34:00.000Z');
+    it('parses winter datetime-local values as Amsterdam wall-clock with +01:00 (CET) offset', () => {
+      // 12:34 Amsterdam in January is CET (+01:00).
+      expect(fromDatetimeLocalValue('2026-01-15T12:34')).toBe('2026-01-15T12:34:00+01:00');
     });
 
     it('round-trips Amsterdam wall-clock through datetime-local helpers', () => {

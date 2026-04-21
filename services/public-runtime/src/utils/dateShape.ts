@@ -1,19 +1,11 @@
 import type { EventDateRange } from "@localpulse/api-contracts";
-import { VENUE_TIMEZONE, zonedDayIndex } from "./date";
+import { getZonedDate, zonedDayIndex } from "./date";
 
-const ZONED_HM_FORMATTER = new Intl.DateTimeFormat('en-US', {
-  timeZone: VENUE_TIMEZONE,
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-});
-
-function zonedHourMinute(date: Date): string {
-  const parts = Object.fromEntries(
-    ZONED_HM_FORMATTER.formatToParts(date).map((p) => [p.type, p.value]),
-  );
-  const hour = parts.hour === '24' ? '00' : parts.hour;
-  return `${hour}:${parts.minute}`;
+function zonedHourMinute(iso: string): string {
+  const parts = getZonedDate(iso);
+  if (!parts) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(parts.hour)}:${pad(parts.minute)}`;
 }
 
 /**
@@ -165,11 +157,13 @@ export interface MultiDayGroup {
 function timeSignature(range: EventDateRange): string {
   const start = new Date(range.start);
   if (Number.isNaN(start.getTime())) return "invalid";
-  const startKey = zonedHourMinute(start);
+  const startKey = zonedHourMinute(range.start);
+  if (!startKey) return "invalid";
   if (!range.stop) return `${startKey}|open`;
   const stop = new Date(range.stop);
   if (Number.isNaN(stop.getTime())) return `${startKey}|invalid`;
-  const stopKey = zonedHourMinute(stop);
+  const stopKey = zonedHourMinute(range.stop);
+  if (!stopKey) return `${startKey}|invalid`;
   const startDay = zonedDayIndex(range.start);
   const stopDay = zonedDayIndex(range.stop);
   const overnight =

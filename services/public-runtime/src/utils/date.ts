@@ -170,13 +170,37 @@ function decodeZonedDate(date: Date, timeZone: string): ZonedDate {
   };
 }
 
-function getZonedDate(
+export function getZonedDate(
   isoString: string,
   timeZone: string = VENUE_TIMEZONE,
 ): ZonedDate | null {
   const date = new Date(isoString);
   if (Number.isNaN(date.getTime())) return null;
   return decodeZonedDate(date, timeZone);
+}
+
+/**
+ * Compute the IANA-timezone offset (in minutes, positive for zones east of
+ * UTC) for `date` in the given timezone. Used to project a UTC instant to
+ * a venue-local wall-clock plus explicit offset — e.g. for Yahoo calendar
+ * URLs that need `YYYYMMDDTHHmmss±HHMM`.
+ *
+ * Implementation reuses the module-scope `ZONED_PART_FORMATTERS` cache via
+ * `decodeZonedDate`, so no new `Intl.DateTimeFormat` allocation occurs.
+ */
+export function getZonedOffsetMinutes(
+  date: Date,
+  timeZone: string = VENUE_TIMEZONE,
+): number {
+  const parts = decodeZonedDate(date, timeZone);
+  const zonedAsUtcMs = Date.UTC(
+    parts.year,
+    parts.month - 1,
+    parts.day,
+    parts.hour,
+    parts.minute,
+  );
+  return Math.round((zonedAsUtcMs - date.getTime()) / 60_000);
 }
 
 export function formatTime(isoString: string): string {
@@ -399,9 +423,14 @@ export function toDatetimeLocalValue(iso: string | null | undefined): string {
 
 /**
  * Interpret a datetime-local value as Europe/Amsterdam wall-clock and return
- * the equivalent UTC instant as an ISO-8601 `Z`-suffixed string. DST-aware:
+ * an offset-bearing ISO-8601 string at the venue's local offset (e.g.
+ * `2026-04-15T20:30:00+02:00` in summer, `+01:00` in winter). DST-aware:
  * computes the real offset at the given wall-clock instant via
  * `Intl.DateTimeFormat`, so CET and CEST both round-trip correctly.
+ *
+ * Emits `±HH:MM` rather than `Z` so the value satisfies the canonical
+ * writer schema (`DateTimeAmsterdam` — `libs/api-contracts/src/shared/datetime.ts`);
+ * a UTC `Z` suffix would be rejected by the backend on draft save.
  */
 export function fromDatetimeLocalValue(value: string | null | undefined): string | null {
   if (!value) return null;
@@ -419,13 +448,23 @@ export function fromDatetimeLocalValue(value: string | null | undefined): string
   // for gap inputs (e.g. 02:30 on spring-forward day in Amsterdam), the
   // result snaps to a valid wall-clock instead of drifting by an hour.
   let utcGuess = targetWallclockUtcMs;
+  let offsetMinutes = 0;
   for (let pass = 0; pass < 2; pass++) {
     const parts = decodeZonedDate(new Date(utcGuess), VENUE_TIMEZONE);
     const zonedAsUtcMs = Date.UTC(
       parts.year, parts.month - 1, parts.day, parts.hour, parts.minute,
     );
     const offsetMs = zonedAsUtcMs - utcGuess;
+    offsetMinutes = Math.round(offsetMs / 60_000);
     utcGuess = targetWallclockUtcMs - offsetMs;
   }
-  return new Date(utcGuess).toISOString();
+  const wallParts = decodeZonedDate(new Date(utcGuess), VENUE_TIMEZONE);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const absMinutes = Math.abs(offsetMinutes);
+  const sign = offsetMinutes >= 0 ? '+' : '-';
+  const offsetStr = `${sign}${pad(Math.floor(absMinutes / 60))}:${pad(absMinutes % 60)}`;
+  return (
+    `${wallParts.year}-${pad(wallParts.month)}-${pad(wallParts.day)}` +
+    `T${pad(wallParts.hour)}:${pad(wallParts.minute)}:00${offsetStr}`
+  );
 }

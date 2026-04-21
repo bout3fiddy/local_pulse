@@ -19,6 +19,7 @@ import {
   validateAsEventEmbed,
   type KnownEmbedPlatform,
 } from "../embeds/registry";
+import { DateTimeAmsterdam } from "../shared/datetime";
 
 // --- Limits -----------------------------------------------------------------
 export const MAX_TITLE_LENGTH = 200;
@@ -45,36 +46,24 @@ export const MAX_ENTITY_LINK_URL_LENGTH = 2000;
 export const MAX_TAGS = 128; // raw input cap; normalizer caps the output
 
 // --- DateRange --------------------------------------------------------------
-// NOTE: Accepts any ISO-8601 datetime (with or without offset) so historical
-// drafts that lack offsets continue to validate; the stricter
-// `DateTimeAmsterdam` is used on outbound event responses where we control
-// the emission.
-
-// Parse an ISO datetime as epoch millis, treating naive (offset-free)
-// inputs as UTC. `Date.parse("2026-05-01T12:00:00")` would otherwise
-// use the host's local timezone, which makes validation depend on where
-// the code runs (backend vs CLI vs browser) and allows the same payload
-// to pass on one side and fail on the other.
-const ISO_OFFSET_RE = /(?:Z|[+-]\d{2}:?\d{2})$/;
-function parseIsoAsUtcMillis(raw: string): number {
-  const normalized = ISO_OFFSET_RE.test(raw) ? raw : `${raw}Z`;
-  return Date.parse(normalized);
-}
+// Write-side date range. Both `start` and `stop` must satisfy
+// `DateTimeAmsterdam` (ISO-8601 with an explicit `+HH:MM` offset; `Z` and
+// naive strings are rejected). This is the single strict writer schema
+// for event datetimes — read-side tolerance for historical rows lives in
+// `EventDateTimeRead` (`libs/api-contracts/src/shared/datetime.ts`).
 
 export const DateRangeSchema = z
   .object({
-    start: z.string().datetime({ offset: true, local: true }),
-    stop: z.string().datetime({ offset: true, local: true }).nullable().optional(),
+    start: DateTimeAmsterdam,
+    stop: DateTimeAmsterdam.nullable().optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
     if (value.stop == null) return;
-    // Compare as epoch millis. Treat naive values as UTC so the
-    // comparison is deterministic across environments (a mixed-form
-    // payload that compared OK on the backend could otherwise fail in
-    // the CLI or browser).
-    const start = parseIsoAsUtcMillis(value.start);
-    const stop = parseIsoAsUtcMillis(value.stop);
+    // Offset-bearing strings parse unambiguously: every value represents
+    // the same UTC instant regardless of the host timezone.
+    const start = Date.parse(value.start);
+    const stop = Date.parse(value.stop);
     if (Number.isFinite(start) && Number.isFinite(stop) && stop < start) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

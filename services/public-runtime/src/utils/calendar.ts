@@ -1,5 +1,6 @@
 import type { EventSummary, EventDetail } from '@localpulse/api-contracts';
 import { createEventPath } from '@/utils/event';
+import { getZonedDate, getZonedOffsetMinutes, VENUE_TIMEZONE } from '@/utils/date';
 
 /**
  * Configurable base URL for event links in calendar entries.
@@ -19,28 +20,62 @@ export interface CalendarEventData {
   url: string;
 }
 
-/** Format Date to YYYYMMDD for all-day events. */
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * Format a Date to `YYYYMMDD` for all-day events, using the venue's local
+ * calendar date. All-day dates are treated as Europe/Amsterdam calendar
+ * boundaries so the same wall-clock day appears regardless of the user's
+ * timezone.
+ */
 function formatDateOnly(date: Date): string {
-  const y = date.getUTCFullYear();
-  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(date.getUTCDate()).padStart(2, '0');
-  return `${y}${m}${d}`;
+  const parts = getZonedDate(date.toISOString());
+  if (!parts) {
+    // Unreachable for valid Date inputs; kept so a corrupted Date cannot
+    // throw in the calendar-URL builders.
+    return '';
+  }
+  return `${parts.year}${pad2(parts.month)}${pad2(parts.day)}`;
 }
 
-/** Format Date to YYYYMMDDTHHmmssZ for timed events. */
+/**
+ * Format a Date to `YYYYMMDDTHHmmssZ` for the Google/ICS providers that
+ * accept explicit UTC. Derived from the UTC timestamp — these URLs are
+ * unambiguous regardless of the user's timezone because the provider
+ * re-projects `Z` into the viewer's locale.
+ */
 function formatDateTimeUtc(date: Date): string {
-  const y = date.getUTCFullYear();
-  const mo = String(date.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(date.getUTCDate()).padStart(2, '0');
-  const h = String(date.getUTCHours()).padStart(2, '0');
-  const mi = String(date.getUTCMinutes()).padStart(2, '0');
-  const s = String(date.getUTCSeconds()).padStart(2, '0');
-  return `${y}${mo}${d}T${h}${mi}${s}Z`;
+  const iso = date.toISOString(); // e.g. 2026-03-20T19:00:00.000Z
+  return `${iso.slice(0, 4)}${iso.slice(5, 7)}${iso.slice(8, 10)}T${iso.slice(11, 13)}${iso.slice(14, 16)}${iso.slice(17, 19)}Z`;
 }
 
-/** Format Date for Yahoo (YYYYMMDDTHHMMSS without the Z). */
+/**
+ * Yahoo calendar's `st=` parameter is interpreted as a floating/local
+ * timestamp unless an explicit offset suffix is appended. Emitting UTC
+ * wall-clock with the `Z` stripped (as a naive earlier version of this
+ * helper did) made a 22:00 Amsterdam event display as 22:00 in the
+ * viewer's local timezone — a 6-hour shift for a New York user.
+ *
+ * We project through `getZonedDate` to get the venue-local wall-clock and
+ * append a `±HHMM` offset that Yahoo accepts, so the event always renders
+ * at the correct Amsterdam time.
+ *
+ * Format: `YYYYMMDDTHHmmss±HHMM` (no colon in the offset, per Yahoo's URL
+ * grammar).
+ */
 function formatDateTimeYahoo(date: Date): string {
-  return formatDateTimeUtc(date).replace('Z', '');
+  const parts = getZonedDate(date.toISOString());
+  if (!parts) return '';
+  const offsetMinutes = getZonedOffsetMinutes(date, VENUE_TIMEZONE);
+  const sign = offsetMinutes >= 0 ? '+' : '-';
+  const absMinutes = Math.abs(offsetMinutes);
+  const offsetHH = pad2(Math.floor(absMinutes / 60));
+  const offsetMM = pad2(absMinutes % 60);
+  return (
+    `${parts.year}${pad2(parts.month)}${pad2(parts.day)}` +
+    `T${pad2(parts.hour)}${pad2(parts.minute)}00` +
+    `${sign}${offsetHH}${offsetMM}`
+  );
 }
 
 /** Calculate duration in HH:MM format for Yahoo. */
@@ -48,7 +83,7 @@ function formatDurationYahoo(startDate: Date, endDate: Date): string {
   const diffMs = endDate.getTime() - startDate.getTime();
   const hours = Math.floor(diffMs / (1000 * 60 * 60));
   const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
-  return `${String(hours).padStart(2, '0')}${String(minutes).padStart(2, '0')}`;
+  return `${pad2(hours)}${pad2(minutes)}`;
 }
 
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
