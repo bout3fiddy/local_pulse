@@ -13,8 +13,20 @@
  *   2. On mount of the next visit to the same route, reads the snapshot
  *      and returns the `initialVisibleCount` so the pagination hook can
  *      render the same number of rows it had before — THEN restores the
- *      scroll position after the next paint so the Y coordinate lands
+ *      scroll position across a retry window so the Y coordinate lands
  *      on a node that actually exists.
+ *
+ * Two things race against a single scrollTo call on re-mount:
+ *   a) Solid Router's default scroll reset runs AFTER Landing's onMount
+ *      and resets window.scrollY to 0.
+ *   b) Masonry item spans + CSS aspect-ratio image placeholders grow the
+ *      document asynchronously. On the first frame after mount, the doc
+ *      is still short, so a single scrollTo(2323) gets silently clamped
+ *      to the current max-scroll — landing the viewport near the old
+ *      "Show More" button instead of where the user actually was.
+ *
+ * We survive both by re-asserting the target over a short retry window
+ * of rAFs. Once we've landed AND the doc is tall enough, we stop.
  *
  * TTL: 30 minutes. After that the snapshot is stale — the list has
  * probably moved; start fresh.
@@ -27,6 +39,12 @@ import { useBeforeLeave, useLocation } from "@solidjs/router";
 
 const STORAGE_PREFIX = "lp:list-scroll:";
 const TTL_MS = 30 * 60 * 1000;
+/** Upper bound on the scroll-restore retry window. Long enough to survive
+ * router scroll resets and masonry layout settling; short enough that it
+ * never fights a user who starts scrolling right after back-nav. */
+const SCROLL_RESTORE_TIMEOUT_MS = 800;
+/** Pixel tolerance when deciding whether we've "landed" at the target. */
+const SCROLL_TOLERANCE_PX = 2;
 
 interface Snapshot {
   readonly visibleCount: number;
@@ -52,7 +70,9 @@ export interface ListScrollRestorationOptions {
   readonly onRestoreVisibleCount: (visibleCount: number) => void;
 }
 
-export function useListScrollRestoration(options: ListScrollRestorationOptions): void {
+export function useListScrollRestoration(
+  options: ListScrollRestorationOptions,
+): void {
   const location = useLocation();
   const storageKey = `${STORAGE_PREFIX}${options.key}`;
 
@@ -61,15 +81,7 @@ export function useListScrollRestoration(options: ListScrollRestorationOptions):
     const snapshot = readSnapshot(storageKey);
     if (!snapshot) return;
     options.onRestoreVisibleCount(snapshot.visibleCount);
-    // Two rAFs: first lets Solid render the expanded row count; second
-    // ensures layout has settled (images may still be loading but their
-    // reserved height from CSS aspect-ratio is enough for a close-enough
-    // scroll restore).
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        window.scrollTo({ top: snapshot.scrollY, behavior: "auto" });
-      });
-    });
+    restoreScrollWithRetry(snapshot.scrollY);
   });
 
   useBeforeLeave((event) => {
@@ -89,6 +101,42 @@ export function useListScrollRestoration(options: ListScrollRestorationOptions):
     // different tabs on the same landing page).
     void location.pathname;
   });
+}
+
+/** Re-assert `scrollTo(targetY)` across rAFs until either the viewport
+ * lands at the target (confirmed on the next frame so we override any
+ * router-side reset) or the retry budget is exhausted. Exposed for
+ * testing. */
+export function restoreScrollWithRetry(
+  targetY: number,
+  win: Window = window,
+  now: () => number = () => performance.now(),
+): void {
+  if (!Number.isFinite(targetY) || targetY < 0) return;
+  const startedAt = now();
+  let landedFrames = 0;
+  const tryScroll = () => {
+    if (now() - startedAt > SCROLL_RESTORE_TIMEOUT_MS) return;
+    const docEl = win.document.documentElement;
+    const maxScroll = Math.max(0, docEl.scrollHeight - win.innerHeight);
+    const reachable = Math.min(targetY, maxScroll);
+    if (Math.abs(win.scrollY - reachable) > SCROLL_TOLERANCE_PX) {
+      win.scrollTo({ top: reachable, behavior: "auto" });
+    }
+    const reachedTarget =
+      maxScroll >= targetY - SCROLL_TOLERANCE_PX &&
+      Math.abs(win.scrollY - targetY) <= SCROLL_TOLERANCE_PX;
+    if (reachedTarget) {
+      // Require one confirmation frame so a late scroll reset (router's
+      // (0, 0)) fired AFTER our first scroll still gets overridden.
+      landedFrames += 1;
+      if (landedFrames >= 2) return;
+    } else {
+      landedFrames = 0;
+    }
+    win.requestAnimationFrame(tryScroll);
+  };
+  win.requestAnimationFrame(tryScroll);
 }
 
 /** Normalize `@solidjs/router`'s `BeforeLeaveEventArgs["to"]`. It may be
