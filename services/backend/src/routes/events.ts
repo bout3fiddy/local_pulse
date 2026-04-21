@@ -16,6 +16,8 @@
 import type { Hono } from "hono";
 import { z } from "zod";
 
+import { CursorSchema, TIME_INTENT_VALUES } from "@localpulse/api-contracts";
+
 import type { AppEnv } from "../app/createApp";
 import {
   EVENTS_CACHE_MAX_AGE_SECONDS,
@@ -29,7 +31,7 @@ import {
 } from "../db/queries/events-constants";
 import { getPool } from "../db/pool";
 import { authOptional } from "../middleware/auth";
-import { validateBody } from "../middleware/validate";
+import { validateBody, validateQuery } from "../middleware/validate";
 import {
   getEventBySlug,
   getEventDetail,
@@ -47,12 +49,10 @@ function detailCacheControl(hasUser: boolean): string {
 
 // ----- POST /api/events/search body ---------------------------------------
 
-const SEARCH_TIME_INTENT = ["today", "weekend", "upcoming"] as const;
-
 const SearchBodySchema = z
   .object({
     query: z.string().trim().max(SEARCH_QUERY_MAX_LENGTH).optional().default(""),
-    time_intent: z.enum(SEARCH_TIME_INTENT).nullish(),
+    time_intent: z.enum(TIME_INTENT_VALUES).nullish(),
     city: z.string().trim().min(1).max(120).nullish(),
     timezone: z.string().trim().max(64).nullish(),
     limit: z.number().int().min(1).max(SEARCH_LIMIT_MAX).optional().default(SEARCH_LIMIT_DEFAULT),
@@ -109,6 +109,58 @@ const BatchBodySchema = z.object({
 // 10 / 1, which produces confusing pagination windows. Require the full
 // token to be digits (with optional sign for offsets) before converting.
 const STRICT_UINT_RE = /^\d+$/;
+
+// ----- GET /api/events query ----------------------------------------------
+//
+// Unknown keys must 422 rather than silently drop, so cheap LLM callers
+// that hallucinate params like `?from=…`/`?location=…` see a corrective
+// error instead of a confidently-wrong unfiltered 200. The allow-list
+// mirrors `EventsQuerySchema` in `@localpulse/api-contracts` (the
+// contract advertised on the `/.well-known/localpulse/index.json`
+// manifest), plus `offset` which the frontend still sends while
+// DRIFT #1 (cursor migration, WP-05) is open.
+
+const EventsListQueryObject = z
+  .object({
+    city: z.string().trim().min(1).max(120).optional(),
+    event_type: z.string().trim().min(1).max(64).optional(),
+    genre: z.string().trim().min(1).max(64).optional(),
+    venue: z.string().trim().min(1).max(200).optional(),
+    query: z.string().trim().max(SEARCH_QUERY_MAX_LENGTH).optional(),
+    time_intent: z.enum(TIME_INTENT_VALUES).optional(),
+    timezone: z.string().trim().min(1).max(64).optional(),
+    limit: z.string().regex(STRICT_UINT_RE).optional(),
+    offset: z.string().regex(STRICT_UINT_RE).optional(),
+    cursor: CursorSchema.optional(),
+    window_start: z.string().min(1).optional(),
+  })
+  .strict();
+
+// Wrap with a superRefine for cross-field / external validation.
+// Validate tz names at the 422 layer; without this an invalid timezone
+// would throw inside `searchEvents` → 500 rather than a structured 422.
+// Mirrors the POST /api/events/search body guard.
+const EventsListQuerySchema = EventsListQueryObject.superRefine((val, ctx) => {
+  if (val.timezone) {
+    try {
+      resolveTimezoneName(val.timezone);
+    } catch (err) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["timezone"],
+        message: err instanceof Error ? err.message : "Invalid timezone",
+      });
+    }
+  }
+});
+
+type EventsListQuery = z.infer<typeof EventsListQuerySchema>;
+
+// Derive the supported-keys list from the schema so the hint can't drift
+// when fields are added or renamed.
+const EVENTS_LIST_HINT =
+  `Supported keys: ${Object.keys(EventsListQueryObject.shape).join(", ")}. ` +
+  "For natural-language time queries use the MCP tool `localpulse.search.events`.";
 
 function clampListLimit(raw: string | undefined): number {
   const fallback = 50;
@@ -196,40 +248,56 @@ function jsonWithCache(
 
 export function registerEventRoutes(app: Hono<AppEnv>): void {
   // GET /api/events — paginated landing feed.
-  app.get("/api/events", authOptional(), async (c) => {
-    const qs = new URL(c.req.url).searchParams;
-    const city = qs.get("city") ?? undefined;
-    const eventType = qs.get("event_type") ?? undefined;
-    const genre = qs.get("genre") ?? undefined;
-    const venue = qs.get("venue") ?? undefined;
-    const limit = clampListLimit(qs.get("limit") ?? undefined);
-    const offset = clampOffset(qs.get("offset") ?? undefined);
-    const windowStart = parseWindowStart(qs.get("window_start") ?? undefined);
+  //
+  // `cursor` is accepted (the manifest advertises cursor pagination and
+  // the contract schema includes it) but the handler still paginates by
+  // `offset`. Wiring cursor encode/decode is DRIFT #1 (WP-05); accepting
+  // the key here just prevents a 422 for documented callers until that
+  // lands.
+  app.get(
+    "/api/events",
+    authOptional(),
+    validateQuery(EventsListQuerySchema, { hint: EVENTS_LIST_HINT }),
+    async (c) => {
+      const q = c.get("validatedQuery") as EventsListQuery;
+      const limit = clampListLimit(q.limit);
+      const offset = clampOffset(q.offset);
+      const windowStart = parseWindowStart(q.window_start);
+      // Drop sub-min-length queries before hitting the hybrid search
+      // path — matches the POST /api/events/search body normalization
+      // so `?query=a` lists events instead of running embedding work.
+      const rawQuery = q.query?.trim() ?? "";
+      const query =
+        rawQuery.length >= SEARCH_QUERY_MIN_LENGTH ? rawQuery : undefined;
 
-    const sql = getPool();
-    // Fetch limit + 1 to detect pagination.
-    const events = await searchEvents({
-      sql,
-      limit: limit + 1,
-      offset,
-      city: city ?? null,
-      event_type: eventType ?? null,
-      genre: genre ?? null,
-      venue: venue ?? null,
-      ...(windowStart ? { window_start: windowStart } : {}),
-    });
-    const hasMore = events.length > limit;
-    const page = hasMore ? events.slice(0, limit) : events;
+      const sql = getPool();
+      // Fetch limit + 1 to detect pagination.
+      const events = await searchEvents({
+        sql,
+        limit: limit + 1,
+        offset,
+        query,
+        time_intent: q.time_intent ?? null,
+        city: q.city ?? null,
+        event_type: q.event_type ?? null,
+        genre: q.genre ?? null,
+        venue: q.venue ?? null,
+        timezone: q.timezone ?? null,
+        ...(windowStart ? { window_start: windowStart } : {}),
+      });
+      const hasMore = events.length > limit;
+      const page = hasMore ? events.slice(0, limit) : events;
 
-    return jsonWithCache(
-      {
-        events: page,
-        count: page.length,
-        has_more: hasMore,
-      },
-      eventsCacheControl(),
-    );
-  });
+      return jsonWithCache(
+        {
+          events: page,
+          count: page.length,
+          has_more: hasMore,
+        },
+        eventsCacheControl(),
+      );
+    },
+  );
 
   // POST /api/events/search — hybrid RRF search.
   app.post(

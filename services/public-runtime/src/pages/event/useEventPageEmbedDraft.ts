@@ -1,10 +1,13 @@
 import { type Accessor, createEffect, createSignal } from 'solid-js';
 import type { EventDetail } from '@localpulse/api-contracts';
 import {
-  detectEmbedPlatform,
+  describeProviders,
+  detectEmbedProvider,
   mergeEmbedsForSave,
-  resolveToEmbedUrl,
+  resolveEmbed,
 } from '@/lib/embeds';
+
+const INVALID_EMBED_ERROR = `Not a valid ${describeProviders()} URL`;
 
 export type EmbedDraftEntry = {
   url: string;
@@ -13,17 +16,13 @@ export type EmbedDraftEntry = {
 };
 
 /**
- * Transient draft state for the Spotify / SoundCloud / YouTube embed list
- * inside `EventPage`'s edit mode.
- *
- * The backend stores embeds in two places: the user-visible display order
- * (what `extractEmbedUrls` returns) and hidden per-performer entries.
- * We only promote the visible entries to an editable list, then merge back
- * with the hidden ones at save time so nothing is accidentally lost.
- *
- * When `isEditing` is passed, the hook also clears its draft whenever the
- * session exits edit mode — belt-and-suspenders for cases (navigation, route
- * change) where the explicit Cancel path is bypassed.
+ * Transient draft state for the event-level embed list inside `EventPage`'s
+ * edit mode. The backend stores embeds in two places: the user-visible
+ * display order (what `extractEmbedUrls` returns) and hidden per-performer
+ * entries. We promote only the visible entries to an editable list, then
+ * merge back with the hidden ones at save time so nothing is accidentally
+ * lost. When `isEditing` is passed, the hook also clears its draft whenever
+ * the session exits edit mode.
  */
 export function useEventPageEmbedDraft(args: {
   detail: Accessor<EventDetail | null | undefined>;
@@ -49,7 +48,7 @@ export function useEventPageEmbedDraft(args: {
     // or synthesise a bare `{url, platform}` pair for freshly-added URLs.
     const promoted = visibleUrls.map((url) => {
       const match = eventEmbeds.find((e) => e.url === url);
-      return match ? { ...match } : { url, platform: detectEmbedPlatform(url) ?? 'unknown' };
+      return match ? { ...match } : { url, platform: detectEmbedProvider(url)?.id ?? 'unknown' };
     });
     setDraftEmbedUrls(promoted);
     return promoted;
@@ -68,10 +67,14 @@ export function useEventPageEmbedDraft(args: {
   }
 
   function handleEmbedChange(index: number, newUrl: string): string | null {
-    const resolved = resolveToEmbedUrl(newUrl);
-    if (!resolved) return 'Not a valid Spotify, SoundCloud, or YouTube URL';
+    const resolved = resolveEmbed(newUrl);
+    if (!resolved) return INVALID_EMBED_ERROR;
     const next = [...ensureEmbedDraft()];
-    next[index] = { ...next[index], ...resolved };
+    next[index] = {
+      ...next[index],
+      url: resolved.url,
+      platform: resolved.provider.id,
+    };
     setDraftEmbedUrls(next);
     args.onChange(embedUrlsForSave(next));
     return null;

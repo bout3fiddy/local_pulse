@@ -10,7 +10,7 @@ import AuthGuard from '@/components/publish/AuthGuard';
 import DateBadge from '@/design-system/primitives/DateBadge';
 import EditableEmbed from '@/components/ui/EditableEmbed';
 import MediaLightbox from '@/components/ui/MediaLightbox';
-import { resolveToEmbedUrl } from '@/lib/embeds';
+import { describeProviders, resolveEmbed } from '@/lib/embeds';
 import DropZone from '@/components/publish/DropZone';
 import MediaThumbnailGallery from '@/components/publish/MediaThumbnailGallery';
 import CropDialog from '@/components/publish/CropDialog';
@@ -33,6 +33,8 @@ import { useCreateDraftState } from './useCreateDraftState';
 import EntityRow from '@/components/publish/EntityRow';
 import { LocationIcon } from '@/components/publish/entityIcons';
 import ContentEditableField from '@/components/editors/ContentEditableField';
+
+const INVALID_EMBED_ERROR = `Not a valid ${describeProviders()} URL`;
 
 // ---- Main component ----
 
@@ -318,10 +320,12 @@ function DraftEventPage() {
                         flow.updateEventData({ embed_urls: next });
                       }}
                       onChange={(idx, newUrl) => {
-                        const resolved = resolveToEmbedUrl(newUrl);
-                        if (!resolved) return 'Not a valid Spotify, SoundCloud, or YouTube URL';
+                        const resolved = resolveEmbed(newUrl);
+                        if (!resolved) return INVALID_EMBED_ERROR;
                         const next = (flow.eventData.embed_urls ?? []).map((entry, i) =>
-                          i === idx ? { ...entry, ...resolved } : entry,
+                          i === idx
+                            ? { ...entry, url: resolved.url, platform: resolved.provider.id }
+                            : entry,
                         );
                         flow.updateEventData({ embed_urls: next });
                         return null;

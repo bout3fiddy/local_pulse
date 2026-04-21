@@ -1053,7 +1053,7 @@ describe("auditEventDraftData", () => {
 
   // Entity music-link coverage: when the event has a music-platform embed,
   // each linked entity should also carry a music-platform link.
-  it("warns when a musician entity has links but no Spotify/SoundCloud/YouTube link", () => {
+  it("warns when a musician entity has links but no music-platform link", () => {
     const result = auditEventDraftData(payloadWith({
       embed_urls: [
         { url: "https://open.spotify.com/artist/abc", platform: "spotify" },
@@ -1071,7 +1071,7 @@ describe("auditEventDraftData", () => {
     const hit = result.findings.find(
       (f) =>
         f.field === "entities[0].links" &&
-        /none point to Spotify, SoundCloud, or YouTube/.test(f.message),
+        /none point to Bandcamp, Spotify, SoundCloud, or YouTube/.test(f.message),
     );
     expect(hit).toBeDefined();
   });
@@ -1229,7 +1229,7 @@ describe("auditEventDraftData", () => {
     const hit = result.findings.find(
       (f) =>
         f.field === "entities[0].links" &&
-        /musicians need a Spotify, SoundCloud, or YouTube link/.test(f.message),
+        /musicians need a Bandcamp, Spotify, SoundCloud, or YouTube link/.test(f.message),
     );
     expect(hit).toBeDefined();
   });
@@ -1256,7 +1256,7 @@ describe("auditEventDraftData", () => {
     const musicLinkHits = result.findings.filter(
       (f) =>
         f.field === "entities[0].links" &&
-        /Spotify, SoundCloud, or YouTube/.test(f.message),
+        /Bandcamp, Spotify, SoundCloud, or YouTube/.test(f.message),
     );
     expect(musicLinkHits).toHaveLength(0);
     expect(
@@ -1327,5 +1327,86 @@ describe("auditEmbedUrlLiveness / blocking vs warnings", () => {
     expect(result.findings.length).toBe(0);
     expect(result.warnings.length).toBe(1);
     expect(result.pass).toBe(true);
+  });
+});
+
+describe("Bandcamp in the audit", () => {
+  it("satisfies embed_urls when given an EmbeddedPlayer URL", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        embed_urls: [
+          {
+            url: "https://bandcamp.com/EmbeddedPlayer/album=12345/size=large/",
+            platform: "bandcamp",
+          },
+        ],
+      }),
+    );
+    const embedPresence = result.findings.find((f) => f.field === "embed_urls");
+    expect(embedPresence).toBeUndefined();
+  });
+
+  it("rejects Bandcamp share URLs in embed_urls with a distinct remedy", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        embed_urls: [
+          { url: "https://alkerdeel.bandcamp.com/album/xyz", platform: "bandcamp" },
+        ],
+      }),
+    );
+    const hit = result.findings.find(
+      (f) =>
+        f.field === "embed_urls[0].url" &&
+        /Share ?\/ ?Embed/i.test(f.action),
+    );
+    expect(hit).toBeDefined();
+  });
+
+  it("accepts a Bandcamp share URL on an entity link (entity-link context)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        embed_urls: [
+          {
+            url: "https://bandcamp.com/EmbeddedPlayer/album=12345/size=large/",
+            platform: "bandcamp",
+          },
+        ],
+        entities: [
+          {
+            name: "Alkerdeel",
+            entity_type: "artist",
+            event_role: "headliner",
+            description: "Belgian blackened sludge.",
+            links: [
+              { type: "bandcamp", url: "https://alkerdeel.bandcamp.com/album/endling" },
+            ],
+          },
+        ],
+        performers: ["Alkerdeel"],
+      }),
+    );
+    // No shape finding for the entity bandcamp link — share URL is canonical.
+    const shapeHit = result.findings.find(
+      (f) => f.field === "entities[0].links[0].url",
+    );
+    expect(shapeHit).toBeUndefined();
+    // No music-link-coverage hit either — bandcamp counts as a music link.
+    const coverageHit = result.findings.find(
+      (f) => f.field === "entities[0].links",
+    );
+    expect(coverageHit).toBeUndefined();
+  });
+
+  it("music-embed audit message names Bandcamp first", () => {
+    const result = auditEventDraftData(
+      payloadWith({ embed_urls: [], is_music_event: true }),
+    );
+    const hit = result.findings.find((f) => f.field === "embed_urls");
+    expect(hit).toBeDefined();
+    expect(hit?.action).toContain("Bandcamp");
+    // Priority order in the message lists Bandcamp before Spotify.
+    expect(hit?.action.indexOf("Bandcamp")).toBeLessThan(
+      hit?.action.indexOf("Spotify") ?? -1,
+    );
   });
 });

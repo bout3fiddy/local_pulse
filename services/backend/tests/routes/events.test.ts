@@ -15,6 +15,7 @@
 import {
   afterAll,
   beforeAll,
+  beforeEach,
   describe,
   expect,
   mock,
@@ -61,6 +62,16 @@ mock.module("../../src/services/events/read-service", () => ({
   getEventsBatch: getEventsBatchMock,
 }));
 
+// Match the house-style `beforeEach(clear)` used across other route tests
+// (venues, users, auth-device …) so call counts don't leak across tests —
+// this also lets individual cases assert `not.toHaveBeenCalled()` cleanly.
+beforeEach(() => {
+  searchEventsMock.mockClear();
+  getEventDetailMock.mockClear();
+  getEventBySlugMock.mockClear();
+  getEventsBatchMock.mockClear();
+});
+
 function buildApp(): Hono<never> {
   const app = new Hono<never>();
   registerEventRoutes(app as unknown as Parameters<typeof registerEventRoutes>[0]);
@@ -85,24 +96,19 @@ describe("GET /api/events", () => {
     expect(body.has_more).toBe(true);
   });
 
-  // Regression: parseInt("10abc") = 10 and parseInt("1e3") = 1, so the
-  // previous parser silently accepted malformed pagination values.
-  // clampListLimit / clampOffset must reject non-integer tokens and fall
-  // back to defaults instead of producing confusing windows.
-  test("falls back to default limit when raw limit is not a strict integer", async () => {
-    let captured: Record<string, unknown> | null = null;
-    searchEventsMock.mockImplementation(async (args: unknown) => {
-      captured = args as Record<string, unknown>;
-      return [];
-    });
+  // Regression: `parseInt("10abc") = 10` and `parseInt("1e3") = 1`, so
+  // the original parser silently accepted malformed pagination. The
+  // strict query schema now rejects them at the Zod layer with 422 so
+  // cheap LLM callers see a corrective error instead of a confidently-
+  // wrong unfiltered 200 built on defaulted values.
+  test("rejects non-integer limit/offset with 422", async () => {
     const app = buildApp();
     const res = await app.request("/api/events?limit=10abc&offset=1e3");
-    expect(res.status).toBe(200);
-    expect(captured).not.toBeNull();
-    // clampListLimit default is 50; fetchLimit = limit+1 = 51.
-    expect(captured!.limit).toBe(51);
-    // clampOffset default is 0; "1e3" is not strict-integer.
-    expect(captured!.offset).toBe(0);
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as {
+      detail: Array<{ loc: (string | number)[]; msg: string }>;
+    };
+    expect(body.detail[0].loc[0]).toBe("query");
   });
 
   // Regression: `new Date("2026-02-30")` does not throw; it normalizes to
@@ -221,6 +227,173 @@ describe("GET /api/events", () => {
     const ts = captured!.window_start as Date;
     // Must equal the UTC instant regardless of server TZ.
     expect(ts.toISOString()).toBe("2026-05-01T12:00:00.000Z");
+  });
+
+  // Regression: two separate Haiku cheap-agent smoke runs on prod
+  // invented query params (`?from=…&to=…`, `?location=…&start_date=…`)
+  // and the handler returned 200 with unfiltered results. Agents then
+  // confidently reported the call had worked. Strict query validation
+  // plus a machine-readable `hint` steers the agent back to the
+  // documented keys or the MCP search tool instead.
+  test("rejects unknown query keys with 422 + hint", async () => {
+    const app = buildApp();
+    const res = await app.request("/api/events?bogus=1");
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as {
+      detail: Array<{ loc: (string | number)[]; msg: string; type: string }>;
+      hint?: string;
+    };
+    expect(body.detail[0].type).toBe("value_error.extra");
+    expect(body.detail[0].loc[0]).toBe("query");
+    expect(body.hint).toContain("Supported keys");
+    expect(body.hint).toContain("localpulse.search.events");
+    expect(searchEventsMock).not.toHaveBeenCalled();
+  });
+
+  // Regression: the strict validator must not 422 on keys advertised by
+  // the `/.well-known/localpulse/index.json` manifest (cursor pagination)
+  // or by `EventsQuerySchema` in `@localpulse/api-contracts`
+  // (`query`, `time_intent`, `timezone`, `cursor`).
+  test("accepts documented contract keys (query/time_intent/timezone/cursor)", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request(
+      "/api/events?query=jazz&time_intent=weekend&timezone=Europe/Amsterdam&cursor=YWJjMTIz",
+    );
+    expect(res.status).toBe(200);
+    // `query`/`time_intent`/`timezone` are plumbed through to searchEvents
+    // so the GET endpoint honors the search-flavour contract keys. cursor
+    // is accepted-but-no-op until DRIFT #1 (WP-05) wires it.
+    expect(captured!.query).toBe("jazz");
+    expect(captured!.time_intent).toBe("weekend");
+    expect(captured!.timezone).toBe("Europe/Amsterdam");
+  });
+
+  test("rejects malformed cursor with 422", async () => {
+    const app = buildApp();
+    const res = await app.request("/api/events?cursor=not*base64url!");
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as {
+      detail: Array<{ loc: (string | number)[]; msg: string }>;
+    };
+    expect(body.detail[0].loc).toContain("cursor");
+  });
+
+  // Regression: the strict schema accepted any `timezone` string, so
+  // passing `Not/A_Zone` together with `time_intent` would reach
+  // `searchEvents` → `resolveTimezoneName` → 500. The superRefine now
+  // rejects invalid IANA zones at the 422 layer.
+  test("rejects invalid timezone with 422 before reaching the service", async () => {
+    const app = buildApp();
+    const res = await app.request(
+      "/api/events?time_intent=weekend&timezone=Not/A_Zone",
+    );
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as {
+      detail: Array<{ loc: (string | number)[]; msg: string }>;
+    };
+    expect(body.detail[0].loc).toContain("timezone");
+    expect(searchEventsMock).not.toHaveBeenCalled();
+  });
+
+  test("accepts a valid IANA timezone together with time_intent", async () => {
+    searchEventsMock.mockImplementation(async () => []);
+    const app = buildApp();
+    const res = await app.request(
+      "/api/events?time_intent=weekend&timezone=Europe/Amsterdam",
+    );
+    expect(res.status).toBe(200);
+  });
+
+  // Regression: `?query=a` used to reach `searchEvents` and trigger the
+  // hybrid search path (embedding work) even though POST
+  // /api/events/search rejects / coerces any query below
+  // SEARCH_QUERY_MIN_LENGTH. GET now mirrors that normalization — short
+  // queries drop to undefined and the endpoint lists events instead.
+  test("drops sub-min-length query before calling searchEvents", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request("/api/events?query=a");
+    expect(res.status).toBe(200);
+    expect(captured!.query).toBeUndefined();
+  });
+
+  test("forwards query at or above min length to searchEvents", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request("/api/events?query=ja");
+    expect(res.status).toBe(200);
+    expect(captured!.query).toBe("ja");
+  });
+
+  test("forwards city param to searchEvents", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request("/api/events?city=utrecht");
+    expect(res.status).toBe(200);
+    expect(captured).not.toBeNull();
+    expect(captured!.city).toBe("utrecht");
+  });
+
+  // The handler does not lowercase `city` — that happens inside
+  // `searchEvents` via `normalizeFilterValue`. Document the handler
+  // boundary so future refactors don't accidentally move that
+  // responsibility.
+  test("passes mixed-case city through as-is", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request("/api/events?city=Utrecht");
+    expect(res.status).toBe(200);
+    expect(captured!.city).toBe("Utrecht");
+  });
+
+  test("rejects empty city with 422", async () => {
+    const app = buildApp();
+    const res = await app.request("/api/events?city=");
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as {
+      detail: Array<{ loc: (string | number)[]; msg: string }>;
+    };
+    expect(body.detail[0].loc).toContain("city");
+  });
+
+  // Positive combined regression: strict validation must not break the
+  // legitimate `limit + window_start` call pattern the frontend uses.
+  test("accepts limit + naive window_start together under strict validation", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request(
+      "/api/events?limit=5&window_start=2026-04-26T00:00:00",
+    );
+    expect(res.status).toBe(200);
+    // fetchLimit = limit + 1 for pagination peek.
+    expect(captured!.limit).toBe(6);
+    const ts = captured!.window_start as Date;
+    expect(ts.toISOString()).toBe("2026-04-26T00:00:00.000Z");
   });
 });
 

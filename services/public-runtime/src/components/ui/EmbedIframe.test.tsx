@@ -31,6 +31,30 @@ describe('EmbedIframe', () => {
     expect(iframe?.getAttribute('src')).toContain('youtube.com/embed');
   });
 
+  it('renders a Bandcamp iframe when given an EmbeddedPlayer URL', () => {
+    const { container } = render(() => (
+      <EmbedIframe url="https://bandcamp.com/EmbeddedPlayer/album=12345/size=large/" />
+    ));
+    const iframe = container.querySelector('iframe');
+    expect(iframe).not.toBeNull();
+    expect(iframe?.getAttribute('src')).toContain('bandcamp.com/EmbeddedPlayer');
+    // Bandcamp uses the responsive wrapper (square art + 120px player), so
+    // the iframe itself has no fixed height attribute — the wrapper div
+    // drives sizing.
+    expect(iframe?.getAttribute('height')).toBeNull();
+    const wrapper = container.querySelector('.event-page-embed > div');
+    expect(wrapper?.getAttribute('style')).toContain('padding-bottom: 100%');
+    expect(wrapper?.getAttribute('style')).toContain('padding-top: 120px');
+  });
+
+  it('renders nothing for a Bandcamp share URL (requires EmbeddedPlayer form)', () => {
+    const { container } = render(() => (
+      <EmbedIframe url="https://alkerdeel.bandcamp.com/album/xyz" />
+    ));
+    expect(container.querySelector('iframe')).toBeNull();
+    expect(container.querySelector('.event-page-embed')).toBeNull();
+  });
+
   it('renders nothing for an unsupported URL', () => {
     const { container } = render(() => (
       <EmbedIframe url="https://example.com/not-an-embed" />

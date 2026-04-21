@@ -1,8 +1,14 @@
+import { describeProvidersSlashed } from "@localpulse/api-contracts";
+
 import { AUDIT_DESCRIPTION, AUDIT_EXAMPLE, AUDIT_JSON_NOTE, PUBLISH_MEDIA_TYPES, PUBLISH_QUALITY_TIPS } from "./audit";
 import { EXIT_CODES, GLOBAL_FLAGS } from "./flags";
 import { SCHEMA_SECTIONS, EDITABLE_EVENT_FIELDS } from "./schema";
 
 import type { Command, Example, Flag } from "./types";
+
+const MUSIC_PROVIDERS_SLASHED = describeProvidersSlashed(
+  (p) => p.category === "music",
+);
 
 /**
  * Every user-invokable command and subcommand the CLI ships. Each entry
@@ -90,7 +96,7 @@ export const PUBLISH_COMMAND: Command = {
     "description: 1–2 sentence hook, not a copy of paragraph[0].",
     "description_paragraphs: 2–3 sentences, ≤60 words, ≤200 chars. Event copy is about the EVENT, not the performer's biography. No logistics (doors/start/end) — those live in lineup_text. No inline separators (·, |, –, —, •, /) — use sentences or newlines.",
     "entities: only create one when there's a canonical link. Venues, venue rooms, absent actors, dead composers, and redundant band members do NOT get entities.",
-    "embed_urls: music events carry at least one Spotify / SoundCloud / YouTube link. Never invent URLs — omit if uncertain.",
+    `embed_urls: music events carry at least one ${MUSIC_PROVIDERS_SLASHED} link. Never invent URLs — omit if uncertain.`,
     "ticketing_url: the real buy flow, not the event detail page.",
     "tags: no venue names / rooms / event titles.",
   ],
@@ -213,7 +219,7 @@ export const DRAFTS_CREATE_COMMAND: Command = {
     "description: 1–2 sentence hook, not a copy of paragraph[0].",
     "description_paragraphs: 2–3 sentences, ≤60 words, ≤200 chars. Event copy is about the EVENT, not the performer's biography. No logistics (doors/start/end) — those live in lineup_text. No inline separators (·, |, –, —, •, /) — use sentences or newlines.",
     "entities: only create one when there's a canonical link. Venues, venue rooms, absent actors, dead composers, and redundant band members do NOT get entities.",
-    "embed_urls: music events carry exactly ONE Spotify / SoundCloud / YouTube link — the headliner's. Never invent URLs — omit if uncertain.",
+    `embed_urls: music events carry exactly ONE ${MUSIC_PROVIDERS_SLASHED} link — the headliner's. Never invent URLs — omit if uncertain.`,
     "ticketing_url: the real buy flow, not the event detail page.",
     "tags: no venue names / rooms / event titles.",
   ],
@@ -312,7 +318,7 @@ export const DRAFTS_LINT_COMMAND: Command = {
     {
       name: "--check-links",
       description:
-        "Probe each shape-valid Spotify/YouTube/SoundCloud URL against the provider's oEmbed endpoint. Catches fabricated IDs that pass shape validation. Adds network calls.",
+        `Probe each shape-valid ${MUSIC_PROVIDERS_SLASHED} URL against the provider's oEmbed endpoint (when available). Catches fabricated IDs that pass shape validation. Adds network calls.`,
     },
     { name: "--json", description: "Print a structured JSON report to stdout." },
     { name: "--help", description: "Show this help." },

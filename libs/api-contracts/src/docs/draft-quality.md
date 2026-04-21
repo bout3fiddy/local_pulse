@@ -301,8 +301,8 @@ the discoverable, linkable surface.
 **Default posture: every named performer on the bill gets an entity
 unless you have actively confirmed no canonical link exists
 anywhere.** The priority order for musician entities mirrors the
-event-level embed rule — start with Spotify, fall back to
-SoundCloud, then YouTube, then any other canonical link.
+event-level embed rule — start with Bandcamp, fall back to Spotify,
+then SoundCloud, then YouTube, then any other canonical link.
 
 Entities are structural data, not a place for bios.
 
@@ -350,24 +350,26 @@ a nice-to-have.
   every act on the bill.
 - **No support-act embeds.** Even if they have great canonical
   pages, they do not go here.
-- Platforms: `spotify`, `soundcloud`, `youtube`.
+- Platforms: `bandcamp`, `spotify`, `soundcloud`, `youtube`.
 - **Platform priority — in this order:**
-  1. **Spotify** — the default. Use the artist page if the
-     headliner has recent material on Spotify (active monthly
-     listeners, any release in the last ~3 years). Roughly 90% of
-     cases land here.
-  2. **SoundCloud** — use when the headliner is primarily a
-     SoundCloud artist (club-DJ mixes, regularly updated,
-     SoundCloud is their primary distribution) **or** when Spotify
-     has no usable artist page.
-  3. **YouTube** — last resort, only when neither Spotify nor
-     SoundCloud has a usable canonical page. This is genuinely
-     rare; if you are reaching for YouTube, double-check the
-     Spotify search first.
-- **Never both Spotify and SoundCloud for the same artist.** Pick
-  one per the priority above.
-- Prefer the artist page over a single track — it renders a richer
-  embed and does not go stale.
+  1. **Bandcamp** — the preferred embed for DIY, indie, and
+     experimental artists whose primary distribution is Bandcamp.
+     Requires the Share / Embed URL
+     (`bandcamp.com/EmbeddedPlayer/...`), not the artist share
+     link — open the album/track page, click Share / Embed, and
+     copy the iframe `src`.
+  2. **Spotify** — the default when the headliner has active
+     Spotify presence (recent release, monthly listeners). Use
+     the artist page when available.
+  3. **SoundCloud** — DJ/club acts, SoundCloud-primary artists,
+     or when Spotify has no usable artist page.
+  4. **YouTube** — last resort, only when none of Bandcamp,
+     Spotify, or SoundCloud has a usable canonical page. Rare;
+     double-check Spotify and Bandcamp first.
+- **One provider per artist.** Pick one per the priority above;
+  don't stack Bandcamp + Spotify for the same headliner.
+- Prefer the artist page (or full album) over a single track — it
+  renders a richer embed and does not go stale.
 - **Do not invent URLs.** If the match for the headliner is
   uncertain, omit the embed. See the integrity section.
 
@@ -378,11 +380,15 @@ not need embeds. Dismiss the audit warning when it does not apply.
 
 The event-level embed is the headliner's canonical sound. **Every
 musician-entity on the bill should additionally carry one of
-`spotify` / `soundcloud` / `youtube` in their `links[]`.** Apply the
-same priority (Spotify, then SoundCloud, then YouTube). This is
-separate from the event-level embed — the event page renders the
-entity's link card on hover/click, and an entity with no music link
-looks dead even when the event-level embed plays fine.
+`bandcamp` / `spotify` / `soundcloud` / `youtube` in their
+`links[]`.** Apply the same priority (Bandcamp, then Spotify, then
+SoundCloud, then YouTube). Entity `links[].url` accepts the
+canonical share URL for each platform — for Bandcamp that's the
+`artist.bandcamp.com/album/slug` share link; only `embed_urls[]`
+requires the EmbeddedPlayer form. This is separate from the
+event-level embed — the event page renders the entity's link card on
+hover/click, and an entity with no music link looks dead even when
+the event-level embed plays fine.
 
 The CLI audit warns when an event has a music-platform `embed_urls`
 entry but one or more entities carry zero music-platform links. Fix
@@ -482,9 +488,9 @@ Translate source language to English for the body.
 **Never invent data.** Every URL, date, price, and name must come
 from the source you scraped.
 
-- If a Spotify / SoundCloud / YouTube URL is not in the source and
-  cannot be verified against an official artist page, omit the
-  embed. An empty `embed_urls` is better than a wrong one.
+- If a Bandcamp / Spotify / SoundCloud / YouTube URL is not in the
+  source and cannot be verified against an official artist page,
+  omit the embed. An empty `embed_urls` is better than a wrong one.
 - If you cannot find a canonical official link for an entity, move
   the name to `performers` or `lineup_text` and skip the entity.
 - If a price tier is ambiguous, choose the cheapest confirmed amount

@@ -1,91 +1,41 @@
+/**
+ * Frontend re-export of the shared embed registry. `extractEmbedUrls` and
+ * `mergeEmbedsForSave` orchestrate the `EventDetail` shape and stay here.
+ */
 import type { EventDetail } from "@localpulse/api-contracts";
-import type { EmbedPlatform } from "@localpulse/api-contracts";
+import { resolveEmbed } from "@localpulse/api-contracts";
 
-export type ResolvedEmbed = { url: string; platform: EmbedPlatform };
+export {
+  describeProviders,
+  detectEmbedProvider,
+  pickBestEmbed,
+  resolveEmbed,
+  type EmbedPlatform,
+  type ResolvedEmbed,
+} from "@localpulse/api-contracts";
 
-export const SPOTIFY_URL_RE = /https?:\/\/(?:open\.)?spotify\.com\/(?:embed\/)?(?:artist|track|album|playlist)\/[a-zA-Z0-9]+/;
-export const SOUNDCLOUD_URL_RE = /https?:\/\/(?:w\.|www\.)?soundcloud\.com\/[^\s]+/;
-export const YOUTUBE_URL_RE = /https?:\/\/(?:www\.)?(?:youtube\.com\/(?:watch|embed\/)|youtu\.be\/)/;
-
-/** Build Spotify embed URL from an open.spotify.com URL. */
-export function buildSpotifyEmbedUrl(url: string): string | null {
-  const match = url.match(/spotify\.com\/(?:embed\/)?(artist|track|album|playlist)\/([a-zA-Z0-9]+)/);
-  if (!match) return null;
-  return `https://open.spotify.com/embed/${match[1]}/${match[2]}?utm_source=generator&theme=0`;
-}
-
-/** Build SoundCloud embed URL. */
-export function buildSoundCloudEmbedUrl(url: string): string | null {
-  // Already an embed URL
-  const embedMatch = url.match(/w\.soundcloud\.com\/player\/\?url=([^&]+)/);
-  if (embedMatch) return url;
-  // Regular soundcloud URL
-  const scMatch = url.match(/soundcloud\.com\/([a-zA-Z0-9_-]+(?:\/(?:sets\/)?[a-zA-Z0-9_-]+)?)/);
-  if (!scMatch) return null;
-  return `https://w.soundcloud.com/player/?url=${encodeURIComponent(`https://soundcloud.com/${scMatch[1]}`)}&color=%23704214&auto_play=false&hide_related=true&show_comments=false&show_user=true&show_reposts=false&show_teaser=false`;
-}
-
-/** Build YouTube embed URL from a youtube.com or youtu.be URL. */
-export function buildYouTubeEmbedUrl(url: string): string | null {
-  const watchMatch = url.match(/youtube\.com\/watch\?(?:[^&]*&)*v=([a-zA-Z0-9_-]{11})/);
-  if (watchMatch) return `https://www.youtube.com/embed/${watchMatch[1]}`;
-  const shortMatch = url.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/);
-  if (shortMatch) return `https://www.youtube.com/embed/${shortMatch[1]}`;
-  const embedMatch = url.match(/youtube\.com\/embed\/([a-zA-Z0-9_-]{11})/);
-  if (embedMatch) return `https://www.youtube.com/embed/${embedMatch[1]}`;
-  return null;
-}
-
-/** Detect platform from a raw URL. */
-export function detectEmbedPlatform(url: string): EmbedPlatform | null {
-  if (SPOTIFY_URL_RE.test(url)) return "spotify";
-  if (SOUNDCLOUD_URL_RE.test(url)) return "soundcloud";
-  if (YOUTUBE_URL_RE.test(url)) return "youtube";
-  return null;
-}
-
-/** Validate a raw URL and return normalized `{ url, platform }` or null. */
-export function resolveToEmbedUrl(rawUrl: string): ResolvedEmbed | null {
-  const platform = detectEmbedPlatform(rawUrl);
-  if (!platform) return null;
-  const builder = platform === "spotify" ? buildSpotifyEmbedUrl
-    : platform === "soundcloud" ? buildSoundCloudEmbedUrl
-    : buildYouTubeEmbedUrl;
-  return builder(rawUrl) ? { url: rawUrl, platform } : null;
-}
-
-/** Check whether a URL is embeddable by any supported platform. */
 function isEmbeddable(url: string): boolean {
-  return !!(
-    buildSpotifyEmbedUrl(url) ||
-    buildSoundCloudEmbedUrl(url) ||
-    buildYouTubeEmbedUrl(url)
-  );
+  return resolveEmbed(url) !== null;
 }
 
 /**
  * Extract a single headline embed URL for the event page about section.
+ * Prefers an entry tagged `context: "headliner"`; otherwise falls back to
+ * the first embeddable event-level entry. Respects an explicitly empty
+ * `event.embed_urls` (no performer-data fallback).
  */
 export function extractEmbedUrls(detail: EventDetail): string[] {
-  // 1. Prefer event-level embed tagged as headliner
   if (detail.event.embed_urls) {
     const headliner = detail.event.embed_urls.find(
       (e) => e.url && e.context === "headliner" && isEmbeddable(e.url),
     );
     if (headliner) return [headliner.url];
-  }
-
-  // 2. Fall back to first embeddable event-level embed (any context)
-  if (detail.event.embed_urls) {
     const first = detail.event.embed_urls.find(
       (e) => e.url && isEmbeddable(e.url),
     );
     if (first) return [first.url];
-    // embed_urls is explicitly set (even if empty) — respect it as the
-    // event-level embed state and do not fall back to performer data.
     return [];
   }
-
   return [];
 }
 
@@ -95,9 +45,9 @@ type EmbedEntry = { url: string; platform: string; context?: string };
  * Build the embed_urls payload for a save, merging user-visible draft entries
  * with hidden event.embed_urls entries the user doesn't manage directly.
  *
- * When the visible list is empty the user explicitly deleted all displayed
- * embeds — honour that by returning an empty array rather than silently
- * re-adding hidden per-performer entries that would surface on reload.
+ * An empty visible list means the user explicitly deleted all displayed
+ * embeds — honour that rather than silently re-adding hidden per-performer
+ * entries on reload.
  */
 export function mergeEmbedsForSave(
   visible: EmbedEntry[],

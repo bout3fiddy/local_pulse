@@ -10,10 +10,8 @@ import {
   handlePlainTextPaste,
 } from "@/utils/plainTextEditing";
 import ContentEditableField from "@/components/editors/ContentEditableField";
-import {
-  buildSoundCloudEmbedUrl,
-  buildSpotifyEmbedUrl,
-} from "@/lib/embeds";
+import { DEFAULT_IFRAME_ALLOW } from "@localpulse/api-contracts";
+import { pickBestEmbed } from "@/lib/embeds";
 import {
   SOCIAL_LINK_ORDER,
   buildEntityDraft,
@@ -89,15 +87,12 @@ export default function EntitySheet(props: EntitySheetProps) {
   const resolvedUrlByType = (type: EntityLinkType): string | undefined =>
     resolvedLinks().find((l) => l.type === type)?.url;
 
-  const spotifyEmbed = createMemo(() => {
-    const url = resolvedUrlByType("spotify");
-    return url ? buildSpotifyEmbedUrl(url) : null;
-  });
-
-  const soundcloudEmbed = createMemo(() => {
-    const url = resolvedUrlByType("soundcloud");
-    return url ? buildSoundCloudEmbedUrl(url) : null;
-  });
+  const entityEmbed = createMemo(() =>
+    pickBestEmbed(
+      resolvedLinks().map((l) => l.url),
+      { category: "music", entitySheet: true },
+    ),
+  );
 
   const canSave = () =>
     name().trim().length > 0 && entityType().trim().length > 0;
@@ -321,18 +316,22 @@ export default function EntitySheet(props: EntitySheetProps) {
         </div>
       </Show>
 
-      {/* Embed player */}
-      <Show when={spotifyEmbed() || soundcloudEmbed()}>
-        <div class="entity-sheet-embed">
-          <iframe
-            src={(spotifyEmbed() ?? soundcloudEmbed())!}
-            width="100%"
-            height={spotifyEmbed() ? "152" : "166"}
-            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-            loading="lazy"
-            style="border-radius: 12px; border: 0;"
-          />
-        </div>
+      <Show when={entityEmbed()} keyed>
+        {(resolved) => (
+          <div class="entity-sheet-embed">
+            <iframe
+              src={resolved.src}
+              width="100%"
+              height={String(
+                resolved.provider.embed.entitySheetHeight ??
+                  resolved.provider.embed.iframe.height,
+              )}
+              allow={resolved.provider.embed.iframe.allow ?? DEFAULT_IFRAME_ALLOW}
+              loading="lazy"
+              style="border-radius: 12px; border: 0;"
+            />
+          </div>
+        )}
       </Show>
 
       {/* Upcoming events rail (venues only) */}
