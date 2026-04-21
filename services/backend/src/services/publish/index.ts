@@ -33,7 +33,12 @@ import { normalizeTags } from "@localpulse/api-contracts";
 import type { AsyncStorageClient } from "../../storage/async";
 
 import { findDuplicate, type DedupeOptions } from "./dedupe";
-import { selectDraftForUpdate, type LockedDraft } from "./draft-select";
+import {
+  readDraftVenueSnapshot,
+  selectDraftForUpdate,
+  type DraftVenueSnapshot,
+  type LockedDraft,
+} from "./draft-select";
 import {
   InvalidEventDataError,
   PublishDuplicateError,
@@ -170,6 +175,26 @@ function validateEventData(raw: Record<string, unknown>): EventDraftData {
   });
 }
 
+/**
+ * Only trust the pre-transaction Google Places resolution if the
+ * locked draft still has the same (normalized, lowercase) venue_name
+ * we resolved against. Otherwise the user edited venue_name between
+ * the snapshot read and the lock — fall back to "no resolution",
+ * i.e. keep the submitted city.
+ */
+function resolveForLockedDraft(
+  snapshot: DraftVenueSnapshot | null,
+  resolution: Awaited<ReturnType<typeof resolveVenueCity>> | null,
+  lockedVenueName: string,
+): Awaited<ReturnType<typeof resolveVenueCity>> {
+  const NONE = { resolvedCity: null, placeId: null, confidence: "none" as const };
+  if (!snapshot || !resolution) return NONE;
+  const snapshotName = snapshot.venueName.trim().toLowerCase();
+  const lockedName = lockedVenueName.trim().toLowerCase();
+  if (snapshotName !== lockedName) return NONE;
+  return resolution;
+}
+
 // ---------------------------------------------------------------------------
 // Main entrypoint
 // ---------------------------------------------------------------------------
@@ -192,6 +217,26 @@ export async function publishDraft(
   // transaction later fails.
   const promotedKeys: string[] = [];
   let state: TransactionState | null = null;
+
+  // Resolve the venue city OUTSIDE the transaction. `resolveVenueCity`
+  // makes two external HTTP calls (autocomplete + details) with up to
+  // 15s each — holding that under the `FOR UPDATE` row lock acquired by
+  // `selectDraftForUpdate` can exhaust the connection pool and trip
+  // `idle_in_transaction_session_timeout` under concurrent publishes.
+  // Read the venue fields with a non-locking snapshot first, resolve,
+  // then only apply the resolution inside the transaction if the draft's
+  // venue_name hasn't changed in the meantime.
+  const snapshot = await readDraftVenueSnapshot(sql, {
+    draftId: input.draftId,
+    userEmail: input.userEmail,
+  });
+  const snapshotResolution = snapshot
+    ? await resolveVenueCity({
+        venueName: snapshot.venueName,
+        cityHint: snapshot.venueCity,
+      })
+    : null;
+
   try {
     state = (await sql.begin(
       async (conn): Promise<TransactionState> => {
@@ -207,14 +252,11 @@ export async function publishDraft(
         // ship as separate rows.
         const normalized = normalizeEventStrings(validateEventData(draft.event_data));
 
-        // Overwrite venue_city with Google Places' canonical locality if
-        // the agent-submitted value doesn't match (case-insensitive).
-        // Resolver fails closed (returns confidence: "none") on API /
-        // network errors so publish never wedges.
-        const resolution = await resolveVenueCity({
-          venueName: normalized.venue_name,
-          cityHint: normalized.venue_city,
-        });
+        // Apply the pre-resolved venue city only if the snapshot was
+        // against the same venue_name we're publishing. If the user
+        // edited venue_name between snapshot and lock, fall back to the
+        // submitted city — same fail-closed behavior as a resolver error.
+        const resolution = resolveForLockedDraft(snapshot, snapshotResolution, normalized.venue_name);
         const submittedCityLower = (normalized.venue_city ?? "").trim().toLowerCase();
         const resolvedCityLower = (resolution.resolvedCity ?? "").trim().toLowerCase();
         const shouldOverride =

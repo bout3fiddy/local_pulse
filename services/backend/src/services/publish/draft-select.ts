@@ -5,7 +5,7 @@
  * `TransactionSql` obtained from the enclosing `sql.begin(...)` block.
  */
 
-import type { TransactionSql } from "postgres";
+import type { Sql, TransactionSql } from "postgres";
 
 import {
   DraftNotFoundError,
@@ -64,6 +64,51 @@ function parseEventData(raw: unknown): Record<string, unknown> {
     }
   }
   throw new InvalidEventDataError("Draft has no event_data");
+}
+
+export interface DraftVenueSnapshot {
+  readonly venueName: string;
+  readonly venueCity: string | null;
+}
+
+/**
+ * Non-locking snapshot of the draft's venue fields, used to call the
+ * external Google Places resolver BEFORE opening the publish transaction.
+ * Running the 30s-worth of autocomplete+details HTTP under the
+ * `FOR UPDATE` row lock risks pool exhaustion and
+ * `idle_in_transaction_session_timeout`. Returns `null` when the draft
+ * doesn't exist or has no parseable event_data — the caller opens the
+ * transaction anyway and lets `selectDraftForUpdate` raise the
+ * appropriate error there.
+ */
+export async function readDraftVenueSnapshot(
+  sql: Sql,
+  args: { draftId: string; userEmail: string },
+): Promise<DraftVenueSnapshot | null> {
+  const rows = (await sql.unsafe(
+    `
+      SELECT event_data
+      FROM poster_drafts
+      WHERE id = $1
+        AND user_email = $2
+    `,
+    [args.draftId, args.userEmail] as unknown as never[],
+  )) as unknown as Array<{ event_data: unknown }>;
+  const row = rows[0];
+  if (!row) return null;
+  let data: Record<string, unknown>;
+  try {
+    data = parseEventData(row.event_data);
+  } catch {
+    return null;
+  }
+  const venueName = typeof data.venue_name === "string" ? data.venue_name.trim() : "";
+  if (venueName.length === 0) return null;
+  const rawCity = data.venue_city;
+  const venueCity = typeof rawCity === "string" && rawCity.trim().length > 0
+    ? rawCity.trim()
+    : null;
+  return { venueName, venueCity };
 }
 
 /**

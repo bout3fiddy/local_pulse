@@ -143,6 +143,10 @@ function makeSqlStub(state: StubState): { sql: PublishDeps["sql"]; log: ExecLog 
     if (match(text, "FROM poster_drafts") && match(text, "FOR UPDATE")) {
       return state.draftRow ? [state.draftRow] : [];
     }
+    // Pre-lock snapshot read (no FOR UPDATE) for venue-resolver.
+    if (match(text, "FROM poster_drafts") && !match(text, "FOR UPDATE")) {
+      return state.draftRow ? [{ event_data: state.draftRow.event_data }] : [];
+    }
     if (match(text, "FROM poster_draft_media")) {
       return [...state.mediaRows];
     }
@@ -175,6 +179,10 @@ function makeSqlStub(state: StubState): { sql: PublishDeps["sql"]; log: ExecLog 
   };
 
   const sql = {
+    // `readDraftVenueSnapshot` runs this pre-transaction non-locking read.
+    async unsafe(text: string, params: readonly unknown[]): Promise<unknown[]> {
+      return execOn(text, params);
+    },
     async begin(cb: (tx: ConnStub) => Promise<unknown>): Promise<unknown> {
       return cb(conn);
     },
@@ -293,6 +301,52 @@ describe("publishDraft (integration stub)", () => {
       "drafts/u@x.com/derivatives/480/a.webp",
       "drafts/u@x.com/derivatives/640/a.webp",
     ]);
+  });
+
+  test("venue resolution runs before the FOR UPDATE lock is acquired", async () => {
+    // Regression: holding Google Places HTTP (up to 30s of autocomplete +
+    // details) under the draft row lock risks connection-pool exhaustion
+    // and `idle_in_transaction_session_timeout`. The non-locking
+    // `readDraftVenueSnapshot` must execute BEFORE the FOR UPDATE read.
+    const { sql, log } = makeSqlStub({
+      draftRow: {
+        id: "draft-1",
+        user_email: "u@x.com",
+        event_data: SAMPLE_EVENT_DATA,
+      },
+      mediaRows: [
+        {
+          id: 1,
+          draft_id: "draft-1",
+          media_type: "image",
+          storage_path: "drafts/u@x.com/a.jpg",
+          preview_path: null,
+          sort_order: 0,
+          is_primary: true,
+          width: 100,
+          height: 100,
+          duration_seconds: null,
+        },
+      ],
+      dedupeRows: [],
+      posterId: "poster-99",
+    });
+    const { client } = fakeStorage();
+
+    await publishDraft(
+      { sql, storage: client, options: DEFAULT_OPTIONS },
+      { draftId: "draft-1", userEmail: "u@x.com" },
+    );
+
+    const snapshotIdx = log.statements.findIndex(
+      (s) => s.text.includes("FROM poster_drafts") && !s.text.includes("FOR UPDATE"),
+    );
+    const lockIdx = log.statements.findIndex(
+      (s) => s.text.includes("FROM poster_drafts") && s.text.includes("FOR UPDATE"),
+    );
+    expect(snapshotIdx).toBeGreaterThanOrEqual(0);
+    expect(lockIdx).toBeGreaterThanOrEqual(0);
+    expect(snapshotIdx).toBeLessThan(lockIdx);
   });
 
   test("publish skips missing derivative objects without aborting", async () => {
