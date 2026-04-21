@@ -24,7 +24,10 @@ import {
   PROTOCOL_VERSION,
   SERVER_VERSION,
 } from "../../../../services/mcp/dispatcher";
-import { toAbsoluteUrl } from "../../../../services/seo/url";
+import {
+  toAbsoluteTemplateUrl,
+  toAbsoluteUrl,
+} from "../../../../services/seo/url";
 
 export interface ManifestSurface {
   readonly rel: string;
@@ -79,12 +82,7 @@ export interface CapabilityManifest {
 
 export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
   const abs = (path: string): string => toAbsoluteUrl(path, siteUrl);
-  // URI templates must keep literal `{var}` braces. `toAbsoluteUrl` uses
-  // `new URL(...)` which percent-encodes braces to `%7B`/`%7D`, breaking
-  // RFC 6570 template substitution on the client.
-  const siteRoot = siteUrl.replace(/\/+$/, "");
-  const absTemplate = (pathTemplate: string): string =>
-    `${siteRoot}${pathTemplate.startsWith("/") ? "" : "/"}${pathTemplate}`;
+  const absTemplate = (t: string): string => toAbsoluteTemplateUrl(t, siteUrl);
   return {
     name: "Local Pulse",
     description:

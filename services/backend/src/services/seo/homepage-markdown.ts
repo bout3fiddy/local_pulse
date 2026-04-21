@@ -10,18 +10,13 @@
  * agent visit.
  */
 
-import { toAbsoluteUrl } from "./url";
+import { toAbsoluteTemplateUrl, toAbsoluteUrl } from "./url";
 
 const cache = new Map<string, string>();
 
 function render(siteUrl: string): string {
   const abs = (path: string): string => toAbsoluteUrl(path, siteUrl);
-  // URI-template links (RFC 6570) must keep literal `{var}` braces.
-  // `toAbsoluteUrl` uses `new URL(...)` which percent-encodes braces to
-  // `%7B`/`%7D`, which breaks template substitution on the client.
-  const siteRoot = siteUrl.replace(/\/+$/, "");
-  const absTemplate = (pathTemplate: string): string =>
-    `${siteRoot}${pathTemplate.startsWith("/") ? "" : "/"}${pathTemplate}`;
+  const absTemplate = (t: string): string => toAbsoluteTemplateUrl(t, siteUrl);
   return `# Local Pulse
 
 Event-poster discovery platform for the Netherlands. Read events via MCP;

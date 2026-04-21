@@ -24,7 +24,10 @@ import { getSettings } from "../../config/env";
 import { getPool } from "../../db/pool";
 import { fetchFirstPosterUrl } from "../../db/queries/sitemap";
 import { pickRepresentation } from "../../shared/http/accept";
-import { MEDIA_TYPE_MARKDOWN_GFM } from "../../shared/http/media-types";
+import {
+  MEDIA_TYPE_HTML,
+  MEDIA_TYPE_MARKDOWN_GFM,
+} from "../../shared/http/media-types";
 import {
   buildHomepageHeadSnippet,
   buildLcpPreloadTag,
@@ -59,7 +62,7 @@ export const HOMEPAGE_LINK_HEADER = [
 ].join(", ");
 
 const HOMEPAGE_OFFERED_MEDIA_TYPES: readonly string[] = [
-  "text/html; charset=utf-8",
+  MEDIA_TYPE_HTML,
   MEDIA_TYPE_MARKDOWN_GFM,
 ];
 
