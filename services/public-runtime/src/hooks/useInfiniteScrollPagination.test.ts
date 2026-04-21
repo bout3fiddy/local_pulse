@@ -75,4 +75,51 @@ describe("restoreVisibleCount", () => {
       dispose();
     });
   });
+
+  it("survives the async empty→populated transition that fires after restore", async () => {
+    await createRoot(async (dispose) => {
+      const [items, setItems] = createSignal<number[]>([]);
+      const pagination = useInfiniteScrollPagination({
+        items,
+        itemsPerPage: () => 8,
+        loading: () => false,
+      });
+
+      // Parent onMount would call restoreVisibleCount before the resource
+      // resolves. Simulate that ordering.
+      pagination.restoreVisibleCount(24);
+      expect(pagination.visibleCount()).toBe(24);
+
+      // Resource resolves — `props.events` flips from [] to 40 items.
+      setItems(Array.from({ length: 40 }, (_, i) => i));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(pagination.visibleCount()).toBe(24);
+      expect(pagination.infiniteScrollEnabled()).toBe(true);
+
+      dispose();
+    });
+  });
+
+  it("still resets when items change between two populated lists", async () => {
+    await createRoot(async (dispose) => {
+      const [items, setItems] = createSignal(Array.from({ length: 30 }, (_, i) => i));
+      const pagination = useInfiniteScrollPagination({
+        items,
+        itemsPerPage: () => 8,
+        loading: () => false,
+      });
+
+      pagination.handleShowMore();
+      pagination.handleShowMore();
+      expect(pagination.visibleCount()).toBeGreaterThan(8);
+
+      // Simulate a filter/sort change: different reference, both populated.
+      setItems(Array.from({ length: 50 }, (_, i) => i + 100));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(pagination.visibleCount()).toBe(8);
+      expect(pagination.infiniteScrollEnabled()).toBe(false);
+
+      dispose();
+    });
+  });
 });

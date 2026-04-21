@@ -31,12 +31,6 @@ function decodeOrNull(input: string | null | undefined): string | null {
   return out.length > 0 ? out : null;
 }
 
-/** Nullable variant — returns `null` when the normalized string is empty. */
-function normalizeNullable(input: string | null | undefined): string | null {
-  const out = normalizeString(input);
-  return out.length > 0 ? out : null;
-}
-
 /**
  * Normalize every free-text field on an `EventDraftData` payload. Wraps
  * the shared `normalizeEventDraftData` trim / collapse / dedupe pipeline
