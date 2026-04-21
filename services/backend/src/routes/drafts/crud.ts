@@ -49,6 +49,18 @@ import {
   serializeDraftRowWithPrimaryMedia,
 } from "../../services/drafts/serializer";
 
+const PG_UNIQUE_VIOLATION = "23505";
+
+/** postgres.js surfaces the PG error code as `.code` on the thrown error. */
+function isUniqueViolation(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "code" in err &&
+    (err as { code?: string }).code === PG_UNIQUE_VIOLATION
+  );
+}
+
 export interface DraftsRouteDeps {
   readonly sql: Sql;
   readonly storage: AsyncStorageClient;
@@ -129,18 +141,37 @@ export function registerDraftCrudRoutes(
         }
       }
 
-      const row = await insertDraft(deps.sql, {
-        userEmail: user.email,
-        urls: body.urls ?? [],
-        ticketUrl: body.ticket_url ?? null,
-        locationHint: body.location_hint ?? null,
-        extraContext: body.extra_context ?? null,
-        status: body.status ?? "uploading",
-        errorMessage: body.error_message ?? null,
-        metadata: body.metadata ?? null,
-        eventData: (body.event_data as Record<string, unknown> | null) ?? null,
-        primaryPosterSha256: sha,
-      });
+      let row: Awaited<ReturnType<typeof insertDraft>>;
+      try {
+        row = await insertDraft(deps.sql, {
+          userEmail: user.email,
+          urls: body.urls ?? [],
+          ticketUrl: body.ticket_url ?? null,
+          locationHint: body.location_hint ?? null,
+          extraContext: body.extra_context ?? null,
+          status: body.status ?? "uploading",
+          errorMessage: body.error_message ?? null,
+          metadata: body.metadata ?? null,
+          eventData: (body.event_data as Record<string, unknown> | null) ?? null,
+          primaryPosterSha256: sha,
+        });
+      } catch (err) {
+        // Concurrent POSTs with the same (user, sha) can both miss the
+        // `findActiveDraftByPosterSha` read above and then race on the
+        // partial unique index. One loses with a `23505` unique
+        // violation. Recover by returning the collision envelope for
+        // the winner's row instead of 500-ing the retry/double-submit.
+        if (sha && isUniqueViolation(err)) {
+          const existing = await findActiveDraftByPosterSha(deps.sql, user.email, sha);
+          if (existing) {
+            return c.json({
+              draft: serializeDraftBase(existing),
+              collision: "existing" as const,
+            });
+          }
+        }
+        throw err;
+      }
       if (!row) {
         return c.json(simpleError("Failed to create draft"), 500);
       }

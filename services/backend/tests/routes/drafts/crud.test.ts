@@ -309,6 +309,70 @@ describe("POST /api/drafts", () => {
     // Schema-validation errors return 422 via the shared validateBody middleware.
     expect(res.status).toBe(422);
   });
+
+  // Regression: two concurrent POSTs with the same (user, sha) can both
+  // miss the initial `findActiveDraftByPosterSha` read, then race on the
+  // partial unique index. The loser used to 500; now the route catches
+  // the 23505 unique-violation, re-queries, and returns the collision
+  // envelope for the winner's row.
+  test("recovers from concurrent-insert unique-violation by returning collision envelope", async () => {
+    const existingId = "88888888-8888-4888-8888-888888888888";
+    const SHA = "b".repeat(64);
+    let findCallCount = 0;
+    const { sql } = makeSqlStub([
+      {
+        match: (t) =>
+          t.includes("FROM poster_drafts") &&
+          t.includes("primary_poster_sha256 = $2"),
+        handler: async () => {
+          findCallCount += 1;
+          // First call (pre-insert): miss — drives the insert attempt.
+          // Second call (post 23505 catch): return the winner's row.
+          if (findCallCount === 1) return [];
+          return [
+            {
+              id: existingId,
+              user_email: "local-dev@example.com",
+              urls: [],
+              ticket_url: null,
+              location_hint: null,
+              extra_context: null,
+              status: "uploading",
+              error_message: null,
+              metadata: null,
+              event_data: null,
+              created_at: new Date(),
+              updated_at: new Date(),
+            },
+          ];
+        },
+      },
+      {
+        match: (t) => t.includes("INSERT INTO poster_drafts"),
+        handler: async () => {
+          const err: Error & { code?: string } = Object.assign(
+            new Error("duplicate key value violates unique constraint \"idx_poster_drafts_user_poster_sha_active\""),
+            { code: "23505" },
+          );
+          throw err;
+        },
+      },
+    ]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request("/api/drafts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ primary_poster_sha256: SHA }),
+    });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.collision).toBe("existing");
+    const draft = body.draft as Record<string, unknown>;
+    expect(draft.id).toBe(existingId);
+    expect(findCallCount).toBe(2);
+  });
 });
 
 describe("PATCH /api/drafts/:draftId", () => {

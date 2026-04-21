@@ -115,4 +115,41 @@ describe("probeEmbedUrlLiveness / unreachable", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.reason).toBe("unreachable");
   });
+
+  it("classifies HTTP 429 (rate limited) as unreachable, not not_found", async () => {
+    const { fetchImpl } = makeMockFetch(() => new Response("rate limited", { status: 429 }));
+    const result = await probeEmbedUrlLiveness(
+      "https://open.spotify.com/artist/3GrpEKnBurYtKgc6zfqGI2",
+      "spotify",
+      { fetchImpl },
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toBe("unreachable");
+  });
+
+  it("classifies HTTP 5xx (upstream outage) as unreachable, not not_found", async () => {
+    for (const status of [500, 502, 503, 504]) {
+      const { fetchImpl } = makeMockFetch(() => new Response("", { status }));
+      const result = await probeEmbedUrlLiveness(
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "youtube",
+        { fetchImpl },
+      );
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.reason).toBe("unreachable");
+    }
+  });
+
+  it("still classifies HTTP 4xx (except 429) as not_found", async () => {
+    for (const status of [400, 401, 403, 404, 410, 451]) {
+      const { fetchImpl } = makeMockFetch(() => new Response("", { status }));
+      const result = await probeEmbedUrlLiveness(
+        "https://open.spotify.com/artist/3GrpEKnBurYtKgc6zfqGI2",
+        "spotify",
+        { fetchImpl },
+      );
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.reason).toBe("not_found");
+    }
+  });
 });

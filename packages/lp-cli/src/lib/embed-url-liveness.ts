@@ -45,6 +45,14 @@ export async function probeEmbedUrlLiveness(
       headers: { "User-Agent": "localpulse-cli/link-check" },
     });
     if (!response.ok) {
+      // Distinguish provider-side transient failures (rate limiting,
+      // upstream outages) from definitive not-found verdicts. Only the
+      // latter should block publish; 429/5xx are `unreachable` so they
+      // become warnings instead of wedging a valid URL behind a
+      // temporary oEmbed outage.
+      if (isTransientHttpStatus(response.status)) {
+        return { ok: false, reason: "unreachable", detail: `HTTP ${response.status}` };
+      }
       return { ok: false, reason: "not_found", detail: `HTTP ${response.status}` };
     }
     if (endpoint.method === "HEAD") return { ok: true };
@@ -67,6 +75,15 @@ export async function probeEmbedUrlLiveness(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** 429 (rate limit) and 5xx (upstream outage) are transient — the URL
+ * may well be valid and simply the oEmbed endpoint is flapping. 4xx
+ * (except 429) is treated as a definitive not-found: YouTube returns
+ * 401 for unknown IDs, Spotify returns 404, SoundCloud returns 404/401
+ * — all real "this ID does not exist" signals. */
+function isTransientHttpStatus(status: number): boolean {
+  return status === 429 || status >= 500;
 }
 
 function buildProbeEndpoint(
