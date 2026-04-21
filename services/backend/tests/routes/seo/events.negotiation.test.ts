@@ -249,4 +249,32 @@ describe("event page content negotiation", () => {
     expect(mdRes.status).toBe(404);
     expect(mdRes.headers.get("Content-Type")).toContain("text/markdown");
   });
+
+  test("negotiated 404 sets Vary: Accept so CDNs don't cross-serve variants", async () => {
+    getEventBySlugMock.mockImplementation(async () => null);
+    const app = await buildApp();
+
+    // Negotiated 404s (canonical URL, no suffix) — Accept decides the body.
+    for (const accept of [
+      "text/html",
+      "application/json",
+      "text/markdown",
+    ]) {
+      const res = await app.request(CANONICAL_PATH, {
+        headers: { Accept: accept },
+      });
+      expect(res.status).toBe(404);
+      expect(res.headers.get("Vary") ?? "").toContain("Accept");
+    }
+
+    // Sibling .json / .md 404s also set Vary: Accept — same URL on the
+    // negotiation path (canonical redirect) must stay cache-safe.
+    const jsonRes = await app.request(`${CANONICAL_PATH}.json`);
+    expect(jsonRes.status).toBe(404);
+    expect(jsonRes.headers.get("Vary") ?? "").toContain("Accept");
+
+    const mdRes = await app.request(`${CANONICAL_PATH}.md`);
+    expect(mdRes.status).toBe(404);
+    expect(mdRes.headers.get("Vary") ?? "").toContain("Accept");
+  });
 });

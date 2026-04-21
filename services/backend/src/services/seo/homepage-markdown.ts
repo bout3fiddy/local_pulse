@@ -53,7 +53,3 @@ export function buildHomepageMarkdown(siteUrl: string): string {
   cache.set(siteUrl, body);
   return body;
 }
-
-export function resetHomepageMarkdownCacheForTesting(): void {
-  cache.clear();
-}

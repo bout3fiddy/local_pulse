@@ -6,6 +6,9 @@
  * branch now advertises a rel="alternate" markdown URL.
  */
 
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Hono } from "hono";
 
@@ -15,6 +18,11 @@ import {
   HOMEPAGE_LINK_HEADER,
   registerSpaRoutes,
 } from "../../../src/routes/seo/spa";
+
+const SNAPSHOTS_DIR = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  "../../snapshots/seo",
+);
 
 function setEnv(overrides: Record<string, string | undefined>): void {
   for (const [k, v] of Object.entries(overrides)) {
@@ -98,5 +106,60 @@ describe("GET / with Accept: text/markdown", () => {
     });
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type") ?? "").toContain("text/markdown");
+  });
+});
+
+describe("Vary: Accept scoping across SPA routes", () => {
+  beforeEach(() => {
+    setEnv({
+      ENVIRONMENT: "test",
+      LOCAL_MODE: "true",
+      APP_NAME: "Local Pulse",
+      OBSERVABILITY_PROVIDER: "noop",
+      SITE_URL: "https://localpulse.nl",
+      FRONTEND_DIST_DIR: SNAPSHOTS_DIR,
+    });
+  });
+
+  test("GET / (HTML) sets Vary: Accept — actually negotiates", async () => {
+    const app = new Hono<AppEnv>();
+    registerSpaRoutes(app);
+    const res = await app.request("/", { headers: { Accept: "text/html" } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type") ?? "").toContain("text/html");
+    expect(res.headers.get("Vary") ?? "").toContain("Accept");
+  });
+
+  test("GET /terms does NOT set Vary: Accept — never negotiates", async () => {
+    const app = new Hono<AppEnv>();
+    registerSpaRoutes(app);
+    const res = await app.request("/terms", {
+      headers: { Accept: "text/html" },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type") ?? "").toContain("text/html");
+    expect(res.headers.get("Vary")).toBeNull();
+  });
+
+  test("GET /privacy does NOT set Vary: Accept — never negotiates", async () => {
+    const app = new Hono<AppEnv>();
+    registerSpaRoutes(app);
+    const res = await app.request("/privacy", {
+      headers: { Accept: "text/html" },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type") ?? "").toContain("text/html");
+    expect(res.headers.get("Vary")).toBeNull();
+  });
+
+  test("SPA /* fallback does NOT set Vary: Accept — never negotiates", async () => {
+    const app = new Hono<AppEnv>();
+    registerSpaRoutes(app);
+    const res = await app.request("/some/unknown/route", {
+      headers: { Accept: "text/html" },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type") ?? "").toContain("text/html");
+    expect(res.headers.get("Vary")).toBeNull();
   });
 });

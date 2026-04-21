@@ -265,9 +265,11 @@ async function renderEventDetailResponse(
   });
 
   if (!detail) {
+    // 404 body was chosen by Accept negotiation, so intermediaries must not
+    // cross-serve a JSON/Markdown miss to an HTML requester on the same URL.
     return new Response(spec.notFoundBody, {
       status: 404,
-      headers: { "Content-Type": spec.mediaType },
+      headers: { "Content-Type": spec.mediaType, Vary: "Accept" },
     });
   }
 

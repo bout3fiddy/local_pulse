@@ -111,14 +111,17 @@ function serveStaticFile(path: string, cacheControl: string): Response {
 function serveShellHtml(
   html: string,
   cacheControl: string,
-  linkHeader?: string,
+  options: { linkHeader?: string; negotiated?: boolean } = {},
 ): Response {
   const headers: Record<string, string> = {
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": cacheControl,
-    Vary: "Accept",
   };
-  if (linkHeader) headers.Link = linkHeader;
+  // `Vary: Accept` only on routes that actually content-negotiate (GET /).
+  // On non-negotiated routes (/terms, /privacy, /*) it fragments CDN cache
+  // by Accept header without purpose.
+  if (options.negotiated) headers.Vary = "Accept";
+  if (options.linkHeader) headers.Link = options.linkHeader;
   return new Response(html, { status: 200, headers });
 }
 
@@ -178,7 +181,10 @@ export function registerSpaRoutes(app: Hono<AppEnv>): void {
     let doc = readFrontendIndexHtml(indexPath);
     doc = stripBaselineSeoTags(doc);
     doc = insertBeforeHeadClose(doc, snippet);
-    return serveShellHtml(doc, HTML_CACHE_CONTROL, HOMEPAGE_LINK_HEADER);
+    return serveShellHtml(doc, HTML_CACHE_CONTROL, {
+      linkHeader: HOMEPAGE_LINK_HEADER,
+      negotiated: true,
+    });
   });
 
   const renderNoindexPage = (): Response => {
