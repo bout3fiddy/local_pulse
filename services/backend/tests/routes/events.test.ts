@@ -250,6 +250,39 @@ describe("GET /api/events", () => {
     expect(searchEventsMock).not.toHaveBeenCalled();
   });
 
+  // Regression: the strict validator must not 422 on keys advertised by
+  // the `/.well-known/localpulse/index.json` manifest (cursor pagination)
+  // or by `EventsQuerySchema` in `@localpulse/api-contracts`
+  // (`query`, `time_intent`, `timezone`, `cursor`).
+  test("accepts documented contract keys (query/time_intent/timezone/cursor)", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request(
+      "/api/events?query=jazz&time_intent=weekend&timezone=Europe/Amsterdam&cursor=YWJjMTIz",
+    );
+    expect(res.status).toBe(200);
+    // `query`/`time_intent`/`timezone` are plumbed through to searchEvents
+    // so the GET endpoint honors the search-flavour contract keys. cursor
+    // is accepted-but-no-op until DRIFT #1 (WP-05) wires it.
+    expect(captured!.query).toBe("jazz");
+    expect(captured!.time_intent).toBe("weekend");
+    expect(captured!.timezone).toBe("Europe/Amsterdam");
+  });
+
+  test("rejects malformed cursor with 422", async () => {
+    const app = buildApp();
+    const res = await app.request("/api/events?cursor=not*base64url!");
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as {
+      detail: Array<{ loc: (string | number)[]; msg: string }>;
+    };
+    expect(body.detail[0].loc).toContain("cursor");
+  });
+
   test("forwards city param to searchEvents", async () => {
     let captured: Record<string, unknown> | null = null;
     searchEventsMock.mockImplementation(async (args: unknown) => {

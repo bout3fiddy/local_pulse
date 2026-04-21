@@ -87,6 +87,20 @@ describe("detectEmbedProvider", () => {
     expect(detectEmbedProvider("")).toBeNull();
     expect(detectEmbedProvider("   ")).toBeNull();
   });
+
+  // Regression: a substring check against the full URL misclassified
+  // typo-squatted and attacker-controlled hosts as supported providers,
+  // which then flowed into resolveEmbed / schema validation.
+  it("does not misclassify typo-squatted or attacker-controlled hosts", () => {
+    expect(detectEmbedProvider("https://notspotify.com/artist/x")).toBeNull();
+    expect(detectEmbedProvider("https://notsoundcloud.com/foo")).toBeNull();
+    expect(detectEmbedProvider("https://bandcamp.com.attacker.com/")).toBeNull();
+    expect(detectEmbedProvider("https://youtube.com.evil.com/")).toBeNull();
+  });
+
+  it("returns null for unparseable input", () => {
+    expect(detectEmbedProvider("not a url")).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -350,6 +364,19 @@ describe("validateAsEventEmbed / bandcamp", () => {
     ).toEqual({ ok: false, reason: "share_url_not_embeddable" });
   });
 
+  // Regression: the validator used to reject `www.bandcamp.com`
+  // EmbeddedPlayer URLs with a misleading share_url_not_embeddable
+  // message because `hostname === "bandcamp.com"` failed and
+  // `.bandcamp.com` suffix-matched.
+  it("accepts www-prefixed EmbeddedPlayer URLs", () => {
+    expect(
+      validateAsEventEmbed(
+        "https://www.bandcamp.com/EmbeddedPlayer/album=12345/size=large/",
+        "bandcamp",
+      ),
+    ).toEqual({ ok: true });
+  });
+
   it("rejects non-bandcamp hosts as wrong_host", () => {
     expect(
       validateAsEventEmbed("https://example.com/embed/album=1", "bandcamp"),
@@ -410,6 +437,18 @@ describe("resolveEmbed", () => {
     expect(r?.src).toContain("linkcol=333333");
     expect(r?.src).toContain("transparent=true");
     expect(r?.src).toContain("album=1");
+  });
+
+  // Regression: `toEmbedUrl` regex required a bare `bandcamp.com` host
+  // and silently returned null on the www-prefixed form even though the
+  // payload was a valid EmbeddedPlayer URL.
+  it("normalises www-prefixed Bandcamp EmbeddedPlayer URLs", () => {
+    const r = resolveEmbed(
+      "https://www.bandcamp.com/EmbeddedPlayer/album=777/size=small/",
+    );
+    expect(r?.provider.id).toBe("bandcamp");
+    expect(r?.src).toContain("album=777");
+    expect(r?.src).toContain("size=large");
   });
 
   it("returns null for Bandcamp share URL (not directly embeddable)", () => {

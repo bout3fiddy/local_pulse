@@ -11,8 +11,6 @@ import DateBadge from '@/design-system/primitives/DateBadge';
 import EditableEmbed from '@/components/ui/EditableEmbed';
 import MediaLightbox from '@/components/ui/MediaLightbox';
 import { describeProviders, resolveEmbed } from '@/lib/embeds';
-
-const INVALID_EMBED_ERROR = `Not a valid ${describeProviders()} URL`;
 import DropZone from '@/components/publish/DropZone';
 import MediaThumbnailGallery from '@/components/publish/MediaThumbnailGallery';
 import CropDialog from '@/components/publish/CropDialog';
@@ -35,6 +33,8 @@ import { useCreateDraftState } from './useCreateDraftState';
 import EntityRow from '@/components/publish/EntityRow';
 import { LocationIcon } from '@/components/publish/entityIcons';
 import ContentEditableField from '@/components/editors/ContentEditableField';
+
+const INVALID_EMBED_ERROR = `Not a valid ${describeProviders()} URL`;
 
 // ---- Main component ----
 

@@ -16,6 +16,8 @@
 import type { Hono } from "hono";
 import { z } from "zod";
 
+import { CursorSchema, TIME_INTENT_VALUES } from "@localpulse/api-contracts";
+
 import type { AppEnv } from "../app/createApp";
 import {
   EVENTS_CACHE_MAX_AGE_SECONDS,
@@ -47,12 +49,10 @@ function detailCacheControl(hasUser: boolean): string {
 
 // ----- POST /api/events/search body ---------------------------------------
 
-const SEARCH_TIME_INTENT = ["today", "weekend", "upcoming"] as const;
-
 const SearchBodySchema = z
   .object({
     query: z.string().trim().max(SEARCH_QUERY_MAX_LENGTH).optional().default(""),
-    time_intent: z.enum(SEARCH_TIME_INTENT).nullish(),
+    time_intent: z.enum(TIME_INTENT_VALUES).nullish(),
     city: z.string().trim().min(1).max(120).nullish(),
     timezone: z.string().trim().max(64).nullish(),
     limit: z.number().int().min(1).max(SEARCH_LIMIT_MAX).optional().default(SEARCH_LIMIT_DEFAULT),
@@ -114,7 +114,11 @@ const STRICT_UINT_RE = /^\d+$/;
 //
 // Unknown keys must 422 rather than silently drop, so cheap LLM callers
 // that hallucinate params like `?from=…`/`?location=…` see a corrective
-// error instead of a confidently-wrong unfiltered 200.
+// error instead of a confidently-wrong unfiltered 200. The allow-list
+// mirrors `EventsQuerySchema` in `@localpulse/api-contracts` (the
+// contract advertised on the `/.well-known/localpulse/index.json`
+// manifest), plus `offset` which the frontend still sends while
+// DRIFT #1 (cursor migration, WP-05) is open.
 
 const EventsListQuerySchema = z
   .object({
@@ -122,8 +126,12 @@ const EventsListQuerySchema = z
     event_type: z.string().trim().min(1).max(64).optional(),
     genre: z.string().trim().min(1).max(64).optional(),
     venue: z.string().trim().min(1).max(200).optional(),
+    query: z.string().trim().max(SEARCH_QUERY_MAX_LENGTH).optional(),
+    time_intent: z.enum(TIME_INTENT_VALUES).optional(),
+    timezone: z.string().trim().min(1).max(64).optional(),
     limit: z.string().regex(STRICT_UINT_RE).optional(),
     offset: z.string().regex(STRICT_UINT_RE).optional(),
+    cursor: CursorSchema.optional(),
     window_start: z.string().min(1).optional(),
   })
   .strict();
@@ -222,6 +230,12 @@ function jsonWithCache(
 
 export function registerEventRoutes(app: Hono<AppEnv>): void {
   // GET /api/events — paginated landing feed.
+  //
+  // `cursor` is accepted (the manifest advertises cursor pagination and
+  // the contract schema includes it) but the handler still paginates by
+  // `offset`. Wiring cursor encode/decode is DRIFT #1 (WP-05); accepting
+  // the key here just prevents a 422 for documented callers until that
+  // lands.
   app.get(
     "/api/events",
     authOptional(),
@@ -238,10 +252,13 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
         sql,
         limit: limit + 1,
         offset,
+        query: q.query?.trim() || undefined,
+        time_intent: q.time_intent ?? null,
         city: q.city ?? null,
         event_type: q.event_type ?? null,
         genre: q.genre ?? null,
         venue: q.venue ?? null,
+        timezone: q.timezone ?? null,
         ...(windowStart ? { window_start: windowStart } : {}),
       });
       const hasMore = events.length > limit;

@@ -88,6 +88,13 @@ export interface EmbedProvider<Id extends string = string> {
   readonly inputHint?: string;
 }
 
+// -- Shared helpers ----------------------------------------------------------
+
+/** Drop the optional `www.` prefix so bare-host registry entries compare cleanly. */
+function stripWww(host: string): string {
+  return host.replace(/^www\./, "");
+}
+
 // -- Shared regex primitives -------------------------------------------------
 
 const SPOTIFY_RESOURCE = /^\/(artist|album|track|playlist|episode|show)\/([A-Za-z0-9]+)\/?$/;
@@ -138,10 +145,12 @@ const bandcamp: EmbedProvider<"bandcamp"> = {
   embed: {
     // Normalise to Bandcamp's big-artwork layout: square album cover +
     // 120px player strip. The responsive wrapper below sizes the iframe
-    // accordingly.
+    // accordingly. Accept both `bandcamp.com` and `www.bandcamp.com`
+    // hosts — Bandcamp's Share / Embed panel sometimes surfaces the
+    // www-prefixed form.
     toEmbedUrl(url) {
       const trimmed = url.trim();
-      if (!/^https:\/\/bandcamp\.com\/EmbeddedPlayer\//i.test(trimmed)) {
+      if (!/^https:\/\/(?:www\.)?bandcamp\.com\/EmbeddedPlayer\//i.test(trimmed)) {
         return null;
       }
       const match = trimmed.match(/\/(album|track)=(\d+)/i);
@@ -160,7 +169,11 @@ const bandcamp: EmbedProvider<"bandcamp"> = {
       },
     },
     validate(parsed) {
-      if (parsed.hostname === "bandcamp.com") {
+      // `www.bandcamp.com` would otherwise fail the exact-host check and
+      // suffix-match `.bandcamp.com`, misclassifying a valid embed URL
+      // as an artist share URL.
+      const host = stripWww(parsed.hostname);
+      if (host === "bandcamp.com") {
         if (!parsed.pathname.startsWith("/EmbeddedPlayer/")) {
           return { ok: false, reason: "wrong_path" };
         }
@@ -169,7 +182,7 @@ const bandcamp: EmbedProvider<"bandcamp"> = {
         }
         return { ok: true };
       }
-      if (parsed.hostname.endsWith(".bandcamp.com")) {
+      if (host.endsWith(".bandcamp.com")) {
         return { ok: false, reason: "share_url_not_embeddable" };
       }
       return { ok: false, reason: "wrong_host" };
@@ -239,7 +252,7 @@ const soundcloud: EmbedProvider<"soundcloud"> = {
   hosts: ["soundcloud.com"],
   canonicalShape: {
     validate(parsed) {
-      if (parsed.hostname.replace(/^www\./, "") !== "soundcloud.com") {
+      if (stripWww(parsed.hostname) !== "soundcloud.com") {
         return { ok: false, reason: "wrong_host" };
       }
       if (parsed.pathname.startsWith("/search")) {
@@ -282,7 +295,7 @@ const youtube: EmbedProvider<"youtube"> = {
   hosts: ["youtube.com", "youtu.be"],
   canonicalShape: {
     validate(parsed) {
-      const host = parsed.hostname.replace(/^www\./, "");
+      const host = stripWww(parsed.hostname);
       if (host === "youtu.be") {
         const id = parsed.pathname.replace(/^\//, "").replace(/\/$/, "");
         if (!YOUTUBE_VIDEO_ID.test(id)) return { ok: false, reason: "bad_id_format" };
@@ -361,7 +374,7 @@ const instagram: EmbedProvider<"instagram"> = {
   hosts: ["instagram.com"],
   canonicalShape: {
     validate(parsed) {
-      const host = parsed.hostname.replace(/^www\./, "");
+      const host = stripWww(parsed.hostname);
       if (host !== "instagram.com") return { ok: false, reason: "wrong_host" };
       if (parsed.pathname.startsWith("/explore")) {
         return { ok: false, reason: "search_url" };
@@ -403,17 +416,29 @@ export function getProvider(id: string): RegisteredEmbedProvider | null {
   return PROVIDERS_BY_ID.get(id as KnownEmbedPlatform) ?? null;
 }
 
-function hostMatches(url: string, hosts: readonly string[]): boolean {
-  const lower = url.toLowerCase();
-  return hosts.some((host) => lower.includes(host));
+// Registry `hosts` entries are authored lowercase — no per-call normalization.
+function hostMatches(hostname: string, hosts: readonly string[]): boolean {
+  const host = stripWww(hostname.toLowerCase());
+  return hosts.some((entry) => host === entry || host.endsWith(`.${entry}`));
 }
 
-/** Detect which provider owns a URL. Cheap substring match on hosts. */
+/**
+ * Detect which provider owns a URL. Anchored on the parsed hostname —
+ * a substring check against the full URL misclassifies typo-squatted
+ * or attacker-controlled hosts (e.g. `notspotify.com`,
+ * `bandcamp.com.attacker.com`) as a supported provider.
+ */
 export function detectEmbedProvider(url: string): RegisteredEmbedProvider | null {
   const trimmed = url.trim();
   if (!trimmed) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
   for (const p of EMBED_PROVIDERS) {
-    if (hostMatches(trimmed, p.hosts)) return p;
+    if (hostMatches(parsed.hostname, p.hosts)) return p;
   }
   return null;
 }
