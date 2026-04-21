@@ -38,7 +38,13 @@ describe('EmbedIframe', () => {
     const iframe = container.querySelector('iframe');
     expect(iframe).not.toBeNull();
     expect(iframe?.getAttribute('src')).toContain('bandcamp.com/EmbeddedPlayer');
-    expect(iframe?.getAttribute('height')).toBe('470');
+    // Bandcamp uses the responsive wrapper (square art + 120px player), so
+    // the iframe itself has no fixed height attribute — the wrapper div
+    // drives sizing.
+    expect(iframe?.getAttribute('height')).toBeNull();
+    const wrapper = container.querySelector('.event-page-embed > div');
+    expect(wrapper?.getAttribute('style')).toContain('padding-bottom: 100%');
+    expect(wrapper?.getAttribute('style')).toContain('padding-top: 120px');
   });
 
   it('renders nothing for a Bandcamp share URL (requires EmbeddedPlayer form)', () => {

@@ -389,11 +389,27 @@ describe("validateAsEventEmbed / Instagram is entity-link-only", () => {
 // ---------------------------------------------------------------------------
 
 describe("resolveEmbed", () => {
-  it("returns iframe src for Bandcamp EmbeddedPlayer URL", () => {
+  it("returns iframe src for Bandcamp EmbeddedPlayer URL with big-artwork responsive wrapper", () => {
     const r = resolveEmbed("https://bandcamp.com/EmbeddedPlayer/album=1/size=large/");
     expect(r?.provider.id).toBe("bandcamp");
     expect(r?.src).toContain("bandcamp.com/EmbeddedPlayer");
     expect(r?.provider.embed?.iframe.height).toBe(470);
+    const wrapper = r?.provider.embed?.iframe.responsiveWrapper;
+    expect(wrapper?.aspectPaddingBottom).toBe("100%");
+    expect(wrapper?.paddingTopPx).toBe(120);
+    expect(wrapper?.maxWidthPx).toBe(700);
+  });
+
+  it("normalises Bandcamp embed URL to the canonical big-artwork layout", () => {
+    const r = resolveEmbed(
+      "https://bandcamp.com/EmbeddedPlayer/album=1/size=small/artwork=big/tracklist=true/",
+    );
+    expect(r?.src).not.toContain("artwork=");
+    expect(r?.src).toContain("tracklist=false");
+    expect(r?.src).toContain("size=large");
+    expect(r?.src).toContain("linkcol=333333");
+    expect(r?.src).toContain("transparent=true");
+    expect(r?.src).toContain("album=1");
   });
 
   it("returns null for Bandcamp share URL (not directly embeddable)", () => {

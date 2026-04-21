@@ -21,9 +21,23 @@ export type EmbedUrlShapeResult =
 export const DEFAULT_IFRAME_ALLOW =
   "autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture";
 
+/**
+ * Responsive iframe wrapper. Bandcamp's big-artwork layout is a square
+ * album cover (aspect 1:1) + a fixed-height player strip — it scales with
+ * container width rather than a fixed pixel height. The renderer uses
+ * `padding-bottom: <ratio>` for the square and `padding-top: <pad>` for
+ * the player strip.
+ */
+export interface ResponsiveEmbedWrapper {
+  readonly aspectPaddingBottom: string;
+  readonly paddingTopPx: number;
+  readonly maxWidthPx?: number;
+}
+
 export interface EmbedIframeSpec {
   readonly height: number;
   readonly allow?: string;
+  readonly responsiveWrapper?: ResponsiveEmbedWrapper;
 }
 
 export interface EmbedProvider<Id extends string = string> {
@@ -122,15 +136,36 @@ const bandcamp: EmbedProvider<"bandcamp"> = {
     remedy: (reason) => defaultRemedy("Bandcamp", reason),
   },
   embed: {
+    // Normalise to Bandcamp's big-artwork layout: square album cover +
+    // 120px player strip. The responsive wrapper below sizes the iframe
+    // accordingly.
     toEmbedUrl(url) {
       const trimmed = url.trim();
-      return /^https:\/\/bandcamp\.com\/EmbeddedPlayer\//i.test(trimmed) ? trimmed : null;
+      if (!/^https:\/\/bandcamp\.com\/EmbeddedPlayer\//i.test(trimmed)) {
+        return null;
+      }
+      const match = trimmed.match(/\/(album|track)=(\d+)/i);
+      if (!match) return null;
+      const [, kind, id] = match;
+      return `https://bandcamp.com/EmbeddedPlayer/${kind}=${id}/size=large/bgcol=ffffff/linkcol=333333/tracklist=false/transparent=true/`;
     },
-    iframe: { height: 470 },
+    // Fallback height for consumers that don't render the responsive
+    // wrapper (e.g. entity sheet). Event-page renderer uses the wrapper.
+    iframe: {
+      height: 470,
+      responsiveWrapper: {
+        aspectPaddingBottom: "100%",
+        paddingTopPx: 120,
+        maxWidthPx: 700,
+      },
+    },
     validate(parsed) {
       if (parsed.hostname === "bandcamp.com") {
         if (!parsed.pathname.startsWith("/EmbeddedPlayer/")) {
           return { ok: false, reason: "wrong_path" };
+        }
+        if (!/\/(album|track)=\d+/i.test(parsed.pathname)) {
+          return { ok: false, reason: "bad_id_format" };
         }
         return { ok: true };
       }
