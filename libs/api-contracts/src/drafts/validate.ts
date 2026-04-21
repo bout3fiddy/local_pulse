@@ -294,7 +294,7 @@ export function validateEventDraftData(value: unknown): ValidationResult {
     }
   }
 
-  for (const flag of ["is_cancelled", "is_sold_out", "is_postponed"] as const) {
+  for (const flag of ["is_cancelled", "is_sold_out", "is_postponed", "is_music_event"] as const) {
     if (candidate[flag] != null && typeof candidate[flag] !== "boolean") {
       findings.push({ field: flag, message: `${flag} must be a boolean` });
     }

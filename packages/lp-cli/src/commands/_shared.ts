@@ -329,39 +329,50 @@ export async function runCreateAndUpload(
     process.stderr.write(`Draft created: ${draft.id}\n`);
   }
 
-  // On collision the existing draft *usually* already has its media
+  // On collision the existing draft *usually* already has its primary
   // attached — but an interrupted previous run can leave the draft in
-  // `uploading` with no `primary_media_url`. Skipping upload for those
-  // would publish with missing media. Probe the draft before deciding.
-  let skipMediaUpload = draft.collision === "existing";
-  if (skipMediaUpload) {
+  // `uploading` with no `primary_media_url`. Skipping the primary for
+  // those would publish with missing media. Probe the draft and decide
+  // per-slot: upload the primary only if it's missing upstream, and
+  // always attempt the extras (postgres-side dedupe is none for them,
+  // and skipping extras silently loses gallery updates when the user
+  // re-publishes the same poster with changed extras).
+  const collided = draft.collision === "existing";
+  let primaryAlreadyUploaded = false;
+  if (collided) {
     try {
       const existing = await fetchDraft(apiUrl, token, draft.id);
-      if (!existing.primary_media_url) {
-        skipMediaUpload = false;
+      if (existing.primary_media_url) {
+        primaryAlreadyUploaded = true;
+      } else {
         process.stderr.write("Existing draft has no primary media; re-uploading.\n");
       }
     } catch (err) {
       // Couldn't read back the draft — err on the side of re-uploading
-      // rather than publishing into a missing-media failure.
-      skipMediaUpload = false;
+      // the primary rather than publishing into a missing-media failure.
       const detail = err instanceof Error ? err.message : String(err);
       process.stderr.write(`Could not verify existing draft media (${detail}); re-uploading.\n`);
     }
   }
 
   try {
-    // On true collision (existing draft already has media), skip
-    // re-uploading. We still PATCH event_data below so the caller's
-    // JSON wins over any stale fields on the existing row.
-    const allMedia = skipMediaUpload ? [] : [primaryMedia, ...extraMedia];
-    for (const [index, mediaPath] of allMedia.entries()) {
-      process.stderr.write(`Uploading media ${index + 1}/${allMedia.length}: ${mediaPath}\n`);
-      await uploadDraftMedia(apiUrl, token, draft.id, mediaPath, {
-        mediaType: detectMediaType(mediaPath),
+    // Build the upload list: skip the primary only when collision showed
+    // it's already upstream. Extras are always re-sent so a follow-up
+    // run with updated gallery files takes effect.
+    const uploads: Array<{ path: string; isPrimary: boolean }> = [];
+    if (!primaryAlreadyUploaded) {
+      uploads.push({ path: primaryMedia, isPrimary: true });
+    }
+    for (const extra of extraMedia) {
+      uploads.push({ path: extra, isPrimary: false });
+    }
+    for (const [index, upload] of uploads.entries()) {
+      process.stderr.write(`Uploading media ${index + 1}/${uploads.length}: ${upload.path}\n`);
+      await uploadDraftMedia(apiUrl, token, draft.id, upload.path, {
+        mediaType: detectMediaType(upload.path),
         sortOrder: index,
-        isPrimary: index === 0,
-        prefetchedBytes: index === 0 ? primary.bytes : undefined,
+        isPrimary: upload.isPrimary,
+        prefetchedBytes: upload.isPrimary ? primary.bytes : undefined,
       });
     }
 
@@ -369,12 +380,21 @@ export async function runCreateAndUpload(
     await patchDraftEventData(apiUrl, token, draft.id, eventData,
       opts.draftStatus ? { status: opts.draftStatus } : undefined);
   } catch (err) {
-    process.stderr.write(`Upload failed, cleaning up draft ${draft.id}...\n`);
-    try {
-      await deleteDraft(apiUrl, token, draft.id);
-      process.stderr.write("Draft cleaned up.\n");
-    } catch {
-      process.stderr.write("Warning: failed to clean up draft. It may remain in 'uploading' state.\n");
+    // Only delete drafts WE created in this run. A collision reused an
+    // existing draft the user already owned — deleting it on a
+    // transient patch/upload failure would destroy in-progress work.
+    if (!collided) {
+      process.stderr.write(`Upload failed, cleaning up draft ${draft.id}...\n`);
+      try {
+        await deleteDraft(apiUrl, token, draft.id);
+        process.stderr.write("Draft cleaned up.\n");
+      } catch {
+        process.stderr.write("Warning: failed to clean up draft. It may remain in 'uploading' state.\n");
+      }
+    } else {
+      process.stderr.write(
+        `Upload failed on existing draft ${draft.id}; leaving it in place (collision-reuse path). Retry to continue.\n`,
+      );
     }
     throw err;
   }

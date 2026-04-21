@@ -43,7 +43,7 @@ import {
   InvalidEventDataError,
   PublishDuplicateError,
 } from "./errors";
-import { normalizeEventStrings } from "./normalize-strings";
+import { normalizeEventStrings, normalizeString } from "./normalize-strings";
 import { resolveVenueCity } from "./venue-resolver";
 import { insertEntities } from "./entities-insert";
 import { insertEvent, upsertPoster } from "./events-insert";
@@ -181,6 +181,10 @@ function validateEventData(raw: Record<string, unknown>): EventDraftData {
  * we resolved against. Otherwise the user edited venue_name between
  * the snapshot read and the lock — fall back to "no resolution",
  * i.e. keep the submitted city.
+ *
+ * Both sides run through `normalizeString` (HTML-entity decode +
+ * whitespace collapse) so `Caf&eacute;` on the snapshot compares
+ * equal to `Café` after `normalizeEventStrings` ran inside the lock.
  */
 function resolveForLockedDraft(
   snapshot: DraftVenueSnapshot | null,
@@ -189,8 +193,8 @@ function resolveForLockedDraft(
 ): Awaited<ReturnType<typeof resolveVenueCity>> {
   const NONE = { resolvedCity: null, placeId: null, confidence: "none" as const };
   if (!snapshot || !resolution) return NONE;
-  const snapshotName = snapshot.venueName.trim().toLowerCase();
-  const lockedName = lockedVenueName.trim().toLowerCase();
+  const snapshotName = normalizeString(snapshot.venueName).toLowerCase();
+  const lockedName = normalizeString(lockedVenueName).toLowerCase();
   if (snapshotName !== lockedName) return NONE;
   return resolution;
 }
