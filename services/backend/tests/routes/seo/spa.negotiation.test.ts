@@ -18,6 +18,7 @@ import {
   HOMEPAGE_LINK_HEADER,
   registerSpaRoutes,
 } from "../../../src/routes/seo/spa";
+import { buildHomepageMarkdown } from "../../../src/services/seo/homepage-markdown";
 
 const SNAPSHOTS_DIR = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -106,6 +107,27 @@ describe("GET / with Accept: text/markdown", () => {
     });
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type") ?? "").toContain("text/markdown");
+  });
+});
+
+describe("buildHomepageMarkdown URI-template brace preservation", () => {
+  test("event-page template URLs keep literal {city} / {slug} (not %7B/%7D)", () => {
+    // Regression: `new URL(...)` percent-encodes `{` / `}`, so routing the
+    // template through toAbsoluteUrl turned `/events/{city}/e/{slug}` into
+    // `/events/%7Bcity%7D/e/%7Bslug%7D` — agents copying that link can't
+    // substitute the variables.
+    const md = buildHomepageMarkdown("https://localpulse.nl");
+    expect(md).toContain(
+      "https://localpulse.nl/events/{city}/e/{slug}",
+    );
+    expect(md).toContain(
+      "https://localpulse.nl/events/{city}/e/{slug}.json",
+    );
+    expect(md).toContain(
+      "https://localpulse.nl/events/{city}/e/{slug}.md",
+    );
+    expect(md).not.toContain("%7B");
+    expect(md).not.toContain("%7D");
   });
 });
 

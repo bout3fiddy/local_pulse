@@ -16,6 +16,12 @@ const cache = new Map<string, string>();
 
 function render(siteUrl: string): string {
   const abs = (path: string): string => toAbsoluteUrl(path, siteUrl);
+  // URI-template links (RFC 6570) must keep literal `{var}` braces.
+  // `toAbsoluteUrl` uses `new URL(...)` which percent-encodes braces to
+  // `%7B`/`%7D`, which breaks template substitution on the client.
+  const siteRoot = siteUrl.replace(/\/+$/, "");
+  const absTemplate = (pathTemplate: string): string =>
+    `${siteRoot}${pathTemplate.startsWith("/") ? "" : "/"}${pathTemplate}`;
   return `# Local Pulse
 
 Event-poster discovery platform for the Netherlands. Read events via MCP;
@@ -37,9 +43,9 @@ write events via the \`localpulse\` CLI.
 Canonical event URLs are content-negotiated and also reachable via
 \`.md\` / \`.json\` siblings:
 
-- \`${abs("/events/{city}/e/{slug}")}\` (HTML default)
-- \`${abs("/events/{city}/e/{slug}.json")}\` — EventPageDocument JSON
-- \`${abs("/events/{city}/e/{slug}.md")}\` — terse GFM markdown
+- \`${absTemplate("/events/{city}/e/{slug}")}\` (HTML default)
+- \`${absTemplate("/events/{city}/e/{slug}.json")}\` — EventPageDocument JSON
+- \`${absTemplate("/events/{city}/e/{slug}.md")}\` — terse GFM markdown
 
 Fetch the capability manifest for the full list of surfaces plus CLI
 install and authentication metadata.
