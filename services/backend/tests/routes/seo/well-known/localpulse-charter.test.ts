@@ -45,7 +45,9 @@ describe("GET /.well-known/localpulse/charter.md", () => {
     registerLocalpulseCharterRoute(app);
     const res = await app.request("/.well-known/localpulse/charter.md");
     expect(res.status).toBe(200);
-    expect(res.headers.get("Content-Type")).toContain("text/markdown");
+    const ct = res.headers.get("Content-Type") ?? "";
+    expect(ct).toContain("text/markdown");
+    expect(ct).toContain("variant=GFM");
     const body = await res.text();
     expect(body).toContain("Local Pulse draft quality charter");
     // Every CHARTER_SECTIONS heading must be present.

@@ -142,7 +142,7 @@ export function registerAgentSkillsRoutes(app: Hono<AppEnv>): void {
     return new Response(skill.body, {
       status: 200,
       headers: {
-        "Content-Type": "text/markdown; charset=utf-8",
+        "Content-Type": "text/markdown; charset=utf-8; variant=GFM",
         "Cache-Control": AGENT_SKILLS_CACHE_CONTROL,
       },
     });

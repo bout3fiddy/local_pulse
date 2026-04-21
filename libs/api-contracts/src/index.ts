@@ -20,6 +20,7 @@ export * from "./data/locale";
 // Events
 export * from "./events/summary";
 export * from "./events/detail";
+export * from "./events/event-page-document";
 export * from "./events/query";
 export * from "./events/patch";
 export * from "./events/batch";

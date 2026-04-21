@@ -117,6 +117,20 @@ describe("buildCapabilityManifest", () => {
       expect(surface.href.startsWith("https://staging.localpulse.nl/")).toBe(true);
     }
   });
+
+  test("event-page href preserves URI-template braces (RFC 6570)", () => {
+    // Regression: `new URL(...)` used to percent-encode `{`/`}` — which
+    // turns the template into `.../events/%7Bcity%7D/e/%7Bslug%7D` and
+    // breaks agents that try to substitute variables into the template.
+    const manifest = buildCapabilityManifest("https://localpulse.nl");
+    const eventPage = manifest.surfaces.find((s) => s.rel === "event-page");
+    expect(eventPage).toBeDefined();
+    expect(eventPage!.href).toBe(
+      "https://localpulse.nl/events/{city}/e/{slug}",
+    );
+    expect(eventPage!.href).not.toContain("%7B");
+    expect(eventPage!.href).not.toContain("%7D");
+  });
 });
 
 describe("GET /.well-known/localpulse/index.json", () => {

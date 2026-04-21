@@ -16,7 +16,7 @@ export function registerLocalpulseCharterRoute(app: Hono<AppEnv>): void {
     return new Response(CHARTER_MD, {
       status: 200,
       headers: {
-        "Content-Type": "text/markdown; charset=utf-8",
+        "Content-Type": "text/markdown; charset=utf-8; variant=GFM",
         "Cache-Control": SEO_CACHE_CONTROL,
       },
     });

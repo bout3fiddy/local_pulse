@@ -23,10 +23,16 @@ import {
 import { getSettings } from "../../config/env";
 import { getPool } from "../../db/pool";
 import { fetchFirstPosterUrl } from "../../db/queries/sitemap";
+import { pickRepresentation } from "../../shared/http/accept";
+import {
+  MEDIA_TYPE_HTML,
+  MEDIA_TYPE_MARKDOWN_GFM,
+} from "../../shared/http/media-types";
 import {
   buildHomepageHeadSnippet,
   buildLcpPreloadTag,
 } from "../../services/seo/head-snippet";
+import { buildHomepageMarkdown } from "../../services/seo/homepage-markdown";
 import {
   insertBeforeHeadClose,
   readFrontendIndexHtml,
@@ -52,7 +58,13 @@ export const HOMEPAGE_LINK_HEADER = [
   '</.well-known/agent-skills/index.json>; rel="agent-skills"; type="application/json"',
   '</sitemap.xml>; rel="sitemap"; type="application/xml"',
   '</dev>; rel="service-doc"; type="text/html"',
+  `</>; rel="alternate"; type="${MEDIA_TYPE_MARKDOWN_GFM}"`,
 ].join(", ");
+
+const HOMEPAGE_OFFERED_MEDIA_TYPES: readonly string[] = [
+  MEDIA_TYPE_HTML,
+  MEDIA_TYPE_MARKDOWN_GFM,
+];
 
 function contentTypeFor(filename: string): string {
   const lower = filename.toLowerCase();
@@ -102,20 +114,47 @@ function serveStaticFile(path: string, cacheControl: string): Response {
 function serveShellHtml(
   html: string,
   cacheControl: string,
-  linkHeader?: string,
+  options: { linkHeader?: string; negotiated?: boolean } = {},
 ): Response {
   const headers: Record<string, string> = {
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": cacheControl,
   };
-  if (linkHeader) headers.Link = linkHeader;
+  // `Vary: Accept` only on routes that actually content-negotiate (GET /).
+  // On non-negotiated routes (/terms, /privacy, /*) it fragments CDN cache
+  // by Accept header without purpose.
+  if (options.negotiated) headers.Vary = "Accept";
+  if (options.linkHeader) headers.Link = options.linkHeader;
   return new Response(html, { status: 200, headers });
 }
 
+function serveHomepageMarkdown(body: string, linkHeader: string): Response {
+  return new Response(body, {
+    status: 200,
+    headers: {
+      "Content-Type": MEDIA_TYPE_MARKDOWN_GFM,
+      "Cache-Control": HTML_CACHE_CONTROL,
+      Vary: "Accept",
+      Link: linkHeader,
+    },
+  });
+}
+
 export function registerSpaRoutes(app: Hono<AppEnv>): void {
-  // GET / — homepage with WebSite JSON-LD + OG/Twitter + LCP preload.
-  app.get("/", async () => {
+  app.get("/", async (c) => {
     const settings = getSettings();
+    const chosen = pickRepresentation(
+      c.req.header("accept") ?? null,
+      HOMEPAGE_OFFERED_MEDIA_TYPES,
+    );
+
+    if (chosen === MEDIA_TYPE_MARKDOWN_GFM) {
+      return serveHomepageMarkdown(
+        buildHomepageMarkdown(settings.services.siteUrl),
+        HOMEPAGE_LINK_HEADER,
+      );
+    }
+
     const distDir = settings.services.frontendDistDir;
     const indexPath = resolveFrontendIndexPath(distDir);
     if (!existsSync(indexPath)) {
@@ -145,7 +184,10 @@ export function registerSpaRoutes(app: Hono<AppEnv>): void {
     let doc = readFrontendIndexHtml(indexPath);
     doc = stripBaselineSeoTags(doc);
     doc = insertBeforeHeadClose(doc, snippet);
-    return serveShellHtml(doc, HTML_CACHE_CONTROL, HOMEPAGE_LINK_HEADER);
+    return serveShellHtml(doc, HTML_CACHE_CONTROL, {
+      linkHeader: HOMEPAGE_LINK_HEADER,
+      negotiated: true,
+    });
   });
 
   const renderNoindexPage = (): Response => {

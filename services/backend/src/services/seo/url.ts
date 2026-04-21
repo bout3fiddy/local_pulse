@@ -190,3 +190,18 @@ export function toAbsoluteUrl(path: string, siteUrl: string): string {
   const tail = path.replace(/^\/+/, "");
   return new URL(tail, base).toString();
 }
+
+/**
+ * Absolute URL for an RFC 6570 URI template — preserves literal `{var}`
+ * braces that `new URL(...)` would otherwise percent-encode to `%7B`/`%7D`
+ * and break template substitution on the client.
+ */
+export function toAbsoluteTemplateUrl(
+  pathTemplate: string,
+  siteUrl: string,
+): string {
+  const base = siteUrl.replace(/\/+$/, "");
+  return pathTemplate.startsWith("/")
+    ? `${base}${pathTemplate}`
+    : `${base}/${pathTemplate}`;
+}

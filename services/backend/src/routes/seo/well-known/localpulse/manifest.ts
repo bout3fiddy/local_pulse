@@ -24,7 +24,10 @@ import {
   PROTOCOL_VERSION,
   SERVER_VERSION,
 } from "../../../../services/mcp/dispatcher";
-import { toAbsoluteUrl } from "../../../../services/seo/url";
+import {
+  toAbsoluteTemplateUrl,
+  toAbsoluteUrl,
+} from "../../../../services/seo/url";
 
 export interface ManifestSurface {
   readonly rel: string;
@@ -79,6 +82,7 @@ export interface CapabilityManifest {
 
 export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
   const abs = (path: string): string => toAbsoluteUrl(path, siteUrl);
+  const absTemplate = (t: string): string => toAbsoluteTemplateUrl(t, siteUrl);
   return {
     name: "Local Pulse",
     description:
@@ -140,7 +144,7 @@ export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
       {
         rel: "charter",
         href: abs("/.well-known/localpulse/charter.md"),
-        type: "text/markdown; charset=utf-8",
+        type: "text/markdown; charset=utf-8; variant=GFM",
         description:
           "Editorial draft-quality charter — the same text `localpulse drafts guide` prints.",
       },
@@ -157,6 +161,13 @@ export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
         type: "application/json",
         description:
           "Public read-only events listing. Pagination via `?cursor=...`. Allowed for crawlers (see /robots.txt).",
+      },
+      {
+        rel: "event-page",
+        href: absTemplate("/events/{city}/e/{slug}"),
+        type: "text/html, application/json, text/markdown; variant=GFM",
+        description:
+          "Canonical per-event page. Content-negotiated via Accept header. Sibling URLs /events/{city}/e/{slug}.md and /events/{city}/e/{slug}.json bypass negotiation for cache-stable access. `href` is a URI template.",
       },
       {
         rel: "sitemap",
