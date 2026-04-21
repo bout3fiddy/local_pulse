@@ -101,33 +101,41 @@ export function buildEventMarkdownBody(doc: EventPageDocument): string {
     lines.push("");
   }
 
+  // Each metadata field is its own paragraph — we separate with blank
+  // lines so strict GFM/CommonMark renderers don't collapse consecutive
+  // `**Field:** value` lines into a single soft-break paragraph.
+  const metadata: string[] = [];
+
   if (doc.event_datetime_display) {
-    lines.push(`**When:** ${doc.event_datetime_display}`);
+    metadata.push(`**When:** ${doc.event_datetime_display}`);
   } else if (doc.event_datetime) {
-    lines.push(`**When:** ${doc.event_datetime}`);
+    metadata.push(`**When:** ${doc.event_datetime}`);
   }
 
   const ranges = doc.event_datetime_ranges;
   if (ranges && ranges.length > 1) {
     const rangeList = ranges.map(formatRange).map((r) => `- ${r}`).join("\n");
-    lines.push("");
-    lines.push("**Schedule:**");
-    lines.push(rangeList);
+    metadata.push(`**Schedule:**\n${rangeList}`);
   }
 
   const venueLine = formatVenueLine(doc);
-  if (venueLine) lines.push(`**Where:** ${venueLine}`);
+  if (venueLine) metadata.push(`**Where:** ${venueLine}`);
 
   if (doc.performers.length > 0) {
-    lines.push(`**Performers:** ${doc.performers.join(", ")}`);
+    metadata.push(`**Performers:** ${doc.performers.join(", ")}`);
   }
 
   if (doc.tags.length > 0) {
-    lines.push(`**Tags:** ${doc.tags.join(", ")}`);
+    metadata.push(`**Tags:** ${doc.tags.join(", ")}`);
   }
 
   if (doc.ticket_url) {
-    lines.push(`**Tickets:** ${doc.ticket_url}`);
+    metadata.push(`**Tickets:** ${doc.ticket_url}`);
+  }
+
+  for (const entry of metadata) {
+    lines.push(entry);
+    lines.push("");
   }
 
   if (doc.description) {

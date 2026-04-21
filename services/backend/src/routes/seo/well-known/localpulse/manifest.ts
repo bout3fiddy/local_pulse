@@ -79,6 +79,12 @@ export interface CapabilityManifest {
 
 export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
   const abs = (path: string): string => toAbsoluteUrl(path, siteUrl);
+  // URI templates must keep literal `{var}` braces. `toAbsoluteUrl` uses
+  // `new URL(...)` which percent-encodes braces to `%7B`/`%7D`, breaking
+  // RFC 6570 template substitution on the client.
+  const siteRoot = siteUrl.replace(/\/+$/, "");
+  const absTemplate = (pathTemplate: string): string =>
+    `${siteRoot}${pathTemplate.startsWith("/") ? "" : "/"}${pathTemplate}`;
   return {
     name: "Local Pulse",
     description:
@@ -160,7 +166,7 @@ export function buildCapabilityManifest(siteUrl: string): CapabilityManifest {
       },
       {
         rel: "event-page",
-        href: abs("/events/{city}/e/{slug}"),
+        href: absTemplate("/events/{city}/e/{slug}"),
         type: "text/html, application/json, text/markdown; variant=GFM",
         description:
           "Canonical per-event page. Content-negotiated via Accept header. Sibling URLs /events/{city}/e/{slug}.md and /events/{city}/e/{slug}.json bypass negotiation for cache-stable access. `href` is a URI template.",

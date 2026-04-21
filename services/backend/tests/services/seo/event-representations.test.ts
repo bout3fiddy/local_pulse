@@ -185,4 +185,26 @@ describe("buildEventMarkdownBody", () => {
     expect(body).toContain("## Links");
     expect(body).toContain("instagram: https://instagram.com/p/abc");
   });
+
+  test("metadata fields are separated by blank lines (GFM paragraphs)", () => {
+    // Regression: consecutive `**Field:** value` lines without a blank
+    // line between them form a single soft-break paragraph in strict
+    // GFM/CommonMark renderers, merging the fields visually. Each field
+    // must end with a blank line so it renders as its own paragraph.
+    const detail = fixture();
+    const metadata = buildEventPageMetadata(detail);
+    const doc = buildEventPageDocument(detail, metadata);
+    const body = buildEventMarkdownBody(doc);
+
+    for (const pair of [
+      ["When", "Where"],
+      ["Where", "Performers"],
+      ["Performers", "Tags"],
+      ["Tags", "Tickets"],
+    ] as const) {
+      const [a, b] = pair;
+      const re = new RegExp(`\\*\\*${a}:\\*\\*[^\\n]*\\n\\n\\*\\*${b}:\\*\\*`);
+      expect(body).toMatch(re);
+    }
+  });
 });
