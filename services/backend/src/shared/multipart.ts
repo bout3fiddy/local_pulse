@@ -1,11 +1,6 @@
 /**
- * Shared multipart upload parser.
- *
- * Previously each upload route (poster media edit, draft media, user
- * avatar) had its own copy of "reject non-multipart / pluck a File / map
- * string flags to booleans" code. The field-name conventions drifted —
- * edit accepted `file` or `upload`, drafts only accepted `file` — which
- * is exactly the class of bug the WP-02 consolidation removes.
+ * Shared multipart upload parser. Used by poster media edit, draft
+ * media, and user avatar routes.
  *
  * Callers declare the form field names they want to pluck a `File` from
  * (in priority order) plus which text fields to parse, and get back a

@@ -73,14 +73,9 @@ export interface McpToolSpec {
   readonly notes: readonly string[];
 }
 
-// `time_intent` is intentionally narrower on MCP than on the REST surface
-// (today | weekend only — see DECISIONS.md). Render from the schema enum so
-// docs cannot re-advertise the dropped `upcoming` value.
+// Rendered doc strings pull directly from the schema enums so the MCP
+// tool argsDoc cannot re-advertise values the runtime rejects.
 const TIME_INTENT_LIST = SEARCH_TIME_INTENT_VALUES.join("|");
-
-// Render the event-detail section enum into a `|`-joined string so docs
-// exactly mirror what the schema accepts. `performers|venue|pulse_script`
-// (dropped sections) cannot sneak in this way.
 const DETAIL_SECTION_LIST = EVENT_DETAIL_SECTIONS.join("|");
 
 const SEARCH_EVENTS_SPEC: McpToolSpec = {

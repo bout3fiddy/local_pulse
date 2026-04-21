@@ -81,8 +81,6 @@ interface UploadParseError {
 async function parseUploadForm(
   c: Context<AppEnv>,
 ): Promise<ParsedUpload | UploadParseError> {
-  // Accepting both `file` and `upload` keeps the draft and edit
-  // multipart shapes identical — see WP-02 Exact Patch Checklist.
   const result = await parseMediaMultipart(c, {
     fileFields: ["file", "upload"],
   });

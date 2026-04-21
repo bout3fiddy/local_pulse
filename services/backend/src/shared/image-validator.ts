@@ -66,9 +66,7 @@ export const MIN_IMAGE_SIZE = MIN_IMAGE_BYTES;
 /** Maximum size in bytes — 20 MB. */
 export const MAX_IMAGE_SIZE = MAX_IMAGE_BYTES;
 
-function sortedExtensions(exts: ReadonlySet<string>): string {
-  return Array.from(exts).sort().join(", ");
-}
+const SORTED_IMAGE_EXTENSIONS = Array.from(ALLOWED_IMAGE_EXTENSIONS).sort().join(", ");
 
 /**
  * Return a safe basename; reject missing / traversal-only filenames.
@@ -97,12 +95,12 @@ export function validateExtension(filename: string): string {
   const ext = path.extname(filename).toLowerCase();
   if (!ext) {
     throw new ImageValidationError(
-      `File must have an extension. Allowed: ${sortedExtensions(ALLOWED_IMAGE_EXTENSIONS)}`,
+      `File must have an extension. Allowed: ${SORTED_IMAGE_EXTENSIONS}`,
     );
   }
   if (!ALLOWED_IMAGE_EXTENSIONS.has(ext)) {
     throw new ImageValidationError(
-      `File type '${ext}' not allowed. Allowed types: ${sortedExtensions(ALLOWED_IMAGE_EXTENSIONS)}`,
+      `File type '${ext}' not allowed. Allowed types: ${SORTED_IMAGE_EXTENSIONS}`,
     );
   }
   return ext;

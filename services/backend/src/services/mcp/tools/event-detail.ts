@@ -21,9 +21,6 @@ import { getEventDetail } from "../../events/read-service";
 import { buildEventPathFromDetail, toAbsoluteUrl } from "../../seo/url";
 import { eventNotFound, invalidParams } from "../errors";
 
-// `sections` enum has N members — cap requested sections at that size.
-// The contract enum is the single source of truth; re-declaring a local
-// tuple lets docs and handler drift (see WP-05).
 const MAX_DETAIL_SECTIONS = EVENT_DETAIL_SECTIONS.length;
 
 export type EventDetailInput = z.infer<typeof EventDetailArgsSchema>;

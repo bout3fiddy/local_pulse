@@ -224,13 +224,10 @@ export function registerEventPatchRoute(app: Hono<AppEnv>): void {
             ] as unknown as never[]);
           }
 
-          // 2) UPDATE posters (+ chained search_blob jsonb_set)
-          //
-          // WP-01: we must fetch the *post-write* performers and the
-          // canonical entity list so the search-blob projection sees
-          // the same state the events row just committed to. Reading
-          // inside the same tx means any concurrent PATCH/POST on
-          // entities is serialized via the surrounding transaction.
+          // 2) UPDATE posters (+ chained search_blob jsonb_set).
+          // Fetch post-write performers + entities inside the tx so the
+          // search-blob projection sees the state the events row just
+          // committed to, and concurrent entity mutations serialize.
           const currentBlob = parseSearchBlob(poster.search_blob);
           const [currentPerformers, entities] = await Promise.all([
             fetchEventPerformers(tx, posterId),

@@ -61,31 +61,28 @@ export const TIME_INTENTS: readonly TimeIntentSpec[] = [
   },
 ] as const;
 
-function intentsFor(surface: TimeIntentSurface): readonly TimeIntentId[] {
-  return TIME_INTENTS.filter((spec) => spec.surfaces.includes(surface)).map(
-    (spec) => spec.id,
-  );
-}
-
 // ----- Surface-scoped tuples ----------------------------------------------
 //
-// Each tuple is a narrowed const literal — callers that want a Zod enum pass
-// it to `z.enum(...)`, or use the surface-scoped `*TimeIntentSchema` below.
+// Declared as `as const satisfies readonly TimeIntentId[]` so the literal
+// types survive (needed by `z.enum(...)`) but renaming an id in
+// `TIME_INTENT_IDS` fails typecheck here. The runtime equality with
+// `TIME_INTENTS[i].surfaces` is enforced by the drift test in
+// `intents.test.ts`.
 
-export const PUBLIC_TIME_INTENTS = intentsFor("public") as readonly [
+export const PUBLIC_TIME_INTENTS = [
   "today",
   "weekend",
   "upcoming",
-];
-export const CLI_TIME_INTENTS = intentsFor("cli") as readonly [
+] as const satisfies readonly TimeIntentId[];
+export const CLI_TIME_INTENTS = [
   "today",
   "weekend",
   "upcoming",
-];
-export const MCP_TIME_INTENTS = intentsFor("mcp") as readonly [
+] as const satisfies readonly TimeIntentId[];
+export const MCP_TIME_INTENTS = [
   "today",
   "weekend",
-];
+] as const satisfies readonly TimeIntentId[];
 
 export type PublicTimeIntent = (typeof PUBLIC_TIME_INTENTS)[number];
 export type CliTimeIntent = (typeof CLI_TIME_INTENTS)[number];

@@ -96,12 +96,6 @@ export function normalizeCalendarDateTimeInput(rawDatetime: string): string {
   return HAS_EXPLICIT_TIMEZONE_PATTERN.test(rawDatetime) ? rawDatetime : `${rawDatetime}Z`;
 }
 
-function addressIncludesCity(address: string, city: string): boolean {
-  const normalizedAddress = address.trim().toLowerCase();
-  const normalizedCity = city.trim().toLowerCase();
-  return !!normalizedCity && normalizedAddress.includes(normalizedCity);
-}
-
 /**
  * Parse a raw datetime string into a start Date and an all-day flag.
  * Date-only strings (YYYY-MM-DD) become UTC all-day dates; missing or
@@ -163,12 +157,8 @@ function buildCalendarEndDate(
  */
 function buildCalendarLocation(event: EventSummary): string | null {
   const locationParts: string[] = [];
-  const address: string | null = null;
   if (event.venue_name) locationParts.push(event.venue_name);
-  if (event.venue_city && (!address || !addressIncludesCity(address, event.venue_city))) {
-    locationParts.push(event.venue_city);
-  }
-  if (address) locationParts.push(address);
+  if (event.venue_city) locationParts.push(event.venue_city);
   return locationParts.length > 0 ? locationParts.join(', ') : null;
 }
 

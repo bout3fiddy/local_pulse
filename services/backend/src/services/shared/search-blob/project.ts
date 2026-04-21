@@ -1,17 +1,10 @@
 /**
  * Canonical event → search_blob projection.
  *
- * This module is the **single** source of truth for how a
- * `posters.search_blob` row is derived from an event's structured state.
- * Both the publish path (fresh insert) and the edit PATCH path (partial
- * update) must funnel through `projectEventToBlob` so the two write
- * surfaces cannot drift.
- *
- * WP-01: prior to this extraction the edit path derived ops from a
- * hand-rolled scalar-key mapping that omitted `lineup_text`,
- * `description_paragraphs`, and the `performers → artists|participants`
- * rebuild. Any PATCH to those fields silently left the blob stale,
- * corrupting `rebuildFullText` and the generated `search_tsv`.
+ * Single source of truth for how a `posters.search_blob` row is derived
+ * from an event's structured state. Publish (fresh insert) and edit
+ * PATCH (partial update) both funnel through `projectEventToBlob` so
+ * the two write surfaces cannot drift.
  *
  * Contract:
  *   - `projectEventToBlob(state, entities)` returns a `SearchBlob` that

@@ -20,6 +20,8 @@
 import type { Context, MiddlewareHandler } from "hono";
 import type { ZodSchema, ZodIssue } from "zod";
 
+import { validationError } from "../shared/error-responses";
+
 type Source = "body" | "query" | "path";
 
 const ZOD_TO_FASTAPI_TYPE: Record<string, string> = {
@@ -72,13 +74,10 @@ function respondWith422(
   input: unknown,
   hint?: string,
 ): Response {
-  const validationIssues = zodIssuesToValidationDetail(issues, source, input);
   return c.json(
-    {
-      detail: "Request validation failed",
-      validation_issues: validationIssues,
-      ...(hint ? { hint } : {}),
-    },
+    validationError(zodIssuesToValidationDetail(issues, source, input), {
+      hint,
+    }),
     422,
   );
 }

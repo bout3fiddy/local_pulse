@@ -59,7 +59,7 @@ const DEVICE_TOKEN_ERROR_DETAIL: Record<string, string> = {
 
 function deviceTokenError(code: string): ReturnType<typeof codedError> {
   const detail = DEVICE_TOKEN_ERROR_DETAIL[code] ?? "Device pairing failed.";
-  return codedError(code, detail);
+  return codedError(detail, code);
 }
 
 function clientUserAgent(c: Context<AppEnv>): string | null {
