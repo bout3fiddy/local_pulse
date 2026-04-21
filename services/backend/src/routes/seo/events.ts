@@ -115,16 +115,18 @@ function normalizeRequestPath(path: string): string {
 }
 
 function buildAlternateLinkHeader(canonicalPathNoSlash: string): string {
+  // Use the canonical media-type constants so Content-Type on the wire,
+  // the offered-set in Accept negotiation, and the Link `type` never drift.
   return buildLinkHeader([
     {
       href: `${canonicalPathNoSlash}.md`,
       rel: "alternate",
-      type: "text/markdown; variant=GFM",
+      type: MEDIA_TYPE_MARKDOWN_GFM,
     },
     {
       href: `${canonicalPathNoSlash}.json`,
       rel: "alternate",
-      type: "application/json",
+      type: MEDIA_TYPE_JSON,
     },
   ]);
 }

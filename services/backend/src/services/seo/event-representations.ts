@@ -106,13 +106,17 @@ export function buildEventMarkdownBody(doc: EventPageDocument): string {
   // `**Field:** value` lines into a single soft-break paragraph.
   const metadata: string[] = [];
 
+  const ranges = doc.event_datetime_ranges;
   if (doc.event_datetime_display) {
     metadata.push(`**When:** ${doc.event_datetime_display}`);
   } else if (doc.event_datetime) {
     metadata.push(`**When:** ${doc.event_datetime}`);
+  } else if (ranges && ranges.length > 0) {
+    // Range-only events (no primary datetime, no display) would otherwise
+    // drop all timing info from the markdown representation.
+    metadata.push(`**When:** ${formatRange(ranges[0]!)}`);
   }
 
-  const ranges = doc.event_datetime_ranges;
   if (ranges && ranges.length > 1) {
     const rangeList = ranges.map(formatRange).map((r) => `- ${r}`).join("\n");
     metadata.push(`**Schedule:**\n${rangeList}`);

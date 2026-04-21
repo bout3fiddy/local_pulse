@@ -140,6 +140,11 @@ describe("event page content negotiation", () => {
     expect(link).toContain(`<${CANONICAL_PATH}.md>`);
     expect(link).toContain(`rel="alternate"`);
     expect(link).toContain(`<${CANONICAL_PATH}.json>`);
+    // Link `type` must match the canonical Content-Type constants so the
+    // Content-Type on the wire, the offered-set in negotiation, and the
+    // Link alternate `type` never drift apart.
+    expect(link).toContain(`type="text/markdown; charset=utf-8; variant=GFM"`);
+    expect(link).toContain(`type="application/json; charset=utf-8"`);
   });
 
   test("Accept: application/json returns EventPageDocument JSON", async () => {

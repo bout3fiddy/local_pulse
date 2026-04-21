@@ -186,6 +186,30 @@ describe("buildEventMarkdownBody", () => {
     expect(body).toContain("instagram: https://instagram.com/p/abc");
   });
 
+  test("range-only events (no datetime, no display) still render When from first range", () => {
+    // Regression: if an event carries only event_datetime_ranges (no
+    // event_datetime and no event_datetime_display), the markdown
+    // representation used to drop timing info entirely. Fall back to
+    // the first range's start/stop so the .md variant stays
+    // self-contained for agents.
+    const detail = fixture({
+      event: {
+        ...fixture().event,
+        event_datetime: null,
+        event_datetime_ranges: [
+          { start: "2026-06-01T20:00:00+02:00", stop: "2026-06-01T23:00:00+02:00" },
+        ],
+      } as unknown as EventDetail["event"],
+    });
+    const doc = {
+      ...buildEventPageDocument(detail, buildEventPageMetadata(detail)),
+      event_datetime: null,
+      event_datetime_display: null,
+    };
+    const body = buildEventMarkdownBody(doc);
+    expect(body).toMatch(/\*\*When:\*\* 2026-06-01T20:00:00\+02:00 → 2026-06-01T23:00:00\+02:00/);
+  });
+
   test("metadata fields are separated by blank lines (GFM paragraphs)", () => {
     // Regression: consecutive `**Field:** value` lines without a blank
     // line between them form a single soft-break paragraph in strict
