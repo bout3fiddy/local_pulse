@@ -300,3 +300,94 @@ describe("parseEntityId()", () => {
     expect(parseEntityId("3.14")).toBeNull();
   });
 });
+
+// ---------------------------------------------------------------------------
+// WP-01 regression: entity CRUD must rebuild `artists` + `participants`
+// from `performers ∪ entityNames` on every mutation. We exercise the
+// pure helper the route calls (`rebuildEntitySearchFields`) with the
+// three lifecycle stages (create / update / delete) and assert the
+// result is byte-equivalent to what `projectEventToBlob` would produce
+// for the same final state.
+// ---------------------------------------------------------------------------
+
+import { rebuildEntitySearchFields } from "../../../src/services/shared/search-blob/pure";
+import { projectEventToBlob } from "../../../src/services/shared/search-blob/project";
+
+function seedBlob(performers: readonly string[], entities: readonly {
+  name: string;
+  entity_type: string;
+}[]): ReturnType<typeof projectEventToBlob> {
+  return projectEventToBlob(
+    {
+      title: "Gig",
+      description: "Desc",
+      venue_name: "Paradiso",
+      venue_city: "Amsterdam",
+      lineup_text: "lineup",
+      tags: ["jazz"],
+      performers: [...performers],
+    },
+    entities,
+  );
+}
+
+describe("rebuildEntitySearchFields — WP-01 CRUD regression", () => {
+  test("entity create appends name to artists + participants", () => {
+    const performers = ["Alice"];
+    const before = seedBlob(performers, []);
+    const afterCreate = rebuildEntitySearchFields({
+      blob: before,
+      basePerformers: performers,
+      entities: [{ name: "Bob", entity_type: "artist" }],
+    });
+    expect(afterCreate.artists).toEqual(["Alice", "Bob"]);
+    expect(afterCreate.participants).toEqual(["Alice", "Bob"]);
+
+    // Byte-equivalent to what `projectEventToBlob` would produce for
+    // the same final event + entity state.
+    const projected = seedBlob(performers, [
+      { name: "Bob", entity_type: "artist" },
+    ]);
+    expect(afterCreate.artists).toEqual(projected.artists);
+    expect(afterCreate.participants).toEqual(projected.participants);
+    expect(afterCreate.full_text).toBe(projected.full_text);
+  });
+
+  test("entity update (rename) flows new name into artists + participants", () => {
+    const performers = ["Alice"];
+    const before = seedBlob(performers, [
+      { name: "Old Name", entity_type: "host" },
+    ]);
+    const afterUpdate = rebuildEntitySearchFields({
+      blob: before,
+      basePerformers: performers,
+      entities: [{ name: "New Name", entity_type: "host" }],
+    });
+    expect(afterUpdate.artists).toEqual(["Alice", "New Name"]);
+    expect(afterUpdate.participants).toEqual(["Alice", "New Name"]);
+    expect(afterUpdate.full_text).toContain("New Name");
+    expect(afterUpdate.full_text).not.toContain("Old Name");
+  });
+
+  test("entity delete strips its name from artists + participants", () => {
+    const performers = ["Alice"];
+    const before = seedBlob(performers, [
+      { name: "Bob", entity_type: "artist" },
+      { name: "Host X", entity_type: "host" },
+    ]);
+    const afterDelete = rebuildEntitySearchFields({
+      blob: before,
+      basePerformers: performers,
+      entities: [{ name: "Bob", entity_type: "artist" }], // Host X deleted
+    });
+    expect(afterDelete.artists).toEqual(["Alice", "Bob"]);
+    expect(afterDelete.participants).toEqual(["Alice", "Bob"]);
+    expect(afterDelete.full_text).not.toContain("Host X");
+
+    const projected = seedBlob(performers, [
+      { name: "Bob", entity_type: "artist" },
+    ]);
+    expect(afterDelete.artists).toEqual(projected.artists);
+    expect(afterDelete.participants).toEqual(projected.participants);
+  });
+});
