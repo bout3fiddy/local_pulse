@@ -26,6 +26,7 @@ import {
   fetchPosterMetadata,
   OWNERSHIP_ERROR_MESSAGE,
   PUBLISHED_POSTER_STATUSES,
+  ownsByEmail,
   verifyPosterOwnership,
   type PosterMetadataRow,
 } from "../../services/edit/ownership";
@@ -52,9 +53,7 @@ export async function requirePosterOwner(
 ): Promise<RequirePosterOwnerResult> {
   const sql = getPool();
   const row = await fetchPosterMetadata(sql, posterId);
-  const normalizedOwner = (row?.uploaded_by ?? "").trim().toLowerCase();
-  const normalizedCaller = userEmail.trim().toLowerCase();
-  if (!row || !normalizedOwner || normalizedOwner !== normalizedCaller) {
+  if (!row || !ownsByEmail(row.uploaded_by, userEmail)) {
     return {
       ok: false,
       response: c.json(simpleError(OWNERSHIP_ERROR_MESSAGE), 403),
@@ -187,7 +186,7 @@ export function registerOwnershipRoutes(app: Hono<AppEnv>): void {
       const sql = getPool();
       const row = await fetchPosterStatus(sql, posterId);
       if (!row) return c.json(simpleError("Poster not found"), 404);
-      if ((row.uploaded_by ?? "") !== user.email) {
+      if (!ownsByEmail(row.uploaded_by, user.email)) {
         return c.json(simpleError("Not authorized to view this poster"), 403);
       }
 

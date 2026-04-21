@@ -55,7 +55,7 @@ export async function listDraftsByUser(
       SELECT ${DRAFT_COLUMNS}
       FROM poster_drafts d
       ${PRIMARY_MEDIA_JOIN}
-      WHERE d.user_email = $1
+      WHERE LOWER(TRIM(d.user_email)) = LOWER(TRIM($1))
         ${whereStatus}
       ORDER BY d.updated_at DESC
       LIMIT $2
@@ -76,7 +76,7 @@ export async function getDraftById(
       FROM poster_drafts d
       ${PRIMARY_MEDIA_JOIN}
       WHERE d.id = $1
-        AND d.user_email = $2
+        AND LOWER(TRIM(d.user_email)) = LOWER(TRIM($2))
       LIMIT 1
     `,
     [draftId, userEmail] as unknown as never[],
@@ -159,7 +159,7 @@ export async function findActiveDraftByPosterSha(
              event_data,
              created_at, updated_at
       FROM poster_drafts
-      WHERE user_email = $1
+      WHERE LOWER(TRIM(user_email)) = LOWER(TRIM($1))
         AND primary_poster_sha256 = $2
         AND status IN ('uploading', 'processing', 'ready')
       ORDER BY updated_at DESC
@@ -236,7 +236,7 @@ export async function updateDraft(
           event_data = CASE WHEN $15 THEN $16::jsonb ELSE event_data END,
           updated_at = NOW()
       WHERE id = $17
-        AND user_email = $18
+        AND LOWER(TRIM(user_email)) = LOWER(TRIM($18))
       RETURNING id, user_email, urls, ticket_url,
                 location_hint, extra_context, status, error_message, metadata,
                 event_data,
@@ -271,7 +271,7 @@ export async function deleteDraftInTransaction(
         FROM poster_draft_media m
         JOIN poster_drafts d ON d.id = m.draft_id
         WHERE m.draft_id = $1
-          AND d.user_email = $2
+          AND LOWER(TRIM(d.user_email)) = LOWER(TRIM($2))
         ORDER BY m.created_at ASC
       `,
       [draftId, userEmail] as unknown as never[],
@@ -293,7 +293,7 @@ export async function deleteDraftInTransaction(
       `
         DELETE FROM poster_drafts
         WHERE id = $1
-          AND user_email = $2
+          AND LOWER(TRIM(user_email)) = LOWER(TRIM($2))
         RETURNING metadata
       `,
       [draftId, userEmail] as unknown as never[],
@@ -309,12 +309,16 @@ export async function deleteDraftInTransaction(
     const posterId = extractPosterIdFromMetadata(metadata);
     if (posterId) {
       const posterRows = (await tx.unsafe(
-        `SELECT published FROM posters WHERE poster_id = $1 AND uploaded_by = $2`,
+        `SELECT published FROM posters
+         WHERE poster_id = $1
+           AND LOWER(TRIM(uploaded_by)) = LOWER(TRIM($2))`,
         [posterId, userEmail] as unknown as never[],
       )) as unknown as { published: boolean | null }[];
       if (posterRows[0] && !posterRows[0].published) {
         await tx.unsafe(
-          `DELETE FROM posters WHERE poster_id = $1 AND uploaded_by = $2`,
+          `DELETE FROM posters
+           WHERE poster_id = $1
+             AND LOWER(TRIM(uploaded_by)) = LOWER(TRIM($2))`,
           [posterId, userEmail] as unknown as never[],
         );
         unpublishedPosterId = posterId;

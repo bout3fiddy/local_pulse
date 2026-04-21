@@ -22,7 +22,7 @@ export async function checkDraftOwnership(
       SELECT 1 AS ok
       FROM poster_drafts
       WHERE id = $1
-        AND user_email = $2
+        AND LOWER(TRIM(user_email)) = LOWER(TRIM($2))
       LIMIT 1
     `,
     [draftId, userEmail] as unknown as never[],
@@ -43,7 +43,7 @@ export async function listDraftMedia(
       FROM poster_draft_media m
       JOIN poster_drafts d ON d.id = m.draft_id
       WHERE m.draft_id = $1
-        AND d.user_email = $2
+        AND LOWER(TRIM(d.user_email)) = LOWER(TRIM($2))
       ORDER BY m.sort_order ASC, m.created_at ASC
       LIMIT $3
     `,
@@ -102,7 +102,7 @@ export async function lockDraftOwnerForUpdate(
       SELECT 1 AS ok
       FROM poster_drafts
       WHERE id = $1
-        AND user_email = $2
+        AND LOWER(TRIM(user_email)) = LOWER(TRIM($2))
       FOR UPDATE
     `,
     [draftId, userEmail] as unknown as never[],
@@ -160,7 +160,7 @@ export async function listDraftMediaIdsForSync(
       FROM poster_draft_media m
       JOIN poster_drafts d ON d.id = m.draft_id
       WHERE m.draft_id = $1
-        AND d.user_email = $2
+        AND LOWER(TRIM(d.user_email)) = LOWER(TRIM($2))
       ORDER BY m.created_at ASC
       LIMIT $3
     `,
@@ -216,7 +216,7 @@ export async function deleteDraftMediaRow(
         AND EXISTS (
           SELECT 1 FROM poster_drafts d
           WHERE d.id = poster_draft_media.draft_id
-            AND d.user_email = $3
+            AND LOWER(TRIM(d.user_email)) = LOWER(TRIM($3))
         )
       RETURNING storage_path, preview_path, media_type
     `,

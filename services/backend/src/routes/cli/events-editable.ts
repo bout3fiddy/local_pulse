@@ -15,8 +15,10 @@ import type { EventDetail } from "@localpulse/api-contracts";
 
 import type { PostgresClient } from "../../db/pool";
 import { getEventDetail } from "../../services/events/read-service";
-
-const PUBLISHABLE_STATUSES = new Set(["enriched", "compiled"]);
+import {
+  isPublishableStatus,
+  ownsByEmail,
+} from "../../services/edit/ownership";
 
 import { UUID_RE as EDITABLE_POSTER_UUID_RE } from "../../shared/uuid";
 export { EDITABLE_POSTER_UUID_RE };
@@ -139,15 +141,12 @@ export async function getEditablePayload(
 ): Promise<EditablePayload> {
   const meta = await fetchEditableMetadata(sql, posterId);
   if (!meta) throw new EditableNotFoundError("Poster not found");
-  const owner = String(meta.uploaded_by ?? "")
-    .trim()
-    .toLowerCase();
-  if (!owner || owner !== userEmail.trim().toLowerCase()) {
+  if (!ownsByEmail(meta.uploaded_by, userEmail)) {
     throw new EditableForbiddenError(
       "You don't have permission to edit this poster",
     );
   }
-  if (!PUBLISHABLE_STATUSES.has(String(meta.status ?? ""))) {
+  if (!isPublishableStatus(meta.status)) {
     throw new EditableConflictError("Poster is not ready for editing");
   }
   const detail = await getEventDetail({

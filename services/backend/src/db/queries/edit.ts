@@ -45,7 +45,7 @@ export async function fetchUserPosters(
           p.created_at,
           p.search_blob
       FROM posters p
-      WHERE p.uploaded_by = $1
+      WHERE LOWER(TRIM(p.uploaded_by)) = LOWER(TRIM($1))
           AND p.status = ANY($2)
           AND p.search_blob IS NOT NULL
           AND p.published = TRUE

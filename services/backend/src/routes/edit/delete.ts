@@ -21,7 +21,8 @@ import {
 import { authRequired } from "../../middleware/auth";
 import {
   fetchPosterMetadata,
-  PUBLISHED_POSTER_STATUSES,
+  isPublishableStatus,
+  ownsByEmail,
 } from "../../services/edit/ownership";
 import {
   cleanupPosterStorage,
@@ -52,18 +53,18 @@ export function registerDeleteRoute(
       const poster = await fetchPosterMetadata(sql, posterId);
       if (!poster) return c.json(simpleError("Poster not found"), 404);
 
-      const owner = poster.uploaded_by ?? "";
-      if (
-        !owner ||
-        owner.trim().toLowerCase() !== user.email.trim().toLowerCase()
-      ) {
+      if (!ownsByEmail(poster.uploaded_by, user.email)) {
         return c.json(
           simpleError("You do not have permission to delete this poster"),
           403,
         );
       }
 
-      if (!PUBLISHED_POSTER_STATUSES.includes(poster.status as "compiled")) {
+      // Delete must accept the same status set as PATCH: an `enriched`
+      // row is publishable-but-pre-compile and should be deletable by
+      // its owner. The prior narrow `PUBLISHED_POSTER_STATUSES` check
+      // rejected `enriched` with a 409 even though PATCH accepted it.
+      if (!isPublishableStatus(poster.status)) {
         return c.json(simpleError("Poster is not published yet"), 409);
       }
 

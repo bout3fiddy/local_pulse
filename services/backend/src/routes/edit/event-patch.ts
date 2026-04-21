@@ -21,7 +21,7 @@ import { getPool } from "../../db/pool";
 import { authRequired } from "../../middleware/auth";
 import { validateBody } from "../../middleware/validate";
 import { EventPatchSchema } from "@localpulse/api-contracts";
-import { PUBLISHABLE_STATUSES } from "../../services/edit/ownership";
+import { isPublishableStatus } from "../../services/edit/ownership";
 import { coerceEventDatetimes } from "../../services/edit/event-datetimes";
 import {
   buildSearchBlobUpdate,
@@ -189,10 +189,7 @@ export function registerEventPatchRoute(app: Hono<AppEnv>): void {
       const owned = await requirePosterOwner(c, posterId, user.email);
       if (!owned.ok) return owned.response;
       const poster = owned.row;
-      if (
-        poster.status &&
-        !PUBLISHABLE_STATUSES.includes(poster.status as "compiled" | "enriched")
-      ) {
+      if (poster.status && !isPublishableStatus(poster.status)) {
         return c.json(simpleError("Poster is not ready for editing"), 409);
       }
 

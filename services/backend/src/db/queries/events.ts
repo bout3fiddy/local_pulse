@@ -346,7 +346,7 @@ ${POSTER_DETAIL_SELECT_TEMPLATE}
         SELECT * FROM events WHERE events.poster_id = p.poster_id LIMIT 1
     ) ev ON TRUE
     WHERE p.poster_id = $1
-        AND p.uploaded_by = $2
+        AND LOWER(TRIM(p.uploaded_by)) = LOWER(TRIM($2))
         AND p.status IN ('enriched', 'compiled')
     LIMIT 1
 `;
