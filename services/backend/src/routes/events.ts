@@ -36,7 +36,7 @@ import {
 import { getPool } from "../db/pool";
 import { authOptional } from "../middleware/auth";
 import { validateBody, validateQuery } from "../middleware/validate";
-import { simpleError } from "../shared/error-responses";
+import { simpleError, validationError } from "../shared/error-responses";
 import {
   getEventBySlug,
   getEventDetail,
@@ -295,16 +295,16 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
       const offset = decodeCursor(q.cursor);
       if (offset === null) {
         return c.json(
-          {
-            detail: "Invalid cursor",
-            validation_issues: [
+          validationError(
+            [
               {
                 loc: ["query", "cursor"],
                 msg: "cursor payload must be a non-negative integer offset",
                 type: "value_error.cursor",
               },
             ],
-          },
+            { detail: "Invalid cursor" },
+          ),
           422,
         );
       }
