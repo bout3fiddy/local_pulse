@@ -54,6 +54,18 @@ export function useInfiniteScrollPagination<T>(
   // effect's initial tracking pass is a no-op.
   let prevItems: readonly T[] = untrack(options.items);
   let suppressNextReset = false;
+  // Bounded timer so a missed cache→fresh-fetch transition (refresh
+  // fails, no new array produced) doesn't leak the suppression into
+  // the next real filter/tab change. 5s is well past any realistic
+  // fresh-fetch latency but short enough to not swallow a user-driven
+  // reset.
+  let suppressResetTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearSuppressTimer = () => {
+    if (suppressResetTimer !== null) {
+      clearTimeout(suppressResetTimer);
+      suppressResetTimer = null;
+    }
+  };
   createEffect(() => {
     const current = options.items();
     const previous = prevItems;
@@ -61,6 +73,7 @@ export function useInfiniteScrollPagination<T>(
     if (previous === current || previous.length === 0) return;
     if (suppressNextReset) {
       suppressNextReset = false;
+      clearSuppressTimer();
       return;
     }
     const perPage = untrack(options.itemsPerPage);
@@ -124,7 +137,10 @@ export function useInfiniteScrollPagination<T>(
     }
   });
 
-  onCleanup(disconnectSentinel);
+  onCleanup(() => {
+    disconnectSentinel();
+    clearSuppressTimer();
+  });
 
   const restoreVisibleCount = (count: number) => {
     if (!Number.isFinite(count) || count <= 0) return;
@@ -136,6 +152,11 @@ export function useInfiniteScrollPagination<T>(
     // Next items-reference change is the fresh-fetch resolving over the
     // cached seed — hold the restored count through that single transition.
     suppressNextReset = true;
+    clearSuppressTimer();
+    suppressResetTimer = setTimeout(() => {
+      suppressNextReset = false;
+      suppressResetTimer = null;
+    }, 5_000);
   };
 
   return {

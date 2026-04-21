@@ -200,7 +200,14 @@ export function getZonedOffsetMinutes(
     parts.hour,
     parts.minute,
   );
-  return Math.round((zonedAsUtcMs - date.getTime()) / 60_000);
+  // `zonedAsUtcMs` is minute-aligned (no seconds passed to Date.UTC).
+  // `date.getTime()` may carry seconds/ms; subtracting without aligning
+  // both sides leaks fractional minutes into `Math.round`, which shows
+  // up as `+0159` instead of `+0200` for any datetime with non-zero
+  // seconds. Floor the input to the minute so the difference is an
+  // exact integer number of minutes.
+  const dateMinuteMs = Math.floor(date.getTime() / 60_000) * 60_000;
+  return (zonedAsUtcMs - dateMinuteMs) / 60_000;
 }
 
 export function formatTime(isoString: string): string {

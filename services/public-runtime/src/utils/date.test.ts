@@ -16,6 +16,7 @@ import {
   formatCompactDate,
   formatTime,
   formatTime2Digit,
+  getZonedOffsetMinutes,
   toDatetimeLocalValue,
 } from './date';
 
@@ -376,6 +377,26 @@ describe('date utils', () => {
         fromDatetimeLocalValue('2026-03-28T23:30') as string,
       );
       expect(roundTripped).toBe('2026-03-28T23:30');
+    });
+  });
+
+  describe('getZonedOffsetMinutes', () => {
+    // Regression (Codex P2): pre-fix the offset was computed from the raw
+    // ms diff which picked up fractional minutes from non-zero seconds
+    // and snapped to +119 / -61 after Math.round — producing invalid
+    // Yahoo calendar URLs like `+0159` instead of `+0200`.
+    it('returns the whole-minute offset regardless of seconds in the input', () => {
+      const summerAligned = new Date('2026-06-15T12:00:00Z');
+      const summerWithSeconds = new Date('2026-06-15T12:00:31Z');
+      const summerWithMillis = new Date('2026-06-15T12:00:00.789Z');
+      expect(getZonedOffsetMinutes(summerAligned)).toBe(120);
+      expect(getZonedOffsetMinutes(summerWithSeconds)).toBe(120);
+      expect(getZonedOffsetMinutes(summerWithMillis)).toBe(120);
+    });
+
+    it('returns +60 for winter Amsterdam instants with seconds', () => {
+      const winterWithSeconds = new Date('2026-02-15T12:00:45Z');
+      expect(getZonedOffsetMinutes(winterWithSeconds)).toBe(60);
     });
   });
 });
