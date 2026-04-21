@@ -46,12 +46,6 @@ export interface EmbedProvider<Id extends string = string> {
   readonly category: EmbedCategory;
   /** 1 = preferred within category; resolves ties for single-slot renders. */
   readonly priorityInCategory: number;
-  /**
-   * Hostnames (case-insensitive substring match) that route a URL to this
-   * provider. `detectEmbedProvider` picks the first provider whose hosts
-   * match.
-   */
-  readonly hosts: readonly string[];
   /** Canonical-URL shape for entity `links[].url`. */
   readonly canonicalShape: {
     validate: (parsed: URL) => EmbedUrlShapeResult;
@@ -129,7 +123,6 @@ const bandcamp: EmbedProvider<"bandcamp"> = {
   displayName: "Bandcamp",
   category: "music",
   priorityInCategory: 1,
-  hosts: ["bandcamp.com"],
   canonicalShape: {
     validate(parsed) {
       if (!parsed.hostname.endsWith(".bandcamp.com")) {
@@ -212,7 +205,6 @@ const spotify: EmbedProvider<"spotify"> = {
   displayName: "Spotify",
   category: "music",
   priorityInCategory: 2,
-  hosts: ["spotify.com"],
   canonicalShape: {
     validate(parsed) {
       if (parsed.hostname !== "open.spotify.com") {
@@ -256,7 +248,6 @@ const soundcloud: EmbedProvider<"soundcloud"> = {
   displayName: "SoundCloud",
   category: "music",
   priorityInCategory: 3,
-  hosts: ["soundcloud.com"],
   canonicalShape: {
     validate(parsed) {
       if (stripWww(parsed.hostname) !== "soundcloud.com") {
@@ -299,7 +290,6 @@ const youtube: EmbedProvider<"youtube"> = {
   displayName: "YouTube",
   category: "music",
   priorityInCategory: 4,
-  hosts: ["youtube.com", "youtu.be"],
   canonicalShape: {
     validate(parsed) {
       const host = stripWww(parsed.hostname);
@@ -378,7 +368,6 @@ const instagram: EmbedProvider<"instagram"> = {
   displayName: "Instagram",
   category: "social",
   priorityInCategory: 1,
-  hosts: ["instagram.com"],
   canonicalShape: {
     validate(parsed) {
       const host = stripWww(parsed.hostname);
