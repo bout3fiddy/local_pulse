@@ -43,10 +43,30 @@ export const DraftInputSchema = z
     error_message: z.string().nullable().optional(),
     metadata: z.record(z.string(), z.unknown()).nullable().optional(),
     event_data: EventDraftDataSchema.nullable().optional(),
+    /** Optional SHA-256 hex of the primary poster bytes. The CLI + webapp
+     * compute this before calling POST /api/drafts; the backend uses it to
+     * collapse duplicate active drafts for the same user into the existing
+     * row (see the idx_poster_drafts_user_poster_sha_active partial unique
+     * index). 64-char lowercase hex. Ignored on PATCH. */
+    primary_poster_sha256: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/, "primary_poster_sha256 must be 64-char lowercase hex")
+      .nullable()
+      .optional(),
   })
   .strict();
 
 export type DraftInput = z.infer<typeof DraftInputSchema>;
+
+/** Response envelope for POST /api/drafts when the server returned an
+ * existing active draft instead of creating a new row (Fix 5). The client
+ * should continue editing the returned draft rather than inserting a
+ * duplicate. */
+export const DraftCollisionEnvelopeSchema = z.object({
+  draft: DraftSchema,
+  collision: z.literal("existing"),
+});
+export type DraftCollisionEnvelope = z.infer<typeof DraftCollisionEnvelopeSchema>;
 
 /** GET /api/drafts — array form used by the frontend dashboard. */
 export const DraftListResponseSchema = z.array(DraftSchema);

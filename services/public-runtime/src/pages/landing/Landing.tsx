@@ -10,6 +10,8 @@ import { clearLikeStates, ensureLikeStates, getLikeState, mergeLikeStates } from
 import type { LikeState } from '@/stores/likes';
 import { useReadyDrafts } from '@/hooks/useReadyDrafts';
 import { useFooterStickyOnScroll } from '@/hooks/useFooterStickyOnScroll';
+import { useListScrollRestoration } from '@/hooks/useListScrollRestoration';
+import type { PaginationHandle } from '@/hooks/useInfiniteScrollPagination';
 import LandingEventsSection from './LandingEventsSection';
 import LandingFilterBar from './LandingFilterBar';
 import LandingHero from './LandingHero';
@@ -48,6 +50,17 @@ function Landing() {
     setInfiniteScrollEnabled(enabled);
     setFooterSticky(enabled);
   };
+
+  // Preserve "Show More" row count + scroll position when the user
+  // clicks into an event and hits Back. The restoration hook snapshots
+  // state on navigation to a /events/... route and replays it on mount.
+  const [paginationApi, setPaginationApi] = createSignal<PaginationHandle | null>(null);
+  useListScrollRestoration({
+    key: "landing",
+    shouldPreserve: (nextPath) => nextPath.startsWith("/events/"),
+    getVisibleCount: () => paginationApi()?.getVisibleCount() ?? 0,
+    onRestoreVisibleCount: (count) => paginationApi()?.restoreVisibleCount(count),
+  });
 
   const [sessionLikedIds, setSessionLikedIds] = createSignal<Set<string>>(new Set());
   const [sessionUnlikedIds, setSessionUnlikedIds] = createSignal<Set<string>>(new Set());
@@ -415,6 +428,7 @@ function Landing() {
           onRetry={search.searchActive() ? search.handleSearchRetry : refetch}
           activePosterId={null}
           onInfiniteScrollChange={handleInfiniteScrollChange}
+          onPaginationReady={setPaginationApi}
           onCalendarClick={(event) => {
             batch(() => {
               setCalendarEvent(event);

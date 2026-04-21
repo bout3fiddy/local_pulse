@@ -10,7 +10,16 @@ export interface InfiniteScrollPaginationOptions<T> {
   loading: Accessor<boolean>;
 }
 
-export interface InfiniteScrollPagination<T> {
+/** Subset of `InfiniteScrollPagination` a caller needs to persist and
+ * restore the "Show More" row count (see `useListScrollRestoration`).
+ * Exported separately so prop-drilling callers can type their handle
+ * without importing `Accessor<T[]>` / the full hook surface. */
+export interface PaginationHandle {
+  readonly getVisibleCount: () => number;
+  readonly restoreVisibleCount: (count: number) => void;
+}
+
+export interface InfiniteScrollPagination<T> extends PaginationHandle {
   visibleItems: Accessor<T[]>;
   visibleCount: Accessor<number>;
   hasMore: Accessor<boolean>;
@@ -26,12 +35,26 @@ export function useInfiniteScrollPagination<T>(
   options: InfiniteScrollPaginationOptions<T>,
 ): InfiniteScrollPagination<T> {
   const [infiniteScrollEnabled, setInfiniteScrollEnabled] = createSignal(false);
-  const [visibleCount, setVisibleCount] = createSignal(0);
+  // Seed synchronously so the reset effect's first run doesn't clobber an
+  // external `restoreVisibleCount` call made from a parent `onMount`.
+  const [visibleCount, setVisibleCount] = createSignal(untrack(options.itemsPerPage));
   let sentinelObserver: IntersectionObserver | null = null;
 
-  // Reset visible count when the source list changes.
+  // Reset visible count on filter/sort changes — but preserve state on the
+  // empty→populated transition. The async resource backing `items()`
+  // resolves after the parent's `onMount` has already lifted `visibleCount`
+  // via `restoreVisibleCount`; resetting on that transition would negate
+  // scroll restoration.
+  //
+  // Seed `prevItems` synchronously (not from the effect's first run) so the
+  // first real items change compares against a known baseline, and so the
+  // effect's initial tracking pass is a no-op.
+  let prevItems: readonly T[] = untrack(options.items);
   createEffect(() => {
-    options.items();
+    const current = options.items();
+    const previous = prevItems;
+    prevItems = current;
+    if (previous === current || previous.length === 0) return;
     const perPage = untrack(options.itemsPerPage);
     setVisibleCount(perPage);
     setInfiniteScrollEnabled(false);
@@ -95,6 +118,15 @@ export function useInfiniteScrollPagination<T>(
 
   onCleanup(disconnectSentinel);
 
+  const restoreVisibleCount = (count: number) => {
+    if (!Number.isFinite(count) || count <= 0) return;
+    const perPage = untrack(options.itemsPerPage);
+    const total = untrack(options.items).length;
+    const clamped = Math.min(Math.max(count, perPage), total || count);
+    setVisibleCount(clamped);
+    if (clamped > perPage) setInfiniteScrollEnabled(true);
+  };
+
   return {
     visibleItems,
     visibleCount,
@@ -104,5 +136,7 @@ export function useInfiniteScrollPagination<T>(
     handleShowMore,
     loadNextPage,
     setupSentinelObserver,
+    restoreVisibleCount,
+    getVisibleCount: () => visibleCount(),
   };
 }

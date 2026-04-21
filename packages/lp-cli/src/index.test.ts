@@ -101,14 +101,15 @@ describe("localpulse", () => {
   // publish command
   // ---------------------------------------------------------------------------
 
-  it("shows publish help with --force and --dry-run", () => {
+  it("shows publish help with --dry-run and scoped dismissal flags", () => {
     const { exitCode, stdout } = runCli("publish", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("event.json");
     expect(stdout).toContain("poster.jpg");
     expect(stdout).toContain("event_datetime_ranges");
     expect(stdout).toContain("--dry-run");
-    expect(stdout).toContain("--force");
+    expect(stdout).toContain("--dismiss-embeds-warning");
+    expect(stdout).toContain("--dismiss-entities-warning");
     expect(stdout).toContain("--json");
     expect(stdout).toContain("Examples:");
   });
@@ -200,44 +201,33 @@ describe("localpulse", () => {
     expect(env.findings.length).toBeGreaterThan(0);
   });
 
-  it("publish blocks on audit failure without --force", async () => {
+  it("publish blocks on audit failure and points at the scoped dismissal flags", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
     const { exitCode, stderr } = runCli("publish", eventFile, "../../README.md", "--dry-run");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("Audit:");
-    expect(stderr).toContain("--force");
+    // Remedy text in the blocking message guides callers toward the
+    // scoped dismissal flags, not the removed --force.
+    expect(stderr).toContain("--dismiss-");
+    expect(stderr).not.toContain("--force");
   });
 
-  it("publish --force bypasses audit", async () => {
+  // Regression (Fix 8): `--force` is removed. Passing it must fail the
+  // command with a clear message directing users to the new scoped
+  // dismissal flags.
+  it("drafts create --force is a hard error (flag removed)", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
-    const { exitCode, stdout } = runCli("publish", eventFile, "../../README.md", "--dry-run", "--force");
-    expect(exitCode).toBe(0);
-    expect(stdout).toContain("Dry run passed");
-  });
-
-  // Regression: before the fix, `--force` skipped the audit but the JSON
-  // summary still emitted `audit: { pass: true, findings: [] }`, letting
-  // automation keyed off `audit.pass` accept bypassed drafts as if they
-  // were clean. Forced dry-runs now emit an explicit
-  // `audit: { skipped: true }` with no `pass` / `findings`.
-  it("drafts create --dry-run --json --force emits audit.skipped:true with no pass/findings", async () => {
-    const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
-    const { exitCode, stdout } = runCli(
+    const { exitCode, stderr } = runCli(
       "drafts",
       "create",
       eventFile,
       "../../README.md",
       "--dry-run",
-      "--json",
       "--force",
     );
-    expect(exitCode).toBe(0);
-    expect(stdout.trimEnd().split("\n")).toHaveLength(1);
-    const result = JSON.parse(stdout);
-    expect(result.dry_run).toBe(true);
-    expect(result.audit).toEqual({ skipped: true });
-    expect(result.audit.pass).toBeUndefined();
-    expect(result.audit.findings).toBeUndefined();
+    expect(exitCode).not.toBe(0);
+    expect(stderr).toContain("--force` has been removed");
+    expect(stderr).toContain("--dismiss-embeds-warning");
   });
 
   // Regression: before the fix, non-blocking --json with audit findings
@@ -261,12 +251,14 @@ describe("localpulse", () => {
     expect(result.dry_run).toBe(true);
     expect(result.valid).toBe(true);
     expect(result.audit).toBeDefined();
-    expect(result.audit.skipped).toBe(false);
     expect(result.audit.pass).toBe(false);
     // MINIMAL_EVENT_PAYLOAD triggers multiple audit warnings; they must
     // land inside the single result doc, not as a separate stdout blob.
     expect(Array.isArray(result.audit.findings)).toBe(true);
     expect(result.audit.findings.length).toBeGreaterThan(0);
+    // New Fix 8 surface: structured dismissals array is always present
+    // (empty when the caller didn't pass any --dismiss-*-warning).
+    expect(Array.isArray(result.audit.dismissals)).toBe(true);
     // Human-readable warnings still surface on stderr for interactive use.
     expect(stderr).toContain("Audit:");
   });
@@ -339,11 +331,11 @@ describe("localpulse", () => {
     expect(stdout).toContain("Examples:");
   });
 
-  it("shows drafts create help with --dry-run and --force", () => {
+  it("shows drafts create help with --dry-run and scoped dismissals", () => {
     const { exitCode, stdout } = runCli("drafts", "create", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("--dry-run");
-    expect(stdout).toContain("--force");
+    expect(stdout).toContain("--dismiss-embeds-warning");
     expect(stdout).toContain("--json");
     expect(stdout).toContain("Examples:");
   });
@@ -353,7 +345,9 @@ describe("localpulse", () => {
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Quality checklist");
     expect(stdout).toContain("localpulse drafts lint");
-    expect(stdout).toContain("BLOCKS publish");
+    // Non-dismissible findings still block publish; the help text makes
+    // that explicit.
+    expect(stdout).toContain("block publish");
   });
 
   it("root --help publish line mentions audit-blocking", () => {

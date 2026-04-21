@@ -11,9 +11,15 @@
 import {
   detectEmbedPlatform,
   EMBED_PLATFORMS,
+  embedUrlShapeRemedy,
+  isKnownEmbedLinkType,
+  validateEmbedUrlShape,
   type EventDraftData,
   type EventEntityDraft,
+  type KnownEmbedPlatform,
 } from "@localpulse/api-contracts";
+
+import { probeEmbedUrlLiveness } from "./embed-url-liveness";
 
 // Every `EmbedPlatform` is a music platform today — the enum exists purely to
 // constrain `embed_urls[].platform`. Derive the set instead of restating the
@@ -29,6 +35,14 @@ export type AuditFinding = {
 export type AuditResult = {
   pass: boolean;
   findings: AuditFinding[];
+};
+
+/** Extended audit result that distinguishes blocking findings from
+ * non-blocking network warnings. `auditEmbedUrlLiveness` returns this
+ * shape so callers can merge `findings` into the blocking set while
+ * surfacing `warnings` without wedging publish on a DNS hiccup. */
+export type LivenessAuditResult = AuditResult & {
+  warnings: AuditFinding[];
 };
 
 const PLACEHOLDER_PATTERNS = /^(test|tbd|untitled|placeholder|todo|xxx|asdf|temp)$/i;
@@ -63,8 +77,86 @@ export function auditEventDraftData(data: EventDraftData): AuditResult {
     ...auditHeadlinerEntityCoverage(data),
     ...auditPerformersWithoutEntities(data),
     ...auditEntityMusicLinkCoverage(data),
+    ...auditEmbedUrlShapes(data),
   ];
   return { pass: findings.length === 0, findings };
+}
+
+interface EmbedUrlTarget {
+  readonly fieldPath: string;
+  readonly url: string;
+  readonly platform: KnownEmbedPlatform;
+}
+
+/** Flatten every `(fieldPath, url, platform)` triple an audit might care
+ * about: top-level `embed_urls[]` + each entity link whose `type` is a
+ * known platform. Entity links with an unknown `type` (`website`,
+ * `tickets`, …) stay free-form and aren't enumerated here. */
+function collectEmbedUrlTargets(data: EventDraftData): EmbedUrlTarget[] {
+  const targets: EmbedUrlTarget[] = [];
+  for (const [index, embed] of (data.embed_urls ?? []).entries()) {
+    targets.push({
+      fieldPath: `embed_urls[${index}].url`,
+      url: embed.url,
+      platform: embed.platform as KnownEmbedPlatform,
+    });
+  }
+  for (const [entityIdx, entity] of (data.entities ?? []).entries()) {
+    for (const [linkIdx, link] of (entity.links ?? []).entries()) {
+      if (!isKnownEmbedLinkType(link.type)) continue;
+      targets.push({
+        fieldPath: `entities[${entityIdx}].links[${linkIdx}].url`,
+        url: link.url,
+        platform: link.type.trim().toLowerCase() as KnownEmbedPlatform,
+      });
+    }
+  }
+  return targets;
+}
+
+/**
+ * Network-bound audit: probes each shape-valid embed URL against the
+ * platform's oEmbed endpoint. Catches fabricated IDs that pass shape.
+ *
+ * `localpulse drafts lint` runs this only when `--check-links` is passed;
+ * `localpulse publish` runs it unconditionally before commit. Skips URLs
+ * that already failed shape validation — those were flagged by
+ * {@link auditEmbedUrlShapes} and probing them adds no signal.
+ */
+export async function auditEmbedUrlLiveness(data: EventDraftData): Promise<LivenessAuditResult> {
+  const findings: AuditFinding[] = [];
+  const warnings: AuditFinding[] = [];
+  const probes = collectEmbedUrlTargets(data)
+    .filter(({ url, platform }) => validateEmbedUrlShape(url, platform).ok)
+    .map(({ fieldPath, url, platform }) =>
+      probeEmbedUrlLiveness(url, platform).then((verdict) => {
+        if (verdict.ok) return;
+        if (verdict.reason === "not_found") {
+          findings.push(
+            finding(
+              fieldPath,
+              `${platform} URL doesn't resolve: ${url}`,
+              `oEmbed probe returned no resource${verdict.detail ? ` (${verdict.detail})` : ""}. The ID is shape-valid but not a real artist/track/video. Paste the URL from the actual ${platform} page, not from memory.`,
+            ),
+          );
+          return;
+        }
+        // Network failure — warn but never block. Agents running offline
+        // and misconfigured DNS hit this path; merging them into blocking
+        // wedges valid publishes on transient conditions. Callers surface
+        // warnings separately.
+        warnings.push(
+          finding(
+            fieldPath,
+            `${platform} liveness check couldn't complete for ${url}`,
+            `Network error: ${verdict.detail ?? "unreachable"}. Re-run with a stable connection to verify.`,
+          ),
+        );
+      }),
+    );
+
+  await Promise.all(probes);
+  return { pass: findings.length === 0, findings, warnings };
 }
 
 // ---------------------------------------------------------------------------
@@ -248,6 +340,12 @@ function auditPricing(data: EventDraftData): AuditFinding[] {
 // ---------------------------------------------------------------------------
 
 function auditLineup(data: EventDraftData): AuditFinding[] {
+  // Non-music events (markets, storytelling, drag workshops, poetry) often
+  // have no individual performers — the event itself is the subject. When
+  // the agent declares `is_music_event: false`, skip the performer/entity
+  // presence check. Music events still require at least one.
+  if (!data.is_music_event) return [];
+
   const hasPerformers = !!data.performers?.length;
   const hasEntities = !!data.entities?.length;
 
@@ -622,17 +720,47 @@ function auditEntityPerformerRatio(data: EventDraftData): AuditFinding[] {
 }
 
 function auditEmbedPresence(data: EventDraftData): AuditFinding[] {
+  // Embeds are music-specific. Non-music events (markets, storytelling,
+  // drag workshops) should not be blocked on missing Spotify/SoundCloud/
+  // YouTube. Agent opts out by setting `is_music_event: false`.
+  if (!data.is_music_event) return [];
+
   const embeds = data.embed_urls ?? [];
   if (embeds.length === 0) {
     return [
       finding(
         "embed_urls",
         "No Spotify / SoundCloud / YouTube embeds.",
-        "For any event with a musician on the bill, add exactly one headliner embed. Priority order: Spotify (default — artist page), then SoundCloud (DJ/club acts or when Spotify has nothing), then YouTube (last resort). Dismiss this warning for non-music events (talks, markets, screenings). See `localpulse drafts guide --section embeds`.",
+        "For any event with a musician on the bill, add exactly one headliner embed. Priority order: Spotify (default — artist page), then SoundCloud (DJ/club acts or when Spotify has nothing), then YouTube (last resort). Declare `is_music_event: false` for non-music events (talks, markets, screenings) to suppress this warning. See `localpulse drafts guide --section embeds`.",
       ),
     ];
   }
   return [];
+}
+
+/**
+ * Shape-validate every `embed_urls[].url` and every `entities[].links[].url`
+ * whose `type` matches a known platform. Catches fabricated / search-page /
+ * wrong-host URLs before they reach the backend. Blocking finding.
+ *
+ * Liveness (does the URL resolve to a real resource?) is checked separately
+ * by {@link auditEmbedUrlLiveness} — that requires a network call and is
+ * gated behind a CLI flag.
+ */
+function auditEmbedUrlShapes(data: EventDraftData): AuditFinding[] {
+  const findings: AuditFinding[] = [];
+  for (const { fieldPath, url, platform } of collectEmbedUrlTargets(data)) {
+    const result = validateEmbedUrlShape(url, platform);
+    if (result.ok) continue;
+    findings.push(
+      finding(
+        fieldPath,
+        `Invalid ${platform} URL: ${url}`,
+        embedUrlShapeRemedy(platform, result.reason),
+      ),
+    );
+  }
+  return findings;
 }
 
 function auditTagEchoes(data: EventDraftData): AuditFinding[] {
@@ -701,6 +829,7 @@ function auditMultipleEmbeds(data: EventDraftData): AuditFinding[] {
 }
 
 function auditHeadlinerEntityCoverage(data: EventDraftData): AuditFinding[] {
+  if (!data.is_music_event) return [];
   const performers = (data.performers ?? []).map((p) => p.trim()).filter(Boolean);
   const embeds = data.embed_urls ?? [];
   const entities = data.entities ?? [];
@@ -721,6 +850,11 @@ function auditHeadlinerEntityCoverage(data: EventDraftData): AuditFinding[] {
 }
 
 function auditLineupPresence(data: EventDraftData): AuditFinding[] {
+  // `lineup_text` = programme / running order, a music-first concept.
+  // Non-music events (markets, poetry, workshops) don't have a "lineup".
+  // Skip the presence check when `is_music_event: false`. Agents with a
+  // real running order can still fill it in; we just don't require it.
+  if (!data.is_music_event) return [];
   if (data.lineup_text?.trim()) return [];
   return [
     finding(
@@ -774,6 +908,7 @@ function entityHasMusicPlatformLink(entity: EventEntityDraft): boolean {
 }
 
 function auditPerformersWithoutEntities(data: EventDraftData): AuditFinding[] {
+  if (!data.is_music_event) return [];
   const performers = (data.performers ?? []).map((p) => p.trim()).filter(Boolean);
   const entities = data.entities ?? [];
   // `auditLineup` already fires when both performers and entities are empty,
@@ -792,6 +927,7 @@ function auditPerformersWithoutEntities(data: EventDraftData): AuditFinding[] {
 }
 
 function auditEntityMusicLinkCoverage(data: EventDraftData): AuditFinding[] {
+  if (!data.is_music_event) return [];
   const entities = data.entities ?? [];
   if (entities.length === 0) return [];
   // Use the event-level embed as the signal that this is a music event.

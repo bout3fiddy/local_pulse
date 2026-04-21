@@ -93,6 +93,10 @@ function makeSqlStub(options: {
     if (text.includes("FROM poster_drafts") && text.includes("FOR UPDATE")) {
       return [{ id: "draft-1", user_email: "u@x.com", event_data: options.eventData }];
     }
+    if (text.includes("FROM poster_drafts")) {
+      // Pre-lock snapshot read for venue-resolver.
+      return [{ event_data: options.eventData }];
+    }
     if (text.includes("FROM poster_draft_media")) {
       return [
         {
@@ -121,6 +125,10 @@ function makeSqlStub(options: {
     },
   };
   const sql = {
+    // `readDraftVenueSnapshot` runs pre-transaction; same handler.
+    async unsafe(text: string, params: readonly unknown[]) {
+      return execOn(text, params);
+    },
     async begin(cb: (tx: Conn) => Promise<unknown>) {
       return cb(conn);
     },

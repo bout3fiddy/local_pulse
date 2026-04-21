@@ -19,7 +19,7 @@ import type { ExpansionOpenOptions } from '@/types/expansion';
 import PosterCard from './PosterCard';
 import PosterCardSkeleton from './PosterCardSkeleton';
 import { Button } from '@/components/ui';
-import { useInfiniteScrollPagination } from '@/hooks/useInfiniteScrollPagination';
+import { useInfiniteScrollPagination, type PaginationHandle } from '@/hooks/useInfiniteScrollPagination';
 import {
   calculateMasonrySpan,
   getMasonryMetrics,
@@ -74,6 +74,10 @@ interface PosterGridProps {
   onCalendarClick?: (event: EventSummary) => void;
   activePosterId?: string | null;
   onInfiniteScrollChange?: (enabled: boolean) => void;
+  /** Invoked once, right after the pagination machinery mounts. Landing
+   * uses this to wire the scroll-restoration hook without reaching into
+   * grid internals. */
+  onPaginationReady?: (api: PaginationHandle) => void;
 }
 
 /**
@@ -135,6 +139,10 @@ function PosterGrid(props: PosterGridProps) {
   createEffect(on(pagination.infiniteScrollEnabled, (enabled) => {
     props.onInfiniteScrollChange?.(enabled);
   }));
+
+  // Expose the restoration handle once — the pagination object already
+  // implements `PaginationHandle`.
+  props.onPaginationReady?.(pagination);
 
   // Reset grid min height when list empties.
   createEffect(() => {

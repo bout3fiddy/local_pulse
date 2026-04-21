@@ -19,7 +19,12 @@ import {
   draftsLintHelp,
   draftsDeleteHelp,
 } from "../help";
-import { auditEventDraftData, formatAuditFindings, type AuditFinding } from "../lib/event-draft-audit";
+import {
+  auditEmbedUrlLiveness,
+  auditEventDraftData,
+  formatAuditFindings,
+  type AuditFinding,
+} from "../lib/event-draft-audit";
 import {
   DraftInputSchema,
   EventDraftDataSchema,
@@ -50,7 +55,17 @@ export function buildEditAuditSummary(
   mergedEventData: EventDraftData | null,
   findings: AuditFinding[],
 ): AuditSummary {
-  return buildAuditSummary({ skipped: mergedEventData == null, findings });
+  // `drafts edit` doesn't currently accept dismissal flags — the edit path
+  // patches selected fields and re-audits the merged doc; if the caller
+  // wants to waive a finding they pass a full `--set event_data=...` or
+  // use `publish` with the scoped dismissal flags there. `mergedEventData
+  // === null` means the merge wasn't valid (legacy strict-schema case);
+  // emit `pass: false` with an empty findings array so automation reads
+  // "not clean" without claiming any specific issue.
+  if (mergedEventData == null) {
+    return { pass: false, findings: [], dismissals: [] };
+  }
+  return buildAuditSummary({ findings, dismissals: [] });
 }
 
 /**
@@ -177,7 +192,7 @@ async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env: Resolv
         draft_id: result.draftId,
         status: "ready",
         edit_url: `${baseUrl}/publish/edit/${result.draftId}`,
-        audit: buildAuditSummary({ skipped: result.auditSkipped, findings: result.findings }),
+        audit: buildAuditSummary({ findings: result.findings, dismissals: result.dismissedFindings }),
         summary,
       })}\n`,
     );
@@ -261,8 +276,15 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
   }
 
   const eventData = validation.data!;
-  const audit = auditEventDraftData(eventData);
-  const card = buildSummaryCard(eventData, audit.findings);
+  const baseAudit = auditEventDraftData(eventData);
+  const checkLinks = hasOption(parsed, "check-links");
+  const livenessAudit = checkLinks
+    ? await auditEmbedUrlLiveness(eventData)
+    : { pass: true, findings: [] as AuditFinding[], warnings: [] as AuditFinding[] };
+  const allFindings = [...baseAudit.findings, ...livenessAudit.findings];
+  const linkWarnings = livenessAudit.warnings ?? [];
+  const pass = baseAudit.pass && livenessAudit.pass;
+  const card = buildSummaryCard(eventData, allFindings);
 
   if (jsonOutput) {
     stdout.write(
@@ -270,8 +292,10 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
         ok: true,
         stage: "audit",
         file: path,
-        audit_pass: audit.pass,
-        findings: audit.findings,
+        audit_pass: pass,
+        findings: allFindings,
+        link_check_warnings: linkWarnings,
+        link_check_ran: checkLinks,
         summary: card,
       })}\n`,
     );
@@ -281,11 +305,15 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
   stdout.write(`Lint: ${path}\n`);
   stdout.write(`Schema: valid\n`);
   stdout.write(formatSummaryCard(card));
-  if (audit.findings.length === 0) {
-    stdout.write(`Audit: clean\n`);
+  if (linkWarnings.length > 0) {
+    stdout.write(`Link check warnings (non-blocking):\n`);
+    stdout.write(formatAuditFindings(linkWarnings));
+  }
+  if (allFindings.length === 0) {
+    stdout.write(`Audit: clean${checkLinks ? " (link check passed)" : ""}\n`);
     return;
   }
-  stdout.write(formatAuditFindings(audit.findings));
+  stdout.write(formatAuditFindings(allFindings));
 }
 
 async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {

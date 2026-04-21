@@ -64,7 +64,7 @@ export function buildAgentReference(): string {
       ...section.fields.map((field) => `    ${stripBackticks(field)}`),
     ]),
     "",
-    "Quality audit (blocks publish unless --force; warns on drafts create):",
+    "Quality audit (blocks publish on non-dismissible findings; scoped --dismiss-embeds-warning / --dismiss-entities-warning waive dismissible ones with a ≥20-char reason; warns on drafts create):",
     ...AUDIT_CHECKS.map(
       (check) =>
         `  ${check.section}: required ${stripBackticks(check.required)} — ${stripBackticks(check.checks)}`,

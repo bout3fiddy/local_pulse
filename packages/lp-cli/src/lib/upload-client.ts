@@ -40,8 +40,8 @@ export async function verifyCliToken(
   return parseVerifyCliTokenResult(payload);
 }
 
-async function fileToUpload(path: string): Promise<File> {
-  const bytes = await readFile(path);
+async function fileToUpload(path: string, prefetched?: Buffer): Promise<File> {
+  const bytes = prefetched ?? (await readFile(path));
   return new File([bytes], basename(path), { type: mimeTypeForPath(path) });
 }
 
@@ -81,10 +81,17 @@ export async function uploadDraftMedia(
   token: string,
   draftId: string,
   filePath: string,
-  options: { mediaType: "image" | "video"; sortOrder: number; isPrimary: boolean },
+  options: {
+    mediaType: "image" | "video";
+    sortOrder: number;
+    isPrimary: boolean;
+    /** Pass pre-read bytes to skip a second `readFile` — the caller may
+     * have already read the file to compute its sha256. */
+    prefetchedBytes?: Buffer;
+  },
 ): Promise<DraftMediaResult> {
   const form = new FormData();
-  form.set("file", await fileToUpload(filePath));
+  form.set("file", await fileToUpload(filePath, options.prefetchedBytes));
   form.set("media_type", options.mediaType);
   form.set("sort_order", String(options.sortOrder));
   form.set("is_primary", options.isPrimary ? "true" : "false");
@@ -116,6 +123,10 @@ export async function uploadDraftMedia(
 export type CreateEventDraftResult = {
   id: string;
   status: string;
+  /** Set to "existing" when the backend returned a pre-existing active draft
+   * with the same (user_email, primary_poster_sha256). CLI callers surface
+   * this as "Continuing existing draft <id>" and skip the media upload. */
+  collision?: "existing";
 };
 
 export type PublishDraftResult = {
@@ -126,13 +137,21 @@ export type PublishDraftResult = {
 };
 
 /**
- * POST /api/drafts with an empty body (we patch event_data + media in
- * follow-up calls). Returns the new draft id.
+ * POST /api/drafts. Pass `primaryPosterSha256` to collapse duplicate active
+ * drafts for the same user onto the existing row (Fix 5). On collision the
+ * response carries `{ draft, collision: "existing" }`; we flatten that to
+ * the same shape a fresh-create returns so callers can treat both paths
+ * identically.
  */
 export async function createEventDraft(
   apiUrl: string,
   token: string,
+  options: { primaryPosterSha256?: string | null } = {},
 ): Promise<CreateEventDraftResult> {
+  const body: Record<string, unknown> = {};
+  if (options.primaryPosterSha256) {
+    body.primary_poster_sha256 = options.primaryPosterSha256;
+  }
   const response = await fetch(buildApiUrl(apiUrl, "/api/drafts"), {
     method: "POST",
     headers: {
@@ -140,7 +159,7 @@ export async function createEventDraft(
       "content-type": "application/json",
       accept: "application/json",
     },
-    body: JSON.stringify({}),
+    body: JSON.stringify(body),
   });
   const payload = await parseApiJsonBody(response);
   if (!response.ok) {
@@ -149,7 +168,24 @@ export async function createEventDraft(
       { httpStatus: response.status, body: payload },
     );
   }
+  if (isCollisionEnvelope(payload)) {
+    return {
+      id: payload.draft.id,
+      status: payload.draft.status ?? "uploading",
+      collision: "existing",
+    };
+  }
   return payload as CreateEventDraftResult;
+}
+
+function isCollisionEnvelope(
+  payload: unknown,
+): payload is { draft: { id: string; status?: string }; collision: "existing" } {
+  if (typeof payload !== "object" || payload === null) return false;
+  const obj = payload as Record<string, unknown>;
+  if (obj.collision !== "existing") return false;
+  const draft = obj.draft;
+  return typeof draft === "object" && draft !== null && typeof (draft as Record<string, unknown>).id === "string";
 }
 
 /**

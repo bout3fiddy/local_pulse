@@ -25,9 +25,21 @@ export const AUDIT_CHECKS: AuditCheck[] = [
   },
   {
     section: "Lineup",
-    required: "`performers` or `entities`",
+    required: "`performers` or `entities` (music events only)",
     checks:
-      "At least one. Entities are audited for `description`, `event_role`, and `links`.",
+      "Music events need at least one performer or entity. Non-music events (markets, poetry, workshops) declare `is_music_event: false` and are not required to carry a performer/entity. Entities are audited for `description`, `event_role`, and `links`.",
+  },
+  {
+    section: "Music-only checks",
+    required: "`is_music_event: true` gates embed + lineup requirements",
+    checks:
+      "When `is_music_event` is false, the audit skips: missing embeds, missing performers/entities, headliner-without-entity, performers-without-entities, and music-link coverage. Every other check (core fields, paragraph shape, pricing, URL shape) stays active. Defaults to `true` when omitted.",
+  },
+  {
+    section: "Embed URL shape",
+    required: "canonical URLs in `embed_urls[]` and `entities[].links[]`",
+    checks:
+      "Spotify/YouTube/SoundCloud/Bandcamp/Instagram URLs must match the canonical resource path (e.g. `open.spotify.com/artist/<22-char ID>`). Search URLs (`/search/...`) and URLs with the wrong ID length or wrong host are rejected. Paste the real artist/album/track page, not a search result.",
   },
 ];
 

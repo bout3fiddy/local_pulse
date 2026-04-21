@@ -150,4 +150,30 @@ describe("validateEventDraftData — non-object input", () => {
     const result = validateEventDraftData([]);
     expect(result.ok).toBe(false);
   });
+
+  it("rejects non-boolean is_music_event (regression)", () => {
+    // Same boolean-type guard the CLI applies to is_cancelled /
+    // is_sold_out / is_postponed. Added because skipping the check
+    // let strings/numbers slip through local validation only to fail
+    // later in the backend Zod pass.
+    const base = {
+      title: "Omar Souleyman",
+      event_datetime_ranges: [{ start: "2027-05-21T20:00:00+02:00" }],
+      venue_name: "Melkweg",
+    };
+    const withString = validateEventDraftData({ ...base, is_music_event: "true" });
+    expect(withString.ok).toBe(false);
+    if (!withString.ok) {
+      expect(withString.findings.some((f) => f.field === "is_music_event")).toBe(true);
+    }
+
+    const withNumber = validateEventDraftData({ ...base, is_music_event: 1 });
+    expect(withNumber.ok).toBe(false);
+
+    // Real booleans continue to validate.
+    const withTrue = validateEventDraftData({ ...base, is_music_event: true });
+    expect(withTrue.ok).toBe(true);
+    const withFalse = validateEventDraftData({ ...base, is_music_event: false });
+    expect(withFalse.ok).toBe(true);
+  });
 });

@@ -26,6 +26,7 @@ export * from "./events/batch";
 
 // Drafts
 export * from "./drafts/event-draft-data";
+export * from "./drafts/embed-url-shapes";
 export * from "./drafts/validate";
 export * from "./drafts/draft";
 export * from "./drafts/media";

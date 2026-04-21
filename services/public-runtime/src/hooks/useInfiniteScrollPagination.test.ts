@@ -1,0 +1,125 @@
+/**
+ * Focused tests for the restoration escape hatch added in Fix 9. The
+ * rest of the hook's behaviour (click-to-load, sentinel observer) is
+ * covered by higher-level landing tests.
+ */
+import { describe, expect, it } from "vitest";
+import { createRoot, createSignal } from "solid-js";
+
+import { useInfiniteScrollPagination } from "./useInfiniteScrollPagination";
+
+describe("restoreVisibleCount", () => {
+  it("lifts visibleCount to the requested value and enables infinite scroll", () => {
+    createRoot((dispose) => {
+      const [items] = createSignal(Array.from({ length: 30 }, (_, i) => i));
+      const pagination = useInfiniteScrollPagination({
+        items,
+        itemsPerPage: () => 5,
+        loading: () => false,
+      });
+
+      pagination.restoreVisibleCount(20);
+      expect(pagination.visibleCount()).toBe(20);
+      expect(pagination.infiniteScrollEnabled()).toBe(true);
+      expect(pagination.visibleItems().length).toBe(20);
+
+      dispose();
+    });
+  });
+
+  it("clamps to the item list length", () => {
+    createRoot((dispose) => {
+      const [items] = createSignal(Array.from({ length: 10 }, (_, i) => i));
+      const pagination = useInfiniteScrollPagination({
+        items,
+        itemsPerPage: () => 5,
+        loading: () => false,
+      });
+
+      pagination.restoreVisibleCount(999);
+      expect(pagination.visibleCount()).toBe(10);
+      dispose();
+    });
+  });
+
+  it("floors to items-per-page when the saved count is smaller", () => {
+    createRoot((dispose) => {
+      const [items] = createSignal(Array.from({ length: 30 }, (_, i) => i));
+      const pagination = useInfiniteScrollPagination({
+        items,
+        itemsPerPage: () => 8,
+        loading: () => false,
+      });
+
+      pagination.restoreVisibleCount(3);
+      expect(pagination.visibleCount()).toBe(8);
+      // Below perPage → don't switch on infinite scroll.
+      expect(pagination.infiniteScrollEnabled()).toBe(false);
+      dispose();
+    });
+  });
+
+  it("ignores negative or non-finite counts", () => {
+    createRoot((dispose) => {
+      const [items] = createSignal(Array.from({ length: 30 }, (_, i) => i));
+      const pagination = useInfiniteScrollPagination({
+        items,
+        itemsPerPage: () => 10,
+        loading: () => false,
+      });
+
+      const before = pagination.visibleCount();
+      pagination.restoreVisibleCount(-5);
+      pagination.restoreVisibleCount(Number.NaN);
+      expect(pagination.visibleCount()).toBe(before);
+      dispose();
+    });
+  });
+
+  it("survives the async empty→populated transition that fires after restore", async () => {
+    await createRoot(async (dispose) => {
+      const [items, setItems] = createSignal<number[]>([]);
+      const pagination = useInfiniteScrollPagination({
+        items,
+        itemsPerPage: () => 8,
+        loading: () => false,
+      });
+
+      // Parent onMount would call restoreVisibleCount before the resource
+      // resolves. Simulate that ordering.
+      pagination.restoreVisibleCount(24);
+      expect(pagination.visibleCount()).toBe(24);
+
+      // Resource resolves — `props.events` flips from [] to 40 items.
+      setItems(Array.from({ length: 40 }, (_, i) => i));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(pagination.visibleCount()).toBe(24);
+      expect(pagination.infiniteScrollEnabled()).toBe(true);
+
+      dispose();
+    });
+  });
+
+  it("still resets when items change between two populated lists", async () => {
+    await createRoot(async (dispose) => {
+      const [items, setItems] = createSignal(Array.from({ length: 30 }, (_, i) => i));
+      const pagination = useInfiniteScrollPagination({
+        items,
+        itemsPerPage: () => 8,
+        loading: () => false,
+      });
+
+      pagination.handleShowMore();
+      pagination.handleShowMore();
+      expect(pagination.visibleCount()).toBeGreaterThan(8);
+
+      // Simulate a filter/sort change: different reference, both populated.
+      setItems(Array.from({ length: 50 }, (_, i) => i + 100));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(pagination.visibleCount()).toBe(8);
+      expect(pagination.infiniteScrollEnabled()).toBe(false);
+
+      dispose();
+    });
+  });
+});

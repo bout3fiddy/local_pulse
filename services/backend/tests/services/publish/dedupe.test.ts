@@ -29,6 +29,18 @@ describe("CANDIDATE_QUERY_SQL structure", () => {
     expect(CANDIDATE_QUERY_SQL).toContain("make_interval(hours => $7::int)");
   });
 
+  // Regression: title-prefix match must treat user titles as literal text,
+  // not SQL LIKE patterns. Titles like "100% Hardcore" or "A_B Night"
+  // would otherwise turn their `%`/`_` into wildcards and flag unrelated
+  // rows as prefix matches, crossing the duplicate threshold in the
+  // legacy-NULL-venue path and blocking valid publishes.
+  test("title_prefix_match uses starts_with (literal), not LIKE with wildcards", () => {
+    expect(CANDIDATE_QUERY_SQL).toContain("starts_with(public.immutable_unaccent(LOWER(e.title))");
+    expect(CANDIDATE_QUERY_SQL).toContain("starts_with(public.immutable_unaccent(LOWER($1))");
+    expect(CANDIDATE_QUERY_SQL).not.toMatch(/LIKE\s+public\.immutable_unaccent\(LOWER\(\$1\)\)\s*\|\|\s*'%'/);
+    expect(CANDIDATE_QUERY_SQL).not.toMatch(/LIKE\s+public\.immutable_unaccent\(LOWER\(e\.title\)\)\s*\|\|\s*'%'/);
+  });
+
   test("selects the same columns Python expects", () => {
     expect(CANDIDATE_QUERY_SQL).toContain("title_similarity");
     expect(CANDIDATE_QUERY_SQL).toContain("venue_similarity");
@@ -199,5 +211,84 @@ describe("computeCandidateScore", () => {
       dateWindowHours: 48,
     });
     expect(score).toBe(DEDUP_DATETIME_WEAK_MATCH_SCORE);
+  });
+
+  // Regression: "Cocobolo" vs "Cocobolo — Shooting From the Hip release
+  // show" both published at the same venue+datetime because the candidate
+  // row had NULL venue_name in search_blob, dragging venue_similarity to
+  // 0.0 and pushing the metadata score below the 0.82 threshold. Fix: when
+  // candidate_venue_missing is true AND the titles share a prefix, treat
+  // the title as a strong match AND skip the venue component — the
+  // remaining title + city + datetime signals carry the match.
+  test("lifts legacy-NULL candidate with prefix-matching title above threshold", () => {
+    const cocoInput = buildDedupeInput({
+      event_title: "Cocobolo",
+      venue_name: "EKKO",
+      venue_city: "Utrecht",
+      event_datetime: new Date("2026-04-22T18:30:00Z"),
+    });
+    // Candidate row has title prefix overlap, same city, same datetime,
+    // but venue_name is missing in search_blob. pg_trgm sim is diluted.
+    const candLegacyNull = candidateFromRow({
+      poster_id: "p-legacy",
+      title_similarity: 0.28,
+      venue_similarity: 0.0,
+      city_similarity: 1.0,
+      location_similarity: 0.0,
+      url_exact_match: 0,
+      datetime_distance_hours: 0,
+      candidate_venue_missing: true,
+      title_prefix_match: true,
+    });
+    const scoreWithLegacyNull = computeCandidateScore({
+      candidate: candLegacyNull,
+      input: cocoInput,
+      dateWindowHours: 48,
+    });
+    expect(scoreWithLegacyNull).toBeGreaterThan(0.82);
+
+    // Sanity 1: candidate with real venue but different string still
+    // produces a low score (no venue-component masking when candidate has
+    // a venue).
+    const candRealMismatch = candidateFromRow({
+      poster_id: "p-real",
+      title_similarity: 0.55,
+      venue_similarity: 0.0,
+      city_similarity: 1.0,
+      location_similarity: 0.0,
+      url_exact_match: 0,
+      datetime_distance_hours: 0,
+      candidate_venue_missing: false,
+      title_prefix_match: false,
+    });
+    expect(
+      computeCandidateScore({
+        candidate: candRealMismatch,
+        input: cocoInput,
+        dateWindowHours: 48,
+      }),
+    ).toBeLessThan(0.82);
+
+    // Sanity 2: title_prefix_match on its own (without candidate_venue_missing)
+    // does NOT boost the title score — the boost is scoped to the
+    // legacy-null regression path.
+    const candPrefixOnly = candidateFromRow({
+      poster_id: "p-prefix",
+      title_similarity: 0.28,
+      venue_similarity: 0.4,
+      city_similarity: 1.0,
+      location_similarity: 0.0,
+      url_exact_match: 0,
+      datetime_distance_hours: 0,
+      candidate_venue_missing: false,
+      title_prefix_match: true,
+    });
+    expect(
+      computeCandidateScore({
+        candidate: candPrefixOnly,
+        input: cocoInput,
+        dateWindowHours: 48,
+      }),
+    ).toBeLessThan(0.82);
   });
 });
