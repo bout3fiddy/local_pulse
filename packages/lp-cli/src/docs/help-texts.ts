@@ -4,6 +4,11 @@
  * structured fields only) can tree-shake the ~15kB of help strings out of
  * the `/dev` bundle. `render-help.ts` is the single reader on the CLI side.
  */
+import { describeProvidersSlashed } from "@localpulse/api-contracts";
+
+const MUSIC_PROVIDERS_SLASHED = describeProvidersSlashed(
+  (p) => p.category === "music",
+);
 
 export const HELP_TEXTS: Record<string, string> = {
   root: `Usage: localpulse <command> [options]
@@ -214,8 +219,8 @@ Quality checklist (see \`localpulse drafts guide\` for the full charter):
   - entities: only create one when there's a canonical link. Venues,
     venue rooms, absent actors, dead composers, and redundant band
     members do NOT get entities.
-  - embed_urls: music events carry exactly ONE Spotify / SoundCloud /
-    YouTube link — the headliner's. Never invent URLs — omit if uncertain.
+  - embed_urls: music events carry exactly ONE ${MUSIC_PROVIDERS_SLASHED}
+    link — the headliner's. Never invent URLs — omit if uncertain.
   - ticketing_url: the real buy flow, not the event detail page.
   - tags: no venue names / rooms / event titles.
 
@@ -313,8 +318,8 @@ Examples:
 
 Schema validate and run the quality audit on a local event JSON file.
 Offline by default (shape validation + quality audit, no network). Pass
-\`--check-links\` to additionally probe each Spotify/YouTube/SoundCloud
-URL against the provider's oEmbed endpoint — catches fabricated artist
+\`--check-links\` to additionally probe each ${MUSIC_PROVIDERS_SLASHED}
+URL against the provider's oEmbed endpoint (when available) — catches fabricated artist
 IDs that pass shape validation but don't resolve to a real resource.
 
 Arguments:
@@ -435,8 +440,8 @@ Quality checklist (see \`localpulse drafts guide\` for the full charter):
   - entities: only create one when there's a canonical link. Venues,
     venue rooms, absent actors, dead composers, and redundant band
     members do NOT get entities.
-  - embed_urls: music events carry at least one Spotify / SoundCloud
-    / YouTube link. Never invent URLs — omit if uncertain.
+  - embed_urls: music events carry at least one ${MUSIC_PROVIDERS_SLASHED}
+    link. Never invent URLs — omit if uncertain.
   - ticketing_url: the real buy flow, not the event detail page.
   - tags: no venue names / rooms / event titles.
 

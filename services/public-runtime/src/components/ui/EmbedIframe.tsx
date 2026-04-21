@@ -1,41 +1,22 @@
 import { Show } from "solid-js";
 
-import {
-  SPOTIFY_URL_RE,
-  SOUNDCLOUD_URL_RE,
-  YOUTUBE_URL_RE,
-  buildSpotifyEmbedUrl,
-  buildSoundCloudEmbedUrl,
-  buildYouTubeEmbedUrl,
-} from "@/lib/embeds";
+import { DEFAULT_IFRAME_ALLOW } from "@localpulse/api-contracts";
 
-/** Lightweight embed iframe for Spotify / SoundCloud / YouTube URLs. */
+import { resolveEmbed } from "@/lib/embeds";
+
+/** Lightweight embed iframe for any registered embed provider. */
 export default function EmbedIframe(props: { url: string }) {
-  const embed = () => {
-    if (SPOTIFY_URL_RE.test(props.url)) {
-      const src = buildSpotifyEmbedUrl(props.url);
-      return src ? { src, height: "352" } : null;
-    }
-    if (SOUNDCLOUD_URL_RE.test(props.url)) {
-      const src = buildSoundCloudEmbedUrl(props.url);
-      return src ? { src, height: "166" } : null;
-    }
-    if (YOUTUBE_URL_RE.test(props.url)) {
-      const src = buildYouTubeEmbedUrl(props.url);
-      return src ? { src, height: "315" } : null;
-    }
-    return null;
-  };
+  const resolved = () => resolveEmbed(props.url);
 
   return (
-    <Show when={embed()} keyed>
-      {(e) => (
+    <Show when={resolved()} keyed>
+      {(r) => (
         <div class="event-page-embed">
           <iframe
-            src={e.src}
+            src={r.src}
             width="100%"
-            height={e.height}
-            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+            height={String(r.provider.embed.iframe.height)}
+            allow={r.provider.embed.iframe.allow ?? DEFAULT_IFRAME_ALLOW}
             loading="lazy"
             style="border-radius: 12px; border: 0;"
           />

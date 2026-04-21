@@ -1,21 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { EventDetail } from '@localpulse/api-contracts';
-import {
-  SPOTIFY_URL_RE,
-  SOUNDCLOUD_URL_RE,
-  YOUTUBE_URL_RE,
-  buildSpotifyEmbedUrl,
-  buildSoundCloudEmbedUrl,
-  buildYouTubeEmbedUrl,
-  extractEmbedUrls,
-  mergeEmbedsForSave,
-} from './embeds';
+import { extractEmbedUrls, mergeEmbedsForSave } from './embeds';
 
-/** Minimal EventDetail stub for testing extractEmbedUrls. */
+/**
+ * These tests cover frontend-specific embed orchestration — how the
+ * EventDetail shape is projected into the About section's single-slot
+ * render, and how the save-merge preserves hidden per-performer entries.
+ *
+ * Per-provider URL shape / iframe-builder / priority tests live in
+ * `libs/api-contracts/tests/embed-registry.test.ts`.
+ */
+
 function stubDetail(
-  overrides: {
-    embed_urls?: EventDetail['event']['embed_urls'];
-  } = {},
+  overrides: { embed_urls?: EventDetail['event']['embed_urls'] } = {},
 ): EventDetail {
   return {
     event: { embed_urls: overrides.embed_urls ?? null },
@@ -24,80 +21,6 @@ function stubDetail(
     poster_media: [],
   } as unknown as EventDetail;
 }
-
-describe('YOUTUBE_URL_RE', () => {
-  it('matches youtube.com/watch URLs', () => {
-    expect(YOUTUBE_URL_RE.test('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toBe(true);
-  });
-
-  it('matches youtu.be short URLs', () => {
-    expect(YOUTUBE_URL_RE.test('https://youtu.be/dQw4w9WgXcQ')).toBe(true);
-  });
-
-  it('matches youtube.com/embed URLs', () => {
-    expect(YOUTUBE_URL_RE.test('https://www.youtube.com/embed/dQw4w9WgXcQ')).toBe(true);
-  });
-
-  it('matches without www', () => {
-    expect(YOUTUBE_URL_RE.test('https://youtube.com/watch?v=dQw4w9WgXcQ')).toBe(true);
-  });
-
-  it('does not match unrelated URLs', () => {
-    expect(YOUTUBE_URL_RE.test('https://vimeo.com/123456')).toBe(false);
-    expect(YOUTUBE_URL_RE.test('https://example.com')).toBe(false);
-  });
-});
-
-describe('buildYouTubeEmbedUrl', () => {
-  it('converts youtube.com/watch?v= to embed URL', () => {
-    expect(buildYouTubeEmbedUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ'))
-      .toBe('https://www.youtube.com/embed/dQw4w9WgXcQ');
-  });
-
-  it('converts youtu.be/ short URL to embed URL', () => {
-    expect(buildYouTubeEmbedUrl('https://youtu.be/dQw4w9WgXcQ'))
-      .toBe('https://www.youtube.com/embed/dQw4w9WgXcQ');
-  });
-
-  it('normalizes youtube.com/embed/ URL', () => {
-    expect(buildYouTubeEmbedUrl('https://www.youtube.com/embed/dQw4w9WgXcQ'))
-      .toBe('https://www.youtube.com/embed/dQw4w9WgXcQ');
-  });
-
-  it('handles watch URL with extra query params', () => {
-    expect(buildYouTubeEmbedUrl('https://www.youtube.com/watch?feature=share&v=dQw4w9WgXcQ'))
-      .toBe('https://www.youtube.com/embed/dQw4w9WgXcQ');
-  });
-
-  it('returns null for non-YouTube URLs', () => {
-    expect(buildYouTubeEmbedUrl('https://vimeo.com/123456')).toBeNull();
-  });
-
-  it('returns null for YouTube URLs without a valid video ID', () => {
-    expect(buildYouTubeEmbedUrl('https://www.youtube.com/watch?v=short')).toBeNull();
-  });
-});
-
-describe('existing embed builders', () => {
-  it('SPOTIFY_URL_RE matches Spotify URLs', () => {
-    expect(SPOTIFY_URL_RE.test('https://open.spotify.com/artist/abc123')).toBe(true);
-  });
-
-  it('buildSpotifyEmbedUrl converts artist URL', () => {
-    expect(buildSpotifyEmbedUrl('https://open.spotify.com/artist/abc123'))
-      .toBe('https://open.spotify.com/embed/artist/abc123?utm_source=generator&theme=0');
-  });
-
-  it('SOUNDCLOUD_URL_RE matches SoundCloud URLs', () => {
-    expect(SOUNDCLOUD_URL_RE.test('https://soundcloud.com/artist-name')).toBe(true);
-  });
-
-  it('buildSoundCloudEmbedUrl converts regular URL', () => {
-    const result = buildSoundCloudEmbedUrl('https://soundcloud.com/artist-name');
-    expect(result).toContain('w.soundcloud.com/player');
-    expect(result).toContain('artist-name');
-  });
-});
 
 describe('extractEmbedUrls', () => {
   it('returns headliner event embed when available', () => {
@@ -136,16 +59,39 @@ describe('extractEmbedUrls', () => {
     ]);
   });
 
+  it('returns Bandcamp EmbeddedPlayer URL', () => {
+    const detail = stubDetail({
+      embed_urls: [
+        {
+          url: 'https://bandcamp.com/EmbeddedPlayer/album=12345/size=large/',
+          platform: 'bandcamp',
+        },
+      ],
+    });
+    expect(extractEmbedUrls(detail)).toEqual([
+      'https://bandcamp.com/EmbeddedPlayer/album=12345/size=large/',
+    ]);
+  });
+
+  it('skips Bandcamp share URLs (not embeddable as iframe)', () => {
+    const detail = stubDetail({
+      embed_urls: [
+        { url: 'https://alkerdeel.bandcamp.com/album/xyz', platform: 'bandcamp' },
+        { url: 'https://open.spotify.com/artist/abc', platform: 'spotify' },
+      ],
+    });
+    // The share URL fails `isEmbeddable`; the next embeddable entry wins.
+    expect(extractEmbedUrls(detail)).toEqual([
+      'https://open.spotify.com/artist/abc',
+    ]);
+  });
+
   it('returns empty array when no embeds exist', () => {
-    const detail = stubDetail();
-    expect(extractEmbedUrls(detail)).toEqual([]);
+    expect(extractEmbedUrls(stubDetail())).toEqual([]);
   });
 
   it('returns empty array when embed_urls is explicitly empty (no performer fallback)', () => {
-    const detail = stubDetail({
-      embed_urls: [],
-    });
-    expect(extractEmbedUrls(detail)).toEqual([]);
+    expect(extractEmbedUrls(stubDetail({ embed_urls: [] }))).toEqual([]);
   });
 });
 
@@ -155,8 +101,6 @@ describe('mergeEmbedsForSave', () => {
   const performer = { url: 'https://soundcloud.com/performer2', platform: 'soundcloud', context: 'performer_2' };
 
   it('returns empty when user deleted all visible embeds (no hidden re-addition)', () => {
-    // Regression: deleting the one displayed embed should not silently re-add
-    // hidden per-performer entries that surface on the next page load.
     const result = mergeEmbedsForSave(
       [],
       [headliner, support, performer],

@@ -31,6 +31,24 @@ describe('EmbedIframe', () => {
     expect(iframe?.getAttribute('src')).toContain('youtube.com/embed');
   });
 
+  it('renders a Bandcamp iframe when given an EmbeddedPlayer URL', () => {
+    const { container } = render(() => (
+      <EmbedIframe url="https://bandcamp.com/EmbeddedPlayer/album=12345/size=large/" />
+    ));
+    const iframe = container.querySelector('iframe');
+    expect(iframe).not.toBeNull();
+    expect(iframe?.getAttribute('src')).toContain('bandcamp.com/EmbeddedPlayer');
+    expect(iframe?.getAttribute('height')).toBe('470');
+  });
+
+  it('renders nothing for a Bandcamp share URL (requires EmbeddedPlayer form)', () => {
+    const { container } = render(() => (
+      <EmbedIframe url="https://alkerdeel.bandcamp.com/album/xyz" />
+    ));
+    expect(container.querySelector('iframe')).toBeNull();
+    expect(container.querySelector('.event-page-embed')).toBeNull();
+  });
+
   it('renders nothing for an unsupported URL', () => {
     const { container } = render(() => (
       <EmbedIframe url="https://example.com/not-an-embed" />

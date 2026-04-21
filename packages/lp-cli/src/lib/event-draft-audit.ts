@@ -9,11 +9,15 @@
  */
 
 import {
-  detectEmbedPlatform,
-  EMBED_PLATFORMS,
-  embedUrlShapeRemedy,
+  describeProviders,
+  describeProvidersSlashed,
+  detectEmbedProvider,
+  EMBED_PROVIDERS,
+  embedUrlShapeRemedyFor,
   isKnownEmbedLinkType,
-  validateEmbedUrlShape,
+  MUSIC_PROVIDER_IDS,
+  validateAsEntityLink,
+  validateAsEventEmbed,
   type EventDraftData,
   type EventEntityDraft,
   type KnownEmbedPlatform,
@@ -21,10 +25,18 @@ import {
 
 import { probeEmbedUrlLiveness } from "./embed-url-liveness";
 
-// Every `EmbedPlatform` is a music platform today — the enum exists purely to
-// constrain `embed_urls[].platform`. Derive the set instead of restating the
-// members so adding a fourth platform flows through automatically.
-const MUSIC_PLATFORMS = new Set(EMBED_PLATFORMS);
+const MUSIC_PROVIDERS_COMMA = describeProviders({
+  filter: (p) => p.category === "music",
+  conjunction: "or",
+});
+const MUSIC_PROVIDERS_SLASHED = describeProvidersSlashed(
+  (p) => p.category === "music",
+);
+const MUSIC_PROVIDERS_PRIORITY_ARROW = [...EMBED_PROVIDERS]
+  .filter((p) => p.category === "music")
+  .sort((a, b) => a.priorityInCategory - b.priorityInCategory)
+  .map((p) => p.displayName)
+  .join(" → ");
 
 export type AuditFinding = {
   field: string;
@@ -86,9 +98,11 @@ interface EmbedUrlTarget {
   readonly fieldPath: string;
   readonly url: string;
   readonly platform: KnownEmbedPlatform;
+  /** Where this URL lives — the registry validates each context differently. */
+  readonly context: "event_embed" | "entity_link";
 }
 
-/** Flatten every `(fieldPath, url, platform)` triple an audit might care
+/** Flatten every `(fieldPath, url, platform, context)` the audits care
  * about: top-level `embed_urls[]` + each entity link whose `type` is a
  * known platform. Entity links with an unknown `type` (`website`,
  * `tickets`, …) stay free-form and aren't enumerated here. */
@@ -99,6 +113,7 @@ function collectEmbedUrlTargets(data: EventDraftData): EmbedUrlTarget[] {
       fieldPath: `embed_urls[${index}].url`,
       url: embed.url,
       platform: embed.platform as KnownEmbedPlatform,
+      context: "event_embed",
     });
   }
   for (const [entityIdx, entity] of (data.entities ?? []).entries()) {
@@ -108,10 +123,21 @@ function collectEmbedUrlTargets(data: EventDraftData): EmbedUrlTarget[] {
         fieldPath: `entities[${entityIdx}].links[${linkIdx}].url`,
         url: link.url,
         platform: link.type.trim().toLowerCase() as KnownEmbedPlatform,
+        context: "entity_link",
       });
     }
   }
   return targets;
+}
+
+function validateForContext(
+  url: string,
+  platform: KnownEmbedPlatform,
+  context: "event_embed" | "entity_link",
+) {
+  return context === "event_embed"
+    ? validateAsEventEmbed(url, platform)
+    : validateAsEntityLink(url, platform);
 }
 
 /**
@@ -127,7 +153,9 @@ export async function auditEmbedUrlLiveness(data: EventDraftData): Promise<Liven
   const findings: AuditFinding[] = [];
   const warnings: AuditFinding[] = [];
   const probes = collectEmbedUrlTargets(data)
-    .filter(({ url, platform }) => validateEmbedUrlShape(url, platform).ok)
+    .filter(({ url, platform, context }) =>
+      validateForContext(url, platform, context).ok,
+    )
     .map(({ fieldPath, url, platform }) =>
       probeEmbedUrlLiveness(url, platform).then((verdict) => {
         if (verdict.ok) return;
@@ -721,8 +749,8 @@ function auditEntityPerformerRatio(data: EventDraftData): AuditFinding[] {
 
 function auditEmbedPresence(data: EventDraftData): AuditFinding[] {
   // Embeds are music-specific. Non-music events (markets, storytelling,
-  // drag workshops) should not be blocked on missing Spotify/SoundCloud/
-  // YouTube. Agent opts out by setting `is_music_event: false`.
+  // drag workshops) should not be blocked on missing music embeds. Agent
+  // opts out by setting `is_music_event: false`.
   if (!data.is_music_event) return [];
 
   const embeds = data.embed_urls ?? [];
@@ -730,8 +758,8 @@ function auditEmbedPresence(data: EventDraftData): AuditFinding[] {
     return [
       finding(
         "embed_urls",
-        "No Spotify / SoundCloud / YouTube embeds.",
-        "For any event with a musician on the bill, add exactly one headliner embed. Priority order: Spotify (default — artist page), then SoundCloud (DJ/club acts or when Spotify has nothing), then YouTube (last resort). Declare `is_music_event: false` for non-music events (talks, markets, screenings) to suppress this warning. See `localpulse drafts guide --section embeds`.",
+        `No ${MUSIC_PROVIDERS_SLASHED} embeds.`,
+        `For any event with a musician on the bill, add exactly one headliner embed. Priority order: ${MUSIC_PROVIDERS_PRIORITY_ARROW}. Declare \`is_music_event: false\` for non-music events (talks, markets, screenings) to suppress this warning. See \`localpulse drafts guide --section embeds\`.`,
       ),
     ];
   }
@@ -749,14 +777,14 @@ function auditEmbedPresence(data: EventDraftData): AuditFinding[] {
  */
 function auditEmbedUrlShapes(data: EventDraftData): AuditFinding[] {
   const findings: AuditFinding[] = [];
-  for (const { fieldPath, url, platform } of collectEmbedUrlTargets(data)) {
-    const result = validateEmbedUrlShape(url, platform);
+  for (const { fieldPath, url, platform, context } of collectEmbedUrlTargets(data)) {
+    const result = validateForContext(url, platform, context);
     if (result.ok) continue;
     findings.push(
       finding(
         fieldPath,
         `Invalid ${platform} URL: ${url}`,
-        embedUrlShapeRemedy(platform, result.reason),
+        embedUrlShapeRemedyFor(platform, result.reason, context),
       ),
     );
   }
@@ -901,8 +929,8 @@ function auditDescriptionParagraphSemanticOverlap(data: EventDraftData): AuditFi
 
 function entityHasMusicPlatformLink(entity: EventEntityDraft): boolean {
   for (const link of entity.links ?? []) {
-    const platform = detectEmbedPlatform(link.url);
-    if (platform && MUSIC_PLATFORMS.has(platform)) return true;
+    const provider = detectEmbedProvider(link.url);
+    if (provider && MUSIC_PROVIDER_IDS.has(provider.id)) return true;
   }
   return false;
 }
@@ -921,7 +949,7 @@ function auditPerformersWithoutEntities(data: EventDraftData): AuditFinding[] {
     finding(
       "entities",
       `Draft has ${performers.length} performer${performers.length === 1 ? "" : "s"} and zero entities — the People & Places section will render empty.`,
-      `Promote at least "${headliner}" to an entity with a canonical link (Spotify → SoundCloud → YouTube for musicians; Instagram / official site otherwise). \`performers\` is a roster, \`entities\` is the discoverable, linkable surface. See \`localpulse drafts guide --section entities\`.`,
+      `Promote at least "${headliner}" to an entity with a canonical link (${MUSIC_PROVIDERS_PRIORITY_ARROW} for musicians; Instagram / official site otherwise). \`performers\` is a roster, \`entities\` is the discoverable, linkable surface. See \`localpulse drafts guide --section entities\`.`,
     ),
   ];
 }
@@ -932,9 +960,9 @@ function auditEntityMusicLinkCoverage(data: EventDraftData): AuditFinding[] {
   if (entities.length === 0) return [];
   // Use the event-level embed as the signal that this is a music event.
   // If the event has a music-platform embed, each entity **on the bill**
-  // should carry one of spotify/soundcloud/youtube in their links.
+  // should carry a music-platform link.
   const embeds = data.embed_urls ?? [];
-  const eventIsMusical = embeds.some((embed) => MUSIC_PLATFORMS.has(embed.platform));
+  const eventIsMusical = embeds.some((embed) => MUSIC_PROVIDER_IDS.has(embed.platform));
   if (!eventIsMusical) return [];
   // Scope to "bill" entities only — structurally identified as entities whose
   // `name` also appears in `performers[]`. Entities are free-form (may be
@@ -966,9 +994,9 @@ function auditEntityMusicLinkCoverage(data: EventDraftData): AuditFinding[] {
       finding(
         `entities[${index}].links`,
         hasAnyLink
-          ? `entities[${index}] ('${entity.name}') has links but none point to Spotify, SoundCloud, or YouTube.`
-          : `entities[${index}] ('${entity.name}') is on the bill but has no links — musicians need a Spotify, SoundCloud, or YouTube link.`,
-        `Add a music-platform link for ${entity.name}. Priority: Spotify artist page, then SoundCloud, then YouTube. Event pages render a weaker card when a musician-entity has no music link. See \`localpulse drafts guide --section embeds\`.`,
+          ? `entities[${index}] ('${entity.name}') has links but none point to ${MUSIC_PROVIDERS_COMMA}.`
+          : `entities[${index}] ('${entity.name}') is on the bill but has no links — musicians need a ${MUSIC_PROVIDERS_COMMA} link.`,
+        `Add a music-platform link for ${entity.name}. Priority: ${MUSIC_PROVIDERS_PRIORITY_ARROW}. Event pages render a weaker card when a musician-entity has no music link. See \`localpulse drafts guide --section embeds\`.`,
       ),
     );
   }

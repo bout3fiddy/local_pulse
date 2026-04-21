@@ -59,7 +59,7 @@ export const AUDIT_JSON_NOTE =
 
 export const PUBLISH_QUALITY_TIPS: string[] = [
   "Include every named performer as an entity with description, event_role, and at least one canonical link in links[] ({type, url}). A performers-only roster leaves People & Places empty.",
-  "For music events, add one headliner embed_urls entry — Spotify first, then SoundCloud, then YouTube. Same priority applies to each musician-entity's links[].",
+  "For music events, add one headliner embed_urls entry — Bandcamp first, then Spotify, then SoundCloud, then YouTube. Bandcamp requires the Share / Embed URL (bandcamp.com/EmbeddedPlayer/...); share URLs are rejected. Same priority applies to each musician-entity's links[] (entity links accept canonical share URLs).",
   "Add venue_city — events without a city cannot be routed or discovered.",
   "Include pricing info — users expect to know the cost. Set {free: true} or {amount: 25, currency: 'EUR'}.",
   "Add at least one tag for discoverability.",

@@ -15,7 +15,8 @@
  * Ported from `packages/lp-cli/src/lib/event-draft-data.ts`.
  */
 import type { EventDraftData } from "./event-draft-data";
-import { EMBED_PLATFORMS, MAX_ENTITY_LINKS, MAX_ENTITY_LINK_TYPE_LENGTH, MAX_ENTITY_LINK_URL_LENGTH } from "./event-draft-data";
+import { MAX_ENTITY_LINKS, MAX_ENTITY_LINK_TYPE_LENGTH, MAX_ENTITY_LINK_URL_LENGTH } from "./event-draft-data";
+import { EMBED_PLATFORMS, describeProviders } from "../embeds/registry";
 
 const KNOWN_ROOT_FIELDS = new Set([
   "title",
@@ -43,6 +44,7 @@ const KNOWN_ENTITY_FIELDS = new Set(["name", "entity_type", "description", "even
 const ACCEPTED_ENTITY_FIELDS_STR = [...KNOWN_ENTITY_FIELDS].join(", ");
 
 const EMBED_PLATFORM_SET: Set<string> = new Set<string>(EMBED_PLATFORMS);
+const EMBED_PLATFORM_LIST_STR = describeProviders({ conjunction: "or" }).toLowerCase();
 
 export type ValidationFinding = { field: string; message: string };
 
@@ -270,7 +272,7 @@ export function validateEventDraftData(value: unknown): ValidationResult {
         if (typeof platformValue !== "string" || !EMBED_PLATFORM_SET.has(platformValue)) {
           findings.push({
             field: `embed_urls[${index}].platform`,
-            message: "platform must be one of spotify, soundcloud, youtube",
+            message: `platform must be one of ${EMBED_PLATFORM_LIST_STR}`,
           });
         }
       }

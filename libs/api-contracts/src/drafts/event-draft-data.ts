@@ -12,11 +12,13 @@
 import { z } from "zod";
 
 import {
-  embedUrlShapeRemedy,
+  EMBED_PLATFORMS,
+  embedUrlShapeRemedyFor,
   isKnownEmbedLinkType,
-  validateEmbedUrlShape,
+  validateAsEntityLink,
+  validateAsEventEmbed,
   type KnownEmbedPlatform,
-} from "./embed-url-shapes";
+} from "../embeds/registry";
 
 // --- Limits -----------------------------------------------------------------
 export const MAX_TITLE_LENGTH = 200;
@@ -41,9 +43,6 @@ export const MAX_ENTITY_LINKS = 10;
 export const MAX_ENTITY_LINK_TYPE_LENGTH = 64;
 export const MAX_ENTITY_LINK_URL_LENGTH = 2000;
 export const MAX_TAGS = 128; // raw input cap; normalizer caps the output
-export const EMBED_PLATFORMS = ["spotify", "soundcloud", "youtube"] as const;
-
-export type EmbedPlatform = (typeof EMBED_PLATFORMS)[number];
 
 // --- DateRange --------------------------------------------------------------
 // NOTE: Accepts any ISO-8601 datetime (with or without offset) so historical
@@ -116,12 +115,16 @@ export const EmbedUrlSchema = z
     // post-parse, so a trimmable URL should not be rejected at the schema
     // boundary. Invalid-shape errors still fire for genuine mismatches
     // (wrong host, bad ID length, `/search/` URL).
-    const result = validateEmbedUrlShape(value.url.trim(), value.platform as KnownEmbedPlatform);
+    //
+    // Event-level embeds use the stricter `validateAsEventEmbed` so Bandcamp
+    // share URLs fail here with a distinct `share_url_not_embeddable` reason;
+    // entity-link URLs keep the permissive canonical validator below.
+    const result = validateAsEventEmbed(value.url.trim(), value.platform);
     if (!result.ok) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["url"],
-        message: embedUrlShapeRemedy(value.platform as KnownEmbedPlatform, result.reason),
+        message: embedUrlShapeRemedyFor(value.platform, result.reason, "event_embed"),
         params: { shape_failure: result.reason },
       });
     }
@@ -148,12 +151,14 @@ export const EntityLinkSchema = z
     if (!isKnownEmbedLinkType(value.type)) return;
     const platform = value.type.trim().toLowerCase() as KnownEmbedPlatform;
     // Trim before shape-checking — see EmbedUrlSchema comment.
-    const result = validateEmbedUrlShape(value.url.trim(), platform);
+    // Entity links use the canonical shape (share URLs OK) — Bandcamp's
+    // `artist.bandcamp.com/album/slug` form is fine here.
+    const result = validateAsEntityLink(value.url.trim(), platform);
     if (!result.ok) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["url"],
-        message: embedUrlShapeRemedy(platform, result.reason),
+        message: embedUrlShapeRemedyFor(platform, result.reason, "entity_link"),
         params: { shape_failure: result.reason },
       });
     }
@@ -316,20 +321,4 @@ export function emptyEventDraftData(): EventDraftData {
     is_postponed: false,
     is_music_event: true,
   };
-}
-
-/** Detect embed platform from a URL — parity with the frontend helper. */
-export function detectEmbedPlatform(url: string): EmbedPlatform | null {
-  const trimmed = url.trim().toLowerCase();
-  if (!trimmed) return null;
-  if (trimmed.includes("open.spotify.com") || trimmed.includes("spotify.com")) return "spotify";
-  if (trimmed.includes("soundcloud.com")) return "soundcloud";
-  if (
-    trimmed.includes("youtube.com") ||
-    trimmed.includes("youtu.be") ||
-    trimmed.includes("music.youtube.com")
-  ) {
-    return "youtube";
-  }
-  return null;
 }

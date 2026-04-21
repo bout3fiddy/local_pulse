@@ -1,5 +1,11 @@
 import { Show, createSignal } from "solid-js";
+
+import { describeProviders } from "@/lib/embeds";
+
 import EmbedIframe from "./EmbedIframe";
+
+const SUPPORTED_PROVIDERS_LIST = describeProviders();
+const PLACEHOLDER_TEXT = `Paste ${SUPPORTED_PROVIDERS_LIST} URL...`;
 
 /**
  * Embed wrapper with Change / Remove controls — reused by the live event page
@@ -65,7 +71,7 @@ export default function EditableEmbed(props: {
           <div>
             <input
               type="text"
-              placeholder="Paste Spotify, SoundCloud, or YouTube URL..."
+              placeholder={PLACEHOLDER_TEXT}
               value={inputValue()}
               onInput={(e) => {
                 setInputValue(e.currentTarget.value);
