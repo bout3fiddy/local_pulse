@@ -280,8 +280,9 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
   const checkLinks = hasOption(parsed, "check-links");
   const livenessAudit = checkLinks
     ? await auditEmbedUrlLiveness(eventData)
-    : { pass: true, findings: [] as AuditFinding[] };
+    : { pass: true, findings: [] as AuditFinding[], warnings: [] as AuditFinding[] };
   const allFindings = [...baseAudit.findings, ...livenessAudit.findings];
+  const linkWarnings = livenessAudit.warnings ?? [];
   const pass = baseAudit.pass && livenessAudit.pass;
   const card = buildSummaryCard(eventData, allFindings);
 
@@ -293,6 +294,7 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
         file: path,
         audit_pass: pass,
         findings: allFindings,
+        link_check_warnings: linkWarnings,
         link_check_ran: checkLinks,
         summary: card,
       })}\n`,
@@ -303,6 +305,10 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
   stdout.write(`Lint: ${path}\n`);
   stdout.write(`Schema: valid\n`);
   stdout.write(formatSummaryCard(card));
+  if (linkWarnings.length > 0) {
+    stdout.write(`Link check warnings (non-blocking):\n`);
+    stdout.write(formatAuditFindings(linkWarnings));
+  }
   if (allFindings.length === 0) {
     stdout.write(`Audit: clean${checkLinks ? " (link check passed)" : ""}\n`);
     return;

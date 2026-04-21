@@ -101,13 +101,33 @@ export async function resolveVenueCity(
     }
     return { resolvedCity: city, placeId, confidence: "high" };
   } catch (err) {
-    // Swallow API errors — better to publish with the agent's city than
-    // to wedge on a transient Google outage. The caller logs.
-    if (err instanceof GooglePlacesAPIError) {
+    // Swallow errors — better to publish with the agent's city than to
+    // wedge on a transient Google outage or upstream network failure.
+    // `safeFetch` can throw timeout/abort/URL-validation errors in
+    // addition to `GooglePlacesAPIError`; all of them are transient
+    // from the venue resolver's perspective.
+    if (
+      err instanceof GooglePlacesAPIError
+      || isTransientFetchError(err)
+    ) {
       return { resolvedCity: null, placeId: null, confidence: "none" };
     }
     throw err;
   }
+}
+
+/** Network, timeout, abort, or URL-safety failure from `safeFetch`. The
+ * Google Places clients do not wrap these, so the resolver has to match
+ * them by duck-typing: AbortError on timeout, TypeError / generic Error
+ * with `ECONN*` / `ENOTFOUND` / `UND_ERR_*` on connectivity, and any
+ * Error whose message mentions the URL-validation guard. */
+function isTransientFetchError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  if (err.name === "AbortError") return true;
+  const message = err.message;
+  if (/ECONN|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|UND_ERR_|fetch failed/i.test(message)) return true;
+  if (/URL (is not allowed|validation|safety)/i.test(message)) return true;
+  return false;
 }
 
 /**

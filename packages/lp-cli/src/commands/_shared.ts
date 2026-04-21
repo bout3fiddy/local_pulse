@@ -19,6 +19,7 @@ import {
   patchDraftEventData,
   uploadDraftMedia,
 } from "../lib/upload-client";
+import { fetchDraft } from "../lib/cli-read-client";
 import { checkVenueWithPlaces } from "../lib/venue-check";
 import type { ResolvedEnv } from "../lib/config";
 
@@ -296,10 +297,17 @@ export async function runCreateAndUpload(
   // Liveness check is network-bound and only meaningful before a commit;
   // run it on the publish path (auditBlocks=true) but skip for `drafts
   // create` where the user is iterating and may not have final URLs yet.
-  const livenessFindings = opts.auditBlocks
-    ? (await auditEmbedUrlLiveness(eventData)).findings
-    : [];
-  const allFindings = [...audit.findings, ...venueFindings, ...livenessFindings];
+  // `findings` = real not_found results (should block); `warnings` =
+  // transient network failures (DNS/timeout) that we surface but never
+  // let block a valid publish.
+  const liveness = opts.auditBlocks
+    ? await auditEmbedUrlLiveness(eventData)
+    : { findings: [] as AuditFinding[], warnings: [] as AuditFinding[] };
+  const allFindings = [...audit.findings, ...venueFindings, ...liveness.findings];
+  if (liveness.warnings.length > 0 && !jsonOutput) {
+    process.stderr.write("Link check warnings (non-blocking):\n");
+    process.stderr.write(formatAuditFindings(liveness.warnings));
+  }
   const { blocking, dismissed } = partitionDismissible(allFindings, dismissals);
   if (reportFindings(blocking, dismissed, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
     return null;
@@ -321,11 +329,32 @@ export async function runCreateAndUpload(
     process.stderr.write(`Draft created: ${draft.id}\n`);
   }
 
+  // On collision the existing draft *usually* already has its media
+  // attached — but an interrupted previous run can leave the draft in
+  // `uploading` with no `primary_media_url`. Skipping upload for those
+  // would publish with missing media. Probe the draft before deciding.
+  let skipMediaUpload = draft.collision === "existing";
+  if (skipMediaUpload) {
+    try {
+      const existing = await fetchDraft(apiUrl, token, draft.id);
+      if (!existing.primary_media_url) {
+        skipMediaUpload = false;
+        process.stderr.write("Existing draft has no primary media; re-uploading.\n");
+      }
+    } catch (err) {
+      // Couldn't read back the draft — err on the side of re-uploading
+      // rather than publishing into a missing-media failure.
+      skipMediaUpload = false;
+      const detail = err instanceof Error ? err.message : String(err);
+      process.stderr.write(`Could not verify existing draft media (${detail}); re-uploading.\n`);
+    }
+  }
+
   try {
-    // On collision the existing draft already has its media attached;
-    // skip re-uploading. We still PATCH event_data below so the caller's
+    // On true collision (existing draft already has media), skip
+    // re-uploading. We still PATCH event_data below so the caller's
     // JSON wins over any stale fields on the existing row.
-    const allMedia = draft.collision === "existing" ? [] : [primaryMedia, ...extraMedia];
+    const allMedia = skipMediaUpload ? [] : [primaryMedia, ...extraMedia];
     for (const [index, mediaPath] of allMedia.entries()) {
       process.stderr.write(`Uploading media ${index + 1}/${allMedia.length}: ${mediaPath}\n`);
       await uploadDraftMedia(apiUrl, token, draft.id, mediaPath, {

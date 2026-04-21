@@ -1,6 +1,10 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
-import { auditEventDraftData, countTerminalPunctuation } from "./event-draft-audit";
+import {
+  auditEmbedUrlLiveness,
+  auditEventDraftData,
+  countTerminalPunctuation,
+} from "./event-draft-audit";
 import type { EventDraftData } from "@localpulse/api-contracts";
 
 const FULL_PAYLOAD: EventDraftData = {
@@ -1288,5 +1292,40 @@ describe("auditEventDraftData", () => {
           /none point to Spotify/.test(f.message),
       ),
     ).toBe(false);
+  });
+});
+
+describe("auditEmbedUrlLiveness / blocking vs warnings", () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const withOneEmbed: EventDraftData = {
+    ...FULL_PAYLOAD,
+    embed_urls: [
+      { url: "https://open.spotify.com/artist/0wbV1wgB1IpDFvPI8jUyak", platform: "spotify" },
+    ],
+    entities: [],
+  };
+
+  it("classifies 'not_found' probes as blocking findings", async () => {
+    globalThis.fetch = (async () => new Response("Not Found", { status: 404 })) as typeof fetch;
+    const result = await auditEmbedUrlLiveness(withOneEmbed);
+    expect(result.findings.length).toBe(1);
+    expect(result.warnings.length).toBe(0);
+    expect(result.pass).toBe(false);
+  });
+
+  it("classifies transient network failures as warnings (never blocking)", async () => {
+    globalThis.fetch = (async () => {
+      throw new Error("connect ECONNREFUSED 127.0.0.1:443");
+    }) as typeof fetch;
+    const result = await auditEmbedUrlLiveness(withOneEmbed);
+    // `pass` tracks *blocking* findings; a DNS hiccup must not flip it.
+    expect(result.findings.length).toBe(0);
+    expect(result.warnings.length).toBe(1);
+    expect(result.pass).toBe(true);
   });
 });

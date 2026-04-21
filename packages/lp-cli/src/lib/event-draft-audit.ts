@@ -37,6 +37,14 @@ export type AuditResult = {
   findings: AuditFinding[];
 };
 
+/** Extended audit result that distinguishes blocking findings from
+ * non-blocking network warnings. `auditEmbedUrlLiveness` returns this
+ * shape so callers can merge `findings` into the blocking set while
+ * surfacing `warnings` without wedging publish on a DNS hiccup. */
+export type LivenessAuditResult = AuditResult & {
+  warnings: AuditFinding[];
+};
+
 const PLACEHOLDER_PATTERNS = /^(test|tbd|untitled|placeholder|todo|xxx|asdf|temp)$/i;
 
 export function finding(field: string, message: string, action: string): AuditFinding {
@@ -115,8 +123,9 @@ function collectEmbedUrlTargets(data: EventDraftData): EmbedUrlTarget[] {
  * that already failed shape validation — those were flagged by
  * {@link auditEmbedUrlShapes} and probing them adds no signal.
  */
-export async function auditEmbedUrlLiveness(data: EventDraftData): Promise<AuditResult> {
+export async function auditEmbedUrlLiveness(data: EventDraftData): Promise<LivenessAuditResult> {
   const findings: AuditFinding[] = [];
+  const warnings: AuditFinding[] = [];
   const probes = collectEmbedUrlTargets(data)
     .filter(({ url, platform }) => validateEmbedUrlShape(url, platform).ok)
     .map(({ fieldPath, url, platform }) =>
@@ -132,9 +141,11 @@ export async function auditEmbedUrlLiveness(data: EventDraftData): Promise<Audit
           );
           return;
         }
-        // Network failure — warn but don't block. Agents running offline
-        // shouldn't be blocked; misconfigured DNS shouldn't wedge publish.
-        findings.push(
+        // Network failure — warn but never block. Agents running offline
+        // and misconfigured DNS hit this path; merging them into blocking
+        // wedges valid publishes on transient conditions. Callers surface
+        // warnings separately.
+        warnings.push(
           finding(
             fieldPath,
             `${platform} liveness check couldn't complete for ${url}`,
@@ -145,7 +156,7 @@ export async function auditEmbedUrlLiveness(data: EventDraftData): Promise<Audit
     );
 
   await Promise.all(probes);
-  return { pass: findings.length === 0, findings };
+  return { pass: findings.length === 0, findings, warnings };
 }
 
 // ---------------------------------------------------------------------------

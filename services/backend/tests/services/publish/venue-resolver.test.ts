@@ -152,3 +152,44 @@ describe("resolveVenueCity / no API key", () => {
     resetSettingsForTesting();
   });
 });
+
+describe("resolveVenueCity / transient fetch failures", () => {
+  test("swallows AbortError timeouts from safeFetch", async () => {
+    const abortErr = new Error("The operation was aborted");
+    abortErr.name = "AbortError";
+    const result = await resolveVenueCity(
+      { venueName: "EKKO" },
+      {
+        fetchAutocomplete: async () => {
+          throw abortErr;
+        },
+      },
+    );
+    expect(result).toEqual({ resolvedCity: null, placeId: null, confidence: "none" });
+  });
+
+  test("swallows ECONNREFUSED / fetch-failed style errors", async () => {
+    const result = await resolveVenueCity(
+      { venueName: "EKKO" },
+      {
+        fetchAutocomplete: async () => {
+          throw new Error("fetch failed: connect ECONNREFUSED 127.0.0.1:443");
+        },
+      },
+    );
+    expect(result).toEqual({ resolvedCity: null, placeId: null, confidence: "none" });
+  });
+
+  test("rethrows programmer errors (non-transport)", async () => {
+    await expect(
+      resolveVenueCity(
+        { venueName: "EKKO" },
+        {
+          fetchAutocomplete: async () => {
+            throw new TypeError("cannot read property 'id' of undefined");
+          },
+        },
+      ),
+    ).rejects.toBeInstanceOf(TypeError);
+  });
+});
