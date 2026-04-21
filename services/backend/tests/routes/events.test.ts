@@ -309,6 +309,35 @@ describe("GET /api/events", () => {
     expect(res.status).toBe(200);
   });
 
+  // Regression: `?query=a` used to reach `searchEvents` and trigger the
+  // hybrid search path (embedding work) even though POST
+  // /api/events/search rejects / coerces any query below
+  // SEARCH_QUERY_MIN_LENGTH. GET now mirrors that normalization — short
+  // queries drop to undefined and the endpoint lists events instead.
+  test("drops sub-min-length query before calling searchEvents", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request("/api/events?query=a");
+    expect(res.status).toBe(200);
+    expect(captured!.query).toBeUndefined();
+  });
+
+  test("forwards query at or above min length to searchEvents", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request("/api/events?query=ja");
+    expect(res.status).toBe(200);
+    expect(captured!.query).toBe("ja");
+  });
+
   test("forwards city param to searchEvents", async () => {
     let captured: Record<string, unknown> | null = null;
     searchEventsMock.mockImplementation(async (args: unknown) => {

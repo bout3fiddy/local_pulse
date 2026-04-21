@@ -263,6 +263,12 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
       const limit = clampListLimit(q.limit);
       const offset = clampOffset(q.offset);
       const windowStart = parseWindowStart(q.window_start);
+      // Drop sub-min-length queries before hitting the hybrid search
+      // path — matches the POST /api/events/search body normalization
+      // so `?query=a` lists events instead of running embedding work.
+      const rawQuery = q.query?.trim() ?? "";
+      const query =
+        rawQuery.length >= SEARCH_QUERY_MIN_LENGTH ? rawQuery : undefined;
 
       const sql = getPool();
       // Fetch limit + 1 to detect pagination.
@@ -270,7 +276,7 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
         sql,
         limit: limit + 1,
         offset,
-        query: q.query?.trim() || undefined,
+        query,
         time_intent: q.time_intent ?? null,
         city: q.city ?? null,
         event_type: q.event_type ?? null,
