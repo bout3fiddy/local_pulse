@@ -40,6 +40,7 @@ export * from "./entities/entity";
 
 // Media
 export * from "./media/poster-media";
+export * from "./media/upload-policy";
 
 // Likes
 export * from "./likes/like";
