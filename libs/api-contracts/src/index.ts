@@ -14,6 +14,10 @@ export * from "./shared/pagination";
 export * from "./shared/pricing";
 export * from "./shared/tags";
 
+// Search registries (TIME_INTENTS + cross-surface limits/cache constants)
+export * from "./search/intents";
+export * from "./search/limits";
+
 // Slug + URL grammar
 export * from "./slugs";
 

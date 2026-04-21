@@ -197,7 +197,13 @@ function Landing() {
     const city = urlParams.get('city');
 
     if (q) search.handleSearchInput(q);
-    if (time === 'today' || time === 'weekend') search.handleSearchTimeIntentChange(time);
+    // WP-06: the public search surface exposes `upcoming` alongside
+    // `today` / `weekend`. A visible chip UI for `upcoming` is a separate
+    // product decision; the URL handler here accepts the full public set
+    // so a shared link already works.
+    if (time === 'today' || time === 'weekend' || time === 'upcoming') {
+      search.handleSearchTimeIntentChange(time);
+    }
     if (city) search.handleSearchCityChange(city);
     // Restore non-auth tabs once baselineEvents has loaded so we can validate the
     // requested tab against real event_type values. The likes tab is deferred to

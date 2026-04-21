@@ -9,13 +9,17 @@
  */
 import { z } from "zod";
 
+import { MCP_TIME_INTENTS } from "../search/intents";
+
 // `strict()` enforces no extra keys; the backend trims whitespace on
 // receipt.
 
-// MCP uses the narrower pair (today|weekend) — see errors.ts note.
-// Exported so wire-contract docs (skill bodies, server card) render from
-// the same source the schema is built from.
-export const SEARCH_TIME_INTENT_VALUES = ["today", "weekend"] as const;
+// MCP uses the narrower pair (today|weekend) — see errors.ts note. The
+// `SEARCH_TIME_INTENT_VALUES` export is kept as a stable name for wire-
+// contract docs (skill bodies, server card); it now derives from the
+// `TIME_INTENTS` registry in `search/intents.ts` so adding/removing an
+// intent in the registry drives this export too.
+export const SEARCH_TIME_INTENT_VALUES = MCP_TIME_INTENTS;
 export const SEARCH_LIMIT = { MIN: 1, MAX: 25, DEFAULT: 10 } as const;
 export const SEARCH_CURSOR = { MIN: 0, MAX: 200, DEFAULT: 0 } as const;
 

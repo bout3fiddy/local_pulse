@@ -3,16 +3,20 @@
  * cursor pagination. Extracted from `events.ts` to keep per-module LOC
  * under the repo's 500-line guardrail.
  *
- * The compact card shape has two pragmatic notes:
+ * The compact card mirrors `CliSearchCardSchema` in `@localpulse/api-contracts`.
+ * `genres` maps from `tags` (the closest compatible source on `EventSummary`);
+ * the historical `location` field was dropped in WP-06 because the backend
+ * only ever emitted `null` (EventSummary has no raw venue address).
  *
- *   - `location` — EventSummary doesn't surface the raw `venue_address`
- *     from search_blob; emit null.
- *   - `genres`  — `tags` is the closest compatible source, so we map
- *     tags → genres. CLI consumer's `SearchEventCard.genres` is
- *     `string[] | null`, so callers can't distinguish the two origins.
+ * `CLI_TIME_INTENTS` / `CliTimeIntent` are re-exports from the contracts
+ * `TIME_INTENTS` registry; do not re-declare them here.
  */
 
-import type { EventSummary } from "@localpulse/api-contracts";
+import {
+  CLI_TIME_INTENTS,
+  type CliTimeIntent,
+  type EventSummary,
+} from "@localpulse/api-contracts";
 
 import { getSettings } from "../../config/env";
 import { getPool } from "../../db/pool";
@@ -41,8 +45,8 @@ const CLI_QUERY_MAX_LENGTH = 200;
 const CLI_CITY_MAX_LENGTH = 120;
 const CLI_TIMEZONE_MAX_LENGTH = 64;
 
-export const CLI_TIME_INTENTS = ["today", "weekend", "upcoming"] as const;
-export type CliTimeIntent = (typeof CLI_TIME_INTENTS)[number];
+export { CLI_TIME_INTENTS };
+export type { CliTimeIntent };
 
 // ---------------------------------------------------------------------------
 // Query-string parsing
@@ -180,7 +184,6 @@ export interface CompactEventCard {
   poster_id: string;
   title: string | null;
   event_datetime: string | null;
-  location: string | null;
   venue_name: string | null;
   venue_city: string | null;
   genres: string[] | null;
@@ -210,7 +213,6 @@ export function compactEventCard(
     poster_id: summary.poster_id,
     title: summary.title ?? null,
     event_datetime: summary.event_datetime ?? null,
-    location: null,
     venue_name: summary.venue_name ?? null,
     venue_city: summary.venue_city ?? null,
     genres: summary.tags ?? null,

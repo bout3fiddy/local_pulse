@@ -10,24 +10,25 @@ that must follow.
 
 ---
 
-## DRIFT #1 — `EventsQuery` pagination mode
+## DRIFT #1 — `EventsQuery` pagination mode [RESOLVED, WP-06]
 
-**Symptom.** Backend (`event_query_repository.py`) uses opaque
+**Symptom.** Backend (`event_query_repository.py`) used opaque
 cursor-based pagination (`cursor` + `has_more` / `next_cursor`). The
-existing frontend `EventsQuery` type declares `offset`. The CLI read
-surface (`cli_read_routes.py`) also uses cursor (integer) pagination.
+existing frontend `EventsQuery` type declared `offset`. The CLI read
+surface also used cursor (integer) pagination.
 
-**Resolution.** Cursor-based is the source of truth.
+**Resolution.** Cursor-only on the public read surface.
 `EventsQuerySchema` in `src/events/query.ts` exposes `cursor: CursorSchema`
-and no `offset`. WP-05 migrates the frontend call sites
-(`services/public-runtime/src/lib/api/events.ts`,
-`src/pages/landing/useLandingSearch.ts`) from offset arithmetic to cursor
-passthrough.
+and **no** `offset`. WP-06 removed the backend `offset` handler path on
+`GET /api/events` — malformed/unknown `offset` now returns 422. Frontend
+callers were already cursor-clean; no frontend code references offset on
+the events list endpoint.
 
 **Why.** The backend cannot cheaply translate offset → cursor without
-re-running the query plan, and the offset path currently only works
-because the frontend list endpoints cap at 100 events. Switching the
-contract now prevents the port from carrying a known-broken shape.
+re-running the query plan. Carrying both modes forced every
+strictly-validating endpoint to keep an `offset` key as accepted-but-unused,
+which turned 422 rejections into silent defaults. Dropping `offset`
+entirely closes the drift.
 
 ---
 
@@ -96,6 +97,38 @@ some call sites guarded against `undefined`.
 **Why.** Frontend defensive guards mask backend regressions. With the
 field required, a missing `likes_count` becomes a loud Zod parse failure
 instead of a silent `0` on the profile page.
+
+---
+
+---
+
+## DECISION — cursor wire type split [WP-06]
+
+**Context.** Each read surface wants a pagination cursor, but the
+three surfaces disagree on the wire type:
+
+- REST (`GET /api/events`, `POST /api/events/search`) — opaque
+  `CursorSchema` (base64url string, 1–2048 chars).
+- CLI (`GET /api/cli/events/search`) — same opaque string in schema;
+  currently the backend still passes a bounded non-negative int through
+  the route parsing because the legacy behavior exposed windowed
+  pagination. Contract keeps string cursors; historical int cursors
+  stay inside `routes/cli/events-search.ts` as implementation detail.
+- MCP (`localpulse.search.events`) — bounded int `0..200`.
+
+**Decision.** Keep the surface-specific cursor wire types. REST and CLI
+use the opaque `CursorSchema` (base64url string); MCP keeps its
+bounded int. Each surface's schema encodes the format it accepts;
+there is no implicit conversion at the boundary.
+
+**Why.** MCP wire schemas are pinned independently of the rest of the
+system — agents that hard-code the current dotted tool names also
+hard-code the integer cursor contract. Rewriting the MCP cursor as
+base64url would break those agents for no gain; the int cursor keeps
+the MCP side cheap to document and validate in JSON Schema form.
+Conversely, the opaque REST cursor hides whatever the backend
+happens to use (currently offset, tomorrow perhaps a keyset
+checkpoint) so REST can evolve without a wire break.
 
 ---
 

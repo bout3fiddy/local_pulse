@@ -1,16 +1,23 @@
 /**
  * CLI search — `GET /api/cli/events/search` + `POST /api/cli/events/search`.
  *
- * Uses the DRIFT #4 union `'today' | 'weekend' | 'upcoming'` (CLI superset).
+ * `time_intent` is sourced from `TIME_INTENTS` in `search/intents.ts`; the
+ * CLI surface is the public superset (`today | weekend | upcoming`).
+ *
+ * `location` is intentionally absent from `CliSearchCardSchema` — the
+ * backend cannot populate it without reworking `search_blob` (it only
+ * stores `venue_name` / `venue_city`) and prior to WP-06 the field was
+ * always emitted as `null`. The CLI command dropped its fallback branch
+ * in the same WP.
  */
 import { z } from "zod";
 
-import { TIME_INTENT_VALUES } from "../events/query";
+import { CliTimeIntentSchema } from "../search/intents";
 
 export const CliSearchRequestSchema = z
   .object({
     query: z.string().min(1).max(200),
-    time_intent: z.enum(TIME_INTENT_VALUES).optional(),
+    time_intent: CliTimeIntentSchema.optional(),
     city: z.string().min(1).max(120).optional(),
     timezone: z.string().max(64).optional(),
     limit: z.number().int().min(1).max(25).default(10),
@@ -33,7 +40,6 @@ export const CliSearchCardSchema = z.object({
   poster_id: z.string(),
   title: z.string().nullable(),
   event_datetime: z.string().nullable(),
-  location: z.string().nullable(),
   venue_name: z.string().nullable(),
   venue_city: z.string().nullable(),
   genres: z.array(z.string()).nullable(),

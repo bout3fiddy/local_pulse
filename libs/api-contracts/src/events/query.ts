@@ -1,29 +1,45 @@
 /**
  * `GET /api/events` query-parameter schema.
  *
- * DRIFT #1 resolution: cursor-based pagination is the source of truth.
- * The frontend currently sends `offset` — WP-05 handles that call-site
- * migration.
+ * DRIFT #1 (WP-06): cursor-based pagination is the ONLY pagination mode on
+ * this endpoint. `offset` was removed from both the contract and the
+ * backend handler — there is no compatibility path.
  *
- * DRIFT #4 resolution: `time_intent` uses the CLI superset (`upcoming`
- * included). Frontend adopts the wider enum.
+ * DRIFT #4 (WP-06): `time_intent` on this endpoint uses the public superset
+ * (`today | weekend | upcoming`) and derives the tuple from the
+ * `TIME_INTENTS` registry in `search/intents.ts`. Backwards-compatibility
+ * alias `TIME_INTENT_VALUES` continues to point at the public set.
  */
 import { z } from "zod";
 
+import {
+  PUBLIC_TIME_INTENTS,
+  PublicTimeIntentSchema,
+  type PublicTimeIntent,
+} from "../search/intents";
+import {
+  SEARCH_LIMIT_MAX,
+  SEARCH_QUERY_MAX_LENGTH,
+} from "../search/limits";
 import { CursorSchema } from "../shared/pagination";
 
-export const TIME_INTENT_VALUES = ["today", "weekend", "upcoming"] as const;
-export type TimeIntent = (typeof TIME_INTENT_VALUES)[number];
+/**
+ * @deprecated Prefer `PUBLIC_TIME_INTENTS` from `../search/intents`.
+ * Kept as a name alias so older imports continue to resolve; the value is
+ * identical to `PUBLIC_TIME_INTENTS`.
+ */
+export const TIME_INTENT_VALUES = PUBLIC_TIME_INTENTS;
+export type TimeIntent = PublicTimeIntent;
 
 export const EventsQuerySchema = z.object({
   city: z.string().min(1).max(120).optional(),
   event_type: z.string().max(64).optional(),
   genre: z.string().max(64).optional(),
   venue: z.string().max(200).optional(),
-  query: z.string().max(200).optional(),
-  time_intent: z.enum(TIME_INTENT_VALUES).optional(),
+  query: z.string().max(SEARCH_QUERY_MAX_LENGTH).optional(),
+  time_intent: PublicTimeIntentSchema.optional(),
   timezone: z.string().max(64).optional(),
-  limit: z.coerce.number().int().min(1).max(100).optional(),
+  limit: z.coerce.number().int().min(1).max(SEARCH_LIMIT_MAX).optional(),
   cursor: CursorSchema.optional(),
   window_start: z.string().optional(),
 });
@@ -35,9 +51,9 @@ export type EventsQuery = z.infer<typeof EventsQuerySchema>;
  * fields the backend search route currently accepts.
  */
 export const SearchEventsRequestSchema = z.object({
-  query: z.string().min(0).max(200),
-  limit: z.number().int().min(1).max(100).optional(),
-  time_intent: z.enum(TIME_INTENT_VALUES).optional(),
+  query: z.string().min(0).max(SEARCH_QUERY_MAX_LENGTH),
+  limit: z.number().int().min(1).max(SEARCH_LIMIT_MAX).optional(),
+  time_intent: PublicTimeIntentSchema.optional(),
   city: z.string().min(1).max(120).optional(),
   timezone: z.string().max(64).optional(),
   cursor: CursorSchema.optional(),

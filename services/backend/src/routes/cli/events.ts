@@ -17,6 +17,11 @@ import type { EventDetail } from "@localpulse/api-contracts";
 
 import type { AppEnv } from "../../app/createApp";
 import { getSettings } from "../../config/env";
+import {
+  EVENTS_CACHE_MAX_AGE_SECONDS,
+  EVENTS_CACHE_SWR_SECONDS,
+  SEARCH_CACHE_CONTROL,
+} from "../../db/queries/events-constants";
 import { getPool } from "../../db/pool";
 import { authOptional, authRequired } from "../../middleware/auth";
 import { simpleError } from "../../shared/error-responses";
@@ -38,12 +43,10 @@ import {
 } from "./events-editable";
 
 // ---------------------------------------------------------------------------
-// Cache-control constants (ported from cli_read_routes.py)
+// Cache-control helper. Constants are sourced from
+// `@localpulse/api-contracts` (via the events-constants re-export) so
+// WP-06 eliminated the local duplicates that used to live here.
 // ---------------------------------------------------------------------------
-
-const SEARCH_CACHE_CONTROL = "no-store";
-const EVENTS_CACHE_MAX_AGE_SECONDS = 60;
-const EVENTS_CACHE_SWR_SECONDS = 300;
 
 function detailCacheControl(): string {
   return `public, max-age=${EVENTS_CACHE_MAX_AGE_SECONDS}, stale-while-revalidate=${EVENTS_CACHE_SWR_SECONDS}`;

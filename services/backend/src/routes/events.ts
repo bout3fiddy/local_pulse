@@ -16,7 +16,11 @@
 import type { Hono } from "hono";
 import { z } from "zod";
 
-import { CursorSchema, TIME_INTENT_VALUES } from "@localpulse/api-contracts";
+import {
+  BatchEventDetailRequestSchema,
+  CursorSchema,
+  PublicTimeIntentSchema,
+} from "@localpulse/api-contracts";
 
 import type { AppEnv } from "../app/createApp";
 import {
@@ -53,7 +57,7 @@ function detailCacheControl(hasUser: boolean): string {
 const SearchBodySchema = z
   .object({
     query: z.string().trim().max(SEARCH_QUERY_MAX_LENGTH).optional().default(""),
-    time_intent: z.enum(TIME_INTENT_VALUES).nullish(),
+    time_intent: PublicTimeIntentSchema.nullish(),
     city: z.string().trim().min(1).max(120).nullish(),
     timezone: z.string().trim().max(64).nullish(),
     limit: z.number().int().min(1).max(SEARCH_LIMIT_MAX).optional().default(SEARCH_LIMIT_DEFAULT),
@@ -96,19 +100,17 @@ const SearchBodySchema = z
 type SearchBody = z.infer<typeof SearchBodySchema>;
 
 // ----- POST /api/events/batch body ----------------------------------------
-
-// `BatchEventsRequest.poster_ids` is `list[str]` with no UUID format
-// validation — non-UUIDs fall out of the response as missing ids
-// rather than raising a 4xx error.
-const BatchBodySchema = z.object({
-  poster_ids: z.array(z.string()).min(1).max(10),
-});
+//
+// Cap is sourced from `BatchEventDetailRequestSchema` in the contracts
+// package (`BATCH_MAX_POSTER_IDS = 100`) as of WP-06. Prior to that the
+// route narrowed the contract to 10 silently.
+const BatchBodySchema = BatchEventDetailRequestSchema;
 
 // ----- Helpers ------------------------------------------------------------
 
 // Strict integer form: `parseInt` silently truncates "10abc" or "1e3" to
 // 10 / 1, which produces confusing pagination windows. Require the full
-// token to be digits (with optional sign for offsets) before converting.
+// token to be digits before converting.
 const STRICT_UINT_RE = /^\d+$/;
 
 // ----- GET /api/events query ----------------------------------------------
@@ -116,10 +118,9 @@ const STRICT_UINT_RE = /^\d+$/;
 // Unknown keys must 422 rather than silently drop, so cheap LLM callers
 // that hallucinate params like `?from=…`/`?location=…` see a corrective
 // error instead of a confidently-wrong unfiltered 200. The allow-list
-// mirrors `EventsQuerySchema` in `@localpulse/api-contracts` (the
-// contract advertised on the `/.well-known/localpulse/index.json`
-// manifest), plus `offset` which the frontend still sends while
-// DRIFT #1 (cursor migration, WP-05) is open.
+// mirrors `EventsQuerySchema` in `@localpulse/api-contracts`. DRIFT #1
+// (WP-06) removed `offset` entirely — the contract and handler are
+// cursor-only.
 
 const EventsListQueryObject = z
   .object({
@@ -128,10 +129,9 @@ const EventsListQueryObject = z
     genre: z.string().trim().min(1).max(64).optional(),
     venue: z.string().trim().min(1).max(200).optional(),
     query: z.string().trim().max(SEARCH_QUERY_MAX_LENGTH).optional(),
-    time_intent: z.enum(TIME_INTENT_VALUES).optional(),
+    time_intent: PublicTimeIntentSchema.optional(),
     timezone: z.string().trim().min(1).max(64).optional(),
     limit: z.string().regex(STRICT_UINT_RE).optional(),
-    offset: z.string().regex(STRICT_UINT_RE).optional(),
     cursor: CursorSchema.optional(),
     window_start: z.string().min(1).optional(),
   })
@@ -163,21 +163,17 @@ const EVENTS_LIST_HINT =
   `Supported keys: ${Object.keys(EventsListQueryObject.shape).join(", ")}. ` +
   "For natural-language time queries use the MCP tool `localpulse.search.events`.";
 
-function clampListLimit(raw: string | undefined): number {
-  const fallback = 50;
-  if (!raw) return fallback;
-  if (!STRICT_UINT_RE.test(raw)) return fallback;
-  const n = Number.parseInt(raw, 10);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.max(1, Math.min(100, n));
-}
+// List fallback differs from search default — the list endpoint serves the
+// landing feed which historically served 50 rows when no `limit` was set.
+// The cap tracks the contract `SEARCH_LIMIT_MAX`.
+const LIST_LIMIT_FALLBACK = 50;
 
-function clampOffset(raw: string | undefined): number {
-  if (!raw) return 0;
-  if (!STRICT_UINT_RE.test(raw)) return 0;
+function clampListLimit(raw: string | undefined): number {
+  if (!raw) return LIST_LIMIT_FALLBACK;
+  if (!STRICT_UINT_RE.test(raw)) return LIST_LIMIT_FALLBACK;
   const n = Number.parseInt(raw, 10);
-  if (!Number.isFinite(n) || n < 0) return 0;
-  return n;
+  if (!Number.isFinite(n)) return LIST_LIMIT_FALLBACK;
+  return Math.max(1, Math.min(SEARCH_LIMIT_MAX, n));
 }
 
 // Require an ISO-8601-shaped date so lenient JS coercion can't silently
@@ -248,13 +244,10 @@ function jsonWithCache(
 // ----- Register routes ----------------------------------------------------
 
 export function registerEventRoutes(app: Hono<AppEnv>): void {
-  // GET /api/events — paginated landing feed.
-  //
-  // `cursor` is accepted (the manifest advertises cursor pagination and
-  // the contract schema includes it) but the handler still paginates by
-  // `offset`. Wiring cursor encode/decode is DRIFT #1 (WP-05); accepting
-  // the key here just prevents a 422 for documented callers until that
-  // lands.
+  // GET /api/events — paginated landing feed. Cursor-only per DRIFT #1
+  // (WP-06). `offset` has been removed from both contract and handler;
+  // unknown keys 422 with a `hint` that points at the opaque `cursor`
+  // parameter and the MCP search tool.
   app.get(
     "/api/events",
     authOptional(),
@@ -262,7 +255,6 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
     async (c) => {
       const q = c.get("validatedQuery") as EventsListQuery;
       const limit = clampListLimit(q.limit);
-      const offset = clampOffset(q.offset);
       const windowStart = parseWindowStart(q.window_start);
       // Drop sub-min-length queries before hitting the hybrid search
       // path — matches the POST /api/events/search body normalization
@@ -276,7 +268,6 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
       const events = await searchEvents({
         sql,
         limit: limit + 1,
-        offset,
         query,
         time_intent: q.time_intent ?? null,
         city: q.city ?? null,

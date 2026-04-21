@@ -1,5 +1,5 @@
 import { searchEvents } from '@/lib/api';
-import type { EventSummary } from '@localpulse/api-contracts';
+import type { EventSummary, PublicTimeIntent } from '@localpulse/api-contracts';
 import {
   SEARCH_ERROR_MESSAGE,
   SEARCH_QUERY_MIN_LENGTH,
@@ -8,7 +8,19 @@ import {
 
 /** Pure helpers + types for the Landing search flow. */
 
-export type SearchTimeIntent = 'today' | 'weekend';
+/**
+ * Landing search accepts every intent the public REST surface advertises
+ * (`today | weekend | upcoming`). WP-06 widened this alias from the prior
+ * `today|weekend` hard-code so `PublicTimeIntent` is the sole source.
+ *
+ * UI-visibility note: the landing page currently wires `time_intent` via
+ * URL state only (`?time=...`) — there is no visible chip control yet. An
+ * `upcoming` chip is intentionally a follow-up product decision (see
+ * WP-06 completion checklist); the type change here is a prerequisite so
+ * the follow-up chip can reach 100% of the public surface without another
+ * cross-cutting type migration.
+ */
+export type SearchTimeIntent = PublicTimeIntent;
 
 export interface SearchRequestKey {
   query: string;

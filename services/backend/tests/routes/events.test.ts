@@ -96,14 +96,14 @@ describe("GET /api/events", () => {
     expect(body.has_more).toBe(true);
   });
 
-  // Regression: `parseInt("10abc") = 10` and `parseInt("1e3") = 1`, so
-  // the original parser silently accepted malformed pagination. The
-  // strict query schema now rejects them at the Zod layer with 422 so
-  // cheap LLM callers see a corrective error instead of a confidently-
-  // wrong unfiltered 200 built on defaulted values.
-  test("rejects non-integer limit/offset with 422", async () => {
+  // Regression: `parseInt("10abc") = 10`, so the original parser silently
+  // accepted malformed pagination. The strict query schema now rejects
+  // them at the Zod layer with 422 so cheap LLM callers see a corrective
+  // error instead of a confidently-wrong unfiltered 200 built on
+  // defaulted values.
+  test("rejects non-integer limit with 422", async () => {
     const app = buildApp();
-    const res = await app.request("/api/events?limit=10abc&offset=1e3");
+    const res = await app.request("/api/events?limit=10abc");
     expect(res.status).toBe(422);
     const body = (await res.json()) as {
       detail: string;
@@ -111,6 +111,29 @@ describe("GET /api/events", () => {
     };
     expect(typeof body.detail).toBe("string");
     expect(body.validation_issues[0].loc[0]).toBe("query");
+  });
+
+  // Regression (WP-06): `offset` was removed from the contract and the
+  // handler; requests with `offset` must be 422'd by the strict query
+  // validator rather than silently drop-and-200. This pins DRIFT #1 as
+  // resolved.
+  test("rejects `offset` with 422 (cursor-only pagination)", async () => {
+    const app = buildApp();
+    const res = await app.request("/api/events?offset=10");
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as {
+      detail: string;
+      validation_issues: Array<{ loc: (string | number)[]; msg: string; type: string }>;
+      hint?: string;
+    };
+    // Zod's `unrecognized_keys` issue has an empty path; the validator
+    // prepends the `query` source marker. The accompanying `msg` / `hint`
+    // carry the rejected key name.
+    expect(body.validation_issues[0].type).toBe("value_error.extra");
+    expect(body.validation_issues[0].msg.toLowerCase()).toContain("offset");
+    expect(body.hint).toContain("Supported keys");
+    expect(body.hint).not.toContain("offset");
+    expect(searchEventsMock).not.toHaveBeenCalled();
   });
 
   // Regression: `new Date("2026-02-30")` does not throw; it normalizes to
@@ -436,6 +459,42 @@ describe("POST /api/events/search", () => {
     const body = (await res.json()) as { events: unknown[]; has_more: boolean };
     expect(body.events).toHaveLength(1);
     expect(body.has_more).toBe(false);
+  });
+
+  // Regression (WP-06): the public REST surface must accept `upcoming` as
+  // a first-class intent — the landing page widened its `SearchTimeIntent`
+  // to the full public set in the same WP and frontend callers now pass it
+  // through. MCP continues to narrow (`today | weekend`) — see
+  // `libs/api-contracts/src/search/intents.test.ts`.
+  test("accepts time_intent=upcoming on POST /api/events/search", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request("/api/events/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "jazz", time_intent: "upcoming" }),
+    });
+    expect(res.status).toBe(200);
+    expect(captured!.time_intent).toBe("upcoming");
+  });
+
+  // Regression (WP-06): batch cap aligned contract ↔ route at 100. Prior
+  // to this the route capped at 10 and rejected 11..100 as oversized even
+  // though the contract advertised 100.
+  test("accepts up to 100 poster_ids on POST /api/events/batch", async () => {
+    const app = buildApp();
+    const res = await app.request("/api/events/batch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        poster_ids: Array.from({ length: 100 }, (_, i) => `p-${i}`),
+      }),
+    });
+    expect(res.status).toBe(200);
   });
 });
 
