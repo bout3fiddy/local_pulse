@@ -461,6 +461,11 @@ export function detectEmbedProvider(url: string): RegisteredEmbedProvider | null
   } catch {
     return null;
   }
+  // `validateAs*` calls `parseHttpsUrl`, which rejects non-https with
+  // `wrong_host`. Mirror that here so `resolveEmbed` can't build an
+  // iframe src from `ftp://open.spotify.com/...` etc. on edit/publish
+  // paths that skip re-validation of embed URL shape.
+  if (parsed.protocol !== "https:") return null;
   for (const p of EMBED_PROVIDERS) {
     if (belongsToProvider(parsed, p)) return p;
   }

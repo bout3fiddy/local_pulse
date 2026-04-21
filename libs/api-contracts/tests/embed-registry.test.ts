@@ -120,6 +120,31 @@ describe("detectEmbedProvider", () => {
   it("returns null for unparseable input", () => {
     expect(detectEmbedProvider("not a url")).toBeNull();
   });
+
+  // Regression: the validators use `parseHttpsUrl` which rejects
+  // non-https with `wrong_host`. Detection must match so `resolveEmbed`
+  // can't build an iframe src from an `ftp://` / `ws://` / `http://`
+  // URL that would fail schema validation.
+  it("rejects non-https schemes so detection matches validation", () => {
+    expect(
+      detectEmbedProvider(
+        "https://open.spotify.com/artist/4tZwfgrHOc3mvqYlEYSvVi",
+      )?.id,
+    ).toBe("spotify");
+    expect(
+      detectEmbedProvider(
+        "ftp://open.spotify.com/artist/4tZwfgrHOc3mvqYlEYSvVi",
+      ),
+    ).toBeNull();
+    expect(
+      detectEmbedProvider(
+        "http://open.spotify.com/artist/4tZwfgrHOc3mvqYlEYSvVi",
+      ),
+    ).toBeNull();
+    expect(
+      detectEmbedProvider("ws://open.spotify.com/artist/abc"),
+    ).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------------------
