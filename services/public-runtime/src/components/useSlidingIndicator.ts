@@ -1,4 +1,5 @@
 import { batch, createEffect, createSignal, onCleanup, onMount, type Accessor, type Setter } from 'solid-js';
+import { prefersReducedMotion } from '@/lib/prefersReducedMotion';
 
 /* ─────────────────────────────────────────────────────────
  * Droplet-merge animation constants
@@ -201,8 +202,7 @@ export function useSlidingIndicator<T extends string>(
   onMount(() => {
     scheduleIndicatorUpdate();
 
-    reducedMotion = typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    reducedMotion = prefersReducedMotion();
 
     const handleResize = () => scheduleIndicatorUpdate();
     const handleScroll = () => scheduleIndicatorUpdate();
