@@ -8,6 +8,7 @@
 import { z } from "zod";
 
 import { nullableOptional } from "../shared/nullable";
+import { PricingSchema } from "../shared/pricing";
 import type { AuditRequiredField } from "../docs/audit-required-fields";
 import type { EditableField, SchemaSection } from "../docs/types";
 import { EventDateRangeReadSchema } from "./detail";
@@ -272,17 +273,16 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
 
   // -- Pricing & tickets ---------------------------------------------------
   {
-    // PATCH accepts a free-form record; the draft path narrows to
-    // `DraftPricingSchema` ({free, amount, currency}). The docs line
-    // reflects the canonical draft shape.
+    // Strict shape: unknown keys raise 400 instead of writing junk to
+    // the jsonb column. Same `PricingSchema` the draft path uses.
     key: "pricing",
-    schema: z.record(z.string(), z.unknown()),
+    schema: PricingSchema,
     patchMode: "nullableOptional",
     storage: { table: "events", kind: "jsonb" },
     display: {
       section: "Pricing & tickets",
-      schemaBlurb: "pricing — {free: boolean, amount?: number, currency?: string}",
-      editable: { type: "object", constraint: "{free, amount?, currency?}" },
+      schemaBlurb: "pricing — {free?: boolean, amount?: number, currency?: string}",
+      editable: { type: "object", constraint: "{free?, amount?, currency?}" },
     },
     audit: { required: true, auditSection: "Pricing" },
   },

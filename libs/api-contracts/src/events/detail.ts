@@ -10,17 +10,18 @@ import { z } from "zod";
 import { PosterMediaSchema } from "../media/poster-media";
 import { EventDateTimeRead } from "../shared/datetime";
 
-// ---- Entity (read shape — entity_id can be int or uuid string) -----
-// Keep the link entries as plain {type, url} (possibly extra keys) so
-// existing components typed against `{type: string; url: string}` still
-// consume them without casts.
+// ---- Entity (read shape) -----------------------------------------
+// `entity_id` matches the `entities.entity_id SERIAL PRIMARY KEY`
+// column. Link entries stay as plain `{type, url}` (extra keys
+// tolerated) so components typed against the minimal shape consume
+// them without casts.
 const EntityLinkReadSchema = z.object({
   type: z.string(),
   url: z.string(),
 });
 
 export const EntitySchema = z.object({
-  entity_id: z.union([z.string(), z.number()]),
+  entity_id: z.number().int(),
   name: z.string(),
   entity_type: z.string(),
   description: z.string().nullable(),

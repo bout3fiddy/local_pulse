@@ -86,6 +86,56 @@ MCP enum stays narrow until an MCP product decision broadens it.
 
 ---
 
+## DRIFT #6 — `entity_id` wire type [RESOLVED, WP-10]
+
+**Symptom.** Three different declarations of the same column:
+- `EntitySchema.entity_id` (`events/detail.ts`) — `union([string, number])`
+  with a stale comment claiming entries could be UUID strings.
+- `EditableEntitySchema.entity_id` (`cli/editable.ts`) — `number().int()`.
+- `EntityCreateResponseSchema.entity_id` (`entities/entity.ts`) —
+  `number().int().nullable()`.
+
+**Resolution.** Canonical type is `z.number().int()`. Every read shape
+agrees. `EntityCreateResponseSchema` keeps `.nullable()` because the
+backend's `upsertEntity` declares `Promise<number | null>` and the route
+forwards that null through on the wire.
+
+**Why.** The `entities` table was rebuilt as `entity_id SERIAL PRIMARY
+KEY` in migration `20260410120000_create_entities_user_supplied.sql`;
+no production row carries a string id. The looser
+`union([string, number])` was a stale tolerance from the dropped older
+schema (`20260406120000_drop_entity_tables.sql`).
+
+---
+
+## DRIFT #7 — `pricing` wire shape [RESOLVED, WP-10]
+
+**Symptom.** Four parallel pricing declarations:
+- `PricingSchema` (`shared/pricing.ts`) — strict, `{free, amount, currency}`.
+- `DraftPricingSchema` (`drafts/event-draft-data.ts`) — strict, same fields,
+  `free.optional()` instead of `.default(false)`.
+- `PricingSummarySchema` (`shared/pricing.ts`) — passthrough, adds
+  `min`/`max`, no derivation from the canonical shape.
+- `EventPatchSchema.pricing` (registry entry) — `z.record(string, unknown)`.
+- `EditableEventFieldsSchema.pricing` — `z.record(string, unknown).nullable()`.
+
+**Resolution.** Single base shape (`PRICING_BASE_SHAPE`) in
+`shared/pricing.ts` drives:
+- `PricingSchema` — strict object, every field optional. Used for draft
+  `pricing` and PATCH `pricing` (via the registry entry).
+- `PricingSummarySchema` — extends the base with `min`/`max` and
+  `.passthrough()` for read paths (`EventSummary`, CLI editable read).
+`DraftPricingSchema` is removed; draft uses `PricingSchema` directly.
+
+**Why.** PATCH was silently writing junk to the `pricing` jsonb because
+`z.record(string, unknown)` accepted any keys. With `PricingSchema`
+strict-but-all-optional, unknown keys raise 400 at the boundary; valid
+PATCH payloads (`{}`, `{free}`, `{amount, currency}`, clear via `null`)
+all still pass. Read shapes stay tolerant via `.passthrough()` so
+historical rows continue to deserialize.
+
+---
+
 ## DRIFT #5 — `UserProfile.likes_count` optionality
 
 **Symptom.** Backend always emits `likes_count: int`. The frontend
