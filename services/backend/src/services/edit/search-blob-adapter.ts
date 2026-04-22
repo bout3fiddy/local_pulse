@@ -182,6 +182,58 @@ interface MergeStateArgs {
 }
 
 /**
+ * Field-by-field coercion table for the `partial → merged` overlay.
+ *
+ * Every projected key reads from `partial[key]` when the patch sets it,
+ * otherwise it reads from `blob[key]`. The coercer normalises whatever
+ * shape either source produced (null/undefined, wrong type, etc.). Both
+ * coercers accept `unknown`, so the blob and partial sources share the
+ * same mapping — that lets us collapse 20 near-identical ternaries into
+ * a single loop.
+ *
+ * `performers` isn't listed here: the blob doesn't store it, so it's
+ * merged from `args.currentPerformers` separately below.
+ */
+const FIELD_SPECS = [
+  { key: "title", coerce: asStringOrEmpty },
+  { key: "description", coerce: asNullableString },
+  { key: "description_paragraphs", coerce: asStringArray },
+  { key: "venue_name", coerce: asStringOrEmpty },
+  { key: "venue_city", coerce: asNullableString },
+  { key: "venue_maps_url", coerce: asNullableString },
+  { key: "event_type", coerce: asNullableString },
+  { key: "lineup_text", coerce: asNullableString },
+  { key: "ticketing_url", coerce: asNullableString },
+  { key: "tags", coerce: asStringArray },
+  { key: "pricing", coerce: asRecordOrNull },
+  { key: "embed_urls", coerce: asRecordArray },
+  { key: "event_datetime_ranges", coerce: asRecordArray },
+  // `build()` re-derives event_datetime from the first event_datetimes
+  // entry when the scalar is missing, so seeding from the blob when the
+  // patch didn't override either is the correct behaviour.
+  { key: "event_datetime", coerce: asDatetime },
+  { key: "event_datetimes", coerce: asDatetimeArray },
+  { key: "is_cancelled", coerce: Boolean },
+  { key: "is_sold_out", coerce: Boolean },
+  { key: "is_postponed", coerce: Boolean },
+] as const satisfies ReadonlyArray<{
+  readonly key: Exclude<keyof ProjectEventInput, "performers" | "entities">;
+  readonly coerce: (value: unknown) => unknown;
+}>;
+
+// `performers` is merged from `args.currentPerformers` (not the blob);
+// `entities` is passed as a separate argument to `projectEventToBlob`
+// and never lives on `merged`. Every other ProjectEventInput key must
+// appear in FIELD_SPECS — the guard below fails compilation if a new
+// field is added to the type but not to the table.
+type _UncoveredFieldSpecs = Exclude<
+  Exclude<keyof ProjectEventInput, "performers" | "entities">,
+  (typeof FIELD_SPECS)[number]["key"]
+>;
+const _fieldSpecsExhaustive: [_UncoveredFieldSpecs] extends [never] ? true : never = true;
+void _fieldSpecsExhaustive;
+
+/**
  * Fold the patch body into a `ProjectEventInput` seeded from the current
  * blob. The blob already uses event-row field names for every projected
  * key, so the overlay is a straightforward property-by-property
@@ -190,76 +242,20 @@ interface MergeStateArgs {
  * let the patch override.
  */
 function mergeStateFromPatch(args: MergeStateArgs): ProjectEventInput {
-  const blob = args.currentBlob;
+  const blob = args.currentBlob as Record<string, unknown>;
   const has = (k: string): boolean =>
     Object.prototype.hasOwnProperty.call(args.partial, k);
 
-  const merged: ProjectEventInput = {
-    // Scalars
-    title: has("title")
-      ? asStringOrEmpty(args.partial.title)
-      : asStringOrEmpty(blob.title),
-    description: has("description")
-      ? asNullableString(args.partial.description)
-      : asNullableString(blob.description ?? null),
-    description_paragraphs: has("description_paragraphs")
-      ? asStringArray(args.partial.description_paragraphs)
-      : asStringArray(blob.description_paragraphs),
-    venue_name: has("venue_name")
-      ? asStringOrEmpty(args.partial.venue_name)
-      : asStringOrEmpty(blob.venue_name),
-    venue_city: has("venue_city")
-      ? asNullableString(args.partial.venue_city)
-      : asNullableString(blob.venue_city ?? null),
-    venue_maps_url: has("venue_maps_url")
-      ? asNullableString(args.partial.venue_maps_url)
-      : asNullableString(blob.venue_maps_url ?? null),
-    event_type: has("event_type")
-      ? asNullableString(args.partial.event_type)
-      : asNullableString(blob.event_type ?? null),
-    lineup_text: has("lineup_text")
-      ? asNullableString(args.partial.lineup_text)
-      : asNullableString(blob.lineup_text ?? null),
-    ticketing_url: has("ticketing_url")
-      ? asNullableString(args.partial.ticketing_url)
-      : asNullableString(blob.ticketing_url ?? null),
-    // Lists
-    performers: has("performers")
-      ? asStringArray(args.partial.performers)
-      : [...args.currentPerformers],
-    tags: has("tags") ? asStringArray(args.partial.tags) : asStringArray(blob.tags),
-    // Structured pass-throughs
-    pricing: has("pricing")
-      ? asRecordOrNull(args.partial.pricing)
-      : asRecordOrNull(blob.pricing ?? null),
-    embed_urls: has("embed_urls")
-      ? asRecordArray(args.partial.embed_urls)
-      : asRecordArray(blob.embed_urls),
-    event_datetime_ranges: has("event_datetime_ranges")
-      ? asRecordArray(args.partial.event_datetime_ranges)
-      : asRecordArray(blob.event_datetime_ranges),
-    // Datetime scalars — `build()` re-derives event_datetime from the
-    // first event_datetimes entry when the scalar is missing, so we
-    // only seed from the blob when the patch didn't override either.
-    event_datetime: has("event_datetime")
-      ? asDatetime(args.partial.event_datetime)
-      : asDatetime(blob.event_datetime ?? null),
-    event_datetimes: has("event_datetimes")
-      ? asDatetimeArray(args.partial.event_datetimes)
-      : asDatetimeArray(blob.event_datetimes),
-    // Flags
-    is_cancelled: has("is_cancelled")
-      ? Boolean(args.partial.is_cancelled)
-      : Boolean(blob.is_cancelled),
-    is_sold_out: has("is_sold_out")
-      ? Boolean(args.partial.is_sold_out)
-      : Boolean(blob.is_sold_out),
-    is_postponed: has("is_postponed")
-      ? Boolean(args.partial.is_postponed)
-      : Boolean(blob.is_postponed),
-  };
+  const merged: Record<string, unknown> = {};
+  for (const spec of FIELD_SPECS) {
+    const source = has(spec.key) ? args.partial[spec.key] : blob[spec.key];
+    merged[spec.key] = spec.coerce(source);
+  }
+  merged.performers = has("performers")
+    ? asStringArray(args.partial.performers)
+    : [...args.currentPerformers];
 
-  return merged;
+  return merged as unknown as ProjectEventInput;
 }
 
 function isTouchedKey(
