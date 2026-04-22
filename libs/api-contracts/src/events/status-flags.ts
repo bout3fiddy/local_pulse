@@ -27,12 +27,3 @@ export const EVENT_STATUS_FLAGS: readonly EventStatusFlag[] = [
   { key: "is_sold_out", label: "Sold Out", variant: "sold-out", priority: 2 },
   { key: "is_postponed", label: "Postponed", variant: "postponed", priority: 3 },
 ];
-
-export const EVENT_STATUS_FLAG_KEYS: readonly EventStatusFlagKey[] =
-  EVENT_STATUS_FLAGS.map((flag) => flag.key);
-
-export function getStatusFlagByKey(key: EventStatusFlagKey): EventStatusFlag {
-  const flag = EVENT_STATUS_FLAGS.find((f) => f.key === key);
-  if (!flag) throw new Error(`[status-flags] unknown flag key '${key}'`);
-  return flag;
-}

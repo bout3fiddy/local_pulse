@@ -122,6 +122,17 @@ describe("EVENT_FIELD_REGISTRY — Zod/docs constraint alignment", () => {
     },
   );
 
+  test("PATCH `performers` caps array length at MAX_PERFORMERS_COUNT (parity with draft)", () => {
+    // Regression guard: the draft schema caps `performers` at 50; the PATCH
+    // schema must do the same so a client cannot slip an oversized array
+    // past the PATCH gate into `events.performers`.
+    const cap = EVENT_FIELD_LIMITS.MAX_PERFORMERS_COUNT;
+    const within = Array.from({ length: cap }, (_, i) => `p${i}`);
+    const over = Array.from({ length: cap + 1 }, (_, i) => `p${i}`);
+    expect(EventPatchSchema.safeParse({ performers: within }).success).toBe(true);
+    expect(EventPatchSchema.safeParse({ performers: over }).success).toBe(false);
+  });
+
   test("no docs row declares a size larger than the registry's Zod cap", () => {
     // Guards against the pre-refactor drift where docs said "title max 500"
     // while Zod said 200. Any docs row with a numeric constraint must be

@@ -28,6 +28,7 @@ export const EVENT_FIELD_LIMITS = {
   MAX_LINEUP_TEXT_LENGTH: 2000,
   MAX_TICKETING_URL_LENGTH: 2000,
   MAX_PERFORMER_LENGTH: 200,
+  MAX_PERFORMERS_COUNT: 50,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -91,6 +92,7 @@ const {
   MAX_LINEUP_TEXT_LENGTH,
   MAX_TICKETING_URL_LENGTH,
   MAX_PERFORMER_LENGTH,
+  MAX_PERFORMERS_COUNT,
 } = EVENT_FIELD_LIMITS;
 
 const patchEmbedUrlSchema = z.object({
@@ -222,10 +224,11 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
     },
   },
   {
-    // Per-element max matches draft cap — closes the gap that let the
-    // backend write performers the PATCH schema couldn't validate.
+    // Per-element max and array-length cap match the draft cap — closes
+    // the gap that let the backend write performers the PATCH schema
+    // couldn't validate.
     key: "performers",
-    schema: z.array(z.string().max(MAX_PERFORMER_LENGTH)),
+    schema: z.array(z.string().max(MAX_PERFORMER_LENGTH)).max(MAX_PERFORMERS_COUNT),
     patchMode: "nullableOptional",
     storage: { table: "events", kind: "array" },
     display: {
