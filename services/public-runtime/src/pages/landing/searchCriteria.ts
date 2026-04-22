@@ -22,6 +22,11 @@ import {
  */
 export type SearchTimeIntent = PublicTimeIntent;
 
+/** Runtime guard mirroring {@link SearchTimeIntent}. */
+export function isSearchTimeIntent(value: unknown): value is SearchTimeIntent {
+  return value === 'today' || value === 'weekend' || value === 'upcoming';
+}
+
 export interface SearchRequestKey {
   query: string;
   nonce: number;

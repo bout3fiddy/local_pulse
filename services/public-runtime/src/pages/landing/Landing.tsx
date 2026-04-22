@@ -1,7 +1,7 @@
 import { batch, createMemo, createEffect, createSignal, on } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import type { EventSummary } from '@localpulse/api-contracts';
-import { PAST_EVENTS_TAB, WEEKEND_TAB, type FilterTab } from '@/components/EventFilterTabs';
+import type { FilterTab } from '@/components/EventFilterTabs';
 import OnboardingModal from '@/components/OnboardingModal';
 import CalendarModal from '@/components/CalendarModal';
 import { Footer, Header } from '@/components/layout';
@@ -15,12 +15,14 @@ import type { PaginationHandle } from '@/hooks/useInfiniteScrollPagination';
 import LandingEventsSection from './LandingEventsSection';
 import LandingFilterBar from './LandingFilterBar';
 import LandingHero from './LandingHero';
-import { useLandingSearch, useLandingEventFilters, type SearchTimeIntent } from './useLandingSearch';
+import { useLandingSearch, useLandingEventFilters } from './useLandingSearch';
 import { SEARCH_EMPTY_MESSAGE } from './searchConstants';
 import { useOnboardingGate } from './useOnboardingGate';
 import { useLandingEventsData } from './useLandingEventsData';
 import { useLandingCityContext } from './useLandingCityContext';
 import { useLandingPosterEventBridge } from './useLandingPosterEventBridge';
+import { useLandingUrlSync } from './useLandingUrlSync';
+import { useLandingEmptyState } from './useLandingEmptyState';
 import { collectCityContextOptions } from '@/utils/cityContext';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { createEventPath } from '@/utils/event';
@@ -187,93 +189,6 @@ function Landing() {
     }
   }
 
-  // --- URL search param sync (MAK-357) ---
-  // Restore search/filter state from URL on mount
-  if (isBrowser) {
-    const urlParams = new URLSearchParams(window.location.search);
-    const q = urlParams.get('q');
-    const tab = urlParams.get('tab') as FilterTab | null;
-    const time = urlParams.get('time') as SearchTimeIntent | null;
-    const city = urlParams.get('city');
-
-    if (q) search.handleSearchInput(q);
-    // WP-06: the public search surface exposes `upcoming` alongside
-    // `today` / `weekend`. A visible chip UI for `upcoming` is a separate
-    // product decision; the URL handler here accepts the full public set
-    // so a shared link already works.
-    if (time === 'today' || time === 'weekend' || time === 'upcoming') {
-      search.handleSearchTimeIntentChange(time);
-    }
-    if (city) search.handleSearchCityChange(city);
-    // Restore non-auth tabs once baselineEvents has loaded so we can validate the
-    // requested tab against real event_type values. The likes tab is deferred to
-    // the auth-aware effect below. The effect may run multiple times as the feed
-    // transitions from an initial (possibly cached) value to the fresh one — it
-    // only latches when a match succeeds, or when loading has completed and the
-    // tab is still unknown (at which point it scrubs the URL).
-    if (tab && tab !== 'all' && tab !== 'likes') {
-      let settled = false;
-      createEffect(() => {
-        if (settled) return;
-        const loaded = events();
-        if (!loaded.length) return;
-        const isSpecialTab =
-          tab === PAST_EVENTS_TAB || tab === WEEKEND_TAB || tab.startsWith('city:');
-        const knownEventTypes = new Set(
-          loaded.map((e) => e.event_type).filter((v): v is string => Boolean(v)),
-        );
-        if (isSpecialTab || knownEventTypes.has(tab)) {
-          settled = true;
-          setActiveTab(tab);
-        } else if (!isLoading()) {
-          // Fresh data has arrived and the tab still isn't known — scrub it from
-          // the URL so nothing lingers.
-          settled = true;
-          const params = new URLSearchParams(window.location.search);
-          params.delete('tab');
-          const nextQs = params.toString();
-          const nextUrl = nextQs
-            ? `${window.location.pathname}?${nextQs}`
-            : window.location.pathname;
-          window.history.replaceState(window.history.state, '', nextUrl);
-        }
-      });
-    }
-    if (q || time || city) search.handleSearchSubmit();
-  }
-
-  // Restore likes tab after auth resolves (user() is null during initial render)
-  {
-    const urlTab = isBrowser ? new URLSearchParams(window.location.search).get('tab') : null;
-    if (urlTab === 'likes') {
-      createEffect(() => {
-        if (user()) setActiveTab('likes');
-      });
-    }
-  }
-
-  // Keep URL in sync with active search/filter state (preserve unmanaged params like UTM)
-  createEffect(() => {
-    if (!isBrowser) return;
-    const params = new URLSearchParams(window.location.search);
-    const managedKeys = ['q', 'tab', 'time', 'city'] as const;
-    for (const key of managedKeys) params.delete(key);
-
-    const q = search.searchSubmittedQuery();
-    const tab = activeTab();
-    const time = search.searchTimeIntent();
-    const city = search.searchCity();
-
-    if (q) params.set('q', q);
-    if (tab && tab !== 'all') params.set('tab', tab);
-    if (time) params.set('time', time);
-    if (city) params.set('city', city);
-
-    const qs = params.toString();
-    const url = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
-    window.history.replaceState(window.history.state, '', url);
-  });
-
   const handleLogoClick = () => {
     batch(() => {
       search.handleSearchClear();
@@ -293,6 +208,15 @@ function Landing() {
     activeTab,
     likedPosterIds,
     maxEventTypeTabs: MAX_EVENT_TYPE_TABS,
+  });
+
+  useLandingUrlSync({
+    search,
+    activeTab,
+    setActiveTab,
+    events,
+    isLoading,
+    user,
   });
 
   const baselineErrorMessage = createMemo(() => {
@@ -333,34 +257,11 @@ function Landing() {
     return search.searchLoading();
   });
 
-  const [searchWasEmpty, setSearchWasEmpty] = createSignal(false);
-
-  createEffect(() => {
-    // Avoid flashing the skeleton grid when re-running a search while already in an empty state.
-    // We only consider the search "empty" after a request has completed (not while loading).
-    if (!search.searchActive()) {
-      setSearchWasEmpty(false);
-      return;
-    }
-    if (search.searchLoading() || search.searchError()) return;
-    setSearchWasEmpty(visibleEvents().length === 0);
-  });
-
-  const showEmptyState = createMemo(() => {
-    const hasResults = visibleEvents().length > 0;
-
-    // Browse mode: show empty only when loaded without error and truly empty
-    if (!search.searchActive()) {
-      return !isLoading() && !baselineErrorMessage() && !hasResults;
-    }
-
-    // Search mode: never show empty when there is an error or results exist
-    if (search.searchError() || hasResults) return false;
-
-    // Show empty immediately after a completed search; during a loading
-    // re-search, only show empty if the previous search was also empty
-    // (avoids flashing the skeleton grid).
-    return !search.searchLoading() || searchWasEmpty();
+  const { showEmptyState } = useLandingEmptyState({
+    search,
+    visibleEvents,
+    isLoading,
+    baselineErrorMessage,
   });
 
   const trimmedQuery = createMemo(() => search.searchSubmittedQuery().trim());
