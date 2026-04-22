@@ -1,34 +1,21 @@
-/**
- * Auth middleware.
- *
- * - Parses `Authorization: Bearer <token>`.
- * - Dispatches on prefix: `lp_cli_*` / `lp_mcp_*` → CLI-token verifier;
- *   otherwise → Hanko JWT verifier.
- * - Attaches `c.set('user', { email, internalUserId, source })` on success.
- * - Honors LOCAL_MODE auth bypass (see `auth/bypass.ts`).
- *
- * `authRequired` short-circuits with 401 on failure; `authOptional`
- * proceeds with `user = null`.
- */
-
-import type { Context, MiddlewareHandler } from "hono";
+import type { Context } from "hono";
 
 import {
   authenticateCliToken,
   isCliPlaintextToken,
   CliTokenAuthError,
-} from "../auth/cli-token";
-import { getAuthBypassUser } from "../auth/bypass";
+} from "../../auth/cli-token";
+import { getAuthBypassUser } from "../../auth/bypass";
 import {
   AuthInfrastructureError,
   TokenValidationError,
   verifyHankoJwt,
-} from "../auth/token";
-import { resolveInternalUserId } from "../auth/user-identity";
-import { getSettings } from "../config/env";
-import { getPool } from "../db/pool";
-import { AuthErrorMessages } from "../shared/error-messages";
-import { simpleError } from "../shared/error-responses";
+} from "../../auth/token";
+import { resolveInternalUserId } from "../../auth/user-identity";
+import { getSettings } from "../../config/env";
+import { getPool } from "../../db/pool";
+import { AuthErrorMessages } from "../../shared/error-messages";
+import { simpleError } from "../../shared/error-responses";
 
 export type AuthSource = "jwt" | "cli-token" | "bypass";
 
@@ -43,7 +30,7 @@ export type AuthContextVars = {
   user: AuthenticatedUser | null;
 };
 
-function extractBearer(
+export function extractBearer(
   c: Context,
 ): { ok: true; token: string } | { ok: false; response: Response } {
   const header = c.req.header("authorization") ?? c.req.header("Authorization");
@@ -69,16 +56,8 @@ async function authenticateJwt(token: string): Promise<AuthenticatedUser> {
     throw new TokenValidationError(AuthErrorMessages.TOKEN_MISSING_EMAIL);
   }
   const sql = getPool();
-  const internalUserId = await resolveInternalUserId(
-    sql,
-    claims.userId,
-    claims.email,
-  );
-  return {
-    email: claims.email,
-    internalUserId,
-    source: "jwt",
-  };
+  const internalUserId = await resolveInternalUserId(sql, claims.userId, claims.email);
+  return { email: claims.email, internalUserId, source: "jwt" };
 }
 
 async function authenticateCli(token: string): Promise<AuthenticatedUser> {
@@ -89,8 +68,8 @@ async function authenticateCli(token: string): Promise<AuthenticatedUser> {
     token,
     requiredScope: settings.cli.writeScope,
   });
-  // The CLI-token record stores `user_id` — callers typically need the
-  // normalized email too. Look it up from user_profiles.
+  // The CLI-token record stores `user_id`; callers typically need the
+  // normalized email too, so look it up from user_profiles here.
   const rows = await sql<{ email: string | null }[]>`
     SELECT lower(trim(email)) AS email
     FROM user_profiles
@@ -100,9 +79,7 @@ async function authenticateCli(token: string): Promise<AuthenticatedUser> {
     LIMIT 1
   `;
   const email = rows[0]?.email;
-  if (!email) {
-    throw new CliTokenAuthError("Token user account no longer exists");
-  }
+  if (!email) throw new CliTokenAuthError("Token user account no longer exists");
   return {
     email,
     internalUserId: principal.userId,
@@ -111,14 +88,12 @@ async function authenticateCli(token: string): Promise<AuthenticatedUser> {
   };
 }
 
-async function resolveUser(token: string): Promise<AuthenticatedUser> {
-  if (isCliPlaintextToken(token)) {
-    return authenticateCli(token);
-  }
+export async function resolveUser(token: string): Promise<AuthenticatedUser> {
+  if (isCliPlaintextToken(token)) return authenticateCli(token);
   return authenticateJwt(token);
 }
 
-function handleAuthError(c: Context, err: unknown): Response {
+export function handleAuthError(c: Context, err: unknown): Response {
   if (err instanceof TokenValidationError || err instanceof CliTokenAuthError) {
     return c.json(simpleError(AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN), 401);
   }
@@ -132,7 +107,7 @@ function handleAuthError(c: Context, err: unknown): Response {
   return c.json(simpleError("Authentication unavailable"), 500);
 }
 
-function attachBypassIfActive(c: Context): boolean {
+export function attachBypassIfActive(c: Context): boolean {
   const bypassUser = getAuthBypassUser();
   if (!bypassUser) return false;
   c.set("user", {
@@ -144,11 +119,11 @@ function attachBypassIfActive(c: Context): boolean {
 }
 
 /**
- * Routes that mint or modify CLI tokens (POST /api/cli/tokens, the device-code
- * approval endpoint) require Hanko JWT auth — never CLI-token auth — so the
- * surface that rotates credentials always survives the credential being
- * revoked. Returns the JSON 401 response when the caller used a CLI token,
- * otherwise the authenticated user.
+ * Routes that mint or modify CLI tokens (POST /api/cli/tokens, the
+ * device-code approval endpoint) require Hanko JWT auth — never CLI-
+ * token auth — so the surface that rotates credentials always survives
+ * the credential being revoked. Returns a JSON 401 response when the
+ * caller used a CLI token, otherwise the authenticated user.
  */
 export function requireJwtUser(c: {
   get: (key: "user") => AuthenticatedUser | null;
@@ -159,52 +134,4 @@ export function requireJwtUser(c: {
     return c.json(simpleError("JWT authentication required"), 401);
   }
   return user;
-}
-
-/** Middleware that requires a valid bearer token. */
-export function authRequired(): MiddlewareHandler {
-  return async (c, next) => {
-    if (attachBypassIfActive(c)) {
-      await next();
-      return;
-    }
-    const parsed = extractBearer(c);
-    if (!parsed.ok) return parsed.response;
-    try {
-      const user = await resolveUser(parsed.token);
-      c.set("user", user);
-    } catch (err) {
-      return handleAuthError(c, err);
-    }
-    await next();
-  };
-}
-
-/** Middleware that attaches user when the token is valid; proceeds otherwise. */
-export function authOptional(): MiddlewareHandler {
-  return async (c, next) => {
-    if (attachBypassIfActive(c)) {
-      await next();
-      return;
-    }
-    const header = c.req.header("authorization") ?? c.req.header("Authorization");
-    if (!header) {
-      c.set("user", null);
-      await next();
-      return;
-    }
-    const parsed = extractBearer(c);
-    if (!parsed.ok) {
-      c.set("user", null);
-      await next();
-      return;
-    }
-    try {
-      const user = await resolveUser(parsed.token);
-      c.set("user", user);
-    } catch {
-      c.set("user", null);
-    }
-    await next();
-  };
 }
