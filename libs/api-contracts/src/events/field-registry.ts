@@ -42,6 +42,12 @@ export type FieldStorage =
   | { readonly table: "events"; readonly kind: "array" }
   | { readonly table: "events"; readonly kind: "jsonb" }
   | { readonly table: "posters"; readonly kind: "direct"; readonly column: string }
+  // No direct column on `events` or `posters`: the field lives only in
+  // `posters.search_blob` (jsonb_set by the edit route's search-blob
+  // adapter; emitted into the blob at publish time). The PATCH layer
+  // accepts the field but skips any column UPDATE — the schema has no
+  // such column, so including one would raise `undefined_column`.
+  | { readonly table: "posters"; readonly kind: "search-blob-only" }
   | { readonly table: "entities"; readonly kind: "separate-endpoint"; readonly endpoint: string };
 
 /**
@@ -124,10 +130,14 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
     audit: { required: true, auditSection: "Core fields" },
   },
   {
+    // Venue name has no direct column on `events` or `posters`. It is
+    // projected into `posters.search_blob` by the publish/edit
+    // pipelines; any attempt to emit `UPDATE events SET venue_name = ...`
+    // would raise `undefined_column`.
     key: "venue_name",
     schema: z.string().min(1).max(MAX_VENUE_NAME_LENGTH),
     patchMode: "nullableOptional",
-    storage: { table: "events", kind: "scalar" },
+    storage: { table: "posters", kind: "search-blob-only" },
     display: {
       section: "Core (required)",
       schemaBlurb: `venue_name — venue name (1-${MAX_VENUE_NAME_LENGTH} chars)`,
@@ -154,10 +164,14 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
 
   // -- Discovery -----------------------------------------------------------
   {
+    // Venue city has no direct column on `posters`. It is projected
+    // into `posters.search_blob` by the publish/edit pipelines; any
+    // attempt to emit `UPDATE posters SET venue_city = ...` would raise
+    // `undefined_column`.
     key: "venue_city",
     schema: z.string().max(MAX_VENUE_CITY_LENGTH),
     patchMode: "nullableOptional",
-    storage: { table: "posters", kind: "direct", column: "venue_city" },
+    storage: { table: "posters", kind: "search-blob-only" },
     display: {
       section: "Discovery",
       schemaBlurb: "venue_city — city where the venue is located",
@@ -415,12 +429,16 @@ export function partitionByStorage(
         if (storage.cast) casts[entry.key] = storage.cast;
       } else if (storage.kind === "array") {
         arrayCols.push(entry.key);
-      } else {
+      } else if (storage.kind === "jsonb") {
         jsonbCols.push(entry.key);
       }
     } else if (storage.table === "posters" && storage.kind === "direct") {
       posterDirect[entry.key] = storage.column;
     }
+    // `posters.search-blob-only` and `entities.separate-endpoint` are
+    // intentionally skipped — they have no events/posters column to
+    // write; persistence is handled elsewhere (search-blob adapter /
+    // entities route).
   }
 
   return { scalarCols, arrayCols, jsonbCols, casts, posterDirect };

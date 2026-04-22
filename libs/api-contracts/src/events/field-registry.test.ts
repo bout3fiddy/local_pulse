@@ -72,10 +72,12 @@ describe("EVENT_FIELD_REGISTRY drift regression", () => {
 
   test("partitionByStorage produces the expected backend column lists", () => {
     const parts = partitionByStorage(EVENT_FIELD_REGISTRY);
-    // Scalar columns — includes status flags + scalar datetimes.
+    // Scalar columns — events columns that actually exist in the
+    // schema. `venue_name`, `venue_city`, and other search-blob-only
+    // fields are intentionally absent; they persist via the edit
+    // route's search-blob adapter, not a column UPDATE.
     expect(parts.scalarCols).toEqual([
       "title",
-      "venue_name",
       "event_type",
       "description",
       "lineup_text",
@@ -92,9 +94,28 @@ describe("EVENT_FIELD_REGISTRY drift regression", () => {
       event_datetimes: "::timestamptz[]",
     });
     expect(parts.posterDirect).toEqual({
-      venue_city: "venue_city",
       ticketing_url: "ticketing_url",
     });
+  });
+
+  test("search-blob-only fields never leak into column maps (undefined_column regression)", () => {
+    // Regression guard for PR #134 findings: earlier iterations mapped
+    // `venue_name` to `events.scalar` and `venue_city` to
+    // `posters.direct`, which made the PATCH runtime emit
+    // `UPDATE events SET venue_name = …` / `UPDATE posters SET venue_city = …`
+    // against a schema where neither column exists — the route failed
+    // with `undefined_column` instead of updating the event.
+    const parts = partitionByStorage(EVENT_FIELD_REGISTRY);
+    for (const key of ["venue_name", "venue_city"] as const) {
+      expect(parts.scalarCols).not.toContain(key);
+      expect(parts.arrayCols).not.toContain(key);
+      expect(parts.jsonbCols).not.toContain(key);
+      expect(Object.prototype.hasOwnProperty.call(parts.posterDirect, key)).toBe(false);
+    }
+    // But they MUST still be on the PATCH surface so the edit route
+    // accepts them and the search-blob adapter can persist them.
+    expect(Object.keys(EventPatchSchema.shape)).toContain("venue_name");
+    expect(Object.keys(EventPatchSchema.shape)).toContain("venue_city");
   });
 });
 
