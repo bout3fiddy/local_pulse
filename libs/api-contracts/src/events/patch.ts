@@ -1,47 +1,71 @@
 /**
- * `PATCH /api/events/{poster_id}` body.
+ * `PATCH /api/events/{poster_id}` body — derived from
+ * `EVENT_FIELD_REGISTRY`.
  *
- * Every field uses `nullableOptional` so the wire contract distinguishes
- * three intents:
- *   - absent       → leave field unchanged
+ * Every nullable-optional field uses the three-way intent contract:
+ *   - absent        → leave field unchanged
  *   - explicit null → clear field
- *   - value        → set to new value
+ *   - value         → set to new value
+ *
+ * Status flags (`is_cancelled`, `is_sold_out`, `is_postponed`) are
+ * two-way (`optional`, no explicit-null). Schema is `.strict()`: unknown
+ * fields get a 400.
  *
  * See `EventPatchPayload` in `services/public-runtime/src/lib/api/events.ts`.
+ *
+ * ## Static type vs runtime shape
+ *
+ * `buildPatchSchema` produces a `z.ZodObject<Record<string, z.ZodTypeAny>>`
+ * which loses per-field type information. Downstream frontend code reads
+ * draft patch values as typed arrays/strings, so we assert the Zod
+ * object into `EventPatchShape` below. The registry drift-regression
+ * test (`field-registry.test.ts`) locks in that the runtime object's
+ * shape matches the declared fields.
  */
 import { z } from "zod";
 
 import { nullableOptional } from "../shared/nullable";
 import { EventDateRangeReadSchema } from "./detail";
+import { EVENT_FIELD_REGISTRY, buildPatchSchema } from "./field-registry";
 
-export const EventPatchSchema = z
-  .object({
-    title: nullableOptional(z.string().min(1).max(200)),
-    description: nullableOptional(z.string().max(1000)),
-    description_paragraphs: nullableOptional(z.array(z.string())),
-    event_datetime: nullableOptional(z.string()),
-    event_datetimes: nullableOptional(z.array(z.string())),
-    event_datetime_ranges: nullableOptional(z.array(EventDateRangeReadSchema)),
-    ticketing_url: nullableOptional(z.string().max(2000)),
-    pricing: nullableOptional(z.record(z.string(), z.unknown())),
-    is_cancelled: z.boolean().optional(),
-    is_sold_out: z.boolean().optional(),
-    is_postponed: z.boolean().optional(),
-    tags: nullableOptional(z.array(z.string())),
-    venue_name: nullableOptional(z.string().min(1).max(200)),
-    venue_city: nullableOptional(z.string().max(100)),
-    event_type: nullableOptional(z.string().max(64)),
-    lineup_text: nullableOptional(z.string().max(2000)),
-    embed_urls: nullableOptional(
-      z.array(
-        z.object({
-          url: z.string(),
-          platform: z.string(),
-          context: z.string().optional(),
-        }),
-      ),
-    ),
-  })
-  .strict();
+type NullableOpt<T extends z.ZodTypeAny> = ReturnType<typeof nullableOptional<T>>;
+
+/**
+ * Declared patch shape — must match what `buildPatchSchema(EVENT_FIELD_REGISTRY)`
+ * produces. Checked by the regression test.
+ */
+export type EventPatchShape = {
+  title: NullableOpt<z.ZodString>;
+  venue_name: NullableOpt<z.ZodString>;
+  event_datetime_ranges: NullableOpt<z.ZodArray<typeof EventDateRangeReadSchema>>;
+  venue_city: NullableOpt<z.ZodString>;
+  event_type: NullableOpt<z.ZodString>;
+  tags: NullableOpt<z.ZodArray<z.ZodString>>;
+  description: NullableOpt<z.ZodString>;
+  description_paragraphs: NullableOpt<z.ZodArray<z.ZodString>>;
+  performers: NullableOpt<z.ZodArray<z.ZodString>>;
+  lineup_text: NullableOpt<z.ZodString>;
+  pricing: NullableOpt<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+  ticketing_url: NullableOpt<z.ZodString>;
+  embed_urls: NullableOpt<
+    z.ZodArray<
+      z.ZodObject<{
+        url: z.ZodString;
+        platform: z.ZodString;
+        context: z.ZodOptional<z.ZodString>;
+      }>
+    >
+  >;
+  is_cancelled: z.ZodOptional<z.ZodBoolean>;
+  is_sold_out: z.ZodOptional<z.ZodBoolean>;
+  is_postponed: z.ZodOptional<z.ZodBoolean>;
+  event_datetime: NullableOpt<z.ZodString>;
+  event_datetimes: NullableOpt<z.ZodArray<z.ZodString>>;
+};
+
+export const EventPatchSchema = buildPatchSchema(EVENT_FIELD_REGISTRY) as unknown as z.ZodObject<
+  EventPatchShape,
+  "strict"
+>;
 
 export type EventPatch = z.infer<typeof EventPatchSchema>;

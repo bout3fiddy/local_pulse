@@ -20,22 +20,13 @@ export interface AuditRequiredField {
   readonly one_of?: readonly string[];
 }
 
-const CONTENT_ONE_OF = ["description", "description_paragraphs"] as const;
-const LINEUP_ONE_OF = ["performers", "entities"] as const;
+// Derived from `EVENT_FIELD_REGISTRY`. The hand-written list was retired
+// in WP-07 — the registry's `audit.required` + `audit.oneOf` are the
+// single source of truth for the audit gate.
+import { EVENT_FIELD_REGISTRY, auditRequiredKeys } from "../events/field-registry";
 
-export const AUDIT_REQUIRED_FIELDS: readonly AuditRequiredField[] = [
-  { field: "title", section: "Core fields" },
-  { field: "venue_name", section: "Core fields" },
-  { field: "event_datetime_ranges", section: "Core fields" },
-  { field: "venue_city", section: "Discovery" },
-  { field: "event_type", section: "Discovery" },
-  { field: "tags", section: "Discovery" },
-  { field: "description", section: "Content", one_of: CONTENT_ONE_OF },
-  { field: "description_paragraphs", section: "Content", one_of: CONTENT_ONE_OF },
-  { field: "pricing", section: "Pricing" },
-  { field: "performers", section: "Lineup", one_of: LINEUP_ONE_OF },
-  { field: "entities", section: "Lineup", one_of: LINEUP_ONE_OF },
-];
+export const AUDIT_REQUIRED_FIELDS: readonly AuditRequiredField[] =
+  auditRequiredKeys(EVENT_FIELD_REGISTRY);
 
 export interface AuditAnnotationSummary {
   readonly description: string;

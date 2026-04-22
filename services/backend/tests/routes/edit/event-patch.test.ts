@@ -141,6 +141,17 @@ describe("buildEventsUpdateStatement()", () => {
     const stmt = buildEventsUpdateStatement({ ticketing_url: "https://x" });
     expect(stmt).toBeNull();
   });
+
+  // WP-07: `performers` was previously in EVENT_ARRAY_COLS but not in
+  // EventPatchSchema. The registry now exposes it on the PATCH surface;
+  // this asserts the backend write stays reachable and plain (no jsonb
+  // cast, no timestamptz cast).
+  test("performers-only patch emits a plain array SET", () => {
+    const stmt = buildEventsUpdateStatement({ performers: ["Artist A", "Artist B"] });
+    expect(stmt).not.toBeNull();
+    expect(stmt!.text).toBe("UPDATE events SET performers = $1 WHERE poster_id = $2");
+    expect(stmt!.params).toEqual([["Artist A", "Artist B"]]);
+  });
 });
 
 describe("buildPostersUpdateStatement()", () => {
