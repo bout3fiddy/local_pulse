@@ -40,7 +40,7 @@ interface MediaState {
   primaryMediaId: string | null;
 }
 
-interface FlowState {
+export interface FlowState {
   draftId: string | null;
   publishing: boolean;
   publishError: string | null;
