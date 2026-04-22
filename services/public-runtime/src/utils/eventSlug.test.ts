@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { EventSummary } from '@localpulse/api-contracts';
+import { buildEventSlug, parseEventSlug } from '@localpulse/api-contracts';
 import {
   createCitySlug,
   createEventPath,
+  getPosterIdFromSlug,
   getUrlEventCitySlug,
   getUrlEventSlug,
   getUrlHash,
@@ -116,5 +118,27 @@ describe('eventSlug', () => {
 
     expect(window.location.pathname).toBe('/events/e/no-city-event--poster-1/');
     history.replaceState({}, '', '/');
+  });
+
+  it('WP-08 regression: frontend parser consumes backend-produced slug', () => {
+    // Backend `buildEventSlug` (from `@localpulse/api-contracts`) is the
+    // exact function publish uses when persisting canonical event URLs.
+    // The frontend parser MUST round-trip that output without drift.
+    const backendSlug = buildEventSlug(
+      'Summer Fest Night',
+      '123e4567-e89b-12d3-a456-426614174000',
+    );
+    expect(backendSlug).toBe(
+      'summer-fest-night--123e4567-e89b-12d3-a456-426614174000',
+    );
+
+    const { base_slug, poster_suffix } = parseEventSlug(backendSlug);
+    expect(base_slug).toBe('summer-fest-night');
+    expect(poster_suffix).toBe('123e4567-e89b-12d3-a456-426614174000');
+
+    // The low-level poster-id extractor agrees.
+    expect(getPosterIdFromSlug(backendSlug)).toBe(
+      '123e4567-e89b-12d3-a456-426614174000',
+    );
   });
 });

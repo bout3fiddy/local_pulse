@@ -35,7 +35,7 @@ import {
   DEVICE_CODE_PATHS,
 } from "@localpulse/api-contracts";
 
-import { TOOL_SEARCH_EVENTS } from "../../../../src/services/mcp/tools/index";
+import { TOOL_SEARCH_EVENTS } from "@localpulse/api-contracts";
 import { buildSkillBodies } from "../../../../src/routes/seo/well-known/skill-content";
 
 const SITE = "https://localpulse.nl";
@@ -203,6 +203,19 @@ describe("PUBLISH skill body", () => {
     // Pinned via constants — drift in DEVICE_CODE_PATHS fails this assertion.
     expect(publish).toContain(`https://localpulse.nl${DEVICE_CODE_PATHS.CODE}`);
     expect(publish).toContain(`https://localpulse.nl${DEVICE_CODE_PATHS.TOKEN}`);
+  });
+
+  test("datetime description matches the strict writer contract (WP-04)", () => {
+    // The skill body must tell agents the actual writer rule:
+    // offset-bearing ISO-8601 only, `Z` and naive rejected. The old
+    // "offset optional, treated as UTC if absent" wording was directly
+    // contradicted by `DateTimeAmsterdam` — agents following the doc
+    // produced payloads that the writer then rejected.
+    expect(publish).toContain("ISO 8601 with explicit offset");
+    expect(publish).toContain("`Z` and naive");
+    expect(publish).toContain("rejected");
+    expect(publish).not.toContain("offset optional");
+    expect(publish).not.toContain("treated as UTC if absent");
   });
 });
 

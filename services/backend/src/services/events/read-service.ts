@@ -12,7 +12,11 @@
  * way a future SQL/encoder swap only changes one seam.
  */
 
-import type { EventDetail, EventSummary } from "@localpulse/api-contracts";
+import {
+  BATCH_MAX_POSTER_IDS,
+  type EventDetail,
+  type EventSummary,
+} from "@localpulse/api-contracts";
 import type { Sql } from "postgres";
 
 import {
@@ -217,8 +221,11 @@ export async function getEventDetail(args: {
   });
 }
 
-/** Batch detail fetch — at most 10 ids per call, published-only rows
- *  (no owner path). */
+/** Batch detail fetch — at most `BATCH_MAX_POSTER_IDS` (100) per call,
+ *  published-only rows (no owner path). Route-layer validation already
+ *  enforces the cap; the `.slice` here is a defence-in-depth guard so
+ *  non-route callers (MCP, tests) can't accidentally push an unbounded
+ *  list through the indexed `= ANY($1::uuid[])` lookup. */
 export async function getEventsBatch(args: {
   sql: Sql;
   poster_ids: readonly string[];
@@ -227,7 +234,7 @@ export async function getEventsBatch(args: {
   if (args.poster_ids.length === 0) return {};
   // Drop non-UUID strings so Postgres' `= ANY($1::uuid[])` cast doesn't
   // crash on garbage input — missing ids fall out silently.
-  const ids = args.poster_ids.filter(isUuid).slice(0, 10);
+  const ids = args.poster_ids.filter(isUuid).slice(0, BATCH_MAX_POSTER_IDS);
   if (ids.length === 0) return {};
 
   if (args.visual_test_mode) {

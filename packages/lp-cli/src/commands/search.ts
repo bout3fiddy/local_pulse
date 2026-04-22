@@ -1,5 +1,7 @@
 import { stdout } from "node:process";
 
+import { CLI_TIME_INTENTS, type CliTimeIntent } from "@localpulse/api-contracts";
+
 import { hasOption, readNumberOption, readStringOption, type parseArgv } from "../lib/argv";
 import { searchCliEvents } from "../lib/cli-read-client";
 import type { SearchEventCard } from "../lib/cli-read-types";
@@ -56,10 +58,10 @@ function printSearchCard(card: SearchEventCard): void {
   if (card.event_datetime) {
     parts.push(card.event_datetime);
   }
+  // WP-06 removed the dead `card.location` fallback: the backend never
+  // populated it, so the branch was unreachable.
   if (card.venue_name && card.venue_city) {
     parts.push(`${card.venue_name}, ${card.venue_city}`);
-  } else if (card.location) {
-    parts.push(card.location);
   }
   stdout.write(`${parts.join(" — ")}\n`);
   stdout.write(`  ${card.frontend_url}\n`);
@@ -67,13 +69,15 @@ function printSearchCard(card: SearchEventCard): void {
 
 function readDateFilterOption(
   parsed: ReturnType<typeof parseArgv>,
-): "today" | "weekend" | "upcoming" | undefined {
+): CliTimeIntent | undefined {
   const value = readStringOption(parsed, "date");
   if (!value) {
     return undefined;
   }
-  if (value === "today" || value === "weekend" || value === "upcoming") {
-    return value;
+  if ((CLI_TIME_INTENTS as readonly string[]).includes(value)) {
+    return value as CliTimeIntent;
   }
-  throw new Error("`--date` must be `today`, `weekend`, or `upcoming`.\n  localpulse search \"amsterdam\" --date today --tz Europe/Amsterdam");
+  throw new Error(
+    `\`--date\` must be ${CLI_TIME_INTENTS.join(", ")}.\n  localpulse search "amsterdam" --date today --tz Europe/Amsterdam`,
+  );
 }

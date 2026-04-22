@@ -1,10 +1,19 @@
+import { ApiErrorEnvelopeSchema } from '@localpulse/api-contracts';
+
 const API_BASE = '/api';
 
+/**
+ * Wire error-body shapes the frontend cares about. Canonical 4xx/5xx
+ * responses parse against `ApiErrorEnvelopeSchema`; the string fallback
+ * covers non-JSON bodies that reach the catch-all error path (timeouts,
+ * CDN-served HTML error pages, etc.).
+ */
 export type ApiErrorBody =
   | string
   | {
-      detail?: string;
-      error?: string;
+      detail?: string | { code: string; details?: Record<string, unknown> };
+      code?: string;
+      validation_issues?: readonly Record<string, unknown>[];
       [key: string]: unknown;
     };
 
@@ -70,17 +79,27 @@ export function parseApiErrorBody(rawBody: string): ApiErrorBody | undefined {
     return undefined;
   }
 
+  let parsed: unknown;
   try {
-    const parsed = JSON.parse(rawBody) as unknown;
-    if (typeof parsed === 'string') {
-      return parsed;
-    }
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as ApiErrorBody;
-    }
-    return rawBody;
+    parsed = JSON.parse(rawBody) as unknown;
   } catch {
     // Non-JSON response body; keep raw text.
     return rawBody;
   }
+
+  if (typeof parsed === 'string') {
+    return parsed;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return rawBody;
+  }
+
+  // Validate against the canonical envelope. A non-envelope object is
+  // kept as-is so callers can still surface ad-hoc fields on unexpected
+  // error bodies, but the common case is the typed envelope.
+  const envelope = ApiErrorEnvelopeSchema.safeParse(parsed);
+  if (envelope.success) {
+    return envelope.data as ApiErrorBody;
+  }
+  return parsed as ApiErrorBody;
 }

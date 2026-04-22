@@ -14,6 +14,8 @@
  */
 import { z } from "zod";
 
+import { ApiErrorEnvelopeSchema } from "../error/http-envelope";
+
 export const DEVICE_CODE_PATHS = {
   CODE: "/api/auth/device/code",
   TOKEN: "/api/auth/device/token",
@@ -73,9 +75,14 @@ export const DEVICE_TOKEN_ERROR_VALUES = [
 
 export type DeviceTokenError = (typeof DEVICE_TOKEN_ERROR_VALUES)[number];
 
-export const DeviceTokenErrorBodySchema = z.object({
-  error: z.enum(DEVICE_TOKEN_ERROR_VALUES),
-  error_description: z.string().optional(),
+/**
+ * Poll-error body wrapped inside the canonical HTTP envelope. `code`
+ * carries one of the RFC 8628 § 3.5 tokens (`authorization_pending`,
+ * `slow_down`, `access_denied`, `expired_token`); `detail` is the
+ * operator-readable fallback message. CLI pollers branch on `code`.
+ */
+export const DeviceTokenErrorBodySchema = ApiErrorEnvelopeSchema.extend({
+  code: z.enum(DEVICE_TOKEN_ERROR_VALUES),
 });
 export type DeviceTokenErrorBody = z.infer<typeof DeviceTokenErrorBodySchema>;
 

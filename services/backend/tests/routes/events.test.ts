@@ -96,19 +96,44 @@ describe("GET /api/events", () => {
     expect(body.has_more).toBe(true);
   });
 
-  // Regression: `parseInt("10abc") = 10` and `parseInt("1e3") = 1`, so
-  // the original parser silently accepted malformed pagination. The
-  // strict query schema now rejects them at the Zod layer with 422 so
-  // cheap LLM callers see a corrective error instead of a confidently-
-  // wrong unfiltered 200 built on defaulted values.
-  test("rejects non-integer limit/offset with 422", async () => {
+  // Regression: `parseInt("10abc") = 10`, so the original parser silently
+  // accepted malformed pagination. The strict query schema now rejects
+  // them at the Zod layer with 422 so cheap LLM callers see a corrective
+  // error instead of a confidently-wrong unfiltered 200 built on
+  // defaulted values.
+  test("rejects non-integer limit with 422", async () => {
     const app = buildApp();
-    const res = await app.request("/api/events?limit=10abc&offset=1e3");
+    const res = await app.request("/api/events?limit=10abc");
     expect(res.status).toBe(422);
     const body = (await res.json()) as {
-      detail: Array<{ loc: (string | number)[]; msg: string }>;
+      detail: string;
+      validation_issues: Array<{ loc: (string | number)[]; msg: string }>;
     };
-    expect(body.detail[0].loc[0]).toBe("query");
+    expect(typeof body.detail).toBe("string");
+    expect(body.validation_issues[0].loc[0]).toBe("query");
+  });
+
+  // Regression (WP-06): `offset` was removed from the contract and the
+  // handler; requests with `offset` must be 422'd by the strict query
+  // validator rather than silently drop-and-200. This pins DRIFT #1 as
+  // resolved.
+  test("rejects `offset` with 422 (cursor-only pagination)", async () => {
+    const app = buildApp();
+    const res = await app.request("/api/events?offset=10");
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as {
+      detail: string;
+      validation_issues: Array<{ loc: (string | number)[]; msg: string; type: string }>;
+      hint?: string;
+    };
+    // Zod's `unrecognized_keys` issue has an empty path; the validator
+    // prepends the `query` source marker. The accompanying `msg` / `hint`
+    // carry the rejected key name.
+    expect(body.validation_issues[0].type).toBe("value_error.extra");
+    expect(body.validation_issues[0].msg.toLowerCase()).toContain("offset");
+    expect(body.hint).toContain("Supported keys");
+    expect(body.hint).not.toContain("offset");
+    expect(searchEventsMock).not.toHaveBeenCalled();
   });
 
   // Regression: `new Date("2026-02-30")` does not throw; it normalizes to
@@ -240,11 +265,13 @@ describe("GET /api/events", () => {
     const res = await app.request("/api/events?bogus=1");
     expect(res.status).toBe(422);
     const body = (await res.json()) as {
-      detail: Array<{ loc: (string | number)[]; msg: string; type: string }>;
+      detail: string;
+      validation_issues: Array<{ loc: (string | number)[]; msg: string; type: string }>;
       hint?: string;
     };
-    expect(body.detail[0].type).toBe("value_error.extra");
-    expect(body.detail[0].loc[0]).toBe("query");
+    expect(typeof body.detail).toBe("string");
+    expect(body.validation_issues[0].type).toBe("value_error.extra");
+    expect(body.validation_issues[0].loc[0]).toBe("query");
     expect(body.hint).toContain("Supported keys");
     expect(body.hint).toContain("localpulse.search.events");
     expect(searchEventsMock).not.toHaveBeenCalled();
@@ -254,7 +281,7 @@ describe("GET /api/events", () => {
   // the `/.well-known/localpulse/index.json` manifest (cursor pagination)
   // or by `EventsQuerySchema` in `@localpulse/api-contracts`
   // (`query`, `time_intent`, `timezone`, `cursor`).
-  test("accepts documented contract keys (query/time_intent/timezone/cursor)", async () => {
+  test("accepts documented contract keys (query/time_intent/timezone)", async () => {
     let captured: Record<string, unknown> | null = null;
     searchEventsMock.mockImplementation(async (args: unknown) => {
       captured = args as Record<string, unknown>;
@@ -262,25 +289,125 @@ describe("GET /api/events", () => {
     });
     const app = buildApp();
     const res = await app.request(
-      "/api/events?query=jazz&time_intent=weekend&timezone=Europe/Amsterdam&cursor=YWJjMTIz",
+      "/api/events?query=jazz&time_intent=weekend&timezone=Europe/Amsterdam",
     );
     expect(res.status).toBe(200);
     // `query`/`time_intent`/`timezone` are plumbed through to searchEvents
-    // so the GET endpoint honors the search-flavour contract keys. cursor
-    // is accepted-but-no-op until DRIFT #1 (WP-05) wires it.
+    // so the GET endpoint honors the search-flavour contract keys.
     expect(captured!.query).toBe("jazz");
     expect(captured!.time_intent).toBe("weekend");
     expect(captured!.timezone).toBe("Europe/Amsterdam");
   });
 
-  test("rejects malformed cursor with 422", async () => {
+  test("rejects malformed cursor with 422 (wire shape)", async () => {
     const app = buildApp();
     const res = await app.request("/api/events?cursor=not*base64url!");
     expect(res.status).toBe(422);
     const body = (await res.json()) as {
-      detail: Array<{ loc: (string | number)[]; msg: string }>;
+      detail: string;
+      validation_issues: Array<{ loc: (string | number)[]; msg: string }>;
     };
-    expect(body.detail[0].loc).toContain("cursor");
+    expect(typeof body.detail).toBe("string");
+    expect(body.validation_issues[0].loc).toContain("cursor");
+  });
+
+  // Regression (Bugbot/Codex P1): cursor was validated at the schema
+  // boundary but never read from `q` or forwarded to `searchEvents`,
+  // so every page-2+ request silently returned page 1. The decoded
+  // cursor is now a numeric offset that drives a slice over the
+  // hybrid-search + filter result set.
+  test("advances the page when cursor decodes to a non-zero offset", async () => {
+    const all = Array.from({ length: 40 }, (_, i) => ({ poster_id: `p${i}` }));
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      const wide = all.slice(0, (args as { limit: number }).limit);
+      return wide;
+    });
+    const app = buildApp();
+    // `cursor=encode(10)` — base64url of the ASCII string "10".
+    const cursor = Buffer.from("10", "utf-8").toString("base64url");
+    const res = await app.request(`/api/events?limit=5&cursor=${cursor}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      events: Array<{ poster_id: string }>;
+      count: number;
+      has_more: boolean;
+      next_cursor: string | null;
+    };
+    // The handler must have requested offset + limit + 1 = 16 rows
+    // so it can slice [10, 15) and peek one row past the window.
+    expect(captured!.limit).toBe(16);
+    expect(body.events.map((e) => e.poster_id)).toEqual([
+      "p10",
+      "p11",
+      "p12",
+      "p13",
+      "p14",
+    ]);
+    expect(body.has_more).toBe(true);
+    expect(body.next_cursor).toBe(
+      Buffer.from("15", "utf-8").toString("base64url"),
+    );
+  });
+
+  // Regression: a cursor payload that passes the base64url wire check
+  // but decodes to garbage (e.g. "abc") must 422 rather than silently
+  // starting from offset 0 and masking a client bug.
+  test("rejects cursor that decodes to a non-integer with 422", async () => {
+    const bogus = Buffer.from("abc", "utf-8").toString("base64url");
+    const app = buildApp();
+    const res = await app.request(`/api/events?cursor=${bogus}`);
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as {
+      detail: string;
+      validation_issues: Array<{ loc: (string | number)[]; type: string }>;
+    };
+    expect(body.validation_issues[0].loc).toContain("cursor");
+    expect(body.validation_issues[0].type).toBe("value_error.cursor");
+    expect(searchEventsMock).not.toHaveBeenCalled();
+  });
+
+  test("returns next_cursor=null when the slice exhausts the result set", async () => {
+    searchEventsMock.mockImplementation(async () =>
+      Array.from({ length: 2 }, (_, i) => ({ poster_id: `p${i}` })),
+    );
+    const app = buildApp();
+    const res = await app.request("/api/events?limit=5");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      events: unknown[];
+      has_more: boolean;
+      next_cursor: string | null;
+    };
+    expect(body.events).toHaveLength(2);
+    expect(body.has_more).toBe(false);
+    expect(body.next_cursor).toBeNull();
+  });
+
+  // Regression (Codex P1 + follow-up P2): `next_cursor` must not
+  // round-trip to a 422, AND `has_more` must track cursor
+  // availability — not raw row count. A response that claims
+  // `has_more: true` with `next_cursor: null` leaves the client
+  // unable to advance; pin both signals together.
+  test("reports has_more=false and next_cursor=null past the depth ceiling", async () => {
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      const { limit } = args as { limit: number };
+      return Array.from({ length: limit }, (_, i) => ({ poster_id: `p${i}` }));
+    });
+    const app = buildApp();
+    const cursor = Buffer.from("480", "utf-8").toString("base64url");
+    const res = await app.request(`/api/events?limit=25&cursor=${cursor}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      has_more: boolean;
+      next_cursor: string | null;
+    };
+    // 480 + 25 = 505 > 500. No cursor can be emitted, so has_more
+    // must report false too — otherwise callers loop or surface a
+    // "load more" affordance that can't actually advance.
+    expect(body.next_cursor).toBeNull();
+    expect(body.has_more).toBe(false);
   });
 
   // Regression: the strict schema accepted any `timezone` string, so
@@ -294,9 +421,11 @@ describe("GET /api/events", () => {
     );
     expect(res.status).toBe(422);
     const body = (await res.json()) as {
-      detail: Array<{ loc: (string | number)[]; msg: string }>;
+      detail: string;
+      validation_issues: Array<{ loc: (string | number)[]; msg: string }>;
     };
-    expect(body.detail[0].loc).toContain("timezone");
+    expect(typeof body.detail).toBe("string");
+    expect(body.validation_issues[0].loc).toContain("timezone");
     expect(searchEventsMock).not.toHaveBeenCalled();
   });
 
@@ -372,9 +501,11 @@ describe("GET /api/events", () => {
     const res = await app.request("/api/events?city=");
     expect(res.status).toBe(422);
     const body = (await res.json()) as {
-      detail: Array<{ loc: (string | number)[]; msg: string }>;
+      detail: string;
+      validation_issues: Array<{ loc: (string | number)[]; msg: string }>;
     };
-    expect(body.detail[0].loc).toContain("city");
+    expect(typeof body.detail).toBe("string");
+    expect(body.validation_issues[0].loc).toContain("city");
   });
 
   // Positive combined regression: strict validation must not break the
@@ -407,9 +538,11 @@ describe("POST /api/events/search", () => {
     });
     expect(res.status).toBe(422);
     const body = (await res.json()) as {
-      detail: Array<{ loc: string[]; msg: string }>;
+      detail: string;
+      validation_issues: Array<{ loc: string[]; msg: string }>;
     };
-    expect(body.detail[0].loc[0]).toBe("body");
+    expect(typeof body.detail).toBe("string");
+    expect(body.validation_issues[0].loc[0]).toBe("body");
   });
 
   test("accepts a query and returns events envelope", async () => {
@@ -424,6 +557,50 @@ describe("POST /api/events/search", () => {
     const body = (await res.json()) as { events: unknown[]; has_more: boolean };
     expect(body.events).toHaveLength(1);
     expect(body.has_more).toBe(false);
+  });
+
+  // Regression (WP-06): the public REST surface must accept `upcoming` as
+  // a first-class intent — the landing page widened its `SearchTimeIntent`
+  // to the full public set in the same WP and frontend callers now pass it
+  // through. MCP continues to narrow (`today | weekend`) — see
+  // `libs/api-contracts/src/search/intents.test.ts`.
+  test("accepts time_intent=upcoming on POST /api/events/search", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request("/api/events/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "jazz", time_intent: "upcoming" }),
+    });
+    expect(res.status).toBe(200);
+    expect(captured!.time_intent).toBe("upcoming");
+  });
+
+  // Regression (WP-06 + Codex P1): batch cap aligned contract ↔ route at
+  // 100, AND the service layer now honors the full ≤100 window (the
+  // prior `slice(0, 10)` inside getEventsBatch silently truncated so
+  // ids 11..100 returned no detail). Assert the route forwards the
+  // full id list.
+  test("forwards up to 100 poster_ids through to getEventsBatch", async () => {
+    let captured: Record<string, unknown> | null = null;
+    getEventsBatchMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return {};
+    });
+    const app = buildApp();
+    const ids = Array.from({ length: 100 }, (_, i) => `p-${i}`);
+    const res = await app.request("/api/events/batch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ poster_ids: ids }),
+    });
+    expect(res.status).toBe(200);
+    expect(Array.isArray(captured!.poster_ids)).toBe(true);
+    expect((captured!.poster_ids as string[]).length).toBe(100);
   });
 });
 

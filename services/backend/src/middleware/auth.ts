@@ -28,6 +28,7 @@ import { resolveInternalUserId } from "../auth/user-identity";
 import { getSettings } from "../config/env";
 import { getPool } from "../db/pool";
 import { AuthErrorMessages } from "../shared/error-messages";
+import { simpleError } from "../shared/error-responses";
 
 export type AuthSource = "jwt" | "cli-token" | "bypass";
 
@@ -49,14 +50,14 @@ function extractBearer(
   if (!header) {
     return {
       ok: false,
-      response: c.json({ detail: AuthErrorMessages.MISSING_AUTH_HEADER }, 401),
+      response: c.json(simpleError(AuthErrorMessages.MISSING_AUTH_HEADER), 401),
     };
   }
   const parts = header.split(" ");
   if (parts.length !== 2 || parts[0].toLowerCase() !== "bearer" || !parts[1]) {
     return {
       ok: false,
-      response: c.json({ detail: AuthErrorMessages.INVALID_AUTH_FORMAT }, 401),
+      response: c.json(simpleError(AuthErrorMessages.INVALID_AUTH_FORMAT), 401),
     };
   }
   return { ok: true, token: parts[1] };
@@ -119,16 +120,16 @@ async function resolveUser(token: string): Promise<AuthenticatedUser> {
 
 function handleAuthError(c: Context, err: unknown): Response {
   if (err instanceof TokenValidationError || err instanceof CliTokenAuthError) {
-    return c.json({ detail: AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN }, 401);
+    return c.json(simpleError(AuthErrorMessages.INVALID_OR_EXPIRED_TOKEN), 401);
   }
   if (err instanceof AuthInfrastructureError) {
-    return c.json({ detail: "Authentication unavailable" }, 500);
+    return c.json(simpleError("Authentication unavailable"), 500);
   }
   // Unexpected exceptions (DB driver errors, JWKS fetch failures that escape
   // AuthInfrastructureError, etc.) indicate a backend problem — not a bad
   // credential — so surface a 500 rather than masking the incident as 401.
   console.error("Unexpected authentication error", err);
-  return c.json({ detail: "Authentication unavailable" }, 500);
+  return c.json(simpleError("Authentication unavailable"), 500);
 }
 
 function attachBypassIfActive(c: Context): boolean {
@@ -155,7 +156,7 @@ export function requireJwtUser(c: {
 }): AuthenticatedUser | Response {
   const user = c.get("user");
   if (!user || user.source === "cli-token") {
-    return c.json({ detail: "JWT authentication required" }, 401);
+    return c.json(simpleError("JWT authentication required"), 401);
   }
   return user;
 }

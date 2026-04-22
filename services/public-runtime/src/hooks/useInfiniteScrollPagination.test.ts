@@ -100,6 +100,34 @@ describe("restoreVisibleCount", () => {
     });
   });
 
+  it("holds the restored count through the cache→fresh-fetch transition", async () => {
+    // Back-nav path: the resource hands us cached items synchronously, the
+    // parent onMount restores the pre-nav visible count, and then ~100ms
+    // later the fresh fetch resolves with a new array reference for what
+    // is effectively the same list. Without one-shot suppression the
+    // reset effect would clobber the restored count back to perPage.
+    await createRoot(async (dispose) => {
+      const cached = Array.from({ length: 50 }, (_, i) => ({ id: `c-${i}` }));
+      const fresh = Array.from({ length: 50 }, (_, i) => ({ id: `c-${i}` }));
+      const [items, setItems] = createSignal(cached);
+      const pagination = useInfiniteScrollPagination({
+        items,
+        itemsPerPage: () => 12,
+        loading: () => false,
+      });
+
+      pagination.restoreVisibleCount(21);
+      expect(pagination.visibleCount()).toBe(21);
+
+      setItems(fresh);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(pagination.visibleCount()).toBe(21);
+      expect(pagination.infiniteScrollEnabled()).toBe(true);
+
+      dispose();
+    });
+  });
+
   it("still resets when items change between two populated lists", async () => {
     await createRoot(async (dispose) => {
       const [items, setItems] = createSignal(Array.from({ length: 30 }, (_, i) => i));
@@ -121,5 +149,61 @@ describe("restoreVisibleCount", () => {
 
       dispose();
     });
+  });
+
+  // Regression (Codex P2): if the expected cache→fresh-fetch transition
+  // never arrives (refresh fails, no new array produced), the
+  // suppression flag used to leak and silently swallow the NEXT real
+  // filter/tab change. A bounded timer now drops the suppression; this
+  // test simulates the timeout firing via a monkey-patched setTimeout
+  // handle so it runs synchronously without a real 5s wait.
+  it("drops leaked suppression after the bounded timeout", async () => {
+    const realSetTimeout = globalThis.setTimeout;
+    const realClearTimeout = globalThis.clearTimeout;
+    let captured: (() => void) | null = null;
+    (globalThis as unknown as { setTimeout: typeof globalThis.setTimeout }).setTimeout = ((
+      fn: () => void,
+      _ms?: number,
+    ) => {
+      captured = fn;
+      // Return a non-zero sentinel so `clearTimeout` compares cleanly.
+      return 1 as unknown as ReturnType<typeof globalThis.setTimeout>;
+    }) as typeof globalThis.setTimeout;
+    (globalThis as unknown as { clearTimeout: typeof globalThis.clearTimeout }).clearTimeout = (() => {
+      captured = null;
+    }) as typeof globalThis.clearTimeout;
+
+    try {
+      await createRoot(async (dispose) => {
+        const seed = Array.from({ length: 30 }, (_, i) => ({ id: `s-${i}` }));
+        const [items, setItems] = createSignal(seed);
+        const pagination = useInfiniteScrollPagination({
+          items,
+          itemsPerPage: () => 8,
+          loading: () => false,
+        });
+
+        pagination.restoreVisibleCount(21);
+        expect(pagination.visibleCount()).toBe(21);
+
+        // Fire the guard timer manually — simulates 5s elapsing with
+        // no fresh-fetch having arrived yet.
+        expect(captured).not.toBeNull();
+        captured!();
+
+        // The user now changes a filter — items ref flips to a new list.
+        // Pre-fix: suppression leaked → reset skipped. Post-fix: the
+        // fired timer already cleared suppression → reset applies.
+        setItems(Array.from({ length: 40 }, (_, i) => ({ id: `t-${i}` })));
+        await Promise.resolve();
+        expect(pagination.visibleCount()).toBe(8);
+        expect(pagination.infiniteScrollEnabled()).toBe(false);
+
+        dispose();
+      });
+    } finally {
+      globalThis.setTimeout = realSetTimeout;
+      globalThis.clearTimeout = realClearTimeout;
+    }
   });
 });

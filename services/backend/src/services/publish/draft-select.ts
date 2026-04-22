@@ -90,7 +90,7 @@ export async function readDraftVenueSnapshot(
       SELECT event_data
       FROM poster_drafts
       WHERE id = $1
-        AND user_email = $2
+        AND LOWER(TRIM(user_email)) = LOWER(TRIM($2))
     `,
     [args.draftId, args.userEmail] as unknown as never[],
   )) as unknown as Array<{ event_data: unknown }>;
@@ -126,7 +126,7 @@ export async function selectDraftForUpdate(
       SELECT id, user_email, event_data
       FROM poster_drafts
       WHERE id = $1
-        AND user_email = $2
+        AND LOWER(TRIM(user_email)) = LOWER(TRIM($2))
       FOR UPDATE
     `,
     [args.draftId, args.userEmail] as unknown as never[],

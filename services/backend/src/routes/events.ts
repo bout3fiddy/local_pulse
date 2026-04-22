@@ -4,7 +4,7 @@
  * Endpoints:
  *   GET  /api/events                — cursor-paginated list.
  *   POST /api/events/search         — RRF hybrid search.
- *   POST /api/events/batch          — multi-detail lookup (≤10 ids).
+ *   POST /api/events/batch          — multi-detail lookup (≤100 ids).
  *   GET  /api/events/{poster_id}    — detail by poster_id.
  *   GET  /api/events/by-slug/{slug} — detail by slug (optional city).
  *
@@ -16,7 +16,11 @@
 import type { Hono } from "hono";
 import { z } from "zod";
 
-import { CursorSchema, TIME_INTENT_VALUES } from "@localpulse/api-contracts";
+import {
+  BatchEventDetailRequestSchema,
+  CursorSchema,
+  PublicTimeIntentSchema,
+} from "@localpulse/api-contracts";
 
 import type { AppEnv } from "../app/createApp";
 import {
@@ -32,6 +36,7 @@ import {
 import { getPool } from "../db/pool";
 import { authOptional } from "../middleware/auth";
 import { validateBody, validateQuery } from "../middleware/validate";
+import { simpleError, validationError } from "../shared/error-responses";
 import {
   getEventBySlug,
   getEventDetail,
@@ -52,7 +57,7 @@ function detailCacheControl(hasUser: boolean): string {
 const SearchBodySchema = z
   .object({
     query: z.string().trim().max(SEARCH_QUERY_MAX_LENGTH).optional().default(""),
-    time_intent: z.enum(TIME_INTENT_VALUES).nullish(),
+    time_intent: PublicTimeIntentSchema.nullish(),
     city: z.string().trim().min(1).max(120).nullish(),
     timezone: z.string().trim().max(64).nullish(),
     limit: z.number().int().min(1).max(SEARCH_LIMIT_MAX).optional().default(SEARCH_LIMIT_DEFAULT),
@@ -95,30 +100,51 @@ const SearchBodySchema = z
 type SearchBody = z.infer<typeof SearchBodySchema>;
 
 // ----- POST /api/events/batch body ----------------------------------------
-
-// `BatchEventsRequest.poster_ids` is `list[str]` with no UUID format
-// validation — non-UUIDs fall out of the response as missing ids
-// rather than raising a 4xx error.
-const BatchBodySchema = z.object({
-  poster_ids: z.array(z.string()).min(1).max(10),
-});
+//
+// Cap is sourced from `BatchEventDetailRequestSchema` in the contracts
+// package (`BATCH_MAX_POSTER_IDS = 100`) as of WP-06. Prior to that the
+// route narrowed the contract to 10 silently.
+const BatchBodySchema = BatchEventDetailRequestSchema;
 
 // ----- Helpers ------------------------------------------------------------
 
 // Strict integer form: `parseInt` silently truncates "10abc" or "1e3" to
 // 10 / 1, which produces confusing pagination windows. Require the full
-// token to be digits (with optional sign for offsets) before converting.
+// token to be digits before converting.
 const STRICT_UINT_RE = /^\d+$/;
+
+// Opaque cursor codec for `GET /api/events`. The wire shape is base64url
+// (enforced by `CursorSchema`); the decoded payload is a non-negative
+// integer offset. A depth ceiling keeps a pathological caller from
+// making the CLI-style "fetch wide, slice local" pagination fetch
+// unbounded result sets.
+const CURSOR_MAX_OFFSET = 500;
+
+function encodeCursor(offset: number): string {
+  return Buffer.from(String(offset), "utf-8").toString("base64url");
+}
+
+function decodeCursor(raw: string | undefined): number | null {
+  if (raw === undefined) return 0;
+  try {
+    const decoded = Buffer.from(raw, "base64url").toString("utf-8");
+    if (!STRICT_UINT_RE.test(decoded)) return null;
+    const n = Number.parseInt(decoded, 10);
+    if (!Number.isFinite(n) || n < 0 || n > CURSOR_MAX_OFFSET) return null;
+    return n;
+  } catch {
+    return null;
+  }
+}
 
 // ----- GET /api/events query ----------------------------------------------
 //
 // Unknown keys must 422 rather than silently drop, so cheap LLM callers
 // that hallucinate params like `?from=…`/`?location=…` see a corrective
 // error instead of a confidently-wrong unfiltered 200. The allow-list
-// mirrors `EventsQuerySchema` in `@localpulse/api-contracts` (the
-// contract advertised on the `/.well-known/localpulse/index.json`
-// manifest), plus `offset` which the frontend still sends while
-// DRIFT #1 (cursor migration, WP-05) is open.
+// mirrors `EventsQuerySchema` in `@localpulse/api-contracts`. DRIFT #1
+// (WP-06) removed `offset` entirely — the contract and handler are
+// cursor-only.
 
 const EventsListQueryObject = z
   .object({
@@ -127,10 +153,9 @@ const EventsListQueryObject = z
     genre: z.string().trim().min(1).max(64).optional(),
     venue: z.string().trim().min(1).max(200).optional(),
     query: z.string().trim().max(SEARCH_QUERY_MAX_LENGTH).optional(),
-    time_intent: z.enum(TIME_INTENT_VALUES).optional(),
+    time_intent: PublicTimeIntentSchema.optional(),
     timezone: z.string().trim().min(1).max(64).optional(),
     limit: z.string().regex(STRICT_UINT_RE).optional(),
-    offset: z.string().regex(STRICT_UINT_RE).optional(),
     cursor: CursorSchema.optional(),
     window_start: z.string().min(1).optional(),
   })
@@ -162,21 +187,17 @@ const EVENTS_LIST_HINT =
   `Supported keys: ${Object.keys(EventsListQueryObject.shape).join(", ")}. ` +
   "For natural-language time queries use the MCP tool `localpulse.search.events`.";
 
-function clampListLimit(raw: string | undefined): number {
-  const fallback = 50;
-  if (!raw) return fallback;
-  if (!STRICT_UINT_RE.test(raw)) return fallback;
-  const n = Number.parseInt(raw, 10);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.max(1, Math.min(100, n));
-}
+// List fallback differs from search default — the list endpoint serves the
+// landing feed which historically served 50 rows when no `limit` was set.
+// The cap tracks the contract `SEARCH_LIMIT_MAX`.
+const LIST_LIMIT_FALLBACK = 50;
 
-function clampOffset(raw: string | undefined): number {
-  if (!raw) return 0;
-  if (!STRICT_UINT_RE.test(raw)) return 0;
+function clampListLimit(raw: string | undefined): number {
+  if (!raw) return LIST_LIMIT_FALLBACK;
+  if (!STRICT_UINT_RE.test(raw)) return LIST_LIMIT_FALLBACK;
   const n = Number.parseInt(raw, 10);
-  if (!Number.isFinite(n) || n < 0) return 0;
-  return n;
+  if (!Number.isFinite(n)) return LIST_LIMIT_FALLBACK;
+  return Math.max(1, Math.min(SEARCH_LIMIT_MAX, n));
 }
 
 // Require an ISO-8601-shaped date so lenient JS coercion can't silently
@@ -247,13 +268,10 @@ function jsonWithCache(
 // ----- Register routes ----------------------------------------------------
 
 export function registerEventRoutes(app: Hono<AppEnv>): void {
-  // GET /api/events — paginated landing feed.
-  //
-  // `cursor` is accepted (the manifest advertises cursor pagination and
-  // the contract schema includes it) but the handler still paginates by
-  // `offset`. Wiring cursor encode/decode is DRIFT #1 (WP-05); accepting
-  // the key here just prevents a 422 for documented callers until that
-  // lands.
+  // GET /api/events — paginated landing feed. Cursor-only per DRIFT #1
+  // (WP-06). `offset` has been removed from both contract and handler;
+  // unknown keys 422 with a `hint` that points at the opaque `cursor`
+  // parameter and the MCP search tool.
   app.get(
     "/api/events",
     authOptional(),
@@ -261,7 +279,6 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
     async (c) => {
       const q = c.get("validatedQuery") as EventsListQuery;
       const limit = clampListLimit(q.limit);
-      const offset = clampOffset(q.offset);
       const windowStart = parseWindowStart(q.window_start);
       // Drop sub-min-length queries before hitting the hybrid search
       // path — matches the POST /api/events/search body normalization
@@ -270,12 +287,36 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
       const query =
         rawQuery.length >= SEARCH_QUERY_MIN_LENGTH ? rawQuery : undefined;
 
+      // `CursorSchema` only enforces the base64url wire shape; the
+      // decoded payload must still be a non-negative integer offset
+      // within the depth ceiling. `null` => the base64url body
+      // decoded to garbage, so surface a 422 rather than silently
+      // starting from page 1.
+      const offset = decodeCursor(q.cursor);
+      if (offset === null) {
+        return c.json(
+          validationError(
+            [
+              {
+                loc: ["query", "cursor"],
+                msg: "cursor payload must be a non-negative integer offset",
+                type: "value_error.cursor",
+              },
+            ],
+            { detail: "Invalid cursor" },
+          ),
+          422,
+        );
+      }
+
       const sql = getPool();
-      // Fetch limit + 1 to detect pagination.
+      // Fetch up to `offset + limit + 1` rows and slice locally so the
+      // hybrid-search path (which doesn't support SQL offset) paginates
+      // the same way as the filter path.
+      const fetchLimit = offset + limit + 1;
       const events = await searchEvents({
         sql,
-        limit: limit + 1,
-        offset,
+        limit: fetchLimit,
         query,
         time_intent: q.time_intent ?? null,
         city: q.city ?? null,
@@ -285,14 +326,26 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
         timezone: q.timezone ?? null,
         ...(windowStart ? { window_start: windowStart } : {}),
       });
-      const hasMore = events.length > limit;
-      const page = hasMore ? events.slice(0, limit) : events;
+      const page = events.slice(offset, offset + limit);
+      const overflowed = events.length > offset + limit;
+      // Never emit a `next_cursor` whose payload would itself be
+      // rejected by `decodeCursor` on the return trip — if the next
+      // offset exceeds the depth ceiling, the stream ends here.
+      // `has_more` tracks cursor-availability, NOT whether more raw
+      // rows exist server-side: returning `has_more: true` with no
+      // cursor leaves the client in a dead-end where the API claims
+      // more is available but there's no way to advance. Widening
+      // the ceiling is a contract change, not a per-response one.
+      const nextOffset = offset + limit;
+      const canEmitCursor = overflowed && nextOffset <= CURSOR_MAX_OFFSET;
+      const nextCursor = canEmitCursor ? encodeCursor(nextOffset) : null;
 
       return jsonWithCache(
         {
           events: page,
           count: page.length,
-          has_more: hasMore,
+          has_more: canEmitCursor,
+          next_cursor: nextCursor,
         },
         eventsCacheControl(),
       );
@@ -363,7 +416,7 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
       owner_email: user?.email ?? null,
     });
     if (!detail) {
-      return c.json({ detail: "Event not found" }, 404);
+      return c.json(simpleError("Event not found"), 404);
     }
     return jsonWithCache(detail, detailCacheControl(Boolean(user)));
   });
@@ -382,7 +435,7 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
       include_private: Boolean(user),
     });
     if (!detail) {
-      return c.json({ detail: "Event not found" }, 404);
+      return c.json(simpleError("Event not found"), 404);
     }
     return jsonWithCache(detail, detailCacheControl(Boolean(user)));
   });

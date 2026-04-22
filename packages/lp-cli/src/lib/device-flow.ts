@@ -207,7 +207,10 @@ export async function pollDeviceToken(
     return { kind: "success", access_token: parsed.data.access_token };
   }
 
-  const code = typeof payload.error === "string" ? payload.error : "";
+  // The backend emits the canonical `ApiErrorEnvelope` for RFC 8628 poll
+  // outcomes: `{ detail: "<human message>", code: "<rfc8628 token>" }`.
+  // CLI classification dispatches on `code`.
+  const code = typeof payload.code === "string" ? payload.code : "";
   switch (code) {
     case DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING:
       return { kind: "pending" };

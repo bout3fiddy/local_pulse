@@ -375,6 +375,53 @@ describe("POST /api/drafts", () => {
   });
 });
 
+// WP-09 regression: 422 bodies on malformed draft PATCH / list-query must
+// parse as `ApiErrorEnvelope` — `detail: string` plus structured
+// `validation_issues` array. Pre-WP the list-query path emitted
+// `{ detail: ZodIssue[] }` which frontend parsers choked on.
+describe("WP-09 422 envelope shape", () => {
+  test("PATCH /api/drafts/:id with invalid body returns envelope (detail string + validation_issues)", async () => {
+    const { sql } = makeSqlStub([]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    // `status: 123` is a type error — `status` must be a
+    // `DraftStatus` literal.
+    const res = await app.request("/api/drafts/55555555-5555-4555-8555-555555555555", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: 123 }),
+    });
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as {
+      detail: unknown;
+      validation_issues: unknown;
+    };
+    expect(typeof body.detail).toBe("string");
+    expect(Array.isArray(body.validation_issues)).toBe(true);
+    const issues = body.validation_issues as Array<{ loc: unknown[] }>;
+    expect(issues.length).toBeGreaterThan(0);
+    expect(issues[0]!.loc[0]).toBe("body");
+  });
+
+  test("GET /api/drafts with bad ?status= returns envelope (detail string + validation_issues)", async () => {
+    const { sql } = makeSqlStub([]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request("/api/drafts?status=not-a-real-status");
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as {
+      detail: unknown;
+      validation_issues: unknown;
+    };
+    expect(typeof body.detail).toBe("string");
+    expect(Array.isArray(body.validation_issues)).toBe(true);
+    const issues = body.validation_issues as Array<Record<string, unknown>>;
+    expect(issues.length).toBeGreaterThan(0);
+  });
+});
+
 describe("PATCH /api/drafts/:draftId", () => {
   test("rejects empty body with 400", async () => {
     const { sql } = makeSqlStub([]);
@@ -764,5 +811,146 @@ describe("DELETE /api/drafts/:draftId", () => {
         "u/derivatives/640/a.webp",
       ]),
     );
+  });
+});
+
+// Regression (WP-03): every draft SQL helper must use
+// `LOWER(TRIM(user_email)) = LOWER(TRIM($N))`. The prior raw
+// `user_email = $N` comparisons contradicted the `lower_email_indexes`
+// migration — a user whose email was stored as `Alice@Example.com`
+// couldn't list/get/patch/delete their own draft when signed in as
+// `alice@example.com`.
+describe("WP-03 draft SQL uses normalized email compare", () => {
+  test("GET /api/drafts emits LOWER(TRIM(user_email)) on the listing query", async () => {
+    const { sql, state } = makeSqlStub([
+      {
+        match: (t) => t.includes("FROM poster_drafts") && t.includes("LIMIT $2"),
+        handler: async () => [SAMPLE_ROW],
+      },
+    ]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request("/api/drafts");
+    expect(res.status).toBe(200);
+    const listCall = state.log.find((s) => s.text.includes("FROM poster_drafts"))!;
+    const compact = listCall.text.replace(/\s+/g, " ").toLowerCase();
+    expect(compact).toContain(
+      "lower(trim(d.user_email)) = lower(trim($1))",
+    );
+    expect(compact).not.toContain("where d.user_email = $1");
+  });
+
+  test("GET /api/drafts/:id emits LOWER(TRIM(...)) on the single-row query", async () => {
+    const { sql, state } = makeSqlStub([
+      {
+        match: (t) => t.includes("FROM poster_drafts") && t.includes("LIMIT 1"),
+        handler: async () => [SAMPLE_ROW],
+      },
+    ]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request(
+      "/api/drafts/55555555-5555-4555-8555-555555555555",
+    );
+    expect(res.status).toBe(200);
+    const call = state.log.find((s) => s.text.includes("FROM poster_drafts"))!;
+    const compact = call.text.replace(/\s+/g, " ").toLowerCase();
+    expect(compact).toContain(
+      "lower(trim(d.user_email)) = lower(trim($2))",
+    );
+  });
+
+  test("PATCH /api/drafts/:id emits LOWER(TRIM(user_email)) in the WHERE", async () => {
+    const { sql, state } = makeSqlStub([
+      {
+        match: (t) => t.includes("UPDATE poster_drafts"),
+        handler: async () => [
+          {
+            id: "55555555-5555-4555-8555-555555555555",
+            user_email: "Alice@Example.com",
+            urls: [],
+            ticket_url: null,
+            location_hint: null,
+            extra_context: null,
+            status: "ready",
+            error_message: null,
+            metadata: null,
+            event_data: null,
+            created_at: new Date(),
+            updated_at: new Date(),
+          },
+        ],
+      },
+    ]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request(
+      "/api/drafts/55555555-5555-4555-8555-555555555555",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "ready" }),
+      },
+    );
+    expect(res.status).toBe(200);
+    const call = state.log.find((s) => s.text.includes("UPDATE poster_drafts"))!;
+    const compact = call.text.replace(/\s+/g, " ").toLowerCase();
+    expect(compact).toContain(
+      "lower(trim(user_email)) = lower(trim($18))",
+    );
+    expect(compact).not.toContain("and user_email = $18");
+  });
+
+  test("DELETE /api/drafts/:id emits LOWER(TRIM(user_email)) in its statements", async () => {
+    const { sql, state } = makeSqlStub([
+      {
+        match: (t) =>
+          t.includes("FROM poster_draft_media m") && t.includes("ORDER BY m.created_at"),
+        handler: async () => [
+          { storage_path: "u/p.jpg", preview_path: null, media_type: "image" },
+        ],
+      },
+      {
+        match: (t) =>
+          t.includes("DELETE FROM poster_draft_media") && t.includes("WHERE draft_id"),
+        handler: async () => [],
+      },
+      {
+        match: (t) =>
+          t.includes("DELETE FROM poster_drafts") && t.includes("RETURNING metadata"),
+        handler: async () => [{ metadata: {} }],
+      },
+    ]);
+    const { client } = fakeStorage();
+    const app = mountApp({ sql, storage: client });
+
+    const res = await app.request(
+      "/api/drafts/55555555-5555-4555-8555-555555555555",
+      { method: "DELETE" },
+    );
+    expect(res.status).toBe(200);
+    const mediaCall = state.log.find((s) =>
+      s.text.includes("FROM poster_draft_media m"),
+    )!;
+    const deleteDraftCall = state.log.find((s) =>
+      s.text.includes("DELETE FROM poster_drafts"),
+    )!;
+    const mediaCompact = mediaCall.text.replace(/\s+/g, " ").toLowerCase();
+    const deleteCompact = deleteDraftCall.text
+      .replace(/\s+/g, " ")
+      .toLowerCase();
+    expect(mediaCompact).toContain(
+      "lower(trim(d.user_email)) = lower(trim($2))",
+    );
+    expect(deleteCompact).toContain(
+      "lower(trim(user_email)) = lower(trim($2))",
+    );
+    // The normalized form coexists with the raw id check; neither SQL
+    // fragment should reintroduce a raw email compare.
+    expect(mediaCompact).not.toContain("d.user_email = $2");
+    expect(deleteCompact).not.toContain("and user_email = $2");
   });
 });

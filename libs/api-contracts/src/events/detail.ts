@@ -8,6 +8,7 @@
 import { z } from "zod";
 
 import { PosterMediaSchema } from "../media/poster-media";
+import { EventDateTimeRead } from "../shared/datetime";
 
 // ---- Entity (read shape — entity_id can be int or uuid string) -----
 // Keep the link entries as plain {type, url} (possibly extra keys) so
@@ -29,10 +30,15 @@ export const EntitySchema = z.object({
 
 export type Entity = z.infer<typeof EntitySchema>;
 
-// ---- EventDateRange (read shape, tolerant — may be legacy naive strings) --
+// ---- EventDateRange (read shape) ------------------------------------------
+// Tolerant by design: historical rows persisted before the strict
+// `DateTimeAmsterdam` writer existed may carry `Z` or naive strings. Derived
+// from `EventDateTimeRead` (`shared/datetime.ts`) which is the documented
+// "writer output OR legacy permissive" union — so writer output always
+// round-trips through the read schema verbatim.
 export const EventDateRangeReadSchema = z.object({
-  start: z.string(),
-  stop: z.string().nullable().optional(),
+  start: EventDateTimeRead,
+  stop: EventDateTimeRead.nullable().optional(),
 });
 
 export type EventDateRangeRead = z.infer<typeof EventDateRangeReadSchema>;

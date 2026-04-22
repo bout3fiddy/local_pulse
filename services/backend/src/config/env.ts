@@ -10,6 +10,7 @@
  * reviewer.
  */
 
+import { MAX_VIDEO_BYTES } from "@localpulse/api-contracts";
 import { z } from "zod";
 
 import {
@@ -45,7 +46,11 @@ const DEFAULT_AVATAR_STORAGE_PREFIX = "avatars";
 const DEFAULT_DRAFTS_BUCKET_NAME = "drafts";
 const DEFAULT_MAX_POSTER_MEDIA_FILES = 3;
 const DEFAULT_MAX_POSTER_VIDEO_FILES = 1;
-const DEFAULT_MAX_VIDEO_UPLOAD_BYTES = 50 * 1024 * 1024;
+// Default matches the advertised contract cap (`MAX_VIDEO_BYTES`) so the
+// client-side picker (`fileValidation.ts`) and the server accept the
+// same ceiling. Operators can still narrow this at runtime via
+// `MAX_VIDEO_UPLOAD_BYTES`; the default is no longer a UI trap.
+const DEFAULT_MAX_VIDEO_UPLOAD_BYTES = MAX_VIDEO_BYTES;
 const DEFAULT_VIDEO_TRANSCODE_MAX_WIDTH = 720;
 const DEFAULT_VIDEO_TRANSCODE_MAX_HEIGHT = 1080;
 const DEFAULT_VIDEO_TRANSCODE_CRF = 28;

@@ -95,6 +95,50 @@ describe('buildYahooCalendarUrl', () => {
     expect(url.searchParams.get('allday')).toBe('1');
     expect(url.searchParams.has('dur')).toBe(false);
   });
+
+  // WP-04 regression: non-CET user sees Amsterdam wall-clock.
+  //
+  // The event starts at 22:00 Europe/Amsterdam on a summer date
+  // (=20:00 UTC because of CEST/+02:00). The UTC instant in the Date is
+  // the same regardless of where the browser runs, but Yahoo interprets
+  // `st=` as floating/local unless an explicit offset is appended.
+  //
+  // Before this fix `formatDateTimeYahoo` stripped the `Z` and emitted
+  // the UTC components with no offset — a New York viewer saw the event
+  // at 20:00 local instead of the correct 22:00 Amsterdam time. The
+  // rewritten helper projects through `getZonedDate` and appends `+0200`
+  // (or `+0100` in winter) so the wall-clock is always the venue's.
+  it('emits the venue-local wall-clock and an explicit CEST offset for a summer event', () => {
+    // 22:00 Amsterdam on 2026-06-21 (CEST / +02:00) = 20:00 UTC.
+    const startDate = new Date('2026-06-21T20:00:00.000Z');
+    const url = new URL(
+      buildYahooCalendarUrl({
+        ...BASE_EVENT,
+        startDate,
+        endDate: new Date(startDate.getTime() + 3 * 60 * 60 * 1000),
+      }),
+    );
+
+    // The `st` param MUST encode the Amsterdam wall-clock (22:00) with
+    // an explicit `+0200` suffix — not UTC (20:00) and not naive.
+    expect(url.searchParams.get('st')).toBe('20260621T220000+0200');
+    // Sanity: duration unchanged, provider URL intact.
+    expect(url.searchParams.get('dur')).toBe('0300');
+  });
+
+  it('emits a +0100 (CET) offset for a winter event', () => {
+    // 22:00 Amsterdam on 2026-01-15 (CET / +01:00) = 21:00 UTC.
+    const startDate = new Date('2026-01-15T21:00:00.000Z');
+    const url = new URL(
+      buildYahooCalendarUrl({
+        ...BASE_EVENT,
+        startDate,
+        endDate: new Date(startDate.getTime() + 2 * 60 * 60 * 1000),
+      }),
+    );
+    expect(url.searchParams.get('st')).toBe('20260115T220000+0100');
+    expect(url.searchParams.get('dur')).toBe('0200');
+  });
 });
 
 describe('normalizeCalendarDateTimeInput', () => {

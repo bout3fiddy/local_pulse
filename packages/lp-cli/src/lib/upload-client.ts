@@ -8,7 +8,11 @@ import {
   parseApiJsonBody,
 } from "./api-response";
 import { buildApiUrl } from "./api-url";
-import type { EventDraftData } from "@localpulse/api-contracts";
+import {
+  EXTENSION_TO_CONTENT_TYPE,
+  isVideoExtension,
+  type EventDraftData,
+} from "@localpulse/api-contracts";
 
 export { CliApiError } from "./api-response";
 
@@ -47,12 +51,12 @@ async function fileToUpload(path: string, prefetched?: Buffer): Promise<File> {
 
 export function detectMediaType(path: string): "image" | "video" {
   const extension = extname(path).toLowerCase();
-  return VIDEO_EXTENSIONS.has(extension) ? "video" : "image";
+  return isVideoExtension(extension) ? "video" : "image";
 }
 
 function mimeTypeForPath(path: string): string {
   const extension = extname(path).toLowerCase();
-  return MIME_BY_EXTENSION[extension] ?? (
+  return EXTENSION_TO_CONTENT_TYPE[extension] ?? (
     detectMediaType(path) === "video" ? "video/mp4" : "image/jpeg"
   );
 }
@@ -271,16 +275,3 @@ export async function deleteDraft(
     );
   }
 }
-
-const VIDEO_EXTENSIONS = new Set([".mp4", ".mov", ".m4v", ".webm"]);
-
-const MIME_BY_EXTENSION: Record<string, string> = {
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".png": "image/png",
-  ".webp": "image/webp",
-  ".mp4": "video/mp4",
-  ".mov": "video/quicktime",
-  ".m4v": "video/x-m4v",
-  ".webm": "video/webm",
-};

@@ -13,12 +13,16 @@ import { randomUUID } from "node:crypto";
 import type { Sql } from "postgres";
 import { z } from "zod";
 
-import { MediaListSyncSchema } from "@localpulse/api-contracts";
+import {
+  canonicalContentType,
+  MediaListSyncSchema,
+} from "@localpulse/api-contracts";
 
 import type { AppEnv } from "../../app/createApp";
 import { getSettings } from "../../config/env";
 import { authRequired } from "../../middleware/auth";
 import { validateBody } from "../../middleware/validate";
+import { isTruthyFlag, parseMediaMultipart } from "../../shared/multipart";
 import { isUuid } from "../../shared/uuid";
 import {
   ImageValidationError,
@@ -77,49 +81,46 @@ interface UploadParseError {
 async function parseUploadForm(
   c: Context<AppEnv>,
 ): Promise<ParsedUpload | UploadParseError> {
-  const contentType = c.req.header("content-type") ?? "";
-  if (!contentType.toLowerCase().includes("multipart/form-data")) {
-    return { ok: false, status: 415, detail: "Expected multipart/form-data" };
-  }
-  let form: Record<string, unknown>;
-  try {
-    form = (await c.req.parseBody({ all: false })) as Record<string, unknown>;
-  } catch (err) {
-    return {
-      ok: false,
-      status: 400,
-      detail: `Failed to read multipart body: ${(err as Error).message}`,
-    };
-  }
-  const candidate = form.file ?? null;
-  if (!(candidate instanceof File)) {
-    return { ok: false, status: 400, detail: "Missing file in upload" };
-  }
-  const mediaType = String(form.media_type ?? "");
+  const result = await parseMediaMultipart(c, {
+    fileFields: ["file", "upload"],
+  });
+  if (!result.ok) return result;
+
+  const mediaType = String(result.fields.media_type ?? "");
   if (!MEDIA_TYPES.has(mediaType)) {
     return { ok: false, status: 400, detail: "Invalid media type" };
   }
-  const rawSort = Number(form.sort_order ?? 0);
+  const rawSort = Number(result.fields.sort_order ?? 0);
   if (!Number.isFinite(rawSort) || rawSort < 0) {
     return { ok: false, status: 400, detail: "Sort order must be >= 0" };
   }
-  const rawPrimary = form.is_primary;
-  const isPrimary =
-    rawPrimary === true ||
-    rawPrimary === "true" ||
-    rawPrimary === "1" ||
-    rawPrimary === 1;
+
   return {
     ok: true,
-    file: candidate,
+    file: result.file,
     mediaType: mediaType as "image" | "video",
     sortOrder: Math.trunc(rawSort),
-    isPrimary,
+    isPrimary: isTruthyFlag(result.fields.is_primary),
   };
 }
 
 async function readFileBytes(file: File): Promise<Uint8Array> {
   return new Uint8Array(await file.arrayBuffer());
+}
+
+/**
+ * Return `canonicalContentType(ext)` unless `ext` is unknown to the
+ * map, in which case fall back to a safe default. The image / video
+ * validators already reject unknown extensions before we get here;
+ * this guard exists only so an unexpected `transcodeVideo` ext can't
+ * crash the upload path.
+ */
+function safeCanonicalContentType(ext: string): string {
+  try {
+    return canonicalContentType(ext);
+  } catch {
+    return "application/octet-stream";
+  }
 }
 
 export function registerDraftMediaRoutes(
@@ -282,9 +283,13 @@ export function registerDraftMediaRoutes(
 
     const uploadBytes = transcoded?.bytes ?? bytes;
     const uploadExt = transcoded?.ext ?? ext;
+    // Derive the stored Content-Type from the validated extension so we
+    // never trust the client-supplied multipart header. Fall back only
+    // when the canonical map has no entry (unknown ext — caller's
+    // validator would already have rejected), in which case we preserve
+    // the legacy octet-stream behavior.
     const uploadContentType =
-      transcoded?.contentType ??
-      (parsed.file.type || "application/octet-stream");
+      transcoded?.contentType ?? safeCanonicalContentType(uploadExt);
 
     const objectKey = randomUUID().replace(/-/g, "");
     const objectPath = `${user.internalUserId}/${objectKey}${uploadExt}`;

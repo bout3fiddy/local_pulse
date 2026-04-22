@@ -10,24 +10,25 @@ that must follow.
 
 ---
 
-## DRIFT #1 — `EventsQuery` pagination mode
+## DRIFT #1 — `EventsQuery` pagination mode [RESOLVED, WP-06]
 
-**Symptom.** Backend (`event_query_repository.py`) uses opaque
+**Symptom.** Backend (`event_query_repository.py`) used opaque
 cursor-based pagination (`cursor` + `has_more` / `next_cursor`). The
-existing frontend `EventsQuery` type declares `offset`. The CLI read
-surface (`cli_read_routes.py`) also uses cursor (integer) pagination.
+existing frontend `EventsQuery` type declared `offset`. The CLI read
+surface also used cursor (integer) pagination.
 
-**Resolution.** Cursor-based is the source of truth.
+**Resolution.** Cursor-only on the public read surface.
 `EventsQuerySchema` in `src/events/query.ts` exposes `cursor: CursorSchema`
-and no `offset`. WP-05 migrates the frontend call sites
-(`services/public-runtime/src/lib/api/events.ts`,
-`src/pages/landing/useLandingSearch.ts`) from offset arithmetic to cursor
-passthrough.
+and **no** `offset`. WP-06 removed the backend `offset` handler path on
+`GET /api/events` — malformed/unknown `offset` now returns 422. Frontend
+callers were already cursor-clean; no frontend code references offset on
+the events list endpoint.
 
 **Why.** The backend cannot cheaply translate offset → cursor without
-re-running the query plan, and the offset path currently only works
-because the frontend list endpoints cap at 100 events. Switching the
-contract now prevents the port from carrying a known-broken shape.
+re-running the query plan. Carrying both modes forced every
+strictly-validating endpoint to keep an `offset` key as accepted-but-unused,
+which turned 422 rejections into silent defaults. Dropping `offset`
+entirely closes the drift.
 
 ---
 
@@ -99,20 +100,60 @@ instead of a silent `0` on the profile page.
 
 ---
 
+---
+
+## DECISION — cursor wire type split [WP-06]
+
+**Context.** Each read surface wants a pagination cursor, but the
+three surfaces disagree on the wire type:
+
+- REST (`GET /api/events`, `POST /api/events/search`) — opaque
+  `CursorSchema` (base64url string, 1–2048 chars).
+- CLI (`GET /api/cli/events/search`) — same opaque string in schema;
+  currently the backend still passes a bounded non-negative int through
+  the route parsing because the legacy behavior exposed windowed
+  pagination. Contract keeps string cursors; historical int cursors
+  stay inside `routes/cli/events-search.ts` as implementation detail.
+- MCP (`localpulse.search.events`) — bounded int `0..200`.
+
+**Decision.** Keep the surface-specific cursor wire types. REST and CLI
+use the opaque `CursorSchema` (base64url string); MCP keeps its
+bounded int. Each surface's schema encodes the format it accepts;
+there is no implicit conversion at the boundary.
+
+**Why.** MCP wire schemas are pinned independently of the rest of the
+system — agents that hard-code the current dotted tool names also
+hard-code the integer cursor contract. Rewriting the MCP cursor as
+base64url would break those agents for no gain; the int cursor keeps
+the MCP side cheap to document and validate in JSON Schema form.
+Conversely, the opaque REST cursor hides whatever the backend
+happens to use (currently offset, tomorrow perhaps a keyset
+checkpoint) so REST can evolve without a wire break.
+
+---
+
 ## Non-drift design notes
 
 ### Datetimes reject `Z`
 
-`DateTimeAmsterdam` rejects UTC-suffixed inputs. Event render paths use
-the offset from the string to derive venue-local time without re-looking
-up `Europe/Amsterdam`; a `Z` input would silently shift day boundaries
-for SEO canonicals and the "today" window.
+`DateTimeAmsterdam` is the canonical strict writer datetime: ISO-8601
+with an explicit `±HH:MM` offset, no `Z`, no naive. Event render paths
+use the offset from the string to derive venue-local time without
+re-looking up `Europe/Amsterdam`; a `Z` input would silently shift day
+boundaries for SEO canonicals and the "today" window.
 
-The draft-write datetime schema (`DateRangeSchema.start`) is the one
-exception — it stays tolerant of both offset-bearing and naive ISO
-because historical drafts lack offsets. Write-path tightening is
-deferred to the backend port (WP-03+), which can run a one-shot
-migration on persisted rows first.
+Every writer schema reuses this rule: `DateRangeSchema` (draft
+event_datetime_ranges in `drafts/event-draft-data.ts`) binds its `start`
+and `stop` to `DateTimeAmsterdam` directly — no parallel definition.
+
+The read side is deliberately looser. `EventDateTimeRead` (same module
+as the writer) accepts the writer output OR any legacy string shape, so
+rows persisted before WP-04 (which may be `Z` or naive) still
+deserialize. `EventDateRangeReadSchema` derives its fields from
+`EventDateTimeRead` — the writer/reader agreement is asserted by the
+`datetime.test.ts` round-trip suite ("read schema accepts writer output
+verbatim"). A future migration can tighten the read side once the
+historical rows are backfilled with offsets.
 
 ### Entity vocabulary stays free-form
 

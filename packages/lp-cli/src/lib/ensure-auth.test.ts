@@ -197,7 +197,7 @@ describe("ensureAuthenticatedToken", () => {
     await savePendingDevice(existingPending);
 
     on(DEVICE_CODE_PATHS.TOKEN, () =>
-      jsonResponse(400, { error: DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING }),
+      jsonResponse(400, { detail: "Device pairing pending", code: DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING }),
     );
     const stderr = new StreamCollector();
 
@@ -320,7 +320,7 @@ describe("ensureAuthenticatedToken", () => {
     await savePendingDevice(existingPending);
 
     on(DEVICE_CODE_PATHS.TOKEN, () =>
-      jsonResponse(400, { error: DEVICE_TOKEN_ERROR.SLOW_DOWN }),
+      jsonResponse(400, { detail: "Slow down", code: DEVICE_TOKEN_ERROR.SLOW_DOWN }),
     );
     const stderr = new StreamCollector();
 
@@ -352,7 +352,7 @@ describe("ensureAuthenticatedToken", () => {
     await savePendingDevice(existingPending);
 
     on(DEVICE_CODE_PATHS.TOKEN, () =>
-      jsonResponse(400, { error: DEVICE_TOKEN_ERROR.ACCESS_DENIED }),
+      jsonResponse(400, { detail: "Pairing denied", code: DEVICE_TOKEN_ERROR.ACCESS_DENIED }),
     );
     const freshIssued = { ...ISSUED, device_code: "device-after-denial" };
     on(DEVICE_CODE_PATHS.CODE, () => jsonResponse(200, freshIssued));

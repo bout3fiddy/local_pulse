@@ -11,6 +11,7 @@ import type { Hono } from "hono";
 
 import type { AppEnv } from "../../app/createApp";
 import { getIndexNowKey, getIndexNowKeyPath } from "../../services/seo/indexnow";
+import { simpleError } from "../../shared/error-responses";
 
 const INDEXNOW_KEY_CACHE_CONTROL = "public, max-age=300";
 
@@ -18,7 +19,7 @@ export function registerIndexNowRoute(app: Hono<AppEnv>): void {
   const keyPath = getIndexNowKeyPath();
   app.get(keyPath, (c) => {
     const key = getIndexNowKey();
-    if (!key) return c.json({ detail: "Not found" }, 404);
+    if (!key) return c.json(simpleError("Not found"), 404);
     return new Response(`${key}\n`, {
       status: 200,
       headers: {

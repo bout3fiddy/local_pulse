@@ -179,6 +179,8 @@ describeSkip("jsonb encoding regression (real driver)", () => {
     const plan = buildSearchBlobUpdate({
       currentBlob: { title: "Old", tags: [] },
       partial: { title: "New", tags: ["x", "y"] },
+      currentPerformers: [],
+      entities: [],
       startIndex: 1,
     });
     const params = [...plan.params, poster_id];

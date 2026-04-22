@@ -37,9 +37,9 @@ import {
   SEARCH_CURSOR,
   SEARCH_LIMIT,
   SEARCH_TIME_INTENT_VALUES,
+  TOOL_SEARCH_EVENTS,
 } from "@localpulse/api-contracts";
 
-import { TOOL_SEARCH_EVENTS } from "../../../services/mcp/tools/index";
 import { toAbsoluteUrl } from "../../../services/seo/url";
 
 export interface SkillBodies {
@@ -355,8 +355,8 @@ Limits worth knowing without re-fetching the schema:
 - \`title\` ≤ ${MAX_TITLE_LENGTH} chars; \`venue_name\` ≤ ${MAX_VENUE_NAME_LENGTH} chars.
 - \`description\` ≤ ${MAX_DESCRIPTION_LENGTH} chars; up to ${MAX_DESCRIPTION_PARAGRAPH_COUNT} \`description_paragraphs\`.
 - \`event_datetime_ranges\` — up to ${MAX_DATETIME_RANGES} entries, each
-  \`{start, stop?}\` with ISO 8601 datetimes (offset optional, treated as
-  UTC if absent; \`stop ≥ start\`).
+  \`{start, stop?}\` with ISO 8601 with explicit offset; \`Z\` and naive
+  rejected (e.g. \`2026-05-21T20:00:00+02:00\`; \`stop ≥ start\`).
 - \`performers\` — up to ${MAX_PERFORMERS_COUNT}; \`tags\` — up to ${MAX_TAGS}.
 - \`embed_urls\` — up to ${MAX_EMBED_URLS}; \`platform\` must be one of:
   ${embedList}. **Inventing other platforms gets rejected.**

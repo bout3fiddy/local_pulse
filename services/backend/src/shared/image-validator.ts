@@ -7,10 +7,21 @@
  *   3. Size bounds: >= 100 bytes, <= 20 MB.
  *   4. Magic-byte verification via `file-type` so callers reject non-image
  *      payloads with a spoofed extension.
+ *
+ * Every allowlist (extensions, MIME types, byte caps) comes from
+ * `@localpulse/api-contracts`'s `MEDIA_POLICY` — this file does not
+ * maintain its own copy.
  */
 
 import * as path from "node:path";
 
+import {
+  IMAGE_EXTENSIONS,
+  IMAGE_MIME_TYPES,
+  isImageMimeType,
+  MAX_IMAGE_BYTES,
+  MIN_IMAGE_BYTES,
+} from "@localpulse/api-contracts";
 import { fileTypeFromBuffer } from "file-type";
 
 /** Base class for image ingestion failures. */
@@ -45,31 +56,17 @@ export class ImageValidationError extends ImageIngestionError {
   }
 }
 
-export const ALLOWED_IMAGE_EXTENSIONS: ReadonlySet<string> = new Set([
-  ".jpg",
-  ".jpeg",
-  ".png",
-  ".gif",
-  ".webp",
-]);
-
-/** Map of MIME type → canonical extension used by the allowlist. */
-const MIME_TO_EXT: Readonly<Record<string, string>> = {
-  "image/jpeg": ".jpg",
-  "image/png": ".png",
-  "image/gif": ".gif",
-  "image/webp": ".webp",
-};
+export const ALLOWED_IMAGE_EXTENSIONS: ReadonlySet<string> = new Set(
+  IMAGE_EXTENSIONS,
+);
 
 /** Minimum size in bytes. */
-export const MIN_IMAGE_SIZE = 100;
+export const MIN_IMAGE_SIZE = MIN_IMAGE_BYTES;
 
 /** Maximum size in bytes — 20 MB. */
-export const MAX_IMAGE_SIZE = 20 * 1024 * 1024;
+export const MAX_IMAGE_SIZE = MAX_IMAGE_BYTES;
 
-function sortedExtensions(exts: ReadonlySet<string>): string {
-  return Array.from(exts).sort().join(", ");
-}
+const SORTED_IMAGE_EXTENSIONS = Array.from(ALLOWED_IMAGE_EXTENSIONS).sort().join(", ");
 
 /**
  * Return a safe basename; reject missing / traversal-only filenames.
@@ -98,12 +95,12 @@ export function validateExtension(filename: string): string {
   const ext = path.extname(filename).toLowerCase();
   if (!ext) {
     throw new ImageValidationError(
-      `File must have an extension. Allowed: ${sortedExtensions(ALLOWED_IMAGE_EXTENSIONS)}`,
+      `File must have an extension. Allowed: ${SORTED_IMAGE_EXTENSIONS}`,
     );
   }
   if (!ALLOWED_IMAGE_EXTENSIONS.has(ext)) {
     throw new ImageValidationError(
-      `File type '${ext}' not allowed. Allowed types: ${sortedExtensions(ALLOWED_IMAGE_EXTENSIONS)}`,
+      `File type '${ext}' not allowed. Allowed types: ${SORTED_IMAGE_EXTENSIONS}`,
     );
   }
   return ext;
@@ -137,9 +134,11 @@ export async function verifyImageContent(content: Uint8Array): Promise<void> {
   validateFileSize(content);
 
   const detected = await fileTypeFromBuffer(content);
-  if (!detected || !(detected.mime in MIME_TO_EXT)) {
+  if (!detected || !isImageMimeType(detected.mime)) {
+    const allowed = IMAGE_MIME_TYPES.map((m) => m.split("/")[1]!.toUpperCase())
+      .join(", ");
     throw new ImageValidationError(
-      "File is not a valid image. Please upload a JPEG, PNG, GIF, or WebP image.",
+      `File is not a valid image. Please upload a ${allowed} image.`,
     );
   }
 }

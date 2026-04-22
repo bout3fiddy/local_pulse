@@ -158,6 +158,8 @@ describe("buildPostersUpdateStatement()", () => {
       userEmail: "u@example.com",
       posterId: "p1",
       currentBlob: current,
+      currentPerformers: [],
+      entities: [],
     });
     expect(stmt.text).toContain("last_edited_by = $1");
     expect(stmt.text).toContain("search_blob = jsonb_set");
@@ -176,6 +178,8 @@ describe("buildPostersUpdateStatement()", () => {
       userEmail: "u@example.com",
       posterId: "p1",
       currentBlob: null,
+      currentPerformers: [],
+      entities: [],
     });
     expect(stmt.text).toContain("ticketing_url = $");
     expect(stmt.text).toContain("search_blob = jsonb_set");

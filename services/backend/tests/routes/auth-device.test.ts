@@ -294,7 +294,9 @@ describe(`POST ${DEVICE_CODE_PATHS.TOKEN}`, () => {
       device_code: "does-not-exist",
     });
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: DEVICE_TOKEN_ERROR.EXPIRED_TOKEN });
+    const body = (await res.json()) as { code: string; detail: string };
+    expect(body.code).toBe(DEVICE_TOKEN_ERROR.EXPIRED_TOKEN);
+    expect(typeof body.detail).toBe("string");
   });
 
   test("returns authorization_pending while waiting for approval", async () => {
@@ -305,9 +307,9 @@ describe(`POST ${DEVICE_CODE_PATHS.TOKEN}`, () => {
       device_code: issued.device_code,
     });
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({
-      error: DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING,
-    });
+    const body = (await res.json()) as { code: string; detail: string };
+    expect(body.code).toBe(DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING);
+    expect(typeof body.detail).toBe("string");
   });
 
   test("returns slow_down on a sub-interval second poll", async () => {
@@ -317,16 +319,15 @@ describe(`POST ${DEVICE_CODE_PATHS.TOKEN}`, () => {
       grant_type: DEVICE_CODE.RFC8628_GRANT_TYPE,
       device_code: issued.device_code,
     });
-    expect((await first.json()).error).toBe(
-      DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING,
-    );
+    const firstBody = (await first.json()) as { code: string };
+    expect(firstBody.code).toBe(DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING);
     const second = await postJson(app, DEVICE_CODE_PATHS.TOKEN, {
       grant_type: DEVICE_CODE.RFC8628_GRANT_TYPE,
       device_code: issued.device_code,
     });
-    expect(await second.json()).toEqual({
-      error: DEVICE_TOKEN_ERROR.SLOW_DOWN,
-    });
+    const secondBody = (await second.json()) as { code: string; detail: string };
+    expect(secondBody.code).toBe(DEVICE_TOKEN_ERROR.SLOW_DOWN);
+    expect(typeof secondBody.detail).toBe("string");
   });
 
   test("returns expired_token after the TTL has passed", async () => {
@@ -337,7 +338,9 @@ describe(`POST ${DEVICE_CODE_PATHS.TOKEN}`, () => {
       grant_type: DEVICE_CODE.RFC8628_GRANT_TYPE,
       device_code: issued.device_code,
     });
-    expect(await res.json()).toEqual({ error: DEVICE_TOKEN_ERROR.EXPIRED_TOKEN });
+    const body = (await res.json()) as { code: string; detail: string };
+    expect(body.code).toBe(DEVICE_TOKEN_ERROR.EXPIRED_TOKEN);
+    expect(typeof body.detail).toBe("string");
     expect(deviceStore.get(issued.device_code)!.status).toBe("expired");
   });
 
@@ -387,9 +390,9 @@ describe(`POST ${DEVICE_CODE_PATHS.TOKEN}`, () => {
       device_code: issued.device_code,
     });
     expect(replay.status).toBe(400);
-    expect(await replay.json()).toEqual({
-      error: DEVICE_TOKEN_ERROR.EXPIRED_TOKEN,
-    });
+    const replayBody = (await replay.json()) as { code: string; detail: string };
+    expect(replayBody.code).toBe(DEVICE_TOKEN_ERROR.EXPIRED_TOKEN);
+    expect(typeof replayBody.detail).toBe("string");
   });
 
   test("successful mint still returns the token when the bound_token_id backfill fails", async () => {

@@ -15,7 +15,7 @@
 import type { Context, Hono } from "hono";
 import { z } from "zod";
 
-import { MediaListSyncSchema } from "@localpulse/api-contracts";
+import { canonicalContentType, MediaListSyncSchema } from "@localpulse/api-contracts";
 
 import type { AppEnv } from "../../app/createApp";
 import { getPool } from "../../db/pool";
@@ -44,6 +44,7 @@ import {
   ImageValidationError,
   validateImageUpload,
 } from "../../shared/image-validator";
+import { isTruthyFlag, parseMediaMultipart } from "../../shared/multipart";
 import {
   validateVideoUpload,
   VideoValidationError,
@@ -74,10 +75,10 @@ async function validateUploadBytes(
         content: bytes,
         maxBytes: maxVideoBytes,
       });
-      return { ok: true, contentType: `video/${result.ext}` };
+      return { ok: true, contentType: canonicalContentType(result.ext) };
     }
     const result = await validateImageUpload(parsed.file.name, bytes);
-    return { ok: true, contentType: `image/${result.ext === "jpg" ? "jpeg" : result.ext}` };
+    return { ok: true, contentType: canonicalContentType(result.ext) };
   } catch (err) {
     if (err instanceof ImageValidationError || err instanceof VideoValidationError) {
       const message = err.message;
@@ -131,45 +132,26 @@ interface MultipartError {
 async function parseMultipart(
   c: Context<AppEnv>,
 ): Promise<ParsedMultipart | MultipartError> {
-  const contentType = c.req.header("content-type") ?? "";
-  if (!contentType.toLowerCase().includes("multipart/form-data")) {
-    return { ok: false, status: 415, detail: "Expected multipart/form-data" };
-  }
-  let form: Record<string, unknown>;
-  try {
-    form = (await c.req.parseBody({ all: false })) as Record<string, unknown>;
-  } catch (err) {
-    return {
-      ok: false,
-      status: 400,
-      detail: `Failed to read multipart body: ${(err as Error).message}`,
-    };
-  }
-  const candidate = form.file ?? form.upload ?? null;
-  if (!(candidate instanceof File)) {
-    return { ok: false, status: 400, detail: "Missing file in upload" };
-  }
-  const mediaType = String(form.media_type ?? "");
+  const result = await parseMediaMultipart(c, {
+    fileFields: ["file", "upload"],
+  });
+  if (!result.ok) return result;
+
+  const mediaType = String(result.fields.media_type ?? "");
   if (!ALLOWED_MEDIA_TYPES.has(mediaType)) {
     return { ok: false, status: 400, detail: "Invalid media type" };
   }
-  const rawSort = Number(form.sort_order ?? 0);
+  const rawSort = Number(result.fields.sort_order ?? 0);
   if (!Number.isFinite(rawSort) || rawSort < 0) {
     return { ok: false, status: 400, detail: "Sort order must be >= 0" };
   }
-  const rawPrimary = form.is_primary;
-  const isPrimary =
-    rawPrimary === true ||
-    rawPrimary === "true" ||
-    rawPrimary === "1" ||
-    rawPrimary === 1;
 
   return {
     ok: true,
-    file: candidate,
+    file: result.file,
     mediaType,
     sortOrder: Math.trunc(rawSort),
-    isPrimary,
+    isPrimary: isTruthyFlag(result.fields.is_primary),
   };
 }
 

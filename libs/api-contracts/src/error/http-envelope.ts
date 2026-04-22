@@ -1,11 +1,23 @@
 /**
  * Plain-HTTP error envelope emitted by the backend routes.
  *
- * Two shapes:
- *   1. simple: `{ detail: "human string" }`
- *   2. structured (409/422 etc): `{ detail: { code, details } }`
+ * Canonical shape:
+ *   { detail: string | { code, details? }, code?: string,
+ *     validation_issues?: ZodIssue[] }
  *
- * Callers inspect `typeof parsed.detail` to branch.
+ * `detail` carries the human-readable message (string) or a structured
+ * `{code, details}` object for typed errors (409/422). The optional
+ * top-level `code` field lets callers dispatch on a stable machine string
+ * without branching on `typeof detail` — used by the RFC 8628 device-flow
+ * poller, for example, which reads `code === "authorization_pending"`.
+ * `validation_issues` carries Zod's issue array for 422s, so the structured
+ * per-field error list can ride alongside the string `detail` without
+ * breaking the type contract of `detail`.
+ *
+ * Every 4xx/5xx response in the backend must parse with
+ * `ApiErrorEnvelopeSchema`; the drift test in
+ * `services/backend/src/shared/error-responses.drift.test.ts` enforces
+ * that no route file hand-rolls a different shape.
  */
 import { z } from "zod";
 
@@ -16,8 +28,20 @@ export const StructuredErrorDetailSchema = z.object({
 
 export type StructuredErrorDetail = z.infer<typeof StructuredErrorDetailSchema>;
 
+/**
+ * Single Zod issue as it appears on `ZodError.issues`. We intentionally
+ * model it loosely (record of unknown values) — contracts should not
+ * depend on Zod's internal issue types, and consumers only care that the
+ * array is present and serializable.
+ */
+export const ValidationIssueSchema = z.record(z.string(), z.unknown());
+
+export type ValidationIssue = z.infer<typeof ValidationIssueSchema>;
+
 export const ApiErrorEnvelopeSchema = z.object({
   detail: z.union([z.string(), StructuredErrorDetailSchema]),
+  code: z.string().optional(),
+  validation_issues: z.array(ValidationIssueSchema).optional(),
 });
 
 export type ApiErrorEnvelope = z.infer<typeof ApiErrorEnvelopeSchema>;

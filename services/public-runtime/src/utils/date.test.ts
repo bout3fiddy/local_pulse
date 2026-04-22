@@ -16,6 +16,7 @@ import {
   formatCompactDate,
   formatTime,
   formatTime2Digit,
+  getZonedOffsetMinutes,
   toDatetimeLocalValue,
 } from './date';
 
@@ -326,18 +327,20 @@ describe('date utils', () => {
       expect(toDatetimeLocalValue('2026-01-15T12:34:00Z')).toBe('2026-01-15T13:34');
     });
 
-    it('parses datetime-local values as Europe/Amsterdam wall-clock and returns UTC', () => {
-      // 12:34 Amsterdam in June = 10:34 UTC.
-      expect(fromDatetimeLocalValue('2025-06-15T12:34')).toBe('2025-06-15T10:34:00.000Z');
+    it('parses datetime-local values as Amsterdam wall-clock with +02:00 (CEST) offset', () => {
+      // Emits offset-bearing ISO so the value is accepted by the
+      // canonical writer schema (`DateTimeAmsterdam`) — `Z` would be
+      // rejected. 12:34 Amsterdam in June is CEST (+02:00).
+      expect(fromDatetimeLocalValue('2025-06-15T12:34')).toBe('2025-06-15T12:34:00+02:00');
       // Seconds / fractional seconds are accepted and ignored.
-      expect(fromDatetimeLocalValue('2025-06-15T12:34:00')).toBe('2025-06-15T10:34:00.000Z');
-      expect(fromDatetimeLocalValue('2025-06-15T12:34:00.000')).toBe('2025-06-15T10:34:00.000Z');
+      expect(fromDatetimeLocalValue('2025-06-15T12:34:00')).toBe('2025-06-15T12:34:00+02:00');
+      expect(fromDatetimeLocalValue('2025-06-15T12:34:00.000')).toBe('2025-06-15T12:34:00+02:00');
       expect(fromDatetimeLocalValue('')).toBeNull();
     });
 
-    it('parses winter datetime-local values as Amsterdam wall-clock and returns UTC', () => {
-      // 12:34 Amsterdam in January = 11:34 UTC.
-      expect(fromDatetimeLocalValue('2026-01-15T12:34')).toBe('2026-01-15T11:34:00.000Z');
+    it('parses winter datetime-local values as Amsterdam wall-clock with +01:00 (CET) offset', () => {
+      // 12:34 Amsterdam in January is CET (+01:00).
+      expect(fromDatetimeLocalValue('2026-01-15T12:34')).toBe('2026-01-15T12:34:00+01:00');
     });
 
     it('round-trips Amsterdam wall-clock through datetime-local helpers', () => {
@@ -374,6 +377,26 @@ describe('date utils', () => {
         fromDatetimeLocalValue('2026-03-28T23:30') as string,
       );
       expect(roundTripped).toBe('2026-03-28T23:30');
+    });
+  });
+
+  describe('getZonedOffsetMinutes', () => {
+    // Regression (Codex P2): pre-fix the offset was computed from the raw
+    // ms diff which picked up fractional minutes from non-zero seconds
+    // and snapped to +119 / -61 after Math.round — producing invalid
+    // Yahoo calendar URLs like `+0159` instead of `+0200`.
+    it('returns the whole-minute offset regardless of seconds in the input', () => {
+      const summerAligned = new Date('2026-06-15T12:00:00Z');
+      const summerWithSeconds = new Date('2026-06-15T12:00:31Z');
+      const summerWithMillis = new Date('2026-06-15T12:00:00.789Z');
+      expect(getZonedOffsetMinutes(summerAligned)).toBe(120);
+      expect(getZonedOffsetMinutes(summerWithSeconds)).toBe(120);
+      expect(getZonedOffsetMinutes(summerWithMillis)).toBe(120);
+    });
+
+    it('returns +60 for winter Amsterdam instants with seconds', () => {
+      const winterWithSeconds = new Date('2026-02-15T12:00:45Z');
+      expect(getZonedOffsetMinutes(winterWithSeconds)).toBe(60);
     });
   });
 });

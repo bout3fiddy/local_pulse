@@ -10,7 +10,10 @@
  */
 import { z } from "zod";
 
-import { EventDetailArgsSchema } from "@localpulse/api-contracts";
+import {
+  EVENT_DETAIL_SECTIONS,
+  EventDetailArgsSchema,
+} from "@localpulse/api-contracts";
 
 import { getSettings } from "../../../config/env";
 import { getPool } from "../../../db/pool";
@@ -18,8 +21,7 @@ import { getEventDetail } from "../../events/read-service";
 import { buildEventPathFromDetail, toAbsoluteUrl } from "../../seo/url";
 import { eventNotFound, invalidParams } from "../errors";
 
-const MAX_DETAIL_SECTIONS = 6;
-const AVAILABLE_DETAIL_SECTIONS = ["event", "poster", "media", "links"] as const;
+const MAX_DETAIL_SECTIONS = EVENT_DETAIL_SECTIONS.length;
 
 export type EventDetailInput = z.infer<typeof EventDetailArgsSchema>;
 
@@ -75,7 +77,7 @@ export async function handleEventDetail(
     poster_id: input.poster_id,
     frontend_url: frontendUrl,
     sections: sectionsOut,
-    available_sections: AVAILABLE_DETAIL_SECTIONS,
+    available_sections: EVENT_DETAIL_SECTIONS,
   };
 }
 

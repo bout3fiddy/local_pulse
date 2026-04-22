@@ -1,20 +1,23 @@
 /**
  * `UPDATE posters.search_blob` helper for the publish path.
  *
- * GUARDRAIL: `build()` is imported from the canonical shared module
- * (`services/shared/search-blob/pure.ts`). Do not duplicate the builder
- * here — the edit path and publish path must stay behaviorally identical.
+ * GUARDRAIL: the canonical event→blob projection lives in
+ * `../shared/search-blob/project.ts` and is imported here as
+ * `projectEventToBlob`. The edit PATCH path calls the same projection
+ * (via `services/edit/search-blob-adapter.ts`) so publish and edit
+ * cannot drift on which keys the blob carries or how the derived
+ * `artists`/`participants` arrays are assembled.
  */
 
 import type { TransactionSql } from "postgres";
 
 import type { EventDraftData } from "@localpulse/api-contracts";
 
+import type { SearchBlob } from "../shared/search-blob/pure";
 import {
-  build as buildSearchBlob,
-  type BuildSearchBlobInput,
-  type SearchBlob,
-} from "../shared/search-blob/pure";
+  projectEventToBlob,
+  type ProjectEventInput,
+} from "../shared/search-blob/project";
 
 export interface BuildPublishSearchBlobArgs {
   readonly data: EventDraftData;
@@ -33,7 +36,7 @@ export function buildPublishSearchBlob(
   const { data } = args;
   const starts = (data.event_datetime_ranges ?? []).map((r) => r.start);
 
-  const input: BuildSearchBlobInput = {
+  const input: ProjectEventInput = {
     title: data.title,
     description: data.description ?? null,
     description_paragraphs: data.description_paragraphs ?? [],
@@ -59,13 +62,13 @@ export function buildPublishSearchBlob(
     is_cancelled: Boolean(data.is_cancelled),
     is_sold_out: Boolean(data.is_sold_out),
     is_postponed: Boolean(data.is_postponed),
-    entities: (data.entities ?? []).map((e) => ({
-      name: e.name,
-      entity_type: e.entity_type,
-    })),
   };
+  const entities = (data.entities ?? []).map((e) => ({
+    name: e.name,
+    entity_type: e.entity_type,
+  }));
 
-  return buildSearchBlob(input);
+  return projectEventToBlob(input, entities);
 }
 
 /**

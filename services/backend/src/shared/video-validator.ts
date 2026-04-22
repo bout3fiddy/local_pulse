@@ -12,6 +12,12 @@
 
 import * as path from "node:path";
 
+import {
+  MIN_VIDEO_BYTES,
+  VIDEO_EXTENSIONS,
+  VIDEO_MIME_TYPES,
+} from "@localpulse/api-contracts";
+
 import { sanitizeFilename as sanitizeBaseFilename } from "./image-validator";
 
 export class VideoValidationError extends Error {
@@ -21,25 +27,18 @@ export class VideoValidationError extends Error {
   }
 }
 
-export const ALLOWED_VIDEO_EXTENSIONS: ReadonlySet<string> = new Set([
-  ".mp4",
-  ".mov",
-  ".webm",
-  ".m4v",
-]);
+export const ALLOWED_VIDEO_EXTENSIONS: ReadonlySet<string> = new Set(
+  VIDEO_EXTENSIONS,
+);
 
-export const ALLOWED_VIDEO_MIME_TYPES: ReadonlySet<string> = new Set([
-  "video/mp4",
-  "video/quicktime",
-  "video/webm",
-  "video/x-m4v",
-]);
+export const ALLOWED_VIDEO_MIME_TYPES: ReadonlySet<string> = new Set(
+  VIDEO_MIME_TYPES,
+);
 
-export const MIN_VIDEO_SIZE_BYTES = 1024;
+export const MIN_VIDEO_SIZE_BYTES = MIN_VIDEO_BYTES;
 
-function sortedSet(values: ReadonlySet<string>): string {
-  return Array.from(values).sort().join(", ");
-}
+const SORTED_VIDEO_EXTENSIONS = Array.from(ALLOWED_VIDEO_EXTENSIONS).sort().join(", ");
+const SORTED_VIDEO_MIME_TYPES = Array.from(ALLOWED_VIDEO_MIME_TYPES).sort().join(", ");
 
 function sanitizeFilename(filename: string | null | undefined): string {
   try {
@@ -58,7 +57,7 @@ export function validateVideoExtension(filename: string): string {
   }
   if (!ALLOWED_VIDEO_EXTENSIONS.has(ext)) {
     throw new VideoValidationError(
-      `Video type '${ext}' not allowed. Allowed: ${sortedSet(ALLOWED_VIDEO_EXTENSIONS)}`,
+      `Video type '${ext}' not allowed. Allowed: ${SORTED_VIDEO_EXTENSIONS}`,
     );
   }
   return ext;
@@ -70,7 +69,7 @@ function validateMimeType(contentType: string | null | undefined): void {
   if (!normalized.startsWith("video/")) return;
   if (!ALLOWED_VIDEO_MIME_TYPES.has(normalized)) {
     throw new VideoValidationError(
-      `Invalid video content type '${contentType}'. Allowed: ${sortedSet(ALLOWED_VIDEO_MIME_TYPES)}`,
+      `Invalid video content type '${contentType}'. Allowed: ${SORTED_VIDEO_MIME_TYPES}`,
     );
   }
 }

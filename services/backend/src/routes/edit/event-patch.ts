@@ -18,10 +18,14 @@ import { z } from "zod";
 
 import type { AppEnv } from "../../app/createApp";
 import { getPool } from "../../db/pool";
+import {
+  fetchEntitiesOrdered,
+  fetchEventPerformers,
+} from "../../db/queries/edit";
 import { authRequired } from "../../middleware/auth";
 import { validateBody } from "../../middleware/validate";
 import { EventPatchSchema } from "@localpulse/api-contracts";
-import { PUBLISHABLE_STATUSES } from "../../services/edit/ownership";
+import { isPublishableStatus } from "../../services/edit/ownership";
 import { coerceEventDatetimes } from "../../services/edit/event-datetimes";
 import {
   buildSearchBlobUpdate,
@@ -189,10 +193,7 @@ export function registerEventPatchRoute(app: Hono<AppEnv>): void {
       const owned = await requirePosterOwner(c, posterId, user.email);
       if (!owned.ok) return owned.response;
       const poster = owned.row;
-      if (
-        poster.status &&
-        !PUBLISHABLE_STATUSES.includes(poster.status as "compiled" | "enriched")
-      ) {
+      if (poster.status && !isPublishableStatus(poster.status)) {
         return c.json(simpleError("Poster is not ready for editing"), 409);
       }
 
@@ -223,13 +224,22 @@ export function registerEventPatchRoute(app: Hono<AppEnv>): void {
             ] as unknown as never[]);
           }
 
-          // 2) UPDATE posters (+ chained search_blob jsonb_set)
+          // 2) UPDATE posters (+ chained search_blob jsonb_set).
+          // Fetch post-write performers + entities inside the tx so the
+          // search-blob projection sees the state the events row just
+          // committed to, and concurrent entity mutations serialize.
           const currentBlob = parseSearchBlob(poster.search_blob);
+          const [currentPerformers, entities] = await Promise.all([
+            fetchEventPerformers(tx, posterId),
+            fetchEntitiesOrdered(tx, posterId),
+          ]);
           const posterStmt = buildPostersUpdateStatement({
             patch,
             userEmail: user.email,
             posterId,
             currentBlob,
+            currentPerformers,
+            entities,
           });
           await tx.unsafe(posterStmt.text, posterStmt.params as unknown as never[]);
         });
@@ -362,12 +372,19 @@ export function buildEventsUpdateStatement(
 /**
  * Build the `UPDATE posters SET ...` statement including chained
  * `jsonb_set` calls.
+ *
+ * `currentPerformers` + `entities` are the canonical DB state the
+ * `search_blob` projection needs to rebuild `artists`/`participants`
+ * whenever `performers` is touched by the patch. Callers fetch both
+ * inside the same transaction that runs the UPDATE.
  */
 export function buildPostersUpdateStatement(args: {
   readonly patch: Record<string, unknown>;
   readonly userEmail: string;
   readonly posterId: string;
   readonly currentBlob: Record<string, unknown> | null;
+  readonly currentPerformers: readonly string[];
+  readonly entities: readonly { name: string; entity_type: string }[];
 }): BuiltStatement {
   const sets: string[] = ["last_edited_by = $1", "last_edited_at = NOW()"];
   const params: unknown[] = [args.userEmail];
@@ -384,6 +401,8 @@ export function buildPostersUpdateStatement(args: {
   const blobPlan = buildSearchBlobUpdate({
     currentBlob: args.currentBlob,
     partial: args.patch,
+    currentPerformers: args.currentPerformers,
+    entities: args.entities,
     startIndex: pidx,
   });
   if (blobPlan.hasPatches) {

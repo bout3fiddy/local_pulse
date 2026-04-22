@@ -1,0 +1,157 @@
+/**
+ * `MCP_TOOLS` registry — drift-regression guard.
+ *
+ * Pins wire names, schema alignment, and the invariants consumers (backend
+ * dispatcher, frontend devdocs, skill-body renderer) depend on.
+ */
+import { describe, expect, it } from "bun:test";
+
+import {
+  EVENT_DETAIL_SECTIONS,
+  EventDetailArgsSchema,
+  EventSummaryArgsSchema,
+  MCP_TOOL_LIST,
+  MCP_TOOL_NAMES,
+  MCP_TOOLS,
+  SEARCH_CURSOR,
+  SEARCH_LIMIT,
+  SEARCH_TIME_INTENT_VALUES,
+  SearchEventsArgsSchema,
+  TOOL_EVENT_DETAIL,
+  TOOL_EVENT_SUMMARY,
+  TOOL_SEARCH_EVENTS,
+} from "../src";
+
+describe("MCP_TOOLS registry — wire names", () => {
+  it("pins the three dotted wire names external agents rely on", () => {
+    expect(TOOL_SEARCH_EVENTS).toBe("localpulse.search.events");
+    expect(TOOL_EVENT_SUMMARY).toBe("localpulse.events.get_summary");
+    expect(TOOL_EVENT_DETAIL).toBe("localpulse.events.get_detail");
+  });
+
+  it("MCP_TOOL_NAMES contains exactly the three dotted names", () => {
+    expect([...MCP_TOOL_NAMES]).toEqual([
+      "localpulse.search.events",
+      "localpulse.events.get_summary",
+      "localpulse.events.get_detail",
+    ]);
+  });
+
+  it("registry keys match MCP_TOOL_NAMES one-for-one", () => {
+    expect(Object.keys(MCP_TOOLS).sort()).toEqual([...MCP_TOOL_NAMES].sort());
+  });
+
+  it("MCP_TOOL_LIST iterates in search → summary → detail order", () => {
+    expect(MCP_TOOL_LIST.map((s) => s.name)).toEqual([
+      "localpulse.search.events",
+      "localpulse.events.get_summary",
+      "localpulse.events.get_detail",
+    ]);
+  });
+
+  it("never re-introduces undotted constants", () => {
+    for (const name of MCP_TOOL_NAMES) {
+      expect(name).toContain(".");
+      expect(name.startsWith("localpulse.")).toBe(true);
+    }
+  });
+});
+
+describe("MCP_TOOLS registry — schema bindings", () => {
+  it("SearchEventsArgsSchema is bound to localpulse.search.events", () => {
+    expect(MCP_TOOLS[TOOL_SEARCH_EVENTS]!.argsSchema).toBe(SearchEventsArgsSchema);
+  });
+
+  it("EventSummaryArgsSchema is bound to localpulse.events.get_summary", () => {
+    expect(MCP_TOOLS[TOOL_EVENT_SUMMARY]!.argsSchema).toBe(EventSummaryArgsSchema);
+  });
+
+  it("EventDetailArgsSchema is bound to localpulse.events.get_detail", () => {
+    expect(MCP_TOOLS[TOOL_EVENT_DETAIL]!.argsSchema).toBe(EventDetailArgsSchema);
+  });
+
+  it("get_detail.sections mirrors EVENT_DETAIL_SECTIONS exactly", () => {
+    const spec = MCP_TOOLS[TOOL_EVENT_DETAIL]!;
+    expect(spec.sections).toBeDefined();
+    expect([...spec.sections!]).toEqual([...EVENT_DETAIL_SECTIONS]);
+    expect(spec.sections!.length).toBe(4);
+  });
+
+  it("search.events argsDoc renders exactly the time_intent enum (no upcoming)", () => {
+    const spec = MCP_TOOLS[TOOL_SEARCH_EVENTS]!;
+    const timeIntentLine = spec.argsDoc.find((l) => l.startsWith("time_intent"));
+    expect(timeIntentLine).toBeDefined();
+    for (const intent of SEARCH_TIME_INTENT_VALUES) {
+      expect(timeIntentLine).toContain(intent);
+    }
+    // The schema rejects `upcoming` — devdocs must not advertise it.
+    expect(timeIntentLine).not.toContain("upcoming");
+  });
+
+  it("search.events argsDoc numeric bounds match SEARCH_LIMIT / SEARCH_CURSOR", () => {
+    const spec = MCP_TOOLS[TOOL_SEARCH_EVENTS]!;
+    const limitLine = spec.argsDoc.find((l) => l.startsWith("limit:"));
+    const cursorLine = spec.argsDoc.find((l) => l.startsWith("cursor:"));
+    expect(limitLine).toContain(`${SEARCH_LIMIT.MIN}-${SEARCH_LIMIT.MAX}`);
+    expect(cursorLine).toContain(`${SEARCH_CURSOR.MIN}-${SEARCH_CURSOR.MAX}`);
+  });
+
+  it("get_detail argsDoc enumerates exactly the schema sections (no performers/venue/pulse_script)", () => {
+    const spec = MCP_TOOLS[TOOL_EVENT_DETAIL]!;
+    const sectionsLine = spec.argsDoc.find((l) => l.startsWith("sections:"));
+    expect(sectionsLine).toBeDefined();
+    for (const section of EVENT_DETAIL_SECTIONS) {
+      expect(sectionsLine).toContain(section);
+    }
+    // Dropped section names must not reappear in docs.
+    expect(sectionsLine).not.toContain("performers");
+    expect(sectionsLine).not.toContain("venue");
+    expect(sectionsLine).not.toContain("pulse_script");
+  });
+});
+
+describe("MCP_TOOLS registry — limits", () => {
+  it("get_detail.sections limit bound matches the enum size (1-4, not 1-6)", () => {
+    const spec = MCP_TOOLS[TOOL_EVENT_DETAIL]!;
+    const sectionsLimit = spec.limits.find((l) =>
+      l.parameter.endsWith(".sections"),
+    );
+    expect(sectionsLimit).toBeDefined();
+    expect(sectionsLimit!.bound).toBe(`1-${EVENT_DETAIL_SECTIONS.length}`);
+    expect(sectionsLimit!.bound).not.toBe("1-6");
+  });
+
+  it("search.events.limit bound matches SEARCH_LIMIT", () => {
+    const spec = MCP_TOOLS[TOOL_SEARCH_EVENTS]!;
+    const limit = spec.limits.find((l) => l.parameter.endsWith(".limit"));
+    expect(limit!.bound).toBe(`${SEARCH_LIMIT.MIN}-${SEARCH_LIMIT.MAX}`);
+  });
+
+  it("search.events.cursor bound matches SEARCH_CURSOR", () => {
+    const spec = MCP_TOOLS[TOOL_SEARCH_EVENTS]!;
+    const cursor = spec.limits.find((l) => l.parameter.endsWith(".cursor"));
+    expect(cursor!.bound).toBe(`${SEARCH_CURSOR.MIN}-${SEARCH_CURSOR.MAX}`);
+  });
+
+  it("every limit row uses the tool's dotted wire name as the parameter prefix", () => {
+    for (const spec of MCP_TOOL_LIST) {
+      for (const limit of spec.limits) {
+        expect(limit.parameter.startsWith(`${spec.name}.`)).toBe(true);
+      }
+    }
+  });
+});
+
+describe("MCP_TOOLS registry — descriptions + samples", () => {
+  it("each tool has a non-empty description", () => {
+    for (const spec of MCP_TOOL_LIST) {
+      expect(spec.description.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("each tool has a parseable JSON sample response", () => {
+    for (const spec of MCP_TOOL_LIST) {
+      expect(() => JSON.parse(spec.sampleResponse)).not.toThrow();
+    }
+  });
+});

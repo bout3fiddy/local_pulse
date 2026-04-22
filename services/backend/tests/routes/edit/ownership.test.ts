@@ -42,10 +42,16 @@ function makeFakeSql() {
       const row = posters.get(String(flat[0]));
       return row ? [row] : [];
     }
-    if (text.includes("FROM posters p\n      WHERE p.uploaded_by = $1")) {
-      const email = String(flat[0]);
+    if (
+      text.includes(
+        "FROM posters p\n      WHERE LOWER(TRIM(p.uploaded_by)) = LOWER(TRIM($1))",
+      )
+    ) {
+      const email = String(flat[0]).trim().toLowerCase();
       const rows = Array.from(posters.values())
-        .filter((p) => p.uploaded_by === email)
+        .filter(
+          (p) => (p.uploaded_by ?? "").trim().toLowerCase() === email,
+        )
         .map((p) => ({ ...p, file_path: null, published: true, created_at: null, search_blob: null }));
       return rows;
     }
@@ -172,5 +178,62 @@ describe("GET /api/my-posters", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { poster_id: string }[];
     expect(body.map((p) => p.poster_id)).toEqual(["p1"]);
+  });
+});
+
+// Regression (WP-03): every ownership surface must lowercase both sides
+// of the email compare. Prior bugs: `/status` raw-compared,
+// `fetchUserPosters` raw-compared, `requirePosterOwner` lowercased. The
+// result was that a mixed-case owner could PATCH but couldn't read the
+// `/status` of the same poster or see it in `/my-posters`.
+describe("WP-03 mixed-case email ownership", () => {
+  test("`/can-edit` returns true when stored casing differs from caller", async () => {
+    fakeSql._posters.set("p-mix-1", {
+      poster_id: "p-mix-1",
+      uploaded_by: "Alice@Example.com",
+      status: "compiled",
+    });
+    setEnv({ AUTH_BYPASS_USER_EMAIL: "alice@example.com" });
+    const res = await buildApp().request("/api/poster/p-mix-1/can-edit");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { can_edit: boolean };
+    expect(body.can_edit).toBe(true);
+  });
+
+  test("`/status` 200 (not 403) when stored casing differs", async () => {
+    fakeSql._posters.set(
+      "11111111-1111-4111-8111-111111111111",
+      {
+        poster_id: "11111111-1111-4111-8111-111111111111",
+        uploaded_by: "Alice@Example.com",
+        status: "enriched",
+      },
+    );
+    setEnv({ AUTH_BYPASS_USER_EMAIL: "alice@example.com" });
+    const res = await buildApp().request(
+      "/api/poster/11111111-1111-4111-8111-111111111111/status",
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { poster_id: string; status: string };
+    expect(body.poster_id).toBe("11111111-1111-4111-8111-111111111111");
+    expect(body.status).toBe("enriched");
+  });
+
+  test("`/my-posters` includes rows where only case differs", async () => {
+    fakeSql._posters.set("p-mix-3", {
+      poster_id: "p-mix-3",
+      uploaded_by: "Alice@Example.com",
+      status: "compiled",
+    });
+    fakeSql._posters.set("p-mix-4", {
+      poster_id: "p-mix-4",
+      uploaded_by: "bob@example.com",
+      status: "compiled",
+    });
+    setEnv({ AUTH_BYPASS_USER_EMAIL: "alice@example.com" });
+    const res = await buildApp().request("/api/my-posters");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { poster_id: string }[];
+    expect(body.map((p) => p.poster_id)).toEqual(["p-mix-3"]);
   });
 });

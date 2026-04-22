@@ -93,7 +93,38 @@ describe('clientRequestUtils', () => {
   });
 
   describe('parseApiErrorBody', () => {
-    it('parses JSON error bodies', () => {
+    it('parses the canonical error envelope with string detail', () => {
+      const body = parseApiErrorBody('{"detail":"Not found"}');
+      expect(body).toEqual({ detail: 'Not found' });
+    });
+
+    // WP-09 regression: 422 envelopes must parse with the structured
+    // `validation_issues` array alongside a string `detail`.
+    it('preserves validation_issues on 422 envelopes', () => {
+      const raw = JSON.stringify({
+        detail: 'Request validation failed',
+        validation_issues: [
+          { loc: ['body', 'status'], msg: 'required', type: 'missing' },
+        ],
+      });
+      const body = parseApiErrorBody(raw) as {
+        detail: string;
+        validation_issues: Array<Record<string, unknown>>;
+      };
+      expect(body.detail).toBe('Request validation failed');
+      expect(Array.isArray(body.validation_issues)).toBe(true);
+      expect(body.validation_issues).toHaveLength(1);
+    });
+
+    it('parses coded envelopes (RFC 8628 poll outcome) with detail + code', () => {
+      const body = parseApiErrorBody(
+        '{"detail":"Device pairing pending","code":"authorization_pending"}',
+      ) as { detail: string; code: string };
+      expect(body.detail).toBe('Device pairing pending');
+      expect(body.code).toBe('authorization_pending');
+    });
+
+    it('falls back to the raw object for non-envelope JSON', () => {
       const body = parseApiErrorBody('{"error":"bad"}');
       expect(body).toEqual({ error: 'bad' });
     });

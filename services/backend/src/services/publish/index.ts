@@ -377,6 +377,12 @@ export async function publishDraft(
     posterId: state.posterId,
     title: state.data.title,
     venue_city: state.data.venue_city ?? null,
+    // `EventDraftData` has no `venue_address`; pass `venue_name` as the
+    // 2-part-location tie-breaker so `buildEventPath` runs the same
+    // fallback as the SEO canonical builder (keeps publish response and
+    // SEO canonical byte-equal for the same row).
+    venue_address: null,
+    venue_name: state.data.venue_name ?? null,
   });
   return {
     poster_id: state.posterId,

@@ -120,9 +120,10 @@ describe("GET /api/cli/events/search", () => {
     expect(body.results[0]?.poster_id).toBe("p1");
     expect(body.results[0]?.genres).toEqual(["jazz", "live"]);
     expect(body.results[0]?.venue_name).toBe("Paradiso");
-    // `location` isn't surfaced on EventSummary so we emit null for parity
-    // with Python (`event.location` is unset on the Pydantic model too).
-    expect(body.results[0]?.location).toBeNull();
+    // WP-06 dropped the dead `location` field — EventSummary has no
+    // underlying source for it and the backend used to emit `null`, which
+    // forced every CLI card consumer to carry a useless branch.
+    expect(body.results[0]).not.toHaveProperty("location");
     expect(typeof body.results[0]?.frontend_url).toBe("string");
   });
 

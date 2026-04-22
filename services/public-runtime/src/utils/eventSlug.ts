@@ -1,12 +1,22 @@
 import type { EventSummary } from '@localpulse/api-contracts';
+import {
+  buildEventPath,
+  createCitySlug,
+  createSlug,
+  EVENT_PATH_NO_CITY_REGEX,
+  EVENT_PATH_WITH_CITY_REGEX,
+  getPosterIdFromSlug,
+  joinEventPath,
+  SLUG_POSTER_SEPARATOR,
+} from '@localpulse/api-contracts';
 
-const DEFAULT_SLUG_MAX_LENGTH = 50;
-const COMBINING_MARKS_REGEX = /\p{M}/gu;
-const NON_SLUG_CHARS_REGEX = /[^\p{L}\p{N}_-]+/gu;
-const SEPARATOR_REGEX = /[\s_\-\u2013\u2014]+/g;
-const MULTI_DASH_REGEX = /-+/g;
-const TRIM_DASH_REGEX = /^-+|-+$/g;
-const SLUG_POSTER_SEPARATOR = '--';
+// Pure grammar is re-exported from the contracts package so every
+// runtime (frontend, backend publish, backend SEO) produces byte-equal
+// slugs + paths for the same input. Do not reintroduce a local copy of
+// `createSlug` / `createCitySlug` / `getPosterIdFromSlug` / the path
+// regexes here - the grammar MUST change in one place.
+export { createCitySlug, createSlug, getPosterIdFromSlug };
+
 const AUTH_HASH_KEYS = [
   'access_token',
   'refresh_token',
@@ -20,11 +30,6 @@ const AUTH_HASH_KEYS = [
 const HISTORY_STATE_EVENT_KEY = 'lpEvent';
 const HISTORY_STATE_BASE_KEY = 'lpEventBase';
 const DEFAULT_BASE_PATH = '/';
-const EVENT_PATH_WITH_CITY_REGEX = /^\/events\/([^/]+)\/e\/([^/]+)\/?$/;
-const EVENT_PATH_NO_CITY_REGEX = /^\/events\/e\/([^/]+)\/?$/;
-const POSTAL_PREFIX_ALPHA_TOKEN_MAX_LENGTH = 3;
-const UPPER_ALPHA_TOKEN_REGEX = /^\p{Lu}+$/u;
-const DIGIT_TOKEN_REGEX = /\d/;
 
 interface HistoryState {
   [HISTORY_STATE_EVENT_KEY]?: boolean;
@@ -94,62 +99,8 @@ function isEventPath(pathname: string): boolean {
 }
 
 function buildEventPathFromSlug(slug: string, citySlug?: string | null): string {
-  if (citySlug && citySlug.trim()) {
-    return `/events/${citySlug.trim()}/e/${slug}/`;
-  }
-  return `/events/e/${slug}/`;
-}
-
-function normalizeLocationCityCandidate(candidate: string): string {
-  const tokens = candidate.trim().split(/\s+/).filter(Boolean);
-  while (tokens.length > 0 && DIGIT_TOKEN_REGEX.test(tokens[0])) {
-    tokens.shift();
-  }
-
-  while (
-    tokens.length > 1 &&
-    UPPER_ALPHA_TOKEN_REGEX.test(tokens[0]) &&
-    tokens[0].length <= POSTAL_PREFIX_ALPHA_TOKEN_MAX_LENGTH
-  ) {
-    tokens.shift();
-  }
-
-  if (tokens.length === 0) {
-    return candidate;
-  }
-
-  return tokens.join(' ');
-}
-
-export function createCitySlug(city: string | null | undefined): string | null {
-  if (!city) return null;
-  const citySlug = createSlug(normalizeLocationCityCandidate(city));
-  return citySlug || null;
-}
-
-export function createSlug(text: string, maxLength: number = DEFAULT_SLUG_MAX_LENGTH): string {
-  if (!text) return '';
-
-  let normalized = text.normalize('NFC').toLowerCase();
-  const decomposed = normalized.normalize('NFKD');
-  // eslint-disable-next-line no-control-regex -- strip non-ASCII characters for slug fallback
-  const asciiAttempt = decomposed.replace(/[^\x00-\x7F]/g, '');
-
-  if (asciiAttempt.length >= normalized.length * 0.5) {
-    normalized = asciiAttempt;
-  } else {
-    normalized = decomposed.replace(COMBINING_MARKS_REGEX, '');
-  }
-
-  normalized = normalized.replace(SEPARATOR_REGEX, '-');
-  normalized = normalized.replace(NON_SLUG_CHARS_REGEX, '');
-  normalized = normalized.replace(MULTI_DASH_REGEX, '-').replace(TRIM_DASH_REGEX, '');
-
-  if (normalized.length > maxLength) {
-    normalized = normalized.slice(0, maxLength).replace(/-+$/g, '');
-  }
-
-  return normalized;
+  const normalizedCity = citySlug && citySlug.trim() ? citySlug.trim() : null;
+  return joinEventPath({ citySlug: normalizedCity, eventSlug: slug });
 }
 
 export function createEventSlug(event: EventSummary): string {
@@ -159,9 +110,11 @@ export function createEventSlug(event: EventSummary): string {
 }
 
 export function createEventPath(event: EventSummary): string {
-  const eventSlug = createEventSlug(event);
-  const citySlug = createCitySlug(event.venue_city);
-  return buildEventPathFromSlug(eventSlug, citySlug);
+  return buildEventPath({
+    posterId: event.poster_id,
+    title: event.title,
+    venueCity: event.venue_city,
+  });
 }
 
 export function updateUrlHash(slug: string | null): void {
@@ -212,15 +165,6 @@ export function isAuthCallbackHash(hash: string): boolean {
   if (!hash) return false;
   const normalized = hash.startsWith('#') ? hash.slice(1) : hash;
   return AUTH_HASH_KEYS.some((key) => normalized.includes(`${key}=`));
-}
-
-export function getPosterIdFromSlug(slug: string): string | null {
-  if (!slug) return null;
-  const separatorIndex = slug.lastIndexOf(SLUG_POSTER_SEPARATOR);
-  const posterId =
-    separatorIndex === -1 ? slug : slug.slice(separatorIndex + SLUG_POSTER_SEPARATOR.length);
-  if (!posterId) return null;
-  return posterId;
 }
 
 export function findEventBySlug(events: EventSummary[], slug: string): EventSummary | null {

@@ -34,7 +34,7 @@ import {
   hasDuplicateNaturalKeys,
   hasEmptyIdentity,
 } from "../edit/entities";
-import { simpleError } from "../../shared/error-responses";
+import { simpleError, validationError } from "../../shared/error-responses";
 import { isUuid } from "../../shared/uuid";
 import {
   deleteDraftInTransaction,
@@ -83,7 +83,7 @@ export function registerDraftCrudRoutes(
     const qs = Object.fromEntries(new URL(c.req.url).searchParams.entries());
     const parsed = QuerySchema.safeParse(qs);
     if (!parsed.success) {
-      return c.json({ detail: parsed.error.issues }, 422);
+      return c.json(validationError(parsed.error.issues), 422);
     }
 
     const rows = await listDraftsByUser(deps.sql, user.email, parsed.data.status);

@@ -14,6 +14,16 @@ export * from "./shared/pagination";
 export * from "./shared/pricing";
 export * from "./shared/tags";
 
+// Search registries (TIME_INTENTS + cross-surface limits/cache constants)
+export * from "./search/intents";
+export * from "./search/limits";
+
+// Slug + URL grammar
+export * from "./slugs";
+
+// SEO-shared constants (LCP preload sizes)
+export * from "./seo";
+
 // Locale data
 export * from "./data/locale";
 
@@ -40,6 +50,7 @@ export * from "./entities/entity";
 
 // Media
 export * from "./media/poster-media";
+export * from "./media/upload-policy";
 
 // Likes
 export * from "./likes/like";
@@ -70,6 +81,7 @@ export * from "./cli/draft-list";
 // MCP
 export * from "./mcp/envelope";
 export * from "./mcp/tools";
+export * from "./mcp/registry";
 export * from "./mcp/errors";
 
 // HTTP error envelope
