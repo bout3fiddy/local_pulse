@@ -1,19 +1,9 @@
 /**
- * Single source of truth for the **editable event field universe**.
+ * Single source of truth for the editable event field universe. One
+ * entry per field drives `EventPatchSchema`, the docs tables, the audit
+ * gate, and the backend column partitioning.
  *
- * One entry per field drives:
- *   - `EventPatchSchema`                (derived via `buildPatchSchema`)
- *   - `SCHEMA_SECTIONS` / `EDITABLE_EVENT_FIELDS` (docs tables)
- *   - `AUDIT_REQUIRED_FIELDS`           (publish-audit gate)
- *   - Backend column partitioning       (scalar / array / jsonb / cast maps)
- *
- * Adding a new editable field is one entry in this file. Drift between
- * patch schema, docs, audit, and backend storage becomes impossible by
- * construction; the regression test in `field-registry.test.ts` locks it
- * in.
- *
- * Mirrors the established "one registry, many consumers" pattern from
- * `libs/api-contracts/src/embeds/registry.ts` and `src/mcp/registry.ts`.
+ * Mirrors `src/embeds/registry.ts` and `src/mcp/registry.ts`.
  */
 import { z } from "zod";
 
@@ -25,7 +15,7 @@ import { EVENT_STATUS_FLAGS } from "./status-flags";
 
 // ---------------------------------------------------------------------------
 // Shared size limits — reused by the drafts schema so PATCH and draft caps
-// never drift. Draft-only limits (counts, entity sub-limits) stay in
+// never drift. Draft-only caps (counts, entity sub-limits) stay in
 // `drafts/event-draft-data.ts`.
 // ---------------------------------------------------------------------------
 
@@ -54,55 +44,54 @@ export type FieldStorage =
   | { readonly table: "entities"; readonly kind: "separate-endpoint"; readonly endpoint: string };
 
 /**
- * How `buildPatchSchema` wraps the inner schema into the PATCH wire type:
+ * How `buildPatchSchema` wraps the inner schema:
  *   - `nullableOptional` → absent / null / value (three-way intent)
  *   - `optionalBoolean`  → absent / value (no explicit-null; used for flags)
- *   - `not-patched`      → the field is documented here but not exposed via
- *     PATCH (e.g. `entities`, which routes to
+ *   - `not-patched`      → documented in the registry but not exposed
+ *     via PATCH (e.g. `entities`, which routes to
  *     `PUT /api/events/{posterId}/entities`).
  */
 export type PatchMode = "nullableOptional" | "optionalBoolean" | "not-patched";
 
-export type EventFieldSurface = "patch" | "detail" | "draft" | "docs" | "cli-edit";
-
 export interface EventFieldDisplay {
   readonly section: string;
-  /** Line rendered under `SCHEMA_SECTIONS[...].fields`. */
   readonly schemaBlurb: string;
-  /** Row rendered in `EDITABLE_EVENT_FIELDS`. */
   readonly editable: { readonly type: string; readonly constraint: string };
 }
 
 export interface EventFieldAudit {
   readonly required: boolean;
-  /** Sibling fields in the same OR-group. */
+  /** Section name used by `AUDIT_CHECKS` — required when `required: true`. */
+  readonly auditSection?: string;
   readonly oneOf?: readonly string[];
-  /** Audit only runs when `is_music_event` is truthy (default). */
   readonly musicGated?: boolean;
 }
 
 export interface EventFieldEntry {
   readonly key: string;
-  /** Inner Zod type — wrapped by `buildPatchSchema` per `patchMode`. */
   readonly schema: z.ZodTypeAny;
   readonly patchMode: PatchMode;
   readonly storage: FieldStorage;
-  readonly display: EventFieldDisplay;
+  /** Absent → field is not rendered in docs (e.g. synthetic PATCH scalars). */
+  readonly display?: EventFieldDisplay;
   readonly audit: EventFieldAudit;
-  readonly surfaces: readonly EventFieldSurface[];
 }
 
 // ---------------------------------------------------------------------------
-// Inner schemas — these are the Zod fragments wrapped into `EventPatchSchema`
-// by `buildPatchSchema`. Preserves the pre-refactor PATCH wire behavior
-// (e.g. `pricing` as free-form record, `embed_urls` as loose object array)
-// to avoid breaking existing clients.
+// Inner schemas — wrapped into `EventPatchSchema` by `buildPatchSchema`.
+// Preserves pre-refactor wire behavior (e.g. `pricing` as free-form record).
 // ---------------------------------------------------------------------------
 
-const { MAX_TITLE_LENGTH, MAX_DESCRIPTION_LENGTH, MAX_VENUE_NAME_LENGTH, MAX_VENUE_CITY_LENGTH } =
-  EVENT_FIELD_LIMITS;
-const { MAX_EVENT_TYPE_LENGTH, MAX_LINEUP_TEXT_LENGTH, MAX_TICKETING_URL_LENGTH, MAX_PERFORMER_LENGTH } =
-  EVENT_FIELD_LIMITS;
+const {
+  MAX_TITLE_LENGTH,
+  MAX_DESCRIPTION_LENGTH,
+  MAX_VENUE_NAME_LENGTH,
+  MAX_VENUE_CITY_LENGTH,
+  MAX_EVENT_TYPE_LENGTH,
+  MAX_LINEUP_TEXT_LENGTH,
+  MAX_TICKETING_URL_LENGTH,
+  MAX_PERFORMER_LENGTH,
+} = EVENT_FIELD_LIMITS;
 
 const patchEmbedUrlSchema = z.object({
   url: z.string(),
@@ -116,8 +105,7 @@ const patchEmbedUrlSchema = z.object({
 
 /**
  * Order matters: `SCHEMA_SECTIONS` and `EDITABLE_EVENT_FIELDS` render in
- * registry order (grouped by `display.section`). The schema-section order
- * is established by the first appearance of each section name below.
+ * registry order, grouped by `display.section` (first appearance wins).
  */
 export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
   // -- Core (required) ------------------------------------------------------
@@ -131,8 +119,7 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
       schemaBlurb: `title — event name (1-${MAX_TITLE_LENGTH} chars)`,
       editable: { type: "string", constraint: `1-${MAX_TITLE_LENGTH} chars` },
     },
-    audit: { required: true },
-    surfaces: ["patch", "draft", "detail", "docs", "cli-edit"],
+    audit: { required: true, auditSection: "Core fields" },
   },
   {
     key: "venue_name",
@@ -144,8 +131,7 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
       schemaBlurb: `venue_name — venue name (1-${MAX_VENUE_NAME_LENGTH} chars)`,
       editable: { type: "string", constraint: `1-${MAX_VENUE_NAME_LENGTH} chars` },
     },
-    audit: { required: true },
-    surfaces: ["patch", "draft", "detail", "docs", "cli-edit"],
+    audit: { required: true, auditSection: "Core fields" },
   },
   {
     key: "event_datetime_ranges",
@@ -161,8 +147,7 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
         constraint: "[{start, stop?}] with ISO 8601 datetimes (Europe/Amsterdam offset)",
       },
     },
-    audit: { required: true },
-    surfaces: ["patch", "draft", "detail", "docs", "cli-edit"],
+    audit: { required: true, auditSection: "Core fields" },
   },
 
   // -- Discovery -----------------------------------------------------------
@@ -176,8 +161,7 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
       schemaBlurb: "venue_city — city where the venue is located",
       editable: { type: "string", constraint: `max ${MAX_VENUE_CITY_LENGTH} chars` },
     },
-    audit: { required: true },
-    surfaces: ["patch", "draft", "detail", "docs", "cli-edit"],
+    audit: { required: true, auditSection: "Discovery" },
   },
   {
     key: "event_type",
@@ -189,8 +173,7 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
       schemaBlurb: "event_type — concert, club night, festival, exhibition, market, etc.",
       editable: { type: "string", constraint: `max ${MAX_EVENT_TYPE_LENGTH} chars` },
     },
-    audit: { required: true },
-    surfaces: ["patch", "draft", "detail", "docs", "cli-edit"],
+    audit: { required: true, auditSection: "Discovery" },
   },
   {
     key: "tags",
@@ -202,8 +185,7 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
       schemaBlurb: "tags[] — free-text tags for discoverability (e.g., techno, jazz, food)",
       editable: { type: "string[]", constraint: "" },
     },
-    audit: { required: true },
-    surfaces: ["patch", "draft", "detail", "docs", "cli-edit"],
+    audit: { required: true, auditSection: "Discovery" },
   },
 
   // -- Content -------------------------------------------------------------
@@ -217,8 +199,11 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
       schemaBlurb: `description — short event summary (max ${MAX_DESCRIPTION_LENGTH} chars)`,
       editable: { type: "string", constraint: `max ${MAX_DESCRIPTION_LENGTH} chars` },
     },
-    audit: { required: true, oneOf: ["description", "description_paragraphs"] },
-    surfaces: ["patch", "draft", "detail", "docs", "cli-edit"],
+    audit: {
+      required: true,
+      auditSection: "Content",
+      oneOf: ["description", "description_paragraphs"],
+    },
   },
   {
     key: "description_paragraphs",
@@ -230,14 +215,16 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
       schemaBlurb: "description_paragraphs[] — detailed body text (up to 10 paragraphs)",
       editable: { type: "string[]", constraint: "up to 10 paragraphs" },
     },
-    audit: { required: true, oneOf: ["description", "description_paragraphs"] },
-    surfaces: ["patch", "draft", "detail", "docs", "cli-edit"],
+    audit: {
+      required: true,
+      auditSection: "Content",
+      oneOf: ["description", "description_paragraphs"],
+    },
   },
   {
+    // Per-element max matches draft cap — closes the gap that let the
+    // backend write performers the PATCH schema couldn't validate.
     key: "performers",
-    // Element max matches draft cap (200 chars per performer) — adding a
-    // per-element max here closes the gap that let the backend write
-    // performers the PATCH schema couldn't validate.
     schema: z.array(z.string().max(MAX_PERFORMER_LENGTH)),
     patchMode: "nullableOptional",
     storage: { table: "events", kind: "array" },
@@ -246,8 +233,12 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
       schemaBlurb: "performers[] — artist/performer names",
       editable: { type: "string[]", constraint: `max ${MAX_PERFORMER_LENGTH} chars each` },
     },
-    audit: { required: true, oneOf: ["performers", "entities"], musicGated: true },
-    surfaces: ["patch", "draft", "detail", "docs", "cli-edit"],
+    audit: {
+      required: true,
+      auditSection: "Lineup",
+      oneOf: ["performers", "entities"],
+      musicGated: true,
+    },
   },
   {
     key: "lineup_text",
@@ -260,15 +251,14 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
       editable: { type: "string", constraint: `max ${MAX_LINEUP_TEXT_LENGTH} chars` },
     },
     audit: { required: false },
-    surfaces: ["patch", "draft", "detail", "docs", "cli-edit"],
   },
 
   // -- Pricing & tickets ---------------------------------------------------
   {
-    key: "pricing",
     // PATCH accepts a free-form record; the draft path narrows to
     // `DraftPricingSchema` ({free, amount, currency}). The docs line
     // reflects the canonical draft shape.
+    key: "pricing",
     schema: z.record(z.string(), z.unknown()),
     patchMode: "nullableOptional",
     storage: { table: "events", kind: "jsonb" },
@@ -277,8 +267,7 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
       schemaBlurb: "pricing — {free: boolean, amount?: number, currency?: string}",
       editable: { type: "object", constraint: "{free, amount?, currency?}" },
     },
-    audit: { required: true },
-    surfaces: ["patch", "draft", "detail", "docs", "cli-edit"],
+    audit: { required: true, auditSection: "Pricing" },
   },
   {
     key: "ticketing_url",
@@ -291,14 +280,9 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
       editable: { type: "string", constraint: `max ${MAX_TICKETING_URL_LENGTH} chars` },
     },
     audit: { required: false },
-    surfaces: ["patch", "draft", "detail", "docs", "cli-edit"],
   },
 
-  // -- Entities ------------------------------------------------------------
-  //
-  // Entities are bulk-managed via `PUT /api/events/{posterId}/entities` —
-  // they are NOT in `EventPatchSchema`. The registry records them purely
-  // so the docs table advertises the endpoint routing.
+  // -- Entities (routed to PUT /api/events/{posterId}/entities) ------------
   {
     key: "entities",
     schema: z.array(z.unknown()),
@@ -318,8 +302,12 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
           "CLI-settable on drafts (via PATCH /api/drafts/{id}) and on published events (via PUT /api/events/{id}/entities — atomic bulk replace). Per-entity POST/PATCH/DELETE remain available for granular edits.",
       },
     },
-    audit: { required: true, oneOf: ["performers", "entities"], musicGated: true },
-    surfaces: ["draft", "detail", "docs"],
+    audit: {
+      required: true,
+      auditSection: "Lineup",
+      oneOf: ["performers", "entities"],
+      musicGated: true,
+    },
   },
 
   // -- Embeds --------------------------------------------------------------
@@ -335,14 +323,9 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
       editable: { type: "object[]", constraint: "[{url, platform, context?}]" },
     },
     audit: { required: false, musicGated: true },
-    surfaces: ["patch", "draft", "detail", "docs", "cli-edit"],
   },
 
-  // -- Status flags (Embeds & status) --------------------------------------
-  //
-  // Kept as three separate entries so `partitionByStorage` lists them as
-  // scalar columns directly. Display metadata (labels, variants, render
-  // priority) lives in `EVENT_STATUS_FLAGS` in `./status-flags.ts`.
+  // -- Status flags — display metadata lives in EVENT_STATUS_FLAGS --------
   ...EVENT_STATUS_FLAGS.map<EventFieldEntry>((flag) => ({
     key: flag.key,
     schema: z.boolean(),
@@ -354,43 +337,23 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
       editable: { type: "boolean", constraint: "" },
     },
     audit: { required: false },
-    surfaces: ["patch", "draft", "detail", "docs", "cli-edit"],
   })),
 
-  // -- Event datetime scalars (derived from ranges by the backend) --------
-  //
-  // `event_datetime` / `event_datetimes` are accepted on the wire and fold
-  // into the scalars via `derivePatchDatetimes` inside the backend route.
-  // They are in PATCH today (`EventPatchSchema`) for backwards compatibility
-  // but are not in the docs table (callers should send
-  // `event_datetime_ranges` exclusively; see `How To Test` step 1 in WP).
-  // Registering them as `patchMode: "nullableOptional"` keeps the wire
-  // contract unchanged.
+  // -- Synthetic PATCH-only scalars (folded from event_datetime_ranges by
+  // `derivePatchDatetimes` inside the backend route). Not in docs.
   {
     key: "event_datetime",
     schema: z.string(),
     patchMode: "nullableOptional",
     storage: { table: "events", kind: "scalar", cast: "::timestamptz" },
-    display: {
-      section: "Core (required)",
-      schemaBlurb: "",
-      editable: { type: "", constraint: "" },
-    },
     audit: { required: false },
-    surfaces: ["patch"],
   },
   {
     key: "event_datetimes",
     schema: z.array(z.string()),
     patchMode: "nullableOptional",
     storage: { table: "events", kind: "scalar", cast: "::timestamptz[]" },
-    display: {
-      section: "Core (required)",
-      schemaBlurb: "",
-      editable: { type: "", constraint: "" },
-    },
     audit: { required: false },
-    surfaces: ["patch"],
   },
 ];
 
@@ -398,11 +361,6 @@ export const EVENT_FIELD_REGISTRY: readonly EventFieldEntry[] = [
 // Derivation helpers
 // ---------------------------------------------------------------------------
 
-/**
- * Wrap an inner schema per the registry's `patchMode`.
- *   - `nullableOptional`   → `nullableOptional(inner)` (three-way intent)
- *   - `optionalBoolean`    → `inner.optional()`        (absent or value)
- */
 function wrapPatchField(mode: PatchMode, inner: z.ZodTypeAny): z.ZodTypeAny {
   switch (mode) {
     case "nullableOptional":
@@ -416,18 +374,13 @@ function wrapPatchField(mode: PatchMode, inner: z.ZodTypeAny): z.ZodTypeAny {
   }
 }
 
-/**
- * Derive `EventPatchSchema` from the registry. Skips `patchMode:
- * "not-patched"` entries. Returns a `.strict()` object so unknown fields
- * are rejected with a 400.
- */
+/** Returns a `.strict()` object so unknown fields get rejected with a 400. */
 export function buildPatchSchema(
   registry: readonly EventFieldEntry[],
 ): z.ZodObject<Record<string, z.ZodTypeAny>, "strict"> {
   const shape: Record<string, z.ZodTypeAny> = {};
   for (const entry of registry) {
     if (entry.patchMode === "not-patched") continue;
-    if (!entry.surfaces.includes("patch")) continue;
     shape[entry.key] = wrapPatchField(entry.patchMode, entry.schema);
   }
   return z.object(shape).strict();
@@ -441,15 +394,6 @@ export interface BackendColumnPartition {
   readonly posterDirect: Readonly<Record<string, string>>;
 }
 
-/**
- * Partition registry fields into the shape the PATCH route needs to build
- * the dynamic `UPDATE events SET ... WHERE poster_id = $N` statement.
- *
- * Skips `entities` (separate endpoint) and `not-patched` entries. Only
- * considers entries the PATCH schema actually accepts (so adding a new
- * registry entry without `surfaces: ["patch"]` does not silently widen
- * the backend write set).
- */
 export function partitionByStorage(
   registry: readonly EventFieldEntry[],
 ): BackendColumnPartition {
@@ -461,7 +405,6 @@ export function partitionByStorage(
 
   for (const entry of registry) {
     if (entry.patchMode === "not-patched") continue;
-    if (!entry.surfaces.includes("patch")) continue;
     const storage = entry.storage;
     if (storage.table === "events") {
       if (storage.kind === "scalar") {
@@ -480,20 +423,13 @@ export function partitionByStorage(
   return { scalarCols, arrayCols, jsonbCols, casts, posterDirect };
 }
 
-/**
- * Render the grouped schema-docs table. Groups by `display.section`,
- * preserves registry order within each group, establishes the section
- * order by first appearance. Entries with empty `schemaBlurb` are
- * elided (used for patch-only synthetic fields like `event_datetime`).
- */
 export function renderSchemaSections(
   registry: readonly EventFieldEntry[],
 ): SchemaSection[] {
   const sections: SchemaSection[] = [];
   const byName = new Map<string, SchemaSection>();
   for (const entry of registry) {
-    if (!entry.surfaces.includes("docs")) continue;
-    if (!entry.display.schemaBlurb) continue;
+    if (!entry.display) continue;
     let section = byName.get(entry.display.section);
     if (!section) {
       section = { name: entry.display.section, fields: [] };
@@ -505,18 +441,12 @@ export function renderSchemaSections(
   return sections;
 }
 
-/**
- * Render the flat editable-fields table (one row per entry, in registry
- * order). Entries with empty `editable.type` are elided (synthetic
- * datetime scalars).
- */
 export function renderEditableFields(
   registry: readonly EventFieldEntry[],
 ): EditableField[] {
   const rows: EditableField[] = [];
   for (const entry of registry) {
-    if (!entry.surfaces.includes("docs")) continue;
-    if (!entry.display.editable.type) continue;
+    if (!entry.display) continue;
     rows.push({
       field: entry.key,
       type: entry.display.editable.type,
@@ -526,54 +456,29 @@ export function renderEditableFields(
   return rows;
 }
 
-/**
- * Derive `AUDIT_REQUIRED_FIELDS`. Section names use the audit-specific
- * section labels (mirrors prose in `AUDIT_CHECKS`) rather than the
- * docs-display sections — the mapping is intentional and matches the
- * pre-refactor hand-written list.
- */
-const AUDIT_SECTION_MAP: Readonly<Record<string, string>> = {
-  title: "Core fields",
-  venue_name: "Core fields",
-  event_datetime_ranges: "Core fields",
-  venue_city: "Discovery",
-  event_type: "Discovery",
-  tags: "Discovery",
-  description: "Content",
-  description_paragraphs: "Content",
-  pricing: "Pricing",
-  performers: "Lineup",
-  entities: "Lineup",
-};
-
 export function auditRequiredKeys(
   registry: readonly EventFieldEntry[],
 ): readonly AuditRequiredField[] {
   const out: AuditRequiredField[] = [];
   for (const entry of registry) {
     if (!entry.audit.required) continue;
-    const section = AUDIT_SECTION_MAP[entry.key];
+    const section = entry.audit.auditSection;
     if (!section) {
       throw new Error(
-        `[field-registry] missing AUDIT_SECTION_MAP entry for required field '${entry.key}'`,
+        `[field-registry] required field '${entry.key}' is missing \`audit.auditSection\``,
       );
     }
-    const base: AuditRequiredField = entry.audit.oneOf
-      ? { field: entry.key, section, one_of: entry.audit.oneOf }
-      : { field: entry.key, section };
-    out.push(base);
+    out.push(
+      entry.audit.oneOf
+        ? { field: entry.key, section, one_of: entry.audit.oneOf }
+        : { field: entry.key, section },
+    );
   }
   return out;
 }
 
-/**
- * Convenience getter — find an entry by key or throw. Used internally
- * by tests.
- */
 export function getFieldEntry(key: string): EventFieldEntry {
   const entry = EVENT_FIELD_REGISTRY.find((e) => e.key === key);
-  if (!entry) {
-    throw new Error(`[field-registry] no entry for '${key}'`);
-  }
+  if (!entry) throw new Error(`[field-registry] no entry for '${key}'`);
   return entry;
 }

@@ -148,12 +148,9 @@ function isValidIsoDatetimeWithTz(raw: string): boolean {
 
 type EventPatchBody = z.infer<typeof EventPatchBodySchema>;
 
-// ---------------------------------------------------------------------------
-// Column partitioning — derived from `EVENT_FIELD_REGISTRY` (WP-07).
-// Adding a new editable event field is one registry entry; the scalar /
-// array / jsonb / cast / poster-direct maps follow automatically.
-// ---------------------------------------------------------------------------
-
+// Column partitioning — derived from `EVENT_FIELD_REGISTRY`. Adding a new
+// editable event field is one registry entry; the scalar / array / jsonb /
+// cast / poster-direct maps follow automatically.
 const {
   scalarCols: EVENT_SCALAR_COLS,
   arrayCols: EVENT_ARRAY_COLS,

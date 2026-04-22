@@ -23,10 +23,8 @@ import { EVENT_FIELD_LIMITS } from "../events/field-registry";
 import { DateTimeAmsterdam } from "../shared/datetime";
 
 // --- Limits -----------------------------------------------------------------
-//
-// Limits shared with the PATCH wire contract (WP-07) come from
-// `EVENT_FIELD_LIMITS`. Draft-only caps (counts, entity sub-limits) stay
-// here — they are not part of the PATCH universe.
+// PATCH-shared caps live on `EVENT_FIELD_LIMITS`; draft-only caps (counts,
+// entity sub-limits) stay here.
 export const {
   MAX_TITLE_LENGTH,
   MAX_VENUE_NAME_LENGTH,

@@ -9,10 +9,6 @@
  * Per `AGENTS.md`: structural checks only, no semantic/vocabulary hints
  * ("did you mean" suggestions are a bug since entity vocabulary is
  * free-form).
- *
- * Pre-WP-07 this was ~330 lines of rules that duplicated the Zod schema;
- * WP-07 collapsed it into this walker. `EventDraftDataSchema` is the
- * single source of truth.
  */
 import type { ZodIssue } from "zod";
 import { z } from "zod";
@@ -22,9 +18,9 @@ import { EntityDraftSchema, EventDraftDataSchema } from "./event-draft-data";
 
 const ROOT_FIELDS_STR = Object.keys(EventDraftDataSchema.shape).join(", ");
 const ENTITY_FIELDS_STR = Object.keys(EntityDraftSchema.shape).join(", ");
-// `EntityLinkSchema` wraps its object with `.superRefine` so its shape is
-// not directly exposed via `.shape`. The link contract is fixed to these
-// two fields by design, so hardcoding here is safe.
+// `EntityLinkSchema` wraps its object with `.superRefine`, so its shape
+// is not reachable via `.shape`. The link contract is fixed to these
+// two fields by design.
 const ENTITY_LINK_FIELDS_STR = "type, url";
 
 export type ValidationFinding = { field: string; message: string };
@@ -49,36 +45,45 @@ function pathToString(path: readonly (string | number)[]): string {
   return out;
 }
 
-function formatUnrecognizedKey(parent: string, key: string): ValidationFinding {
-  if (parent === "") {
+function formatUnrecognizedKey(
+  parentPath: readonly (string | number)[],
+  key: string,
+): ValidationFinding {
+  const field = parentPath.length === 0 ? key : `${pathToString(parentPath)}.${key}`;
+
+  if (parentPath.length === 0) {
     return {
-      field: key,
+      field,
       message: `Unknown field '${key}'. Accepted fields: ${ROOT_FIELDS_STR}`,
     };
   }
-  const fullPath = `${parent}.${key}`;
-  if (/^entities\[\d+\]$/.test(parent)) {
+  // Entity: path = ["entities", <index>]
+  if (parentPath.length === 2 && parentPath[0] === "entities") {
     return {
-      field: fullPath,
+      field,
       message: `unknown entity field '${key}'. Accepted fields: ${ENTITY_FIELDS_STR}`,
     };
   }
-  if (/^entities\[\d+\]\.links\[\d+\]$/.test(parent)) {
+  // Entity link: path = ["entities", <index>, "links", <index>]
+  if (
+    parentPath.length === 4 &&
+    parentPath[0] === "entities" &&
+    parentPath[2] === "links"
+  ) {
     return {
-      field: fullPath,
+      field,
       message: `unknown entity link field '${key}' (accepted: ${ENTITY_LINK_FIELDS_STR})`,
     };
   }
-  return { field: fullPath, message: `unknown field '${key}'` };
+  return { field, message: `unknown field '${key}'` };
 }
 
 function formatIssues(issues: readonly ZodIssue[]): ValidationFinding[] {
   const out: ValidationFinding[] = [];
   for (const issue of issues) {
     if (issue.code === z.ZodIssueCode.unrecognized_keys) {
-      const parent = pathToString(issue.path);
       for (const key of issue.keys) {
-        out.push(formatUnrecognizedKey(parent, key));
+        out.push(formatUnrecognizedKey(issue.path, key));
       }
       continue;
     }
@@ -98,9 +103,9 @@ export function validateEventDraftData(value: unknown): ValidationResult {
 
   // Zod's `.default([])` substitutes an empty array for missing
   // `event_datetime_ranges`, so Zod alone cannot surface "at least one
-  // range required" as a finding. The CLI lint surface wants that
-  // reported; the publish-time audit enforces the same rule separately.
-  const ranges = (value as Record<string, unknown>).event_datetime_ranges;
+  // range required" as a finding. Report it here; the publish-time
+  // audit enforces the same rule separately.
+  const ranges = value.event_datetime_ranges;
   const rangesEmpty = !Array.isArray(ranges) || ranges.length === 0;
   const alreadyFlagged = findings.some(
     (f) => f.field === "event_datetime_ranges" || f.field.startsWith("event_datetime_ranges["),

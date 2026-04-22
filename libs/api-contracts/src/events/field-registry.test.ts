@@ -29,7 +29,7 @@ import {
 describe("EVENT_FIELD_REGISTRY drift regression", () => {
   test("EventPatchSchema.shape keys match patch-surface registry entries, in order", () => {
     const patchKeys = EVENT_FIELD_REGISTRY.filter(
-      (e) => e.patchMode !== "not-patched" && e.surfaces.includes("patch"),
+      (e) => e.patchMode !== "not-patched",
     ).map((e) => e.key);
     expect(Object.keys(EventPatchSchema.shape)).toEqual(patchKeys);
   });
@@ -59,7 +59,7 @@ describe("EVENT_FIELD_REGISTRY drift regression", () => {
   test("`performers` is a PATCH surface (no dead backend column write)", () => {
     const performers = EVENT_FIELD_REGISTRY.find((e) => e.key === "performers");
     expect(performers).toBeDefined();
-    expect(performers?.surfaces).toContain("patch");
+    expect(performers?.patchMode).not.toBe("not-patched");
     expect(EventPatchSchema.shape.performers).toBeDefined();
   });
 
@@ -118,7 +118,7 @@ describe("EVENT_FIELD_REGISTRY — Zod/docs constraint alignment", () => {
       const inner = entry!.schema;
       expect(inner).toBeInstanceOf(z.ZodString);
       expect((inner as z.ZodString).maxLength).toBe(limit);
-      expect(entry!.display.editable.constraint).toBe(constraint);
+      expect(entry!.display?.editable.constraint).toBe(constraint);
     },
   );
 
@@ -128,6 +128,7 @@ describe("EVENT_FIELD_REGISTRY — Zod/docs constraint alignment", () => {
     // consistent with the registry entry's Zod schema.
     for (const entry of EVENT_FIELD_REGISTRY) {
       if (!(entry.schema instanceof z.ZodString)) continue;
+      if (!entry.display) continue;
       const maxLen = entry.schema.maxLength;
       if (maxLen == null) continue;
       const constraint = entry.display.editable.constraint;

@@ -2,25 +2,14 @@
  * `PATCH /api/events/{poster_id}` body — derived from
  * `EVENT_FIELD_REGISTRY`.
  *
- * Every nullable-optional field uses the three-way intent contract:
- *   - absent        → leave field unchanged
- *   - explicit null → clear field
- *   - value         → set to new value
+ * Nullable-optional fields encode three-way intent (absent / null / value);
+ * status flags are two-way (absent / value). `.strict()` rejects unknown
+ * fields with a 400.
  *
- * Status flags (`is_cancelled`, `is_sold_out`, `is_postponed`) are
- * two-way (`optional`, no explicit-null). Schema is `.strict()`: unknown
- * fields get a 400.
- *
- * See `EventPatchPayload` in `services/public-runtime/src/lib/api/events.ts`.
- *
- * ## Static type vs runtime shape
- *
- * `buildPatchSchema` produces a `z.ZodObject<Record<string, z.ZodTypeAny>>`
- * which loses per-field type information. Downstream frontend code reads
- * draft patch values as typed arrays/strings, so we assert the Zod
- * object into `EventPatchShape` below. The registry drift-regression
- * test (`field-registry.test.ts`) locks in that the runtime object's
- * shape matches the declared fields.
+ * `EventPatchShape` is the hand-typed surface consumers rely on —
+ * `buildPatchSchema` erases per-field types, so the assertion below
+ * preserves them. The drift-regression test locks runtime and static
+ * shapes in sync.
  */
 import { z } from "zod";
 
@@ -30,10 +19,6 @@ import { EVENT_FIELD_REGISTRY, buildPatchSchema } from "./field-registry";
 
 type NullableOpt<T extends z.ZodTypeAny> = ReturnType<typeof nullableOptional<T>>;
 
-/**
- * Declared patch shape — must match what `buildPatchSchema(EVENT_FIELD_REGISTRY)`
- * produces. Checked by the regression test.
- */
 export type EventPatchShape = {
   title: NullableOpt<z.ZodString>;
   venue_name: NullableOpt<z.ZodString>;

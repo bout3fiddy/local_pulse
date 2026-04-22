@@ -20,9 +20,6 @@ export interface AuditRequiredField {
   readonly one_of?: readonly string[];
 }
 
-// Derived from `EVENT_FIELD_REGISTRY`. The hand-written list was retired
-// in WP-07 — the registry's `audit.required` + `audit.oneOf` are the
-// single source of truth for the audit gate.
 import { EVENT_FIELD_REGISTRY, auditRequiredKeys } from "../events/field-registry";
 
 export const AUDIT_REQUIRED_FIELDS: readonly AuditRequiredField[] =
