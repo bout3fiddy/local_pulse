@@ -34,6 +34,8 @@ export * from "./events/event-page-document";
 export * from "./events/query";
 export * from "./events/patch";
 export * from "./events/batch";
+export * from "./events/field-registry";
+export * from "./events/status-flags";
 
 // Embeds
 export * from "./embeds";

@@ -141,6 +141,27 @@ describe("buildEventsUpdateStatement()", () => {
     const stmt = buildEventsUpdateStatement({ ticketing_url: "https://x" });
     expect(stmt).toBeNull();
   });
+
+  // WP-07: `performers` was previously in EVENT_ARRAY_COLS but not in
+  // EventPatchSchema. The registry now exposes it on the PATCH surface;
+  // this asserts the backend write stays reachable and plain (no jsonb
+  // cast, no timestamptz cast).
+  test("performers-only patch emits a plain array SET", () => {
+    const stmt = buildEventsUpdateStatement({ performers: ["Artist A", "Artist B"] });
+    expect(stmt).not.toBeNull();
+    expect(stmt!.text).toBe("UPDATE events SET performers = $1 WHERE poster_id = $2");
+    expect(stmt!.params).toEqual([["Artist A", "Artist B"]]);
+  });
+
+  // Regression for PR #134 finding: earlier iterations of the field
+  // registry mapped `venue_name` to `events.scalar`, which produced
+  // `UPDATE events SET venue_name = …` against a schema that has no
+  // such column, failing the PATCH with `undefined_column`. Venue
+  // data lives only in `posters.search_blob`.
+  test("venue_name never becomes an events column SET (undefined_column regression)", () => {
+    const stmt = buildEventsUpdateStatement({ venue_name: "Melkweg" });
+    expect(stmt).toBeNull();
+  });
 });
 
 describe("buildPostersUpdateStatement()", () => {
@@ -183,5 +204,26 @@ describe("buildPostersUpdateStatement()", () => {
     });
     expect(stmt.text).toContain("ticketing_url = $");
     expect(stmt.text).toContain("search_blob = jsonb_set");
+  });
+
+  // Regression for PR #134 finding: earlier iterations of the field
+  // registry mapped `venue_city` to `posters.direct`, producing
+  // `UPDATE posters SET venue_city = …` against a schema that keeps
+  // venue metadata only in `posters.search_blob`. The PATCH must
+  // emit exactly one column target (`venue_city` inside search_blob)
+  // — not a standalone `venue_city = $N` fragment.
+  test("venue_city does not emit a posters column SET (undefined_column regression)", () => {
+    const stmt = buildPostersUpdateStatement({
+      patch: { venue_city: "Amsterdam" },
+      userEmail: "u@example.com",
+      posterId: "p1",
+      currentBlob: null,
+      currentPerformers: [],
+      entities: [],
+    });
+    expect(stmt.text).toContain("search_blob = jsonb_set");
+    // `last_edited_by = $1` and the search_blob path params are fine;
+    // what we forbid is a bare `venue_city = $N` column write.
+    expect(stmt.text).not.toMatch(/\bvenue_city\s*=\s*\$\d+/);
   });
 });

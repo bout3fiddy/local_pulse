@@ -28,7 +28,11 @@ describe("validateEventDraftData — valid payloads", () => {
       lineup_text: "Featuring Omar Souleyman.",
       pricing: { free: false, amount: 18, currency: "EUR" },
       embed_urls: [
-        { url: "https://open.spotify.com/artist/x", platform: "spotify" },
+        // WP-07: the CLI validator now delegates to `EmbedUrlSchema`,
+        // which shape-checks the URL (22-char Spotify ID). The old
+        // hand-written validator only checked non-empty + platform enum,
+        // so `/artist/x` slipped through locally but failed server-side.
+        { url: "https://open.spotify.com/artist/4tZwfgrHOc3mvqYlEYSvVi", platform: "spotify" },
       ],
       ticketing_url: "https://example.com/tickets",
       entities: [

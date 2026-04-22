@@ -19,20 +19,26 @@ import {
   validateAsEventEmbed,
   type KnownEmbedPlatform,
 } from "../embeds/registry";
+import { EVENT_FIELD_LIMITS } from "../events/field-registry";
 import { DateTimeAmsterdam } from "../shared/datetime";
 
 // --- Limits -----------------------------------------------------------------
-export const MAX_TITLE_LENGTH = 200;
-export const MAX_VENUE_NAME_LENGTH = 200;
-export const MAX_VENUE_CITY_LENGTH = 100;
-export const MAX_DESCRIPTION_LENGTH = 1000;
+// PATCH-shared caps live on `EVENT_FIELD_LIMITS`; draft-only caps (counts,
+// entity sub-limits) stay here.
+export const {
+  MAX_TITLE_LENGTH,
+  MAX_VENUE_NAME_LENGTH,
+  MAX_VENUE_CITY_LENGTH,
+  MAX_DESCRIPTION_LENGTH,
+  MAX_PERFORMER_LENGTH,
+  MAX_PERFORMERS_COUNT,
+  MAX_LINEUP_TEXT_LENGTH,
+  MAX_EVENT_TYPE_LENGTH,
+  MAX_TICKETING_URL_LENGTH,
+} = EVENT_FIELD_LIMITS;
+
 export const MAX_DESCRIPTION_PARAGRAPH_LENGTH = 4000;
 export const MAX_DESCRIPTION_PARAGRAPH_COUNT = 10;
-export const MAX_PERFORMERS_COUNT = 50;
-export const MAX_PERFORMER_LENGTH = 200;
-export const MAX_LINEUP_TEXT_LENGTH = 2000;
-export const MAX_EVENT_TYPE_LENGTH = 64;
-export const MAX_TICKETING_URL_LENGTH = 2000;
 export const MAX_DATETIME_RANGES = 50;
 export const MAX_EMBED_URLS = 3;
 export const MAX_EMBED_URL_LENGTH = 2000;

@@ -24,7 +24,11 @@ import {
 } from "../../db/queries/edit";
 import { authRequired } from "../../middleware/auth";
 import { validateBody } from "../../middleware/validate";
-import { EventPatchSchema } from "@localpulse/api-contracts";
+import {
+  EVENT_FIELD_REGISTRY,
+  EventPatchSchema,
+  partitionByStorage,
+} from "@localpulse/api-contracts";
 import { isPublishableStatus } from "../../services/edit/ownership";
 import { coerceEventDatetimes } from "../../services/edit/event-datetimes";
 import {
@@ -144,37 +148,16 @@ function isValidIsoDatetimeWithTz(raw: string): boolean {
 
 type EventPatchBody = z.infer<typeof EventPatchBodySchema>;
 
-// ---------------------------------------------------------------------------
-// Column partitioning
-// ---------------------------------------------------------------------------
-
-const EVENT_SCALAR_COLS = [
-  "title",
-  "description",
-  "event_datetime",
-  "event_datetimes",
-  "is_cancelled",
-  "is_sold_out",
-  "is_postponed",
-  "lineup_text",
-] as const;
-
-const EVENT_ARRAY_COLS = [
-  "description_paragraphs",
-  "performers",
-  "tags",
-] as const;
-
-const EVENT_JSON_COLS = ["embed_urls", "pricing", "event_datetime_ranges"] as const;
-
-const EVENT_CAST_MAP: Readonly<Record<string, string>> = {
-  event_datetime: "::timestamptz",
-  event_datetimes: "::timestamptz[]",
-};
-
-const POSTER_DIRECT_COL_MAP: Readonly<Record<string, string>> = {
-  ticketing_url: "ticketing_url",
-};
+// Column partitioning — derived from `EVENT_FIELD_REGISTRY`. Adding a new
+// editable event field is one registry entry; the scalar / array / jsonb /
+// cast / poster-direct maps follow automatically.
+const {
+  scalarCols: EVENT_SCALAR_COLS,
+  arrayCols: EVENT_ARRAY_COLS,
+  jsonbCols: EVENT_JSON_COLS,
+  casts: EVENT_CAST_MAP,
+  posterDirect: POSTER_DIRECT_COL_MAP,
+} = partitionByStorage(EVENT_FIELD_REGISTRY);
 
 // ---------------------------------------------------------------------------
 // Handler
