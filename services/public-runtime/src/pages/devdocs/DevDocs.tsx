@@ -18,7 +18,13 @@ import {
   CLI_VERSION,
 } from "@/content/devdocs/cliContent";
 import { MCP_SECTION_ITEMS, NAV_ITEMS } from "@/content/devdocs/mcpContent";
-import { isNavSectionLink, type DevDocsTab, type NavItem, type NavSectionId } from "@/content/devdocs/types";
+import {
+  CLI_REF_COMMANDS_ROOT_ID,
+  isNavSectionLink,
+  type DevDocsTab,
+  type NavItem,
+  type NavSectionId,
+} from "@/content/devdocs/types";
 import { useCliTokenManager } from "@/pages/devdocs/mcp/useMcpTokenManager";
 import { useAdvancedSettings } from "@/pages/devdocs/useAdvancedSettings";
 import { copyMcpText } from "@/pages/devdocs/mcp/copyMcpText";
@@ -28,6 +34,7 @@ import {
 } from "@/pages/devdocs/DevDocsPrimitives";
 import { McpDocSections } from "@/pages/devdocs/mcp/McpDocSections";
 import { CliDocSections } from "@/pages/devdocs/cli/CliDocSections";
+import { isReferenceCommandSection } from "@/pages/devdocs/cli/ReferenceCommandsSection";
 import { CharterSection } from "@/pages/devdocs/cli/CharterSection";
 import { DeviceApprovalCard } from "@/pages/devdocs/auth/DeviceApprovalCard";
 import type { McpDeploymentInfo } from "@/pages/devdocs/mcp/mcpDeploymentTypes";
@@ -163,7 +170,7 @@ function DevDocs() {
     charter: CHARTER_NAV_ITEMS,
   };
   const tabLabel: Record<DevDocsTab, string> = {
-    mcp: "MCP API",
+    mcp: "MCP",
     cli: "CLI",
     charter: "Charter",
   };
@@ -240,6 +247,17 @@ export LP_API_URL="${cliApiUrl()}"
 
   const currentNavItems = createMemo(() => tabNavItems[activeTab()]);
   const currentSectionItems = createMemo(() => tabSectionItems[activeTab()]);
+
+  // Collapse state for the CLI `cli-ref-commands` tree is kept separate from
+  // `activeSection` — folding the sidebar branch is orthogonal to navigation,
+  // so clicking "All commands" can both toggle the fold and route to the
+  // overview in one gesture.
+  const [allCommandsCollapsed, setAllCommandsCollapsed] = createSignal(false);
+  const isItemHiddenByAllCommandsCollapse = (item: NavItem): boolean => {
+    if (!allCommandsCollapsed()) return false;
+    if (!("parentId" in item) || !item.parentId) return false;
+    return isReferenceCommandSection(item.parentId);
+  };
 
   const prevSection = createMemo(() => {
     const items = currentSectionItems();
@@ -383,27 +401,39 @@ export LP_API_URL="${cliApiUrl()}"
                         when={isNavSectionLink(item)}
                         fallback={<QuadrantGroupHeader quadrant={item.quadrant} />}
                       >
-                        <li>
-                          <a
-                            href={`#${item.id}`}
-                            class={`mcp-sidebar-link block px-2 py-1.5 text-sm ${
-                              isSectionActive(item, activeSection())
-                                ? "mcp-sidebar-link-active"
-                                : ""
-                            }`}
-                            data-depth={
-                              "depth" in item && item.depth ? item.depth : 0
-                            }
-                            aria-current={
-                              isSectionActive(item, activeSection())
-                                ? "location"
-                                : undefined
-                            }
-                            onClick={() => setActiveSection(item.id)}
-                          >
-                            {item.label}
-                          </a>
-                        </li>
+                        <Show when={!isItemHiddenByAllCommandsCollapse(item)}>
+                          <li>
+                            <a
+                              href={`#${item.id}`}
+                              class={`mcp-sidebar-link block px-2 py-1.5 text-sm ${
+                                isSectionActive(item, activeSection())
+                                  ? "mcp-sidebar-link-active"
+                                  : ""
+                              }`}
+                              data-depth={
+                                "depth" in item && item.depth ? item.depth : 0
+                              }
+                              aria-expanded={
+                                item.id === CLI_REF_COMMANDS_ROOT_ID
+                                  ? !allCommandsCollapsed()
+                                  : undefined
+                              }
+                              aria-current={
+                                isSectionActive(item, activeSection())
+                                  ? "location"
+                                  : undefined
+                              }
+                              onClick={() => {
+                                if (item.id === CLI_REF_COMMANDS_ROOT_ID) {
+                                  setAllCommandsCollapsed((prev) => !prev);
+                                }
+                                setActiveSection(item.id);
+                              }}
+                            >
+                              {item.label}
+                            </a>
+                          </li>
+                        </Show>
                       </Show>
                     )}
                   </For>

@@ -170,10 +170,10 @@ describe("DevDocs", () => {
       screen.getByRole("heading", { name: /your first mcp search/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("navigation", { name: /mcp api contents/i }),
+      screen.getByRole("navigation", { name: /mcp contents/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getAllByRole("button", { name: /^mcp api$/i }).length,
+      screen.getAllByRole("button", { name: /^mcp$/i }).length,
     ).toBeGreaterThan(0);
     expect(
       screen.getAllByRole("button", { name: /^cli$/i }).length,
@@ -224,11 +224,13 @@ describe("DevDocs", () => {
     const { container } = renderDevDocs();
     fireEvent.click(screen.getAllByRole("button", { name: /^cli$/i })[0]!);
 
-    // Parent commands render at depth 1 with short labels.
+    // Parent commands render at depth 1 with short labels. Parents with
+    // subcommands (drafts) also carry a disclosure chevron, so assert
+    // containment rather than equality.
     const draftsLink = container.querySelector(
       'a[href="#cli-ref-commands:drafts"]',
     );
-    expect(draftsLink?.textContent?.trim()).toBe("drafts");
+    expect(draftsLink?.textContent).toContain("drafts");
     expect(draftsLink?.getAttribute("data-depth")).toBe("1");
 
     // Subcommands render at depth 2, short-labeled.
@@ -297,6 +299,40 @@ describe("DevDocs", () => {
 
     // The exact subcommand is active.
     expect(lintLink.className).toContain("mcp-sidebar-link-active");
+  });
+
+  it("collapses the entire command tree when 'All commands' is clicked", () => {
+    // Scope queries to the sidebar <nav> — the main content area also
+    // renders overview links to each subcommand.
+    const { container } = renderDevDocs();
+    fireEvent.click(screen.getAllByRole("button", { name: /^cli$/i })[0]!);
+
+    const nav = container.querySelector(
+      'nav[aria-label="CLI contents"]',
+    ) as HTMLElement;
+    expect(nav).toBeTruthy();
+    const q = (href: string) => nav.querySelector(`a[href="#${href}"]`);
+
+    const allCommandsLink = q("cli-ref-commands") as HTMLElement;
+    expect(allCommandsLink).toBeTruthy();
+    expect(allCommandsLink.getAttribute("aria-expanded")).toBe("true");
+
+    // Before collapse, children are present in the sidebar.
+    expect(q("cli-ref-commands:drafts")).toBeTruthy();
+    expect(q("cli-ref-commands:drafts.lint")).toBeTruthy();
+    expect(q("cli-ref-commands:publish")).toBeTruthy();
+
+    // Click to collapse — children disappear from the sidebar.
+    fireEvent.click(allCommandsLink);
+    expect(allCommandsLink.getAttribute("aria-expanded")).toBe("false");
+    expect(q("cli-ref-commands:drafts")).toBeFalsy();
+    expect(q("cli-ref-commands:drafts.lint")).toBeFalsy();
+    expect(q("cli-ref-commands:publish")).toBeFalsy();
+
+    // Click again — children return.
+    fireEvent.click(allCommandsLink);
+    expect(allCommandsLink.getAttribute("aria-expanded")).toBe("true");
+    expect(q("cli-ref-commands:drafts.lint")).toBeTruthy();
   });
 
   it("omits per-command sub-items from the mobile tab strip", () => {

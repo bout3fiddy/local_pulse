@@ -19,7 +19,6 @@ export const MCP_NAV_IDS = [
   // How-to
   "mcp-howto-filters",
   "mcp-howto-detail",
-  "mcp-howto-handoff",
   "mcp-howto-paginate",
   // Reference
   "mcp-ref-transport",
@@ -62,8 +61,10 @@ export const CLI_NAV_IDS = [
   "cli-explain-token",
 ] as const;
 
+/** Root id of the CLI "All commands" section. */
+export const CLI_REF_COMMANDS_ROOT_ID = "cli-ref-commands";
 /** Prefix used by per-command sub-pages under Reference → All commands. */
-export const CLI_REF_COMMAND_PREFIX = "cli-ref-commands:";
+export const CLI_REF_COMMAND_PREFIX = `${CLI_REF_COMMANDS_ROOT_ID}:`;
 
 // Charter nav ids come straight from the `## <heading>` slugs parsed out of
 // draft-quality.md. Using the same ids as the rendered h2 anchors lets the

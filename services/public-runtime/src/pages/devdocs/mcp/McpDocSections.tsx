@@ -147,9 +147,9 @@ export const McpDocSections = (props: McpDocSectionsProps) => (
               <div class="mcp-reference-card mcp-stack" style="gap: 10px;">
                 <div class="mcp-reference-card-header">
                   <code class="mcp-reference-card-name">{tool.name}</code>
-                  <span class="mcp-reference-card-description">
-                    — {tool.purpose}
-                  </span>
+                  <p class="mcp-reference-card-description mcp-body">
+                    {inlineCodeFromTicks(tool.purpose)}
+                  </p>
                 </div>
                 <CodeSnippet
                   code={asYamlList([

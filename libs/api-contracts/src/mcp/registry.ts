@@ -84,7 +84,7 @@ const DETAIL_SECTION_LIST = EVENT_DETAIL_SECTIONS.join("|");
 const SEARCH_EVENTS_SPEC: McpToolSpec = {
   name: TOOL_SEARCH_EVENTS,
   description:
-    "Search public events and return compact cards. Each card carries the fields needed to decide whether an event is worth opening: title, datetime, venue, city, tags, pricing, ticketing URL, and up to 3 preview URLs (Bandcamp/SoundCloud/YouTube). Use `time_intent=today|weekend` with `timezone` for time-scoped browsing; omit `query` to browse the city feed.",
+    "Browse-first search: returns paginated compact cards (title, datetime, venue, city, tags, pricing, ticketing URL, up to 3 preview URLs, frontend_url) — enough to decide without calling `localpulse.events.get_detail`. Call `get_detail` only when you need the long description, end_datetime, performer/label entities, or the full 20 media embeds. Use `time_intent=today|weekend` with `timezone` for time-scoped browsing; omit `query` to browse the city feed.",
   argsSchema: SearchEventsArgsSchema,
   outputSchema: SearchEventsResultSchema,
   limits: [
@@ -147,7 +147,7 @@ const SEARCH_EVENTS_SPEC: McpToolSpec = {
 
 const EVENT_DETAIL_SPEC: McpToolSpec = {
   name: TOOL_EVENT_DETAIL,
-  description: `Fetch sectioned detail for one event by poster_id. Sections are MCP-owned projections: \`event\` (description, datetimes, tags, venue, pricing), \`entities\` (performers/labels with roles), \`media\` (poster image + up to ${MEDIA_PREVIEWS_CAP} preview URLs; has_more_previews signals truncation), \`links\` (frontend + ticketing URLs). Default sections are \`event\` and \`links\`; request others only when needed to keep payloads bounded.`,
+  description: `Fetch one event's full structured detail by poster_id — the fields a search card does not carry: long \`description\`, \`end_datetime\`, performer/label \`entities\`, and all media embeds. Sections are MCP-owned projections: \`event\` (description, datetimes, tags, venue, pricing), \`entities\` (performers/labels with roles), \`media\` (poster image + up to ${MEDIA_PREVIEWS_CAP} preview URLs; has_more_previews signals truncation), \`links\` (frontend + ticketing URLs). Default sections are \`event\` and \`links\`; request others only when needed to keep payloads bounded.`,
   argsSchema: EventDetailArgsSchema,
   outputSchema: EventDetailResultSchema,
   sections: EVENT_DETAIL_SECTIONS,

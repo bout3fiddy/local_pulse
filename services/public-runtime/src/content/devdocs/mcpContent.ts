@@ -28,7 +28,6 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "mcp-group-howto", label: "How-to", quadrant: "how-to", groupHeader: true },
   { id: "mcp-howto-filters", label: "Search by city and date", quadrant: "how-to" },
   { id: "mcp-howto-detail", label: "Fetch event detail efficiently", quadrant: "how-to" },
-  { id: "mcp-howto-handoff", label: "Hand off to CLI for submission", quadrant: "how-to" },
   { id: "mcp-howto-paginate", label: "Paginate past 25 results", quadrant: "how-to" },
 
   { id: "mcp-group-reference", label: "Reference", quadrant: "reference", groupHeader: true },
@@ -182,21 +181,6 @@ export const HOWTO_RECIPES: HowToRecipe[] = [
     }}
   }'`,
     verify: "Only the sections you listed come back. Omit `sections` to get the full detail payload.",
-  },
-  {
-    id: "mcp-howto-handoff",
-    title: "How to hand off to CLI for submission",
-    goal: "Use MCP to check that an event you're about to submit doesn't already exist, then pass control to the CLI.",
-    code: `# 1) Check via MCP
-curl -s "$LOCAL_PULSE_MCP_URL" ... \\
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
-    "name":"localpulse.search.events",
-    "arguments":{"query":"<event title>","city":"Amsterdam","limit":3}
-  }}'
-
-# 2) If nothing matches, submit via CLI
-bunx @localpulse/cli publish event.json poster.jpg`,
-    verify: "For a lighter-touch handoff see \"Have an agent publish for you\" in the CLI tab — the agent discovers the CLI itself.",
   },
   {
     id: "mcp-howto-paginate",
