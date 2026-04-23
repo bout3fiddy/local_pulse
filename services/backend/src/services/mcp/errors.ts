@@ -102,12 +102,14 @@ export function internalError(): McpErrorPayload {
 }
 
 export function eventNotFound(): McpErrorPayload {
-  // Wire contract: code=-32004, message="Event not found", http_status=404.
-  // `data.error_code = "event_not_found"` is added for client clarity; the
-  // other fields are part of the public MCP contract and must not change.
+  // Wire contract: code=-32004, http_status=404, data.error_code="event_not_found"
+  // are part of the public MCP contract and must not change. The message text
+  // is agent-teaching: tells the agent the next useful step instead of a
+  // dead-end "not found".
   return {
     code: MCP_CODES.EVENT_NOT_FOUND,
-    message: "Event not found",
+    message:
+      "Event not found. If you have a title or venue, try localpulse.search.events instead.",
     httpStatus: 404,
     data: { error_code: "event_not_found" },
   };

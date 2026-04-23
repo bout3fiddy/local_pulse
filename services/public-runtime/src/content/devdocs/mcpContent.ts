@@ -130,18 +130,18 @@ export const TUTORIAL_FIRST_SEARCH_STEPS: TutorialStepDef[] = [
   },
   {
     title: "Ask it to list the tools",
-    body: "Your client calls `tools/list` on startup. You should see three tool names: `localpulse.search.events`, `localpulse.events.get_summary`, and `localpulse.events.get_detail`.",
-    verify: "If you don't see those three names, the endpoint is wrong — double-check step 1.",
+    body: "Your client calls `tools/list` on startup. You should see two tool names: `localpulse.search.events` and `localpulse.events.get_detail`. Each entry also carries a JSON Schema `outputSchema` that pins the response shape.",
+    verify: "If you don't see those two names, the endpoint is wrong — double-check step 1.",
   },
   {
     title: "Run your first search",
     body: "Ask your agent: \"Find me 3 techno events in Amsterdam this weekend.\" The agent will call `localpulse.search.events` with a `time_intent` of `weekend` and your timezone.",
-    verify: "You'll get back a JSON list with `poster_id`, `title`, `venue`, `starts_at`, and a `url` per event.",
+    verify: "You'll get back a JSON list where each card carries `poster_id`, `title`, `event_datetime`, `venue_name`, `venue_city`, `tags`, `pricing`, `ticketing_url`, up to three `previews`, and a `frontend_url`.",
   },
   {
     title: "Drill into one event",
-    body: "Pick a `poster_id` from the results and ask your agent for more detail. It calls `localpulse.events.get_detail` with the sections you care about (`event`, `media`, `links`).",
-    verify: "The agent returns a structured object. Click the `url` to see the full page.",
+    body: "Pick a `poster_id` from the results and ask your agent for more detail. It calls `localpulse.events.get_detail` with the sections you care about (`event`, `entities`, `media`, `links`).",
+    verify: "The agent returns a structured object. Click `frontend_url` to see the full page.",
   },
   {
     title: "Next",

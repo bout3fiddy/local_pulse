@@ -1,0 +1,468 @@
+{
+  "tools": [
+    {
+      "name": "localpulse.search.events",
+      "description": "Search public events and return compact cards. Each card carries the fields needed to decide whether an event is worth opening: title, datetime, venue, city, tags, pricing, ticketing URL, and up to 3 preview URLs (Bandcamp/SoundCloud/YouTube). Use `time_intent=today|weekend` with `timezone` for time-scoped browsing; omit `query` to browse the city feed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 200,
+            "default": ""
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "time_intent": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "today",
+                  "weekend"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 25,
+            "default": 10
+          },
+          "cursor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 200,
+            "default": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "poster_id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "event_datetime": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "venue_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "venue_city": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "pricing": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "free": {
+                          "type": "boolean"
+                        },
+                        "amount": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "min": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "max": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "currency": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "free",
+                        "amount",
+                        "min",
+                        "max",
+                        "currency"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "ticketing_url": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "previews": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "has_more_previews": {
+                  "type": "boolean"
+                },
+                "frontend_url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "poster_id",
+                "title",
+                "event_datetime",
+                "venue_name",
+                "venue_city",
+                "tags",
+                "pricing",
+                "ticketing_url",
+                "previews",
+                "has_more_previews",
+                "frontend_url"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "cursor": {
+            "type": "integer"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "results",
+          "cursor",
+          "next_cursor"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "localpulse.events.get_detail",
+      "description": "Fetch sectioned detail for one event by poster_id. Sections are MCP-owned projections: `event` (description, datetimes, tags, venue, pricing), `entities` (performers/labels with roles), `media` (poster image + full preview list), `links` (frontend + ticketing URLs). Default sections are `event` and `links`; request others only when needed to keep payloads bounded.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "poster_id": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 64
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "event",
+                "entities",
+                "media",
+                "links"
+              ]
+            },
+            "default": [
+              "event",
+              "links"
+            ]
+          }
+        },
+        "required": [
+          "poster_id"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "poster_id": {
+            "type": "string"
+          },
+          "frontend_url": {
+            "type": "string"
+          },
+          "sections": {
+            "type": "object",
+            "properties": {
+              "event": {
+                "type": "object",
+                "properties": {
+                  "poster_id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "event_datetime": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "end_datetime": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "venue": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "city": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "city"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "pricing": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "free": {
+                            "type": "boolean"
+                          },
+                          "amount": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "min": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "max": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "currency": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "free",
+                          "amount",
+                          "min",
+                          "max",
+                          "currency"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "poster_id",
+                  "title",
+                  "description",
+                  "event_datetime",
+                  "end_datetime",
+                  "tags",
+                  "venue",
+                  "pricing"
+                ],
+                "additionalProperties": false
+              },
+              "entities": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "entity_id": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "entity_id",
+                    "name",
+                    "role"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "media": {
+                "type": "object",
+                "properties": {
+                  "poster_image_url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "previews": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "poster_image_url",
+                  "previews"
+                ],
+                "additionalProperties": false
+              },
+              "links": {
+                "type": "object",
+                "properties": {
+                  "frontend_url": {
+                    "type": "string"
+                  },
+                  "ticketing_url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "frontend_url",
+                  "ticketing_url"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          "available_sections": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "event",
+                "entities",
+                "media",
+                "links"
+              ]
+            }
+          }
+        },
+        "required": [
+          "poster_id",
+          "frontend_url",
+          "sections",
+          "available_sections"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}

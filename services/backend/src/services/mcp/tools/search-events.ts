@@ -1,18 +1,20 @@
 /**
- * `localpulse.search.events` handler — thin projection over `searchEvents`
- * into the compact MCP card shape.
+ * `localpulse.search.events` handler — projects `EventSummary[]` into
+ * MCP-owned Cards. The Card shape is the wire contract; handlers must
+ * never return raw read-service fields.
  *
  * `result.content[0].text` is `"{count} events found"`.
  */
 import { z } from "zod";
 
-import { SearchEventsArgsSchema } from "@localpulse/api-contracts";
+import {
+  SEARCH_CURSOR,
+  SearchEventsArgsSchema,
+  type SearchEventsResult,
+} from "@localpulse/api-contracts";
 
 import { getSettings } from "../../../config/env";
 import { getPool } from "../../../db/pool";
-import type {
-  EventSummary,
-} from "../../events/read-service";
 import { searchEvents } from "../../events/read-service";
 import type { TimeIntent } from "../../events/time-window";
 import { invalidParams } from "../errors";
@@ -20,43 +22,28 @@ import {
   buildEventPathFromSearchBlob,
   toAbsoluteUrl,
 } from "../../seo/url";
+import { toCard } from "./projections";
 
-// MCP caps: max_search_limit + max_search_window (from MCPSettings).
-// Kept as module-local constants so a later `MCP_*` env-driven settings
-// module can take them over without a ripple.
-const MAX_SEARCH_LIMIT = 25;
-const MAX_SEARCH_WINDOW = 200;
+const TIMEZONE_HINT =
+  "timezone is only honored when time_intent is set; omit timezone or pass time_intent=today|weekend.";
 
 export type SearchEventsInput = z.infer<typeof SearchEventsArgsSchema>;
 
-export interface CompactEventCard {
-  poster_id: string;
-  title: string;
-  event_datetime: string | null;
-  location: string | null;
-  venue_name: string | null;
-  venue_city: string | null;
-  genres: string[];
-  frontend_url: string;
-}
-
-export interface SearchEventsResult {
-  results: CompactEventCard[];
-  cursor: number;
-  next_cursor: number | null;
-}
+// Re-export the contract type so callers importing via this module keep working.
+export type { SearchEventsResult };
 
 export async function handleSearchEvents(
   input: SearchEventsInput,
 ): Promise<SearchEventsResult> {
   const cursor = input.cursor;
-  const requestLimit = Math.min(input.limit, MAX_SEARCH_LIMIT);
 
-  if (cursor >= MAX_SEARCH_WINDOW) {
+  if (cursor >= SEARCH_CURSOR.MAX) {
     return { results: [], cursor, next_cursor: null };
   }
 
-  const fetchLimit = Math.min(cursor + requestLimit + 1, MAX_SEARCH_WINDOW);
+  // `input.limit` is already schema-clamped to SEARCH_LIMIT.MAX; pad by 1 to
+  // detect the next-page boundary but never fetch past the search window.
+  const fetchLimit = Math.min(cursor + input.limit + 1, SEARCH_CURSOR.MAX);
 
   let summaries;
   try {
@@ -70,49 +57,39 @@ export async function handleSearchEvents(
     });
   } catch (error) {
     // Map user-input errors (e.g. `Invalid timezone: …`) to the
-    // `-32602 invalid_params` MCP code. JS has no first-class
-    // ValueError — detect by message substring.
-    if (error instanceof Error && /timezone|intent|cursor/i.test(error.message)) {
-      throw invalidParams(error.message);
+    // `-32602 invalid_params` MCP code with agent-teaching copy where
+    // we have a pattern match, or the original message as a fallback.
+    if (error instanceof Error) {
+      const msg = error.message;
+      if (/timezone/i.test(msg)) throw invalidParams(TIMEZONE_HINT);
+      if (/intent|cursor/i.test(msg)) throw invalidParams(msg);
     }
     throw error;
   }
 
-  const page = summaries.slice(cursor, cursor + requestLimit);
-  const hasMore = summaries.length > cursor + requestLimit;
+  const page = summaries.slice(cursor, cursor + input.limit);
+  const hasMore = summaries.length > cursor + input.limit;
+  const siteUrl = getSettings().services.siteUrl;
+  const results = page.map((summary) => {
+    const path = buildEventPathFromSearchBlob({
+      posterId: summary.poster_id,
+      searchBlob: {
+        title: summary.title,
+        venue_city: summary.venue_city,
+        venue_address: summary.venue_name,
+        venue_name: summary.venue_name,
+      },
+    });
+    return toCard(summary, { frontendUrl: toAbsoluteUrl(path, siteUrl) });
+  });
   return {
-    results: page.map(compactCard),
+    results,
     cursor,
-    next_cursor: hasMore ? cursor + requestLimit : null,
+    next_cursor: hasMore ? cursor + input.limit : null,
   };
 }
 
 export function toolText(result: SearchEventsResult): string {
   const count = result.results.length;
   return `${count} event${count === 1 ? "" : "s"} found`;
-}
-
-function compactCard(summary: EventSummary): CompactEventCard {
-  const siteUrl = getSettings().services.siteUrl;
-  const path = buildEventPathFromSearchBlob({
-    posterId: summary.poster_id,
-    searchBlob: {
-      title: summary.title,
-      venue_city: summary.venue_city,
-      venue_address: summary.venue_name,
-      venue_name: summary.venue_name,
-    },
-  });
-  return {
-    poster_id: summary.poster_id,
-    title: summary.title,
-    event_datetime: summary.event_datetime ?? null,
-    // `EventSummary` has no `location` field — emit `null` so agents
-    // see a predictable key in the compact card payload.
-    location: null,
-    venue_name: summary.venue_name ?? null,
-    venue_city: summary.venue_city ?? null,
-    genres: Array.isArray(summary.tags) ? summary.tags : [],
-    frontend_url: toAbsoluteUrl(path, siteUrl),
-  };
 }

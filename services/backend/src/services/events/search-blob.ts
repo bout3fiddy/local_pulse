@@ -6,6 +6,8 @@
  * Changing the precedence flips which field appears in summary payloads.
  */
 
+import type { EmbedUrlSummary } from "@localpulse/api-contracts";
+
 import { getSettings } from "../../config/env";
 import { htmlUnescape } from "./html-unescape";
 
@@ -20,6 +22,8 @@ export interface SearchBlobFields {
   is_recurring: boolean;
   recurrence_pattern: string | null;
   is_multi_day: boolean;
+  ticketing_url: string | null;
+  embed_urls: EmbedUrlSummary[];
 }
 
 export type SearchBlob = Record<string, unknown>;
@@ -59,6 +63,21 @@ function unescapeOrNull(value: unknown): string | null {
   return htmlUnescape(value);
 }
 
+export function extractEmbedUrls(blob: SearchBlob): EmbedUrlSummary[] {
+  const raw = blob.embed_urls;
+  if (!Array.isArray(raw)) return [];
+  const out: EmbedUrlSummary[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const url = typeof obj.url === "string" ? obj.url : null;
+    const platform = typeof obj.platform === "string" ? obj.platform : null;
+    if (!url || !platform) continue;
+    out.push({ url, platform });
+  }
+  return out;
+}
+
 export function extractSearchBlobFields(blob: SearchBlob): SearchBlobFields {
   const performers = extractParticipants(blob);
   return {
@@ -79,6 +98,11 @@ export function extractSearchBlobFields(blob: SearchBlob): SearchBlobFields {
         ? blob.recurrence_pattern
         : null,
     is_multi_day: blob.is_multi_day === true,
+    ticketing_url:
+      typeof blob.ticketing_url === "string" && blob.ticketing_url
+        ? blob.ticketing_url
+        : null,
+    embed_urls: extractEmbedUrls(blob),
   };
 }
 

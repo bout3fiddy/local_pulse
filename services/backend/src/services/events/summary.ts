@@ -55,6 +55,8 @@ export function buildEventSummary(input: BuildSummaryInput): EventSummary {
     event_type: input.fields.event_type,
     poster_url: input.poster_url,
     poster_media: input.poster_media,
+    embed_urls: input.fields.embed_urls,
+    ticketing_url: input.fields.ticketing_url,
     is_recurring: input.fields.is_recurring,
     recurrence_pattern: input.fields.recurrence_pattern,
     is_multi_day: input.fields.is_multi_day,

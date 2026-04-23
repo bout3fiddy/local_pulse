@@ -180,10 +180,19 @@ the server card.
       "poster_id": "string",
       "title": "string",
       "event_datetime": "ISO 8601 or null",
-      "location": "string or null",
       "venue_name": "string or null",
       "venue_city": "string or null",
-      "genres": ["string", "..."],
+      "tags": ["string", "..."],
+      "pricing": {
+        "free": false,
+        "amount": 18,
+        "min": null,
+        "max": null,
+        "currency": "EUR"
+      },
+      "ticketing_url": "https://shop.example.com/... or null",
+      "previews": ["https://artistx.bandcamp.com/...", "..."],
+      "has_more_previews": false,
       "frontend_url": "https://${urlHost(siteUrl)}/events/<city>/e/<slug>--<id>/"
     }
   ],
@@ -193,7 +202,9 @@ the server card.
 \`\`\`
 
 \`next_cursor\` is \`null\` when no more pages. Render \`frontend_url\`
-as-is.
+as-is. \`previews\` is capped at 3 canonical URLs; call
+\`localpulse.events.get_detail\` with \`sections=[\"media\"]\` for the full
+list.
 
 ## Datetime shape — read vs. write
 

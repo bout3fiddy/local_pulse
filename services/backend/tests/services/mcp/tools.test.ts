@@ -1,5 +1,5 @@
 /**
- * Tool-dispatch integration tests — verify each of the three tools
+ * Tool-dispatch integration tests — verify each of the two tools
  * wires through tools/call to the WP-05 read-service surface and emits
  * the envelope bytes external agents depend on.
  *
@@ -69,7 +69,7 @@ function toolCall(
 }
 
 describe("tools/call — localpulse.search.events", () => {
-  test("happy path returns compact cards in structuredContent", async () => {
+  test("happy path returns MCP Cards in structuredContent", async () => {
     searchEventsMock.mockImplementation(async () => [
       {
         poster_id: "poster-xyz-01",
@@ -78,7 +78,11 @@ describe("tools/call — localpulse.search.events", () => {
         venue_name: "Paradiso",
         venue_city: "Amsterdam",
         tags: ["jazz", "live"],
+        pricing: null,
+        ticketing_url: null,
+        embed_urls: [],
         poster_url: "/posters/x.jpg",
+        poster_media: [],
       },
     ]);
     const outcome = await dispatchJsonRpc(
@@ -90,7 +94,15 @@ describe("tools/call — localpulse.search.events", () => {
     const body = outcome.body as {
       result: {
         structuredContent: {
-          results: Array<{ poster_id: string; title: string; genres: string[] }>;
+          results: Array<{
+            poster_id: string;
+            title: string;
+            tags: string[];
+            previews: string[];
+            has_more_previews: boolean;
+            ticketing_url: string | null;
+            pricing: Record<string, unknown> | null;
+          }>;
           cursor: number;
           next_cursor: number | null;
         };
@@ -100,16 +112,85 @@ describe("tools/call — localpulse.search.events", () => {
     };
     expect(body.result.isError).toBe(false);
     expect(body.result.structuredContent.results).toHaveLength(1);
-    expect(body.result.structuredContent.results[0]!.title).toBe("Jazz Night");
-    expect(body.result.structuredContent.results[0]!.genres).toEqual([
-      "jazz",
-      "live",
-    ]);
+    const card = body.result.structuredContent.results[0]!;
+    expect(card.title).toBe("Jazz Night");
+    expect(card.tags).toEqual(["jazz", "live"]);
+    expect(card.previews).toEqual([]);
+    expect(card.has_more_previews).toBe(false);
+    expect(card.ticketing_url).toBeNull();
+    expect(card.pricing).toBeNull();
     expect(body.result.structuredContent.cursor).toBe(0);
     expect(body.result.content[0]).toEqual({
       type: "text",
       text: "1 event found",
     });
+  });
+
+  test("card has no legacy `location` or `genres` field", async () => {
+    searchEventsMock.mockImplementation(async () => [
+      {
+        poster_id: "poster-xyz-02",
+        title: "Test",
+        event_datetime: null,
+        venue_name: null,
+        venue_city: null,
+        tags: [],
+        pricing: null,
+        ticketing_url: null,
+        embed_urls: [],
+        poster_url: "",
+        poster_media: [],
+      },
+    ]);
+    const outcome = await dispatchJsonRpc(
+      toolCall(9, "localpulse.search.events", { query: "x", limit: 1 }),
+    );
+    if (outcome.kind !== "response") throw new Error("unreachable");
+    const body = outcome.body as {
+      result: {
+        structuredContent: { results: Array<Record<string, unknown>> };
+      };
+    };
+    const card = body.result.structuredContent.results[0]!;
+    expect(card).not.toHaveProperty("location");
+    expect(card).not.toHaveProperty("genres");
+  });
+
+  test("previews cap at 3 + has_more_previews=true on overflow", async () => {
+    searchEventsMock.mockImplementation(async () => [
+      {
+        poster_id: "poster-xyz-03",
+        title: "Multi",
+        event_datetime: null,
+        venue_name: null,
+        venue_city: null,
+        tags: [],
+        pricing: null,
+        ticketing_url: null,
+        embed_urls: [
+          { url: "https://a", platform: "bandcamp" },
+          { url: "https://b", platform: "bandcamp" },
+          { url: "https://c", platform: "bandcamp" },
+          { url: "https://d", platform: "bandcamp" },
+        ],
+        poster_url: "",
+        poster_media: [],
+      },
+    ]);
+    const outcome = await dispatchJsonRpc(
+      toolCall(10, "localpulse.search.events", { query: "x", limit: 1 }),
+    );
+    if (outcome.kind !== "response") throw new Error("unreachable");
+    const body = outcome.body as {
+      result: {
+        structuredContent: {
+          results: Array<{ previews: string[]; has_more_previews: boolean }>;
+        };
+      };
+    };
+    const card = body.result.structuredContent.results[0]!;
+    expect(card.previews).toEqual(["https://a", "https://b", "https://c"]);
+    expect(card.has_more_previews).toBe(true);
   });
 
   test("limit=0 → validation error -32602 with invalid_length", async () => {
@@ -128,14 +209,14 @@ describe("tools/call — localpulse.search.events", () => {
   });
 });
 
-describe("tools/call — localpulse.events.get_summary", () => {
+describe("tools/call — localpulse.events.get_detail", () => {
   test("missing poster_id → missing_required_field", async () => {
     const outcome = await dispatchJsonRpc(
-      toolCall(3, "localpulse.events.get_summary", {}),
+      toolCall(3, "localpulse.events.get_detail", {}),
     );
     expect(outcome.kind).toBe("response");
     if (outcome.kind !== "response") return;
-    const body = outcome.body as {
+    const body = outcome.body as unknown as {
       error: {
         code: number;
         data: { validation_errors: Array<{ field: string; code: string }> };
@@ -148,80 +229,62 @@ describe("tools/call — localpulse.events.get_summary", () => {
     );
   });
 
-  test("null detail → -32004 event_not_found", async () => {
+  test("null detail → -32004 event_not_found (with teaching message)", async () => {
     getEventDetailMock.mockImplementation(async () => null);
     const outcome = await dispatchJsonRpc(
-      toolCall(4, "localpulse.events.get_summary", {
+      toolCall(4, "localpulse.events.get_detail", {
         poster_id: "poster-none-42",
       }),
     );
     expect(outcome.kind).toBe("response");
     if (outcome.kind !== "response") return;
-    const body = outcome.body as {
+    const body = outcome.body as unknown as {
       error: { code: number; message: string; data: { error_code: string } };
     };
     expect(body.error.code).toBe(-32004);
-    expect(body.error.message).toBe("Event not found");
+    expect(body.error.message).toContain("Event not found");
+    expect(body.error.message).toContain("localpulse.search.events");
     expect(body.error.data.error_code).toBe("event_not_found");
   });
 
-  test("happy path emits summary shape + 'Event: {title}' text", async () => {
+  test("sections filter projects event + links via MCP-owned shapes", async () => {
     getEventDetailMock.mockImplementation(async () => ({
-      poster: { poster_id: "poster-xyz-01", status: "enriched" },
+      poster: {
+        poster_id: "poster-xyz-01",
+        file_path: null,
+        status: "enriched",
+        tags: null,
+        user_provided_urls: null,
+        ticketing_url: "https://shop.example.com/abc",
+        enriched_at: null,
+      },
       event: {
         event_id: 1,
         title: "Jazz Night",
-        event_datetime: "2026-05-01T20:00:00+02:00",
+        description: null,
+        schedule: null,
+        event_datetime: null,
+        event_datetimes: null,
+        event_datetime_ranges: null,
+        performers: null,
+        pricing: null,
         event_page_url: null,
+        is_recurring: false,
+        recurrence_pattern: null,
+        is_cancelled: false,
+        is_sold_out: false,
+        is_postponed: false,
+        is_multi_day: false,
+        is_series_instance: false,
+        series_name: null,
+        event_type: null,
+        description_paragraphs: null,
+        tags: null,
+        lineup_text: null,
+        embed_urls: null,
       },
       poster_url: "/posters/x.jpg",
       poster_media: [],
-      entities: [],
-      venue_name: "Paradiso",
-      venue_city: "Amsterdam",
-      venue_maps_url: null,
-    }));
-    const outcome = await dispatchJsonRpc(
-      toolCall(5, "localpulse.events.get_summary", {
-        poster_id: "poster-xyz-01",
-      }),
-    );
-    expect(outcome.kind).toBe("response");
-    if (outcome.kind !== "response") return;
-    const body = outcome.body as {
-      result: {
-        structuredContent: {
-          poster_id: string;
-          title: string;
-          venue_city: string;
-          frontend_url: string;
-          location: null;
-        };
-        content: Array<{ text: string }>;
-      };
-    };
-    expect(body.result.structuredContent.title).toBe("Jazz Night");
-    expect(body.result.structuredContent.venue_city).toBe("Amsterdam");
-    expect(body.result.structuredContent.location).toBeNull();
-    expect(body.result.structuredContent.frontend_url).toMatch(
-      /^https:\/\/localpulse\.nl\/events\//,
-    );
-    expect(body.result.content[0]!.text).toBe("Event: Jazz Night");
-  });
-});
-
-describe("tools/call — localpulse.events.get_detail", () => {
-  test("sections filter respected", async () => {
-    getEventDetailMock.mockImplementation(async () => ({
-      poster: { poster_id: "poster-xyz-01", status: "enriched" },
-      event: {
-        event_id: 1,
-        title: "Jazz Night",
-        event_datetime: null,
-        event_page_url: "https://venue.example/event/42",
-      },
-      poster_url: "/posters/x.jpg",
-      poster_media: [{ url: "/m/1" }],
       entities: [],
       venue_name: "Paradiso",
       venue_city: "Amsterdam",
@@ -239,7 +302,7 @@ describe("tools/call — localpulse.events.get_detail", () => {
       result: {
         structuredContent: {
           poster_id: string;
-          sections: Record<string, unknown>;
+          sections: Record<string, Record<string, unknown>>;
           available_sections: string[];
         };
         content: Array<{ text: string }>;
@@ -247,28 +310,98 @@ describe("tools/call — localpulse.events.get_detail", () => {
     };
     const { sections } = body.result.structuredContent;
     expect(Object.keys(sections)).toEqual(["event", "links"]);
-    expect((sections.links as { event_page_url: string }).event_page_url).toBe(
-      "https://venue.example/event/42",
+    expect(sections.links!.frontend_url).toMatch(/^https:\/\/localpulse\.nl/);
+    expect(sections.links!.ticketing_url).toBe(
+      "https://shop.example.com/abc",
     );
+    expect(sections.event!).toHaveProperty("end_datetime");
+    expect(sections.event!).toHaveProperty("venue");
     expect(body.result.structuredContent.available_sections).toEqual([
       "event",
-      "poster",
+      "entities",
       "media",
       "links",
     ]);
     expect(body.result.content[0]!.text).toBe("Event: Jazz Night");
   });
 
-  test("enum violation on sections → invalid_enum_value", async () => {
+  test("entities section returns {entity_id, name, role} rows", async () => {
+    getEventDetailMock.mockImplementation(async () => ({
+      poster: {
+        poster_id: "poster-xyz-01",
+        file_path: null,
+        status: "enriched",
+        tags: null,
+        user_provided_urls: null,
+        ticketing_url: null,
+        enriched_at: null,
+      },
+      event: {
+        event_id: 1,
+        title: "Jazz Night",
+        description: null,
+        schedule: null,
+        event_datetime: null,
+        event_datetimes: null,
+        event_datetime_ranges: null,
+        performers: null,
+        pricing: null,
+        event_page_url: null,
+        is_recurring: false,
+        recurrence_pattern: null,
+        is_cancelled: false,
+        is_sold_out: false,
+        is_postponed: false,
+        is_multi_day: false,
+        is_series_instance: false,
+        series_name: null,
+        event_type: null,
+        description_paragraphs: null,
+        tags: null,
+        lineup_text: null,
+        embed_urls: null,
+      },
+      poster_url: "/posters/x.jpg",
+      poster_media: [],
+      entities: [
+        {
+          entity_id: 7,
+          name: "Artist One",
+          entity_type: "performer",
+          description: null,
+          event_role: "headliner",
+          links: null,
+        },
+      ],
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
+    }));
+    const outcome = await dispatchJsonRpc(
+      toolCall(11, "localpulse.events.get_detail", {
+        poster_id: "poster-xyz-01",
+        sections: ["entities"],
+      }),
+    );
+    if (outcome.kind !== "response") throw new Error("unreachable");
+    const body = outcome.body as {
+      result: { structuredContent: { sections: Record<string, unknown> } };
+    };
+    expect(body.result.structuredContent.sections.entities).toEqual([
+      { entity_id: 7, name: "Artist One", role: "headliner" },
+    ]);
+  });
+
+  test("enum violation on sections rejects dropped `poster` section", async () => {
     const outcome = await dispatchJsonRpc(
       toolCall(7, "localpulse.events.get_detail", {
         poster_id: "poster-xyz-01",
-        sections: ["bogus"],
+        sections: ["poster"],
       }),
     );
     expect(outcome.kind).toBe("response");
     if (outcome.kind !== "response") return;
-    const body = outcome.body as {
+    const body = outcome.body as unknown as {
       error: {
         code: number;
         data: { validation_errors: Array<{ code: string; field: string }> };
@@ -279,6 +412,23 @@ describe("tools/call — localpulse.events.get_detail", () => {
       "invalid_enum_value",
     );
     expect(body.error.data.validation_errors[0]!.field).toBe("sections[0]");
+  });
+});
+
+describe("tools/call — localpulse.events.get_summary is gone", () => {
+  test("returns -32601 Unknown tool", async () => {
+    const outcome = await dispatchJsonRpc(
+      toolCall(8, "localpulse.events.get_summary", { poster_id: "x" }),
+    );
+    expect(outcome.kind).toBe("response");
+    if (outcome.kind !== "response") return;
+    const body = outcome.body as {
+      error: { code: number; message: string };
+    };
+    expect(body.error.code).toBe(-32601);
+    expect(body.error.message).toBe(
+      "Unknown tool: localpulse.events.get_summary",
+    );
   });
 });
 

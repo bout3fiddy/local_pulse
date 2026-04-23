@@ -91,20 +91,29 @@ describe("dispatcher / standard methods", () => {
     expect(body.result).toEqual({});
   });
 
-  test("tools/list returns three tools", async () => {
+  test("tools/list returns two tools with outputSchema", async () => {
     const outcome = await dispatchJsonRpc(
       JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/list" }),
     );
     expect(outcome.kind).toBe("response");
     if (outcome.kind !== "response") return;
     const body = outcome.body as {
-      result: { tools: Array<{ name: string }> };
+      result: {
+        tools: Array<{
+          name: string;
+          inputSchema: Record<string, unknown>;
+          outputSchema: Record<string, unknown>;
+        }>;
+      };
     };
     expect(body.result.tools.map((t) => t.name)).toEqual([
       "localpulse.search.events",
-      "localpulse.events.get_summary",
       "localpulse.events.get_detail",
     ]);
+    for (const tool of body.result.tools) {
+      expect(tool.outputSchema).toBeDefined();
+      expect(tool.outputSchema.type).toBe("object");
+    }
   });
 
   test("unknown method surfaces -32601", async () => {

@@ -24,6 +24,8 @@ export function buildLandingEvent(
     event_type: eventType,
     poster_url: `/api/posters/${posterId}.jpg`,
     poster_media: [],
+    embed_urls: [],
+    ticketing_url: null,
     is_recurring: false,
     recurrence_pattern: null,
     is_multi_day: false,

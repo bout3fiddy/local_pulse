@@ -26,7 +26,6 @@ import {
   EventDetailSchema,
   EventDraftDataSchema,
   EventPatchSchema,
-  EventSummaryArgsSchema,
   EventSummarySchema,
   EventsQuerySchema,
   JsonRpcRequestSchema,
@@ -60,6 +59,8 @@ describe("EventSummarySchema", () => {
       event_type: null,
       poster_url: "https://cdn.example.com/a.jpg",
       poster_media: [],
+      embed_urls: [],
+      ticketing_url: null,
       recurrence_pattern: null,
       series_name: null,
       rejection_reason: null,
@@ -497,10 +498,6 @@ describe("MCP schemas", () => {
     expect(() =>
       SearchEventsArgsSchema.parse({ query: "jazz", timezone: "Europe/Amsterdam" }),
     ).toThrow();
-  });
-
-  it("EventSummaryArgs requires poster_id", () => {
-    expect(() => EventSummaryArgsSchema.parse({})).toThrow();
   });
 
   it("EventDetailArgs defaults sections", () => {

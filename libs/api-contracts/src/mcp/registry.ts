@@ -1,10 +1,10 @@
 /**
  * MCP tool registry — single source of truth for wire names, schemas,
- * descriptions, sections, limits, sample payloads, and argument-doc rows.
+ * descriptions, sections, limits, sample payloads, output schemas, and
+ * argument-doc rows.
  *
- * Three tools are advertised:
+ * Two tools are advertised:
  *   - `localpulse.search.events`     — compact card search.
- *   - `localpulse.events.get_summary`— single-event summary projection.
  *   - `localpulse.events.get_detail` — sectioned detail with bounded payloads.
  *
  * Tool names are **dotted** (e.g. `localpulse.search.events`) and part of the
@@ -13,7 +13,7 @@
  *
  * Consumers:
  *   - Backend `services/mcp/tools/index.ts` — reads `name` + `argsSchema` +
- *     `description` here, overlays handler + renderText locally.
+ *     `description` + `outputSchema` here, overlays handler + renderText locally.
  *   - Frontend `content/devdocs/mcpContent.ts` — derives `TOOL_DOCS`,
  *     `LIMIT_ROWS`, and the rendered section list from the same registry.
  *   - Backend `routes/seo/well-known/skill-content.ts` — imports tool names
@@ -27,23 +27,23 @@
 import type { ZodTypeAny } from "zod";
 
 import {
+  CARD_PREVIEWS_CAP,
   EVENT_DETAIL_SECTIONS,
   EventDetailArgsSchema,
-  EventSummaryArgsSchema,
+  EventDetailResultSchema,
   SEARCH_CURSOR,
   SEARCH_LIMIT,
   SEARCH_TIME_INTENT_VALUES,
   SearchEventsArgsSchema,
+  SearchEventsResultSchema,
 } from "./tools";
 
 // Canonical dotted wire names. External agents pin these literals.
 export const TOOL_SEARCH_EVENTS = "localpulse.search.events" as const;
-export const TOOL_EVENT_SUMMARY = "localpulse.events.get_summary" as const;
 export const TOOL_EVENT_DETAIL = "localpulse.events.get_detail" as const;
 
 export const MCP_TOOL_NAMES = [
   TOOL_SEARCH_EVENTS,
-  TOOL_EVENT_SUMMARY,
   TOOL_EVENT_DETAIL,
 ] as const;
 export type McpToolName = (typeof MCP_TOOL_NAMES)[number];
@@ -60,12 +60,14 @@ export interface McpToolLimit {
  *
  * `argsDoc` + `notes` feed the devdocs argument lines; `sampleResponse` is
  * the JSON shown under the tool card. `sections` is present only on
- * `localpulse.events.get_detail`.
+ * `localpulse.events.get_detail`. `outputSchema` advertises the response
+ * contract via `tools/list` so agents parse shape without prose.
  */
 export interface McpToolSpec {
   readonly name: McpToolName;
   readonly description: string;
   readonly argsSchema: ZodTypeAny;
+  readonly outputSchema: ZodTypeAny;
   readonly sections?: readonly string[];
   readonly limits: readonly McpToolLimit[];
   readonly sampleResponse: string;
@@ -81,8 +83,9 @@ const DETAIL_SECTION_LIST = EVENT_DETAIL_SECTIONS.join("|");
 const SEARCH_EVENTS_SPEC: McpToolSpec = {
   name: TOOL_SEARCH_EVENTS,
   description:
-    "Search public events and return compact cards with frontend URLs.",
+    "Search public events and return compact cards. Each card carries the fields needed to decide whether an event is worth opening: title, datetime, venue, city, tags, pricing, ticketing URL, and up to 3 preview URLs (Bandcamp/SoundCloud/YouTube). Use `time_intent=today|weekend` with `timezone` for time-scoped browsing; omit `query` to browse the city feed.",
   argsSchema: SearchEventsArgsSchema,
+  outputSchema: SearchEventsResultSchema,
   limits: [
     {
       parameter: `${TOOL_SEARCH_EVENTS}.limit`,
@@ -99,6 +102,11 @@ const SEARCH_EVENTS_SPEC: McpToolSpec = {
       bound: "Required when time_intent is set",
       notes: "Use an IANA timezone (for example Europe/Amsterdam).",
     },
+    {
+      parameter: `${TOOL_SEARCH_EVENTS}.previews`,
+      bound: `0-${CARD_PREVIEWS_CAP}`,
+      notes: `Card previews are capped at ${CARD_PREVIEWS_CAP}; has_more_previews signals truncation.`,
+    },
   ],
   argsDoc: [
     "query: string (max 200)",
@@ -108,46 +116,40 @@ const SEARCH_EVENTS_SPEC: McpToolSpec = {
     `limit: ${SEARCH_LIMIT.MIN}-${SEARCH_LIMIT.MAX}`,
     `cursor: ${SEARCH_CURSOR.MIN}-${SEARCH_CURSOR.MAX}`,
   ],
-  notes: ["If cursor >= max window, results are empty by design."],
+  notes: [
+    "If cursor >= max window, results are empty by design.",
+    "previews are canonical URLs (not oEmbed endpoints); call get_detail.media for the full list.",
+  ],
   sampleResponse: `{
-  "events": [
+  "results": [
     {
       "poster_id": "7b9c2f10-…",
       "title": "Transient — label night",
-      "venue": "De School",
-      "city": "Amsterdam",
-      "starts_at": "2026-04-26T22:00:00+02:00",
-      "url": "https://localpulse.nl/event/transient-label-night-…"
+      "event_datetime": "2026-04-26T22:00:00+02:00",
+      "venue_name": "De School",
+      "venue_city": "Amsterdam",
+      "tags": ["techno", "electro"],
+      "pricing": { "free": false, "amount": 18, "min": null, "max": null, "currency": "EUR" },
+      "ticketing_url": "https://shop.example.com/transient",
+      "previews": [
+        "https://artistx.bandcamp.com/album/foo",
+        "https://soundcloud.com/artisty/set"
+      ],
+      "has_more_previews": false,
+      "frontend_url": "https://localpulse.nl/event/transient-label-night-…"
     }
   ],
-  "cursor": 5,
-  "has_more": true
-}`,
-};
-
-const EVENT_SUMMARY_SPEC: McpToolSpec = {
-  name: TOOL_EVENT_SUMMARY,
-  description: "Fetch a compact summary for a single event by poster id.",
-  argsSchema: EventSummaryArgsSchema,
-  limits: [],
-  argsDoc: ["poster_id: required string"],
-  notes: ["Returns 404 if the event is not publicly visible."],
-  sampleResponse: `{
-  "poster_id": "7b9c2f10-…",
-  "title": "Transient — label night",
-  "venue": "De School",
-  "city": "Amsterdam",
-  "starts_at": "2026-04-26T22:00:00+02:00",
-  "ends_at": "2026-04-27T06:00:00+02:00",
-  "tags": ["techno", "electro"],
-  "url": "https://localpulse.nl/event/transient-label-night-…"
+  "cursor": 0,
+  "next_cursor": 5
 }`,
 };
 
 const EVENT_DETAIL_SPEC: McpToolSpec = {
   name: TOOL_EVENT_DETAIL,
-  description: "Fetch sectioned event detail with bounded payloads.",
+  description:
+    "Fetch sectioned detail for one event by poster_id. Sections are MCP-owned projections: `event` (description, datetimes, tags, venue, pricing), `entities` (performers/labels with roles), `media` (poster image + full preview list), `links` (frontend + ticketing URLs). Default sections are `event` and `links`; request others only when needed to keep payloads bounded.",
   argsSchema: EventDetailArgsSchema,
+  outputSchema: EventDetailResultSchema,
   sections: EVENT_DETAIL_SECTIONS,
   limits: [
     {
@@ -162,19 +164,28 @@ const EVENT_DETAIL_SPEC: McpToolSpec = {
   ],
   notes: [
     "Use sections to control payload size and only fetch what you need.",
+    "media.previews is uncapped here; search.events caps cards at 3 previews.",
   ],
   sampleResponse: `{
-  "event": {
-    "poster_id": "7b9c2f10-…",
-    "title": "Transient — label night",
-    "description": "A four-room label night …",
-    "starts_at": "2026-04-26T22:00:00+02:00",
-    "pricing": { "free": false, "amount": 18, "currency": "EUR" }
+  "poster_id": "7b9c2f10-…",
+  "frontend_url": "https://localpulse.nl/event/transient-label-night-…",
+  "sections": {
+    "event": {
+      "poster_id": "7b9c2f10-…",
+      "title": "Transient — label night",
+      "description": "A four-room label night …",
+      "event_datetime": "2026-04-26T22:00:00+02:00",
+      "end_datetime": "2026-04-27T06:00:00+02:00",
+      "tags": ["techno", "electro"],
+      "venue": { "name": "De School", "city": "Amsterdam" },
+      "pricing": { "free": false, "amount": 18, "min": null, "max": null, "currency": "EUR" }
+    },
+    "links": {
+      "frontend_url": "https://localpulse.nl/event/transient-label-night-…",
+      "ticketing_url": "https://shop.example.com/transient"
+    }
   },
-  "links": {
-    "frontend_url": "https://localpulse.nl/event/transient-label-night-…",
-    "event_page_url": "https://…"
-  }
+  "available_sections": ["event", "entities", "media", "links"]
 }`,
 };
 
@@ -184,13 +195,11 @@ const EVENT_DETAIL_SPEC: McpToolSpec = {
  */
 export const MCP_TOOLS = {
   [TOOL_SEARCH_EVENTS]: SEARCH_EVENTS_SPEC,
-  [TOOL_EVENT_SUMMARY]: EVENT_SUMMARY_SPEC,
   [TOOL_EVENT_DETAIL]: EVENT_DETAIL_SPEC,
 } as const satisfies Readonly<Record<McpToolName, McpToolSpec>>;
 
 /** Registry iteration order used by the devdocs and `tools/list`. */
 export const MCP_TOOL_LIST: readonly McpToolSpec[] = [
   SEARCH_EVENTS_SPEC,
-  EVENT_SUMMARY_SPEC,
   EVENT_DETAIL_SPEC,
 ];

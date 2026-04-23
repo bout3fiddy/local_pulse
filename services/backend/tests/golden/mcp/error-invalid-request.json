@@ -1,0 +1,18 @@
+{
+  "request": {
+    "id": 1,
+    "method": "ping"
+  },
+  "outcome": {
+    "kind": "response",
+    "status": 400,
+    "body": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "error": {
+        "code": -32600,
+        "message": "jsonrpc: Invalid literal value, expected \"2.0\""
+      }
+    }
+  }
+}

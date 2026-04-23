@@ -7,9 +7,10 @@
 import { describe, expect, it } from "bun:test";
 
 import {
+  CARD_PREVIEWS_CAP,
   EVENT_DETAIL_SECTIONS,
   EventDetailArgsSchema,
-  EventSummaryArgsSchema,
+  EventDetailResultSchema,
   MCP_TOOL_LIST,
   MCP_TOOL_NAMES,
   MCP_TOOLS,
@@ -17,22 +18,20 @@ import {
   SEARCH_LIMIT,
   SEARCH_TIME_INTENT_VALUES,
   SearchEventsArgsSchema,
+  SearchEventsResultSchema,
   TOOL_EVENT_DETAIL,
-  TOOL_EVENT_SUMMARY,
   TOOL_SEARCH_EVENTS,
 } from "../src";
 
 describe("MCP_TOOLS registry — wire names", () => {
-  it("pins the three dotted wire names external agents rely on", () => {
+  it("pins the two dotted wire names external agents rely on", () => {
     expect(TOOL_SEARCH_EVENTS).toBe("localpulse.search.events");
-    expect(TOOL_EVENT_SUMMARY).toBe("localpulse.events.get_summary");
     expect(TOOL_EVENT_DETAIL).toBe("localpulse.events.get_detail");
   });
 
-  it("MCP_TOOL_NAMES contains exactly the three dotted names", () => {
+  it("MCP_TOOL_NAMES contains exactly the two dotted names", () => {
     expect([...MCP_TOOL_NAMES]).toEqual([
       "localpulse.search.events",
-      "localpulse.events.get_summary",
       "localpulse.events.get_detail",
     ]);
   });
@@ -41,10 +40,9 @@ describe("MCP_TOOLS registry — wire names", () => {
     expect(Object.keys(MCP_TOOLS).sort()).toEqual([...MCP_TOOL_NAMES].sort());
   });
 
-  it("MCP_TOOL_LIST iterates in search → summary → detail order", () => {
+  it("MCP_TOOL_LIST iterates in search → detail order", () => {
     expect(MCP_TOOL_LIST.map((s) => s.name)).toEqual([
       "localpulse.search.events",
-      "localpulse.events.get_summary",
       "localpulse.events.get_detail",
     ]);
   });
@@ -55,6 +53,10 @@ describe("MCP_TOOLS registry — wire names", () => {
       expect(name.startsWith("localpulse.")).toBe(true);
     }
   });
+
+  it("get_summary is removed from the surface", () => {
+    expect([...MCP_TOOL_NAMES]).not.toContain("localpulse.events.get_summary");
+  });
 });
 
 describe("MCP_TOOLS registry — schema bindings", () => {
@@ -62,12 +64,20 @@ describe("MCP_TOOLS registry — schema bindings", () => {
     expect(MCP_TOOLS[TOOL_SEARCH_EVENTS]!.argsSchema).toBe(SearchEventsArgsSchema);
   });
 
-  it("EventSummaryArgsSchema is bound to localpulse.events.get_summary", () => {
-    expect(MCP_TOOLS[TOOL_EVENT_SUMMARY]!.argsSchema).toBe(EventSummaryArgsSchema);
-  });
-
   it("EventDetailArgsSchema is bound to localpulse.events.get_detail", () => {
     expect(MCP_TOOLS[TOOL_EVENT_DETAIL]!.argsSchema).toBe(EventDetailArgsSchema);
+  });
+
+  it("SearchEventsResultSchema is advertised as the output contract", () => {
+    expect(MCP_TOOLS[TOOL_SEARCH_EVENTS]!.outputSchema).toBe(
+      SearchEventsResultSchema,
+    );
+  });
+
+  it("EventDetailResultSchema is advertised as the output contract", () => {
+    expect(MCP_TOOLS[TOOL_EVENT_DETAIL]!.outputSchema).toBe(
+      EventDetailResultSchema,
+    );
   });
 
   it("get_detail.sections mirrors EVENT_DETAIL_SECTIONS exactly", () => {
@@ -75,6 +85,15 @@ describe("MCP_TOOLS registry — schema bindings", () => {
     expect(spec.sections).toBeDefined();
     expect([...spec.sections!]).toEqual([...EVENT_DETAIL_SECTIONS]);
     expect(spec.sections!.length).toBe(4);
+  });
+
+  it("EVENT_DETAIL_SECTIONS drops poster and adds entities", () => {
+    expect([...EVENT_DETAIL_SECTIONS]).toEqual([
+      "event",
+      "entities",
+      "media",
+      "links",
+    ]);
   });
 
   it("search.events argsDoc renders exactly the time_intent enum (no upcoming)", () => {
@@ -96,7 +115,7 @@ describe("MCP_TOOLS registry — schema bindings", () => {
     expect(cursorLine).toContain(`${SEARCH_CURSOR.MIN}-${SEARCH_CURSOR.MAX}`);
   });
 
-  it("get_detail argsDoc enumerates exactly the schema sections (no performers/venue/pulse_script)", () => {
+  it("get_detail argsDoc enumerates exactly the schema sections", () => {
     const spec = MCP_TOOLS[TOOL_EVENT_DETAIL]!;
     const sectionsLine = spec.argsDoc.find((l) => l.startsWith("sections:"));
     expect(sectionsLine).toBeDefined();
@@ -104,21 +123,20 @@ describe("MCP_TOOLS registry — schema bindings", () => {
       expect(sectionsLine).toContain(section);
     }
     // Dropped section names must not reappear in docs.
+    expect(sectionsLine).not.toContain("poster");
     expect(sectionsLine).not.toContain("performers");
-    expect(sectionsLine).not.toContain("venue");
     expect(sectionsLine).not.toContain("pulse_script");
   });
 });
 
 describe("MCP_TOOLS registry — limits", () => {
-  it("get_detail.sections limit bound matches the enum size (1-4, not 1-6)", () => {
+  it("get_detail.sections limit bound matches the enum size", () => {
     const spec = MCP_TOOLS[TOOL_EVENT_DETAIL]!;
     const sectionsLimit = spec.limits.find((l) =>
       l.parameter.endsWith(".sections"),
     );
     expect(sectionsLimit).toBeDefined();
     expect(sectionsLimit!.bound).toBe(`1-${EVENT_DETAIL_SECTIONS.length}`);
-    expect(sectionsLimit!.bound).not.toBe("1-6");
   });
 
   it("search.events.limit bound matches SEARCH_LIMIT", () => {
@@ -131,6 +149,13 @@ describe("MCP_TOOLS registry — limits", () => {
     const spec = MCP_TOOLS[TOOL_SEARCH_EVENTS]!;
     const cursor = spec.limits.find((l) => l.parameter.endsWith(".cursor"));
     expect(cursor!.bound).toBe(`${SEARCH_CURSOR.MIN}-${SEARCH_CURSOR.MAX}`);
+  });
+
+  it("search.events.previews bound matches CARD_PREVIEWS_CAP", () => {
+    const spec = MCP_TOOLS[TOOL_SEARCH_EVENTS]!;
+    const previews = spec.limits.find((l) => l.parameter.endsWith(".previews"));
+    expect(previews).toBeDefined();
+    expect(previews!.bound).toBe(`0-${CARD_PREVIEWS_CAP}`);
   });
 
   it("every limit row uses the tool's dotted wire name as the parameter prefix", () => {
@@ -153,5 +178,29 @@ describe("MCP_TOOLS registry — descriptions + samples", () => {
     for (const spec of MCP_TOOL_LIST) {
       expect(() => JSON.parse(spec.sampleResponse)).not.toThrow();
     }
+  });
+
+  it("search.events sample response declares the new Card fields", () => {
+    const sample = JSON.parse(
+      MCP_TOOLS[TOOL_SEARCH_EVENTS]!.sampleResponse,
+    ) as { results: Array<Record<string, unknown>> };
+    const card = sample.results[0]!;
+    expect(card).toHaveProperty("tags");
+    expect(card).toHaveProperty("pricing");
+    expect(card).toHaveProperty("ticketing_url");
+    expect(card).toHaveProperty("previews");
+    expect(card).toHaveProperty("has_more_previews");
+    expect(card).not.toHaveProperty("location");
+    expect(card).not.toHaveProperty("genres");
+  });
+
+  it("search.events sample passes the advertised outputSchema", () => {
+    const sample = JSON.parse(MCP_TOOLS[TOOL_SEARCH_EVENTS]!.sampleResponse);
+    expect(() => SearchEventsResultSchema.parse(sample)).not.toThrow();
+  });
+
+  it("get_detail sample passes the advertised outputSchema", () => {
+    const sample = JSON.parse(MCP_TOOLS[TOOL_EVENT_DETAIL]!.sampleResponse);
+    expect(() => EventDetailResultSchema.parse(sample)).not.toThrow();
   });
 });
