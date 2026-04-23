@@ -15,6 +15,7 @@ import {
   CHARTER_NAV_ITEMS,
   CLI_NAV_ITEMS,
   CLI_SECTION_ITEMS,
+  CLI_VERSION,
 } from "@/content/devdocs/cliContent";
 import { MCP_SECTION_ITEMS, NAV_ITEMS } from "@/content/devdocs/mcpContent";
 import { isNavSectionLink, type DevDocsTab, type NavItem, type NavSectionId } from "@/content/devdocs/types";
@@ -95,7 +96,7 @@ function DevDocs() {
 
   const TAB_DEFAULT_SECTION: Record<DevDocsTab, NavSectionId> = {
     mcp: "mcp-tutorial-first-search",
-    cli: "cli-tutorial-agent",
+    cli: "cli-tutorial-install",
     charter: CHARTER_NAV_ITEMS[0]?.id ?? "architecture",
   };
   const switchTab = (tab: DevDocsTab) => {
@@ -226,6 +227,11 @@ export LP_API_URL="${cliApiUrl()}"
           <div class="mcp-header-top">
             <h1 class="mcp-title font-semibold tracking-tight">
               Developer Reference
+              <Show when={activeTab() === "cli"}>
+                <span class="mcp-version-chip" aria-label={`CLI version ${CLI_VERSION}`}>
+                  CLI v{CLI_VERSION}
+                </span>
+              </Show>
             </h1>
             <p class="mcp-body text-muted-foreground">
               Connect MCP clients for read-only event discovery, or use the <code>localpulse</code> CLI to publish and manage event posters.

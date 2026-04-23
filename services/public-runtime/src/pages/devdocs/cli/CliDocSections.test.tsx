@@ -7,6 +7,7 @@ import {
   CLI_NAV_ITEMS,
   CLI_VERSION,
   COMMANDS,
+  refCommandSectionId,
 } from "@/content/devdocs/cliContent";
 import type { NavItem, NavSectionId } from "@/content/devdocs/types";
 
@@ -36,6 +37,31 @@ describe("CliDocSections", () => {
     expect(line?.textContent).toContain("localpulse --version");
   });
 
+  it("mounts the Install tutorial when cli-tutorial-install is active", () => {
+    const { container } = renderForSection("cli-tutorial-install");
+    expect(container.querySelector("section#cli-tutorial-install")).toBeTruthy();
+    const text = container.textContent ?? "";
+    expect(text).toContain("bun add -g @localpulse/cli");
+    expect(text).toContain("bunx @localpulse/cli");
+    expect(text).toContain(CLI_VERSION);
+  });
+
+  it("renders the Audit checks reference from AUDIT_CHECKS", () => {
+    const { container } = renderForSection("cli-ref-audit");
+    expect(container.querySelector("section#cli-ref-audit")).toBeTruthy();
+    const text = container.textContent ?? "";
+    expect(text).toContain("Core fields");
+    expect(text).toContain("Embed URL shape");
+  });
+
+  it("mounts the Search how-to recipe from SEARCH_COMMAND examples", () => {
+    const { container } = renderForSection("cli-howto-search");
+    expect(container.querySelector("section#cli-howto-search")).toBeTruthy();
+    const text = container.textContent ?? "";
+    expect(text).toContain('localpulse search "amsterdam"');
+    expect(text).toContain("--date weekend");
+  });
+
   it("mounts the agent tutorial when cli-tutorial-agent is active", () => {
     const { container } = renderForSection("cli-tutorial-agent");
     expect(container.querySelector("section#cli-tutorial-agent")).toBeTruthy();
@@ -51,13 +77,34 @@ describe("CliDocSections", () => {
     expect(steps.length).toBeGreaterThanOrEqual(6);
   });
 
-  it("auto-renders every CLI command in the Reference section", () => {
+  it("lists every CLI command in the Reference overview", () => {
     const { container } = renderForSection("cli-ref-commands");
     const text = container.textContent ?? "";
-    expect(text).toContain("localpulse publish");
-    expect(text).toContain("localpulse drafts edit");
-    expect(text).toContain("localpulse drafts lint");
-    expect(text).toContain("localpulse search");
+    // The overview strips "localpulse " from the pill labels but retains
+    // each command's canonical usage — the table and pills together cover
+    // every command.
+    expect(text).toContain("publish <event.json>");
+    expect(text).toContain("drafts edit <draft_id>");
+    expect(text).toContain("drafts lint <event.json>");
+    expect(text).toContain("search <query>");
+    expect(text).toContain("Pick a command");
+  });
+
+  it("renders a single CommandCard when a per-command sub-page is active", () => {
+    const { container } = renderForSection(refCommandSectionId("search"));
+    const text = container.textContent ?? "";
+    // The full `localpulse search ...` usage line lives inside the
+    // CommandCard body. The overview table + blurb should be absent.
+    expect(text).toContain("localpulse search <query> [options]");
+    expect(text).not.toContain("Pick a command");
+  });
+
+  it("keeps the pill strip mounted on per-command sub-pages", () => {
+    const { container } = renderForSection(refCommandSectionId("publish"));
+    const activePill = container.querySelector(
+      '.cli-ref-command-pill[data-active="true"]',
+    );
+    expect(activePill?.textContent?.trim()).toContain("publish");
   });
 
   it("renders the Edit-a-draft how-to recipe", () => {

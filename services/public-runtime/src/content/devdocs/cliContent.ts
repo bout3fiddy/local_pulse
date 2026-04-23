@@ -29,12 +29,19 @@ import {
   PUBLISH_MEDIA_TYPES,
   PUBLISH_QUALITY_TIPS,
   SCHEMA_SECTIONS,
+  SEARCH_COMMAND,
 } from "@localpulse/cli/docs";
 import type { Command } from "@localpulse/cli/docs";
 import charterMdRaw from "@localpulse/api-contracts/docs/draft-quality.md?raw";
 
 import { TOOL_DOCS } from "./mcpContent";
-import { isNavSectionLink, type HowToRecipe, type NavItem } from "./types";
+import {
+  CLI_REF_COMMAND_PREFIX,
+  isNavSectionLink,
+  type HowToRecipe,
+  type NavItem,
+  type NavSectionId,
+} from "./types";
 
 // ---------------------------------------------------------------------------
 // Nav — quadrant-grouped
@@ -42,12 +49,15 @@ import { isNavSectionLink, type HowToRecipe, type NavItem } from "./types";
 
 export const CLI_NAV_ITEMS: NavItem[] = [
   { id: "cli-group-tutorial", label: "Tutorial", quadrant: "tutorial", groupHeader: true },
+  { id: "cli-tutorial-install", label: "Install", quadrant: "tutorial" },
   { id: "cli-tutorial-agent", label: "Have an agent publish for you", quadrant: "tutorial" },
   { id: "cli-tutorial-manual", label: "Publish manually", quadrant: "tutorial" },
 
   { id: "cli-group-howto", label: "How-to", quadrant: "how-to", groupHeader: true },
   { id: "cli-howto-pair-device", label: "Pair without pasting a token", quadrant: "how-to" },
   { id: "cli-howto-ci", label: "Authenticate in CI", quadrant: "how-to" },
+  { id: "cli-howto-search", label: "Search events from the terminal", quadrant: "how-to" },
+  { id: "cli-howto-config", label: "Configure the CLI target", quadrant: "how-to" },
   { id: "cli-howto-edit-published", label: "Edit a published event", quadrant: "how-to" },
   { id: "cli-howto-edit-draft", label: "Edit a draft", quadrant: "how-to" },
   { id: "cli-howto-lint", label: "Lint offline before publishing", quadrant: "how-to" },
@@ -61,6 +71,7 @@ export const CLI_NAV_ITEMS: NavItem[] = [
   { id: "cli-ref-env-vars", label: "Environment variables", quadrant: "reference" },
   { id: "cli-ref-schema", label: "Event schema", quadrant: "reference" },
   { id: "cli-ref-editable", label: "Editable fields", quadrant: "reference" },
+  { id: "cli-ref-audit", label: "Audit checks", quadrant: "reference" },
 
   { id: "cli-group-explanation", label: "Explanation", quadrant: "explanation", groupHeader: true },
   { id: "cli-explain-self-describing", label: "Self-describing CLI for agents", quadrant: "explanation" },
@@ -69,8 +80,58 @@ export const CLI_NAV_ITEMS: NavItem[] = [
   { id: "cli-explain-token", label: "Token model", quadrant: "explanation" },
 ];
 
-/** Flat list of section-link ids in reading order, for scrollspy + prev/next. */
-export const CLI_SECTION_ITEMS: NavItem[] = CLI_NAV_ITEMS.filter(isNavSectionLink);
+/**
+ * Per-command sub-pages under Reference → All commands. Derived from
+ * `COMMANDS` so the navigation stays in lockstep with the CLI source of
+ * truth. Hidden from the sidebar but surfaced inline under the parent page
+ * and walked by prev/next.
+ */
+export const REFERENCE_COMMAND_SUB_ITEMS: NavItem[] = COMMANDS.filter(
+  (c) => c.id !== "root",
+).map((cmd) => ({
+  id: refCommandSectionId(cmd.id),
+  label: cmd.usage.replace(/^localpulse\s+/, ""),
+  quadrant: "reference",
+  parentId: "cli-ref-commands",
+}));
+
+export function refCommandSectionId(commandId: string): NavSectionId {
+  return `${CLI_REF_COMMAND_PREFIX}${commandId}`;
+}
+
+export function refCommandIdFromSection(sectionId: NavSectionId): string | null {
+  return sectionId.startsWith(CLI_REF_COMMAND_PREFIX)
+    ? sectionId.slice(CLI_REF_COMMAND_PREFIX.length)
+    : null;
+}
+
+/**
+ * Flatten a command's `examples` into a single labeled bash script. Used by
+ * the Reference command card and by how-to recipes that draw examples
+ * straight from `@localpulse/cli/docs` (`SEARCH_COMMAND.examples`, etc.).
+ */
+export function formatExamplesWithLabels(
+  examples: readonly { label?: string; command: string }[] | undefined,
+): string {
+  return (examples ?? [])
+    .map((ex) => (ex.label ? `# ${ex.label}\n${ex.command}` : ex.command))
+    .join("\n\n");
+}
+
+/**
+ * Flat list of section-link ids in reading order, for scrollspy + prev/next.
+ * Per-command sub-pages are spliced in directly after their parent so prev/next
+ * walks: `... → cli-ref-commands → cli-ref-commands:auth.login → ... → cli-ref-commands:config.reset → cli-ref-global-flags → ...`.
+ */
+export const CLI_SECTION_ITEMS: NavItem[] = CLI_NAV_ITEMS.reduce<NavItem[]>(
+  (acc, item) => {
+    if (!isNavSectionLink(item)) return acc;
+    acc.push(item);
+    if (item.id === "cli-ref-commands") acc.push(...REFERENCE_COMMAND_SUB_ITEMS);
+    return acc;
+  },
+  [],
+);
 
 // Charter tab nav — one entry per `## <heading>` in draft-quality.md. Derived
 // directly from CHARTER_SECTIONS so renaming a heading propagates everywhere.
@@ -221,12 +282,18 @@ export const SAMPLE_MINIMAL_EVENT_JSON = `{
 export const CLI_MANUAL_TUTORIAL_STEPS: ManualStepDef[] = [
   {
     title: "Install the CLI",
-    body: "Zero-install via `bunx`, or install globally with `bun add -g @localpulse/cli`.",
+    body: "Zero-install via `bunx`, or install globally with `bun add -g @localpulse/cli`. See the **Install** section above for the full install guide.",
     code: `# Zero-install (recommended)
 bunx @localpulse/cli --help
 
 # Check the installed version
 localpulse --version`,
+  },
+  {
+    title: "Confirm it works — run a search (no auth needed)",
+    body: "`search` is public, so it's the fastest smoke test. If results print, your install and network target are correct.",
+    code: `localpulse search "amsterdam" --limit 3`,
+    verify: "Three event lines print. If you see a 401, run `localpulse config` to check the API URL; if you see `command not found`, re-run the install step.",
   },
   {
     title: "Create and store a token",
@@ -294,6 +361,27 @@ localpulse auth login --device
     LP_TOKEN: \${{ secrets.LP_TOKEN }}
   run: bunx @localpulse/cli publish event.json poster.jpg`,
     verify: "`LP_TOKEN` in the environment overrides any stored credentials. The CLI does not write to `~/.config` when `LP_TOKEN` is set.",
+  },
+  {
+    id: "cli-howto-search",
+    title: "How to search events from the terminal",
+    goal: "Browse upcoming events without leaving your shell. Search is public — no token, no config needed beyond the default production target.",
+    code: formatExamplesWithLabels(SEARCH_COMMAND.examples),
+    verify: "Results stream as one event per block (title, venue · city · date, URL). Pass `--json` for structured output; pipe to `jq` to extract specific fields. `--date weekend --tz Europe/Amsterdam` is timezone-aware — always pair `--date` with `--tz`.",
+  },
+  {
+    id: "cli-howto-config",
+    title: "How to configure the CLI target",
+    goal: "Point the CLI at a different API (local dev, staging, custom) or reset to production.",
+    code: `# Inspect the current target
+localpulse config
+
+# Point at local dev
+localpulse config set api-url http://localhost:8000
+
+# Reset to production (https://localpulse.nl)
+localpulse config reset`,
+    verify: "Config is stored at `~/.config/localpulse/config.json`. The \`LP_API_URL\` env var overrides the stored config for a single invocation — useful when you want to try prod commands without touching your dev target.",
   },
   {
     id: "cli-howto-edit-published",
@@ -428,25 +516,25 @@ Dekmantel Selectors
 2 results · cursor=2 · use --cursor 2 for the next page`,
   edit: `Event 7b9c2f10 updated.
   Fields changed: is_sold_out (false → true)`,
-  "drafts.list": `ID        STATUS   UPDATED       TITLE
-abc-123   ready    2 mins ago    Transient — label night
-d4e5f6g   failed   18 mins ago   (untitled)
-h7i8j9k   ready    1 hour ago    Dekmantel Selectors
+  "drafts.list": `ID                                    STATUS   UPDATED       TITLE
+9c55138b-67bd-4e8c-b1a0-2f8c3e4a5d62  ready    2 mins ago    Transient — label night
+4f2a1d3e-88c5-41b2-9a3d-6b7f0e1c9a4d  failed   18 mins ago   (untitled)
+a1b2c3d4-e5f6-4789-8abc-def012345678  ready    1 hour ago    Dekmantel Selectors
 
 3 drafts (2 ready, 1 failed)`,
   "drafts.create": `▸ Uploading poster.jpg (82 KB)  ✓
 ▸ Creating draft                ✓
 
 Draft created:
-  id:       abc-123
+  id:       9c55138b-67bd-4e8c-b1a0-2f8c3e4a5d62
   status:   ready
   title:    Transient — label night
-  editor:   https://localpulse.nl/publish/edit/abc-123
+  editor:   https://localpulse.nl/publish/edit/9c55138b-67bd-4e8c-b1a0-2f8c3e4a5d62
 
 ⚠ Audit warnings (2):
   • description_paragraphs: could use a second paragraph
   • lineup_text: missing — add performer order`,
-  "drafts.edit": `Draft abc-123 updated.
+  "drafts.edit": `Draft 9c55138b-67bd-4e8c-b1a0-2f8c3e4a5d62 updated.
   Fields changed: title ("Transient" → "Transient — label night")
 
 ⚠ Audit warnings (0)`,
@@ -458,7 +546,15 @@ Draft created:
     → see charter/lineup
 
 Exit code: 1 (non-zero on any finding)`,
-  "drafts.delete": `Draft abc-123 deleted.`,
+  "drafts.delete": `Draft 9c55138b-67bd-4e8c-b1a0-2f8c3e4a5d62 deleted.`,
+  "drafts.guide": `# Charter section: Paragraphs
+Event paragraphs are about the event, not the performer biography.
+- 2–3 sentences, ≤60 words, ≤200 chars per paragraph.
+- No inline separators (·, |, –, —, •, /). Use sentences or newlines.
+...
+(full charter, 17 sections — pass --section <name> for one)`,
+  config: `API URL: https://localpulse.nl
+Stored at: ~/.config/localpulse/config.json`,
   "config.set": `API URL set: https://localpulse.nl
 Stored at: ~/.config/localpulse/config.json`,
   "config.reset": `Config reset to defaults.

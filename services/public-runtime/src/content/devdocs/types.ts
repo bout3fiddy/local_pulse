@@ -34,11 +34,14 @@ export const MCP_NAV_IDS = [
 
 export const CLI_NAV_IDS = [
   // Tutorial
+  "cli-tutorial-install",
   "cli-tutorial-agent",
   "cli-tutorial-manual",
   // How-to
   "cli-howto-pair-device",
   "cli-howto-ci",
+  "cli-howto-search",
+  "cli-howto-config",
   "cli-howto-edit-published",
   "cli-howto-edit-draft",
   "cli-howto-lint",
@@ -51,12 +54,16 @@ export const CLI_NAV_IDS = [
   "cli-ref-env-vars",
   "cli-ref-schema",
   "cli-ref-editable",
+  "cli-ref-audit",
   // Explanation
   "cli-explain-self-describing",
   "cli-explain-drafts-vs-published",
   "cli-explain-audit-modes",
   "cli-explain-token",
 ] as const;
+
+/** Prefix used by per-command sub-pages under Reference → All commands. */
+export const CLI_REF_COMMAND_PREFIX = "cli-ref-commands:";
 
 // Charter nav ids come straight from the `## <heading>` slugs parsed out of
 // draft-quality.md. Using the same ids as the rendered h2 anchors lets the
@@ -82,6 +89,12 @@ export type NavItem =
       label: string;
       quadrant: QuadrantId;
       groupHeader?: false;
+      /**
+       * When set, this item is a sub-page of another section (e.g. a single
+       * command under `cli-ref-commands`). The sidebar hides sub-items; they
+       * participate in prev/next navigation and deep-linkable hashes.
+       */
+      parentId?: NavSectionId;
     }
   | {
       id: string;
