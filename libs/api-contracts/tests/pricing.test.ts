@@ -40,13 +40,22 @@ describe("PricingSummarySchema — passthrough read shape", () => {
   });
 
   // Regression: read schema must tolerate historical jsonb rows that
-  // would fail write-side validation (e.g. legacy negative `amount`).
-  // `PricingSchema` still rejects these at the write boundary.
+  // would fail write-side validation (e.g. legacy negative `amount`,
+  // long-form `currency` strings). `PricingSchema` still rejects these
+  // at the write boundary.
   it("tolerates negative amount on the read path (write schema still rejects)", () => {
     expect(
       PricingSummarySchema.parse({ amount: -5, currency: "EUR" }),
     ).toMatchObject({ amount: -5, currency: "EUR" });
     expect(() => PricingSchema.parse({ amount: -5 })).toThrow();
+  });
+
+  it("tolerates long currency strings on the read path (write schema still rejects)", () => {
+    const longCurrency = "New Zealand Dollar";
+    expect(
+      PricingSummarySchema.parse({ amount: 10, currency: longCurrency }),
+    ).toMatchObject({ amount: 10, currency: longCurrency });
+    expect(() => PricingSchema.parse({ currency: longCurrency })).toThrow();
   });
 });
 

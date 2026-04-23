@@ -29,10 +29,11 @@ export const PricingSummarySchema = z
   .object({
     ...PRICING_BASE_SHAPE,
     // Read path stays tolerant so historical jsonb rows continue to
-    // deserialize: drop the write-side `.min(0)` on `amount`, accept
-    // numeric `min`/`max` search-blob keys, and `.passthrough()` any
-    // other legacy keys below.
+    // deserialize: drop the write-side `.min(0)` on `amount` and
+    // `.max(8)` on `currency`, accept numeric `min`/`max` search-blob
+    // keys, and `.passthrough()` any other legacy keys below.
     amount: z.number().nullable().optional(),
+    currency: z.string().nullable().optional(),
     min: z.number().optional(),
     max: z.number().optional(),
   })
