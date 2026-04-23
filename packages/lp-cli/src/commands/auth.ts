@@ -216,19 +216,21 @@ function formatHumanPairingStatusBlock(
 ): string {
   const userCode = envelope.user_code ?? "";
   const uri = envelope.verification_uri_complete ?? envelope.verification_uri ?? "";
+  // Intentional empty strings are paragraph separators — can't use
+  // `.filter(Boolean)` here (it would flatten them) and can't drop the
+  // optional user-code line via a falsy slot (same reason). Spread the
+  // conditional line instead so present/absent swap cleanly.
   return [
     "",
     "Local Pulse CLI has a pending pairing that the human still needs to approve.",
     "",
     `  Open ${uri}`,
-    userCode ? `  (the URL already carries code ${userCode})` : "",
+    ...(userCode ? [`  (the URL already carries code ${userCode})`] : []),
     "",
     "Rerun the original command once approval happens. The CLI resumes from the pending pairing automatically.",
     `  API: ${apiUrl}`,
     "",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  ].join("\n");
 }
 
 async function resolveLoginToken(explicitToken?: string): Promise<string> {

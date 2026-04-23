@@ -220,6 +220,21 @@ function classifyCliApiError(error: CliApiError): ErrorEnvelope {
     : error.message;
 
   if (error instanceof DevicePairingError) {
+    // 5xx during device polling is an infrastructure failure, not an
+    // auth problem. Route it to `api_error` with the retry remedy so
+    // agents wait-and-retry instead of chasing a re-auth/revoke path.
+    if (error.httpStatus >= 500) {
+      return {
+        ok: false,
+        kind: "api_error",
+        message,
+        remedy:
+          "Transient backend issue during device pairing. Wait ~30 seconds and retry once; escalate to the human if it recurs.",
+        exit_code: EXIT.server,
+        http_status: error.httpStatus,
+        source: "device_pairing",
+      };
+    }
     return {
       ok: false,
       kind: "auth_failed",
@@ -301,7 +316,10 @@ function promoteValidationIssues(error: CliApiError): ErrorEnvelope | null {
         : typeof issue.message === "string"
           ? issue.message
           : "";
-    findings.push({ field: formatLoc(issue.loc), message: msg || "invalid value" });
+    findings.push({
+      field: formatLoc(stripRequestLocationPrefix(issue.loc)),
+      message: msg || "invalid value",
+    });
   }
   if (findings.length === 0) return null;
 
@@ -318,6 +336,25 @@ function promoteValidationIssues(error: CliApiError): ErrorEnvelope | null {
     findings: annotated,
     stage: "server",
   };
+}
+
+/**
+ * Backend validation issues always prepend the request source
+ * (`body` / `query` / `path`) to `loc` — see
+ * `services/backend/src/middleware/validate.ts#zodIssuesToValidationDetail`.
+ * That prefix defeats the anchored patterns in `annotateFindings`
+ * (`/^description_paragraphs/`, `/^venue_name/`, …), so server-side
+ * findings drift away from the `drafts lint` teaching surface. Strip
+ * the leading segment here so the field name agents see matches the
+ * one the client-side audit emits for the same violation.
+ */
+function stripRequestLocationPrefix(loc: unknown): unknown {
+  if (!Array.isArray(loc) || loc.length === 0) return loc;
+  const first = loc[0];
+  if (first === "body" || first === "query" || first === "path") {
+    return loc.slice(1);
+  }
+  return loc;
 }
 
 function isFetchFailure(error: unknown): error is Error {

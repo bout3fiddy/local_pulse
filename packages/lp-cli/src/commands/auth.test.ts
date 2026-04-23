@@ -10,6 +10,7 @@ import {
   type PendingDevice,
 } from "../lib/pending-device";
 import {
+  captureStderr,
   captureStdout,
   setupTempXdgHome,
   type TempXdgHome,
@@ -136,6 +137,37 @@ describe("auth status --json", () => {
     }
     const parsed = JSON.parse(captured.chunks.join("").trimEnd()) as Record<string, unknown>;
     expect(parsed.kind).toBe("auth_failed");
+  });
+
+  test("human-mode pairing_required block keeps blank-line separators", async () => {
+    // Regression (Bugbot on PR #137): `formatHumanPairingStatusBlock`
+    // used `.filter(Boolean)` on an array that intentionally held empty
+    // strings as paragraph separators, collapsing the block into one
+    // run-on line. The URL, instructions, and API line now must stay
+    // separated by blank lines so a human reader can parse them.
+    await savePendingDevice(PENDING);
+    const captured = captureStderr();
+    try {
+      await runAuth(parseArgv(["status"]), {
+        api_url: "https://localpulse.nl",
+        auth_optional: false,
+      });
+    } finally {
+      captured.restore();
+    }
+    const text = captured.chunks.join("");
+    // Paragraph above the URL.
+    expect(text).toContain(
+      "\nLocal Pulse CLI has a pending pairing that the human still needs to approve.\n\n",
+    );
+    // URL line followed by the optional user-code line and a blank separator.
+    expect(text).toContain(
+      `  Open ${PENDING.verification_uri_complete}\n  (the URL already carries code ${PENDING.user_code})\n\n`,
+    );
+    // Rerun instruction directly preceding the API line.
+    expect(text).toContain(
+      "Rerun the original command once approval happens. The CLI resumes from the pending pairing automatically.\n  API: https://localpulse.nl\n",
+    );
   });
 
   test("auth_optional (local dev) → ok:true not-required envelope", async () => {

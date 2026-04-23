@@ -224,6 +224,62 @@ describe("classifyError", () => {
     expect(env.remedy).toContain("auth login --device");
   });
 
+  test("DevicePairingError 5xx → api_error with retry remedy (not re-auth)", () => {
+    // Regression: 500/503 on `/api/auth/device/token` used to map to
+    // `auth_failed`, sending agents into the re-auth/revoke path for a
+    // transient infrastructure failure. 5xx during pairing must stay
+    // retriable so agents wait-and-retry.
+    const env500 = classifyError(
+      new DevicePairingError("Internal server error", 500),
+    );
+    expect(env500.kind).toBe("api_error");
+    expect(env500.exit_code).toBe(3);
+    expect(env500.http_status).toBe(500);
+    expect(env500.source).toBe("device_pairing");
+    expect(env500.remedy).toMatch(/transient/i);
+    expect(env500.remedy).not.toContain("auth login");
+
+    const env503 = classifyError(
+      new DevicePairingError("Service Unavailable", 503),
+    );
+    expect(env503.kind).toBe("api_error");
+    expect(env503.exit_code).toBe(3);
+    expect(env503.http_status).toBe(503);
+  });
+
+  test("CliApiError 422 with body-prefixed loc → schema_invalid findings carry actions", () => {
+    // Regression: backend validation middleware always prepends `body` /
+    // `query` / `path` to `loc` (see `zodIssuesToValidationDetail`).
+    // `annotateFindings`' anchored patterns don't see through that
+    // prefix, so server-side findings used to lose the
+    // `drafts guide --section` action hints. Strip the prefix before
+    // formatting so server findings match client-side `drafts lint`.
+    const env = classifyError(
+      new CliApiError("Unprocessable", {
+        httpStatus: 422,
+        body: {
+          detail: "Validation failed",
+          validation_issues: [
+            { loc: ["body", "description_paragraphs", 0], msg: "too many sentences", type: "custom" },
+            { loc: ["body", "embed_urls", 0, "url"], msg: "invalid spotify URL", type: "regex" },
+            { loc: ["query", "limit"], msg: "must be >= 1", type: "too_small" },
+          ],
+        },
+      }),
+    );
+    expect(env.kind).toBe("schema_invalid");
+    const findings = env.findings as Array<{ field: string; message: string; action?: string }>;
+    expect(findings).toHaveLength(3);
+    expect(findings[0]!.field).toBe("description_paragraphs[0]");
+    expect(findings[0]!.action).toContain("paragraphs");
+    expect(findings[1]!.field).toBe("embed_urls[0].url");
+    expect(findings[1]!.action).toContain("embeds");
+    // `query.limit` has no matching charter section — field still
+    // strips the prefix but no action is attached.
+    expect(findings[2]!.field).toBe("limit");
+    expect(findings[2]!.action).toBeUndefined();
+  });
+
   test("401/403 remedies point at auth login --device", () => {
     const env401 = classifyError(new CliApiError("Unauthorized", { httpStatus: 401 }));
     expect(env401.remedy).toContain("auth login --device");
