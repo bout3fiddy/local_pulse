@@ -35,7 +35,7 @@ export async function runSearch(parsed: ReturnType<typeof parseArgv>, env: Resol
   });
 
   if (jsonOutput) {
-    stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    stdout.write(`${JSON.stringify({ ok: true, ...result }, null, 2)}\n`);
     return;
   }
 

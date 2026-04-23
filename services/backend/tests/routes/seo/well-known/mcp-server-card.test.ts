@@ -13,7 +13,6 @@ import {
 } from "../../../../src/routes/seo/well-known/mcp-server-card";
 import {
   TOOL_EVENT_DETAIL,
-  TOOL_EVENT_SUMMARY,
   TOOL_SEARCH_EVENTS,
 } from "@localpulse/api-contracts";
 
@@ -56,17 +55,19 @@ describe("buildMcpServerCard", () => {
       url: "https://localpulse.nl/mcp",
     });
     expect(card.capabilities.tools.listChanged).toBe(false);
-    expect(card.tools.length).toBeGreaterThan(0);
+    expect(card.tools.length).toBe(2);
     const toolNames = card.tools.map((t) => t.name);
     expect(toolNames).toContain(TOOL_SEARCH_EVENTS);
-    expect(toolNames).toContain(TOOL_EVENT_SUMMARY);
     expect(toolNames).toContain(TOOL_EVENT_DETAIL);
+    expect(toolNames).not.toContain("localpulse.events.get_summary");
     for (const tool of card.tools) {
       expect(tool.description.length).toBeGreaterThan(0);
-      // Server-card tool entries now embed inputSchema (mirrors tools/list).
+      // Server-card tool entries embed inputSchema AND outputSchema (mirrors tools/list).
       expect(tool.inputSchema).toBeDefined();
       expect(typeof tool.inputSchema).toBe("object");
       expect((tool.inputSchema as { type?: string }).type).toBe("object");
+      expect(tool.outputSchema).toBeDefined();
+      expect((tool.outputSchema as { type?: string }).type).toBe("object");
     }
   });
 

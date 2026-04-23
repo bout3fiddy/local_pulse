@@ -23,6 +23,7 @@ import {
   EXIT_CODES,
 } from "@localpulse/cli/docs";
 import {
+  CARD_PREVIEWS_CAP,
   DEVICE_CODE,
   DEVICE_CODE_PATHS,
   EMBED_PLATFORMS,
@@ -34,6 +35,7 @@ import {
   MAX_TAGS,
   MAX_TITLE_LENGTH,
   MAX_VENUE_NAME_LENGTH,
+  MEDIA_PREVIEWS_CAP,
   SEARCH_CURSOR,
   SEARCH_LIMIT,
   SEARCH_TIME_INTENT_VALUES,
@@ -180,10 +182,19 @@ the server card.
       "poster_id": "string",
       "title": "string",
       "event_datetime": "ISO 8601 or null",
-      "location": "string or null",
       "venue_name": "string or null",
       "venue_city": "string or null",
-      "genres": ["string", "..."],
+      "tags": ["string", "..."],
+      "pricing": {
+        "free": false,
+        "amount": 18,
+        "min": null,
+        "max": null,
+        "currency": "EUR"
+      },
+      "ticketing_url": "https://shop.example.com/... or null",
+      "previews": ["https://artistx.bandcamp.com/...", "..."],
+      "has_more_previews": false,
       "frontend_url": "https://${urlHost(siteUrl)}/events/<city>/e/<slug>--<id>/"
     }
   ],
@@ -193,7 +204,10 @@ the server card.
 \`\`\`
 
 \`next_cursor\` is \`null\` when no more pages. Render \`frontend_url\`
-as-is.
+as-is. \`previews\` is capped at ${CARD_PREVIEWS_CAP} canonical URLs; call
+\`localpulse.events.get_detail\` with \`sections=[\"media\"]\` for up to
+${MEDIA_PREVIEWS_CAP} preview URLs (\`has_more_previews\` signals
+truncation).
 
 ## Datetime shape — read vs. write
 

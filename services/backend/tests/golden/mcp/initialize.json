@@ -1,0 +1,27 @@
+{
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize"
+  },
+  "outcome": {
+    "kind": "response",
+    "status": 200,
+    "body": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "protocolVersion": "2025-03-26",
+        "serverInfo": {
+          "name": "local-pulse-mcp",
+          "version": "0.1.0"
+        },
+        "capabilities": {
+          "tools": {
+            "listChanged": false
+          }
+        }
+      }
+    }
+  }
+}

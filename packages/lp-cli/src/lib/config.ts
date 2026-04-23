@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 
 import { isLocalUrl, normalizeApiUrl } from "./api-url";
 import { isMissingFileError, resolveApiUrl } from "./credentials";
+import { emitWarning } from "./emit";
 
 export type CliConfig = {
   api_url?: string;
@@ -31,12 +32,24 @@ export async function loadConfig(): Promise<CliConfig> {
   try {
     const parsed = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      process.stderr.write(`Warning: config file is not a JSON object (${path}). Using defaults.\n`);
+      emitWarning(
+        "config_not_object",
+        { path },
+        {
+          humanText: `Warning: config file is not a JSON object (${path}). Using defaults.\n`,
+        },
+      );
       return {};
     }
     return parsed as CliConfig;
   } catch {
-    process.stderr.write(`Warning: config file is corrupted (${path}). Using defaults.\n`);
+    emitWarning(
+      "config_corrupted",
+      { path },
+      {
+        humanText: `Warning: config file is corrupted (${path}). Using defaults.\n`,
+      },
+    );
     return {};
   }
 }

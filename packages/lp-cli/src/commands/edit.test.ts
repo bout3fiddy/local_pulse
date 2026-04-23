@@ -47,26 +47,31 @@ describe("splitEditSetFields", () => {
   });
 });
 
-// Regression for PR #126 Codex P2: pre-0.5.0, `localpulse edit --set
-// title=... --json` emitted the raw PATCH response at top level. Any
-// script parsing those fields would break on upgrade if we wrapped it
-// in `{event: ...}` unconditionally. Only the new mixed flat+entities
-// path needs the wrapper (neither legacy shape can represent both).
 describe("formatEditJsonOutput", () => {
-  it("returns the raw patch response when only flat fields were updated (legacy shape)", () => {
+  it("wraps a flat-only update in an edit_result envelope", () => {
     const patchResult = { event_updated: true, title: "New Title" };
-    expect(formatEditJsonOutput(patchResult, null)).toEqual(patchResult);
+    expect(formatEditJsonOutput(patchResult, null)).toEqual({
+      ok: true,
+      kind: "edit_result",
+      event: patchResult,
+    });
   });
 
-  it("returns the raw replace result when only entities were updated", () => {
+  it("wraps an entities-only update in an edit_result envelope", () => {
     const replaced = { status: "replaced" as const, count: 3 };
-    expect(formatEditJsonOutput(undefined, replaced)).toEqual(replaced);
+    expect(formatEditJsonOutput(undefined, replaced)).toEqual({
+      ok: true,
+      kind: "edit_result",
+      entities: replaced,
+    });
   });
 
-  it("wraps both in {event, entities} when both were updated", () => {
+  it("wraps both event and entities under the same envelope", () => {
     const patchResult = { event_updated: true };
     const replaced = { status: "replaced" as const, count: 2 };
     expect(formatEditJsonOutput(patchResult, replaced)).toEqual({
+      ok: true,
+      kind: "edit_result",
       event: patchResult,
       entities: replaced,
     });

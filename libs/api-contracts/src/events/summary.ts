@@ -15,6 +15,13 @@ import { z } from "zod";
 import { PricingSummarySchema } from "../shared/pricing";
 import { PosterMediaSchema } from "../media/poster-media";
 
+export const EmbedUrlSummarySchema = z.object({
+  url: z.string(),
+  platform: z.string(),
+});
+
+export type EmbedUrlSummary = z.infer<typeof EmbedUrlSummarySchema>;
+
 export const EventSummarySchema = z.object({
   poster_id: z.string(),
   title: z.string(),
@@ -30,6 +37,8 @@ export const EventSummarySchema = z.object({
   event_type: z.string().nullable(),
   poster_url: z.string(),
   poster_media: z.array(PosterMediaSchema).default([]),
+  embed_urls: z.array(EmbedUrlSummarySchema).default([]),
+  ticketing_url: z.string().nullable(),
   is_recurring: z.boolean().default(false),
   recurrence_pattern: z.string().nullable(),
   is_multi_day: z.boolean().default(false),

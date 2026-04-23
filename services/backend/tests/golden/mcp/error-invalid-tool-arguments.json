@@ -1,0 +1,37 @@
+{
+  "request": {
+    "jsonrpc": "2.0",
+    "id": 12,
+    "method": "tools/call",
+    "params": {
+      "name": "localpulse.events.get_detail",
+      "arguments": {}
+    }
+  },
+  "outcome": {
+    "kind": "response",
+    "status": 400,
+    "body": {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "error": {
+        "code": -32602,
+        "message": "Invalid tool arguments",
+        "data": {
+          "error_code": "invalid_tool_arguments",
+          "tool_name": "localpulse.events.get_detail",
+          "validation_errors": [
+            {
+              "code": "missing_required_field",
+              "field": "poster_id",
+              "message": "Required",
+              "expected": null,
+              "received": null,
+              "pydantic_type": "missing"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

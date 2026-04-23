@@ -6,7 +6,9 @@
  *
  * On a strong metadata match throws 409 with the byte-exact structured
  * envelope required by `PublishDuplicateErrorSchema`:
- *   { detail: { code: "duplicate", details: { poster_id } } }
+ *   { detail: { code: "duplicate", details: { poster_id, event_url? } } }
+ * `event_url` is included when the existing poster row can be resolved;
+ * agents/CLI surface it so the caller can point at the live event.
  *
  * WP-08 will fold further draft routes onto the app; this module only
  * registers the publish endpoint and uses the canonical `publishDraft`
@@ -91,8 +93,14 @@ export function registerPublishRoute(
       } catch (err) {
         if (err instanceof PublishDuplicateError) {
           // 409 with byte-exact envelope — see PublishDuplicateErrorSchema.
+          // `event_url` is omitted when the publish service couldn't
+          // resolve the existing poster (missing row / race) rather than
+          // serialized as null.
           return c.json(
-            structuredError("duplicate", { poster_id: err.posterId }),
+            structuredError("duplicate", {
+              poster_id: err.posterId,
+              ...(err.eventUrl ? { event_url: err.eventUrl } : {}),
+            }),
             409,
           );
         }

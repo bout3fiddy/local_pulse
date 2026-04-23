@@ -36,7 +36,9 @@ const event: EventSummary = {
   recurrence_pattern: null,
   is_multi_day: false,
   is_series_instance: false,
-  series_name: null,
+  series_name: null,  embed_urls: [],
+  ticketing_url: null,
+
   is_rejected: false,
   rejection_reason: null,
   rejection_details: null,

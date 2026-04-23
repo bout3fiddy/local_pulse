@@ -150,6 +150,7 @@ batch_results.json
 !libs/api-contracts/src/data/*.json
 !tools/lp-obs/profiles/production.json
 !**/.fallowrc.json
+!services/backend/tests/golden/**/*.json
 
 # Devcontainer is developer-local — not versioned. Individual developers
 # maintain their own .devcontainer/ setup (Dockerfile, devcontainer.json,

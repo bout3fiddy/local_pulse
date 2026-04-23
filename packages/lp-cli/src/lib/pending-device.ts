@@ -17,6 +17,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { isMissingFileError } from "./credentials";
+import { emitWarning } from "./emit";
 
 export type PendingDevice = {
   device_code: string;
@@ -66,15 +67,23 @@ export async function loadPendingDevice(): Promise<PendingDevice | null> {
   try {
     parsed = JSON.parse(raw);
   } catch {
-    process.stderr.write(
-      `Warning: pending-device file is corrupted (${path}). Discarding.\n`,
+    emitWarning(
+      "pending_device_corrupted",
+      { path },
+      {
+        humanText: `Warning: pending-device file is corrupted (${path}). Discarding.\n`,
+      },
     );
     return null;
   }
 
   if (!isPendingDevice(parsed)) {
-    process.stderr.write(
-      `Warning: pending-device file is missing required fields (${path}). Discarding.\n`,
+    emitWarning(
+      "pending_device_invalid_shape",
+      { path },
+      {
+        humanText: `Warning: pending-device file is missing required fields (${path}). Discarding.\n`,
+      },
     );
     return null;
   }

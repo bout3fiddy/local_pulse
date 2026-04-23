@@ -90,13 +90,14 @@ describe("MCP error builders", () => {
     });
   });
 
-  test("eventNotFound is -32004 with error_code data", () => {
-    expect(eventNotFound()).toEqual({
-      code: -32004,
-      message: "Event not found",
-      httpStatus: 404,
-      data: { error_code: "event_not_found" },
-    });
+  test("eventNotFound is -32004 with agent-teaching message + error_code data", () => {
+    const payload = eventNotFound();
+    expect(payload.code).toBe(-32004);
+    expect(payload.httpStatus).toBe(404);
+    expect(payload.data).toEqual({ error_code: "event_not_found" });
+    // Message must point the agent at the next-useful tool rather than being a dead-end.
+    expect(payload.message).toContain("Event not found");
+    expect(payload.message).toContain("localpulse.search.events");
   });
 });
 

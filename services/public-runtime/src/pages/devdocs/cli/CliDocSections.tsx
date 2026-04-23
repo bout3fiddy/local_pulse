@@ -212,7 +212,15 @@ localpulse --help`}
           <div class="mcp-stack" style="gap: 10px;">
             <h3 class="mcp-subsection-title">The one thing the agent can't discover</h3>
             <p class="mcp-body">
-              {inlineCodeFromTicks(CLI_AGENT_TUTORIAL_AUTH_NOTE)}
+              {inlineCodeFromTicks(CLI_AGENT_TUTORIAL_AUTH_NOTE.intro)}
+            </p>
+            <ol class="list-decimal space-y-2 pl-5 mcp-body">
+              <For each={CLI_AGENT_TUTORIAL_AUTH_NOTE.paths}>
+                {(path) => <li>{inlineCodeFromTicks(path)}</li>}
+              </For>
+            </ol>
+            <p class="mcp-body">
+              {inlineCodeFromTicks(CLI_AGENT_TUTORIAL_AUTH_NOTE.outro)}
             </p>
           </div>
         </div>
@@ -577,11 +585,17 @@ localpulse --help`}
           onNavigate={props.setActiveSection}
         />
         <div class="mcp-section-surface mcp-prose space-y-4">
-          <For each={CLI_EXPLAIN_AUDIT_MODES}>
-            {(paragraph) => (
-              <p class="mcp-body">{inlineCodeFromTicks(paragraph)}</p>
-            )}
-          </For>
+          <p class="mcp-body">
+            {inlineCodeFromTicks(CLI_EXPLAIN_AUDIT_MODES.intro)}
+          </p>
+          <ul class="list-disc space-y-2 pl-5 mcp-body">
+            <For each={CLI_EXPLAIN_AUDIT_MODES.modes}>
+              {(mode) => <li>{inlineCodeFromTicks(mode)}</li>}
+            </For>
+          </ul>
+          <p class="mcp-body">
+            {inlineCodeFromTicks(CLI_EXPLAIN_AUDIT_MODES.outro)}
+          </p>
         </div>
       </section>
     </Show>

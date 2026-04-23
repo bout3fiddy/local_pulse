@@ -15,6 +15,8 @@ const BASE_EVENT_SUMMARY: EventSummary = {
   event_type: null,
   poster_url: 'https://example.com/poster.jpg',
   poster_media: [],
+  embed_urls: [],
+  ticketing_url: null,
   is_recurring: false,
   recurrence_pattern: null,
   is_multi_day: false,

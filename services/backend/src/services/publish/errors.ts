@@ -60,20 +60,33 @@ export class MissingDraftMediaError extends PublishError {
 /**
  * 409 duplicate — the dedupe service found a strong match. The route
  * layer emits the byte-exact structured envelope defined by
- * `PublishDuplicateErrorSchema`.
+ * `PublishDuplicateErrorSchema`. `eventUrl` is the canonical path of
+ * the existing event, surfaced so CLI/agent callers can point users at
+ * the live page without a second round-trip.
  */
 export class PublishDuplicateError extends PublishError {
   readonly posterId: string;
   readonly similarity: number;
+  readonly eventUrl: string | null;
 
-  constructor(args: { posterId: string; similarity: number }) {
+  constructor(args: {
+    posterId: string;
+    similarity: number;
+    eventUrl?: string | null;
+  }) {
+    const eventUrl = args.eventUrl ?? null;
     super("Duplicate event detected", {
       statusCode: 409,
       errorCode: "duplicate_event",
-      details: { poster_id: args.posterId, similarity: args.similarity },
+      details: {
+        poster_id: args.posterId,
+        similarity: args.similarity,
+        ...(eventUrl ? { event_url: eventUrl } : {}),
+      },
     });
     this.name = "PublishDuplicateError";
     this.posterId = args.posterId;
     this.similarity = args.similarity;
+    this.eventUrl = eventUrl;
   }
 }

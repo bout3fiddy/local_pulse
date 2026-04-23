@@ -52,3 +52,13 @@ export function captureStderr(): { chunks: string[]; restore: () => void } {
   }) as typeof process.stderr.write;
   return { chunks, restore: () => void (process.stderr.write = original) };
 }
+
+export function captureStdout(): { chunks: string[]; restore: () => void } {
+  const chunks: string[] = [];
+  const original = process.stdout.write.bind(process.stdout);
+  process.stdout.write = ((chunk: unknown) => {
+    chunks.push(String(chunk));
+    return true;
+  }) as typeof process.stdout.write;
+  return { chunks, restore: () => void (process.stdout.write = original) };
+}

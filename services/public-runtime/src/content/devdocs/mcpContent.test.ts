@@ -18,7 +18,6 @@ import {
   SEARCH_LIMIT,
   SEARCH_TIME_INTENT_VALUES,
   TOOL_EVENT_DETAIL,
-  TOOL_EVENT_SUMMARY,
   TOOL_SEARCH_EVENTS,
 } from "@localpulse/api-contracts";
 
@@ -31,12 +30,17 @@ describe("TOOL_DOCS ↔ MCP_TOOLS drift", () => {
     );
   });
 
-  it("names are the three dotted wire names", () => {
+  it("names are the two dotted wire names", () => {
     expect(TOOL_DOCS.map((d) => d.name)).toEqual([
       TOOL_SEARCH_EVENTS,
-      TOOL_EVENT_SUMMARY,
       TOOL_EVENT_DETAIL,
     ]);
+  });
+
+  it("get_summary is absent from the rendered docs", () => {
+    expect(TOOL_DOCS.map((d) => d.name)).not.toContain(
+      "localpulse.events.get_summary",
+    );
   });
 
   it("purpose text comes from the registry description", () => {
@@ -80,8 +84,8 @@ describe("TOOL_DOCS ↔ MCP_TOOLS drift", () => {
     for (const section of EVENT_DETAIL_SECTIONS) {
       expect(sectionsLine).toContain(section);
     }
-    // Dropped sections that used to drift in devdocs.
-    for (const dropped of ["performers", "venue", "pulse_script"]) {
+    // Dropped sections that used to drift in devdocs (poster + legacy names).
+    for (const dropped of ["poster", "performers", "pulse_script"]) {
       expect(sectionsLine).not.toContain(dropped);
     }
   });
@@ -131,7 +135,7 @@ describe("TOOL_DOCS — no rendered drift artefacts in any field", () => {
     // the `|` pattern specifically so prose like "from a venue" in a
     // different context stays allowed.
     expect(rendered).not.toMatch(/\bperformers\|/);
-    expect(rendered).not.toMatch(/\|venue\b/);
+    expect(rendered).not.toMatch(/\|poster\b/);
     expect(rendered).not.toMatch(/pulse_script/);
   });
 });

@@ -37,6 +37,7 @@ import charterMdRaw from "@localpulse/api-contracts/docs/draft-quality.md?raw";
 import { TOOL_DOCS } from "./mcpContent";
 import {
   CLI_REF_COMMAND_PREFIX,
+  CLI_REF_COMMANDS_ROOT_ID,
   isNavSectionLink,
   type HowToRecipe,
   type NavItem,
@@ -84,7 +85,7 @@ export const REFERENCE_COMMAND_SUB_ITEMS: NavItem[] = COMMANDS.filter(
 ).map((cmd) => {
   const devdocsParentId: NavSectionId = cmd.parentId
     ? refCommandSectionId(cmd.parentId)
-    : "cli-ref-commands";
+    : CLI_REF_COMMANDS_ROOT_ID;
   return {
     id: refCommandSectionId(cmd.id),
     label: shortCommandLabel(cmd.id),
@@ -258,12 +259,16 @@ export const CLI_AGENT_TUTORIAL_STEPS: AgentStepDef[] = [
   },
 ];
 
-export const CLI_AGENT_TUTORIAL_AUTH_NOTE = `Authentication is the one thing the agent must escalate to a human, but it can self-initiate the request. Two paths:
-
-1. **Recommended (zero token paste)** — agent runs \`localpulse auth login --device\`. The CLI prints a short code and a URL; the human opens the URL once, signs in via passkey, clicks Approve. ~15 seconds, no secret ever touches the operator's clipboard. Implements OAuth 2.0 Device Authorization Grant (RFC 8628).
-2. **Manual** — operator creates a token from the sidebar button, then either sets \`LP_TOKEN\` in the agent's environment or runs \`localpulse auth login --token <token>\`.
-
-Everything else — commands, flags, schema, audit rules — the agent pulls from the CLI itself.`;
+export const CLI_AGENT_TUTORIAL_AUTH_NOTE = {
+  intro:
+    "Authentication is the one thing the agent must escalate to a human, but it can self-initiate the request. Two paths:",
+  paths: [
+    "**Recommended (zero token paste)** — agent runs `localpulse auth login --device`. The CLI prints a short code and a URL; the human opens the URL once, signs in via passkey, clicks Approve. ~15 seconds, no secret ever touches the operator's clipboard. Implements OAuth 2.0 Device Authorization Grant (RFC 8628).",
+    "**Manual** — operator creates a token from the sidebar button, then either sets `LP_TOKEN` in the agent's environment or runs `localpulse auth login --token <token>`.",
+  ],
+  outro:
+    "Everything else — commands, flags, schema, audit rules — the agent pulls from the CLI itself.",
+} as const;
 
 // ---------------------------------------------------------------------------
 // Tutorial — "Publish manually"
@@ -329,8 +334,8 @@ localpulse auth status`,
     verify: "Exit code 0 = audit clean. Any findings print as structured output — each one cites the charter section it comes from.",
   },
   {
-    title: "Create a draft (optional safety net)",
-    body: "`drafts create` uploads media and stores a draft without publishing. Useful if you want to preview on the web before going live. Audit warns but does not block.",
+    title: "Create a draft to preview before publishing",
+    body: "`drafts create` uploads media and stores a draft without publishing, so you can preview the event page on the web before it goes live. Audit warns but does not block.",
     code: "localpulse drafts create event.json poster.jpg",
     verify: "The draft id is printed. Visit the web editor link to preview.",
   },
@@ -482,16 +487,21 @@ export const CLI_EXPLAIN_DRAFTS_VS_PUBLISHED = [
   "The split exists so writers and agents can stage and iterate without polluting the public index. Once an event is live, edits are deliberate and constrained.",
 ] as const;
 
-export const CLI_EXPLAIN_AUDIT_MODES = [
-  "The same quality audit runs in two modes:",
-  "- **Warn-only** on `drafts lint`, `drafts create`, and `drafts edit`. Findings print, the command succeeds.",
-  "- **Blocking** on `publish`. If any required finding fails, publish exits non-zero and nothing is written.",
-  "This lets agents iterate cheaply on drafts while still refusing to put low-quality events on the public grid. Use `--force` on publish only when the audit flags optional fields you intentionally left out.",
-] as const;
+export const CLI_EXPLAIN_AUDIT_MODES = {
+  intro: "The same quality audit runs in two modes:",
+  modes: [
+    "**Warn-only** on `drafts lint`, `drafts create`, and `drafts edit`. Findings print, the command succeeds.",
+    "**Blocking** on `publish`. If any required finding fails, publish exits non-zero and nothing is written.",
+  ],
+  outro:
+    "This lets agents iterate cheaply on drafts while still refusing to put low-quality events on the public grid. Use `--force` on publish only when the audit flags optional fields you intentionally left out.",
+} as const;
 
 export const CLI_EXPLAIN_TOKEN_MODEL = [
   "CLI tokens have the format `lp_cli_<uuid>_<secret>`. The server stores a hash of the secret; the plaintext is only shown at creation. If you lose the token, revoke it and create a new one.",
-  "**Two ways to mint a token, both producing identical `lp_cli_*` tokens with identical scopes.** (1) Button mint — operator clicks **CLI Token Setup**, sees the token once, copies it into the CLI. Suitable for human operators. (2) Device-code mint (RFC 8628) — agent runs `localpulse auth login --device`, prints a short user_code + verification URL, polls; operator approves the pairing in a browser at `/dev?user_code=...`; the CLI receives the token over HTTP. Suitable for AI agents and headless operators — the operator never sees a secret.",
+  "**Two ways to mint a token**, both producing identical `lp_cli_*` tokens with identical scopes:",
+  "**Button mint** — operator clicks **CLI Token Setup**, sees the token once, copies it into the CLI. Suitable for human operators.",
+  "**Device-code mint** (RFC 8628) — agent runs `localpulse auth login --device`, prints a short user_code + verification URL, polls; operator approves the pairing in a browser at `/dev?user_code=...`; the CLI receives the token over HTTP. Suitable for AI agents and headless operators — the operator never sees a secret.",
   "Identity is owned by Hanko (passkey/password). Capability lives in the `lp_cli_*` token. Both mint paths bind the resulting token to the Hanko user that signed in at mint time. Revocation, listing, and expiry behavior are identical for both paths; the token list shows mint provenance via the `name` field (device-code tokens get `name=device:<user-agent>`).",
   "Scopes: tokens are write-capable by default (required for `publish`, `drafts create`, `drafts edit`, `edit`). Search is public and does not require a token.",
   "Storage: the CLI writes tokens to `~/.config/localpulse/credentials.json` (override via `XDG_CONFIG_HOME`). Set `LP_TOKEN` in the environment to skip the file entirely — useful in CI or short-lived shells.",

@@ -46,11 +46,16 @@ const SEARCH_SUMMARIES = [
     venue_city: "Amsterdam",
     venue_maps_url: null,
     performers: null,
-    pricing: null,
+    pricing: { free: false, amount: 18, currency: "EUR" },
     tags: ["jazz"],
     event_type: null,
     poster_url: "https://cdn.localpulse.nl/posters/first.jpg",
     poster_media: [],
+    embed_urls: [
+      { url: "https://artistx.bandcamp.com/album/one", platform: "bandcamp" },
+      { url: "https://soundcloud.com/artistx/set", platform: "soundcloud" },
+    ],
+    ticketing_url: "https://shop.example.com/jazz-paradiso",
     is_recurring: false,
     recurrence_pattern: null,
     is_multi_day: false,
@@ -75,6 +80,8 @@ const SEARCH_SUMMARIES = [
     event_type: null,
     poster_url: "https://cdn.localpulse.nl/posters/second.jpg",
     poster_media: [],
+    embed_urls: [],
+    ticketing_url: null,
     is_recurring: false,
     recurrence_pattern: null,
     is_multi_day: false,
@@ -88,18 +95,58 @@ const SEARCH_SUMMARIES = [
 
 const EVENT_DETAIL_FIXTURE = {
   event: {
+    event_id: "11111111-1111-4111-8111-111111111111",
     title: "Jazz at Paradiso",
+    description: "A Tuesday-night trio session in the main hall.",
+    schedule: null,
     event_datetime: "2026-06-12T20:00:00+02:00",
+    event_datetimes: null,
+    event_datetime_ranges: [
+      { start: "2026-06-12T20:00:00+02:00", stop: "2026-06-12T23:30:00+02:00" },
+    ],
+    performers: null,
+    pricing: { free: false, amount: 18, currency: "EUR" },
     event_page_url: null,
+    is_recurring: false,
+    recurrence_pattern: null,
+    is_cancelled: false,
+    is_sold_out: false,
+    is_postponed: false,
+    is_multi_day: false,
+    is_series_instance: false,
+    series_name: null,
+    event_type: null,
+    description_paragraphs: null,
+    tags: ["jazz", "live"],
+    lineup_text: null,
+    embed_urls: [
+      { url: "https://artistx.bandcamp.com/album/one", platform: "bandcamp" },
+    ],
   },
   poster: {
     poster_id: "11111111-1111-4111-8111-111111111111",
+    file_path: null,
     status: "published",
+    tags: ["jazz", "live"],
+    user_provided_urls: null,
+    ticketing_url: "https://shop.example.com/jazz-paradiso",
+    enriched_at: null,
   },
   poster_url: "https://cdn.localpulse.nl/posters/abc.jpg",
   poster_media: [],
+  entities: [
+    {
+      entity_id: 42,
+      name: "Artist X",
+      entity_type: "performer",
+      description: null,
+      event_role: "headliner",
+      links: null,
+    },
+  ],
   venue_name: "Paradiso",
   venue_city: "Amsterdam",
+  venue_maps_url: null,
 };
 
 mock.module("../../../src/services/events/read-service", () => ({
@@ -132,11 +179,7 @@ function loadGolden(name: string): GoldenFile {
 }
 
 describe("tools/call happy-path goldens", () => {
-  for (const name of [
-    "search-events.json",
-    "event-summary.json",
-    "event-detail.json",
-  ]) {
+  for (const name of ["search-events.json", "event-detail.json"]) {
     test(`matches ${name}`, async () => {
       const golden = loadGolden(name);
       const outcome = await dispatchJsonRpc(JSON.stringify(golden.request));

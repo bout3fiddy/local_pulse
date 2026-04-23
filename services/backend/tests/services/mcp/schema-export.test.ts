@@ -43,11 +43,10 @@ describe("tools/list payload", () => {
     expect({ tools: TOOLS_LIST_PAYLOAD }).toEqual(golden);
   });
 
-  test("emits exactly three tools with dotted Python names", () => {
-    expect(TOOLS_LIST_PAYLOAD).toHaveLength(3);
+  test("emits exactly two tools with dotted wire names", () => {
+    expect(TOOLS_LIST_PAYLOAD).toHaveLength(2);
     expect(TOOLS_LIST_PAYLOAD.map((t) => t.name)).toEqual([
       "localpulse.search.events",
-      "localpulse.events.get_summary",
       "localpulse.events.get_detail",
     ]);
   });
@@ -56,6 +55,13 @@ describe("tools/list payload", () => {
     for (const tool of TOOLS_LIST_PAYLOAD) {
       expect(tool.inputSchema).not.toHaveProperty("$schema");
       expect(tool.inputSchema.type).toBe("object");
+    }
+  });
+
+  test("every tool advertises outputSchema as JSON Schema", () => {
+    for (const tool of TOOLS_LIST_PAYLOAD) {
+      expect(tool.outputSchema).not.toHaveProperty("$schema");
+      expect(tool.outputSchema.type).toBe("object");
     }
   });
 });

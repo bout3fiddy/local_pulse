@@ -1,0 +1,10 @@
+{
+  "request": {
+    "jsonrpc": "2.0",
+    "method": "notifications/initialized"
+  },
+  "outcome": {
+    "kind": "notification",
+    "status": 202
+  }
+}

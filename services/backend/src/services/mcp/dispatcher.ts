@@ -29,7 +29,7 @@ import {
   translateZodIssue,
   unknownTool,
 } from "./errors";
-import { toToolInputSchema } from "./schema-export";
+import { toToolJsonSchema } from "./schema-export";
 import { TOOLS, findTool } from "./tools/index";
 
 const PROTOCOL_VERSION = "2025-03-26";
@@ -152,17 +152,21 @@ interface ToolsListEntry {
   readonly name: string;
   readonly description: string;
   readonly inputSchema: Record<string, unknown>;
+  readonly outputSchema: Record<string, unknown>;
 }
 
 // `zodToJsonSchema` walks the Zod tree on every call. The set of registered
 // `TOOLS` is fixed at module load, so the payload is too — compute once and
 // freeze. Both MCP `tools/list` and the `/.well-known/mcp/server-card.json`
-// route serve this constant directly.
+// route serve this constant directly. `outputSchema` advertises the response
+// contract so agents parse shape from machine-readable JSON Schema, not
+// prose samples.
 export const TOOLS_LIST_PAYLOAD: readonly ToolsListEntry[] = Object.freeze(
   TOOLS.map((tool) => ({
     name: tool.name,
     description: tool.description,
-    inputSchema: toToolInputSchema(tool.inputSchema),
+    inputSchema: toToolJsonSchema(tool.inputSchema),
+    outputSchema: toToolJsonSchema(tool.outputSchema),
   })),
 );
 
