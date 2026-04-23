@@ -151,6 +151,11 @@ batch_results.json
 !tools/lp-obs/profiles/production.json
 !**/.fallowrc.json
 
+# Devcontainer is developer-local — not versioned. Individual developers
+# maintain their own .devcontainer/ setup (Dockerfile, devcontainer.json,
+# post_install.py); nothing in the repo should depend on its contents.
+.devcontainer/
+
 # =============================================================================
 # Generated / scratch storage — ignore by default, allowlist below
 # =============================================================================
