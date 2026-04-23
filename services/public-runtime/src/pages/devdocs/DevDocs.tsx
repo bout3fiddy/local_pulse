@@ -4,7 +4,7 @@
  * Consumer: `src/App.tsx` (lazy-loaded on `/dev` and `/mcp-api` redirect).
  */
 
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, onMount, Show } from "solid-js";
 import { useAuth } from "@/stores/auth";
 import { Button } from "@/design-system/primitives/Button";
 import ModalShell from "@/design-system/primitives/ModalShell";
@@ -32,6 +32,38 @@ import { CharterSection } from "@/pages/devdocs/cli/CharterSection";
 import { DeviceApprovalCard } from "@/pages/devdocs/auth/DeviceApprovalCard";
 import type { McpDeploymentInfo } from "@/pages/devdocs/mcp/mcpDeploymentTypes";
 import { usePageTitle } from "@/hooks/usePageTitle";
+
+/**
+ * True when `item` is the active sidebar/tab entry for `currentId` — either
+ * a direct match, or the parent of a sub-page (e.g. `cli-ref-commands` stays
+ * highlighted while the user is on any `cli-ref-commands:<cmd-id>` page).
+ */
+const isSectionActive = (item: NavItem, currentId: NavSectionId): boolean =>
+  item.id === currentId || currentId.startsWith(`${item.id}:`);
+
+/**
+ * Mobile tab strips must not flood with hidden sub-items (e.g. per-command
+ * pages under `cli-ref-commands`). Sub-items carry `parentId`; top-level
+ * entries don't.
+ */
+const isTopLevelSection = (item: NavItem): boolean =>
+  !("parentId" in item) || !item.parentId;
+
+/**
+ * Map a URL hash to the owning tab + section. Used to resolve direct visits
+ * like `/dev#cli-ref-commands:search` — without this, deep-link URLs would
+ * always land on the default MCP tab regardless of hash.
+ */
+export const resolveTabFromHash = (
+  hash: string,
+): { tab: DevDocsTab; section: NavSectionId } | null => {
+  const id = hash.replace(/^#/, "");
+  if (!id) return null;
+  if (MCP_SECTION_ITEMS.some((i) => i.id === id)) return { tab: "mcp", section: id };
+  if (CLI_SECTION_ITEMS.some((i) => i.id === id)) return { tab: "cli", section: id };
+  if (CHARTER_NAV_ITEMS.some((i) => i.id === id)) return { tab: "charter", section: id };
+  return null;
+};
 
 export { resolveActiveNavSection } from "@/pages/devdocs/useDevDocsScrollSpy";
 export type {
@@ -99,6 +131,15 @@ function DevDocs() {
     cli: "cli-tutorial-install",
     charter: CHARTER_NAV_ITEMS[0]?.id ?? "architecture",
   };
+
+  onMount(() => {
+    if (typeof window === "undefined") return;
+    const resolved = resolveTabFromHash(window.location.hash);
+    if (!resolved) return;
+    setActiveTab(resolved.tab);
+    setActiveSection(resolved.section);
+  });
+
   const switchTab = (tab: DevDocsTab) => {
     setActiveTab(tab);
     setActiveSection(TAB_DEFAULT_SECTION[tab]);
@@ -253,11 +294,11 @@ export LP_API_URL="${cliApiUrl()}"
               </For>
             </div>
             <div class="mcp-mobile-section-tabs">
-              <For each={currentSectionItems()}>
+              <For each={currentSectionItems().filter(isTopLevelSection)}>
                 {(item) => (
                   <button
                     class="mcp-mobile-section-tab"
-                    data-active={activeSection() === item.id}
+                    data-active={isSectionActive(item, activeSection())}
                     onClick={() => setActiveSection(item.id)}
                   >
                     {item.label}
@@ -340,12 +381,17 @@ export LP_API_URL="${cliApiUrl()}"
                           <a
                             href={`#${item.id}`}
                             class={`mcp-sidebar-link block px-2 py-1.5 text-sm ${
-                              activeSection() === item.id
+                              isSectionActive(item, activeSection())
                                 ? "mcp-sidebar-link-active"
                                 : ""
                             }`}
+                            data-depth={
+                              "depth" in item && item.depth ? item.depth : 0
+                            }
                             aria-current={
-                              activeSection() === item.id ? "location" : undefined
+                              isSectionActive(item, activeSection())
+                                ? "location"
+                                : undefined
                             }
                             onClick={() => setActiveSection(item.id)}
                           >

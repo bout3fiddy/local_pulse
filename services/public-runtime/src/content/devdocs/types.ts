@@ -91,10 +91,16 @@ export type NavItem =
       groupHeader?: false;
       /**
        * When set, this item is a sub-page of another section (e.g. a single
-       * command under `cli-ref-commands`). The sidebar hides sub-items; they
-       * participate in prev/next navigation and deep-linkable hashes.
+       * command under `cli-ref-commands`). The mobile tab strip hides items
+       * with a parent; the desktop sidebar indents them by `depth`.
        */
       parentId?: NavSectionId;
+      /**
+       * Sidebar indent level. `undefined` / `0` renders flush with quadrant
+       * entries; `1`+ indents once per level (used by per-command sub-items
+       * under `cli-ref-commands`).
+       */
+      depth?: number;
     }
   | {
       id: string;

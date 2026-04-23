@@ -47,6 +47,53 @@ import {
 // Nav — quadrant-grouped
 // ---------------------------------------------------------------------------
 
+export function refCommandSectionId(commandId: string): NavSectionId {
+  return `${CLI_REF_COMMAND_PREFIX}${commandId}`;
+}
+
+export function refCommandIdFromSection(sectionId: NavSectionId): string | null {
+  return sectionId.startsWith(CLI_REF_COMMAND_PREFIX)
+    ? sectionId.slice(CLI_REF_COMMAND_PREFIX.length)
+    : null;
+}
+
+/**
+ * Short sidebar label for a command — the final dot-segment of its id.
+ * `auth.login` → `login`, `drafts.lint` → `lint`, `publish` → `publish`.
+ * Parent commands (`auth`, `drafts`, `config`) keep their bare id, which
+ * reads naturally as a group header alongside their children.
+ */
+function shortCommandLabel(commandId: string): string {
+  const idx = commandId.lastIndexOf(".");
+  return idx === -1 ? commandId : commandId.slice(idx + 1);
+}
+
+/**
+ * Per-command sub-pages under Reference → All commands. Two levels:
+ * - Depth 1: parent commands (`auth`, `drafts`, `config`) and standalone
+ *   commands (`publish`, `search`, `edit`) — direct children of "All
+ *   commands".
+ * - Depth 2: subcommands (`auth.login`, `drafts.lint`, `config.set`, …) —
+ *   nested under their parent command in the sidebar.
+ *
+ * Derived from `COMMANDS` (+ `Command.parentId`) so the tree stays in
+ * lockstep with the CLI source of truth.
+ */
+export const REFERENCE_COMMAND_SUB_ITEMS: NavItem[] = COMMANDS.filter(
+  (c) => c.id !== "root",
+).map((cmd) => {
+  const devdocsParentId: NavSectionId = cmd.parentId
+    ? refCommandSectionId(cmd.parentId)
+    : "cli-ref-commands";
+  return {
+    id: refCommandSectionId(cmd.id),
+    label: shortCommandLabel(cmd.id),
+    quadrant: "reference",
+    parentId: devdocsParentId,
+    depth: cmd.parentId ? 2 : 1,
+  };
+});
+
 export const CLI_NAV_ITEMS: NavItem[] = [
   { id: "cli-group-tutorial", label: "Tutorial", quadrant: "tutorial", groupHeader: true },
   { id: "cli-tutorial-install", label: "Install", quadrant: "tutorial" },
@@ -66,6 +113,7 @@ export const CLI_NAV_ITEMS: NavItem[] = [
 
   { id: "cli-group-reference", label: "Reference", quadrant: "reference", groupHeader: true },
   { id: "cli-ref-commands", label: "All commands", quadrant: "reference" },
+  ...REFERENCE_COMMAND_SUB_ITEMS,
   { id: "cli-ref-global-flags", label: "Global flags", quadrant: "reference" },
   { id: "cli-ref-exit-codes", label: "Exit codes", quadrant: "reference" },
   { id: "cli-ref-env-vars", label: "Environment variables", quadrant: "reference" },
@@ -79,31 +127,6 @@ export const CLI_NAV_ITEMS: NavItem[] = [
   { id: "cli-explain-audit-modes", label: "Audit modes: blocks vs warns", quadrant: "explanation" },
   { id: "cli-explain-token", label: "Token model", quadrant: "explanation" },
 ];
-
-/**
- * Per-command sub-pages under Reference → All commands. Derived from
- * `COMMANDS` so the navigation stays in lockstep with the CLI source of
- * truth. Hidden from the sidebar but surfaced inline under the parent page
- * and walked by prev/next.
- */
-export const REFERENCE_COMMAND_SUB_ITEMS: NavItem[] = COMMANDS.filter(
-  (c) => c.id !== "root",
-).map((cmd) => ({
-  id: refCommandSectionId(cmd.id),
-  label: cmd.usage.replace(/^localpulse\s+/, ""),
-  quadrant: "reference",
-  parentId: "cli-ref-commands",
-}));
-
-export function refCommandSectionId(commandId: string): NavSectionId {
-  return `${CLI_REF_COMMAND_PREFIX}${commandId}`;
-}
-
-export function refCommandIdFromSection(sectionId: NavSectionId): string | null {
-  return sectionId.startsWith(CLI_REF_COMMAND_PREFIX)
-    ? sectionId.slice(CLI_REF_COMMAND_PREFIX.length)
-    : null;
-}
 
 /**
  * Flatten a command's `examples` into a single labeled bash script. Used by
@@ -120,18 +143,10 @@ export function formatExamplesWithLabels(
 
 /**
  * Flat list of section-link ids in reading order, for scrollspy + prev/next.
- * Per-command sub-pages are spliced in directly after their parent so prev/next
- * walks: `... → cli-ref-commands → cli-ref-commands:auth.login → ... → cli-ref-commands:config.reset → cli-ref-global-flags → ...`.
+ * `CLI_NAV_ITEMS` already interleaves per-command sub-items under "All
+ * commands", so the flat list is just the section-link filter over it.
  */
-export const CLI_SECTION_ITEMS: NavItem[] = CLI_NAV_ITEMS.reduce<NavItem[]>(
-  (acc, item) => {
-    if (!isNavSectionLink(item)) return acc;
-    acc.push(item);
-    if (item.id === "cli-ref-commands") acc.push(...REFERENCE_COMMAND_SUB_ITEMS);
-    return acc;
-  },
-  [],
-);
+export const CLI_SECTION_ITEMS: NavItem[] = CLI_NAV_ITEMS.filter(isNavSectionLink);
 
 // Charter tab nav — one entry per `## <heading>` in draft-quality.md. Derived
 // directly from CHARTER_SECTIONS so renaming a heading propagates everywhere.

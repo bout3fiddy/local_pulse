@@ -99,12 +99,12 @@ describe("CliDocSections", () => {
     expect(text).not.toContain("Pick a command");
   });
 
-  it("keeps the pill strip mounted on per-command sub-pages", () => {
-    const { container } = renderForSection(refCommandSectionId("publish"));
-    const activePill = container.querySelector(
-      '.cli-ref-command-pill[data-active="true"]',
-    );
-    expect(activePill?.textContent?.trim()).toContain("publish");
+  it("renders the CommandCard for a nested subcommand via dotted id", () => {
+    // drafts.lint is a subcommand — sidebar path is `drafts` → `lint`, hash
+    // is /dev#cli-ref-commands:drafts.lint.
+    const { container } = renderForSection(refCommandSectionId("drafts.lint"));
+    const text = container.textContent ?? "";
+    expect(text).toContain("localpulse drafts lint");
   });
 
   it("renders the Edit-a-draft how-to recipe", () => {

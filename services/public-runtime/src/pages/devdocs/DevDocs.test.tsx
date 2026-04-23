@@ -19,7 +19,9 @@ beforeAll(() => {
 import DevDocs, {
   resolveActiveNavSection,
   resolveMcpDeployment,
+  resolveTabFromHash,
 } from "./DevDocs";
+import { refCommandSectionId } from "@/content/devdocs/cliContent";
 
 vi.mock("@/stores/auth", () => ({
   useAuth: () => ({
@@ -123,6 +125,39 @@ describe("resolveActiveNavSection", () => {
   });
 });
 
+describe("resolveTabFromHash", () => {
+  it("routes mcp hashes to the mcp tab", () => {
+    expect(resolveTabFromHash("#mcp-tutorial-first-search")).toEqual({
+      tab: "mcp",
+      section: "mcp-tutorial-first-search",
+    });
+  });
+
+  it("routes top-level cli hashes to the cli tab", () => {
+    expect(resolveTabFromHash("#cli-tutorial-install")).toEqual({
+      tab: "cli",
+      section: "cli-tutorial-install",
+    });
+  });
+
+  it("routes per-command cli sub-page hashes to the cli tab", () => {
+    // Regression for PR #136 Codex finding: /dev#cli-ref-commands:search
+    // must land on the CLI tab with the search command active, not the
+    // default MCP tab.
+    const subId = refCommandSectionId("search");
+    expect(resolveTabFromHash(`#${subId}`)).toEqual({
+      tab: "cli",
+      section: subId,
+    });
+  });
+
+  it("returns null for empty or unknown hashes", () => {
+    expect(resolveTabFromHash("")).toBeNull();
+    expect(resolveTabFromHash("#")).toBeNull();
+    expect(resolveTabFromHash("#no-such-section")).toBeNull();
+  });
+});
+
 describe("DevDocs", () => {
   it("renders documentation-first layout with sidebar switcher", () => {
     renderDevDocs();
@@ -180,5 +215,71 @@ describe("DevDocs", () => {
     expect(labels).toContain("How-to");
     expect(labels).toContain("Reference");
     expect(labels).toContain("Explanation");
+  });
+
+  it("renders nested per-command entries under 'All commands' in the sidebar", () => {
+    // Regression for PR #136 redesign: commands should appear as short
+    // nested links in the sidebar, grouped under their CLI parent (auth /
+    // drafts / config) with indent depth 1 (parents) or 2 (subcommands).
+    const { container } = renderDevDocs();
+    fireEvent.click(screen.getAllByRole("button", { name: /^cli$/i })[0]!);
+
+    // Parent commands render at depth 1 with short labels.
+    const draftsLink = container.querySelector(
+      'a[href="#cli-ref-commands:drafts"]',
+    );
+    expect(draftsLink?.textContent?.trim()).toBe("drafts");
+    expect(draftsLink?.getAttribute("data-depth")).toBe("1");
+
+    // Subcommands render at depth 2, short-labeled.
+    const draftsLintLink = container.querySelector(
+      'a[href="#cli-ref-commands:drafts.lint"]',
+    );
+    expect(draftsLintLink?.textContent?.trim()).toBe("lint");
+    expect(draftsLintLink?.getAttribute("data-depth")).toBe("2");
+
+    // Standalone commands (no CLI parent) also land at depth 1.
+    const publishLink = container.querySelector(
+      'a[href="#cli-ref-commands:publish"]',
+    );
+    expect(publishLink?.textContent?.trim()).toBe("publish");
+    expect(publishLink?.getAttribute("data-depth")).toBe("1");
+  });
+
+  it("keeps 'All commands' highlighted when viewing any per-command sub-page", () => {
+    // Regression for PR #136 Bugbot finding: navigating to
+    // cli-ref-commands:search must leave "All commands" visibly active in
+    // the sidebar (via parent-id prefix match), not orphan the user.
+    const { container } = renderDevDocs();
+    fireEvent.click(screen.getAllByRole("button", { name: /^cli$/i })[0]!);
+
+    // Click the nested `search` sidebar entry.
+    const searchLink = container.querySelector(
+      'a[href="#cli-ref-commands:search"]',
+    ) as HTMLElement;
+    expect(searchLink).toBeTruthy();
+    fireEvent.click(searchLink);
+
+    const allCommandsLink = screen.getByRole("link", {
+      name: /^all commands$/i,
+    });
+    expect(allCommandsLink.className).toContain("mcp-sidebar-link-active");
+  });
+
+  it("omits per-command sub-items from the mobile tab strip", () => {
+    // Regression for PR #136 Bugbot finding: mobile tab strip was iterating
+    // CLI_SECTION_ITEMS (which includes ~17 sub-items) and flooding the
+    // horizontal nav. Sub-items carry parentId and must be filtered out.
+    const { container } = renderDevDocs();
+    fireEvent.click(screen.getAllByRole("button", { name: /^cli$/i })[0]!);
+    const mobileTabs = container.querySelectorAll(".mcp-mobile-section-tab");
+    const labels = Array.from(mobileTabs).map((el) => el.textContent?.trim());
+    expect(labels).toContain("All commands");
+    // Short sub-command labels ("login", "lint", "list", "delete", etc.)
+    // must NOT leak into the mobile strip.
+    const leakyLabels = ["login", "lint", "list", "delete", "guide", "set", "reset"];
+    for (const leaky of leakyLabels) {
+      expect(labels).not.toContain(leaky);
+    }
   });
 });

@@ -1,14 +1,14 @@
 /**
- * Reference → All commands sub-page. Owns:
- * - The parent overview page (`cli-ref-commands`) — lists every command as a
- *   clickable pill, plus a compact table users can scan.
- * - Per-command sub-pages (`cli-ref-commands:<cmd.id>`) — one full
- *   `CommandCard` render per command, deep-linkable.
+ * Reference → All commands and its per-command sub-pages.
  *
- * The pill strip stays mounted across sub-pages so the user has a permanent
- * navigator. Only one command body mounts at a time (matches the single-mount
- * gating used by the rest of the CLI doc sections so shiki does not
- * re-highlight unrelated snippets).
+ * The sidebar owns navigation — each command appears as a nested entry under
+ * "All commands", grouped by parent (auth / drafts / config). This component
+ * just renders the right body for the active section:
+ * - `cli-ref-commands` → the overview table (click-through index).
+ * - `cli-ref-commands:<cmd.id>` → one full `CommandCard` for that command.
+ *
+ * Single-mount semantic preserved: only one `<Show>` branch fires at a time
+ * so shiki does not re-highlight unrelated snippets on navigation.
  */
 
 import { createMemo, For, Show, type Accessor } from "solid-js";
@@ -26,7 +26,6 @@ import {
   formatExamplesWithLabels,
   refCommandIdFromSection,
   refCommandSectionId,
-  REFERENCE_COMMAND_SUB_ITEMS,
   type Command,
 } from "@/content/devdocs/cliContent";
 import { CLI_REF_COMMAND_PREFIX, type NavItem, type NavSectionId } from "@/content/devdocs/types";
@@ -35,14 +34,6 @@ import {
   ResponseBlock,
   SectionTitleRow,
 } from "../DevDocsPrimitives";
-
-const OVERVIEW_PILL: NavItem = {
-  id: "cli-ref-commands",
-  label: "Overview",
-  quadrant: "reference",
-};
-
-const PILL_ITEMS: NavItem[] = [OVERVIEW_PILL, ...REFERENCE_COMMAND_SUB_ITEMS];
 
 type Props = {
   activeSection: Accessor<NavSectionId>;
@@ -58,17 +49,11 @@ export const isReferenceCommandSection = (id: NavSectionId): boolean =>
   id === "cli-ref-commands" || id.startsWith(CLI_REF_COMMAND_PREFIX);
 
 export const ReferenceCommandsSection = (props: Props) => {
-  const activeCommandId = createMemo(() => refCommandIdFromSection(props.activeSection()));
   const activeCommand = createMemo<Command | null>(() => {
-    const id = activeCommandId();
+    const id = refCommandIdFromSection(props.activeSection());
     if (!id) return null;
     return COMMANDS_WITHOUT_ROOT.find((c) => c.id === id) ?? null;
   });
-
-  const onNavigate = (id: NavSectionId) => {
-    if (id === props.activeSection()) return;
-    props.runWithoutScrollJump(() => props.setActiveSection(id));
-  };
 
   return (
     <section id="cli-ref-commands">
@@ -85,7 +70,7 @@ export const ReferenceCommandsSection = (props: Props) => {
       >
         {(cmd) => (
           <SectionTitleRow
-            title={`${cmd().label} · localpulse ${cmd().id.replace(/\./g, " ")}`}
+            title={`localpulse ${cmd().id.replace(/\./g, " ")}`}
             prevSection={props.prevSection()}
             nextSection={props.nextSection()}
             onNavigate={props.setActiveSection}
@@ -94,28 +79,9 @@ export const ReferenceCommandsSection = (props: Props) => {
       </Show>
 
       <div class="mcp-section-surface space-y-4">
-        <nav class="cli-ref-command-pills" aria-label="Commands">
-          <For each={PILL_ITEMS}>
-            {(item) => (
-              <button
-                type="button"
-                class="cli-ref-command-pill"
-                data-active={props.activeSection() === item.id}
-                onClick={() => onNavigate(item.id)}
-              >
-                {item.label}
-              </button>
-            )}
-          </For>
-        </nav>
-
         <Show
           when={activeCommand()}
-          fallback={
-            <CommandOverview
-              onSelect={onNavigate}
-            />
-          }
+          fallback={<CommandOverview onSelect={props.setActiveSection} />}
         >
           {(cmd) => (
             <CommandCard
@@ -130,16 +96,16 @@ export const ReferenceCommandsSection = (props: Props) => {
 };
 
 /**
- * Compact index of every command rendered on the parent page. Click a row to
- * open its sub-page — same target as clicking the pill.
+ * Compact index rendered on the `cli-ref-commands` parent page — scanning
+ * list of every command with its summary. Click a row to jump to that
+ * command's sub-page (same target as the sidebar nested link).
  */
 const CommandOverview = (props: { onSelect: (id: NavSectionId) => void }) => (
   <div class="mcp-stack" style="gap: 12px;">
     <p class="mcp-body text-muted-foreground">
-      Pick a command to see its usage, flags, examples, and a sample of its
-      output. Each command is deep-linkable: the Overview lives at{" "}
-      <code>/dev#cli-ref-commands</code> and each sub-page at{" "}
-      <code>/dev#cli-ref-commands:&lt;command-id&gt;</code>.
+      Pick a command from the sidebar or the list below to see its usage,
+      flags, examples, and a sample of its output. Each command is
+      deep-linkable at <code>/dev#cli-ref-commands:&lt;command-id&gt;</code>.
     </p>
     <div class="mcp-table-wrap">
       <Table>
@@ -172,11 +138,6 @@ const CommandOverview = (props: { onSelect: (id: NavSectionId) => void }) => (
   </div>
 );
 
-/**
- * Per-command render. Extracted from the legacy inline list in CliDocSections
- * so the single-mount semantic (only one CodeSnippet at a time) survives the
- * move to sub-pagination.
- */
 const CommandCard = (props: {
   cmd: Command;
   runWithoutScrollJump: (action: () => void) => void;
