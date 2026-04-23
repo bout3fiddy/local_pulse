@@ -17,9 +17,18 @@ vi.mock('@/stores/auth', () => ({
   isAuthBypassed: () => false,
 }));
 
+vi.mock('@/lib/toast/runtime', async () =>
+  (await import('@/test-utils/mockToast')).mockToastStore(),
+);
+import { resetMockToastStore, toastStoreMock } from '@/test-utils/mockToast';
+
 describe('useOnboardingGate', () => {
   beforeEach(() => {
-    markOnboardingPromptedMock.mockClear();
+    markOnboardingPromptedMock.mockReset();
+    markOnboardingPromptedMock.mockResolvedValue({
+      onboarding_prompted_at: '2024-01-01T00:00:00.000Z',
+    });
+    resetMockToastStore();
     window.localStorage.clear();
   });
 
@@ -190,6 +199,56 @@ describe('useOnboardingGate', () => {
 
     expect(state.showOnboardingModal()).toBe(true);
     expect(markOnboardingPromptedMock).toHaveBeenCalledTimes(1);
+
+    dispose();
+  });
+
+  it('retries markOnboardingPrompted once on failure, then toasts', async () => {
+    markOnboardingPromptedMock
+      .mockRejectedValueOnce(new Error('first attempt failed'))
+      .mockRejectedValueOnce(new Error('retry also failed'));
+
+    const [user, setUser] = createSignal<{
+      id: string;
+      created_at?: string;
+      last_sign_in_at?: string | null;
+    } | null>(null);
+    const [profile, setProfile] = createSignal<UserProfile | null>(null);
+    const [profileLoaded, setProfileLoaded] = createSignal(false);
+    const [initialized, setInitialized] = createSignal(false);
+    const [authEvent, setAuthEvent] = createSignal<AuthEvent>(null);
+
+    let dispose = () => {};
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      useOnboardingGate({ user, profile, profileLoaded, initialized, authEvent });
+    });
+
+    setInitialized(true);
+    setUser({
+      id: 'user-retry',
+      created_at: '2024-01-01T00:00:00.000Z',
+      last_sign_in_at: '2024-01-01T00:00:00.000Z',
+    });
+    setProfile({
+      id: 'user-retry',
+      email: 'user@example.com',
+      display_name: '',
+      avatar_url: null,
+      cities: [],
+      likes_count: 0,
+      likes: [],
+      onboarding_prompted_at: null,
+    });
+    setProfileLoaded(true);
+    setAuthEvent('SIGNED_IN');
+
+    // Both attempts run sequentially after the effect fires.
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(markOnboardingPromptedMock).toHaveBeenCalledTimes(2);
+    expect(toastStoreMock.showError).toHaveBeenCalledTimes(1);
 
     dispose();
   });

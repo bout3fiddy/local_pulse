@@ -3,6 +3,7 @@ import type { UserProfile } from '@localpulse/api-contracts';
 import type { AuthEvent } from '@/stores/auth';
 import { getAccessToken, isAuthBypassed } from '@/stores/auth';
 import { markOnboardingPrompted } from '@/lib/api/users';
+import { showError } from '@/lib/toast/runtime';
 
 interface OnboardingGateOptions {
   user: () => { id: string; created_at?: string; last_sign_in_at?: string | null } | null;
@@ -39,6 +40,25 @@ function markOnboardingSeen(userId: string): void {
     window.localStorage.setItem(getOnboardingStorageKey(userId), 'true');
   } catch {
     // Best-effort persistence; onboarding should not block if storage is unavailable.
+  }
+}
+
+/**
+ * Persist the "onboarding modal was shown" timestamp. A failure leaves
+ * `onboarding_prompted_at` null on the profile, which would re-prompt
+ * the modal on next reload — so retry once before surfacing the toast.
+ */
+async function markOnboardingPromptedWithRetry(token: string): Promise<void> {
+  try {
+    await markOnboardingPrompted(token);
+    return;
+  } catch {
+    // first attempt failed — fall through to one retry
+  }
+  try {
+    await markOnboardingPrompted(token);
+  } catch {
+    showError('We could not save your onboarding state. You may see this again on reload.');
   }
 }
 
@@ -99,7 +119,7 @@ export function useOnboardingGate(options: OnboardingGateOptions): OnboardingGat
       setPromptedThisSession(true);
       const token = getAccessToken();
       if (token) {
-        void markOnboardingPrompted(token).catch(() => {});
+        void markOnboardingPromptedWithRetry(token);
       }
     }
 

@@ -1,6 +1,7 @@
 import { batch, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { Button } from '@/components/ui';
-import { toggleLike } from '@/lib/api/likes';
+import { fetchLikeStatus, toggleLike } from '@/lib/api/likes';
+import { showError } from '@/lib/toast/runtime';
 import { getAccessToken, useAuth } from '@/stores/auth';
 import { setLikeIntent, clearLikeIntent } from '@/utils/authIntent';
 import { dispatchPosterLiked, dispatchPosterUnliked } from '@/utils/posterEvents';
@@ -92,7 +93,16 @@ function LikeButton(props: LikeButtonProps) {
         dispatchPosterUnliked(props.posterId);
       }
     } catch {
-      setLikeState(props.posterId, { liked: previousLiked, count: previousCount });
+      // Reconcile with server rather than reverting to a stale client
+      // value — another client may have liked/unliked between our
+      // optimistic write and the failure.
+      try {
+        const reconciled = await fetchLikeStatus(props.posterId, token);
+        setLikeState(props.posterId, reconciled);
+      } catch {
+        setLikeState(props.posterId, { liked: previousLiked, count: previousCount });
+      }
+      showError('Could not save your like. Please try again.');
     } finally {
       setIsSaving(false);
     }

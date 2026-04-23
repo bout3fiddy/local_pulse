@@ -1,26 +1,16 @@
+import {
+  API_PATHS,
+  type LikeBatchResponse,
+  type LikeStatus,
+} from '@localpulse/api-contracts';
 import { api } from './client';
 import { authHeadersFromOptionalToken, requireAuthHeadersFromToken } from './session';
-
-export interface LikeStatusResponse {
-  liked: boolean;
-  count: number;
-}
-
-export interface LikeStatusBatchItem {
-  poster_id: string;
-  liked: boolean;
-  count: number;
-}
-
-export interface LikeStatusBatchResponse {
-  items: LikeStatusBatchItem[];
-}
 
 export async function fetchLikeStatus(
   posterId: string,
   token?: string | null
-): Promise<LikeStatusResponse> {
-  return api.get<LikeStatusResponse>(`/events/${posterId}/like`, {
+): Promise<LikeStatus> {
+  return api.get<LikeStatus>(API_PATHS.events.like(posterId), {
     headers: authHeadersFromOptionalToken(token),
   });
 }
@@ -28,8 +18,8 @@ export async function fetchLikeStatus(
 export async function toggleLike(
   posterId: string,
   token: string
-): Promise<LikeStatusResponse> {
-  return api.post<LikeStatusResponse>(`/events/${posterId}/like`, undefined, {
+): Promise<LikeStatus> {
+  return api.post<LikeStatus>(API_PATHS.events.like(posterId), undefined, {
     headers: requireAuthHeadersFromToken(token),
   });
 }
@@ -37,9 +27,9 @@ export async function toggleLike(
 export async function fetchLikeStatusBatch(
   posterIds: string[],
   token?: string | null
-): Promise<LikeStatusBatchResponse> {
-  return api.post<LikeStatusBatchResponse>(
-    '/events/likes/batch',
+): Promise<LikeBatchResponse> {
+  return api.post<LikeBatchResponse>(
+    API_PATHS.events.likesBatch,
     { poster_ids: posterIds },
     { headers: authHeadersFromOptionalToken(token) }
   );
