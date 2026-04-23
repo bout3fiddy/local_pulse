@@ -18,13 +18,20 @@ interface PricingEditorProps {
  * `amount` can be a string during typing and `free` may be absent) into
  * the canonical {@link Pricing} wire shape. Callers feed the result to
  * `updateDraft('pricing', …)` / `updateEventData({ pricing: … })`.
+ *
+ * A string `amount` is parsed to number; only invalid parses (NaN) fall
+ * back to `null`. `parseFloat("0")` is a legitimate $0 price and must
+ * round-trip as `0`, not `null`.
  */
 export function editorValueToPricing(value: PricingEditorValue): Pricing {
   const rawAmount = value.amount;
-  const amount =
-    typeof rawAmount === "string"
-      ? Number.parseFloat(rawAmount) || null
-      : rawAmount;
+  let amount: number | null | undefined;
+  if (typeof rawAmount === "string") {
+    const parsed = Number.parseFloat(rawAmount);
+    amount = Number.isNaN(parsed) ? null : parsed;
+  } else {
+    amount = rawAmount;
+  }
   return {
     free: value.free ?? false,
     amount,
