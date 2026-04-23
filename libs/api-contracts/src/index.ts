@@ -36,6 +36,7 @@ export * from "./events/patch";
 export * from "./events/batch";
 export * from "./events/field-registry";
 export * from "./events/status-flags";
+export * from "./events/entity-to-schema-org";
 
 // Embeds
 export * from "./embeds";

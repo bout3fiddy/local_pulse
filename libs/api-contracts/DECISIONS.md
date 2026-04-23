@@ -136,6 +136,29 @@ historical rows continue to deserialize.
 
 ---
 
+## DECISION — `is_rejected` is orthogonal to `DRAFT_STATUSES` [WP-11]
+
+**Context.** `EventSummarySchema` carries `is_rejected: boolean`,
+`rejection_reason`, `rejection_details`. `PosterStatusSchema` also carries
+`is_rejected`. `DRAFT_STATUSES` (`drafts/draft.ts`) lists
+`["uploading", "processing", "ready", "failed"]` — no `"rejected"` value.
+On its face this looks like enum drift: a status booleans imply but the
+enum doesn't.
+
+**Decision.** Keep both as-is. `DRAFT_STATUSES` is the **draft lifecycle**
+(pre-publish), set by `services/backend/src/services/drafts/*`.
+`is_rejected` is the **post-publish moderation** flag, derived in
+`services/backend/src/services/events/read-service.ts:385` from a safety
+check (`isSafe === null ? false : !isSafe`). They live on different rows
+and represent orthogonal axes; collapsing them would lose information.
+
+**Why.** A draft can succeed (status `ready` → published) and still be
+flagged as `is_rejected` later by moderation. A draft can also fail
+during processing (`status: failed`) without ever being rejected. Adding
+`"rejected"` to the draft enum would conflate the two clocks.
+
+---
+
 ## DRIFT #5 — `UserProfile.likes_count` optionality
 
 **Symptom.** Backend always emits `likes_count: int`. The frontend

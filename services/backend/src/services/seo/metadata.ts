@@ -9,7 +9,11 @@
  * before embedding it in a `<script>` tag.
  */
 
-import type { EventDetail } from "@localpulse/api-contracts";
+import {
+  entityTypeToSchemaOrgType,
+  SCHEMA_ORG_PERSON,
+  type EventDetail,
+} from "@localpulse/api-contracts";
 
 import { getSettings } from "../../config/env";
 import { parseIsoToDate } from "../../shared/time-utils";
@@ -115,8 +119,7 @@ function resolveImageDimensions(
 }
 
 function resolveTicketUrl(detail: EventDetail): string | null {
-  const poster = detail.poster as { ticketing_url?: unknown };
-  return firstNonempty(poster.ticketing_url, detail.event.event_page_url);
+  return firstNonempty(detail.poster.ticketing_url, detail.event.event_page_url);
 }
 
 function resolveVenueName(detail: EventDetail): string | null {
@@ -293,15 +296,34 @@ function buildEventJsonLd(
   const offers = buildOffers(detail, resolved.ticket_url);
   if (offers.length > 0) payload.offers = offers;
 
-  const performers = resolved.performers;
-  if (performers.length > 0) {
-    payload.performer = performers.map((name) => ({
-      "@type": "PerformingGroup",
-      name,
-    }));
-  }
+  const performerNodes = buildPerformerNodes(detail);
+  if (performerNodes.length > 0) payload.performer = performerNodes;
 
   return JSON.stringify(payload);
+}
+
+/**
+ * `entities[]` take precedence over the legacy flat `performers[]`. Bare
+ * performer strings carry no type signal, so they default to `Person`.
+ */
+function buildPerformerNodes(detail: EventDetail): Array<Record<string, unknown>> {
+  if (detail.entities.length > 0) {
+    return detail.entities.map((entity) => {
+      const node: Record<string, unknown> = {
+        "@type": entityTypeToSchemaOrgType(entity.entity_type),
+        name: entity.name,
+      };
+      const sameAs = (entity.links ?? [])
+        .map((link) => stripNonempty(link.url))
+        .filter((url): url is string => url !== null);
+      if (sameAs.length > 0) node.sameAs = sameAs;
+      return node;
+    });
+  }
+  return normalizeNonemptyStrings(detail.event.performers).map((name) => ({
+    "@type": SCHEMA_ORG_PERSON,
+    name,
+  }));
 }
 
 // ---------------------------------------------------------------------------
