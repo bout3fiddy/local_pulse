@@ -214,20 +214,30 @@ function auditCoreFields(data: EventDraftData): AuditFinding[] {
     );
   }
 
-  const now = new Date();
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const hasCurrentOrFutureDate = data.event_datetime_ranges.some((range) => {
-    const start = new Date(range.start);
-    return start >= todayStart;
-  });
-  if (!hasCurrentOrFutureDate) {
+  if (data.event_datetime_ranges.length === 0) {
     findings.push(
       finding(
         "event_datetime_ranges",
-        "All datetime ranges are in the past.",
-        "Set at least one event_datetime_ranges[].start to a current or future date.",
+        "No datetime ranges — event has no date.",
+        "Add at least one `event_datetime_ranges[]` entry with a `{start, stop?}` pair.",
       ),
     );
+  } else {
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const hasCurrentOrFutureDate = data.event_datetime_ranges.some((range) => {
+      const start = new Date(range.start);
+      return start >= todayStart;
+    });
+    if (!hasCurrentOrFutureDate) {
+      findings.push(
+        finding(
+          "event_datetime_ranges",
+          "All datetime ranges are in the past.",
+          "Set at least one event_datetime_ranges[].start to a current or future date.",
+        ),
+      );
+    }
   }
 
   return findings;

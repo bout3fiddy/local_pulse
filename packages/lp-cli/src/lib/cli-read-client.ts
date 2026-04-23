@@ -12,7 +12,11 @@ import type {
   EditableResult,
   SearchEventsResult,
 } from "./cli-read-types";
-import type { Draft } from "@localpulse/api-contracts";
+import {
+  CliInfoSchema,
+  CliSearchResponseSchema,
+  type Draft,
+} from "@localpulse/api-contracts";
 
 export async function fetchCliInfo(apiUrl: string): Promise<CliInfoResult> {
   const payload = await getJson(apiUrl, "/api/cli/info", "CLI info failed");
@@ -76,15 +80,11 @@ async function getJson(
 }
 
 function parseCliInfoResult(payload: ApiResponseBody): CliInfoResult {
-  const result = payload as Partial<CliInfoResult>;
-  if (
-    typeof result.version !== "string" ||
-    result.mode !== "read_write" ||
-    result.surface !== "rest"
-  ) {
-    throw new Error("Invalid API response: expected CLI info payload.");
+  const parsed = CliInfoSchema.safeParse(payload);
+  if (!parsed.success) {
+    throw new Error(`Invalid API response: expected CLI info payload (${formatZodFailure(parsed.error.issues)}).`);
   }
-  return result as CliInfoResult;
+  return parsed.data;
 }
 
 export async function fetchDrafts(
@@ -229,13 +229,16 @@ async function authedJson(
 }
 
 function parseSearchEventsResult(payload: ApiResponseBody): SearchEventsResult {
-  const result = payload as Partial<SearchEventsResult>;
-  if (
-    !Array.isArray(result.results) ||
-    typeof result.cursor !== "number" ||
-    (typeof result.next_cursor !== "number" && result.next_cursor !== null)
-  ) {
-    throw new Error("Invalid API response: expected CLI search payload.");
+  const parsed = CliSearchResponseSchema.safeParse(payload);
+  if (!parsed.success) {
+    throw new Error(`Invalid API response: expected CLI search payload (${formatZodFailure(parsed.error.issues)}).`);
   }
-  return result as SearchEventsResult;
+  return parsed.data;
+}
+
+function formatZodFailure(issues: readonly { path: (string | number)[]; message: string }[]): string {
+  const first = issues[0];
+  if (!first) return "unknown validation failure";
+  const path = first.path.length > 0 ? first.path.join(".") : "<root>";
+  return `${path}: ${first.message}`;
 }

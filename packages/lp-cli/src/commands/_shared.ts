@@ -36,8 +36,9 @@ export type CreateAndUploadResult = {
   findings: AuditFinding[];
   /** Findings the caller explicitly dismissed with a scoped flag. Never
    * "skipped" (we always ran the audit); just "reviewed and overridden
-   * by the caller with a reason". The reason string goes to the backend
-   * for audit-log insertion (Fix 8). */
+   * by the caller with a reason". The reason is surfaced on stderr so
+   * a human operator can see what was waived — there is no backend
+   * audit-log write. */
   dismissedFindings: DismissedFinding[];
 };
 
@@ -137,7 +138,7 @@ function reportFindings(
     const lines = dismissed
       .map((d) => `  [dismissed:${d.rule}] ${d.finding.field}: ${d.finding.message} — reason: ${d.reason}`)
       .join("\n");
-    process.stderr.write(`Audit findings dismissed (recorded):\n${lines}\n`);
+    process.stderr.write(`Audit findings dismissed:\n${lines}\n`);
   }
 
   if (findings.length === 0) return "continue";

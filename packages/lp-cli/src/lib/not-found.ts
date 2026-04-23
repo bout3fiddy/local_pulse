@@ -54,3 +54,41 @@ function formatHumanDraftNotFoundBlock(draftId: string): string {
     "",
   ].join("\n");
 }
+
+// -- Event (published) not-found --------------------------------------------
+
+const EVENT_NOT_FOUND_REMEDY =
+  "Confirm the poster UUID with `localpulse search <query> --json` or with the user. Do not substitute a different event — the user asked for this specific UUID.";
+
+export function reportEventNotFound(
+  posterId: string,
+  options: ReportDraftNotFoundOptions,
+): void {
+  const envelope: ErrorEnvelope = {
+    ok: false,
+    kind: "not_found",
+    message: `Local Pulse: event ${posterId} does not exist.`,
+    poster_id: posterId,
+    remedy: EVENT_NOT_FOUND_REMEDY,
+    exit_code: EXIT.not_found,
+  };
+  emitError(envelope, {
+    jsonOutput: options.jsonOutput,
+    humanText: formatHumanEventNotFoundBlock(posterId),
+    stdout: options.stdout,
+    stderr: options.stderr,
+  });
+}
+
+function formatHumanEventNotFoundBlock(posterId: string): string {
+  return [
+    "",
+    `Local Pulse: event ${posterId} does not exist.`,
+    "",
+    "Confirm the poster UUID with `localpulse search <query> --json`",
+    "or ask the user. Do not substitute a different event.",
+    "",
+    `Exit code ${EXIT.not_found}.`,
+    "",
+  ].join("\n");
+}

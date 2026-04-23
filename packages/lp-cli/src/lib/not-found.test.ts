@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { reportDraftNotFound } from "./not-found";
+import { reportDraftNotFound, reportEventNotFound } from "./not-found";
 import { StreamCollector } from "./test-fixtures";
 
 const DRAFT_ID = "057d6e69-62bb-4c76-a137-41147bb83d26";
@@ -54,6 +54,45 @@ describe("reportDraftNotFound", () => {
     });
     expect(typeof frame.remedy).toBe("string");
     expect(frame.remedy.toLowerCase()).toContain("do not substitute");
+    expect(process.exitCode).toBe(6);
+  });
+});
+
+describe("reportEventNotFound", () => {
+  const POSTER_ID = "e3dfe1c2-0000-4000-8000-000000000001";
+
+  test("json mode: envelope carries kind=not_found, poster_id, exit 6", () => {
+    const stderr = new StreamCollector();
+    const stdout = new StreamCollector();
+    reportEventNotFound(POSTER_ID, {
+      jsonOutput: true,
+      stderr: stderr.asStream(),
+      stdout: stdout.asStream(),
+    });
+
+    expect(stderr.text()).toBe("");
+    const frame = JSON.parse(stdout.text().trim());
+    expect(frame).toMatchObject({
+      ok: false,
+      kind: "not_found",
+      poster_id: POSTER_ID,
+      exit_code: 6,
+    });
+    expect(process.exitCode).toBe(6);
+  });
+
+  test("human mode: stderr names the event, sets exit 6", () => {
+    const stderr = new StreamCollector();
+    const stdout = new StreamCollector();
+    reportEventNotFound(POSTER_ID, {
+      jsonOutput: false,
+      stderr: stderr.asStream(),
+      stdout: stdout.asStream(),
+    });
+
+    expect(stdout.text()).toBe("");
+    expect(stderr.text()).toContain(POSTER_ID);
+    expect(stderr.text()).toContain("Exit code 6");
     expect(process.exitCode).toBe(6);
   });
 });
