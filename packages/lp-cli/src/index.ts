@@ -4,6 +4,7 @@ import { stdout } from "node:process";
 import { hasOption, parseArgv } from "./lib/argv";
 import { resolveEnvContext } from "./lib/config";
 import { classifyError, emitError } from "./lib/emit";
+import { setJsonOutput } from "./lib/output-mode";
 import { rootHelp } from "./help";
 import { runAuth } from "./commands/auth";
 import { runConfig } from "./commands/config";
@@ -30,6 +31,11 @@ async function main(argv: string[]): Promise<void> {
 
   const [command, ...rest] = argv;
   const parsed = parseArgv(rest);
+  // Propagate the `--json` flag to module-level helpers that run before
+  // a specific command handler is reached (config / credentials /
+  // pending-device loaders) so their stderr warnings emit as structured
+  // JSONL when the caller asked for JSON.
+  setJsonOutput(hasOption(parsed, "json"));
 
   try {
     if (command === "config") {

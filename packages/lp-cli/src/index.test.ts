@@ -509,6 +509,11 @@ describe("localpulse", () => {
       exit_code: 1,
     });
     expect(env.message).toContain("Unknown command: bogus");
+    // 0.10.0: usage_error envelopes now carry a remedy pointing at
+    // `--help` — agents branching on `kind === "usage_error"` see the
+    // recovery path instead of having to scrape message text.
+    expect(typeof env.remedy).toBe("string");
+    expect(env.remedy).toContain("--help");
   });
 
   it("requires a query for search", () => {

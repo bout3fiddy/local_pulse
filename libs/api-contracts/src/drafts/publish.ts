@@ -23,6 +23,7 @@ export const PublishDuplicateErrorSchema = z.object({
     code: z.literal("duplicate"),
     details: z.object({
       poster_id: z.string(),
+      event_url: z.string().optional(),
     }),
   }),
 });

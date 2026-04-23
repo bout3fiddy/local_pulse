@@ -152,7 +152,9 @@ async function runDraftsList(parsed: ReturnType<typeof parseArgv>, env: Resolved
   const counts = countByStatus(drafts);
 
   if (jsonOutput) {
-    stdout.write(`${JSON.stringify({ total: drafts.length, counts, drafts }, null, 2)}\n`);
+    stdout.write(
+      `${JSON.stringify({ ok: true, total: drafts.length, counts, drafts }, null, 2)}\n`,
+    );
     return;
   }
 
@@ -190,11 +192,13 @@ async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env: Resolv
   if (jsonOutput) {
     stdout.write(
       `${JSON.stringify({
+        ok: true,
         draft_id: result.draftId,
         status: "ready",
         edit_url: `${baseUrl}/publish/edit/${result.draftId}`,
         audit: buildAuditSummary({ findings: result.findings, dismissals: result.dismissedFindings }),
         summary,
+        check_warnings: result.checkWarnings,
       })}\n`,
     );
   } else {
@@ -363,7 +367,9 @@ async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: Resolv
   }
 
   if (jsonOutput) {
-    stdout.write(`${JSON.stringify({ deleted: draftId, api_url: apiUrl })}\n`);
+    stdout.write(
+      `${JSON.stringify({ ok: true, deleted: draftId, api_url: apiUrl })}\n`,
+    );
   } else {
     stdout.write(`Deleted draft ${draftId}.\n`);
   }
@@ -424,7 +430,9 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
     if (!setValues || setValues.length === 0) {
       const draft = await fetchDraft(apiUrl, token, draftId);
       if (jsonOutput) {
-        stdout.write(`${JSON.stringify(draft, null, 2)}\n`);
+        stdout.write(
+          `${JSON.stringify({ ok: true, draft }, null, 2)}\n`,
+        );
         return;
       }
       printEditableDraft(draft);
@@ -458,6 +466,7 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
     const baseUrl = toFrontendBaseUrl(apiUrl);
     if (jsonOutput) {
       const out: Record<string, unknown> = {
+        ok: true,
         draft_id: patched.id,
         draft: patched,
         edit_url: `${baseUrl}/publish/edit/${patched.id}`,

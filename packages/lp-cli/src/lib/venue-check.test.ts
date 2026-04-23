@@ -25,16 +25,16 @@ afterEach(() => {
 });
 
 describe("checkVenueWithPlaces", () => {
-  it("returns no findings when the top Places hit matches the venue_name", async () => {
+  it("returns no findings or warnings when the top Places hit matches the venue_name", async () => {
     mockSuggestions([{ name: "TivoliVredenburg" }]);
-    const findings = await checkVenueWithPlaces("TivoliVredenburg", "Utrecht", "http://localhost:8000", "t");
-    expect(findings).toEqual([]);
+    const result = await checkVenueWithPlaces("TivoliVredenburg", "Utrecht", "http://localhost:8000", "t");
+    expect(result).toEqual({ findings: [], warnings: [] });
   });
 
-  it("returns no findings when venue_name is a whole-word of top hit", async () => {
+  it("returns no findings or warnings when venue_name is a whole-word of top hit", async () => {
     mockSuggestions([{ name: "The Paradiso Main Hall" }]);
-    const findings = await checkVenueWithPlaces("Paradiso", "Amsterdam", "http://localhost:8000", "t");
-    expect(findings).toEqual([]);
+    const result = await checkVenueWithPlaces("Paradiso", "Amsterdam", "http://localhost:8000", "t");
+    expect(result).toEqual({ findings: [], warnings: [] });
   });
 
   it("matches diacritics to their ASCII equivalents (Café ↔ Cafe)", async () => {
@@ -43,8 +43,8 @@ describe("checkVenueWithPlaces", () => {
     // and emitted a spurious mismatch. NFKD + combining-mark strip folds
     // diacritics into plain letters and keeps the match.
     mockSuggestions([{ name: "Cafe Central" }]);
-    const findings = await checkVenueWithPlaces("Café Central", "Vienna", "http://localhost:8000", "t");
-    expect(findings).toEqual([]);
+    const result = await checkVenueWithPlaces("Café Central", "Vienna", "http://localhost:8000", "t");
+    expect(result).toEqual({ findings: [], warnings: [] });
   });
 
   it("flags mismatch when a short venue name is merely a letter substring of a Places word", async () => {
@@ -53,46 +53,55 @@ describe("checkVenueWithPlaces", () => {
     // (e.g. "Barcelona Hotel"). Word-level match requires the tokens to
     // line up as standalone words.
     mockSuggestions([{ name: "Barcelona Hotel" }]);
-    const findings = await checkVenueWithPlaces("Bar", "Utrecht", "http://localhost:8000", "t");
-    expect(findings).toHaveLength(1);
-    expect(findings[0]!.field).toBe("venue_name");
+    const result = await checkVenueWithPlaces("Bar", "Utrecht", "http://localhost:8000", "t");
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]!.field).toBe("venue_name");
+    expect(result.warnings).toEqual([]);
   });
 
   it("flags a mismatch when Places returns a different canonical name", async () => {
     mockSuggestions([{ name: "TivoliVredenburg" }]);
-    const findings = await checkVenueWithPlaces("Club Nine", "Utrecht", "http://localhost:8000", "t");
-    expect(findings).toHaveLength(1);
-    expect(findings[0]!.field).toBe("venue_name");
-    expect(findings[0]!.message).toContain("TivoliVredenburg");
-    expect(findings[0]!.message).toContain("Club Nine");
-    expect(findings[0]!.action).toContain("room inside");
-    expect(findings[0]!.action).toContain("drafts guide --section venue");
+    const result = await checkVenueWithPlaces("Club Nine", "Utrecht", "http://localhost:8000", "t");
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]!.field).toBe("venue_name");
+    expect(result.findings[0]!.message).toContain("TivoliVredenburg");
+    expect(result.findings[0]!.message).toContain("Club Nine");
+    expect(result.findings[0]!.action).toContain("room inside");
+    expect(result.findings[0]!.action).toContain("drafts guide --section venue");
+    expect(result.warnings).toEqual([]);
   });
 
   it("flags absence when Places returns zero suggestions", async () => {
     mockSuggestions([]);
-    const findings = await checkVenueWithPlaces("NonexistentVenue", "Utrecht", "http://localhost:8000", "t");
-    expect(findings).toHaveLength(1);
-    expect(findings[0]!.field).toBe("venue_name");
-    expect(findings[0]!.message).toContain("no venue matching");
-    expect(findings[0]!.action).toContain("drafts guide --section venue");
+    const result = await checkVenueWithPlaces("NonexistentVenue", "Utrecht", "http://localhost:8000", "t");
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]!.field).toBe("venue_name");
+    expect(result.findings[0]!.message).toContain("no venue matching");
+    expect(result.findings[0]!.action).toContain("drafts guide --section venue");
+    expect(result.warnings).toEqual([]);
   });
 
-  it("silently returns [] on network error", async () => {
+  it("surfaces a warning (not a finding) on network error", async () => {
     mockNetworkError();
-    const findings = await checkVenueWithPlaces("Anywhere", "Somewhere", "http://localhost:8000", "t");
-    expect(findings).toEqual([]);
+    const result = await checkVenueWithPlaces("Anywhere", "Somewhere", "http://localhost:8000", "t");
+    expect(result.findings).toEqual([]);
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]!.field).toBe("venue_name");
+    expect(result.warnings[0]!.message).toContain("couldn't reach");
+    expect(result.warnings[0]!.action).toContain("network down");
   });
 
-  it("silently returns [] on HTTP error", async () => {
+  it("surfaces a warning (not a finding) on HTTP error", async () => {
     mockHttpError(500);
-    const findings = await checkVenueWithPlaces("Anywhere", "Somewhere", "http://localhost:8000", "t");
-    expect(findings).toEqual([]);
+    const result = await checkVenueWithPlaces("Anywhere", "Somewhere", "http://localhost:8000", "t");
+    expect(result.findings).toEqual([]);
+    expect(result.warnings).toHaveLength(1);
+    expect(result.warnings[0]!.action).toContain("HTTP 500");
   });
 
-  it("returns [] when venue_name is empty", async () => {
+  it("returns no findings or warnings when venue_name is empty", async () => {
     mockSuggestions([{ name: "Something" }]);
-    const findings = await checkVenueWithPlaces("   ", "Utrecht", "http://localhost:8000", "t");
-    expect(findings).toEqual([]);
+    const result = await checkVenueWithPlaces("   ", "Utrecht", "http://localhost:8000", "t");
+    expect(result).toEqual({ findings: [], warnings: [] });
   });
 });

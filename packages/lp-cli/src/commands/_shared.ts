@@ -3,7 +3,7 @@ import { stdout } from "node:process";
 
 import { EXIT } from "../docs/flags";
 import { hasOption, readStringOption, type parseArgv } from "../lib/argv";
-import { emitError, emitSchemaInvalid } from "../lib/emit";
+import { emitError, emitProgress, emitSchemaInvalid } from "../lib/emit";
 import { ensureAuthenticatedToken } from "../lib/ensure-auth";
 import {
   auditEmbedUrlLiveness,
@@ -40,6 +40,11 @@ export type CreateAndUploadResult = {
    * a human operator can see what was waived — there is no backend
    * audit-log write. */
   dismissedFindings: DismissedFinding[];
+  /** Non-blocking network-probe warnings (embed liveness couldn't
+   * complete, venue-check unreachable). Threaded out so `publish --json`
+   * can surface them as `check_warnings[]` instead of silently dropping
+   * them when stderr isn't being read. */
+  checkWarnings: AuditFinding[];
 };
 
 export interface DismissedFinding {
@@ -132,9 +137,10 @@ function reportFindings(
   dismissed: DismissedFinding[],
   opts: { jsonOutput: boolean; blocks: boolean },
 ): "continue" | "block" {
-  // Surface the dismissals on stderr so a human operator sees what was
-  // waived — silently-overridden audits are the `--force` antipattern.
-  if (dismissed.length > 0) {
+  // Surface the dismissals on stderr for humans — in `--json` mode the
+  // receipts already ride on `audit.dismissals[]` in stdout JSON, so
+  // duplicating them to stderr is noise for agent orchestrators.
+  if (dismissed.length > 0 && !opts.jsonOutput) {
     const lines = dismissed
       .map((d) => `  [dismissed:${d.rule}] ${d.finding.field}: ${d.finding.message} — reason: ${d.reason}`)
       .join("\n");
@@ -264,6 +270,7 @@ export async function runCreateAndUpload(
       return null;
     }
     const summary = {
+      ok: true as const,
       dry_run: true as const,
       valid: true,
       event_json: eventJsonPath,
@@ -289,25 +296,39 @@ export async function runCreateAndUpload(
   const token = await ensureAuthenticatedToken(env, parsed);
 
   const audit = auditEventDraftData(eventData);
-  const venueFindings = await checkVenueWithPlaces(
-    eventData.venue_name,
-    eventData.venue_city,
-    apiUrl,
-    token,
-  );
-  // Liveness check is network-bound and only meaningful before a commit;
-  // run it on the publish path (auditBlocks=true) but skip for `drafts
-  // create` where the user is iterating and may not have final URLs yet.
-  // `findings` = real not_found results (should block); `warnings` =
-  // transient network failures (DNS/timeout) that we surface but never
-  // let block a valid publish.
-  const liveness = opts.auditBlocks
-    ? await auditEmbedUrlLiveness(eventData)
-    : { findings: [] as AuditFinding[], warnings: [] as AuditFinding[] };
-  const allFindings = [...audit.findings, ...venueFindings, ...liveness.findings];
-  if (liveness.warnings.length > 0 && !jsonOutput) {
-    process.stderr.write("Link check warnings (non-blocking):\n");
-    process.stderr.write(formatAuditFindings(liveness.warnings));
+  // Venue check (Places API) and embed URL liveness (oEmbed probes)
+  // are independent network-bound checks; run them concurrently so the
+  // publish hot path pays the slower of the two, not their sum.
+  // Liveness check is only meaningful before a commit, so we skip it
+  // for `drafts create` where the user is iterating. `findings` = real
+  // not_found results (should block); `warnings` = transient network
+  // failures (DNS/timeout) that we surface but never block on.
+  const [venueCheck, liveness] = await Promise.all([
+    checkVenueWithPlaces(
+      eventData.venue_name,
+      eventData.venue_city,
+      apiUrl,
+      token,
+    ),
+    opts.auditBlocks
+      ? auditEmbedUrlLiveness(eventData)
+      : Promise.resolve({
+          findings: [] as AuditFinding[],
+          warnings: [] as AuditFinding[],
+        }),
+  ]);
+  const allFindings = [
+    ...audit.findings,
+    ...venueCheck.findings,
+    ...liveness.findings,
+  ];
+  const checkWarnings: AuditFinding[] = [
+    ...venueCheck.warnings,
+    ...liveness.warnings,
+  ];
+  if (checkWarnings.length > 0 && !jsonOutput) {
+    process.stderr.write("Check warnings (non-blocking):\n");
+    process.stderr.write(formatAuditFindings(checkWarnings));
   }
   const { blocking, dismissed } = partitionDismissible(allFindings, dismissals);
   if (reportFindings(blocking, dismissed, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
@@ -322,12 +343,18 @@ export async function runCreateAndUpload(
   // the media upload so we don't re-read a multi-MB video off disk.
   const primary = await readFileAndHash(primaryMedia);
 
-  process.stderr.write("Creating draft...\n");
+  const progress = (
+    event: string,
+    data: Record<string, unknown>,
+    humanText: string,
+  ): void => emitProgress(event, data, { jsonOutput, humanText });
+
+  progress("draft_creating", {}, "Creating draft...\n");
   const draft = await createEventDraft(apiUrl, token, { primaryPosterSha256: primary.sha256Hex });
   if (draft.collision === "existing") {
-    process.stderr.write(`Continuing existing draft: ${draft.id}\n`);
+    progress("draft_reused", { draft_id: draft.id }, `Continuing existing draft: ${draft.id}\n`);
   } else {
-    process.stderr.write(`Draft created: ${draft.id}\n`);
+    progress("draft_created", { draft_id: draft.id }, `Draft created: ${draft.id}\n`);
   }
 
   // On collision the existing draft *usually* already has its primary
@@ -346,13 +373,21 @@ export async function runCreateAndUpload(
       if (existing.primary_media_url) {
         primaryAlreadyUploaded = true;
       } else {
-        process.stderr.write("Existing draft has no primary media; re-uploading.\n");
+        progress(
+          "draft_primary_missing",
+          { draft_id: draft.id },
+          "Existing draft has no primary media; re-uploading.\n",
+        );
       }
     } catch (err) {
       // Couldn't read back the draft — err on the side of re-uploading
       // the primary rather than publishing into a missing-media failure.
       const detail = err instanceof Error ? err.message : String(err);
-      process.stderr.write(`Could not verify existing draft media (${detail}); re-uploading.\n`);
+      progress(
+        "draft_verify_failed",
+        { draft_id: draft.id, error: detail },
+        `Could not verify existing draft media (${detail}); re-uploading.\n`,
+      );
     }
   }
 
@@ -368,7 +403,11 @@ export async function runCreateAndUpload(
       uploads.push({ path: extra, isPrimary: false });
     }
     for (const [index, upload] of uploads.entries()) {
-      process.stderr.write(`Uploading media ${index + 1}/${uploads.length}: ${upload.path}\n`);
+      progress(
+        "media_uploading",
+        { index: index + 1, total: uploads.length, path: upload.path },
+        `Uploading media ${index + 1}/${uploads.length}: ${upload.path}\n`,
+      );
       await uploadDraftMedia(apiUrl, token, draft.id, upload.path, {
         mediaType: detectMediaType(upload.path),
         sortOrder: index,
@@ -377,7 +416,7 @@ export async function runCreateAndUpload(
       });
     }
 
-    process.stderr.write("Saving event data...\n");
+    progress("event_data_saving", { draft_id: draft.id }, "Saving event data...\n");
     await patchDraftEventData(apiUrl, token, draft.id, eventData,
       opts.draftStatus ? { status: opts.draftStatus } : undefined);
   } catch (err) {
@@ -385,20 +424,38 @@ export async function runCreateAndUpload(
     // existing draft the user already owned — deleting it on a
     // transient patch/upload failure would destroy in-progress work.
     if (!collided) {
-      process.stderr.write(`Upload failed, cleaning up draft ${draft.id}...\n`);
+      progress(
+        "draft_cleanup_starting",
+        { draft_id: draft.id },
+        `Upload failed, cleaning up draft ${draft.id}...\n`,
+      );
       try {
         await deleteDraft(apiUrl, token, draft.id);
-        process.stderr.write("Draft cleaned up.\n");
+        progress("draft_cleanup_done", { draft_id: draft.id }, "Draft cleaned up.\n");
       } catch {
-        process.stderr.write("Warning: failed to clean up draft. It may remain in 'uploading' state.\n");
+        progress(
+          "draft_cleanup_failed",
+          { draft_id: draft.id },
+          "Warning: failed to clean up draft. It may remain in 'uploading' state.\n",
+        );
       }
     } else {
-      process.stderr.write(
+      progress(
+        "collision_upload_failed",
+        { draft_id: draft.id },
         `Upload failed on existing draft ${draft.id}; leaving it in place (collision-reuse path). Retry to continue.\n`,
       );
     }
     throw err;
   }
 
-  return { draftId: draft.id, eventData, apiUrl, token, findings, dismissedFindings: dismissed };
+  return {
+    draftId: draft.id,
+    eventData,
+    apiUrl,
+    token,
+    findings,
+    dismissedFindings: dismissed,
+    checkWarnings,
+  };
 }

@@ -17,7 +17,9 @@ export async function runConfig(parsed: ReturnType<typeof parseArgv>): Promise<v
     const config = await loadConfig();
     const env = await resolveEnvContext(config);
     if (jsonOutput) {
-      stdout.write(`${JSON.stringify({ config, resolved: { api_url: env.api_url, auth_optional: env.auth_optional } })}\n`);
+      stdout.write(
+        `${JSON.stringify({ ok: true, config, resolved: { api_url: env.api_url, auth_optional: env.auth_optional } })}\n`,
+      );
     } else {
       stdout.write(`API URL: ${env.api_url}\n`);
       if (env.auth_optional) {
@@ -38,7 +40,9 @@ export async function runConfig(parsed: ReturnType<typeof parseArgv>): Promise<v
     config.api_url = value.trim();
     const path = await saveConfig(config);
     if (jsonOutput) {
-      stdout.write(`${JSON.stringify({ api_url: config.api_url, config_path: path })}\n`);
+      stdout.write(
+        `${JSON.stringify({ ok: true, api_url: config.api_url, config_path: path })}\n`,
+      );
     } else {
       stdout.write(`API URL set to ${config.api_url}\n`);
       stdout.write(`Config saved to ${path}\n`);
@@ -49,7 +53,7 @@ export async function runConfig(parsed: ReturnType<typeof parseArgv>): Promise<v
   if (subcommand === "reset") {
     const deleted = await deleteConfig();
     if (jsonOutput) {
-      stdout.write(`${JSON.stringify({ reset: deleted })}\n`);
+      stdout.write(`${JSON.stringify({ ok: true, reset: deleted })}\n`);
     } else if (deleted) {
       stdout.write("Config reset to defaults.\n");
     } else {

@@ -151,7 +151,7 @@ function describePydanticError(
   }
 }
 
-function formatLoc(loc: unknown): string {
+export function formatLoc(loc: unknown): string {
   if (!Array.isArray(loc) || loc.length === 0) return "(root)";
   let out = "";
   for (const segment of loc) {

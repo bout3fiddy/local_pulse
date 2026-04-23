@@ -119,6 +119,10 @@ interface StubState {
   posterId: string;
   /** Exception to throw after N executed statements (0-indexed) — for rollback tests. */
   failAfterNStatements?: number;
+  /** search_blob row returned by `SELECT search_blob FROM posters WHERE poster_id = $1`
+   *  on the duplicate-resolve branch. Leave undefined to simulate a
+   *  missing poster row (the 409 envelope then omits `event_url`). */
+  existingPosterSearchBlob?: Record<string, unknown> | null;
 }
 
 function makeSqlStub(state: StubState): { sql: PublishDeps["sql"]; log: ExecLog } {
@@ -153,6 +157,23 @@ function makeSqlStub(state: StubState): { sql: PublishDeps["sql"]; log: ExecLog 
     if (match(text, "FROM events e") && match(text, "JOIN posters p")) {
       // CANDIDATE_QUERY_SQL
       return [...state.dedupeRows];
+    }
+    if (
+      match(text, "search_blob->>'title'") &&
+      match(text, "FROM posters")
+    ) {
+      // `resolveExistingEventUrl` projects the four slug fields so the
+      // 409 envelope can include the existing event's canonical URL.
+      if (state.existingPosterSearchBlob === undefined) return [];
+      const blob = state.existingPosterSearchBlob ?? {};
+      return [
+        {
+          title: blob.title ?? null,
+          venue_city: blob.venue_city ?? null,
+          venue_address: blob.venue_address ?? null,
+          venue_name: blob.venue_name ?? null,
+        },
+      ];
     }
     if (match(text, "INSERT INTO posters")) {
       return [{ poster_id: state.posterId }];
@@ -507,7 +528,7 @@ describe("publishDraft (integration stub)", () => {
     );
   });
 
-  test("duplicate publish throws PublishDuplicateError with poster_id", async () => {
+  test("duplicate publish throws PublishDuplicateError with poster_id + event_url", async () => {
     const { sql, log } = makeSqlStub({
       draftRow: {
         id: "draft-1",
@@ -541,6 +562,11 @@ describe("publishDraft (integration stub)", () => {
         },
       ],
       posterId: "never-used",
+      existingPosterSearchBlob: {
+        title: "My Test Event",
+        venue_city: "Amsterdam",
+        venue_name: "The Venue",
+      },
     });
     const { client, log: storageLog } = fakeStorage();
 
@@ -558,6 +584,14 @@ describe("publishDraft (integration stub)", () => {
     const dup = caught as PublishDuplicateError;
     expect(dup.posterId).toBe("existing-poster-123");
     expect(dup.details.poster_id).toBe("existing-poster-123");
+    // Canonical event URL of the pre-existing match surfaces on the
+    // error so the 409 envelope can point callers at the live page.
+    expect(dup.eventUrl).toBe(
+      "/events/amsterdam/e/my-test-event--existing-poster-123/",
+    );
+    expect(dup.details.event_url).toBe(
+      "/events/amsterdam/e/my-test-event--existing-poster-123/",
+    );
 
     // No writes fired: no INSERT INTO posters etc.
     const texts = log.statements.map((s) => s.text);
@@ -566,6 +600,60 @@ describe("publishDraft (integration stub)", () => {
 
     // No copies happened (dedupe fired before media promotion).
     expect(storageLog.copies).toEqual([]);
+  });
+
+  test("duplicate publish omits event_url when existing poster row is missing", async () => {
+    const { sql } = makeSqlStub({
+      draftRow: {
+        id: "draft-1",
+        user_email: "u@x.com",
+        event_data: SAMPLE_EVENT_DATA,
+      },
+      mediaRows: [
+        {
+          id: 1,
+          draft_id: "draft-1",
+          media_type: "image",
+          storage_path: "drafts/u@x.com/a.jpg",
+          preview_path: null,
+          sort_order: 0,
+          is_primary: true,
+          width: null,
+          height: null,
+          duration_seconds: null,
+        },
+      ],
+      dedupeRows: [
+        {
+          poster_id: "orphan-poster-321",
+          title_similarity: 1,
+          venue_similarity: 1,
+          city_similarity: 1,
+          location_similarity: 1,
+          url_exact_match: 1,
+          datetime_distance_hours: 0,
+        },
+      ],
+      posterId: "never-used",
+      // existingPosterSearchBlob left undefined → stub returns []
+    });
+    const { client } = fakeStorage();
+
+    let caught: unknown = null;
+    try {
+      await publishDraft(
+        { sql, storage: client, options: DEFAULT_OPTIONS },
+        { draftId: "draft-1", userEmail: "u@x.com" },
+      );
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(PublishDuplicateError);
+    const dup = caught as PublishDuplicateError;
+    expect(dup.posterId).toBe("orphan-poster-321");
+    expect(dup.eventUrl).toBeNull();
+    expect(dup.details.event_url).toBeUndefined();
   });
 
   test("failure after media copy triggers destination-bucket rollback", async () => {
@@ -635,7 +723,7 @@ describe("publishDraft (integration stub)", () => {
 // ---------------------------------------------------------------------------
 
 describe("POST /api/drafts/:draftId/publish — 409 duplicate envelope", () => {
-  test("returns { detail: { code: 'duplicate', details: { poster_id } } }", async () => {
+  test("returns { detail: { code: 'duplicate', details: { poster_id, event_url } } }", async () => {
     // We bypass the pool by injecting storage only; the route pulls
     // `sql = getPool()` internally, which tries to build a real pool.
     // To avoid that we stand up a thin app that re-exports a variant of
@@ -672,6 +760,11 @@ describe("POST /api/drafts/:draftId/publish — 409 duplicate envelope", () => {
         },
       ],
       posterId: "never",
+      existingPosterSearchBlob: {
+        title: "My Test Event",
+        venue_city: "Amsterdam",
+        venue_name: "The Venue",
+      },
     });
     const { client } = fakeStorage();
 
@@ -698,7 +791,15 @@ describe("POST /api/drafts/:draftId/publish — 409 duplicate envelope", () => {
       } catch (err) {
         if (err instanceof PublishDuplicateError) {
           return c.json(
-            { detail: { code: "duplicate", details: { poster_id: err.posterId } } },
+            {
+              detail: {
+                code: "duplicate",
+                details: {
+                  poster_id: err.posterId,
+                  ...(err.eventUrl ? { event_url: err.eventUrl } : {}),
+                },
+              },
+            },
             409,
           );
         }
@@ -714,7 +815,10 @@ describe("POST /api/drafts/:draftId/publish — 409 duplicate envelope", () => {
     expect(body).toEqual({
       detail: {
         code: "duplicate",
-        details: { poster_id: "existing-poster-xyz" },
+        details: {
+          poster_id: "existing-poster-xyz",
+          event_url: "/events/amsterdam/e/my-test-event--existing-poster-xyz/",
+        },
       },
     });
   });

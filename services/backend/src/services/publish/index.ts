@@ -59,7 +59,7 @@ import {
   buildPublishSearchBlob,
   writePosterSearchBlob,
 } from "./search-blob";
-import { buildEventUrl } from "./slug";
+import { buildEventUrl, resolveExistingEventUrl } from "./slug";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -290,9 +290,18 @@ export async function publishDraft(
         const candidate = buildDedupeCandidate(data, draft.user_email, userUrls);
         const duplicate = await findDuplicate(conn, candidate, options.dedupe);
         if (duplicate !== null) {
+          // Fetch the existing event's URL on the same connection so the
+          // 409 envelope can point callers at the live page without a
+          // second round-trip. Null propagates to the envelope (field
+          // omitted) rather than fabricating a malformed path.
+          const eventUrl = await resolveExistingEventUrl(
+            conn,
+            duplicate.poster_id,
+          );
           throw new PublishDuplicateError({
             posterId: duplicate.poster_id,
             similarity: duplicate.similarity,
+            eventUrl,
           });
         }
 

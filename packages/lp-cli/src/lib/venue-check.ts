@@ -1,55 +1,91 @@
 /**
- * Silent on network failure or missing auth — an infra outage must not
- * block draft creation or publish. `drafts lint` never calls this path.
+ * Infra outage must not block draft creation or publish, but silently
+ * pretending the check passed loses signal. `checkVenueWithPlaces`
+ * returns `{findings, warnings}` — findings block/warn per the caller's
+ * audit policy, warnings surface in `check_warnings[]` on the JSON
+ * output so agents see that the probe didn't complete.
+ *
+ * `drafts lint` never calls this path (no network); only publish and
+ * drafts create invoke it.
  */
 import { buildApiUrl } from "./api-url";
-import { finding, type AuditFinding } from "./event-draft-audit";
+import {
+  finding,
+  type AuditFinding,
+  type LivenessAuditResult,
+} from "./event-draft-audit";
 
 const TIMEOUT_MS = 5000;
 const GUIDE_REF = "`localpulse drafts guide --section venue`";
 
 type PlacesSuggestion = { name?: string | null };
 
+export type VenueCheckResult = Pick<LivenessAuditResult, "findings" | "warnings">;
+
 export async function checkVenueWithPlaces(
   venueName: string,
   venueCity: string | null | undefined,
   apiUrl: string,
   token: string,
-): Promise<AuditFinding[]> {
+): Promise<VenueCheckResult> {
   const trimmedName = venueName?.trim() ?? "";
-  if (!trimmedName) return [];
+  if (!trimmedName) return { findings: [], warnings: [] };
   const query = [trimmedName, venueCity?.trim()].filter(Boolean).join(" ");
 
-  const suggestions = await fetchSuggestions(apiUrl, token, query);
-  if (suggestions === null) return [];
+  const outcome = await fetchSuggestions(apiUrl, token, query);
+  if (outcome.kind === "unreachable") {
+    return {
+      findings: [],
+      warnings: [
+        finding(
+          "venue_name",
+          `Venue check couldn't reach Google Places for "${venueName}".`,
+          `Network error (${outcome.detail}). The draft was not evaluated against Places; re-run with a stable connection to verify venue shape. See ${GUIDE_REF}.`,
+        ),
+      ],
+    };
+  }
 
+  const suggestions = outcome.suggestions;
   if (suggestions.length === 0) {
-    return [
-      finding(
-        "venue_name",
-        `Google Places found no venue matching "${venueName}"${venueCity ? ` in "${venueCity}"` : ""}.`,
-        `Check spelling, or if this is a room / sub-venue, move it to \`lineup_text\` and use the parent venue as \`venue_name\`. See ${GUIDE_REF}.`,
-      ),
-    ];
+    return {
+      findings: [
+        finding(
+          "venue_name",
+          `Google Places found no venue matching "${venueName}"${venueCity ? ` in "${venueCity}"` : ""}.`,
+          `Check spelling, or if this is a room / sub-venue, move it to \`lineup_text\` and use the parent venue as \`venue_name\`. See ${GUIDE_REF}.`,
+        ),
+      ],
+      warnings: [],
+    };
   }
 
   const topName = suggestions[0]?.name?.trim() ?? "";
-  if (!topName || venueMatchesPlace(trimmedName, topName)) return [];
+  if (!topName || venueMatchesPlace(trimmedName, topName)) {
+    return { findings: [], warnings: [] };
+  }
 
-  return [
-    finding(
-      "venue_name",
-      `Google Places resolved "${venueName}${venueCity ? `, ${venueCity}` : ""}" to "${topName}" — different from your \`venue_name\`.`,
-      `If "${venueName}" is a room inside "${topName}", use "${topName}" as \`venue_name\` and move "${venueName}" to \`lineup_text\`. See ${GUIDE_REF}.`,
-    ),
-  ];
+  return {
+    findings: [
+      finding(
+        "venue_name",
+        `Google Places resolved "${venueName}${venueCity ? `, ${venueCity}` : ""}" to "${topName}" — different from your \`venue_name\`.`,
+        `If "${venueName}" is a room inside "${topName}", use "${topName}" as \`venue_name\` and move "${venueName}" to \`lineup_text\`. See ${GUIDE_REF}.`,
+      ),
+    ],
+    warnings: [],
+  };
 }
+
+type FetchOutcome =
+  | { kind: "ok"; suggestions: PlacesSuggestion[] }
+  | { kind: "unreachable"; detail: string };
 
 async function fetchSuggestions(
   apiUrl: string,
   token: string,
   query: string,
-): Promise<PlacesSuggestion[] | null> {
+): Promise<FetchOutcome> {
   try {
     const url = buildApiUrl(apiUrl, `/api/venues/autocomplete?query=${encodeURIComponent(query)}`);
     const response = await fetch(url, {
@@ -57,11 +93,14 @@ async function fetchSuggestions(
       headers: { accept: "application/json", Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      return { kind: "unreachable", detail: `HTTP ${response.status}` };
+    }
     const payload = (await response.json()) as { suggestions?: PlacesSuggestion[] };
-    return payload.suggestions ?? [];
-  } catch {
-    return null;
+    return { kind: "ok", suggestions: payload.suggestions ?? [] };
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    return { kind: "unreachable", detail };
   }
 }
 

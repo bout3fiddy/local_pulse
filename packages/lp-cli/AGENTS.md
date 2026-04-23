@@ -106,6 +106,32 @@ All commands accept `--json` for structured output.
 
 A quality audit runs before `publish` (blocks unless `--force`) and `drafts create` (warns only).
 
+## `--json` envelope contract (since 0.10.0)
+
+Machine-readable output is the teaching surface for agents. Every `--json` payload follows one of two shapes:
+
+**Success envelopes** start with `"ok": true`. Command-specific fields follow (`draft_id`, `status`, `event_url`, `summary`, …). `publish --json` additionally carries `check_warnings[]` — network-bound probe failures (venue Places API, embed URL liveness) that couldn't complete but didn't block the publish.
+
+**Error envelopes** start with `"ok": false` and carry `kind`, `message`, `remedy`, `exit_code`. Stable `kind` values the CLI emits:
+
+| `kind` | Exit | Meaning |
+|---|---|---|
+| `pairing_required` | 4 | A live device pairing exists; show `verification_uri_complete` to the human and rerun. `user_code`/`interval`/`expires_at` attached. |
+| `auth_failed` | 2 | No valid token (or 401/403 mid-op). Remedy always names `auth login --device`. `AuthFormatError` and `DevicePairingError` (backend-side pairing limits) also land here. |
+| `schema_invalid` | 1 | Schema validation failed. Carries `findings: [{field, message, action?}]`. Emitted by `drafts lint` (client) **and** by any 422 with `validation_issues[]` (server) — agents branch once. `stage: "schema" \| "read" \| "server"`. |
+| `audit_blocking` | 1 | Publish blocked on editorial audit findings. `findings[]` + suggestion that embed/lineup findings accept `--dismiss-*-warning="<reason>"`. |
+| `duplicate_event` | 5 | 409 on publish. Carries `poster_id` and (when the backend resolves it) `event_url` of the existing event. |
+| `draft_not_found` / `not_found` | 6 | UUID not found. Remedy: do not substitute; ask the human. |
+| `usage_error` | 1 | Bad args / unknown command. `remedy` points at `--help`. |
+| `network_error` | 1 | Fetch failed (Bun `ConnectionRefused`, DNS, timeout). Remedy asks the human about api_url / VPN. |
+| `api_error` | 1 or 3 | Backend 4xx/5xx not covered by the kinds above. |
+
+**Progress events** (stderr) use `event:` instead of `kind:` to mark non-terminal signals. Publish emits `draft_creating`, `draft_created`/`draft_reused`, `media_uploading`, `event_data_saving`, `publishing`, plus `draft_cleanup_*` / `collision_upload_failed` on failure. Device-flow login emits `device_code_issued` with `next_steps`.
+
+**Warnings** (stderr) use `event: "warning.<name>"` — `warning.config_corrupted`, `warning.credentials_corrupted`, `warning.pending_device_corrupted`, etc.
+
+Any change to envelope shape (new `kind`, new success fields, new progress/warning events) MUST bump `packages/lp-cli/package.json#version`. CLI stays **pre-1.0** — breaking changes bump the minor (0.x.0), additive changes bump the patch (0.x.y).
+
 ## Version & updates
 
 - Check version: `localpulse --version`.

@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { DEFAULT_API_URL, normalizeApiUrl } from "./api-url";
+import { emitWarning } from "./emit";
 
 export type StoredCredentials = {
   token?: string;
@@ -29,16 +30,24 @@ export async function loadStoredCredentials(): Promise<StoredCredentials | null>
   try {
     parsed = JSON.parse(raw);
   } catch {
-    process.stderr.write(
-      `Warning: credentials file is corrupted (${path}). Run \`localpulse auth login\` to re-authenticate.\n`,
+    emitWarning(
+      "credentials_corrupted",
+      { path },
+      {
+        humanText: `Warning: credentials file is corrupted (${path}). Run \`localpulse auth login --device\` to re-authenticate.\n`,
+      },
     );
     return null;
   }
 
   const creds = parsed as Partial<StoredCredentials>;
   if (!creds.api_url || typeof creds.api_url !== "string") {
-    process.stderr.write(
-      `Warning: credentials file is missing api_url (${path}). Run \`localpulse auth login\` to re-authenticate.\n`,
+    emitWarning(
+      "credentials_missing_api_url",
+      { path },
+      {
+        humanText: `Warning: credentials file is missing api_url (${path}). Run \`localpulse auth login --device\` to re-authenticate.\n`,
+      },
     );
     return null;
   }

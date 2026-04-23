@@ -33,25 +33,19 @@ interface SplitEditFields {
 }
 
 /**
- * Shape the `--json` output for `localpulse edit --set ...`. Preserves
- * the pre-0.5.0 top-level shape for flat-only and entities-only
- * invocations (automation scripts parse these directly); only the new
- * mixed-update path wraps both responses in `{event, entities}` because
- * neither legacy shape can represent both at once. Returns `undefined`
- * when neither branch ran (nothing to print).
- *
- * Exported for unit testing.
+ * Shape the `--json` output for `localpulse edit --set ...`. Returns
+ * `undefined` when neither branch ran (nothing to print). Exported for
+ * unit testing.
  */
 export function formatEditJsonOutput(
   eventResult: unknown,
   replaced: ReplaceEntitiesResult | null,
-): unknown {
-  if (eventResult !== undefined && replaced) {
-    return { event: eventResult, entities: replaced };
-  }
-  if (eventResult !== undefined) return eventResult;
-  if (replaced) return replaced;
-  return undefined;
+): Record<string, unknown> | undefined {
+  if (eventResult === undefined && !replaced) return undefined;
+  const out: Record<string, unknown> = { ok: true, kind: "edit_result" };
+  if (eventResult !== undefined) out.event = eventResult;
+  if (replaced) out.entities = replaced;
+  return out;
 }
 
 export function splitEditSetFields(
@@ -131,7 +125,9 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
     // Default: show editable fields
     const editable = await fetchEditable(apiUrl, token, posterId);
     if (jsonOutput) {
-      stdout.write(`${JSON.stringify(editable, null, 2)}\n`);
+      stdout.write(
+        `${JSON.stringify({ ok: true, ...editable }, null, 2)}\n`,
+      );
       return;
     }
     printEditable(editable);

@@ -9,7 +9,11 @@ import {
   savePendingDevice,
   type PendingDevice,
 } from "../lib/pending-device";
-import { setupTempXdgHome, type TempXdgHome } from "../lib/test-fixtures";
+import {
+  captureStdout,
+  setupTempXdgHome,
+  type TempXdgHome,
+} from "../lib/test-fixtures";
 import { runAuth } from "./auth";
 
 let xdg: TempXdgHome;
@@ -63,5 +67,92 @@ describe("auth logout clears pending device state", () => {
       auth_optional: false,
     });
     expect(await loadPendingDevice()).toBeNull();
+  });
+});
+
+describe("auth status --json", () => {
+  const previousExitCode = { value: process.exitCode };
+
+  beforeEach(() => {
+    previousExitCode.value = process.exitCode;
+    process.exitCode = 0;
+  });
+  afterEach(() => {
+    process.exitCode = previousExitCode.value;
+  });
+
+  test("no token + no pending → auth_failed envelope with --device remedy", async () => {
+    const captured = captureStdout();
+    try {
+      await runAuth(parseArgv(["status", "--json"]), {
+        api_url: "https://localpulse.nl",
+        auth_optional: false,
+      });
+    } finally {
+      captured.restore();
+    }
+    const line = captured.chunks.join("").trimEnd();
+    const parsed = JSON.parse(line) as Record<string, unknown>;
+    expect(parsed.ok).toBe(false);
+    expect(parsed.kind).toBe("auth_failed");
+    expect(parsed.exit_code).toBe(2);
+    expect(parsed.authenticated).toBe(false);
+    expect(parsed.reason).toBe("no_token");
+    expect(parsed.api_url).toBe("https://localpulse.nl");
+    expect(String(parsed.remedy)).toContain("auth login --device");
+    expect(process.exitCode).toBe(2);
+  });
+
+  test("no token + valid pending pairing → pairing_required envelope", async () => {
+    await savePendingDevice(PENDING);
+    const captured = captureStdout();
+    try {
+      await runAuth(parseArgv(["status", "--json"]), {
+        api_url: "https://localpulse.nl",
+        auth_optional: false,
+      });
+    } finally {
+      captured.restore();
+    }
+    const parsed = JSON.parse(captured.chunks.join("").trimEnd()) as Record<string, unknown>;
+    expect(parsed.ok).toBe(false);
+    expect(parsed.kind).toBe("pairing_required");
+    expect(parsed.exit_code).toBe(4);
+    expect(parsed.user_code).toBe(PENDING.user_code);
+    expect(parsed.verification_uri_complete).toBe(PENDING.verification_uri_complete);
+    expect(process.exitCode).toBe(4);
+  });
+
+  test("no token + pending issued for a different api_url → auth_failed (pairing is stale)", async () => {
+    await savePendingDevice({ ...PENDING, api_url: "http://localhost:8000" });
+    const captured = captureStdout();
+    try {
+      await runAuth(parseArgv(["status", "--json"]), {
+        api_url: "https://localpulse.nl",
+        auth_optional: false,
+      });
+    } finally {
+      captured.restore();
+    }
+    const parsed = JSON.parse(captured.chunks.join("").trimEnd()) as Record<string, unknown>;
+    expect(parsed.kind).toBe("auth_failed");
+  });
+
+  test("auth_optional (local dev) → ok:true not-required envelope", async () => {
+    const captured = captureStdout();
+    try {
+      await runAuth(parseArgv(["status", "--json"]), {
+        api_url: "http://localhost:8000",
+        auth_optional: true,
+      });
+    } finally {
+      captured.restore();
+    }
+    const parsed = JSON.parse(captured.chunks.join("").trimEnd()) as Record<string, unknown>;
+    expect(parsed.ok).toBe(true);
+    expect(parsed.auth_required).toBe(false);
+    expect(parsed.authenticated).toBe(false);
+    expect(parsed.api_url).toBe("http://localhost:8000");
+    expect(process.exitCode).toBe(0);
   });
 });
