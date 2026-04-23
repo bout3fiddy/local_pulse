@@ -106,6 +106,12 @@ export function emitSchemaInvalid(params: {
       ...extra,
       ok: false,
       kind: "schema_invalid",
+      // Always client-side schema validation by construction — the `"read"`
+      // and `"server"` stages are emitted by direct `emitError` calls
+      // (drafts-lint file-read error and `promoteValidationIssues`
+      // respectively), never through this helper. Setting it here keeps
+      // the documented `stage` contract intact for every caller.
+      stage: "schema",
       message: `Event JSON failed validation: ${file}`,
       remedy: remedy ?? "Fix the reported fields and rerun `localpulse drafts lint`.",
       exit_code: EXIT.general,

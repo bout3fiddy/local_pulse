@@ -275,7 +275,6 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
       file: path,
       findings: validation.findings,
       jsonOutput,
-      extra: { stage: "schema" },
     });
     return;
   }

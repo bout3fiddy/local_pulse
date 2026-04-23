@@ -7,6 +7,7 @@ import {
   DevicePairingError,
   emitError,
   emitProgress,
+  emitSchemaInvalid,
   emitWarning,
   type ErrorEnvelope,
 } from "./emit";
@@ -306,6 +307,44 @@ describe("classifyError", () => {
     const env = classifyError("raw string thrown");
     expect(env.kind).toBe("usage_error");
     expect(env.message).toBe("raw string thrown");
+  });
+});
+
+describe("emitSchemaInvalid", () => {
+  test("always emits stage:\"schema\" — no caller needs to set it", () => {
+    // Regression (Bugbot on PR #137): AGENTS.md documents
+    // `schema_invalid` envelopes carry `stage: "schema" | "read" | "server"`,
+    // but the client-side path used to only set `stage` when callers
+    // passed it in `extra`. `runCreateAndUpload` forgot to, so `drafts
+    // create` / `publish` emitted `stage: undefined` — silently breaking
+    // agents that branch on the field.
+    const stdout = new StreamCollector();
+    emitSchemaInvalid({
+      file: "/tmp/does-not-matter.json",
+      findings: [{ field: "title", message: "Field required" }],
+      jsonOutput: true,
+      stdout: stdout.asStream(),
+    });
+    const env = JSON.parse(stdout.text().trimEnd()) as Record<string, unknown>;
+    expect(env.kind).toBe("schema_invalid");
+    expect(env.stage).toBe("schema");
+  });
+
+  test("callers passing `extra` cannot accidentally override stage", () => {
+    // The hardcoded `stage: "schema"` must land after the `...extra`
+    // spread so it wins — emitSchemaInvalid is always a client-side
+    // path by construction.
+    const stdout = new StreamCollector();
+    emitSchemaInvalid({
+      file: "/tmp/does-not-matter.json",
+      findings: [{ field: "title", message: "Field required" }],
+      jsonOutput: true,
+      extra: { stage: "server", custom_flag: true },
+      stdout: stdout.asStream(),
+    });
+    const env = JSON.parse(stdout.text().trimEnd()) as Record<string, unknown>;
+    expect(env.stage).toBe("schema");
+    expect(env.custom_flag).toBe(true);
   });
 });
 

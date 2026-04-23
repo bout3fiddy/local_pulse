@@ -3,7 +3,7 @@
  * `EventDraftData` payload that `localpulse publish` and the draft autosave
  * endpoint accept.
  *
- * Generated via `toToolInputSchema()` (the same Zod → JSON-Schema projection
+ * Generated via `toToolJsonSchema()` (the same Zod → JSON-Schema projection
  * MCP `tools/list` uses) and then augmented with the editorial-audit surface:
  *
  *   - top-level `x-localpulse-audit`: summary of the audit gate + absolute
@@ -28,7 +28,7 @@ import {
 import type { AppEnv } from "../../../../app/createApp";
 import { SEO_CACHE_CONTROL } from "../../../../config/constants";
 import { getSettings } from "../../../../config/env";
-import { toToolInputSchema } from "../../../../services/mcp/schema-export";
+import { toToolJsonSchema } from "../../../../services/mcp/schema-export";
 import { toAbsoluteUrl } from "../../../../services/seo/url";
 
 const bodyBySiteUrl = new Map<string, string>();
@@ -36,7 +36,7 @@ const bodyBySiteUrl = new Map<string, string>();
 export function buildEventSchemaBody(siteUrl: string): string {
   const cached = bodyBySiteUrl.get(siteUrl);
   if (cached) return cached;
-  const base = toToolInputSchema(EventDraftDataSchema);
+  const base = toToolJsonSchema(EventDraftDataSchema);
   const properties =
     typeof base.properties === "object" && base.properties !== null
       ? (base.properties as Record<string, unknown>)

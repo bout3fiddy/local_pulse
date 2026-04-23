@@ -29,7 +29,7 @@ import {
   translateZodIssue,
   unknownTool,
 } from "./errors";
-import { toToolInputSchema } from "./schema-export";
+import { toToolJsonSchema } from "./schema-export";
 import { TOOLS, findTool } from "./tools/index";
 
 const PROTOCOL_VERSION = "2025-03-26";
@@ -165,8 +165,8 @@ export const TOOLS_LIST_PAYLOAD: readonly ToolsListEntry[] = Object.freeze(
   TOOLS.map((tool) => ({
     name: tool.name,
     description: tool.description,
-    inputSchema: toToolInputSchema(tool.inputSchema),
-    outputSchema: toToolInputSchema(tool.outputSchema),
+    inputSchema: toToolJsonSchema(tool.inputSchema),
+    outputSchema: toToolJsonSchema(tool.outputSchema),
   })),
 );
 
