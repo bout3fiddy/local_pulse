@@ -24,6 +24,7 @@ export const SEARCH_TIME_INTENT_VALUES = MCP_TIME_INTENTS;
 export const SEARCH_LIMIT = { MIN: 1, MAX: 25, DEFAULT: 10 } as const;
 export const SEARCH_CURSOR = { MIN: 0, MAX: 200, DEFAULT: 0 } as const;
 export const CARD_PREVIEWS_CAP = 3;
+export const MEDIA_PREVIEWS_CAP = 20;
 
 export const SearchEventsArgsSchema = z
   .object({

@@ -31,6 +31,7 @@ import {
   EVENT_DETAIL_SECTIONS,
   EventDetailArgsSchema,
   EventDetailResultSchema,
+  MEDIA_PREVIEWS_CAP,
   SEARCH_CURSOR,
   SEARCH_LIMIT,
   SEARCH_TIME_INTENT_VALUES,
@@ -146,8 +147,7 @@ const SEARCH_EVENTS_SPEC: McpToolSpec = {
 
 const EVENT_DETAIL_SPEC: McpToolSpec = {
   name: TOOL_EVENT_DETAIL,
-  description:
-    "Fetch sectioned detail for one event by poster_id. Sections are MCP-owned projections: `event` (description, datetimes, tags, venue, pricing), `entities` (performers/labels with roles), `media` (poster image + full preview list), `links` (frontend + ticketing URLs). Default sections are `event` and `links`; request others only when needed to keep payloads bounded.",
+  description: `Fetch sectioned detail for one event by poster_id. Sections are MCP-owned projections: \`event\` (description, datetimes, tags, venue, pricing), \`entities\` (performers/labels with roles), \`media\` (poster image + up to ${MEDIA_PREVIEWS_CAP} preview URLs; has_more_previews signals truncation), \`links\` (frontend + ticketing URLs). Default sections are \`event\` and \`links\`; request others only when needed to keep payloads bounded.`,
   argsSchema: EventDetailArgsSchema,
   outputSchema: EventDetailResultSchema,
   sections: EVENT_DETAIL_SECTIONS,
@@ -157,6 +157,11 @@ const EVENT_DETAIL_SPEC: McpToolSpec = {
       bound: `${1}-${EVENT_DETAIL_SECTIONS.length}`,
       notes: "Use section filters to keep payloads bounded.",
     },
+    {
+      parameter: `${TOOL_EVENT_DETAIL}.media.previews`,
+      bound: `0-${MEDIA_PREVIEWS_CAP}`,
+      notes: `Detail media previews are capped at ${MEDIA_PREVIEWS_CAP}; has_more_previews signals truncation.`,
+    },
   ],
   argsDoc: [
     "poster_id: required string",
@@ -164,7 +169,7 @@ const EVENT_DETAIL_SPEC: McpToolSpec = {
   ],
   notes: [
     "Use sections to control payload size and only fetch what you need.",
-    "media.previews is uncapped here; search.events caps cards at 3 previews.",
+    `media.previews is capped at ${MEDIA_PREVIEWS_CAP}; has_more_previews signals truncation (search.events cards cap at ${CARD_PREVIEWS_CAP}).`,
   ],
   sampleResponse: `{
   "poster_id": "7b9c2f10-…",
@@ -179,6 +184,14 @@ const EVENT_DETAIL_SPEC: McpToolSpec = {
       "tags": ["techno", "electro"],
       "venue": { "name": "De School", "city": "Amsterdam" },
       "pricing": { "free": false, "amount": 18, "min": null, "max": null, "currency": "EUR" }
+    },
+    "media": {
+      "poster_image_url": "https://images.localpulse.nl/posters/7b9c2f10-….jpg",
+      "previews": [
+        "https://artistx.bandcamp.com/album/foo",
+        "https://soundcloud.com/artisty/set"
+      ],
+      "has_more_previews": false
     },
     "links": {
       "frontend_url": "https://localpulse.nl/event/transient-label-night-…",

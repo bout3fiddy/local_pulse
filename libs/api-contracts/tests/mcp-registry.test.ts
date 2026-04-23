@@ -14,6 +14,7 @@ import {
   MCP_TOOL_LIST,
   MCP_TOOL_NAMES,
   MCP_TOOLS,
+  MEDIA_PREVIEWS_CAP,
   SEARCH_CURSOR,
   SEARCH_LIMIT,
   SEARCH_TIME_INTENT_VALUES,
@@ -156,6 +157,15 @@ describe("MCP_TOOLS registry — limits", () => {
     const previews = spec.limits.find((l) => l.parameter.endsWith(".previews"));
     expect(previews).toBeDefined();
     expect(previews!.bound).toBe(`0-${CARD_PREVIEWS_CAP}`);
+  });
+
+  it("get_detail.media.previews bound matches MEDIA_PREVIEWS_CAP", () => {
+    const spec = MCP_TOOLS[TOOL_EVENT_DETAIL]!;
+    const previews = spec.limits.find((l) =>
+      l.parameter.endsWith(".media.previews"),
+    );
+    expect(previews).toBeDefined();
+    expect(previews!.bound).toBe(`0-${MEDIA_PREVIEWS_CAP}`);
   });
 
   it("every limit row uses the tool's dotted wire name as the parameter prefix", () => {

@@ -16,7 +16,7 @@ import type {
   McpLinksSection,
   McpMediaSection,
 } from "@localpulse/api-contracts";
-import { CARD_PREVIEWS_CAP } from "@localpulse/api-contracts";
+import { CARD_PREVIEWS_CAP, MEDIA_PREVIEWS_CAP } from "@localpulse/api-contracts";
 
 import { parseRawPricing } from "../../events/pricing";
 
@@ -130,9 +130,8 @@ export function toEntitiesSection(detail: EventDetail): McpEntitiesSection {
 
 // Defensive cap on detail-tier media previews — drafts have a per-event
 // `MAX_EMBED_URLS` limit at publish time, but older rows predate it. Keeps
-// a pathological row from blowing up the wire payload.
-const MEDIA_PREVIEWS_CAP = 20;
-
+// a pathological row from blowing up the wire payload. Cap value +
+// `has_more_previews` contract live in `@localpulse/api-contracts/mcp/tools`.
 export function toMediaSection(detail: EventDetail): McpMediaSection {
   const embeds = detail.event.embed_urls;
   const embedCount = Array.isArray(embeds) ? embeds.length : 0;

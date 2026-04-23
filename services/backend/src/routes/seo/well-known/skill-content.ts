@@ -23,6 +23,7 @@ import {
   EXIT_CODES,
 } from "@localpulse/cli/docs";
 import {
+  CARD_PREVIEWS_CAP,
   DEVICE_CODE,
   DEVICE_CODE_PATHS,
   EMBED_PLATFORMS,
@@ -34,6 +35,7 @@ import {
   MAX_TAGS,
   MAX_TITLE_LENGTH,
   MAX_VENUE_NAME_LENGTH,
+  MEDIA_PREVIEWS_CAP,
   SEARCH_CURSOR,
   SEARCH_LIMIT,
   SEARCH_TIME_INTENT_VALUES,
@@ -202,9 +204,10 @@ the server card.
 \`\`\`
 
 \`next_cursor\` is \`null\` when no more pages. Render \`frontend_url\`
-as-is. \`previews\` is capped at 3 canonical URLs; call
-\`localpulse.events.get_detail\` with \`sections=[\"media\"]\` for the full
-list.
+as-is. \`previews\` is capped at ${CARD_PREVIEWS_CAP} canonical URLs; call
+\`localpulse.events.get_detail\` with \`sections=[\"media\"]\` for up to
+${MEDIA_PREVIEWS_CAP} preview URLs (\`has_more_previews\` signals
+truncation).
 
 ## Datetime shape — read vs. write
 
