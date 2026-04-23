@@ -20,10 +20,13 @@ import {
   TableRow,
 } from "@/design-system/primitives/Table";
 import {
+  AUDIT_CHECKS,
+  AUDIT_DESCRIPTION,
+  AUDIT_EXAMPLE,
+  AUDIT_JSON_NOTE,
   CLI_AGENT_TUTORIAL_AUTH_NOTE,
   CLI_AGENT_TUTORIAL_PROMPT,
   CLI_AGENT_TUTORIAL_STEPS,
-  CLI_COMMAND_SAMPLE_OUTPUTS,
   CLI_EDIT_EVENT_FIELDS,
   CLI_EXIT_CODES,
   CLI_EXPLAIN_AUDIT_MODES,
@@ -33,12 +36,10 @@ import {
   CLI_HOWTO_RECIPES,
   CLI_MANUAL_TUTORIAL_STEPS,
   CLI_VERSION,
-  COMMANDS,
   ENV_VARS,
   EXIT_CODES,
   GLOBAL_FLAGS,
   SCHEMA_SECTIONS,
-  type Command,
 } from "@/content/devdocs/cliContent";
 import type { NavItem, NavSectionId } from "@/content/devdocs/types";
 import {
@@ -46,10 +47,13 @@ import {
   CodeSnippet,
   HowToSection,
   inlineCodeFromTicks,
-  ResponseBlock,
   SectionTitleRow,
   TutorialStep,
 } from "../DevDocsPrimitives";
+import {
+  isReferenceCommandSection,
+  ReferenceCommandsSection,
+} from "./ReferenceCommandsSection";
 
 type CliDocSectionsProps = {
   activeSection: Accessor<NavSectionId>;
@@ -59,73 +63,101 @@ type CliDocSectionsProps = {
   runWithoutScrollJump: (action: () => void) => void;
 };
 
-/**
- * Inline reference card for a single `Command` entry, used by the Reference
- * "All commands" section. Renders summary, usage, flags table, examples.
- */
-const CommandCard = (props: {
-  cmd: Command;
-  runWithoutScrollJump: (action: () => void) => void;
-}) => (
-  <div class="mcp-reference-card mcp-stack" style="gap: 10px;">
-    <div class="mcp-reference-card-header">
-      <code class="mcp-reference-card-name">{props.cmd.usage}</code>
-    </div>
-    <p class="mcp-body text-muted-foreground">{props.cmd.summary}</p>
-    <Show when={props.cmd.flags && props.cmd.flags.length > 0}>
-      <div class="mcp-table-wrap">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Flag</TableHead>
-              <TableHead>Description</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <For each={props.cmd.flags}>
-              {(f) => (
-                <TableRow>
-                  <TableCell class="font-mono text-xs">
-                    {f.name}
-                    {f.value ? ` ${f.value}` : ""}
-                  </TableCell>
-                  <TableCell class="text-muted-foreground">
-                    {f.description}
-                  </TableCell>
-                </TableRow>
-              )}
-            </For>
-          </TableBody>
-        </Table>
-      </div>
-    </Show>
-    <Show when={props.cmd.examples && props.cmd.examples.length > 0}>
-      <CodeSnippet
-        lang="bash"
-        code={(props.cmd.examples ?? [])
-          .map((e) => (e.label ? `# ${e.label}\n${e.command}` : e.command))
-          .join("\n\n")}
-        label={`${props.cmd.label} examples`}
-        runWithoutScrollJump={props.runWithoutScrollJump}
-      />
-    </Show>
-    <Show when={CLI_COMMAND_SAMPLE_OUTPUTS[props.cmd.id]}>
-      {(output) => (
-        <ResponseBlock
-          code={output()}
-          label={`${props.cmd.label} output`}
-          heading="Output"
-          lang="text"
-          runWithoutScrollJump={props.runWithoutScrollJump}
-        />
-      )}
-    </Show>
-  </div>
-);
-
 export const CliDocSections = (props: CliDocSectionsProps) => (
   <>
     {/* ========================================================= Tutorial */}
+    <Show when={props.activeSection() === "cli-tutorial-install"}>
+      <section id="cli-tutorial-install">
+        <SectionTitleRow
+          title="Install"
+          prevSection={props.prevSection()}
+          nextSection={props.nextSection()}
+          onNavigate={props.setActiveSection}
+        />
+        <div class="mcp-section-surface space-y-5">
+          <p class="mcp-body cli-version-line text-muted-foreground">
+            You're reading docs for <strong>CLI v{CLI_VERSION}</strong>. Run{" "}
+            <code>localpulse --version</code> to confirm your install matches.
+          </p>
+          <p class="mcp-body">
+            The <code>localpulse</code> CLI is a single ESM package published
+            to npm as <code>@localpulse/cli</code>. Pick the shortest path
+            that fits your environment.
+          </p>
+
+          <div class="mcp-stack" style="gap: 10px;">
+            <h3 class="mcp-subsection-title">Zero-install — recommended for one-shot runs</h3>
+            <p class="mcp-body text-muted-foreground">
+              <code>bunx</code> downloads and runs the published tarball per
+              invocation. No global state, no shell config, no symlink to
+              manage. Ideal for CI jobs and agent environments.
+            </p>
+            <CodeSnippet
+              code={`bunx @localpulse/cli --help
+bunx @localpulse/cli search "amsterdam"`}
+              label="bunx usage"
+              lang="bash"
+              runWithoutScrollJump={props.runWithoutScrollJump}
+            />
+          </div>
+
+          <div class="mcp-stack" style="gap: 10px;">
+            <h3 class="mcp-subsection-title">Global install</h3>
+            <p class="mcp-body text-muted-foreground">
+              If you'll run <code>localpulse</code> regularly, install once
+              and get a bare <code>localpulse</code> binary on your{" "}
+              <code>PATH</code>.
+            </p>
+            <CodeSnippet
+              code={`bun add -g @localpulse/cli
+localpulse --version   # prints ${CLI_VERSION}`}
+              label="global install"
+              lang="bash"
+              runWithoutScrollJump={props.runWithoutScrollJump}
+            />
+          </div>
+
+          <div class="mcp-stack" style="gap: 10px;">
+            <h3 class="mcp-subsection-title">Working from the repo (contributors)</h3>
+            <p class="mcp-body text-muted-foreground">
+              Clone the repo and link the local workspace into Bun's global
+              bin — edits under <code>packages/lp-cli/src/</code> take effect
+              immediately.
+            </p>
+            <CodeSnippet
+              code={`git clone <repo> && cd local_pulse
+bun install
+cd packages/lp-cli && bun link
+localpulse --help`}
+              label="repo setup"
+              lang="bash"
+              runWithoutScrollJump={props.runWithoutScrollJump}
+            />
+            <p class="mcp-body text-muted-foreground text-sm">
+              <strong>Gotcha:</strong> if{" "}
+              <code>~/.bun/bin/localpulse</code> previously pointed at the
+              npm tarball (e.g. you ran{" "}
+              <code>bun install -g @localpulse/cli</code>), newer commands
+              silently go missing. Fix with a fresh{" "}
+              <code>bun link</code> from <code>packages/lp-cli</code>.
+            </p>
+          </div>
+
+          <p class="mcp-body text-muted-foreground">
+            Next: confirm your install works by running a search — see{" "}
+            <button
+              type="button"
+              class="mcp-inline-link"
+              onClick={() => props.setActiveSection("cli-howto-search")}
+            >
+              How to search events from the terminal
+            </button>
+            . Search is public and needs no token.
+          </p>
+        </div>
+      </section>
+    </Show>
+
     <Show when={props.activeSection() === "cli-tutorial-agent"}>
       <section id="cli-tutorial-agent">
         <SectionTitleRow
@@ -252,27 +284,14 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
     </For>
 
     {/* ========================================================= Reference */}
-    <Show when={props.activeSection() === "cli-ref-commands"}>
-      <section id="cli-ref-commands">
-        <SectionTitleRow
-          title="All commands"
-          prevSection={props.prevSection()}
-          nextSection={props.nextSection()}
-          onNavigate={props.setActiveSection}
-        />
-        <div class="mcp-section-surface space-y-4">
-          <div class="mcp-stack" style="gap: 24px;">
-            <For each={COMMANDS.filter((c) => c.id !== "root")}>
-              {(cmd) => (
-                <CommandCard
-                  cmd={cmd}
-                  runWithoutScrollJump={props.runWithoutScrollJump}
-                />
-              )}
-            </For>
-          </div>
-        </div>
-      </section>
+    <Show when={isReferenceCommandSection(props.activeSection())}>
+      <ReferenceCommandsSection
+        activeSection={props.activeSection}
+        setActiveSection={props.setActiveSection}
+        prevSection={props.prevSection}
+        nextSection={props.nextSection}
+        runWithoutScrollJump={props.runWithoutScrollJump}
+      />
     </Show>
 
     <Show when={props.activeSection() === "cli-ref-global-flags"}>
@@ -456,6 +475,58 @@ export const CliDocSections = (props: CliDocSectionsProps) => (
               </TableBody>
             </Table>
           </div>
+        </div>
+      </section>
+    </Show>
+
+    <Show when={props.activeSection() === "cli-ref-audit"}>
+      <section id="cli-ref-audit">
+        <SectionTitleRow
+          title="Audit checks"
+          prevSection={props.prevSection()}
+          nextSection={props.nextSection()}
+          onNavigate={props.setActiveSection}
+        />
+        <div class="mcp-section-surface space-y-4">
+          <p class="mcp-body">{AUDIT_DESCRIPTION}</p>
+          <div class="mcp-table-wrap">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Section</TableHead>
+                  <TableHead>Required fields</TableHead>
+                  <TableHead>Checks</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <For each={AUDIT_CHECKS}>
+                  {(row) => (
+                    <TableRow>
+                      <TableCell>{row.section}</TableCell>
+                      <TableCell class="text-muted-foreground">
+                        {inlineCodeFromTicks(row.required)}
+                      </TableCell>
+                      <TableCell class="text-muted-foreground">
+                        {inlineCodeFromTicks(row.checks)}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </For>
+              </TableBody>
+            </Table>
+          </div>
+          <div class="mcp-stack" style="gap: 8px;">
+            <h3 class="mcp-subsection-title">Example finding</h3>
+            <CodeSnippet
+              code={AUDIT_EXAMPLE}
+              label="Audit finding example"
+              lang="text"
+              runWithoutScrollJump={props.runWithoutScrollJump}
+            />
+          </div>
+          <p class="mcp-body text-muted-foreground text-sm">
+            {AUDIT_JSON_NOTE}
+          </p>
         </div>
       </section>
     </Show>

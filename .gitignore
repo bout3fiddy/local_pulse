@@ -151,6 +151,11 @@ batch_results.json
 !tools/lp-obs/profiles/production.json
 !**/.fallowrc.json
 
+# Devcontainer is developer-local — not versioned. Individual developers
+# maintain their own .devcontainer/ setup (Dockerfile, devcontainer.json,
+# post_install.py); nothing in the repo should depend on its contents.
+.devcontainer/
+
 # =============================================================================
 # Generated / scratch storage — ignore by default, allowlist below
 # =============================================================================
@@ -224,6 +229,11 @@ apps/frontend/.tmp/
 apps/frontend/dist/
 scripts/codebase_maintenance
 scripts/sandbox
+
+# Frontend V5 debug sandbox (local-only; never commit)
+services/public-runtime/sandbox.html
+services/public-runtime/src/sandbox-main.tsx
+services/public-runtime/src/pages/_sandbox/
 .agentic_runs/
 .semsearch/
 .worktrees/

@@ -1206,3 +1206,59 @@
 .mcp-flat .mcp-sidebar-cta-note code {
   font-size: 0.6875rem;
 }
+
+/* CLI tab — per-command sidebar nesting under Reference → All commands.
+   Uses the `data-depth` attribute set on the sidebar anchor. Depth 1 is a
+   parent command (auth / drafts / config) or a standalone command
+   (publish / search / edit); depth 2 is a subcommand nested under its
+   parent. Sizing tokens reuse the existing mcp-sidebar-link padding. */
+.mcp-flat .mcp-sidebar-link[data-depth="1"] {
+  padding-left: 1.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+.mcp-flat .mcp-sidebar-link[data-depth="2"] {
+  padding-left: 2.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-fg-secondary);
+}
+.mcp-flat .cli-ref-command-overview-link {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: var(--color-fg-primary);
+  cursor: pointer;
+  text-align: left;
+}
+.mcp-flat .cli-ref-command-overview-link:hover {
+  text-decoration: underline;
+}
+
+/* Inline link for prose that jumps to another devdocs section. */
+.mcp-flat .mcp-inline-link {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: var(--color-fg-primary);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* Developer-reference page version chip (CLI tab only). */
+.mcp-flat .mcp-version-chip {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--color-fg-secondary);
+  background: var(--color-bg-secondary, transparent);
+  border: 1px solid var(--color-ink-a03, var(--color-shadow-a06));
+  border-radius: 999px;
+  vertical-align: middle;
+}
