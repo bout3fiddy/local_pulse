@@ -28,6 +28,9 @@ interface UseGalleryAutoScrollArgs {
 export interface GalleryScrollHandlers {
   readonly activeIndex: Accessor<number>;
   readonly setActiveIndex: (value: number) => void;
+  /** True after the user has swiped, scrolled, or nav-clicked the
+   * gallery. Card surfaces gate video upgrades on this signal. */
+  readonly hasUserInteracted: Accessor<boolean>;
   /** Jump the track to a specific item (smooth-scrolled). */
   readonly scrollToIndex: (index: number) => void;
   /** Move forward (+1) or back (-1) by one item. Marks the user as
@@ -163,6 +166,7 @@ export function useGalleryAutoScroll(args: UseGalleryAutoScrollArgs): GalleryScr
   return {
     activeIndex,
     setActiveIndex,
+    hasUserInteracted,
     scrollToIndex,
     moveBy,
     onPointerEnter: () => setIsPaused(true),

@@ -9,11 +9,7 @@
  * before embedding it in a `<script>` tag.
  */
 
-import {
-  entityTypeToSchemaOrgType,
-  SCHEMA_ORG_PERSON,
-  type EventDetail,
-} from "@localpulse/api-contracts";
+import { SCHEMA_ORG_PERSON, type EventDetail } from "@localpulse/api-contracts";
 
 import { getSettings } from "../../config/env";
 import { parseIsoToDate } from "../../shared/time-utils";
@@ -303,14 +299,18 @@ function buildEventJsonLd(
 }
 
 /**
- * `entities[]` take precedence over the legacy flat `performers[]`. Bare
- * performer strings carry no type signal, so they default to `Person`.
+ * `entities[]` take precedence over the legacy flat `performers[]`.
+ *
+ * Every performer node emits `@type: Person` — `entity_type` is a
+ * free-form user taxonomy (AGENTS.md), so we do not pattern-match it to
+ * classify nodes as `MusicGroup`/`PerformingGroup`/etc. `Person` is a
+ * safe default that always parses as a valid schema.org entity.
  */
 function buildPerformerNodes(detail: EventDetail): Array<Record<string, unknown>> {
   if (detail.entities.length > 0) {
     return detail.entities.map((entity) => {
       const node: Record<string, unknown> = {
-        "@type": entityTypeToSchemaOrgType(entity.entity_type),
+        "@type": SCHEMA_ORG_PERSON,
         name: entity.name,
       };
       const sameAs = (entity.links ?? [])

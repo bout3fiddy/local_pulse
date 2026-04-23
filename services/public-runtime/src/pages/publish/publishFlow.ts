@@ -14,8 +14,7 @@ export type PublishErrorResult =
   | { kind: 'generic' };
 
 const MISSING_POSTER_ID = 'unknown';
-const MISSING_REASON = 'unsafe';
-const MISSING_EXPLANATION_TOAST = 'unsafe content';
+const MISSING_SAFETY_REASON = 'unsafe content';
 
 const asString = (value: unknown): string | undefined =>
   typeof value === 'string' ? value : undefined;
@@ -44,7 +43,7 @@ export function classifyPublishError(err: unknown): PublishErrorResult {
     return {
       kind: 'safety_rejected',
       field: asString(details.field),
-      reason: asString(details.reason) ?? MISSING_REASON,
+      reason: asString(details.reason) ?? MISSING_SAFETY_REASON,
       explanation: asString(details.explanation),
     };
   }
@@ -62,7 +61,7 @@ export function classifyPublishError(err: unknown): PublishErrorResult {
 export function toPublishToast(result: PublishErrorResult): string {
   switch (result.kind) {
     case 'safety_rejected':
-      return `Rejected: ${result.reason || MISSING_EXPLANATION_TOAST}`;
+      return `Rejected: ${result.reason}`;
     case 'duplicate_event':
       return `Duplicate of an existing event (poster ${result.posterId}).`;
     case 'generic':

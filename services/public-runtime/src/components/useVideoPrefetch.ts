@@ -11,9 +11,14 @@ interface UseVideoPrefetchArgs {
   readonly containerRef: Accessor<HTMLElement | undefined>;
   /** True when at least one media item in the gallery is a video. */
   readonly hasVideo: Accessor<boolean>;
-  /** True for detail surface (defer until the gallery scrolls into view);
-   * false for card surface (never upgrade — cards autoplay the poster preview). */
+  /** True for detail surface (defer upgrade until the gallery scrolls
+   * into view); false for card surface (defer upgrade until the user
+   * interacts with the card — see `hasUserInteracted`). */
   readonly shouldDefer: Accessor<boolean>;
+  /** Required for card surface (`shouldDefer=false`): flips the upgrade
+   * when the user swipes, scrolls, or nav-clicks the card gallery.
+   * Ignored on detail surface. */
+  readonly hasUserInteracted?: Accessor<boolean>;
 }
 
 /**
@@ -22,7 +27,9 @@ interface UseVideoPrefetchArgs {
  * Detail surface: wait until the gallery intersects the viewport, then
  * schedule the upgrade during the next idle window (or after a short
  * fallback timeout on browsers without requestIdleCallback). Card
- * surface: never upgrade — the card auto-plays the poster preview.
+ * surface: start on the static poster preview, then upgrade the active
+ * slide to a real `<video>` once the user interacts (swipe, scroll, or
+ * nav click).
  *
  * Also honours `prefers-reduced-motion` and Save-Data / slow-network
  * hints via `shouldPrefetch(connection)`.
@@ -67,13 +74,22 @@ export function useVideoPrefetch(args: UseVideoPrefetchArgs): Accessor<boolean> 
   };
 
   createEffect(() => {
-    if (!args.shouldDefer()) {
+    if (!args.hasVideo()) {
       setShouldLoadVideo(false);
       return;
     }
-    if (!args.hasVideo() || !canPrefetch()) return;
     if (shouldLoadVideo()) return;
+    if (!canPrefetch()) return;
 
+    // Card surface: the gallery is already on-screen; wait for the
+    // user to interact before upgrading the active slide to <video>.
+    if (!args.shouldDefer()) {
+      if (args.hasUserInteracted?.()) setShouldLoadVideo(true);
+      return;
+    }
+
+    // Detail surface: defer until the gallery intersects the viewport,
+    // then schedule the upgrade during an idle window.
     if (typeof IntersectionObserver === 'undefined') {
       schedulePrefetch();
       return;
@@ -91,10 +107,6 @@ export function useVideoPrefetch(args: UseVideoPrefetchArgs): Accessor<boolean> 
     const el = args.containerRef();
     if (el) obs.observe(el);
     onCleanup(() => obs.disconnect());
-  });
-
-  createEffect(() => {
-    if (!args.hasVideo()) setShouldLoadVideo(false);
   });
 
   onCleanup(clearPrefetchTimers);

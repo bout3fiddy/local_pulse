@@ -1,12 +1,14 @@
 import { Show, type Accessor } from 'solid-js';
-import PricingEditor from '@/components/editors/PricingEditor';
+import PricingEditor, {
+  type PricingEditorValue,
+} from '@/components/editors/PricingEditor';
 import type { PricingPayload } from '@/utils/pricing';
 
 interface EventPagePricingFieldProps {
   isEditing: Accessor<boolean>;
   pricingLabel: Accessor<string | null>;
   pricingDraft: Accessor<PricingPayload>;
-  onUpdate: (patch: Record<string, unknown>) => void;
+  onUpdate: (patch: PricingEditorValue) => void;
 }
 
 export default function EventPagePricingField(
@@ -23,7 +25,7 @@ export default function EventPagePricingField(
     >
       <PricingEditor
         pricing={props.pricingDraft}
-        onUpdate={(p) => props.onUpdate(p as Record<string, unknown>)}
+        onUpdate={(p) => props.onUpdate(p)}
       />
     </Show>
   );

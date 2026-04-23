@@ -28,7 +28,7 @@ import { toCropCoverStyle } from '@/utils/cropTransform';
 import DateTimeRangesEditor from '@/components/editors/DateTimeRangesEditor';
 import StatusFlagsEditor from '@/components/editors/StatusFlagsEditor';
 import TagEditor from '@/components/editors/TagEditor';
-import PricingEditor from '@/components/editors/PricingEditor';
+import PricingEditor, { editorValueToPricing } from '@/components/editors/PricingEditor';
 import { useCreateDraftState } from './useCreateDraftState';
 import EntityRow from '@/components/publish/EntityRow';
 import { LocationIcon } from '@/components/publish/entityIcons';
@@ -268,7 +268,7 @@ function DraftEventPage() {
               {/* Pricing */}
               <PricingEditor
                 pricing={() => flow.eventData.pricing ?? { }}
-                onUpdate={(p) => flow.updateEventData({ pricing: { ...p, amount: typeof p.amount === 'string' ? parseFloat(p.amount) || null : p.amount } })}
+                onUpdate={(p) => flow.updateEventData({ pricing: editorValueToPricing(p) })}
               />
 
               {/* Ticketing URL */}

@@ -197,7 +197,11 @@ describe("buildEventPageMetadata", () => {
     expect(md.image_url).toBe("https://cdn.example.com/img.jpg");
   });
 
-  test("entities[] drives JSON-LD performer @type via entityTypeToSchemaOrgType", () => {
+  test("entities[] emit Person performer nodes regardless of free-form entity_type", () => {
+    // Regression: AGENTS.md forbids pattern-matching on `entity_type`
+    // values. Every performer node must emit `@type: Person` — even
+    // when the free-form value (e.g. "band") would match legacy
+    // group-keyword heuristics.
     const md = buildEventPageMetadata(
       buildFixture({
         entities: [
@@ -229,7 +233,7 @@ describe("buildEventPageMetadata", () => {
       sameAs: ["https://open.spotify.com/artist/nobu"],
     });
     expect(performers[1]).toEqual({
-      "@type": "MusicGroup",
+      "@type": "Person",
       name: "Iguana Death Cult",
     });
   });

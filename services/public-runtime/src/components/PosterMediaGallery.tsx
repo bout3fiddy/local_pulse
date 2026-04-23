@@ -48,17 +48,18 @@ function PosterMediaGallery(props: PosterMediaGalleryProps) {
   const [containerRef, setContainerRef] = createSignal<HTMLDivElement>();
   const [trackRef, setTrackRef] = createSignal<HTMLDivElement>();
 
-  const shouldLoadVideo = useVideoPrefetch({
-    containerRef,
-    hasVideo,
-    shouldDefer: () => !isCardSurface(),
-  });
-
   const scroll = useGalleryAutoScroll({
     trackRef,
     mediaCount,
     allowAutoScroll,
     enableTouchSwipe: isCardSurface,
+  });
+
+  const shouldLoadVideo = useVideoPrefetch({
+    containerRef,
+    hasVideo,
+    shouldDefer: () => !isCardSurface(),
+    hasUserInteracted: scroll.hasUserInteracted,
   });
 
   const usePrimaryDerivatives = (isPrimary: boolean) => isPrimary && posterDerivativesEnabled();

@@ -11,12 +11,13 @@
  *     historical rows that carry extra keys still deserialize. Used for
  *     read shapes (`EventSummary.pricing`, CLI editable read).
  *
- * `free` is optional on the wire (backend treats absent as false).
+ * `free` is optional on the wire; parse coerces absent to `false` so
+ * consumers can rely on a boolean rather than tri-state.
  */
 import { z } from "zod";
 
 const PRICING_BASE_SHAPE = {
-  free: z.boolean().optional(),
+  free: z.boolean().default(false),
   amount: z.number().min(0).nullable().optional(),
   currency: z.string().max(8).nullable().optional(),
 };

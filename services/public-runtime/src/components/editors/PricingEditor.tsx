@@ -1,4 +1,5 @@
 import { Show, For, type Accessor } from "solid-js";
+import type { Pricing } from "@localpulse/api-contracts";
 import { CURRENCY_SYMBOLS } from "@/utils/pricing";
 
 export interface PricingEditorValue {
@@ -10,6 +11,25 @@ export interface PricingEditorValue {
 interface PricingEditorProps {
   pricing: Accessor<PricingEditorValue>;
   onUpdate: (patch: PricingEditorValue) => void;
+}
+
+/**
+ * Normalizes a {@link PricingEditorValue} (in-flight UI shape where
+ * `amount` can be a string during typing and `free` may be absent) into
+ * the canonical {@link Pricing} wire shape. Callers feed the result to
+ * `updateDraft('pricing', …)` / `updateEventData({ pricing: … })`.
+ */
+export function editorValueToPricing(value: PricingEditorValue): Pricing {
+  const rawAmount = value.amount;
+  const amount =
+    typeof rawAmount === "string"
+      ? Number.parseFloat(rawAmount) || null
+      : rawAmount;
+  return {
+    free: value.free ?? false,
+    amount,
+    currency: value.currency,
+  };
 }
 
 export default function PricingEditor(props: PricingEditorProps) {

@@ -336,6 +336,90 @@ describe('PosterMediaGallery', () => {
     expect(screen.getByRole('img', { name: 'Poster video preview' })).toBeInTheDocument();
   });
 
+  // Regression: card-surface gallery must upgrade the active slide to a
+  // real <video> after the user swipes/navigates. Before the fix,
+  // `useVideoPrefetch` forced `shouldLoadVideo=false` for `surface="card"`
+  // with no path to flip true, so card videos were stuck on the preview.
+  it('upgrades the card-surface active slide to <video> after the user navigates', () => {
+    mockShouldPrefetch.mockReturnValue(true);
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn().mockReturnValue({
+      matches: false,
+      media: '',
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    });
+    const originalScrollTo = HTMLElement.prototype.scrollTo;
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+      value: vi.fn(),
+      configurable: true,
+      writable: true,
+    });
+
+    const media: PosterMedia[] = [
+      {
+        id: 'video-1',
+        poster_id: 'poster-1',
+        media_type: 'video',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 0,
+        is_primary: true,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/video-1.mp4',
+        preview_url: '/video-1.jpg',
+      },
+      {
+        id: 'video-2',
+        poster_id: 'poster-1',
+        media_type: 'video',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 1,
+        is_primary: false,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/video-2.mp4',
+        preview_url: '/video-2.jpg',
+      },
+    ];
+
+    const { container } = render(() => (
+      <PosterMediaGallery
+        media={media}
+        fallbackUrl="/fallback.jpg"
+        title="Poster"
+        surface="card"
+        showNavigation
+      />
+    ));
+
+    expect(container.querySelector('video')).toBeNull();
+
+    const nextBtn = screen.getByRole('button', { name: 'Next media' });
+    fireEvent.click(nextBtn);
+
+    expect(container.querySelector('video')).not.toBeNull();
+
+    if (originalScrollTo) {
+      HTMLElement.prototype.scrollTo = originalScrollTo;
+    } else {
+      delete (HTMLElement.prototype as { scrollTo?: typeof HTMLElement.prototype.scrollTo }).scrollTo;
+    }
+    if (originalMatchMedia) {
+      window.matchMedia = originalMatchMedia;
+    } else {
+      delete (window as { matchMedia?: typeof window.matchMedia }).matchMedia;
+    }
+  });
+
   it('still upgrades videos in detail mode after the prefetch delay', async () => {
     mockShouldPrefetch.mockReturnValue(true);
     vi.useFakeTimers();

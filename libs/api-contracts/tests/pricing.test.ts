@@ -11,13 +11,27 @@ describe("PricingSchema — strict-but-all-optional", () => {
   it("rejects negative amount", () => {
     expect(() => PricingSchema.parse({ amount: -1 })).toThrow();
   });
+
+  // Regression: the strict schema coerces missing `free` to `false` so
+  // downstream code can rely on a boolean tri-state → bi-state. Zod
+  // `.optional()` alone would yield `free: undefined`.
+  it("defaults `free` to false when the key is absent", () => {
+    expect(PricingSchema.parse({})).toEqual({ free: false });
+    expect(PricingSchema.parse({ amount: 10, currency: "EUR" })).toEqual({
+      free: false,
+      amount: 10,
+      currency: "EUR",
+    });
+  });
 });
 
 describe("PricingSummarySchema — passthrough read shape", () => {
   it("tolerates extra keys (historical jsonb rows)", () => {
+    // PricingSummarySchema shares the canonical base shape, so `free`
+    // also defaults to `false` here when the key is absent.
     expect(
       PricingSummarySchema.parse({ amount: 10, currency: "EUR", legacy: "ok" }),
-    ).toEqual({ amount: 10, currency: "EUR", legacy: "ok" });
+    ).toEqual({ free: false, amount: 10, currency: "EUR", legacy: "ok" });
   });
 
   it("accepts min/max as additional canonical fields", () => {
