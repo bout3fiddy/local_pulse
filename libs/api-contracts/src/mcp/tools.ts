@@ -146,6 +146,7 @@ export type McpEntitiesSection = z.infer<typeof McpEntitiesSectionSchema>;
 export const McpMediaSectionSchema = z.object({
   poster_image_url: z.string().nullable(),
   previews: z.array(z.string()),
+  has_more_previews: z.boolean(),
 });
 
 export type McpMediaSection = z.infer<typeof McpMediaSectionSchema>;

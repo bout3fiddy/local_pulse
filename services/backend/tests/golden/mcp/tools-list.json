@@ -412,11 +412,15 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "has_more_previews": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
                   "poster_image_url",
-                  "previews"
+                  "previews",
+                  "has_more_previews"
                 ],
                 "additionalProperties": false
               },

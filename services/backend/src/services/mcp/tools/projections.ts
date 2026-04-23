@@ -135,6 +135,7 @@ const MEDIA_PREVIEWS_CAP = 20;
 
 export function toMediaSection(detail: EventDetail): McpMediaSection {
   const embeds = detail.event.embed_urls;
+  const embedCount = Array.isArray(embeds) ? embeds.length : 0;
   const previews = Array.isArray(embeds)
     ? embeds
         .slice(0, MEDIA_PREVIEWS_CAP)
@@ -144,6 +145,12 @@ export function toMediaSection(detail: EventDetail): McpMediaSection {
   return {
     poster_image_url: detail.poster_url || null,
     previews,
+    // Match the `has_more_previews` signal `toCard` already sets on the
+    // Card projection, so agents can detect truncation symmetrically on
+    // both the search Card and the Detail payload. `embedCount` uses the
+    // raw array length (not `previews.length`) so an invalid embed that
+    // failed the string-type filter still contributes to truncation.
+    has_more_previews: embedCount > MEDIA_PREVIEWS_CAP,
   };
 }
 

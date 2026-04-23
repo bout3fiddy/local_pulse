@@ -392,6 +392,143 @@ describe("tools/call — localpulse.events.get_detail", () => {
     ]);
   });
 
+  test("media previews cap at 20 + has_more_previews=true on overflow (detail parity with Card)", async () => {
+    // Regression (Codex P2 on PR #137): `toMediaSection` silently
+    // capped previews at MEDIA_PREVIEWS_CAP=20 without emitting a
+    // `has_more_previews` flag, so agents reading Detail couldn't
+    // detect truncation the way they can on the Card. The Detail
+    // payload must match the Card's truncation signal.
+    const embeds = Array.from({ length: 25 }, (_, i) => ({
+      url: `https://preview-${i}.example.com/track`,
+      platform: "bandcamp",
+    }));
+    getEventDetailMock.mockImplementation(async () => ({
+      poster: {
+        poster_id: "poster-xyz-02",
+        file_path: null,
+        status: "enriched",
+        tags: null,
+        user_provided_urls: null,
+        ticketing_url: null,
+        enriched_at: null,
+      },
+      event: {
+        event_id: 2,
+        title: "Overflow Night",
+        description: null,
+        schedule: null,
+        event_datetime: null,
+        event_datetimes: null,
+        event_datetime_ranges: null,
+        performers: null,
+        pricing: null,
+        event_page_url: null,
+        is_recurring: false,
+        recurrence_pattern: null,
+        is_cancelled: false,
+        is_sold_out: false,
+        is_postponed: false,
+        is_multi_day: false,
+        is_series_instance: false,
+        series_name: null,
+        event_type: null,
+        description_paragraphs: null,
+        tags: null,
+        lineup_text: null,
+        embed_urls: embeds,
+      },
+      poster_url: "/posters/x.jpg",
+      poster_media: [],
+      entities: [],
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
+    }));
+    const outcome = await dispatchJsonRpc(
+      toolCall(12, "localpulse.events.get_detail", {
+        poster_id: "poster-xyz-02",
+        sections: ["media"],
+      }),
+    );
+    if (outcome.kind !== "response") throw new Error("unreachable");
+    const body = outcome.body as {
+      result: {
+        structuredContent: {
+          sections: {
+            media: { previews: string[]; has_more_previews: boolean };
+          };
+        };
+      };
+    };
+    const media = body.result.structuredContent.sections.media;
+    expect(media.previews).toHaveLength(20);
+    expect(media.has_more_previews).toBe(true);
+  });
+
+  test("media has_more_previews=false when embed count is at or below cap", async () => {
+    getEventDetailMock.mockImplementation(async () => ({
+      poster: {
+        poster_id: "poster-xyz-04",
+        file_path: null,
+        status: "enriched",
+        tags: null,
+        user_provided_urls: null,
+        ticketing_url: null,
+        enriched_at: null,
+      },
+      event: {
+        event_id: 4,
+        title: "Under Cap",
+        description: null,
+        schedule: null,
+        event_datetime: null,
+        event_datetimes: null,
+        event_datetime_ranges: null,
+        performers: null,
+        pricing: null,
+        event_page_url: null,
+        is_recurring: false,
+        recurrence_pattern: null,
+        is_cancelled: false,
+        is_sold_out: false,
+        is_postponed: false,
+        is_multi_day: false,
+        is_series_instance: false,
+        series_name: null,
+        event_type: null,
+        description_paragraphs: null,
+        tags: null,
+        lineup_text: null,
+        embed_urls: [{ url: "https://a.example", platform: "bandcamp" }],
+      },
+      poster_url: "/posters/x.jpg",
+      poster_media: [],
+      entities: [],
+      venue_name: null,
+      venue_city: null,
+      venue_maps_url: null,
+    }));
+    const outcome = await dispatchJsonRpc(
+      toolCall(13, "localpulse.events.get_detail", {
+        poster_id: "poster-xyz-04",
+        sections: ["media"],
+      }),
+    );
+    if (outcome.kind !== "response") throw new Error("unreachable");
+    const body = outcome.body as {
+      result: {
+        structuredContent: {
+          sections: {
+            media: { previews: string[]; has_more_previews: boolean };
+          };
+        };
+      };
+    };
+    const media = body.result.structuredContent.sections.media;
+    expect(media.previews).toEqual(["https://a.example"]);
+    expect(media.has_more_previews).toBe(false);
+  });
+
   test("enum violation on sections rejects dropped `poster` section", async () => {
     const outcome = await dispatchJsonRpc(
       toolCall(7, "localpulse.events.get_detail", {

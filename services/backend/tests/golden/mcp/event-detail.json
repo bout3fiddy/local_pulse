@@ -52,7 +52,8 @@
               "poster_image_url": "https://cdn.localpulse.nl/posters/abc.jpg",
               "previews": [
                 "https://artistx.bandcamp.com/album/one"
-              ]
+              ],
+              "has_more_previews": false
             },
             "links": {
               "frontend_url": "https://localpulse.nl/events/amsterdam/e/jazz-at-paradiso--11111111-1111-4111-8111-111111111111/",
