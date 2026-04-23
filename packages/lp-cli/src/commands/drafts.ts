@@ -140,8 +140,9 @@ async function runDraftsList(parsed: ReturnType<typeof parseArgv>, env: Resolved
   const statusFilter = readStringOption(parsed, "status");
 
   if (statusFilter && !VALID_DRAFT_STATUSES.has(statusFilter)) {
+    const allowed = DRAFT_STATUSES.map((s) => `\`${s}\``).join(", ");
     throw new Error(
-      `\`--status\` must be \`uploading\`, \`processing\`, \`ready\`, or \`failed\`.\n  localpulse drafts list --status failed`,
+      `\`--status\` must be one of: ${allowed}.\n  localpulse drafts list --status failed`,
     );
   }
 
@@ -513,6 +514,7 @@ function printEditableDraft(draft: Draft): void {
       "event_datetime_ranges", "tags", "performers",
       "lineup_text", "pricing", "embed_urls", "ticketing_url",
       "is_cancelled", "is_sold_out", "is_postponed",
+      "is_music_event",
     ] as const;
     for (const key of fieldOrder) {
       const value = eventData[key];

@@ -7,8 +7,7 @@ import {
   parseApiErrorBody,
   parseResponseBody,
 } from './clientRequestUtils';
-
-const DEFAULT_TIMEOUT_MS = 30000;
+import { API_DEFAULT_TIMEOUT_MS } from './timeouts';
 const inFlightGetRequests = createInFlightCache<unknown>();
 
 export class ApiError extends Error {
@@ -37,7 +36,7 @@ async function request<T>(endpoint: string, options: RequestOptions = {}): Promi
     method = 'GET',
     body,
     headers = {},
-    timeout = DEFAULT_TIMEOUT_MS,
+    timeout = API_DEFAULT_TIMEOUT_MS,
     params,
     cache,
     signal,

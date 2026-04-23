@@ -10,7 +10,6 @@ import { useNavigate, useParams } from '@solidjs/router';
 import { showError, showSuccess } from '@/lib/toast/runtime';
 import { showErrorWithFallback } from '@/lib/toast/showErrorWithFallback';
 import { useAuth } from '@/stores/auth';
-import { ApiError } from '@/lib/api/client';
 import {
   createDraft,
   deleteDraftMedia,
@@ -20,6 +19,11 @@ import {
   updateDraft,
   uploadDraftMedia,
 } from '@/lib/api/drafts';
+import {
+  classifyPublishError,
+  toPublishToast,
+  type PublishErrorResult,
+} from './publishFlow';
 import { validateMediaFile, validateMediaSelection } from '@/utils/fileValidation';
 import {
   loadDraftMedia,
@@ -40,7 +44,7 @@ interface MediaState {
   primaryMediaId: string | null;
 }
 
-interface FlowState {
+export interface FlowState {
   draftId: string | null;
   publishing: boolean;
   publishError: string | null;
@@ -321,6 +325,22 @@ export function useCreateDraftState() {
     return true;
   });
 
+  const applyPublishFailure = (result: PublishErrorResult): void => {
+    setFlowState((prev) => ({
+      ...prev,
+      publishing: false,
+      publishError: result.kind === 'generic' ? 'Publish failed' : null,
+      rejection:
+        result.kind === 'safety_rejected'
+          ? {
+              field: result.field,
+              reason: result.reason,
+              explanation: result.explanation,
+            }
+          : null,
+    }));
+  };
+
   const handlePublish = async () => {
     if (!canPublish()) {
       showError('Fill in title, venue, at least one date, and at least one poster image.');
@@ -337,35 +357,14 @@ export function useCreateDraftState() {
       showSuccess('Published');
       navigate(result.event_url);
     } catch (err) {
-      const apiError = err instanceof ApiError ? err : undefined;
-      const detail = (apiError?.body && typeof apiError.body === 'object'
-        ? (apiError.body as { detail?: unknown }).detail
-        : undefined) as Record<string, unknown> | undefined;
-      const errorCode = detail && typeof detail === 'object' ? (detail['error'] as string | undefined) : undefined;
-      const detailDetails = detail && typeof detail === 'object' ? (detail['details'] as Record<string, unknown> | undefined) : undefined;
-      if (errorCode === 'safety_rejected' && detailDetails) {
-        setFlowState((prev) => ({
-          ...prev,
-          publishing: false,
-          rejection: {
-            field: typeof detailDetails['field'] === 'string' ? (detailDetails['field'] as string) : undefined,
-            reason: String(detailDetails['reason'] ?? 'unsafe'),
-            explanation:
-              typeof detailDetails['explanation'] === 'string'
-                ? (detailDetails['explanation'] as string)
-                : undefined,
-          },
-        }));
-        showError(`Rejected: ${detailDetails['reason'] ?? 'unsafe content'}`);
-        return;
+      const classified = classifyPublishError(err);
+      applyPublishFailure(classified);
+      const toast = toPublishToast(classified);
+      if (classified.kind === 'generic') {
+        showErrorWithFallback(err, toast, showError);
+      } else {
+        showError(toast);
       }
-      if (errorCode === 'duplicate_event' && detailDetails) {
-        setFlowState((prev) => ({ ...prev, publishing: false }));
-        showError(`Duplicate of an existing event (poster ${detailDetails['poster_id'] ?? 'unknown'}).`);
-        return;
-      }
-      setFlowState((prev) => ({ ...prev, publishing: false, publishError: 'Publish failed' }));
-      showErrorWithFallback(err, 'Publish failed', showError);
     }
   };
 

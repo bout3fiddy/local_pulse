@@ -7,6 +7,8 @@
  */
 import { z } from "zod";
 
+import { PricingSummarySchema } from "../shared/pricing";
+
 export const EditableEntitySchema = z.object({
   entity_id: z.number().int(),
   name: z.string(),
@@ -24,7 +26,7 @@ export const EditableEventFieldsSchema = z.object({
   event_datetime: z.string().nullable(),
   event_datetimes: z.array(z.string()).nullable(),
   ticketing_url: z.string().nullable(),
-  pricing: z.record(z.string(), z.unknown()).nullable(),
+  pricing: PricingSummarySchema.nullable(),
   is_cancelled: z.boolean(),
   is_sold_out: z.boolean(),
   is_postponed: z.boolean(),

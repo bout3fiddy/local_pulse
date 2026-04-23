@@ -13,10 +13,7 @@ import { randomUUID } from "node:crypto";
 import type { Sql } from "postgres";
 import { z } from "zod";
 
-import {
-  canonicalContentType,
-  MediaListSyncSchema,
-} from "@localpulse/api-contracts";
+import { MediaListSyncSchema } from "@localpulse/api-contracts";
 
 import type { AppEnv } from "../../app/createApp";
 import { getSettings } from "../../config/env";
@@ -24,50 +21,36 @@ import { authRequired } from "../../middleware/auth";
 import { validateBody } from "../../middleware/validate";
 import { isTruthyFlag, parseMediaMultipart } from "../../shared/multipart";
 import { isUuid } from "../../shared/uuid";
-import {
-  ImageValidationError,
-  validateImageUpload,
-} from "../../shared/image-validator";
-import {
-  VideoValidationError,
-  validateVideoUpload,
-} from "../../shared/video-validator";
 import { simpleError } from "../../shared/error-responses";
 import {
   applyDraftMediaSync,
   checkDraftOwnership,
   clearDraftPrimaryMedia,
   deleteDraftMediaRow,
-  fetchDraftMediaCounts,
-  insertDraftMedia,
   listDraftMedia,
   listDraftMediaIdsForSync,
-  lockDraftOwnerForUpdate,
 } from "../../db/queries/draft-media";
-import {
-  checkDraftMediaLimits,
-  DraftMediaLimitError,
-} from "../../services/drafts/media-limits";
-import {
-  buildDraftImageDerivatives,
-  buildDraftImagePreview,
-  buildDraftVideoPreview,
-  derivativeKeyFor,
-  derivativeKeysForStoragePath,
-} from "../../services/drafts/media-preview";
-import {
-  transcodeVideo,
-  VideoTranscodeError,
-} from "../../shared/video-transcoder";
+import { derivativeKeysForStoragePath } from "../../services/drafts/media-preview";
 import { serializeDraftMediaRow } from "../../services/drafts/serializer";
+import {
+  MEDIA_TYPES,
+  type MediaType,
+} from "../../services/drafts/media-limits";
+import { buildMediaArtifacts } from "../../services/drafts/media-upload/artifacts";
+import { mapUploadError } from "../../services/drafts/media-upload/errors";
+import { insertMediaRowTx } from "../../services/drafts/media-upload/insert";
+import { preflightUpload } from "../../services/drafts/media-upload/preflight";
+import {
+  cleanupOrphans,
+  uploadMediaArtifacts,
+} from "../../services/drafts/media-upload/upload";
+import { validateMediaBytes } from "../../services/drafts/media-upload/validate";
 import type { DraftsRouteDeps } from "./crud";
-
-const MEDIA_TYPES = new Set(["image", "video"]);
 
 interface ParsedUpload {
   readonly ok: true;
   readonly file: File;
-  readonly mediaType: "image" | "video";
+  readonly mediaType: MediaType;
   readonly sortOrder: number;
   readonly isPrimary: boolean;
 }
@@ -87,7 +70,7 @@ async function parseUploadForm(
   if (!result.ok) return result;
 
   const mediaType = String(result.fields.media_type ?? "");
-  if (!MEDIA_TYPES.has(mediaType)) {
+  if (!MEDIA_TYPES.has(mediaType as MediaType)) {
     return { ok: false, status: 400, detail: "Invalid media type" };
   }
   const rawSort = Number(result.fields.sort_order ?? 0);
@@ -98,29 +81,10 @@ async function parseUploadForm(
   return {
     ok: true,
     file: result.file,
-    mediaType: mediaType as "image" | "video",
+    mediaType: mediaType as MediaType,
     sortOrder: Math.trunc(rawSort),
     isPrimary: isTruthyFlag(result.fields.is_primary),
   };
-}
-
-async function readFileBytes(file: File): Promise<Uint8Array> {
-  return new Uint8Array(await file.arrayBuffer());
-}
-
-/**
- * Return `canonicalContentType(ext)` unless `ext` is unknown to the
- * map, in which case fall back to a safe default. The image / video
- * validators already reject unknown extensions before we get here;
- * this guard exists only so an unexpected `transcodeVideo` ext can't
- * crash the upload path.
- */
-function safeCanonicalContentType(ext: string): string {
-  try {
-    return canonicalContentType(ext);
-  } catch {
-    return "application/octet-stream";
-  }
 }
 
 export function registerDraftMediaRoutes(
@@ -164,252 +128,84 @@ export function registerDraftMediaRoutes(
     if (!isUuid(draftId)) return c.json(simpleError("Draft not found"), 404);
 
     const parsed = await parseUploadForm(c);
-    if (!parsed.ok) {
-      return c.json(simpleError(parsed.detail), parsed.status);
-    }
-
-    // Pre-flight ownership + cap check. The in-transaction re-check
-    // before INSERT (below) is what actually prevents concurrent
-    // uploaders from racing past the cap.
-    const owns = await checkDraftOwnership(deps.sql, draftId, user.email);
-    if (!owns) return c.json(simpleError("Draft not found"), 404);
+    if (!parsed.ok) return c.json(simpleError(parsed.detail), parsed.status);
 
     const settings = getSettings();
-    const preCounts = await fetchDraftMediaCounts(deps.sql, draftId);
+
+    // Stages 1-4: pre-flight + byte validation + artifact encoding.
+    // Each stage throws a typed error that `mapUploadError` translates
+    // to a 4xx response; unknown errors bubble up to the 500 catch-all.
+    let artifacts: Awaited<ReturnType<typeof buildMediaArtifacts>>;
     try {
-      checkDraftMediaLimits({
-        totalCount: preCounts.total,
-        videoCount: preCounts.videos,
+      const preflight = await preflightUpload({
+        sql: deps.sql,
+        draftId,
+        userEmail: user.email,
         mediaType: parsed.mediaType,
         maxTotal: settings.media.maxPosterMediaFiles,
         maxVideo: settings.media.maxPosterVideoFiles,
       });
+      if (!preflight.owns) return c.json(simpleError("Draft not found"), 404);
+
+      const bytes = new Uint8Array(await parsed.file.arrayBuffer());
+      const validated = await validateMediaBytes({
+        file: parsed.file,
+        bytes,
+        mediaType: parsed.mediaType,
+        maxVideoUploadBytes: settings.media.maxVideoUploadBytes,
+      });
+      artifacts = await buildMediaArtifacts({
+        bytes: validated.bytes,
+        ext: validated.ext,
+        mediaType: parsed.mediaType,
+        file: parsed.file,
+        settings: settings.media,
+      });
     } catch (err) {
-      if (err instanceof DraftMediaLimitError) {
-        return c.json(simpleError(err.message), 413);
-      }
+      const mapped = mapUploadError(err);
+      if (mapped) return c.json(mapped.body, mapped.status);
       throw err;
     }
 
-    // Validate bytes.
-    const bytes = await readFileBytes(parsed.file);
-    let ext: string;
-    try {
-      if (parsed.mediaType === "video") {
-        const result = validateVideoUpload({
-          filename: parsed.file.name,
-          contentType: parsed.file.type || null,
-          content: bytes,
-          maxBytes: settings.media.maxVideoUploadBytes,
-        });
-        ext = result.ext;
-      } else {
-        const result = await validateImageUpload(parsed.file.name, bytes);
-        ext = result.ext;
-      }
-    } catch (err) {
-      if (err instanceof ImageValidationError || err instanceof VideoValidationError) {
-        return c.json(simpleError(err.message), 400);
-      }
-      throw err;
-    }
-
-    // Transcode (videos only) and preview-encode in parallel — each
-    // spawns a separate ffmpeg process for video uploads, so they can
-    // run independently on a multi-core host. Image uploads have no
-    // transcode stage; only the sharp preview fires.
-    const transcodePromise: Promise<
-      | { bytes: Uint8Array; ext: string; contentType: string }
-      | null
-    > =
-      parsed.mediaType === "video"
-        ? transcodeVideo(bytes, {
-            ffmpegPath: settings.media.ffmpegPath,
-            maxWidth: settings.media.videoTranscodeMaxWidth,
-            maxHeight: settings.media.videoTranscodeMaxHeight,
-            crf: settings.media.videoTranscodeCrf,
-            preset: settings.media.videoTranscodePreset,
-            audioBitrate: settings.media.videoTranscodeAudioBitrate,
-            maxOutputBytes: settings.media.maxVideoUploadBytes,
-            inputContentType: parsed.file.type || null,
-          }).then((r) =>
-            r.skipped
-              ? null
-              : {
-                  bytes: new Uint8Array(
-                    r.output.buffer,
-                    r.output.byteOffset,
-                    r.output.byteLength,
-                  ),
-                  ext: ".mp4",
-                  contentType: "video/mp4",
-                },
-          )
-        : Promise.resolve(null);
-
-    // Preview uses the original bytes so the poster frame matches what
-    // the uploader saw, not the transcoded copy.
-    const previewPromise =
-      parsed.mediaType === "image"
-        ? buildDraftImagePreview(bytes)
-        : parsed.mediaType === "video"
-          ? buildDraftVideoPreview(
-              bytes,
-              settings.media.videoPosterFrameOffsetSeconds,
-            )
-          : Promise.resolve(null);
-
-    // Responsive srcset WebPs. Best-effort — see buildDraftImageDerivatives.
-    const derivativesPromise =
-      parsed.mediaType === "image"
-        ? buildDraftImageDerivatives(bytes)
-        : Promise.resolve([] as const);
-
-    let transcoded: Awaited<typeof transcodePromise>;
-    let preview: Awaited<typeof previewPromise>;
-    let derivatives: Awaited<typeof derivativesPromise>;
-    try {
-      [transcoded, preview, derivatives] = await Promise.all([
-        transcodePromise,
-        previewPromise,
-        derivativesPromise,
-      ]);
-    } catch (err) {
-      if (err instanceof VideoTranscodeError) {
-        return c.json(simpleError(err.message), 400);
-      }
-      throw err;
-    }
-
-    const uploadBytes = transcoded?.bytes ?? bytes;
-    const uploadExt = transcoded?.ext ?? ext;
-    // Derive the stored Content-Type from the validated extension so we
-    // never trust the client-supplied multipart header. Fall back only
-    // when the canonical map has no entry (unknown ext — caller's
-    // validator would already have rejected), in which case we preserve
-    // the legacy octet-stream behavior.
-    const uploadContentType =
-      transcoded?.contentType ?? safeCanonicalContentType(uploadExt);
-
+    // Stage 5: storage upload. Primary PUT is a hard error (500);
+    // preview / derivatives are best-effort (warn + continue).
     const objectKey = randomUUID().replace(/-/g, "");
-    const objectPath = `${user.internalUserId}/${objectKey}${uploadExt}`;
-    const previewPath: string | null = preview
-      ? `${user.internalUserId}/${objectKey}_preview${preview.suffix}`
-      : null;
-
-    // Upload original + preview in parallel. Preview upload failures are
-    // logged and swallowed — the media row still inserts without a
-    // preview_path.
+    let uploaded: Awaited<ReturnType<typeof uploadMediaArtifacts>>;
     try {
-      await deps.storage.putObject(
-        deps.draftsBucket,
-        objectPath,
-        uploadBytes,
-        uploadContentType,
-      );
+      uploaded = await uploadMediaArtifacts({
+        storage: deps.storage,
+        bucket: deps.draftsBucket,
+        internalUserId: user.internalUserId,
+        objectKey,
+        artifacts,
+      });
     } catch (err) {
       console.error("[drafts] Failed to upload draft media:", err);
       return c.json(simpleError("Failed to upload draft media"), 500);
     }
-    let previewStored: string | null = null;
-    if (preview && previewPath) {
-      try {
-        await deps.storage.putObject(
-          deps.draftsBucket,
-          previewPath,
-          preview.content,
-          preview.contentType,
-        );
-        previewStored = previewPath;
-      } catch (err) {
-        console.warn("[drafts] Failed to upload draft media preview:", err);
-      }
-    }
 
-    // Upload each derivative independently. Failures only warn — the row
-    // still inserts, and the frontend falls back to the original src.
-    const derivativesStored: string[] = [];
-    if (derivatives.length > 0) {
-      const results = await Promise.allSettled(
-        derivatives.map((d) => {
-          const key = derivativeKeyFor(user.internalUserId, objectKey, d.width);
-          return deps.storage
-            .putObject(deps.draftsBucket, key, d.content, d.contentType)
-            .then(() => key);
-        }),
-      );
-      for (const r of results) {
-        if (r.status === "fulfilled") {
-          derivativesStored.push(r.value);
-        } else {
-          console.warn(
-            "[drafts] Failed to upload draft media derivative:",
-            r.reason,
-          );
-        }
-      }
-    }
-
-    const cleanupOrphans = async (): Promise<void> => {
-      const paths = [
-        objectPath,
-        ...(previewStored ? [previewStored] : []),
-        ...derivativesStored,
-      ];
-      await Promise.all(
-        paths.map((p) =>
-          deps.storage.deleteObject(deps.draftsBucket, p).catch((err: unknown) => {
-            console.error(
-              `[drafts] Failed to delete orphaned draft media ${p}:`,
-              err,
-            );
-          }),
-        ),
-      );
-    };
-
+    // Stage 6: tx insert with locked ownership + cap re-check.
     try {
-      const inserted = await deps.sql.begin(async (tx) => {
-        const owns = await lockDraftOwnerForUpdate(tx, draftId, user.email);
-        if (!owns) throw new DraftNotFoundInTxError();
-
-        const counts = await fetchDraftMediaCounts(tx, draftId);
-        checkDraftMediaLimits({
-          totalCount: counts.total,
-          videoCount: counts.videos,
-          mediaType: parsed.mediaType,
-          maxTotal: settings.media.maxPosterMediaFiles,
-          maxVideo: settings.media.maxPosterVideoFiles,
-        });
-
-        if (parsed.isPrimary) {
-          await clearDraftPrimaryMedia(tx, draftId);
-        }
-        const row = await insertDraftMedia(tx, {
-          draftId,
-          mediaType: parsed.mediaType,
-          storagePath: objectPath,
-          previewPath: previewStored,
-          sortOrder: parsed.sortOrder,
-          isPrimary: parsed.isPrimary,
-        });
-        if (!row) throw new Error("insertDraftMedia returned no row");
-        return row;
+      const inserted = await insertMediaRowTx({
+        sql: deps.sql,
+        draftId,
+        userEmail: user.email,
+        mediaType: parsed.mediaType,
+        sortOrder: parsed.sortOrder,
+        isPrimary: parsed.isPrimary,
+        maxTotal: settings.media.maxPosterMediaFiles,
+        maxVideo: settings.media.maxPosterVideoFiles,
+        uploaded,
       });
-
       const payload = await serializeDraftMediaRow(
         { storage: deps.storage, bucket: deps.draftsBucket },
         inserted,
       );
       return c.json(payload);
     } catch (err) {
-      await cleanupOrphans();
-      if (err instanceof DraftNotFoundInTxError) {
-        return c.json(simpleError("Draft not found"), 404);
-      }
-      if (err instanceof DraftMediaLimitError) {
-        return c.json(simpleError(err.message), 413);
-      }
+      await cleanupOrphans(deps.storage, deps.draftsBucket, uploaded);
+      const mapped = mapUploadError(err);
+      if (mapped) return c.json(mapped.body, mapped.status);
       console.error("[drafts] Failed to insert draft media:", err);
       return c.json(simpleError("Failed to upload draft media"), 500);
     }
@@ -513,12 +309,6 @@ export function registerDraftMediaRoutes(
 // Internal helpers
 // ---------------------------------------------------------------------------
 
-class DraftNotFoundInTxError extends Error {
-  constructor() {
-    super("Draft not found");
-    this.name = "DraftNotFoundInTxError";
-  }
-}
 class DraftMediaNotFoundError extends Error {
   constructor() {
     super("Draft media not found");

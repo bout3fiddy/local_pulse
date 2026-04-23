@@ -196,6 +196,78 @@ describe("buildEventPageMetadata", () => {
     );
     expect(md.image_url).toBe("https://cdn.example.com/img.jpg");
   });
+
+  test("entities[] emit Person performer nodes regardless of free-form entity_type", () => {
+    // Regression: AGENTS.md forbids pattern-matching on `entity_type`
+    // values. Every performer node must emit `@type: Person` — even
+    // when the free-form value (e.g. "band") would match legacy
+    // group-keyword heuristics.
+    const md = buildEventPageMetadata(
+      buildFixture({
+        entities: [
+          {
+            entity_id: 1,
+            name: "DJ Nobu",
+            entity_type: "dj",
+            description: null,
+            event_role: null,
+            links: [{ type: "spotify", url: "https://open.spotify.com/artist/nobu" }],
+          },
+          {
+            entity_id: 2,
+            name: "Iguana Death Cult",
+            entity_type: "band",
+            description: null,
+            event_role: null,
+            links: null,
+          },
+        ],
+      }),
+    );
+    const parsed = JSON.parse(md.json_ld as string) as Record<string, unknown>;
+    const performers = parsed.performer as Array<Record<string, unknown>>;
+    expect(performers).toHaveLength(2);
+    expect(performers[0]).toEqual({
+      "@type": "Person",
+      name: "DJ Nobu",
+      sameAs: ["https://open.spotify.com/artist/nobu"],
+    });
+    expect(performers[1]).toEqual({
+      "@type": "Person",
+      name: "Iguana Death Cult",
+    });
+  });
+
+  test("entities[] takes precedence over flat performers[]", () => {
+    const md = buildEventPageMetadata(
+      buildFixture({
+        event: { ...buildFixture().event, performers: ["Should Be Ignored"] },
+        entities: [
+          {
+            entity_id: 1,
+            name: "Real Performer",
+            entity_type: "musician",
+            description: null,
+            event_role: null,
+            links: null,
+          },
+        ],
+      }),
+    );
+    const parsed = JSON.parse(md.json_ld as string) as Record<string, unknown>;
+    const performers = parsed.performer as Array<Record<string, unknown>>;
+    expect(performers).toHaveLength(1);
+    expect(performers[0]?.name).toBe("Real Performer");
+  });
+
+  test("empty entities + flat performers[] → Person fallback (no PerformingGroup)", () => {
+    const md = buildEventPageMetadata(buildFixture());
+    const parsed = JSON.parse(md.json_ld as string) as Record<string, unknown>;
+    const performers = parsed.performer as Array<Record<string, unknown>>;
+    for (const node of performers) {
+      expect(node["@type"]).toBe("Person");
+    }
+  });
 });
 
 describe("escapeJsonLdForScriptTag", () => {

@@ -36,6 +36,10 @@ export * from "./events/patch";
 export * from "./events/batch";
 export * from "./events/field-registry";
 export * from "./events/status-flags";
+export * from "./events/entity-to-schema-org";
+
+// REST endpoint paths
+export * from "./paths";
 
 // Embeds
 export * from "./embeds";

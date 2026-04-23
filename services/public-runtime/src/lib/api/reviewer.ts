@@ -1,18 +1,15 @@
+import {
+  API_PATHS,
+  type BreadcrumbEntry,
+  type ReviewerFeedbackResponse,
+  type ReviewerStatus,
+} from '@localpulse/api-contracts';
 import { api } from './client';
 import { requireAuthHeaders } from './session';
 
-export interface ReviewerStatusResponse {
-  is_reviewer: boolean;
-}
-
-export interface BreadcrumbEntry {
-  t: number;
-  type: 'click' | 'navigate' | 'scroll';
-  url?: string;
-  selector?: string;
-  text?: string;
-  y?: number;
-}
+// Re-exported for `components/ReviewerOverlay.tsx`, which builds its
+// own breadcrumb buffer from this shape.
+export type { BreadcrumbEntry };
 
 export interface ReviewerFeedbackPayload {
   page_url: string;
@@ -32,13 +29,8 @@ export interface ReviewerFeedbackPayload {
   device_pixel_ratio?: number;
 }
 
-export interface ReviewerFeedbackResponse {
-  id: string;
-  created_at: string;
-}
-
-export async function fetchReviewerStatus(): Promise<ReviewerStatusResponse> {
-  return api.get<ReviewerStatusResponse>('/reviewer/status', {
+export async function fetchReviewerStatus(): Promise<ReviewerStatus> {
+  return api.get<ReviewerStatus>(API_PATHS.reviewer.status, {
     headers: requireAuthHeaders(),
   });
 }
@@ -46,7 +38,7 @@ export async function fetchReviewerStatus(): Promise<ReviewerStatusResponse> {
 export async function submitReviewerFeedback(
   payload: ReviewerFeedbackPayload,
 ): Promise<ReviewerFeedbackResponse> {
-  return api.post<ReviewerFeedbackResponse>('/reviewer/feedback', payload, {
+  return api.post<ReviewerFeedbackResponse>(API_PATHS.reviewer.feedback, payload, {
     headers: requireAuthHeaders(),
   });
 }

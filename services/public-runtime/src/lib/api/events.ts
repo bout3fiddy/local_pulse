@@ -17,6 +17,7 @@ import {
   optionalAuthHeadersFromToken,
   requireAuthHeadersFromToken,
 } from "./session";
+import { API_DEFAULT_TIMEOUT_MS, API_UPLOAD_TIMEOUT_MS } from "./timeouts";
 import { objectToQueryString, type ParamRecord } from "@/utils/url";
 
 export type {
@@ -108,7 +109,7 @@ export async function patchEventDetail(
 ): Promise<EventDetail> {
   return api.patch<EventDetail>(`/events/${posterId}`, patch, {
     headers: requireAuthHeadersFromToken(token),
-    timeout: 30000,
+    timeout: API_DEFAULT_TIMEOUT_MS,
   });
 }
 
@@ -148,7 +149,7 @@ export async function uploadPosterMedia(
     buildMediaFormData(file, options),
     {
       headers: requireAuthHeadersFromToken(token),
-      timeout: 60000,
+      timeout: API_UPLOAD_TIMEOUT_MS,
     },
   );
 }
@@ -169,7 +170,7 @@ export async function replacePosterMedia(
     buildMediaFormData(file, options),
     {
       headers: requireAuthHeadersFromToken(token),
-      timeout: 60000,
+      timeout: API_UPLOAD_TIMEOUT_MS,
     },
   );
 }

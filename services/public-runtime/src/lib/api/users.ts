@@ -1,3 +1,4 @@
+import { API_PATHS, type OnboardingPromptResponse } from '@localpulse/api-contracts';
 import { api } from './client';
 import { authHeadersFromOptionalToken } from './session';
 
@@ -21,16 +22,12 @@ export interface UploadAvatarResponse {
   avatar_url: string;
 }
 
-export interface OnboardingPromptResponse {
-  onboarding_prompted_at: string | null;
-}
-
 export async function updateUserProfile(
   request: UpdateProfileRequest,
   token?: string
 ): Promise<UpdateProfileResponse> {
   const headers = authHeadersFromOptionalToken(token);
-  return api.put<UpdateProfileResponse>('/users/profile', request, { headers });
+  return api.put<UpdateProfileResponse>(API_PATHS.users.profile, request, { headers });
 }
 
 export async function uploadUserAvatar(
@@ -40,12 +37,16 @@ export async function uploadUserAvatar(
   const headers = authHeadersFromOptionalToken(token);
   const formData = new FormData();
   formData.append('file', file);
-  return api.upload<UploadAvatarResponse>('/users/avatar', formData, { headers });
+  return api.upload<UploadAvatarResponse>(API_PATHS.users.avatar, formData, { headers });
 }
 
 export async function markOnboardingPrompted(
   token?: string
 ): Promise<OnboardingPromptResponse> {
   const headers = authHeadersFromOptionalToken(token);
-  return api.post<OnboardingPromptResponse>('/users/onboarding/prompted', undefined, { headers });
+  return api.post<OnboardingPromptResponse>(
+    API_PATHS.users.onboardingPrompted,
+    undefined,
+    { headers },
+  );
 }

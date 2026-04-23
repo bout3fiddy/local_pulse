@@ -35,11 +35,17 @@ vi.mock('@/components/AuthModal', () => ({
   default: () => null,
 }));
 
+vi.mock('@/lib/toast/runtime', async () =>
+  (await import('@/test-utils/mockToast')).mockToastStore(),
+);
+import { resetMockToastStore, toastStoreMock } from '@/test-utils/mockToast';
+
 describe('LikeButton', () => {
   beforeEach(() => {
     mockFetch.mockReset();
     mockDispatchPosterLiked.mockReset();
     mockDispatchPosterUnliked.mockReset();
+    resetMockToastStore();
     clearLikeStates();
     setAuthSignal(true);
     setTokenSignal('token-123');
@@ -186,6 +192,43 @@ describe('LikeButton', () => {
       expect(mockDispatchPosterLiked).toHaveBeenCalledWith('poster-like-test');
     });
     expect(mockDispatchPosterUnliked).not.toHaveBeenCalled();
+  });
+
+  it('reconciles via GET refetch and toasts when POST toggle fails', async () => {
+    mockFetch
+      // initial GET on mount
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: () => Promise.resolve({ liked: false, count: 7 }),
+      } as Response)
+      // POST toggle fails
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        statusText: 'Internal Server Error',
+        text: () => Promise.resolve('{"detail":"boom"}'),
+      } as unknown as Response)
+      // refetch GET returns the server-confirmed count (a concurrent
+      // client moved it from 7 → 9; we MUST reconcile to 9, not roll
+      // back to the optimistic-pre-click 7).
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: () => Promise.resolve({ liked: false, count: 9 }),
+      } as Response);
+
+    render(() => <LikeButton posterId="poster-fail" />);
+
+    const button = await screen.findByRole('button', { name: /like event/i });
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect(mockFetch).toHaveBeenCalledTimes(3);
+    });
+    await waitFor(() => {
+      expect(toastStoreMock.showError).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('dispatches posterUnliked event when unliking a poster', async () => {

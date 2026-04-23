@@ -1,5 +1,6 @@
 import { Show, type Accessor, type Resource } from 'solid-js';
 import type { EventDateRange, EventDetail } from '@localpulse/api-contracts';
+import { editorValueToPricing } from '@/components/editors/PricingEditor';
 import type { PricingPayload } from '@/utils/pricing';
 import type { EventPageEditSession } from '../useEditSession';
 import type { EventDraftViews } from '../useEventDraftViews';
@@ -96,7 +97,7 @@ export default function EventPageInfoPanel(props: EventPageInfoPanelProps) {
           isEditing={editSession.isEditing}
           pricingLabel={views.pricingLabel}
           pricingDraft={views.pricingDraft as Accessor<PricingPayload>}
-          onUpdate={(p) => editSession.updateDraft('pricing', p)}
+          onUpdate={(p) => editSession.updateDraft('pricing', editorValueToPricing(p))}
         />
 
         <EventPageTicketingInput

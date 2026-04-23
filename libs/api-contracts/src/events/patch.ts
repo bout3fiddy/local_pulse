@@ -14,6 +14,7 @@
 import { z } from "zod";
 
 import { nullableOptional } from "../shared/nullable";
+import { PricingSchema } from "../shared/pricing";
 import { EventDateRangeReadSchema } from "./detail";
 import { EVENT_FIELD_REGISTRY, buildPatchSchema } from "./field-registry";
 
@@ -30,7 +31,7 @@ export type EventPatchShape = {
   description_paragraphs: NullableOpt<z.ZodArray<z.ZodString>>;
   performers: NullableOpt<z.ZodArray<z.ZodString>>;
   lineup_text: NullableOpt<z.ZodString>;
-  pricing: NullableOpt<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
+  pricing: NullableOpt<typeof PricingSchema>;
   ticketing_url: NullableOpt<z.ZodString>;
   embed_urls: NullableOpt<
     z.ZodArray<

@@ -46,7 +46,7 @@ export interface EventDetailRow {
 }
 
 export interface EntityRow {
-  entity_id: string | number;
+  entity_id: number;
   name: string;
   entity_type: string;
   description: string | null;

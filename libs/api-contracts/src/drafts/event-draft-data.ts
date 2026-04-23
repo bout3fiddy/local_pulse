@@ -21,6 +21,7 @@ import {
 } from "../embeds/registry";
 import { EVENT_FIELD_LIMITS } from "../events/field-registry";
 import { DateTimeAmsterdam } from "../shared/datetime";
+import { PricingSchema } from "../shared/pricing";
 
 // --- Limits -----------------------------------------------------------------
 // PATCH-shared caps live on `EVENT_FIELD_LIMITS`; draft-only caps (counts,
@@ -80,18 +81,6 @@ export const DateRangeSchema = z
   });
 
 export type DateRange = z.infer<typeof DateRangeSchema>;
-
-// --- Pricing ----------------------------------------------------------------
-// `free` is optional on the wire (backend defaults to false when absent).
-export const DraftPricingSchema = z
-  .object({
-    free: z.boolean().optional(),
-    amount: z.number().min(0).nullable().optional(),
-    currency: z.string().max(8).nullable().optional(),
-  })
-  .strict();
-
-export type DraftPricing = z.infer<typeof DraftPricingSchema>;
 
 // --- EmbedUrl ---------------------------------------------------------------
 // Shape-check the URL against the canonical pattern for its platform.
@@ -200,7 +189,7 @@ export const EventDraftDataSchema = z
       .max(MAX_PERFORMERS_COUNT)
       .default([]),
     lineup_text: z.string().max(MAX_LINEUP_TEXT_LENGTH).nullable().optional(),
-    pricing: DraftPricingSchema.nullable().optional(),
+    pricing: PricingSchema.nullable().optional(),
     embed_urls: z.array(EmbedUrlSchema).max(MAX_EMBED_URLS).default([]),
     ticketing_url: z.string().max(MAX_TICKETING_URL_LENGTH).nullable().optional(),
     entities: z.array(EntityDraftSchema).max(MAX_ENTITIES_COUNT).default([]),

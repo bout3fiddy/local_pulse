@@ -3,6 +3,7 @@ import { stdout } from "node:process";
 import { EventPatchSchema } from "@localpulse/api-contracts";
 
 import { hasOption, readStringArrayOption, type parseArgv } from "../lib/argv";
+import { CliApiError } from "../lib/api-response";
 import { ensureAuthenticatedToken } from "../lib/ensure-auth";
 import {
   fetchEditable,
@@ -12,6 +13,7 @@ import {
 } from "../lib/cli-read-client";
 import type { EditableResult } from "../lib/cli-read-types";
 import type { ResolvedEnv } from "../lib/config";
+import { reportEventNotFound } from "../lib/not-found";
 import { parseSetFlags } from "../lib/set-flags";
 import { editHelp } from "../help";
 
@@ -98,40 +100,48 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
   // If --set is present, this is an update; otherwise show editable fields
   const setValues = readStringArrayOption(parsed, "set");
 
-  if (setValues && setValues.length > 0) {
-    const fields = parseSetFlags(setValues);
-    const { flat, entities } = splitEditSetFields(fields);
+  try {
+    if (setValues && setValues.length > 0) {
+      const fields = parseSetFlags(setValues);
+      const { flat, entities } = splitEditSetFields(fields);
 
-    // Flat PATCH first so a bad title fails before an entities payload
-    // ever reaches the DB.
-    let eventResult: unknown = undefined;
-    if (Object.keys(flat).length > 0) {
-      eventResult = await patchEvent(apiUrl, token, posterId, flat);
-    }
-    let replaced: ReplaceEntitiesResult | null = null;
-    if (entities) {
-      replaced = await replaceEventEntities(apiUrl, token, posterId, entities);
-    }
-
-    if (jsonOutput) {
-      const shaped = formatEditJsonOutput(eventResult, replaced);
-      if (shaped !== undefined) {
-        stdout.write(`${JSON.stringify(shaped, null, 2)}\n`);
+      // Flat PATCH first so a bad title fails before an entities payload
+      // ever reaches the DB.
+      let eventResult: unknown = undefined;
+      if (Object.keys(flat).length > 0) {
+        eventResult = await patchEvent(apiUrl, token, posterId, flat);
       }
-    } else {
-      if (eventResult !== undefined) stdout.write("Event updated.\n");
-      if (replaced) stdout.write(`Entities replaced (${replaced.count}).\n`);
-    }
-    return;
-  }
+      let replaced: ReplaceEntitiesResult | null = null;
+      if (entities) {
+        replaced = await replaceEventEntities(apiUrl, token, posterId, entities);
+      }
 
-  // Default: show editable fields
-  const editable = await fetchEditable(apiUrl, token, posterId);
-  if (jsonOutput) {
-    stdout.write(`${JSON.stringify(editable, null, 2)}\n`);
-    return;
+      if (jsonOutput) {
+        const shaped = formatEditJsonOutput(eventResult, replaced);
+        if (shaped !== undefined) {
+          stdout.write(`${JSON.stringify(shaped, null, 2)}\n`);
+        }
+      } else {
+        if (eventResult !== undefined) stdout.write("Event updated.\n");
+        if (replaced) stdout.write(`Entities replaced (${replaced.count}).\n`);
+      }
+      return;
+    }
+
+    // Default: show editable fields
+    const editable = await fetchEditable(apiUrl, token, posterId);
+    if (jsonOutput) {
+      stdout.write(`${JSON.stringify(editable, null, 2)}\n`);
+      return;
+    }
+    printEditable(editable);
+  } catch (err) {
+    if (err instanceof CliApiError && err.httpStatus === 404) {
+      reportEventNotFound(posterId, { jsonOutput });
+      return;
+    }
+    throw err;
   }
-  printEditable(editable);
 }
 
 function printEditable(editable: EditableResult): void {

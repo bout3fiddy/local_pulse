@@ -1,4 +1,5 @@
 import { Show, For, type Accessor } from "solid-js";
+import type { Pricing } from "@localpulse/api-contracts";
 import { CURRENCY_SYMBOLS } from "@/utils/pricing";
 
 export interface PricingEditorValue {
@@ -10,6 +11,32 @@ export interface PricingEditorValue {
 interface PricingEditorProps {
   pricing: Accessor<PricingEditorValue>;
   onUpdate: (patch: PricingEditorValue) => void;
+}
+
+/**
+ * Normalizes a {@link PricingEditorValue} (in-flight UI shape where
+ * `amount` can be a string during typing and `free` may be absent) into
+ * the canonical {@link Pricing} wire shape. Callers feed the result to
+ * `updateDraft('pricing', …)` / `updateEventData({ pricing: … })`.
+ *
+ * A string `amount` is parsed to number; only invalid parses (NaN) fall
+ * back to `null`. `parseFloat("0")` is a legitimate $0 price and must
+ * round-trip as `0`, not `null`.
+ */
+export function editorValueToPricing(value: PricingEditorValue): Pricing {
+  const rawAmount = value.amount;
+  let amount: number | null | undefined;
+  if (typeof rawAmount === "string") {
+    const parsed = Number.parseFloat(rawAmount);
+    amount = Number.isNaN(parsed) ? null : parsed;
+  } else {
+    amount = rawAmount;
+  }
+  return {
+    free: value.free ?? false,
+    amount,
+    currency: value.currency,
+  };
 }
 
 export default function PricingEditor(props: PricingEditorProps) {

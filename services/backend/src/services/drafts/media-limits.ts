@@ -7,6 +7,10 @@
  * uploaders can't race past the cap.
  */
 
+/** Canonical media-type union, shared across the upload pipeline. */
+export type MediaType = "image" | "video";
+export const MEDIA_TYPES: ReadonlySet<MediaType> = new Set(["image", "video"]);
+
 export class DraftMediaLimitError extends Error {
   constructor(message: string) {
     super(message);
@@ -17,7 +21,7 @@ export class DraftMediaLimitError extends Error {
 export interface DraftMediaLimitsArgs {
   readonly totalCount: number;
   readonly videoCount: number;
-  readonly mediaType: string;
+  readonly mediaType: MediaType;
   readonly maxTotal: number;
   readonly maxVideo: number;
 }
