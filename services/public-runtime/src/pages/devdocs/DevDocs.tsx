@@ -35,11 +35,17 @@ import { usePageTitle } from "@/hooks/usePageTitle";
 
 /**
  * True when `item` is the active sidebar/tab entry for `currentId` — either
- * a direct match, or the parent of a sub-page (e.g. `cli-ref-commands` stays
- * highlighted while the user is on any `cli-ref-commands:<cmd-id>` page).
+ * a direct match, or an ancestor of a deeper sub-page. Two separators count:
+ * `:` (devdocs section → sub-page, e.g. `cli-ref-commands` ← `cli-ref-commands:drafts`)
+ * and `.` (CLI parent command → subcommand, e.g. `cli-ref-commands:drafts` ←
+ * `cli-ref-commands:drafts.lint`). Without the `.` case, intermediate parent
+ * commands like `auth` / `drafts` / `config` would lose their sidebar
+ * highlight whenever a subcommand page is active.
  */
 const isSectionActive = (item: NavItem, currentId: NavSectionId): boolean =>
-  item.id === currentId || currentId.startsWith(`${item.id}:`);
+  item.id === currentId ||
+  currentId.startsWith(`${item.id}:`) ||
+  currentId.startsWith(`${item.id}.`);
 
 /**
  * Mobile tab strips must not flood with hidden sub-items (e.g. per-command

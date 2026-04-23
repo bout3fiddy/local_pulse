@@ -117,20 +117,23 @@ const CommandOverview = (props: { onSelect: (id: NavSectionId) => void }) => (
         </TableHeader>
         <TableBody>
           <For each={COMMANDS_WITHOUT_ROOT}>
-            {(cmd) => (
-              <TableRow>
-                <TableCell class="font-mono text-xs">
-                  <button
-                    type="button"
-                    class="cli-ref-command-overview-link"
-                    onClick={() => props.onSelect(refCommandSectionId(cmd.id))}
-                  >
-                    {cmd.usage.replace(/^localpulse\s+/, "")}
-                  </button>
-                </TableCell>
-                <TableCell class="text-muted-foreground">{cmd.summary}</TableCell>
-              </TableRow>
-            )}
+            {(cmd) => {
+              const sectionId = refCommandSectionId(cmd.id);
+              return (
+                <TableRow>
+                  <TableCell class="font-mono text-xs">
+                    <a
+                      href={`#${sectionId}`}
+                      class="cli-ref-command-overview-link"
+                      onClick={() => props.onSelect(sectionId)}
+                    >
+                      {cmd.usage.replace(/^localpulse\s+/, "")}
+                    </a>
+                  </TableCell>
+                  <TableCell class="text-muted-foreground">{cmd.summary}</TableCell>
+                </TableRow>
+              );
+            }}
           </For>
         </TableBody>
       </Table>

@@ -266,6 +266,39 @@ describe("DevDocs", () => {
     expect(allCommandsLink.className).toContain("mcp-sidebar-link-active");
   });
 
+  it("keeps parent commands highlighted for dot-separated subcommands", () => {
+    // Regression for PR #136 Bugbot finding: isSectionActive originally only
+    // recognized `:` as the separator, so viewing `cli-ref-commands:drafts.lint`
+    // left the `drafts` parent sidebar link unhighlighted (.lint is
+    // dot-separated, not colon). Fix extended the check to also treat `.` as a
+    // descent separator so both `All commands`, `drafts`, and `lint` stay
+    // visibly active in the sidebar.
+    const { container } = renderDevDocs();
+    fireEvent.click(screen.getAllByRole("button", { name: /^cli$/i })[0]!);
+
+    const lintLink = container.querySelector(
+      'a[href="#cli-ref-commands:drafts.lint"]',
+    ) as HTMLElement;
+    expect(lintLink).toBeTruthy();
+    fireEvent.click(lintLink);
+
+    // "All commands" (top-level parent) stays active.
+    expect(
+      screen
+        .getByRole("link", { name: /^all commands$/i })
+        .className,
+    ).toContain("mcp-sidebar-link-active");
+
+    // `drafts` (intermediate parent command) also stays active.
+    const draftsLink = container.querySelector(
+      'a[href="#cli-ref-commands:drafts"]',
+    );
+    expect(draftsLink?.className).toContain("mcp-sidebar-link-active");
+
+    // The exact subcommand is active.
+    expect(lintLink.className).toContain("mcp-sidebar-link-active");
+  });
+
   it("omits per-command sub-items from the mobile tab strip", () => {
     // Regression for PR #136 Bugbot finding: mobile tab strip was iterating
     // CLI_SECTION_ITEMS (which includes ~17 sub-items) and flooding the

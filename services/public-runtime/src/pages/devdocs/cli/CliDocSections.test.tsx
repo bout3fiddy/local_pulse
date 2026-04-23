@@ -107,6 +107,22 @@ describe("CliDocSections", () => {
     expect(text).toContain("localpulse drafts lint");
   });
 
+  it("renders overview-table command rows as hash-anchored links", () => {
+    // Regression for PR #136 Codex finding: the overview-table click used a
+    // bare <button>, so selecting a command there did not update
+    // window.location.hash and deep links weren't shareable. The row must
+    // render as an <a href='#cli-ref-commands:<id>'> so the browser updates
+    // the URL natively on click.
+    const { container } = renderForSection("cli-ref-commands");
+    const anchors = container.querySelectorAll(
+      "a.cli-ref-command-overview-link",
+    );
+    expect(anchors.length).toBeGreaterThan(0);
+    const hrefs = Array.from(anchors).map((a) => a.getAttribute("href"));
+    expect(hrefs).toContain("#cli-ref-commands:search");
+    expect(hrefs).toContain("#cli-ref-commands:drafts.lint");
+  });
+
   it("renders the Edit-a-draft how-to recipe", () => {
     const { container } = renderForSection("cli-howto-edit-draft");
     expect(container.querySelector("section#cli-howto-edit-draft")).toBeTruthy();
