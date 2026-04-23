@@ -38,6 +38,16 @@ describe("PricingSummarySchema — passthrough read shape", () => {
     const value = { free: false, amount: 10, currency: "EUR", min: 5, max: 20 };
     expect(PricingSummarySchema.parse(value)).toEqual(value);
   });
+
+  // Regression: read schema must tolerate historical jsonb rows that
+  // would fail write-side validation (e.g. legacy negative `amount`).
+  // `PricingSchema` still rejects these at the write boundary.
+  it("tolerates negative amount on the read path (write schema still rejects)", () => {
+    expect(
+      PricingSummarySchema.parse({ amount: -5, currency: "EUR" }),
+    ).toMatchObject({ amount: -5, currency: "EUR" });
+    expect(() => PricingSchema.parse({ amount: -5 })).toThrow();
+  });
 });
 
 describe("EventPatchSchema.pricing — round-trip via PricingSchema", () => {

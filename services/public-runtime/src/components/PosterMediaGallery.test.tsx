@@ -709,4 +709,58 @@ describe('PosterMediaGallery', () => {
     expect(img).toHaveAttribute('fetchpriority', 'high');
     expect(mockBuildPosterGridSources).toHaveBeenCalledWith('/video.jpg', { useDerivatives: true });
   });
+
+  // Regression: only the index-0 image should carry eager loading hints.
+  // Before the reactivity fix, `attrs` was captured at mount time so
+  // stale `eager()` values could leak to later slides.
+  it('only tags the first image slide as eager when eagerFirstMedia is set', () => {
+    const media: PosterMedia[] = [
+      {
+        id: 'image-1',
+        poster_id: 'poster-1',
+        media_type: 'image',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 0,
+        is_primary: true,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/image-1.jpg',
+        preview_url: '/image-1.jpg',
+      },
+      {
+        id: 'image-2',
+        poster_id: 'poster-1',
+        media_type: 'image',
+        storage_path: null,
+        preview_path: null,
+        sort_order: 1,
+        is_primary: false,
+        width: null,
+        height: null,
+        duration_seconds: null,
+        media_url: '/image-2.jpg',
+        preview_url: '/image-2.jpg',
+      },
+    ];
+
+    const { container } = render(() => (
+      <PosterMediaGallery
+        media={media}
+        fallbackUrl="/fallback.jpg"
+        title="Poster"
+        eagerFirstMedia
+      />
+    ));
+
+    const imgs = container.querySelectorAll('.poster-media-item-image');
+    expect(imgs).toHaveLength(2);
+    expect(imgs[0].getAttribute('loading')).toBe('eager');
+    expect(imgs[0].getAttribute('decoding')).toBe('sync');
+    expect(imgs[0].getAttribute('fetchpriority')).toBe('high');
+    expect(imgs[1].getAttribute('loading')).toBe('lazy');
+    expect(imgs[1].getAttribute('decoding')).toBe('async');
+    expect(imgs[1].hasAttribute('fetchpriority')).toBe(false);
+  });
 });

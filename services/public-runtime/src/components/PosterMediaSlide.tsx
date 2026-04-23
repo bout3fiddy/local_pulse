@@ -30,17 +30,18 @@ const loadingAttrs = (eager: boolean) =>
 function PosterMediaSlide(props: PosterMediaSlideProps) {
   const eager = () => props.eagerFirstMedia && props.index === 0;
 
+  const attrs = createMemo(() => loadingAttrs(eager()));
+
   if (props.item.media_type === 'video') {
-    const previewUrl = props.item.preview_url ?? props.fallbackUrl;
-    const videoUrl = props.item.media_url ?? '';
+    const previewUrl = () => props.item.preview_url ?? props.fallbackUrl;
+    const videoUrl = () => props.item.media_url ?? '';
     const previewSources = createMemo(() =>
-      props.buildSources(previewUrl, props.item.is_primary, props.item.id),
+      props.buildSources(previewUrl(), props.item.is_primary, props.item.id),
     );
-    const attrs = loadingAttrs(eager());
     return (
       <div class="poster-media-item">
         <Show
-          when={props.shouldRenderVideo && videoUrl}
+          when={props.shouldRenderVideo && videoUrl()}
           fallback={
             <img
               src={previewSources().src}
@@ -48,16 +49,16 @@ function PosterMediaSlide(props: PosterMediaSlideProps) {
               sizes={previewSources().sizes}
               alt={`${props.title} video preview`}
               class="poster-media-item-image"
-              loading={attrs.loading}
-              decoding={attrs.decoding}
-              fetchpriority={attrs.fetchpriority}
+              loading={attrs().loading}
+              decoding={attrs().decoding}
+              fetchpriority={attrs().fetchpriority}
               onError={() => props.onFallbackError(props.item.id)}
             />
           }
         >
           <video
-            src={videoUrl}
-            poster={previewUrl}
+            src={videoUrl()}
+            poster={previewUrl()}
             class="poster-media-item-video"
             autoplay
             loop
@@ -71,11 +72,10 @@ function PosterMediaSlide(props: PosterMediaSlideProps) {
     );
   }
 
-  const sourceUrl = props.item.media_url ?? props.fallbackUrl;
+  const sourceUrl = () => props.item.media_url ?? props.fallbackUrl;
   const sources = createMemo(() =>
-    props.buildSources(sourceUrl, props.item.is_primary, props.item.id),
+    props.buildSources(sourceUrl(), props.item.is_primary, props.item.id),
   );
-  const attrs = loadingAttrs(eager());
   return (
     <div class="poster-media-item">
       <img
@@ -85,10 +85,10 @@ function PosterMediaSlide(props: PosterMediaSlideProps) {
         alt={props.title}
         class="poster-media-item-image"
         style={props.onImageClick ? { cursor: 'zoom-in' } : undefined}
-        loading={attrs.loading}
-        decoding={attrs.decoding}
-        fetchpriority={attrs.fetchpriority}
-        onClick={() => props.onImageClick?.(sourceUrl)}
+        loading={attrs().loading}
+        decoding={attrs().decoding}
+        fetchpriority={attrs().fetchpriority}
+        onClick={() => props.onImageClick?.(sourceUrl())}
         onError={() => props.onFallbackError(props.item.id)}
       />
     </div>

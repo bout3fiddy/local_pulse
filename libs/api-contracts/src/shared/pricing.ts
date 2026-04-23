@@ -28,6 +28,11 @@ export type Pricing = z.infer<typeof PricingSchema>;
 export const PricingSummarySchema = z
   .object({
     ...PRICING_BASE_SHAPE,
+    // Read path stays tolerant so historical jsonb rows continue to
+    // deserialize: drop the write-side `.min(0)` on `amount`, accept
+    // numeric `min`/`max` search-blob keys, and `.passthrough()` any
+    // other legacy keys below.
+    amount: z.number().nullable().optional(),
     min: z.number().optional(),
     max: z.number().optional(),
   })
