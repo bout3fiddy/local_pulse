@@ -18,7 +18,7 @@ import LandingHero from './LandingHero';
 import { useLandingSearch, useLandingEventFilters } from './useLandingSearch';
 import { SEARCH_EMPTY_MESSAGE } from './searchConstants';
 import { useOnboardingGate } from './useOnboardingGate';
-import { useLandingEventsData } from './useLandingEventsData';
+import { gateLoadMoreWhenSearching, useLandingEventsData } from './useLandingEventsData';
 import { useLandingCityContext } from './useLandingCityContext';
 import { useLandingCityCounts } from './useLandingCityCounts';
 import { useLandingPosterEventBridge } from './useLandingPosterEventBridge';
@@ -124,6 +124,8 @@ function Landing() {
     cityOptions: () => profile()?.cities ?? [],
     cityContextCity,
   });
+
+  const handleLoadMore = gateLoadMoreWhenSearching(search.searchActive, loadMore);
 
   // Clear likes only when the user identity changes (not on token refreshes).
   createEffect(on(userId, () => {
@@ -338,7 +340,7 @@ function Landing() {
           activePosterId={null}
           onInfiniteScrollChange={handleInfiniteScrollChange}
           onPaginationReady={setPaginationApi}
-          onLoadMore={loadMore}
+          onLoadMore={handleLoadMore}
           onCalendarClick={(event) => {
             batch(() => {
               setCalendarEvent(event);

@@ -4,6 +4,20 @@ import { fetchEvents } from '@/lib/api';
 import type { EventsResponse, EventSummary } from '@localpulse/api-contracts';
 import { readEventListCache, writeEventListCache } from '@/lib/cache/eventListCache';
 
+/** Wraps the baseline feed's loadMore so it is suppressed whenever
+ *  search is active — the pagination hook on the search results would
+ *  otherwise fire baseline-feed fetches in the background, so
+ *  clearing search would jump to a deeper preloaded state. */
+export function gateLoadMoreWhenSearching(
+  isSearchActive: () => boolean,
+  loadMore: () => void,
+): () => void {
+  return () => {
+    if (isSearchActive()) return;
+    loadMore();
+  };
+}
+
 const EVENTS_PAGE_LIMIT = 50;
 const EMPTY_EVENTS: EventSummary[] = [];
 

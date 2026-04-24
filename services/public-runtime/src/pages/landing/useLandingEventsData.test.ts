@@ -1,6 +1,6 @@
 import { createRoot } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useLandingEventsData } from './useLandingEventsData';
+import { gateLoadMoreWhenSearching, useLandingEventsData } from './useLandingEventsData';
 import type { EventsResponse } from '@localpulse/api-contracts';
 
 const fetchEventsMock = vi.fn();
@@ -227,5 +227,37 @@ describe('useLandingEventsData', () => {
       expect(events()[0]).toBe(headBefore);
       dispose();
     });
+  });
+});
+
+// Regression (Codex P2 on PR #138): the baseline-feed loadMore must
+// not fire while the user is searching — otherwise the pagination
+// hook on the search result set advances baseline state in the
+// background, and clearing search jumps to a deeper preloaded feed.
+describe('gateLoadMoreWhenSearching', () => {
+  it('calls loadMore when search is inactive', () => {
+    const loadMore = vi.fn();
+    const gated = gateLoadMoreWhenSearching(() => false, loadMore);
+    gated();
+    expect(loadMore).toHaveBeenCalledTimes(1);
+  });
+
+  it('suppresses loadMore while search is active', () => {
+    const loadMore = vi.fn();
+    const gated = gateLoadMoreWhenSearching(() => true, loadMore);
+    gated();
+    gated();
+    expect(loadMore).not.toHaveBeenCalled();
+  });
+
+  it('re-reads the search flag on each invocation', () => {
+    const loadMore = vi.fn();
+    let active = true;
+    const gated = gateLoadMoreWhenSearching(() => active, loadMore);
+    gated();
+    expect(loadMore).not.toHaveBeenCalled();
+    active = false;
+    gated();
+    expect(loadMore).toHaveBeenCalledTimes(1);
   });
 });
