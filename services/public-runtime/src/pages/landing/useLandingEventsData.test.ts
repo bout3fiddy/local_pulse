@@ -202,6 +202,51 @@ describe('useLandingEventsData', () => {
     });
   });
 
+  // Regression (Codex P2 on PR #138): a rejected refetch must not
+  // bump the generation counter or reset accumulated state — with
+  // `initialValue` seeding, the previous payload remains accessible
+  // even after the refetch errors, so treating the cached value as a
+  // fresh page would cancel any in-flight loadMore whose rows the
+  // user just paginated to.
+  it('preserves state + in-flight loadMore when a refetch errors', async () => {
+    let resolveLoadMore: ((value: ReturnType<typeof buildResponse>) => void) | null = null;
+    fetchEventsMock
+      .mockResolvedValueOnce(
+        buildResponse(['A1', 'A2'], { has_more: true, next_cursor: 'NTA' }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveLoadMore = resolve;
+          }),
+      )
+      .mockRejectedValueOnce(new Error('refetch boom'));
+    readEventListCacheMock.mockReturnValue(null);
+
+    await createRoot(async (dispose) => {
+      const { events, refetch, loadMore } = useLandingEventsData(true);
+      await vi.waitFor(() => {
+        expect(events().length).toBe(2);
+      });
+
+      loadMore();
+      expect(resolveLoadMore).not.toBeNull();
+
+      refetch();
+      await vi.waitFor(() => {
+        expect(fetchEventsMock).toHaveBeenCalledTimes(3);
+      });
+
+      resolveLoadMore!(
+        buildResponse(['A3'], { has_more: false, next_cursor: null }),
+      );
+      await vi.waitFor(() => {
+        expect(events().map((e) => e.title)).toEqual(['A1', 'A2', 'A3']);
+      });
+      dispose();
+    });
+  });
+
   // Regression (Codex P1 on PR #138 v3): after a refetch wins the
   // race, the in-flight loadMore's `.finally` must still clear
   // `isLoadingMore`. Otherwise the signal stays true forever and

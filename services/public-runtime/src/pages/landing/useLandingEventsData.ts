@@ -70,7 +70,12 @@ export function useLandingEventsData(isBrowser: boolean): UseLandingEventsDataRe
 
   createEffect(() => {
     const data = firstPage();
-    if (firstPage.loading || !data) return;
+    // Skip if still loading OR if a refetch errored — with the
+    // `initialValue` seed a rejected refetch leaves the previous
+    // payload accessible, and treating that as a fresh page would
+    // bump `generation` and cancel any in-flight loadMore whose
+    // rows the user just scrolled to.
+    if (firstPage.loading || firstPage.error || !data) return;
     generation += 1;
     setAccumulated(data.events);
     setCursor(data.next_cursor ?? null);
@@ -122,7 +127,10 @@ export function useLandingEventsData(isBrowser: boolean): UseLandingEventsDataRe
     error: () => firstPage.error,
     loadMoreError,
     refetch: () => {
-      void refetch();
+      // Swallow rejections — Solid captures them on `resource.error`
+      // and the UI reacts there. Without this the `Promise` we discard
+      // with `void` leaves an unhandled-rejection in tests.
+      void Promise.resolve(refetch()).catch(() => {});
     },
     loadMore,
   };
