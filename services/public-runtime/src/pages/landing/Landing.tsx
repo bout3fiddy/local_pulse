@@ -255,6 +255,7 @@ function Landing() {
     const trigger = shouldAutoLoadMoreForCity({
       searchActive: search.searchActive(),
       cityContextSlug: cityContextSlug(),
+      activeTabIsAll: activeTab() === 'all',
       visibleEventsCount: visibleEvents().length,
       expectedCityCount: expectedCityCount(),
       isLoading: isLoading(),

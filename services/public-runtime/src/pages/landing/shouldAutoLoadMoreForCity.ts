@@ -13,6 +13,13 @@
 export interface ShouldAutoLoadMoreArgs {
   searchActive: boolean;
   cityContextSlug: string | null;
+  /** True only for the unfiltered "All" tab. Other tabs (likes,
+   *  weekend, past, event-type) narrow `visibleEvents` further than
+   *  the city chip's count covers, so `visibleEventsCount` can never
+   *  converge on `expectedCityCount` and the effect would spin until
+   *  `hasMore` was exhausted. Keep the auto-fill scoped to the
+   *  tab-free view. */
+  activeTabIsAll: boolean;
   visibleEventsCount: number;
   /** Authoritative count for the selected chip, as returned by the
    *  server city-counts endpoint. `null` when unknown — the
@@ -32,6 +39,7 @@ export interface ShouldAutoLoadMoreArgs {
 export function shouldAutoLoadMoreForCity(args: ShouldAutoLoadMoreArgs): boolean {
   if (args.searchActive) return false;
   if (!args.cityContextSlug) return false;
+  if (!args.activeTabIsAll) return false;
   if (args.isLoading || args.isLoadingMore) return false;
   if (!args.hasMore) return false;
   if (args.loadMoreFailed) return false;

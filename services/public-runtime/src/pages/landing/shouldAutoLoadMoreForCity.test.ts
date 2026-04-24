@@ -4,6 +4,7 @@ import { shouldAutoLoadMoreForCity } from './shouldAutoLoadMoreForCity';
 const BASE = {
   searchActive: false,
   cityContextSlug: 'rotterdam',
+  activeTabIsAll: true,
   visibleEventsCount: 0,
   expectedCityCount: null as number | null,
   isLoading: false,
@@ -27,6 +28,21 @@ describe('shouldAutoLoadMoreForCity', () => {
 
   it('is suppressed when visible events already exist and expectedCityCount is unknown', () => {
     expect(shouldAutoLoadMoreForCity({ ...BASE, visibleEventsCount: 3 })).toBe(false);
+  });
+
+  // Regression (Codex P2 on PR #138): on tabs other than "All"
+  // (likes, weekend, past, event-type), visibleEvents is further
+  // narrowed and can't converge on a city-wide chip count, so the
+  // effect would loop until hasMore was exhausted.
+  it('is suppressed when the active tab narrows beyond the city', () => {
+    expect(
+      shouldAutoLoadMoreForCity({
+        ...BASE,
+        activeTabIsAll: false,
+        visibleEventsCount: 1,
+        expectedCityCount: 20,
+      }),
+    ).toBe(false);
   });
 
   // Regression (Codex P1 on PR #138): without a chip-aware threshold
