@@ -92,7 +92,9 @@ auto-initiates a device-code pairing on first call if no credentials are
 found. The CLI prints the verification URL on stderr and exits with
 code 4. Forward the URL to a human for approval, then rerun the exact
 same command — the CLI resumes from the pending pairing automatically.
-No explicit \`auth login\` step is required on this path.
+No explicit \`auth login\` step is required on this path. If you rerun
+before the human approves, the CLI re-prints the same verification URL
+and exits 4 again — it does not mint a fresh code.
 
 Exit codes:
   0  authenticated (status) or action completed (login / logout)

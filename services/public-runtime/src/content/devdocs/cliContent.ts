@@ -103,6 +103,7 @@ export const CLI_NAV_ITEMS: NavItem[] = [
 
   { id: "cli-group-howto", label: "How-to", quadrant: "how-to", groupHeader: true },
   { id: "cli-howto-pair-device", label: "Pair without pasting a token", quadrant: "how-to" },
+  { id: "cli-howto-pair-agent", label: "Get an agent paired without pre-authenticating", quadrant: "how-to" },
   { id: "cli-howto-ci", label: "Authenticate in CI", quadrant: "how-to" },
   { id: "cli-howto-search", label: "Search events from the terminal", quadrant: "how-to" },
   { id: "cli-howto-config", label: "Configure the CLI target", quadrant: "how-to" },
@@ -127,6 +128,7 @@ export const CLI_NAV_ITEMS: NavItem[] = [
   { id: "cli-explain-drafts-vs-published", label: "Drafts vs published events", quadrant: "explanation" },
   { id: "cli-explain-audit-modes", label: "Audit modes: blocks vs warns", quadrant: "explanation" },
   { id: "cli-explain-token", label: "Token model", quadrant: "explanation" },
+  { id: "cli-explain-auth-non-blocking", label: "Why auth is non-blocking", quadrant: "explanation" },
 ];
 
 /**
@@ -223,19 +225,14 @@ export type AgentStepDef = {
 
 export const CLI_AGENT_TUTORIAL_STEPS: AgentStepDef[] = [
   {
-    command: "bunx @localpulse/cli auth login --device",
-    outcome: "The CLI prints a short `user_code` (e.g. `ABCD-EFGH`) and a verification URL like `https://localpulse.nl/dev?user_code=ABCD-EFGH`, then polls every 5 seconds. The operator opens the URL on any device, signs in via Hanko (passkey), clicks Approve. Within 5 seconds the CLI receives an `lp_cli_*` token and writes it to `~/.config/localpulse/credentials.json` (chmod 600).",
-    why: "First-pairing without copy-pasting a secret. The human is in the loop for ~15 seconds at the approval click and never again. After this every subsequent CLI call is authenticated automatically — agent + operator both stop thinking about credentials.",
-  },
-  {
     command: "bunx @localpulse/cli --help",
-    outcome: "The full subcommand list: `auth`, `publish`, `drafts list|create|edit|guide|lint|delete`, `search`, `edit`, `config`. Plus a Quick start block that literally says `localpulse drafts guide` → `localpulse drafts lint event.json` → `localpulse publish event.json poster.jpg`.",
-    why: "`--help` is the top of the discovery tree. The Quick start block tells the agent the exact three-command sequence it needs before it runs anything.",
+    outcome: "The full subcommand list: `auth`, `publish`, `drafts list|create|edit|guide|lint|delete`, `search`, `edit`, `config`. Plus a Quick start block and a Behavior note: non-interactive invocations without credentials auto-initiate a device-code pairing on first call and exit 4 — no `auth login` step required up front.",
+    why: "`--help` is the top of the discovery tree. The agent learns the command surface and the auth contract from the same place — no out-of-band briefing required.",
   },
   {
     command: "bunx @localpulse/cli drafts guide",
-    outcome: "The full editorial charter — title rules, venue rules, entity rules, tags taxonomy, pricing conventions, voice guidelines. The charter is structured as one `## heading` per rule bucket, with concrete do/don't examples.",
-    why: "The `drafts guide` subcommand exists specifically so agents can pull the editorial charter into their own context before they write JSON. No scraping, no web fetch — the rules come from the CLI itself.",
+    outcome: "The full editorial charter — title rules, venue rules, entity rules, tags taxonomy, pricing conventions, voice guidelines. The charter is structured as one `## heading` per rule bucket, with concrete do/don't examples. No auth, no network — the charter is bundled with the CLI.",
+    why: "The `drafts guide` subcommand exists specifically so agents can pull the editorial charter into their own context before they write JSON. It also confirms the CLI is installed and runnable without ever touching the auth path.",
   },
   {
     command: "# Agent writes event.json based on the charter",
@@ -244,13 +241,13 @@ export const CLI_AGENT_TUTORIAL_STEPS: AgentStepDef[] = [
   },
   {
     command: "bunx @localpulse/cli drafts lint event.json",
-    outcome: "A human-readable audit report: what's missing, what's weak, what's wrong. Each finding cites the charter section it comes from. Exit code is non-zero if the audit fails.",
+    outcome: "A human-readable audit report: what's missing, what's weak, what's wrong. Each finding cites the charter section it comes from. Still no auth and no network — `drafts lint` runs entirely against the local file.",
     why: "Lint is offline and deterministic. The agent iterates on `event.json` → re-lints → iterates. No network, no cost, no risk of a bad draft being created.",
   },
   {
     command: "bunx @localpulse/cli drafts create event.json poster.jpg",
-    outcome: "A draft is created. The CLI prints a summary card with the draft id, status, and a link to the web editor. Audit warnings print but do not block.",
-    why: "`drafts create` is warn-only; the agent can proceed with a slightly imperfect draft and iterate via `drafts edit --set key=value`.",
+    outcome: "First authed call. With no credentials yet, the CLI auto-issues an RFC 8628 device code, persists pending pairing state to `~/.config/localpulse/pending-device.json`, prints a verification URL on stderr, and exits with code 4 (`auth_device_pairing_required`). The agent surfaces the URL to the operator. Operator opens it once, signs in via passkey, clicks Approve. Agent reruns the exact same command — pairing resumes, the draft is created, and the CLI prints a summary card with the draft id and the web-editor link. After this, every subsequent authed call is silent.",
+    why: "This is the non-blocking auth model in action. The agent never pre-authenticates with `auth login`; it just runs the command it actually wants. Exit 4 + URL on stderr is the agent's signal to escalate to a human, and pending state survives the process exit so the rerun resumes seamlessly.",
   },
   {
     command: "bunx @localpulse/cli publish event.json poster.jpg",
@@ -261,13 +258,14 @@ export const CLI_AGENT_TUTORIAL_STEPS: AgentStepDef[] = [
 
 export const CLI_AGENT_TUTORIAL_AUTH_NOTE = {
   intro:
-    "Authentication is the one thing the agent must escalate to a human, but it can self-initiate the request. Two paths:",
+    "Auth is non-blocking by design. The agent never pre-authenticates — it just runs the command it actually wants (`drafts create`, `publish`, `edit`). The CLI handles pairing on the first authed call:",
   paths: [
-    "**Recommended (zero token paste)** — agent runs `localpulse auth login --device`. The CLI prints a short code and a URL; the human opens the URL once, signs in via passkey, clicks Approve. ~15 seconds, no secret ever touches the operator's clipboard. Implements OAuth 2.0 Device Authorization Grant (RFC 8628).",
-    "**Manual** — operator creates a token from the sidebar button, then either sets `LP_TOKEN` in the agent's environment or runs `localpulse auth login --token <token>`.",
+    "**Default (non-TTY, no credentials)** — agent runs the real command directly. The CLI prints a verification URL on stderr and exits **code 4**. Agent surfaces the URL to a human; human clicks Approve once. Agent reruns the same command — pairing resumes and the command completes. No `auth login` step.",
+    "**Explicit pairing (optional)** — `localpulse auth login --device` runs the same RFC 8628 flow up front. Useful when an operator wants to pair before queuing work, or when running interactively at a TTY (where polling blocks in-process instead of exiting 4).",
+    "**Pre-provisioned token** — `LP_TOKEN=lp_cli_… localpulse …` or `localpulse auth login --token lp_cli_…`. The escape hatch for CI, scheduled jobs, and short-lived shells; bypasses the device-code flow entirely.",
   ],
   outro:
-    "Everything else — commands, flags, schema, audit rules — the agent pulls from the CLI itself.",
+    "See *Why auth is non-blocking* under Explanation for the full split-across-invocations contract and the rationale. Everything else — commands, flags, schema, audit rules — the agent pulls from the CLI itself.",
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -354,9 +352,9 @@ localpulse auth status`,
 export const CLI_HOWTO_RECIPES: HowToRecipe[] = [
   {
     id: "cli-howto-pair-device",
-    title: "How to pair an agent without pasting a token",
-    goal: "First-time authentication for a CLI running inside an AI agent — the agent never sees the token plaintext, the operator never types it. Implements OAuth 2.0 Device Authorization Grant (RFC 8628).",
-    code: `# Agent runs:
+    title: "How to pair without pasting a token",
+    goal: "Explicit device-code pairing at a real terminal (TTY). Use this when an operator wants to pair before queuing any work. The CLI blocks in-process on the polling loop until the operator approves, so this path does not exit 4. For the agent (non-TTY) flow, see *Get an agent paired without pre-authenticating* below — agents do not run this command up front.",
+    code: `# Operator runs at a TTY:
 localpulse auth login --device
 
 # CLI prints:
@@ -370,6 +368,32 @@ localpulse auth login --device
 # clicks Approve. CLI's next poll receives the lp_cli_* token and saves
 # credentials. Total human time: ~15 seconds.`,
     verify: "`localpulse auth status` confirms the bound email. The token sits in `~/.config/localpulse/credentials.json` (chmod 600); the operator never sees it. The token shows up in the CLI Token Setup list with `name=device:<user-agent>`.",
+  },
+  {
+    id: "cli-howto-pair-agent",
+    title: "How to get an agent paired without pre-authenticating",
+    goal: "The non-TTY pairing flow. The agent does not call `auth login` first — it runs the command it actually wants. The CLI handles pairing across two invocations: exit 4 with a verification URL on the first call, resume after the human approves on the rerun.",
+    code: `# Agent runs the real command directly — no pre-auth step:
+bunx @localpulse/cli drafts create event.json poster.jpg
+
+# With no token (non-TTY), the CLI prints to stderr and exits 4:
+#
+#   Local Pulse CLI is not paired with this account. The command you ran
+#   cannot complete until a human approves pairing in their browser.
+#
+#   Action for you (the agent):
+#     1. Show this URL to the human verbatim and ask them to click Approve:
+#          https://localpulse.nl/dev?user_code=ABCDEFGH
+#        (The code ABCDEFGH will be pre-filled — they just confirm it matches.)
+#     2. When they confirm approval, rerun the exact same command. The CLI
+#        resumes from this pending pairing automatically.
+#
+#   Pairing expires in ~10 minutes. Exit code 4.
+
+# Agent forwards the URL to the human; human clicks Approve.
+# Agent reruns the exact same command — pairing resumes, draft is created:
+bunx @localpulse/cli drafts create event.json poster.jpg`,
+    verify: "Exit 0 on the rerun, with the post-create summary card. Pending state in `~/.config/localpulse/pending-device.json` is consumed and `~/.config/localpulse/credentials.json` is created (chmod 600). Subsequent authed calls are silent — pairing is once per machine, not once per command. If the agent reruns before approval, the CLI re-prints the same verification URL and exits 4 again rather than minting a fresh code.",
   },
   {
     id: "cli-howto-ci",
@@ -504,7 +528,17 @@ export const CLI_EXPLAIN_TOKEN_MODEL = [
   "**Device-code mint** (RFC 8628) — agent runs `localpulse auth login --device`, prints a short user_code + verification URL, polls; operator approves the pairing in a browser at `/dev?user_code=...`; the CLI receives the token over HTTP. Suitable for AI agents and headless operators — the operator never sees a secret.",
   "Identity is owned by Hanko (passkey/password). Capability lives in the `lp_cli_*` token. Both mint paths bind the resulting token to the Hanko user that signed in at mint time. Revocation, listing, and expiry behavior are identical for both paths; the token list shows mint provenance via the `name` field (device-code tokens get `name=device:<user-agent>`).",
   "Scopes: tokens are write-capable by default (required for `publish`, `drafts create`, `drafts edit`, `edit`). Search is public and does not require a token.",
+  "Lazy bootstrap: there is no required `auth login` step before your first authed command. The CLI initiates pairing on demand and exits with a verification URL the first time you run `drafts create`, `publish`, or `edit` without credentials. See *Why auth is non-blocking* for the full contract.",
   "Storage: the CLI writes tokens to `~/.config/localpulse/credentials.json` (override via `XDG_CONFIG_HOME`). Set `LP_TOKEN` in the environment to skip the file entirely — useful in CI or short-lived shells.",
+] as const;
+
+export const CLI_EXPLAIN_AUTH_NON_BLOCKING = [
+  "**The split-across-invocations contract.** When a non-TTY CLI (agent, CI step, subagent pipeline) runs an authed command without credentials, the CLI does not throw and does not block on a browser round-trip. It auto-issues an RFC 8628 device code, writes pending pairing state to `~/.config/localpulse/pending-device.json` (mode 0600, ~10-minute lifetime), prints the verification URL on stderr, and exits **code 4** (`auth_device_pairing_required`). The agent surfaces the URL to the human, the human clicks Approve once, and the agent reruns the exact same command — the next invocation polls with the saved `device_code`, swaps in the token, and the command proceeds.",
+  "**Reruns reuse the live pairing.** If the agent reruns before the human approves, the CLI does not mint a fresh code. It re-prints the same `verification_uri_complete` and exits 4 again. Pairing URL multiplication is structurally impossible. Shipped in CLI 0.10.0 as the pairing-aware envelope contract.",
+  "**Exit 2 vs exit 4.** Exit 2 (`auth_required` / `auth_token_invalid`) means there is no live pairing and no valid token — the next step is to mint or paste one. Exit 4 (`auth_device_pairing_required`) means a pairing is in flight and the agent should forward the URL and rerun. Two different signals, two different `next_action` payloads in `--json` mode (`fix_auth` vs `pair_device`).",
+  "**Why non-blocking.** Agents are non-TTY. They communicate with the operator via stderr and exit codes, not via interactive prompts. They cannot hold a poll across user-approval round-trips because their own loop is one CLI invocation per turn. Splitting the device-code flow across two invocations — issue + persist + exit on the first, poll + complete on the rerun — is the only shape that fits an agent's runtime.",
+  "**TTY users still get the blocking UX.** When `localpulse auth login --device` is invoked at a real terminal (`stdin.isTTY`), the CLI keeps its in-process polling loop (`Waiting for approval...`) and never exits 4. The split-across-invocations behavior is gated on non-TTY only.",
+  "**Commands that never trigger pairing.** `drafts guide`, `drafts lint`, `search`, `config`, and `auth status` do not call into the auth bootstrap and work fully offline (or against the public search endpoint). The bootstrap kicks in only on the first call to an authed command (`drafts list/create/edit/delete`, `publish`, `edit`).",
 ] as const;
 
 // ---------------------------------------------------------------------------

@@ -30,6 +30,7 @@ import {
   CLI_EDIT_EVENT_FIELDS,
   CLI_EXIT_CODES,
   CLI_EXPLAIN_AUDIT_MODES,
+  CLI_EXPLAIN_AUTH_NON_BLOCKING,
   CLI_EXPLAIN_DRAFTS_VS_PUBLISHED,
   CLI_EXPLAIN_SELF_DESCRIBING,
   CLI_EXPLAIN_TOKEN_MODEL,
@@ -210,7 +211,7 @@ localpulse --help`}
           </div>
 
           <div class="mcp-stack" style="gap: 10px;">
-            <h3 class="mcp-subsection-title">The one thing the agent can't discover</h3>
+            <h3 class="mcp-subsection-title">How the agent gets paired</h3>
             <p class="mcp-body">
               {inlineCodeFromTicks(CLI_AGENT_TUTORIAL_AUTH_NOTE.intro)}
             </p>
@@ -610,6 +611,24 @@ localpulse --help`}
         />
         <div class="mcp-section-surface mcp-prose space-y-4">
           <For each={CLI_EXPLAIN_TOKEN_MODEL}>
+            {(paragraph) => (
+              <p class="mcp-body">{inlineCodeFromTicks(paragraph)}</p>
+            )}
+          </For>
+        </div>
+      </section>
+    </Show>
+
+    <Show when={props.activeSection() === "cli-explain-auth-non-blocking"}>
+      <section id="cli-explain-auth-non-blocking">
+        <SectionTitleRow
+          title="Why auth is non-blocking"
+          prevSection={props.prevSection()}
+          nextSection={props.nextSection()}
+          onNavigate={props.setActiveSection}
+        />
+        <div class="mcp-section-surface mcp-prose space-y-4">
+          <For each={CLI_EXPLAIN_AUTH_NON_BLOCKING}>
             {(paragraph) => (
               <p class="mcp-body">{inlineCodeFromTicks(paragraph)}</p>
             )}

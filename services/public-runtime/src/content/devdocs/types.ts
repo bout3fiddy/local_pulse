@@ -38,6 +38,7 @@ export const CLI_NAV_IDS = [
   "cli-tutorial-manual",
   // How-to
   "cli-howto-pair-device",
+  "cli-howto-pair-agent",
   "cli-howto-ci",
   "cli-howto-search",
   "cli-howto-config",
@@ -59,6 +60,7 @@ export const CLI_NAV_IDS = [
   "cli-explain-drafts-vs-published",
   "cli-explain-audit-modes",
   "cli-explain-token",
+  "cli-explain-auth-non-blocking",
 ] as const;
 
 /** Root id of the CLI "All commands" section. */
