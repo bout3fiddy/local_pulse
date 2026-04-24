@@ -202,6 +202,60 @@ describe('useLandingEventsData', () => {
     });
   });
 
+  // Regression (Codex P1 on PR #138 v3): after a refetch wins the
+  // race, the in-flight loadMore's `.finally` must still clear
+  // `isLoadingMore`. Otherwise the signal stays true forever and
+  // every subsequent loadMore gate early-exits, deadlocking infinite
+  // scroll.
+  it('clears isLoadingMore even when the response is discarded as stale', async () => {
+    let resolveStale: ((value: ReturnType<typeof buildResponse>) => void) | null = null;
+    fetchEventsMock
+      .mockResolvedValueOnce(
+        buildResponse(['A1', 'A2'], { has_more: true, next_cursor: 'NTA' }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveStale = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(
+        buildResponse(['B1', 'B2'], { has_more: true, next_cursor: 'NEXT' }),
+      )
+      .mockResolvedValueOnce(
+        buildResponse(['B3'], { has_more: false, next_cursor: null }),
+      );
+    readEventListCacheMock.mockReturnValue(null);
+
+    await createRoot(async (dispose) => {
+      const { events, isLoadingMore, refetch, loadMore } = useLandingEventsData(true);
+      await vi.waitFor(() => {
+        expect(events().length).toBe(2);
+      });
+
+      loadMore();
+      expect(isLoadingMore()).toBe(true);
+
+      refetch();
+      await vi.waitFor(() => {
+        expect(events().map((e) => e.title)).toEqual(['B1', 'B2']);
+      });
+
+      // Stale response resolves — must still clear isLoadingMore.
+      resolveStale!(buildResponse([], { has_more: false, next_cursor: null }));
+      await vi.waitFor(() => {
+        expect(isLoadingMore()).toBe(false);
+      });
+
+      // Next loadMore must actually fire (not be blocked by stuck flag).
+      loadMore();
+      await vi.waitFor(() => {
+        expect(events().map((e) => e.title)).toEqual(['B1', 'B2', 'B3']);
+      });
+      dispose();
+    });
+  });
+
   // Regression (Cursor Low on PR #138): a refetch() that resolves
   // while a loadMore is still in flight must not let the stale
   // second-page response append onto the freshly-reset list.
@@ -248,6 +302,74 @@ describe('useLandingEventsData', () => {
       await Promise.resolve();
 
       expect(events().map((e) => e.title)).toEqual(['B1', 'B2']);
+      dispose();
+    });
+  });
+
+  // Regression (Codex P1 on PR #138 v3): the shouldAutoLoadMoreForCity
+  // effect re-fires whenever isLoadingMore transitions. If loadMore
+  // rejects, hasMore/cursor stay put and isLoadingMore flips back to
+  // false — without a latched error signal, the effect would spin.
+  // The hook exposes `loadMoreError` so consumers can gate retries.
+  it('latches loadMoreError on failure and clears it on refetch', async () => {
+    fetchEventsMock
+      .mockResolvedValueOnce(
+        buildResponse(['A'], { has_more: true, next_cursor: 'NTA' }),
+      )
+      .mockRejectedValueOnce(new Error('network error'))
+      .mockResolvedValueOnce(
+        buildResponse(['B'], { has_more: false, next_cursor: null }),
+      );
+    readEventListCacheMock.mockReturnValue(null);
+
+    await createRoot(async (dispose) => {
+      const { events, loadMore, loadMoreError, refetch } = useLandingEventsData(true);
+      await vi.waitFor(() => {
+        expect(events().length).toBe(1);
+      });
+      expect(loadMoreError()).toBeNull();
+
+      loadMore();
+      await vi.waitFor(() => {
+        expect(loadMoreError()).not.toBeNull();
+      });
+
+      refetch();
+      await vi.waitFor(() => {
+        expect(events().map((e) => e.title)).toEqual(['B']);
+      });
+      expect(loadMoreError()).toBeNull();
+      dispose();
+    });
+  });
+
+  it('clears loadMoreError on the next successful loadMore', async () => {
+    fetchEventsMock
+      .mockResolvedValueOnce(
+        buildResponse(['A'], { has_more: true, next_cursor: 'NTA' }),
+      )
+      .mockRejectedValueOnce(new Error('network error'))
+      .mockResolvedValueOnce(
+        buildResponse(['B'], { has_more: false, next_cursor: null }),
+      );
+    readEventListCacheMock.mockReturnValue(null);
+
+    await createRoot(async (dispose) => {
+      const { events, loadMore, loadMoreError } = useLandingEventsData(true);
+      await vi.waitFor(() => {
+        expect(events().length).toBe(1);
+      });
+
+      loadMore();
+      await vi.waitFor(() => {
+        expect(loadMoreError()).not.toBeNull();
+      });
+
+      loadMore();
+      await vi.waitFor(() => {
+        expect(events().length).toBe(2);
+      });
+      expect(loadMoreError()).toBeNull();
       dispose();
     });
   });

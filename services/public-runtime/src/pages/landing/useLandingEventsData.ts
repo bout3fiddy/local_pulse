@@ -27,6 +27,10 @@ export interface UseLandingEventsDataResult {
   isLoadingMore: Accessor<boolean>;
   hasMore: Accessor<boolean>;
   error: Accessor<unknown>;
+  /** Latches when a cursor fetch rejects; cleared on the next loadMore
+   *  attempt or a first-page refetch. Consumers can gate auto-retry
+   *  effects on this so a persistently-failing endpoint doesn't loop. */
+  loadMoreError: Accessor<unknown>;
   refetch: () => void;
   loadMore: () => void;
 }
@@ -48,6 +52,7 @@ export function useLandingEventsData(isBrowser: boolean): UseLandingEventsDataRe
   );
   const [hasMore, setHasMore] = createSignal<boolean>(cachedEvents?.has_more ?? false);
   const [isLoadingMore, setIsLoadingMore] = createSignal<boolean>(false);
+  const [loadMoreError, setLoadMoreError] = createSignal<unknown>(null);
 
   // Generation counter: a `refetch()` while a loadMore is in flight
   // would otherwise let the older page's `.then()` append stale rows
@@ -70,6 +75,7 @@ export function useLandingEventsData(isBrowser: boolean): UseLandingEventsDataRe
     setAccumulated(data.events);
     setCursor(data.next_cursor ?? null);
     setHasMore(data.has_more);
+    setLoadMoreError(null);
     writeEventListCache(data);
   });
 
@@ -79,6 +85,7 @@ export function useLandingEventsData(isBrowser: boolean): UseLandingEventsDataRe
     if (!nextCursor) return;
     const fetchGen = generation;
     setIsLoadingMore(true);
+    setLoadMoreError(null);
     void fetchEvents({ limit: EVENTS_PAGE_LIMIT, cursor: nextCursor })
       .then((page) => {
         if (fetchGen !== generation) return;
@@ -92,11 +99,18 @@ export function useLandingEventsData(isBrowser: boolean): UseLandingEventsDataRe
         setCursor(page.next_cursor ?? null);
         setHasMore(page.has_more);
       })
-      .catch(() => {
-        // Transient — keep the loaded pages; the next scroll-past-end retries.
+      .catch((err) => {
+        // Only surface errors from the current generation — a stale
+        // fetch that rejects after a refetch would otherwise block
+        // legitimate auto-retry for the fresh state.
+        if (fetchGen === generation) setLoadMoreError(err ?? new Error('loadMore failed'));
       })
       .finally(() => {
-        if (fetchGen === generation) setIsLoadingMore(false);
+        // Always clear — holding isLoadingMore when the generation
+        // moved would permanently block future loadMore calls and
+        // deadlock infinite scroll. Stale responses are already
+        // discarded in the then/catch guards above.
+        setIsLoadingMore(false);
       });
   };
 
@@ -106,6 +120,7 @@ export function useLandingEventsData(isBrowser: boolean): UseLandingEventsDataRe
     isLoadingMore,
     hasMore,
     error: () => firstPage.error,
+    loadMoreError,
     refetch: () => {
       void refetch();
     },

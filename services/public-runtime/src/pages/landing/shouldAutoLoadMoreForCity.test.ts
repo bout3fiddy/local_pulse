@@ -8,6 +8,7 @@ const BASE = {
   isLoading: false,
   isLoadingMore: false,
   hasMore: true,
+  loadMoreFailed: false,
 };
 
 describe('shouldAutoLoadMoreForCity', () => {
@@ -37,5 +38,13 @@ describe('shouldAutoLoadMoreForCity', () => {
 
   it('is suppressed when the server has no more pages', () => {
     expect(shouldAutoLoadMoreForCity({ ...BASE, hasMore: false })).toBe(false);
+  });
+
+  // Regression (Codex P1 on PR #138): without a failure-latch gate,
+  // the auto-fill effect re-fires on every `isLoadingMore` transition
+  // (true → false) and hammers the endpoint indefinitely when cursor
+  // fetches are rejecting.
+  it('is suppressed once a cursor fetch has failed', () => {
+    expect(shouldAutoLoadMoreForCity({ ...BASE, loadMoreFailed: true })).toBe(false);
   });
 });

@@ -112,8 +112,16 @@ function Landing() {
 
   const isBrowser = typeof window !== 'undefined';
   const { cityContextSlug, handleCityContextChange } = useLandingCityContext(isBrowser);
-  const { events, isLoading, isLoadingMore, hasMore, error, refetch, loadMore } =
-    useLandingEventsData(isBrowser);
+  const {
+    events,
+    isLoading,
+    isLoadingMore,
+    hasMore,
+    error,
+    loadMoreError,
+    refetch,
+    loadMore,
+  } = useLandingEventsData(isBrowser);
   const { options: cityContextOptions } = useLandingCityCounts({
     isBrowser,
     fallbackEvents: events,
@@ -230,6 +238,7 @@ function Landing() {
       isLoading: isLoading(),
       isLoadingMore: isLoadingMore(),
       hasMore: hasMore(),
+      loadMoreFailed: loadMoreError() != null,
     });
     if (trigger) loadMore();
   });
