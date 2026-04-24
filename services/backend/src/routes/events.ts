@@ -38,6 +38,7 @@ import { authOptional } from "../middleware/auth";
 import { validateBody, validateQuery } from "../middleware/validate";
 import { simpleError, validationError } from "../shared/error-responses";
 import {
+  getCityCounts,
   getEventBySlug,
   getEventDetail,
   getEventsBatch,
@@ -351,6 +352,13 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
       );
     },
   );
+
+  // Must precede /api/events/:poster_id so the static prefix wins.
+  app.get("/api/events/city-counts", authOptional(), async (c) => {
+    const sql = getPool();
+    const cities = await getCityCounts({ sql });
+    return jsonWithCache({ cities }, eventsCacheControl());
+  });
 
   // POST /api/events/search — hybrid RRF search.
   app.post(

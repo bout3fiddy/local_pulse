@@ -14,6 +14,8 @@
 
 import {
   BATCH_MAX_POSTER_IDS,
+  createSlug,
+  type CityCount,
   type EventDetail,
   type EventSummary,
 } from "@localpulse/api-contracts";
@@ -21,6 +23,7 @@ import type { Sql } from "postgres";
 
 import {
   FETCH_BY_POSTER_PREFIX_QUERY,
+  FETCH_CITY_COUNTS_QUERY,
   FETCH_ENTITIES_FOR_POSTER_QUERY,
   FETCH_ENTITIES_FOR_POSTERS_QUERY,
   FETCH_OWNER_POSTER_ROW_QUERY,
@@ -324,6 +327,69 @@ export async function getEventBySlug(args: {
     }
   }
   return null;
+}
+
+export interface CityCountRow {
+  slug_key: string | null;
+  display_city: string | null;
+  count: bigint | number | string;
+}
+
+/** Pure row → CityCount projection. Split out so tests can pin
+ *  label/slug/count normalisation without a live DB.
+ *
+ *  Slugs go through `createSlug` (not `createCitySlug`) so the chip's
+ *  slug key matches what `filterEventsByCitySlug` applies to each
+ *  event's `venue_city` on the client. Using `createCitySlug` here
+ *  would strip postal prefixes / short country tokens server-side
+ *  while the client filter keeps them, so a chip labelled "Utrecht"
+ *  (slug `utrecht`) would filter to zero if its underlying events
+ *  had `venue_city = "3511 BD Utrecht"` (client slug
+ *  `3511-bd-utrecht`). Two SQL rows that happen to collapse to the
+ *  same frontend slug get merged (count summed, highest-count label
+ *  wins) so the response has unique slugs and the chip row stays
+ *  sorted by count. */
+export function mapCityCountRows(rows: readonly CityCountRow[]): CityCount[] {
+  // `topCount` is the highest *individual* row count seen for this
+  // slug — comparing new rows against `count` (the running total)
+  // would silently depend on SQL ordering, since an inflated total
+  // always beats any single later row.
+  const bySlug = new Map<
+    string,
+    { city: string; count: number; topCount: number }
+  >();
+  for (const row of rows) {
+    const display = (row.display_city ?? "").trim();
+    if (!display) continue;
+    const slug = createSlug(display);
+    if (!slug) continue;
+    const count = Number(row.count);
+    if (!Number.isFinite(count) || count <= 0) continue;
+    const existing = bySlug.get(slug);
+    if (!existing) {
+      bySlug.set(slug, { city: display, count, topCount: count });
+      continue;
+    }
+    if (count > existing.topCount) {
+      existing.city = display;
+      existing.topCount = count;
+    }
+    existing.count += count;
+  }
+  return [...bySlug.entries()]
+    .map(([slug, v]) => ({ city: v.city, slug, count: v.count }))
+    .sort((a, b) => b.count - a.count || a.city.localeCompare(b.city));
+}
+
+export async function getCityCounts(args: {
+  sql: Sql;
+}): Promise<CityCount[]> {
+  const rows = await runUnsafe<CityCountRow>(
+    args.sql,
+    FETCH_CITY_COUNTS_QUERY,
+    [],
+  );
+  return mapCityCountRows(rows);
 }
 
 /** Compact summary accessor used by CLI + MCP card lists. */

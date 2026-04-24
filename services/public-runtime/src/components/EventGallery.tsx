@@ -22,6 +22,8 @@ interface EventGalleryProps {
   activePosterId?: string | null;
   onInfiniteScrollChange?: (enabled: boolean) => void;
   onPaginationReady?: (api: PaginationHandle) => void;
+  onLoadMore?: () => void;
+  filterKey?: unknown;
 }
 
 /**
@@ -60,6 +62,8 @@ const EventGallery: Component<EventGalleryProps> = (props) => {
             activePosterId={props.activePosterId}
             onInfiniteScrollChange={props.onInfiniteScrollChange}
             onPaginationReady={props.onPaginationReady}
+            onLoadMore={props.onLoadMore}
+            filterKey={props.filterKey}
           />
           <Show when={props.overlayLoading}>
             <div class="search-grid-overlay" aria-hidden="true">

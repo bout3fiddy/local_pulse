@@ -19,6 +19,7 @@ let accessToken: string | null = 'token-123';
 
 vi.mock('@/lib/api', () => ({
   fetchEvents: (args: { limit?: number }) => fetchEventsMock(args),
+  fetchCityCounts: () => Promise.resolve({ cities: [] }),
   searchEvents: (args: {
     query: string;
     limit: number;

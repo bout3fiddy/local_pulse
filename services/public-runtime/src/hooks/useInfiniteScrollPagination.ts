@@ -8,6 +8,25 @@ export interface InfiniteScrollPaginationOptions<T> {
   itemsPerPage: Accessor<number>;
   /** Whether the list is still loading. */
   loading: Accessor<boolean>;
+  /**
+   * Fires when the visible window advances to within one page of the
+   * end of `items()`. The parent is expected to fetch the next server
+   * page (if any) and append to `items()`. Idempotent to call — the
+   * parent dedupes in-flight fetches and ignores when its own
+   * `has_more` flag is false, so the hook never has to know about
+   * server-side pagination state itself.
+   */
+  onLoadMore?: () => void;
+  /**
+   * Opaque value identifying the current filter / tab / search
+   * criteria. When provided, a change to this accessor forces the
+   * reset effect regardless of the prefix-append check — so clearing
+   * a filter whose rows happen to be a head-prefix of the baseline
+   * list still snaps `visibleCount` back to `perPage` instead of
+   * leaking the scrolled state into the new view. When omitted the
+   * hook falls back to reference-based prefix detection alone.
+   */
+  filterKey?: Accessor<unknown>;
 }
 
 /** Subset of `InfiniteScrollPagination` a caller needs to persist and
@@ -53,6 +72,7 @@ export function useInfiniteScrollPagination<T>(
   // first real items change compares against a known baseline, and so the
   // effect's initial tracking pass is a no-op.
   let prevItems: readonly T[] = untrack(options.items);
+  let prevFilterKey: unknown = options.filterKey ? untrack(options.filterKey) : undefined;
   let suppressNextReset = false;
   // Bounded timer so a missed cache→fresh-fetch transition (refresh
   // fails, no new array produced) doesn't leak the suppression into
@@ -68,13 +88,31 @@ export function useInfiniteScrollPagination<T>(
   };
   createEffect(() => {
     const current = options.items();
+    const filterKey = options.filterKey ? options.filterKey() : undefined;
+    const filterKeyChanged = options.filterKey ? filterKey !== prevFilterKey : false;
     const previous = prevItems;
     prevItems = current;
+    prevFilterKey = filterKey;
     if (previous === current || previous.length === 0) return;
     if (suppressNextReset) {
       suppressNextReset = false;
       clearSuppressTimer();
       return;
+    }
+    // Prefix-append preservation is only safe when the filter hasn't
+    // changed. Clearing a filter whose visible rows happen to be a
+    // head-prefix of the baseline list otherwise leaks the scrolled
+    // position into what is semantically a fresh view. If the filter
+    // key moved, fall through to the reset regardless of shape.
+    if (!filterKeyChanged && current.length > previous.length) {
+      let samePrefix = true;
+      for (let i = 0; i < previous.length; i += 1) {
+        if (current[i] !== previous[i]) {
+          samePrefix = false;
+          break;
+        }
+      }
+      if (samePrefix) return;
     }
     const perPage = untrack(options.itemsPerPage);
     setVisibleCount(perPage);
@@ -103,7 +141,12 @@ export function useInfiniteScrollPagination<T>(
 
   const loadNextPage = () => {
     const perPage = options.itemsPerPage();
-    setVisibleCount((prev) => Math.min(prev + perPage, options.items().length));
+    const items = options.items();
+    const next = Math.min(visibleCount() + perPage, items.length);
+    setVisibleCount(next);
+    if (items.length - next <= perPage) {
+      options.onLoadMore?.();
+    }
   };
 
   const handleShowMore = () => {

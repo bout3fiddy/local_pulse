@@ -78,6 +78,14 @@ interface PosterGridProps {
    * uses this to wire the scroll-restoration hook without reaching into
    * grid internals. */
   onPaginationReady?: (api: PaginationHandle) => void;
+  /** Fired when the user paginates near the end of the currently-loaded
+   * event list. Landing wires this to fetch the next server page; the
+   * grid itself has no opinion on whether more exist. */
+  onLoadMore?: () => void;
+  /** Opaque filter-state fingerprint. Changing it forces the
+   * pagination hook to reset even when the filtered list happens to
+   * share a head prefix with the previous view. */
+  filterKey?: unknown;
 }
 
 /**
@@ -134,6 +142,8 @@ function PosterGrid(props: PosterGridProps) {
     items: () => props.events,
     itemsPerPage,
     loading: () => !!props.loading,
+    onLoadMore: () => props.onLoadMore?.(),
+    filterKey: () => props.filterKey,
   });
 
   createEffect(on(pagination.infiniteScrollEnabled, (enabled) => {

@@ -18,12 +18,13 @@ import LandingHero from './LandingHero';
 import { useLandingSearch, useLandingEventFilters } from './useLandingSearch';
 import { SEARCH_EMPTY_MESSAGE } from './searchConstants';
 import { useOnboardingGate } from './useOnboardingGate';
-import { useLandingEventsData } from './useLandingEventsData';
+import { gateLoadMoreWhenSearching, useLandingEventsData } from './useLandingEventsData';
+import { shouldAutoLoadMoreForCity } from './shouldAutoLoadMoreForCity';
 import { useLandingCityContext } from './useLandingCityContext';
+import { useLandingCityCounts } from './useLandingCityCounts';
 import { useLandingPosterEventBridge } from './useLandingPosterEventBridge';
 import { useLandingUrlSync } from './useLandingUrlSync';
 import { useLandingEmptyState } from './useLandingEmptyState';
-import { collectCityContextOptions } from '@/utils/cityContext';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { createEventPath } from '@/utils/event';
 import { consumeAuthIntent } from '@/utils/authIntent';
@@ -111,10 +112,21 @@ function Landing() {
 
   const isBrowser = typeof window !== 'undefined';
   const { cityContextSlug, handleCityContextChange } = useLandingCityContext(isBrowser);
-  const { events, isLoading, error, refetch } = useLandingEventsData(isBrowser);
-  const cityContextOptions = createMemo(() =>
-    collectCityContextOptions(events(), CITY_CONTEXT_CHIP_LIMIT)
-  );
+  const {
+    events,
+    isLoading,
+    isLoadingMore,
+    hasMore,
+    error,
+    loadMoreError,
+    refetch,
+    loadMore,
+  } = useLandingEventsData(isBrowser);
+  const { options: cityContextOptions } = useLandingCityCounts({
+    isBrowser,
+    fallbackEvents: events,
+    limit: CITY_CONTEXT_CHIP_LIMIT,
+  });
   const cityContextCity = createMemo(
     () => cityContextOptions().find((option) => option.slug === cityContextSlug())?.city ?? null
   );
@@ -122,6 +134,22 @@ function Landing() {
     cityOptions: () => profile()?.cities ?? [],
     cityContextCity,
   });
+
+  const handleLoadMore = gateLoadMoreWhenSearching(search.searchActive, loadMore);
+
+  // Filter-state fingerprint for the pagination hook — changing any of
+  // these means the underlying item list is semantically a new view,
+  // even if its head rows happen to match the previous one by object
+  // identity. Appends (loadMore) don't touch this key, so the
+  // scrolled-position preservation on page grow still works.
+  const paginationFilterKey = createMemo(() =>
+    JSON.stringify([
+      search.searchActive(),
+      search.searchSubmittedQuery(),
+      cityContextSlug(),
+      activeTab(),
+    ]),
+  );
 
   // Clear likes only when the user identity changes (not on token refreshes).
   createEffect(on(userId, () => {
@@ -208,6 +236,34 @@ function Landing() {
     activeTab,
     likedPosterIds,
     maxEventTypeTabs: MAX_EVENT_TYPE_TABS,
+  });
+
+  // When a city chip filters the loaded feed to empty but the server
+  // advertises more pages, auto-paginate until matching events appear
+  // or the feed runs dry. Server-side city-counts can legitimately
+  // surface a city whose events all live past the current cursor;
+  // without this the EmptyState would render (no sentinel, no scroll
+  // handle) and the user would be stuck until they cleared the chip.
+  const expectedCityCount = createMemo<number | null>(() => {
+    const slug = cityContextSlug();
+    if (!slug) return null;
+    const option = cityContextOptions().find((o) => o.slug === slug);
+    return option?.count ?? null;
+  });
+
+  createEffect(() => {
+    const trigger = shouldAutoLoadMoreForCity({
+      searchActive: search.searchActive(),
+      cityContextSlug: cityContextSlug(),
+      activeTabIsAll: activeTab() === 'all',
+      visibleEventsCount: visibleEvents().length,
+      expectedCityCount: expectedCityCount(),
+      isLoading: isLoading(),
+      isLoadingMore: isLoadingMore(),
+      hasMore: hasMore(),
+      loadMoreFailed: loadMoreError() != null,
+    });
+    if (trigger) loadMore();
   });
 
   useLandingUrlSync({
@@ -336,6 +392,8 @@ function Landing() {
           activePosterId={null}
           onInfiniteScrollChange={handleInfiniteScrollChange}
           onPaginationReady={setPaginationApi}
+          onLoadMore={handleLoadMore}
+          filterKey={paginationFilterKey()}
           onCalendarClick={(event) => {
             batch(() => {
               setCalendarEvent(event);
