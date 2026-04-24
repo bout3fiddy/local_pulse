@@ -8,6 +8,15 @@ export interface InfiniteScrollPaginationOptions<T> {
   itemsPerPage: Accessor<number>;
   /** Whether the list is still loading. */
   loading: Accessor<boolean>;
+  /**
+   * Fires when the visible window advances to within one page of the
+   * end of `items()`. The parent is expected to fetch the next server
+   * page (if any) and append to `items()`. Idempotent to call — the
+   * parent dedupes in-flight fetches and ignores when its own
+   * `has_more` flag is false, so the hook never has to know about
+   * server-side pagination state itself.
+   */
+  onLoadMore?: () => void;
 }
 
 /** Subset of `InfiniteScrollPagination` a caller needs to persist and
@@ -76,6 +85,19 @@ export function useInfiniteScrollPagination<T>(
       clearSuppressTimer();
       return;
     }
+    // A fresh filter/tab/city switch replaces the head rows, trips the
+    // mismatch below, and resets as before. A loadMore append grows
+    // `current` by suffix only — keep the user's scrolled window.
+    if (current.length > previous.length) {
+      let samePrefix = true;
+      for (let i = 0; i < previous.length; i += 1) {
+        if (current[i] !== previous[i]) {
+          samePrefix = false;
+          break;
+        }
+      }
+      if (samePrefix) return;
+    }
     const perPage = untrack(options.itemsPerPage);
     setVisibleCount(perPage);
     setInfiniteScrollEnabled(false);
@@ -103,7 +125,12 @@ export function useInfiniteScrollPagination<T>(
 
   const loadNextPage = () => {
     const perPage = options.itemsPerPage();
-    setVisibleCount((prev) => Math.min(prev + perPage, options.items().length));
+    const items = options.items();
+    const next = Math.min(visibleCount() + perPage, items.length);
+    setVisibleCount(next);
+    if (items.length - next <= perPage) {
+      options.onLoadMore?.();
+    }
   };
 
   const handleShowMore = () => {

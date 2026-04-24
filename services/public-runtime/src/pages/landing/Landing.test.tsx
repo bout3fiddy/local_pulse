@@ -10,6 +10,7 @@ const mockSearchEvents = vi.fn();
 
 vi.mock('@/lib/api', () => ({
   fetchEvents: (args: { limit?: number }) => mockFetchEvents(args),
+  fetchCityCounts: () => Promise.resolve({ cities: [] }),
   searchEvents: (args: {
     query: string;
     limit: number;

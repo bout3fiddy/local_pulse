@@ -14,6 +14,8 @@
 
 import {
   BATCH_MAX_POSTER_IDS,
+  createCitySlug,
+  type CityCount,
   type EventDetail,
   type EventSummary,
 } from "@localpulse/api-contracts";
@@ -21,6 +23,7 @@ import type { Sql } from "postgres";
 
 import {
   FETCH_BY_POSTER_PREFIX_QUERY,
+  FETCH_CITY_COUNTS_QUERY,
   FETCH_ENTITIES_FOR_POSTER_QUERY,
   FETCH_ENTITIES_FOR_POSTERS_QUERY,
   FETCH_OWNER_POSTER_ROW_QUERY,
@@ -324,6 +327,39 @@ export async function getEventBySlug(args: {
     }
   }
   return null;
+}
+
+export interface CityCountRow {
+  slug_key: string | null;
+  display_city: string | null;
+  count: bigint | number | string;
+}
+
+/** Pure row → CityCount projection. Split out so tests can pin
+ *  label/slug/count normalisation without a live DB. */
+export function mapCityCountRows(rows: readonly CityCountRow[]): CityCount[] {
+  const out: CityCount[] = [];
+  for (const row of rows) {
+    const display = (row.display_city ?? "").trim();
+    if (!display) continue;
+    const slug = createCitySlug(display);
+    if (!slug) continue;
+    const count = Number(row.count);
+    if (!Number.isFinite(count) || count <= 0) continue;
+    out.push({ city: display, slug, count });
+  }
+  return out;
+}
+
+export async function getCityCounts(args: {
+  sql: Sql;
+}): Promise<CityCount[]> {
+  const rows = await runUnsafe<CityCountRow>(
+    args.sql,
+    FETCH_CITY_COUNTS_QUERY,
+    [],
+  );
+  return mapCityCountRows(rows);
 }
 
 /** Compact summary accessor used by CLI + MCP card lists. */

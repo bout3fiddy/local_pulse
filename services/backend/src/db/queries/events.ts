@@ -45,6 +45,33 @@ export const POSTER_DETAIL_SELECT_TEMPLATE = `
     ev.event_datetime_ranges
 `;
 
+// Candidate datetimes a poster exposes — `event_datetime`, the
+// `event_datetimes` array, and the `start` field of each
+// `event_datetime_ranges` entry. Shared between the list-query lateral
+// join and the city-counts aggregate so a schema change to the jsonb
+// shape only needs one edit.
+const POSTER_EVENT_DATETIMES_UNION_SQL = `
+SELECT NULLIF(p.search_blob->>'event_datetime', '')::timestamptz AS dt
+UNION ALL
+SELECT NULLIF(value, '')::timestamptz
+FROM jsonb_array_elements_text(
+    CASE
+        WHEN jsonb_typeof(p.search_blob->'event_datetimes') = 'array'
+        THEN p.search_blob->'event_datetimes'
+        ELSE '[]'::jsonb
+    END
+) AS value
+UNION ALL
+SELECT NULLIF((elem ->> 'start'), '')::timestamptz
+FROM jsonb_array_elements(
+    CASE
+        WHEN jsonb_typeof(p.search_blob->'event_datetime_ranges') = 'array'
+        THEN p.search_blob->'event_datetime_ranges'
+        ELSE '[]'::jsonb
+    END
+) AS elem
+`;
+
 function buildEventDatesLateralSql(args: {
   windowStartParam: number;
   windowEndParam: number;
@@ -66,27 +93,7 @@ LEFT JOIN LATERAL (
                     IN (0, 6)
             )
         ) AS in_window
-    FROM (
-        SELECT NULLIF(p.search_blob->>'event_datetime', '')::timestamptz AS dt
-        UNION ALL
-        SELECT NULLIF(value, '')::timestamptz
-        FROM jsonb_array_elements_text(
-            CASE
-                WHEN jsonb_typeof(p.search_blob->'event_datetimes') = 'array'
-                THEN p.search_blob->'event_datetimes'
-                ELSE '[]'::jsonb
-            END
-        ) AS value
-        UNION ALL
-        SELECT NULLIF((elem ->> 'start'), '')::timestamptz
-        FROM jsonb_array_elements(
-            CASE
-                WHEN jsonb_typeof(p.search_blob->'event_datetime_ranges') = 'array'
-                THEN p.search_blob->'event_datetime_ranges'
-                ELSE '[]'::jsonb
-            END
-        ) AS elem
-    ) AS dates
+    FROM (${POSTER_EVENT_DATETIMES_UNION_SQL}) AS dates
 ) AS event_dates ON TRUE
 `;
 }
@@ -412,6 +419,32 @@ export const FETCH_BY_POSTER_PREFIX_QUERY = `
     WHERE p.poster_id::text LIKE $1 || '%'
         AND p.status IN ('enriched', 'compiled')
     LIMIT 1
+`;
+
+// Per-city upcoming-event totals. Groups on a lowercased+trimmed slug
+// key so case/whitespace drift in `search_blob.venue_city` collapses
+// into a single bucket; the display label picks the first non-empty
+// form we see for that slug.
+export const FETCH_CITY_COUNTS_QUERY = `
+SELECT
+    LOWER(TRIM(p.search_blob->>'venue_city')) AS slug_key,
+    MIN(TRIM(p.search_blob->>'venue_city'))   AS display_city,
+    COUNT(*)::bigint                          AS count
+FROM posters p
+LEFT JOIN LATERAL (
+    SELECT MIN(dt) FILTER (
+        WHERE dt >= DATE_TRUNC('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+    ) AS next_event_datetime
+    FROM (${POSTER_EVENT_DATETIMES_UNION_SQL}) AS dates
+) AS event_dates ON TRUE
+WHERE p.status = 'compiled'
+    AND p.published = TRUE
+    AND p.search_blob IS NOT NULL
+    AND p.search_blob->>'venue_city' IS NOT NULL
+    AND LENGTH(TRIM(p.search_blob->>'venue_city')) > 0
+    AND event_dates.next_event_datetime IS NOT NULL
+GROUP BY LOWER(TRIM(p.search_blob->>'venue_city'))
+ORDER BY count DESC, display_city ASC
 `;
 
 // Poster-media rows — re-export the shared SELECT column list rather than

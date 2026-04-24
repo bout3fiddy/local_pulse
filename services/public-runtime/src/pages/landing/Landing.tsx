@@ -20,10 +20,10 @@ import { SEARCH_EMPTY_MESSAGE } from './searchConstants';
 import { useOnboardingGate } from './useOnboardingGate';
 import { useLandingEventsData } from './useLandingEventsData';
 import { useLandingCityContext } from './useLandingCityContext';
+import { useLandingCityCounts } from './useLandingCityCounts';
 import { useLandingPosterEventBridge } from './useLandingPosterEventBridge';
 import { useLandingUrlSync } from './useLandingUrlSync';
 import { useLandingEmptyState } from './useLandingEmptyState';
-import { collectCityContextOptions } from '@/utils/cityContext';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { createEventPath } from '@/utils/event';
 import { consumeAuthIntent } from '@/utils/authIntent';
@@ -111,10 +111,12 @@ function Landing() {
 
   const isBrowser = typeof window !== 'undefined';
   const { cityContextSlug, handleCityContextChange } = useLandingCityContext(isBrowser);
-  const { events, isLoading, error, refetch } = useLandingEventsData(isBrowser);
-  const cityContextOptions = createMemo(() =>
-    collectCityContextOptions(events(), CITY_CONTEXT_CHIP_LIMIT)
-  );
+  const { events, isLoading, error, refetch, loadMore } = useLandingEventsData(isBrowser);
+  const { options: cityContextOptions } = useLandingCityCounts({
+    isBrowser,
+    fallbackEvents: events,
+    limit: CITY_CONTEXT_CHIP_LIMIT,
+  });
   const cityContextCity = createMemo(
     () => cityContextOptions().find((option) => option.slug === cityContextSlug())?.city ?? null
   );
@@ -336,6 +338,7 @@ function Landing() {
           activePosterId={null}
           onInfiniteScrollChange={handleInfiniteScrollChange}
           onPaginationReady={setPaginationApi}
+          onLoadMore={loadMore}
           onCalendarClick={(event) => {
             batch(() => {
               setCalendarEvent(event);

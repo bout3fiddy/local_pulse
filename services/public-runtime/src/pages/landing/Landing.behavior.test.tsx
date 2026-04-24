@@ -11,6 +11,7 @@ const useReadyDraftsMock = vi.fn();
 
 vi.mock('@/lib/api', () => ({
   fetchEvents: (args: { limit?: number }) => fetchEventsMock(args),
+  fetchCityCounts: () => Promise.resolve({ cities: [] }),
   fetchLikeStatusBatch: () => Promise.resolve({ items: [] }),
 }));
 

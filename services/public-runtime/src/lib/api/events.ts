@@ -1,5 +1,6 @@
 import type {
   CanEditResponse,
+  CityCountsResponse,
   EntityPatch,
   EventDetail,
   EventPatch,
@@ -42,6 +43,14 @@ export async function searchEvents(
   request: SearchEventsRequest,
 ): Promise<EventsResponse> {
   return api.post<EventsResponse>("/events/search", request);
+}
+
+/**
+ * Authoritative per-city totals for the landing city-selector chips.
+ * Prefer this over aggregating counts from the paginated list payload.
+ */
+export async function fetchCityCounts(): Promise<CityCountsResponse> {
+  return api.get<CityCountsResponse>("/events/city-counts");
 }
 
 export async function fetchEventDetail(

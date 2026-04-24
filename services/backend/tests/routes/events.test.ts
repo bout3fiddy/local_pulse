@@ -54,12 +54,14 @@ const getEventBySlugMock = mock(async (_args: unknown) => null as unknown);
 const getEventsBatchMock = mock(
   async (_args: unknown) => ({}) as Record<string, unknown>,
 );
+const getCityCountsMock = mock(async (_args: unknown) => [] as unknown[]);
 
 mock.module("../../src/services/events/read-service", () => ({
   searchEvents: searchEventsMock,
   getEventDetail: getEventDetailMock,
   getEventBySlug: getEventBySlugMock,
   getEventsBatch: getEventsBatchMock,
+  getCityCounts: getCityCountsMock,
 }));
 
 // Match the house-style `beforeEach(clear)` used across other route tests
@@ -70,6 +72,7 @@ beforeEach(() => {
   getEventDetailMock.mockClear();
   getEventBySlugMock.mockClear();
   getEventsBatchMock.mockClear();
+  getCityCountsMock.mockClear();
 });
 
 function buildApp(): Hono<never> {
@@ -678,5 +681,37 @@ describe("GET /api/events/by-slug/:slug", () => {
     expect(captured).not.toBeNull();
     expect(captured!.city_slug).toBe("amsterdam");
     expect(captured!.event_slug).toBe("some-event-12345678");
+  });
+});
+
+describe("GET /api/events/city-counts", () => {
+  test("returns server-computed city counts in a stable envelope", async () => {
+    getCityCountsMock.mockImplementation(async () => [
+      { city: "Amsterdam", slug: "amsterdam", count: 58 },
+      { city: "Utrecht", slug: "utrecht", count: 62 },
+    ]);
+    const app = buildApp();
+    const res = await app.request("/api/events/city-counts");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { cities: unknown[] };
+    expect(Array.isArray(body.cities)).toBe(true);
+    expect(body.cities).toEqual([
+      { city: "Amsterdam", slug: "amsterdam", count: 58 },
+      { city: "Utrecht", slug: "utrecht", count: 62 },
+    ]);
+  });
+
+  // Regression: Hono's static prefix routing must win against the
+  // generic `/api/events/:poster_id` route mounted after it. Without
+  // this ordering the request would have been parsed as a poster_id
+  // lookup with the literal string "city-counts".
+  test("is matched before the generic /api/events/:poster_id route", async () => {
+    getCityCountsMock.mockImplementation(async () => []);
+    getEventDetailMock.mockImplementation(async () => null);
+    const app = buildApp();
+    const res = await app.request("/api/events/city-counts");
+    expect(res.status).toBe(200);
+    expect(getCityCountsMock).toHaveBeenCalledTimes(1);
+    expect(getEventDetailMock).not.toHaveBeenCalled();
   });
 });

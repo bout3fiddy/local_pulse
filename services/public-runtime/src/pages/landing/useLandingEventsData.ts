@@ -1,42 +1,90 @@
-import { createEffect, createMemo, createResource } from 'solid-js';
+import { createEffect, createResource, createSignal } from 'solid-js';
 import type { Accessor } from 'solid-js';
 import { fetchEvents } from '@/lib/api';
-import type { EventsResponse } from '@localpulse/api-contracts';
+import type { EventsResponse, EventSummary } from '@localpulse/api-contracts';
 import { readEventListCache, writeEventListCache } from '@/lib/cache/eventListCache';
 
 const EVENTS_PAGE_LIMIT = 50;
-const EMPTY_EVENTS: EventsResponse['events'] = [];
+const EMPTY_EVENTS: EventSummary[] = [];
 
-export function useLandingEventsData(isBrowser: boolean): {
-  events: Accessor<EventsResponse['events']>;
+export interface UseLandingEventsDataResult {
+  events: Accessor<EventSummary[]>;
   isLoading: Accessor<boolean>;
+  isLoadingMore: Accessor<boolean>;
+  hasMore: Accessor<boolean>;
   error: Accessor<unknown>;
   refetch: () => void;
-} {
+  loadMore: () => void;
+}
+
+/**
+ * Landing feed data — accumulates server pages across loadMore() calls.
+ * The cache only snapshots the first page; a full accumulated list can
+ * easily exceed storage limits and first-paint hydration is its only
+ * job.
+ */
+export function useLandingEventsData(isBrowser: boolean): UseLandingEventsDataResult {
   const cachedEvents = isBrowser ? readEventListCache() : null;
 
-  const [eventsData, { refetch }] = createResource(
+  const [accumulated, setAccumulated] = createSignal<EventSummary[]>(
+    cachedEvents?.events ?? EMPTY_EVENTS,
+  );
+  const [cursor, setCursor] = createSignal<string | null>(
+    cachedEvents?.next_cursor ?? null,
+  );
+  const [hasMore, setHasMore] = createSignal<boolean>(cachedEvents?.has_more ?? false);
+  const [isLoadingMore, setIsLoadingMore] = createSignal<boolean>(false);
+
+  const [firstPage, { refetch }] = createResource<EventsResponse>(
     async (): Promise<EventsResponse> => {
       return await fetchEvents({ limit: EVENTS_PAGE_LIMIT });
     },
-    {
-      initialValue: cachedEvents ?? undefined,
-    }
+    cachedEvents ? { initialValue: cachedEvents } : undefined,
   );
 
   createEffect(() => {
-    const data = eventsData();
-    if (!eventsData.loading && data) {
-      writeEventListCache(data);
-    }
+    const data = firstPage();
+    if (firstPage.loading || !data) return;
+    setAccumulated(data.events);
+    setCursor(data.next_cursor ?? null);
+    setHasMore(data.has_more);
+    writeEventListCache(data);
   });
 
+  const loadMore = (): void => {
+    if (isLoadingMore() || !hasMore()) return;
+    const nextCursor = cursor();
+    if (!nextCursor) return;
+    setIsLoadingMore(true);
+    void fetchEvents({ limit: EVENTS_PAGE_LIMIT, cursor: nextCursor })
+      .then((page) => {
+        // Cursor windows can overlap when rows shift between requests;
+        // de-dupe by poster_id so the grid doesn't render ghost cards.
+        setAccumulated((prev) => {
+          const seen = new Set(prev.map((e) => e.poster_id));
+          const additions = page.events.filter((e) => !seen.has(e.poster_id));
+          return additions.length === 0 ? prev : [...prev, ...additions];
+        });
+        setCursor(page.next_cursor ?? null);
+        setHasMore(page.has_more);
+      })
+      .catch(() => {
+        // Transient — keep the loaded pages; the next scroll-past-end retries.
+      })
+      .finally(() => {
+        setIsLoadingMore(false);
+      });
+  };
+
   return {
-    events: createMemo(() => eventsData()?.events ?? EMPTY_EVENTS),
-    isLoading: createMemo(() => eventsData.loading),
-    error: createMemo(() => eventsData.error),
+    events: accumulated,
+    isLoading: () => firstPage.loading,
+    isLoadingMore,
+    hasMore,
+    error: () => firstPage.error,
     refetch: () => {
       void refetch();
     },
+    loadMore,
   };
 }
