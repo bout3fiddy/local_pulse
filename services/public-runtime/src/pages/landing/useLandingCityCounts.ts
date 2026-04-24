@@ -35,7 +35,12 @@ export function useLandingCityCounts(args: UseLandingCityCountsArgs): {
 
   const options = createMemo<CityContextOption[]>(() => {
     const cities = serverCities();
-    if (cities && cities.length > 0) {
+    // An array — even empty — is an authoritative answer from the
+    // backend; render it as-is. `null` (SSR / network failure) or
+    // `undefined` (resource still loading) both fall back to the
+    // client-side aggregation so the chip row is populated from
+    // whatever the landing has on screen rather than blanking out.
+    if (Array.isArray(cities)) {
       return cities
         .slice(0, args.limit)
         .map((c) => ({ city: c.city, slug: c.slug, count: c.count }));

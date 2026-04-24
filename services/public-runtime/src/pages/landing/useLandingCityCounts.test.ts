@@ -101,6 +101,34 @@ describe('useLandingCityCounts', () => {
     });
   });
 
+  // Regression (Codex P2 on PR #138): an empty server payload is an
+  // authoritative "no upcoming events" answer — showing chips for
+  // locally-loaded rows after that would contradict the backend and
+  // produce inconsistent state.
+  it('trusts an empty cities[] from the server instead of falling back', async () => {
+    fetchCityCountsMock.mockResolvedValue({ cities: [] });
+    const [events] = createSignal<EventSummary[]>([
+      buildEvent('Amsterdam', 'a-1'),
+      buildEvent('Rotterdam', 'r-1'),
+    ]);
+
+    await createRoot(async (dispose) => {
+      const { options } = useLandingCityCounts({
+        isBrowser: true,
+        fallbackEvents: events,
+        limit: 8,
+      });
+      // Let the resource resolve.
+      await vi.waitFor(() => {
+        expect(fetchCityCountsMock).toHaveBeenCalled();
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(options()).toEqual([]);
+      dispose();
+    });
+  });
+
   it('respects the chip limit', async () => {
     fetchCityCountsMock.mockResolvedValue({
       cities: Array.from({ length: 20 }, (_, i) => ({
