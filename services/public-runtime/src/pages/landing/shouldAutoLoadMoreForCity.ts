@@ -1,17 +1,24 @@
 /**
- * Predicate for "the city chip filtered the loaded feed to empty and
- * the server still has more pages" — the trigger for auto-paginating
- * until matching events appear or the feed runs dry. Extracted so the
- * condition is unit-testable away from Solid reactivity.
+ * Predicate for "the city chip filter wants more pages" — triggers
+ * auto-pagination whenever the currently-loaded filtered feed is
+ * shorter than the chip's authoritative count (or, when that count
+ * is unknown, while it is still empty). Either condition is bounded
+ * by `hasMore` and the error latch, so the loop terminates.
  *
- * Without this, selecting a chip for a city whose events all sit past
- * the first loaded page renders the EmptyState, which doesn't carry a
- * sentinel — the user cannot scroll their way out.
+ * Without auto-fill here, a city whose events only sit past the first
+ * loaded page would render the EmptyState — or worse, a partial set
+ * of 1–2 cards below `itemsPerPage` — with no sentinel / Show More
+ * control, and the user would be stuck until they cleared the chip.
  */
 export interface ShouldAutoLoadMoreArgs {
   searchActive: boolean;
   cityContextSlug: string | null;
   visibleEventsCount: number;
+  /** Authoritative count for the selected chip, as returned by the
+   *  server city-counts endpoint. `null` when unknown — the
+   *  predicate falls back to the narrower "only while empty"
+   *  termination condition. */
+  expectedCityCount: number | null;
   isLoading: boolean;
   isLoadingMore: boolean;
   hasMore: boolean;
@@ -25,9 +32,11 @@ export interface ShouldAutoLoadMoreArgs {
 export function shouldAutoLoadMoreForCity(args: ShouldAutoLoadMoreArgs): boolean {
   if (args.searchActive) return false;
   if (!args.cityContextSlug) return false;
-  if (args.visibleEventsCount > 0) return false;
   if (args.isLoading || args.isLoadingMore) return false;
   if (!args.hasMore) return false;
   if (args.loadMoreFailed) return false;
-  return true;
+  if (args.expectedCityCount !== null) {
+    return args.visibleEventsCount < args.expectedCityCount;
+  }
+  return args.visibleEventsCount === 0;
 }

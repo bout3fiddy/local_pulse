@@ -244,11 +244,19 @@ function Landing() {
   // surface a city whose events all live past the current cursor;
   // without this the EmptyState would render (no sentinel, no scroll
   // handle) and the user would be stuck until they cleared the chip.
+  const expectedCityCount = createMemo<number | null>(() => {
+    const slug = cityContextSlug();
+    if (!slug) return null;
+    const option = cityContextOptions().find((o) => o.slug === slug);
+    return option?.count ?? null;
+  });
+
   createEffect(() => {
     const trigger = shouldAutoLoadMoreForCity({
       searchActive: search.searchActive(),
       cityContextSlug: cityContextSlug(),
       visibleEventsCount: visibleEvents().length,
+      expectedCityCount: expectedCityCount(),
       isLoading: isLoading(),
       isLoadingMore: isLoadingMore(),
       hasMore: hasMore(),

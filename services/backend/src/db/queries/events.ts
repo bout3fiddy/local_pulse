@@ -421,10 +421,16 @@ export const FETCH_BY_POSTER_PREFIX_QUERY = `
     LIMIT 1
 `;
 
-// Per-city upcoming-event totals. Groups on a lowercased+trimmed slug
+// Per-city non-past-event totals. Groups on a lowercased+trimmed slug
 // key so case/whitespace drift in `search_blob.venue_city` collapses
 // into a single bucket; the display label picks the first non-empty
 // form we see for that slug.
+//
+// "Non-past" matches the landing's `isEventPast` semantics: an event
+// with at least one upcoming datetime counts, and so does a fully
+// undated poster (no past, no future dates). Excluding the undated
+// bucket would drop cities from the chip row whose posters never
+// carried dates — even though the "All" grid still shows them.
 export const FETCH_CITY_COUNTS_QUERY = `
 SELECT
     LOWER(TRIM(p.search_blob->>'venue_city')) AS slug_key,
@@ -432,9 +438,13 @@ SELECT
     COUNT(*)::bigint                          AS count
 FROM posters p
 LEFT JOIN LATERAL (
-    SELECT MIN(dt) FILTER (
-        WHERE dt >= DATE_TRUNC('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
-    ) AS next_event_datetime
+    SELECT
+        MIN(dt) FILTER (
+            WHERE dt >= DATE_TRUNC('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+        ) AS next_event_datetime,
+        MAX(dt) FILTER (
+            WHERE dt <  DATE_TRUNC('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+        ) AS last_event_datetime
     FROM (${POSTER_EVENT_DATETIMES_UNION_SQL}) AS dates
 ) AS event_dates ON TRUE
 WHERE p.status = 'compiled'
@@ -442,7 +452,10 @@ WHERE p.status = 'compiled'
     AND p.search_blob IS NOT NULL
     AND p.search_blob->>'venue_city' IS NOT NULL
     AND LENGTH(TRIM(p.search_blob->>'venue_city')) > 0
-    AND event_dates.next_event_datetime IS NOT NULL
+    AND (
+        event_dates.next_event_datetime IS NOT NULL
+        OR event_dates.last_event_datetime IS NULL
+    )
 GROUP BY LOWER(TRIM(p.search_blob->>'venue_city'))
 ORDER BY count DESC, display_city ASC
 `;

@@ -5,6 +5,7 @@ const BASE = {
   searchActive: false,
   cityContextSlug: 'rotterdam',
   visibleEventsCount: 0,
+  expectedCityCount: null as number | null,
   isLoading: false,
   isLoadingMore: false,
   hasMore: true,
@@ -24,8 +25,32 @@ describe('shouldAutoLoadMoreForCity', () => {
     expect(shouldAutoLoadMoreForCity({ ...BASE, cityContextSlug: null })).toBe(false);
   });
 
-  it('is suppressed when visible events already exist', () => {
+  it('is suppressed when visible events already exist and expectedCityCount is unknown', () => {
     expect(shouldAutoLoadMoreForCity({ ...BASE, visibleEventsCount: 3 })).toBe(false);
+  });
+
+  // Regression (Codex P1 on PR #138): without a chip-aware threshold
+  // the effect stopped as soon as any match appeared, stranding the
+  // user with 1–2 cards below `itemsPerPage` (no sentinel, no Show
+  // More) even though the chip advertised many more.
+  it('keeps firing while visible is below the expected chip count', () => {
+    expect(
+      shouldAutoLoadMoreForCity({
+        ...BASE,
+        visibleEventsCount: 2,
+        expectedCityCount: 20,
+      }),
+    ).toBe(true);
+  });
+
+  it('stops once visible reaches the expected chip count', () => {
+    expect(
+      shouldAutoLoadMoreForCity({
+        ...BASE,
+        visibleEventsCount: 20,
+        expectedCityCount: 20,
+      }),
+    ).toBe(false);
   });
 
   it('is suppressed while initial page is loading', () => {
