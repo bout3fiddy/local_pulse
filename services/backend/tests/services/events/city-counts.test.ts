@@ -28,14 +28,14 @@ afterAll(() => {
 });
 
 describe("mapCityCountRows", () => {
-  test("maps rows to { city, slug, count } triples", () => {
+  test("maps rows to { city, slug, count } triples sorted by count desc", () => {
     const rows: CityCountRow[] = [
       { slug_key: "amsterdam", display_city: "Amsterdam", count: 58n },
       { slug_key: "utrecht", display_city: "Utrecht", count: 62n },
     ];
     expect(mapCityCountRows(rows)).toEqual([
-      { city: "Amsterdam", slug: "amsterdam", count: 58 },
       { city: "Utrecht", slug: "utrecht", count: 62 },
+      { city: "Amsterdam", slug: "amsterdam", count: 58 },
     ]);
   });
 
@@ -68,6 +68,42 @@ describe("mapCityCountRows", () => {
       { slug_key: "b", display_city: "B", count: "7" },
       { slug_key: "c", display_city: "C", count: 11n },
     ];
-    expect(mapCityCountRows(rows).map((c) => c.count)).toEqual([3, 7, 11]);
+    expect(mapCityCountRows(rows).map((c) => c.count)).toEqual([11, 7, 3]);
+  });
+
+  // Regression (Codex P1 / Cursor Medium on PR #138): server chip slugs
+  // must be produced with `createSlug` — the same normalisation the
+  // landing's `filterEventsByCitySlug` applies — so clicking a chip
+  // actually filters the events it counted. Postal-prefixed or
+  // country-tagged variants of the same display name keep their
+  // distinct slugs, matching the client-side behaviour.
+  test("slug uses createSlug (matches filterEventsByCitySlug semantics)", () => {
+    const rows: CityCountRow[] = [
+      { slug_key: "3511 bd utrecht", display_city: "3511 BD Utrecht", count: 4n },
+      { slug_key: "amsterdam nl", display_city: "Amsterdam NL", count: 6n },
+    ];
+    // Under the pre-fix behaviour (createCitySlug), both rows would
+    // emit "utrecht" / "amsterdam" and collide with cleaner rows that
+    // shared the same stripped slug — silently changing the target of
+    // the client's city filter.
+    expect(mapCityCountRows(rows)).toEqual([
+      { city: "Amsterdam NL", slug: "amsterdam-nl", count: 6 },
+      { city: "3511 BD Utrecht", slug: "3511-bd-utrecht", count: 4 },
+    ]);
+  });
+
+  // Regression: two SQL buckets can still collapse to one frontend
+  // slug (e.g. "Amsterdam Noord" and "Amsterdam-Noord"). Merge them
+  // so the response has unique slugs; keep the higher-count label so
+  // the chip matches the dominant variant.
+  test("merges SQL rows that collapse to the same frontend slug", () => {
+    const rows: CityCountRow[] = [
+      { slug_key: "amsterdam noord", display_city: "Amsterdam Noord", count: 2n },
+      { slug_key: "amsterdam-noord", display_city: "Amsterdam-Noord", count: 5n },
+    ];
+    const out = mapCityCountRows(rows);
+    expect(out).toEqual([
+      { city: "Amsterdam-Noord", slug: "amsterdam-noord", count: 7 },
+    ]);
   });
 });

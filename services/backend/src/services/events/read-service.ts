@@ -14,7 +14,7 @@
 
 import {
   BATCH_MAX_POSTER_IDS,
-  createCitySlug,
+  createSlug,
   type CityCount,
   type EventDetail,
   type EventSummary,
@@ -336,19 +336,41 @@ export interface CityCountRow {
 }
 
 /** Pure row → CityCount projection. Split out so tests can pin
- *  label/slug/count normalisation without a live DB. */
+ *  label/slug/count normalisation without a live DB.
+ *
+ *  Slugs go through `createSlug` (not `createCitySlug`) so the chip's
+ *  slug key matches what `filterEventsByCitySlug` applies to each
+ *  event's `venue_city` on the client. Using `createCitySlug` here
+ *  would strip postal prefixes / short country tokens server-side
+ *  while the client filter keeps them, so a chip labelled "Utrecht"
+ *  (slug `utrecht`) would filter to zero if its underlying events
+ *  had `venue_city = "3511 BD Utrecht"` (client slug
+ *  `3511-bd-utrecht`). Two SQL rows that happen to collapse to the
+ *  same frontend slug get merged (count summed, highest-count label
+ *  wins) so the response has unique slugs and the chip row stays
+ *  sorted by count. */
 export function mapCityCountRows(rows: readonly CityCountRow[]): CityCount[] {
-  const out: CityCount[] = [];
+  const bySlug = new Map<string, { city: string; count: number }>();
   for (const row of rows) {
     const display = (row.display_city ?? "").trim();
     if (!display) continue;
-    const slug = createCitySlug(display);
+    const slug = createSlug(display);
     if (!slug) continue;
     const count = Number(row.count);
     if (!Number.isFinite(count) || count <= 0) continue;
-    out.push({ city: display, slug, count });
+    const existing = bySlug.get(slug);
+    if (!existing) {
+      bySlug.set(slug, { city: display, count });
+      continue;
+    }
+    if (count > existing.count) {
+      existing.city = display;
+    }
+    existing.count += count;
   }
-  return out;
+  return [...bySlug.entries()]
+    .map(([slug, v]) => ({ city: v.city, slug, count: v.count }))
+    .sort((a, b) => b.count - a.count || a.city.localeCompare(b.city));
 }
 
 export async function getCityCounts(args: {
