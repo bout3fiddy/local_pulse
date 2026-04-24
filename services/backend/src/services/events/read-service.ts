@@ -350,7 +350,14 @@ export interface CityCountRow {
  *  wins) so the response has unique slugs and the chip row stays
  *  sorted by count. */
 export function mapCityCountRows(rows: readonly CityCountRow[]): CityCount[] {
-  const bySlug = new Map<string, { city: string; count: number }>();
+  // `topCount` is the highest *individual* row count seen for this
+  // slug — comparing new rows against `count` (the running total)
+  // would silently depend on SQL ordering, since an inflated total
+  // always beats any single later row.
+  const bySlug = new Map<
+    string,
+    { city: string; count: number; topCount: number }
+  >();
   for (const row of rows) {
     const display = (row.display_city ?? "").trim();
     if (!display) continue;
@@ -360,11 +367,12 @@ export function mapCityCountRows(rows: readonly CityCountRow[]): CityCount[] {
     if (!Number.isFinite(count) || count <= 0) continue;
     const existing = bySlug.get(slug);
     if (!existing) {
-      bySlug.set(slug, { city: display, count });
+      bySlug.set(slug, { city: display, count, topCount: count });
       continue;
     }
-    if (count > existing.count) {
+    if (count > existing.topCount) {
       existing.city = display;
+      existing.topCount = count;
     }
     existing.count += count;
   }

@@ -49,6 +49,13 @@ export function useLandingEventsData(isBrowser: boolean): UseLandingEventsDataRe
   const [hasMore, setHasMore] = createSignal<boolean>(cachedEvents?.has_more ?? false);
   const [isLoadingMore, setIsLoadingMore] = createSignal<boolean>(false);
 
+  // Generation counter: a `refetch()` while a loadMore is in flight
+  // would otherwise let the older page's `.then()` append stale rows
+  // onto the freshly-reset list. Each first-page resolution bumps the
+  // generation; loadMore snapshots it and drops its response if the
+  // number moved while it was waiting.
+  let generation = 0;
+
   const [firstPage, { refetch }] = createResource<EventsResponse>(
     async (): Promise<EventsResponse> => {
       return await fetchEvents({ limit: EVENTS_PAGE_LIMIT });
@@ -59,6 +66,7 @@ export function useLandingEventsData(isBrowser: boolean): UseLandingEventsDataRe
   createEffect(() => {
     const data = firstPage();
     if (firstPage.loading || !data) return;
+    generation += 1;
     setAccumulated(data.events);
     setCursor(data.next_cursor ?? null);
     setHasMore(data.has_more);
@@ -69,9 +77,11 @@ export function useLandingEventsData(isBrowser: boolean): UseLandingEventsDataRe
     if (isLoadingMore() || !hasMore()) return;
     const nextCursor = cursor();
     if (!nextCursor) return;
+    const fetchGen = generation;
     setIsLoadingMore(true);
     void fetchEvents({ limit: EVENTS_PAGE_LIMIT, cursor: nextCursor })
       .then((page) => {
+        if (fetchGen !== generation) return;
         // Cursor windows can overlap when rows shift between requests;
         // de-dupe by poster_id so the grid doesn't render ghost cards.
         setAccumulated((prev) => {
@@ -86,7 +96,7 @@ export function useLandingEventsData(isBrowser: boolean): UseLandingEventsDataRe
         // Transient — keep the loaded pages; the next scroll-past-end retries.
       })
       .finally(() => {
-        setIsLoadingMore(false);
+        if (fetchGen === generation) setIsLoadingMore(false);
       });
   };
 

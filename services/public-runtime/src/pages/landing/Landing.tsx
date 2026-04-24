@@ -19,6 +19,7 @@ import { useLandingSearch, useLandingEventFilters } from './useLandingSearch';
 import { SEARCH_EMPTY_MESSAGE } from './searchConstants';
 import { useOnboardingGate } from './useOnboardingGate';
 import { gateLoadMoreWhenSearching, useLandingEventsData } from './useLandingEventsData';
+import { shouldAutoLoadMoreForCity } from './shouldAutoLoadMoreForCity';
 import { useLandingCityContext } from './useLandingCityContext';
 import { useLandingCityCounts } from './useLandingCityCounts';
 import { useLandingPosterEventBridge } from './useLandingPosterEventBridge';
@@ -111,7 +112,8 @@ function Landing() {
 
   const isBrowser = typeof window !== 'undefined';
   const { cityContextSlug, handleCityContextChange } = useLandingCityContext(isBrowser);
-  const { events, isLoading, error, refetch, loadMore } = useLandingEventsData(isBrowser);
+  const { events, isLoading, isLoadingMore, hasMore, error, refetch, loadMore } =
+    useLandingEventsData(isBrowser);
   const { options: cityContextOptions } = useLandingCityCounts({
     isBrowser,
     fallbackEvents: events,
@@ -212,6 +214,24 @@ function Landing() {
     activeTab,
     likedPosterIds,
     maxEventTypeTabs: MAX_EVENT_TYPE_TABS,
+  });
+
+  // When a city chip filters the loaded feed to empty but the server
+  // advertises more pages, auto-paginate until matching events appear
+  // or the feed runs dry. Server-side city-counts can legitimately
+  // surface a city whose events all live past the current cursor;
+  // without this the EmptyState would render (no sentinel, no scroll
+  // handle) and the user would be stuck until they cleared the chip.
+  createEffect(() => {
+    const trigger = shouldAutoLoadMoreForCity({
+      searchActive: search.searchActive(),
+      cityContextSlug: cityContextSlug(),
+      visibleEventsCount: visibleEvents().length,
+      isLoading: isLoading(),
+      isLoadingMore: isLoadingMore(),
+      hasMore: hasMore(),
+    });
+    if (trigger) loadMore();
   });
 
   useLandingUrlSync({

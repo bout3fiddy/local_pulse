@@ -202,6 +202,56 @@ describe('useLandingEventsData', () => {
     });
   });
 
+  // Regression (Cursor Low on PR #138): a refetch() that resolves
+  // while a loadMore is still in flight must not let the stale
+  // second-page response append onto the freshly-reset list.
+  it('discards in-flight loadMore responses after refetch resets state', async () => {
+    let resolveLoadMore: ((value: ReturnType<typeof buildResponse>) => void) | null = null;
+    fetchEventsMock
+      .mockResolvedValueOnce(
+        buildResponse(['A1', 'A2'], { has_more: true, next_cursor: 'NTA' }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveLoadMore = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(
+        buildResponse(['B1', 'B2'], { has_more: false, next_cursor: null }),
+      );
+    readEventListCacheMock.mockReturnValue(null);
+
+    await createRoot(async (dispose) => {
+      const { events, refetch, loadMore } = useLandingEventsData(true);
+      await vi.waitFor(() => {
+        expect(events().length).toBe(2);
+      });
+
+      loadMore();
+      // In-flight; not yet resolved.
+      expect(resolveLoadMore).not.toBeNull();
+
+      refetch();
+      await vi.waitFor(() => {
+        expect(events().map((e) => e.title)).toEqual(['B1', 'B2']);
+      });
+
+      // Now resolve the stale loadMore — it must be dropped.
+      resolveLoadMore!(
+        buildResponse(['STALE1', 'STALE2'], {
+          has_more: true,
+          next_cursor: 'STALE',
+        }),
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(events().map((e) => e.title)).toEqual(['B1', 'B2']);
+      dispose();
+    });
+  });
+
   it('preserves referential identity of head rows when appending', async () => {
     fetchEventsMock
       .mockResolvedValueOnce(

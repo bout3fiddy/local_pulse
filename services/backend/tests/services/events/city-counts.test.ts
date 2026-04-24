@@ -106,4 +106,24 @@ describe("mapCityCountRows", () => {
       { city: "Amsterdam-Noord", slug: "amsterdam-noord", count: 7 },
     ]);
   });
+
+  // Regression (Cursor Low on PR #138): the label-winner must compare
+  // against the highest *individual* row count, not the running total.
+  // Before this fix the function was silently order-dependent: after
+  // two small rows were accumulated into `count`, a later third row
+  // with the largest single count could no longer beat the inflated
+  // total, so the dominant display label was lost. The SQL's
+  // `ORDER BY count DESC` papered over it; a unit consumer passing
+  // rows in any other order would have hit the bug.
+  test("label-winner resolves independently of input row order", () => {
+    const rows: CityCountRow[] = [
+      { slug_key: "amsterdam noord", display_city: "Amsterdam Noord", count: 2n },
+      { slug_key: "AMSTERDAM NOORD", display_city: "AMSTERDAM NOORD", count: 3n },
+      { slug_key: "amsterdam-noord", display_city: "Amsterdam-Noord", count: 5n },
+    ];
+    const out = mapCityCountRows(rows);
+    expect(out).toEqual([
+      { city: "Amsterdam-Noord", slug: "amsterdam-noord", count: 10 },
+    ]);
+  });
 });
