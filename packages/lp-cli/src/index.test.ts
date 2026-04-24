@@ -166,15 +166,15 @@ describe("localpulse", () => {
     expect(stderr).toBe("");
     const env = JSON.parse(stdout);
     expect(env).toMatchObject({
-      ok: false,
-      kind: "schema_invalid",
+      status: "failure",
+      code: "schema_invalid",
       exit_code: 1,
       valid: false,
       file: eventFile,
     });
     expect(Array.isArray(env.findings)).toBe(true);
     expect(env.findings.length).toBeGreaterThan(0);
-    expect(typeof env.remedy).toBe("string");
+    expect(env.next_action).toMatchObject({ action: "fix_input" });
   });
 
   it("publish --json blocked by audit emits audit_blocking envelope, exit 1", async () => {
@@ -192,10 +192,11 @@ describe("localpulse", () => {
     expect(stderr).toBe("");
     const env = JSON.parse(stdout);
     expect(env).toMatchObject({
-      ok: false,
-      kind: "audit_blocking",
+      status: "failure",
+      code: "audit_blocking",
       exit_code: 1,
       audit_pass: false,
+      next_action: { action: "fix_audit" },
     });
     expect(Array.isArray(env.findings)).toBe(true);
     expect(env.findings.length).toBeGreaterThan(0);
@@ -451,14 +452,15 @@ describe("localpulse", () => {
     expect(stderr).toBe("");
     const env = JSON.parse(stdout);
     expect(env).toMatchObject({
-      ok: false,
-      kind: "schema_invalid",
+      status: "failure",
+      code: "schema_invalid",
       exit_code: 1,
       file: eventFile,
       stage: "schema",
     });
     expect(Array.isArray(env.findings)).toBe(true);
     expect(env.findings.length).toBeGreaterThan(0);
+    expect(env.next_action).toMatchObject({ action: "fix_input" });
   });
 
   it("drafts lint --json on unreadable file emits schema_invalid read-stage envelope, exit 1", () => {
@@ -468,11 +470,12 @@ describe("localpulse", () => {
     expect(stderr).toBe("");
     const env = JSON.parse(stdout);
     expect(env).toMatchObject({
-      ok: false,
-      kind: "schema_invalid",
+      status: "failure",
+      code: "schema_invalid",
       exit_code: 1,
       file: missing,
       stage: "read",
+      next_action: { action: "fix_file", path: missing, reason: "read_error" },
     });
     expect(typeof env.error).toBe("string");
   });
@@ -482,7 +485,8 @@ describe("localpulse", () => {
     const { exitCode, stdout } = runCli("drafts", "lint", eventFile, "--json");
     expect(exitCode).toBe(0);
     const parsed = JSON.parse(stdout);
-    expect(parsed.ok).toBe(true);
+    expect(parsed.status).toBe("success");
+    expect(parsed.code).toBe("lint_clean");
     expect(parsed.audit_pass).toBe(true);
     expect(parsed.summary).toBeDefined();
     expect(parsed.summary.paragraphs).toBeDefined();
@@ -504,16 +508,12 @@ describe("localpulse", () => {
     expect(stderr).toBe("");
     const env = JSON.parse(stdout);
     expect(env).toMatchObject({
-      ok: false,
-      kind: "usage_error",
+      status: "failure",
+      code: "usage_error",
       exit_code: 1,
+      next_action: { action: "ask_human", reason: "usage" },
     });
     expect(env.message).toContain("Unknown command: bogus");
-    // 0.10.0: usage_error envelopes now carry a remedy pointing at
-    // `--help` — agents branching on `kind === "usage_error"` see the
-    // recovery path instead of having to scrape message text.
-    expect(typeof env.remedy).toBe("string");
-    expect(env.remedy).toContain("--help");
   });
 
   it("requires a query for search", () => {

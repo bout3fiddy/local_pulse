@@ -3,10 +3,7 @@
 // backend happens to own.
 
 import { EXIT } from "../docs/flags";
-import { emitError, type ErrorEnvelope } from "./emit";
-
-const DRAFT_NOT_FOUND_REMEDY =
-  "Stop and ask the human to verify the draft ID. Do not substitute a different draft from `drafts list` — the user asked for this specific UUID. If the draft truly does not exist, ask whether they meant a different ID or want a new draft created.";
+import { emitError, type FailureEnvelope } from "./emit";
 
 export type ReportDraftNotFoundOptions = {
   jsonOutput: boolean;
@@ -18,13 +15,13 @@ export function reportDraftNotFound(
   draftId: string,
   options: ReportDraftNotFoundOptions,
 ): void {
-  const envelope: ErrorEnvelope = {
-    ok: false,
-    kind: "draft_not_found",
+  const envelope: FailureEnvelope = {
+    status: "failure",
+    code: "draft_not_found",
     message: `Local Pulse: draft ${draftId} does not exist.`,
-    draft_id: draftId,
-    remedy: DRAFT_NOT_FOUND_REMEDY,
+    next_action: { action: "ask_human", reason: "id_unknown" },
     exit_code: EXIT.not_found,
+    draft_id: draftId,
   };
   emitError(envelope, {
     jsonOutput: options.jsonOutput,
@@ -57,20 +54,17 @@ function formatHumanDraftNotFoundBlock(draftId: string): string {
 
 // -- Event (published) not-found --------------------------------------------
 
-const EVENT_NOT_FOUND_REMEDY =
-  "Confirm the poster UUID with `localpulse search <query> --json` or with the user. Do not substitute a different event — the user asked for this specific UUID.";
-
 export function reportEventNotFound(
   posterId: string,
   options: ReportDraftNotFoundOptions,
 ): void {
-  const envelope: ErrorEnvelope = {
-    ok: false,
-    kind: "not_found",
+  const envelope: FailureEnvelope = {
+    status: "failure",
+    code: "not_found",
     message: `Local Pulse: event ${posterId} does not exist.`,
-    poster_id: posterId,
-    remedy: EVENT_NOT_FOUND_REMEDY,
+    next_action: { action: "ask_human", reason: "id_unknown" },
     exit_code: EXIT.not_found,
+    poster_id: posterId,
   };
   emitError(envelope, {
     jsonOutput: options.jsonOutput,

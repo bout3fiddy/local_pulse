@@ -106,31 +106,65 @@ All commands accept `--json` for structured output.
 
 A quality audit runs before `publish` (blocks unless `--force`) and `drafts create` (warns only).
 
-## `--json` envelope contract (since 0.10.0)
+## `--json` envelope contract (since 0.12.0)
 
-Machine-readable output is the teaching surface for agents. Every `--json` payload follows one of two shapes:
+Machine-readable output is the teaching surface for agents. Every `--json` stdout payload is one of two shapes, keyed by the non-negotiable `status` discriminant.
 
-**Success envelopes** start with `"ok": true`. Command-specific fields follow (`draft_id`, `status`, `event_url`, `summary`, …). `publish --json` additionally carries `check_warnings[]` — network-bound probe failures (venue Places API, embed URL liveness) that couldn't complete but didn't block the publish.
+**Success envelopes**:
+```
+{ "status": "success", "code": <command-specific>, ...payload }
+```
+Command-specific fields follow (`draft_id`, `event_url`, `summary`, …). `publish --json` additionally carries `check_warnings[]` — network-bound probe failures (venue Places API, embed URL liveness) that couldn't complete but didn't block the publish. `publish` also carries `published_new: true` so the three-field redundancy (status + code + published_new) mirrors the failure envelope.
 
-**Error envelopes** start with `"ok": false` and carry `kind`, `message`, `remedy`, `exit_code`. Stable `kind` values the CLI emits:
+**Failure envelopes**:
+```
+{ "status": "failure", "code": <FailureCode>, "message": <string>,
+  "next_action": { "action": <string>, ...rest },
+  "exit_code": <number>, ...ctx }
+```
+Three independent fields (`status`, `code`, `next_action.action`) all redundantly say "not a success"; agents branch on `status === "failure"` first, read `code` for the class, then dispatch on `next_action.action` for the next step. No single-field heuristic is safe. The `remedy` prose field is gone — human-mode output renders prose from `next_action` at display time.
 
-| `kind` | Exit | Meaning |
+**`code` taxonomy** (stable across commands):
+
+| `code` | Exit | Default `next_action.action` | Meaning |
+|---|---|---|---|
+| `schema_invalid` | 1 | `fix_input` (per-finding) | Schema validation failed. Carries `findings[]` with per-row `next_action`. `stage: "schema" \| "read" \| "server"`. |
+| `audit_blocking` | 1 | `fix_audit` | Publish blocked on editorial audit findings. |
+| `duplicate_already_published` | 5 | `skip` (reason: `duplicate`) | 409 on publish. Carries `existing_resource_id`, `existing_event_url`, `published_new: false`. |
+| `draft_not_found` | 6 | `ask_human` (reason: `id_unknown`) | Draft UUID not found. |
+| `not_found` | 6 | `ask_human` (reason: `id_unknown`) | Published-event UUID not found. |
+| `auth_required` | 2 | `fix_auth` (command: `auth login --device`) | No valid token. |
+| `auth_token_invalid` | 2 | `fix_auth` | 401/403 mid-operation. |
+| `auth_device_pairing_required` | 4 | `pair_device` | Live pending pairing exists; show `verification_uri_complete` and rerun. |
+| `auth_device_pairing_failed` | 2 | `ask_human` (reason: `pairing_limit`) | Backend rejected device pairing (e.g. max active tokens). |
+| `server_error_5xx` | 3 | `retry` (retry_after_seconds: 30) | Backend 5xx. |
+| `validation_error_422` | 1 | `fix_input` | 422 without structured `validation_issues[]` (promotion failed). |
+| `rate_limited_429` | 1 | `retry` (retry_after_seconds from body) | 429. |
+| `network_unreachable` | 1 | `ask_human` (reason: `network`) | Fetch failed (ConnectionRefused, DNS, timeout). |
+| `usage_error` | 1 | `ask_human` (reason: `usage`) | Bad args / unknown command. |
+| `api_error_other` | 1 | `ask_human` (reason: `unexpected_status`) | Other 4xx. |
+
+**Per-command `next_action.action` vocabulary** (each command declares its own union at the top of its file):
+
+| Command | Success `code` values | `action` values emitted |
 |---|---|---|
-| `pairing_required` | 4 | A live device pairing exists; show `verification_uri_complete` to the human and rerun. `user_code`/`interval`/`expires_at` attached. |
-| `auth_failed` | 2 | No valid token (or 401/403 mid-op). Remedy always names `auth login --device`. `AuthFormatError` and `DevicePairingError` (backend-side pairing limits) also land here. |
-| `schema_invalid` | 1 | Schema validation failed. Carries `findings: [{field, message, action?}]`. Emitted by `drafts lint` (client) **and** by any 422 with `validation_issues[]` (server) — agents branch once. `stage: "schema" \| "read" \| "server"`. |
-| `audit_blocking` | 1 | Publish blocked on editorial audit findings. `findings[]` + suggestion that embed/lineup findings accept `--dismiss-*-warning="<reason>"`. |
-| `duplicate_event` | 5 | 409 on publish. Carries `poster_id` and (when the backend resolves it) `event_url` of the existing event. |
-| `draft_not_found` / `not_found` | 6 | UUID not found. Remedy: do not substitute; ask the human. |
-| `usage_error` | 1 | Bad args / unknown command. `remedy` points at `--help`. |
-| `network_error` | 1 | Fetch failed (Bun `ConnectionRefused`, DNS, timeout). Remedy asks the human about api_url / VPN. |
-| `api_error` | 1 or 3 | Backend 4xx/5xx not covered by the kinds above. |
+| `publish` | `published` | `skip`, `fix_poster`, `fix_input`, `fix_audit`, `fix_auth`, `retry`, `ask_human` |
+| `drafts create` | `draft_created` | same as `publish` minus `skip` |
+| `drafts list` | `drafts_listed` | (no command-local failures) |
+| `drafts lint` | `lint_clean`, `lint_findings` | `fix_input`, `fix_file` |
+| `drafts delete` | `draft_deleted` | `ask_human`, `retry`, `fix_auth` |
+| `drafts edit` / `edit` | `draft_read`, `draft_edited`, `edit_read`, `edit_applied` | `fix_input`, `ask_human`, `fix_auth`, `retry` |
+| `search` | `search_results` | (no command-local failures) |
+| `auth login` / `auth status` | `auth_ok`, `auth_anonymous` | `pair_device`, `fix_auth`, `retry`, `ask_human` |
+| `auth logout` | `auth_logged_out` | — |
+| `config` | `config_printed`, `config_updated`, `config_reset` | (usage errors only) |
+| `_shared` dry-run | `dry_run_valid` | `fix_audit`, `fix_input` |
 
-**Progress events** (stderr) use `event:` instead of `kind:` to mark non-terminal signals. Publish emits `draft_creating`, `draft_created`/`draft_reused`, `media_uploading`, `event_data_saving`, `publishing`, plus `draft_cleanup_*` / `collision_upload_failed` on failure. Device-flow login emits `device_code_issued` with `next_steps`.
+**Progress events** (stderr) use `event:` instead of `status:` to mark non-terminal signals. Publish emits `draft_creating`, `draft_created`/`draft_reused`, `media_uploading`, `event_data_saving`, `publishing`, plus `draft_cleanup_*` / `collision_upload_failed` on failure. Device-flow login emits `device_code_issued` with `next_steps`. These never carry `status` or `next_action` — they describe progress, not outcomes.
 
 **Warnings** (stderr) use `event: "warning.<name>"` — `warning.config_corrupted`, `warning.credentials_corrupted`, `warning.pending_device_corrupted`, etc.
 
-Any change to envelope shape (new `kind`, new success fields, new progress/warning events) MUST bump `packages/lp-cli/package.json#version`. CLI stays **pre-1.0** — breaking changes bump the minor (0.x.0), additive changes bump the patch (0.x.y).
+Any change to envelope shape (new `code`, new success fields, new progress/warning events) MUST bump `packages/lp-cli/package.json#version`. CLI stays **pre-1.0** — breaking changes bump the minor (0.x.0), additive changes bump the patch (0.x.y). The 0.11.0 → 0.12.0 bump is the hard cutover that introduced the `status`/`code`/`next_action` envelope.
 
 ## Version & updates
 

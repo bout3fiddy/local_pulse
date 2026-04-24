@@ -11,33 +11,52 @@ describe("buildDuplicateEnvelope", () => {
       // A future backend field we don't know about yet:
       internal_note: "some server-side hint",
     });
-    expect(env.kind).toBe("duplicate_event");
+    expect(env.code).toBe("duplicate_already_published");
     expect(env.exit_code).toBe(5);
-    expect(env.poster_id).toBe("p1");
-    expect(env.event_url).toBe("/events/amsterdam/e/foo--p1/");
+    expect(env.existing_resource_id).toBe("p1");
+    expect(env.existing_event_url).toBe("/events/amsterdam/e/foo--p1/");
     // Arbitrary backend keys must NOT leak into the envelope.
     expect(env).not.toHaveProperty("similarity");
     expect(env).not.toHaveProperty("internal_note");
-  });
-
-  test("omits event_url when the backend doesn't return one (orphan poster)", () => {
-    const env = buildDuplicateEnvelope({ poster_id: "p1" });
+    // The old field name is gone — agents must read `existing_event_url`.
     expect(env).not.toHaveProperty("event_url");
-    expect(env.remedy).toContain("localpulse search");
-    expect(env.remedy).not.toContain("`event_url`");
+    expect(env).not.toHaveProperty("poster_id");
   });
 
-  test("includes event_url in the remedy hint when present", () => {
+  test("three independent failure signals all say 'not a publish' (regression for 2026-04-24 Haiku misread)", () => {
+    // The load-bearing guarantee of WP-06: status, code, and
+    // next_action.action all redundantly signal failure so a weakly-
+    // instructed agent that branches on any one of them still sees
+    // "do not claim success." `published_new: false` reinforces it.
     const env = buildDuplicateEnvelope({
       poster_id: "p1",
-      event_url: "/events/x/e/y--p1/",
+      event_url: "/events/amsterdam/e/foo--p1/",
     });
-    expect(env.remedy).toContain("`event_url`");
+    expect(env.status).toBe("failure");
+    expect(env.code).toBe("duplicate_already_published");
+    expect(env.next_action).toMatchObject({
+      action: "skip",
+      reason: "duplicate",
+      existing_resource_id: "p1",
+      existing_url: "/events/amsterdam/e/foo--p1/",
+    });
+    expect(env.published_new).toBe(false);
+  });
+
+  test("sets existing_event_url to null when the backend doesn't return one (orphan poster)", () => {
+    const env = buildDuplicateEnvelope({ poster_id: "p1" });
+    expect(env.existing_event_url).toBeNull();
+    expect(env.next_action).toMatchObject({
+      action: "skip",
+      reason: "duplicate",
+      existing_resource_id: "p1",
+      existing_url: null,
+    });
   });
 
   test("falls back to `unknown` when poster_id is missing or malformed", () => {
     const env = buildDuplicateEnvelope({});
-    expect(env.poster_id).toBe("unknown");
+    expect(env.existing_resource_id).toBe("unknown");
     expect(env.message).toContain("unknown");
   });
 
@@ -46,17 +65,18 @@ describe("buildDuplicateEnvelope", () => {
       poster_id: 42 as unknown as string,
       event_url: { href: "x" } as unknown as string,
     });
-    expect(env.poster_id).toBe("unknown");
-    expect(env).not.toHaveProperty("event_url");
+    expect(env.existing_resource_id).toBe("unknown");
+    expect(env.existing_event_url).toBeNull();
   });
 
-  test("always sets ok:false, duplicate:true, canonical remedy in place", () => {
+  test("always sets status=failure, published_new=false, skip next_action", () => {
     const env = buildDuplicateEnvelope({
       poster_id: "p1",
       event_url: "/x/",
     });
-    expect(env.ok).toBe(false);
-    expect(env.duplicate).toBe(true);
-    expect(env.kind).toBe("duplicate_event");
+    expect(env.status).toBe("failure");
+    expect(env.published_new).toBe(false);
+    expect(env.code).toBe("duplicate_already_published");
+    expect((env.next_action as Record<string, unknown>).action).toBe("skip");
   });
 });

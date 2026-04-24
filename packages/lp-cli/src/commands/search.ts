@@ -3,6 +3,7 @@ import { stdout } from "node:process";
 import { CLI_TIME_INTENTS, type CliTimeIntent } from "@localpulse/api-contracts";
 
 import { hasOption, readNumberOption, readStringOption, type parseArgv } from "../lib/argv";
+import type { SuccessEnvelope } from "../lib/emit";
 import { searchCliEvents } from "../lib/cli-read-client";
 import type { SearchEventCard } from "../lib/cli-read-types";
 import type { ResolvedEnv } from "../lib/config";
@@ -35,7 +36,8 @@ export async function runSearch(parsed: ReturnType<typeof parseArgv>, env: Resol
   });
 
   if (jsonOutput) {
-    stdout.write(`${JSON.stringify({ ok: true, ...result }, null, 2)}\n`);
+    const envelope: SuccessEnvelope = { status: "success", code: "search_results", ...result };
+    stdout.write(`${JSON.stringify(envelope, null, 2)}\n`);
     return;
   }
 

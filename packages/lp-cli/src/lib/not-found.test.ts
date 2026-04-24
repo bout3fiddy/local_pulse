@@ -33,7 +33,7 @@ describe("reportDraftNotFound", () => {
     expect(process.exitCode).toBe(6);
   });
 
-  test("json mode: stdout emits a single frame with kind/remedy/exit_code, sets exit 6", () => {
+  test("json mode: stdout emits a single frame with status/code/next_action, sets exit 6", () => {
     const stderr = new StreamCollector();
     const stdout = new StreamCollector();
     reportDraftNotFound(DRAFT_ID, {
@@ -47,13 +47,12 @@ describe("reportDraftNotFound", () => {
     expect(output.split("\n").length).toBe(1);
     const frame = JSON.parse(output);
     expect(frame).toMatchObject({
-      ok: false,
-      kind: "draft_not_found",
+      status: "failure",
+      code: "draft_not_found",
       draft_id: DRAFT_ID,
       exit_code: 6,
+      next_action: { action: "ask_human", reason: "id_unknown" },
     });
-    expect(typeof frame.remedy).toBe("string");
-    expect(frame.remedy.toLowerCase()).toContain("do not substitute");
     expect(process.exitCode).toBe(6);
   });
 });
@@ -61,7 +60,7 @@ describe("reportDraftNotFound", () => {
 describe("reportEventNotFound", () => {
   const POSTER_ID = "e3dfe1c2-0000-4000-8000-000000000001";
 
-  test("json mode: envelope carries kind=not_found, poster_id, exit 6", () => {
+  test("json mode: envelope carries code=not_found, poster_id, exit 6", () => {
     const stderr = new StreamCollector();
     const stdout = new StreamCollector();
     reportEventNotFound(POSTER_ID, {
@@ -73,10 +72,11 @@ describe("reportEventNotFound", () => {
     expect(stderr.text()).toBe("");
     const frame = JSON.parse(stdout.text().trim());
     expect(frame).toMatchObject({
-      ok: false,
-      kind: "not_found",
+      status: "failure",
+      code: "not_found",
       poster_id: POSTER_ID,
       exit_code: 6,
+      next_action: { action: "ask_human", reason: "id_unknown" },
     });
     expect(process.exitCode).toBe(6);
   });

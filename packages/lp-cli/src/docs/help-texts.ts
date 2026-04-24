@@ -50,11 +50,19 @@ Exit codes:
   5  duplicate event — publish found an existing match; do not retry
   6  resource not found — draft ID unknown; ask the human to verify
 
-In --json mode, every failure emits a single envelope on stdout with
-shape { ok: false, kind, message, remedy?, exit_code, ...ctx }. Agents
-branch on \`kind\` (schema_invalid, audit_blocking, duplicate_event,
-draft_not_found, pairing_required, auth_failed, api_error,
-network_error, usage_error) to decide retry / abandon / ask-human.
+In --json mode every stdout payload is either a success
+({ status: "success", code: <command-specific>, ...payload }) or a
+failure ({ status: "failure", code, message, next_action: {action, ...},
+exit_code, ...ctx }). Failure \`code\` values the CLI emits:
+schema_invalid, audit_blocking, duplicate_already_published,
+draft_not_found, not_found, auth_required, auth_token_invalid,
+auth_device_pairing_required, auth_device_pairing_failed,
+server_error_5xx, validation_error_422, rate_limited_429,
+network_unreachable, usage_error, api_error_other. Agents MUST branch
+on \`status === "failure"\` first, then read \`code\` for the class,
+then dispatch on \`next_action.action\` for the next step (fix_input,
+fix_auth, fix_audit, fix_poster, skip, retry, pair_device, ask_human,
+fix_file). No single-field heuristic is safe.
 
 Quick start:
   localpulse auth login --token <token>

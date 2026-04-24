@@ -7,13 +7,12 @@ import { EXIT } from "../docs/flags";
 import { hasOption, readStringOption, type parseArgv } from "../lib/argv";
 import {
   AuthFormatError,
+  authLoginNextAction,
   emitError,
-  type ErrorEnvelope,
+  type FailureEnvelope,
+  type SuccessEnvelope,
 } from "../lib/emit";
-import {
-  buildPairingAwareAuthEnvelope,
-  buildStaticAuthRemedy,
-} from "../lib/auth-remedy";
+import { buildPairingAwareAuthEnvelope } from "../lib/auth-remedy";
 import { getCredentialsPath, deleteCredentials, resolveToken } from "../lib/credentials";
 import { loginWithDeviceFlow } from "../lib/device-flow";
 import { loginWithToken } from "../lib/login";
@@ -22,6 +21,10 @@ import { isLikelyCliToken } from "../lib/token";
 import { verifyCliToken } from "../lib/upload-client";
 import type { ResolvedEnv } from "../lib/config";
 import { authHelp, authLoginHelp } from "../help";
+
+// Every auth failure flows through the shared classifier or through
+// `buildPairingAwareAuthEnvelope` — no command-local `NextAction`
+// vocabulary. See AGENTS.md §envelope-contract for the `action` set.
 
 export async function runAuth(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
   if (hasOption(parsed, "help") && parsed.positionals.length === 0) {
@@ -66,9 +69,13 @@ async function runAuthLogin(parsed: ReturnType<typeof parseArgv>, env: ResolvedE
 
   const result = await loginWithToken(apiUrl, token);
   if (jsonOutput) {
-    stdout.write(
-      `${JSON.stringify({ ok: true, authenticated: true, credentials_path: result.credentials_path })}\n`,
-    );
+    const envelope: SuccessEnvelope = {
+      status: "success",
+      code: "auth_ok",
+      authenticated: true,
+      credentials_path: result.credentials_path,
+    };
+    stdout.write(`${JSON.stringify(envelope)}\n`);
   } else {
     stdout.write(`Authenticated. Credentials saved to ${result.credentials_path}\n`);
   }
@@ -86,7 +93,6 @@ async function runAuthLoginDevice(apiUrl: string, jsonOutput: boolean): Promise<
         stderr.write(
           `${JSON.stringify({
             event: "device_code_issued",
-            kind: "device_code_issued",
             user_code: info.user_code,
             verification_uri: info.verification_uri,
             verification_uri_complete: info.verification_uri_complete,
@@ -95,7 +101,7 @@ async function runAuthLoginDevice(apiUrl: string, jsonOutput: boolean): Promise<
             next_steps: [
               "Show `verification_uri_complete` to the human for approval in their browser.",
               "The CLI is blocking: it polls until approval lands, `expires_in` elapses, or the backend denies.",
-              "On approval, a final JSON envelope with `ok: true` arrives on stdout.",
+              "On approval, a final JSON envelope with `status: \"success\"` arrives on stdout.",
             ],
           })}\n`,
         );
@@ -111,14 +117,14 @@ async function runAuthLoginDevice(apiUrl: string, jsonOutput: boolean): Promise<
     },
   });
   if (jsonOutput) {
-    stdout.write(
-      `${JSON.stringify({
-        ok: true,
-        authenticated: true,
-        credentials_path: result.credentials_path,
-        flow: "device_code",
-      })}\n`,
-    );
+    const envelope: SuccessEnvelope = {
+      status: "success",
+      code: "auth_ok",
+      authenticated: true,
+      credentials_path: result.credentials_path,
+      flow: "device_code",
+    };
+    stdout.write(`${JSON.stringify(envelope)}\n`);
   } else {
     stdout.write(`✓ Authenticated. Credentials saved to ${result.credentials_path}\n`);
   }
@@ -132,9 +138,13 @@ async function runAuthLogout(parsed: ReturnType<typeof parseArgv>): Promise<void
   // state could silently re-authenticate the next non-TTY command.
   const pendingCleared = await deletePendingDevice();
   if (jsonOutput) {
-    stdout.write(
-      `${JSON.stringify({ ok: true, logged_out: deleted, pending_cleared: pendingCleared })}\n`,
-    );
+    const envelope: SuccessEnvelope = {
+      status: "success",
+      code: "auth_logged_out",
+      logged_out: deleted,
+      pending_cleared: pendingCleared,
+    };
+    stdout.write(`${JSON.stringify(envelope)}\n`);
   } else if (deleted) {
     stdout.write("Logged out. Credentials removed.\n");
   } else {
@@ -152,18 +162,22 @@ async function runAuthStatus(parsed: ReturnType<typeof parseArgv>, env: Resolved
   if (!token) {
     if (env.auth_optional) {
       if (jsonOutput) {
-        stdout.write(
-          `${JSON.stringify({ ok: true, authenticated: false, auth_required: false, api_url: apiUrl })}\n`,
-        );
+        const envelope: SuccessEnvelope = {
+          status: "success",
+          code: "auth_anonymous",
+          authenticated: false,
+          auth_required: false,
+          api_url: apiUrl,
+        };
+        stdout.write(`${JSON.stringify(envelope)}\n`);
       } else {
         stdout.write(`Auth not required (local server at ${apiUrl}).\n`);
       }
       return;
     }
     // Route through the shared helper so `auth status` returns the same
-    // `pairing_required` envelope ensure-auth.ts emits mid-operation
-    // when a pending pairing is live — the agent can re-share the URL
-    // the human already has instead of starting a fresh pairing.
+    // pairing envelope ensure-auth.ts emits mid-operation when a pending
+    // pairing is live.
     const envelope = await buildPairingAwareAuthEnvelope(apiUrl, {
       authenticated: false,
       source: null,
@@ -172,9 +186,9 @@ async function runAuthStatus(parsed: ReturnType<typeof parseArgv>, env: Resolved
     emitError(envelope, {
       jsonOutput,
       humanText:
-        envelope.kind === "pairing_required"
+        envelope.code === "auth_device_pairing_required"
           ? formatHumanPairingStatusBlock(envelope, apiUrl)
-          : `Not authenticated. ${envelope.remedy ?? buildStaticAuthRemedy()}\n  API: ${apiUrl}\n`,
+          : `Not authenticated. Run \`localpulse auth login --device\`.\n  API: ${apiUrl}\n`,
     });
     return;
   }
@@ -182,9 +196,15 @@ async function runAuthStatus(parsed: ReturnType<typeof parseArgv>, env: Resolved
   try {
     const result = await verifyCliToken(apiUrl, token);
     if (jsonOutput) {
-      stdout.write(
-        `${JSON.stringify({ ok: true, authenticated: true, email: result.email, api_url: apiUrl, source })}\n`,
-      );
+      const envelope: SuccessEnvelope = {
+        status: "success",
+        code: "auth_ok",
+        authenticated: true,
+        email: result.email,
+        api_url: apiUrl,
+        source,
+      };
+      stdout.write(`${JSON.stringify(envelope)}\n`);
     } else {
       stdout.write(`Authenticated as ${result.email}\n`);
       stdout.write(`  API:         ${apiUrl}\n`);
@@ -192,13 +212,13 @@ async function runAuthStatus(parsed: ReturnType<typeof parseArgv>, env: Resolved
     }
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Token verification failed";
-    const humanText = `Authentication failed: ${detail}\n  API:         ${apiUrl}\n  Credentials: ${source}\n  ${buildStaticAuthRemedy()}\n`;
+    const humanText = `Authentication failed: ${detail}\n  API:         ${apiUrl}\n  Credentials: ${source}\n  Run \`localpulse auth login --device\`.\n`;
     emitError(
       {
-        ok: false,
-        kind: "auth_failed",
+        status: "failure",
+        code: "auth_token_invalid",
         message: `Authentication failed: ${detail}`,
-        remedy: buildStaticAuthRemedy(),
+        next_action: authLoginNextAction(),
         exit_code: EXIT.auth,
         authenticated: false,
         api_url: apiUrl,
@@ -211,11 +231,15 @@ async function runAuthStatus(parsed: ReturnType<typeof parseArgv>, env: Resolved
 }
 
 function formatHumanPairingStatusBlock(
-  envelope: ErrorEnvelope,
+  envelope: FailureEnvelope,
   apiUrl: string,
 ): string {
-  const userCode = envelope.user_code ?? "";
-  const uri = envelope.verification_uri_complete ?? envelope.verification_uri ?? "";
+  const userCode = typeof envelope.user_code === "string" ? envelope.user_code : "";
+  const uri = typeof envelope.verification_uri_complete === "string"
+    ? envelope.verification_uri_complete
+    : typeof envelope.verification_uri === "string"
+      ? envelope.verification_uri
+      : "";
   // Intentional empty strings are paragraph separators — can't use
   // `.filter(Boolean)` here (it would flatten them) and can't drop the
   // optional user-code line via a falsy slot (same reason). Spread the

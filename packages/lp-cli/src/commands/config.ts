@@ -2,6 +2,7 @@ import { stdout } from "node:process";
 
 import { hasOption, type parseArgv } from "../lib/argv";
 import { deleteConfig, getConfigPath, loadConfig, resolveEnvContext, saveConfig } from "../lib/config";
+import type { SuccessEnvelope } from "../lib/emit";
 import { configHelp } from "../help";
 
 export async function runConfig(parsed: ReturnType<typeof parseArgv>): Promise<void> {
@@ -17,9 +18,13 @@ export async function runConfig(parsed: ReturnType<typeof parseArgv>): Promise<v
     const config = await loadConfig();
     const env = await resolveEnvContext(config);
     if (jsonOutput) {
-      stdout.write(
-        `${JSON.stringify({ ok: true, config, resolved: { api_url: env.api_url, auth_optional: env.auth_optional } })}\n`,
-      );
+      const envelope: SuccessEnvelope = {
+        status: "success",
+        code: "config_printed",
+        config,
+        resolved: { api_url: env.api_url, auth_optional: env.auth_optional },
+      };
+      stdout.write(`${JSON.stringify(envelope)}\n`);
     } else {
       stdout.write(`API URL: ${env.api_url}\n`);
       if (env.auth_optional) {
@@ -40,9 +45,13 @@ export async function runConfig(parsed: ReturnType<typeof parseArgv>): Promise<v
     config.api_url = value.trim();
     const path = await saveConfig(config);
     if (jsonOutput) {
-      stdout.write(
-        `${JSON.stringify({ ok: true, api_url: config.api_url, config_path: path })}\n`,
-      );
+      const envelope: SuccessEnvelope = {
+        status: "success",
+        code: "config_updated",
+        api_url: config.api_url,
+        config_path: path,
+      };
+      stdout.write(`${JSON.stringify(envelope)}\n`);
     } else {
       stdout.write(`API URL set to ${config.api_url}\n`);
       stdout.write(`Config saved to ${path}\n`);
@@ -53,7 +62,12 @@ export async function runConfig(parsed: ReturnType<typeof parseArgv>): Promise<v
   if (subcommand === "reset") {
     const deleted = await deleteConfig();
     if (jsonOutput) {
-      stdout.write(`${JSON.stringify({ ok: true, reset: deleted })}\n`);
+      const envelope: SuccessEnvelope = {
+        status: "success",
+        code: "config_reset",
+        reset: deleted,
+      };
+      stdout.write(`${JSON.stringify(envelope)}\n`);
     } else if (deleted) {
       stdout.write("Config reset to defaults.\n");
     } else {

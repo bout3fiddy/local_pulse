@@ -3,9 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   buildPairingAwareAuthEnvelope,
   buildPairingRequiredEnvelope,
-  buildStaticAuthRemedy,
   pendingIsValid,
-  STATIC_AUTH_REMEDY,
 } from "./auth-remedy";
 import type { PendingDevice } from "./pending-device";
 
@@ -22,31 +20,22 @@ function makePending(overrides: Partial<PendingDevice> = {}): PendingDevice {
   };
 }
 
-describe("buildStaticAuthRemedy", () => {
-  test("names `auth login --device` and explains the handshake", () => {
-    const remedy = buildStaticAuthRemedy();
-    expect(remedy).toContain("auth login --device");
-    expect(remedy).toContain("verification_uri_complete");
-    expect(remedy).toContain("LP_TOKEN");
-  });
-
-  test("exported constant matches helper output", () => {
-    expect(STATIC_AUTH_REMEDY).toBe(buildStaticAuthRemedy());
-  });
-});
-
 describe("buildPairingRequiredEnvelope", () => {
   test("produces the shape ensure-auth.ts emits mid-operation", () => {
     const env = buildPairingRequiredEnvelope(makePending());
-    expect(env.ok).toBe(false);
-    expect(env.kind).toBe("pairing_required");
+    expect(env.status).toBe("failure");
+    expect(env.code).toBe("auth_device_pairing_required");
     expect(env.exit_code).toBe(4);
     expect(env.user_code).toBe("ABCDEFGH");
     expect(env.verification_uri).toBe("https://localpulse.nl/dev");
     expect(env.verification_uri_complete).toContain("user_code=ABCDEFGH");
     expect(env.interval).toBe(5);
     expect(typeof env.message).toBe("string");
-    expect(typeof env.remedy).toBe("string");
+    expect(env.next_action).toMatchObject({
+      action: "pair_device",
+      user_code: "ABCDEFGH",
+      interval_seconds: 5,
+    });
   });
 });
 
@@ -73,21 +62,24 @@ describe("pendingIsValid", () => {
 describe("buildPairingAwareAuthEnvelope", () => {
   const apiUrl = "https://localpulse.nl";
 
-  test("emits pairing_required when a valid pending pairing exists", async () => {
+  test("emits auth_device_pairing_required when a valid pending pairing exists", async () => {
     const env = await buildPairingAwareAuthEnvelope(apiUrl, undefined, {
       loader: async () => makePending(),
     });
-    expect(env.kind).toBe("pairing_required");
+    expect(env.code).toBe("auth_device_pairing_required");
     expect(env.user_code).toBe("ABCDEFGH");
   });
 
-  test("emits auth_failed with the static remedy when no pending pairing", async () => {
+  test("emits auth_required with fix_auth next_action when no pending pairing", async () => {
     const env = await buildPairingAwareAuthEnvelope(apiUrl, { source: null }, {
       loader: async () => null,
     });
-    expect(env.kind).toBe("auth_failed");
+    expect(env.code).toBe("auth_required");
     expect(env.exit_code).toBe(2);
-    expect(env.remedy).toContain("auth login --device");
+    expect(env.next_action).toEqual({
+      action: "fix_auth",
+      command: "auth login --device",
+    });
     expect(env.api_url).toBe(apiUrl);
     expect(env.source).toBeNull();
   });
@@ -97,7 +89,7 @@ describe("buildPairingAwareAuthEnvelope", () => {
       loader: async () =>
         makePending({ api_url: "http://localhost:8000" }),
     });
-    expect(env.kind).toBe("auth_failed");
+    expect(env.code).toBe("auth_required");
   });
 
   test("drops expired pending pairings", async () => {
@@ -105,10 +97,10 @@ describe("buildPairingAwareAuthEnvelope", () => {
       loader: async () =>
         makePending({ expires_at: new Date(Date.now() - 1000).toISOString() }),
     });
-    expect(env.kind).toBe("auth_failed");
+    expect(env.code).toBe("auth_required");
   });
 
-  test("merges extras into the auth_failed envelope", async () => {
+  test("merges extras into the auth_required envelope", async () => {
     const env = await buildPairingAwareAuthEnvelope(
       apiUrl,
       { authenticated: false, reason: "no_token" },

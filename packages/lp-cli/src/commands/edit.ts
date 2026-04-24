@@ -32,6 +32,11 @@ interface SplitEditFields {
   readonly entities: unknown[] | null;
 }
 
+// Every failure in `edit` flows through the shared classifier in
+// `index.ts` or through `reportEventNotFound`. No command-local
+// `NextAction` vocabulary — the shared `FailureCode` taxonomy covers
+// everything emitted here.
+
 /**
  * Shape the `--json` output for `localpulse edit --set ...`. Returns
  * `undefined` when neither branch ran (nothing to print). Exported for
@@ -42,7 +47,7 @@ export function formatEditJsonOutput(
   replaced: ReplaceEntitiesResult | null,
 ): Record<string, unknown> | undefined {
   if (eventResult === undefined && !replaced) return undefined;
-  const out: Record<string, unknown> = { ok: true, kind: "edit_result" };
+  const out: Record<string, unknown> = { status: "success", code: "edit_applied" };
   if (eventResult !== undefined) out.event = eventResult;
   if (replaced) out.entities = replaced;
   return out;
@@ -126,7 +131,7 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
     const editable = await fetchEditable(apiUrl, token, posterId);
     if (jsonOutput) {
       stdout.write(
-        `${JSON.stringify({ ok: true, ...editable }, null, 2)}\n`,
+        `${JSON.stringify({ status: "success", code: "edit_read", ...editable }, null, 2)}\n`,
       );
       return;
     }

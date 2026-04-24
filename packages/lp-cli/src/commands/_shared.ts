@@ -3,7 +3,7 @@ import { stdout } from "node:process";
 
 import { EXIT } from "../docs/flags";
 import { hasOption, readStringOption, type parseArgv } from "../lib/argv";
-import { emitError, emitProgress, emitSchemaInvalid } from "../lib/emit";
+import { emitError, emitProgress, emitSchemaInvalid, type FailureEnvelope } from "../lib/emit";
 import { ensureAuthenticatedToken } from "../lib/ensure-auth";
 import {
   auditEmbedUrlLiveness,
@@ -149,8 +149,8 @@ function reportFindings(
 
   if (findings.length === 0) return "continue";
   if (opts.blocks) {
-    // Blocking audit (publish): emit the canonical error envelope so
-    // agents branch on kind === "audit_blocking". Exit 1 signals the
+    // Blocking audit (publish): emit the canonical failure envelope so
+    // agents branch on code === "audit_blocking". Exit 1 signals the
     // block. Dismissible findings (embed_urls / performers / entities)
     // can be waived with `--dismiss-embeds-warning="<reason>"` or
     // `--dismiss-entities-warning="<reason>"` (minimum 20-char reason).
@@ -158,22 +158,19 @@ function reportFindings(
     // shape, URL liveness, description, pricing, etc.) never waive —
     // fix them in the draft.
     const count = findings.length;
-    emitError(
-      {
-        ok: false,
-        kind: "audit_blocking",
-        message: `Audit blocked publish: ${count} finding${count === 1 ? "" : "s"}.`,
-        remedy:
-          "Fix the findings. Embed-missing and lineup-missing findings may be waived with `--dismiss-embeds-warning=\"<reason>\"` / `--dismiss-entities-warning=\"<reason>\"` (reason ≥20 chars).",
-        exit_code: EXIT.general,
-        audit_pass: false,
-        findings,
-      },
-      {
-        jsonOutput: opts.jsonOutput,
-        humanText: `${formatAuditFindings(findings)}Dismissible findings accept a scoped --dismiss-*-warning="<reason>" flag; non-dismissible ones must be fixed in the draft.\n`,
-      },
-    );
+    const envelope: FailureEnvelope = {
+      status: "failure",
+      code: "audit_blocking",
+      message: `Audit blocked publish: ${count} finding${count === 1 ? "" : "s"}.`,
+      next_action: { action: "fix_audit" },
+      exit_code: EXIT.general,
+      audit_pass: false,
+      findings,
+    };
+    emitError(envelope, {
+      jsonOutput: opts.jsonOutput,
+      humanText: `${formatAuditFindings(findings)}Dismissible findings accept a scoped --dismiss-*-warning="<reason>" flag; non-dismissible ones must be fixed in the draft.\n`,
+    });
     return "block";
   }
   // Non-blocking warn (drafts create): warnings go to stderr only.
@@ -252,7 +249,6 @@ export async function runCreateAndUpload(
       file: eventJsonPath,
       findings: validation.findings,
       jsonOutput,
-      remedy: "Fix the reported fields and rerun `localpulse drafts lint` until clean.",
       extra: { valid: false },
     });
     return null;
@@ -270,7 +266,8 @@ export async function runCreateAndUpload(
       return null;
     }
     const summary = {
-      ok: true as const,
+      status: "success" as const,
+      code: "dry_run_valid" as const,
       dry_run: true as const,
       valid: true,
       event_json: eventJsonPath,

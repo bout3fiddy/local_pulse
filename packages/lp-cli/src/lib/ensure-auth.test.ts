@@ -174,18 +174,22 @@ describe("ensureAuthenticatedToken", () => {
     const text = stdout.text().trim();
     expect(text.split("\n").length).toBe(1);
     const frame = JSON.parse(text);
-    // Regression: every `--json` error envelope carries `ok: false` +
-    // `message` per the documented contract in help-texts.ts.
-    expect(frame.ok).toBe(false);
+    // Regression: every `--json` failure envelope carries
+    // `status: "failure"`, a machine-readable `code`, and a structured
+    // `next_action` per the 0.12.0 contract.
+    expect(frame.status).toBe("failure");
     expect(typeof frame.message).toBe("string");
     expect(frame).toMatchObject({
-      kind: "pairing_required",
+      code: "auth_device_pairing_required",
       user_code: ISSUED.user_code,
       verification_uri_complete: ISSUED.verification_uri_complete,
       exit_code: 4,
+      next_action: {
+        action: "pair_device",
+        user_code: ISSUED.user_code,
+        verification_uri_complete: ISSUED.verification_uri_complete,
+      },
     });
-    expect(typeof frame.remedy).toBe("string");
-    expect(frame.remedy).toContain("do not fabricate");
   });
 
   test("non-TTY, pending fresh, authorization_pending: reprints the same block, exits 4, leaves the pending file intact", async () => {

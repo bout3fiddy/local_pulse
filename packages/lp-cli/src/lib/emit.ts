@@ -1,35 +1,101 @@
-// Canonical `--json` error envelope for agent-friendly CLI output.
-// Every failure path emits exactly one JSON document to stdout in JSON mode,
-// or a human-readable line to stderr in human mode. The `kind` field is the
-// stable contract — agents branch on it to decide retry / abandon / ask-human.
+// Canonical `--json` envelope for agent-friendly CLI output.
 //
-// Shape:
-//   { ok: false, kind, message, exit_code, remedy?, ...ctx }
+// Every stdout payload is either a `SuccessEnvelope` or a
+// `FailureEnvelope` (see types below). The three failure signals
+// (`status`, `code`, `next_action.action`) are deliberately redundant
+// so a weakly-instructed agent that branches on any one of them still
+// sees "not a success."
+//
+// Progress/warning events on stderr use `event:` and never carry
+// `status` or `next_action` — they describe non-terminal signals, not
+// outcomes.
 
 import { EXIT } from "../docs/flags";
 import type { ValidationFinding } from "@localpulse/api-contracts";
 import { CliApiError, extractApiErrorMessage, formatLoc } from "./api-response";
-import { buildStaticAuthRemedy } from "./auth-remedy";
 import { getJsonOutput } from "./output-mode";
 import { annotateFindings } from "./schema-finding-actions";
 
-export type ErrorKind =
+// Every success emission in the CLI commands should pick a code from
+// this union. Agents can branch on `code` to distinguish `published`
+// from `search_results` without parsing command-specific fields.
+export type SuccessCode =
+  | "published"
+  | "draft_created"
+  | "draft_read"
+  | "draft_edited"
+  | "draft_deleted"
+  | "drafts_listed"
+  | "lint_clean"
+  | "lint_findings"
+  | "edit_read"
+  | "edit_applied"
+  | "search_results"
+  | "auth_ok"
+  | "auth_anonymous"
+  | "auth_logged_out"
+  | "config_printed"
+  | "config_updated"
+  | "config_reset"
+  | "dry_run_valid";
+
+export type FailureCode =
   | "schema_invalid"
   | "audit_blocking"
-  | "duplicate_event"
+  | "duplicate_already_published"
   | "draft_not_found"
   | "not_found"
-  | "pairing_required"
-  | "auth_failed"
-  | "api_error"
-  | "network_error"
-  | "usage_error";
+  | "auth_required"
+  | "auth_token_invalid"
+  | "auth_device_pairing_required"
+  | "auth_device_pairing_failed"
+  | "server_error_5xx"
+  | "validation_error_422"
+  | "rate_limited_429"
+  | "network_unreachable"
+  | "usage_error"
+  | "api_error_other";
+
+export const FAILURE_CODES: readonly FailureCode[] = [
+  "schema_invalid",
+  "audit_blocking",
+  "duplicate_already_published",
+  "draft_not_found",
+  "not_found",
+  "auth_required",
+  "auth_token_invalid",
+  "auth_device_pairing_required",
+  "auth_device_pairing_failed",
+  "server_error_5xx",
+  "validation_error_422",
+  "rate_limited_429",
+  "network_unreachable",
+  "usage_error",
+  "api_error_other",
+] as const;
+
+export type NextAction = { action: string } & Record<string, unknown>;
+
+export type SuccessEnvelope = {
+  status: "success";
+  code: SuccessCode;
+} & Record<string, unknown>;
+
+export type FailureEnvelope = {
+  status: "failure";
+  code: FailureCode;
+  message: string;
+  next_action: NextAction;
+  exit_code: number;
+} & Record<string, unknown>;
+
+export type Envelope = SuccessEnvelope | FailureEnvelope;
 
 /**
  * Thrown from auth flows where the failure mode is structurally about
  * authentication (missing token, bad format, interactive prompt declined
  * in non-TTY). `classifyError` detects this class explicitly and emits
- * an `auth_failed` envelope — replaces the fragile `/\btoken\b/i`
+ * an `auth_required` envelope — replaces the fragile `/\btoken\b/i`
  * message-regex heuristic that could demote unrelated errors.
  */
 export class AuthFormatError extends Error {
@@ -42,8 +108,7 @@ export class AuthFormatError extends Error {
 /**
  * Non-RFC failures that surface from the device-code polling path
  * (e.g. "Maximum active CLI tokens reached" → 409). Carries the HTTP
- * status so the envelope keeps the backend's distinction (4xx vs 5xx)
- * while emitting a pairing-aware remedy.
+ * status so the envelope keeps the backend's distinction (4xx vs 5xx).
  */
 export class DevicePairingError extends CliApiError {
   constructor(message: string, httpStatus: number) {
@@ -52,68 +117,64 @@ export class DevicePairingError extends CliApiError {
   }
 }
 
-export type ErrorEnvelope = {
-  ok: false;
-  kind: ErrorKind;
-  message: string;
-  remedy?: string;
-  exit_code: number;
-  [extra: string]: unknown;
-};
-
 export type EmitErrorOptions = {
   jsonOutput: boolean;
-  /** Override the default "Error: <message>\n" written to stderr in human mode. */
+  /** Override the default human-mode stderr text. Defaults to `renderNextActionProse(envelope)`. */
   humanText?: string;
   stdout?: NodeJS.WritableStream;
   stderr?: NodeJS.WritableStream;
 };
 
-export function emitError(envelope: ErrorEnvelope, options: EmitErrorOptions): void {
+export function emitError(envelope: FailureEnvelope, options: EmitErrorOptions): void {
   const stdoutStream = options.stdout ?? process.stdout;
   const stderrStream = options.stderr ?? process.stderr;
   if (options.jsonOutput) {
     stdoutStream.write(`${JSON.stringify(envelope)}\n`);
   } else {
-    stderrStream.write(options.humanText ?? `Error: ${envelope.message}\n`);
+    stderrStream.write(options.humanText ?? renderNextActionProse(envelope));
   }
   process.exitCode = envelope.exit_code;
 }
 
 /** Emit a `schema_invalid` envelope for a failed `EventDraftData` validation.
  *  Shared between `_shared.ts#runCreateAndUpload` and `drafts.ts#runDraftsLint`.
- *  Findings are passed through `annotateFindings` so each carries a
- *  `drafts guide --section …` pointer when the field prefix matches a
- *  charter section — same teaching surface as server-side 422 promotion. */
+ *  Each finding carries its own `next_action` (`fix_input`, `target_field`,
+ *  optional `charter_section`) so agents can drive per-field repair. The
+ *  top-level `next_action` mirrors the first finding. */
 export function emitSchemaInvalid(params: {
   file: string;
   findings: ValidationFinding[];
   jsonOutput: boolean;
-  remedy?: string;
   extra?: Record<string, unknown>;
   stdout?: NodeJS.WritableStream;
   stderr?: NodeJS.WritableStream;
 }): void {
-  const { file, findings, jsonOutput, remedy, extra, stdout, stderr } = params;
+  const { file, findings, jsonOutput, extra, stdout, stderr } = params;
   const annotated = annotateFindings(findings);
   const humanLines = [`Event JSON failed validation: ${file}\n`];
   for (const finding of annotated) {
     humanLines.push(`  ${finding.field}: ${finding.message}\n`);
     if (finding.action) humanLines.push(`    -> ${finding.action}\n`);
   }
+  const firstField = annotated[0]?.field ?? "unknown";
+  const firstSection = annotated[0]?.next_action?.charter_section;
+  const topAction: NextAction = {
+    action: "fix_input",
+    target_field: firstField,
+    ...(firstSection ? { charter_section: firstSection } : {}),
+  };
   emitError(
     {
       ...extra,
-      ok: false,
-      kind: "schema_invalid",
+      status: "failure",
+      code: "schema_invalid",
       // Always client-side schema validation by construction — the `"read"`
       // and `"server"` stages are emitted by direct `emitError` calls
       // (drafts-lint file-read error and `promoteValidationIssues`
-      // respectively), never through this helper. Setting it here keeps
-      // the documented `stage` contract intact for every caller.
+      // respectively), never through this helper.
       stage: "schema",
       message: `Event JSON failed validation: ${file}`,
-      remedy: remedy ?? "Fix the reported fields and rerun `localpulse drafts lint`.",
+      next_action: topAction,
       exit_code: EXIT.general,
       file,
       findings: annotated,
@@ -125,9 +186,9 @@ export function emitSchemaInvalid(params: {
 /**
  * Write a structured progress event to stderr when `--json` is active,
  * or a plain human line otherwise. The JSON form uses `event:` as the
- * discriminator to keep it distinct from the error-envelope taxonomy
- * (which uses `kind:`). Agents piping stderr can parse JSONL; humans
- * see readable lines.
+ * discriminator to keep it distinct from the success/failure envelope
+ * taxonomy on stdout. Non-terminal events never carry `status` or
+ * `next_action` — they describe progress, not outcomes.
  *
  * `opts.jsonOutput` defaults to `getJsonOutput()` so helpers that run
  * before a specific command handler (config / credentials loaders) can
@@ -156,7 +217,7 @@ export function emitProgress(
  * so downstream filters can distinguish progress from warnings, and the
  * human-text default becomes `Warning: <event>`. Used by config /
  * credentials / pending-device loaders that can't emit a canonical
- * error envelope (they run before the command handler) but must still
+ * failure envelope (they run before the command handler) but must still
  * surface a structured signal in JSON mode.
  */
 export function emitWarning(
@@ -174,13 +235,13 @@ export function emitWarning(
   });
 }
 
-export function classifyError(error: unknown): ErrorEnvelope {
+export function classifyError(error: unknown): FailureEnvelope {
   if (error instanceof AuthFormatError) {
     return {
-      ok: false,
-      kind: "auth_failed",
+      status: "failure",
+      code: "auth_required",
       message: error.message,
-      remedy: buildStaticAuthRemedy(),
+      next_action: authLoginNextAction(),
       exit_code: EXIT.auth,
     };
   }
@@ -191,30 +252,34 @@ export function classifyError(error: unknown): ErrorEnvelope {
 
   if (isFetchFailure(error)) {
     return {
-      ok: false,
-      kind: "network_error",
+      status: "failure",
+      code: "network_unreachable",
       message: error.message,
-      remedy:
-        "Verify the target is reachable. Check `localpulse config` (the current API URL) and ask the human whether a local backend is supposed to be running, or whether there's a proxy / VPN in the way. Do not retry blindly.",
+      next_action: {
+        action: "ask_human",
+        reason: "network",
+      },
       exit_code: EXIT.general,
     };
   }
 
   const message = error instanceof Error ? error.message : String(error);
   return {
-    ok: false,
-    kind: "usage_error",
+    status: "failure",
+    code: "usage_error",
     message,
-    remedy:
-      "Run `localpulse --help` for the command list, or `localpulse <cmd> --help` for flags and usage.",
+    next_action: {
+      action: "ask_human",
+      reason: "usage",
+    },
     exit_code: EXIT.general,
   };
 }
 
-function classifyCliApiError(error: CliApiError): ErrorEnvelope {
+function classifyCliApiError(error: CliApiError): FailureEnvelope {
   // 422 with a structured `validation_issues[]` body promotes to
   // `schema_invalid` with per-field findings (matching the client-side
-  // `drafts lint` shape), so agents can branch on the same `kind`
+  // `drafts lint` shape), so agents can branch on the same `code`
   // regardless of which side caught the schema violation.
   if (error.httpStatus === 422 && error.body) {
     const promoted = promoteValidationIssues(error);
@@ -227,25 +292,29 @@ function classifyCliApiError(error: CliApiError): ErrorEnvelope {
 
   if (error instanceof DevicePairingError) {
     // 5xx during device polling is an infrastructure failure, not an
-    // auth problem. Route it to `api_error` with the retry remedy so
-    // agents wait-and-retry instead of chasing a re-auth/revoke path.
+    // auth problem. Route it to `server_error_5xx` so agents wait-and-retry.
     if (error.httpStatus >= 500) {
       return {
-        ok: false,
-        kind: "api_error",
+        status: "failure",
+        code: "server_error_5xx",
         message,
-        remedy:
-          "Transient backend issue during device pairing. Wait ~30 seconds and retry once; escalate to the human if it recurs.",
+        next_action: {
+          action: "retry",
+          retry_after_seconds: 30,
+          source: "device_pairing",
+        },
         exit_code: EXIT.server,
         http_status: error.httpStatus,
-        source: "device_pairing",
       };
     }
     return {
-      ok: false,
-      kind: "auth_failed",
+      status: "failure",
+      code: "auth_device_pairing_failed",
       message,
-      remedy: `${buildStaticAuthRemedy()} The backend rejected the pairing attempt — if it mentions "Maximum active CLI tokens", revoke an unused token at https://localpulse.nl/dev and retry.`,
+      next_action: {
+        action: "ask_human",
+        reason: "pairing_limit",
+      },
       exit_code: EXIT.auth,
       http_status: error.httpStatus,
       source: "device_pairing",
@@ -254,39 +323,72 @@ function classifyCliApiError(error: CliApiError): ErrorEnvelope {
 
   if (error.httpStatus === 401 || error.httpStatus === 403) {
     return {
-      ok: false,
-      kind: "auth_failed",
+      status: "failure",
+      code: "auth_token_invalid",
       message,
-      remedy: buildStaticAuthRemedy(),
+      next_action: authLoginNextAction(),
       exit_code: EXIT.auth,
       http_status: error.httpStatus,
     };
   }
   if (error.httpStatus === 404) {
     return {
-      ok: false,
-      kind: "not_found",
+      status: "failure",
+      code: "not_found",
       message,
-      remedy: "Verify the ID. If it is wrong, correct it; if it is missing, ask the human.",
+      next_action: { action: "ask_human", reason: "id_unknown" },
       exit_code: EXIT.not_found,
       http_status: 404,
     };
   }
+  if (error.httpStatus === 429) {
+    const retryAfter = extractRetryAfterSeconds(error);
+    return {
+      status: "failure",
+      code: "rate_limited_429",
+      message,
+      next_action: {
+        action: "retry",
+        ...(retryAfter !== null ? { retry_after_seconds: retryAfter } : {}),
+      },
+      exit_code: EXIT.general,
+      http_status: 429,
+    };
+  }
+  if (error.httpStatus === 422) {
+    // Bare 422 without structured `validation_issues[]` — promotion
+    // failed. Keep the validation_error_422 code so agents still see
+    // "fix your input" rather than "server/network error."
+    return {
+      status: "failure",
+      code: "validation_error_422",
+      message,
+      next_action: {
+        action: "fix_input",
+        target_field: "unknown",
+      },
+      exit_code: EXIT.general,
+      http_status: 422,
+    };
+  }
   if (error.httpStatus >= 500) {
     return {
-      ok: false,
-      kind: "api_error",
+      status: "failure",
+      code: "server_error_5xx",
       message,
-      remedy: "Transient backend issue. Wait ~30 seconds and retry once; escalate to the human if it recurs.",
+      next_action: { action: "retry", retry_after_seconds: 30 },
       exit_code: EXIT.server,
       http_status: error.httpStatus,
     };
   }
   return {
-    ok: false,
-    kind: "api_error",
+    status: "failure",
+    code: "api_error_other",
     message,
-    remedy: "Request rejected by the backend; see `message`.",
+    next_action: {
+      action: "ask_human",
+      reason: "unexpected_status",
+    },
     exit_code: EXIT.general,
     http_status: error.httpStatus,
   };
@@ -295,16 +397,10 @@ function classifyCliApiError(error: CliApiError): ErrorEnvelope {
 /**
  * Extract structured `validation_issues` from a 422 body into a
  * `schema_invalid` envelope with per-field `findings[]`. Returns `null`
- * if the body isn't the structured 422 shape — caller falls back to the
- * legacy `api_error` treatment.
- *
- * Intentionally reads the raw `validation_issues` array directly
- * (bypasses `extractApiErrorMessage`, which folds issues into the
- * rendered `message` string). The `message` on the promoted envelope
- * keeps only the high-level `detail` header so the per-issue data lives
- * exclusively on `findings[]`.
+ * if the body isn't the structured 422 shape — caller falls back to
+ * bare-422 handling.
  */
-function promoteValidationIssues(error: CliApiError): ErrorEnvelope | null {
+function promoteValidationIssues(error: CliApiError): FailureEnvelope | null {
   const body = error.body as Record<string, unknown> | undefined;
   if (!body) return null;
   const issues = Array.isArray(body.validation_issues)
@@ -331,12 +427,18 @@ function promoteValidationIssues(error: CliApiError): ErrorEnvelope | null {
 
   const annotated = annotateFindings(findings);
   const detail = typeof body.detail === "string" ? body.detail : "Validation failed";
+  const firstField = annotated[0]?.field ?? "unknown";
+  const firstSection = annotated[0]?.next_action?.charter_section;
 
   return {
-    ok: false,
-    kind: "schema_invalid",
+    status: "failure",
+    code: "schema_invalid",
     message: detail,
-    remedy: "Fix the reported fields and rerun the command. `localpulse drafts lint <file>` offline-validates before you publish.",
+    next_action: {
+      action: "fix_input",
+      target_field: firstField,
+      ...(firstSection ? { charter_section: firstSection } : {}),
+    },
     exit_code: EXIT.general,
     http_status: error.httpStatus,
     findings: annotated,
@@ -346,13 +448,8 @@ function promoteValidationIssues(error: CliApiError): ErrorEnvelope | null {
 
 /**
  * Backend validation issues always prepend the request source
- * (`body` / `query` / `path`) to `loc` — see
- * `services/backend/src/middleware/validate.ts#zodIssuesToValidationDetail`.
- * That prefix defeats the anchored patterns in `annotateFindings`
- * (`/^description_paragraphs/`, `/^venue_name/`, …), so server-side
- * findings drift away from the `drafts lint` teaching surface. Strip
- * the leading segment here so the field name agents see matches the
- * one the client-side audit emits for the same violation.
+ * (`body` / `query` / `path`) to `loc`. Strip it so the field name
+ * matches the client-side audit for the same violation.
  */
 function stripRequestLocationPrefix(loc: unknown): unknown {
   if (!Array.isArray(loc) || loc.length === 0) return loc;
@@ -365,19 +462,115 @@ function stripRequestLocationPrefix(loc: unknown): unknown {
 
 function isFetchFailure(error: unknown): error is Error {
   if (!(error instanceof Error)) return false;
-  // Node / browser runtimes: TypeError from fetch() itself.
   if (error instanceof TypeError && /fetch|network/i.test(error.message)) {
     return true;
   }
-  // Bun: plain Error with a `.code` like `ConnectionRefused`, `DNSError`,
-  // `ENOTFOUND`, or `EADDRNOTAVAIL`. These messages are agent-unfriendly
-  // on their own ("Unable to connect. Is the computer able to access the
-  // url?") but are true network errors — classify them consistently so
-  // the envelope carries the `network_error` remedy pointing at
-  // `localpulse config` and the human.
   const code = (error as Error & { code?: unknown }).code;
   if (typeof code === "string" && /^(?:ECONN|ENOTFOUND|EAI|EADDR|EHOSTUNREACH|ENETUNREACH|ETIMEDOUT|ConnectionRefused|DNSError)/i.test(code)) {
     return true;
   }
   return false;
+}
+
+function extractRetryAfterSeconds(error: CliApiError): number | null {
+  const body = error.body as Record<string, unknown> | undefined;
+  const candidates: unknown[] = [
+    body?.retry_after,
+    body?.retry_after_seconds,
+    (body?.headers as Record<string, unknown> | undefined)?.["retry-after"],
+  ];
+  for (const raw of candidates) {
+    if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) return Math.round(raw);
+    if (typeof raw === "string") {
+      const n = Number.parseInt(raw, 10);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+  }
+  return null;
+}
+
+/** Shared `next_action` for every code whose remedy is "pair via device flow". */
+export function authLoginNextAction(): NextAction {
+  return {
+    action: "fix_auth",
+    command: "auth login --device",
+  };
+}
+
+const ASK_HUMAN_REASON_PROSE: Record<string, string> = {
+  id_unknown: "Resource ID not found. Ask the human to verify.",
+  network: "Network unreachable. Ask the human about api_url / VPN.",
+  pairing_limit:
+    "Device pairing rejected. Ask the human to revoke an unused CLI token at https://localpulse.nl/dev.",
+  usage: "Usage error. Run `localpulse --help` or `localpulse <cmd> --help`.",
+  unexpected_status: "Request rejected by the backend; see `message`.",
+};
+
+/**
+ * Render the one-line human-mode message for a failure envelope. Called
+ * by `emitError` when no `humanText` override is passed. An unknown
+ * `action` falls back to a generic pointer so a new variant never
+ * silently prints a bare `message` with no repair hint.
+ */
+export function renderNextActionProse(envelope: FailureEnvelope): string {
+  const na = envelope.next_action;
+  const action = typeof na.action === "string" ? na.action : "";
+  const detail = describeAction(na, action);
+  return `Error: ${envelope.message}\n  -> ${detail}\n`;
+}
+
+function describeAction(na: NextAction, action: string): string {
+  switch (action) {
+    case "skip": {
+      const url = typeof na.existing_url === "string" ? na.existing_url : null;
+      const reason = typeof na.reason === "string" ? na.reason : "skip";
+      if (reason === "duplicate") {
+        return url
+          ? `Duplicate event — already at ${url}. Do not retry.`
+          : `Duplicate event — already published. Do not retry.`;
+      }
+      return `Skip: ${reason}.`;
+    }
+    case "fix_input": {
+      const field = typeof na.target_field === "string" ? na.target_field : "input";
+      const section = typeof na.charter_section === "string" ? na.charter_section : null;
+      return section
+        ? `Fix field \`${field}\`. See \`localpulse drafts guide --section ${section}\`.`
+        : `Fix field \`${field}\` and rerun.`;
+    }
+    case "fix_poster": {
+      const reason = typeof na.reason === "string" ? na.reason : "invalid";
+      return `Replace the poster image (${reason}) and rerun.`;
+    }
+    case "fix_audit": {
+      return `Audit blocked. Fix the reported findings and rerun \`localpulse drafts lint\` before retrying publish.`;
+    }
+    case "fix_auth": {
+      const cmd = typeof na.command === "string" ? na.command : "auth login --device";
+      return `Authenticate first: run \`localpulse ${cmd}\`.`;
+    }
+    case "pair_device": {
+      const url = typeof na.verification_uri_complete === "string" ? na.verification_uri_complete : "";
+      return url
+        ? `Share this URL with the human for approval, then rerun: ${url}`
+        : `Share the device-code URL with the human for approval, then rerun.`;
+    }
+    case "retry": {
+      const secs = typeof na.retry_after_seconds === "number" ? na.retry_after_seconds : null;
+      return secs !== null
+        ? `Transient failure — wait ${secs}s and retry once.`
+        : `Transient failure — retry once after a short delay.`;
+    }
+    case "ask_human": {
+      const reason = typeof na.reason === "string" ? na.reason : "unknown";
+      return ASK_HUMAN_REASON_PROSE[reason] ?? `Ask the human: ${reason}.`;
+    }
+    case "fix_file": {
+      const path = typeof na.path === "string" ? na.path : "file";
+      const reason = typeof na.reason === "string" ? na.reason : "read_error";
+      return `Cannot read ${path} (${reason}). Fix the file and rerun.`;
+    }
+    default:
+      return `See \`next_action\` for the next step.`;
+  }
 }

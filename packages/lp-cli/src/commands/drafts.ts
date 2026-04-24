@@ -3,7 +3,7 @@ import { stdout } from "node:process";
 import { CHARTER_MD, CHARTER_SECTIONS, extractCharterSection } from "../docs/charter-text";
 import { EXIT } from "../docs/flags";
 import { hasOption, readStringArrayOption, readStringOption, type parseArgv } from "../lib/argv";
-import { emitError, emitSchemaInvalid } from "../lib/emit";
+import { emitError, emitSchemaInvalid, type FailureEnvelope } from "../lib/emit";
 import { ensureAuthenticatedToken } from "../lib/ensure-auth";
 import { toFrontendBaseUrl } from "../lib/api-url";
 import { fetchDraft, fetchDrafts, patchDraft } from "../lib/cli-read-client";
@@ -90,6 +90,18 @@ export function filterKnownEventDataKeys(
   return known;
 }
 
+// Per-subcommand `NextAction` vocabularies. The shared layer only
+// guarantees `{action: string}` on failure envelopes; each subcommand
+// owns its own union.
+type DraftsLintNextAction =
+  | { action: "fix_input"; target_field: string; charter_section?: string }
+  | { action: "fix_file"; path: string; reason: "read_error" | "parse_error" };
+
+type DraftsDeleteNextAction =
+  | { action: "ask_human"; reason: "id_unknown" }
+  | { action: "retry"; retry_after_seconds?: number }
+  | { action: "fix_auth"; command: string };
+
 const VALID_DRAFT_STATUSES: ReadonlySet<string> = new Set<DraftStatus>(DRAFT_STATUSES);
 
 function countByStatus(drafts: DraftListItem[]): Record<DraftStatus, number> {
@@ -153,7 +165,7 @@ async function runDraftsList(parsed: ReturnType<typeof parseArgv>, env: Resolved
 
   if (jsonOutput) {
     stdout.write(
-      `${JSON.stringify({ ok: true, total: drafts.length, counts, drafts }, null, 2)}\n`,
+      `${JSON.stringify({ status: "success", code: "drafts_listed", total: drafts.length, counts, drafts }, null, 2)}\n`,
     );
     return;
   }
@@ -192,9 +204,10 @@ async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env: Resolv
   if (jsonOutput) {
     stdout.write(
       `${JSON.stringify({
-        ok: true,
+        status: "success",
+        code: "draft_created",
         draft_id: result.draftId,
-        status: "ready",
+        draft_status: "ready",
         edit_url: `${baseUrl}/publish/edit/${result.draftId}`,
         audit: buildAuditSummary({ findings: result.findings, dismissals: result.dismissedFindings }),
         summary,
@@ -253,19 +266,25 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
     rawPayload = await readEventDraftDataFile(path);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    emitError(
-      {
-        ok: false,
-        kind: "schema_invalid",
-        message: `Failed to read ${path}: ${message}`,
-        remedy: "Check the file path and ensure it is readable JSON.",
-        exit_code: EXIT.general,
-        file: path,
-        stage: "read",
-        error: message,
-      },
-      { jsonOutput, humanText: `Failed to read ${path}: ${message}\n` },
-    );
+    const next_action: DraftsLintNextAction = {
+      action: "fix_file",
+      path,
+      reason: "read_error",
+    };
+    const envelope: FailureEnvelope = {
+      status: "failure",
+      code: "schema_invalid",
+      message: `Failed to read ${path}: ${message}`,
+      next_action,
+      exit_code: EXIT.general,
+      file: path,
+      stage: "read",
+      error: message,
+    };
+    emitError(envelope, {
+      jsonOutput,
+      humanText: `Failed to read ${path}: ${message}\n`,
+    });
     return;
   }
 
@@ -293,7 +312,8 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
   if (jsonOutput) {
     stdout.write(
       `${JSON.stringify({
-        ok: true,
+        status: "success",
+        code: pass ? "lint_clean" : "lint_findings",
         stage: "audit",
         file: path,
         audit_pass: pass,
@@ -344,22 +364,21 @@ async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: Resolv
         return;
       }
       const message = `Delete failed (status ${err.httpStatus}): ${err.message}`;
-      const exitCode = err.httpStatus >= 500 ? EXIT.server : EXIT.general;
-      emitError(
-        {
-          ok: false,
-          kind: "api_error",
-          message,
-          remedy:
-            err.httpStatus >= 500
-              ? "Transient backend issue. Retry after a short delay."
-              : "Request rejected; see `message` for detail.",
-          exit_code: exitCode,
-          http_status: err.httpStatus,
-          draft_id: draftId,
-        },
-        { jsonOutput, humanText: `${message}\n` },
-      );
+      const isServer = err.httpStatus >= 500;
+      const exitCode = isServer ? EXIT.server : EXIT.general;
+      const next_action: DraftsDeleteNextAction = isServer
+        ? { action: "retry", retry_after_seconds: 30 }
+        : { action: "ask_human", reason: "id_unknown" };
+      const envelope: FailureEnvelope = {
+        status: "failure",
+        code: isServer ? "server_error_5xx" : "api_error_other",
+        message,
+        next_action,
+        exit_code: exitCode,
+        http_status: err.httpStatus,
+        draft_id: draftId,
+      };
+      emitError(envelope, { jsonOutput });
       return;
     }
     throw err;
@@ -367,7 +386,7 @@ async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: Resolv
 
   if (jsonOutput) {
     stdout.write(
-      `${JSON.stringify({ ok: true, deleted: draftId, api_url: apiUrl })}\n`,
+      `${JSON.stringify({ status: "success", code: "draft_deleted", deleted: draftId, api_url: apiUrl })}\n`,
     );
   } else {
     stdout.write(`Deleted draft ${draftId}.\n`);
@@ -430,7 +449,7 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
       const draft = await fetchDraft(apiUrl, token, draftId);
       if (jsonOutput) {
         stdout.write(
-          `${JSON.stringify({ ok: true, draft }, null, 2)}\n`,
+          `${JSON.stringify({ status: "success", code: "draft_read", draft }, null, 2)}\n`,
         );
         return;
       }
@@ -465,7 +484,8 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
     const baseUrl = toFrontendBaseUrl(apiUrl);
     if (jsonOutput) {
       const out: Record<string, unknown> = {
-        ok: true,
+        status: "success",
+        code: "draft_edited",
         draft_id: patched.id,
         draft: patched,
         edit_url: `${baseUrl}/publish/edit/${patched.id}`,
