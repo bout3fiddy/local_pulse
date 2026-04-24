@@ -137,6 +137,20 @@ function Landing() {
 
   const handleLoadMore = gateLoadMoreWhenSearching(search.searchActive, loadMore);
 
+  // Filter-state fingerprint for the pagination hook — changing any of
+  // these means the underlying item list is semantically a new view,
+  // even if its head rows happen to match the previous one by object
+  // identity. Appends (loadMore) don't touch this key, so the
+  // scrolled-position preservation on page grow still works.
+  const paginationFilterKey = createMemo(() =>
+    JSON.stringify([
+      search.searchActive(),
+      search.searchSubmittedQuery(),
+      cityContextSlug(),
+      activeTab(),
+    ]),
+  );
+
   // Clear likes only when the user identity changes (not on token refreshes).
   createEffect(on(userId, () => {
     clearLikeStates();
@@ -370,6 +384,7 @@ function Landing() {
           onInfiniteScrollChange={handleInfiniteScrollChange}
           onPaginationReady={setPaginationApi}
           onLoadMore={handleLoadMore}
+          filterKey={paginationFilterKey()}
           onCalendarClick={(event) => {
             batch(() => {
               setCalendarEvent(event);

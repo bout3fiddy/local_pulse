@@ -31,6 +31,7 @@ interface LandingEventsSectionProps {
   onInfiniteScrollChange?: (enabled: boolean) => void;
   onPaginationReady?: (api: PaginationHandle) => void;
   onLoadMore?: () => void;
+  filterKey?: unknown;
   activePosterId?: string | null;
 }
 
@@ -81,6 +82,7 @@ const LandingEventsSection: Component<LandingEventsSectionProps> = (props) => {
                 onInfiniteScrollChange={props.onInfiniteScrollChange}
                 onPaginationReady={props.onPaginationReady}
                 onLoadMore={props.onLoadMore}
+                filterKey={props.filterKey}
               />
             </Show>
           )}
