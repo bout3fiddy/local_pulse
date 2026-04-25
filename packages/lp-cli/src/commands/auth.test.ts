@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { access } from "node:fs/promises";
 
 import { parseArgv } from "../lib/runtime";
-import { saveCredentials } from "../lib/auth";
 import {
   getPendingDevicePath,
   loadPendingDevice,
   savePendingDevice,
+  saveCredentials,
   type PendingDevice,
 } from "../lib/auth";
 import {
