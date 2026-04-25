@@ -104,11 +104,22 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
   const jsonOutput = hasOption(parsed, "json");
   const dryRun = hasOption(parsed, "dry-run");
   const apiUrl = env.api_url;
-  const token = await ensureAuthenticatedToken(env, parsed);
   const posterId = subcommand;
 
   // If --set is present, this is an update; otherwise show editable fields
   const setValues = readStringArrayOption(parsed, "set");
+
+  // `--dry-run` only models the update path. Without `--set` the
+  // command is a read, and silently honoring/ignoring the flag invites
+  // the agent to assume nothing was committed when in fact a real
+  // `fetchEditable` ran. Reject the combination as a usage error.
+  if (dryRun && (!setValues || setValues.length === 0)) {
+    throw new Error(
+      "`--dry-run` requires `--set <field=value>` (it models the update path; without `--set` there is nothing to dry-run). Run `localpulse events edit <poster_id>` for a read.",
+    );
+  }
+
+  const token = await ensureAuthenticatedToken(env, parsed);
 
   try {
     if (setValues && setValues.length > 0) {

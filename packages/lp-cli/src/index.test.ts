@@ -231,6 +231,12 @@ describe("localpulse", () => {
     });
     expect(Array.isArray(env.findings)).toBe(true);
     expect(env.findings.length).toBeGreaterThan(0);
+    // Regression (Bugbot, low severity): `--dry-run` doesn't actually
+    // attempt a publish, so the message must not claim the publish was
+    // blocked — agents that branch on `code` AND read the message could
+    // misread the older "Audit blocked publish:" wording as confirmation
+    // that a commit was attempted.
+    expect(env.message).not.toContain("blocked publish");
   });
 
   it("publish blocks on audit failure and points at the declarative is_music_event fix", async () => {
@@ -434,6 +440,23 @@ describe("localpulse", () => {
     const { exitCode, stderr } = runCli("drafts", "edit");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("Usage: localpulse drafts edit <draft_id>");
+  });
+
+  // Regression (Bugbot, low severity): `events edit <id> --dry-run`
+  // without `--set` used to silently fall through to the read path and
+  // perform a real `fetchEditable` call, leaving the agent to assume
+  // nothing was committed when in fact a request was made. The flag
+  // models the update path; reject the combination as a usage error.
+  it("events edit --dry-run without --set is a usage error", () => {
+    const { exitCode, stderr } = runCli(
+      "events",
+      "edit",
+      "some-poster-id",
+      "--dry-run",
+    );
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("--dry-run");
+    expect(stderr).toContain("--set");
   });
 
   it("shows drafts list help with --status", () => {

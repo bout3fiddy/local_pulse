@@ -81,10 +81,15 @@ function reportFindings(
   if (findings.length === 0) return "continue";
   if (opts.blocks) {
     const count = findings.length;
+    // Avoid the word "publish" in the message — `events publish
+    // --dry-run` reaches this branch without an in-flight publish, and
+    // the older "Audit blocked publish:" wording trips agents that
+    // branch on `code` and read the message as confirmation that a
+    // commit was attempted (Bugbot-flagged).
     const envelope: FailureEnvelope = {
       status: "failure",
       code: "audit_blocking",
-      message: `Audit blocked publish: ${count} finding${count === 1 ? "" : "s"}.`,
+      message: `Audit blocked: ${count} finding${count === 1 ? "" : "s"}. Publish is not available until they're resolved.`,
       next_action: { action: "fix_audit" },
       exit_code: EXIT.general,
       audit_pass: false,
@@ -92,7 +97,7 @@ function reportFindings(
     };
     emitError(envelope, {
       jsonOutput: opts.jsonOutput,
-      humanText: `${formatAuditFindings(findings)}Fix the finding(s) above. For music-specific gates (embeds, performers, entities) on non-music events, declare \`is_music_event: false\` in the event JSON instead.\n`,
+      humanText: `${formatAuditFindings(findings)}Fix the finding(s) above to unblock publish. For music-specific gates (embeds, performers, entities) on non-music events, declare \`is_music_event: false\` in the event JSON instead.\n`,
     });
     return "block";
   }
