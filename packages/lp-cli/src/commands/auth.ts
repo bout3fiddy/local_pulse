@@ -12,12 +12,12 @@ import {
   type FailureEnvelope,
   type SuccessEnvelope,
 } from "../lib/emit";
-import { buildPairingAwareAuthEnvelope } from "../lib/auth-remedy";
-import { getCredentialsPath, deleteCredentials, resolveToken } from "../lib/credentials";
-import { loginWithDeviceFlow } from "../lib/device-flow";
-import { loginWithToken } from "../lib/login";
-import { deletePendingDevice } from "../lib/pending-device";
-import { isLikelyCliToken } from "../lib/token";
+import { buildPairingAwareAuthEnvelope } from "../lib/auth";
+import { getCredentialsPath, deleteCredentials, resolveToken } from "../lib/auth";
+import { loginWithDeviceFlow } from "../lib/auth";
+import { loginWithToken } from "../lib/auth";
+import { deletePendingDevice } from "../lib/auth";
+import { isLikelyCliToken } from "../lib/auth";
 import { verifyCliToken } from "../lib/wire";
 import type { ResolvedEnv } from "../lib/runtime";
 import { authHelp, authLoginHelp } from "../help";

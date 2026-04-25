@@ -4,7 +4,7 @@ import { EventPatchSchema } from "@localpulse/api-contracts";
 
 import { hasOption, readStringArrayOption, type parseArgv } from "../lib/runtime";
 import { CliApiError } from "../lib/wire";
-import { ensureAuthenticatedToken } from "../lib/ensure-auth";
+import { ensureAuthenticatedToken } from "../lib/auth";
 import {
   fetchEditable,
   patchEvent,

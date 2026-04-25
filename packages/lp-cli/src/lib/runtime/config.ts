@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { isLocalUrl, normalizeApiUrl } from "../wire/api-url";
-import { isMissingFileError, resolveApiUrl } from "../credentials";
+import { isMissingFileError, resolveApiUrl } from "../auth/credentials";
 import { emitWarning } from "../emit";
 
 export type CliConfig = {

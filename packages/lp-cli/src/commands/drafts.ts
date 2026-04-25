@@ -4,7 +4,7 @@ import { CHARTER_MD, CHARTER_SECTIONS, extractCharterSection } from "../docs/cha
 import { EXIT } from "../docs/flags";
 import { hasOption, readStringArrayOption, readStringOption, type parseArgv } from "../lib/runtime";
 import { emitError, emitSchemaInvalid, type FailureEnvelope } from "../lib/emit";
-import { ensureAuthenticatedToken } from "../lib/ensure-auth";
+import { ensureAuthenticatedToken } from "../lib/auth";
 import { toFrontendBaseUrl } from "../lib/wire";
 import { fetchDraft, fetchDrafts, patchDraft } from "../lib/wire";
 import { DRAFT_STATUSES } from "../lib/wire";

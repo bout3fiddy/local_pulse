@@ -5,8 +5,8 @@ import {
   DEVICE_TOKEN_ERROR,
 } from "@localpulse/api-contracts";
 
-import { parseArgv } from "./runtime/argv";
-import type { ResolvedEnv } from "./runtime/config";
+import { parseArgv } from "../runtime/argv";
+import type { ResolvedEnv } from "../runtime/config";
 import { ensureAuthenticatedToken, LOCAL_BYPASS_TOKEN } from "./ensure-auth";
 import {
   getPendingDevicePath,
@@ -21,7 +21,7 @@ import {
   StreamCollector,
   throwOnExit,
   type TempXdgHome,
-} from "./test-fixtures";
+} from "../test-fixtures";
 
 const ORIGINAL_ENV = { ...process.env };
 let xdg: TempXdgHome;

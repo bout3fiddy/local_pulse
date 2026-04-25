@@ -5,17 +5,17 @@
 
 import { DEVICE_CODE, formatUserCodeForDisplay } from "@localpulse/api-contracts";
 
-import { EXIT } from "../docs/flags";
+import { EXIT } from "../../docs/flags";
 import { buildPairingRequiredEnvelope } from "./auth-remedy";
-import { hasOption, type parseArgv } from "./runtime/argv";
-import type { ResolvedEnv } from "./runtime/config";
+import { hasOption, type parseArgv } from "../runtime/argv";
+import type { ResolvedEnv } from "../runtime/config";
 import { resolveToken, saveCredentials } from "./credentials";
 import {
   issueDeviceCode,
   loginWithDeviceFlow,
   pollDeviceToken,
 } from "./device-flow";
-import { DevicePairingError, emitError } from "./emit";
+import { DevicePairingError, emitError } from "../emit";
 import {
   deletePendingDevice,
   loadPendingDevice,
