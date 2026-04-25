@@ -22,28 +22,11 @@ import { validateBody } from "../../middleware/validate";
 import { isTruthyFlag, parseMediaMultipart } from "../../shared/multipart";
 import { isUuid } from "../../shared/uuid";
 import { AuthErrorMessages } from "../../shared/error-messages";
+import {
+  draftMediaNotFound,
+  draftNotFound,
+} from "../../shared/error-builders";
 import { simpleError, structuredError } from "../../shared/error-responses";
-
-function draftNotFound(draftId: string): ReturnType<typeof structuredError> {
-  return structuredError(
-    "draft_not_found",
-    { draft_id: draftId },
-    `Draft ${draftId} not found — it may be deleted or owned by a different account. Run \`localpulse drafts list --json\` to see available drafts.`,
-  );
-}
-
-function draftMediaNotFound(
-  draftId: string,
-  mediaId?: string,
-): ReturnType<typeof structuredError> {
-  return structuredError(
-    "draft_media_not_found",
-    mediaId ? { draft_id: draftId, media_id: mediaId } : { draft_id: draftId },
-    mediaId
-      ? `Draft ${draftId} media ${mediaId} not found — already deleted, or the id was never minted on this draft.`
-      : `Draft ${draftId} has no media matching that id — already deleted, or the id was never minted on this draft.`,
-  );
-}
 import {
   applyDraftMediaSync,
   checkDraftOwnership,

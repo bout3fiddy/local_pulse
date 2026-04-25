@@ -30,9 +30,7 @@ export function isPublishableStatus(
 
 /**
  * Cross-surface 403 message: surfaces in the UI as a toast AND in the
- * CLI as the failure-envelope `message`. Per WP-07 (2026-04-25, option b),
- * one rewritten string serves both: the UI toast continues to read
- * naturally; the CLI gets the recovery hint inline.
+ * CLI as the failure-envelope `message`.
  */
 export const OWNERSHIP_ERROR_MESSAGE =
   "This poster is owned by another account — only the original publisher (or an admin) can edit it. Run `localpulse auth status` to confirm which account is logged in.";

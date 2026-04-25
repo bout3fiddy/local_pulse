@@ -35,19 +35,8 @@ import {
   hasEmptyIdentity,
 } from "../edit/entities";
 import { AuthErrorMessages } from "../../shared/error-messages";
-import {
-  simpleError,
-  structuredError,
-  validationError,
-} from "../../shared/error-responses";
-
-function draftNotFound(draftId: string): ReturnType<typeof structuredError> {
-  return structuredError(
-    "draft_not_found",
-    { draft_id: draftId },
-    `Draft ${draftId} not found — it may be deleted or owned by a different account. Run \`localpulse drafts list --json\` to see available drafts.`,
-  );
-}
+import { draftNotFound } from "../../shared/error-builders";
+import { simpleError, validationError } from "../../shared/error-responses";
 import { isUuid } from "../../shared/uuid";
 import {
   deleteDraftInTransaction,

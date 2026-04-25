@@ -30,6 +30,7 @@ import { publishDraft } from "../../services/publish";
 import type { PublishOptions } from "../../services/publish";
 import type { AsyncStorageClient } from "../../storage/async";
 import { createAsyncR2Client } from "../../storage/async-s3";
+import { draftNotFoundInvalidUuid } from "../../shared/error-builders";
 import { AuthErrorMessages } from "../../shared/error-messages";
 import { simpleError, structuredError } from "../../shared/error-responses";
 
@@ -69,16 +70,7 @@ export function registerPublishRoute(
       if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
 
       const draftId = c.req.param("draftId");
-      if (!isUuid(draftId)) {
-        return c.json(
-          structuredError(
-            "draft_not_found",
-            { draft_id: draftId },
-            `Draft "${draftId}" is not a valid UUID — that string can't refer to a draft. Run \`localpulse drafts list --json\` to see available draft IDs.`,
-          ),
-          404,
-        );
-      }
+      if (!isUuid(draftId)) return c.json(draftNotFoundInvalidUuid(draftId), 404);
       const sql = getPool();
       const storage = opts.storage ?? createAsyncR2Client();
       const options: PublishOptions = {
@@ -102,13 +94,8 @@ export function registerPublishRoute(
         );
       } catch (err) {
         if (err instanceof PublishDuplicateError) {
-          // 409 with byte-exact envelope — see PublishDuplicateErrorSchema.
-          // `event_url` is omitted when the publish service couldn't
-          // resolve the existing poster (missing row / race) rather than
-          // serialized as null. `code` is `duplicate_event` (matches
-          // `PublishErrorCode` and the typed-class declaration); the
-          // human-readable message inlines the existing event URL so an
-          // agent can act on it without round-tripping.
+          // 409 envelope shape pinned by `PublishDuplicateErrorSchema`.
+          // `event_url` is omitted (not nulled) when unresolved.
           return c.json(
             structuredError(
               "duplicate_event",
@@ -122,10 +109,6 @@ export function registerPublishRoute(
           );
         }
         if (err instanceof PublishError) {
-          // Other typed publish errors carry HTTP status + code + an
-          // action-bearing message (set on the error class). Surface the
-          // message alongside the structured details so CLI agents read
-          // a complete recovery prompt without LLM-guessing.
           return c.json(
             structuredError(err.errorCode, err.details, err.message),
             err.statusCode as 400 | 404 | 409 | 422 | 500,

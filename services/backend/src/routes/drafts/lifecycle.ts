@@ -18,6 +18,7 @@ import {
   PublishError,
 } from "../../services/publish/errors";
 import { publishDraft } from "../../services/publish";
+import { draftNotFoundInvalidUuid } from "../../shared/error-builders";
 import { AuthErrorMessages } from "../../shared/error-messages";
 import { simpleError, structuredError } from "../../shared/error-responses";
 import type { DraftsRouteDeps } from "./crud";
@@ -32,16 +33,7 @@ export function registerDraftLifecycleRoutes(
     if (!user) return c.json(simpleError(AuthErrorMessages.NOT_AUTHENTICATED), 401);
 
     const draftId = c.req.param("draftId");
-    if (!isUuid(draftId)) {
-      return c.json(
-        structuredError(
-          "draft_not_found",
-          { draft_id: draftId },
-          `Draft "${draftId}" is not a valid UUID — that string can't refer to a draft. Run \`localpulse drafts list --json\` to see available draft IDs.`,
-        ),
-        404,
-      );
-    }
+    if (!isUuid(draftId)) return c.json(draftNotFoundInvalidUuid(draftId), 404);
     const options = buildPublishOptions();
     try {
       const result = await publishDraft(

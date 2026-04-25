@@ -9,20 +9,18 @@
  * Middleware is in scope because `auth.ts` and `validate.ts` short-circuit
  * with envelopes before handlers run — same wire surface, same contract.
  *
- * The placeholder-phrase + code-allowlist scans (added in WP-07,
- * 2026-04-25) extend the contract so that:
- *   - error messages name the failure + recovery (no "Failed to X" /
- *     "Internal server error" / "Not authenticated" placeholders);
- *   - `code` strings ride a curated allowlist mirrored to the agent-facing
- *     taxonomy in `services/backend/AGENTS.md` § Error message discipline.
- *
- * See `services/backend/AGENTS.md` § Error message discipline for the
- * authoring rule.
+ * The placeholder-phrase + code-allowlist scans extend the contract so
+ * that error messages name the failure + recovery (no "Failed to X" /
+ * "Internal server error" / "Not authenticated" placeholders) and
+ * `code` strings ride a curated allowlist mirrored to the agent-facing
+ * taxonomy in `services/backend/AGENTS.md` § Error message discipline.
  */
 
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+
+import { BACKEND_ERROR_CODES } from "./error-codes";
 
 const BACKEND_SRC = join(import.meta.dir, "..");
 const SCAN_ROOTS = [
@@ -55,24 +53,12 @@ const PLACEHOLDER_PHRASES: readonly RegExp[] = [
 ];
 
 /**
- * Permitted `code` values for `codedError(_, code)` and
- * `structuredError(code, _)`. Every new code MUST land here AND in the
- * matching `services/backend/AGENTS.md` taxonomy table.
+ * Permitted `code` values — sourced from `error-codes.ts` so the
+ * runtime allowlist stays in lockstep with the typed `BackendErrorCode`
+ * union. Adding a new code: append to `BACKEND_ERROR_CODES` AND add a
+ * row in `services/backend/AGENTS.md` § Error message discipline.
  */
-const CODE_ALLOWLIST: readonly string[] = [
-  // RFC 8628 device-flow polling errors (auth-device.ts)
-  "authorization_pending",
-  "slow_down",
-  "access_denied",
-  "expired_token",
-  // Drafts CRUD / media / publish / lifecycle
-  "draft_not_found",
-  "draft_media_not_found",
-  "duplicate_event",
-  "invalid_event_data",
-  "missing_draft_media",
-  "publish_error",
-];
+const CODE_ALLOWLIST: readonly string[] = BACKEND_ERROR_CODES;
 
 /**
  * Files whose JSDoc / inline examples mention helper calls or codes that
@@ -100,17 +86,35 @@ function listScannableFiles(dir: string): string[] {
   return files;
 }
 
+interface CachedFile {
+  readonly path: string;
+  readonly text: string;
+  readonly lines: readonly string[];
+}
+
+let cachedScannedFiles: readonly CachedFile[] | null = null;
+
+function getScannedFiles(): readonly CachedFile[] {
+  if (cachedScannedFiles !== null) return cachedScannedFiles;
+  const out: CachedFile[] = [];
+  for (const root of SCAN_ROOTS) {
+    for (const path of listScannableFiles(root)) {
+      const text = readFileSync(path, "utf8");
+      out.push({ path, text, lines: text.split("\n") });
+    }
+  }
+  cachedScannedFiles = out;
+  return out;
+}
+
 function collectOffenders(pattern: RegExp) {
   const offenders: { path: string; line: number; text: string }[] = [];
-  for (const root of SCAN_ROOTS) {
-    for (const file of listScannableFiles(root)) {
-      const lines = readFileSync(file, "utf8").split("\n");
-      lines.forEach((text, idx) => {
-        if (pattern.test(text)) {
-          offenders.push({ path: file, line: idx + 1, text: text.trim() });
-        }
-      });
-    }
+  for (const { path, lines } of getScannedFiles()) {
+    lines.forEach((text, idx) => {
+      if (pattern.test(text)) {
+        offenders.push({ path, line: idx + 1, text: text.trim() });
+      }
+    });
   }
   return offenders;
 }
@@ -153,27 +157,28 @@ function unquote(literal: string): string {
 
 function collectHelperCalls(): HelperCall[] {
   const calls: HelperCall[] = [];
-  for (const root of SCAN_ROOTS) {
-    for (const file of listScannableFiles(root)) {
-      const text = readFileSync(file, "utf8");
-      const lines = text.split("\n");
-      for (const m of text.matchAll(HELPER_CALL_RE)) {
-        const offset = m.index ?? 0;
-        const line = text.slice(0, offset).split("\n").length;
-        const helper = m[1] as HelperCall["helper"];
-        const firstArg = unquote(m[2]);
-        const secondArg =
-          typeof m[3] === "string" ? unquote(m[3]) : null;
-        calls.push({
-          path: file,
-          line,
-          helper,
-          firstArg,
-          secondArg,
-        });
-        // Touch `lines` so it shows up in stack traces if needed.
-        void lines;
+  for (const { path, text } of getScannedFiles()) {
+    // Build line offsets once per file so per-match line lookup is
+    // O(log n) via binary search instead of re-splitting the prefix.
+    const lineStarts: number[] = [0];
+    for (let i = 0; i < text.length; i++) {
+      if (text.charCodeAt(i) === 10 /* \n */) lineStarts.push(i + 1);
+    }
+    for (const m of text.matchAll(HELPER_CALL_RE)) {
+      const offset = m.index ?? 0;
+      // Binary search lineStarts for the largest start <= offset.
+      let lo = 0;
+      let hi = lineStarts.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >>> 1;
+        if (lineStarts[mid] <= offset) lo = mid;
+        else hi = mid - 1;
       }
+      const line = lo + 1;
+      const helper = m[1] as HelperCall["helper"];
+      const firstArg = unquote(m[2]);
+      const secondArg = typeof m[3] === "string" ? unquote(m[3]) : null;
+      calls.push({ path, line, helper, firstArg, secondArg });
     }
   }
   return calls;

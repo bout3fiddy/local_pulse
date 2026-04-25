@@ -8,12 +8,16 @@
  * by the CLI and frontend (see `libs/api-contracts/src/drafts/publish.ts`).
  */
 
-export type PublishErrorCode =
+import type { BackendErrorCode } from "../../shared/error-codes";
+
+export type PublishErrorCode = Extract<
+  BackendErrorCode,
   | "publish_error"
   | "draft_not_found"
   | "invalid_event_data"
   | "missing_draft_media"
-  | "duplicate_event";
+  | "duplicate_event"
+>;
 
 export class PublishError extends Error {
   readonly statusCode: number;
