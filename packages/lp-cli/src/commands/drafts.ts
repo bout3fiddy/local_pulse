@@ -59,7 +59,12 @@ import {
   type DraftInput,
   type EventDraftData,
 } from "@localpulse/api-contracts";
-import { buildAuditSummary, runCreateAndUpload, type AuditSummary } from "./_shared";
+import {
+  buildAuditSummary,
+  runCreateAndUpload,
+  type AuditSummary,
+  type CreateAndUploadResult,
+} from "./_shared";
 
 /**
  * `drafts edit` audit summary: `skipped:true` whenever the command did not
@@ -243,6 +248,40 @@ async function runDraftsList(parsed: ReturnType<typeof parseArgv>, env: Resolved
   }
 }
 
+/**
+ * Build the `drafts create --json` success envelope. Extracted so
+ * `publishable` is testable in isolation: it MUST gate on both the
+ * editorial-audit pass AND the poster-findings count, since `events
+ * publish` blocks on poster findings even when `drafts create` only
+ * warns. The dry-run envelope (in `_shared.runCreateAndUpload`) uses
+ * the same gate; the success envelope must agree or agents that
+ * branch on `publishable` get a stale signal between the two paths.
+ */
+export function buildDraftsCreateSuccessEnvelope(args: {
+  result: CreateAndUploadResult;
+  code: "draft_created" | "draft_reused";
+  createdNew: boolean;
+  baseUrl: string;
+  summary: ReturnType<typeof buildSummaryCard>;
+}): Record<string, unknown> {
+  const { result, code, createdNew, baseUrl, summary } = args;
+  const auditSummary = buildAuditSummary({ findings: result.findings });
+  return {
+    status: "success",
+    code,
+    created_new: createdNew,
+    draft_id: result.draftId,
+    draft_status: "ready",
+    edit_url: `${baseUrl}/publish/edit/${result.draftId}`,
+    audit: auditSummary,
+    publishable:
+      auditSummary.pass && result.posterFindings.length === 0,
+    summary,
+    check_warnings: result.checkWarnings,
+    poster_findings: result.posterFindings,
+  };
+}
+
 async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
   if (hasOption(parsed, "help")) {
     stdout.write(draftsCreateHelp());
@@ -267,27 +306,14 @@ async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env: Resolv
   const createdNew = !result.collided;
 
   if (jsonOutput) {
-    const auditSummary = buildAuditSummary({ findings: result.findings });
-    stdout.write(
-      `${JSON.stringify({
-        status: "success",
-        code,
-        created_new: createdNew,
-        draft_id: result.draftId,
-        draft_status: "ready",
-        edit_url: `${baseUrl}/publish/edit/${result.draftId}`,
-        audit: auditSummary,
-        publishable: auditSummary.pass,
-        summary,
-        check_warnings: result.checkWarnings,
-        // `drafts create` warns on poster gates (`publish` blocks). In
-        // `--json` mode the human-mode stderr block is suppressed, so
-        // surface the same findings here as a machine-readable signal —
-        // otherwise agents have no way to see the warning the charter
-        // promises.
-        poster_findings: result.posterFindings,
-      })}\n`,
-    );
+    const envelope = buildDraftsCreateSuccessEnvelope({
+      result,
+      code,
+      createdNew,
+      baseUrl,
+      summary,
+    });
+    stdout.write(`${JSON.stringify(envelope)}\n`);
     return;
   }
   if (quietOutput) {

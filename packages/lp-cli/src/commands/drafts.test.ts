@@ -2,9 +2,11 @@ import { describe, expect, it } from "bun:test";
 
 import type { EventDraftData } from "@localpulse/api-contracts";
 
-import type { AuditFinding } from "../lib/audit";
+import type { AuditFinding, PosterAuditFinding } from "../lib/audit";
 
+import type { CreateAndUploadResult } from "./_shared";
 import {
+  buildDraftsCreateSuccessEnvelope,
   buildEditAuditSummary,
   filterKnownEventDataKeys,
   splitDraftSetFields,
@@ -111,6 +113,83 @@ describe("buildEditAuditSummary", () => {
       pass: true,
       findings: [],
     });
+  });
+});
+
+describe("buildDraftsCreateSuccessEnvelope", () => {
+  function makeResult(overrides: Partial<CreateAndUploadResult>): CreateAndUploadResult {
+    return {
+      draftId: "drafts/u@x.com/abc",
+      eventData: { title: "T", venue_name: "V" } as unknown as EventDraftData,
+      apiUrl: "http://localhost:8000",
+      token: "tok",
+      findings: [],
+      checkWarnings: [],
+      collided: false,
+      posterFindings: [],
+      ...overrides,
+    };
+  }
+
+  // Regression (Bugbot, medium severity): the success envelope used to
+  // gate `publishable` on `auditSummary.pass` only — ignoring poster
+  // findings. `events publish` blocks on poster findings even when
+  // `drafts create` only warns, so a draft created with a too-small
+  // poster but a clean editorial audit was reported as
+  // `publishable: true` even though the eventual publish would 422.
+  // The dry-run envelope already gated on both signals; the success
+  // envelope must agree.
+  it("publishable is false when poster findings exist even with clean editorial audit", () => {
+    const posterFindings: PosterAuditFinding[] = [
+      {
+        vector: "file_size_floor",
+        file: "p.jpg",
+        message: "too small",
+        action: "Use a poster ≥ 80kB",
+        observed: 12000,
+        threshold: 80000,
+      } as unknown as PosterAuditFinding,
+    ];
+    const env = buildDraftsCreateSuccessEnvelope({
+      result: makeResult({ posterFindings }),
+      code: "draft_created",
+      createdNew: true,
+      baseUrl: "http://localhost:5173",
+      summary: { fields: [], findings: [] } as unknown as ReturnType<
+        typeof import("../lib/audit").buildSummaryCard
+      >,
+    });
+    expect(env.publishable).toBe(false);
+    expect(env.poster_findings).toBe(posterFindings);
+  });
+
+  it("publishable is true when both editorial audit and poster audit are clean", () => {
+    const env = buildDraftsCreateSuccessEnvelope({
+      result: makeResult({}),
+      code: "draft_created",
+      createdNew: true,
+      baseUrl: "http://localhost:5173",
+      summary: { fields: [], findings: [] } as unknown as ReturnType<
+        typeof import("../lib/audit").buildSummaryCard
+      >,
+    });
+    expect(env.publishable).toBe(true);
+  });
+
+  it("publishable is false when editorial audit has findings", () => {
+    const findings: AuditFinding[] = [
+      { field: "title", message: "too short", action: "tighten" },
+    ];
+    const env = buildDraftsCreateSuccessEnvelope({
+      result: makeResult({ findings }),
+      code: "draft_created",
+      createdNew: true,
+      baseUrl: "http://localhost:5173",
+      summary: { fields: [], findings: [] } as unknown as ReturnType<
+        typeof import("../lib/audit").buildSummaryCard
+      >,
+    });
+    expect(env.publishable).toBe(false);
   });
 });
 
