@@ -182,15 +182,20 @@ describe("auditPosterContent — composition + happy path", () => {
     }
   });
 
-  test("--reuse-poster reason downgrades vector 5 to a recorded dismissal", async () => {
+  // WP-05: vector 5 (session reuse) is now unconditional. The previous
+  // `reusePosterReason` waiver was removed because a text reason is
+  // reward-hackable. Recurring residencies must use unique poster
+  // crops/dates per occurrence.
+  test("session_reuse blocks unconditionally (no waiver flag, WP-05)", async () => {
     const resolved = await resolvePosterFile(GOOD_POSTER, true);
     const result = await auditPosterContent([resolved], {
       recentHashes: [{ hash: resolved.sha256Hex, timestamp: Date.now(), path: "prior.jpg" }],
-      reusePosterReason: "weekly residency at the same venue",
     });
     const reuseFinding = result.findings.find((f) => f.vector === "session_reuse");
     expect(reuseFinding).toBeDefined();
-    expect(reuseFinding!.message.toLowerCase()).toContain("dismissed");
+    expect(reuseFinding!.message.toLowerCase()).not.toContain("dismissed");
+    expect(reuseFinding!.action.toLowerCase()).not.toContain("--reuse-poster");
+    expect(reuseFinding!.action.toLowerCase()).toContain("unique poster");
   });
 });
 

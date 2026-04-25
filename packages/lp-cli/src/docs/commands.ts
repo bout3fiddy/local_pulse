@@ -46,11 +46,6 @@ export const PUBLISH_COMMAND: Command = {
   ],
   flags: [
     { name: "--dry-run", description: "Validate and audit locally; no upload." },
-    {
-      name: "--reuse-poster",
-      description:
-        'Waive the intra-session poster-reuse finding (e.g. recurring residency that legitimately reuses one master poster). Required value is a written reason of ≥20 chars: `--reuse-poster="<reason>"`. Does not waive other poster-content findings (size, dimension, placeholder hash).',
-    },
     { name: "--json", description: "Print structured JSON to stdout instead of human text." },
     { name: "--help", description: "Show this help." },
   ],
@@ -179,11 +174,6 @@ export const DRAFTS_CREATE_COMMAND: Command = {
   ],
   flags: [
     { name: "--dry-run", description: "Validate and audit locally; no upload." },
-    {
-      name: "--reuse-poster",
-      description:
-        'Acknowledge intra-session poster reuse (drafts create warns; this flag annotates the warning with a written reason of ≥20 chars: `--reuse-poster="<reason>"`).',
-    },
     { name: "--json", description: "Print structured JSON to stdout instead of human text." },
     { name: "--help", description: "Show this help." },
   ],

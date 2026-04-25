@@ -82,7 +82,7 @@ export function buildAgentReference(): string {
     "  Env vars: LP_TOKEN (auth override), LP_API_URL (endpoint override)",
     "",
     `Exit codes: ${EXIT_CODES.map((e) => `${e.code}=${shortExitMeaning(e.meaning)}`).join(", ")}`,
-    "All commands accept --json for structured output.",
+    "All commands accept `--json` for structured output. The flag must follow the command name (e.g. `localpulse publish event.json poster.jpg --json`).",
   ].join("\n");
 }
 

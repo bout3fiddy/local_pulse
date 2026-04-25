@@ -8,6 +8,7 @@ import {
   readStringArrayOption,
   readStringOption,
   reportDraftNotFound,
+  validateFlags,
   type ResolvedEnv,
   type parseArgv,
 } from "../lib/runtime";
@@ -159,6 +160,7 @@ async function runDraftsList(parsed: ReturnType<typeof parseArgv>, env: Resolved
     stdout.write(draftsListHelp());
     return;
   }
+  validateFlags(parsed, "drafts/list", "drafts list");
 
   const jsonOutput = hasOption(parsed, "json");
   const statusFilter = readStringOption(parsed, "status");
@@ -201,6 +203,7 @@ async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env: Resolv
     stdout.write(draftsCreateHelp());
     return;
   }
+  validateFlags(parsed, "drafts/create", "drafts create");
 
   const result = await runCreateAndUpload(parsed, env, {
     commandName: "drafts create",
@@ -214,6 +217,7 @@ async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env: Resolv
   const summary = buildSummaryCard(result.eventData, result.findings);
 
   if (jsonOutput) {
+    const auditSummary = buildAuditSummary({ findings: result.findings });
     stdout.write(
       `${JSON.stringify({
         status: "success",
@@ -221,7 +225,8 @@ async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env: Resolv
         draft_id: result.draftId,
         draft_status: "ready",
         edit_url: `${baseUrl}/publish/edit/${result.draftId}`,
-        audit: buildAuditSummary({ findings: result.findings }),
+        audit: auditSummary,
+        publishable: auditSummary.pass,
         summary,
         check_warnings: result.checkWarnings,
       })}\n`,
@@ -239,6 +244,7 @@ function runDraftsGuide(parsed: ReturnType<typeof parseArgv>): void {
     stdout.write(draftsGuideHelp());
     return;
   }
+  validateFlags(parsed, "drafts/guide", "drafts guide");
 
   const section = readStringOption(parsed, "section");
   if (!section) {
@@ -263,6 +269,7 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
     stdout.write(draftsLintHelp());
     return;
   }
+  validateFlags(parsed, "drafts/lint", "drafts lint");
 
   const path = parsed.positionals[0];
   if (!path) {
@@ -359,20 +366,48 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
   const card = buildSummaryCard(eventData, allFindings);
 
   if (jsonOutput) {
-    stdout.write(
-      `${JSON.stringify({
-        status: "success",
-        code: pass ? "lint_clean" : "lint_findings",
-        stage: "audit",
-        file: path,
-        audit_pass: pass,
-        findings: allFindings,
-        poster_findings: posterFindings,
-        link_check_warnings: linkWarnings,
-        link_check_ran: checkLinks,
-        summary: card,
-      })}\n`,
-    );
+    if (pass) {
+      stdout.write(
+        `${JSON.stringify({
+          status: "success",
+          code: "lint_clean",
+          stage: "audit",
+          file: path,
+          audit_pass: true,
+          findings: [],
+          poster_findings: [],
+          link_check_warnings: linkWarnings,
+          link_check_ran: checkLinks,
+          summary: card,
+        })}\n`,
+      );
+      return;
+    }
+    // WP-05 / agent contract: `drafts lint` is a check command. When
+    // findings exist it must emit `status: "failure"` and exit non-zero
+    // so agents can dispatch on the exit code without parsing the JSON
+    // body. Mirrors eslint / prettier / mypy. Ordinary publish-flow
+    // findings still flow through the `audit_blocking` envelope; poster
+    // and read errors keep their own envelope codes.
+    const firstFinding = allFindings[0];
+    const next_action: DraftsLintNextAction = firstFinding
+      ? { action: "fix_input", target_field: firstFinding.field }
+      : { action: "fix_input", target_field: "poster" };
+    const envelope: FailureEnvelope = {
+      status: "failure",
+      code: "audit_blocking",
+      message: `Audit blocked lint: ${allFindings.length + posterFindings.length} finding${allFindings.length + posterFindings.length === 1 ? "" : "s"}.`,
+      next_action,
+      exit_code: EXIT.general,
+      file: path,
+      audit_pass: false,
+      findings: allFindings,
+      poster_findings: posterFindings,
+      link_check_warnings: linkWarnings,
+      link_check_ran: checkLinks,
+      summary: card,
+    };
+    emitError(envelope, { jsonOutput: true });
     return;
   }
 
@@ -390,13 +425,16 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
       stdout.write(`    -> ${f.action}\n`);
     }
   }
-  if (allFindings.length === 0 && posterFindings.length === 0) {
+  if (pass) {
     stdout.write(`Audit: clean${checkLinks ? " (link check passed)" : ""}\n`);
     return;
   }
   if (allFindings.length > 0) {
     stdout.write(formatAuditFindings(allFindings));
   }
+  // Non-zero exit on findings so the human-text path matches the JSON
+  // path (and matches every other linter on the planet).
+  process.exitCode = EXIT.general;
 }
 
 async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
@@ -404,6 +442,7 @@ async function runDraftsDelete(parsed: ReturnType<typeof parseArgv>, env: Resolv
     stdout.write(draftsDeleteHelp());
     return;
   }
+  validateFlags(parsed, "drafts/delete", "drafts delete");
 
   const draftId = parsed.positionals[0];
   if (!draftId?.trim()) {
@@ -489,6 +528,7 @@ async function runDraftsEdit(parsed: ReturnType<typeof parseArgv>, env: Resolved
     stdout.write(draftsEditHelp());
     return;
   }
+  validateFlags(parsed, "drafts/edit", "drafts edit");
 
   const draftId = parsed.positionals[0];
   if (!draftId?.trim()) {

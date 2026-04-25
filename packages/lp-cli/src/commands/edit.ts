@@ -7,6 +7,7 @@ import {
   parseSetFlags,
   readStringArrayOption,
   reportEventNotFound,
+  validateFlags,
   type ResolvedEnv,
   type parseArgv,
 } from "../lib/runtime";
@@ -88,6 +89,7 @@ export async function runEdit(parsed: ReturnType<typeof parseArgv>, env: Resolve
     stdout.write(editHelp());
     return;
   }
+  validateFlags(parsed, "edit", "edit");
 
   const subcommand = parsed.positionals[0];
 

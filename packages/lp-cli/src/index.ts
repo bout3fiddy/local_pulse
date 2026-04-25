@@ -29,6 +29,18 @@ async function main(argv: string[]): Promise<void> {
     return;
   }
 
+  // WP-05: friendlier error when a flag is placed before the command.
+  // The legacy "Unknown command: --json" was misleading because `--json`
+  // is documented as a per-command flag. Surface the convention
+  // explicitly so an agent reading the error knows where to put it.
+  if (argv[0]!.startsWith("--")) {
+    process.stderr.write(
+      `Unknown command: ${argv[0]}. Flags must follow the command name. Example: \`localpulse publish event.json poster.jpg --json\`. Run \`localpulse --help\` for usage.\n`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+
   const [command, ...rest] = argv;
   const parsed = parseArgv(rest);
   // Propagate the `--json` flag to module-level helpers that run before

@@ -29,10 +29,16 @@ const VALID_EVENT_PAYLOAD = {
   venue_city: "Amsterdam",
   event_type: "concert",
   tags: ["dabke", "techno", "energetic"],
-  description: "The dabketechno phenomenon returns.",
-  description_paragraphs: ["Body para one.", "Body para two."],
+  // WP-05: ≥60 chars, ≥10 words, no title echo.
+  description:
+    "The Syrian dabke phenomenon returns to Amsterdam with a live band and a new programme of Damascus-via-diaspora dance music.",
+  // WP-05: each paragraph 4–5 sentences, ≥2 paragraphs total.
+  description_paragraphs: [
+    "Souleyman first toured Western audiences after a compilation lifted his cassette catalogue out of Hasakah weddings. The set leans into the keyboard-and-saz duo format that drove his early international releases. Expect mejwiz lines doubled by trance synths, dabke breakdowns, and the kind of percussive lock that asks the room to keep up. The pacing is built for sweat, not contemplation.",
+    "The new live band carries an Amsterdam string quartet adapting the call-and-response sections, plus two longtime collaborators on percussion. Set times run roughly seventy minutes with a short interlude. Doors are at the front of the Melkweg Max room, with the bar staying open through the set. Bring earplugs and a willingness to move.",
+  ],
   performers: ["Omar Souleyman"],
-  lineup_text: "Featuring Omar Souleyman.",
+  lineup_text: "Omar Souleyman with full live band, plus a local opener confirmed closer to the date.",
   ticketing_url: "https://example.com/tickets",
   pricing: { free: false, amount: 18, currency: "EUR" },
   entities: [
@@ -106,14 +112,16 @@ describe("localpulse", () => {
   // publish command
   // ---------------------------------------------------------------------------
 
-  it("shows publish help with --dry-run, --reuse-poster, and no dismiss flags", () => {
+  it("shows publish help with --dry-run, --json, and no dismiss / reuse flags (WP-05)", () => {
     const { exitCode, stdout } = runCli("publish", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("event.json");
     expect(stdout).toContain("poster.jpg");
     expect(stdout).toContain("event_datetime_ranges");
     expect(stdout).toContain("--dry-run");
-    expect(stdout).toContain("--reuse-poster");
+    expect(stdout).not.toContain("--reuse-poster");
+    expect(stdout).not.toContain("--dismiss-");
+    expect(stdout).not.toContain("--force");
     expect(stdout).toContain("--json");
     expect(stdout).toContain("Examples:");
     expect(stdout).not.toContain("--dismiss-embeds-warning");
@@ -420,15 +428,14 @@ describe("localpulse", () => {
     expect(stdout).toContain("Examples:");
   });
 
-  it("shows drafts create help with --dry-run and --reuse-poster only (no event-audit dismiss flags)", () => {
+  it("shows drafts create help with --dry-run and --json only (no override flags, WP-05)", () => {
     const { exitCode, stdout } = runCli("drafts", "create", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("--dry-run");
-    expect(stdout).toContain("--reuse-poster");
+    expect(stdout).not.toContain("--reuse-poster");
     expect(stdout).toContain("--json");
     expect(stdout).toContain("Examples:");
-    // The legacy event-audit dismiss flags must not appear on
-    // `drafts create --help`.
+    // No override flags survive on `drafts create --help`.
     expect(stdout).not.toContain("--dismiss-embeds-warning");
     expect(stdout).not.toContain("--dismiss-entities-warning");
   });
@@ -606,10 +613,13 @@ describe("localpulse", () => {
       "test-fixtures/posters/tiny-grayscale.jpg",
       "--json",
     );
-    // drafts lint exits 0 even with findings (it's a report, not a gate).
-    expect(exitCode).toBe(0);
+    // WP-05: `drafts lint` exits non-zero when findings exist (linter
+    // convention, like eslint / prettier / mypy). Agents dispatch on the
+    // exit code without parsing the JSON body.
+    expect(exitCode).toBe(1);
     const env = JSON.parse(stdout);
-    expect(env.code).toBe("lint_findings");
+    expect(env.status).toBe("failure");
+    expect(env.code).toBe("audit_blocking");
     const vectors = (env.poster_findings as Array<{ vector: string }>).map(
       (f) => f.vector,
     );
@@ -617,18 +627,20 @@ describe("localpulse", () => {
     expect(vectors).toContain("file_size_floor");
   });
 
-  it("--reuse-poster requires a 20+ char reason", async () => {
+  // WP-05: `--reuse-poster` was removed. The flag is now in
+  // `REMOVED_FLAGS` and a hard error explains there is no waiver.
+  it("--reuse-poster is rejected as a removed flag (WP-05)", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
     const { exitCode, stderr } = runCli(
       "publish",
       eventFile,
       "test-fixtures/posters/good-poster.jpg",
-      "--reuse-poster=short",
+      "--reuse-poster=this is a perfectly long reason",
       "--dry-run",
     );
     expect(exitCode).toBe(1);
     expect(stderr).toContain("--reuse-poster");
-    expect(stderr).toContain("at least 20");
+    expect(stderr).toContain("has been removed");
   });
 
   // ---------------------------------------------------------------------------
@@ -643,10 +655,11 @@ describe("localpulse", () => {
     expect(stdout).toContain("Audit: clean");
   });
 
-  it("drafts lint on a minimal payload surfaces audit findings", async () => {
+  it("drafts lint on a minimal payload surfaces audit findings and exits 1", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
     const { exitCode, stdout } = runCli("drafts", "lint", eventFile);
-    expect(exitCode).toBe(0);
+    // WP-05: lint exits 1 when findings exist.
+    expect(exitCode).toBe(1);
     expect(stdout).toContain("Audit:");
   });
 
@@ -732,6 +745,37 @@ describe("localpulse", () => {
     const { exitCode, stderr } = runCli("search");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("Search query is required");
+  });
+
+  // WP-05: per-command unknown-flag rejection. Without this, a typo
+  // (`localpulse search foo --bogus`) silently no-ops instead of
+  // surfacing the mistake.
+  it("rejects unknown flags on `search` with the accepted-list", () => {
+    const { exitCode, stderr } = runCli("search", "foo", "--bogus");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("Unknown flag");
+    expect(stderr).toContain("--bogus");
+    expect(stderr).toContain("Accepted flags");
+  });
+
+  it("rejects unknown flags on `publish`", () => {
+    const { exitCode, stderr } = runCli(
+      "publish",
+      "test-fixtures/event.json",
+      "test-fixtures/posters/good-poster.jpg",
+      "--publishable=true",
+      "--dry-run",
+    );
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("Unknown flag");
+    expect(stderr).toContain("--publishable");
+  });
+
+  it("rejects flags placed before the command with a helpful pointer", () => {
+    const { exitCode, stderr } = runCli("--json", "search", "foo");
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain("Unknown command: --json");
+    expect(stderr).toContain("Flags must follow the command name");
   });
 
   // ---------------------------------------------------------------------------

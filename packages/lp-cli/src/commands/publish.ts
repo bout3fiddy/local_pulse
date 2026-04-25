@@ -1,6 +1,6 @@
 import { stdout } from "node:process";
 
-import { hasOption, type ResolvedEnv, type parseArgv } from "../lib/runtime";
+import { hasOption, validateFlags, type ResolvedEnv, type parseArgv } from "../lib/runtime";
 import { publishDraft, toFrontendBaseUrl } from "../lib/wire";
 import { emitProgress, type SuccessEnvelope } from "../lib/emit";
 import { buildSummaryCard, formatSummaryCard, type PosterAuditReason } from "../lib/audit";
@@ -35,6 +35,7 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
     stdout.write(publishHelp());
     return;
   }
+  validateFlags(parsed, "publish", "publish");
 
   const result = await runCreateAndUpload(parsed, env, {
     commandName: "publish",

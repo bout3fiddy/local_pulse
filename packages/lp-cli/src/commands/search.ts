@@ -6,6 +6,7 @@ import {
   hasOption,
   readNumberOption,
   readStringOption,
+  validateFlags,
   type ResolvedEnv,
   type parseArgv,
 } from "../lib/runtime";
@@ -18,6 +19,7 @@ export async function runSearch(parsed: ReturnType<typeof parseArgv>, env: Resol
     stdout.write(searchHelp());
     return;
   }
+  validateFlags(parsed, "search", "search");
 
   const query = parsed.positionals.join(" ").trim();
   if (!query) {

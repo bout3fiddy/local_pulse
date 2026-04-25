@@ -10,12 +10,14 @@ export const AUDIT_CHECKS: AuditCheck[] = [
   {
     section: "Discovery",
     required: "`venue_city`, `event_type`, `tags`",
-    checks: "All recommended for routing and discoverability.",
+    checks:
+      "`venue_city` and `event_type` route the event. `tags` need at least 3 entries with at least one tag that is neither `venue_city` nor `event_type` after normalization (an `[\"amsterdam\", \"concert\"]` shape on a concert in Amsterdam fails because it adds nothing beyond what the event already declares).",
   },
   {
     section: "Content",
-    required: "`description` or `description_paragraphs`",
-    checks: "At least one body text source for the event page.",
+    required: "`description` AND `description_paragraphs[]` (both required)",
+    checks:
+      "`description` must be ≥60 chars and ≥10 words and must not echo `title` or a single performer name. `description_paragraphs` needs at least 2 paragraphs, each 4–5 sentences. Both fields are independently required for every publishable event — there is no fallback.",
   },
   {
     section: "Pricing",
@@ -25,15 +27,15 @@ export const AUDIT_CHECKS: AuditCheck[] = [
   },
   {
     section: "Lineup",
-    required: "`performers` or `entities` (music events only)",
+    required: "`performers` or `entities`; lineup_text is checked for placeholders + template echoes",
     checks:
-      "Music events need at least one performer or entity. Non-music events (markets, poetry, workshops) are the default — omit `is_music_event` (or set it to `false`) and the lineup checks are skipped. Entities are audited for `description`, `event_role`, and `links`.",
+      "Music events need at least one performer or entity. When `performers[]` is populated, at least one participant must also appear in `entities[]` (regardless of `is_music_event`) so the People & Places surface isn't empty. lineup_text is rejected when it equals a banned placeholder (TBA, TBC, TBD, \"Coming soon\", \"Lineup TBA\", …), when it echoes the title (≥90% token overlap), or when it matches a template-echo shape (\"Event at <venue>\", \"<performer>.\", \"<title> at <venue>\"). Entities are audited for description, event_role, and links.",
   },
   {
     section: "Music-only checks",
     required: "`is_music_event: true` is opt-in and engages the music gates",
     checks:
-      "Defaults to `false`. Set `is_music_event: true` to engage: missing embeds, missing performers/entities, headliner-without-entity, performers-without-entities, and music-link coverage. There is no per-invocation override flag — declare the classification on the draft so a reviewer sees it. Every other check (core fields, paragraph shape, pricing, URL shape) stays active regardless.",
+      "Defaults to `false`. Set `is_music_event: true` to engage: missing embeds, missing performers/entities, headliner-without-entity, and music-link coverage. There is no per-invocation override flag — declare the classification on the draft so a reviewer sees it. WP-05 also enforces evidence consistency: `is_music_event: false` paired with a music-platform URL in `entities[].links[]`, `description`, `description_paragraphs[]`, or `lineup_text` blocks publish (top-level `embed_urls[]` is covered by the contradiction layer). Either set `is_music_event: true` and satisfy the music checks, or remove the music-platform evidence.",
   },
   {
     section: "Embed URL shape",
@@ -52,7 +54,7 @@ export const AUDIT_CHECKS: AuditCheck[] = [
     required:
       "no field-combination contradictions across status flags, temporal ranges, pricing, music gating, entities/performers, title/venue, and description/lineup",
     checks:
-      "Schema layer hard-rejects `is_cancelled && is_sold_out`, `is_cancelled && is_postponed`, and `pricing.free === true && amount > 0`. Audit layer flags overlapping datetime ranges, weekly recurring series mis-submitted as one event, free events carrying `ticketing_url`, non-music events with embeds, music events with no signal at all, entities/performers fully disjoint by name, duplicate entities and performers, entity name equal to venue name, title equal to or prefixing venue name, description containing venue name verbatim, descriptions shorter than 20 chars, description duplicating paragraph[0], lineup_text equal to title, and lineup_text carrying logistics tokens or ISO timestamps. See the `## integrity` charter section for the full rule list.",
+      "Schema layer hard-rejects `is_cancelled && is_sold_out`, `is_cancelled && is_postponed`, and `pricing.free === true && amount > 0`. Audit layer flags overlapping datetime ranges, weekly recurring series mis-submitted as one event, free events carrying `ticketing_url`, non-music events with embeds, music events with no signal at all, entities/performers fully disjoint by name, duplicate entities and performers, entity name equal to venue name, title equal to or prefixing venue name, description containing venue name verbatim, description duplicating paragraph[0], lineup_text equal to title, and lineup_text carrying logistics tokens or ISO timestamps. The substantiveness floor on `description` length lives in the `Content` row above. See the `## integrity` charter section for the full rule list.",
   },
   {
     section: "Translation",
@@ -63,7 +65,7 @@ export const AUDIT_CHECKS: AuditCheck[] = [
 ];
 
 export const AUDIT_DESCRIPTION =
-  "Before uploading, the CLI runs a quality audit. For `publish`, audit failures block (exit code 1) unless `--force` is used. For `drafts create`, findings print as warnings but never block. Each finding includes the field path, what's missing, and a concrete action to fix it.";
+  "Before uploading, the CLI runs a quality audit. For `publish`, audit failures block (exit code 1) — there is no per-invocation override flag (no `--force`, no `--dismiss-*`, no `--reuse-poster`). For `drafts create`, findings print as warnings but never block. For `drafts lint`, findings exit non-zero so agents can dispatch on the exit code (linter convention). Each finding includes the field path, what's missing, and a concrete action to fix it.";
 
 export const AUDIT_EXAMPLE = `  venue_city
     No venue city provided.

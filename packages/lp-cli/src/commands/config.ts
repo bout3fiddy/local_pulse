@@ -7,6 +7,7 @@ import {
   loadConfig,
   resolveEnvContext,
   saveConfig,
+  validateFlags,
   type parseArgv,
 } from "../lib/runtime";
 import type { SuccessEnvelope } from "../lib/emit";
@@ -20,6 +21,17 @@ export async function runConfig(parsed: ReturnType<typeof parseArgv>): Promise<v
 
   const subcommand = parsed.positionals[0];
   const jsonOutput = hasOption(parsed, "json");
+
+  // Validate flags per subcommand. The subcommand `config set …` and
+  // `config reset` both use the same parent whitelist (`config`) — no
+  // distinct flags. The bare `localpulse config` listing also uses
+  // `config`.
+  const configKey = subcommand === "set"
+    ? "config/set"
+    : subcommand === "reset"
+      ? "config/reset"
+      : "config";
+  validateFlags(parsed, configKey, subcommand ? `config ${subcommand}` : "config");
 
   if (!subcommand) {
     const config = await loadConfig();

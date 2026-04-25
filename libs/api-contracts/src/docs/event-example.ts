@@ -58,10 +58,10 @@ export function buildEventExample(now: Date = new Date()) {
     event_type: "concert",
     event_datetime_ranges: [buildEventDatetimeRange(now)],
     description:
-      "Sona Jobarteh plays Utrecht's *Grote zaal*, drawing on *Fasiya* (2011) and her touring band.",
+      "Sona Jobarteh brings her band and her debut record into Utrecht's main hall for an attentive sit-down evening.",
     description_paragraphs: [
-      "She is the first woman to work professionally in the griot kora tradition, and the evening leans on the Mandinka song forms that shape her writing.",
-      "Acoustic kora and vocals are foregrounded against a small rhythm section, with material drawn mostly from her debut record.",
+      "She is the first woman to work professionally in the griot kora tradition, a lineage that includes her grandfather Amadu Bansang Jobarteh. The evening leans on Mandinka song forms that shape her writing. Set lists pull from Fasiya alongside unreleased material she has been touring through the year. The arrangements stay close to a kora-and-voice core, with percussion and bass tucked in support rather than upfront.",
+      "Acoustic kora and vocals lead the arrangement against a small rhythm section. The room is programmed for attentive listening, not a club crowd. Material from the studio catalogue meets newer pieces written specifically for live presentation. Tivoli's Grote zaal fills early on weeknights, so plan for the queue.",
     ],
     performers: ["Sona Jobarteh"],
     lineup_text: "Solo headline set, ~90 minutes, no opener.",

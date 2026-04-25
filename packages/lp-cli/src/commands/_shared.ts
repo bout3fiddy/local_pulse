@@ -3,7 +3,6 @@ import { stdout } from "node:process";
 import { EXIT } from "../docs/flags";
 import {
   hasOption,
-  readStringOption,
   type ResolvedEnv,
   type parseArgv,
 } from "../lib/runtime";
@@ -60,51 +59,6 @@ export function buildAuditSummary(args: {
     pass: args.findings.length === 0,
     findings: args.findings,
   };
-}
-
-const REUSE_POSTER_REASON_MIN_LENGTH = 20;
-
-function readReusePosterReason(
-  parsed: ReturnType<typeof parseArgv>,
-): string | undefined {
-  const reason = readStringOption(parsed, "reuse-poster");
-  if (reason === undefined) return undefined;
-  const trimmed = reason.trim();
-  if (trimmed.length < REUSE_POSTER_REASON_MIN_LENGTH) {
-    throw new Error(
-      `--reuse-poster requires a reason of at least ${REUSE_POSTER_REASON_MIN_LENGTH} characters. Got: "${reason}".`,
-    );
-  }
-  return trimmed;
-}
-
-/** Reject flags that were removed in past releases with a message that
- * names the replacement. Without these, an agent on stale help text
- * silently falls through to a working invocation. */
-const REMOVED_FLAGS: ReadonlyArray<{ name: string; message: string }> = [
-  {
-    name: "force",
-    message:
-      "`--force` has been removed. There is no audit bypass: fix the finding in the event JSON, or for music-specific gates on non-music events declare `is_music_event: false`.",
-  },
-  {
-    name: "dismiss-embeds-warning",
-    message:
-      "--dismiss-embeds-warning has been removed. There is no per-invocation override for music-specific audits. For non-music events, declare `is_music_event: false` in the event JSON; for music events, fix the finding (add a canonical embed or a performer/entity).",
-  },
-  {
-    name: "dismiss-entities-warning",
-    message:
-      "--dismiss-entities-warning has been removed. There is no per-invocation override for music-specific audits. For non-music events, declare `is_music_event: false` in the event JSON; for music events, fix the finding (add a canonical embed or a performer/entity).",
-  },
-];
-
-function rejectRemovedFlags(parsed: ReturnType<typeof parseArgv>): void {
-  for (const { name, message } of REMOVED_FLAGS) {
-    if (hasOption(parsed, name)) {
-      throw new Error(message);
-    }
-  }
 }
 
 function reportFindings(
@@ -168,33 +122,17 @@ function formatPosterFindings(findings: readonly PosterAuditFinding[]): string {
  * blocks (returns "block"); `drafts create` warns to stderr and stays
  * on the happy path.
  *
- * The dominant `next_action.reason` is picked by `auditPosterContent`
- * so every blocking finding still appears in `findings[]`, and the
- * top-level `next_action` carries the most actionable remediation.
+ * WP-05 removed the `--reuse-poster=<reason>` waiver, so every poster
+ * finding (including session reuse) is treated uniformly: block on
+ * `publish`, warn on `drafts create`. There is no per-invocation
+ * dismissal channel.
  */
 function reportPosterAudit(
   audit: PosterAuditResult,
-  reusePosterReason: string | undefined,
   opts: { jsonOutput: boolean; blocks: boolean },
-): { outcome: "continue" | "block"; dismissed: PosterAuditFinding[] } {
-  // When the caller passes `--reuse-poster=<reason>`, the session-reuse
-  // finding becomes a recorded dismissal rather than a block.
-  const dismissed: PosterAuditFinding[] = [];
-  const blocking: PosterAuditFinding[] = [];
-  for (const f of audit.findings) {
-    if (f.reason === "session_reuse" && reusePosterReason) {
-      dismissed.push(f);
-      continue;
-    }
-    blocking.push(f);
-  }
-  if (dismissed.length > 0 && !opts.jsonOutput) {
-    const lines = dismissed
-      .map((d) => `  [dismissed:reuse_poster] ${d.file}: ${d.message} — reason: ${reusePosterReason}`)
-      .join("\n");
-    process.stderr.write(`Poster reuse dismissed:\n${lines}\n`);
-  }
-  if (blocking.length === 0) return { outcome: "continue", dismissed };
+): "continue" | "block" {
+  const blocking = audit.findings;
+  if (blocking.length === 0) return "continue";
   if (!opts.blocks) {
     // Non-blocking warn (drafts create) — surface findings on stderr so
     // an agent or human iterating sees the same text the publish path
@@ -204,7 +142,7 @@ function reportPosterAudit(
       process.stderr.write("Poster content warnings (non-blocking):\n");
       process.stderr.write(formatPosterFindings(blocking));
     }
-    return { outcome: "continue", dismissed };
+    return "continue";
   }
   // Blocking path: publish gets the v2 failure envelope.
   const dominantReason = audit.dominantReason ?? "too_small";
@@ -229,7 +167,7 @@ function reportPosterAudit(
     jsonOutput: opts.jsonOutput,
     humanText: `Poster rejected (${blocking.length} finding${blocking.length === 1 ? "" : "s"}):\n${formatPosterFindings(blocking)}`,
   });
-  return { outcome: "block", dismissed };
+  return "block";
 }
 
 export async function runCreateAndUpload(
@@ -252,9 +190,6 @@ export async function runCreateAndUpload(
 
   const jsonOutput = hasOption(parsed, "json");
   const dryRun = hasOption(parsed, "dry-run");
-
-  rejectRemovedFlags(parsed);
-  const reusePosterReason = readReusePosterReason(parsed);
 
   // Schema validation
   const rawPayload = await readEventDraftDataFile(eventJsonPath);
@@ -283,15 +218,12 @@ export async function runCreateAndUpload(
   // recent-hash log; failure to read it falls through to "no recent
   // hashes" so the publish path never wedges on log IO.
   const recentHashes = await readRecentPosterHashes();
-  const posterAudit = await auditPosterContent(resolved, {
-    recentHashes,
-    reusePosterReason,
-  });
-  const posterReport = reportPosterAudit(posterAudit, reusePosterReason, {
+  const posterAudit = await auditPosterContent(resolved, { recentHashes });
+  const posterOutcome = reportPosterAudit(posterAudit, {
     jsonOutput,
     blocks: opts.auditBlocks,
   });
-  if (posterReport.outcome === "block") {
+  if (posterOutcome === "block") {
     return null;
   }
 
@@ -300,6 +232,7 @@ export async function runCreateAndUpload(
     if (reportFindings(dryRunAudit.findings, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
       return null;
     }
+    const auditSummary = buildAuditSummary({ findings: dryRunAudit.findings });
     const summary = {
       status: "success" as const,
       code: "dry_run_valid" as const,
@@ -311,7 +244,8 @@ export async function runCreateAndUpload(
       title: eventData.title,
       venue: eventData.venue_name,
       api_url: env.api_url,
-      audit: buildAuditSummary({ findings: dryRunAudit.findings }),
+      audit: auditSummary,
+      publishable: auditSummary.pass,
     };
     if (jsonOutput) {
       stdout.write(`${JSON.stringify(summary)}\n`);

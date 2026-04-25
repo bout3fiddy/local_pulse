@@ -13,10 +13,16 @@ const FULL_PAYLOAD: EventDraftData = {
   venue_city: "Amsterdam",
   event_type: "concert",
   tags: ["dabke", "techno", "energetic"],
-  description: "The dabketechno phenomenon returns.",
-  description_paragraphs: ["Body para one.", "Body para two."],
+  // ≥60 chars, ≥10 words, no title echo. Hooks the feed card.
+  description:
+    "The Syrian dabke phenomenon returns to Amsterdam with a live band and a new programme of Damascus-via-diaspora dance music.",
+  // Two paragraphs, each 4–5 sentences. Body copy with concrete content.
+  description_paragraphs: [
+    "Souleyman first toured Western audiences after a compilation lifted his cassette catalogue out of Hasakah weddings. The set leans into the keyboard-and-saz duo format that drove his early international releases. Expect mejwiz lines doubled by trance synths, dabke breakdowns, and the kind of percussive lock that asks the room to keep up. The pacing is built for sweat, not contemplation.",
+    "The new live band carries an Amsterdam string quartet adapting the call-and-response sections, plus two longtime collaborators on percussion. Set times run roughly seventy minutes with a short interlude. Doors are at the front of the Melkweg Max room, with the bar staying open through the set. Bring earplugs and a willingness to move.",
+  ],
   performers: ["Omar Souleyman"],
-  lineup_text: "Featuring Omar Souleyman.",
+  lineup_text: "Omar Souleyman with full live band, plus a local opener confirmed closer to the date.",
   ticketing_url: "https://example.com/tickets",
   pricing: { free: false, amount: 18, currency: "EUR" },
   embed_urls: [
@@ -134,20 +140,39 @@ describe("auditEventDraftData", () => {
     expect(result.findings.some((f) => f.field === "description")).toBe(true);
   });
 
-  it("passes when description is present but paragraphs are empty", () => {
+  // WP-05: `description` AND `description_paragraphs[]` are both required
+  // for every publishable event. Empty paragraphs trip
+  // `auditContent` on `description_paragraphs`; missing `description`
+  // trips `auditContent` on `description`.
+  it("blocks when description is present but description_paragraphs is empty", () => {
     const result = auditEventDraftData(payloadWith({
-      description: "A short description.",
+      description:
+        "A genuinely substantive hook that hits the WP-05 length floor for description copy on the event page.",
       description_paragraphs: [],
     }));
-    expect(result.findings.some((f) => f.field === "description")).toBe(false);
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs" &&
+          /No `description_paragraphs/.test(f.message),
+      ),
+    ).toBe(true);
   });
 
-  it("passes when description_paragraphs are present but description is null", () => {
+  it("blocks when description_paragraphs is present but description is null", () => {
     const result = auditEventDraftData(payloadWith({
       description: null,
-      description_paragraphs: ["Some content."],
+      description_paragraphs: [
+        "Body paragraph one with enough sentences to clear the floor. Second sentence carries the angle. Third sentence builds the room scene. Fourth sentence closes with concrete logistics.",
+        "Second paragraph adds a separate angle to the body copy. Another sentence tracks the support act. A third sentence sketches the room's energy. A fourth closes the body.",
+      ],
     }));
-    expect(result.findings.some((f) => f.field === "description")).toBe(false);
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description" && /No `description` hook/.test(f.message),
+      ),
+    ).toBe(true);
   });
 
   // Pricing
@@ -304,32 +329,50 @@ describe("auditEventDraftData", () => {
   });
 
   // Paragraph shape
-  it("flags paragraphs with more than 3 sentences", () => {
+  // WP-05: paragraph contract is now the band 4 ≤ sentences ≤ 5.
+  it("flags paragraphs with more than 5 sentences", () => {
     const longParagraph =
-      "One. Two. Three. Four sentences in a wall of text.";
+      "One. Two. Three. Four sentences. Five sentences. Six sentences in a wall of text.";
     const result = auditEventDraftData(payloadWith({
-      description_paragraphs: [longParagraph],
+      description_paragraphs: [longParagraph, longParagraph],
     }));
     expect(
       result.findings.some(
         (f) =>
           f.field === "description_paragraphs[0]" &&
-          /sentences \(max 3\)/.test(f.message),
+          /sentences \(max 5\)/.test(f.message),
       ),
     ).toBe(true);
   });
 
-  it("does not flag paragraphs at or below 3 sentences", () => {
+  it("flags paragraphs with fewer than 4 sentences", () => {
     const result = auditEventDraftData(payloadWith({
       description_paragraphs: [
         "One idea here. Another sentence. A closing thought.",
+        "Body para two. Another sentence. A closing thought. Final sentence.",
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /sentence(s)? \(min 4\)/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag paragraphs in the 4–5 sentence band", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "One. Two. Three. Four.",
+        "Five. Six. Seven. Eight. Nine.",
       ],
     }));
     expect(
       result.findings.filter(
         (f) =>
           f.field === "description_paragraphs[0]" &&
-          /sentences \(max 3\)/.test(f.message),
+          /sentence/.test(f.message),
       ),
     ).toHaveLength(0);
   });
@@ -368,21 +411,23 @@ describe("auditEventDraftData", () => {
     ).toBe(false);
   });
 
-  it("flags paragraphs exceeding the character cap", () => {
-    const dense = "A".repeat(250);
+  // WP-05: per-paragraph character/word caps were removed (per user
+  // decision: only the sentence band 4–5 governs paragraph length).
+  it("does not flag long paragraphs as long as they stay in the 4–5 sentence band", () => {
+    const dense = "Sentence one with plenty of words to push the character count up. ".repeat(4);
     const result = auditEventDraftData(payloadWith({
-      description_paragraphs: [dense],
+      description_paragraphs: [`${dense}Sentence five wraps the paragraph.`, "Para two. Two. Three. Four."],
     }));
     expect(
-      result.findings.some(
+      result.findings.filter(
         (f) =>
           f.field === "description_paragraphs[0]" &&
-          /characters \(max 200\)/.test(f.message),
+          /(characters|words) \(max/.test(f.message),
       ),
-    ).toBe(true);
+    ).toHaveLength(0);
   });
 
-  it("does not flag paragraphs under the character cap", () => {
+  it("does not flag paragraphs under the (now-removed) character cap", () => {
     const result = auditEventDraftData(payloadWith({
       description_paragraphs: ["Short body paragraph. Another sentence."],
     }));
@@ -517,31 +562,35 @@ describe("auditEventDraftData", () => {
     ).toBe(false);
   });
 
-  it("flags paragraphs with more than 60 words", () => {
-    const wordy = `${"word ".repeat(70)}. Short close.`;
+  // WP-05: word cap was removed. The sentence band (4–5) governs length;
+  // a 70-word paragraph that lands inside the band is fine.
+  it("does not flag word-count alone (cap removed in WP-05)", () => {
+    const wordy =
+      "Sentence one with extra detail and a long preamble. Sentence two carries another concrete fact. Sentence three sketches the room. Sentence four closes the paragraph and makes sure the count clears the band floor.";
     const result = auditEventDraftData(payloadWith({
-      description_paragraphs: [wordy],
+      description_paragraphs: [wordy, "Para two. Two. Three. Four."],
     }));
     expect(
       result.findings.some(
         (f) =>
           f.field === "description_paragraphs[0]" &&
-          /words \(max 60\)/.test(f.message),
+          /words \(max/.test(f.message),
       ),
-    ).toBe(true);
+    ).toBe(false);
   });
 
-  it("does not flag paragraph shape on a clean paragraph", () => {
+  it("does not flag paragraph shape on an in-band paragraph", () => {
     const result = auditEventDraftData(payloadWith({
       description_paragraphs: [
-        "The duo performs at the venue. Short, focused songs with harmonies.",
+        "The duo performs at the venue. Short, focused songs with harmonies. They've been touring this set since the fall. Tonight wraps the European leg.",
+        "Doors open at twenty hundred. The bar stays open until midnight. Set times are announced on the venue website. Bring a coat for the queue.",
       ],
     }));
     expect(
       result.findings.filter(
         (f) =>
           f.field === "description_paragraphs[0]" &&
-          /sentences \(max 3\)|words \(max 60\)/.test(f.message),
+          /sentence/.test(f.message),
       ),
     ).toHaveLength(0);
   });
@@ -817,39 +866,52 @@ describe("auditEventDraftData", () => {
     ).toHaveLength(0);
   });
 
-  // Thin paragraphs
-  it("warns when description is set and paragraphs has only one entry", () => {
+  // WP-05: `auditDescriptionParagraphsRequired` requires ≥2 paragraphs
+  // for every event, regardless of `is_music_event` or whether the
+  // description hook is set. Replaces the older `auditThinParagraphs`.
+  it("blocks when description_paragraphs has only one entry", () => {
     const result = auditEventDraftData(payloadWith({
-      description: "Syrian dabke returns to Melkweg.",
-      description_paragraphs: ["A single body paragraph."],
+      description: "Syrian dabke returns to Melkweg with a full live band.",
+      description_paragraphs: [
+        "A single body paragraph. Another sentence to clear the band. Third sentence builds context. Fourth closes the paragraph.",
+      ],
     }));
     expect(
       result.findings.some(
-        (f) => f.field === "description_paragraphs" && /too thin/.test(f.message),
+        (f) =>
+          f.field === "description_paragraphs" &&
+          /Only 1 paragraph \(min 2\)/.test(f.message),
       ),
     ).toBe(true);
   });
 
-  it("does not warn on thin paragraphs when description is absent", () => {
+  it("blocks when paragraphs list is empty even with strong description", () => {
     const result = auditEventDraftData(payloadWith({
-      description: null,
-      description_paragraphs: ["Just one paragraph is fine when there's no hook."],
-    }));
-    expect(
-      result.findings.some(
-        (f) => f.field === "description_paragraphs" && /too thin/.test(f.message),
-      ),
-    ).toBe(false);
-  });
-
-  it("does not warn on thin paragraphs when paragraphs list is empty", () => {
-    const result = auditEventDraftData(payloadWith({
-      description: "Syrian dabke returns to Melkweg.",
+      description:
+        "Syrian dabke returns to Melkweg, with a live band and a new programme of dance music drawn from the Damascus tradition.",
       description_paragraphs: [],
     }));
     expect(
       result.findings.some(
-        (f) => f.field === "description_paragraphs" && /too thin/.test(f.message),
+        (f) =>
+          f.field === "description_paragraphs" &&
+          /No `description_paragraphs/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not block paragraph count when at least 2 paragraphs exist", () => {
+    const result = auditEventDraftData(payloadWith({
+      description_paragraphs: [
+        "Para one. Two. Three. Four sentences.",
+        "Para two. Two. Three. Four sentences.",
+      ],
+    }));
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs" &&
+          /Only \d+ paragraph/.test(f.message),
       ),
     ).toBe(false);
   });
@@ -1764,12 +1826,16 @@ describe("contradiction detection", () => {
     ).toBe(true);
   });
 
-  // R-DESC-02
-  it("flags description shorter than 20 characters (R-DESC-02)", () => {
+  // WP-05 replaces the old 20-char floor (R-DESC-02) with a 60-char /
+  // 10-word substantiveness floor enforced by `auditDescriptionSubstance`.
+  it("flags description shorter than the WP-05 char floor (60)", () => {
     const result = auditEventDraftData(payloadWith({ description: "Too short." }));
     expect(
       result.findings.some(
-        (f) => f.field === "description" && /too short/i.test(f.message),
+        (f) =>
+          f.field === "description" &&
+          /character/i.test(f.message) &&
+          /min 60/i.test(f.message),
       ),
     ).toBe(true);
   });
@@ -1834,5 +1900,322 @@ describe("contradiction detection", () => {
     const result = auditEventDraftData(FULL_PAYLOAD);
     expect(result.pass).toBe(true);
     expect(result.findings).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// WP-05 reward-hack-proof audit regressions.
+//
+// Each test below maps 1:1 to a concrete offender from the 167-event Haiku
+// ingest that exposed every "any non-empty string passes" presence check.
+// Re-running the ingest under the new audit must block every event below.
+// ---------------------------------------------------------------------------
+
+describe("WP-05: auditDescriptionSubstance", () => {
+  it("blocks `description: \"Erykah Badu.\"` (too short, too few words)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        title: "Erykah Badu",
+        performers: ["Erykah Badu"],
+        description: "Erykah Badu.",
+      }),
+    );
+    const descFindings = result.findings.filter((f) => f.field === "description");
+    expect(descFindings.some((f) => /min 60/.test(f.message))).toBe(true);
+    expect(descFindings.some((f) => /min 10/.test(f.message))).toBe(true);
+  });
+
+  it("blocks single-performer-name description even when length passes", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        performers: ["The Comet Is Coming"],
+        // 60+ chars, 10+ words, but matches just the performer name lowercased
+        description: "the comet is coming",
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "description" && /just the performer name/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("blocks `description` that echoes the title (`Lunch at Café Gilde at OT301.`)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        title: "Lunch at Café Gilde",
+        performers: [],
+        // Short and overlaps title heavily
+        description: "Lunch at Café Gilde at OT301.",
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "description" && /echoes the title/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("WP-05: auditDescriptionParagraphsRequired + auditContent", () => {
+  it("blocks when description is missing even with strong paragraphs", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        description: null,
+        description_paragraphs: [
+          "Para one. Two sentences. Three sentences. Four sentences.",
+          "Para two. Two sentences. Three sentences. Four sentences.",
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "description" && /No `description` hook/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("blocks when paragraphs is missing even with strong description", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        description:
+          "A genuinely substantive hook that hits the WP-05 length floor for description copy on the event page.",
+        description_paragraphs: [],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs" &&
+          /No `description_paragraphs/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("blocks when only one paragraph exists (min 2)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        description_paragraphs: [
+          "Single para. Two. Three. Four sentences.",
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs" &&
+          /Only 1 paragraph \(min 2\)/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("WP-05: auditLineupPlaceholders", () => {
+  it.each([
+    ["TBA"],
+    ["tba"],
+    ["TBC"],
+    ["TBD"],
+    ["To be announced"],
+    ["Coming soon"],
+    ["Lineup TBA"],
+    ["Artists TBA"],
+  ])("blocks `lineup_text: \"%s\"`", (placeholder) => {
+    const result = auditEventDraftData(payloadWith({ lineup_text: placeholder }));
+    expect(
+      result.findings.some(
+        (f) => f.field === "lineup_text" && /placeholder/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("blocks `description` that is just `TBA`", () => {
+    const result = auditEventDraftData(
+      payloadWith({ description: "TBA" }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "description" && /placeholder/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("blocks paragraph that is just `Coming soon`", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        description_paragraphs: [
+          "Real opening paragraph. Two. Three. Four sentences.",
+          "Coming soon",
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[1]" &&
+          /placeholder/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("WP-05: auditLineupTemplateEcho", () => {
+  it("blocks `lineup_text: \"Event at Melkweg (Max).\"` when venue_name is `Melkweg`", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        venue_name: "Melkweg",
+        lineup_text: "Event at Melkweg (Max).",
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "lineup_text" && /matches the template/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("blocks paragraph that matches `<title> at <venue_name>` template", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        title: "Sona Jobarteh",
+        venue_name: "TivoliVredenburg",
+        description_paragraphs: [
+          "Sona Jobarteh at TivoliVredenburg.",
+          "Real second paragraph. Two. Three. Four sentences.",
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description_paragraphs[0]" &&
+          /matches the template/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("WP-05: auditTagSubstance", () => {
+  it("blocks `tags: [\"amsterdam\", \"concert\"]` when venue_city=Amsterdam, event_type=concert", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        venue_city: "Amsterdam",
+        event_type: "concert",
+        tags: ["amsterdam", "concert"],
+      }),
+    );
+    const tagFindings = result.findings.filter((f) => f.field === "tags");
+    expect(
+      tagFindings.some((f) => /min 3/i.test(f.message)),
+    ).toBe(true);
+    expect(
+      tagFindings.some((f) =>
+        /Every tag is either `venue_city`/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("blocks tags = [city, event_type, redundant-city] (every tag echoes)", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        venue_city: "Amsterdam",
+        event_type: "concert",
+        tags: ["amsterdam", "concert", "amsterdam"],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) => f.field === "tags" && /Every tag is either/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("passes a 4-tag set with at least one non-city/non-type tag", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        venue_city: "Amsterdam",
+        event_type: "concert",
+        tags: ["dabke", "techno", "energetic", "amsterdam"],
+      }),
+    );
+    expect(result.findings.filter((f) => f.field === "tags")).toEqual([]);
+  });
+});
+
+describe("WP-05: auditParticipantEntityCoverage (ungated from is_music_event)", () => {
+  it("blocks even when `is_music_event: false` if performers exist and entities is empty", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        // Music-only checks need to also stand down so they don't add noise.
+        embed_urls: [],
+        performers: ["Speaker A", "Speaker B", "Speaker C"],
+        entities: [],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "entities" &&
+          /performer/.test(f.message) &&
+          /zero entities/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe("WP-05: auditMusicEvidenceConsistency", () => {
+  it("blocks `is_music_event: false` paired with a Spotify link in entity", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        embed_urls: [],
+        performers: [],
+        entities: [
+          {
+            name: "Artist Name",
+            entity_type: "artist",
+            event_role: "headliner",
+            description: "Artist bio.",
+            links: [
+              {
+                type: "spotify",
+                url: "https://open.spotify.com/artist/0wbV1wgB1IpDFvPI8jUyak",
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field.startsWith("entities[") &&
+          f.field.endsWith(".url") &&
+          /music-platform URL/.test(f.message),
+      ),
+    ).toBe(true);
+  });
+
+  it("blocks `is_music_event: false` paired with a Bandcamp URL in description prose", () => {
+    const result = auditEventDraftData(
+      payloadWith({
+        is_music_event: false,
+        embed_urls: [],
+        performers: [],
+        entities: [],
+        // Long enough to clear the substantiveness floor on its own.
+        description:
+          "An evening of folk standards drawn from a longstanding catalogue. See https://artist.bandcamp.com/album/standards for the source.",
+      }),
+    );
+    expect(
+      result.findings.some(
+        (f) =>
+          f.field === "description" &&
+          /music-platform URL/.test(f.message),
+      ),
+    ).toBe(true);
   });
 });

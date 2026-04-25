@@ -7,6 +7,7 @@ import { EXIT } from "../docs/flags";
 import {
   hasOption,
   readStringOption,
+  validateFlags,
   type ResolvedEnv,
   type parseArgv,
 } from "../lib/runtime";
@@ -59,6 +60,7 @@ async function runAuthLogin(parsed: ReturnType<typeof parseArgv>, env: ResolvedE
     stdout.write(authLoginHelp());
     return;
   }
+  validateFlags(parsed, "auth/login", "auth login");
 
   const jsonOutput = hasOption(parsed, "json");
   const apiUrl = readStringOption(parsed, "api-url")?.trim() || env.api_url;
@@ -139,6 +141,7 @@ async function runAuthLoginDevice(apiUrl: string, jsonOutput: boolean): Promise<
 }
 
 async function runAuthLogout(parsed: ReturnType<typeof parseArgv>): Promise<void> {
+  validateFlags(parsed, "auth/logout", "auth logout");
   const jsonOutput = hasOption(parsed, "json");
   const deleted = await deleteCredentials();
   // Explicit logout is the operator's signal to invalidate any in-flight
@@ -161,6 +164,7 @@ async function runAuthLogout(parsed: ReturnType<typeof parseArgv>): Promise<void
 }
 
 async function runAuthStatus(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
+  validateFlags(parsed, "auth/status", "auth status");
   const jsonOutput = hasOption(parsed, "json");
   const token = await resolveToken();
   const apiUrl = env.api_url;

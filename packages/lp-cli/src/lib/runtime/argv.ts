@@ -124,3 +124,40 @@ function appendOption(
   existing.push(value);
   options.set(name, existing);
 }
+
+/**
+ * WP-05: reject any flag that isn't in the per-command whitelist.
+ * Without this, an agent following stale help text or making a typo
+ * (`localpulse search foo --bogus`, `localpulse publish ... --publishable=true`)
+ * silently no-ops the flag and gets unexpected behaviour.
+ *
+ * `accepted` comes from `KNOWN_FLAGS` in `known-flags.ts`. Universal
+ * flags (`help`, `json`) are already merged into each entry there, so
+ * callers don't need to pass them explicitly.
+ *
+ * Throws a single error naming the unknown flag and listing the
+ * accepted set. `index.ts` will format this through the standard error
+ * envelope.
+ */
+export function assertNoUnknownFlags(
+  parsed: ParsedArgv,
+  commandLabel: string,
+  accepted: ReadonlySet<string>,
+): void {
+  const unknown: string[] = [];
+  for (const name of parsed.options.keys()) {
+    if (!accepted.has(name)) {
+      unknown.push(name);
+    }
+  }
+  if (unknown.length === 0) return;
+  const acceptedList = [...accepted]
+    .map((name) => `--${name}`)
+    .sort()
+    .join(", ");
+  const unknownList = unknown.map((name) => `--${name}`).join(", ");
+  const plural = unknown.length === 1 ? "Unknown flag" : "Unknown flags";
+  throw new Error(
+    `${plural} for \`localpulse ${commandLabel}\`: ${unknownList}. Accepted flags: ${acceptedList}. Run \`localpulse ${commandLabel} --help\` for usage.`,
+  );
+}

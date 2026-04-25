@@ -46,7 +46,19 @@ export async function verifyCliToken(
 
 async function fileToUpload(path: string, prefetched?: Buffer): Promise<File> {
   const bytes = prefetched ?? (await readFile(path));
-  return new File([bytes], basename(path), { type: mimeTypeForPath(path) });
+  // Aliasing avoids the typed-array copy constructor (a fresh
+  // `new Uint8Array(buf)` would memcpy 5MB+ posters per upload).
+  // The cast is safe: `readFile` never returns a `SharedArrayBuffer`,
+  // but TS widens `Buffer.buffer` to `ArrayBufferLike` and Bun-strict
+  // `BlobPart` requires an `ArrayBuffer`-backed view.
+  const view = new Uint8Array(
+    bytes.buffer as ArrayBuffer,
+    bytes.byteOffset,
+    bytes.byteLength,
+  );
+  return new File([view], basename(path), {
+    type: mimeTypeForPath(path),
+  });
 }
 
 export function detectMediaType(path: string): "image" | "video" {

@@ -111,10 +111,6 @@ export interface PosterAuditResult {
 export interface PosterAuditOptions {
   /** Recent (`hash`, `path`, `timestamp`) entries used by vector 5. */
   readonly recentHashes?: readonly RecentHashEntry[];
-  /** Reason text supplied by the caller via `--reuse-poster=<reason>`.
-   *  When present, vector 5 records the reuse but downgrades the finding
-   *  to non-blocking (the caller surfaces it as a dismissed finding). */
-  readonly reusePosterReason?: string;
   /** Whether to record each primary poster's hash to the persistent
    *  session log on success. Defaults to true; tests can disable. */
   readonly recordSession?: boolean;
@@ -386,24 +382,23 @@ function vectorAspectRatio(
 function vectorSessionReuse(
   file: ResolvedPosterFile,
   recent: readonly RecentHashEntry[],
-  reusePosterReason: string | undefined,
 ): PosterAuditFinding | null {
   if (!file.isPrimary) return null;
   const prior = recent.find((entry) => entry.hash === file.sha256Hex);
   if (!prior) return null;
-  const dismissed = !!(reusePosterReason && reusePosterReason.trim().length > 0);
+  // WP-05: there is no per-invocation override. The earlier
+  // `--reuse-poster=<reason ≥20 chars>` waiver was removed because a
+  // text reason is gameable. Recurring residencies must use unique
+  // poster crops / dates, or accept the block until they do.
   return {
     field: "poster",
     vector: "session_reuse",
     reason: "session_reuse",
     file: file.path,
     sha256: file.sha256Hex,
-    message: dismissed
-      ? `Poster reused from a recent draft (${prior.path ?? "unknown path"}). Dismissed with --reuse-poster reason.`
-      : `Poster sha256 already used as a primary poster within the last 7 days (prior draft: ${prior.path ?? "unknown"}).`,
-    action: dismissed
-      ? "Recorded with the caller's dismissal reason; no further action required."
-      : "Use a unique poster per event, or pass `--reuse-poster=\"<reason ≥20 chars>\"` to waive the check (e.g. recurring residency).",
+    message: `Poster sha256 already used as a primary poster within the last 7 days (prior draft: ${prior.path ?? "unknown"}).`,
+    action:
+      "Use a unique poster per event. Recurring residencies should crop, recolour, or re-shoot per occurrence — there is no waiver flag.",
   };
 }
 
@@ -434,11 +429,7 @@ export async function auditPosterContent(
       const aspectFinding = vectorAspectRatio(file, dims);
       if (aspectFinding) findings.push(aspectFinding);
     }
-    const reuseFinding = vectorSessionReuse(
-      file,
-      recent,
-      options.reusePosterReason,
-    );
+    const reuseFinding = vectorSessionReuse(file, recent);
     if (reuseFinding) findings.push(reuseFinding);
   }
   const dominant = pickDominant(findings);

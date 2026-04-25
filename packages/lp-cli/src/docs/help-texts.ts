@@ -214,26 +214,24 @@ Arguments:
 
 Options:
   --dry-run                               Validate and audit locally; no upload.
-  --reuse-poster="<reason>"               Acknowledge intra-session poster
-                                          reuse with a written reason of
-                                          ≥20 chars (e.g. recurring residency).
   --json                                  Print structured JSON to stdout
                                           instead of human text.
   --help                                  Show this help.
 
 Quality checklist (see \`localpulse drafts guide\` for the full charter):
-  - description: 1–2 sentence hook, not a copy of paragraph[0].
-  - description_paragraphs: 2–3 sentences, ≤60 words, ≤200 chars.
-    Event copy is about the EVENT, not the performer's biography.
-    No logistics (doors/start/end) — those live in lineup_text.
-    No inline separators (·, |, –, —, •, /) — use sentences or newlines.
+  - description: ≥60 chars and ≥10 words; concrete sentence, no title echo.
+  - description_paragraphs: at least 2 paragraphs, each 4–5 sentences. Body
+    copy is about the EVENT, not the performer's biography. No logistics
+    (doors/start/end) — those live in lineup_text. No inline separators
+    (·, |, –, —, •, /) — use sentences or newlines.
   - entities: only create one when there's a canonical link. Venues,
     venue rooms, absent actors, dead composers, and redundant band
     members do NOT get entities.
   - embed_urls: music events carry exactly ONE ${MUSIC_PROVIDERS_SLASHED}
     link — the headliner's. Never invent URLs — omit if uncertain.
   - ticketing_url: the real buy flow, not the event detail page.
-  - tags: no venue names / rooms / event titles.
+  - tags: ≥3 tags; at least one is neither venue_city nor event_type. No
+    venue names / rooms / event titles. No "TBA" / "Coming soon" placeholders.
 
 Iteration tip: run \`localpulse drafts lint event.json\` offline until
 the audit is clean before calling \`drafts create\`.
@@ -443,22 +441,16 @@ status flags. Tags are free entry — backend lowercases, slugifies, and dedupes
 
 Options:
   --dry-run                               Validate and audit locally; no upload.
-  --reuse-poster="<reason>"               Waive the intra-session poster-reuse
-                                          finding (reason ≥20 chars; e.g. a
-                                          recurring residency that legitimately
-                                          shares one master poster). Does not
-                                          waive size / dimension / placeholder
-                                          hash findings.
   --json                                  Print structured JSON to stdout
                                           instead of human text.
   --help                                  Show this help.
 
 Quality checklist (see \`localpulse drafts guide\` for the full charter):
-  - description: 1–2 sentence hook, not a copy of paragraph[0].
-  - description_paragraphs: 2–3 sentences, ≤60 words, ≤200 chars.
-    Event copy is about the EVENT, not the performer's biography.
-    No logistics (doors/start/end) — those live in lineup_text.
-    No inline separators (·, |, –, —, •, /) — use sentences or newlines.
+  - description: ≥60 chars and ≥10 words; concrete sentence, no title echo.
+  - description_paragraphs: at least 2 paragraphs, each 4–5 sentences. Body
+    copy is about the EVENT, not the performer's biography. No logistics
+    (doors/start/end) — those live in lineup_text. No inline separators
+    (·, |, –, —, •, /) — use sentences or newlines.
   - entities: only create one when there's a canonical link. Venues,
     venue rooms, absent actors, dead composers, and redundant band
     members do NOT get entities.

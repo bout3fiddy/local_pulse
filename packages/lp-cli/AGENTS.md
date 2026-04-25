@@ -94,9 +94,9 @@ Check current target: `localpulse config` (or `localpulse config --json`).
 
 | Command | Purpose | Key flags |
 |---------|---------|-----------|
-| `publish <event.json> <poster> [extra...]` | Publish event + media | `--dry-run`, `--reuse-poster=<reason>`, `--json` |
+| `publish <event.json> <poster> [extra...]` | Publish event + media | `--dry-run`, `--json` |
 | `drafts list` | List submission drafts | `--status <uploading\|ready\|failed>`, `--json` |
-| `drafts create <event.json> <poster> [extra...]` | Create draft without publishing | `--dry-run`, `--reuse-poster=<reason>`, `--json` |
+| `drafts create <event.json> <poster> [extra...]` | Create draft without publishing | `--dry-run`, `--json` |
 | `search <query>` | Search upcoming events | `--city`, `--date`, `--all`, `--limit`, `--json` |
 | `edit <poster_id>` | View/update published event (incl. entities) | `--set key=value` (repeatable), `--json` |
 | `auth login --token <token>` | Authenticate | `auth status`, `auth logout` |

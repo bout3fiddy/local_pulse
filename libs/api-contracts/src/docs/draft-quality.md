@@ -97,17 +97,17 @@ collaboration, origin city) over a long generic claim.
 
 `description_paragraphs` is body copy, not a dumping ground.
 
-- **Prefer 2 or 3 paragraphs.** One is usually too thin — if all you
-  have is one, either merge it into `description` and omit the
-  paragraphs, or find a second angle (programme, context, lineage,
-  experience) and write two. Four or more is usually too much.
-- **2 to 3 sentences per paragraph.** Hard warn above 60 words or
-  200 characters.
+- **At least 2 paragraphs are required.** Every publishable event
+  needs both `description` (the hook) and `description_paragraphs[]`
+  (the body). One paragraph blocks publish — find a second angle
+  (programme, context, lineage, experience) and write it.
+- **Each paragraph must be 4–5 sentences.** That's the only length
+  contract — the previous word and character caps were removed in
+  WP-05 because they conflicted with substantive 4–5 sentence
+  paragraphs.
 - One idea per paragraph. Each paragraph earns its place by adding
   information that is not already in `description` or in another
   paragraph.
-- Prefer more, shorter paragraphs over a few dense ones. A wall
-  that passes the sentence count is still a wall.
 - Open each paragraph with a concrete hook — not a tagline, not a
   subtitle fragment, not a logistics line.
 - Never put logistics ("Doors 19:30, start 20:30, end 22:15") in
@@ -120,6 +120,11 @@ collaboration, origin city) over a long generic claim.
 - **No inline separator characters** in prose: no middle-dot (`·`),
   pipe (`|`), en-dash (`–`), em-dash (`—`), bullet (`•`), or slash
   (` / ` as list separator). Use sentences.
+- **No banned placeholders** anywhere in body copy. A paragraph that
+  is just `TBA`, `TBC`, `Coming soon`, `More info soon`, `Lineup
+  TBA`, or any other entry from the lineup placeholder list blocks
+  publish. If you don't have the body yet, omit the field rather
+  than filling it with a stub.
 
 **BAD — wall of text, 2 sentences but 242 characters:**
 
@@ -141,10 +146,20 @@ collaboration, origin city) over a long generic claim.
 
 `description` is a hook, not a paragraph replica.
 
+- **Minimum: ≥60 characters AND ≥10 words.** Required on every
+  publishable event. A one-word hook ("Erykah Badu.") or a single
+  fragment blocks publish.
 - 1 to 2 sentences. Aim for roughly 250 characters.
-- Do not copy `description_paragraphs[0]` verbatim. If you only
-  have enough material for the hook, omit the paragraphs list
-  rather than padding.
+- **Must not echo the title.** A description that is the title plus
+  punctuation, or that overlaps the title at ≥80% of its tokens
+  while being shorter than 15 words, blocks publish — the hook
+  must add information beyond what the title already says.
+- **Must not equal a single performer name.** If `performers[]` has
+  exactly one entry and `description.toLowerCase()` equals that
+  name, the hook is just a label. Replace with a sentence about the
+  event itself.
+- Do not copy `description_paragraphs[0]` verbatim. The hook
+  compresses; the paragraphs expand.
 - This is what shows in feed cards and SEO snippets. Make it
   concrete: who is performing, what kind of evening, one specific
   detail.
@@ -421,6 +436,27 @@ what order.** It is not a logistics-and-pricing dump.
 - For single-artist shows with no support: one short line noting
   set length or format ("~90 min, no support") still beats empty.
 
+**Banned placeholders.** The CLI rejects `lineup_text` (and any
+paragraph or `description`) that equals one of these literal
+strings, case-insensitive:
+
+```
+TBA, TBC, TBD, To be announced,
+Coming soon, More info soon,
+Details TBA, Lineup TBA, Artists TBA
+```
+
+If you don't have the lineup yet, **omit the field** rather than
+filling it with a stub. A placeholder lineup blocks publish.
+
+**Banned template-echo shapes.** `lineup_text`, `description`, and
+each paragraph are also matched against shapes built from fields
+the draft already declares: `Event at <venue_name>`,
+`<performer> live`, `<venue_name> presents`, `<performer>.`, and
+`<title> at <venue_name>`. Any exact match (case-insensitive,
+optional trailing period) blocks publish — those are reward-hack
+outputs, not editorial copy.
+
 Things that do **not** belong in `lineup_text`:
 
 - Doors / start / end times. Those live in `event_datetime_ranges`.
@@ -448,10 +484,18 @@ Formatting:
 
 Tags drive discovery. Keep them clean.
 
+- **Minimum: 3 tags.** Fewer than 3 blocks publish.
 - Lowercase, slug-ish, no leading `#`.
-- Include: city, format (concert, club night, philosophy night,
+- **At least one tag must be neither `venue_city` nor
+  `event_type`** after normalization. The platform already routes
+  on those two fields, so a tag set that just repeats them
+  (e.g. `["amsterdam", "concert"]` on a concert in Amsterdam) adds
+  nothing and blocks publish.
+- Include: format (concert, club night, philosophy night,
   market, film concert), one or two genre tokens, one mood tag
-  only when the source genuinely signals it.
+  only when the source genuinely signals it. The `venue_city` and
+  `event_type` fields already carry the city + format — tags should
+  add detail beyond those.
 - Do NOT include: venue name, venue rooms, the event title, or
   programming brand names. Those pollute discovery.
 
@@ -625,9 +669,10 @@ must clear five structural checks:
    files; those bytes will never publish through the CLI again.
 5. **Not reused intra-session.** The CLI keeps a 7-day rolling log
    of primary-poster sha256 digests. Reusing the same poster on a
-   different event blocks `publish` unless you pass
-   `--reuse-poster="<reason ≥20 chars>"` (recurring residency,
-   "Every Tuesday: Open Decks", etc.).
+   different event blocks `publish`. There is no waiver flag —
+   recurring residencies must crop, recolour, or re-shoot the master
+   poster per occurrence. A text "reason" is reward-hackable, so the
+   CLI does not accept one.
 
 If no real poster exists, **do not retry with another stub**. Return
 to the source and ask the human. An event without a real poster is

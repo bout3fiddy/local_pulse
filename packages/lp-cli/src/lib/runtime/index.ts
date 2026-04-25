@@ -1,5 +1,6 @@
 export type { ParsedArgv } from "./argv";
 export {
+  assertNoUnknownFlags,
   hasOption,
   parseArgv,
   readBooleanOption,
@@ -7,6 +8,8 @@ export {
   readStringArrayOption,
   readStringOption,
 } from "./argv";
+
+export { KNOWN_FLAGS, knownFlagsFor, validateFlags } from "./known-flags";
 
 export type { CliConfig, ResolvedEnv } from "./config";
 export {
