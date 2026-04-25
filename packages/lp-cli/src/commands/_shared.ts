@@ -246,6 +246,13 @@ export async function runCreateAndUpload(
       return null;
     }
     const auditSummary = buildAuditSummary({ findings: dryRunAudit.findings });
+    // Poster findings on `drafts create` (auditBlocks=false) are
+    // non-blocking but `publish` would still reject them. Surface them
+    // in the dry-run envelope so `--json` callers see the same warning
+    // the human-mode stderr block writes, AND fold them into
+    // `publishable` so a too-small/placeholder poster never reports
+    // `publishable: true`.
+    const dryRunPosterFindings = opts.auditBlocks ? [] : posterAudit.findings;
     const summary = buildDryRunEnvelope("drafts.create", {
       valid: true,
       event_json: eventJsonPath,
@@ -255,7 +262,8 @@ export async function runCreateAndUpload(
       venue: eventData.venue_name,
       api_url: env.api_url,
       audit: auditSummary,
-      publishable: auditSummary.pass,
+      poster_findings: dryRunPosterFindings,
+      publishable: auditSummary.pass && dryRunPosterFindings.length === 0,
     });
     if (jsonOutput) {
       stdout.write(`${JSON.stringify(summary)}\n`);

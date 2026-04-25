@@ -622,6 +622,34 @@ describe("localpulse", () => {
     expect(stderr).toContain("file_size_floor");
   });
 
+  // Regression (Codex P2): `--dry-run --json` returned from the
+  // shared create-and-upload helper before `runDraftsCreate` could
+  // fold `posterFindings` into the success envelope, so a poster that
+  // would block at `publish` time silently emitted `publishable: true`
+  // in JSON mode. The dry-run envelope now carries `poster_findings`
+  // directly and gates `publishable` on them.
+  it("drafts create --dry-run --json surfaces poster findings and false publishable", async () => {
+    const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+    const { exitCode, stdout, stderr } = runCli(
+      "drafts",
+      "create",
+      eventFile,
+      "test-fixtures/posters/tiny-grayscale.jpg",
+      "--dry-run",
+      "--json",
+    );
+    expect(exitCode).toBe(0);
+    // `--json` keeps stderr quiet; the warning rides in the envelope.
+    expect(stderr).toBe("");
+    const env = JSON.parse(stdout);
+    expect(env.code).toBe("dry_run_valid");
+    expect(env.publishable).toBe(false);
+    const vectors = (env.poster_findings as Array<{ vector: string }>).map(
+      (f) => f.vector,
+    );
+    expect(vectors).toContain("file_size_floor");
+  });
+
   it("drafts lint --poster surfaces poster findings offline", async () => {
     const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
     const { exitCode, stdout } = runCli(
