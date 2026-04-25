@@ -64,7 +64,7 @@ export function buildAgentReference(): string {
       ...section.fields.map((field) => `    ${stripBackticks(field)}`),
     ]),
     "",
-    "Quality audit (blocks publish on non-dismissible findings; scoped --dismiss-embeds-warning / --dismiss-entities-warning waive dismissible ones with a ≥20-char reason; warns on drafts create):",
+    "Quality audit (blocks publish on any finding; warns on drafts create). Music-specific gates (embeds, performers/entities) are skipped when the JSON declares `is_music_event: false`; there is no per-invocation override flag:",
     ...AUDIT_CHECKS.map(
       (check) =>
         `  ${check.section}: required ${stripBackticks(check.required)} — ${stripBackticks(check.checks)}`,

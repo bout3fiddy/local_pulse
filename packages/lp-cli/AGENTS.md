@@ -37,7 +37,7 @@ Frontend imports CLI command metadata via the workspace path alias (`@localpulse
 | Surface | Purpose |
 |---|---|
 | `localpulse drafts create` | Upload a draft; audit runs + prints a summary card. Audit advisory (non-blocking). |
-| `localpulse publish` | Create + publish. Audit **blocks** on findings unless `--force`. Prints a post-publish counts card. |
+| `localpulse publish` | Create + publish. Audit **blocks** on any finding (no per-invocation override; non-music events declare `is_music_event: false` in the JSON to skip the music-specific gates). Prints a post-publish counts card. |
 | `localpulse drafts lint <file>` | Offline schema validate + audit. No network, no poster required. Drives the agent iteration loop. |
 | `localpulse drafts guide [--section <name>]` | Prints the bundled charter. |
 | `localpulse drafts delete <id>` | Delete a draft. Used for local iteration rollback. |
@@ -64,7 +64,7 @@ When adding a rule, follow the pattern:
 
 Five drafts created by parallel subagents against prod (TivoliVredenburg events) went `ready` but read as editorial disasters: biographical walls of text, banned marketing phrases (*"Get ready to have the time of your life!"*, *"celebrated… elegant… renowned"*), venue-room entities, dead composers as entities, absent 1987 film actors as entities, `·`-separator logistics dumps in `lineup_text`, zero embeds for music events, tags echoing venue names. Across 5 drafts: 28 entities, only 6 carrying any URL; every paragraph-body duplicated structural data that already lived in `lineup_text`.
 
-The shipped audit now catches every category above. Round 4's minimal-prompt validation (25-word prompts, no charter inline) produced drafts whose independent lint ran clean or with only dismissible findings (non-music-event embed warnings), proving the CLI teaches on its own.
+The shipped audit now catches every category above. Round 4's minimal-prompt validation (25-word prompts, no charter inline) produced drafts whose independent lint ran clean once non-music events declared `is_music_event: false` (the sole declarative suppressor for music-specific gates), proving the CLI teaches on its own.
 
 ## Non-goals
 
@@ -94,9 +94,9 @@ Check current target: `localpulse config` (or `localpulse config --json`).
 
 | Command | Purpose | Key flags |
 |---------|---------|-----------|
-| `publish <event.json> <poster> [extra...]` | Publish event + media | `--dry-run`, `--force`, `--json` |
+| `publish <event.json> <poster> [extra...]` | Publish event + media | `--dry-run`, `--reuse-poster=<reason>`, `--json` |
 | `drafts list` | List submission drafts | `--status <uploading\|ready\|failed>`, `--json` |
-| `drafts create <event.json> <poster> [extra...]` | Create draft without publishing | `--dry-run`, `--force`, `--json` |
+| `drafts create <event.json> <poster> [extra...]` | Create draft without publishing | `--dry-run`, `--reuse-poster=<reason>`, `--json` |
 | `search <query>` | Search upcoming events | `--city`, `--date`, `--all`, `--limit`, `--json` |
 | `edit <poster_id>` | View/update published event (incl. entities) | `--set key=value` (repeatable), `--json` |
 | `auth login --token <token>` | Authenticate | `auth status`, `auth logout` |
@@ -104,7 +104,7 @@ Check current target: `localpulse config` (or `localpulse config --json`).
 
 All commands accept `--json` for structured output.
 
-A quality audit runs before `publish` (blocks unless `--force`) and `drafts create` (warns only).
+A quality audit runs before `publish` (blocks on any finding) and `drafts create` (warns only). There is no per-invocation override for music-specific gates (embeds, performers/entities) — declare `is_music_event: false` in the JSON for non-music events instead.
 
 ## `--json` envelope contract (since 0.12.0)
 

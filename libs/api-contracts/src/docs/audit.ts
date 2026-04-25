@@ -27,13 +27,13 @@ export const AUDIT_CHECKS: AuditCheck[] = [
     section: "Lineup",
     required: "`performers` or `entities` (music events only)",
     checks:
-      "Music events need at least one performer or entity. Non-music events (markets, poetry, workshops) declare `is_music_event: false` and are not required to carry a performer/entity. Entities are audited for `description`, `event_role`, and `links`.",
+      "Music events need at least one performer or entity. Non-music events (markets, poetry, workshops) are the default — omit `is_music_event` (or set it to `false`) and the lineup checks are skipped. Entities are audited for `description`, `event_role`, and `links`.",
   },
   {
     section: "Music-only checks",
-    required: "`is_music_event: true` gates embed + lineup requirements",
+    required: "`is_music_event: true` is opt-in and engages the music gates",
     checks:
-      "When `is_music_event` is false, the audit skips: missing embeds, missing performers/entities, headliner-without-entity, performers-without-entities, and music-link coverage. Every other check (core fields, paragraph shape, pricing, URL shape) stays active. Defaults to `true` when omitted.",
+      "Defaults to `false`. Set `is_music_event: true` to engage: missing embeds, missing performers/entities, headliner-without-entity, performers-without-entities, and music-link coverage. There is no per-invocation override flag — declare the classification on the draft so a reviewer sees it. Every other check (core fields, paragraph shape, pricing, URL shape) stays active regardless.",
   },
   {
     section: "Embed URL shape",

@@ -55,6 +55,9 @@ const VALID_EVENT_PAYLOAD = {
   is_cancelled: false,
   is_sold_out: false,
   is_postponed: false,
+  // Music classification is opt-in; without this, the `embed_urls` above
+  // would trip `ruleMusicNonMusicWithEmbeds`.
+  is_music_event: true,
   event_datetime_ranges: [
     { start: "2027-05-21T20:00:00+02:00", stop: "2027-05-21T23:00:00+02:00" },
   ],
@@ -69,6 +72,8 @@ async function writeEventJson(payload: unknown): Promise<string> {
 const MINIMAL_EVENT_PAYLOAD = {
   title: "Omar Souleyman",
   venue_name: "Melkweg",
+  // Music event so the missing embed/lineup signals trip the audit.
+  is_music_event: true,
   event_datetime_ranges: [{ start: "2027-06-01T20:00:00+02:00" }],
 };
 
@@ -101,17 +106,21 @@ describe("localpulse", () => {
   // publish command
   // ---------------------------------------------------------------------------
 
-  it("shows publish help with --dry-run and scoped dismissal flags", () => {
+  it("shows publish help with --dry-run, --reuse-poster, and no dismiss flags", () => {
     const { exitCode, stdout } = runCli("publish", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("event.json");
     expect(stdout).toContain("poster.jpg");
     expect(stdout).toContain("event_datetime_ranges");
     expect(stdout).toContain("--dry-run");
-    expect(stdout).toContain("--dismiss-embeds-warning");
-    expect(stdout).toContain("--dismiss-entities-warning");
+    expect(stdout).toContain("--reuse-poster");
     expect(stdout).toContain("--json");
     expect(stdout).toContain("Examples:");
+    expect(stdout).not.toContain("--dismiss-embeds-warning");
+    expect(stdout).not.toContain("--dismiss-entities-warning");
+    // The declarative replacement is named in the help text so an agent
+    // on stale prompts can find the new path without reading the diff.
+    expect(stdout).toContain("is_music_event");
   });
 
   it("requires both event JSON and a poster file for publish", () => {
@@ -202,20 +211,23 @@ describe("localpulse", () => {
     expect(env.findings.length).toBeGreaterThan(0);
   });
 
-  it("publish blocks on audit failure and points at the scoped dismissal flags", async () => {
+  it("publish blocks on audit failure and points at the declarative is_music_event fix", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
     const { exitCode, stderr } = runCli("publish", eventFile, "test-fixtures/posters/good-poster.jpg", "--dry-run");
     expect(exitCode).toBe(1);
     expect(stderr).toContain("Audit:");
-    // Remedy text in the blocking message guides callers toward the
-    // scoped dismissal flags, not the removed --force.
-    expect(stderr).toContain("--dismiss-");
+    // Remedy text in the blocking message names the declarative fix
+    // (`is_music_event: false` for non-music events) — there is no
+    // per-invocation dismiss flag to suggest.
+    expect(stderr).toContain("is_music_event");
+    expect(stderr).not.toContain("--dismiss-");
     expect(stderr).not.toContain("--force");
   });
 
-  // Regression (Fix 8): `--force` is removed. Passing it must fail the
-  // command with a clear message directing users to the new scoped
-  // dismissal flags.
+  // Regression: `--force` was removed in an earlier WP. Passing it must
+  // fail the command with a message that names the declarative
+  // replacement (`is_music_event: false`), NOT the removed
+  // `--dismiss-*-warning` flags.
   it("drafts create --force is a hard error (flag removed)", async () => {
     const eventFile = await writeEventJson(MINIMAL_EVENT_PAYLOAD);
     const { exitCode, stderr } = runCli(
@@ -228,7 +240,83 @@ describe("localpulse", () => {
     );
     expect(exitCode).not.toBe(0);
     expect(stderr).toContain("--force` has been removed");
-    expect(stderr).toContain("--dismiss-embeds-warning");
+    expect(stderr).toContain("is_music_event");
+    expect(stderr).not.toContain("--dismiss-");
+  });
+
+  // The legacy event-audit dismiss flags must be rejected before any
+  // audit runs, with a message that names the declarative replacement
+  // so an agent on stale help text can self-heal.
+  const removedDismissFlagCases = [
+    {
+      label: "publish --dismiss-embeds-warning",
+      command: ["publish"],
+      flag: "--dismiss-embeds-warning=No canonical artist socials on the venue page",
+      expected: "--dismiss-embeds-warning has been removed",
+    },
+    {
+      label: "drafts create --dismiss-entities-warning",
+      command: ["drafts", "create"],
+      flag: "--dismiss-entities-warning=Solo storytelling night, no performer roster to enumerate",
+      expected: "--dismiss-entities-warning has been removed",
+    },
+  ] as const;
+
+  for (const { label, command, flag, expected } of removedDismissFlagCases) {
+    it(`${label} is rejected as a removed flag`, async () => {
+      const eventFile = await writeEventJson(VALID_EVENT_PAYLOAD);
+      const { exitCode, stderr } = runCli(
+        ...command,
+        eventFile,
+        "test-fixtures/posters/good-poster.jpg",
+        "--dry-run",
+        flag,
+      );
+      expect(exitCode).not.toBe(0);
+      expect(stderr).toContain(expected);
+      expect(stderr).toContain("is_music_event");
+    });
+  }
+
+  // A music draft missing embed_urls must block publish with no bypass
+  // available. Flipping the same JSON to `is_music_event: false` clears
+  // the music gates and audits clean — the only findings on this fixture
+  // come from the music-specific gates.
+  it("music draft missing embed_urls blocks publish; flipping is_music_event:false clears the audit", async () => {
+    const musicNoEmbed = {
+      ...VALID_EVENT_PAYLOAD,
+      embed_urls: [],
+      entities: [],
+      performers: [],
+      is_music_event: true,
+    };
+    const musicFile = await writeEventJson(musicNoEmbed);
+    const blocked = runCli(
+      "publish",
+      musicFile,
+      "test-fixtures/posters/good-poster.jpg",
+      "--dry-run",
+      "--json",
+    );
+    expect(blocked.exitCode).toBe(1);
+    const blockedEnv = JSON.parse(blocked.stdout);
+    expect(blockedEnv.code).toBe("audit_blocking");
+    expect(blockedEnv.findings.length).toBeGreaterThan(0);
+
+    const nonMusic = { ...musicNoEmbed, is_music_event: false };
+    const nonMusicFile = await writeEventJson(nonMusic);
+    const cleared = runCli(
+      "publish",
+      nonMusicFile,
+      "test-fixtures/posters/good-poster.jpg",
+      "--dry-run",
+      "--json",
+    );
+    expect(cleared.exitCode).toBe(0);
+    const clearedEnv = JSON.parse(cleared.stdout);
+    expect(clearedEnv.dry_run).toBe(true);
+    expect(clearedEnv.valid).toBe(true);
+    expect(clearedEnv.audit.pass).toBe(true);
   });
 
   // Regression: before the fix, non-blocking --json with audit findings
@@ -257,9 +345,9 @@ describe("localpulse", () => {
     // land inside the single result doc, not as a separate stdout blob.
     expect(Array.isArray(result.audit.findings)).toBe(true);
     expect(result.audit.findings.length).toBeGreaterThan(0);
-    // New Fix 8 surface: structured dismissals array is always present
-    // (empty when the caller didn't pass any --dismiss-*-warning).
-    expect(Array.isArray(result.audit.dismissals)).toBe(true);
+    // The audit envelope carries no `dismissals[]` array — music gates
+    // are governed by `is_music_event` on the draft, not by a flag.
+    expect(result.audit.dismissals).toBeUndefined();
     // Human-readable warnings still surface on stderr for interactive use.
     expect(stderr).toContain("Audit:");
   });
@@ -332,13 +420,17 @@ describe("localpulse", () => {
     expect(stdout).toContain("Examples:");
   });
 
-  it("shows drafts create help with --dry-run and scoped dismissals", () => {
+  it("shows drafts create help with --dry-run and --reuse-poster only (no event-audit dismiss flags)", () => {
     const { exitCode, stdout } = runCli("drafts", "create", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("--dry-run");
-    expect(stdout).toContain("--dismiss-embeds-warning");
+    expect(stdout).toContain("--reuse-poster");
     expect(stdout).toContain("--json");
     expect(stdout).toContain("Examples:");
+    // The legacy event-audit dismiss flags must not appear on
+    // `drafts create --help`.
+    expect(stdout).not.toContain("--dismiss-embeds-warning");
+    expect(stdout).not.toContain("--dismiss-entities-warning");
   });
 
   it("publish --help contains the Quality checklist and points at drafts lint", () => {
@@ -346,9 +438,8 @@ describe("localpulse", () => {
     expect(exitCode).toBe(0);
     expect(stdout).toContain("Quality checklist");
     expect(stdout).toContain("localpulse drafts lint");
-    // Non-dismissible findings still block publish; the help text makes
-    // that explicit.
-    expect(stdout).toContain("block publish");
+    // The audit prose now states the block contract directly.
+    expect(stdout).toContain("Any finding blocks");
   });
 
   it("root --help publish line mentions audit-blocking", () => {

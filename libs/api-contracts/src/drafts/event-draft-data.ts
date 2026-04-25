@@ -201,16 +201,18 @@ const EventDraftDataObjectSchema = z
     is_postponed: z.boolean().default(false),
     /**
      * Declares whether this event has musicians on the bill. Drives the
-     * severity of audit checks that are music-specific
-     * (`embed_urls`, `entities` lineup) — Haiku agents ingesting markets,
-     * storytelling, drag workshops, and similar non-music events need a
-     * way to pass audit without fabricating Spotify URLs (Fix 6 in the
-     * data-integrity plan).
+     * severity of audit checks that are music-specific (`embed_urls`,
+     * `entities` lineup, performer/embed coverage).
      *
-     * Defaults to `true` so existing callers keep working without change.
-     * Pass `false` explicitly for non-music events.
+     * Defaults to `false`. Music is the stricter class, so strictness is
+     * opt-in: an author who knows the event has musicians on the bill
+     * asserts `is_music_event: true`, which engages the music-specific
+     * audit gates. Authors of non-music events (markets, storytelling,
+     * drag workshops, etc.) can simply omit the field and pass the
+     * lighter audit. There is no per-invocation override flag — the
+     * declaration lives on the draft so a reviewer sees it.
      */
-    is_music_event: z.boolean().default(true),
+    is_music_event: z.boolean().default(false),
   })
   .strict();
 
@@ -336,6 +338,6 @@ export function emptyEventDraftData(): EventDraftData {
     is_cancelled: false,
     is_sold_out: false,
     is_postponed: false,
-    is_music_event: true,
+    is_music_event: false,
   };
 }

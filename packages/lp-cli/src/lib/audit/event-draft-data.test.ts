@@ -16,6 +16,17 @@ describe("validateEventDraftData — valid payloads", () => {
     expect(result.data?.title).toBe("Omar Souleyman");
   });
 
+  // Music strictness is opt-in (asserted on the draft, not the
+  // invocation): omitting `is_music_event` parses to `false` and
+  // skips the music-specific audit gates.
+  it("defaults is_music_event to false when omitted", () => {
+    const result = validateEventDraftData(MINIMAL_VALID);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.is_music_event).toBe(false);
+    }
+  });
+
   it("accepts a full payload with every known field", () => {
     const full = {
       ...MINIMAL_VALID,
@@ -160,24 +171,19 @@ describe("validateEventDraftData — non-object input", () => {
     // is_sold_out / is_postponed. Added because skipping the check
     // let strings/numbers slip through local validation only to fail
     // later in the backend Zod pass.
-    const base = {
-      title: "Omar Souleyman",
-      event_datetime_ranges: [{ start: "2027-05-21T20:00:00+02:00" }],
-      venue_name: "Melkweg",
-    };
-    const withString = validateEventDraftData({ ...base, is_music_event: "true" });
+    const withString = validateEventDraftData({ ...MINIMAL_VALID, is_music_event: "true" });
     expect(withString.ok).toBe(false);
     if (!withString.ok) {
       expect(withString.findings.some((f) => f.field === "is_music_event")).toBe(true);
     }
 
-    const withNumber = validateEventDraftData({ ...base, is_music_event: 1 });
+    const withNumber = validateEventDraftData({ ...MINIMAL_VALID, is_music_event: 1 });
     expect(withNumber.ok).toBe(false);
 
     // Real booleans continue to validate.
-    const withTrue = validateEventDraftData({ ...base, is_music_event: true });
+    const withTrue = validateEventDraftData({ ...MINIMAL_VALID, is_music_event: true });
     expect(withTrue.ok).toBe(true);
-    const withFalse = validateEventDraftData({ ...base, is_music_event: false });
+    const withFalse = validateEventDraftData({ ...MINIMAL_VALID, is_music_event: false });
     expect(withFalse.ok).toBe(true);
   });
 });

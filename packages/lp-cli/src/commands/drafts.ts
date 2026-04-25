@@ -71,17 +71,13 @@ export function buildEditAuditSummary(
   mergedEventData: EventDraftData | null,
   findings: AuditFinding[],
 ): AuditSummary {
-  // `drafts edit` doesn't currently accept dismissal flags — the edit path
-  // patches selected fields and re-audits the merged doc; if the caller
-  // wants to waive a finding they pass a full `--set event_data=...` or
-  // use `publish` with the scoped dismissal flags there. `mergedEventData
-  // === null` means the merge wasn't valid (legacy strict-schema case);
-  // emit `pass: false` with an empty findings array so automation reads
-  // "not clean" without claiming any specific issue.
+  // `mergedEventData === null` means the merge wasn't valid (legacy
+  // strict-schema case); emit `pass: false` with an empty findings array
+  // so automation reads "not clean" without claiming any specific issue.
   if (mergedEventData == null) {
-    return { pass: false, findings: [], dismissals: [] };
+    return { pass: false, findings: [] };
   }
-  return buildAuditSummary({ findings, dismissals: [] });
+  return buildAuditSummary({ findings });
 }
 
 /**
@@ -225,7 +221,7 @@ async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env: Resolv
         draft_id: result.draftId,
         draft_status: "ready",
         edit_url: `${baseUrl}/publish/edit/${result.draftId}`,
-        audit: buildAuditSummary({ findings: result.findings, dismissals: result.dismissedFindings }),
+        audit: buildAuditSummary({ findings: result.findings }),
         summary,
         check_warnings: result.checkWarnings,
       })}\n`,

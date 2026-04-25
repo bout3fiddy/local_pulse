@@ -214,12 +214,6 @@ Arguments:
 
 Options:
   --dry-run                               Validate and audit locally; no upload.
-  --dismiss-embeds-warning="<reason>"     Waive the "missing embed_urls"
-                                          warning. Reason must be ≥20 chars;
-                                          it's annotated on the draft so
-                                          reviewers can see why.
-  --dismiss-entities-warning="<reason>"   Waive the "missing performers /
-                                          entities" warning. Same rules.
   --reuse-poster="<reason>"               Acknowledge intra-session poster
                                           reuse with a written reason of
                                           ≥20 chars (e.g. recurring residency).
@@ -397,12 +391,11 @@ Publish an event to Local Pulse from a structured JSON file plus one or more
 media files. The event JSON maps 1:1 onto the rendered event page. Whatever
 you put in JSON is what shows up on the event page.
 
-A quality audit runs before publishing. Non-dismissible findings (past
-date, trivial title/venue, invalid URL shape, dead URL, venue_city
-mismatch) block publish — fix them in the draft. Dismissible findings
-(missing embed_urls, missing performers/entities on non-music events)
-can be waived via \`--dismiss-embeds-warning\` or
-\`--dismiss-entities-warning\` with a written reason of ≥20 chars.
+A quality audit runs before publishing. Any finding blocks — fix it in
+the JSON. There is no per-invocation override for music-specific gates
+(missing embeds, missing performers/entities); for non-music events
+declare \`is_music_event: false\` in the JSON and those gates are
+skipped at the source.
 
 Arguments:
   event.json    Path to a JSON file matching the EventDraftData schema (or "-" for stdin).
@@ -450,11 +443,6 @@ status flags. Tags are free entry — backend lowercases, slugifies, and dedupes
 
 Options:
   --dry-run                               Validate and audit locally; no upload.
-  --dismiss-embeds-warning="<reason>"     Waive the "missing embed_urls"
-                                          finding. Reason ≥20 chars; recorded
-                                          server-side for reviewer audit.
-  --dismiss-entities-warning="<reason>"   Waive the "missing performers /
-                                          entities" finding. Same rules.
   --reuse-poster="<reason>"               Waive the intra-session poster-reuse
                                           finding (reason ≥20 chars; e.g. a
                                           recurring residency that legitimately
@@ -480,14 +468,15 @@ Quality checklist (see \`localpulse drafts guide\` for the full charter):
   - tags: no venue names / rooms / event titles.
   - poster: real event image, ≥20 KB, ≥600×600 px, aspect ≤4:1.
 
-Non-dismissible findings must be fixed before publish — use
-\`localpulse drafts lint event.json\` offline until clean.
+Audit findings must be fixed before publish — use
+\`localpulse drafts lint event.json\` offline until clean. For non-music
+events, set \`is_music_event: false\` in the JSON so the music-specific
+gates (embeds, performers/entities) are skipped at the source.
 
 Flow:
   1. Validate event JSON schema (URL shape, datetime, entities, types)
-  2. Run quality audit — blocks on non-dismissible findings; the scoped
-     --dismiss-embeds-warning / --dismiss-entities-warning flags waive
-     dismissible ones with a reason.
+  2. Run quality audit — blocks on any finding. Music-specific gates
+     are skipped when the JSON declares \`is_music_event: false\`.
   3. POST /api/drafts                         (create draft)
   4. POST /api/drafts/{id}/media (per file)   (upload primary + extras)
   5. PATCH /api/drafts/{id}                   (set event_data = parsed JSON)
@@ -495,8 +484,9 @@ Flow:
 
 Exit codes:
   0  published
-  1  schema invalid or audit blocked (resolve findings; dismissible ones
-     may be waived with --dismiss-embeds-warning / --dismiss-entities-warning)
+  1  schema invalid or audit blocked (fix the finding in the JSON; for
+     non-music events declare \`is_music_event: false\` to skip the
+     music-specific gates)
   2  authentication error (401/403)
   3  server error (5xx)
   4  pairing required (non-TTY, no credentials)
@@ -508,8 +498,6 @@ Examples:
   localpulse publish event.json poster.jpg flyer.png clip.mp4
   cat event.json | localpulse publish - poster.jpg
   localpulse publish event.json poster.jpg --dry-run
-  localpulse publish event.json poster.jpg \\
-    --dismiss-embeds-warning="No canonical artist socials on the venue page"
   localpulse publish event.json poster.jpg --json
 `,
   search: `Usage: localpulse search <query> [options]

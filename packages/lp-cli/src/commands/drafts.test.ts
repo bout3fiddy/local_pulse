@@ -73,15 +73,14 @@ describe("splitDraftSetFields", () => {
 
 describe("buildEditAuditSummary", () => {
   // Regression: `drafts edit --json` with a null merged event_data (a
-  // top-level-only edit whose merged doc failed schema validation) now
-  // emits `audit: { pass: false, findings: [], dismissals: [] }` — not
-  // `pass: true` — so automation keyed off `audit.pass` never reads a
-  // null merge as a clean audit.
+  // top-level-only edit whose merged doc failed schema validation) emits
+  // `audit: { pass: false, findings: [] }` — not `pass: true` — so
+  // automation keyed off `audit.pass` never reads a null merge as a
+  // clean audit.
   it("reports pass:false when no event_data was audited (top-level-only edit)", () => {
     expect(buildEditAuditSummary(null, [])).toEqual({
       pass: false,
       findings: [],
-      dismissals: [],
     });
   });
 
@@ -92,7 +91,6 @@ describe("buildEditAuditSummary", () => {
     expect(buildEditAuditSummary(null, findings)).toEqual({
       pass: false,
       findings: [],
-      dismissals: [],
     });
   });
 
@@ -104,7 +102,6 @@ describe("buildEditAuditSummary", () => {
     expect(buildEditAuditSummary(merged, findings)).toEqual({
       pass: false,
       findings,
-      dismissals: [],
     });
   });
 
@@ -113,7 +110,6 @@ describe("buildEditAuditSummary", () => {
     expect(buildEditAuditSummary(merged, [])).toEqual({
       pass: true,
       findings: [],
-      dismissals: [],
     });
   });
 });

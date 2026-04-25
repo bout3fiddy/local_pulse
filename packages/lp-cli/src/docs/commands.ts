@@ -47,16 +47,6 @@ export const PUBLISH_COMMAND: Command = {
   flags: [
     { name: "--dry-run", description: "Validate and audit locally; no upload." },
     {
-      name: "--dismiss-embeds-warning",
-      description:
-        'Waive the "missing embed_urls" audit finding. Required value is a written reason of ≥20 chars: `--dismiss-embeds-warning="<reason>"`. Recorded on the event audit trail.',
-    },
-    {
-      name: "--dismiss-entities-warning",
-      description:
-        'Waive the "missing performers / entities" audit finding. Required value is a written reason of ≥20 chars: `--dismiss-entities-warning="<reason>"`. Recorded on the event audit trail.',
-    },
-    {
       name: "--reuse-poster",
       description:
         'Waive the intra-session poster-reuse finding (e.g. recurring residency that legitimately reuses one master poster). Required value is a written reason of ≥20 chars: `--reuse-poster="<reason>"`. Does not waive other poster-content findings (size, dimension, placeholder hash).',
@@ -69,10 +59,6 @@ export const PUBLISH_COMMAND: Command = {
     { command: "localpulse publish event.json poster.jpg flyer.png clip.mp4" },
     { command: "cat event.json | localpulse publish - poster.jpg" },
     { command: "localpulse publish event.json poster.jpg --dry-run" },
-    {
-      command:
-        'localpulse publish event.json poster.jpg --dismiss-embeds-warning="No artist socials on this venue page"',
-    },
     { command: "localpulse publish event.json poster.jpg --json" },
   ],
   modes: [
@@ -80,12 +66,6 @@ export const PUBLISH_COMMAND: Command = {
       flag: "(default)",
       label: "Publish",
       description: "Validates, audits, uploads media, and publishes the event in one step.",
-    },
-    {
-      flag: "--dismiss-embeds-warning / --dismiss-entities-warning",
-      label: "Scoped dismissal",
-      description:
-        "Waives a specific dismissible finding (missing embeds / missing performers or entities) with a 20+ char reason. The reason is stored in the audit log. Non-dismissible findings (past dates, URL shape, etc.) must be fixed in the draft.",
     },
     {
       flag: "--dry-run",
@@ -108,7 +88,7 @@ export const PUBLISH_COMMAND: Command = {
   ],
   flow: [
     "Validate event JSON schema",
-    "Run quality audit — blocks if non-dismissible issues found; scoped --dismiss-*-warning flags waive specific dismissible findings",
+    "Run quality audit — blocks on any finding (declare `is_music_event: false` in the JSON for non-music events instead of bypassing)",
     "POST /api/drafts                         (create draft)",
     "POST /api/drafts/{id}/media (per file)   (upload primary + extras)",
     "PATCH /api/drafts/{id}                   (set event_data = parsed JSON)",
@@ -199,16 +179,6 @@ export const DRAFTS_CREATE_COMMAND: Command = {
   ],
   flags: [
     { name: "--dry-run", description: "Validate and audit locally; no upload." },
-    {
-      name: "--dismiss-embeds-warning",
-      description:
-        'Waive the "missing embed_urls" warning with a written reason of ≥20 chars: `--dismiss-embeds-warning="<reason>"`. Drafts don\'t block on this (it\'s a warn), but passing the flag annotates the draft so reviewers see the rationale.',
-    },
-    {
-      name: "--dismiss-entities-warning",
-      description:
-        'Waive the "missing performers / entities" warning: `--dismiss-entities-warning="<reason>"` (reason ≥20 chars).',
-    },
     {
       name: "--reuse-poster",
       description:

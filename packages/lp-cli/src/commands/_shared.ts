@@ -39,17 +39,8 @@ export type CreateAndUploadResult = {
   apiUrl: string;
   token: string;
   /** Pre-upload audit findings (schema audit + venue check + URL liveness).
-   * Non-dismissible findings block publish; dismissible ones (`embed_urls`
-   * missing, `performers` missing on music events) can be waived via
-   * `--dismiss-embeds-warning` / `--dismiss-entities-warning` and are
-   * recorded separately on `dismissedFindings` with the reason text. */
+   * On `publish` any finding blocks; on `drafts create` they warn only. */
   findings: AuditFinding[];
-  /** Findings the caller explicitly dismissed with a scoped flag. Never
-   * "skipped" (we always ran the audit); just "reviewed and overridden
-   * by the caller with a reason". The reason is surfaced on stderr so
-   * a human operator can see what was waived — there is no backend
-   * audit-log write. */
-  dismissedFindings: DismissedFinding[];
   /** Non-blocking network-probe warnings (embed liveness couldn't
    * complete, venue-check unreachable). Threaded out so `publish --json`
    * can surface them as `check_warnings[]` instead of silently dropping
@@ -57,118 +48,71 @@ export type CreateAndUploadResult = {
   checkWarnings: AuditFinding[];
 };
 
-export interface DismissedFinding {
-  readonly rule: "embeds" | "entities";
-  readonly reason: string;
-  readonly finding: AuditFinding;
-}
-
-/** Discriminated-union shape for the `audit` block in `--json` output.
- * `dismissals` lists the scoped waivers the caller applied. Automation
- * keyed off `pass` must branch on `dismissals.length > 0` to distinguish
- * "clean" from "overridden with a reason". */
 export type AuditSummary = {
   pass: boolean;
   findings: AuditFinding[];
-  dismissals: DismissedFinding[];
 };
 
 export function buildAuditSummary(args: {
   findings: AuditFinding[];
-  dismissals: DismissedFinding[];
 }): AuditSummary {
   return {
-    pass: args.findings.length === 0 && args.dismissals.length === 0,
+    pass: args.findings.length === 0,
     findings: args.findings,
-    dismissals: args.dismissals,
   };
 }
 
-const DISMISSAL_REASON_MIN_LENGTH = 20;
+const REUSE_POSTER_REASON_MIN_LENGTH = 20;
 
-interface Dismissals {
-  readonly embeds?: string;
-  readonly entities?: string;
-  readonly reusePoster?: string;
+function readReusePosterReason(
+  parsed: ReturnType<typeof parseArgv>,
+): string | undefined {
+  const reason = readStringOption(parsed, "reuse-poster");
+  if (reason === undefined) return undefined;
+  const trimmed = reason.trim();
+  if (trimmed.length < REUSE_POSTER_REASON_MIN_LENGTH) {
+    throw new Error(
+      `--reuse-poster requires a reason of at least ${REUSE_POSTER_REASON_MIN_LENGTH} characters. Got: "${reason}".`,
+    );
+  }
+  return trimmed;
 }
 
-function readDismissals(parsed: ReturnType<typeof parseArgv>): Dismissals {
-  const embedsReason = readStringOption(parsed, "dismiss-embeds-warning");
-  const entitiesReason = readStringOption(parsed, "dismiss-entities-warning");
-  const reusePosterReason = readStringOption(parsed, "reuse-poster");
-  for (const [flag, reason] of [
-    ["--dismiss-embeds-warning", embedsReason],
-    ["--dismiss-entities-warning", entitiesReason],
-    ["--reuse-poster", reusePosterReason],
-  ] as const) {
-    if (reason !== undefined && reason.trim().length < DISMISSAL_REASON_MIN_LENGTH) {
-      throw new Error(
-        `${flag} requires a reason of at least ${DISMISSAL_REASON_MIN_LENGTH} characters. Got: "${reason}".`,
-      );
+/** Reject flags that were removed in past releases with a message that
+ * names the replacement. Without these, an agent on stale help text
+ * silently falls through to a working invocation. */
+const REMOVED_FLAGS: ReadonlyArray<{ name: string; message: string }> = [
+  {
+    name: "force",
+    message:
+      "`--force` has been removed. There is no audit bypass: fix the finding in the event JSON, or for music-specific gates on non-music events declare `is_music_event: false`.",
+  },
+  {
+    name: "dismiss-embeds-warning",
+    message:
+      "--dismiss-embeds-warning has been removed. There is no per-invocation override for music-specific audits. For non-music events, declare `is_music_event: false` in the event JSON; for music events, fix the finding (add a canonical embed or a performer/entity).",
+  },
+  {
+    name: "dismiss-entities-warning",
+    message:
+      "--dismiss-entities-warning has been removed. There is no per-invocation override for music-specific audits. For non-music events, declare `is_music_event: false` in the event JSON; for music events, fix the finding (add a canonical embed or a performer/entity).",
+  },
+];
+
+function rejectRemovedFlags(parsed: ReturnType<typeof parseArgv>): void {
+  for (const { name, message } of REMOVED_FLAGS) {
+    if (hasOption(parsed, name)) {
+      throw new Error(message);
     }
   }
-  return {
-    embeds: embedsReason?.trim(),
-    entities: entitiesReason?.trim(),
-    reusePoster: reusePosterReason?.trim(),
-  };
-}
-
-/** Route a finding to its dismissal bucket, if any. Mapping matches the
- * field names emitted by `auditEmbedPresence` (embed_urls) and
- * `auditLineup`/`auditPerformersWithoutEntities` (performers/entities). */
-function dismissalRuleFor(finding: AuditFinding): "embeds" | "entities" | null {
-  if (finding.field === "embed_urls") return "embeds";
-  if (finding.field === "performers" || finding.field === "entities") return "entities";
-  return null;
-}
-
-function partitionDismissible(
-  findings: AuditFinding[],
-  dismissals: Dismissals,
-): { blocking: AuditFinding[]; dismissed: DismissedFinding[] } {
-  const blocking: AuditFinding[] = [];
-  const dismissed: DismissedFinding[] = [];
-  for (const finding of findings) {
-    const rule = dismissalRuleFor(finding);
-    if (rule === "embeds" && dismissals.embeds) {
-      dismissed.push({ rule, reason: dismissals.embeds, finding });
-      continue;
-    }
-    if (rule === "entities" && dismissals.entities) {
-      dismissed.push({ rule, reason: dismissals.entities, finding });
-      continue;
-    }
-    blocking.push(finding);
-  }
-  return { blocking, dismissed };
 }
 
 function reportFindings(
   findings: AuditFinding[],
-  dismissed: DismissedFinding[],
   opts: { jsonOutput: boolean; blocks: boolean },
 ): "continue" | "block" {
-  // Surface the dismissals on stderr for humans — in `--json` mode the
-  // receipts already ride on `audit.dismissals[]` in stdout JSON, so
-  // duplicating them to stderr is noise for agent orchestrators.
-  if (dismissed.length > 0 && !opts.jsonOutput) {
-    const lines = dismissed
-      .map((d) => `  [dismissed:${d.rule}] ${d.finding.field}: ${d.finding.message} — reason: ${d.reason}`)
-      .join("\n");
-    process.stderr.write(`Audit findings dismissed:\n${lines}\n`);
-  }
-
   if (findings.length === 0) return "continue";
   if (opts.blocks) {
-    // Blocking audit (publish): emit the canonical failure envelope so
-    // agents branch on code === "audit_blocking". Exit 1 signals the
-    // block. Dismissible findings (embed_urls / performers / entities)
-    // can be waived with `--dismiss-embeds-warning="<reason>"` or
-    // `--dismiss-entities-warning="<reason>"` (minimum 20-char reason).
-    // Non-dismissible findings (past datetime, trivial title/venue, URL
-    // shape, URL liveness, description, pricing, etc.) never waive —
-    // fix them in the draft.
     const count = findings.length;
     const envelope: FailureEnvelope = {
       status: "failure",
@@ -181,7 +125,7 @@ function reportFindings(
     };
     emitError(envelope, {
       jsonOutput: opts.jsonOutput,
-      humanText: `${formatAuditFindings(findings)}Dismissible findings accept a scoped --dismiss-*-warning="<reason>" flag; non-dismissible ones must be fixed in the draft.\n`,
+      humanText: `${formatAuditFindings(findings)}Fix the finding(s) above. For music-specific gates (embeds, performers, entities) on non-music events, declare \`is_music_event: false\` in the event JSON instead.\n`,
     });
     return "block";
   }
@@ -309,12 +253,8 @@ export async function runCreateAndUpload(
   const jsonOutput = hasOption(parsed, "json");
   const dryRun = hasOption(parsed, "dry-run");
 
-  if (hasOption(parsed, "force")) {
-    throw new Error(
-      "`--force` has been removed. Use `--dismiss-embeds-warning=\"<reason>\"` or `--dismiss-entities-warning=\"<reason>\"` for dismissible findings (reason ≥20 chars). Non-dismissible findings (past datetime, URL shape, URL liveness, etc.) must be fixed in the draft.",
-    );
-  }
-  const dismissals = readDismissals(parsed);
+  rejectRemovedFlags(parsed);
+  const reusePosterReason = readReusePosterReason(parsed);
 
   // Schema validation
   const rawPayload = await readEventDraftDataFile(eventJsonPath);
@@ -345,9 +285,9 @@ export async function runCreateAndUpload(
   const recentHashes = await readRecentPosterHashes();
   const posterAudit = await auditPosterContent(resolved, {
     recentHashes,
-    reusePosterReason: dismissals.reusePoster,
+    reusePosterReason,
   });
-  const posterReport = reportPosterAudit(posterAudit, dismissals.reusePoster, {
+  const posterReport = reportPosterAudit(posterAudit, reusePosterReason, {
     jsonOutput,
     blocks: opts.auditBlocks,
   });
@@ -357,8 +297,7 @@ export async function runCreateAndUpload(
 
   if (dryRun) {
     const dryRunAudit = auditEventDraftData(eventData);
-    const { blocking, dismissed } = partitionDismissible(dryRunAudit.findings, dismissals);
-    if (reportFindings(blocking, dismissed, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
+    if (reportFindings(dryRunAudit.findings, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
       return null;
     }
     const summary = {
@@ -372,7 +311,7 @@ export async function runCreateAndUpload(
       title: eventData.title,
       venue: eventData.venue_name,
       api_url: env.api_url,
-      audit: buildAuditSummary({ findings: blocking, dismissals: dismissed }),
+      audit: buildAuditSummary({ findings: dryRunAudit.findings }),
     };
     if (jsonOutput) {
       stdout.write(`${JSON.stringify(summary)}\n`);
@@ -423,13 +362,14 @@ export async function runCreateAndUpload(
     process.stderr.write("Check warnings (non-blocking):\n");
     process.stderr.write(formatAuditFindings(checkWarnings));
   }
-  const { blocking, dismissed } = partitionDismissible(allFindings, dismissals);
-  if (reportFindings(blocking, dismissed, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
+  if (reportFindings(allFindings, { jsonOutput, blocks: opts.auditBlocks }) === "block") {
     return null;
   }
-  // `findings` on the return value is the post-dismissal remainder —
-  // callers format it into the summary card + JSON output.
-  const findings: AuditFinding[] = blocking;
+  // `findings` on the return value is the full audit set; callers format
+  // it into the summary card + JSON output. On `publish` this only flows
+  // when `findings` is empty (any finding blocks); on `drafts create` it
+  // flows with the warnings attached.
+  const findings: AuditFinding[] = allFindings;
 
   // The primary poster has already been read+hashed by the poster
   // audit; reuse its bytes for the backend's `(user, poster_sha256)`
@@ -555,7 +495,6 @@ export async function runCreateAndUpload(
     apiUrl,
     token,
     findings,
-    dismissedFindings: dismissed,
     checkWarnings,
   };
 }
