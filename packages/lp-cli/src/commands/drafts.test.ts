@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import type { EventDraftData } from "@localpulse/api-contracts";
 
-import type { AuditFinding } from "../lib/event-draft-audit";
+import type { AuditFinding } from "../lib/audit";
 
 import {
   buildEditAuditSummary,

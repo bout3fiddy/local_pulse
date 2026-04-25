@@ -24,7 +24,7 @@ import {
   auditEventDraftData,
   formatAuditFindings,
   type AuditFinding,
-} from "../lib/event-draft-audit";
+} from "../lib/audit";
 import {
   DraftInputSchema,
   EventDraftDataSchema,
@@ -36,7 +36,7 @@ import {
 } from "@localpulse/api-contracts";
 import { reportDraftNotFound } from "../lib/not-found";
 import { parseSetFlags } from "../lib/set-flags";
-import { buildSummaryCard, formatSummaryCard } from "../lib/summary-card";
+import { buildSummaryCard, formatSummaryCard } from "../lib/audit";
 import { CliApiError, deleteDraft } from "../lib/wire";
 import { buildAuditSummary, runCreateAndUpload, type AuditSummary } from "./_shared";
 

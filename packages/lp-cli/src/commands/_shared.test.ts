@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import type { AuditFinding } from "../lib/event-draft-audit";
+import type { AuditFinding } from "../lib/audit";
 
 import { buildAuditSummary, type DismissedFinding } from "./_shared";
 

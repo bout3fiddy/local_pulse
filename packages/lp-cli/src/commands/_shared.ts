@@ -10,7 +10,7 @@ import {
   auditEventDraftData,
   formatAuditFindings,
   type AuditFinding,
-} from "../lib/event-draft-audit";
+} from "../lib/audit";
 import { readEventDraftDataFile, validateEventDraftData, type EventDraftData } from "@localpulse/api-contracts";
 import {
   createEventDraft,
@@ -20,7 +20,7 @@ import {
   uploadDraftMedia,
 } from "../lib/wire";
 import { fetchDraft } from "../lib/wire";
-import { checkVenueWithPlaces } from "../lib/venue-check";
+import { checkVenueWithPlaces } from "../lib/audit";
 import type { ResolvedEnv } from "../lib/config";
 
 export type CreateAndUploadResult = {
