@@ -26,6 +26,7 @@ import type { AppEnv } from "../app/createApp";
 import {
   EVENTS_CACHE_MAX_AGE_SECONDS,
   EVENTS_CACHE_SWR_SECONDS,
+  LIST_LIMIT_MAX,
   PRIVATE_EVENT_DETAIL_CACHE_CONTROL,
   SEARCH_CACHE_CONTROL,
   SEARCH_LIMIT_DEFAULT,
@@ -205,16 +206,18 @@ const LIST_LIMIT_HARD_MAX = 5000;
 // grid count are then equal by construction within that ceiling. With
 // an explicit limit we paginate via cursor.
 //
-// `?limit=` is clamped to `CURSOR_MAX_OFFSET` so cursor pagination is
-// always advanceable: when `limit > CURSOR_MAX_OFFSET`, the second
-// page's offset would exceed the depth ceiling and `next_cursor`
-// would silently come back null even with more rows queued. Callers
-// that want everything in one shot should drop `?limit=` entirely.
+// `?limit=` is clamped to `LIST_LIMIT_MAX` (= `CURSOR_MAX_OFFSET`),
+// the value the shared `EventsQuerySchema` advertises. Cursor
+// pagination is always advanceable: when `limit > LIST_LIMIT_MAX`,
+// the second page's offset would exceed the depth ceiling and
+// `next_cursor` would silently come back null even with more rows
+// queued. Callers that want everything in one shot should drop
+// `?limit=` entirely.
 function parseListLimit(raw: string | undefined): number | null {
   if (!raw || !STRICT_UINT_RE.test(raw)) return null;
   const n = Number.parseInt(raw, 10);
   if (!Number.isFinite(n)) return null;
-  return Math.max(1, Math.min(CURSOR_MAX_OFFSET, n));
+  return Math.max(1, Math.min(LIST_LIMIT_MAX, n));
 }
 
 // Require an ISO-8601-shaped date so lenient JS coercion can't silently

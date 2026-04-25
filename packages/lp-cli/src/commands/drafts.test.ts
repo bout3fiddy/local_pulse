@@ -203,20 +203,25 @@ describe("classifyDeleteError", () => {
   // could not distinguish 401 expired-auth from 429 throttle from
   // generic 4xx — so a self-healing dispatch table never reached
   // `fix_auth` / `retry`. `code` and `next_action` must agree.
-  it("maps 401 to auth_required + fix_auth", () => {
-    const { code, next_action } = classifyDeleteError(
+  it("maps 401 to auth_required + fix_auth + EXIT.auth", () => {
+    const { code, exitCode, next_action } = classifyDeleteError(
       new CliApiError("unauthorized", { httpStatus: 401 }),
     );
     expect(code).toBe("auth_required");
     expect(next_action.action).toBe("fix_auth");
+    // Regression (Codex P2): wrapping shell scripts dispatch on the
+    // exit code without parsing JSON; auth failures must use the
+    // dedicated `EXIT.auth` (2), not the generic 1.
+    expect(exitCode).toBe(2);
   });
 
-  it("maps 403 to auth_required + fix_auth", () => {
-    const { code, next_action } = classifyDeleteError(
+  it("maps 403 to auth_required + fix_auth + EXIT.auth", () => {
+    const { code, exitCode, next_action } = classifyDeleteError(
       new CliApiError("forbidden", { httpStatus: 403 }),
     );
     expect(code).toBe("auth_required");
     expect(next_action.action).toBe("fix_auth");
+    expect(exitCode).toBe(2);
   });
 
   it("maps 429 to rate_limited_429 + retry", () => {

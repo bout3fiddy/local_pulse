@@ -18,6 +18,7 @@ import {
   type PublicTimeIntent,
 } from "../search/intents";
 import {
+  LIST_LIMIT_MAX,
   SEARCH_LIMIT_MAX,
   SEARCH_QUERY_MAX_LENGTH,
 } from "../search/limits";
@@ -39,7 +40,11 @@ export const EventsQuerySchema = z.object({
   query: z.string().max(SEARCH_QUERY_MAX_LENGTH).optional(),
   time_intent: PublicTimeIntentSchema.optional(),
   timezone: z.string().max(64).optional(),
-  limit: z.coerce.number().int().min(1).max(SEARCH_LIMIT_MAX).optional(),
+  // GET /api/events caps `?limit=` at `LIST_LIMIT_MAX` to keep cursor
+  // pagination advanceable; this value mirrors the backend handler's
+  // own clamp in `services/backend/src/routes/events.ts`. The narrower
+  // `SEARCH_LIMIT_MAX` (100) governs `POST /api/events/search` only.
+  limit: z.coerce.number().int().min(1).max(LIST_LIMIT_MAX).optional(),
   cursor: CursorSchema.optional(),
   window_start: z.string().optional(),
 });

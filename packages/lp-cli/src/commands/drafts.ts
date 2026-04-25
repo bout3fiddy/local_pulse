@@ -860,9 +860,13 @@ export function classifyDeleteError(err: CliApiError): {
     };
   }
   if (status === 401 || status === 403) {
+    // 401/403 reaches us only after `ensureAuthenticatedToken` ran, so
+    // a token was present and the server rejected it (expired /
+    // revoked). Use `EXIT.auth` so a wrapping shell-script can dispatch
+    // on the auth-failure code without parsing JSON. Codex-flagged.
     return {
       code: "auth_required",
-      exitCode: EXIT.general,
+      exitCode: EXIT.auth,
       next_action: { action: "fix_auth", command: "localpulse auth login" },
     };
   }
