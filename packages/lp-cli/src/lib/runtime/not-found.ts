@@ -79,7 +79,7 @@ function formatHumanEventNotFoundBlock(posterId: string): string {
     "",
     `Local Pulse: event ${posterId} does not exist.`,
     "",
-    "Confirm the poster UUID with `localpulse search <query> --json`",
+    "Confirm the poster UUID with `localpulse events search <query> --json`",
     "or ask the user. Do not substitute a different event.",
     "",
     `Exit code ${EXIT.not_found}.`,

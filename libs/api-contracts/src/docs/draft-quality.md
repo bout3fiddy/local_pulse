@@ -102,9 +102,8 @@ collaboration, origin city) over a long generic claim.
   (the body). One paragraph blocks publish — find a second angle
   (programme, context, lineage, experience) and write it.
 - **Each paragraph must be 4–5 sentences.** That's the only length
-  contract — the previous word and character caps were removed in
-  WP-05 because they conflicted with substantive 4–5 sentence
-  paragraphs.
+  contract — no word or character caps apply, because they would
+  conflict with substantive 4–5 sentence paragraphs.
 - One idea per paragraph. Each paragraph earns its place by adding
   information that is not already in `description` or in another
   paragraph.

@@ -94,6 +94,6 @@ function readDateFilterOption(
     return value as CliTimeIntent;
   }
   throw new Error(
-    `\`--date\` must be ${CLI_TIME_INTENTS.join(", ")}.\n  localpulse search "amsterdam" --date today --tz Europe/Amsterdam`,
+    `\`--date\` must be ${CLI_TIME_INTENTS.join(", ")}.\n  localpulse events search "amsterdam" --date today --tz Europe/Amsterdam`,
   );
 }

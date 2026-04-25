@@ -47,7 +47,7 @@ interface SplitEditFields {
 // everything emitted here.
 
 /**
- * Shape the `--json` output for `localpulse edit --set ...`. Returns
+ * Shape the `--json` output for `localpulse events edit --set ...`. Returns
  * `undefined` when neither branch ran (nothing to print). Exported for
  * unit testing.
  */
@@ -246,8 +246,8 @@ function printEditable(editable: EditableResult): void {
   }
 
   stdout.write("\nTo update, use --set:\n");
-  stdout.write(`  localpulse edit ${editable.poster_id} --set title="New Title"\n`);
-  stdout.write(`  localpulse edit ${editable.poster_id} --set is_sold_out=true\n`);
-  stdout.write(`  localpulse edit ${editable.poster_id} --set 'tags=["techno","house"]'\n`);
-  stdout.write(`  localpulse edit ${editable.poster_id} --set 'entities=[...]'  (atomic replace; see --help)\n`);
+  stdout.write(`  localpulse events edit ${editable.poster_id} --set title="New Title"\n`);
+  stdout.write(`  localpulse events edit ${editable.poster_id} --set is_sold_out=true\n`);
+  stdout.write(`  localpulse events edit ${editable.poster_id} --set 'tags=["techno","house"]'\n`);
+  stdout.write(`  localpulse events edit ${editable.poster_id} --set 'entities=[...]'  (atomic replace; see --help)\n`);
 }

@@ -131,9 +131,9 @@ function appendOption(
 }
 
 /**
- * WP-05: reject any flag that isn't in the per-command whitelist.
- * Without this, an agent following stale help text or making a typo
- * (`localpulse search foo --bogus`, `localpulse publish ... --publishable=true`)
+ * Reject any flag that isn't in the per-command whitelist. Without this,
+ * an agent following stale help text or making a typo
+ * (`localpulse events search foo --bogus`, `localpulse events publish ... --publishable=true`)
  * silently no-ops the flag and gets unexpected behaviour.
  *
  * `accepted` comes from `KNOWN_FLAGS` in `known-flags.ts`. Universal

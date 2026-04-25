@@ -54,11 +54,11 @@ describe("CliDocSections", () => {
     expect(text).toContain("Embed URL shape");
   });
 
-  it("mounts the Search how-to recipe from SEARCH_COMMAND examples", () => {
+  it("mounts the Search how-to recipe from EVENTS_SEARCH_COMMAND examples", () => {
     const { container } = renderForSection("cli-howto-search");
     expect(container.querySelector("section#cli-howto-search")).toBeTruthy();
     const text = container.textContent ?? "";
-    expect(text).toContain('localpulse search "amsterdam"');
+    expect(text).toContain('localpulse events search "amsterdam"');
     expect(text).toContain("--date weekend");
   });
 
@@ -83,19 +83,19 @@ describe("CliDocSections", () => {
     // The overview strips "localpulse " from the pill labels but retains
     // each command's canonical usage — the table and pills together cover
     // every command.
-    expect(text).toContain("publish <event.json>");
+    expect(text).toContain("events publish <event.json>");
     expect(text).toContain("drafts edit <draft_id>");
     expect(text).toContain("drafts lint <event.json>");
-    expect(text).toContain("search <query>");
+    expect(text).toContain("events search <query>");
     expect(text).toContain("Pick a command");
   });
 
   it("renders a single CommandCard when a per-command sub-page is active", () => {
-    const { container } = renderForSection(refCommandSectionId("search"));
+    const { container } = renderForSection(refCommandSectionId("events.search"));
     const text = container.textContent ?? "";
-    // The full `localpulse search ...` usage line lives inside the
+    // The full `localpulse events search ...` usage line lives inside the
     // CommandCard body. The overview table + blurb should be absent.
-    expect(text).toContain("localpulse search <query> [options]");
+    expect(text).toContain("localpulse events search <query> [options]");
     expect(text).not.toContain("Pick a command");
   });
 
@@ -119,7 +119,7 @@ describe("CliDocSections", () => {
     );
     expect(anchors.length).toBeGreaterThan(0);
     const hrefs = Array.from(anchors).map((a) => a.getAttribute("href"));
-    expect(hrefs).toContain("#cli-ref-commands:search");
+    expect(hrefs).toContain("#cli-ref-commands:events.search");
     expect(hrefs).toContain("#cli-ref-commands:drafts.lint");
   });
 
@@ -166,16 +166,16 @@ describe("CLI_NAV_ITEMS", () => {
 });
 
 describe("buildAgentReference", () => {
-  it("includes every top-level CLI command, including the four formerly missing ones", () => {
+  it("includes every top-level CLI command", () => {
     const ref = buildAgentReference("https://localpulse.nl/mcp");
-    expect(ref).toContain("localpulse publish");
+    expect(ref).toContain("localpulse events publish");
+    expect(ref).toContain("localpulse events search");
+    expect(ref).toContain("localpulse events edit");
     expect(ref).toContain("localpulse drafts list");
     expect(ref).toContain("localpulse drafts create");
     expect(ref).toContain("localpulse drafts guide");
     expect(ref).toContain("localpulse drafts lint");
     expect(ref).toContain("localpulse drafts delete");
-    expect(ref).toContain("localpulse search");
-    expect(ref).toContain("localpulse edit");
     expect(ref).toContain("localpulse auth login");
     expect(ref).toContain("localpulse auth status");
     expect(ref).toContain("localpulse auth logout");

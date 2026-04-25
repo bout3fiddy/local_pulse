@@ -225,7 +225,7 @@ const REMEDIES: Readonly<Record<BackendErrorCode, Remedy>> = {
         reason: "duplicate",
         existing_resource_id: posterId,
         existing_url: eventUrl,
-        edit_command: `localpulse edit ${posterId}`,
+        edit_command: `localpulse events edit ${posterId}`,
       };
     },
     envelopeExtras: (ctx) => {
@@ -259,7 +259,7 @@ const REMEDIES: Readonly<Record<BackendErrorCode, Remedy>> = {
       action: "fix_input",
       target_field: "media",
       reason: "no_media_attached",
-      diagnostic_command: "localpulse publish event.json poster.jpg",
+      diagnostic_command: "localpulse events publish event.json poster.jpg",
     }),
   },
   publish_error: {

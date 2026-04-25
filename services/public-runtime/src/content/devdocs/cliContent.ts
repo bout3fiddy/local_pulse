@@ -22,16 +22,16 @@ import {
   commandsSupportingJson,
   EDITABLE_EVENT_FIELDS,
   ENV_VARS,
+  EVENTS_PUBLISH_COMMAND,
+  EVENTS_SEARCH_COMMAND,
   EXIT_CODES,
   extractCharterSectionFrom,
   GLOBAL_FLAGS,
-  PUBLISH_COMMAND,
   PUBLISH_MEDIA_TYPES,
   PUBLISH_QUALITY_TIPS,
   SCHEMA_SECTIONS,
-  SEARCH_COMMAND,
 } from "@localpulse/cli/docs";
-import type { Command } from "@localpulse/cli/docs";
+import type { Command, Flag } from "@localpulse/cli/docs";
 import charterMdRaw from "@localpulse/api-contracts/docs/draft-quality.md?raw";
 
 import { TOOL_DOCS } from "./mcpContent";
@@ -71,11 +71,11 @@ function shortCommandLabel(commandId: string): string {
 
 /**
  * Per-command sub-pages under Reference → All commands. Two levels:
- * - Depth 1: parent commands (`auth`, `drafts`, `config`) and standalone
- *   commands (`publish`, `search`, `edit`) — direct children of "All
- *   commands".
- * - Depth 2: subcommands (`auth.login`, `drafts.lint`, `config.set`, …) —
- *   nested under their parent command in the sidebar.
+ * - Depth 1: parent commands (`auth`, `drafts`, `events`, `config`) —
+ *   direct children of "All commands".
+ * - Depth 2: subcommands (`auth.login`, `drafts.lint`, `events.publish`,
+ *   `events.search`, `events.edit`, `config.set`, …) — nested under
+ *   their parent command in the sidebar.
  *
  * Derived from `COMMANDS` (+ `Command.parentId`) so the tree stays in
  * lockstep with the CLI source of truth.
@@ -134,7 +134,8 @@ export const CLI_NAV_ITEMS: NavItem[] = [
 /**
  * Flatten a command's `examples` into a single labeled bash script. Used by
  * the Reference command card and by how-to recipes that draw examples
- * straight from `@localpulse/cli/docs` (`SEARCH_COMMAND.examples`, etc.).
+ * straight from `@localpulse/cli/docs` (`EVENTS_SEARCH_COMMAND.examples`,
+ * etc.).
  */
 export function formatExamplesWithLabels(
   examples: readonly { label?: string; command: string }[] | undefined,
@@ -182,9 +183,10 @@ export {
   commandsSupportingJson,
   EDITABLE_EVENT_FIELDS,
   ENV_VARS,
+  EVENTS_PUBLISH_COMMAND,
+  EVENTS_SEARCH_COMMAND,
   EXIT_CODES,
   GLOBAL_FLAGS,
-  PUBLISH_COMMAND,
   PUBLISH_MEDIA_TYPES,
   PUBLISH_QUALITY_TIPS,
   SCHEMA_SECTIONS,
@@ -226,7 +228,7 @@ export type AgentStepDef = {
 export const CLI_AGENT_TUTORIAL_STEPS: AgentStepDef[] = [
   {
     command: "bunx @localpulse/cli --help",
-    outcome: "The full subcommand list: `auth`, `publish`, `drafts list|create|edit|guide|lint|delete`, `search`, `edit`, `config`. Plus a Quick start block and a Behavior note: non-interactive invocations without credentials auto-initiate a device-code pairing on first call and exit 4 — no `auth login` step required up front.",
+    outcome: "The full subcommand list: `auth`, `events publish|search|edit`, `drafts list|create|edit|guide|lint|delete`, `config`. Plus a Quick start block and a Behavior note: non-interactive invocations without credentials auto-initiate a device-code pairing on first call and exit 4 — no `auth login` step required up front.",
     why: "`--help` is the top of the discovery tree. The agent learns the command surface and the auth contract from the same place — no out-of-band briefing required.",
   },
   {
@@ -250,9 +252,9 @@ export const CLI_AGENT_TUTORIAL_STEPS: AgentStepDef[] = [
     why: "This is the non-blocking auth model in action. The agent never pre-authenticates with `auth login`; it just runs the command it actually wants. Exit 4 + URL on stderr is the agent's signal to escalate to a human, and pending state survives the process exit so the rerun resumes seamlessly.",
   },
   {
-    command: "bunx @localpulse/cli publish event.json poster.jpg",
+    command: "bunx @localpulse/cli events publish event.json poster.jpg",
     outcome: "The event is published. The CLI prints the live URL. If the audit fails, publish blocks — the agent reads the findings, fixes them, retries.",
-    why: "Publish is audit-blocking. The CLI refuses to ship low-quality events. The agent sees the block, reads the findings, and iterates — same loop as lint, but with real consequences.",
+    why: "`events publish` is audit-blocking. The CLI refuses to ship low-quality events. The agent sees the block, reads the findings, and iterates — same loop as lint, but with real consequences.",
   },
 ];
 
@@ -310,7 +312,7 @@ localpulse --version`,
   {
     title: "Confirm it works — run a search (no auth needed)",
     body: "`search` is public, so it's the fastest smoke test. If results print, your install and network target are correct.",
-    code: `localpulse search "amsterdam" --limit 3`,
+    code: `localpulse events search "amsterdam" --limit 3`,
     verify: "Three event lines print. If you see a 401, run `localpulse config` to check the API URL; if you see `command not found`, re-run the install step.",
   },
   {
@@ -339,8 +341,8 @@ localpulse auth status`,
   },
   {
     title: "Publish",
-    body: "`publish` runs the audit one more time (blocking this time), uploads, and makes the event live.",
-    code: "localpulse publish event.json poster.jpg",
+    body: "`events publish` runs the audit one more time (blocking this time), uploads, and makes the event live.",
+    code: "localpulse events publish event.json poster.jpg",
     verify: "The CLI prints the live URL. Open it to confirm your event is on the grid.",
   },
 ];
@@ -403,14 +405,14 @@ bunx @localpulse/cli drafts create event.json poster.jpg`,
 - name: Publish event
   env:
     LP_TOKEN: \${{ secrets.LP_TOKEN }}
-  run: bunx @localpulse/cli publish event.json poster.jpg`,
+  run: bunx @localpulse/cli events publish event.json poster.jpg`,
     verify: "`LP_TOKEN` in the environment overrides any stored credentials. The CLI does not write to `~/.config` when `LP_TOKEN` is set.",
   },
   {
     id: "cli-howto-search",
     title: "How to search events from the terminal",
     goal: "Browse upcoming events without leaving your shell. Search is public — no token, no config needed beyond the default production target.",
-    code: formatExamplesWithLabels(SEARCH_COMMAND.examples),
+    code: formatExamplesWithLabels(EVENTS_SEARCH_COMMAND.examples),
     verify: "Results stream as one event per block (title, venue · city · date, URL). Pass `--json` for structured output; pipe to `jq` to extract specific fields. `--date weekend --tz Europe/Amsterdam` is timezone-aware — always pair `--date` with `--tz`.",
   },
   {
@@ -432,16 +434,16 @@ localpulse config reset`,
     title: "How to edit a published event",
     goal: "Update fields on an event that's already live (e.g. mark sold-out, cancel, fix a typo).",
     code: `# View editable fields
-localpulse edit <poster_id>
+localpulse events edit <poster_id>
 
 # Update one field
-localpulse edit <poster_id> --set is_sold_out=true
+localpulse events edit <poster_id> --set is_sold_out=true
 
 # Update several at once
-localpulse edit <poster_id> --set title="New name" --set is_cancelled=false
+localpulse events edit <poster_id> --set title="New name" --set is_cancelled=false
 
 # Set a JSON array value (note the outer single-quotes)
-localpulse edit <poster_id> --set 'tags=["techno","house"]'`,
+localpulse events edit <poster_id> --set 'tags=["techno","house"]'`,
     verify: "Pass `--json` for structured output. Values auto-parse: `true`/`false` as boolean, JSON arrays/objects as parsed, everything else as string.",
   },
   {
@@ -507,7 +509,7 @@ export const CLI_EXPLAIN_SELF_DESCRIBING = [
 
 export const CLI_EXPLAIN_DRAFTS_VS_PUBLISHED = [
   "A **draft** is a pre-publish workspace. You can create one, edit it in the webapp or via `drafts edit`, and let the audit warn-only. Nothing is public until you publish.",
-  "A **published event** is live on the grid, indexed by MCP search, and has a stable URL. Editing a published event goes through `localpulse edit` and is scoped to a narrower field set (no poster re-upload, no entity re-add).",
+  "A **published event** is live on the grid, indexed by MCP search, and has a stable URL. Editing a published event goes through `localpulse events edit` and is scoped to a narrower field set (no poster re-upload, no entity re-add).",
   "The split exists so writers and agents can stage and iterate without polluting the public index. Once an event is live, edits are deliberate and constrained.",
 ] as const;
 
@@ -515,10 +517,10 @@ export const CLI_EXPLAIN_AUDIT_MODES = {
   intro: "The same quality audit runs in two modes:",
   modes: [
     "**Warn-only** on `drafts lint`, `drafts create`, and `drafts edit`. Findings print, the command succeeds.",
-    "**Blocking** on `publish`. If any required finding fails, publish exits non-zero and nothing is written.",
+    "**Blocking** on `events publish`. If any required finding fails, publish exits non-zero and nothing is written.",
   ],
   outro:
-    "This lets agents iterate cheaply on drafts while still refusing to put low-quality events on the public grid. Use `--force` on publish only when the audit flags optional fields you intentionally left out.",
+    "This lets agents iterate cheaply on drafts while still refusing to put low-quality events on the public grid. There is no per-invocation override; non-music events declare `is_music_event: false` in the JSON to skip the music-specific gates (embeds, performers/entities), and every other audit finding must be addressed before publish.",
 } as const;
 
 export const CLI_EXPLAIN_TOKEN_MODEL = [
@@ -527,8 +529,8 @@ export const CLI_EXPLAIN_TOKEN_MODEL = [
   "**Button mint** — operator clicks **CLI Token Setup**, sees the token once, copies it into the CLI. Suitable for human operators.",
   "**Device-code mint** (RFC 8628) — agent runs `localpulse auth login --device`, prints a short user_code + verification URL, polls; operator approves the pairing in a browser at `/dev?user_code=...`; the CLI receives the token over HTTP. Suitable for AI agents and headless operators — the operator never sees a secret.",
   "Identity is owned by Hanko (passkey/password). Capability lives in the `lp_cli_*` token. Both mint paths bind the resulting token to the Hanko user that signed in at mint time. Revocation, listing, and expiry behavior are identical for both paths; the token list shows mint provenance via the `name` field (device-code tokens get `name=device:<user-agent>`).",
-  "Scopes: tokens are write-capable by default (required for `publish`, `drafts create`, `drafts edit`, `edit`). Search is public and does not require a token.",
-  "Lazy bootstrap: there is no required `auth login` step before your first authed command. The CLI initiates pairing on demand and exits with a verification URL the first time you run `drafts create`, `publish`, or `edit` without credentials. See *Why auth is non-blocking* for the full contract.",
+  "Scopes: tokens are write-capable by default (required for `events publish`, `drafts create`, `drafts edit`, `events edit`). Search is public and does not require a token.",
+  "Lazy bootstrap: there is no required `auth login` step before your first authed command. The CLI initiates pairing on demand and exits with a verification URL the first time you run `drafts create`, `events publish`, or `events edit` without credentials. See *Why auth is non-blocking* for the full contract.",
   "Storage: the CLI writes tokens to `~/.config/localpulse/credentials.json` (override via `XDG_CONFIG_HOME`). Set `LP_TOKEN` in the environment to skip the file entirely — useful in CI or short-lived shells.",
 ] as const;
 
@@ -538,7 +540,7 @@ export const CLI_EXPLAIN_AUTH_NON_BLOCKING = [
   "**Exit 2 vs exit 4.** Exit 2 (`auth_required` / `auth_token_invalid`) means there is no live pairing and no valid token — the next step is to mint or paste one. Exit 4 (`auth_device_pairing_required`) means a pairing is in flight and the agent should forward the URL and rerun. Two different signals, two different `next_action` payloads in `--json` mode (`fix_auth` vs `pair_device`).",
   "**Why non-blocking.** Agents are non-TTY. They communicate with the operator via stderr and exit codes, not via interactive prompts. They cannot hold a poll across user-approval round-trips because their own loop is one CLI invocation per turn. Splitting the device-code flow across two invocations — issue + persist + exit on the first, poll + complete on the rerun — is the only shape that fits an agent's runtime.",
   "**TTY users still get the blocking UX.** When `localpulse auth login --device` is invoked at a real terminal (`stdin.isTTY`), the CLI keeps its in-process polling loop (`Waiting for approval...`) and never exits 4. The split-across-invocations behavior is gated on non-TTY only.",
-  "**Commands that never trigger pairing.** `drafts guide`, `drafts lint`, `search`, `config`, and `auth status` do not call into the auth bootstrap and work fully offline (or against the public search endpoint). The bootstrap kicks in only on the first call to an authed command (`drafts list/create/edit/delete`, `publish`, `edit`).",
+  "**Commands that never trigger pairing.** `drafts guide`, `drafts lint`, `events search`, `config`, and `auth status` do not call into the auth bootstrap and work fully offline (or against the public search endpoint). The bootstrap kicks in only on the first call to an authed command (`drafts list/create/edit/delete`, `events publish`, `events edit`).",
 ] as const;
 
 // ---------------------------------------------------------------------------
@@ -557,14 +559,14 @@ export const CLI_COMMAND_SAMPLE_OUTPUTS: Partial<Record<string, string>> = {
   API:           https://localpulse.nl
   Expires:       2027-04-19 (in 364 days)`,
   "auth.logout": `Removed stored credentials.`,
-  publish: `▸ Validating event.json            ✓
+  "events.publish": `▸ Validating event.json            ✓
 ▸ Running quality audit            ✓ (10/10 checks)
 ▸ Uploading poster.jpg (82 KB)     ✓
 ▸ Publishing                       ✓
 
 Event published:
   https://localpulse.nl/events/amsterdam/e/transient-label-night-7b9c2f10`,
-  search: `Transient — label night
+  "events.search": `Transient — label night
   De School · Amsterdam · Sat 26 Apr, 22:00
   https://localpulse.nl/events/amsterdam/e/transient-label-night-7b9c2f10
 
@@ -573,7 +575,7 @@ Dekmantel Selectors
   https://localpulse.nl/events/amsterdam/e/dekmantel-selectors-...
 
 2 results · cursor=2 · use --cursor 2 for the next page`,
-  edit: `Event 7b9c2f10 updated.
+  "events.edit": `Event 7b9c2f10 updated.
   Fields changed: is_sold_out (false → true)`,
   "drafts.list": `ID                                    STATUS   UPDATED       TITLE
 9c55138b-67bd-4e8c-b1a0-2f8c3e4a5d62  ready    2 mins ago    Transient — label night
@@ -611,7 +613,7 @@ Event paragraphs are about the event, not the performer biography.
 - 2–3 sentences, ≤60 words, ≤200 chars per paragraph.
 - No inline separators (·, |, –, —, •, /). Use sentences or newlines.
 ...
-(full charter, 17 sections — pass --section <name> for one)`,
+(full charter, 18 sections — pass --section <name> for one)`,
   config: `API URL: https://localpulse.nl
 Stored at: ~/.config/localpulse/config.json`,
   "config.set": `API URL set: https://localpulse.nl
@@ -634,11 +636,11 @@ export const CLI_EDIT_EVENT_FIELDS = EDITABLE_EVENT_FIELDS;
 export const CLI_EXIT_CODES = EXIT_CODES;
 export const CLI_PUBLISH_QUALITY_TIPS = PUBLISH_QUALITY_TIPS;
 export const CLI_PUBLISH_MEDIA_TYPES = PUBLISH_MEDIA_TYPES;
-export const CLI_PUBLISH_MODES = PUBLISH_COMMAND.modes ?? [];
+export const CLI_PUBLISH_MODES = EVENTS_PUBLISH_COMMAND.modes ?? [];
 
-export const CLI_PUBLISH_FLAGS = (PUBLISH_COMMAND.flags ?? [])
-  .filter((f) => f.name !== "--help")
-  .map((f) => ({ flag: f.name, description: f.description }));
+export const CLI_PUBLISH_FLAGS = (EVENTS_PUBLISH_COMMAND.flags ?? [])
+  .filter((f: Flag) => f.name !== "--help")
+  .map((f: Flag) => ({ flag: f.name, description: f.description }));
 
 // ---------------------------------------------------------------------------
 // Agent-readable reference ("Copy Reference" button)

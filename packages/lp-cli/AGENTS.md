@@ -84,7 +84,7 @@ The shipped audit now catches every category above. Round 4's minimal-prompt val
 
 | Priority | Method | Example |
 |----------|--------|---------|
-| 1 (highest) | Env var | `LP_API_URL=http://localhost:8000 localpulse search "test"` |
+| 1 (highest) | Env var | `LP_API_URL=http://localhost:8000 localpulse events search "test"` |
 | 2 | Persistent config | `localpulse config set api-url http://localhost:8000` |
 | 3 (default) | Production | `https://localpulse.nl` (restored by `localpulse config reset`) |
 
@@ -150,7 +150,7 @@ Three independent fields (`status`, `code`, `next_action.action`) all redundantl
 | `drafts_listed` | `drafts list` | Carries `total`, `counts`, `drafts[]`. |
 | `lint_clean` / `lint_findings` | `drafts lint` | (`lint_findings` ships as a `failure` envelope in JSON mode — see below.) |
 | `edit_read` / `edit_applied` | `events edit` | View / update path. |
-| `dry_run_valid` | `--dry-run` paths | `dry_run: true`. Schema variants by `target`: `"draft" \| "event" \| "drafts.delete"`. Edit dry-runs carry `changes[]`; delete dry-runs carry `would_delete[]`. |
+| `dry_run_valid` | `--dry-run` paths | `dry_run: true`. Schema variants by `target`: `"draft" \| "event" \| "drafts.create" \| "drafts.delete"`. Edit dry-runs carry `changes[]`; delete dry-runs carry `would_delete[]`; the shared `events publish` / `drafts create` dry-run path emits `target: "drafts.create"` with the audited draft summary. |
 | `search_results` | `events search` | Carries `results[]`, `next_cursor`. |
 | `auth_ok` / `auth_anonymous` / `auth_logged_out` | `auth …` | |
 | `config_printed` / `config_updated` / `config_reset` | `config …` | |
@@ -206,7 +206,7 @@ Any change to envelope shape (new `code`, new success fields, new progress/warni
 
 ### Stale global symlink gotcha
 
-`~/.bun/bin/localpulse` can end up pointing at the npm-published tarball (`~/.bun/install/global/node_modules/@localpulse/cli`) instead of this repo — for example if someone previously ran `bun install -g @localpulse/cli`. When that happens, locally-added commands (`drafts guide`, `drafts lint`, `drafts delete`, newer audit rules, updated help text) silently go missing and `localpulse --help` shows an older surface than `src/index.ts`. Symptoms: agents report "CLI missing command" and fall back to `bun run src/index.ts` or reading `src/guides/draft-quality.md` directly. Fix: `cd packages/lp-cli && bun link` — re-registers the local package into the same global slot so edits to `src/` apply immediately. Re-check with `localpulse --help` (should list `drafts guide | lint | delete`) and `ls -la ~/.bun/bin/localpulse` (should resolve into `~/.bun/install/global/node_modules/@localpulse/cli → packages/lp-cli`). No automation enforces this today; run `bun link` when in doubt.
+`~/.bun/bin/localpulse` can end up pointing at the npm-published tarball (`~/.bun/install/global/node_modules/@localpulse/cli`) instead of this repo — for example after a stray `bun install -g @localpulse/cli`. When that happens, locally-added commands (`drafts guide`, `drafts lint`, `drafts delete`, newer audit rules, updated help text) silently go missing and `localpulse --help` shows an older surface than `src/index.ts`. Symptoms: agents report "CLI missing command" and fall back to `bun run src/index.ts` or reading `src/guides/draft-quality.md` directly. Fix: `cd packages/lp-cli && bun link` — re-registers the local package into the same global slot so edits to `src/` apply immediately. Re-check with `localpulse --help` (should list `drafts guide | lint | delete`) and `ls -la ~/.bun/bin/localpulse` (should resolve into `~/.bun/install/global/node_modules/@localpulse/cli → packages/lp-cli`). No automation enforces this today; run `bun link` when in doubt.
 
 ## Auth
 

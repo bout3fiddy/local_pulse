@@ -347,7 +347,7 @@ export LP_API_URL="${cliApiUrl()}"
                   CLI Token Setup
                 </h2>
                 <p class="mcp-token-dialog-description">
-                  Create and manage CLI tokens for localpulse publish and localpulse search.
+                  Create and manage CLI tokens for localpulse events publish and localpulse events search.
                 </p>
               </div>
               <button

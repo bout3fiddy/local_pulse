@@ -136,10 +136,10 @@ localpulse --help`}
             />
             <p class="mcp-body text-muted-foreground text-sm">
               <strong>Gotcha:</strong> if{" "}
-              <code>~/.bun/bin/localpulse</code> previously pointed at the
-              npm tarball (e.g. you ran{" "}
-              <code>bun install -g @localpulse/cli</code>), newer commands
-              silently go missing. Fix with a fresh{" "}
+              <code>~/.bun/bin/localpulse</code> resolves to the npm
+              tarball (e.g. from a stray{" "}
+              <code>bun install -g @localpulse/cli</code>), repo-side
+              commands silently go missing. Fix with a fresh{" "}
               <code>bun link</code> from <code>packages/lp-cli</code>.
             </p>
           </div>
@@ -456,7 +456,7 @@ localpulse --help`}
         />
         <div class="mcp-section-surface space-y-4">
           <p class="mcp-body text-muted-foreground">
-            Fields accepted by <code>localpulse edit &lt;poster_id&gt; --set</code>{" "}
+            Fields accepted by <code>localpulse events edit &lt;poster_id&gt; --set</code>{" "}
             (published events). Draft-side fields follow the same schema —
             see the Event schema section above.
           </p>
