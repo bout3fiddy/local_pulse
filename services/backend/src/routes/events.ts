@@ -193,14 +193,22 @@ const EVENTS_LIST_HINT =
   `Supported keys: ${Object.keys(EventsListQueryObject.shape).join(", ")}. ` +
   "For natural-language time queries use the MCP tool `localpulse.search.events`.";
 
+// Server-side ceiling that bounds memory + bandwidth even when the
+// route is called without `?limit=` or with an arbitrarily large one.
+// Sized well above any realistic city-counts total so the chip = grid
+// invariant holds in practice; the cap exists to short-circuit a public
+// caller asking for `?limit=999999999` or hammering the unlimited path.
+const LIST_LIMIT_HARD_MAX = 5000;
+
 // `?limit=` is opt-in. Without it the route returns every matching
-// row in one response — chip count and grid count are then equal by
-// construction. With an explicit limit we paginate via cursor.
+// row up to `LIST_LIMIT_HARD_MAX` in one response — chip count and
+// grid count are then equal by construction within that ceiling. With
+// an explicit limit we paginate via cursor.
 function parseListLimit(raw: string | undefined): number | null {
   if (!raw || !STRICT_UINT_RE.test(raw)) return null;
   const n = Number.parseInt(raw, 10);
   if (!Number.isFinite(n)) return null;
-  return Math.max(1, n);
+  return Math.max(1, Math.min(LIST_LIMIT_HARD_MAX, n));
 }
 
 // Require an ISO-8601-shaped date so lenient JS coercion can't silently
@@ -270,10 +278,15 @@ function jsonWithCache(
 
 // Shared envelope for both /api/events and /api/events/past — cursor
 // validation, page slicing, has_more / next_cursor emission.
+//
+// `fetchPage` returns rows starting at row 0 of the matching set; the
+// (offset, limit) window is sliced locally. Earlier shapes that passed
+// `offset` into `fetchPage` AND sliced again double-skipped on filter
+// and past paths (which already apply SQL OFFSET).
 async function buildListResponse(args: {
   cursor: string | undefined;
   limit: number | null;
-  fetchPage: (limit: number, offset: number) => Promise<unknown[]>;
+  fetchPage: (totalRows: number) => Promise<unknown[]>;
 }): Promise<Response> {
   // Validate the cursor regardless of `limit` — a bogus cursor must
   // 422 either way; silent acceptance would mask a client bug.
@@ -300,9 +313,10 @@ async function buildListResponse(args: {
   }
 
   if (args.limit === null) {
-    // No `?limit=`: return everything matching from `offset` on, no
-    // cursor emitted. Without a page size we can't advance further.
-    const events = await args.fetchPage(Number.MAX_SAFE_INTEGER, offset);
+    // No `?limit=`: fetch up to the hard ceiling and return everything
+    // from `offset` on, no cursor emitted. Without a page size we can't
+    // advance further.
+    const events = await args.fetchPage(LIST_LIMIT_HARD_MAX);
     const page = events.slice(offset);
     return jsonWithCache(
       {
@@ -317,7 +331,7 @@ async function buildListResponse(args: {
 
   // Explicit `?limit=`: cursor pagination as today.
   const fetchLimit = offset + args.limit + 1;
-  const events = await args.fetchPage(fetchLimit, offset);
+  const events = await args.fetchPage(fetchLimit);
   const page = events.slice(offset, offset + args.limit);
   const overflowed = events.length > offset + args.limit;
   const nextOffset = offset + args.limit;
@@ -359,11 +373,10 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
       return buildListResponse({
         cursor: q.cursor,
         limit,
-        fetchPage: (fetchLimit, offset) =>
+        fetchPage: (totalRows) =>
           searchEvents({
             sql,
-            limit: fetchLimit,
-            offset,
+            limit: totalRows,
             query,
             time_intent: q.time_intent ?? null,
             city: q.city ?? null,
@@ -393,11 +406,10 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
       return buildListResponse({
         cursor: q.cursor,
         limit,
-        fetchPage: (fetchLimit, offset) =>
+        fetchPage: (totalRows) =>
           searchPastEvents({
             sql,
-            limit: fetchLimit,
-            offset,
+            limit: totalRows,
             city: q.city ?? null,
             event_type: q.event_type ?? null,
             genre: q.genre ?? null,

@@ -537,8 +537,9 @@ describe("GET /api/events", () => {
   // capped at `SEARCH_LIMIT_MAX = 100`, producing the chip-vs-grid
   // mismatch that motivated this refactor (chip says "Amsterdam 66"
   // but only ~30 cards land on screen). With no `?limit=`, the route
-  // now returns every matching row in one response and emits no
-  // cursor — the caller can paginate explicitly when they want.
+  // now returns every matching row in one response (up to the hard
+  // ceiling) and emits no cursor — the caller can paginate explicitly
+  // when they want.
   test("returns all matching rows and no cursor when ?limit= is omitted", async () => {
     let captured: Record<string, unknown> | null = null;
     searchEventsMock.mockImplementation(async (args: unknown) => {
@@ -559,14 +560,75 @@ describe("GET /api/events", () => {
     expect(body.has_more).toBe(false);
     expect(body.next_cursor).toBeNull();
     // Pagination peek (`offset + limit + 1`) doesn't apply here — the
-    // service is asked to return everything in one go.
-    expect(captured!.offset).toBe(0);
+    // service is asked to return up to the hard ceiling in one go and
+    // sliced locally. `offset` MUST NOT be forwarded: the read-service
+    // applies SQL OFFSET on filter / list paths, so passing it here
+    // would double-skip rows when the local slicer reapplies it
+    // (Codex-flagged P1).
+    expect(captured!.offset).toBeUndefined();
+    expect(captured!.limit).toBeGreaterThanOrEqual(137);
+  });
+
+  // Regression (Corridor security): without a server-side ceiling on
+  // `?limit=` and the no-limit path, a public caller could ask for
+  // `?limit=999999999` (or hammer the no-limit path) and force an
+  // unbounded fetch. The route now caps both at `LIST_LIMIT_HARD_MAX`.
+  test("clamps oversized ?limit= to the server-side hard ceiling", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request("/api/events?limit=999999999");
+    expect(res.status).toBe(200);
+    // fetchLimit = offset 0 + clamped(limit) + 1; the absolute fetch
+    // count must never exceed `LIST_LIMIT_HARD_MAX + 1`.
+    expect((captured!.limit as number)).toBeLessThanOrEqual(5001);
+  });
+
+  // Regression (Codex P1, double cursor offset): `buildListResponse`
+  // used to pass `offset` into the read-service AND slice the result
+  // again with the same `offset`. On filter / past paths that apply
+  // SQL OFFSET, the second slice double-skipped rows so cursor pages
+  // could go empty while data still existed. The handler must hand the
+  // caller a window that starts at row `offset` of the matching set —
+  // never row `2 * offset`.
+  test("does not double-apply cursor offset to the read-service", async () => {
+    const all = Array.from({ length: 40 }, (_, i) => ({ poster_id: `p${i}` }));
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      // Simulate the SQL-OFFSET behaviour the read-service applies on
+      // filter / list paths: the rows it returns already start at
+      // `args.offset`. If the route forwards `offset` AND slices again
+      // locally, the response page is shifted twice (p20–p24 instead
+      // of p10–p14).
+      const argRecord = args as { limit: number; offset?: number };
+      const offset = argRecord.offset ?? 0;
+      return all.slice(offset, offset + argRecord.limit);
+    });
+    const app = buildApp();
+    const cursor = Buffer.from("10", "utf-8").toString("base64url");
+    const res = await app.request(`/api/events?limit=5&cursor=${cursor}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { events: Array<{ poster_id: string }> };
+    expect(body.events.map((e) => e.poster_id)).toEqual([
+      "p10",
+      "p11",
+      "p12",
+      "p13",
+      "p14",
+    ]);
+    // Pinning the contract: the route must NOT forward `offset` to
+    // the read-service. Local slicing is the single source of truth.
+    expect(captured!.offset).toBeUndefined();
   });
 
   // Regression: an explicit `?limit=` above the legacy `SEARCH_LIMIT_MAX`
   // (100) used to be silently clamped down. Now the route honours the
-  // requested page size verbatim. Cursor pagination still works for
-  // callers that opt in.
+  // requested page size verbatim up to the hard ceiling. Cursor
+  // pagination still works for callers that opt in.
   test("does not clamp explicit ?limit= below the legacy ceiling", async () => {
     let captured: Record<string, unknown> | null = null;
     searchEventsMock.mockImplementation(async (args: unknown) => {

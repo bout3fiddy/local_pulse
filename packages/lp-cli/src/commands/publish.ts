@@ -1,9 +1,19 @@
 import { stdout } from "node:process";
 
 import { hasOption, validateFlags, type ResolvedEnv, type parseArgv } from "../lib/runtime";
-import { publishDraft, toFrontendBaseUrl } from "../lib/wire";
+import {
+  publishDraft,
+  toFrontendBaseUrl,
+  type PublishDraftResult,
+} from "../lib/wire";
 import { emitProgress, type SuccessEnvelope } from "../lib/emit";
-import { buildSummaryCard, formatSummaryCard, type PosterAuditReason } from "../lib/audit";
+import {
+  buildSummaryCard,
+  formatSummaryCard,
+  type DraftSummaryCard,
+  type PosterAuditReason,
+} from "../lib/audit";
+import type { AuditFinding } from "../lib/audit";
 import { publishHelp } from "../help";
 import { runCreateAndUpload } from "./_shared";
 
@@ -29,6 +39,40 @@ export type PublishNextAction =
   | { action: "fix_auth"; command: string }
   | { action: "retry"; retry_after_seconds?: number; reason?: string }
   | { action: "ask_human"; reason: string };
+
+/**
+ * Build the `events publish --json` success envelope from the backend
+ * `publishDraft` response. Two contracts are enforced here:
+ *
+ *   1. Lift `publishResult.status` into `publish_status` so it doesn't
+ *      collide with the envelope-level `status` discriminant.
+ *   2. Strip `is_duplicate` from the spread — `published_new` is the
+ *      single canonical duplicate-state field on the envelope. Carrying
+ *      both invites agents to branch on the wrong one.
+ */
+export function buildPublishSuccessEnvelope(args: {
+  publishResult: PublishDraftResult;
+  draftId: string;
+  summary: DraftSummaryCard;
+  checkWarnings: AuditFinding[];
+}): SuccessEnvelope {
+  const {
+    status: publishStatus,
+    is_duplicate: _isDuplicate,
+    ...publishRest
+  } = args.publishResult;
+  void _isDuplicate;
+  return {
+    status: "success",
+    code: "published",
+    draft_id: args.draftId,
+    publish_status: publishStatus,
+    ...publishRest,
+    published_new: !args.publishResult.is_duplicate,
+    summary: args.summary,
+    check_warnings: args.checkWarnings,
+  };
+}
 
 export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: ResolvedEnv): Promise<void> {
   if (hasOption(parsed, "help")) {
@@ -59,20 +103,12 @@ export async function runPublish(parsed: ReturnType<typeof parseArgv>, env: Reso
   );
   const summary = buildSummaryCard(result.eventData, []);
   if (jsonOutput) {
-    // The backend's `publishResult.status` collides with the
-    // envelope-level `status` discriminant. Lift it into
-    // `publish_status` so the discriminant stays unambiguous.
-    const { status: publishStatus, ...publishRest } = publishResult;
-    const envelope: SuccessEnvelope = {
-      status: "success",
-      code: "published",
-      draft_id: result.draftId,
-      publish_status: publishStatus,
-      ...publishRest,
-      published_new: !publishResult.is_duplicate,
+    const envelope = buildPublishSuccessEnvelope({
+      publishResult,
+      draftId: result.draftId,
       summary,
-      check_warnings: result.checkWarnings,
-    };
+      checkWarnings: result.checkWarnings,
+    });
     stdout.write(`${JSON.stringify(envelope)}\n`);
   } else {
     const baseUrl = toFrontendBaseUrl(result.apiUrl);

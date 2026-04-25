@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { CliApiError } from "../lib/wire";
 import { classifyError } from "../lib/emit";
+import { buildPublishSuccessEnvelope } from "./publish";
 
 /**
  * The duplicate-event envelope used to be built by an inline
@@ -100,5 +101,52 @@ describe("classifyError → duplicate_event remedy", () => {
     expect((envelope.next_action as Record<string, unknown>).action).toBe(
       "skip",
     );
+  });
+});
+
+describe("buildPublishSuccessEnvelope", () => {
+  const summary = { fields: [], findings: [] } as unknown as Parameters<
+    typeof buildPublishSuccessEnvelope
+  >[0]["summary"];
+
+  // Regression (Bugbot, low severity): the success envelope used to
+  // spread `publishResult` wholesale, so the backend `is_duplicate`
+  // boolean rode along next to `published_new`. Two redundant
+  // duplicate-state fields invite agents to branch on the wrong one,
+  // so the envelope must surface only the canonical `published_new`.
+  test("strips backend is_duplicate from the success envelope spread", () => {
+    const envelope = buildPublishSuccessEnvelope({
+      publishResult: {
+        status: "ok",
+        poster_id: "p1",
+        event_url: "/events/x/",
+        is_duplicate: true,
+      },
+      draftId: "d1",
+      summary,
+      checkWarnings: [],
+    });
+    expect(envelope).not.toHaveProperty("is_duplicate");
+    expect(envelope.published_new).toBe(false);
+    // `publishResult.status` collides with the envelope-level `status`
+    // discriminant; it must surface as `publish_status` instead.
+    expect(envelope.status).toBe("success");
+    expect(envelope.publish_status).toBe("ok");
+  });
+
+  test("propagates published_new=true when not a duplicate", () => {
+    const envelope = buildPublishSuccessEnvelope({
+      publishResult: {
+        status: "ok",
+        poster_id: "p1",
+        event_url: "/events/x/",
+        is_duplicate: false,
+      },
+      draftId: "d1",
+      summary,
+      checkWarnings: [],
+    });
+    expect(envelope).not.toHaveProperty("is_duplicate");
+    expect(envelope.published_new).toBe(true);
   });
 });

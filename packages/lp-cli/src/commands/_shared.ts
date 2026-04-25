@@ -52,6 +52,12 @@ export type CreateAndUploadResult = {
    * are observably idempotent without the agent having to inspect a
    * progress event. */
   collided: boolean;
+  /** Non-blocking poster-content findings (size/dimension/aspect/
+   * placeholder/reuse). On `publish` poster findings always block, so
+   * this list is empty there; on `drafts create` callers fold these
+   * into the success envelope so `--json` callers see the same warnings
+   * the human path writes to stderr. */
+  posterFindings: PosterAuditFinding[];
 };
 
 export type AuditSummary = {
@@ -141,10 +147,10 @@ function reportPosterAudit(
   const blocking = audit.findings;
   if (blocking.length === 0) return "continue";
   if (!opts.blocks) {
-    // Non-blocking warn (drafts create) — surface findings on stderr so
-    // an agent or human iterating sees the same text the publish path
-    // would brick-wall on. The `--json` caller folds the findings into
-    // its own response document; keep stderr noise off in that mode.
+    // Non-blocking warn (drafts create) — surface findings on stderr
+    // for the human path. In `--json` mode the caller (`runDraftsCreate`)
+    // folds `posterFindings` from `CreateAndUploadResult` into the
+    // success envelope so machine readers don't lose the warning.
     if (!opts.jsonOutput) {
       process.stderr.write("Poster content warnings (non-blocking):\n");
       process.stderr.write(formatPosterFindings(blocking));
@@ -435,5 +441,8 @@ export async function runCreateAndUpload(
     findings,
     checkWarnings,
     collided,
+    // Non-blocking-only: on `publish` (auditBlocks=true) poster findings
+    // would have already blocked above, so this list is empty there.
+    posterFindings: opts.auditBlocks ? [] : posterAudit.findings,
   };
 }

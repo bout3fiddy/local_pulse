@@ -274,6 +274,12 @@ async function runDraftsCreate(parsed: ReturnType<typeof parseArgv>, env: Resolv
         publishable: auditSummary.pass,
         summary,
         check_warnings: result.checkWarnings,
+        // `drafts create` warns on poster gates (`publish` blocks). In
+        // `--json` mode the human-mode stderr block is suppressed, so
+        // surface the same findings here as a machine-readable signal —
+        // otherwise agents have no way to see the warning the charter
+        // promises.
+        poster_findings: result.posterFindings,
       })}\n`,
     );
     return;
@@ -472,7 +478,7 @@ async function runDraftsLint(parsed: ReturnType<typeof parseArgv>): Promise<void
     stdout.write(formatAuditFindings(linkWarnings));
   }
   if (posterFindings.length > 0) {
-    stdout.write(`Poster content findings (non-blocking):\n`);
+    stdout.write(`Poster content findings (lint blocking):\n`);
     for (const f of posterFindings) {
       stdout.write(`  [${f.vector}] ${f.file}: ${f.message}\n`);
       stdout.write(`    -> ${f.action}\n`);
@@ -605,7 +611,10 @@ async function runDraftsBatchDelete(
   token: string,
   opts: DeleteOptions & { status: DraftStatus; olderThanRaw?: string },
 ): Promise<void> {
-  const { status, olderThanRaw, ifExists, dryRun, jsonOutput, quietOutput } = opts;
+  // `ifExists` is the single-delete tolerance toggle; batch mode below
+  // absorbs 404s unconditionally because the selector phrasing makes
+  // "already absent" indistinguishable from "we just deleted it."
+  const { status, olderThanRaw, dryRun, jsonOutput, quietOutput } = opts;
   const olderThanMs = olderThanRaw ? parseOlderThan(olderThanRaw) : null;
   const cutoff = olderThanMs !== null ? Date.now() - olderThanMs : null;
 
@@ -651,13 +660,17 @@ async function runDraftsBatchDelete(
       await deleteDraft(apiUrl, token, target.id);
       deleted.push(target.id);
     } catch (err) {
-      if (err instanceof CliApiError && err.httpStatus === 404 && ifExists) {
+      if (err instanceof CliApiError && err.httpStatus === 404) {
+        // Batch semantics: a 404 between the candidate fetch and the
+        // delete call means another caller already removed the draft
+        // (concurrent tooling, a previous run that bailed mid-batch,
+        // …). The selector intent — "delete all drafts matching X" —
+        // is satisfied either way; skip and keep going so the
+        // partial-state summary still reports `deleted` and `skipped`
+        // counts. Returning here would abandon remaining targets and
+        // hide the rows that were already deleted by this run.
         skipped.push({ id: target.id, reason: "already_absent" });
         continue;
-      }
-      if (err instanceof CliApiError && err.httpStatus === 404) {
-        reportDraftNotFound(target.id, { jsonOutput });
-        return;
       }
       if (err instanceof CliApiError) {
         emitDeleteApiError(err, target.id, jsonOutput);
