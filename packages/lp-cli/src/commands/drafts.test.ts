@@ -5,9 +5,11 @@ import type { EventDraftData } from "@localpulse/api-contracts";
 import type { AuditFinding, PosterAuditFinding } from "../lib/audit";
 
 import type { CreateAndUploadResult } from "./_shared";
+import { CliApiError } from "../lib/wire";
 import {
   buildDraftsCreateSuccessEnvelope,
   buildEditAuditSummary,
+  classifyDeleteError,
   filterKnownEventDataKeys,
   splitDraftSetFields,
 } from "./drafts";
@@ -190,6 +192,55 @@ describe("buildDraftsCreateSuccessEnvelope", () => {
       >,
     });
     expect(env.publishable).toBe(false);
+  });
+});
+
+describe("classifyDeleteError", () => {
+  // Regression (Codex P2): `emitDeleteApiError` previously hardcoded
+  // `code: "api_error_other"` for every non-5xx response, while
+  // `next_action` was already specific. Agents that branch on
+  // `status -> code -> next_action` (without reading `http_status`)
+  // could not distinguish 401 expired-auth from 429 throttle from
+  // generic 4xx — so a self-healing dispatch table never reached
+  // `fix_auth` / `retry`. `code` and `next_action` must agree.
+  it("maps 401 to auth_required + fix_auth", () => {
+    const { code, next_action } = classifyDeleteError(
+      new CliApiError("unauthorized", { httpStatus: 401 }),
+    );
+    expect(code).toBe("auth_required");
+    expect(next_action.action).toBe("fix_auth");
+  });
+
+  it("maps 403 to auth_required + fix_auth", () => {
+    const { code, next_action } = classifyDeleteError(
+      new CliApiError("forbidden", { httpStatus: 403 }),
+    );
+    expect(code).toBe("auth_required");
+    expect(next_action.action).toBe("fix_auth");
+  });
+
+  it("maps 429 to rate_limited_429 + retry", () => {
+    const { code, next_action } = classifyDeleteError(
+      new CliApiError("throttled", { httpStatus: 429 }),
+    );
+    expect(code).toBe("rate_limited_429");
+    expect(next_action.action).toBe("retry");
+  });
+
+  it("maps 5xx to server_error_5xx + retry", () => {
+    const { code, next_action } = classifyDeleteError(
+      new CliApiError("backend down", { httpStatus: 503 }),
+    );
+    expect(code).toBe("server_error_5xx");
+    expect(next_action.action).toBe("retry");
+  });
+
+  it("maps other 4xx to api_error_other + ask_human", () => {
+    const { code, next_action } = classifyDeleteError(
+      new CliApiError("bad request", { httpStatus: 400 }),
+    );
+    expect(code).toBe("api_error_other");
+    expect(next_action.action).toBe("ask_human");
   });
 });
 

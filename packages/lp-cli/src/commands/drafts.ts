@@ -15,7 +15,13 @@ import {
   type ResolvedEnv,
   type parseArgv,
 } from "../lib/runtime";
-import { buildDryRunEnvelope, emitError, emitSchemaInvalid, type FailureEnvelope } from "../lib/emit";
+import {
+  buildDryRunEnvelope,
+  emitError,
+  emitSchemaInvalid,
+  type FailureCode,
+  type FailureEnvelope,
+} from "../lib/emit";
 import { ensureAuthenticatedToken } from "../lib/auth";
 import {
   CliApiError,
@@ -814,23 +820,14 @@ function emitBatchDeletePartialFailure(args: {
   quietOutput: boolean;
 }): void {
   const { err, failedAt, deleted, skipped, selector, jsonOutput, quietOutput } = args;
-  const status = err.httpStatus;
-  const isServer = status >= 500;
-  const exitCode = isServer ? EXIT.server : EXIT.general;
-  const next_action: DraftsDeleteNextAction = isServer
-    ? { action: "retry", retry_after_seconds: 30 }
-    : status === 401 || status === 403
-      ? { action: "fix_auth", command: "localpulse auth login" }
-      : status === 429
-        ? { action: "retry", retry_after_seconds: 30 }
-        : { action: "ask_human", reason: "id_unknown" };
+  const { code, exitCode, next_action } = classifyDeleteError(err);
   const envelope: FailureEnvelope = {
     status: "failure",
-    code: isServer ? "server_error_5xx" : "api_error_other",
-    message: `Batch delete halted at draft ${failedAt} (status ${status}): ${err.message}. ${deleted.length} already deleted, ${skipped.length} skipped.`,
+    code,
+    message: `Batch delete halted at draft ${failedAt} (status ${err.httpStatus}): ${err.message}. ${deleted.length} already deleted, ${skipped.length} skipped.`,
     next_action,
     exit_code: exitCode,
-    http_status: status,
+    http_status: err.httpStatus,
     failed_at: failedAt,
     selector,
     deleted,
@@ -846,29 +843,52 @@ function emitBatchDeletePartialFailure(args: {
   }
 }
 
-function emitDeleteApiError(err: CliApiError, draftId: string, jsonOutput: boolean): void {
+/** Tuple-builder for delete-error envelopes — keeps `code` and
+ *  `next_action` in sync so an agent branching on `code` (without
+ *  reading `http_status`) reaches the right self-healing path. */
+export function classifyDeleteError(err: CliApiError): {
+  code: FailureCode;
+  exitCode: number;
+  next_action: DraftsDeleteNextAction;
+} {
   const status = err.httpStatus;
-  const isServer = status >= 500;
-  const exitCode = isServer ? EXIT.server : EXIT.general;
-  // Steer `next_action` at the actual recovery path. Treating every
-  // non-5xx as `ask_human (id_unknown)` mislabels expired tokens,
-  // forbidden requests, and 429 throttles as "unknown draft id" so an
-  // agent retry loop never reaches `fix_auth` / `retry` and a transient
-  // failure becomes a stuck cleanup run (Codex-flagged).
-  const next_action: DraftsDeleteNextAction = isServer
-    ? { action: "retry", retry_after_seconds: 30 }
-    : status === 401 || status === 403
-      ? { action: "fix_auth", command: "localpulse auth login" }
-      : status === 429
-        ? { action: "retry", retry_after_seconds: 30 }
-        : { action: "ask_human", reason: "id_unknown" };
+  if (status >= 500) {
+    return {
+      code: "server_error_5xx",
+      exitCode: EXIT.server,
+      next_action: { action: "retry", retry_after_seconds: 30 },
+    };
+  }
+  if (status === 401 || status === 403) {
+    return {
+      code: "auth_required",
+      exitCode: EXIT.general,
+      next_action: { action: "fix_auth", command: "localpulse auth login" },
+    };
+  }
+  if (status === 429) {
+    return {
+      code: "rate_limited_429",
+      exitCode: EXIT.general,
+      next_action: { action: "retry", retry_after_seconds: 30 },
+    };
+  }
+  return {
+    code: "api_error_other",
+    exitCode: EXIT.general,
+    next_action: { action: "ask_human", reason: "id_unknown" },
+  };
+}
+
+function emitDeleteApiError(err: CliApiError, draftId: string, jsonOutput: boolean): void {
+  const { code, exitCode, next_action } = classifyDeleteError(err);
   const envelope: FailureEnvelope = {
     status: "failure",
-    code: isServer ? "server_error_5xx" : "api_error_other",
-    message: `Delete failed (status ${status}): ${err.message}`,
+    code,
+    message: `Delete failed (status ${err.httpStatus}): ${err.message}`,
     next_action,
     exit_code: exitCode,
-    http_status: status,
+    http_status: err.httpStatus,
     draft_id: draftId,
   };
   emitError(envelope, { jsonOutput });
