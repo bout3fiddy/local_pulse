@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { access } from "node:fs/promises";
 
-import { parseArgv } from "../lib/argv";
+import { parseArgv } from "../lib/runtime";
 import { saveCredentials } from "../lib/credentials";
 import {
   getPendingDevicePath,

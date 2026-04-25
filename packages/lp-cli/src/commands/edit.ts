@@ -2,7 +2,7 @@ import { stdout } from "node:process";
 
 import { EventPatchSchema } from "@localpulse/api-contracts";
 
-import { hasOption, readStringArrayOption, type parseArgv } from "../lib/argv";
+import { hasOption, readStringArrayOption, type parseArgv } from "../lib/runtime";
 import { CliApiError } from "../lib/wire";
 import { ensureAuthenticatedToken } from "../lib/ensure-auth";
 import {
@@ -12,9 +12,9 @@ import {
   type ReplaceEntitiesResult,
 } from "../lib/wire";
 import type { EditableResult } from "../lib/wire";
-import type { ResolvedEnv } from "../lib/config";
-import { reportEventNotFound } from "../lib/not-found";
-import { parseSetFlags } from "../lib/set-flags";
+import type { ResolvedEnv } from "../lib/runtime";
+import { reportEventNotFound } from "../lib/runtime";
+import { parseSetFlags } from "../lib/runtime";
 import { editHelp } from "../help";
 
 // Derived from the Zod schema so the allowlist can't drift. `entities` is

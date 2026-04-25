@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { reportDraftNotFound, reportEventNotFound } from "./not-found";
-import { StreamCollector } from "./test-fixtures";
+import { StreamCollector } from "../test-fixtures";
 
 const DRAFT_ID = "057d6e69-62bb-4c76-a137-41147bb83d26";
 let previousExitCode: number | undefined;

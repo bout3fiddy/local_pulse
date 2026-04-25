@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { stdout } from "node:process";
 
 import { EXIT } from "../docs/flags";
-import { hasOption, readStringOption, type parseArgv } from "../lib/argv";
+import { hasOption, readStringOption, type parseArgv } from "../lib/runtime";
 import { emitError, emitProgress, emitSchemaInvalid, type FailureEnvelope } from "../lib/emit";
 import { ensureAuthenticatedToken } from "../lib/ensure-auth";
 import {
@@ -21,7 +21,7 @@ import {
 } from "../lib/wire";
 import { fetchDraft } from "../lib/wire";
 import { checkVenueWithPlaces } from "../lib/audit";
-import type { ResolvedEnv } from "../lib/config";
+import type { ResolvedEnv } from "../lib/runtime";
 
 export type CreateAndUploadResult = {
   draftId: string;

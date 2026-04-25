@@ -4,7 +4,7 @@ import { stdin, stdout, stderr } from "node:process";
 import { formatUserCodeForDisplay } from "@localpulse/api-contracts";
 
 import { EXIT } from "../docs/flags";
-import { hasOption, readStringOption, type parseArgv } from "../lib/argv";
+import { hasOption, readStringOption, type parseArgv } from "../lib/runtime";
 import {
   AuthFormatError,
   authLoginNextAction,
@@ -19,7 +19,7 @@ import { loginWithToken } from "../lib/login";
 import { deletePendingDevice } from "../lib/pending-device";
 import { isLikelyCliToken } from "../lib/token";
 import { verifyCliToken } from "../lib/wire";
-import type { ResolvedEnv } from "../lib/config";
+import type { ResolvedEnv } from "../lib/runtime";
 import { authHelp, authLoginHelp } from "../help";
 
 // Every auth failure flows through the shared classifier or through

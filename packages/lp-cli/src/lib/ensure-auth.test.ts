@@ -5,8 +5,8 @@ import {
   DEVICE_TOKEN_ERROR,
 } from "@localpulse/api-contracts";
 
-import { parseArgv } from "./argv";
-import type { ResolvedEnv } from "./config";
+import { parseArgv } from "./runtime/argv";
+import type { ResolvedEnv } from "./runtime/config";
 import { ensureAuthenticatedToken, LOCAL_BYPASS_TOKEN } from "./ensure-auth";
 import {
   getPendingDevicePath,

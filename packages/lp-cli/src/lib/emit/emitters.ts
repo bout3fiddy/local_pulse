@@ -7,7 +7,7 @@
 import type { ValidationFinding } from "@localpulse/api-contracts";
 
 import { EXIT } from "../../docs/flags";
-import { getJsonOutput } from "../output-mode";
+import { getJsonOutput } from "../runtime/output-mode";
 import { annotateFindings } from "../audit/schema-finding-actions";
 import { renderNextActionProse } from "./prose";
 import type {

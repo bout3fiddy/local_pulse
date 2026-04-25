@@ -11,7 +11,7 @@ import {
   emitWarning,
   type FailureEnvelope,
 } from "./emit";
-import { setJsonOutput } from "./output-mode";
+import { setJsonOutput } from "./runtime/output-mode";
 import { StreamCollector } from "./test-fixtures";
 
 let previousExitCode: number | undefined;

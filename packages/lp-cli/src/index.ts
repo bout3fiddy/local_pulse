@@ -1,10 +1,10 @@
 #!/usr/bin/env bun
 import { stdout } from "node:process";
 
-import { hasOption, parseArgv } from "./lib/argv";
-import { resolveEnvContext } from "./lib/config";
+import { hasOption, parseArgv } from "./lib/runtime";
+import { resolveEnvContext } from "./lib/runtime";
 import { classifyError, emitError } from "./lib/emit";
-import { setJsonOutput } from "./lib/output-mode";
+import { setJsonOutput } from "./lib/runtime";
 import { rootHelp } from "./help";
 import { runAuth } from "./commands/auth";
 import { runConfig } from "./commands/config";
