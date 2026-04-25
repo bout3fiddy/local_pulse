@@ -49,6 +49,7 @@ mock.module("../../src/db/pool", () => ({
 
 // Mock the read-service surface.
 const searchEventsMock = mock(async (_args: unknown) => [] as unknown[]);
+const searchPastEventsMock = mock(async (_args: unknown) => [] as unknown[]);
 const getEventDetailMock = mock(async (_args: unknown) => null as unknown);
 const getEventBySlugMock = mock(async (_args: unknown) => null as unknown);
 const getEventsBatchMock = mock(
@@ -58,6 +59,7 @@ const getCityCountsMock = mock(async (_args: unknown) => [] as unknown[]);
 
 mock.module("../../src/services/events/read-service", () => ({
   searchEvents: searchEventsMock,
+  searchPastEvents: searchPastEventsMock,
   getEventDetail: getEventDetailMock,
   getEventBySlug: getEventBySlugMock,
   getEventsBatch: getEventsBatchMock,
@@ -69,6 +71,7 @@ mock.module("../../src/services/events/read-service", () => ({
 // this also lets individual cases assert `not.toHaveBeenCalled()` cleanly.
 beforeEach(() => {
   searchEventsMock.mockClear();
+  searchPastEventsMock.mockClear();
   getEventDetailMock.mockClear();
   getEventBySlugMock.mockClear();
   getEventsBatchMock.mockClear();
@@ -528,6 +531,118 @@ describe("GET /api/events", () => {
     expect(captured!.limit).toBe(6);
     const ts = captured!.window_start as Date;
     expect(ts.toISOString()).toBe("2026-04-26T00:00:00.000Z");
+  });
+
+  // Regression: the original handler defaulted to `?limit=50` and
+  // capped at `SEARCH_LIMIT_MAX = 100`, producing the chip-vs-grid
+  // mismatch that motivated this refactor (chip says "Amsterdam 66"
+  // but only ~30 cards land on screen). With no `?limit=`, the route
+  // now returns every matching row in one response and emits no
+  // cursor — the caller can paginate explicitly when they want.
+  test("returns all matching rows and no cursor when ?limit= is omitted", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return Array.from({ length: 137 }, (_, i) => ({ poster_id: `p${i}` }));
+    });
+    const app = buildApp();
+    const res = await app.request("/api/events");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      events: unknown[];
+      count: number;
+      has_more: boolean;
+      next_cursor: string | null;
+    };
+    expect(body.events).toHaveLength(137);
+    expect(body.count).toBe(137);
+    expect(body.has_more).toBe(false);
+    expect(body.next_cursor).toBeNull();
+    // Pagination peek (`offset + limit + 1`) doesn't apply here — the
+    // service is asked to return everything in one go.
+    expect(captured!.offset).toBe(0);
+  });
+
+  // Regression: an explicit `?limit=` above the legacy `SEARCH_LIMIT_MAX`
+  // (100) used to be silently clamped down. Now the route honours the
+  // requested page size verbatim. Cursor pagination still works for
+  // callers that opt in.
+  test("does not clamp explicit ?limit= below the legacy ceiling", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request("/api/events?limit=500");
+    expect(res.status).toBe(200);
+    // fetchLimit = offset 0 + limit 500 + 1 = 501.
+    expect(captured!.limit).toBe(501);
+  });
+});
+
+describe("GET /api/events/past", () => {
+  test("returns past-only rows from searchPastEvents", async () => {
+    searchPastEventsMock.mockImplementation(async () => [
+      { poster_id: "old-1" },
+      { poster_id: "old-2" },
+    ]);
+    const app = buildApp();
+    const res = await app.request("/api/events/past");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      events: Array<{ poster_id: string }>;
+      count: number;
+      has_more: boolean;
+      next_cursor: string | null;
+    };
+    expect(body.events.map((e) => e.poster_id)).toEqual(["old-1", "old-2"]);
+    expect(body.count).toBe(2);
+    expect(body.has_more).toBe(false);
+    expect(body.next_cursor).toBeNull();
+    // Past route must not accidentally call the upcoming wrapper.
+    expect(searchEventsMock).not.toHaveBeenCalled();
+    expect(searchPastEventsMock).toHaveBeenCalled();
+  });
+
+  test("forwards city filter to the past wrapper", async () => {
+    let captured: Record<string, unknown> | null = null;
+    searchPastEventsMock.mockImplementation(async (args: unknown) => {
+      captured = args as Record<string, unknown>;
+      return [];
+    });
+    const app = buildApp();
+    const res = await app.request("/api/events/past?city=amsterdam");
+    expect(res.status).toBe(200);
+    expect(captured!.city).toBe("amsterdam");
+  });
+
+  test("paginates with cursor + limit like /api/events", async () => {
+    const all = Array.from({ length: 30 }, (_, i) => ({ poster_id: `p${i}` }));
+    searchPastEventsMock.mockImplementation(async (args: unknown) => {
+      const wide = all.slice(0, (args as { limit: number }).limit);
+      return wide;
+    });
+    const app = buildApp();
+    const cursor = Buffer.from("5", "utf-8").toString("base64url");
+    const res = await app.request(`/api/events/past?limit=5&cursor=${cursor}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      events: Array<{ poster_id: string }>;
+      has_more: boolean;
+      next_cursor: string | null;
+    };
+    expect(body.events.map((e) => e.poster_id)).toEqual([
+      "p5",
+      "p6",
+      "p7",
+      "p8",
+      "p9",
+    ]);
+    expect(body.has_more).toBe(true);
+    expect(body.next_cursor).toBe(
+      Buffer.from("10", "utf-8").toString("base64url"),
+    );
   });
 });
 

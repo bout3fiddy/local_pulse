@@ -6,10 +6,13 @@ import { buildLandingEvent, buildLandingEventsResponse, renderLandingView } from
 import Landing from './Landing';
 
 const mockFetchEvents = vi.fn();
+const mockFetchPastEvents = vi.fn();
 const mockSearchEvents = vi.fn();
 
 vi.mock('@/lib/api', () => ({
   fetchEvents: (args: { limit?: number }) => mockFetchEvents(args),
+  fetchPastEvents: (args: { limit?: number; city?: string }) =>
+    mockFetchPastEvents(args),
   fetchCityCounts: () => Promise.resolve({ cities: [] }),
   searchEvents: (args: {
     query: string;
@@ -168,7 +171,9 @@ vi.mock('@/stores/auth', () => {
 describe('Landing', () => {
   beforeEach(() => {
     mockFetchEvents.mockReset();
+    mockFetchPastEvents.mockReset();
     mockSearchEvents.mockReset();
+    mockFetchPastEvents.mockResolvedValue(buildLandingEventsResponse([]));
   });
 
   afterEach(() => {
@@ -357,24 +362,32 @@ describe('Landing', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 0, 15));
 
-    const response: EventsResponse = buildLandingEventsResponse([
-      buildLandingEvent('1', 'Past Event', '2026-01-10'),
+    // Backend now excludes past from /api/events; the Past tab is
+    // backed by a dedicated /api/events/past endpoint loaded on demand.
+    const upcomingResponse: EventsResponse = buildLandingEventsResponse([
       buildLandingEvent('2', 'Upcoming Event', '2026-01-20'),
       buildLandingEvent('3', 'Undated Event', null),
     ]);
-    mockFetchEvents.mockResolvedValue(response);
+    const pastResponse: EventsResponse = buildLandingEventsResponse([
+      buildLandingEvent('1', 'Past Event', '2026-01-10'),
+    ]);
+    mockFetchEvents.mockResolvedValue(upcomingResponse);
+    mockFetchPastEvents.mockResolvedValue(pastResponse);
 
     renderLandingView(() => <Landing />);
 
     expect(await screen.findByText('Upcoming Event')).toBeInTheDocument();
     expect(screen.getByText('Undated Event')).toBeInTheDocument();
     expect(screen.queryByText('Past Event')).not.toBeInTheDocument();
+    // Past resource must NOT fire until the user selects the tab.
+    expect(mockFetchPastEvents).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('tab', { name: /past events/i }));
 
     expect(await screen.findByText('Past Event')).toBeInTheDocument();
     expect(screen.queryByText('Upcoming Event')).not.toBeInTheDocument();
     expect(screen.queryByText('Undated Event')).not.toBeInTheDocument();
+    expect(mockFetchPastEvents).toHaveBeenCalled();
   });
 
   it('marks the footer sticky after infinite scroll is enabled', async () => {

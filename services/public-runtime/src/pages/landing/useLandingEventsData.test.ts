@@ -114,7 +114,12 @@ describe('useLandingEventsData', () => {
     });
   });
 
-  it('fetches with 50-event page limit', async () => {
+  it('fetches the first page without an explicit limit', async () => {
+    // The backend's `/api/events` no longer applies a default page
+    // size, so the chip count and grid count are guaranteed to agree
+    // for any user. The hook stops asking for a page size up-front;
+    // load-more pages still pass the per-page limit when the server
+    // does flip `has_more=true`.
     fetchEventsMock.mockResolvedValue(buildResponse([]));
     readEventListCacheMock.mockReturnValue(null);
 
@@ -123,7 +128,10 @@ describe('useLandingEventsData', () => {
       await vi.waitFor(() => {
         expect(fetchEventsMock).toHaveBeenCalled();
       });
-      expect(fetchEventsMock).toHaveBeenCalledWith({ limit: 50 });
+      // Mock wrapper passes through whatever `fetchEvents` received;
+      // the hook calls `fetchEvents()` with no args (default `{}`).
+      const firstArgs = fetchEventsMock.mock.calls[0];
+      expect(firstArgs[0]).toBeUndefined();
       dispose();
     });
   });

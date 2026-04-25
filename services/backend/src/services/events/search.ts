@@ -13,6 +13,7 @@ import type { Sql } from "postgres";
 
 import {
   FETCH_EVENT_ROWS_QUERY,
+  FETCH_PAST_EVENT_ROWS_QUERY,
   FETCH_SEARCH_ROWS_QUERY,
   TEXT_SEARCH_CONFIG,
   TRGM_SIMILARITY_LIMIT,
@@ -240,7 +241,8 @@ async function runSearchInTransaction(
   return result as unknown as EventRowRaw[];
 }
 
-/** List query — cursor-aware wrapper around `FETCH_EVENT_ROWS_QUERY`. */
+/** Upcoming + undated list. Cursor-aware wrapper around
+ *  `FETCH_EVENT_ROWS_QUERY`. */
 export async function listEventRows(args: {
   sql: Sql;
   spec: EventQueryFilterSpec;
@@ -248,6 +250,28 @@ export async function listEventRows(args: {
   offset: number;
 }): Promise<EventRowRaw[]> {
   return runUnsafe<EventRowRaw>(args.sql, FETCH_EVENT_ROWS_QUERY, [
+    args.spec.city,
+    args.spec.venue,
+    args.spec.event_type,
+    args.spec.tags,
+    args.spec.window_start,
+    args.spec.window_end,
+    args.spec.weekend_only,
+    args.spec.weekend_timezone,
+    args.limit,
+    args.offset,
+  ]);
+}
+
+/** Past-only list. Mirrors `listEventRows` but uses the inverse date
+ *  predicate and orders most-recent-past first. */
+export async function listPastEventRows(args: {
+  sql: Sql;
+  spec: EventQueryFilterSpec;
+  limit: number;
+  offset: number;
+}): Promise<EventRowRaw[]> {
+  return runUnsafe<EventRowRaw>(args.sql, FETCH_PAST_EVENT_ROWS_QUERY, [
     args.spec.city,
     args.spec.venue,
     args.spec.event_type,

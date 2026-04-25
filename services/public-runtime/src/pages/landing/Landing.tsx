@@ -1,7 +1,7 @@
 import { batch, createMemo, createEffect, createSignal, on } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import type { EventSummary } from '@localpulse/api-contracts';
-import type { FilterTab } from '@/components/EventFilterTabs';
+import { PAST_EVENTS_TAB, type FilterTab } from '@/components/EventFilterTabs';
 import OnboardingModal from '@/components/OnboardingModal';
 import CalendarModal from '@/components/CalendarModal';
 import { Footer, Header } from '@/components/layout';
@@ -22,6 +22,7 @@ import { gateLoadMoreWhenSearching, useLandingEventsData } from './useLandingEve
 import { shouldAutoLoadMoreForCity } from './shouldAutoLoadMoreForCity';
 import { useLandingCityContext } from './useLandingCityContext';
 import { useLandingCityCounts } from './useLandingCityCounts';
+import { useLandingPastEvents } from './useLandingPastEvents';
 import { useLandingPosterEventBridge } from './useLandingPosterEventBridge';
 import { useLandingUrlSync } from './useLandingUrlSync';
 import { useLandingEmptyState } from './useLandingEmptyState';
@@ -227,6 +228,15 @@ function Landing() {
     });
   };
 
+  // Past tab is backed by `/api/events/past` (the upcoming feed is
+  // server-filtered, so a client-side `filterPastEvents` would always
+  // return []). Re-fetches when the city chip changes so Past respects
+  // the same scope as Upcoming.
+  const pastResource = useLandingPastEvents({
+    enabled: () => activeTab() === PAST_EVENTS_TAB && !search.searchActive(),
+    citySlug: cityContextSlug,
+  });
+
   const {
     topEventTypeTabs,
     visibleEvents,
@@ -236,6 +246,7 @@ function Landing() {
     activeTab,
     likedPosterIds,
     maxEventTypeTabs: MAX_EVENT_TYPE_TABS,
+    pastEvents: pastResource.events,
   });
 
   // When a city chip filters the loaded feed to empty but the server

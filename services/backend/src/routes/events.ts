@@ -47,6 +47,7 @@ import {
   getEventDetail,
   getEventsBatch,
   searchEvents,
+  searchPastEvents,
 } from "../services/events/read-service";
 import { resolveTimezoneName, type TimeIntent } from "../services/events/time-window";
 
@@ -192,17 +193,14 @@ const EVENTS_LIST_HINT =
   `Supported keys: ${Object.keys(EventsListQueryObject.shape).join(", ")}. ` +
   "For natural-language time queries use the MCP tool `localpulse.search.events`.";
 
-// List fallback differs from search default — the list endpoint serves the
-// landing feed which historically served 50 rows when no `limit` was set.
-// The cap tracks the contract `SEARCH_LIMIT_MAX`.
-const LIST_LIMIT_FALLBACK = 50;
-
-function clampListLimit(raw: string | undefined): number {
-  if (!raw) return LIST_LIMIT_FALLBACK;
-  if (!STRICT_UINT_RE.test(raw)) return LIST_LIMIT_FALLBACK;
+// `?limit=` is opt-in. Without it the route returns every matching
+// row in one response — chip count and grid count are then equal by
+// construction. With an explicit limit we paginate via cursor.
+function parseListLimit(raw: string | undefined): number | null {
+  if (!raw || !STRICT_UINT_RE.test(raw)) return null;
   const n = Number.parseInt(raw, 10);
-  if (!Number.isFinite(n)) return LIST_LIMIT_FALLBACK;
-  return Math.max(1, Math.min(SEARCH_LIMIT_MAX, n));
+  if (!Number.isFinite(n)) return null;
+  return Math.max(1, n);
 }
 
 // Require an ISO-8601-shaped date so lenient JS coercion can't silently
@@ -270,20 +268,85 @@ function jsonWithCache(
   });
 }
 
+// Shared envelope for both /api/events and /api/events/past — cursor
+// validation, page slicing, has_more / next_cursor emission.
+async function buildListResponse(args: {
+  cursor: string | undefined;
+  limit: number | null;
+  fetchPage: (limit: number, offset: number) => Promise<unknown[]>;
+}): Promise<Response> {
+  // Validate the cursor regardless of `limit` — a bogus cursor must
+  // 422 either way; silent acceptance would mask a client bug.
+  const offset = decodeCursor(args.cursor);
+  if (offset === null) {
+    return new Response(
+      JSON.stringify(
+        validationError(
+          [
+            {
+              loc: ["query", "cursor"],
+              msg: "cursor payload must be a non-negative integer offset",
+              type: "value_error.cursor",
+            },
+          ],
+          { detail: "Invalid cursor" },
+        ),
+      ),
+      {
+        status: 422,
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+      },
+    );
+  }
+
+  if (args.limit === null) {
+    // No `?limit=`: return everything matching from `offset` on, no
+    // cursor emitted. Without a page size we can't advance further.
+    const events = await args.fetchPage(Number.MAX_SAFE_INTEGER, offset);
+    const page = events.slice(offset);
+    return jsonWithCache(
+      {
+        events: page,
+        count: page.length,
+        has_more: false,
+        next_cursor: null,
+      },
+      eventsCacheControl(),
+    );
+  }
+
+  // Explicit `?limit=`: cursor pagination as today.
+  const fetchLimit = offset + args.limit + 1;
+  const events = await args.fetchPage(fetchLimit, offset);
+  const page = events.slice(offset, offset + args.limit);
+  const overflowed = events.length > offset + args.limit;
+  const nextOffset = offset + args.limit;
+  const canEmitCursor = overflowed && nextOffset <= CURSOR_MAX_OFFSET;
+  const nextCursor = canEmitCursor ? encodeCursor(nextOffset) : null;
+  return jsonWithCache(
+    {
+      events: page,
+      count: page.length,
+      has_more: canEmitCursor,
+      next_cursor: nextCursor,
+    },
+    eventsCacheControl(),
+  );
+}
+
 // ----- Register routes ----------------------------------------------------
 
 export function registerEventRoutes(app: Hono<AppEnv>): void {
-  // GET /api/events — paginated landing feed. Cursor-only per DRIFT #1
-  // (WP-06). `offset` has been removed from both contract and handler;
-  // unknown keys 422 with a `hint` that points at the opaque `cursor`
-  // parameter and the MCP search tool.
+  // GET /api/events — landing's upcoming + undated feed. Date predicate
+  // matches `FETCH_CITY_COUNTS_QUERY` so the chip totals and the grid
+  // never disagree. Past events live behind /api/events/past.
   app.get(
     "/api/events",
     authOptional(),
     validateQuery(EventsListQuerySchema, { hint: EVENTS_LIST_HINT }),
     async (c) => {
       const q = c.get("validatedQuery") as EventsListQuery;
-      const limit = clampListLimit(q.limit);
+      const limit = parseListLimit(q.limit);
       const windowStart = parseWindowStart(q.window_start);
       // Drop sub-min-length queries before hitting the hybrid search
       // path — matches the POST /api/events/search body normalization
@@ -292,68 +355,55 @@ export function registerEventRoutes(app: Hono<AppEnv>): void {
       const query =
         rawQuery.length >= SEARCH_QUERY_MIN_LENGTH ? rawQuery : undefined;
 
-      // `CursorSchema` only enforces the base64url wire shape; the
-      // decoded payload must still be a non-negative integer offset
-      // within the depth ceiling. `null` => the base64url body
-      // decoded to garbage, so surface a 422 rather than silently
-      // starting from page 1.
-      const offset = decodeCursor(q.cursor);
-      if (offset === null) {
-        return c.json(
-          validationError(
-            [
-              {
-                loc: ["query", "cursor"],
-                msg: "cursor payload must be a non-negative integer offset",
-                type: "value_error.cursor",
-              },
-            ],
-            { detail: "Invalid cursor" },
-          ),
-          422,
-        );
-      }
+      const sql = getPool();
+      return buildListResponse({
+        cursor: q.cursor,
+        limit,
+        fetchPage: (fetchLimit, offset) =>
+          searchEvents({
+            sql,
+            limit: fetchLimit,
+            offset,
+            query,
+            time_intent: q.time_intent ?? null,
+            city: q.city ?? null,
+            event_type: q.event_type ?? null,
+            genre: q.genre ?? null,
+            venue: q.venue ?? null,
+            timezone: q.timezone ?? null,
+            ...(windowStart ? { window_start: windowStart } : {}),
+          }),
+      });
+    },
+  );
+
+  // GET /api/events/past — past-only feed (most-recent first). Same
+  // filter/cursor surface as /api/events; `time_intent`,
+  // `window_start`, and `query` are accepted by the schema but ignored
+  // — past is already a complete time intent.
+  app.get(
+    "/api/events/past",
+    authOptional(),
+    validateQuery(EventsListQuerySchema, { hint: EVENTS_LIST_HINT }),
+    async (c) => {
+      const q = c.get("validatedQuery") as EventsListQuery;
+      const limit = parseListLimit(q.limit);
 
       const sql = getPool();
-      // Fetch up to `offset + limit + 1` rows and slice locally so the
-      // hybrid-search path (which doesn't support SQL offset) paginates
-      // the same way as the filter path.
-      const fetchLimit = offset + limit + 1;
-      const events = await searchEvents({
-        sql,
-        limit: fetchLimit,
-        query,
-        time_intent: q.time_intent ?? null,
-        city: q.city ?? null,
-        event_type: q.event_type ?? null,
-        genre: q.genre ?? null,
-        venue: q.venue ?? null,
-        timezone: q.timezone ?? null,
-        ...(windowStart ? { window_start: windowStart } : {}),
+      return buildListResponse({
+        cursor: q.cursor,
+        limit,
+        fetchPage: (fetchLimit, offset) =>
+          searchPastEvents({
+            sql,
+            limit: fetchLimit,
+            offset,
+            city: q.city ?? null,
+            event_type: q.event_type ?? null,
+            genre: q.genre ?? null,
+            venue: q.venue ?? null,
+          }),
       });
-      const page = events.slice(offset, offset + limit);
-      const overflowed = events.length > offset + limit;
-      // Never emit a `next_cursor` whose payload would itself be
-      // rejected by `decodeCursor` on the return trip — if the next
-      // offset exceeds the depth ceiling, the stream ends here.
-      // `has_more` tracks cursor-availability, NOT whether more raw
-      // rows exist server-side: returning `has_more: true` with no
-      // cursor leaves the client in a dead-end where the API claims
-      // more is available but there's no way to advance. Widening
-      // the ceiling is a contract change, not a per-response one.
-      const nextOffset = offset + limit;
-      const canEmitCursor = overflowed && nextOffset <= CURSOR_MAX_OFFSET;
-      const nextCursor = canEmitCursor ? encodeCursor(nextOffset) : null;
-
-      return jsonWithCache(
-        {
-          events: page,
-          count: page.length,
-          has_more: canEmitCursor,
-          next_cursor: nextCursor,
-        },
-        eventsCacheControl(),
-      );
     },
   );
 

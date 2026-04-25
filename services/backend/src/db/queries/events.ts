@@ -132,6 +132,26 @@ AND ($${windowStartParam}::timestamptz IS NULL OR COALESCE(event_dates.in_window
 `;
 }
 
+// Date-tense predicates. Both branches reference the same lateral
+// `event_dates` columns so a future change to the datetime-union shape
+// touches one place.
+//
+// "Non-past" keeps posters with at least one upcoming datetime AND
+// posters that are genuinely undated (no past, no future) — matching
+// the semantics already exposed by the city-counts query and
+// frontend `isEventPast` which treats undated as not-past.
+export const EVENT_NON_PAST_PREDICATE_SQL = `
+    (event_dates.next_event_datetime IS NOT NULL
+     OR event_dates.last_event_datetime IS NULL)
+`;
+
+// "Past-only" inverts: at least one past datetime AND no future ones.
+// Drives /api/events/past.
+export const EVENT_PAST_PREDICATE_SQL = `
+    (event_dates.next_event_datetime IS NULL
+     AND event_dates.last_event_datetime IS NOT NULL)
+`;
+
 export const FETCH_EVENT_ROWS_QUERY = `
 SELECT
 ${EVENT_RESULT_SELECT_COLUMNS}
@@ -150,21 +170,37 @@ ${buildEventFiltersSql({
   tagsParam: 4,
   windowStartParam: 5,
 })}
+AND ${EVENT_NON_PAST_PREDICATE_SQL}
 ORDER BY
-    CASE
-        WHEN event_dates.next_event_datetime IS NULL
-            AND event_dates.last_event_datetime IS NULL THEN 0
-        WHEN event_dates.next_event_datetime IS NOT NULL THEN 0
-        ELSE 1
-    END,
-    CASE
-        WHEN event_dates.next_event_datetime IS NOT NULL
-            THEN event_dates.next_event_datetime
-    END ASC NULLS LAST,
-    CASE
-        WHEN event_dates.next_event_datetime IS NULL
-            THEN event_dates.last_event_datetime
-    END DESC NULLS LAST,
+    event_dates.next_event_datetime ASC NULLS LAST,
+    p.enriched_at DESC NULLS LAST
+LIMIT $9
+OFFSET $10
+`;
+
+// Past-events list. Same filters/lateral shape as the upcoming query
+// but inverts the date predicate and orders most-recent-past first.
+export const FETCH_PAST_EVENT_ROWS_QUERY = `
+SELECT
+${EVENT_RESULT_SELECT_COLUMNS}
+FROM posters p
+${buildEventDatesLateralSql({
+  windowStartParam: 5,
+  windowEndParam: 6,
+  weekendOnlyParam: 7,
+  weekendTimezoneParam: 8,
+})}
+WHERE TRUE
+${buildEventFiltersSql({
+  cityParam: 1,
+  venueParam: 2,
+  eventTypeParam: 3,
+  tagsParam: 4,
+  windowStartParam: 5,
+})}
+AND ${EVENT_PAST_PREDICATE_SQL}
+ORDER BY
+    event_dates.last_event_datetime DESC NULLS LAST,
     p.enriched_at DESC NULLS LAST
 LIMIT $9
 OFFSET $10
@@ -426,11 +462,10 @@ export const FETCH_BY_POSTER_PREFIX_QUERY = `
 // into a single bucket; the display label picks the first non-empty
 // form we see for that slug.
 //
-// "Non-past" matches the landing's `isEventPast` semantics: an event
-// with at least one upcoming datetime counts, and so does a fully
-// undated poster (no past, no future dates). Excluding the undated
-// bucket would drop cities from the chip row whose posters never
-// carried dates — even though the "All" grid still shows them.
+// Per-city upcoming totals. The date predicate is the same constant
+// the events list query uses (`EVENT_NON_PAST_PREDICATE_SQL`) so chip
+// counts and grid contents can never disagree about what counts as a
+// current event.
 export const FETCH_CITY_COUNTS_QUERY = `
 SELECT
     LOWER(TRIM(p.search_blob->>'venue_city')) AS slug_key,
@@ -452,10 +487,7 @@ WHERE p.status = 'compiled'
     AND p.search_blob IS NOT NULL
     AND p.search_blob->>'venue_city' IS NOT NULL
     AND LENGTH(TRIM(p.search_blob->>'venue_city')) > 0
-    AND (
-        event_dates.next_event_datetime IS NOT NULL
-        OR event_dates.last_event_datetime IS NULL
-    )
+    AND ${EVENT_NON_PAST_PREDICATE_SQL}
 GROUP BY LOWER(TRIM(p.search_blob->>'venue_city'))
 ORDER BY count DESC, display_city ASC
 `;

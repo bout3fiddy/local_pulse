@@ -67,6 +67,7 @@ import {
 import {
   buildEventQueryFilterSpec,
   listEventRows,
+  listPastEventRows,
   searchRows,
   type EventRowRaw,
 } from "./search";
@@ -155,8 +156,46 @@ export async function searchEvents(
     });
   }
 
-  if (rows.length === 0) return [];
+  return rowsToSummaries(sql, rows);
+}
 
+/** Past-only feed for the landing's Past tab. Same filter surface as
+ *  `searchEvents` (city / venue / event_type / genre) but the SQL
+ *  uses `EVENT_PAST_PREDICATE_SQL` and orders most-recent-past first. */
+export interface SearchPastEventsArgs {
+  sql: Sql;
+  limit: number;
+  city?: string | null;
+  event_type?: string | null;
+  venue?: string | null;
+  genre?: string | readonly string[] | null;
+  offset?: number;
+}
+
+export async function searchPastEvents(
+  args: SearchPastEventsArgs,
+): Promise<EventSummary[]> {
+  const { sql } = args;
+  const spec = buildEventQueryFilterSpec({
+    city: args.city ?? null,
+    event_type: args.event_type ?? null,
+    venue: args.venue ?? null,
+    genre: args.genre ?? null,
+  });
+  const rows = await listPastEventRows({
+    sql,
+    spec,
+    limit: args.limit,
+    offset: args.offset ?? 0,
+  });
+  return rowsToSummaries(sql, rows);
+}
+
+async function rowsToSummaries(
+  sql: Sql,
+  rows: EventRowRaw[],
+): Promise<EventSummary[]> {
+  if (rows.length === 0) return [];
   const posterIds = rows.map((r) => String(r.poster_id));
   const mediaRows = await fetchMediaForPosters(
     sql,
@@ -164,12 +203,9 @@ export async function searchEvents(
     getSettings().media.maxPosterMediaFiles,
   );
   const mediaByPoster = groupMediaByPoster(mediaRows);
-
   const summaries: EventSummary[] = [];
   for (const row of rows) {
-    const summary = buildSummaryFromRow(row, {
-      mediaByPoster,
-    });
+    const summary = buildSummaryFromRow(row, { mediaByPoster });
     if (summary) summaries.push(summary);
   }
   return summaries;
