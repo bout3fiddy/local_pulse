@@ -631,7 +631,7 @@ describe("GET /api/events/:poster_id", () => {
     const res = await app.request("/api/events/not-a-poster");
     expect(res.status).toBe(404);
     const body = (await res.json()) as { detail: string };
-    expect(body.detail).toBe("Event not found");
+    expect(body.detail).toContain("Event not found");
   });
 
   test("200 when detail is present", async () => {

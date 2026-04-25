@@ -78,14 +78,18 @@ function parseIntegerQuery(
   if (!STRICT_INT_RE.test(raw)) {
     raiseHttpError(
       422,
-      simpleError(`Invalid ${field}: must be an integer in [${min}, ${max}]`),
+      simpleError(
+        `\`${field}\` must be an integer in [${min}, ${max}] (got "${raw}" — non-integer characters not allowed).`,
+      ),
     );
   }
   const parsed = Number.parseInt(raw, 10);
   if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
     raiseHttpError(
       422,
-      simpleError(`Invalid ${field}: must be an integer in [${min}, ${max}]`),
+      simpleError(
+        `\`${field}\` must be an integer in [${min}, ${max}] (got ${parsed}).`,
+      ),
     );
   }
   return parsed;
@@ -101,7 +105,7 @@ export function parseSearchQuery(url: URL): ParsedSearchQuery {
     raiseHttpError(
       422,
       simpleError(
-        `query must be between ${CLI_QUERY_MIN_LENGTH} and ${CLI_QUERY_MAX_LENGTH} characters`,
+        `\`query\` must be between ${CLI_QUERY_MIN_LENGTH} and ${CLI_QUERY_MAX_LENGTH} characters (got ${queryRaw.length}). Pass a non-empty search term, e.g. \`?query=jazz\`.`,
       ),
     );
   }
@@ -113,7 +117,7 @@ export function parseSearchQuery(url: URL): ParsedSearchQuery {
       raiseHttpError(
         422,
         simpleError(
-          `time_intent must be one of ${CLI_TIME_INTENTS.join(", ")}`,
+          `\`time_intent\` must be one of: ${CLI_TIME_INTENTS.join(", ")} (got "${timeIntentRaw}"). Omit the param to search across all upcoming events.`,
         ),
       );
     }
@@ -126,7 +130,7 @@ export function parseSearchQuery(url: URL): ParsedSearchQuery {
     raiseHttpError(
       422,
       simpleError(
-        `city must be between 1 and ${CLI_CITY_MAX_LENGTH} characters`,
+        `\`city\` must be between 1 and ${CLI_CITY_MAX_LENGTH} characters (got ${city.length}). Use a city name like \`amsterdam\`, or omit the param.`,
       ),
     );
   }
@@ -137,14 +141,16 @@ export function parseSearchQuery(url: URL): ParsedSearchQuery {
     raiseHttpError(
       422,
       simpleError(
-        `timezone must be at most ${CLI_TIMEZONE_MAX_LENGTH} characters`,
+        `\`timezone\` must be at most ${CLI_TIMEZONE_MAX_LENGTH} characters (got ${timezone.length}). Use an IANA tz name like \`Europe/Amsterdam\`.`,
       ),
     );
   }
   if (timezone && !timeIntent) {
     raiseHttpError(
       422,
-      simpleError("timezone is only supported when time_intent is provided"),
+      simpleError(
+        "`timezone` is only supported when `time_intent` is also provided. Either drop `timezone` or add `time_intent=upcoming|today|weekend`.",
+      ),
     );
   }
   if (timezone) {
@@ -153,7 +159,11 @@ export function parseSearchQuery(url: URL): ParsedSearchQuery {
     } catch (err) {
       raiseHttpError(
         422,
-        simpleError(err instanceof Error ? err.message : "Invalid timezone"),
+        simpleError(
+          err instanceof Error
+            ? `\`timezone\` is not a valid IANA tz: ${err.message}. Use a name like \`Europe/Amsterdam\` or \`UTC\`.`
+            : `\`timezone\` is not a valid IANA tz. Use a name like \`Europe/Amsterdam\` or \`UTC\`.`,
+        ),
       );
     }
   }

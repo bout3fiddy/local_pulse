@@ -793,7 +793,7 @@ describe("POST /api/drafts/:draftId/publish — 409 duplicate envelope", () => {
           return c.json(
             {
               detail: {
-                code: "duplicate",
+                code: "duplicate_event",
                 details: {
                   poster_id: err.posterId,
                   ...(err.eventUrl ? { event_url: err.eventUrl } : {}),
@@ -814,7 +814,7 @@ describe("POST /api/drafts/:draftId/publish — 409 duplicate envelope", () => {
     const body = (await res.json()) as unknown;
     expect(body).toEqual({
       detail: {
-        code: "duplicate",
+        code: "duplicate_event",
         details: {
           poster_id: "existing-poster-xyz",
           event_url: "/events/amsterdam/e/my-test-event--existing-poster-xyz/",

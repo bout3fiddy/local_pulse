@@ -18,7 +18,13 @@ import {
   PublishError,
 } from "../../services/publish/errors";
 import { publishDraft } from "../../services/publish";
-import { simpleError, structuredError } from "../../shared/error-responses";
+import { draftNotFoundInvalidUuid } from "../../shared/error-builders";
+import { AuthErrorMessages } from "../../shared/error-messages";
+import {
+  codedError,
+  simpleError,
+  structuredError,
+} from "../../shared/error-responses";
 import type { DraftsRouteDeps } from "./crud";
 import { buildPublishOptions } from "./publish";
 
@@ -28,10 +34,10 @@ export function registerDraftLifecycleRoutes(
 ): void {
   app.post("/api/drafts/:draftId/retry", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError("Not authenticated"), 401);
+    if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
 
     const draftId = c.req.param("draftId");
-    if (!isUuid(draftId)) return c.json(simpleError("Draft not found"), 404);
+    if (!isUuid(draftId)) return c.json(draftNotFoundInvalidUuid(draftId), 404);
     const options = buildPublishOptions();
     try {
       const result = await publishDraft(
@@ -50,13 +56,20 @@ export function registerDraftLifecycleRoutes(
     } catch (err) {
       if (err instanceof PublishDuplicateError) {
         return c.json(
-          structuredError("duplicate", { poster_id: err.posterId }),
+          structuredError(
+            "duplicate_event",
+            {
+              poster_id: err.posterId,
+              ...(err.eventUrl ? { event_url: err.eventUrl } : {}),
+            },
+            err.message,
+          ),
           409,
         );
       }
       if (err instanceof PublishError) {
         return c.json(
-          structuredError(err.errorCode, err.details),
+          structuredError(err.errorCode, err.details, err.message),
           err.statusCode as 400 | 404 | 409 | 422 | 500,
         );
       }
@@ -64,7 +77,12 @@ export function registerDraftLifecycleRoutes(
         `[drafts] retry: unhandled error for draft ${draftId}:`,
         err,
       );
-      return c.json(simpleError("Failed to publish draft"), 500);
+      return c.json(
+        simpleError(
+          `Publish retry failed unexpectedly for draft ${draftId} (see server logs). Retry safe in 30s.`,
+        ),
+        500,
+      );
     }
   });
 }

@@ -10,7 +10,8 @@ import type { Hono } from "hono";
 import type { AppEnv } from "../../app/createApp";
 import { getPool } from "../../db/pool";
 import { authRequired } from "../../middleware/auth";
-import { simpleError } from "../../shared/error-responses";
+import { AuthErrorMessages } from "../../shared/error-messages";
+import { codedError, simpleError } from "../../shared/error-responses";
 import {
   getRunStatus,
   RunForbiddenError,
@@ -22,10 +23,15 @@ export function registerRunStatusRoute(app: Hono<AppEnv>): void {
   app.get("/api/v1/runs/:run_id/status", authRequired(), async (c) => {
     const runId = c.req.param("run_id");
     if (!isUuid(runId)) {
-      return c.json(simpleError("Invalid run_id format"), 422);
+      return c.json(
+        simpleError(
+          `\`run_id\` "${runId}" is not a valid UUID — expected 8-4-4-4-12 hex chars (e.g. abc12345-...).`,
+        ),
+        422,
+      );
     }
     const user = c.get("user");
-    if (!user) return c.json(simpleError("Not authenticated"), 401);
+    if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
     try {
       const payload = await getRunStatus(getPool(), runId, user.email);
       return c.json(payload, 200);
@@ -37,7 +43,12 @@ export function registerRunStatusRoute(app: Hono<AppEnv>): void {
         return c.json(simpleError(err.message), 403);
       }
       console.error("Error fetching CLI run status:", err);
-      return c.json(simpleError("Failed to fetch run status"), 500);
+      return c.json(
+        simpleError(
+          "Could not fetch run status (DB read failed). Retry safe in 30s.",
+        ),
+        500,
+      );
     }
   });
 }

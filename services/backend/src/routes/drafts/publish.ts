@@ -6,7 +6,7 @@
  *
  * On a strong metadata match throws 409 with the byte-exact structured
  * envelope required by `PublishDuplicateErrorSchema`:
- *   { detail: { code: "duplicate", details: { poster_id, event_url? } } }
+ *   { detail: { code: "duplicate_event", message, details: { poster_id, event_url? } } }
  * `event_url` is included when the existing poster row can be resolved;
  * agents/CLI surface it so the caller can point at the live event.
  *
@@ -30,7 +30,13 @@ import { publishDraft } from "../../services/publish";
 import type { PublishOptions } from "../../services/publish";
 import type { AsyncStorageClient } from "../../storage/async";
 import { createAsyncR2Client } from "../../storage/async-s3";
-import { simpleError, structuredError } from "../../shared/error-responses";
+import { draftNotFoundInvalidUuid } from "../../shared/error-builders";
+import { AuthErrorMessages } from "../../shared/error-messages";
+import {
+  codedError,
+  simpleError,
+  structuredError,
+} from "../../shared/error-responses";
 
 export interface RegisterPublishRouteOptions {
   /** Inject a storage client (tests / local-mode). Defaults to the R2 client. */
@@ -65,10 +71,10 @@ export function registerPublishRoute(
     authRequired(),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError("Not authenticated"), 401);
+      if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
 
       const draftId = c.req.param("draftId");
-      if (!isUuid(draftId)) return c.json(simpleError("Draft not found"), 404);
+      if (!isUuid(draftId)) return c.json(draftNotFoundInvalidUuid(draftId), 404);
       const sql = getPool();
       const storage = opts.storage ?? createAsyncR2Client();
       const options: PublishOptions = {
@@ -92,22 +98,23 @@ export function registerPublishRoute(
         );
       } catch (err) {
         if (err instanceof PublishDuplicateError) {
-          // 409 with byte-exact envelope — see PublishDuplicateErrorSchema.
-          // `event_url` is omitted when the publish service couldn't
-          // resolve the existing poster (missing row / race) rather than
-          // serialized as null.
+          // 409 envelope shape pinned by `PublishDuplicateErrorSchema`.
+          // `event_url` is omitted (not nulled) when unresolved.
           return c.json(
-            structuredError("duplicate", {
-              poster_id: err.posterId,
-              ...(err.eventUrl ? { event_url: err.eventUrl } : {}),
-            }),
+            structuredError(
+              "duplicate_event",
+              {
+                poster_id: err.posterId,
+                ...(err.eventUrl ? { event_url: err.eventUrl } : {}),
+              },
+              err.message,
+            ),
             409,
           );
         }
         if (err instanceof PublishError) {
-          // Other typed publish errors carry HTTP status + code.
           return c.json(
-            structuredError(err.errorCode, err.details),
+            structuredError(err.errorCode, err.details, err.message),
             err.statusCode as 400 | 404 | 409 | 422 | 500,
           );
         }
@@ -115,7 +122,12 @@ export function registerPublishRoute(
           `[publish] unhandled error for draft ${draftId}:`,
           err,
         );
-        return c.json(simpleError("Failed to publish draft"), 500);
+        return c.json(
+          simpleError(
+            `Publish pipeline failed unexpectedly for draft ${draftId} (see server logs). Retry safe in 30s.`,
+          ),
+          500,
+        );
       }
     },
   );

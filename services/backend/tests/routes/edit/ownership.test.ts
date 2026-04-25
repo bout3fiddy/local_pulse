@@ -158,7 +158,7 @@ describe("GET /api/poster/:posterId/can-edit", () => {
     const res = await buildApp().request("/api/poster/p3/can-edit");
     expect(res.status).toBe(401);
     const body = (await res.json()) as { detail: string };
-    expect(body.detail).toContain("Missing Authorization header");
+    expect(body.detail).toContain("No Authorization header");
   });
 });
 

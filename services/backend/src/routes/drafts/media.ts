@@ -21,7 +21,16 @@ import { authRequired } from "../../middleware/auth";
 import { validateBody } from "../../middleware/validate";
 import { isTruthyFlag, parseMediaMultipart } from "../../shared/multipart";
 import { isUuid } from "../../shared/uuid";
-import { simpleError } from "../../shared/error-responses";
+import { AuthErrorMessages } from "../../shared/error-messages";
+import {
+  draftMediaNotFound,
+  draftNotFound,
+} from "../../shared/error-builders";
+import {
+  codedError,
+  simpleError,
+  structuredError,
+} from "../../shared/error-responses";
 import {
   applyDraftMediaSync,
   checkDraftOwnership,
@@ -71,11 +80,19 @@ async function parseUploadForm(
 
   const mediaType = String(result.fields.media_type ?? "");
   if (!MEDIA_TYPES.has(mediaType as MediaType)) {
-    return { ok: false, status: 400, detail: "Invalid media type" };
+    return {
+      ok: false,
+      status: 400,
+      detail: `\`media_type\` "${mediaType}" not allowed — must be one of: ${[...MEDIA_TYPES].join(", ")}.`,
+    };
   }
   const rawSort = Number(result.fields.sort_order ?? 0);
   if (!Number.isFinite(rawSort) || rawSort < 0) {
-    return { ok: false, status: 400, detail: "Sort order must be >= 0" };
+    return {
+      ok: false,
+      status: 400,
+      detail: `\`sort_order\` must be a non-negative integer (got "${result.fields.sort_order ?? ""}"). Use 0 for the primary slot, 1+ for secondary slots.`,
+    };
   }
 
   return {
@@ -94,10 +111,10 @@ export function registerDraftMediaRoutes(
   // -------------------------------------------------------------------- list
   app.get("/api/drafts/:draftId/media", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError("Not authenticated"), 401);
+    if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
 
     const draftId = c.req.param("draftId");
-    if (!isUuid(draftId)) return c.json(simpleError("Draft not found"), 404);
+    if (!isUuid(draftId)) return c.json(draftNotFound(draftId), 404);
     const settings = getSettings();
     const rows = await listDraftMedia(
       deps.sql,
@@ -107,7 +124,7 @@ export function registerDraftMediaRoutes(
     );
     if (rows.length === 0) {
       const owns = await checkDraftOwnership(deps.sql, draftId, user.email);
-      if (!owns) return c.json(simpleError("Draft not found"), 404);
+      if (!owns) return c.json(draftNotFound(draftId), 404);
     }
     const payload = await Promise.all(
       rows.map((row) =>
@@ -123,9 +140,9 @@ export function registerDraftMediaRoutes(
   // ------------------------------------------------------------------ upload
   app.post("/api/drafts/:draftId/media", authRequired(), async (c) => {
     const user = c.get("user");
-    if (!user) return c.json(simpleError("Not authenticated"), 401);
+    if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
     const draftId = c.req.param("draftId");
-    if (!isUuid(draftId)) return c.json(simpleError("Draft not found"), 404);
+    if (!isUuid(draftId)) return c.json(draftNotFound(draftId), 404);
 
     const parsed = await parseUploadForm(c);
     if (!parsed.ok) return c.json(simpleError(parsed.detail), parsed.status);
@@ -145,7 +162,7 @@ export function registerDraftMediaRoutes(
         maxTotal: settings.media.maxPosterMediaFiles,
         maxVideo: settings.media.maxPosterVideoFiles,
       });
-      if (!preflight.owns) return c.json(simpleError("Draft not found"), 404);
+      if (!preflight.owns) return c.json(draftNotFound(draftId), 404);
 
       const bytes = new Uint8Array(await parsed.file.arrayBuffer());
       const validated = await validateMediaBytes({
@@ -181,7 +198,12 @@ export function registerDraftMediaRoutes(
       });
     } catch (err) {
       console.error("[drafts] Failed to upload draft media:", err);
-      return c.json(simpleError("Failed to upload draft media"), 500);
+      return c.json(
+        simpleError(
+          `Storage write failed for draft ${draftId} primary media (R2 PUT failed). Retry safe in 30s.`,
+        ),
+        500,
+      );
     }
 
     // Stage 6: tx insert with locked ownership + cap re-check.
@@ -207,7 +229,12 @@ export function registerDraftMediaRoutes(
       const mapped = mapUploadError(err);
       if (mapped) return c.json(mapped.body, mapped.status);
       console.error("[drafts] Failed to insert draft media:", err);
-      return c.json(simpleError("Failed to upload draft media"), 500);
+      return c.json(
+        simpleError(
+          `Storage upload succeeded but DB insert failed for draft ${draftId} media — the orphaned object has been cleaned up. Retry safe in 30s.`,
+        ),
+        500,
+      );
     }
   });
 
@@ -218,14 +245,14 @@ export function registerDraftMediaRoutes(
     validateBody(MediaListSyncSchema),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError("Not authenticated"), 401);
+      if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
       const draftId = c.req.param("draftId");
-      if (!isUuid(draftId)) return c.json(simpleError("Draft not found"), 404);
+      if (!isUuid(draftId)) return c.json(draftNotFound(draftId), 404);
       const body = c.get("validatedBody") as z.infer<typeof MediaListSyncSchema>;
 
       if (body.media.length === 0) {
         const owns = await checkDraftOwnership(deps.sql, draftId, user.email);
-        if (!owns) return c.json(simpleError("Draft not found"), 404);
+        if (!owns) return c.json(draftNotFound(draftId), 404);
         return c.json({ status: "success" });
       }
 
@@ -235,7 +262,9 @@ export function registerDraftMediaRoutes(
       );
       if (primaryCount !== 1) {
         return c.json(
-          simpleError("One primary media item is required"),
+          simpleError(
+            `Exactly one media item must have \`is_primary: true\` (got ${primaryCount}). Mark the poster slot as primary; secondaries get \`is_primary: false\`.`,
+          ),
           400,
         );
       }
@@ -250,10 +279,22 @@ export function registerDraftMediaRoutes(
         return c.json({ status: "success" });
       } catch (err) {
         if (err instanceof DraftMediaNotFoundError) {
-          return c.json(simpleError("Draft media not found"), 404);
+          return c.json(
+            structuredError(
+              "draft_media_not_found",
+              { draft_id: draftId, missing_media_id: err.mediaId },
+              `Draft ${draftId} sync references media id ${err.mediaId} that does not belong to this draft — re-list with \`GET /api/drafts/${draftId}/media\` and retry with valid ids.`,
+            ),
+            404,
+          );
         }
         console.error("[drafts] Failed to sync draft media:", err);
-        return c.json(simpleError("Failed to sync media"), 500);
+        return c.json(
+          simpleError(
+            "Could not sync draft media list (DB transaction failed mid-update). Retry safe in 30s; the media list was not modified.",
+          ),
+          500,
+        );
       }
     },
   );
@@ -264,11 +305,11 @@ export function registerDraftMediaRoutes(
     authRequired(),
     async (c) => {
       const user = c.get("user");
-      if (!user) return c.json(simpleError("Not authenticated"), 401);
+      if (!user) return c.json(codedError(AuthErrorMessages.NOT_AUTHENTICATED, "auth_token_invalid"), 401);
       const draftId = c.req.param("draftId");
       const mediaId = c.req.param("mediaId");
       if (!isUuid(draftId) || !isUuid(mediaId)) {
-        return c.json(simpleError("Draft media not found"), 404);
+        return c.json(draftMediaNotFound(draftId, mediaId), 404);
       }
 
       const row = await deleteDraftMediaRow(
@@ -277,7 +318,7 @@ export function registerDraftMediaRoutes(
         draftId,
         user.email,
       );
-      if (!row) return c.json(simpleError("Draft media not found"), 404);
+      if (!row) return c.json(draftMediaNotFound(draftId, mediaId), 404);
 
       const deletions: string[] = [];
       if (row.storage_path) deletions.push(row.storage_path);
@@ -310,9 +351,11 @@ export function registerDraftMediaRoutes(
 // ---------------------------------------------------------------------------
 
 class DraftMediaNotFoundError extends Error {
-  constructor() {
-    super("Draft media not found");
+  readonly mediaId: string;
+  constructor(mediaId: string) {
+    super(`Draft media ${mediaId} not found`);
     this.name = "DraftMediaNotFoundError";
+    this.mediaId = mediaId;
   }
 }
 
@@ -335,7 +378,7 @@ async function syncDraftMedia(args: SyncArgs): Promise<void> {
     const existingIds = new Set(existing);
     for (const item of args.items) {
       if (!existingIds.has(String(item.id))) {
-        throw new DraftMediaNotFoundError();
+        throw new DraftMediaNotFoundError(String(item.id));
       }
     }
     await clearDraftPrimaryMedia(tx, args.draftId);

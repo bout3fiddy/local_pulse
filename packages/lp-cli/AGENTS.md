@@ -124,6 +124,8 @@ Command-specific fields follow (`draft_id`, `event_url`, `summary`, …). `publi
 ```
 Three independent fields (`status`, `code`, `next_action.action`) all redundantly say "not a success"; agents branch on `status === "failure"` first, read `code` for the class, then dispatch on `next_action.action` for the next step. No single-field heuristic is safe. The `remedy` prose field is gone — human-mode output renders prose from `next_action` at display time.
 
+**`message` is load-bearing.** WP-07 (2026-04-25) made the `message` field useful enough to act on — it now names the specific failure, names the next action, and inlines IDs/URLs/paths. Backend message discipline lives in `services/backend/AGENTS.md` § Error message discipline; the drift test there forbids placeholder phrases. The CLI passes `message` through verbatim, so backend changes to message text reach agents without a CLI bump.
+
 **`code` taxonomy** (stable across commands):
 
 | `code` | Exit | Default `next_action.action` | Meaning |

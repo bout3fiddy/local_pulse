@@ -96,7 +96,8 @@ export function invalidToolArguments(
 export function internalError(): McpErrorPayload {
   return {
     code: MCP_CODES.INTERNAL_ERROR,
-    message: "Internal server error",
+    message:
+      "MCP tool failed unexpectedly (see server logs). Retry safe in 30s; if persistent, this is an ops incident.",
     httpStatus: 500,
   };
 }

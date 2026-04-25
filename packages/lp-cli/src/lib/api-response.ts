@@ -200,6 +200,28 @@ export function isApiResponseBody(value: unknown): value is ApiResponseBody {
   return isPlainObject(value);
 }
 
+/**
+ * Read a backend `code` from a CliApiError body. Two wire shapes:
+ *   - `{ detail: "string", code: "..." }`        (codedError)
+ *   - `{ detail: { code: "...", details? } }`    (structuredError)
+ */
+export function readBackendCode(body: unknown): string | null {
+  if (!isPlainObject(body)) return null;
+  if (typeof body.code === "string") return body.code;
+  if (isPlainObject(body.detail) && typeof body.detail.code === "string") {
+    return body.detail.code;
+  }
+  return null;
+}
+
+/** Read the structured `details` payload from a CliApiError body. */
+export function readBackendDetails(
+  body: unknown,
+): Record<string, unknown> | undefined {
+  if (!isPlainObject(body) || !isPlainObject(body.detail)) return undefined;
+  return isPlainObject(body.detail.details) ? body.detail.details : undefined;
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

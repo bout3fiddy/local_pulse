@@ -85,7 +85,8 @@ describe("MCP error builders", () => {
   test("internalError is -32603", () => {
     expect(internalError()).toEqual({
       code: -32603,
-      message: "Internal server error",
+      message:
+        "MCP tool failed unexpectedly (see server logs). Retry safe in 30s; if persistent, this is an ops incident.",
       httpStatus: 500,
     });
   });

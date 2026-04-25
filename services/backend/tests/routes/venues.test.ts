@@ -282,6 +282,6 @@ describe("GET /api/venues/autocomplete", () => {
     const res = await app.request("/api/venues/autocomplete?query=paradiso");
     expect(res.status).toBe(500);
     const body = (await res.json()) as { detail: string };
-    expect(body.detail).toBe("Failed to fetch venue suggestions");
+    expect(body.detail).toContain("Could not fetch venue suggestions");
   });
 });

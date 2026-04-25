@@ -30,6 +30,14 @@ export interface SimpleErrorBody {
 
 export interface StructuredDetail {
   readonly code: string;
+  /**
+   * Optional human-readable message surfaced by the CLI's
+   * `extractApiErrorMessage` in priority over `code`. Populate this for
+   * any structured error that has user-actionable context (an ID, a
+   * recovery command). Leave undefined only for codes whose taxonomy
+   * already conveys the recovery (e.g. RFC 8628 `authorization_pending`).
+   */
+  readonly message?: string;
   readonly details?: Record<string, unknown>;
 }
 
@@ -66,7 +74,10 @@ export function validationError(
   issues: readonly ZodIssue[] | readonly Record<string, unknown>[],
   opts: { detail?: string; hint?: string } = {},
 ): SimpleErrorBody {
-  const { detail = "Request validation failed", hint } = opts;
+  const {
+    detail = "Request body failed schema validation — see `validation_issues[]` for per-field failures (loc, msg, type, input).",
+    hint,
+  } = opts;
   return {
     detail,
     validation_issues: issues.map((issue) => ({
@@ -76,12 +87,27 @@ export function validationError(
   };
 }
 
-/** Build a `{ detail: { code, details? } }` body. */
+/**
+ * Build a `{ detail: { code, message?, details? } }` body. The optional
+ * `message` is the human-readable mirror of `code` — populate it for any
+ * structured error whose `code` alone is not action-bearing (most cases).
+ *
+ * Two call shapes:
+ *   structuredError("draft_not_found", { draft_id })                  // no message
+ *   structuredError("draft_not_found", { draft_id }, "Draft <id>...") // with message
+ */
 export function structuredError(
   code: string,
   details?: Record<string, unknown>,
+  message?: string,
 ): StructuredErrorBody {
-  return { detail: details === undefined ? { code } : { code, details } };
+  return {
+    detail: {
+      code,
+      ...(message !== undefined ? { message } : {}),
+      ...(details !== undefined ? { details } : {}),
+    },
+  };
 }
 
 /**

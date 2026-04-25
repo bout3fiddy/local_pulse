@@ -92,4 +92,5 @@ export * from "./mcp/registry";
 export * from "./mcp/errors";
 
 // HTTP error envelope
+export * from "./error/codes";
 export * from "./error/http-envelope";

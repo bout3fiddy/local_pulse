@@ -48,13 +48,13 @@ import { codedError, simpleError } from "../shared/error-responses";
  */
 const DEVICE_TOKEN_ERROR_DETAIL: Record<string, string> = {
   [DEVICE_TOKEN_ERROR.AUTHORIZATION_PENDING]:
-    "Device pairing is pending operator approval.",
+    "Device pairing is pending operator approval — RFC 8628 standard polling continues.",
   [DEVICE_TOKEN_ERROR.SLOW_DOWN]:
-    "Slow down — polling too frequently; back off.",
+    "Polling too frequently — back off per the interval in the original `device/code` response (RFC 8628).",
   [DEVICE_TOKEN_ERROR.ACCESS_DENIED]:
-    "Device pairing was denied.",
+    "Device pairing was denied by the operator.",
   [DEVICE_TOKEN_ERROR.EXPIRED_TOKEN]:
-    "Device pairing has expired; start a new pairing.",
+    "Device pairing has expired (took longer than the issuance window).",
 };
 
 function deviceTokenError(code: string): ReturnType<typeof codedError> {
@@ -162,7 +162,7 @@ export function registerDeviceAuthRoutes(
       if (normalized.length !== DEVICE_CODE.USER_CODE_LENGTH) {
         return c.json(
           simpleError(
-            `user_code must be ${DEVICE_CODE.USER_CODE_LENGTH} characters (dashes optional)`,
+            `\`user_code\` must be ${DEVICE_CODE.USER_CODE_LENGTH} characters after stripping dashes (got ${normalized.length}). Re-enter the code shown by the CLI.`,
           ),
           422,
         );
@@ -189,7 +189,19 @@ function errorResponse(c: Context<AppEnv>, err: unknown): Response {
   // quota hit). Surface those with the same status + message instead of
   // collapsing them into an opaque 500.
   if (err instanceof CliTokenAdminError) {
+    if (err.errorCode) {
+      return c.json(
+        codedError(err.message, err.errorCode),
+        err.status as 400,
+      );
+    }
     return c.json(simpleError(err.message), err.status as 400);
   }
-  return c.json(simpleError("Internal server error"), 500);
+  console.error("Unexpected device-auth error", err);
+  return c.json(
+    simpleError(
+      "Device-auth flow failed unexpectedly (see server logs). Retry safe in 30s; if persistent, this is an ops incident.",
+    ),
+    500,
+  );
 }

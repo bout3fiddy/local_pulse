@@ -82,7 +82,11 @@ export async function upsertPoster(
   )) as unknown as { poster_id: string }[];
 
   const row = rows[0];
-  if (!row) throw new PublishError("Failed to upsert poster");
+  if (!row) {
+    throw new PublishError(
+      "Could not upsert poster row (DB write returned no row — likely a concurrent insert race or a unique-constraint conflict on slug+venue).",
+    );
+  }
   return String(row.poster_id);
 }
 

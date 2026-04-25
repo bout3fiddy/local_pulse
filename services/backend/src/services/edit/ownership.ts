@@ -28,8 +28,14 @@ export function isPublishableStatus(
   return (PUBLISHABLE_STATUSES as readonly string[]).includes(status);
 }
 
+/**
+ * Cross-surface 403 message: surfaces in the UI as a toast AND in the
+ * CLI as the failure-envelope `message`. Cause + state only — recovery
+ * prose ("which account am I logged in as?") lives on the consumer side
+ * (CLI: `emit/remedies.ts`; SPA: per-toast handler).
+ */
 export const OWNERSHIP_ERROR_MESSAGE =
-  "You do not have permission to edit this poster";
+  "This poster is owned by another account — only the original publisher (or an admin) can edit it.";
 
 /**
  * Normalize an email string for comparison: trim surrounding whitespace
